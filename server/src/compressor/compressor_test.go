@@ -15,7 +15,8 @@ func TestConfigFromProfile(t *testing.T) {
 	t.Parallel()
 	base := testConfig()
 	cfg := ConfigFromProfile(nil, base)
-	if !cfg.Enabled || cfg.Provider != "auto" || cfg.Model != DefaultModel || cfg.Rate != 0.65 ||
+	if !cfg.Enabled || cfg.Profile != ProfileBalanced || cfg.Provider != "auto" ||
+		cfg.Model != DefaultModel || cfg.Rate != 0.65 ||
 		cfg.Endpoint != "http://127.0.0.1:8099/compress" ||
 		len(cfg.ForceTokens) != len(base.ForceTokens) || !cfg.DropConsecutive {
 		t.Fatalf("defaults = %+v", cfg)
@@ -32,7 +33,7 @@ func TestConfigFromProfile(t *testing.T) {
 			},
 		},
 	}, base)
-	if cfg.Enabled || cfg.Provider != "llmlingua2" || cfg.Rate != 0.5 ||
+	if cfg.Enabled || cfg.Profile != ProfileCustom || cfg.Provider != "llmlingua2" || cfg.Rate != 0.5 ||
 		cfg.KeepTurns != 4 || cfg.MinChars != 120 || cfg.Model != "server-model" ||
 		cfg.Endpoint != "http://127.0.0.1:9000/compress" || cfg.Timeout != 15*time.Second {
 		t.Fatalf("parsed = %+v", cfg)
@@ -42,56 +43,94 @@ func TestConfigFromProfile(t *testing.T) {
 	}
 }
 
-func TestKeepForLevel(t *testing.T) {
+func TestKeepForProfile(t *testing.T) {
 	t.Parallel()
-	if KeepForLevel("high") != 0.5 || KeepForLevel("middle") != 0.65 ||
-		KeepForLevel("low") != 0.8 || KeepForLevel("off") != 0 {
-		t.Fatal("compression level mapping drifted")
+	if KeepForProfile(ProfileStrong, 0) != 0.5 ||
+		KeepForProfile(ProfileBalanced, 0) != 0.65 ||
+		KeepForProfile(ProfileLight, 0) != 0.8 ||
+		KeepForProfile(ProfileOff, 0.9) != 0 {
+		t.Fatal("compression profile mapping drifted")
 	}
-	// Unknown/empty levels stay at the middle default; case/space are ignored.
-	if KeepForLevel("bogus") != 0.65 || KeepForLevel("") != 0.65 || KeepForLevel(" HIGH ") != 0.5 {
-		t.Fatal("compression level defaulting drifted")
+	if KeepForProfile(ProfileCustom, 0.45) != 0.45 ||
+		KeepForProfile(ProfileCustom, 0) != 0.65 {
+		t.Fatal("custom rate mapping drifted")
+	}
+	// Unknown/empty profiles stay at Balanced; legacy names still resolve.
+	if KeepForProfile("bogus", 0) != 0.65 || KeepForProfile("", 0) != 0.65 ||
+		KeepForProfile(" HIGH ", 0) != 0.5 || KeepForProfile("middle", 0) != 0.65 {
+		t.Fatal("compression profile defaulting drifted")
 	}
 }
 
-// TestConfigFromProfileScrollLevel pins that the Scroll budget level owns the
-// effective keep rate and switch, while the stored compressor.rate stays the
-// fallback for profiles without a level.
-func TestConfigFromProfileScrollLevel(t *testing.T) {
+func TestProfileFromConfig(t *testing.T) {
+	t.Parallel()
+	cases := map[string]map[string]any{
+		"missing":         nil,
+		"empty object":    {},
+		"balanced":        {"compressor": map[string]any{"profile": "balanced"}},
+		"case and space":  {"compressor": map[string]any{"profile": " STRONG "}},
+		"legacy high":     {"compressor": map[string]any{"profile": "high"}},
+		"legacy rate":     {"compressor": map[string]any{"rate": 0.9}},
+		"invalid profile": {"compressor": map[string]any{"profile": "bogus", "rate": 0.9}},
+	}
+	want := map[string]string{
+		"missing":         ProfileBalanced,
+		"empty object":    ProfileBalanced,
+		"balanced":        ProfileBalanced,
+		"case and space":  ProfileStrong,
+		"legacy high":     ProfileStrong,
+		"legacy rate":     ProfileCustom,
+		"invalid profile": ProfileBalanced,
+	}
+	for name, config := range cases {
+		if got := ProfileFromConfig(config); got != want[name] {
+			t.Fatalf("%s profile = %q, want %q", name, got, want[name])
+		}
+	}
+}
+
+// TestConfigFromProfileProfile pins that the compressor profile owns the
+// effective keep rate and switch; a legacy stored rate with no profile becomes
+// Custom so it is not silently changed.
+func TestConfigFromProfileProfile(t *testing.T) {
 	t.Parallel()
 	base := testConfig()
-	level := func(value string) map[string]any {
-		return map[string]any{
-			"compressor": map[string]any{"rate": 0.9},
-			"scroll": map[string]any{
-				"budget": map[string]any{"compression": value},
-			},
-		}
+	profile := func(value string) map[string]any {
+		return map[string]any{"compressor": map[string]any{"profile": value}}
 	}
 
-	// No level: the stored rate is used as-is.
 	cfg := ConfigFromProfile(map[string]any{"compressor": map[string]any{"rate": 0.9}}, base)
-	if cfg.Rate != 0.9 || !cfg.Enabled {
-		t.Fatalf("no level = %+v", cfg)
+	if cfg.Profile != ProfileCustom || cfg.Rate != 0.9 || !cfg.Enabled {
+		t.Fatalf("legacy rate = %+v", cfg)
 	}
 
-	for levelName, want := range map[string]float64{"high": 0.5, "middle": 0.65, "low": 0.8} {
-		cfg = ConfigFromProfile(level(levelName), base)
-		if cfg.Rate != want || !cfg.Enabled {
-			t.Fatalf("level %q = %+v", levelName, cfg)
+	for profileName, want := range map[string]float64{
+		ProfileStrong: 0.5, ProfileBalanced: 0.65, ProfileLight: 0.8,
+	} {
+		cfg = ConfigFromProfile(profile(profileName), base)
+		if cfg.Profile != profileName || cfg.Rate != want || !cfg.Enabled {
+			t.Fatalf("profile %q = %+v", profileName, cfg)
 		}
+	}
+
+	// Custom uses the stored rate.
+	cfg = ConfigFromProfile(map[string]any{"compressor": map[string]any{
+		"profile": ProfileCustom, "rate": 0.45,
+	}}, base)
+	if cfg.Profile != ProfileCustom || cfg.Rate != 0.45 || !cfg.Enabled {
+		t.Fatalf("custom = %+v", cfg)
 	}
 
 	// Off disables the server worker entirely (the C bucket is disabled too).
-	cfg = ConfigFromProfile(level("off"), base)
-	if cfg.Enabled {
-		t.Fatalf("off level left the worker enabled: %+v", cfg)
+	cfg = ConfigFromProfile(profile(ProfileOff), base)
+	if cfg.Profile != ProfileOff || cfg.Rate != 0 || cfg.Enabled {
+		t.Fatalf("off profile left the worker enabled: %+v", cfg)
 	}
 
-	// An explicit server.enabled false is not re-enabled by a level.
+	// An explicit server.enabled false is not re-enabled by a profile.
 	offBase := base
 	offBase.Enabled = false
-	if cfg := ConfigFromProfile(level("high"), offBase); cfg.Enabled || cfg.Rate != 0.5 {
+	if cfg := ConfigFromProfile(profile(ProfileStrong), offBase); cfg.Enabled || cfg.Rate != 0.5 {
 		t.Fatalf("explicit disable = %+v", cfg)
 	}
 }

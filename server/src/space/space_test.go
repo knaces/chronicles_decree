@@ -216,6 +216,67 @@ func TestSpaceResetKeepsConnections(t *testing.T) {
 	}
 }
 
+// TestMigrateLegacyScrollCompression pins the Phase-2 move: the removed
+// scroll.budget.compression value becomes compressor.profile and the old key
+// is deleted, even when the seed pass already filled the default profile.
+func TestMigrateLegacyScrollCompression(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	base := defaults.Defaults{
+		App: defaults.App{Compression: defaults.Compression{
+			Enabled: true, Profile: "balanced", Rate: 0.65, KeepTurns: 8, MinChars: 80,
+			ChunkSize: 256, ChunkOverlap: 20, Model: "Xenova/test", Quantize: "auto",
+		}},
+		User: defaults.User{Scroll: defaults.Scroll{
+			TurnGrouping: "full_round", PartyTurnGrouping: "party_rows",
+		}},
+	}
+	mgr := NewManager(data, "", "", base, api.NewClient())
+	defer mgr.Close(context.Background())
+	ctx := context.Background()
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	profile, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	scroll, _ := profile.Config["scroll"].(map[string]any)
+	budget, _ := scroll["budget"].(map[string]any)
+	if budget == nil {
+		budget = map[string]any{}
+	}
+	budget["compression"] = "high"
+	scroll["budget"] = budget
+	profile.Config["scroll"] = scroll
+	compressorConfig, _ := profile.Config["compressor"].(map[string]any)
+	if compressorConfig == nil {
+		compressorConfig = map[string]any{}
+	}
+	delete(compressorConfig, "profile")
+	profile.Config["compressor"] = compressorConfig
+	if _, err := sp.Profile.Update(ctx, profile); err != nil {
+		t.Fatalf("seed legacy config: %v", err)
+	}
+
+	mgr.migrateLegacyCompressionProfile(ctx, 1, sp.Profile)
+
+	got, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile after migration: %v", err)
+	}
+	gotScroll, _ := got.Config["scroll"].(map[string]any)
+	gotBudget, _ := gotScroll["budget"].(map[string]any)
+	if _, ok := gotBudget["compression"]; ok {
+		t.Fatalf("legacy compression key survived: %#v", gotBudget)
+	}
+	gotCompressor, _ := got.Config["compressor"].(map[string]any)
+	if gotCompressor["profile"] != "strong" {
+		t.Fatalf("compression profile = %#v", gotCompressor["profile"])
+	}
+}
+
 // TestIdleSpacesCloseAndReopen pins the inactive-profile reaper: an unused
 // space closes (checkpointing through Store.Close) and the next Get reopens
 // it, while an in-flight request protects the current instance.
@@ -941,6 +1002,9 @@ func TestSpaceMaterializesScroll(t *testing.T) {
 		User: defaults.User{Scroll: defaults.Scroll{
 			TurnGrouping:      "full_round",
 			PartyTurnGrouping: "party_rows",
+			Lore: defaults.LoreBudget{
+				Percent: 25, TransientPercent: 40, AppendPercent: 10,
+			},
 		}},
 	}
 	ctx := context.Background()
@@ -951,6 +1015,9 @@ func TestSpaceMaterializesScroll(t *testing.T) {
 	}
 	if got := sp.Defaults.User.Scroll.TurnGrouping; got != "full_round" {
 		t.Fatalf("seeded scroll grouping = %q", got)
+	}
+	if got := sp.Defaults.User.Scroll.Lore.Percent; got != 25 {
+		t.Fatalf("seeded lore percent = %d", got)
 	}
 	profile, err := sp.Profile.Get(ctx)
 	if err != nil {
@@ -974,5 +1041,164 @@ func TestSpaceMaterializesScroll(t *testing.T) {
 	}
 	if got := sp2.Defaults.User.Scroll.TurnGrouping; got != "party_rows" {
 		t.Fatalf("edited scroll grouping = %q", got)
+	}
+}
+
+// TestMaterializeConnectionScrollOnce pins the Phase-3 move: the legacy
+// profile budget/cache is copied to chat-capable connections with no
+// config.scroll, the new profile lore shape is rebuilt, and the marker keeps a
+// reset/reopen from running the copy again.
+func TestMaterializeConnectionScrollOnce(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	base := defaults.Defaults{
+		Connection: defaults.ConnectionDefaults{Scroll: defaults.ConnectionScroll{
+			Budget: defaults.ConnectionBudget{
+				Mode: "simple", Preset: "balanced", CurrentTurnPercent: 5,
+				RecentRounds: 4, RampMin: 8192, RampMax: 65536,
+			},
+			Cache: defaults.ScrollCache{
+				TTLSecs: 86400, DeathSecs: 604800,
+				PreviousResponseID: "auto", PromptCacheKey: "auto",
+			},
+		}},
+		User: defaults.User{Scroll: defaults.Scroll{
+			TurnGrouping: "full_round", PartyTurnGrouping: "party_rows",
+			Lore: defaults.LoreBudget{
+				Percent: 25, TransientPercent: 40, AppendPercent: 10,
+			},
+		}},
+	}
+	ctx := context.Background()
+	dir := filepath.Join(data, "users", "1")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.Open(dir)
+	if err != nil {
+		t.Fatalf("prepare store: %v", err)
+	}
+	legacyConfig := map[string]any{
+		"scroll": map[string]any{
+			"turn_grouping": "party_rows",
+			"cache": map[string]any{
+				"ttl_secs": 60, "death_secs": 120,
+				"previous_response_id": "off", "prompt_cache_key": "off",
+			},
+			"lore": map[string]any{"max_tokens": 12000, "max_percent": 25},
+			"budget": map[string]any{
+				"mode": "advanced", "preset": "traditional", "rebuild_turns": 6,
+				"recent_rounds": 9, "lore_tokens": 1000, "lore_percent": 20,
+				"lore_transient_percent": 30, "lore_append_percent": 15,
+				"allow_lore_overage": true, "shares": map[string]any{"verbatim": 0.5},
+				"ramp_min": 1000, "ramp_max": 2000,
+			},
+		},
+	}
+	raw, err := json.Marshal(legacyConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "User", Config: string(raw)}); err != nil {
+		t.Fatalf("prepare profile: %v", err)
+	}
+	account, err := store.CreateAPI(ctx, storage.APIRecord{
+		Name: "openai", Connection: "https://api.openai.com/v1", API: "openai",
+	})
+	if err != nil {
+		t.Fatalf("prepare api: %v", err)
+	}
+	plain, err := store.CreateConnection(ctx, storage.ConnectionRecord{
+		Type: "chat", Name: "plain", APIID: account.ID, Config: json.RawMessage(`{"model":"m"}`),
+	})
+	if err != nil {
+		t.Fatalf("prepare chat: %v", err)
+	}
+	image, err := store.CreateConnection(ctx, storage.ConnectionRecord{
+		Type: "image", Name: "image", APIID: account.ID, Config: json.RawMessage(`{"model":"img"}`),
+	})
+	if err != nil {
+		t.Fatalf("prepare image: %v", err)
+	}
+	owned, err := store.CreateConnection(ctx, storage.ConnectionRecord{
+		Type: "multimodal", Name: "owned", APIID: account.ID,
+		Config: json.RawMessage(`{"model":"mm","scroll":{"budget":{"mode":"simple","recent_rounds":2}}}`),
+	})
+	if err != nil {
+		t.Fatalf("prepare owned: %v", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("prepare close: %v", err)
+	}
+
+	mgr := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr.Close(ctx)
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	profile, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if profile.Config["connection_scroll_materialized"] != true {
+		t.Fatalf("marker = %#v", profile.Config["connection_scroll_materialized"])
+	}
+	scroll := profile.Config["scroll"].(map[string]any)
+	if _, ok := scroll["budget"]; ok {
+		t.Fatalf("legacy budget survived: %#v", scroll)
+	}
+	if _, ok := scroll["cache"]; ok {
+		t.Fatalf("legacy cache survived: %#v", scroll)
+	}
+	lore := scroll["lore"].(map[string]any)
+	if lore["tokens"] != float64(1000) || lore["percent"] != float64(20) ||
+		lore["transient_percent"] != float64(30) || lore["append_percent"] != float64(15) ||
+		lore["allow_overage"] != true {
+		t.Fatalf("lore not migrated: %#v", lore)
+	}
+
+	got, err := sp.APIs.GetConnection(ctx, plain.ID)
+	if err != nil {
+		t.Fatalf("plain connection: %v", err)
+	}
+	if got.Config == nil || got.Config.Scroll == nil {
+		t.Fatalf("plain connection not materialized: %+v", got.Config)
+	}
+	if got.Config.Scroll.Budget.Mode != "advanced" ||
+		got.Config.Scroll.Budget.Preset != "traditional" ||
+		got.Config.Scroll.Budget.RebuildTurns != 6 ||
+		got.Config.Scroll.Budget.RecentRounds != 9 ||
+		got.Config.Scroll.Cache.TTLSecs != 60 {
+		t.Fatalf("copied scroll = %+v", got.Config.Scroll)
+	}
+	img, err := sp.APIs.GetConnection(ctx, image.ID)
+	if err != nil {
+		t.Fatalf("image connection: %v", err)
+	}
+	if img.Config != nil && img.Config.Scroll != nil {
+		t.Fatalf("image connection received scroll: %+v", img.Config.Scroll)
+	}
+	kept, err := sp.APIs.GetConnection(ctx, owned.ID)
+	if err != nil {
+		t.Fatalf("owned connection: %v", err)
+	}
+	if kept.Config == nil || kept.Config.Scroll == nil ||
+		kept.Config.Scroll.Budget.RecentRounds != 2 {
+		t.Fatalf("existing scroll overwritten: %+v", kept.Config.Scroll)
+	}
+
+	if _, err := sp.Reset(ctx, false); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	profile, err = sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile after reset: %v", err)
+	}
+	if profile.Config["connection_scroll_materialized"] != true {
+		t.Fatalf("reset cleared the marker: %#v", profile.Config["connection_scroll_materialized"])
+	}
+	if got, err := sp.APIs.GetConnection(ctx, plain.ID); err != nil || got.Config.Scroll == nil {
+		t.Fatalf("reset rewrote the connection block: %+v (%v)", got.Config, err)
 	}
 }

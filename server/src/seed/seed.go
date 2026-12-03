@@ -153,6 +153,7 @@ func (s *Service) Units() []Unit {
 	if c := s.defaults.App.Compression; c.Model != "" {
 		add("compressor", "compressor", "configs/app.json#app.compression", map[string]any{
 			"enabled":      c.Enabled,
+			"profile":      c.Profile,
 			"rate":         c.Rate,
 			"keepTurns":    c.KeepTurns,
 			"minChars":     c.MinChars,

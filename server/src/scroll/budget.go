@@ -164,31 +164,6 @@ func resolveShares(mcw int, cfg defaults.Budget) resolvedShares {
 	return out
 }
 
-// PreviewBudget plans a prompt from configuration without a chat. It fills
-// the configured CT buffer when the caller did not measure a current turn, so
-// Settings → Scroll and the engine share one planner instead of mirroring the
-// arithmetic in TypeScript.
-func PreviewBudget(mcw int, cfg defaults.Budget, hard BudgetHard, loreBudget, loreOverage int) BudgetReport {
-	if mcw <= 0 {
-		mcw = DefaultMaxWindow
-	}
-	if hard.CurrentTurn <= 0 {
-		bufferCT := cfg.CurrentTurnTokens
-		if bufferCT <= 0 {
-			pct := cfg.CurrentTurnPercent
-			if pct <= 0 {
-				pct = 5
-			}
-			bufferCT = clampInt(mcw*pct/100, 512, 4000)
-		}
-		hard.CurrentTurn = clampInt(bufferCT, 0, mcw)
-	}
-	if loreBudget <= 0 {
-		loreBudget = LoreBudgetFor(mcw, cfg)
-	}
-	return PlanBudget(mcw, defaults.EnsureBudget(cfg), hard, loreBudget, loreOverage)
-}
-
 // LoreBudgetFor is the configured lore ceiling: the smaller non-zero side of
 // `lore_tokens` (0..64000) and `lore_percent` (0..80) x MCW, rounded to the
 // nearest token. Both zero means uncapped (0). The engine and the Settings /
@@ -295,24 +270,26 @@ func normalizedBudgetPreset(preset string) string {
 	return "balanced"
 }
 
-func normalizedCompression(level string) string {
-	switch strings.ToLower(strings.TrimSpace(level)) {
-	case "high":
-		return "high"
-	case "low":
-		return "low"
-	case "off":
-		return "off"
+func normalizedCompression(profile string) string {
+	switch strings.ToLower(strings.TrimSpace(profile)) {
+	case compressor.ProfileOff:
+		return compressor.ProfileOff
+	case compressor.ProfileLight, "low":
+		return compressor.ProfileLight
+	case compressor.ProfileStrong, "high":
+		return compressor.ProfileStrong
+	case compressor.ProfileCustom:
+		return compressor.ProfileCustom
 	default:
-		return "middle"
+		return compressor.ProfileBalanced
 	}
 }
 
-// CompressionKeep maps a level to the fraction of tokens kept by the
+// CompressionKeep maps a profile to the fraction of tokens kept by the
 // compressor. Off returns 0. The mapping itself lives in the compressor
 // package so the browser, server worker, and budget plan cannot drift.
-func CompressionKeep(level string) float64 {
-	return compressor.KeepForLevel(level)
+func CompressionKeep(profile string) float64 {
+	return compressor.KeepForProfile(profile, 0)
 }
 
 // AutoRebuildTurns is the plan's default cadence.

@@ -30,13 +30,15 @@ One API backs many connections; a connection never overrides the base URL or aut
 - Model catalog: LiteLLM snapshot at `<data>/cache/litellm-models.json`, 24h TTL; a failed refresh keeps the previous catalog.
 - Upstream provider catalog: OpenRouter lists providers per account; NanoGPT lists them per model; cached at `<data>/cache/upstream-providers.json` on the same TTL, and a failed refresh keeps the previous list.
 - Direct OpenAI/Kobold connections ignore the upstream provider selector; only aggregate routers send `provider`.
+- Connection `config.scroll` carries budget and cache lifecycle; lore, grouping, and the compression profile stay profile-owned ([prompting-scroll.md](prompting-scroll.md)).
 
 ## Ownership
 
 | Value | Owner | Notes |
 |---|---|---|
 | API row | `api.API` / `APIConfig` | protocol, base URL, endpoint, auth, headers, max concurrency |
-| Connection row | `api.Connection` / `ConnectionConfig` | type, model, tokenizer, params, extra headers, max concurrency |
+| Connection row | `api.Connection` / `ConnectionConfig` | type, model, tokenizer, params, extra headers, max concurrency, `config.scroll` budget/cache |
+| Connection scroll | `api.ResolveConnection` -> `ResolvedConnection.Scroll` | nil uses shipped `connection.scroll`; no profile budget fallback ([prompting-scroll.md](prompting-scroll.md)) |
 | Resolved target | `api.ResolveAPI` / `ResolveConnection` | folds API plus connection; no caller re-implements |
 | Chat options | `api.ChatOptions` | one parser; `OutputCap()` merges both cap spellings |
 | Image options | `api.ImageOptions` | path, timeout, request JSON at the transport boundary |

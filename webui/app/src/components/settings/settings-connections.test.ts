@@ -142,6 +142,24 @@ beforeEach(() => {
         image_cfg: 7,
       },
     },
+    connection_scroll: {
+      budget: {
+        mode: "simple",
+        preset: "balanced",
+        rebuild_turns: 0,
+        current_turn_tokens: 0,
+        current_turn_percent: 5,
+        recent_rounds: 4,
+        ramp_min: 8192,
+        ramp_max: 65536,
+      },
+      cache: {
+        ttl_secs: 86400,
+        death_secs: 604800,
+        previous_response_id: "auto",
+        prompt_cache_key: "auto",
+      },
+    },
   });
   apiMock.providers.list.mockResolvedValue({
     providers: [
@@ -241,6 +259,7 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  apiMock.connections.update.mockClear();
 });
 
 describe("settings connections local endpoint", () => {
@@ -479,6 +498,275 @@ describe("settings connections editor shell", () => {
     expect(shell.querySelector(".editor-head h3")!.textContent).toBe("Connections");
     expect(shell.querySelector(".editor-body")!.textContent).toContain("Select an item");
     expect((shell.querySelector(".editor-foot") as HTMLElement).textContent?.trim()).toBe("");
+  });
+});
+
+describe("settings connections party short payload", () => {
+  function profileWith(config: Record<string, unknown>) {
+    profileMock.loadProfile.mockResolvedValue({ name: "User", note: "", config });
+  }
+
+  function partyFieldset(el: SettingsConnections): HTMLFieldSetElement | null {
+    return el.shadowRoot!.querySelector("fieldset.party-payload") as HTMLFieldSetElement | null;
+  }
+
+  function partyInput(el: SettingsConnections, name: string): HTMLInputElement {
+    const input = el.shadowRoot!.querySelector(`input[name="${name}"]`) as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+    return input!;
+  }
+
+  it("renders a separate fieldset with the role hint, conditions, and corrected help", async () => {
+    profileWith({
+      connections: {
+        chat_connection: 1,
+        party_response_connection: 1,
+        party_generation_connection: 1,
+      },
+      universe_generation: { party: { connection_id: 1 } },
+    });
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+
+    const fieldset = partyFieldset(el);
+    expect(fieldset).not.toBeNull();
+    expect(fieldset!.querySelector("legend")!.textContent).toContain("Party short payload");
+    const text = fieldset!.textContent ?? "";
+    expect(text).toContain("Force short party payload (specialization)");
+    expect(text).toContain("Profile role: normal chat, party text, universe reaction");
+    expect(text).toContain("Only applies when");
+    expect(text).toContain("separate party connection");
+    expect(text).toContain("default piggyback mode");
+    expect(text).toContain("breaks provider cache");
+    const minHelp = fieldset!.querySelector('ui-help[label="party min window"]');
+    const maxHelp = fieldset!.querySelector('ui-help[label="party max window"]');
+    expect(minHelp?.getAttribute("text")).toContain("Fallback floor");
+    expect(minHelp?.getAttribute("text")).toContain("never raises the short-payload cap");
+    expect(maxHelp?.getAttribute("text")).toContain("0 uses the connection context size");
+    expect(el.shadowRoot!.textContent).not.toContain("Party specialization");
+  });
+
+  it("shows no profile role for an unassigned connection", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+    const text = partyFieldset(el)!.textContent ?? "";
+    expect(text).toContain("Profile role: none");
+    expect(text).toContain("No profile role; a chat can still select this connection.");
+  });
+
+  it("disables both window inputs until the switch is on", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+
+    const checkbox = partyInput(el, "party_specialized_enabled");
+    const min = partyInput(el, "party_specialized_min");
+    const max = partyInput(el, "party_specialized_max");
+    expect(checkbox.checked).toBe(false);
+    expect(min.disabled).toBe(true);
+    expect(max.disabled).toBe(true);
+
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(min.disabled).toBe(false);
+    expect(max.disabled).toBe(false);
+  });
+
+  it("enables the windows for a connection that already has the switch on", async () => {
+    apiMock.connections.list.mockResolvedValue({
+      connections: [
+        {
+          id: 1,
+          type: "chat",
+          name: "local",
+          api_id: 1,
+          config: {
+            model: "local-model",
+            party_specialized: { enabled: true, min_window: 20000, max_window: 40000 },
+          },
+        },
+      ],
+    });
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+
+    expect(partyInput(el, "party_specialized_enabled").checked).toBe(true);
+    expect(partyInput(el, "party_specialized_min").value).toBe("20000");
+    expect(partyInput(el, "party_specialized_max").value).toBe("40000");
+    expect(partyInput(el, "party_specialized_min").disabled).toBe(false);
+    expect(partyInput(el, "party_specialized_max").disabled).toBe(false);
+  });
+
+  it("does not render for image_textgen connections", async () => {
+    const el = await mount();
+    el.select("connection", 3);
+    await settle(el);
+    expect(partyFieldset(el)).toBeNull();
+  });
+
+  it("keeps the saved payload free of party settings when the switch is off", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+    apiMock.connections.update.mockClear();
+    el.shadowRoot!.querySelector("form")!.requestSubmit();
+    await vi.waitFor(() => expect(apiMock.connections.update).toHaveBeenCalled());
+
+    const [, payload] = apiMock.connections.update.mock.calls[0] as [
+      number,
+      { config: Record<string, unknown> },
+    ];
+    expect(payload.config.party_specialized).toBeUndefined();
+    apiMock.connections.update.mockClear();
+  });
+});
+
+describe("settings connections scroll", () => {
+  function scrollFieldset(el: SettingsConnections): HTMLFieldSetElement | null {
+    return el.shadowRoot!.querySelector("fieldset.connection-scroll") as HTMLFieldSetElement | null;
+  }
+
+  function modeSelect(el: SettingsConnections): HTMLSelectElement {
+    const select = scrollFieldset(el)!.querySelector("select") as HTMLSelectElement | null;
+    expect(select).not.toBeNull();
+    return select!;
+  }
+
+  function chatOptions(el: SettingsConnections): HTMLElement & { hideContextSize: boolean } {
+    const editor = el.shadowRoot!.querySelector("chat-options-editor") as
+      | (HTMLElement & { hideContextSize: boolean })
+      | null;
+    expect(editor).not.toBeNull();
+    return editor!;
+  }
+
+  it("renders the Scroll fieldset only for chat-capable connections", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+    expect(scrollFieldset(el)).not.toBeNull();
+    expect(scrollFieldset(el)!.querySelector("legend")!.textContent).toContain("Scroll");
+
+    el.select("connection", 3);
+    await settle(el);
+    expect(scrollFieldset(el)).toBeNull();
+  });
+
+  it("keeps one MCW control: Simple owns it and hides the chat-options row", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+
+    expect(scrollFieldset(el)!.textContent).toContain("Max context window");
+    expect(scrollFieldset(el)!.textContent).not.toContain("Protected blocks");
+    expect(chatOptions(el).hideContextSize).toBe(true);
+
+    const mode = modeSelect(el);
+    mode.value = "advanced";
+    mode.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle(el);
+
+    expect(scrollFieldset(el)!.textContent).not.toContain("Max context window");
+    expect(scrollFieldset(el)!.textContent).toContain("Protected blocks");
+    expect(scrollFieldset(el)!.textContent).toContain("Cache lifecycle");
+    expect(chatOptions(el).hideContextSize).toBe(false);
+  });
+
+  it("includes a stored scroll block and reset-to-shipped clears it", async () => {
+    apiMock.connections.list.mockResolvedValue({
+      connections: [
+        {
+          id: 1,
+          type: "chat",
+          name: "local",
+          api_id: 1,
+          config: {
+            model: "local-model",
+            scroll: {
+              budget: { mode: "advanced", recent_rounds: 9 },
+              cache: { ttl_secs: 60 },
+            },
+          },
+        },
+      ],
+    });
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+
+    const scroller = el as unknown as { _scrollInclude: boolean };
+    expect(scroller._scrollInclude).toBe(true);
+    expect(modeSelect(el).value).toBe("advanced");
+    expect(scrollFieldset(el)!.textContent).toContain("stores its own Scroll block");
+
+    apiMock.connections.update.mockClear();
+    const reset = [...scrollFieldset(el)!.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "reset to shipped",
+    ) as HTMLButtonElement;
+    reset.click();
+    await vi.waitFor(() => expect(apiMock.connections.update).toHaveBeenCalled());
+
+    const [, payload] = apiMock.connections.update.mock.calls[0] as [
+      number,
+      { config: Record<string, unknown> },
+    ];
+    expect(payload.config.scroll).toBeUndefined();
+    expect(scrollFieldset(el)!.textContent).toContain("shipped connection.scroll block");
+  });
+
+  it("omits the scroll block when the user never touches it", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+
+    apiMock.connections.update.mockClear();
+    el.shadowRoot!.querySelector("form")!.requestSubmit();
+    await vi.waitFor(() => expect(apiMock.connections.update).toHaveBeenCalled());
+    const [, payload] = apiMock.connections.update.mock.calls[0] as [
+      number,
+      { config: Record<string, unknown> },
+    ];
+    expect(payload.config.scroll).toBeUndefined();
+  });
+
+  it("includes the edited scroll block on save", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+
+    el.onConnectionScroll({
+      budget: {
+        mode: "advanced",
+        preset: "traditional",
+        rebuild_turns: 6,
+        current_turn_tokens: 0,
+        current_turn_percent: 5,
+        recent_rounds: 4,
+        shares: { reserved: 0.15, verbatim: 0.55, compression: 0.2 },
+        ramp_min: 8192,
+        ramp_max: 65536,
+      },
+      cache: {
+        ttl_secs: 60,
+        death_secs: 120,
+        previous_response_id: "off",
+        prompt_cache_key: "off",
+      },
+    });
+    await settle(el);
+    apiMock.connections.update.mockClear();
+    el.shadowRoot!.querySelector("form")!.requestSubmit();
+    await vi.waitFor(() => expect(apiMock.connections.update).toHaveBeenCalled());
+
+    const [, payload] = apiMock.connections.update.mock.calls[0] as [
+      number,
+      { config: { scroll: { budget: { mode: string }; cache: { ttl_secs: number } } } },
+    ];
+    expect(payload.config.scroll.budget.mode).toBe("advanced");
+    expect(payload.config.scroll.cache.ttl_secs).toBe(60);
   });
 });
 

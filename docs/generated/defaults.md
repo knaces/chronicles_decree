@@ -18,6 +18,7 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `app.compression.keep_turns` | `int` | `configs/app.json` | 8 |
 | `app.compression.min_chars` | `int` | `configs/app.json` | 80 |
 | `app.compression.model` | `string` | `configs/app.json` | Xenova/distilroberta-base |
+| `app.compression.profile` | `string` | `configs/app.json` | balanced |
 | `app.compression.quantize` | `string` | `configs/app.json` | auto |
 | `app.compression.rate` | `float` | `configs/app.json` | 0.65 |
 | `app.compression.server.drop_consecutive` | `bool` | `configs/app.json` | true |
@@ -38,6 +39,16 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `app.sqlite.synchronous` | `string` | `configs/app.json` | normal |
 | `app.sqlite.temp_store` | `string` | `configs/app.json` | memory |
 | `app.starter.universes` | `[]string` | `configs/app.json` | ["LIES","Tavern","Direct Chat"] |
+| `connection.scroll.budget.current_turn_percent` | `int` | `configs/scroll.json` | 5 |
+| `connection.scroll.budget.mode` | `string` | `configs/scroll.json` | simple |
+| `connection.scroll.budget.preset` | `string` | `configs/scroll.json` | balanced |
+| `connection.scroll.budget.ramp_max` | `int` | `configs/scroll.json` | 65536 |
+| `connection.scroll.budget.ramp_min` | `int` | `configs/scroll.json` | 8192 |
+| `connection.scroll.budget.recent_rounds` | `int` | `configs/scroll.json` | 4 |
+| `connection.scroll.cache.death_secs` | `int` | `configs/scroll.json` | 604800 |
+| `connection.scroll.cache.previous_response_id` | `string` | `configs/scroll.json` | auto |
+| `connection.scroll.cache.prompt_cache_key` | `string` | `configs/scroll.json` | auto |
+| `connection.scroll.cache.ttl_secs` | `int` | `configs/scroll.json` | 86400 |
 | `profile.generation.adaptive.enabled` | `bool` | `configs/profile.json` | true |
 | `profile.generation.adaptive.increment_timer_secs` | `int` | `configs/profile.json` | 60 |
 | `profile.generation.adaptive.initial_cooldown_secs` | `int` | `configs/profile.json` | 5 |
@@ -98,22 +109,9 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `user.party_prefix` | `string` | `defines/formatting.json` | ### {{self}} |
 | `user.promptbook` | `[]object` | `defines/instructions.json` | [{"created_by":"System","default_ref":true,"name":"User agency","note":"Early instruction establishing {{user}… |
 | `user.regex.from_provider` | `[]object` | `defines/instructions.json` | [{"boundary_begin":"\u003cimage[^\u003e]*\u003e","boundary_end":"\u003c/image\u003e","capture_once":true,"comm… |
-| `user.scroll.budget.compression` | `string` | `configs/scroll.json` | middle |
-| `user.scroll.budget.current_turn_percent` | `int` | `configs/scroll.json` | 5 |
-| `user.scroll.budget.lore_append_percent` | `int` | `configs/scroll.json` | 10 |
-| `user.scroll.budget.lore_percent` | `int` | `configs/scroll.json` | 25 |
-| `user.scroll.budget.lore_transient_percent` | `int` | `configs/scroll.json` | 40 |
-| `user.scroll.budget.mode` | `string` | `configs/scroll.json` | simple |
-| `user.scroll.budget.preset` | `string` | `configs/scroll.json` | balanced |
-| `user.scroll.budget.ramp_max` | `int` | `configs/scroll.json` | 65536 |
-| `user.scroll.budget.ramp_min` | `int` | `configs/scroll.json` | 8192 |
-| `user.scroll.budget.recent_rounds` | `int` | `configs/scroll.json` | 4 |
-| `user.scroll.cache.death_secs` | `int` | `configs/scroll.json` | 604800 |
-| `user.scroll.cache.previous_response_id` | `string` | `configs/scroll.json` | auto |
-| `user.scroll.cache.prompt_cache_key` | `string` | `configs/scroll.json` | auto |
-| `user.scroll.cache.ttl_secs` | `int` | `configs/scroll.json` | 86400 |
-| `user.scroll.lore.max_percent` | `int` | `configs/scroll.json` | 25 |
-| `user.scroll.lore.max_tokens` | `int` | `configs/scroll.json` | 12000 |
+| `user.scroll.lore.append_percent` | `int` | `configs/scroll.json` | 10 |
+| `user.scroll.lore.percent` | `int` | `configs/scroll.json` | 25 |
+| `user.scroll.lore.transient_percent` | `int` | `configs/scroll.json` | 40 |
 | `user.scroll.party_turn_grouping` | `string` | `configs/scroll.json` | party_rows |
 | `user.scroll.turn_grouping` | `string` | `configs/scroll.json` | full_round |
 | `user.universe_generation.party.final_instruct` | `string` | `defines/instructions.json` | Before generating the universe response, open a <preplan> block summarizing {{party}}'s present-tense actions… |

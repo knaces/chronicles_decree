@@ -51,8 +51,11 @@ type Manager struct {
 	MaxWindow int
 
 	// userDefaults supplies the base prompt configuration (instruction
-	// grouping) until a profile overrides it.
+	// grouping) and the profile Scroll fallback until a profile overrides it.
 	userDefaults defaults.User
+	// connectionDefaults is the shipped connection.scroll block used when a
+	// resolved connection has no stored Scroll block.
+	connectionDefaults defaults.ConnectionScroll
 
 	mu        sync.Mutex
 	engines   map[engineKey]*Engine
@@ -75,8 +78,12 @@ func New(store *storage.Manager, universes *universe.Manager, apis *api.Manager,
 func (m *Manager) SetLorebooks(l *lorebookmgr.Manager) { m.lorebooks = l }
 
 // SetDefaults wires the base prompt configuration (instruction
-// grouping); a profile may override it per key.
+// grouping) and the profile Scroll fallback; a profile may override it per key.
 func (m *Manager) SetDefaults(u defaults.User) { m.userDefaults = u }
+
+// SetConnectionDefaults wires the shipped connection.scroll block used when a
+// connection has no stored Scroll block.
+func (m *Manager) SetConnectionDefaults(s defaults.ConnectionScroll) { m.connectionDefaults = s }
 
 // secretAccounts resolves a secret's normalized account label. It is
 // consumer-defined so scroll does not import the secrets package.
@@ -190,13 +197,13 @@ func (m *Manager) RenderProfile(ctx context.Context, chatID, connID int64, plan 
 	if e.counter == nil {
 		e.counter = counter
 	}
-	settings := m.scrollSettings(ctx)
-	e.refreshLifecycle(settings, time.Now().UnixMilli())
+	connScroll := m.connectionScroll(id.rc)
+	e.refreshLifecycle(connScroll.Cache, time.Now().UnixMilli())
 	payload := BuildProfile(plan, ProfileOptions{
 		ChatID:           chatID,
 		Identity:         id.key,
 		Count:            count,
-		Cache:            settings.Cache,
+		Cache:            connScroll.Cache,
 		StoredPrefixHash: e.responsePrefixHash,
 		StoredResponseID: e.previousResponseID,
 	})
@@ -453,7 +460,7 @@ func (e *Engine) noteChange(change Change) {
 // (static + scroll) and the connection identity. A changed prefix starts a
 // new key and drops the previous response id, because the provider cache
 // cannot be continued across a different prefix.
-func (e *Engine) refreshPromptCache(settings defaults.Scroll, rulesRevision string) {
+func (e *Engine) refreshPromptCache(cache defaults.ScrollCache, rulesRevision string) {
 	h := sha256.New()
 	h.Write([]byte("rules:"))
 	h.Write([]byte(rulesRevision))
@@ -479,12 +486,12 @@ func (e *Engine) refreshPromptCache(settings defaults.Scroll, rulesRevision stri
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
 	e.prefixHash = sum
-	if settings.Cache.PromptCacheKey == "off" {
+	if cache.PromptCacheKey == "off" {
 		e.promptCacheKey = ""
 	} else {
 		e.promptCacheKey = "cd-" + shortHash(strconv.FormatInt(e.chatID, 10)+"|"+e.identity+"|"+sum)
 	}
-	if settings.Cache.PreviousResponseID == "off" {
+	if cache.PreviousResponseID == "off" {
 		e.previousResponseID = ""
 		e.responsePrefixHash = ""
 	}
@@ -531,13 +538,13 @@ func (e *Engine) reusableResponseID() string {
 // clocks. TTL is the provider-cache lifetime: an expired entry must drop its
 // response id even when the prefix hash still matches, because the provider has
 // likely evicted the chain. Death drops the whole derived state.
-func (e *Engine) refreshLifecycle(settings defaults.Scroll, now int64) {
+func (e *Engine) refreshLifecycle(cache defaults.ScrollCache, now int64) {
 	if e.cacheActivity > 0 {
-		if settings.Cache.DeathSecs > 0 &&
-			now-e.cacheActivity > int64(settings.Cache.DeathSecs)*1000 {
+		if cache.DeathSecs > 0 &&
+			now-e.cacheActivity > int64(cache.DeathSecs)*1000 {
 			e.resetCache()
-		} else if settings.Cache.TTLSecs > 0 &&
-			now-e.cacheActivity > int64(settings.Cache.TTLSecs)*1000 {
+		} else if cache.TTLSecs > 0 &&
+			now-e.cacheActivity > int64(cache.TTLSecs)*1000 {
 			e.built = false
 			e.dirtyFrom = -1
 			e.previousResponseID = ""
@@ -548,8 +555,8 @@ func (e *Engine) refreshLifecycle(settings defaults.Scroll, now int64) {
 	if e.createdAt == 0 {
 		e.createdAt = now
 	}
-	if settings.Cache.DeathSecs > 0 {
-		e.deathAt = now + int64(settings.Cache.DeathSecs)*1000
+	if cache.DeathSecs > 0 {
+		e.deathAt = now + int64(cache.DeathSecs)*1000
 	}
 }
 

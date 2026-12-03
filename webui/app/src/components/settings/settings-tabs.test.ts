@@ -24,7 +24,7 @@ describe("settings tab catalog", () => {
     expect(availableSettingsTabs(false).map((tab) => tab.id)).toContain("appearance");
   });
 
-  it("offers the Scroll budget tab", () => {
+  it("offers the profile Scroll tab", () => {
     expect(availableSettingsTabs(false).map((tab) => tab.id)).toContain("scroll");
   });
 

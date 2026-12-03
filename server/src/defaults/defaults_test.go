@@ -152,14 +152,16 @@ func TestShippedDefaultsParse(t *testing.T) {
 	if d.User.UniverseGeneration.User.FinalInstruct == "" {
 		t.Fatal("shipped defaults missing universe user final instruction")
 	}
-	if d.User.Scroll.Cache.TTLSecs <= 0 ||
-		d.User.Scroll.Cache.DeathSecs <= 0 ||
+	if d.Connection.Scroll.Cache.TTLSecs <= 0 ||
+		d.Connection.Scroll.Cache.DeathSecs <= 0 ||
+		d.Connection.Scroll.Budget.Mode == "" ||
+		d.Connection.Scroll.Budget.RecentRounds <= 0 ||
 		d.User.Scroll.PartyTurnGrouping == "" ||
-		d.User.Scroll.Budget.Mode == "" ||
-		d.User.Scroll.Budget.RecentRounds <= 0 ||
-		d.User.Scroll.Lore.MaxTokens <= 0 ||
-		d.User.Scroll.Lore.MaxPercent <= 0 {
-		t.Fatalf("shipped defaults missing scroll settings: %+v", d.User.Scroll)
+		d.User.Scroll.Lore.Percent <= 0 ||
+		d.User.Scroll.Lore.TransientPercent <= 0 ||
+		d.User.Scroll.Lore.AppendPercent <= 0 {
+		t.Fatalf("shipped defaults missing scroll settings: connection=%+v user=%+v",
+			d.Connection.Scroll, d.User.Scroll)
 	}
 	if d.App.Companion.Port == 0 || d.App.Companion.Listen == "" {
 		t.Fatalf("shipped defaults missing companion config: %+v", d.App.Companion)
@@ -207,14 +209,14 @@ func TestParseCompressionDefaults(t *testing.T) {
 	t.Parallel()
 	d, err := Parse([]byte(`{
 		"app": {"compression": {
-			"enabled": true, "model": "Xenova/test",
+			"enabled": true, "profile": "light", "model": "Xenova/test",
 			"server": {"force_tokens": ["\n", "?"], "drop_consecutive": false}
 		}}
 	}`))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if d.App.Compression.Model != "Xenova/test" ||
+	if d.App.Compression.Profile != "light" || d.App.Compression.Model != "Xenova/test" ||
 		len(d.App.Compression.Server.ForceTokens) != 2 ||
 		d.App.Compression.Server.ForceTokens[0] != "\n" ||
 		d.App.Compression.Server.DropConsecutive {

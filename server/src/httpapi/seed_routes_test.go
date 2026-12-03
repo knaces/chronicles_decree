@@ -323,7 +323,7 @@ func TestEffectiveConfig(t *testing.T) {
 		t.Fatalf("scroll = %#v", scroll["turn_grouping"])
 	}
 	compression := body["compression"].(map[string]any)
-	if compression["level"] != "middle" || compression["keep_rate"] != float64(0.65) {
+	if compression["profile"] != "balanced" || compression["keep_rate"] != float64(0.65) {
 		t.Fatalf("compression = %#v", compression)
 	}
 	if seeds, _ := body["seeds"].([]any); len(seeds) != 12 {
@@ -353,7 +353,7 @@ func TestEffectiveConfig(t *testing.T) {
 
 	// Each family resolves through its own layer: a profile edit is visible in
 	// the effective payload immediately.
-	families := `{"config":{"party":{"chain_limit":7},"history":{"main_turns":60},"scroll":{"turn_grouping":"party_rows","budget":{"compression":"high"}}}}`
+	families := `{"config":{"party":{"chain_limit":7},"history":{"main_turns":60},"scroll":{"turn_grouping":"party_rows"},"compressor":{"profile":"strong"}}}`
 	if res := doJSON(t, http.MethodPatch, ts.URL+"/user", families); res.StatusCode != http.StatusOK {
 		t.Fatalf("patch families = %d", res.StatusCode)
 	}
@@ -372,7 +372,7 @@ func TestEffectiveConfig(t *testing.T) {
 		t.Fatalf("scroll turn_grouping = %v", got)
 	}
 	compression = body["compression"].(map[string]any)
-	if compression["level"] != "high" || compression["keep_rate"] != float64(0.5) {
+	if compression["profile"] != "strong" || compression["keep_rate"] != float64(0.5) {
 		t.Fatalf("compression = %#v", compression)
 	}
 }

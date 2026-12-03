@@ -73,6 +73,117 @@ describe("connection form payloads", () => {
     expect(payload.config?.params).toMatchObject({ temperature: 0.3 });
   });
 
+  it("omits the party payload when the specialization switch is off", () => {
+    const payload = connectionPayload(
+      form({
+        type: "chat",
+        name: "Chat",
+        api_id: "2",
+        model: "model-x",
+        other_params: "{}",
+        advanced_chat: "{}",
+        request_json: "{}",
+        extra_header: "{}",
+        party_specialized_enabled: false,
+        party_specialized_min: "24000",
+        party_specialized_max: "48000",
+      }),
+      { providerKey: "openai", chatDraft: defaultChatDraft() },
+    );
+    expect(payload.config?.party_specialized).toBeUndefined();
+  });
+
+  it("keeps the party payload shape when the switch is on", () => {
+    const payload = connectionPayload(
+      form({
+        type: "chat",
+        name: "Chat",
+        api_id: "2",
+        model: "model-x",
+        other_params: "{}",
+        advanced_chat: "{}",
+        request_json: "{}",
+        extra_header: "{}",
+        party_specialized_enabled: true,
+        party_specialized_min: "24000",
+        party_specialized_max: "48000",
+      }),
+      { providerKey: "openai", chatDraft: defaultChatDraft() },
+    );
+    expect(payload.config?.party_specialized).toEqual({
+      enabled: true,
+      min_window: 24000,
+      max_window: 48000,
+    });
+  });
+
+  it("omits the connection scroll block when untouched", () => {
+    const payload = connectionPayload(
+      form({
+        type: "chat",
+        name: "Chat",
+        api_id: "2",
+        model: "model-x",
+        other_params: "{}",
+        advanced_chat: "{}",
+        request_json: "{}",
+        extra_header: "{}",
+      }),
+      { providerKey: "openai", chatDraft: defaultChatDraft() },
+    );
+    expect(payload.config?.scroll).toBeUndefined();
+  });
+
+  it("includes the connection scroll block when edited or stored", () => {
+    const payload = connectionPayload(
+      form({
+        type: "chat",
+        name: "Chat",
+        api_id: "2",
+        model: "model-x",
+        other_params: "{}",
+        advanced_chat: "{}",
+        request_json: "{}",
+        extra_header: "{}",
+      }),
+      {
+        providerKey: "openai",
+        chatDraft: defaultChatDraft(),
+        scroll: {
+          budget: { mode: "advanced", preset: "traditional", recent_rounds: 6 },
+          cache: { ttl_secs: 60 },
+        },
+      },
+    );
+    expect(payload.config?.scroll).toEqual({
+      budget: { mode: "advanced", preset: "traditional", recent_rounds: 6 },
+      cache: { ttl_secs: 60 },
+    });
+  });
+
+  it("keeps the party payload unchanged when only scroll is set", () => {
+    const payload = connectionPayload(
+      form({
+        type: "chat",
+        name: "Chat",
+        api_id: "2",
+        model: "model-x",
+        other_params: "{}",
+        advanced_chat: "{}",
+        request_json: "{}",
+        extra_header: "{}",
+        party_specialized_enabled: false,
+      }),
+      {
+        providerKey: "openai",
+        chatDraft: defaultChatDraft(),
+        scroll: { budget: { mode: "simple" } },
+      },
+    );
+    expect(payload.config?.party_specialized).toBeUndefined();
+    expect(payload.config?.scroll).toEqual({ budget: { mode: "simple" } });
+  });
+
   it("rejects a non-object JSON field", () => {
     expect(() => parseObject("[1,2]", "params")).toThrow("expected a JSON object");
     expect(() => parseObject("{", "params")).toThrow("invalid JSON");

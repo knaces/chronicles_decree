@@ -30,8 +30,24 @@ export const SERVER_COMPRESSOR_QUANTIZE_OPTIONS: ReadonlyArray<{
   { value: "fp16", label: "fp16 (half precision; CUDA recommended)" },
 ];
 
+/** Stored compression profile: light=0.8, balanced=0.65, strong=0.5. */
+export type CompressorProfile = "off" | "light" | "balanced" | "strong" | "custom";
+
+export const COMPRESSOR_PROFILES: ReadonlyArray<{
+  value: CompressorProfile;
+  label: string;
+}> = [
+  { value: "off", label: "Off (0%)" },
+  { value: "light", label: "Light (keep 80%)" },
+  { value: "balanced", label: "Balanced (keep 65%)" },
+  { value: "strong", label: "Strong (keep 50%)" },
+  { value: "custom", label: "Custom" },
+];
+
 export interface CompressorConfig {
   enabled: boolean;
+  /** Profile is the primary owner; rate is only the Custom value. */
+  profile: CompressorProfile;
   /** Fraction of tokens kept (0..1). */
   rate: number;
   /** Newest N turns stay raw (behind the verbatim/volatile tail). */
@@ -173,6 +189,7 @@ export const DEFAULT_FORCE_TOKENS = ["\n", '"', "*", "!", "?", "I", "you", "he",
 export const defaultCompressorConfig: CompressorConfig = {
   // Browser compression is on by default now that the server has a worker.
   enabled: true,
+  profile: "balanced",
   rate: 0.65,
   keepTurns: 8,
   minChars: 80,
@@ -203,6 +220,40 @@ export function isCompressorQuantize(value: unknown): value is CompressorQuantiz
 
 export function isCompressorChunkSize(value: unknown): value is CompressorChunkSize {
   return value === 128 || value === 256 || value === 512;
+}
+
+/** Normalizes the profile, including the removed High/Middle/Low aliases. */
+export function normalizeCompressorProfile(value: string): CompressorProfile {
+  switch (value.trim().toLowerCase()) {
+    case "off":
+      return "off";
+    case "light":
+    case "low":
+      return "light";
+    case "strong":
+    case "high":
+      return "strong";
+    case "custom":
+      return "custom";
+    default:
+      return "balanced";
+  }
+}
+
+/** Keep rate for a profile; Custom uses the stored rate. */
+export function compressorKeepRate(profile: CompressorProfile, rate: number): number {
+  switch (profile) {
+    case "off":
+      return 0;
+    case "light":
+      return 0.8;
+    case "strong":
+      return 0.5;
+    case "custom":
+      return rate > 0 && rate <= 1 ? rate : 0.65;
+    default:
+      return 0.65;
+  }
 }
 
 export function isServerCompressorQuantize(value: unknown): value is ServerCompressorQuantize {
@@ -285,8 +336,15 @@ export function normalizeCompressorConfig(
   const minChars = r.minChars ?? r.min_chars;
   const chunkSize = r.chunkSize ?? r.chunk_size;
   const chunkOverlap = r.chunkOverlap ?? r.chunk_overlap;
+  const rate = typeof r.rate === "number" && r.rate > 0 && r.rate <= 1 ? r.rate : null;
   if (typeof r.enabled === "boolean") cfg.enabled = r.enabled;
-  if (typeof r.rate === "number" && r.rate > 0 && r.rate <= 1) cfg.rate = r.rate;
+  if (typeof r.profile === "string" && r.profile.trim() !== "") {
+    cfg.profile = normalizeCompressorProfile(r.profile);
+  } else if (rate !== null) {
+    // Legacy stored rate with no profile: keep its behavior via Custom.
+    cfg.profile = "custom";
+  }
+  if (rate !== null) cfg.rate = rate;
   if (typeof keepTurns === "number" && keepTurns >= 0) cfg.keepTurns = Math.floor(keepTurns);
   if (typeof minChars === "number" && minChars >= 0) cfg.minChars = Math.floor(minChars);
   if (isCompressorChunkSize(chunkSize)) cfg.chunkSize = chunkSize;
@@ -319,6 +377,7 @@ export function normalizeCompressorConfig(
     }
     if (typeof s.dropConsecutive === "boolean") cfg.server.dropConsecutive = s.dropConsecutive;
   }
+  cfg.rate = compressorKeepRate(cfg.profile, cfg.rate);
   return cfg;
 }
 
@@ -347,6 +406,8 @@ export function effectiveCompressorConfig(
   }
   if (typeof o.model === "string" && o.model.trim() !== "") cfg.model = o.model.trim();
   if (isCompressorQuantize(o.quantize)) cfg.quantize = o.quantize;
+  // Profile is primary: a chat rate override only applies to Custom.
+  cfg.rate = compressorKeepRate(cfg.profile, cfg.rate);
   return cfg;
 }
 
@@ -430,7 +491,7 @@ export class CompressorController {
    * requestLock: only one window holds `compress-chat-<id>`.
    */
   start(chatId: number): void {
-    if (!this.cfg.enabled) {
+    if (!this.cfg.enabled || this.cfg.profile === "off") {
       this.stopLoop();
       return;
     }

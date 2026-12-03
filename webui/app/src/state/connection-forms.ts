@@ -5,7 +5,7 @@
 import { formValue } from "./forms";
 import { IMAGE_FOCUS } from "./commands";
 import { mergeChat, validateChatDraft, type ChatDraft } from "./chat-options";
-import type { API, Connection, EndpointConfig } from "../api/types";
+import type { API, Connection, ConnectionScrollSettings, EndpointConfig } from "../api/types";
 
 /** Parses a JSON field that must hold an object. */
 export function parseObject(text: string, label: string): Record<string, unknown> {
@@ -91,6 +91,8 @@ export interface ConnectionFormContext {
   providerKey: string;
   /** Draft chat options (the structured editor keeps unmanaged keys). */
   chatDraft: ChatDraft;
+  /** Connection Scroll block; nil/omitted means "use the shipped block". */
+  scroll?: ConnectionScrollSettings;
 }
 
 /** Connection row payload. */
@@ -143,6 +145,7 @@ export function connectionPayload(
             max_window: Number(formValue(form, "party_specialized_max")) || 0,
           }
         : undefined,
+      scroll: ctx.scroll,
       multimodal:
         type === "multimodal"
           ? {

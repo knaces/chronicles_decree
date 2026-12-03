@@ -23,10 +23,11 @@ The composed payload never exceeds MCW; the budget report explains each trim.
 ## Precedence
 
 MCW: chat `context.settings.max_tokens` -> connection `ChatOptions.context_size` -> `48000`.
-RBT: chat `context.settings.rebuild_turns` -> `scroll.budget.rebuild_turns` -> `AutoRebuildTurns(MCW)`.
-`AutoRebuildTurns` is `clamp((MCW + 2000) / 4000, 4, 32)`; `0` means auto.
-Budget: Simple formula is the default; Traditional keeps verbatim only; Advanced overrides each share; `compression: off` zeroes C; a share sum above 1 clamps compression, then verbatim, and warns.
-Lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * MCW`; both zero means uncapped.
+RBT: chat `context.settings.rebuild_turns` -> connection `config.scroll.budget.rebuild_turns` -> `AutoRebuildTurns(MCW)`.
+`AutoRebuildTurns` is `clamp((MCW + 2000) / 4000, 4, 32)`; connection `rebuild_turns: 0` means auto on that budget.
+Budget and cache: connection `config.scroll.budget` / `.cache` -> shipped `connection.scroll.*`; Simple formula is the default, Traditional keeps verbatim only, Advanced overrides each share, and a share sum above 1 clamps compression, then verbatim, and warns.
+Compression: profile `user.config.compressor.profile` -> shipped `app.compression`; `off` zeroes the C share and is the master disable.
+Lore and grouping: profile `user.config.scroll.*` -> shipped `user.scroll.*`; lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * MCW`; both zero means uncapped.
 
 ## Ownership
 
@@ -38,8 +39,9 @@ Lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * M
 | Composition | `scroll.Engine.compose` | hard measurement, fit policy, final block order |
 | Budget arithmetic | `PlanBudget` / `allocateBudget` | MCW -> hard blocks -> AT -> R/V/C/S |
 | Identity and prefix | `identityFor` / `refreshPromptCache` | `CacheKey` identity, prefix hash, response-id gate |
+| Cache lifecycle | `connectionScroll` / `refreshPromptCache` | connection TTLs, prompt-cache and response-id modes |
 | Profile build | `scroll.Manager.RenderProfile` / `BuildProfile` | block order, trim, tokens, prefix hash, cache hints |
-| Invalidation | `scroll.Manager.Subscribe` | notify bus -> append or global dirty |
+| Invalidation | `scroll.Manager.Subscribe` | notify bus incl. `KindConnections` -> append or global dirty |
 | Compression | `compressor.Service` / WebUI worker | async scan; browser leader-elected writer; lease skip; stale-write guard |
 
 ## Invariants
@@ -52,22 +54,20 @@ Lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * M
 - CT is the measured newest user row; the configured buffer is only a cache-build reserve when no user turn exists; MRT is `recent_rounds` groups, retaining at least `floor(N/2)` under pressure.
 - `INSTRUCT + CT > MCW` is a hard error; otherwise non-`ignore_budget` lore trims first, then recent rounds; only an unfittable remainder fails.
 - `ignore_budget` lore is exempt from the lore ceiling but not from MCW.
-- Baked lore uses the lore budget first; transient uses the remainder; living appends have a separate always-finite budget.
-- Deferred or over-budget lore never forces a rebuild; it simply misses that turn.
+- Baked lore uses the lore budget first, transient the remainder, and living appends have a separate always-finite budget; deferred or over-budget lore never forces a rebuild and simply misses that turn.
 - Provider identity is `CacheKey` (base URL + secret account + model + cache-affecting option variant); the engine key adds surface, grouping, and profile, the prompt cache key stays prefix-derived, and each profile entry stores its own `previous_response_id` (a reaction never overwrites the scene id).
-- `previous_response_id` is reused only while the profile `PrefixHash` matches; a rebuild or prefix change drops it.
-- TTL expiry rebuilds and drops the response id even when the prefix is identical; death TTL evicts the engine.
-- Managers publish after commit; chat-scoped lore edits map to append, broader edits mark every open engine dirty.
+- `previous_response_id` is reused only while the profile `PrefixHash` matches; a rebuild, prefix change, or TTL expiry drops it, and death TTL evicts the engine.
+- Managers publish after commit; chat-scoped lore edits append, broader edits (including `KindConnections`) mark every open engine dirty; connection scroll is not part of `CacheKey`, and a connection without `config.scroll` uses the shipped block.
 - `compressed_text` is written only by a compressor; the engine reads it and falls back to raw when absent; reply summaries (the seeded `<preplan>` rule) fill `S`.
 - Text edits clear compression state; a server write succeeds only when the source text is unchanged and still uncompressed.
 
 ## Interface
 
 - `GET /chats/{id}/context` returns blocks plus `BudgetReport`, lore fields, `rebuild_turns`, and `turns_since_rebuild`.
-- `POST /chats/{id}/payload` previews the next request; `POST /scroll/preview` plans a profile budget without a chat.
+- `POST /chats/{id}/payload` previews the next request; there is no profile preview endpoint (the chat Context inspector is the live budget surface).
 - `PUT /chats/{id}/turns/{turnID}/compressed` takes `{source, text}` and returns `204`; a stale source is a no-op and an unknown turn is `404`.
 - `scroll.Manager.Window`, `RenderProfile`, `Notify`, `NotifyAll`, `Stale`, `Forget`, `SetResponseID`; `scroll.Window{ConnID, Surface, Grouping, Profile}` selects the payload.
-- `PlanBudget`, `PreviewBudget`, `LoreBudgetFor`, `CompressionKeep`, `AutoRebuildTurns`.
+- `PlanBudget`, `LoreBudgetFor`, `CompressionKeep`, `AutoRebuildTurns`.
 
 ## Failure modes
 

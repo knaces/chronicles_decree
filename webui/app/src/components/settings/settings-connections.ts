@@ -57,6 +57,12 @@ import {
   type ChatDraft,
 } from "../../state/chat-options";
 import { apiPayload, connectionPayload } from "../../state/connection-forms";
+import {
+  connectionScrollDefaults,
+  connectionScrollPayload,
+  effectiveConnectionScroll,
+  type EffectiveConnectionScroll,
+} from "../../state/connection-scroll";
 import "../chat/chat-options-editor";
 import { errorMessage } from "../../api/errors";
 
@@ -100,6 +106,9 @@ export class SettingsConnections extends LitElement {
     _test: { state: true },
     _testing: { state: true },
     _chatDraft: { state: true },
+    _scrollDraft: { state: true },
+    _scrollInclude: { state: true },
+    _connectionScrollDefaults: { state: true },
     _connectionType: { state: true },
     _connectionApiId: { state: true },
     _connectionModel: { state: true },
@@ -634,6 +643,9 @@ export class SettingsConnections extends LitElement {
   declare _test: ConnectionTest | null;
   declare _testing: boolean;
   declare _chatDraft: ChatDraft;
+  declare _scrollDraft: EffectiveConnectionScroll;
+  declare _scrollInclude: boolean;
+  declare _connectionScrollDefaults: EffectiveConnectionScroll;
   declare _connectionType: ConnectionType;
   declare _connectionApiId: number;
   declare _connectionModel: string;
@@ -669,6 +681,9 @@ export class SettingsConnections extends LitElement {
     this._test = null;
     this._testing = false;
     this._chatDraft = defaultChatDraft();
+    this._scrollDraft = connectionScrollDefaults();
+    this._scrollInclude = false;
+    this._connectionScrollDefaults = connectionScrollDefaults();
     this._connectionType = "chat";
     this._connectionApiId = 0;
     this._connectionModel = "";
@@ -734,6 +749,7 @@ export class SettingsConnections extends LitElement {
       this._providers = providers.providers;
       this._clientInfo = clientInfo;
       this._imageDefaults = effective?.defaults?.image ?? {};
+      this._connectionScrollDefaults = connectionScrollDefaults(effective?.connection_scroll);
       this.pruneSelection();
     } catch (err) {
       if (seq !== this.loadSeq) return;
@@ -917,6 +933,7 @@ export class SettingsConnections extends LitElement {
     this._connectionModel = conn?.config?.model ?? "";
     this._connectionProvider = conn?.provider ?? "";
     this.resetChatDraft(conn);
+    this.resetConnectionScroll(conn);
     if (conn?.id) void this.loadConnectionModels(conn.id, false, this._connectionType);
     else if (apiId) void this.loadModels(apiId, false, this._connectionType);
     this.refreshProviders(apiId, this._connectionModel);
@@ -928,8 +945,36 @@ export class SettingsConnections extends LitElement {
     this._chatDraft = draftFromChat(chat);
   }
 
+  /**
+   * Rebuilds the connection Scroll draft. A stored block is included on save;
+   * an absent block is prefilled from the shipped defaults and stays omitted
+   * until the user edits it.
+   */
+  private resetConnectionScroll(conn?: Connection): void {
+    const stored = conn?.config?.scroll;
+    this._scrollDraft = effectiveConnectionScroll(stored, this._connectionScrollDefaults);
+    this._scrollInclude = !!stored;
+  }
+
   onChatDraft = (e: CustomEvent<ChatDraft>): void => {
     this._chatDraft = e.detail;
+  };
+
+  onChatDraftChange = (value: ChatDraft): void => {
+    this._chatDraft = value;
+  };
+
+  onConnectionScroll = (value: EffectiveConnectionScroll): void => {
+    this._scrollDraft = value;
+    this._scrollInclude = true;
+  };
+
+  /** `reset to shipped` clears config.scroll and saves the absence. */
+  resetConnectionScrollToShipped = (e: Event): void => {
+    this._scrollDraft = connectionScrollDefaults(this._connectionScrollDefaults);
+    this._scrollInclude = false;
+    const form = (e.currentTarget as HTMLElement | null)?.closest("form");
+    if (form) form.requestSubmit();
   };
 
   onConnectionModel = (value: string): void => {
@@ -1063,9 +1108,15 @@ export class SettingsConnections extends LitElement {
     try {
       const apiId = Number(formValue(form, "api_id"));
       const providerKey = this.apiFor(apiId)?.protocol ?? this._apiProtocol;
+      const type = formValue(form, "type") as ConnectionType;
+      const chatScroll = type === "chat" || type === "multimodal";
       const payload = connectionPayload(form, {
         providerKey,
         chatDraft: this._chatDraft,
+        scroll:
+          chatScroll && this._scrollInclude
+            ? connectionScrollPayload(this._scrollDraft)
+            : undefined,
       });
       const saved = existing
         ? await api.connections.update(existing.id, payload)
@@ -1080,6 +1131,7 @@ export class SettingsConnections extends LitElement {
       this._connectionProvider = saved.provider ?? "";
       this._apiProtocol = this.apiFor(saved.api_id)?.protocol ?? this._apiProtocol;
       this.resetChatDraft(saved);
+      this.resetConnectionScroll(saved);
       this._test = null;
       void this.loadConnectionModels(saved.id, true);
       this.refreshProviders(saved.api_id, this._connectionModel);

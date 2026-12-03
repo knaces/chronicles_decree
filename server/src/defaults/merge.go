@@ -2,11 +2,12 @@ package defaults
 
 // EnsureBudget fills the arithmetic floor for a missing or partial budget.
 //
-// This is not a config owner: real profiles carry the materialized Scroll seed
-// (C3) and this only applies when a side is absent or zero. The literals mirror
-// the shipped `configs/scroll.json` values so a fixture built without the seed
-// catalog still produces a sane plan; they are intentionally the only remaining
-// code-side budget numbers.
+// This is not a config owner: the runtime composes the planner input from the
+// connection budget + profile lore + compression profile; this only fills a
+// side that is absent or zero. The literals mirror the shipped
+// `configs/scroll.json` values so a fixture built without the catalog still
+// produces a sane plan; they are intentionally the only remaining code-side
+// budget numbers.
 func EnsureBudget(b Budget) Budget {
 	if b.Mode == "" {
 		b.Mode = "simple"
@@ -15,7 +16,7 @@ func EnsureBudget(b Budget) Budget {
 		b.Preset = "balanced"
 	}
 	if b.Compression == "" {
-		b.Compression = "middle"
+		b.Compression = "balanced"
 	}
 	if b.CurrentTurnPercent <= 0 && b.CurrentTurnTokens <= 0 {
 		b.CurrentTurnPercent = 5

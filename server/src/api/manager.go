@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/defaults"
+	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -30,6 +32,16 @@ type Manager struct {
 	// imageDefaults resolves the profile image layer a new or backfilled
 	// image/multimodal connection snapshots. Nil stores only caller values.
 	imageDefaults func(context.Context) ImageDefaults
+	// notifier publishes connection changes after commit so open Scroll
+	// engines rebuild their connection-owned budget/cache.
+	notifier notify.Publisher
+}
+
+// SetNotifier installs the space change bus (nil disables publishing).
+func (m *Manager) SetNotifier(fn notify.PublishFunc) { m.notifier.SetNotifier(fn) }
+
+func (m *Manager) notifyConnections() {
+	m.notifier.Emit(notify.Change{Kind: notify.KindConnections})
 }
 
 // SecretChecker reports whether a named secret exists.
@@ -342,6 +354,7 @@ func (m *Manager) CreateConnection(ctx context.Context, c Connection) (Connectio
 	if err != nil {
 		return Connection{}, err
 	}
+	m.notifyConnections()
 	return connectionFromRecord(row), nil
 }
 
@@ -382,6 +395,47 @@ func (m *Manager) MaterializeImageDefaults(ctx context.Context) (int, error) {
 			continue
 		}
 		changed++
+	}
+	return changed, nil
+}
+
+// MaterializeScrollDefaults copies a legacy profile budget/cache into every
+// chat-capable connection that has no config.scroll. It runs once at space open;
+// existing connection blocks are user-owned and never overwritten. The copy
+// emits one KindConnections so open Scroll engines rebuild.
+func (m *Manager) MaterializeScrollDefaults(ctx context.Context, budget defaults.ConnectionBudget, cache defaults.ScrollCache) (int, error) {
+	conns, err := m.ListConnections(ctx, "")
+	if err != nil {
+		return 0, err
+	}
+	changed := 0
+	for _, c := range conns {
+		if !IsChatConnectionType(c.Type) {
+			continue
+		}
+		if c.Config != nil && c.Config.Scroll != nil {
+			continue
+		}
+		cfg := c.Config
+		if cfg == nil {
+			cfg = &ConnectionConfig{}
+		}
+		cfg.Scroll = &defaults.ConnectionScroll{Budget: budget, Cache: cache}
+		if err := validateConfig(c.Type, cfg); err != nil {
+			log.Printf("api: connection %d: skip scroll defaults: %v", c.ID, err)
+			continue
+		}
+		if _, err := m.store.UpdateConnection(ctx, c.ID, storage.ConnectionRecord{
+			Type: c.Type, Name: c.Name, Provider: c.Provider, APIID: c.APIID,
+			Config: marshalConfig(cfg),
+		}); err != nil {
+			log.Printf("api: connection %d: materialize scroll defaults: %v", c.ID, err)
+			continue
+		}
+		changed++
+	}
+	if changed > 0 {
+		m.notifyConnections()
 	}
 	return changed, nil
 }
@@ -479,12 +533,17 @@ func (m *Manager) UpdateConnection(ctx context.Context, id int64, c Connection) 
 	if err != nil {
 		return Connection{}, err
 	}
+	m.notifyConnections()
 	return connectionFromRecord(row), nil
 }
 
 // DeleteConnection removes a connection row.
 func (m *Manager) DeleteConnection(ctx context.Context, id int64) error {
-	return m.store.DeleteConnection(ctx, id)
+	if err := m.store.DeleteConnection(ctx, id); err != nil {
+		return err
+	}
+	m.notifyConnections()
+	return nil
 }
 
 // ResolveAPI folds an api row into a dialable target without any
@@ -599,6 +658,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, connID int64) (Resolved
 		rc.Tokenizer = c.Config.Tokenizer
 		rc.ProviderConfig = c.Config.ProviderConfig
 		rc.PartySpecialized = c.Config.PartySpecialized
+		rc.Scroll = c.Config.Scroll
 	}
 	return rc, nil
 }

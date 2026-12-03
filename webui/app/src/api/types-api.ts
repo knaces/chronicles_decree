@@ -1,5 +1,7 @@
 // Provider accounts, connections, models, secrets, and health.
 
+import type { ConnectionScrollSettings } from "./types-settings";
+
 export interface ConnectionSummary {
   id: number;
   name: string;
@@ -51,6 +53,8 @@ export interface ConnectionConfig {
     min_window?: number;
     max_window?: number;
   };
+  /** Connection-owned Scroll budget/cache (nil = shipped defaults). */
+  scroll?: ConnectionScrollSettings;
   multimodal?: {
     image?: boolean;
     audio_generate?: boolean;

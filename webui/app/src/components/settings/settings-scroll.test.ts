@@ -2,7 +2,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMock = vi.hoisted(() => ({
-  scroll: { preview: vi.fn(async () => null) },
   profile: {
     reimportSeeds: vi.fn(),
   },
@@ -32,9 +31,14 @@ async function mount(scroll: Record<string, unknown>): Promise<SettingsScroll> {
   return el;
 }
 
+function labels(el: SettingsScroll): string[] {
+  return [...el.shadowRoot!.querySelectorAll("label")].map((label) =>
+    label.textContent?.trim() ?? "",
+  );
+}
+
 beforeEach(() => {
-  apiMock.scroll.preview.mockReset();
-  apiMock.scroll.preview.mockResolvedValue(null);
+  document.body.innerHTML = "";
   apiMock.profile.reimportSeeds.mockReset();
   apiMock.profile.reimportSeeds.mockResolvedValue({
     report: { updated: ["scroll"], unchanged: [], skipped: [] },
@@ -47,45 +51,91 @@ beforeEach(() => {
 });
 
 describe("settings scroll", () => {
-  it("reads the stored scroll value, not the shipped file", async () => {
+  it("reads the stored lore and grouping value", async () => {
     const el = await mount({
       turn_grouping: "party_rows",
-      budget: { recent_rounds: 8 },
+      lore: { percent: 40, append_tokens: 500 },
     });
     expect(el._scroll.turn_grouping).toBe("party_rows");
-    expect(el._scroll.budget.recent_rounds).toBe(8);
+    expect(el._scroll.lore.percent).toBe(40);
+    expect(el._scroll.lore.append_tokens).toBe(500);
   });
 
-  it("resets the budget through the scroll seed unit", async () => {
-    const el = await mount({ budget: { recent_rounds: 8 } });
+  it("renders no budget, cache, compression, or preview controls", async () => {
+    const el = await mount({});
+    const text = labels(el).join(" | ");
+    for (const removed of [
+      "Compression",
+      "Mode",
+      "Preset",
+      "Rebuild turns",
+      "Current turn",
+      "Recent rounds",
+      "Idle TTL",
+      "Death TTL",
+      "Prompt cache key",
+      "Previous response id",
+      "Sample max context window",
+    ]) {
+      expect(text).not.toContain(removed);
+    }
+    expect(el.shadowRoot!.querySelector("budget-bar")).toBeNull();
+  });
+
+  it("resets lore and grouping through the scroll seed unit", async () => {
+    const el = await mount({ lore: { percent: 40 } });
     const reset = [...el.shadowRoot!.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "reset budget",
+      (button) => button.textContent?.trim() === "reset lore & grouping",
     ) as HTMLButtonElement;
     reset.click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(apiMock.profile.reimportSeeds).toHaveBeenCalledWith(
       ["scroll"],
       "accept",
-      { scroll: ["budget"] },
+      { scroll: ["lore", "turn_grouping", "party_turn_grouping"] },
     );
     expect(profileMock.loadProfile).toHaveBeenCalledTimes(2);
   });
 
-  it("saves the full scroll object and clears removed shares", async () => {
-    const el = await mount({ budget: { shares: { verbatim: 0.5 } } });
+  it("saves only the profile grouping and lore domain", async () => {
+    const el = await mount({ lore: { percent: 40 } });
     const scroller = el as unknown as {
-      setShare(key: string, percent: number | null): void;
       save(): Promise<void>;
       _scroll: EffectiveScroll;
     };
-    scroller.setShare("verbatim", null);
+    scroller._scroll = {
+      ...scroller._scroll,
+      lore: { ...scroller._scroll.lore, transient_percent: 55 },
+    };
     await scroller.save();
     expect(profileMock.patchProfile).toHaveBeenCalledTimes(1);
     const patch = profileMock.patchProfile.mock.calls[0][0] as {
-      config: { scroll: { budget: { shares: Record<string, number> } } };
-      clear: string[];
+      config: {
+        scroll: {
+          budget?: unknown;
+          cache?: unknown;
+          lore: { percent: number; transient_percent: number };
+        };
+      };
+      clear?: string[];
     };
-    expect(patch.config.scroll.budget.shares.verbatim).toBeUndefined();
-    expect(patch.clear).toEqual(["budget.shares.verbatim"]);
+    expect(patch.config.scroll.lore.percent).toBe(40);
+    expect(patch.config.scroll.lore.transient_percent).toBe(55);
+    expect(patch.config.scroll.budget).toBeUndefined();
+    expect(patch.config.scroll.cache).toBeUndefined();
+    expect(patch.clear).toBeUndefined();
+  });
+
+  it("opens the connections pane for connection-owned budget and cache", async () => {
+    const el = await mount({});
+    let detail = "";
+    el.addEventListener("open-generation-pane", (event) => {
+      detail = (event as CustomEvent<string>).detail;
+    });
+    const open = [...el.shadowRoot!.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "open connections",
+    ) as HTMLButtonElement;
+    open.click();
+    expect(detail).toBe("connections");
   });
 });

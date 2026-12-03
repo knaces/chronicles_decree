@@ -436,23 +436,35 @@ export class SettingsProfile extends LitElement {
     );
   }
 
+  private openConnections(): void {
+    this.dispatchEvent(
+      new CustomEvent("open-generation-pane", {
+        detail: "connections",
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   // The profile stores the full Scroll object; the summary reads the resolved
-  // server view. The editor itself lives on Settings → Scroll (D-066).
+  // server view. Budget/cache are connection-owned (D-162).
   private scrollSummary(): [string, string][] {
     const stored = this._scroll as {
       turn_grouping?: string;
       party_turn_grouping?: string;
-      cache?: Record<string, unknown>;
+      lore?: Record<string, unknown>;
     };
-    const cache = stored.cache ?? {};
+    const lore = stored.lore ?? {};
     const value = (raw: unknown) => (raw === undefined || raw === null ? "—" : String(raw));
     return [
       ["Turn grouping", value(stored.turn_grouping)],
       ["Party turn grouping", value(stored.party_turn_grouping)],
-      ["Idle TTL (s)", value(cache["ttl_secs"])],
-      ["Death TTL (s)", value(cache["death_secs"])],
-      ["Prompt cache key", value(cache["prompt_cache_key"])],
-      ["Previous response id", value(cache["previous_response_id"])],
+      ["Lore token ceiling", value(lore["tokens"])],
+      ["Lore percent of MCW", value(lore["percent"])],
+      ["Transient share (%)", value(lore["transient_percent"])],
+      ["Append token cap", value(lore["append_tokens"])],
+      ["Append share (%)", value(lore["append_percent"])],
+      ["Allow overage", value(lore["allow_overage"])],
     ];
   }
 
@@ -676,12 +688,14 @@ export class SettingsProfile extends LitElement {
       </fieldset>
 
       <fieldset>
-        <legend>Scroll and cache</legend>
+        <legend>Scroll</legend>
         <div class="hint">
-          Read-only summary of the values this profile resolves to. Edit them in
-          <strong>Settings → Scroll</strong> (grouping, cache TTLs, budget) and
-          <strong>Settings → Compression</strong> (compression knobs). The profile stores the
-          full Scroll values; reset budget restores the shipped budget block.
+          Read-only summary of the profile-wide values. Edit lore and grouping in
+          <strong>Settings → Scroll</strong>; budget, rebuild cadence, and cache lifecycle are per
+          connection in
+          <button type="button" class="link" @click=${this.openConnections}>
+            Settings → Generation → Connections → Scroll</button
+          >. Compression knobs live in <strong>Settings → Compression</strong>.
         </div>
         <dl class="summary">
           ${this.scrollSummary().map(

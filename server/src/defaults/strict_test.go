@@ -98,24 +98,25 @@ func TestMergeOrderAndProvenance(t *testing.T) {
 }
 
 // TestLoadOverrideConfigs pins the deployment layering: overrides merge after
-// the shipped configs, may only touch app.* / user.scroll.*, and are strict.
+// the shipped configs, may only touch app.* / connection.* / user.scroll.*, and
+// are strict.
 func TestLoadOverrideConfigs(t *testing.T) {
 	t.Parallel()
 	shipped := t.TempDir()
 	writeDefaults(t, shipped, "defines/instructions.json",
 		`{"user":{"party_generation":{"single":"SHIPPED"}}}`)
 	writeDefaults(t, shipped, "configs/app.json",
-		`{"app":{"port":8080},"user":{"scroll":{"turn_grouping":"full_round","cache":{"ttl_secs":100}}}}`)
+		`{"app":{"port":8080},"connection":{"scroll":{"cache":{"ttl_secs":100}}},"user":{"scroll":{"turn_grouping":"full_round"}}}`)
 	override := t.TempDir()
 	writeDefaults(t, override, "local.json",
-		`{"app":{"port":9090},"user":{"scroll":{"cache":{"ttl_secs":50}}}}`)
+		`{"app":{"port":9090},"connection":{"scroll":{"cache":{"ttl_secs":50}}}}`)
 
 	d, err := LoadWithOverride(shipped, override)
 	if err != nil {
 		t.Fatalf("LoadWithOverride: %v", err)
 	}
-	if d.App.Port != 9090 || d.User.Scroll.Cache.TTLSecs != 50 {
-		t.Fatalf("override not applied: %+v", d.App)
+	if d.App.Port != 9090 || d.Connection.Scroll.Cache.TTLSecs != 50 {
+		t.Fatalf("override not applied: app=%+v connection=%+v", d.App, d.Connection)
 	}
 	if d.User.Scroll.TurnGrouping != "full_round" || d.User.PartyGeneration.Single != "SHIPPED" {
 		t.Fatalf("shipped values lost: %+v", d.User)
@@ -189,7 +190,9 @@ func TestShippedConfigGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("shipped defaults: %v", err)
 	}
-	payload, err := json.MarshalIndent(map[string]any{"app": d.App, "scroll": d.User.Scroll}, "", "  ")
+	payload, err := json.MarshalIndent(map[string]any{
+		"app": d.App, "connection": d.Connection, "scroll": d.User.Scroll,
+	}, "", "  ")
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -226,6 +229,7 @@ func TestShippedConfigGolden(t *testing.T) {
     },
     "compression": {
       "enabled": true,
+      "profile": "balanced",
       "rate": 0.65,
       "keep_turns": 8,
       "min_chars": 80,
@@ -256,31 +260,32 @@ func TestShippedConfigGolden(t *testing.T) {
       }
     }
   },
+  "connection": {
+    "scroll": {
+      "budget": {
+        "mode": "simple",
+        "preset": "balanced",
+        "current_turn_percent": 5,
+        "recent_rounds": 4,
+        "shares": {},
+        "ramp_min": 8192,
+        "ramp_max": 65536
+      },
+      "cache": {
+        "ttl_secs": 86400,
+        "death_secs": 604800,
+        "previous_response_id": "auto",
+        "prompt_cache_key": "auto"
+      }
+    }
+  },
   "scroll": {
     "turn_grouping": "full_round",
     "party_turn_grouping": "party_rows",
-    "cache": {
-      "ttl_secs": 86400,
-      "death_secs": 604800,
-      "previous_response_id": "auto",
-      "prompt_cache_key": "auto"
-    },
     "lore": {
-      "max_tokens": 12000,
-      "max_percent": 25
-    },
-    "budget": {
-      "mode": "simple",
-      "preset": "balanced",
-      "compression": "middle",
-      "current_turn_percent": 5,
-      "recent_rounds": 4,
-      "lore_percent": 25,
-      "lore_transient_percent": 40,
-      "lore_append_percent": 10,
-      "shares": {},
-      "ramp_min": 8192,
-      "ramp_max": 65536
+      "percent": 25,
+      "transient_percent": 40,
+      "append_percent": 10
     }
   }
 }`
@@ -306,6 +311,9 @@ func TestShippedDefaultsProvenance(t *testing.T) {
 		"app.sqlite":               "configs/app.json",
 		"app.companion":            "configs/app.json",
 		"app.compression":          "configs/app.json",
+		"connection":               "configs/scroll.json",
+		"connection.scroll":        "configs/scroll.json",
+		"connection.scroll.budget": "configs/scroll.json",
 		"user":                     "configs/scroll.json",
 		"user.party_generation":    "defines/instructions.json",
 		"user.universe_generation": "defines/instructions.json",
@@ -320,7 +328,8 @@ func TestShippedDefaultsProvenance(t *testing.T) {
 	}
 	// Every effective key resolves to a source or a built-in fallback, so the
 	// UI never shows a blank origin.
-	if d.Sources["user.image"] == "" || d.Sources["user.scroll.budget"] == "" {
+	if d.Sources["user.image"] == "" || d.Sources["connection.scroll.budget"] == "" ||
+		d.Sources["user.scroll.lore"] == "" {
 		t.Fatalf("missing source labels: %+v", d.Sources)
 	}
 }

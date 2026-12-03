@@ -50,6 +50,7 @@ export class ChatOptionsEditor extends LitElement {
     draft: { attribute: false },
     modelContextWindow: { type: Number, attribute: "model-context-window" },
     modelMaxOutputTokens: { type: Number, attribute: "model-max-output-tokens" },
+    hideContextSize: { type: Boolean, attribute: "hide-context-size" },
   };
 
   static styles = [
@@ -169,11 +170,14 @@ export class ChatOptionsEditor extends LitElement {
   declare draft: ChatDraft;
   declare modelContextWindow: number;
   declare modelMaxOutputTokens: number;
+  /** The connection form's Scroll field owns MCW in Simple mode. */
+  declare hideContextSize: boolean;
 
   constructor() {
     super();
     this.modelContextWindow = 0;
     this.modelMaxOutputTokens = 0;
+    this.hideContextSize = false;
     this.draft = {
       context_size: null,
       max_response: null,
@@ -284,47 +288,51 @@ export class ChatOptionsEditor extends LitElement {
     return html`
       <fieldset>
         <legend>Limits</legend>
-        <div class="opt limit">
-          <span class="label">Context size <ui-help label="context size" text="Prompt budget (max context window). The Scroll rebuilds near this ceiling; unset falls back to the connection context size, then 48k."></ui-help> <span class="state">${this.draft.context_size === null ? "default" : ""}${this.modelContextWindow > 0 ? ` · model max ${shortNumber(this.modelContextWindow)}` : ""}</span></span>
-          <div class="limits">
-            <input
-              type="number"
-              min="0"
-              max=${this.modelContextWindow > 0 ? this.modelContextWindow : undefined}
-              step="1"
-              placeholder="tokens"
-              .value=${this.draft.context_size === null ? "" : String(this.draft.context_size)}
-              @change=${(e: Event) => {
-                const raw = (e.target as HTMLInputElement).value.trim();
-                const n = raw ? Number(raw) : NaN;
-                let value = Number.isFinite(n) ? Math.max(0, Math.round(n)) : null;
-                if (value !== null && this.modelContextWindow > 0) {
-                  value = Math.min(value, this.modelContextWindow);
-                }
-                this.set("context_size", value);
-              }}
-            />
-            <div class="chips">
-              ${CONTEXT_PRESETS.filter((n) => this.modelContextWindow === 0 || n <= this.modelContextWindow).map(
-                (n) => html`<button type="button" @click=${() => this.set("context_size", n)}>${shortNumber(n)}</button>`,
-              )}
-              ${this.modelContextWindow > 0
-                ? html`<button
-                    type="button"
-                    title="use the model's maximum input window"
-                    @click=${() => this.set("context_size", this.modelContextWindow)}
-                  >${shortNumber(this.modelContextWindow)} max</button>`
-                : null}
-            </div>
-          </div>
-          <button
-            type="button"
-            class="reset"
-            title="use provider default"
-            ?disabled=${this.draft.context_size === null}
-            @click=${() => this.set("context_size", null)}
-          >×</button>
-        </div>
+        ${this.hideContextSize
+          ? null
+          : html`
+              <div class="opt limit">
+                <span class="label">Context size <ui-help label="context size" text="Prompt budget (max context window). The Scroll rebuilds near this ceiling; unset falls back to the connection context size, then 48k."></ui-help> <span class="state">${this.draft.context_size === null ? "default" : ""}${this.modelContextWindow > 0 ? ` · model max ${shortNumber(this.modelContextWindow)}` : ""}</span></span>
+                <div class="limits">
+                  <input
+                    type="number"
+                    min="0"
+                    max=${this.modelContextWindow > 0 ? this.modelContextWindow : undefined}
+                    step="1"
+                    placeholder="tokens"
+                    .value=${this.draft.context_size === null ? "" : String(this.draft.context_size)}
+                    @change=${(e: Event) => {
+                      const raw = (e.target as HTMLInputElement).value.trim();
+                      const n = raw ? Number(raw) : NaN;
+                      let value = Number.isFinite(n) ? Math.max(0, Math.round(n)) : null;
+                      if (value !== null && this.modelContextWindow > 0) {
+                        value = Math.min(value, this.modelContextWindow);
+                      }
+                      this.set("context_size", value);
+                    }}
+                  />
+                  <div class="chips">
+                    ${CONTEXT_PRESETS.filter((n) => this.modelContextWindow === 0 || n <= this.modelContextWindow).map(
+                      (n) => html`<button type="button" @click=${() => this.set("context_size", n)}>${shortNumber(n)}</button>`,
+                    )}
+                    ${this.modelContextWindow > 0
+                      ? html`<button
+                          type="button"
+                          title="use the model's maximum input window"
+                          @click=${() => this.set("context_size", this.modelContextWindow)}
+                        >${shortNumber(this.modelContextWindow)} max</button>`
+                      : null}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="reset"
+                  title="use provider default"
+                  ?disabled=${this.draft.context_size === null}
+                  @click=${() => this.set("context_size", null)}
+                >×</button>
+              </div>
+            `}
 
         <div class="opt limit">
           <span class="label">Max response <ui-help label="max response" text="Generation cap. The provider receives max_tokens or max_completion_tokens as chosen below; unset falls back to the connection value."></ui-help> <span class="state">${this.draft.max_response === null ? "default" : ""}${this.modelMaxOutputTokens > 0 ? ` · model max ${shortNumber(this.modelMaxOutputTokens)}` : ""}</span></span>

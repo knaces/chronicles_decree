@@ -19,7 +19,7 @@ function config(keepRate: number): EffectiveConfig {
     history: {},
     party: {},
     scroll: {},
-    compression: { level: "middle", keep_rate: keepRate },
+    compression: { profile: "balanced", keep_rate: keepRate },
     seeds: [],
   } as unknown as EffectiveConfig;
 }

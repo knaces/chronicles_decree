@@ -6,13 +6,16 @@ import "../ui/ui-help";
 import {
   COMPRESSOR_CHUNK_SIZES,
   COMPRESSOR_MODELS,
+  COMPRESSOR_PROFILES,
   COMPRESSOR_SERVER_MODELS,
   SERVER_COMPRESSOR_QUANTIZE_OPTIONS,
+  compressorKeepRate,
   compressorModelLabel,
   formatForceTokens,
   parseForceTokens,
   quantizeOptionsFor,
   type CompressorChunkSize,
+  type CompressorProfile,
   type CompressorQuantize,
   type ServerCompressorQuantize,
 } from "../../state/compressor";
@@ -21,6 +24,7 @@ import {
 export class SettingsCompression extends LitElement {
   static properties = {
     _enabled: { state: true },
+    _profile: { state: true },
     _rate: { state: true },
     _keep: { state: true },
     _minChars: { state: true },
@@ -78,6 +82,7 @@ export class SettingsCompression extends LitElement {
   ];
 
   declare _enabled: boolean;
+  declare _profile: CompressorProfile;
   declare _rate: number;
   declare _keep: number;
   declare _minChars: number;
@@ -101,6 +106,7 @@ export class SettingsCompression extends LitElement {
   constructor() {
     super();
     this._enabled = false;
+    this._profile = "balanced";
     this._rate = 0.65;
     this._keep = 8;
     this._minChars = 80;
@@ -137,6 +143,7 @@ export class SettingsCompression extends LitElement {
   private async load(): Promise<void> {
     const cfg = await loadCompressorConfig();
     this._enabled = cfg.enabled;
+    this._profile = cfg.profile;
     this._rate = cfg.rate;
     this._keep = cfg.keepTurns;
     this._minChars = cfg.minChars;
@@ -162,7 +169,11 @@ export class SettingsCompression extends LitElement {
   private currentConfig() {
     return {
       enabled: this._enabled,
-      rate: this._rate,
+      profile: this._profile,
+      rate:
+        this._profile === "custom"
+          ? this._rate
+          : compressorKeepRate(this._profile, this._rate),
       keepTurns: this._keep,
       minChars: this._minChars,
       chunkSize: this._chunkSize,
@@ -201,6 +212,13 @@ export class SettingsCompression extends LitElement {
       }),
     );
     this._status = "retrying…";
+  }
+
+  private setProfile(value: CompressorProfile): void {
+    this._profile = value;
+    if (value === "custom" && (this._rate <= 0 || this._rate > 1)) {
+      this._rate = 0.65;
+    }
   }
 
   private setModel(value: string): void {
@@ -250,12 +268,29 @@ export class SettingsCompression extends LitElement {
         <input type="checkbox" ?disabled=${!this._loaded} .checked=${this._enabled} @change=${(e: Event) => (this._enabled = (e.target as HTMLInputElement).checked)} />
         enabled (browser compression worker; load happens when enabled)
       </label>
-      <label>Rate (fraction of tokens kept) <ui-help label="rate" text="Fallback fraction of tokens kept. The effective value comes from the Scroll compression level (High/Middle/Low/Off) when one is set."></ui-help>
-        <input type="number" min="0.4" max="0.9" step="0.05" ?disabled=${!this._loaded} .value=${String(this._rate)} @change=${(e: Event) => (this._rate = Number((e.target as HTMLInputElement).value))} />
-        <span class="muted">
-          The Scroll compression level (Settings → Scroll: High 50%, Middle 65%, Low 80%, Off)
-          is the effective topic; this rate is the fallback when no level is set.
-        </span>
+      <label>Profile <ui-help label="compression profile" text="Light keeps 80%, Balanced 65%, Strong 50%. Off is the master disable; Custom uses the rate below."></ui-help>
+        <select
+          ?disabled=${!this._loaded}
+          .value=${this._profile}
+          @change=${(e: Event) => this.setProfile((e.target as HTMLSelectElement).value as CompressorProfile)}
+        >
+          ${COMPRESSOR_PROFILES.map(
+            (option) => html`<option value=${option.value} ?selected=${option.value === this._profile}>
+              ${option.label}
+            </option>`,
+          )}
+        </select>
+      </label>
+      <label>Custom keep rate <ui-help label="custom keep rate" text="Fraction of tokens kept for the Custom profile (0.1..0.9); the simple profiles ignore it."></ui-help>
+        <input
+          type="number"
+          min="0.1"
+          max="0.9"
+          step="0.05"
+          ?disabled=${!this._loaded || this._profile !== "custom"}
+          .value=${String(this._rate)}
+          @change=${(e: Event) => (this._rate = Number((e.target as HTMLInputElement).value))}
+        />
       </label>
       <label>Keep newest N turns raw <ui-help label="keep newest turns" text="The newest turns are never compressed; the Scroll always renders them verbatim."></ui-help>
         <input type="number" min="0" ?disabled=${!this._loaded} .value=${String(this._keep)} @change=${(e: Event) => (this._keep = Number((e.target as HTMLInputElement).value))} />

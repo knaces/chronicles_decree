@@ -1,48 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { profileMock, effectiveMock } = vi.hoisted(() => ({
+const { profileMock } = vi.hoisted(() => ({
   profileMock: vi.fn(),
-  effectiveMock: vi.fn(),
 }));
 
 vi.mock("./profile", () => ({
   loadProfile: profileMock,
   saveUserConfig: vi.fn(),
 }));
-vi.mock("../api/client", () => ({
-  api: {
-    profile: { effective: effectiveMock },
-  },
-}));
 
-import { invalidateEffectiveConfig } from "./effective";
 import { loadCompressorConfig } from "./config";
 import { defaultCompressorConfig } from "./compressor";
 
 describe("loadCompressorConfig", () => {
   beforeEach(() => {
     profileMock.mockReset();
-    effectiveMock.mockReset();
     vi.stubGlobal("localStorage", {
       getItem: () => null,
       setItem: () => undefined,
       removeItem: () => undefined,
     });
-    invalidateEffectiveConfig();
-  });
-
-  it("takes the keep rate from the server's effective compression topic", async () => {
-    profileMock.mockResolvedValue({ config: { compressor: { rate: 0.9 } } });
-    effectiveMock.mockResolvedValue({ compression: { level: "middle", keep_rate: 0.65 } });
-    const cfg = await loadCompressorConfig();
-    expect(cfg.rate).toBe(0.65);
-    expect(cfg.enabled).toBe(true);
   });
 
   it("reads the seeded profile compressor values", async () => {
     profileMock.mockResolvedValue({
       config: {
         compressor: {
+          enabled: true,
+          profile: "light",
           rate: 0.7,
           keepTurns: 4,
           chunkSize: 512,
@@ -50,33 +35,44 @@ describe("loadCompressorConfig", () => {
         },
       },
     });
-    effectiveMock.mockResolvedValue({ compression: { level: "", keep_rate: 0 } });
     const cfg = await loadCompressorConfig();
-    expect(cfg.rate).toBe(0.7);
+    expect(cfg.profile).toBe("light");
+    expect(cfg.rate).toBe(0.8);
     expect(cfg.keepTurns).toBe(4);
     expect(cfg.chunkSize).toBe(512);
     expect(cfg.model).toBe("seed/model");
   });
 
-  it("falls back to code defaults for a pre-seed profile", async () => {
-    profileMock.mockResolvedValue({ config: {} });
-    effectiveMock.mockResolvedValue({ compression: { level: "", keep_rate: 0 } });
-    const cfg = await loadCompressorConfig();
-    expect(cfg).toEqual(defaultCompressorConfig);
-  });
-
-  it("disables the worker when the level resolves to a zero keep rate", async () => {
-    profileMock.mockResolvedValue({ config: {} });
-    effectiveMock.mockResolvedValue({ compression: { level: "off", keep_rate: 0 } });
-    const cfg = await loadCompressorConfig();
-    expect(cfg.enabled).toBe(false);
-  });
-
-  it("keeps the stored rate when no level is present", async () => {
+  it("treats a legacy stored rate with no profile as Custom", async () => {
     profileMock.mockResolvedValue({ config: { compressor: { rate: 0.9 } } });
-    effectiveMock.mockResolvedValue({ compression: { level: "", keep_rate: 0 } });
     const cfg = await loadCompressorConfig();
+    expect(cfg.profile).toBe("custom");
     expect(cfg.rate).toBe(0.9);
     expect(cfg.enabled).toBe(true);
+  });
+
+  it("uses the Custom rate only for the Custom profile", async () => {
+    profileMock.mockResolvedValue({
+      config: { compressor: { profile: "strong", rate: 0.9 } },
+    });
+    const cfg = await loadCompressorConfig();
+    expect(cfg.profile).toBe("strong");
+    expect(cfg.rate).toBe(0.5);
+  });
+
+  it("keeps Off zeroed while leaving the worker switch stored", async () => {
+    profileMock.mockResolvedValue({
+      config: { compressor: { enabled: true, profile: "off", rate: 0.9 } },
+    });
+    const cfg = await loadCompressorConfig();
+    expect(cfg.profile).toBe("off");
+    expect(cfg.rate).toBe(0);
+    expect(cfg.enabled).toBe(true);
+  });
+
+  it("falls back to code defaults for a pre-seed profile", async () => {
+    profileMock.mockResolvedValue({ config: {} });
+    const cfg = await loadCompressorConfig();
+    expect(cfg).toEqual(defaultCompressorConfig);
   });
 });

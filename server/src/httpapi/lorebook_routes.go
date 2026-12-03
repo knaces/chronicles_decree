@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
-	"chronicles-decree/server/src/compressor"
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/lorebooks"
 )
@@ -277,18 +276,17 @@ type previewCompressionRequest struct {
 }
 
 // previewLorebookCompression returns a compressed candidate without writing it.
-// An omitted rate uses the profile's effective Scroll compression level, the
-// same owner the request path uses; "off" has no keep rate to preview.
+// An omitted rate uses the profile's compression profile, the same owner the
+// request path uses; "off" has no keep rate to preview.
 func (h *handlers) previewLorebookCompression(w http.ResponseWriter, r *http.Request) {
 	route(w, r, http.StatusOK, func(ctx context.Context, req previewCompressionRequest) (any, error) {
 		if strings.TrimSpace(req.Text) == "" {
 			return nil, fmt.Errorf("%w: text is required", apperr.ErrValidation)
 		}
 		if req.Rate == 0 {
-			level := h.effectiveScroll(ctx).Budget.Compression
-			req.Rate = compressor.KeepForLevel(level)
+			req.Rate = h.compressionConfig(ctx).Rate
 			if req.Rate <= 0 {
-				return nil, fmt.Errorf("%w: compression is off; set a Scroll compression level", apperr.ErrValidation)
+				return nil, fmt.Errorf("%w: compression is off; choose a profile in Settings → Compression", apperr.ErrValidation)
 			}
 		}
 		if req.Rate < 0.1 || req.Rate > 0.9 {

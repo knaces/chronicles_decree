@@ -781,24 +781,20 @@ func TestReimportFieldsEmptyShippedLeaf(t *testing.T) {
 	}
 }
 
-// TestReimportFieldsSubtreeResetsScrollBudget pins the object-subtree reset:
-// the shipped budget omits zero leaves and has an empty shares map, so a
-// budget reset replaces the whole subtree instead of merging individual
-// leaves and leaving profile-only keys behind.
-func TestReimportFieldsSubtreeResetsScrollBudget(t *testing.T) {
+// TestReimportFieldsSubtreeResetsScrollLore pins the object-subtree reset:
+// the shipped lore block omits zero leaves, so a lore reset replaces the whole
+// subtree instead of merging individual leaves and leaving profile-only keys
+// behind.
+func TestReimportFieldsSubtreeResetsScrollLore(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	cat := catalog()
 	cat.User.Scroll = defaults.Scroll{
 		TurnGrouping:      "full_round",
 		PartyTurnGrouping: "party_rows",
-		Cache:             defaults.ScrollCache{TTLSecs: 86400, DeathSecs: 604800},
-		Lore:              defaults.ScrollLore{MaxTokens: 12000, MaxPercent: 25},
-		Budget: defaults.Budget{
-			Mode: "simple", Preset: "balanced", Compression: "middle",
-			CurrentTurnPercent: 5, RecentRounds: 4,
-			LorePercent: 25, LoreTransientPercent: 40, LoreAppendPercent: 10,
-			RampMin: 8192, RampMax: 65536,
+		Lore: defaults.LoreBudget{
+			Tokens: 0, Percent: 25, TransientPercent: 40,
+			AppendTokens: 0, AppendPercent: 10, AllowOverage: false,
 		},
 	}
 	store, err := storage.Open(t.TempDir())
@@ -817,10 +813,12 @@ func TestReimportFieldsSubtreeResetsScrollBudget(t *testing.T) {
 	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
 		"scroll": map[string]any{
 			"turn_grouping": "party_rows",
-			"budget": map[string]any{
-				"rebuild_turns": 12,
-				"recent_rounds": 9,
-				"shares":        map[string]any{"verbatim": 0.5},
+			"lore": map[string]any{
+				"tokens":            2048,
+				"percent":           30,
+				"transient_percent": 55,
+				"append_percent":    20,
+				"allow_overage":     true,
 			},
 		},
 	}}); err != nil {
@@ -828,26 +826,25 @@ func TestReimportFieldsSubtreeResetsScrollBudget(t *testing.T) {
 	}
 	if _, err := svc.ReimportFields(ctx, seed.ReimportRequest{
 		IDs:    []string{"scroll"},
-		Fields: map[string][]string{"scroll": {"budget"}},
+		Fields: map[string][]string{"scroll": {"lore"}},
 	}, true); err != nil {
-		t.Fatalf("budget reset: %v", err)
+		t.Fatalf("lore reset: %v", err)
 	}
 	profile, _ := users.Get(ctx)
 	scroll := profile.Config["scroll"].(map[string]any)
-	budget := scroll["budget"].(map[string]any)
-	if budget["recent_rounds"] != float64(4) {
-		t.Fatalf("recent_rounds = %#v", budget["recent_rounds"])
+	lore := scroll["lore"].(map[string]any)
+	if lore["percent"] != float64(25) || lore["transient_percent"] != float64(40) {
+		t.Fatalf("lore not reset: %#v", lore)
 	}
-	if _, present := budget["rebuild_turns"]; present {
-		t.Fatalf("zero leaf should stay absent: %#v", budget)
+	if _, present := lore["tokens"]; present {
+		t.Fatalf("zero leaf should stay absent: %#v", lore)
 	}
-	shares, _ := budget["shares"].(map[string]any)
-	if len(shares) != 0 {
-		t.Fatalf("profile shares survived budget reset: %#v", shares)
+	if _, present := lore["allow_overage"]; present {
+		t.Fatalf("false leaf should stay absent: %#v", lore)
 	}
 	// A subtree reset must not touch sibling scroll values.
 	if scroll["turn_grouping"] != "party_rows" {
-		t.Fatalf("turn_grouping reset with budget: %#v", scroll["turn_grouping"])
+		t.Fatalf("turn_grouping reset with lore: %#v", scroll["turn_grouping"])
 	}
 }
 
@@ -880,20 +877,13 @@ func TestApplyMissingSeedsScrollAndCompressor(t *testing.T) {
 	cat.User.Scroll = defaults.Scroll{
 		TurnGrouping:      "full_round",
 		PartyTurnGrouping: "party_rows",
-		Cache: defaults.ScrollCache{
-			TTLSecs: 86400, DeathSecs: 604800,
-			PreviousResponseID: "auto", PromptCacheKey: "auto",
-		},
-		Lore: defaults.ScrollLore{MaxTokens: 12000, MaxPercent: 25},
-		Budget: defaults.Budget{
-			Mode: "simple", Preset: "balanced", Compression: "middle",
-			CurrentTurnPercent: 5, RecentRounds: 4,
-			LorePercent: 25, LoreTransientPercent: 40, LoreAppendPercent: 10,
-			RampMin: 8192, RampMax: 65536,
+		Lore: defaults.LoreBudget{
+			Tokens: 0, Percent: 25, TransientPercent: 40,
+			AppendTokens: 0, AppendPercent: 10, AllowOverage: false,
 		},
 	}
 	cat.App.Compression = defaults.Compression{
-		Enabled: true, Rate: 0.65, KeepTurns: 8, MinChars: 80,
+		Enabled: true, Profile: "balanced", Rate: 0.65, KeepTurns: 8, MinChars: 80,
 		ChunkSize: 256, ChunkOverlap: 20,
 		Model: "Xenova/distilroberta-base", Quantize: "auto",
 	}
@@ -915,15 +905,24 @@ func TestApplyMissingSeedsScrollAndCompressor(t *testing.T) {
 	if scroll["turn_grouping"] != "full_round" {
 		t.Fatalf("scroll = %#v", scroll)
 	}
-	// 0 = auto survives materialization: the zero-valued budget leaves are
+	// 0 = uncapped survives materialization: zero-valued lore leaves are
 	// omitted, so the runtime reads 0 with its documented meaning.
-	budget, _ := scroll["budget"].(map[string]any)
-	if _, present := budget["rebuild_turns"]; present {
-		t.Fatalf("zero budget leaf should stay absent: %#v", budget)
+	lore, _ := scroll["lore"].(map[string]any)
+	if lore["percent"] != float64(25) || lore["transient_percent"] != float64(40) {
+		t.Fatalf("lore = %#v", lore)
+	}
+	if _, present := lore["tokens"]; present {
+		t.Fatalf("zero lore leaf should stay absent: %#v", lore)
+	}
+	if _, present := scroll["budget"]; present {
+		t.Fatalf("connection budget leaked into the profile: %#v", scroll["budget"])
 	}
 	compressor, _ := profile.Config["compressor"].(map[string]any)
 	if compressor["model"] != "Xenova/distilroberta-base" {
 		t.Fatalf("compressor = %#v", compressor)
+	}
+	if compressor["profile"] != "balanced" {
+		t.Fatalf("compressor profile = %#v", compressor["profile"])
 	}
 	if compressor["keepTurns"] != float64(8) {
 		t.Fatalf("compressor keepTurns = %#v", compressor["keepTurns"])

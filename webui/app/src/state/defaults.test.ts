@@ -15,7 +15,7 @@ describe("defaultsSource", () => {
   it("walks up to the nearest labeled group", () => {
     const d = defaults({ "user.image": "defines/instructions.json" });
     expect(defaultsSource(d, "user.image.textgen_pre")).toBe("defines/instructions.json");
-    expect(defaultsSource(defaults({ user: "configs/scroll.json" }), "user.scroll.budget")).toBe(
+    expect(defaultsSource(defaults({ user: "configs/scroll.json" }), "user.scroll.lore")).toBe(
       "configs/scroll.json",
     );
   });

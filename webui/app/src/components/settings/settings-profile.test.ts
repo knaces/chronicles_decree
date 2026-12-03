@@ -45,7 +45,7 @@ vi.mock("../../state/effective", () => ({
     scroll: {
       turn_grouping: "party_rows",
       party_turn_grouping: "party_rows",
-      cache: { ttl_secs: 3600 },
+      lore: { percent: 40, transient_percent: 55 },
     },
   }),
 }));
@@ -111,7 +111,7 @@ describe("settings profile groups", () => {
       "New chats: cast and promptbook",
       "Prompt grouping (paired delimiters)",
       "Party defaults",
-      "Scroll and cache",
+      "Scroll",
       "Account and sessions",
     ]) {
       expect(text).toContain(legend);
@@ -173,13 +173,31 @@ describe("settings profile groups", () => {
     const el = document.createElement("settings-profile") as SettingsProfile;
     el._scroll = {
       turn_grouping: "party_rows",
-      cache: { ttl_secs: 3600 },
+      lore: { percent: 40 },
     };
     const values = Object.fromEntries(summary(el));
     expect(values["Turn grouping"]).toBe("party_rows");
-    expect(values["Idle TTL (s)"]).toBe("3600");
+    expect(values["Lore percent of MCW"]).toBe("40");
+    // Cache TTLs are connection-owned and no longer summarized here.
+    expect(values["Idle TTL (s)"]).toBeUndefined();
     // An unset stored leaf stays unset; there is no shipped-file fallback.
-    expect(values["Death TTL (s)"]).toBe("—");
+    expect(values["Append share (%)"]).toBe("—");
+  });
+
+  it("points budget and cache at the connection editor", async () => {
+    const el = await mount();
+    const text = el.shadowRoot!.textContent ?? "";
+    expect(text).toContain("Connections → Scroll");
+    let detail = "";
+    el.addEventListener("open-generation-pane", (event) => {
+      detail = (event as CustomEvent<string>).detail;
+    });
+    const link = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>("button.link")].find(
+      (button) => button.textContent?.includes("Connections → Scroll"),
+    );
+    expect(link).toBeTruthy();
+    link!.click();
+    expect(detail).toBe("connections");
   });
 
   it("renders pacing options from the resolved party value", async () => {

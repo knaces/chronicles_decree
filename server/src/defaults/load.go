@@ -71,8 +71,9 @@ func LoadDir(dir string) (Defaults, error) {
 
 // LoadWithOverride loads the shipped defaults directory and then merges an
 // optional deployment override directory (<data>/defaults/configs) after the
-// shipped configs. Overrides may only set app.* and user.scroll.*: defines are
-// shipped-only, so a deployment cannot rewrite prompt text.
+// shipped configs. Overrides may only set app.*, connection.*, and
+// user.scroll.*: defines are shipped-only, so a deployment cannot rewrite
+// prompt text.
 func LoadWithOverride(shippedDir, overrideDir string) (Defaults, error) {
 	info, err := os.Stat(shippedDir)
 	switch {

@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/defaults"
 )
 
 // The provider stack has exactly two layers, and they do not overlap:
@@ -171,6 +172,11 @@ type ConnectionConfig struct {
 	// cache-breaking choice; a different connection uses the short format
 	// automatically.
 	PartySpecialized *PartySpecializedConfig `json:"party_specialized,omitempty"`
+
+	// Scroll owns the budget and cache lifecycle for this connection. Nil
+	// means "use the shipped connection.scroll block"; there is no profile
+	// budget fallback.
+	Scroll *defaults.ConnectionScroll `json:"scroll,omitempty"`
 
 	// ProviderSticky hard-pins the aggregate-router provider selector
 	// (Connection.Provider): no cross-provider fallback. False keeps the
@@ -555,9 +561,12 @@ type ResolvedConnection struct {
 	Params     map[string]any `json:"params,omitempty"`
 	// PartySpecialized mirrors the connection-level specialization setting.
 	PartySpecialized *PartySpecializedConfig `json:"party_specialized,omitempty"`
-	SecretName       string                  `json:"secret_name,omitempty"`
-	AuthScheme       string                  `json:"auth_scheme,omitempty"` // "bearer" (default) | "x-api-key" | "none"
-	Headers          map[string]string       `json:"headers,omitempty"`
+	// Scroll mirrors the connection-owned Scroll budget/cache block. Nil
+	// leaves the shipped defaults in force.
+	Scroll     *defaults.ConnectionScroll `json:"scroll,omitempty"`
+	SecretName string                     `json:"secret_name,omitempty"`
+	AuthScheme string                     `json:"auth_scheme,omitempty"` // "bearer" (default) | "x-api-key" | "none"
+	Headers    map[string]string          `json:"headers,omitempty"`
 	// EndpointMode is api|client|fixed; EndpointSource reports the
 	// selected client address source when mode=client.
 	EndpointMode   string          `json:"endpoint_mode,omitempty"`
@@ -648,6 +657,63 @@ func (e *TypeError) Error() string {
 // layer answers 400 instead of 500.
 func (e *TypeError) Unwrap() error { return apperr.ErrValidation }
 
+// validateScroll validates the connection-owned budget/cache block. Only
+// chat-capable connections consume it, but a copied config must still be
+// internally valid on every type.
+func validateScroll(s *defaults.ConnectionScroll) error {
+	if s == nil {
+		return nil
+	}
+	b := s.Budget
+	switch strings.ToLower(strings.TrimSpace(b.Mode)) {
+	case "", "simple", "advanced":
+	default:
+		return fmt.Errorf("%w: scroll.budget.mode %q must be simple or advanced", apperr.ErrValidation, b.Mode)
+	}
+	switch strings.ToLower(strings.TrimSpace(b.Preset)) {
+	case "", "balanced", "traditional":
+	default:
+		return fmt.Errorf("%w: scroll.budget.preset %q must be balanced or traditional", apperr.ErrValidation, b.Preset)
+	}
+	if b.RebuildTurns < 0 || b.RebuildTurns > 256 {
+		return fmt.Errorf("%w: scroll.budget.rebuild_turns %d out of range 0..256", apperr.ErrValidation, b.RebuildTurns)
+	}
+	if b.CurrentTurnTokens < 0 || b.CurrentTurnPercent < 0 {
+		return fmt.Errorf("%w: scroll.budget current-turn reserves must be >= 0", apperr.ErrValidation)
+	}
+	if b.RecentRounds < 0 || b.RecentRounds > 256 {
+		return fmt.Errorf("%w: scroll.budget.recent_rounds %d out of range 0..256", apperr.ErrValidation, b.RecentRounds)
+	}
+	if b.RampMin < 0 || b.RampMax < 0 {
+		return fmt.Errorf("%w: scroll.budget ramp bounds must be >= 0", apperr.ErrValidation)
+	}
+	if b.RampMin > 0 && b.RampMax > 0 && b.RampMax < b.RampMin {
+		return fmt.Errorf("%w: scroll.budget.ramp_max %d is below ramp_min %d", apperr.ErrValidation, b.RampMax, b.RampMin)
+	}
+	for name, share := range map[string]*float64{
+		"verbatim": b.Shares.Verbatim, "compression": b.Shares.Compression,
+		"reserved": b.Shares.Reserved, "summary": b.Shares.Summary,
+	} {
+		if share != nil && (*share < 0 || *share > 1) {
+			return fmt.Errorf("%w: scroll.budget.shares.%s %v out of range 0..1", apperr.ErrValidation, name, *share)
+		}
+	}
+	if s.Cache.TTLSecs < 0 || s.Cache.DeathSecs < 0 {
+		return fmt.Errorf("%w: scroll.cache TTLs must be >= 0", apperr.ErrValidation)
+	}
+	for name, mode := range map[string]string{
+		"previous_response_id": s.Cache.PreviousResponseID,
+		"prompt_cache_key":     s.Cache.PromptCacheKey,
+	} {
+		switch strings.ToLower(strings.TrimSpace(mode)) {
+		case "", "auto", "on", "off":
+		default:
+			return fmt.Errorf("%w: scroll.cache.%s %q must be auto|on|off", apperr.ErrValidation, name, mode)
+		}
+	}
+	return nil
+}
+
 // validateConfig dispatches per connection type. The chat/image option sets
 // live in Params as JSON objects under the SectionChat / SectionImage keys;
 // this rejects non-object sections and runs the shared ChatOptions/ImageOptions
@@ -666,6 +732,9 @@ func validateConfig(connType string, cfg *ConnectionConfig) error {
 			return fmt.Errorf("%w: party_specialized.min_window %d exceeds max_window %d",
 				apperr.ErrValidation, p.MinWindow, p.MaxWindow)
 		}
+	}
+	if err := validateScroll(cfg.Scroll); err != nil {
+		return err
 	}
 	switch connType {
 	case "chat", "image_textgen":

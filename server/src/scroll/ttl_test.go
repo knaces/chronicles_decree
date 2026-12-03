@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/scroll"
-	"chronicles-decree/server/src/user"
 )
 
 // TestTTLExpiryDropsResponseID pins the cache-lifetime rule: a TTL-expired
@@ -16,13 +17,15 @@ func TestTTLExpiryDropsResponseID(t *testing.T) {
 	t.Parallel()
 	m, store, chatID := newStackCard(t, `{"name":"CYOA"}`)
 	ctx := context.Background()
-	connectSmall(t, store, chatID, 4096)
-
-	profile := user.New(store)
-	name := "User"
-	if _, err := profile.Patch(ctx, user.ProfilePatch{Name: &name, Config: map[string]any{
-		"scroll": map[string]any{"cache": map[string]any{"ttl_secs": 1}},
-	}}); err != nil {
+	conn := connectSmall(t, store, chatID, 4096)
+	cfg := conn.Config
+	if cfg == nil {
+		cfg = &api.ConnectionConfig{}
+	}
+	cfg.Scroll = &defaults.ConnectionScroll{Cache: defaults.ScrollCache{TTLSecs: 1}}
+	if _, err := api.New(store).UpdateConnection(ctx, conn.ID, api.Connection{
+		Type: conn.Type, Name: conn.Name, APIID: conn.APIID, Config: cfg,
+	}); err != nil {
 		t.Fatalf("ttl patch: %v", err)
 	}
 	mustContext(t, m, chatID)

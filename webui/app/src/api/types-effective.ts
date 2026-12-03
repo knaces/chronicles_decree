@@ -1,11 +1,11 @@
 import type { HistoryConfig } from "./types-chat";
 import type { ImageSettings } from "./types-image";
 import type { PartySettings } from "./types-party";
-import type { ScrollSettings, SeedStatus } from "./types-settings";
+import type { ConnectionScrollSettings, ScrollSettings, SeedStatus } from "./types-settings";
 
 /** Derived compression topic returned by the server. */
 export interface EffectiveCompression {
-  level: string;
+  profile: "off" | "light" | "balanced" | "strong" | "custom";
   keep_rate: number;
 }
 
@@ -27,6 +27,8 @@ export interface EffectiveConfig {
    */
   defaults?: { party?: PartySettings; image?: ImageSettings };
   scroll: ScrollSettings;
+  /** Shipped connection scroll block: new-connection prefill and reset. */
+  connection_scroll: ConnectionScrollSettings;
   compression: EffectiveCompression;
   seeds: SeedStatus[];
 }

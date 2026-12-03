@@ -23,6 +23,8 @@ export interface ImageDefaults {
 
 export interface Defaults {
   app: { port: number; listen: string };
+  /** Shipped connection-owned defaults (used by reset-to-shipped). */
+  connection?: { scroll?: ConnectionScrollSettings };
   /**
    * Loader provenance: dotted group/key -> the file that last set it
    * (`defines/...`, `configs/...`, or `override/...`). UI-only labels.
@@ -104,9 +106,14 @@ export interface ScrollCacheSettings {
   prompt_cache_key?: "auto" | "on" | "off";
 }
 
+/** Profile-wide lore allocation (user.config.scroll.lore). */
 export interface ScrollLoreSettings {
-  max_tokens?: number;
-  max_percent?: number;
+  tokens?: number;
+  percent?: number;
+  transient_percent?: number;
+  append_tokens?: number;
+  append_percent?: number;
+  allow_overage?: boolean;
 }
 
 /** AT shares. An absent key uses the formula; an explicit 0 disables it. */
@@ -117,33 +124,31 @@ export interface BudgetShares {
   summary?: number;
 }
 
-/** Simple/Advanced budget configuration (user.config.scroll.budget). */
+/** Simple/Advanced budget configuration (connection.config.scroll.budget). */
 export interface ScrollBudgetSettings {
   mode?: "simple" | "advanced";
   preset?: "balanced" | "traditional";
-  compression?: "high" | "middle" | "low" | "off";
   /** 0 = auto (MCW / 4000, clamped 4..32). */
   rebuild_turns?: number;
   current_turn_tokens?: number;
   current_turn_percent?: number;
   recent_rounds?: number;
-  lore_tokens?: number;
-  lore_percent?: number;
-  lore_transient_percent?: number;
-  lore_append_tokens?: number;
-  lore_append_percent?: number;
-  allow_lore_overage?: boolean;
   shares?: BudgetShares;
   ramp_min?: number;
   ramp_max?: number;
 }
 
+/** Connection-owned budget and cache lifecycle (connection.config.scroll). */
+export interface ConnectionScrollSettings {
+  budget?: ScrollBudgetSettings;
+  cache?: ScrollCacheSettings;
+}
+
+/** Profile-wide Scroll settings: grouping and the lore budget. */
 export interface ScrollSettings {
   turn_grouping?: "full_round" | "party_rows";
   party_turn_grouping?: "full_round" | "party_rows";
-  cache?: ScrollCacheSettings;
   lore?: ScrollLoreSettings;
-  budget?: ScrollBudgetSettings;
 }
 export interface PromptbookEntry {
   name: string;

@@ -42,7 +42,8 @@
 		// the Go worker. Chats may override the browser knobs with a sparse patch.
 		"compression": {
 			"enabled": true,
-			"rate": 0.65,                       //fraction of tokens kept (0..1)
+			"profile": "balanced",             //off | light (.8) | balanced (.65) | strong (.5) | custom
+			"rate": 0.65,                       //fraction of tokens kept (0..1); custom only
 			"keep_turns": 8,                    //newest N turns stay raw
 			"min_chars": 80,                    //skip shorter turns
 			"chunk_size": 256,                  //model tokens per window: 128/256/512

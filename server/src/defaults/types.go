@@ -36,6 +36,7 @@ type CompressionServer struct {
 // profile creation; the server block stays application config.
 type Compression struct {
 	Enabled      bool              `json:"enabled"`
+	Profile      string            `json:"profile,omitempty"` // off | light | balanced | strong | custom
 	Rate         float64           `json:"rate"`
 	KeepTurns    int               `json:"keep_turns"`
 	MinChars     int               `json:"min_chars"`
@@ -195,21 +196,49 @@ type ScrollCache struct {
 	PromptCacheKey     string `json:"prompt_cache_key,omitempty"`     // auto | on | off
 }
 
-// ScrollLore configures the consolidated baked-reference budget and the
-// default compression rate used by the lore preview action. Pre-budget
-// profiles used these as the cap; they are migrated into Budget on merge.
-type ScrollLore struct {
-	MaxTokens  int `json:"max_tokens,omitempty"`
-	MaxPercent int `json:"max_percent,omitempty"`
+// LoreBudget is the profile-wide lore allocation: the ceiling, the transient
+// share, and the living-append cap. It is stored under user.config.scroll.lore.
+type LoreBudget struct {
+	Tokens           int  `json:"tokens,omitempty"`
+	Percent          int  `json:"percent,omitempty"`
+	TransientPercent int  `json:"transient_percent,omitempty"`
+	AppendTokens     int  `json:"append_tokens,omitempty"`
+	AppendPercent    int  `json:"append_percent,omitempty"`
+	AllowOverage     bool `json:"allow_overage,omitempty"`
 }
 
-// Scroll holds the profile-level ScrollCache settings.
+// Scroll holds the profile-level Scroll settings: grouping and the lore budget.
+// Budget and cache lifecycle belong to a connection (ConnectionScroll).
 type Scroll struct {
-	TurnGrouping      string      `json:"turn_grouping,omitempty"`
-	PartyTurnGrouping string      `json:"party_turn_grouping,omitempty"`
-	Cache             ScrollCache `json:"cache,omitempty"`
-	Lore              ScrollLore  `json:"lore,omitempty"`
-	Budget            Budget      `json:"budget,omitempty"`
+	TurnGrouping      string     `json:"turn_grouping,omitempty"`
+	PartyTurnGrouping string     `json:"party_turn_grouping,omitempty"`
+	Lore              LoreBudget `json:"lore,omitempty"`
+}
+
+// ConnectionBudget is the connection-owned Scroll budget: mode, preset, rebuild
+// cadence, protected-block reserves, shares, and the formula ramp bounds.
+type ConnectionBudget struct {
+	Mode               string       `json:"mode,omitempty"`          // simple | advanced
+	Preset             string       `json:"preset,omitempty"`        // balanced | traditional
+	RebuildTurns       int          `json:"rebuild_turns,omitempty"` // 0 = auto (MCW/4000)
+	CurrentTurnTokens  int          `json:"current_turn_tokens,omitempty"`
+	CurrentTurnPercent int          `json:"current_turn_percent,omitempty"`
+	RecentRounds       int          `json:"recent_rounds,omitempty"`
+	Shares             BudgetShares `json:"shares,omitempty"`
+	RampMin            int          `json:"ramp_min,omitempty"`
+	RampMax            int          `json:"ramp_max,omitempty"`
+}
+
+// ConnectionScroll is the connection-owned Scroll block: budget plus cache
+// lifecycle. A nil ConnectionConfig.Scroll means "use the shipped block".
+type ConnectionScroll struct {
+	Budget ConnectionBudget `json:"budget,omitempty"`
+	Cache  ScrollCache      `json:"cache,omitempty"`
+}
+
+// ConnectionDefaults groups the shipped connection-owned blocks.
+type ConnectionDefaults struct {
+	Scroll ConnectionScroll `json:"scroll,omitempty"`
 }
 
 // BudgetShares are Advanced-mode AT shares. A nil pointer means "use the
@@ -227,7 +256,7 @@ type BudgetShares struct {
 type Budget struct {
 	Mode                 string       `json:"mode,omitempty"`          // simple | advanced
 	Preset               string       `json:"preset,omitempty"`        // balanced | traditional
-	Compression          string       `json:"compression,omitempty"`   // high | middle | low | off
+	Compression          string       `json:"compression,omitempty"`   // planner profile: off | light | balanced | strong | custom
 	RebuildTurns         int          `json:"rebuild_turns,omitempty"` // 0 = auto (MCW/4000)
 	CurrentTurnTokens    int          `json:"current_turn_tokens,omitempty"`
 	CurrentTurnPercent   int          `json:"current_turn_percent,omitempty"`
@@ -397,8 +426,9 @@ type ImageDefaults struct {
 
 // Defaults is the whole file.
 type Defaults struct {
-	App  App  `json:"app"`
-	User User `json:"user"`
+	App        App                `json:"app"`
+	Connection ConnectionDefaults `json:"connection,omitempty"`
+	User       User               `json:"user"`
 	// Profile is the numeric/operational seed catalog materialized into
 	// user.config (see ProfileSeeds). Prompt text stays in User.
 	Profile ProfileSeeds `json:"profile,omitempty"`

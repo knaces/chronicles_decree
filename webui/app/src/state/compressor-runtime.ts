@@ -104,7 +104,8 @@ export class CompressorRuntime {
   }
 
   async setRate(rate: number): Promise<void> {
-    await this.apply({ ...store.compressorConfig, rate });
+    // A manual rate is the Custom arm; the simple profiles own their rate.
+    await this.apply({ ...store.compressorConfig, profile: "custom", rate });
   }
 
   async apply(cfg: CompressorConfig): Promise<void> {

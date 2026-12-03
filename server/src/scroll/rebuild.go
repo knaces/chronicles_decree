@@ -8,6 +8,7 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/compressor"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/tokenizer"
 	"chronicles-decree/server/src/universe"
@@ -19,9 +20,9 @@ func (e *Engine) contextWindow(ctx context.Context, m *Manager) (Payload, error)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	scrollSettings := m.scrollSettings(ctx)
+	connScroll := m.connectionScrollAt(ctx, e.connID)
 	now := time.Now().UnixMilli()
-	e.refreshLifecycle(scrollSettings, now)
+	e.refreshLifecycle(connScroll.Cache, now)
 
 	activity, err := m.store.LastActivity(ctx, e.chatID)
 	if err != nil {
@@ -106,6 +107,7 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 		connRaw = strconv.FormatInt(e.connID, 10)
 	}
 	rc := resolveConnection(ctx, m, connRaw)
+	connScroll := m.connectionScroll(rc)
 	var counter tokenizer.Counter
 	var contextSize int
 	if rc != nil {
@@ -156,7 +158,8 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 	if chatContext.MaxTokens > 0 {
 		e.maxWindow = chatContext.MaxTokens
 	}
-	e.budgetCfg = m.scrollSettings(ctx).Budget
+	e.budgetCfg = effectiveBudgetFor(
+		connScroll, m.profileScrollFromConfig(profile.Config), compressor.ProfileFromConfig(profile.Config))
 	rb := chatContext.RebuildTurns
 	if rb <= 0 {
 		rb = e.budgetCfg.RebuildTurns
@@ -182,7 +185,7 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 	if err := e.compose(turns, e.rebuildTurns); err != nil {
 		return err
 	}
-	e.refreshPromptCache(m.scrollSettings(ctx), m.requestRulesRevision(ctx, e.chatID))
+	e.refreshPromptCache(connScroll.Cache, m.requestRulesRevision(ctx, e.chatID))
 	e.lastSeenID = maxTurnID(turns)
 	e.lastActivity = activity
 	e.turnsSinceRebuild = 0
@@ -250,7 +253,8 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 	if err := e.compose(turns, rb); err != nil {
 		return err
 	}
-	e.refreshPromptCache(m.scrollSettings(ctx), m.requestRulesRevision(ctx, e.chatID))
+	connScroll := m.connectionScrollAt(ctx, e.connID)
+	e.refreshPromptCache(connScroll.Cache, m.requestRulesRevision(ctx, e.chatID))
 	e.turnsSinceRebuild = len(groupTurns(turns, e.turnGrouping)) - e.groupsAtRebuild
 	if e.turnsSinceRebuild < 0 {
 		e.turnsSinceRebuild = 0

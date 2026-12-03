@@ -51,7 +51,7 @@ Runtime values resolve strictly broad to narrow: `application -> profile -> prof
 
 1. **HTTP edge:** `Wrap` (recover, request id, headers, log) -> route -> auth/space guard -> strict JSON decode -> manager call -> `apperr` status mapping.
 2. **Transactions and reads:** chat mutations serialize through a striped per-chat lock; writes use one `storage` transaction and multi-statement reads use `BeginRead` / `BeginChatRead`.
-3. **Invalidation:** each profile space owns one `notify.Bus`; managers publish `KindCharacters`, `KindPromptbook`, `KindUniverses`, `KindProfile`, or `KindLorebook` after commit, and `scroll.Manager.Subscribe` is the sole subscriber.
+3. **Invalidation:** each profile space owns one `notify.Bus`; managers publish `KindCharacters`, `KindPromptbook`, `KindUniverses`, `KindProfile`, `KindConnections`, or `KindLorebook` after commit, and `scroll.Manager.Subscribe` is the sole subscriber.
 
 ## Core invariants
 
@@ -72,7 +72,7 @@ Runtime values resolve strictly broad to narrow: `application -> profile -> prof
 | [http.md](subsystems/http.md) | Mounting, middleware, decode/errors, route families, static, SSE |
 | [security.md](subsystems/security.md) | Auth modes, sessions/rotation, profile spaces, admin |
 | [chat.md](subsystems/chat.md) (+ [reply](subsystems/chat-reply.md)) | Sessions, turns, current-turn candidates, party turns, branching, search, reply pipeline |
-| [prompting.md](subsystems/prompting.md) (+ [scroll](subsystems/prompting-scroll.md), [lore](subsystems/prompting-lore.md)) | Contributor order, payload contract, macros, regex, actions, scroll budgets, lore triggers |
+| [prompting.md](subsystems/prompting.md) (+ [scroll budget/cache](subsystems/prompting-scroll.md), [lore](subsystems/prompting-lore.md)) | Contributor order, payload contract, macros, regex, actions, scroll budgets, lore triggers |
 | [generation.md](subsystems/generation.md) | Job queues, pools, SSE replay, image pipeline, media |
 | [libraries.md](subsystems/libraries.md) (+ [sharing](subsystems/libraries-sharing.md)) | Universes, characters, lorebooks, promptbook, quick replies, bundles |
 | [guided.md](subsystems/guided.md) | Guided scope kinds, templates, schema validation, stepper |

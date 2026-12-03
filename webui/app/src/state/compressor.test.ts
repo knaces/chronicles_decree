@@ -136,6 +136,7 @@ describe("normalizeCompressorConfig", () => {
       chunkOverlap: 10,
     });
     expect(got.enabled).toBe(true);
+    expect(got.profile).toBe("custom");
     expect(got.rate).toBe(0.5);
     expect(got.keepTurns).toBe(4);
     expect(got.minChars).toBe(defaultCompressorConfig.minChars); // negative rejected
@@ -159,6 +160,14 @@ describe("normalizeCompressorConfig", () => {
     expect(server.server.maxPerScan).toBe(2);
   });
 
+  it("treats a legacy rate as Custom and derives simple profile rates", () => {
+    expect(normalizeCompressorConfig({ rate: 0.9 }).profile).toBe("custom");
+    expect(normalizeCompressorConfig({ rate: 0.9 }).rate).toBe(0.9);
+    expect(normalizeCompressorConfig({ profile: "strong", rate: 0.9 }).rate).toBe(0.5);
+    expect(normalizeCompressorConfig({ profile: "light" }).rate).toBe(0.8);
+    expect(normalizeCompressorConfig({ profile: "off" }).rate).toBe(0);
+  });
+
   it("reads legacy snake_case keys", () => {
     const got = normalizeCompressorConfig({
       keep_turns: 4,
@@ -174,8 +183,15 @@ describe("normalizeCompressorConfig", () => {
 });
 
 describe("effectiveCompressorConfig", () => {
-  it("overlays chat overrides over the profile config", () => {
-    const base = cfg({ enabled: true, rate: 0.65, keepTurns: 8, minChars: 80, model: "base" });
+  it("overlays chat overrides over the Custom profile config", () => {
+    const base = cfg({
+      enabled: true,
+      profile: "custom",
+      rate: 0.65,
+      keepTurns: 8,
+      minChars: 80,
+      model: "base",
+    });
     const got = effectiveCompressorConfig(base, {
       enabled: false,
       rate: 0.5,
@@ -188,6 +204,7 @@ describe("effectiveCompressorConfig", () => {
     });
     expect(got).toEqual({
       enabled: false,
+      profile: "custom",
       rate: 0.5,
       keepTurns: 4,
       minChars: 20,
@@ -197,6 +214,12 @@ describe("effectiveCompressorConfig", () => {
       quantize: "fp16",
       server: base.server,
     });
+  });
+
+  it("keeps the profile rate for a simple profile", () => {
+    const base = cfg({ profile: "strong", rate: 0.5 });
+    const got = effectiveCompressorConfig(base, { rate: 0.9 });
+    expect(got.rate).toBe(0.5);
   });
 
   it("inherits absent keys and ignores junk", () => {

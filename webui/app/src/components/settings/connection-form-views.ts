@@ -6,6 +6,10 @@ import { getClientIPHint } from "../../state/client-address";
 import { advancedFromChat, splitParams } from "../../state/chat-options";
 import type { ChatDraft } from "../../state/chat-options";
 import { IMAGE_FOCUS } from "../../state/commands";
+import { assignedDefaultRoles, profileDefaultLabel } from "../../state/connections";
+import type { ProfileConnectionDefaults } from "../../state/connections";
+import { sharePercent, summaryPercent } from "../../state/connection-scroll";
+import type { EffectiveConnectionScroll } from "../../state/connection-scroll";
 import { isAggregateProviderProtocol } from "../../state/model-catalog";
 import type { PickerChangeDetail, PickerOption } from "../ui/ui-picker";
 import "../ui/ui-picker";
@@ -144,7 +148,10 @@ export interface ConnectionFormHost {
   _connectionModel: string;
   _connectionProvider: string;
   _imageDefaults: Partial<ImageSettings>;
+  _profileDefaults: ProfileConnectionDefaults;
   _chatDraft: ChatDraft;
+  _scrollDraft: EffectiveConnectionScroll;
+  _scrollInclude: boolean;
   _models: ModelInfo[];
   _modelsLoading: boolean;
   _modelsError: string;
@@ -174,6 +181,9 @@ export interface ConnectionFormHost {
   loadProviders(apiId: number, protocol: string, model: string, force?: boolean): Promise<void>;
   resetProviders(): void;
   onChatDraft: (e: CustomEvent<ChatDraft>) => void;
+  onChatDraftChange: (value: ChatDraft) => void;
+  onConnectionScroll: (value: EffectiveConnectionScroll) => void;
+  resetConnectionScrollToShipped: (e: Event) => void;
   onConnectionModel: (value: string) => void;
   onConnectionProvider: (value: string) => void;
 }
@@ -418,6 +428,18 @@ function resetImageFields(e: Event, apply: (form: HTMLFormElement) => void): voi
   form.requestSubmit();
 }
 
+// The party window is only meaningful while the switch is on; the form has no
+// reactive draft for the checkbox, so the visible inputs follow it directly.
+function syncPartyWindows(checkbox: HTMLInputElement): void {
+  const fieldset = checkbox.closest("fieldset");
+  if (!fieldset) return;
+  for (const input of fieldset.querySelectorAll<HTMLInputElement>(
+    'input[name="party_specialized_min"], input[name="party_specialized_max"]',
+  )) {
+    input.disabled = !checkbox.checked;
+  }
+}
+
 export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
     const cfg = c?.config ?? {};
     const { chat, other } = splitParams((cfg.params ?? {}) as Record<string, unknown>);
@@ -459,6 +481,49 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
     const typeOptions = connectionTypesFor(provider);
     const type = typeOptions.includes(host._connectionType) ? host._connectionType : typeOptions[0];
     const isChat = type !== "image";
+    // image_textgen writes image descriptions; it is not a chat/party connection.
+    const isPartyCapable = type === "chat" || type === "multimodal";
+    const partyRoles = c ? assignedDefaultRoles(c, host._profileDefaults) : [];
+    const partyRoleHint = partyRoles.length
+      ? partyRoles.map(profileDefaultLabel).join(", ")
+      : "none";
+    const partyEnabled = cfg.party_specialized?.enabled ?? false;
+    // The textgen image stage does not use the chat Scroll.
+    const isScrollCapable = type === "chat" || type === "multimodal";
+    const scroll = host._scrollDraft;
+    const scrollBudget = scroll.budget;
+    const scrollSimple = scrollBudget.mode !== "advanced";
+    const setScroll = (patch: {
+      budget?: Partial<EffectiveConnectionScroll["budget"]>;
+      cache?: Partial<EffectiveConnectionScroll["cache"]>;
+    }) => {
+      host.onConnectionScroll({
+        budget: { ...scrollBudget, ...patch.budget },
+        cache: { ...scroll.cache, ...patch.cache },
+      });
+    };
+    const setShare = (key: "reserved" | "verbatim" | "compression", raw: string) => {
+      const shares = { ...scrollBudget.shares };
+      if (raw.trim() === "") delete shares[key];
+      else {
+        const n = Number(raw);
+        if (Number.isFinite(n)) shares[key] = Math.min(1, Math.max(0, n / 100));
+      }
+      setScroll({ budget: { shares } });
+    };
+    const numberPatch = (
+      group: "budget" | "cache",
+      key: string,
+      value: string,
+      min = 0,
+      max = Number.MAX_SAFE_INTEGER,
+    ) => {
+      const n = value.trim() === "" ? 0 : Number(value);
+      const next = Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : 0;
+      if (group === "budget") setScroll({ budget: { [key]: next } });
+      else setScroll({ cache: { [key]: next } });
+    };
+    const contextSizeValue = host._chatDraft.context_size;
     const isImageTarget = type === "image" || type === "multimodal";
     const aggregateKey = aggregateProviderKey(host._providers, api);
     const focusDefault = (focus: string): string =>
@@ -796,33 +861,352 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                   .draft=${host._chatDraft}
                   .modelContextWindow=${modelMeta?.context_window ?? 0}
                   .modelMaxOutputTokens=${modelMeta?.max_output_tokens ?? 0}
+                  .hideContextSize=${isScrollCapable && scrollSimple}
                   @chat-options-change=${host.onChatDraft}
                 ></chat-options-editor>
               </div>
+              ${isPartyCapable
+                ? html`
+                    <fieldset class="full party-payload">
+                      <legend>Party short payload</legend>
+                      <div class="options">
+                        <label class="check-row">
+                          <input
+                            type="checkbox"
+                            name="party_specialized_enabled"
+                            .checked=${partyEnabled}
+                            @change=${(e: Event) => syncPartyWindows(e.currentTarget as HTMLInputElement)}
+                          />
+                          Force short party payload (specialization)
+                        </label>
+                        <div class="hint">
+                          Profile role: ${partyRoleHint}.${partyRoles.length
+                            ? " A chat can still select this connection; the profile role is a hint, not a guarantee."
+                            : " No profile role; a chat can still select this connection."}
+                        </div>
+                        <div class="hint">
+                          Only applies when this connection is the chat/universe connection; party
+                          calls use this connection instead of a separate party connection; and
+                          party configuration is forced specialization (this switch) instead of the
+                          default piggyback mode.
+                        </div>
+                        <div class="grid">
+                          <label>min window <ui-help
+                            label="party min window"
+                            text="Fallback floor used only when the connection has no context size; it never raises the short-payload cap."
+                          ></ui-help>
+                            <input
+                              name="party_specialized_min"
+                              type="number"
+                              min="0"
+                              placeholder="24000"
+                              ?disabled=${!partyEnabled}
+                              .value=${cfg.party_specialized?.min_window ? String(cfg.party_specialized.min_window) : ""}
+                            />
+                          </label>
+                          <label>max window <ui-help
+                            label="party max window"
+                            text="Short-payload ceiling in tokens; 0 uses the connection context size."
+                          ></ui-help>
+                            <input
+                              name="party_specialized_max"
+                              type="number"
+                              min="0"
+                              placeholder="48000"
+                              ?disabled=${!partyEnabled}
+                              .value=${cfg.party_specialized?.max_window ? String(cfg.party_specialized.max_window) : ""}
+                            />
+                          </label>
+                        </div>
+                        <div class="hint">
+                          Enabling this on the scene connection deliberately breaks provider cache
+                          reuse for party and universe-reaction calls. A separate party connection
+                          already uses the short format.
+                        </div>
+                      </div>
+                    </fieldset>
+                  `
+                : null}
+              ${isScrollCapable
+                ? html`
+                    <fieldset class="full connection-scroll">
+                      <legend>Scroll</legend>
+                      <div class="grid">
+                        <label>Mode <ui-help
+                          label="scroll mode"
+                          text="Simple uses the shipped formula with one max context window. Advanced exposes the protected blocks, split, formula scale, and cache lifecycle."
+                        ></ui-help>
+                          <select
+                            .value=${scrollBudget.mode}
+                            @change=${(e: Event) =>
+                              setScroll({
+                                budget: {
+                                  mode: (e.target as HTMLSelectElement).value as "simple" | "advanced",
+                                },
+                              })}
+                          >
+                            <option value="simple">Simple</option>
+                            <option value="advanced">Advanced</option>
+                          </select>
+                        </label>
+                      </div>
+                      ${scrollSimple
+                        ? html`
+                            <div class="grid">
+                              <label>Max context window <ui-help
+                                label="max context window"
+                                text="Prompt budget (MCW) for chats on this connection. A chat context override wins; unset falls back to 48000."
+                              ></ui-help>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  placeholder="48000"
+                                  .value=${contextSizeValue === null ? "" : String(contextSizeValue)}
+                                  @change=${(e: Event) => {
+                                    const raw = (e.target as HTMLInputElement).value.trim();
+                                    const n = raw === "" ? null : Number(raw);
+                                    host.onChatDraftChange({
+                                      ...host._chatDraft,
+                                      context_size:
+                                        n !== null && Number.isFinite(n)
+                                          ? Math.max(0, Math.round(n))
+                                          : null,
+                                    });
+                                  }}
+                                />
+                              </label>
+                            </div>
+                            <div class="hint">Uses the shipped formula for the rest.</div>
+                          `
+                        : html`
+                            <div class="hint">
+                              AT = MCW - INSTRUCT - current turn - recent rounds - lore.
+                              MCW comes from Chat options above.
+                            </div>
+                            <div class="grid">
+                              ${(
+                                [
+                                  ["reserved", "Reserved append headroom (R)"],
+                                  ["verbatim", "Verbatim history (V)"],
+                                  ["compression", "Compressed history (C)"],
+                                ] as const
+                              ).map(
+                                ([key, label]) => html`
+                                  <label>${label} % <ui-help
+                                    label=${`${key} share`}
+                                    text="Share of the available-token pool (AT). Blank uses the formula; 0 disables the bucket."
+                                  ></ui-help>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max="100"
+                                      step="1"
+                                      placeholder="formula"
+                                      .value=${sharePercent(scrollBudget.shares[key])}
+                                      @change=${(e: Event) =>
+                                        setShare(key, (e.target as HTMLInputElement).value)}
+                                    />
+                                  </label>
+                                `,
+                              )}
+                              <label>Summary (S) %
+                                <input
+                                  type="number"
+                                  disabled
+                                  .value=${String(summaryPercent(scrollBudget))}
+                                />
+                                <span class="hint">S = AT - R - V - C</span>
+                              </label>
+                            </div>
+                            ${scrollBudget.shares.reserved !== undefined ||
+                            scrollBudget.shares.verbatim !== undefined ||
+                            scrollBudget.shares.compression !== undefined
+                              ? (scrollBudget.shares.reserved ?? 0) +
+                                  (scrollBudget.shares.verbatim ?? 0) +
+                                  (scrollBudget.shares.compression ?? 0) >
+                                1
+                                ? html`<div class="hint">
+                                    R + V + C exceed 100%; the server clamps compression,
+                                    then verbatim.
+                                  </div>`
+                                : null
+                              : null}
+
+                            <details>
+                              <summary>Protected blocks</summary>
+                              <div class="grid">
+                                <label>Current turn tokens <ui-help
+                                  label="current turn tokens"
+                                  text="Cache-build reserve when the chat has no user turn. 0 uses the percent."
+                                ></ui-help>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    .value=${String(scrollBudget.current_turn_tokens)}
+                                    @change=${(e: Event) =>
+                                      numberPatch("budget", "current_turn_tokens", (e.target as HTMLInputElement).value)}
+                                  />
+                                </label>
+                                <label>Current turn percent
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="100"
+                                    step="1"
+                                    .value=${String(scrollBudget.current_turn_percent)}
+                                    @change=${(e: Event) =>
+                                      numberPatch("budget", "current_turn_percent", (e.target as HTMLInputElement).value, 0, 100)}
+                                  />
+                                </label>
+                                <label>Recent rounds <ui-help
+                                  label="recent rounds"
+                                  text="Newest logical turns kept verbatim. The allocator may trim at most half under pressure."
+                                ></ui-help>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="256"
+                                    step="1"
+                                    .value=${String(scrollBudget.recent_rounds)}
+                                    @change=${(e: Event) =>
+                                      numberPatch("budget", "recent_rounds", (e.target as HTMLInputElement).value, 0, 256)}
+                                  />
+                                </label>
+                              </div>
+                            </details>
+
+                            <details>
+                              <summary>Formula scale</summary>
+                              <div class="grid">
+                                <label>Ramp min
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    .value=${String(scrollBudget.ramp_min)}
+                                    @change=${(e: Event) =>
+                                      numberPatch("budget", "ramp_min", (e.target as HTMLInputElement).value)}
+                                  />
+                                </label>
+                                <label>Ramp max
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    .value=${String(scrollBudget.ramp_max)}
+                                    @change=${(e: Event) =>
+                                      numberPatch("budget", "ramp_max", (e.target as HTMLInputElement).value)}
+                                  />
+                                </label>
+                                <label>Preset
+                                  <select
+                                    .value=${scrollBudget.preset}
+                                    @change=${(e: Event) =>
+                                      setScroll({
+                                        budget: {
+                                          preset: (e.target as HTMLSelectElement)
+                                            .value as "balanced" | "traditional",
+                                        },
+                                      })}
+                                  >
+                                    <option value="balanced">balanced</option>
+                                    <option value="traditional">traditional</option>
+                                  </select>
+                                </label>
+                                <label>Rebuild turns <ui-help
+                                  label="rebuild turns"
+                                  text="0 = auto (AutoRebuildTurns(MCW))."
+                                ></ui-help>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max="256"
+                                    step="1"
+                                    placeholder="0 = auto"
+                                    .value=${String(scrollBudget.rebuild_turns)}
+                                    @change=${(e: Event) =>
+                                      numberPatch("budget", "rebuild_turns", (e.target as HTMLInputElement).value, 0, 256)}
+                                  />
+                                </label>
+                              </div>
+                            </details>
+
+                            <details>
+                              <summary>Cache lifecycle</summary>
+                              <div class="grid">
+                                <label>Idle TTL (seconds)
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    .value=${String(scroll.cache.ttl_secs)}
+                                    @change=${(e: Event) =>
+                                      numberPatch("cache", "ttl_secs", (e.target as HTMLInputElement).value)}
+                                  />
+                                </label>
+                                <label>Death TTL (seconds)
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    .value=${String(scroll.cache.death_secs)}
+                                    @change=${(e: Event) =>
+                                      numberPatch("cache", "death_secs", (e.target as HTMLInputElement).value)}
+                                  />
+                                </label>
+                                <label>Prompt cache key
+                                  <select
+                                    .value=${scroll.cache.prompt_cache_key}
+                                    @change=${(e: Event) =>
+                                      setScroll({
+                                        cache: {
+                                          prompt_cache_key: (e.target as HTMLSelectElement)
+                                            .value as "auto" | "on" | "off",
+                                        },
+                                      })}
+                                  >
+                                    <option value="auto">auto</option>
+                                    <option value="on">on</option>
+                                    <option value="off">off</option>
+                                  </select>
+                                </label>
+                                <label>Previous response id
+                                  <select
+                                    .value=${scroll.cache.previous_response_id}
+                                    @change=${(e: Event) =>
+                                      setScroll({
+                                        cache: {
+                                          previous_response_id: (e.target as HTMLSelectElement)
+                                            .value as "auto" | "on" | "off",
+                                        },
+                                      })}
+                                  >
+                                    <option value="auto">auto</option>
+                                    <option value="on">on</option>
+                                    <option value="off">off</option>
+                                  </select>
+                                </label>
+                              </div>
+                            </details>
+                          `}
+                      <div class="row-actions">
+                        <button type="button" @click=${host.resetConnectionScrollToShipped}>
+                          reset to shipped
+                        </button>
+                        <span class="hint">
+                          ${host._scrollInclude
+                            ? "this connection stores its own Scroll block"
+                            : "using the shipped connection.scroll block"}
+                        </span>
+                      </div>
+                    </fieldset>
+                  `
+                : null}
               <label class="full">advanced chat JSON (unmanaged keys: path, stop, seed, stream, ...) <ui-help label="advanced chat JSON" text="Sent as params.chat after the structured chat options. Unmanaged keys are preserved; use it for provider-only knobs."></ui-help>
                 <textarea name="advanced_chat" .value=${JSON.stringify(advanced, null, 2)}></textarea>
               </label>
-              <div class="full options">
-                <h4>Party specialization</h4>
-                <label class="check">
-                  <input type="checkbox" name="party_specialized_enabled" .checked=${cfg.party_specialized?.enabled ?? false} />
-                  short party payload on this connection
-                </label>
-                <div class="grid">
-                  <label>min window <ui-help label="party min window" text="Lower bound of the specialized party payload window in tokens."></ui-help>
-                    <input name="party_specialized_min" type="number" min="0" placeholder="24000"
-                      .value=${cfg.party_specialized?.min_window ? String(cfg.party_specialized.min_window) : ""} />
-                  </label>
-                  <label>max window <ui-help label="party max window" text="Upper bound of the specialized party payload window in tokens."></ui-help>
-                    <input name="party_specialized_max" type="number" min="0" placeholder="48000"
-                      .value=${cfg.party_specialized?.max_window ? String(cfg.party_specialized.max_window) : ""} />
-                  </label>
-                </div>
-                <div class="hint">
-                  Enabling this on the universe connection deliberately breaks provider cache reuse for party calls.
-                  A different party connection always uses the short format.
-                </div>
-              </div>
               <label class="full">other params JSON (sections outside chat) <ui-help label="other params JSON" text="Params for sections other than chat (for example image or TTS). Merged before request_json."></ui-help>
                 <textarea name="other_params" .value=${JSON.stringify(other, null, 2)}></textarea>
               </label>

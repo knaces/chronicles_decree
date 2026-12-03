@@ -325,6 +325,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	}
 	apis := api.New(store)
 	apis.SecretChecker = secretsMgr
+	apis.SetNotifier(bus.Publish)
 	secretsMgr.References = apis
 	promptbooks := promptbook.New(store)
 	promptbooks.SetNotifier(bus.Publish)
@@ -339,6 +340,8 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	if err := seeds.ApplyMissing(ctx); err != nil {
 		log.Printf("space %d: profile seeds: %v", userID, err)
 	}
+	m.migrateLegacyCompressionProfile(ctx, userID, profile)
+	m.materializeConnectionScroll(ctx, userID, profile, apis)
 	profileUser := m.profileUserConfig(ctx, profile)
 	if record, err := profile.Get(ctx); err != nil {
 		log.Printf("space %d: profile read: %v", userID, err)
@@ -389,6 +392,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	scrollEngine := scroll.New(store, universes, apis, profile, promptbooks, characters)
 	scrollEngine.Subscribe(bus)
 	scrollEngine.SetDefaults(profileUser)
+	scrollEngine.SetConnectionDefaults(m.defaults.Connection.Scroll)
 	scrollEngine.SetSecrets(secretsMgr)
 	lorebooks := lorebookmgr.New(store, universes)
 	lorebooks.SetNotifier(bus.Publish)
@@ -489,7 +493,7 @@ func (m *Manager) resetSpace(ctx context.Context, sp *Space, clearConnections bo
 		return report, err
 	}
 	kept := map[string]any{}
-	for _, key := range []string{"ui", "layout", "history", "debug", "connection_image_materialized"} {
+	for _, key := range []string{"ui", "layout", "history", "debug", "connection_image_materialized", "connection_scroll_materialized"} {
 		if value, ok := profile.Config[key]; ok {
 			kept[key] = value
 		}
@@ -775,6 +779,183 @@ func imageConnectionDefaults(s chat.ImageSettings) api.ImageDefaults {
 		Height:            s.Height,
 		Steps:             s.Steps,
 		CFG:               s.CFG,
+	}
+}
+
+// migrateLegacyCompressionProfile moves the removed
+// scroll.budget.compression value onto user.config.compressor.profile. The
+// legacy key was the active owner, so it wins over a profile the seed pass had
+// just filled in; it is deleted in the same write.
+func (m *Manager) migrateLegacyCompressionProfile(ctx context.Context, userID int64, profile *user.Manager) {
+	if profile == nil {
+		return
+	}
+	record, err := profile.Get(ctx)
+	if err != nil {
+		log.Printf("space %d: compression profile migration: %v", userID, err)
+		return
+	}
+	scroll, ok := record.Config["scroll"].(map[string]any)
+	if !ok {
+		return
+	}
+	budget, ok := scroll["budget"].(map[string]any)
+	if !ok {
+		return
+	}
+	raw, exists := budget["compression"]
+	if !exists {
+		return
+	}
+	delete(budget, "compression")
+	record.Config["scroll"] = scroll
+	if level, ok := raw.(string); ok {
+		if mapped, valid := compressor.ProfileFromLegacyLevel(level); valid {
+			compressorConfig, _ := record.Config["compressor"].(map[string]any)
+			if compressorConfig == nil {
+				compressorConfig = map[string]any{}
+			}
+			compressorConfig["profile"] = mapped
+			record.Config["compressor"] = compressorConfig
+		}
+	}
+	if _, err := profile.Update(ctx, record); err != nil {
+		log.Printf("space %d: compression profile migration: %v", userID, err)
+	}
+}
+
+// materializeConnectionScroll performs the one-time move from the legacy
+// profile budget/cache to connection ownership. It rebuilds the profile lore
+// shape, copies the legacy connection fields into every chat-capable connection
+// with no config.scroll, deletes the legacy keys, and keeps the marker on reset
+// so a later open never re-runs the copy.
+func (m *Manager) materializeConnectionScroll(ctx context.Context, userID int64, profile *user.Manager, apis *api.Manager) {
+	if profile == nil || apis == nil {
+		return
+	}
+	record, err := profile.Get(ctx)
+	if err != nil {
+		log.Printf("space %d: connection scroll migration: %v", userID, err)
+		return
+	}
+	if record.Config["connection_scroll_materialized"] == true {
+		return
+	}
+	if record.Config == nil {
+		record.Config = map[string]any{}
+	}
+	scroll, _ := record.Config["scroll"].(map[string]any)
+	if scroll == nil {
+		scroll = map[string]any{}
+	}
+	legacyLore, _ := scroll["lore"].(map[string]any)
+	budgetRaw, hasBudget := scroll["budget"].(map[string]any)
+	cacheRaw, hasCache := scroll["cache"].(map[string]any)
+
+	lore := m.migrationLore(legacyLore, budgetRaw, hasBudget)
+
+	budget := defaults.ConnectionBudget{}
+	cache := m.defaults.Connection.Scroll.Cache
+	if hasBudget {
+		var legacy defaults.Budget
+		decodeDomain(budgetRaw, &legacy)
+		budget = defaults.ConnectionBudget{
+			Mode: legacy.Mode, Preset: legacy.Preset,
+			RebuildTurns:      legacy.RebuildTurns,
+			CurrentTurnTokens: legacy.CurrentTurnTokens, CurrentTurnPercent: legacy.CurrentTurnPercent,
+			RecentRounds: legacy.RecentRounds, Shares: legacy.Shares,
+			RampMin: legacy.RampMin, RampMax: legacy.RampMax,
+		}
+	} else {
+		budget = m.defaults.Connection.Scroll.Budget
+	}
+	if hasCache {
+		decodeDomain(cacheRaw, &cache)
+	}
+	if hasBudget || hasCache {
+		if changed, err := apis.MaterializeScrollDefaults(ctx, budget, cache); err != nil {
+			log.Printf("space %d: materialize connection scroll: %v", userID, err)
+		} else if changed > 0 {
+			log.Printf("space %d: materialized scroll defaults on %d connection(s)", userID, changed)
+		}
+	}
+
+	next := map[string]any{"lore": loreMap(lore)}
+	for _, key := range []string{"turn_grouping", "party_turn_grouping"} {
+		if value, ok := scroll[key]; ok {
+			next[key] = value
+		}
+	}
+	record.Config["scroll"] = next
+	delete(scroll, "budget")
+	delete(scroll, "cache")
+	record.Config["connection_scroll_materialized"] = true
+	if strings.TrimSpace(record.Name) == "" {
+		record.Name = "User"
+	}
+	if _, err := profile.Update(ctx, record); err != nil {
+		log.Printf("space %d: connection scroll migration: %v", userID, err)
+	}
+}
+
+// migrationLore rebuilds the profile lore shape from the legacy budget lore
+// leaves. Pre-budget profiles fall back to scroll.lore.max_* and then to the
+// shipped user.scroll.lore block.
+func (m *Manager) migrationLore(legacyLore map[string]any, budgetRaw map[string]any, hasBudget bool) defaults.LoreBudget {
+	lore := m.defaults.User.Scroll.Lore
+	if legacyLore != nil {
+		var existing defaults.LoreBudget
+		decodeDomain(legacyLore, &existing)
+		// Seed leaves may already carry the new shape; only overlay present
+		// keys so an absent leaf keeps the shipped value.
+		for key, set := range map[string]func(){
+			"tokens":            func() { lore.Tokens = existing.Tokens },
+			"percent":           func() { lore.Percent = existing.Percent },
+			"transient_percent": func() { lore.TransientPercent = existing.TransientPercent },
+			"append_tokens":     func() { lore.AppendTokens = existing.AppendTokens },
+			"append_percent":    func() { lore.AppendPercent = existing.AppendPercent },
+			"allow_overage":     func() { lore.AllowOverage = existing.AllowOverage },
+		} {
+			if _, ok := legacyLore[key]; ok {
+				set()
+			}
+		}
+	}
+	if hasBudget {
+		var legacy defaults.Budget
+		decodeDomain(budgetRaw, &legacy)
+		lore.Tokens = legacy.LoreTokens
+		lore.Percent = legacy.LorePercent
+		lore.TransientPercent = legacy.LoreTransientPercent
+		lore.AppendTokens = legacy.LoreAppendTokens
+		lore.AppendPercent = legacy.LoreAppendPercent
+		lore.AllowOverage = legacy.AllowLoreOverage
+		return lore
+	}
+	if legacyLore != nil {
+		if value, ok := legacyLore["max_tokens"]; ok {
+			if n, ok := value.(float64); ok {
+				lore.Tokens = int(n)
+			}
+		}
+		if value, ok := legacyLore["max_percent"]; ok {
+			if n, ok := value.(float64); ok {
+				lore.Percent = int(n)
+			}
+		}
+	}
+	return lore
+}
+
+// loreMap projects the typed lore block for storage; it drops legacy max_* keys.
+func loreMap(l defaults.LoreBudget) map[string]any {
+	return map[string]any{
+		"tokens":            l.Tokens,
+		"percent":           l.Percent,
+		"transient_percent": l.TransientPercent,
+		"append_tokens":     l.AppendTokens,
+		"append_percent":    l.AppendPercent,
+		"allow_overage":     l.AllowOverage,
 	}
 }
 

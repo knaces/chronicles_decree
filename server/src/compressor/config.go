@@ -49,11 +49,22 @@ const (
 	ModelXLMRLarge = "microsoft/llmlingua-2-xlm-roberta-large-meetingbank"
 )
 
+// Compression profile names. The profile is the stored owner; rate is only
+// the Custom value. Off is the master disable.
+const (
+	ProfileOff      = "off"
+	ProfileLight    = "light"
+	ProfileBalanced = "balanced"
+	ProfileStrong   = "strong"
+	ProfileCustom   = "custom"
+)
+
 // Config is the resolved server-side compression settings. Values come
-// from user.config.compressor (top-level rate/keep/min plus the nested
+// from user.config.compressor (top-level profile/rate/keep/min plus the nested
 // `server` object), with defaults suitable for new profiles.
 type Config struct {
 	Enabled    bool
+	Profile    string // off | light | balanced | strong | custom
 	Provider   string // auto | heuristic | llmlingua2
 	Model      string
 	Quantize   string // auto | int8 | fp16 (sidecar PyTorch precision)
@@ -79,6 +90,7 @@ func ConfigFromDefaults(d defaults.Compression) Config {
 	}
 	cfg := Config{
 		Enabled:         d.Server.Enabled,
+		Profile:         normalizeProfile(d.Profile),
 		Provider:        strings.TrimSpace(d.Server.Provider),
 		Model:           strings.TrimSpace(d.Server.Model),
 		Quantize:        strings.ToLower(strings.TrimSpace(d.Server.Quantize)),
@@ -100,8 +112,9 @@ func ConfigFromDefaults(d defaults.Compression) Config {
 	if !validServerQuantize(cfg.Quantize) {
 		cfg.Quantize = "auto"
 	}
-	if cfg.Rate <= 0 || cfg.Rate > 1 {
-		cfg.Rate = 0.65
+	cfg.Rate = KeepForProfile(cfg.Profile, cfg.Rate)
+	if cfg.Profile == ProfileOff {
+		cfg.Enabled = false
 	}
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 60 * time.Second
@@ -164,55 +177,84 @@ func ConfigFromProfile(config map[string]any, base Config) Config {
 	if drop, ok := boolValue(server["dropConsecutive"]); ok {
 		cfg.DropConsecutive = drop
 	}
-	return ApplyScrollLevel(cfg, config)
+	cfg.Profile = ProfileFromConfig(config)
+	cfg.Rate = KeepForProfile(cfg.Profile, cfg.Rate)
+	if cfg.Profile == ProfileOff {
+		cfg.Enabled = false
+	}
+	return cfg
 }
 
-// KeepForLevel maps a Scroll compression level (high|middle|low|off) to the
-// fraction of tokens kept. Empty/unknown levels use the middle default and Off
-// reports 0. The browser worker mirrors this in state/scroll.ts.
-func KeepForLevel(level string) float64 {
-	switch strings.ToLower(strings.TrimSpace(level)) {
-	case "high":
-		return 0.5
-	case "low":
-		return 0.8
-	case "off":
+// ProfileFromConfig resolves the compression profile from the profile's
+// user.config.compressor object. Missing profiles use Balanced; a legacy stored
+// rate with no profile becomes Custom so an existing rate is not silently
+// changed.
+func ProfileFromConfig(config map[string]any) string {
+	raw, ok := config["compressor"].(map[string]any)
+	if !ok {
+		return ProfileBalanced
+	}
+	if profile, ok := stringValue(raw["profile"]); ok && strings.TrimSpace(profile) != "" {
+		return normalizeProfile(profile)
+	}
+	if _, ok := numberValue(raw["rate"]); ok {
+		return ProfileCustom
+	}
+	return ProfileBalanced
+}
+
+// KeepForProfile maps a profile to the fraction of tokens kept. Off reports 0;
+// Custom uses the stored rate; empty/unknown profiles use Balanced.
+func KeepForProfile(profile string, rate float64) float64 {
+	switch normalizeProfile(profile) {
+	case ProfileOff:
 		return 0
+	case ProfileLight:
+		return 0.8
+	case ProfileStrong:
+		return 0.5
+	case ProfileCustom:
+		if rate > 0 && rate <= 1 {
+			return rate
+		}
+		return 0.65
 	default:
 		return 0.65
 	}
 }
 
-// ApplyScrollLevel overlays user.config.scroll.budget.compression on a resolved
-// config. The budget level is the single compression topic: Off disables the
-// worker, High/Middle/Low set the keep rate, and the stored compressor.rate is
-// only the fallback for profiles that never chose a level.
-func ApplyScrollLevel(cfg Config, config map[string]any) Config {
-	level, ok := scrollCompressionLevel(config)
-	if !ok {
-		return cfg
+// ProfileFromLegacyLevel maps the removed scroll.budget.compression values to
+// the new profile names. Unknown values report false.
+func ProfileFromLegacyLevel(level string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "high":
+		return ProfileStrong, true
+	case "middle":
+		return ProfileBalanced, true
+	case "low":
+		return ProfileLight, true
+	case "off":
+		return ProfileOff, true
+	default:
+		return "", false
 	}
-	if keep := KeepForLevel(level); keep <= 0 {
-		cfg.Enabled = false
-	} else {
-		cfg.Rate = keep
-	}
-	return cfg
 }
 
-// scrollCompressionLevel reads user.config.scroll.budget.compression.
-func scrollCompressionLevel(config map[string]any) (string, bool) {
-	scroll, ok := config["scroll"].(map[string]any)
-	if !ok {
-		return "", false
+// normalizeProfile accepts the current names plus the legacy High/Middle/Low
+// aliases so an un-migrated value still resolves.
+func normalizeProfile(profile string) string {
+	switch strings.ToLower(strings.TrimSpace(profile)) {
+	case ProfileOff:
+		return ProfileOff
+	case ProfileLight, "low":
+		return ProfileLight
+	case ProfileStrong, "high":
+		return ProfileStrong
+	case ProfileCustom:
+		return ProfileCustom
+	default:
+		return ProfileBalanced
 	}
-	budget, ok := scroll["budget"].(map[string]any)
-	if !ok {
-		return "", false
-	}
-	level, ok := budget["compression"].(string)
-	level = strings.TrimSpace(level)
-	return level, ok && level != ""
 }
 
 // SelectProvider resolves the provider: explicit heuristic, explicit

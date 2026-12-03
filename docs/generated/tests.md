@@ -78,6 +78,9 @@
 | `server/src/api/protocol_test.go` | `TestBuildBodyKobold` | test |
 | `server/src/api/protocol_test.go` | `TestBuildBodyOpenAI` | test |
 | `server/src/api/protocol_test.go` | `TestUnknownProtocolFallsBackToOpenAI` | test |
+| `server/src/api/scroll_test.go` | `TestConnectionScrollValidation` | test |
+| `server/src/api/scroll_test.go` | `TestMaterializeScrollDefaults` | test |
+| `server/src/api/scroll_test.go` | `TestResolveConnectionCopiesScroll` | test |
 | `server/src/api/secrets_test.go` | `TestListConnectionsForAPI` | test |
 | `server/src/api/secrets_test.go` | `TestSecretReferenceValidation` | test |
 | `server/src/api/transport_test.go` | `TestAuthSchemes` | test |
@@ -399,11 +402,12 @@
 | `server/src/companion/supervisor_test.go` | `TestShutdownTokensAreUnique` | test |
 | `server/src/companion/supervisor_test.go` | `TestSupervisorMissingScript` | test |
 | `server/src/compressor/compressor_test.go` | `TestConfigFromProfile` | test |
-| `server/src/compressor/compressor_test.go` | `TestConfigFromProfileScrollLevel` | test |
+| `server/src/compressor/compressor_test.go` | `TestConfigFromProfileProfile` | test |
 | `server/src/compressor/compressor_test.go` | `TestConfigFromProfileServerQuantize` | test |
 | `server/src/compressor/compressor_test.go` | `TestHeuristicCompress` | test |
-| `server/src/compressor/compressor_test.go` | `TestKeepForLevel` | test |
+| `server/src/compressor/compressor_test.go` | `TestKeepForProfile` | test |
 | `server/src/compressor/compressor_test.go` | `TestLLMLinguaProvider` | test |
+| `server/src/compressor/compressor_test.go` | `TestProfileFromConfig` | test |
 | `server/src/compressor/compressor_test.go` | `TestProviderForCompanionHealth` | test |
 | `server/src/compressor/service_test.go` | `TestServiceScan` | test |
 | `server/src/compressor/service_test.go` | `TestServiceSkipsLeasedTurns` | test |
@@ -479,7 +483,7 @@
 | `server/src/httpapi/chatsync_test.go` | `TestSyncSSESnapshotOnReconnect` | test |
 | `server/src/httpapi/chatsync_test.go` | `TestSyncSnapshotMidStream` | test |
 | `server/src/httpapi/chatsync_test.go` | `TestSyncSnapshotSeparatesCurrentTurn` | test |
-| `server/src/httpapi/compression_preview_test.go` | `TestPreviewCompressionUsesEffectiveLevel` | test |
+| `server/src/httpapi/compression_preview_test.go` | `TestPreviewCompressionUsesEffectiveProfile` | test |
 | `server/src/httpapi/connection_cache_routes_test.go` | `TestConnectionCacheGroupsExcludesImageOnly` | test |
 | `server/src/httpapi/connection_cache_routes_test.go` | `TestConnectionCacheGroupsIncludesTextTypes` | test |
 | `server/src/httpapi/connection_cache_routes_test.go` | `TestConnectionCacheGroupsLabelsCombination` | test |
@@ -522,7 +526,6 @@
 | `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookRoutes` | test |
 | `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookShippedPresetViewAndReset` | test |
 | `server/src/httpapi/quickreply_routes_test.go` | `TestQuickReplyRoutes` | test |
-| `server/src/httpapi/scroll_routes_test.go` | `TestScrollPreview` | test |
 | `server/src/httpapi/search_routes_test.go` | `TestSearchRoute` | test |
 | `server/src/httpapi/secret_routes_test.go` | `TestSecretsRoutes` | test |
 | `server/src/httpapi/seed_routes_test.go` | `TestEffectiveConfig` | test |
@@ -706,6 +709,10 @@
 | `server/src/scroll/budget_test.go` | `TestTotalLoreCapIncludesTransient` | test |
 | `server/src/scroll/budget_test.go` | `TestTransientStealsUnusedStaticShare` | test |
 | `server/src/scroll/character_notes_test.go` | `TestCharacterNotesPipeline` | test |
+| `server/src/scroll/connection_scroll_test.go` | `TestConnectionBudgetOverridesShipped` | test |
+| `server/src/scroll/connection_scroll_test.go` | `TestConnectionWriteInvalidatesOpenEngine` | test |
+| `server/src/scroll/connection_scroll_test.go` | `TestNilConnectionScrollUsesShippedDefaults` | test |
+| `server/src/scroll/connection_scroll_test.go` | `TestProfileLoreSurvivesConnectionBudget` | test |
 | `server/src/scroll/context_test.go` | `TestContextSettingsBudgetOverride` | test |
 | `server/src/scroll/example_test.go` | `TestUniverseExampleStaticBlock` | test |
 | `server/src/scroll/grouping_internal_test.go` | `TestWrapRuns` | test |
@@ -719,10 +726,6 @@
 | `server/src/scroll/metadata_test.go` | `TestPayloadMarksCompressedTurns` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMetadata` | test |
 | `server/src/scroll/notify_internal_test.go` | `TestLorebookChangeMapping` | test |
-| `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetFillsConfiguredCT` | test |
-| `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetLoreCeiling` | test |
-| `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetPercentCT` | test |
-| `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetShares` | test |
 | `server/src/scroll/profile_test.go` | `TestBuildProfileFillsTokensAndGatesResponseID` | test |
 | `server/src/scroll/profile_test.go` | `TestBuildProfileTrimsAndRecounts` | test |
 | `server/src/scroll/profile_test.go` | `TestImageProfileHashesFixedBlocks` | test |
@@ -790,7 +793,7 @@
 | `server/src/seed/seed_test.go` | `TestReimportFieldsRejectsUnknownField` | test |
 | `server/src/seed/seed_test.go` | `TestReimportFieldsResetsOnlySelectedLeaf` | test |
 | `server/src/seed/seed_test.go` | `TestReimportFieldsSharedDomain` | test |
-| `server/src/seed/seed_test.go` | `TestReimportFieldsSubtreeResetsScrollBudget` | test |
+| `server/src/seed/seed_test.go` | `TestReimportFieldsSubtreeResetsScrollLore` | test |
 | `server/src/seed/seed_test.go` | `TestReimportIsScoped` | test |
 | `server/src/seed/seed_test.go` | `TestReimportRejectsUnknownID` | test |
 | `server/src/seed/seed_test.go` | `TestSeedLifecycleResetAndReimport` | test |
@@ -798,6 +801,8 @@
 | `server/src/seed/seed_test.go` | `TestUpdatePromptSkipAndAccept` | test |
 | `server/src/space/space_test.go` | `TestDeleteRefusesBusySpace` | test |
 | `server/src/space/space_test.go` | `TestIdleSpacesCloseAndReopen` | test |
+| `server/src/space/space_test.go` | `TestMaterializeConnectionScrollOnce` | test |
+| `server/src/space/space_test.go` | `TestMigrateLegacyScrollCompression` | test |
 | `server/src/space/space_test.go` | `TestSpaceAddsNewPartyInstructionFields` | test |
 | `server/src/space/space_test.go` | `TestSpaceBackfillKeepsPromptbookShape` | test |
 | `server/src/space/space_test.go` | `TestSpaceBackfillsPromptbookPresetNames` | test |
@@ -1259,68 +1264,126 @@
 | `webui/app/src/components/settings/settings-backup.test.ts` | deletes a backup after confirmation |
 | `webui/app/src/components/settings/settings-backup.test.ts` | lists, creates, and reveals a manifest |
 | `webui/app/src/components/settings/settings-backup.test.ts` | stages a restore and shows the restart banner |
+| `webui/app/src/components/settings/settings-compression.test.ts` | enables the custom rate only for the Custom profile |
+| `webui/app/src/components/settings/settings-compression.test.ts` | loads the stored profile and disables the custom rate |
+| `webui/app/src/components/settings/settings-compression.test.ts` | saves a simple profile with its mapped rate |
+| `webui/app/src/components/settings/settings-compression.test.ts` | saves the Custom profile with its rate |
+| `webui/app/src/components/settings/settings-compression.test.ts` | settings compression profile |
 | `webui/app/src/components/settings/settings-connections.test.ts` | asks the provider for models for the connection |
-| `webui/app/src/components/settings/settings-connections.test.ts` | clears only the selected owner when a stored default is unset |
+| `webui/app/src/components/settings/settings-connections.test.ts` | checks only the role where this row is the stored default |
+| `webui/app/src/components/settings/settings-connections.test.ts` | clears only the toggled role and leaves other roles absent |
+| `webui/app/src/components/settings/settings-connections.test.ts` | closes on selection change, list scroll, mobile tab, outside pointerdown, and Escape |
+| `webui/app/src/components/settings/settings-connections.test.ts` | collapses to a rail and expands back |
 | `webui/app/src/components/settings/settings-connections.test.ts` | connection type capability |
 | `webui/app/src/components/settings/settings-connections.test.ts` | copies a connection with a COPY suffix |
 | `webui/app/src/components/settings/settings-connections.test.ts` | defaults to chat and ignores types the provider cannot serve |
-| `webui/app/src/components/settings/settings-connections.test.ts` | does not write when an unset default stays unset |
+| `webui/app/src/components/settings/settings-connections.test.ts` | disables both window inputs until the switch is on |
+| `webui/app/src/components/settings/settings-connections.test.ts` | does not render for image_textgen connections |
+| `webui/app/src/components/settings/settings-connections.test.ts` | does not write when the role is already unset |
+| `webui/app/src/components/settings/settings-connections.test.ts` | drops the old nav and profile-defaults block |
+| `webui/app/src/components/settings/settings-connections.test.ts` | enables the windows for a connection that already has the switch on |
+| `webui/app/src/components/settings/settings-connections.test.ts` | filters cache groups by group and member fields |
 | `webui/app/src/components/settings/settings-connections.test.ts` | highlights same-key members and labels other variants separate |
-| `webui/app/src/components/settings/settings-connections.test.ts` | keeps the provider field editable when the catalog is unavailable |
+| `webui/app/src/components/settings/settings-connections.test.ts` | includes a stored scroll block and reset-to-shipped clears it |
+| `webui/app/src/components/settings/settings-connections.test.ts` | includes the edited scroll block on save |
+| `webui/app/src/components/settings/settings-connections.test.ts` | keeps field names and hidden inputs inside the editor form |
+| `webui/app/src/components/settings/settings-connections.test.ts` | keeps one MCW control: Simple owns it and hides the chat-options row |
+| `webui/app/src/components/settings/settings-connections.test.ts` | keeps the header, body, and footer as separate shell regions |
+| `webui/app/src/components/settings/settings-connections.test.ts` | keeps the saved payload free of party settings when the switch is off |
+| `webui/app/src/components/settings/settings-connections.test.ts` | keeps the upstream provider editable when the catalog is unavailable |
 | `webui/app/src/components/settings/settings-connections.test.ts` | matches a preset by host even with a path suffix |
+| `webui/app/src/components/settings/settings-connections.test.ts` | narrows each panel through its own filter |
 | `webui/app/src/components/settings/settings-connections.test.ts` | offers only the types the provider supports |
+| `webui/app/src/components/settings/settings-connections.test.ts` | omits the scroll block when the user never touches it |
+| `webui/app/src/components/settings/settings-connections.test.ts` | opens one five-role quick set and disables roles the row cannot serve |
 | `webui/app/src/components/settings/settings-connections.test.ts` | prefills a new image connection with the effective profile values |
 | `webui/app/src/components/settings/settings-connections.test.ts` | provider URL detection |
+| `webui/app/src/components/settings/settings-connections.test.ts` | renders a separate fieldset with the role hint, conditions, and corrected help |
 | `webui/app/src/components/settings/settings-connections.test.ts` | renders an empty state when no cache groups exist |
 | `webui/app/src/components/settings/settings-connections.test.ts` | renders cache groups and their variants |
+| `webui/app/src/components/settings/settings-connections.test.ts` | renders new-item headers with create actions in the footer |
+| `webui/app/src/components/settings/settings-connections.test.ts` | renders the Scroll fieldset only for chat-capable connections |
+| `webui/app/src/components/settings/settings-connections.test.ts` | renders the cache aside, three list panels, and the editor shell |
 | `webui/app/src/components/settings/settings-connections.test.ts` | resets a group to the profile image default and saves it |
+| `webui/app/src/components/settings/settings-connections.test.ts` | resets the editor body scroll when the selection changes |
+| `webui/app/src/components/settings/settings-connections.test.ts` | restores the previous badge and reports a failed write in the editor footer |
 | `webui/app/src/components/settings/settings-connections.test.ts` | returns undefined for unknown or empty URLs |
+| `webui/app/src/components/settings/settings-connections.test.ts` | saves a typed upstream provider slug |
 | `webui/app/src/components/settings/settings-connections.test.ts` | selects an aggregate key only for router protocols or detected URLs |
 | `webui/app/src/components/settings/settings-connections.test.ts` | settings connections cache groups |
+| `webui/app/src/components/settings/settings-connections.test.ts` | settings connections default quick set |
+| `webui/app/src/components/settings/settings-connections.test.ts` | settings connections editor shell |
 | `webui/app/src/components/settings/settings-connections.test.ts` | settings connections image defaults |
 | `webui/app/src/components/settings/settings-connections.test.ts` | settings connections local endpoint |
-| `webui/app/src/components/settings/settings-connections.test.ts` | settings connections profile defaults |
+| `webui/app/src/components/settings/settings-connections.test.ts` | settings connections party short payload |
+| `webui/app/src/components/settings/settings-connections.test.ts` | settings connections scroll |
+| `webui/app/src/components/settings/settings-connections.test.ts` | settings connections workspace |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows a filled star and one default badge only on assigned rows |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows endpoint policy on the provider account |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows no profile role for an unassigned connection |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows provider-specific profile fields on the connection |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows screen status in the footer, not above the editor |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows the connection test result in the footer status |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows the empty placeholder inside the editor shell |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows the saved protocol on the provider form |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows the stored connection value instead of the profile default |
-| `webui/app/src/components/settings/settings-connections.test.ts` | shows the stored defaults and leaves absent ones unset |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows the upstream provider selector only for aggregate routers |
-| `webui/app/src/components/settings/settings-connections.test.ts` | writes only the changed owner and keeps absent defaults out of the patch |
+| `webui/app/src/components/settings/settings-connections.test.ts` | switches the active panel from the mobile tabs |
+| `webui/app/src/components/settings/settings-connections.test.ts` | switches to the connections tab when a cache member is selected on compact view |
+| `webui/app/src/components/settings/settings-connections.test.ts` | uses typed virtual-list selection keys |
+| `webui/app/src/components/settings/settings-connections.test.ts` | writes both party keys when party is toggled |
+| `webui/app/src/components/settings/settings-connections.test.ts` | writes only the image leaf when image is toggled |
+| `webui/app/src/components/settings/settings-connections.test.ts` | writes only the image text leaf when image text is toggled |
+| `webui/app/src/components/settings/settings-connections.test.ts` | writes only the normal chat leaf when the chat default is toggled |
+| `webui/app/src/components/settings/settings-connections.test.ts` | writes only the universe leaf when universe reaction is toggled |
 | `webui/app/src/components/settings/settings-debug.test.ts` | hides the popout row when the screen is already standalone |
 | `webui/app/src/components/settings/settings-debug.test.ts` | offers both popout targets and tags the terminal one |
 | `webui/app/src/components/settings/settings-debug.test.ts` | settings debug |
+| `webui/app/src/components/settings/settings-defaults.test.ts` | clears only the paths of unset roles |
+| `webui/app/src/components/settings/settings-defaults.test.ts` | filters every picker by its connection capability |
+| `webui/app/src/components/settings/settings-defaults.test.ts` | renders the stored profile defaults and proxy policy |
+| `webui/app/src/components/settings/settings-defaults.test.ts` | restores the previous defaults and reports a failed save |
+| `webui/app/src/components/settings/settings-defaults.test.ts` | saves all five defaults as leaf writes |
+| `webui/app/src/components/settings/settings-defaults.test.ts` | settings defaults |
 | `webui/app/src/components/settings/settings-guided.test.ts` | loads the active scope and saves the edited template |
 | `webui/app/src/components/settings/settings-guided.test.ts` | renders a fresh profile as seeded, not custom |
 | `webui/app/src/components/settings/settings-guided.test.ts` | settings-guided |
 | `webui/app/src/components/settings/settings-guided.test.ts` | uses the server custom flag and reloads after reset |
+| `webui/app/src/components/settings/settings-images.test.ts` | keeps the network toggle and leaves connection defaults to Generation -> Defaults |
 | `webui/app/src/components/settings/settings-images.test.ts` | marks an edited leaf and resets it through the image seed unit |
 | `webui/app/src/components/settings/settings-images.test.ts` | renders the stored seeded value without an effective fallback |
 | `webui/app/src/components/settings/settings-images.test.ts` | saves only resolved fields |
+| `webui/app/src/components/settings/settings-images.test.ts` | saves the result-URL proxy toggle with the image defaults |
 | `webui/app/src/components/settings/settings-images.test.ts` | settings images |
 | `webui/app/src/components/settings/settings-profile.test.ts` | groups identity, chat defaults, prompts, party/connections, scroll, and account |
+| `webui/app/src/components/settings/settings-profile.test.ts` | hands the party editor a callback bound to this profile screen |
+| `webui/app/src/components/settings/settings-profile.test.ts` | leaves connection defaults to Generation and hides the profile pickers |
+| `webui/app/src/components/settings/settings-profile.test.ts` | points budget and cache at the connection editor |
 | `webui/app/src/components/settings/settings-profile.test.ts` | reads the resolved scroll summary instead of shipped defaults |
 | `webui/app/src/components/settings/settings-profile.test.ts` | reads the stored grouping and never falls back to a shipped delimiter |
 | `webui/app/src/components/settings/settings-profile.test.ts` | renders pacing options from the resolved party value |
 | `webui/app/src/components/settings/settings-profile.test.ts` | resets one grouping delimiter through its seed leaf |
 | `webui/app/src/components/settings/settings-profile.test.ts` | settings profile groups |
-| `webui/app/src/components/settings/settings-scroll.test.ts` | reads the stored scroll value, not the shipped file |
-| `webui/app/src/components/settings/settings-scroll.test.ts` | resets the budget through the scroll seed unit |
-| `webui/app/src/components/settings/settings-scroll.test.ts` | saves the full scroll object and clears removed shares |
+| `webui/app/src/components/settings/settings-scroll.test.ts` | opens the connections pane for connection-owned budget and cache |
+| `webui/app/src/components/settings/settings-scroll.test.ts` | reads the stored lore and grouping value |
+| `webui/app/src/components/settings/settings-scroll.test.ts` | renders no budget, cache, compression, or preview controls |
+| `webui/app/src/components/settings/settings-scroll.test.ts` | resets lore and grouping through the scroll seed unit |
+| `webui/app/src/components/settings/settings-scroll.test.ts` | saves only the profile grouping and lore domain |
 | `webui/app/src/components/settings/settings-scroll.test.ts` | settings scroll |
 | `webui/app/src/components/settings/settings-shared.test.ts` | imports a shared .zst archive through the bundle route |
 | `webui/app/src/components/settings/settings-shared.test.ts` | shared folder |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | filters admin-only tabs |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | keeps Generation out of the Settings tabs while the workspace panes remain |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | maps legacy tab ids onto the workspace panes |
-| `webui/app/src/components/settings/settings-tabs.test.ts` | offers the Scroll budget tab |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | offers the appearance tab to every user |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | offers the profile Scroll tab |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | puts System first for admins and Compression first otherwise |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | registers the settings screen custom element |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | settings tab catalog |
 | `webui/app/src/components/settings/settings.test.ts` | does not put a pane id in the top-level strip |
 | `webui/app/src/components/settings/settings.test.ts` | keeps the old Global Queue deep link on the queue pane |
 | `webui/app/src/components/settings/settings.test.ts` | opens a legacy connections/image tab inside the workspace |
+| `webui/app/src/components/settings/settings.test.ts` | opens the defaults pane from a hint link event |
 | `webui/app/src/components/settings/settings.test.ts` | settings generation workspace |
 | `webui/app/src/components/settings/settings.test.ts` | switches panes without leaving the screen |
 | `webui/app/src/components/taxonomy.test.ts` | component folder taxonomy |
@@ -1438,7 +1501,9 @@
 | `webui/app/src/components/ui/ui-picker.test.ts` | exposes the active option through aria-activedescendant |
 | `webui/app/src/components/ui/ui-picker.test.ts` | filters options through the search box |
 | `webui/app/src/components/ui/ui-picker.test.ts` | jumps to the first/last suggestion with Home/End |
+| `webui/app/src/components/ui/ui-picker.test.ts` | keeps a non-searchable menu open when the trigger blurs |
 | `webui/app/src/components/ui/ui-picker.test.ts` | keeps the first Escape for an open menu |
+| `webui/app/src/components/ui/ui-picker.test.ts` | keeps the menu open while a pointer press blurs the trigger |
 | `webui/app/src/components/ui/ui-picker.test.ts` | matches option meta text |
 | `webui/app/src/components/ui/ui-picker.test.ts` | navigates with the keyboard and skips disabled options |
 | `webui/app/src/components/ui/ui-picker.test.ts` | opens the dropdown and selects an option |
@@ -1492,8 +1557,10 @@
 | `webui/app/src/components/ui/ui-token-count.test.ts` | skips the request for empty text |
 | `webui/app/src/components/ui/ui-token-count.test.ts` | sums several texts for a book or prompt estimate |
 | `webui/app/src/components/ui/ui-token-count.test.ts` | token-count |
+| `webui/app/src/components/ui/ui-virtual-list.test.ts` | dispatches list-scroll from the viewport scroll |
 | `webui/app/src/components/ui/ui-virtual-list.test.ts` | handles empty lists and zero row heights |
 | `webui/app/src/components/ui/ui-virtual-list.test.ts` | returns the visible window with overscan |
+| `webui/app/src/components/ui/ui-virtual-list.test.ts` | virtual-list list-scroll |
 | `webui/app/src/components/ui/ui-virtual-list.test.ts` | visibleRange |
 | `webui/app/src/components/ui/ui-virtual-list.test.ts` | windows mid-list and clamps the end |
 | `webui/app/src/components/ui/ui-virtual-scroller.test.ts` | clamps scrollToIndex to the available rows |
@@ -1623,12 +1690,13 @@
 | `webui/app/src/state/compressor.test.ts` | effectiveCompressorConfig |
 | `webui/app/src/state/compressor.test.ts` | force token editor |
 | `webui/app/src/state/compressor.test.ts` | inherits absent keys and ignores junk |
+| `webui/app/src/state/compressor.test.ts` | keeps the profile rate for a simple profile |
 | `webui/app/src/state/compressor.test.ts` | keeps valid overrides and clamps invalid ones |
 | `webui/app/src/state/compressor.test.ts` | labels checkpoints for notices and readouts |
 | `webui/app/src/state/compressor.test.ts` | marks the runtime unavailable when the worker cannot load |
 | `webui/app/src/state/compressor.test.ts` | normalizeCompressorConfig |
 | `webui/app/src/state/compressor.test.ts` | only offers exports the checkpoint ships |
-| `webui/app/src/state/compressor.test.ts` | overlays chat overrides over the profile config |
+| `webui/app/src/state/compressor.test.ts` | overlays chat overrides over the Custom profile config |
 | `webui/app/src/state/compressor.test.ts` | passes the resolved dtype and reloads when quantization changes |
 | `webui/app/src/state/compressor.test.ts` | reads legacy snake_case keys |
 | `webui/app/src/state/compressor.test.ts` | reports ready with no work when nothing is eligible |
@@ -1646,19 +1714,31 @@
 | `webui/app/src/state/compressor.test.ts` | skips turns whose compressed text is unchanged |
 | `webui/app/src/state/compressor.test.ts` | splits with the configured overlap |
 | `webui/app/src/state/compressor.test.ts` | starts from the configured checkpoint and appends smaller exports |
+| `webui/app/src/state/compressor.test.ts` | treats a legacy rate as Custom and derives simple profile rates |
 | `webui/app/src/state/compressor.test.ts` | uses one window when the text fits |
-| `webui/app/src/state/config.test.ts` | disables the worker when the level resolves to a zero keep rate |
 | `webui/app/src/state/config.test.ts` | falls back to code defaults for a pre-seed profile |
-| `webui/app/src/state/config.test.ts` | keeps the stored rate when no level is present |
+| `webui/app/src/state/config.test.ts` | keeps Off zeroed while leaving the worker switch stored |
 | `webui/app/src/state/config.test.ts` | loadCompressorConfig |
 | `webui/app/src/state/config.test.ts` | reads the seeded profile compressor values |
-| `webui/app/src/state/config.test.ts` | takes the keep rate from the server |
+| `webui/app/src/state/config.test.ts` | treats a legacy stored rate with no profile as Custom |
+| `webui/app/src/state/config.test.ts` | uses the Custom rate only for the Custom profile |
 | `webui/app/src/state/connection-forms.test.ts` | builds a chat connection payload from the structured editor |
 | `webui/app/src/state/connection-forms.test.ts` | builds an API row from the endpoint and account fields |
 | `webui/app/src/state/connection-forms.test.ts` | builds the image focus instruction map |
 | `webui/app/src/state/connection-forms.test.ts` | connection form payloads |
+| `webui/app/src/state/connection-forms.test.ts` | includes the connection scroll block when edited or stored |
+| `webui/app/src/state/connection-forms.test.ts` | keeps the party payload shape when the switch is on |
+| `webui/app/src/state/connection-forms.test.ts` | keeps the party payload unchanged when only scroll is set |
 | `webui/app/src/state/connection-forms.test.ts` | keeps the stored URL when a client/fixed endpoint mode is chosen |
+| `webui/app/src/state/connection-forms.test.ts` | omits the connection scroll block when untouched |
+| `webui/app/src/state/connection-forms.test.ts` | omits the party payload when the specialization switch is off |
 | `webui/app/src/state/connection-forms.test.ts` | rejects a non-object JSON field |
+| `webui/app/src/state/connection-scroll.test.ts` | builds the stored payload from the effective draft |
+| `webui/app/src/state/connection-scroll.test.ts` | connection scroll state |
+| `webui/app/src/state/connection-scroll.test.ts` | normalizes out-of-range shares and numbers |
+| `webui/app/src/state/connection-scroll.test.ts` | overlays stored leaves on the shipped block |
+| `webui/app/src/state/connection-scroll.test.ts` | prefills from the shipped connection block |
+| `webui/app/src/state/connection-scroll.test.ts` | renders share and summary percentages |
 | `webui/app/src/state/connections-reactor.test.ts` | connections reactor |
 | `webui/app/src/state/connections-reactor.test.ts` | notifies subscribers on load and stops when they leave |
 | `webui/app/src/state/connections-reactor.test.ts` | serves the cached list until invalidated |
@@ -1668,12 +1748,16 @@
 | `webui/app/src/state/connections.test.ts` | connection capability helpers |
 | `webui/app/src/state/connections.test.ts` | connection option builder |
 | `webui/app/src/state/connections.test.ts` | filters a mixed list per need |
+| `webui/app/src/state/connections.test.ts` | lists assignable roles by capability |
+| `webui/app/src/state/connections.test.ts` | maps roles to the capability that serves them |
 | `webui/app/src/state/connections.test.ts` | profile connection defaults |
 | `webui/app/src/state/connections.test.ts` | reads the existing owners and leaves absent defaults unset |
+| `webui/app/src/state/connections.test.ts` | reports only roles where the connection is the stored default |
 | `webui/app/src/state/connections.test.ts` | requires the multimodal image flag for image capability |
 | `webui/app/src/state/connections.test.ts` | treats chat, multimodal, and image_textgen as prompt-text capable |
 | `webui/app/src/state/connections.test.ts` | treats multimodal as chat-capable |
 | `webui/app/src/state/connections.test.ts` | writes only the selected type |
+| `webui/app/src/state/connections.test.ts` | writes several roles and omits unchanged ones against an initial read |
 | `webui/app/src/state/context.test.ts` | clamps percent and survives an empty payload |
 | `webui/app/src/state/context.test.ts` | computes budget metrics |
 | `webui/app/src/state/context.test.ts` | context helpers |
@@ -1739,7 +1823,10 @@
 | `webui/app/src/state/jobs.test.ts` | labels kinds and image jobs |
 | `webui/app/src/state/jobs.test.ts` | labels state, queue position, and member |
 | `webui/app/src/state/jobs.test.ts` | only queued and running jobs can be cancelled |
+| `webui/app/src/state/last-connection.test.ts` | falls through deleted ids to a new, remembered, or first connection |
 | `webui/app/src/state/last-connection.test.ts` | last chat connection |
+| `webui/app/src/state/last-connection.test.ts` | new chat connection choice |
+| `webui/app/src/state/last-connection.test.ts` | prefers an explicit pick, then the profile default, then the current value |
 | `webui/app/src/state/last-connection.test.ts` | remembers a positive id and ignores invalid values |
 | `webui/app/src/state/last-connection.test.ts` | returns 0 when unset |
 | `webui/app/src/state/layout.test.ts` | accepts snake_case and camelCase |
@@ -1804,6 +1891,7 @@
 | `webui/app/src/state/party-helpers.test.ts` | keeps a positive connection and clamps the counter |
 | `webui/app/src/state/party-helpers.test.ts` | keeps profile-only keys and splits generation from party |
 | `webui/app/src/state/party-helpers.test.ts` | maps a draft to the per-chat patch |
+| `webui/app/src/state/party-helpers.test.ts` | omits the universe connection from the profile generation block |
 | `webui/app/src/state/party-helpers.test.ts` | party settings draft |
 | `webui/app/src/state/party-helpers.test.ts` | party trigger draft |
 | `webui/app/src/state/party-helpers.test.ts` | party trigger summary |
@@ -1876,11 +1964,10 @@
 | `webui/app/src/state/rich-text.test.ts` | reuses a safe prefix while streaming |
 | `webui/app/src/state/rich-text.test.ts` | rich text parser |
 | `webui/app/src/state/rich-text.test.ts` | strips HTML comments, including multi-line ones |
-| `webui/app/src/state/scroll.test.ts` | defaults the living append cap and preserves a token-only side |
-| `webui/app/src/state/scroll.test.ts` | maps compression levels to keep rates |
-| `webui/app/src/state/scroll.test.ts` | reads the seeded stored scroll without mirroring the shipped file |
+| `webui/app/src/state/scroll.test.ts` | clamps lore leaves to the server limits |
+| `webui/app/src/state/scroll.test.ts` | defaults missing lore leaves without reading a connection budget |
+| `webui/app/src/state/scroll.test.ts` | reads grouping and lore from the stored profile value |
 | `webui/app/src/state/scroll.test.ts` | scroll settings |
-| `webui/app/src/state/scroll.test.ts` | sizes rebuild turns from the max context window |
 | `webui/app/src/state/search.test.ts` | does not match across field boundaries |
 | `webui/app/src/state/search.test.ts` | ignores null and undefined fields |
 | `webui/app/src/state/search.test.ts` | matches any field case-insensitively |

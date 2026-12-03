@@ -6,8 +6,6 @@ import type {
   AuthStatus,
   BackupManifest,
   BackupSummary,
-  BudgetHard,
-  BudgetReport,
   Character,
   CharacterTemplateReport,
   ChatInfo,
@@ -60,7 +58,6 @@ import type {
   PromptbookEntry,
   ProviderSpec,
   QuickReply,
-  ScrollBudgetSettings,
   SearchQuery,
   SearchResponse,
   SecretInfo,
@@ -721,16 +718,6 @@ export const api = {
         texts: opts.texts,
         connection_id: opts.connectionId ?? 0,
       }),
-  },
-  scroll: {
-    /** Profile-level budget preview; the server runs the real planner. */
-    preview: (body: {
-      mcw: number;
-      budget: ScrollBudgetSettings;
-      hard?: BudgetHard;
-      lore_budget?: number;
-      lore_overage?: number;
-    }) => request<BudgetReport>("POST", "/scroll/preview", body),
   },
   defaults: {
     get: () => request<Defaults>("GET", "/defaults"),

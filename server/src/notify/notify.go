@@ -17,6 +17,9 @@ const (
 	KindUniverses  Kind = "universes"
 	KindProfile    Kind = "profile"
 	KindLorebook   Kind = "lorebook"
+	// KindConnections marks a connection write. Scroll rebuilds open engines
+	// because a connection owns its budget and cache lifecycle.
+	KindConnections Kind = "connections"
 )
 
 // Scope is which lorebook home changed (KindLorebook only).

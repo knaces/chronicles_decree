@@ -37,7 +37,6 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `putPromptbookRequest` | PUT /promptbook/{name} |
 | `putQuickReplyRequest` | PUT /quickreplies/{name} |
 | `putSecretRequest` | PUT /secrets/{name} |
-| `scrollPreviewRequest` | POST /scroll/preview |
 | `seedReimportRequest` | POST /profile/seeds/reimport |
 | `turnEditingRequest` | POST /chats/{id}/turns/{turnID}/editing |
 | `universe.CharacterCard` | POST /universes/{name}/characters, PUT /universes/{name}/characters/{key} |
@@ -379,18 +378,6 @@ Defined in `server/src/httpapi/secret_routes.go`.
 |---|---|---|---|
 | `Value` | `value` | `string` |  |
 | `Account` | `account` | `string` |  |
-
-## `scrollPreviewRequest`
-
-Defined in `server/src/httpapi/scroll_routes.go`.
-
-| Field | JSON | Type | Notes |
-|---|---|---|---|
-| `MCW` | `mcw` | `int` |  |
-| `Budget` | `budget` | `defaults.Budget` |  |
-| `Hard` | `hard` | `scroll.BudgetHard` |  |
-| `LoreBudget` | `lore_budget` | `int` |  |
-| `LoreOverage` | `lore_overage` | `int` |  |
 
 ## `seedReimportRequest`
 

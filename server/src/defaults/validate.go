@@ -106,8 +106,8 @@ func checkKeys(source, path string, value any, typ reflect.Type) error {
 func checkConfigOnly(source string, doc map[string]any) error {
 	for key, value := range doc {
 		switch key {
-		case "app":
-			// All app.* values are runtime configuration.
+		case "app", "connection":
+			// All app.* and connection.* values are runtime configuration.
 		case "user":
 			object, ok := value.(map[string]any)
 			if !ok {
@@ -116,7 +116,7 @@ func checkConfigOnly(source string, doc map[string]any) error {
 			for sub := range object {
 				if sub != "scroll" {
 					return fmt.Errorf(
-						"%s: %q is a defines group; an override may only set app.* and user.scroll.*",
+						"%s: %q is a defines group; an override may only set app.*, connection.*, and user.scroll.*",
 						source, "user."+sub)
 				}
 			}

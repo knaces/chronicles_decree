@@ -112,11 +112,11 @@ func (h *handlers) reimportProfileSeeds(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// effectiveCompression is the derived compression topic: the Scroll level and
-// the keep rate it maps to. The UI renders these instead of mirroring
-// compressor.KeepForLevel.
+// effectiveCompression is the resolved compression topic: the profile and the
+// keep rate it maps to. The UI renders these instead of mirroring
+// compressor.KeepForProfile.
 type effectiveCompression struct {
-	Level    string  `json:"level"`
+	Profile  string  `json:"profile"`
 	KeepRate float64 `json:"keep_rate"`
 }
 
@@ -124,13 +124,14 @@ type effectiveCompression struct {
 // editor used to mirror shipped defaults. Values come from the same resolvers
 // the request path uses; Seeds carries the provenance.
 type effectiveConfig struct {
-	Image       chat.ImageSettings   `json:"image"`
-	History     chat.HistorySettings `json:"history"`
-	Party       chat.PartySettings   `json:"party"`
-	Defaults    effectiveDefaults    `json:"defaults"`
-	Scroll      defaults.Scroll      `json:"scroll"`
-	Compression effectiveCompression `json:"compression"`
-	Seeds       []seed.Status        `json:"seeds"`
+	Image            chat.ImageSettings        `json:"image"`
+	History          chat.HistorySettings      `json:"history"`
+	Party            chat.PartySettings        `json:"party"`
+	Defaults         effectiveDefaults         `json:"defaults"`
+	Scroll           defaults.Scroll           `json:"scroll"`
+	ConnectionScroll defaults.ConnectionScroll `json:"connection_scroll"`
+	Compression      effectiveCompression      `json:"compression"`
+	Seeds            []seed.Status             `json:"seeds"`
 }
 
 // effectiveDefaults carries the values behind the editors: party is the
@@ -160,12 +161,10 @@ func (h *handlers) getEffectiveConfig(w http.ResponseWriter, r *http.Request) {
 			Party: chat.DefaultPartySettings(),
 			Image: h.deps.Chats.ProfileImageDefaults(ctx),
 		},
-		Scroll: h.effectiveScroll(ctx),
+		Scroll:           h.effectiveScroll(ctx),
+		ConnectionScroll: h.deps.Defaults.Connection.Scroll,
 	}
-	out.Compression = effectiveCompression{
-		Level:    out.Scroll.Budget.Compression,
-		KeepRate: compressor.KeepForLevel(out.Scroll.Budget.Compression),
-	}
+	out.Compression = h.effectiveCompression(ctx)
 	out.Seeds = []seed.Status{}
 	if h.deps.Seeds != nil {
 		list, err := h.deps.Seeds.List(ctx)
@@ -205,4 +204,24 @@ func (h *handlers) effectiveScroll(ctx context.Context) defaults.Scroll {
 		return fallback
 	}
 	return stored
+}
+
+// compressionConfig resolves the same compressor settings the worker uses:
+// shipped app defaults overlaid with user.config.compressor.
+func (h *handlers) compressionConfig(ctx context.Context) compressor.Config {
+	base := compressor.ConfigFromDefaults(h.deps.Defaults.App.Compression)
+	if h.deps.Users == nil {
+		return base
+	}
+	profile, err := h.deps.Users.Get(ctx)
+	if err != nil {
+		return base
+	}
+	return compressor.ConfigFromProfile(profile.Config, base)
+}
+
+// effectiveCompression is the editor-facing profile/rate pair.
+func (h *handlers) effectiveCompression(ctx context.Context) effectiveCompression {
+	cfg := h.compressionConfig(ctx)
+	return effectiveCompression{Profile: cfg.Profile, KeepRate: cfg.Rate}
 }

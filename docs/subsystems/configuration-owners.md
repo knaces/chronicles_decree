@@ -31,8 +31,9 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 | Listen, port, TLS, data/webui/root paths | `main.resolveListen`, `main` flags | HTTP server, spaces |
 | `app.sqlite.*`, `app.spaces.idle_minutes`, `app.debug.reset_pre_auth` | `main` -> `storage.Options`, `space.Manager`, `bootstrap` | storage, reaper, bootstrap |
 | `app.companion.*`, `app.compression.server.*`, `app.starter.*` | `main` -> `companion`, `compressor`, `defaults.Starter` | supervisor, server worker, starter picker |
-| `user.config.compressor` (seeded from `app.compression` browser knobs) | `seed.Service`, Settings -> Compression | browser compression worker |
-| `user.config.scroll` | `scroll.scrollSettings` | budget and rebuild engine |
+| `user.config.compressor.profile` / `.rate` (seeded from `app.compression`) | `compressor.ProfileFromConfig` / `ConfigFromProfile`, Settings -> Compression | Scroll C share, browser compression worker |
+| `user.config.scroll` (grouping + lore) | `scroll.profileScroll` ([prompting-scroll.md](prompting-scroll.md)) | lore ceiling, grouping, budget composition |
+| connection `config.scroll.budget` / `.cache` | `api.ResolveConnection` -> `scroll.connectionScroll` ([prompting-scroll.md](prompting-scroll.md)) | budget and cache engine |
 | chat `context.settings` | `chatsettings.ContextSettings` | Scroll max-window override |
 | connection `context_size`, `party_specialized` | `api.ChatOptions.ContextSize`, `ConnectionConfig.PartySpecialized` | max-window and party-window fallbacks |
 | `user.config.image`, `.history`, `.party` | `chat` sparse settings layers | image, history, party resolution |
@@ -58,7 +59,8 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 - `GET /profile/effective` is the only inherited-value read for editors; its `defaults.image` is the profile image layer, and `/defaults` is origin/seed/guided provenance only.
 - Browser compression reads the seeded `user.config.compressor`; only a pre-seed/offline read may use code defaults, never `defaults/configs/app.json`.
 - A Go constant with no config path is an owner by definition; document it here instead of adding a seed.
-- `0` sentinels stay meaningful (`rebuild_turns: 0` = auto, blank `party_specialized` window = unset).
+- Compression profile is profile-owned (`user.config.compressor.profile`); `scroll` consumes it for the C share and never stores a keep rate.
+- `0` sentinels stay meaningful: connection `scroll.budget.rebuild_turns: 0` = auto on that connection's budget; blank `party_specialized` windows stay unset.
 - A new key lands in this table with its reader in the same change; otherwise it is dead and removed.
 
 ## Interface
@@ -69,7 +71,6 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 ## Failure modes
 
 - Guided preview builds a partial `api.ResolvedConnection` for token counting only; it must not grow into a second resolver.
-- `webui/app/src/state/scroll.ts compressionKeep` is a display-only label; the runtime reads `compression.keep_rate`.
 - `webui/app/src/components/settings/settings-system.ts` repeats SQLite cache numbers for guidance; server values win.
 - `user.config.connections.chat_connection` is a WebUI preselection: a stale id only falls back to last-used/first in the new-chat picker and never creates or resolves a chat.
 - WebUI `debug.storePayload` is encoded to snake `store_payload` on write; the server accepts snake only.

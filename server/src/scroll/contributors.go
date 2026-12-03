@@ -283,7 +283,7 @@ func contributeLorebook(ctx context.Context, m *Manager, e *Engine, env *rebuild
 	// static. IgnoreBudget entries are not limited by the shares.
 	staticShare := -1
 	if !overage && ceiling > 0 {
-		pct := clampInt(m.scrollSettings(ctx).Budget.LoreTransientPercent, 0, 100)
+		pct := clampInt(m.profileScroll(ctx).Lore.TransientPercent, 0, 100)
 		if pct <= 0 {
 			pct = 40
 		}

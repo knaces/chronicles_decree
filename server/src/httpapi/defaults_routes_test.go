@@ -27,9 +27,17 @@ func TestDefaultsStaysShippedAfterProfileEdit(t *testing.T) {
 		t.Fatalf("defaults = %d", res.StatusCode)
 	}
 	scroll, _ := body["user"].(map[string]any)["scroll"].(map[string]any)
-	budget, _ := scroll["budget"].(map[string]any)
-	if budget["compression"] != "middle" {
-		t.Fatalf("shipped compression = %#v", budget["compression"])
+	if _, ok := scroll["budget"]; ok {
+		t.Fatalf("profile scroll still ships a budget: %#v", scroll)
+	}
+	connection, _ := body["connection"].(map[string]any)["scroll"].(map[string]any)
+	connectionBudget, _ := connection["budget"].(map[string]any)
+	if connectionBudget["mode"] != "simple" {
+		t.Fatalf("connection scroll budget not shipped: %#v", connection)
+	}
+	appCompression, _ := body["app"].(map[string]any)["compression"].(map[string]any)
+	if appCompression["profile"] != "balanced" {
+		t.Fatalf("shipped compression profile = %#v", appCompression["profile"])
 	}
 
 	// Override it in the profile; the seed view must not follow.
@@ -40,7 +48,7 @@ func TestDefaultsStaysShippedAfterProfileEdit(t *testing.T) {
 		t.Fatalf("setup = %d", res.StatusCode)
 	}
 	res, _ = authJSON(t, client, http.MethodPatch, stack.server.URL+"/user",
-		`{"config":{"scroll":{"budget":{"compression":"high"}}}}`)
+		`{"config":{"compressor":{"profile":"strong"}}}`)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("patch = %d", res.StatusCode)
 	}
@@ -49,10 +57,9 @@ func TestDefaultsStaysShippedAfterProfileEdit(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("defaults after patch = %d", res.StatusCode)
 	}
-	scroll, _ = body["user"].(map[string]any)["scroll"].(map[string]any)
-	budget, _ = scroll["budget"].(map[string]any)
-	if budget["compression"] != "middle" {
-		t.Fatalf("defaults served profile value: %#v", budget["compression"])
+	appCompression, _ = body["app"].(map[string]any)["compression"].(map[string]any)
+	if appCompression["profile"] != "balanced" {
+		t.Fatalf("defaults served profile value: %#v", appCompression["profile"])
 	}
 
 	res, body = authJSON(t, client, http.MethodGet, stack.server.URL+"/profile/effective", "")
@@ -60,8 +67,13 @@ func TestDefaultsStaysShippedAfterProfileEdit(t *testing.T) {
 		t.Fatalf("effective = %d", res.StatusCode)
 	}
 	compression, _ := body["compression"].(map[string]any)
-	if compression["level"] != "high" {
+	if compression["profile"] != "strong" || compression["keep_rate"] != float64(0.5) {
 		t.Fatalf("effective compression = %#v", compression)
+	}
+	connectionScroll, _ := body["connection_scroll"].(map[string]any)
+	if connectionScroll == nil || connectionScroll["budget"] == nil ||
+		connectionScroll["cache"] == nil {
+		t.Fatalf("effective connection_scroll = %#v", body["connection_scroll"])
 	}
 }
 

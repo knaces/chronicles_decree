@@ -119,8 +119,8 @@ func TestAutoRebuildTurns(t *testing.T) {
 
 func TestCompressionKeep(t *testing.T) {
 	t.Parallel()
-	if CompressionKeep("high") != 0.5 || CompressionKeep("middle") != 0.65 ||
-		CompressionKeep("low") != 0.8 || CompressionKeep("off") != 0 {
+	if CompressionKeep("strong") != 0.5 || CompressionKeep("balanced") != 0.65 ||
+		CompressionKeep("light") != 0.8 || CompressionKeep("off") != 0 {
 		t.Fatal("compression keep mapping drifted")
 	}
 }

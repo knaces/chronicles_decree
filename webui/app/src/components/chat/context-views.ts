@@ -192,7 +192,8 @@ export function renderContextSettings(
         </div>
         <div class="hint">
           Blank inherits: the max context window falls back to the connection's context size
-          (then the default 48k), and rebuild turns to the profile budget (then auto by window).
+          (then the default 48k), and rebuild turns to the connection Scroll budget (then auto
+          by window).
           ${context.max_tokens ? ` chat tokens: ${context.max_tokens}.` : ""}
           ${context.rebuild_turns ? ` chat rebuild turns: ${context.rebuild_turns}.` : ""}
         </div>

@@ -6,7 +6,8 @@ import "time"
 // shipped app block is the production seed source).
 func testConfig() Config {
 	return Config{
-		Enabled: true, Provider: "auto", Model: DefaultModel, Quantize: "auto",
+		Enabled: true, Profile: ProfileBalanced,
+		Provider: "auto", Model: DefaultModel, Quantize: "auto",
 		Rate: 0.65, KeepTurns: 8, MinChars: 80,
 		Endpoint:        defaultEndpoint(),
 		Timeout:         60 * time.Second,

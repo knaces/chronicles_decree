@@ -164,7 +164,7 @@ func TestOverageModeStillRespectsWindow(t *testing.T) {
 	profile := user.New(store)
 	name := "User"
 	if _, err := profile.Patch(ctx, user.ProfilePatch{Name: &name, Config: map[string]any{
-		"scroll": map[string]any{"budget": map[string]any{"allow_lore_overage": true}},
+		"scroll": map[string]any{"lore": map[string]any{"allow_overage": true}},
 	}}); err != nil {
 		t.Fatalf("enable overage: %v", err)
 	}

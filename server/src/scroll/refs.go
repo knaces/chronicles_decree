@@ -10,6 +10,7 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/compressor"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/tokenizer"
 )
@@ -42,22 +43,28 @@ func (m *Manager) requestRulesRevision(ctx context.Context, chatID int64) string
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// scrollSettings returns the materialized profile ScrollCache settings.
-//
-// C3 moved the values into user.config (one store), so there is no second layer
-// to merge: an explicit 0 keeps its documented meaning (auto / disabled) and
-// absent keys were filled by the seed service. The shipped block is only the
-// fallback when a profile has no seeded object yet.
-func (m *Manager) scrollSettings(ctx context.Context) defaults.Scroll {
-	fallback := m.userDefaults.Scroll
+// profileScroll returns the materialized profile Scroll settings (grouping and
+// lore budget). Budget and cache lifecycle are connection-owned and never read
+// from this block.
+func (m *Manager) profileScroll(ctx context.Context) defaults.Scroll {
 	if m.users == nil {
-		return fallback
+		return m.userDefaults.Scroll
 	}
 	profile, err := m.users.Get(ctx)
 	if err != nil || profile.Config == nil {
+		return m.userDefaults.Scroll
+	}
+	return m.profileScrollFromConfig(profile.Config)
+}
+
+// profileScrollFromConfig decodes user.config.scroll against the shipped
+// fallback. An explicit 0 keeps its documented meaning (uncapped/disabled).
+func (m *Manager) profileScrollFromConfig(config map[string]any) defaults.Scroll {
+	fallback := m.userDefaults.Scroll
+	if config == nil {
 		return fallback
 	}
-	raw, ok := profile.Config["scroll"]
+	raw, ok := config["scroll"]
 	if !ok || raw == nil {
 		return fallback
 	}
@@ -69,19 +76,80 @@ func (m *Manager) scrollSettings(ctx context.Context) defaults.Scroll {
 	if err := json.Unmarshal(encoded, &stored); err != nil {
 		return fallback
 	}
-	// Materialized profile value: present keys are the whole value, and an
-	// explicit 0 keeps its documented meaning (auto / disabled).
 	return stored
 }
 
+// connectionScroll selects the connection-owned budget/cache. A nil connection
+// block means the shipped connection.scroll block; there is no profile budget
+// fallback.
+func (m *Manager) connectionScroll(rc *api.ResolvedConnection) defaults.ConnectionScroll {
+	if rc != nil && rc.Scroll != nil {
+		return *rc.Scroll
+	}
+	return m.connectionDefaults
+}
+
+// connectionScrollAt resolves the engine's connection and returns its Scroll
+// block. A missing/unresolvable connection uses the shipped block.
+func (m *Manager) connectionScrollAt(ctx context.Context, connID int64) defaults.ConnectionScroll {
+	if connID > 0 && m.apis != nil {
+		if rc, err := m.apis.ResolveConnection(ctx, connID); err == nil {
+			return m.connectionScroll(&rc)
+		}
+	}
+	return m.connectionDefaults
+}
+
+// effectiveBudget composes the planner input at request time: connection budget
+// + profile lore + the compression profile. It is never stored.
+func (m *Manager) effectiveBudget(ctx context.Context, rc *api.ResolvedConnection) defaults.Budget {
+	profile := m.profileScroll(ctx)
+	compression := compressor.ProfileBalanced
+	if m.users != nil {
+		if record, err := m.users.Get(ctx); err == nil {
+			profile = m.profileScrollFromConfig(record.Config)
+			compression = compressor.ProfileFromConfig(record.Config)
+		}
+	}
+	return effectiveBudgetFor(m.connectionScroll(rc), profile, compression)
+}
+
+// effectiveBudgetFor is the pure composition used where the profile is already
+// in hand.
+func effectiveBudgetFor(conn defaults.ConnectionScroll, profile defaults.Scroll, compression string) defaults.Budget {
+	b := conn.Budget
+	cfg := defaults.Budget{
+		Mode:                 b.Mode,
+		Preset:               b.Preset,
+		Compression:          compression,
+		RebuildTurns:         b.RebuildTurns,
+		CurrentTurnTokens:    b.CurrentTurnTokens,
+		CurrentTurnPercent:   b.CurrentTurnPercent,
+		RecentRounds:         b.RecentRounds,
+		LoreTokens:           profile.Lore.Tokens,
+		LorePercent:          profile.Lore.Percent,
+		LoreTransientPercent: profile.Lore.TransientPercent,
+		LoreAppendTokens:     profile.Lore.AppendTokens,
+		LoreAppendPercent:    profile.Lore.AppendPercent,
+		AllowLoreOverage:     profile.Lore.AllowOverage,
+		Shares:               b.Shares,
+		RampMin:              b.RampMin,
+		RampMax:              b.RampMax,
+	}
+	if cfg.Compression == "" {
+		cfg.Compression = compressor.ProfileBalanced
+	}
+	return defaults.EnsureBudget(cfg)
+}
+
 func (m *Manager) turnGrouping(ctx context.Context) string {
-	return normalizeGrouping(m.scrollSettings(ctx).TurnGrouping)
+	return normalizeGrouping(m.profileScroll(ctx).TurnGrouping)
 }
 
 // partyTurnGrouping is the grouping override for the short party and
 // universe-party payloads (scroll.party_turn_grouping, default party_rows).
 func (m *Manager) partyTurnGrouping(ctx context.Context) string {
-	return normalizeGrouping(m.scrollSettings(ctx).PartyTurnGrouping)
+	return normalizeGrouping(m.profileScroll(ctx).PartyTurnGrouping)
 }
 
 func normalizeGrouping(mode string) string {
@@ -106,13 +174,19 @@ func clampInt(v, lo, hi int) int {
 // LB usage). The preview shares LoreBudgetFor, so the inspector number cannot
 // diverge from what the engine enforces.
 func (m *Manager) loreBudget(ctx context.Context, mcw int) int {
-	return LoreBudgetFor(mcw, m.scrollSettings(ctx).Budget)
+	return LoreBudgetFor(mcw, loreBudgetConfig(m.profileScroll(ctx).Lore))
+}
+
+// loreBudgetConfig maps the profile lore leaves onto the planner's lore inputs
+// without importing the connection budget.
+func loreBudgetConfig(l defaults.LoreBudget) defaults.Budget {
+	return defaults.Budget{LoreTokens: l.Tokens, LorePercent: l.Percent}
 }
 
 // allowLoreOverage reports whether lore above the ceiling is kept (and charged
 // to AT) instead of trimmed. Per-entry ignore_budget always overrides.
 func (m *Manager) allowLoreOverage(ctx context.Context) bool {
-	return m.scrollSettings(ctx).Budget.AllowLoreOverage
+	return m.profileScroll(ctx).Lore.AllowOverage
 }
 
 // loreTransientCap is the lore room left for regular transient entries after
@@ -142,10 +216,10 @@ func (m *Manager) loreTransientCap(ctx context.Context, mcw, bakedUsed, appendUs
 // none is configured), because allowed overage is charged to AT at the next
 // rebuild instead of being trimmed.
 func (m *Manager) loreAppendCap(ctx context.Context, mcw, buildUsed int) int {
-	s := m.scrollSettings(ctx)
+	s := m.profileScroll(ctx)
 	total := m.loreBudget(ctx, mcw)
-	tokens := clampInt(s.Budget.LoreAppendTokens, 0, 64000)
-	percent := clampInt(s.Budget.LoreAppendPercent, 0, 100)
+	tokens := clampInt(s.Lore.AppendTokens, 0, 64000)
+	percent := clampInt(s.Lore.AppendPercent, 0, 100)
 	cap := -1
 	if tokens > 0 {
 		cap = tokens

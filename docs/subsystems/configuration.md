@@ -26,6 +26,7 @@ Application port: `-port` > `CHRONICLES_PORT` > `system.port` > `app.port`; `-li
 Other application values come from explicit flags/env or `defaults/configs` (`app.sqlite.*`, spaces, companion, `app.compression.server.*`).
 Browser compression: `user.config.compressor` is seeded from `app.compression` at profile creation; the browser never reads the shipped block.
 Profile values: `defaults/defines` plus `defaults/configs` materialize into `user.config`; the profile copy is the runtime value and shipped files are never re-read per request.
+Deployment overrides (`<data>/defaults/configs`) layer after shipped configs and may set only `app.*`, `connection.*`, and `user.scroll.*`; defines stay shipped-only.
 JSONC templates accept `//`/`/* */` comments and `<<< ... >>>` raw text blocks; `jsonc.Expand` runs before strict JSON decode.
 Layered values: `builtin defaults -> user.config.<domain> -> domain customize -> universe_settings.<key>`.
 Connection image fields are stored snapshots of the profile image layer; a connection never resolves `defaults/defines` itself.
@@ -62,7 +63,7 @@ Connection image fields are stored snapshots of the profile image layer; a conne
 - `defaults_promptbook_names` is internal lifecycle state: never seeded, and a `clear` naming it is rejected.
 - `chat` `profileApply` replaces materialized profile domains; the chat patch keeps sparse inherit/append/zero rules.
 - Missing `configs/profile.json` is a startup error; there is no Go fallback prompt copy.
-- `0` is a real stored value in Scroll settings (`rebuild_turns: 0` means auto); absent and `0` both resolve as documented by the engine.
+- `0` is a real stored value in connection Scroll settings (`scroll.budget.rebuild_turns: 0` means auto on that connection's budget); absent and `0` both resolve as documented by the engine.
 
 ## Interface
 
