@@ -93,6 +93,38 @@ describe("ui-picker single", () => {
     expect(el.shadowRoot!.querySelector(".dropdown")).toBeNull();
   });
 
+  it("keeps the menu open while a pointer press blurs the trigger", async () => {
+    const el = await mount({ searchable: true });
+    await el.open();
+    await settle(el);
+    const search = el.shadowRoot!.querySelector<HTMLInputElement>("#picker-search")!;
+    search.focus();
+    const row = optionRows(el)[1].shadowRoot!.querySelector(".row")!;
+    row.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
+    search.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true }));
+    expect(el.shadowRoot!.querySelector(".dropdown")).toBeTruthy();
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    await settle(el);
+    expect(el.value).toBe(1);
+    expect(el.shadowRoot!.querySelector(".dropdown")).toBeNull();
+  });
+
+  it("keeps a non-searchable menu open when the trigger blurs", async () => {
+    const el = await mount();
+    await el.open();
+    await settle(el);
+    const trigger = el.shadowRoot!.querySelector<HTMLButtonElement>(".trigger")!;
+    trigger.focus();
+    const row = optionRows(el)[1].shadowRoot!.querySelector(".row")!;
+    row.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
+    trigger.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true }));
+    expect(el.shadowRoot!.querySelector(".dropdown")).toBeTruthy();
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    await settle(el);
+    expect(el.value).toBe(1);
+    expect(el.shadowRoot!.querySelector(".dropdown")).toBeNull();
+  });
+
   it("filters options through the search box", async () => {
     const el = await mount({ searchable: true, searchPlaceholder: "find" });
     await el.open();

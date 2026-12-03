@@ -306,6 +306,8 @@ export class UIPicker extends LitElement {
 
   private readonly listId = `ui-picker-list-${++pickerSeq}`;
   private lastProp: PickerKey[] = [];
+  /** A pointer press that started inside the picker; focus may move to body. */
+  private pointerDownInside = false;
 
   constructor() {
     super();
@@ -444,6 +446,8 @@ export class UIPicker extends LitElement {
     this.measure();
     this._open = true;
     document.addEventListener("pointerdown", this.onDocPointerDown, true);
+    document.addEventListener("pointerup", this.onDocPointerUp, true);
+    document.addEventListener("pointercancel", this.onDocPointerUp, true);
     window.addEventListener("resize", this.onViewportChange);
     window.addEventListener("scroll", this.onViewportChange, true);
     await this.updateComplete;
@@ -471,13 +475,19 @@ export class UIPicker extends LitElement {
 
   private detachMenuListeners(): void {
     document.removeEventListener("pointerdown", this.onDocPointerDown, true);
+    document.removeEventListener("pointerup", this.onDocPointerUp, true);
+    document.removeEventListener("pointercancel", this.onDocPointerUp, true);
     window.removeEventListener("resize", this.onViewportChange);
     window.removeEventListener("scroll", this.onViewportChange, true);
   }
 
   private onDocPointerDown = (event: PointerEvent): void => {
-    if (event.composedPath().includes(this)) return;
-    this.closeMenu();
+    this.pointerDownInside = event.composedPath().includes(this);
+    if (!this.pointerDownInside) this.closeMenu();
+  };
+
+  private onDocPointerUp = (): void => {
+    this.pointerDownInside = false;
   };
 
   private onViewportChange = (): void => {
@@ -654,6 +664,9 @@ export class UIPicker extends LitElement {
   }
 
   private onFocusOut(event: FocusEvent): void {
+    // Clicking an option moves focus to the body before the click event lands;
+    // closing here would remove the row and the click would never select it.
+    if (this.pointerDownInside) return;
     const next = event.relatedTarget as Node | null;
     if (
       next &&
