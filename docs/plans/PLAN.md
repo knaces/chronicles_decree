@@ -35,3 +35,4 @@ Only `## Active` authorizes work; `## Deferred` holds leads to verify against co
 - **D-038 chat sharing bundle** - export a chat as `chat_<Name>.tar.zst` on top of branching; lowest priority; see [sharing.md](sharing.md).
 - **D-052 action framework remainder** - the Risor scripting seam and new action handlers; registry, `/db`, and `/lastreply` exist; see [actions.md](actions.md).
 - **D-141 connection settings export/import** - JSON export/import with write-only secrets and collision rules; see [connections.md](connections.md).
+- **Context size backfill + server requirement** - fill blank chat connection context sizes from model max/32768, then reject blank at the API and remove the legacy 48000 MCW fallback; needs its own plan before implementation.

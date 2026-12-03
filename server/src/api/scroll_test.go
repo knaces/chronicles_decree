@@ -33,6 +33,16 @@ func TestConnectionScrollValidation(t *testing.T) {
 		{"share", &defaults.ConnectionScroll{Budget: defaults.ConnectionBudget{
 			Shares: defaults.BudgetShares{Verbatim: floatPtr(1.5)},
 		}}},
+		{"advanced missing", &defaults.ConnectionScroll{Budget: defaults.ConnectionBudget{
+			Mode: "advanced",
+			Shares: defaults.BudgetShares{Verbatim: floatPtr(0.5)},
+		}}},
+		{"advanced over", &defaults.ConnectionScroll{Budget: defaults.ConnectionBudget{
+			Mode: "advanced",
+			Shares: defaults.BudgetShares{
+				Reserved: floatPtr(0.5), Verbatim: floatPtr(0.4), Compression: floatPtr(0.2),
+			},
+		}}},
 		{"ttl", &defaults.ConnectionScroll{Cache: defaults.ScrollCache{TTLSecs: -1}}},
 		{"cache mode", &defaults.ConnectionScroll{Cache: defaults.ScrollCache{PromptCacheKey: "sometimes"}}},
 	}
@@ -60,6 +70,9 @@ func TestResolveConnectionCopiesScroll(t *testing.T) {
 		Budget: defaults.ConnectionBudget{
 			Mode: "advanced", Preset: "traditional", RebuildTurns: 6,
 			CurrentTurnPercent: 5, RecentRounds: 3, RampMin: 1000, RampMax: 2000,
+			Shares: defaults.BudgetShares{
+				Reserved: floatPtr(0.2), Verbatim: floatPtr(0.8), Compression: floatPtr(0),
+			},
 		},
 		Cache: defaults.ScrollCache{TTLSecs: 60, DeathSecs: 120, PromptCacheKey: "off"},
 	}
@@ -102,7 +115,12 @@ func TestMaterializeScrollDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateConnection image: %v", err)
 	}
-	ownBlock := &defaults.ConnectionScroll{Budget: defaults.ConnectionBudget{Mode: "advanced"}}
+	ownBlock := &defaults.ConnectionScroll{Budget: defaults.ConnectionBudget{
+		Mode: "advanced",
+		Shares: defaults.BudgetShares{
+			Reserved: floatPtr(0.2), Verbatim: floatPtr(0.6), Compression: floatPtr(0.2),
+		},
+	}}
 	owned, err := m.CreateConnection(ctx, api.Connection{
 		Type: "multimodal", Name: "owned", APIID: account.ID,
 		Config: &api.ConnectionConfig{Model: "mm", Scroll: ownBlock},
@@ -117,7 +135,12 @@ func TestMaterializeScrollDefaults(t *testing.T) {
 			events++
 		}
 	})
-	budget := defaults.ConnectionBudget{Mode: "advanced", Preset: "traditional", RecentRounds: 6}
+	budget := defaults.ConnectionBudget{
+		Mode: "advanced", Preset: "traditional", RecentRounds: 6,
+		Shares: defaults.BudgetShares{
+			Reserved: floatPtr(0.2), Verbatim: floatPtr(0.8), Compression: floatPtr(0),
+		},
+	}
 	cache := defaults.ScrollCache{TTLSecs: 30, DeathSecs: 60}
 	changed, err := m.MaterializeScrollDefaults(ctx, budget, cache)
 	if err != nil {

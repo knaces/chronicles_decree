@@ -7,10 +7,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/compressor"
+	"chronicles-decree/server/src/defaults"
+	"chronicles-decree/server/src/scroll"
 )
 
 // --- Connections ---
@@ -34,6 +39,70 @@ func (h *handlers) listConnections(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"connections": conns})
+}
+
+// scrollSharesRequest is the connection editor's Simple-split read. It carries
+// only draft inputs the editor already owns; compression stays profile-owned.
+type scrollSharesRequest struct {
+	ContextSize int    `json:"context_size"`
+	Preset      string `json:"preset"`
+	RampMin     int    `json:"ramp_min"`
+	RampMax     int    `json:"ramp_max"`
+}
+
+type scrollSharesResponse struct {
+	MCW         int     `json:"mcw"`
+	Reserved    float64 `json:"reserved"`
+	Verbatim    float64 `json:"verbatim"`
+	Compression float64 `json:"compression"`
+	Summary     float64 `json:"summary"`
+	Scale       float64 `json:"scale"`
+	Preset      string  `json:"preset"`
+}
+
+// connectionScrollShares returns the Simple/Traditional AT split for a draft
+// context size. It is arithmetic only: no blocks, no persistence, and the
+// compression profile is read from the profile config.
+func (h *handlers) connectionScrollShares(w http.ResponseWriter, r *http.Request) {
+	route(w, r, http.StatusOK, func(ctx context.Context, req scrollSharesRequest) (any, error) {
+		if req.ContextSize <= 0 {
+			return nil, fmt.Errorf("%w: context_size must be greater than 0", apperr.ErrValidation)
+		}
+		preset := strings.ToLower(strings.TrimSpace(req.Preset))
+		if preset == "" {
+			preset = "balanced"
+		}
+		if preset != "balanced" && preset != "traditional" {
+			return nil, fmt.Errorf("%w: preset %q must be balanced or traditional", apperr.ErrValidation, req.Preset)
+		}
+		if req.RampMin < 0 || req.RampMax < 0 {
+			return nil, fmt.Errorf("%w: ramp bounds must be >= 0", apperr.ErrValidation)
+		}
+		if req.RampMin > 0 && req.RampMax > 0 && req.RampMax < req.RampMin {
+			return nil, fmt.Errorf("%w: ramp_max %d is below ramp_min %d", apperr.ErrValidation, req.RampMax, req.RampMin)
+		}
+		compression := compressor.ProfileBalanced
+		if h.deps.Users != nil {
+			if profile, err := h.deps.Users.Get(ctx); err == nil {
+				compression = compressor.ProfileFromConfig(profile.Config)
+			}
+		}
+		split := scroll.SimpleShares(req.ContextSize, defaults.Budget{
+			Preset:      preset,
+			RampMin:     req.RampMin,
+			RampMax:     req.RampMax,
+			Compression: compression,
+		})
+		return scrollSharesResponse{
+			MCW:         req.ContextSize,
+			Reserved:    split.Reserved,
+			Verbatim:    split.Verbatim,
+			Compression: split.Compression,
+			Summary:     split.Summary,
+			Scale:       split.Scale,
+			Preset:      preset,
+		}, nil
+	})
 }
 
 // cacheGroupView is one base cache identity with its option variants. The

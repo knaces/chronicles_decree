@@ -8,7 +8,11 @@ import type { ChatDraft } from "../../state/chat-options";
 import { IMAGE_FOCUS } from "../../state/commands";
 import { assignedDefaultRoles, profileDefaultLabel } from "../../state/connections";
 import type { ProfileConnectionDefaults } from "../../state/connections";
-import { sharePercent, summaryPercent } from "../../state/connection-scroll";
+import {
+  sharePercent,
+  summaryPercent,
+  validateAdvancedShares,
+} from "../../state/connection-scroll";
 import type { EffectiveConnectionScroll } from "../../state/connection-scroll";
 import { isAggregateProviderProtocol } from "../../state/model-catalog";
 import type { PickerChangeDetail, PickerOption } from "../ui/ui-picker";
@@ -152,6 +156,8 @@ export interface ConnectionFormHost {
   _chatDraft: ChatDraft;
   _scrollDraft: EffectiveConnectionScroll;
   _scrollInclude: boolean;
+  _scrollError: string;
+  _scrollPrefillLoading: boolean;
   _models: ModelInfo[];
   _modelsLoading: boolean;
   _modelsError: string;
@@ -181,9 +187,9 @@ export interface ConnectionFormHost {
   loadProviders(apiId: number, protocol: string, model: string, force?: boolean): Promise<void>;
   resetProviders(): void;
   onChatDraft: (e: CustomEvent<ChatDraft>) => void;
-  onChatDraftChange: (value: ChatDraft) => void;
   onConnectionScroll: (value: EffectiveConnectionScroll) => void;
-  resetConnectionScrollToShipped: (e: Event) => void;
+  onScrollModeChange: (mode: "simple" | "advanced") => void;
+  recomputeScrollShares: () => void;
   onConnectionModel: (value: string) => void;
   onConnectionProvider: (value: string) => void;
 }
@@ -493,6 +499,8 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
     const scroll = host._scrollDraft;
     const scrollBudget = scroll.budget;
     const scrollSimple = scrollBudget.mode !== "advanced";
+    const advancedError = validateAdvancedShares(scrollBudget);
+    const explicitSummary = summaryPercent(scrollBudget);
     const setScroll = (patch: {
       budget?: Partial<EffectiveConnectionScroll["budget"]>;
       cache?: Partial<EffectiveConnectionScroll["cache"]>;
@@ -523,7 +531,6 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
       if (group === "budget") setScroll({ budget: { [key]: next } });
       else setScroll({ cache: { [key]: next } });
     };
-    const contextSizeValue = host._chatDraft.context_size;
     const isImageTarget = type === "image" || type === "multimodal";
     const aggregateKey = aggregateProviderKey(host._providers, api);
     const focusDefault = (focus: string): string =>
@@ -861,9 +868,180 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                   .draft=${host._chatDraft}
                   .modelContextWindow=${modelMeta?.context_window ?? 0}
                   .modelMaxOutputTokens=${modelMeta?.max_output_tokens ?? 0}
-                  .hideContextSize=${isScrollCapable && scrollSimple}
                   @chat-options-change=${host.onChatDraft}
-                ></chat-options-editor>
+                >
+                  <div slot="limits-before-context" class="grid">
+                    <label>Mode <ui-help
+                      label="scroll mode"
+                      text="Simple splits the context window with the shipped formula. Advanced replaces that split with explicit R/V/C shares."
+                    ></ui-help>
+                      <select
+                        .value=${scrollBudget.mode}
+                        @change=${(e: Event) =>
+                          host.onScrollModeChange(
+                            (e.target as HTMLSelectElement).value as "simple" | "advanced",
+                          )}
+                      >
+                        <option value="simple">Simple</option>
+                        <option value="advanced">Advanced</option>
+                      </select>
+                    </label>
+                    ${scrollSimple
+                      ? html`
+                          <label>Preset <ui-help
+                            label="scroll preset"
+                            text="Balanced keeps compressed history and a summary share. Traditional keeps history verbatim and disables the compressed and summary shares; the profile compression setting still controls the worker."
+                          ></ui-help>
+                            <select
+                              .value=${scrollBudget.preset}
+                              @change=${(e: Event) =>
+                                setScroll({
+                                  budget: {
+                                    preset: (e.target as HTMLSelectElement).value as
+                                      | "balanced"
+                                      | "traditional",
+                                  },
+                                })}
+                            >
+                              <option value="balanced">Balanced</option>
+                              <option value="traditional">Traditional (verbatim only)</option>
+                            </select>
+                          </label>
+                        `
+                      : null}
+                  </div>
+                  ${scrollSimple
+                    ? null
+                    : html`
+                        <div slot="limits-after-context" class="scroll-advanced">
+                          <div class="hint">
+                            AT = Context size − instructions − current turn − recent rounds − lore.
+                            R/V/C are percentages of AT; Summary is the remainder.
+                          </div>
+                          <details>
+                            <summary>Allocation shares</summary>
+                            <div class="grid">
+                              ${(
+                                [
+                                  ["reserved", "Reserved append headroom (R)"],
+                                  ["verbatim", "Verbatim history (V)"],
+                                  ["compression", "Compressed history (C)"],
+                                ] as const
+                              ).map(
+                                ([key, label]) => html`
+                                  <label>${label} % <ui-help
+                                    label=${`${key} share`}
+                                    text="Share of the available-token pool (AT). All three shares are required in Advanced."
+                                  ></ui-help>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max="100"
+                                      step="1"
+                                      placeholder="required"
+                                      .value=${sharePercent(scrollBudget.shares[key])}
+                                      @change=${(e: Event) =>
+                                        setShare(key, (e.target as HTMLInputElement).value)}
+                                    />
+                                  </label>
+                                `,
+                              )}
+                              <label>Summary (S) %
+                                <input
+                                  type="number"
+                                  disabled
+                                  placeholder="—"
+                                  .value=${explicitSummary === null ? "" : String(explicitSummary)}
+                                />
+                                <span class="hint">S = AT - R - V - C</span>
+                              </label>
+                            </div>
+                            ${advancedError
+                              ? html`<div class="error">${advancedError}</div>`
+                              : null}
+                            ${host._scrollError
+                              ? html`<div class="error">${host._scrollError}</div>`
+                              : null}
+                            <div class="row-actions">
+                              <button
+                                type="button"
+                                ?disabled=${host._scrollPrefillLoading}
+                                @click=${host.recomputeScrollShares}
+                              >Recompute from Simple</button>
+                              <span class="hint">
+                                Replaces R, V, and C with the current Simple split. Save still applies it.
+                              </span>
+                              ${host._scrollPrefillLoading
+                                ? html`<span class="hint">calculating…</span>`
+                                : null}
+                            </div>
+                          </details>
+                          <details>
+                            <summary>Protected blocks</summary>
+                            <div class="grid">
+                              <label>Current turn tokens <ui-help
+                                label="current turn tokens"
+                                text="Cache-build reserve when the chat has no user turn. 0 uses the percent."
+                              ></ui-help>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  .value=${String(scrollBudget.current_turn_tokens)}
+                                  @change=${(e: Event) =>
+                                    numberPatch("budget", "current_turn_tokens", (e.target as HTMLInputElement).value)}
+                                />
+                              </label>
+                              <label>Current turn percent
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  step="1"
+                                  .value=${String(scrollBudget.current_turn_percent)}
+                                  @change=${(e: Event) =>
+                                    numberPatch("budget", "current_turn_percent", (e.target as HTMLInputElement).value, 0, 100)}
+                                />
+                              </label>
+                              <label>Recent rounds <ui-help
+                                label="recent rounds"
+                                text="Newest logical turns kept verbatim. The allocator may trim at most half under pressure."
+                              ></ui-help>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="256"
+                                  step="1"
+                                  .value=${String(scrollBudget.recent_rounds)}
+                                  @change=${(e: Event) =>
+                                    numberPatch("budget", "recent_rounds", (e.target as HTMLInputElement).value, 0, 256)}
+                                />
+                              </label>
+                            </div>
+                          </details>
+                          <details>
+                            <summary>Rebuild cadence</summary>
+                            <div class="grid">
+                              <label>Rebuild turns <ui-help
+                                label="rebuild turns"
+                                text="0 = auto. The engine rebuilds after this many turns or when the window would overflow."
+                              ></ui-help>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="256"
+                                  step="1"
+                                  placeholder="0 = auto"
+                                  .value=${String(scrollBudget.rebuild_turns)}
+                                  @change=${(e: Event) =>
+                                    numberPatch("budget", "rebuild_turns", (e.target as HTMLInputElement).value, 0, 256)}
+                                />
+                              </label>
+                            </div>
+                          </details>
+                        </div>
+                      `}
+                </chat-options-editor>
               </div>
               ${isPartyCapable
                 ? html`
@@ -929,278 +1107,77 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 : null}
               ${isScrollCapable
                 ? html`
-                    <fieldset class="full connection-scroll">
-                      <legend>Scroll</legend>
-                      <div class="grid">
-                        <label>Mode <ui-help
-                          label="scroll mode"
-                          text="Simple uses the shipped formula with one max context window. Advanced exposes the protected blocks, split, formula scale, and cache lifecycle."
-                        ></ui-help>
-                          <select
-                            .value=${scrollBudget.mode}
-                            @change=${(e: Event) =>
-                              setScroll({
-                                budget: {
-                                  mode: (e.target as HTMLSelectElement).value as "simple" | "advanced",
-                                },
-                              })}
-                          >
-                            <option value="simple">Simple</option>
-                            <option value="advanced">Advanced</option>
-                          </select>
-                        </label>
-                      </div>
-                      ${scrollSimple
-                        ? html`
-                            <div class="grid">
-                              <label>Max context window <ui-help
-                                label="max context window"
-                                text="Prompt budget (MCW) for chats on this connection. A chat context override wins; unset falls back to 48000."
-                              ></ui-help>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="1"
-                                  placeholder="48000"
-                                  .value=${contextSizeValue === null ? "" : String(contextSizeValue)}
-                                  @change=${(e: Event) => {
-                                    const raw = (e.target as HTMLInputElement).value.trim();
-                                    const n = raw === "" ? null : Number(raw);
-                                    host.onChatDraftChange({
-                                      ...host._chatDraft,
-                                      context_size:
-                                        n !== null && Number.isFinite(n)
-                                          ? Math.max(0, Math.round(n))
-                                          : null,
-                                    });
-                                  }}
-                                />
-                              </label>
-                            </div>
-                            <div class="hint">Uses the shipped formula for the rest.</div>
-                          `
-                        : html`
-                            <div class="hint">
-                              AT = MCW - INSTRUCT - current turn - recent rounds - lore.
-                              MCW comes from Chat options above.
-                            </div>
-                            <div class="grid">
-                              ${(
-                                [
-                                  ["reserved", "Reserved append headroom (R)"],
-                                  ["verbatim", "Verbatim history (V)"],
-                                  ["compression", "Compressed history (C)"],
-                                ] as const
-                              ).map(
-                                ([key, label]) => html`
-                                  <label>${label} % <ui-help
-                                    label=${`${key} share`}
-                                    text="Share of the available-token pool (AT). Blank uses the formula; 0 disables the bucket."
-                                  ></ui-help>
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      max="100"
-                                      step="1"
-                                      placeholder="formula"
-                                      .value=${sharePercent(scrollBudget.shares[key])}
-                                      @change=${(e: Event) =>
-                                        setShare(key, (e.target as HTMLInputElement).value)}
-                                    />
-                                  </label>
-                                `,
-                              )}
-                              <label>Summary (S) %
-                                <input
-                                  type="number"
-                                  disabled
-                                  .value=${String(summaryPercent(scrollBudget))}
-                                />
-                                <span class="hint">S = AT - R - V - C</span>
-                              </label>
-                            </div>
-                            ${scrollBudget.shares.reserved !== undefined ||
-                            scrollBudget.shares.verbatim !== undefined ||
-                            scrollBudget.shares.compression !== undefined
-                              ? (scrollBudget.shares.reserved ?? 0) +
-                                  (scrollBudget.shares.verbatim ?? 0) +
-                                  (scrollBudget.shares.compression ?? 0) >
-                                1
-                                ? html`<div class="hint">
-                                    R + V + C exceed 100%; the server clamps compression,
-                                    then verbatim.
-                                  </div>`
-                                : null
-                              : null}
-
-                            <details>
-                              <summary>Protected blocks</summary>
-                              <div class="grid">
-                                <label>Current turn tokens <ui-help
-                                  label="current turn tokens"
-                                  text="Cache-build reserve when the chat has no user turn. 0 uses the percent."
-                                ></ui-help>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    .value=${String(scrollBudget.current_turn_tokens)}
-                                    @change=${(e: Event) =>
-                                      numberPatch("budget", "current_turn_tokens", (e.target as HTMLInputElement).value)}
-                                  />
-                                </label>
-                                <label>Current turn percent
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max="100"
-                                    step="1"
-                                    .value=${String(scrollBudget.current_turn_percent)}
-                                    @change=${(e: Event) =>
-                                      numberPatch("budget", "current_turn_percent", (e.target as HTMLInputElement).value, 0, 100)}
-                                  />
-                                </label>
-                                <label>Recent rounds <ui-help
-                                  label="recent rounds"
-                                  text="Newest logical turns kept verbatim. The allocator may trim at most half under pressure."
-                                ></ui-help>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max="256"
-                                    step="1"
-                                    .value=${String(scrollBudget.recent_rounds)}
-                                    @change=${(e: Event) =>
-                                      numberPatch("budget", "recent_rounds", (e.target as HTMLInputElement).value, 0, 256)}
-                                  />
-                                </label>
-                              </div>
-                            </details>
-
-                            <details>
-                              <summary>Formula scale</summary>
-                              <div class="grid">
-                                <label>Ramp min
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    .value=${String(scrollBudget.ramp_min)}
-                                    @change=${(e: Event) =>
-                                      numberPatch("budget", "ramp_min", (e.target as HTMLInputElement).value)}
-                                  />
-                                </label>
-                                <label>Ramp max
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    .value=${String(scrollBudget.ramp_max)}
-                                    @change=${(e: Event) =>
-                                      numberPatch("budget", "ramp_max", (e.target as HTMLInputElement).value)}
-                                  />
-                                </label>
-                                <label>Preset
-                                  <select
-                                    .value=${scrollBudget.preset}
-                                    @change=${(e: Event) =>
-                                      setScroll({
-                                        budget: {
-                                          preset: (e.target as HTMLSelectElement)
-                                            .value as "balanced" | "traditional",
-                                        },
-                                      })}
-                                  >
-                                    <option value="balanced">balanced</option>
-                                    <option value="traditional">traditional</option>
-                                  </select>
-                                </label>
-                                <label>Rebuild turns <ui-help
-                                  label="rebuild turns"
-                                  text="0 = auto (AutoRebuildTurns(MCW))."
-                                ></ui-help>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max="256"
-                                    step="1"
-                                    placeholder="0 = auto"
-                                    .value=${String(scrollBudget.rebuild_turns)}
-                                    @change=${(e: Event) =>
-                                      numberPatch("budget", "rebuild_turns", (e.target as HTMLInputElement).value, 0, 256)}
-                                  />
-                                </label>
-                              </div>
-                            </details>
-
-                            <details>
-                              <summary>Cache lifecycle</summary>
-                              <div class="grid">
-                                <label>Idle TTL (seconds)
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    .value=${String(scroll.cache.ttl_secs)}
-                                    @change=${(e: Event) =>
-                                      numberPatch("cache", "ttl_secs", (e.target as HTMLInputElement).value)}
-                                  />
-                                </label>
-                                <label>Death TTL (seconds)
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    .value=${String(scroll.cache.death_secs)}
-                                    @change=${(e: Event) =>
-                                      numberPatch("cache", "death_secs", (e.target as HTMLInputElement).value)}
-                                  />
-                                </label>
-                                <label>Prompt cache key
-                                  <select
-                                    .value=${scroll.cache.prompt_cache_key}
-                                    @change=${(e: Event) =>
-                                      setScroll({
-                                        cache: {
-                                          prompt_cache_key: (e.target as HTMLSelectElement)
-                                            .value as "auto" | "on" | "off",
-                                        },
-                                      })}
-                                  >
-                                    <option value="auto">auto</option>
-                                    <option value="on">on</option>
-                                    <option value="off">off</option>
-                                  </select>
-                                </label>
-                                <label>Previous response id
-                                  <select
-                                    .value=${scroll.cache.previous_response_id}
-                                    @change=${(e: Event) =>
-                                      setScroll({
-                                        cache: {
-                                          previous_response_id: (e.target as HTMLSelectElement)
-                                            .value as "auto" | "on" | "off",
-                                        },
-                                      })}
-                                  >
-                                    <option value="auto">auto</option>
-                                    <option value="on">on</option>
-                                    <option value="off">off</option>
-                                  </select>
-                                </label>
-                              </div>
-                            </details>
-                          `}
-                      <div class="row-actions">
-                        <button type="button" @click=${host.resetConnectionScrollToShipped}>
-                          reset to shipped
-                        </button>
-                        <span class="hint">
-                          ${host._scrollInclude
-                            ? "this connection stores its own Scroll block"
-                            : "using the shipped connection.scroll block"}
-                        </span>
-                      </div>
+                    <fieldset class="full connection-cache">
+                      <legend>Cache lifecycle</legend>
+                      <details>
+                        <summary>TTLs and provider reuse</summary>
+                        <div class="grid">
+                          <label>Idle TTL (seconds) <ui-help
+                            label="cache idle ttl"
+                            text="Cache entries idle longer than this are treated as stale and rebuilt. 0 disables the idle reset."
+                          ></ui-help>
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              .value=${String(scroll.cache.ttl_secs)}
+                              @change=${(e: Event) =>
+                                numberPatch("cache", "ttl_secs", (e.target as HTMLInputElement).value)}
+                            />
+                          </label>
+                          <label>Death TTL (seconds) <ui-help
+                            label="cache death ttl"
+                            text="Cache entries older than this are evicted. 0 keeps them until the chat closes."
+                          ></ui-help>
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              .value=${String(scroll.cache.death_secs)}
+                              @change=${(e: Event) =>
+                                numberPatch("cache", "death_secs", (e.target as HTMLInputElement).value)}
+                            />
+                          </label>
+                          <label>Prompt cache key <ui-help
+                            label="prompt cache key"
+                            text="Auto lets the server decide; on sends a prefix-derived cache key, off disables it."
+                          ></ui-help>
+                            <select
+                              .value=${scroll.cache.prompt_cache_key}
+                              @change=${(e: Event) =>
+                                setScroll({
+                                  cache: {
+                                    prompt_cache_key: (e.target as HTMLSelectElement)
+                                      .value as "auto" | "on" | "off",
+                                  },
+                                })}
+                            >
+                              <option value="auto">auto</option>
+                              <option value="on">on</option>
+                              <option value="off">off</option>
+                            </select>
+                          </label>
+                          <label>Previous response id <ui-help
+                            label="previous response id"
+                            text="Auto lets the server decide; on reuses a matching provider response chain, off disables it."
+                          ></ui-help>
+                            <select
+                              .value=${scroll.cache.previous_response_id}
+                              @change=${(e: Event) =>
+                                setScroll({
+                                  cache: {
+                                    previous_response_id: (e.target as HTMLSelectElement)
+                                      .value as "auto" | "on" | "off",
+                                  },
+                                })}
+                            >
+                              <option value="auto">auto</option>
+                              <option value="on">on</option>
+                              <option value="off">off</option>
+                            </select>
+                          </label>
+                        </div>
+                      </details>
                     </fieldset>
                   `
                 : null}

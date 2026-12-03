@@ -35,7 +35,7 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 | `user.config.scroll` (grouping + lore) | `scroll.profileScroll` ([prompting-scroll.md](prompting-scroll.md)) | lore ceiling, grouping, budget composition |
 | connection `config.scroll.budget` / `.cache` | `api.ResolveConnection` -> `scroll.connectionScroll` ([prompting-scroll.md](prompting-scroll.md)) | budget and cache engine |
 | chat `context.settings` | `chatsettings.ContextSettings` | Scroll max-window override |
-| connection `context_size`, `party_specialized` | `api.ChatOptions.ContextSize`, `ConnectionConfig.PartySpecialized` | max-window and party-window fallbacks |
+| connection `context_size`, `party_specialized` | `api.ChatOptions.ContextSize`, `ConnectionConfig.PartySpecialized` | required connection Context size (editor defaults to model max or 32768); party-window fallbacks |
 | `user.config.image`, `.history`, `.party` | `chat` sparse settings layers | image, history, party resolution |
 | Connection `image_*` fields | `chat.ProfileImageDefaults` snapshot into `connections.config` at create/backfill; per-field reset copies the current profile value | image pipeline |
 | `user.config.connections.party_response_connection`, `.party_generation_connection` | `chat` party connection chain | party and universe generation |
@@ -61,6 +61,7 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 - A Go constant with no config path is an owner by definition; document it here instead of adding a seed.
 - Compression profile is profile-owned (`user.config.compressor.profile`); `scroll` consumes it for the C share and never stores a keep rate.
 - `0` sentinels stay meaningful: connection `scroll.budget.rebuild_turns: 0` = auto on that connection's budget; blank `party_specialized` windows stay unset.
+- The connection editor requires Context size and defaults it to the model catalog max or 32768; only legacy blank rows still resolve to the 48000 fallback until the deferred backfill, and a legacy Advanced copy without all shares is normalized to Simple.
 - A new key lands in this table with its reader in the same change; otherwise it is dead and removed.
 
 ## Interface

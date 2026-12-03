@@ -698,6 +698,15 @@ func validateScroll(s *defaults.ConnectionScroll) error {
 			return fmt.Errorf("%w: scroll.budget.shares.%s %v out of range 0..1", apperr.ErrValidation, name, *share)
 		}
 	}
+	if strings.EqualFold(strings.TrimSpace(b.Mode), "advanced") {
+		if b.Shares.Reserved == nil || b.Shares.Verbatim == nil || b.Shares.Compression == nil {
+			return fmt.Errorf("%w: scroll.budget advanced requires reserved, verbatim, and compression shares", apperr.ErrValidation)
+		}
+		sum := *b.Shares.Reserved + *b.Shares.Verbatim + *b.Shares.Compression
+		if sum > 1 {
+			return fmt.Errorf("%w: scroll.budget advanced shares sum to %v, must be <= 1", apperr.ErrValidation, sum)
+		}
+	}
 	if s.Cache.TTLSecs < 0 || s.Cache.DeathSecs < 0 {
 		return fmt.Errorf("%w: scroll.cache TTLs must be >= 0", apperr.ErrValidation)
 	}

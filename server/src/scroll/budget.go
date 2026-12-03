@@ -99,7 +99,72 @@ type resolvedShares struct {
 	warnings  []string
 }
 
+// SimpleSplit is the Simple-mode AT allocation as fractions of AT. The
+// connection editor reads this instead of re-implementing the formula.
+type SimpleSplit struct {
+	Reserved    float64 `json:"reserved"`
+	Verbatim    float64 `json:"verbatim"`
+	Compression float64 `json:"compression"`
+	Summary     float64 `json:"summary"`
+	Scale       float64 `json:"scale"`
+	SummaryOn   bool    `json:"summary_on,omitempty"`
+}
+
+// SimpleShares computes the Simple/Traditional split for one MCW. The caller
+// supplies the connection budget fields (preset, ramp bounds) and the profile
+// compression key; explicit Advanced shares and mode are ignored.
+func SimpleShares(mcw int, cfg defaults.Budget) SimpleSplit {
+	if mcw <= 0 {
+		mcw = DefaultMaxWindow
+	}
+	simple := cfg
+	simple.Mode = "simple"
+	simple.Shares = defaults.BudgetShares{}
+	shares := resolveShares(mcw, simple)
+	summary := 0.0
+	if shares.summaryOn {
+		summary = 1 - shares.reserved - shares.verbatim - shares.compress
+		if summary < 0 {
+			summary = 0
+		}
+	}
+	return SimpleSplit{
+		Reserved:    shares.reserved,
+		Verbatim:    shares.verbatim,
+		Compression: shares.compress,
+		Summary:     summary,
+		Scale:       budgetScale(mcw, cfg.RampMin, cfg.RampMax),
+		SummaryOn:   shares.summaryOn,
+	}
+}
+
+// explicitShares returns Advanced shares only when all three are present and
+// the split fits inside AT. Partial or over-100 shares are invalid.
+func explicitShares(sh defaults.BudgetShares) (reserved, verbatim, compression float64, ok bool) {
+	if sh.Reserved == nil || sh.Verbatim == nil || sh.Compression == nil {
+		return 0, 0, 0, false
+	}
+	reserved, verbatim, compression = *sh.Reserved, *sh.Verbatim, *sh.Compression
+	if reserved < 0 || verbatim < 0 || compression < 0 ||
+		reserved+verbatim+compression > 1 {
+		return 0, 0, 0, false
+	}
+	return reserved, verbatim, compression, true
+}
+
+// applySimplePreset rewrites the default formula for Traditional.
+func applySimplePreset(out *resolvedShares, preset string) {
+	if preset != "traditional" {
+		return
+	}
+	out.compress = 0
+	out.summaryOn = false
+	out.verbatim = 1 - out.reserved
+}
+
 // resolveShares applies Simple/Traditional formulas and Advanced overrides.
+// Advanced is all-or-nothing: incomplete or over-100 explicit shares fall back
+// to the stored Simple preset and report a warning.
 func resolveShares(mcw int, cfg defaults.Budget) resolvedShares {
 	s := budgetScale(mcw, cfg.RampMin, cfg.RampMax)
 	out := resolvedShares{
@@ -113,25 +178,20 @@ func resolveShares(mcw int, cfg defaults.Budget) resolvedShares {
 		mode = "simple"
 	}
 	preset := strings.ToLower(strings.TrimSpace(cfg.Preset))
-	advanced := mode == "advanced"
-
-	if advanced {
-		if cfg.Shares.Reserved != nil {
-			out.reserved = *cfg.Shares.Reserved
+	if mode == "advanced" {
+		reserved, verbatim, compression, ok := explicitShares(cfg.Shares)
+		if ok {
+			out.reserved = reserved
+			out.verbatim = verbatim
+			out.compress = compression
+			out.summaryOn = true
+		} else {
+			applySimplePreset(&out, preset)
+			out.warnings = append(out.warnings,
+				"advanced shares incomplete or over 100%; using the Simple split")
 		}
-		if cfg.Shares.Verbatim != nil {
-			out.verbatim = *cfg.Shares.Verbatim
-		}
-		if cfg.Shares.Compression != nil {
-			out.compress = *cfg.Shares.Compression
-		}
-		if cfg.Shares.Summary != nil {
-			out.summaryOn = *cfg.Shares.Summary > 0
-		}
-	} else if preset == "traditional" {
-		out.compress = 0
-		out.summaryOn = false
-		out.verbatim = 1 - out.reserved
+	} else {
+		applySimplePreset(&out, preset)
 	}
 	if strings.EqualFold(strings.TrimSpace(cfg.Compression), "off") {
 		out.compress = 0

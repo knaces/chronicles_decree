@@ -14,6 +14,7 @@ const apiMock = vi.hoisted(() => ({
     create: vi.fn(),
     update: vi.fn(),
     cacheGroups: vi.fn(),
+    scrollShares: vi.fn(),
   },
   secrets: { list: vi.fn() },
 }));
@@ -240,6 +241,16 @@ beforeEach(() => {
     ],
   });
   apiMock.connections.models.mockResolvedValue({ models: [] });
+  apiMock.connections.scrollShares.mockReset();
+  apiMock.connections.scrollShares.mockResolvedValue({
+    mcw: 32768,
+    reserved: 0.2,
+    verbatim: 0.6,
+    compression: 0.2,
+    summary: 0,
+    scale: 1,
+    preset: "balanced",
+  });
   apiMock.connections.cacheGroups.mockResolvedValue({ groups: [] });
   apiMock.connections.update.mockImplementation(async (id: number, payload: unknown) => ({
     ...(payload as Record<string, unknown>),
@@ -625,57 +636,109 @@ describe("settings connections party short payload", () => {
 });
 
 describe("settings connections scroll", () => {
-  function scrollFieldset(el: SettingsConnections): HTMLFieldSetElement | null {
-    return el.shadowRoot!.querySelector("fieldset.connection-scroll") as HTMLFieldSetElement | null;
+  function cacheFieldset(el: SettingsConnections): HTMLFieldSetElement | null {
+    return el.shadowRoot!.querySelector("fieldset.connection-cache") as HTMLFieldSetElement | null;
   }
 
-  function modeSelect(el: SettingsConnections): HTMLSelectElement {
-    const select = scrollFieldset(el)!.querySelector("select") as HTMLSelectElement | null;
-    expect(select).not.toBeNull();
-    return select!;
-  }
-
-  function chatOptions(el: SettingsConnections): HTMLElement & { hideContextSize: boolean } {
-    const editor = el.shadowRoot!.querySelector("chat-options-editor") as
-      | (HTMLElement & { hideContextSize: boolean })
-      | null;
+  function chatOptions(el: SettingsConnections): HTMLElement {
+    const editor = el.shadowRoot!.querySelector("chat-options-editor") as HTMLElement | null;
     expect(editor).not.toBeNull();
     return editor!;
   }
 
-  it("renders the Scroll fieldset only for chat-capable connections", async () => {
+  function modeSelect(el: SettingsConnections): HTMLSelectElement {
+    const select = chatOptions(el).querySelector(
+      '[slot="limits-before-context"] select',
+    ) as HTMLSelectElement | null;
+    expect(select).not.toBeNull();
+    return select!;
+  }
+
+  function presetSelect(el: SettingsConnections): HTMLSelectElement | null {
+    const selects = chatOptions(el).querySelectorAll('[slot="limits-before-context"] select');
+    return (selects[1] as HTMLSelectElement | undefined) ?? null;
+  }
+
+  function advancedSlot(el: SettingsConnections): HTMLElement | null {
+    return chatOptions(el).querySelector('[slot="limits-after-context"]') as HTMLElement | null;
+  }
+
+  function contextInput(el: SettingsConnections): HTMLInputElement {
+    const input = chatOptions(el).shadowRoot!.querySelector(
+      ".limit.no-reset input",
+    ) as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+    return input!;
+  }
+
+  function advancedInput(el: SettingsConnections, label: string): HTMLInputElement | null {
+    const labelEl = [...(advancedSlot(el)?.querySelectorAll("label") ?? [])].find((node) =>
+      node.textContent?.trim().startsWith(label),
+    );
+    return (labelEl?.querySelector("input") as HTMLInputElement | undefined) ?? null;
+  }
+
+  it("renders the cache section only for chat-capable connections", async () => {
     const el = await mount();
     el.select("connection", 1);
     await settle(el);
-    expect(scrollFieldset(el)).not.toBeNull();
-    expect(scrollFieldset(el)!.querySelector("legend")!.textContent).toContain("Scroll");
+    expect(cacheFieldset(el)).not.toBeNull();
+    expect(cacheFieldset(el)!.querySelector("legend")!.textContent).toContain("Cache lifecycle");
 
     el.select("connection", 3);
     await settle(el);
-    expect(scrollFieldset(el)).toBeNull();
+    expect(cacheFieldset(el)).toBeNull();
   });
 
-  it("keeps one MCW control: Simple owns it and hides the chat-options row", async () => {
+  it("keeps one required Context size in Limits and moves Preset to Simple only", async () => {
     const el = await mount();
     el.select("connection", 1);
     await settle(el);
 
-    expect(scrollFieldset(el)!.textContent).toContain("Max context window");
-    expect(scrollFieldset(el)!.textContent).not.toContain("Protected blocks");
-    expect(chatOptions(el).hideContextSize).toBe(true);
+    expect(contextInput(el).value).toBe("32768");
+    expect(contextInput(el).required).toBe(true);
+    expect(presetSelect(el)?.value).toBe("balanced");
+    expect(advancedSlot(el)).toBeNull();
 
     const mode = modeSelect(el);
     mode.value = "advanced";
     mode.dispatchEvent(new Event("change", { bubbles: true }));
     await settle(el);
 
-    expect(scrollFieldset(el)!.textContent).not.toContain("Max context window");
-    expect(scrollFieldset(el)!.textContent).toContain("Protected blocks");
-    expect(scrollFieldset(el)!.textContent).toContain("Cache lifecycle");
-    expect(chatOptions(el).hideContextSize).toBe(false);
+    expect(contextInput(el).value).toBe("32768");
+    expect(presetSelect(el)).toBeNull();
+    expect(advancedSlot(el)).not.toBeNull();
+    expect(advancedSlot(el)!.textContent).toContain("Allocation shares");
+    expect(advancedSlot(el)!.textContent).toContain("Protected blocks");
+    expect(advancedSlot(el)!.textContent).toContain("Rebuild cadence");
+    expect(advancedSlot(el)!.textContent).not.toContain("Formula scale");
+    expect(advancedSlot(el)!.querySelector("details")!.open).toBe(false);
   });
 
-  it("includes a stored scroll block and reset-to-shipped clears it", async () => {
+  it("prefills Advanced shares from the server Simple split", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+
+    const mode = modeSelect(el);
+    mode.value = "advanced";
+    mode.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(apiMock.connections.scrollShares).toHaveBeenCalled());
+    await settle(el);
+
+    expect(apiMock.connections.scrollShares).toHaveBeenCalledWith({
+      context_size: 32768,
+      preset: "balanced",
+      ramp_min: 8192,
+      ramp_max: 65536,
+    });
+    expect(advancedInput(el, "Reserved append headroom")?.value).toBe("20");
+    expect(advancedInput(el, "Verbatim history")?.value).toBe("60");
+    expect(advancedInput(el, "Compressed history")?.value).toBe("20");
+    expect(advancedInput(el, "Summary")?.value).toBe("0");
+  });
+
+  it("preserves stored Advanced shares and never renders reset-to-shipped", async () => {
     apiMock.connections.list.mockResolvedValue({
       connections: [
         {
@@ -685,8 +748,13 @@ describe("settings connections scroll", () => {
           api_id: 1,
           config: {
             model: "local-model",
+            params: { chat: { context_size: 64000 } },
             scroll: {
-              budget: { mode: "advanced", recent_rounds: 9 },
+              budget: {
+                mode: "advanced",
+                recent_rounds: 9,
+                shares: { reserved: 0.3, verbatim: 0.5, compression: 0.2 },
+              },
               cache: { ttl_secs: 60 },
             },
           },
@@ -697,24 +765,31 @@ describe("settings connections scroll", () => {
     el.select("connection", 1);
     await settle(el);
 
-    const scroller = el as unknown as { _scrollInclude: boolean };
-    expect(scroller._scrollInclude).toBe(true);
     expect(modeSelect(el).value).toBe("advanced");
-    expect(scrollFieldset(el)!.textContent).toContain("stores its own Scroll block");
+    expect(advancedInput(el, "Reserved append headroom")?.value).toBe("30");
+    expect(advancedInput(el, "Verbatim history")?.value).toBe("50");
+    expect(advancedInput(el, "Compressed history")?.value).toBe("20");
+    expect(el.shadowRoot!.textContent).not.toContain("reset to shipped");
+    expect(apiMock.connections.scrollShares).not.toHaveBeenCalled();
+  });
+
+  it("blocks save when Advanced shares are incomplete", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+    el.onScrollModeChange("advanced");
+    await settle(el);
+    el._scrollDraft = {
+      ...el._scrollDraft,
+      budget: { ...el._scrollDraft.budget, shares: { reserved: 0.2 } },
+    };
+    await settle(el);
 
     apiMock.connections.update.mockClear();
-    const reset = [...scrollFieldset(el)!.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "reset to shipped",
-    ) as HTMLButtonElement;
-    reset.click();
-    await vi.waitFor(() => expect(apiMock.connections.update).toHaveBeenCalled());
-
-    const [, payload] = apiMock.connections.update.mock.calls[0] as [
-      number,
-      { config: Record<string, unknown> },
-    ];
-    expect(payload.config.scroll).toBeUndefined();
-    expect(scrollFieldset(el)!.textContent).toContain("shipped connection.scroll block");
+    el.shadowRoot!.querySelector("form")!.requestSubmit();
+    await settle(el);
+    expect(apiMock.connections.update).not.toHaveBeenCalled();
+    expect(el._error).toContain("requires R, V, and C");
   });
 
   it("omits the scroll block when the user never touches it", async () => {
@@ -730,9 +805,11 @@ describe("settings connections scroll", () => {
       { config: Record<string, unknown> },
     ];
     expect(payload.config.scroll).toBeUndefined();
+    const params = payload.config.params as { chat?: { context_size?: number } };
+    expect(params.chat?.context_size).toBe(32768);
   });
 
-  it("includes the edited scroll block on save", async () => {
+  it("includes the edited scroll block on save without a stored summary", async () => {
     const el = await mount();
     el.select("connection", 1);
     await settle(el);
@@ -745,7 +822,7 @@ describe("settings connections scroll", () => {
         current_turn_tokens: 0,
         current_turn_percent: 5,
         recent_rounds: 4,
-        shares: { reserved: 0.15, verbatim: 0.55, compression: 0.2 },
+        shares: { reserved: 0.15, verbatim: 0.55, compression: 0.2, summary: 0 },
         ramp_min: 8192,
         ramp_max: 65536,
       },
@@ -763,10 +840,86 @@ describe("settings connections scroll", () => {
 
     const [, payload] = apiMock.connections.update.mock.calls[0] as [
       number,
-      { config: { scroll: { budget: { mode: string }; cache: { ttl_secs: number } } } },
+      {
+        config: {
+          scroll: { budget: { mode: string; shares: Record<string, number> }; cache: { ttl_secs: number } };
+        };
+      },
     ];
     expect(payload.config.scroll.budget.mode).toBe("advanced");
+    expect(payload.config.scroll.budget.shares).not.toHaveProperty("summary");
     expect(payload.config.scroll.cache.ttl_secs).toBe(60);
+  });
+});
+
+describe("settings connections context size", () => {
+  function contextInput(el: SettingsConnections): HTMLInputElement {
+    const editor = el.shadowRoot!.querySelector("chat-options-editor") as HTMLElement;
+    return editor.shadowRoot!.querySelector(".limit.no-reset input") as HTMLInputElement;
+  }
+
+  it("defaults to the model max and preserves an explicit value", async () => {
+    apiMock.connections.models.mockResolvedValue({
+      models: [{ id: "local-model", context_window: 128000 }],
+    });
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+    await vi.waitFor(() => expect(contextInput(el).value).toBe("128000"));
+
+    el.select("connection", 1);
+    await settle(el);
+    expect(contextInput(el).value).toBe("128000");
+  });
+
+  it("never overwrites an explicit stored Context size", async () => {
+    apiMock.connections.list.mockResolvedValue({
+      connections: [
+        {
+          id: 1,
+          type: "chat",
+          name: "local",
+          api_id: 1,
+          config: {
+            model: "local-model",
+            params: { chat: { context_size: 64000 } },
+          },
+        },
+      ],
+    });
+    apiMock.connections.models.mockResolvedValue({
+      models: [{ id: "local-model", context_window: 128000 }],
+    });
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+    expect(contextInput(el).value).toBe("64000");
+  });
+
+  it("starts at 32k when the model has no max and updates only untouched values", async () => {
+    apiMock.connections.models.mockResolvedValue({
+      models: [
+        { id: "local-model", context_window: 64000 },
+        { id: "other-model", context_window: 128000 },
+      ],
+    });
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+    await vi.waitFor(() => expect(contextInput(el).value).toBe("64000"));
+
+    el.onConnectionModel("other-model");
+    await settle(el);
+    expect(contextInput(el).value).toBe("128000");
+
+    const input = contextInput(el);
+    input.value = "48000";
+    input.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+    await settle(el);
+
+    el.onConnectionModel("local-model");
+    await settle(el);
+    expect(contextInput(el).value).toBe("48000");
   });
 });
 

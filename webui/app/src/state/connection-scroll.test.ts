@@ -3,8 +3,11 @@ import {
   connectionScrollDefaults,
   connectionScrollPayload,
   effectiveConnectionScroll,
+  hasExplicitShares,
   sharePercent,
+  sharesFromSplit,
   summaryPercent,
+  validateAdvancedShares,
 } from "./connection-scroll";
 import type { ConnectionScrollSettings } from "../api/types";
 
@@ -69,14 +72,23 @@ describe("connection scroll state", () => {
     expect(value.cache.death_secs).toBe(0);
   });
 
-  it("builds the stored payload from the effective draft", () => {
+  it("builds the stored payload without the derived summary", () => {
     const value = effectiveConnectionScroll(
-      { budget: { mode: "advanced", shares: { summary: 0 } } },
+      {
+        budget: {
+          mode: "advanced",
+          shares: { reserved: 0.2, verbatim: 0.6, compression: 0.2, summary: 0 },
+        },
+      },
       shipped,
     );
     const payload = connectionScrollPayload(value);
     expect(payload.budget?.mode).toBe("advanced");
-    expect(payload.budget?.shares).toEqual({ summary: 0 });
+    expect(payload.budget?.shares).toEqual({
+      reserved: 0.2,
+      verbatim: 0.6,
+      compression: 0.2,
+    });
     expect(payload.cache?.ttl_secs).toBe(86400);
   });
 
@@ -84,6 +96,44 @@ describe("connection scroll state", () => {
     expect(sharePercent(0.55)).toBe("55");
     expect(sharePercent(undefined)).toBe("");
     expect(summaryPercent({ shares: { reserved: 0.15, verbatim: 0.55, compression: 0.2 } })).toBe(10);
-    expect(summaryPercent({ shares: { reserved: 0.8, verbatim: 0.5 } })).toBe(0);
+    expect(summaryPercent({ shares: { reserved: 0.8, verbatim: 0.5 } })).toBeNull();
+    expect(summaryPercent({ shares: { reserved: 0.8, verbatim: 0.3, compression: 0.1 } })).toBeNull();
+  });
+
+  it("requires all three Advanced shares and a split within 100%", () => {
+    expect(hasExplicitShares({ shares: { reserved: 0.2, verbatim: 0.6 } })).toBe(false);
+    expect(
+      hasExplicitShares({ shares: { reserved: 0.2, verbatim: 0.6, compression: 0.2 } }),
+    ).toBe(true);
+    expect(validateAdvancedShares({ mode: "simple" })).toBeNull();
+    expect(validateAdvancedShares({ mode: "advanced", shares: { reserved: 0.2 } })).toContain(
+      "requires R, V, and C",
+    );
+    expect(
+      validateAdvancedShares({
+        mode: "advanced",
+        shares: { reserved: 0.6, verbatim: 0.5, compression: 0.2 },
+      }),
+    ).toContain("100% or less");
+    expect(
+      validateAdvancedShares({
+        mode: "advanced",
+        shares: { reserved: 0.2, verbatim: 0.6, compression: 0.2 },
+      }),
+    ).toBeNull();
+  });
+
+  it("maps the server split to explicit shares", () => {
+    expect(
+      sharesFromSplit({
+        mcw: 32768,
+        reserved: 0.2,
+        verbatim: 0.6,
+        compression: 0.2,
+        summary: 0,
+        scale: 1,
+        preset: "balanced",
+      }),
+    ).toEqual({ reserved: 0.2, verbatim: 0.6, compression: 0.2 });
   });
 });

@@ -144,6 +144,17 @@ export interface ConnectionScrollSettings {
   cache?: ScrollCacheSettings;
 }
 
+/** Simple-mode AT split returned by POST /connections/scroll-shares. */
+export interface ScrollShareSplit {
+  mcw: number;
+  reserved: number;
+  verbatim: number;
+  compression: number;
+  summary: number;
+  scale: number;
+  preset: "balanced" | "traditional";
+}
+
 /** Profile-wide Scroll settings: grouping and the lore budget. */
 export interface ScrollSettings {
   turn_grouping?: "full_round" | "party_rows";

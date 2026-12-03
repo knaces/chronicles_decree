@@ -1165,7 +1165,7 @@ func TestMaterializeConnectionScrollOnce(t *testing.T) {
 	if got.Config == nil || got.Config.Scroll == nil {
 		t.Fatalf("plain connection not materialized: %+v", got.Config)
 	}
-	if got.Config.Scroll.Budget.Mode != "advanced" ||
+	if got.Config.Scroll.Budget.Mode != "simple" ||
 		got.Config.Scroll.Budget.Preset != "traditional" ||
 		got.Config.Scroll.Budget.RebuildTurns != 6 ||
 		got.Config.Scroll.Budget.RecentRounds != 9 ||

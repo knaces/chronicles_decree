@@ -58,6 +58,7 @@ import type {
   PromptbookEntry,
   ProviderSpec,
   QuickReply,
+  ScrollShareSplit,
   SearchQuery,
   SearchResponse,
   SecretInfo,
@@ -671,6 +672,12 @@ export const api = {
     test: (id: number) => request<ConnectionTest>("POST", `/connections/${id}/test`),
     health: (id: number) => request<ConnectionHealth>("GET", `/connections/${id}/health`),
     cacheGroups: () => request<{ groups: CacheGroup[] }>("GET", "/connections/cache-groups"),
+    scrollShares: (body: {
+      context_size: number;
+      preset: "balanced" | "traditional";
+      ramp_min: number;
+      ramp_max: number;
+    }) => request<ScrollShareSplit>("POST", "/connections/scroll-shares", body),
   },
   user: {
     get: () => request<{ name: string; note?: string; config?: unknown }>("GET", "/user"),

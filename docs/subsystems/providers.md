@@ -30,7 +30,7 @@ One API backs many connections; a connection never overrides the base URL or aut
 - Model catalog: LiteLLM snapshot at `<data>/cache/litellm-models.json`, 24h TTL; a failed refresh keeps the previous catalog.
 - Upstream provider catalog: OpenRouter lists providers per account; NanoGPT lists them per model; cached at `<data>/cache/upstream-providers.json` on the same TTL, and a failed refresh keeps the previous list.
 - Direct OpenAI/Kobold connections ignore the upstream provider selector; only aggregate routers send `provider`.
-- Connection `config.scroll` carries budget and cache lifecycle; lore, grouping, and the compression profile stay profile-owned ([prompting-scroll.md](prompting-scroll.md)).
+- Connection `config.scroll` carries budget and cache lifecycle; lore, grouping, and the compression profile stay profile-owned ([prompting-scroll.md](prompting-scroll.md)). The model catalog `context_window` seeds the editor's required Context size default, not a runtime fallback.
 
 ## Ownership
 

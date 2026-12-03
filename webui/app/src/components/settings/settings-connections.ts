@@ -51,6 +51,7 @@ import {
 import type { ConnectionDefaultMenu, ConnectionMobileList } from "./connection-editor-views";
 import "../ui/ui-tabs";
 import {
+  DEFAULT_CONTEXT_SIZE,
   defaultChatDraft,
   draftFromChat,
   splitParams,
@@ -61,6 +62,9 @@ import {
   connectionScrollDefaults,
   connectionScrollPayload,
   effectiveConnectionScroll,
+  hasExplicitShares,
+  sharesFromSplit,
+  validateAdvancedShares,
   type EffectiveConnectionScroll,
 } from "../../state/connection-scroll";
 import "../chat/chat-options-editor";
@@ -106,8 +110,11 @@ export class SettingsConnections extends LitElement {
     _test: { state: true },
     _testing: { state: true },
     _chatDraft: { state: true },
+    _contextSizeTouched: { state: true },
     _scrollDraft: { state: true },
     _scrollInclude: { state: true },
+    _scrollError: { state: true },
+    _scrollPrefillLoading: { state: true },
     _connectionScrollDefaults: { state: true },
     _connectionType: { state: true },
     _connectionApiId: { state: true },
@@ -604,9 +611,13 @@ export class SettingsConnections extends LitElement {
   declare _selection: Selection | null;
   declare _error: string;
   declare _ok: string;
-  private catalog = new ModelCatalog(() => this.requestUpdate());
+  private catalog = new ModelCatalog(() => {
+    this.applyContextSizeDefault();
+    this.requestUpdate();
+  });
   private providerCatalog = new ProviderCatalog(() => this.requestUpdate());
   private loadSeq = 0;
+  private scrollPrefillSeq = 0;
   get _models(): ModelInfo[] {
     return this.catalog.models;
   }
@@ -643,8 +654,11 @@ export class SettingsConnections extends LitElement {
   declare _test: ConnectionTest | null;
   declare _testing: boolean;
   declare _chatDraft: ChatDraft;
+  declare _contextSizeTouched: boolean;
   declare _scrollDraft: EffectiveConnectionScroll;
   declare _scrollInclude: boolean;
+  declare _scrollError: string;
+  declare _scrollPrefillLoading: boolean;
   declare _connectionScrollDefaults: EffectiveConnectionScroll;
   declare _connectionType: ConnectionType;
   declare _connectionApiId: number;
@@ -681,8 +695,11 @@ export class SettingsConnections extends LitElement {
     this._test = null;
     this._testing = false;
     this._chatDraft = defaultChatDraft();
+    this._contextSizeTouched = false;
     this._scrollDraft = connectionScrollDefaults();
     this._scrollInclude = false;
+    this._scrollError = "";
+    this._scrollPrefillLoading = false;
     this._connectionScrollDefaults = connectionScrollDefaults();
     this._connectionType = "chat";
     this._connectionApiId = 0;
@@ -942,7 +959,47 @@ export class SettingsConnections extends LitElement {
   /** Rebuilds the structured chat draft from a connection's params.chat. */
   private resetChatDraft(conn?: Connection): void {
     const { chat } = splitParams((conn?.config?.params ?? {}) as Record<string, unknown>);
-    this._chatDraft = draftFromChat(chat);
+    const draft = draftFromChat(chat);
+    this._contextSizeTouched = draft.context_size !== null;
+    if (draft.context_size === null) draft.context_size = this.defaultContextSize();
+    this._chatDraft = draft;
+  }
+
+  private modelContextWindow(): number {
+    if (!this.modelsMatchSelection()) return 0;
+    return this._models.find((m) => m.id === this._connectionModel)?.context_window ?? 0;
+  }
+
+  // The model catalog is cached across selections; only trust it when it was
+  // produced for the current connection (or the current API for a new row).
+  private modelsMatchSelection(): boolean {
+    const conn = this._selection?.kind === "connection" ? this.selectedConnection() : undefined;
+    if (conn?.id) return this.catalog.connectionId === conn.id;
+    return this.catalog.connectionId === 0 && this.catalog.apiId === this._connectionApiId;
+  }
+
+  private defaultContextSize(): number {
+    const modelMax = this.modelContextWindow();
+    return modelMax > 0 ? modelMax : DEFAULT_CONTEXT_SIZE;
+  }
+
+  // Context size is required in the UI. Fill it from the model catalog while
+  // the user has not edited it; never overwrite an explicit value.
+  private applyContextSizeDefault(): void {
+    if (this._selection?.kind !== "connection") return;
+    if (this._contextSizeTouched) return;
+    if (this._connectionType !== "chat" && this._connectionType !== "multimodal") return;
+    const current = this._chatDraft.context_size;
+    const modelMax = this.modelContextWindow();
+    if (modelMax > 0) {
+      if (current !== modelMax) {
+        this._chatDraft = { ...this._chatDraft, context_size: modelMax };
+      }
+      return;
+    }
+    if (current === null || current <= 0) {
+      this._chatDraft = { ...this._chatDraft, context_size: DEFAULT_CONTEXT_SIZE };
+    }
   }
 
   /**
@@ -952,33 +1009,84 @@ export class SettingsConnections extends LitElement {
    */
   private resetConnectionScroll(conn?: Connection): void {
     const stored = conn?.config?.scroll;
+    this.scrollPrefillSeq++;
     this._scrollDraft = effectiveConnectionScroll(stored, this._connectionScrollDefaults);
     this._scrollInclude = !!stored;
+    this._scrollError = "";
+    this._scrollPrefillLoading = false;
   }
 
   onChatDraft = (e: CustomEvent<ChatDraft>): void => {
+    if (e.detail.context_size !== this._chatDraft.context_size) {
+      this._contextSizeTouched = true;
+    }
     this._chatDraft = e.detail;
-  };
-
-  onChatDraftChange = (value: ChatDraft): void => {
-    this._chatDraft = value;
   };
 
   onConnectionScroll = (value: EffectiveConnectionScroll): void => {
     this._scrollDraft = value;
     this._scrollInclude = true;
+    this._scrollError = "";
   };
 
-  /** `reset to shipped` clears config.scroll and saves the absence. */
-  resetConnectionScrollToShipped = (e: Event): void => {
-    this._scrollDraft = connectionScrollDefaults(this._connectionScrollDefaults);
-    this._scrollInclude = false;
-    const form = (e.currentTarget as HTMLElement | null)?.closest("form");
-    if (form) form.requestSubmit();
+  onScrollModeChange = (mode: "simple" | "advanced"): void => {
+    this._scrollError = "";
+    const budget = { ...this._scrollDraft.budget, mode };
+    this._scrollDraft = { ...this._scrollDraft, budget };
+    this._scrollInclude = true;
+    if (mode === "advanced" && !hasExplicitShares(budget)) {
+      void this.prefillScrollShares(false);
+    }
   };
+
+  recomputeScrollShares = (): void => {
+    void this.prefillScrollShares(true);
+  };
+
+  // Fill Advanced shares from the server-owned Simple split. Only absent
+  // shares are filled automatically; Recompute forces a replacement.
+  private async prefillScrollShares(force: boolean): Promise<void> {
+    if (!force && hasExplicitShares(this._scrollDraft.budget)) return;
+    const contextSize = this._chatDraft.context_size;
+    if (!contextSize || contextSize <= 0) {
+      this._scrollError = "Set a context size before calculating shares.";
+      return;
+    }
+    const seq = ++this.scrollPrefillSeq;
+    this._scrollPrefillLoading = true;
+    this._scrollError = "";
+    try {
+      const split = await api.connections.scrollShares({
+        context_size: contextSize,
+        preset: this._scrollDraft.budget.preset,
+        ramp_min: this._scrollDraft.budget.ramp_min,
+        ramp_max: this._scrollDraft.budget.ramp_max,
+      });
+      if (seq !== this.scrollPrefillSeq || this._scrollDraft.budget.mode !== "advanced") return;
+      this._scrollDraft = {
+        ...this._scrollDraft,
+        budget: {
+          ...this._scrollDraft.budget,
+          shares: sharesFromSplit(split),
+        },
+      };
+      this._scrollInclude = true;
+    } catch (err) {
+      if (seq === this.scrollPrefillSeq) this._scrollError = errorMessage(err);
+    } finally {
+      if (seq === this.scrollPrefillSeq) this._scrollPrefillLoading = false;
+    }
+  }
 
   onConnectionModel = (value: string): void => {
     this._connectionModel = value;
+    if (!this._contextSizeTouched) {
+      const modelMax = this.modelContextWindow();
+      this._chatDraft = {
+        ...this._chatDraft,
+        context_size: modelMax > 0 ? modelMax : DEFAULT_CONTEXT_SIZE,
+      };
+    }
     const apiId = this._connectionApiId || this.selectedConnection()?.api_id || this._apis[0]?.id || 0;
     this.refreshProviders(apiId, value);
   };
@@ -1110,6 +1218,17 @@ export class SettingsConnections extends LitElement {
       const providerKey = this.apiFor(apiId)?.protocol ?? this._apiProtocol;
       const type = formValue(form, "type") as ConnectionType;
       const chatScroll = type === "chat" || type === "multimodal";
+      if (chatScroll && (!this._chatDraft.context_size || this._chatDraft.context_size <= 0)) {
+        this._error = "Context size is required.";
+        return;
+      }
+      if (chatScroll && this._scrollDraft.budget.mode === "advanced") {
+        const invalid = validateAdvancedShares(this._scrollDraft.budget);
+        if (invalid) {
+          this._error = invalid;
+          return;
+        }
+      }
       const payload = connectionPayload(form, {
         providerKey,
         chatDraft: this._chatDraft,

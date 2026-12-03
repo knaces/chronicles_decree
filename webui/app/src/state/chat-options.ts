@@ -12,6 +12,9 @@ export type ReasoningEffort =
   | "xhigh"
   | "max";
 
+/** Visible fallback when the model catalog has no max context window. */
+export const DEFAULT_CONTEXT_SIZE = 32768;
+
 const REASONING_EFFORTS: ReadonlySet<string> = new Set([
   "none",
   "minimal",

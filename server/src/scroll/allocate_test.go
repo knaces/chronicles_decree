@@ -350,6 +350,7 @@ func TestAllocateCompressionTargetUsesCompressedSize(t *testing.T) {
 		b.RecentRounds = 2
 		zero, tiny := 0.0, 0.02
 		b.Mode = "advanced"
+		b.Shares.Reserved = &zero
 		b.Shares.Verbatim = &zero
 		b.Shares.Compression = &tiny
 	})
@@ -413,6 +414,7 @@ func TestAllocatePrefersCompressed(t *testing.T) {
 		b.RecentRounds = 2
 		zero, half := 0.0, 0.5
 		b.Mode = "advanced"
+		b.Shares.Reserved = &zero
 		b.Shares.Verbatim = &zero
 		b.Shares.Compression = &half
 	})

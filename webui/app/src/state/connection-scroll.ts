@@ -8,6 +8,7 @@ import type {
   ConnectionScrollSettings,
   ScrollBudgetSettings,
   ScrollCacheSettings,
+  ScrollShareSplit,
 } from "../api/types";
 
 export interface EffectiveConnectionBudget {
@@ -140,10 +141,13 @@ export function effectiveConnectionScroll(
 export function connectionScrollPayload(
   value: EffectiveConnectionScroll,
 ): ConnectionScrollSettings {
+  // Summary is derived from R/V/C; never persist it.
+  const shares = { ...value.budget.shares };
+  delete shares.summary;
   return {
     budget: {
       ...value.budget,
-      shares: { ...value.budget.shares },
+      shares,
     },
     cache: { ...value.cache },
   };
@@ -156,11 +160,55 @@ export function sharePercent(value: number | undefined): string {
     : "";
 }
 
-/** Summary is the AT remainder after R + V + C. */
-export function summaryPercent(budget: ScrollBudgetSettings): number {
+/** True when Advanced has all three explicit shares. */
+export function hasExplicitShares(budget: ScrollBudgetSettings): boolean {
   const shares = budget.shares ?? {};
-  const used = (shares.reserved ?? 0) + (shares.verbatim ?? 0) + (shares.compression ?? 0);
+  return (["reserved", "verbatim", "compression"] as const).every(
+    (key) => typeof shares[key] === "number" && Number.isFinite(shares[key]),
+  );
+}
+
+/** Advanced validation: all three shares, each 0..1, sum <= 1. */
+export function validateAdvancedShares(budget: ScrollBudgetSettings): string | null {
+  if (budget.mode !== "advanced") return null;
+  const shares = budget.shares ?? {};
+  const keys = ["reserved", "verbatim", "compression"] as const;
+  if (keys.some((key) => typeof shares[key] !== "number" || !Number.isFinite(shares[key]))) {
+    return "Advanced allocation requires R, V, and C.";
+  }
+  let sum = 0;
+  for (const key of keys) {
+    const value = shares[key] as number;
+    if (value < 0 || value > 1) {
+      return "Each advanced share must be between 0% and 100%.";
+    }
+    sum += value;
+  }
+  if (sum > 1) {
+    return "R + V + C must be 100% or less.";
+  }
+  return null;
+}
+
+/** Summary is the AT remainder after R + V + C; null until all three exist. */
+export function summaryPercent(budget: ScrollBudgetSettings): number | null {
+  const shares = budget.shares ?? {};
+  const keys = ["reserved", "verbatim", "compression"] as const;
+  if (keys.some((key) => typeof shares[key] !== "number" || !Number.isFinite(shares[key]))) {
+    return null;
+  }
+  const used = keys.reduce((total, key) => total + (shares[key] as number), 0);
+  if (used > 1) return null;
   return Math.max(0, Math.round((1 - used) * 100));
+}
+
+/** Maps the server's Simple split to explicit Advanced shares. */
+export function sharesFromSplit(split: ScrollShareSplit): BudgetShares {
+  return {
+    reserved: split.reserved,
+    verbatim: split.verbatim,
+    compression: split.compression,
+  };
 }
 
 function normalizeShares(raw: BudgetShares | undefined): BudgetShares {

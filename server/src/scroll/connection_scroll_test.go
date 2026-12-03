@@ -54,6 +54,9 @@ func TestConnectionBudgetOverridesShipped(t *testing.T) {
 		Budget: defaults.ConnectionBudget{
 			Mode: "advanced", Preset: "traditional",
 			RebuildTurns: 9, RecentRounds: 2, RampMin: 1000, RampMax: 2000,
+			Shares: defaults.BudgetShares{
+				Reserved: f64(0.2), Verbatim: f64(0.6), Compression: f64(0.2),
+			},
 		},
 	})
 
@@ -77,6 +80,9 @@ func TestNilConnectionScrollUsesShippedDefaults(t *testing.T) {
 		Budget: defaults.ConnectionBudget{
 			Mode: "advanced", Preset: "traditional", RecentRounds: 7,
 			CurrentTurnPercent: 5, RampMin: 8192, RampMax: 65536,
+			Shares: defaults.BudgetShares{
+				Reserved: f64(0.2), Verbatim: f64(0.8), Compression: f64(0),
+			},
 		},
 	})
 	ctx := context.Background()
@@ -102,6 +108,9 @@ func TestProfileLoreSurvivesConnectionBudget(t *testing.T) {
 		Budget: defaults.ConnectionBudget{
 			Mode: "advanced", Preset: "balanced", RecentRounds: 4,
 			CurrentTurnPercent: 5, RampMin: 8192, RampMax: 65536,
+			Shares: defaults.BudgetShares{
+				Reserved: f64(0.2), Verbatim: f64(0.6), Compression: f64(0.2),
+			},
 		},
 	})
 	profile := user.New(store)
@@ -169,6 +178,9 @@ func TestConnectionWriteInvalidatesOpenEngine(t *testing.T) {
 	cfg.Scroll = &defaults.ConnectionScroll{Budget: defaults.ConnectionBudget{
 		Mode: "advanced", Preset: "traditional", RecentRounds: 4,
 		CurrentTurnPercent: 5, RampMin: 8192, RampMax: 65536,
+		Shares: defaults.BudgetShares{
+			Reserved: f64(0.2), Verbatim: f64(0.8), Compression: f64(0),
+		},
 	}}
 	if _, err := apis.UpdateConnection(ctx, conn.ID, api.Connection{
 		Type: conn.Type, Name: conn.Name, APIID: conn.APIID, Config: cfg,

@@ -1,6 +1,7 @@
 package scroll
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -57,24 +58,91 @@ func TestPlanBudgetTraditional(t *testing.T) {
 	}
 }
 
-// TestPlanBudgetAdvancedDisables pins explicit shares and summary off.
-func TestPlanBudgetAdvancedDisables(t *testing.T) {
+// TestPlanBudgetAdvancedExplicit pins explicit shares with compression off.
+func TestPlanBudgetAdvancedExplicit(t *testing.T) {
 	t.Parallel()
 	zero := 0.0
 	v := 0.6
-	r := 0.2
+	r := 0.4
 	cfg := testBudget()
 	cfg.Mode = "advanced"
 	cfg.Compression = "off"
-	cfg.Shares.Summary = &zero
 	cfg.Shares.Verbatim = &v
 	cfg.Shares.Reserved = &r
+	cfg.Shares.Compression = &zero
 	report := PlanBudget(32768, cfg, BudgetHard{Instruct: 4000, CurrentTurn: 1000, Recent: 3000, Lore: 2000}, 2000, 0)
 	if report.Targets.Compression != 0 || report.Targets.Summary != 0 {
-		t.Fatalf("disabled buckets = %+v", report.Targets)
+		t.Fatalf("explicit buckets = %+v", report.Targets)
 	}
-	if report.Targets.Reserved != round(float64(report.AT)*0.2) || report.Targets.Verbatim != round(float64(report.AT)*0.6) {
+	if report.Targets.Reserved != round(float64(report.AT)*0.4) || report.Targets.Verbatim != round(float64(report.AT)*0.6) {
 		t.Fatalf("explicit shares = %+v", report.Targets)
+	}
+}
+
+// TestPlanBudgetAdvancedInvalidFallsBack pins the all-or-nothing contract:
+// incomplete Advanced shares use the stored Simple preset and warn.
+func TestPlanBudgetAdvancedInvalidFallsBack(t *testing.T) {
+	t.Parallel()
+	v := 0.6
+	cfg := testBudget()
+	cfg.Mode = "advanced"
+	cfg.Preset = "traditional"
+	cfg.Shares.Verbatim = &v // reserved and compression are absent
+	report := PlanBudget(32768, cfg, BudgetHard{Instruct: 4000, CurrentTurn: 1000, Recent: 3000, Lore: 2000}, 2000, 0)
+	if report.Targets.Compression != 0 || report.Targets.Summary != 0 {
+		t.Fatalf("traditional fallback buckets = %+v", report.Targets)
+	}
+	if report.Targets.Reserved+report.Targets.Verbatim != report.AT {
+		t.Fatalf("fallback split = %+v AT %d", report.Targets, report.AT)
+	}
+	found := false
+	for _, warning := range report.Warnings {
+		if strings.Contains(warning, "advanced shares incomplete") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing fallback warning: %v", report.Warnings)
+	}
+}
+
+// TestSimpleShares pins the server-owned Simple split used by the editor
+// prefill. Explicit Advanced shares and mode are ignored.
+func TestSimpleShares(t *testing.T) {
+	t.Parallel()
+	cfg := testBudget()
+	cfg.Mode = "advanced"
+	reserved, verbatim, compression := 0.9, 0.05, 0.05
+	cfg.Shares.Reserved = &reserved
+	cfg.Shares.Verbatim = &verbatim
+	cfg.Shares.Compression = &compression
+
+	split := SimpleShares(32768, cfg)
+	if split.Scale <= 0 || split.Scale >= 1 {
+		t.Fatalf("scale = %v", split.Scale)
+	}
+	if !split.SummaryOn || split.Summary <= 0 {
+		t.Fatalf("balanced split = %+v", split)
+	}
+	if got := split.Reserved + split.Verbatim + split.Compression + split.Summary; math.Abs(got-1) > 0.0001 {
+		t.Fatalf("split sum = %v", got)
+	}
+
+	traditional := cfg
+	traditional.Preset = "traditional"
+	split = SimpleShares(32768, traditional)
+	if split.Compression != 0 || split.Summary != 0 || split.SummaryOn {
+		t.Fatalf("traditional split = %+v", split)
+	}
+	if math.Abs(split.Reserved+split.Verbatim-1) > 0.0001 {
+		t.Fatalf("traditional verbatim = %+v", split)
+	}
+
+	off := cfg
+	off.Compression = "off"
+	split = SimpleShares(32768, off)
+	if split.Compression != 0 || split.Summary <= 0 {
+		t.Fatalf("compression off split = %+v", split)
 	}
 }
 

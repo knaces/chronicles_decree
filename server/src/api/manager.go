@@ -404,6 +404,7 @@ func (m *Manager) MaterializeImageDefaults(ctx context.Context) (int, error) {
 // existing connection blocks are user-owned and never overwritten. The copy
 // emits one KindConnections so open Scroll engines rebuild.
 func (m *Manager) MaterializeScrollDefaults(ctx context.Context, budget defaults.ConnectionBudget, cache defaults.ScrollCache) (int, error) {
+	budget = normalizeLegacyBudget(budget)
 	conns, err := m.ListConnections(ctx, "")
 	if err != nil {
 		return 0, err
@@ -438,6 +439,21 @@ func (m *Manager) MaterializeScrollDefaults(ctx context.Context, budget defaults
 		m.notifyConnections()
 	}
 	return changed, nil
+}
+
+// normalizeLegacyBudget keeps the one-time scroll copy writable: a legacy
+// Advanced block without all three shares is treated as Simple, matching the
+// runtime fallback. New writes still reject incomplete Advanced shares.
+func normalizeLegacyBudget(b defaults.ConnectionBudget) defaults.ConnectionBudget {
+	if !strings.EqualFold(strings.TrimSpace(b.Mode), "advanced") {
+		return b
+	}
+	if b.Shares.Reserved == nil || b.Shares.Verbatim == nil || b.Shares.Compression == nil ||
+		*b.Shares.Reserved+*b.Shares.Verbatim+*b.Shares.Compression > 1 {
+		b.Mode = "simple"
+		b.Shares = defaults.BudgetShares{}
+	}
+	return b
 }
 
 // GetConnection returns one connection row by id.

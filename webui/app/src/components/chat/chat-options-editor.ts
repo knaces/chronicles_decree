@@ -1,6 +1,10 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
-import type { ChatDraft, ReasoningEffort } from "../../state/chat-options";
+import {
+  DEFAULT_CONTEXT_SIZE,
+  type ChatDraft,
+  type ReasoningEffort,
+} from "../../state/chat-options";
 import { clampTo } from "../../state/numbers";
 import "../ui/ui-slider";
 import "../ui/ui-help";
@@ -39,6 +43,10 @@ const CONTEXT_PRESETS = [4096, 8192, 16384, 32768, 65536, 131072, 200000];
 const MAX_PRESETS = [256, 512, 1024, 2048, 4096, 8192];
 
 function shortNumber(n: number): string {
+  if (n >= 1_000_000) {
+    const millions = n / 1_000_000;
+    return `${millions >= 10 ? Math.round(millions) : Math.round(millions * 10) / 10}M`.replace(".0M", "M");
+  }
   if (n >= 1000 && n % 1000 === 0) return `${n / 1000}k`;
   return String(n);
 }
@@ -50,7 +58,6 @@ export class ChatOptionsEditor extends LitElement {
     draft: { attribute: false },
     modelContextWindow: { type: Number, attribute: "model-context-window" },
     modelMaxOutputTokens: { type: Number, attribute: "model-max-output-tokens" },
-    hideContextSize: { type: Boolean, attribute: "hide-context-size" },
   };
 
   static styles = [
@@ -118,6 +125,9 @@ export class ChatOptionsEditor extends LitElement {
       .limit {
         grid-template-columns: 150px minmax(80px, 1fr) 26px;
       }
+      .limit.no-reset {
+        grid-template-columns: 150px minmax(80px, 1fr);
+      }
       .limits {
         display: flex;
         gap: 6px;
@@ -155,6 +165,9 @@ export class ChatOptionsEditor extends LitElement {
         align-items: center;
         font-size: var(--font-label);
       }
+      slot {
+        display: contents;
+      }
 
       @media (max-width: 700px) {
         .opt {
@@ -163,6 +176,9 @@ export class ChatOptionsEditor extends LitElement {
         .limit {
           grid-template-columns: 110px minmax(80px, 1fr) 24px;
         }
+        .limit.no-reset {
+          grid-template-columns: 110px minmax(80px, 1fr);
+        }
       }
     `,
   ];
@@ -170,14 +186,11 @@ export class ChatOptionsEditor extends LitElement {
   declare draft: ChatDraft;
   declare modelContextWindow: number;
   declare modelMaxOutputTokens: number;
-  /** The connection form's Scroll field owns MCW in Simple mode. */
-  declare hideContextSize: boolean;
 
   constructor() {
     super();
     this.modelContextWindow = 0;
     this.modelMaxOutputTokens = 0;
-    this.hideContextSize = false;
     this.draft = {
       context_size: null,
       max_response: null,
@@ -288,51 +301,46 @@ export class ChatOptionsEditor extends LitElement {
     return html`
       <fieldset>
         <legend>Limits</legend>
-        ${this.hideContextSize
-          ? null
-          : html`
-              <div class="opt limit">
-                <span class="label">Context size <ui-help label="context size" text="Prompt budget (max context window). The Scroll rebuilds near this ceiling; unset falls back to the connection context size, then 48k."></ui-help> <span class="state">${this.draft.context_size === null ? "default" : ""}${this.modelContextWindow > 0 ? ` · model max ${shortNumber(this.modelContextWindow)}` : ""}</span></span>
-                <div class="limits">
-                  <input
-                    type="number"
-                    min="0"
-                    max=${this.modelContextWindow > 0 ? this.modelContextWindow : undefined}
-                    step="1"
-                    placeholder="tokens"
-                    .value=${this.draft.context_size === null ? "" : String(this.draft.context_size)}
-                    @change=${(e: Event) => {
-                      const raw = (e.target as HTMLInputElement).value.trim();
-                      const n = raw ? Number(raw) : NaN;
-                      let value = Number.isFinite(n) ? Math.max(0, Math.round(n)) : null;
-                      if (value !== null && this.modelContextWindow > 0) {
-                        value = Math.min(value, this.modelContextWindow);
-                      }
-                      this.set("context_size", value);
-                    }}
-                  />
-                  <div class="chips">
-                    ${CONTEXT_PRESETS.filter((n) => this.modelContextWindow === 0 || n <= this.modelContextWindow).map(
-                      (n) => html`<button type="button" @click=${() => this.set("context_size", n)}>${shortNumber(n)}</button>`,
-                    )}
-                    ${this.modelContextWindow > 0
-                      ? html`<button
-                          type="button"
-                          title="use the model's maximum input window"
-                          @click=${() => this.set("context_size", this.modelContextWindow)}
-                        >${shortNumber(this.modelContextWindow)} max</button>`
-                      : null}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  class="reset"
-                  title="use provider default"
-                  ?disabled=${this.draft.context_size === null}
-                  @click=${() => this.set("context_size", null)}
-                >×</button>
-              </div>
-            `}
+        <slot name="limits-before-context"></slot>
+
+        <div class="opt limit no-reset">
+          <span class="label">Context size <ui-help label="context size" text="Total prompt window. Defaults to the model's published max, or 32k when the catalog has no max. A chat context override still wins."></ui-help> <span class="state">${this.modelContextWindow > 0 ? `model max ${shortNumber(this.modelContextWindow)}` : "32k fallback"}</span></span>
+          <div class="limits">
+            <input
+              type="number"
+              min="1"
+              max=${this.modelContextWindow > 0 ? this.modelContextWindow : undefined}
+              step="1"
+              required
+              placeholder="tokens"
+              .value=${String(this.draft.context_size ?? DEFAULT_CONTEXT_SIZE)}
+              @change=${(e: Event) => {
+                const raw = (e.target as HTMLInputElement).value.trim();
+                const n = raw ? Number(raw) : NaN;
+                let value =
+                  Number.isFinite(n) && n > 0 ? Math.round(n) : DEFAULT_CONTEXT_SIZE;
+                if (this.modelContextWindow > 0) {
+                  value = Math.min(value, this.modelContextWindow);
+                }
+                this.set("context_size", value);
+              }}
+            />
+            <div class="chips">
+              ${CONTEXT_PRESETS.filter((n) => this.modelContextWindow === 0 || n <= this.modelContextWindow).map(
+                (n) => html`<button type="button" @click=${() => this.set("context_size", n)}>${shortNumber(n)}</button>`,
+              )}
+              ${this.modelContextWindow > 0
+                ? html`<button
+                    type="button"
+                    title="use the model's maximum input window"
+                    @click=${() => this.set("context_size", this.modelContextWindow)}
+                  >${shortNumber(this.modelContextWindow)} max</button>`
+                : null}
+            </div>
+          </div>
+        </div>
+
+        <slot name="limits-after-context"></slot>
 
         <div class="opt limit">
           <span class="label">Max response <ui-help label="max response" text="Generation cap. The provider receives max_tokens or max_completion_tokens as chosen below; unset falls back to the connection value."></ui-help> <span class="state">${this.draft.max_response === null ? "default" : ""}${this.modelMaxOutputTokens > 0 ? ` · model max ${shortNumber(this.modelMaxOutputTokens)}` : ""}</span></span>

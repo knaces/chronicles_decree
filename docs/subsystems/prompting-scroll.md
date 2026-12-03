@@ -22,10 +22,10 @@ The composed payload never exceeds MCW; the budget report explains each trim.
 
 ## Precedence
 
-MCW: chat `context.settings.max_tokens` -> connection `ChatOptions.context_size` -> `48000`.
+MCW: chat `context.settings.max_tokens` -> connection `ChatOptions.context_size`; the editor requires an explicit value and defaults it to the model catalog max, or 32768 when unknown. Legacy blank rows resolve to `48000` until the deferred backfill; remove that fallback with the backfill.
 RBT: chat `context.settings.rebuild_turns` -> connection `config.scroll.budget.rebuild_turns` -> `AutoRebuildTurns(MCW)`.
 `AutoRebuildTurns` is `clamp((MCW + 2000) / 4000, 4, 32)`; connection `rebuild_turns: 0` means auto on that budget.
-Budget and cache: connection `config.scroll.budget` / `.cache` -> shipped `connection.scroll.*`; Simple formula is the default, Traditional keeps verbatim only, Advanced overrides each share, and a share sum above 1 clamps compression, then verbatim, and warns.
+Budget and cache: connection `config.scroll.budget` / `.cache` -> shipped `connection.scroll.*`; Simple is the default, Traditional keeps verbatim only, and Advanced requires all three explicit shares. Incomplete or over-100 Advanced data falls back to the stored Simple preset with a warning.
 Compression: profile `user.config.compressor.profile` -> shipped `app.compression`; `off` zeroes the C share and is the master disable.
 Lore and grouping: profile `user.config.scroll.*` -> shipped `user.scroll.*`; lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * MCW`; both zero means uncapped.
 
@@ -64,7 +64,7 @@ Lore and grouping: profile `user.config.scroll.*` -> shipped `user.scroll.*`; lo
 ## Interface
 
 - `GET /chats/{id}/context` returns blocks plus `BudgetReport`, lore fields, `rebuild_turns`, and `turns_since_rebuild`.
-- `POST /chats/{id}/payload` previews the next request; there is no profile preview endpoint (the chat Context inspector is the live budget surface).
+- `POST /chats/{id}/payload` previews the next request; the chat Context inspector is the live budget surface. `POST /connections/scroll-shares` returns the Simple/Traditional R/V/C/S split for a draft context size and preset; it reads the profile compression key and persists nothing.
 - `PUT /chats/{id}/turns/{turnID}/compressed` takes `{source, text}` and returns `204`; a stale source is a no-op and an unknown turn is `404`.
 - `scroll.Manager.Window`, `RenderProfile`, `Notify`, `NotifyAll`, `Stale`, `Forget`, `SetResponseID`; `scroll.Window{ConnID, Surface, Grouping, Profile}` selects the payload.
 - `PlanBudget`, `LoreBudgetFor`, `CompressionKeep`, `AutoRebuildTurns`.
