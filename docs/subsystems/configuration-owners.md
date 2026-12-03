@@ -52,6 +52,7 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 
 - One owner per key; a second resolver with a different precedence is a bug.
 - Profile connection defaults are edited in Settings -> Generation -> Defaults (normal chat, party text, universe reaction, image, image text); the Settings -> Connections quick set reuses the same sparse owners, writes only the selected type, and leaves other defaults absent.
+- The profile `image.trust_proxy` toggle lives in Generation -> Images; Chat Settings -> Images keeps the per-chat override.
 - Connection chat options have one parser, `api.ResolvedConnection.ChatOptions`; `ChatOptions.OutputCap()` is the only cap merge.
 - A connection image field is the stored snapshot; `chat` image resolution may fall back only for a legacy empty value until the one-time `connection_image_materialized` sweep.
 - `GET /profile/effective` is the only inherited-value read for editors; its `defaults.image` is the profile image layer, and `/defaults` is origin/seed/guided provenance only.

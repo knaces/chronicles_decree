@@ -9,10 +9,9 @@ import { loadSeeds, resetSeedFields, seedFieldStatus } from "../../state/seeds";
 import type { SeedStatus } from "../../api/types";
 import { errorMessage } from "../../api/errors";
 
-// Profile image leaves owned by the seed units. Connection picks and the
-// result-URL proxy policy live in Generation -> Defaults; style and focus_text
-// are ordinary profile values with no shipped baseline, and focus comes from
-// the numeric image unit, not image_text.
+// Profile image leaves owned by the seed units. Connection picks live in
+// Generation -> Defaults; the result-URL proxy policy, style, and focus_text
+// stay here, and focus comes from the numeric image unit, not image_text.
 const IMAGE_SEED_FIELDS: Partial<Record<ImageKey, { unit: string; field: string }>> = {
   focus: { unit: "image", field: "focus" },
   max_tokens: { unit: "image", field: "max_tokens" },
@@ -107,6 +106,7 @@ export class SettingsImages extends LitElement {
   private normalized(key: ImageKey): unknown {
     const value = this._f[key];
     if (value === undefined || value === null) return undefined;
+    if (typeof value === "boolean") return value;
     if (NUMERIC_KEYS.includes(key)) return Number(value) || 0;
     return String(value);
   }
@@ -116,7 +116,7 @@ export class SettingsImages extends LitElement {
     this._status = "";
     try {
       // Write only resolved leaves this pane owns. A missing stored leaf stays
-      // absent, and the connection/proxy leaves belong to Generation -> Defaults.
+      // absent, and the connection leaves belong to Generation -> Defaults.
       const next: Record<string, unknown> = {};
       for (const key of PROFILE_IMAGE_KEYS) {
         const value = this.normalized(key);
@@ -195,7 +195,7 @@ export class SettingsImages extends LitElement {
       onSave: () => void this.save(),
       content: html`
         <div class="hint">
-          Connection picks and the result-URL proxy policy live in
+          Image connection picks live in
           <button type="button" class="link" @click=${this.openDefaults}>
             Settings → Generation → Defaults</button
           >.

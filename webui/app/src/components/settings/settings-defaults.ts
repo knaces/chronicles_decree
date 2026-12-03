@@ -15,7 +15,6 @@ import { errorMessage } from "../../api/errors";
 import type { PickerChangeDetail } from "../ui/ui-picker";
 import "../ui/ui-help";
 import "../ui/ui-picker";
-import "../ui/ui-toggle";
 
 // Profile connection choices: normal chat preselects new chats; the party,
 // universe, and image roles are fallbacks. Leaves stay sparse; a zero role
@@ -49,24 +48,13 @@ const ROLE_ZERO_LABELS: Record<ProfileDefaultNeed, string> = {
   image_text: "chat/universe connection",
 };
 
-function recordAt(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
-}
-
-function imageTrustProxy(config: Record<string, unknown> | undefined): boolean {
-  return Boolean(recordAt(config?.["image"])["trust_proxy"]);
-}
-
-// Defaults tab: the four profile connection defaults and the image result-URL
-// proxy policy. Saving diffs against the values loaded on mount so unrelated
-// leaves are never spread or clobbered.
+// Defaults tab: the five profile connection defaults. Saving diffs against the
+// values loaded on mount so unrelated leaves are never spread or clobbered.
 export class SettingsDefaults extends LitElement {
   static properties = {
     _connections: { state: true },
     _defaults: { state: true },
     _initial: { state: true },
-    _trustProxy: { state: true },
-    _initialTrustProxy: { state: true },
     _status: { state: true },
     _error: { state: true },
     _busy: { state: true },
@@ -131,8 +119,6 @@ export class SettingsDefaults extends LitElement {
   declare _connections: Connection[];
   declare _defaults: ProfileConnectionDefaults;
   declare _initial: ProfileConnectionDefaults;
-  declare _trustProxy: boolean;
-  declare _initialTrustProxy: boolean;
   declare _status: string;
   declare _error: string;
   declare _busy: boolean;
@@ -142,8 +128,6 @@ export class SettingsDefaults extends LitElement {
     this._connections = [];
     this._defaults = { chat: 0, party: 0, universe: 0, image: 0, image_text: 0 };
     this._initial = { ...this._defaults };
-    this._trustProxy = false;
-    this._initialTrustProxy = false;
     this._status = "";
     this._error = "";
     this._busy = false;
@@ -160,8 +144,6 @@ export class SettingsDefaults extends LitElement {
       this._connections = conns;
       this._initial = profileConnectionDefaults(profile.config);
       this._defaults = { ...this._initial };
-      this._initialTrustProxy = imageTrustProxy(profile.config);
-      this._trustProxy = this._initialTrustProxy;
     } catch (err) {
       this._error = errorMessage(err);
     }
@@ -175,7 +157,6 @@ export class SettingsDefaults extends LitElement {
   }
 
   private changed(): boolean {
-    if (this._trustProxy !== this._initialTrustProxy) return true;
     return (Object.keys(this._initial) as ProfileDefaultNeed[]).some(
       (need) => this._defaults[need] !== this._initial[need],
     );
@@ -187,24 +168,14 @@ export class SettingsDefaults extends LitElement {
     this._status = "";
     this._error = "";
     const previousDefaults = { ...this._initial };
-    const previousTrustProxy = this._initialTrustProxy;
     try {
       const { config, clear } = profileDefaultsPatch(this._defaults, this._initial);
-      if (this._trustProxy !== this._initialTrustProxy) {
-        config["image"] = {
-          ...recordAt(config["image"]),
-          trust_proxy: this._trustProxy,
-        };
-      }
       const saved = await saveUserConfig(config, clear);
       this._initial = profileConnectionDefaults(saved);
       this._defaults = { ...this._initial };
-      this._initialTrustProxy = imageTrustProxy(saved);
-      this._trustProxy = this._initialTrustProxy;
       this._status = "saved";
     } catch (err) {
       this._defaults = previousDefaults;
-      this._trustProxy = previousTrustProxy;
       this._error = errorMessage(err);
     } finally {
       this._busy = false;
@@ -252,23 +223,6 @@ export class SettingsDefaults extends LitElement {
         </div>
         ${this.pickerRow("chat")} ${this.pickerRow("party")} ${this.pickerRow("universe")}
         ${this.pickerRow("image")} ${this.pickerRow("image_text")}
-      </fieldset>
-
-      <fieldset>
-        <legend>Media network</legend>
-        <ui-toggle
-          label="trust HTTP proxy for provider result URLs"
-          .checked=${this._trustProxy}
-          @change=${(event: CustomEvent<boolean>) => {
-            this._trustProxy = event.detail;
-            this._status = "";
-            this._error = "";
-          }}
-        ></ui-toggle>
-        <div class="hint">
-          Trusts the configured outbound HTTP proxy as the egress boundary for image result-URL
-          fetches. It is not provider API auth and it does not loosen endpoint resolution.
-        </div>
       </fieldset>
 
       ${this._error ? html`<div class="error">${this._error}</div>` : null}

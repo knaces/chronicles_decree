@@ -43,10 +43,6 @@ function pickerKeys(el: SettingsDefaults, need: string): string[] {
   return pickerFor(el, need).items.map((item) => item.key);
 }
 
-function toggle(el: SettingsDefaults): HTMLElement & { checked: boolean } {
-  return el.shadowRoot!.querySelector("ui-toggle") as HTMLElement & { checked: boolean };
-}
-
 function saveButton(el: SettingsDefaults): HTMLButtonElement {
   const found = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>("button")].find(
     (button) => button.textContent?.trim() === "save defaults",
@@ -58,13 +54,6 @@ function saveButton(el: SettingsDefaults): HTMLButtonElement {
 async function choose(el: SettingsDefaults, need: string, key: string): Promise<void> {
   pickerFor(el, need).dispatchEvent(
     new CustomEvent("change", { detail: { key }, bubbles: true, composed: true }),
-  );
-  await el.updateComplete;
-}
-
-async function setTrustProxy(el: SettingsDefaults, value: boolean): Promise<void> {
-  toggle(el).dispatchEvent(
-    new CustomEvent("change", { detail: value, bubbles: true, composed: true }),
   );
   await el.updateComplete;
 }
@@ -111,14 +100,15 @@ describe("settings defaults", () => {
         party_generation_connection: 1,
       },
       universe_generation: { party: { connection_id: 2 } },
-      image: { image_connection: 2, image_text_connection: 3, trust_proxy: true },
+      image: { image_connection: 2, image_text_connection: 3 },
     });
     expect(pickerFor(el, "chat").value).toBe("1");
     expect(pickerFor(el, "party").value).toBe("1");
     expect(pickerFor(el, "universe").value).toBe("2");
     expect(pickerFor(el, "image").value).toBe("2");
     expect(pickerFor(el, "image_text").value).toBe("3");
-    expect(toggle(el).checked).toBe(true);
+    // The media-network toggle moved back to Generation -> Images.
+    expect(el.shadowRoot!.textContent).not.toContain("trust HTTP proxy");
   });
 
   it("filters every picker by its connection capability", async () => {
@@ -130,14 +120,13 @@ describe("settings defaults", () => {
     expect(pickerKeys(el, "image_text")).toEqual(["0", "1", "3", "4"]);
   });
 
-  it("saves all five defaults and the proxy policy as leaf writes", async () => {
+  it("saves all five defaults as leaf writes", async () => {
     const el = await mount({});
     await choose(el, "chat", "1");
     await choose(el, "party", "1");
     await choose(el, "universe", "1");
     await choose(el, "image", "2");
     await choose(el, "image_text", "3");
-    await setTrustProxy(el, true);
 
     saveButton(el).click();
     await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1));
@@ -155,7 +144,6 @@ describe("settings defaults", () => {
       image: {
         image_connection: 2,
         image_text_connection: 3,
-        trust_proxy: true,
       },
     });
     expect(clear).toEqual([]);
@@ -202,7 +190,6 @@ describe("settings defaults", () => {
     profileMock.saveUserConfig.mockRejectedValue(new Error("save denied"));
     await choose(el, "chat", "4");
     await choose(el, "party", "4");
-    await setTrustProxy(el, true);
 
     saveButton(el).click();
     await vi.waitFor(() => {
@@ -214,6 +201,5 @@ describe("settings defaults", () => {
     expect(pickerFor(el, "chat").value).toBe("1");
     expect(pickerFor(el, "party").value).toBe("1");
     expect(pickerFor(el, "image").value).toBe("2");
-    expect(toggle(el).checked).toBe(false);
   });
 });

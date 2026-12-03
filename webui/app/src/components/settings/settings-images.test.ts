@@ -58,6 +58,12 @@ function field(el: SettingsImages, name: string): HTMLLabelElement {
   return found;
 }
 
+function networkToggle(el: SettingsImages): HTMLElement & { checked: boolean } {
+  return field(el, "trust HTTP proxy").querySelector("ui-toggle") as HTMLElement & {
+    checked: boolean;
+  };
+}
+
 beforeEach(() => {
   apiMock.profile.seeds.mockReset();
   apiMock.profile.reimportSeeds.mockReset();
@@ -111,18 +117,39 @@ describe("settings images", () => {
     expect(field(el, "steps").querySelector(".badge")?.textContent?.trim()).toBe("inherited");
   });
 
-  it("leaves connection and proxy defaults to Generation -> Defaults", async () => {
-    const el = await mount({ image_steps: 28 });
+  it("keeps the network toggle and leaves connection defaults to Generation -> Defaults", async () => {
+    const el = await mount({ image_steps: 28, trust_proxy: true });
     const text = el.shadowRoot!.textContent ?? "";
     expect(text).toContain("Settings → Generation → Defaults");
+    expect(text).toContain("trust HTTP proxy for result URLs");
+    expect(networkToggle(el).checked).toBe(true);
     expect(el.shadowRoot!.querySelectorAll("ui-picker")).toHaveLength(0);
     expect(text).not.toContain("image connection");
     expect(text).not.toContain("image text connection");
-    expect(text).not.toContain("trust HTTP proxy");
-    for (const key of ["image_connection", "image_text_connection", "trust_proxy"] as const) {
+    for (const key of ["image_connection", "image_text_connection"] as const) {
       expect(PROFILE_IMAGE_KEYS).not.toContain(key);
     }
+    expect(PROFILE_IMAGE_KEYS).toContain("trust_proxy");
     expect(PROFILE_IMAGE_KEYS).toContain("image_steps");
+  });
+
+  it("saves the result-URL proxy toggle with the image defaults", async () => {
+    const el = await mount({ image_steps: 28, trust_proxy: true });
+    networkToggle(el).dispatchEvent(
+      new CustomEvent("change", { detail: false, bubbles: true, composed: true }),
+    );
+    await el.updateComplete;
+    const save = [...el.shadowRoot!.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "save image defaults",
+    ) as HTMLButtonElement;
+    save.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1);
+    const patch = profileMock.saveUserConfig.mock.calls[0][0] as {
+      image: Record<string, unknown>;
+    };
+    expect(patch.image.trust_proxy).toBe(false);
+    expect(patch.image.image_steps).toBe(28);
   });
 
   it("saves only resolved fields", async () => {
@@ -144,12 +171,12 @@ describe("settings images", () => {
     };
     expect(patch.image.image_steps).toBe(40);
     expect(patch.image.image_prompt).toBe("{{prompt}}");
+    expect(patch.image.trust_proxy).toBe(true);
     // Missing leaves are not materialized from the effective layer.
     expect(patch.image.image_width).toBeUndefined();
     expect(patch.image.image_textgen_pre).toBeUndefined();
-    // The connection and proxy leaves belong to Generation -> Defaults.
+    // The connection leaves belong to Generation -> Defaults.
     expect(patch.image.image_connection).toBeUndefined();
     expect(patch.image.image_text_connection).toBeUndefined();
-    expect(patch.image.trust_proxy).toBeUndefined();
   });
 });

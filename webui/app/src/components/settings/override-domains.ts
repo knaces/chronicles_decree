@@ -115,12 +115,12 @@ export const IMAGE_KEYS = [
 
 export type ImageKey = (typeof IMAGE_KEYS)[number];
 
-// Connection and proxy leaves are profile defaults owned by Generation ->
-// Defaults; the Images pane must not write or render them.
+// Connection leaves are profile defaults owned by Generation -> Defaults; the
+// Images pane must not write or render them. The result-URL proxy policy stays
+// in the Images pane (and as a per-chat override).
 const PROFILE_IMAGE_EXCLUDED: ReadonlySet<ImageKey> = new Set([
   "image_connection",
   "image_text_connection",
-  "trust_proxy",
 ]);
 
 /** Image leaves the profile Images pane writes; chat overrides use IMAGE_KEYS. */
@@ -193,8 +193,8 @@ export interface ImageConnectionLists {
 /**
  * Image settings described once for both scopes. Chat scope includes the
  * connection and network groups and adds the "inherit" option to connection
- * selects; profile scope omits those groups because Generation -> Defaults
- * owns the connection and proxy leaves.
+ * selects; profile scope omits the connection group because Generation ->
+ * Defaults owns those leaves, but keeps the network group.
  */
 export function imageGroups(
   lists: ImageConnectionLists,
@@ -344,7 +344,7 @@ export function imageGroups(
       },
     ],
   };
-  if (scope === "profile") return [prompt, model];
+  if (scope === "profile") return [prompt, model, network];
   return [connections, prompt, model, network];
 }
 
