@@ -22,8 +22,7 @@ func (m *Manager) AppendTurn(ctx context.Context, chatID int64, role string, mem
 	// A new human prompt is the turn boundary: stop prior party/regenerate
 	// work and commit any text already streamed for the previous turn.
 	if role == "user" {
-		m.cancelPriorTurnJobs(ctx, chatID)
-		if err := m.consumeActiveTurnLocked(ctx, chatID); err != nil {
+		if err := m.settleOnSealLocked(ctx, chatID); err != nil {
 			return storage.ChatTurn{}, err
 		}
 	}

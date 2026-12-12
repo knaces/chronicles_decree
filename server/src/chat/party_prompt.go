@@ -17,9 +17,10 @@ import (
 // the volatile chat turns, and the post promptbook blocks for party
 // generation. The party surface reuses the audience blocks scoped to it;
 // party-specific instructions are appended after that shared prelude. The
-// action-writer instruction is skipped (it targets main replies).
-func (m *Manager) buildPartyHistoryBlocks(ctx context.Context, chatID int64) (prefix, turns, posts []scroll.Block, maxWindow int, prefixHash string, err error) {
-	payload, err := m.windowFor(ctx, chatID, partyWindow(0))
+// action-writer instruction is skipped (it targets main replies). main is the
+// pull's newest message: a referenced primary row is stripped from the turns.
+func (m *Manager) buildPartyHistoryBlocks(ctx context.Context, chatID int64, main scroll.Main) (prefix, turns, posts []scroll.Block, maxWindow int, prefixHash string, err error) {
+	payload, err := m.windowFor(ctx, chatID, partyWindow(0, main))
 	if err != nil {
 		return nil, nil, nil, 0, "", err
 	}
@@ -30,9 +31,11 @@ func (m *Manager) buildPartyHistoryBlocks(ctx context.Context, chatID int64) (pr
 // partyMessages builds the provider messages for one member or a group.
 // Piggyback reuses the party surface payload when the call runs on the
 // universe connection identity and the connection does not force
-// specialization. Otherwise the short party format is used. The returned
+// specialization. Otherwise the short party format is used. main is the pull
+// reference (the primary reply is stripped from history); mainText is that
+// row's committed text, rendered once through the main seam. The returned
 // profile identifies the exact payload the call will send.
-func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings PartySettings, members []partyMember, grouped bool, mainReply string, connID int64) (profilePrompt, error) {
+func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings PartySettings, members []partyMember, grouped bool, main scroll.Main, mainText string, connID int64) (profilePrompt, error) {
 	sticky := settings.TriggerMode == PartyTriggerModeSticky
 	pre := strings.TrimSpace(settings.PartyGeneration.Single)
 	if sticky {
@@ -62,23 +65,23 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 	if err != nil {
 		// Preview paths may run without a secret store; fall back to the
 		// cache-preserving piggyback shape.
-		return m.partyPiggybackMessages(ctx, chatID, members, mainReply, pre, piggybackPost, connID)
+		return m.partyPiggybackMessages(ctx, chatID, members, main, mainText, pre, piggybackPost, connID)
 	}
 	universeGen, chatErr := m.prepareGenerationFor(ctx, chatID, 0)
 	piggyback := chatErr == nil && m.sameIdentity(ctx, gen, universeGen) &&
 		!partySpecializedEnabled(&gen.rc)
 
 	if piggyback {
-		return m.partyPiggybackMessages(ctx, chatID, members, mainReply, pre, piggybackPost, connID)
+		return m.partyPiggybackMessages(ctx, chatID, members, main, mainText, pre, piggybackPost, connID)
 	}
-	return m.partyShortMessages(ctx, chatID, gen, members, mainReply, pre, shortPost)
+	return m.partyShortMessages(ctx, chatID, gen, members, main, mainText, pre, shortPost)
 }
 
 // partyPiggybackMessages reuses the universe payload prefix and appends the
 // party-specific tail. It keeps its own profile entry; the scene id is never
 // touched even when the provider cache key matches.
-func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, members []partyMember, mainReply, pre, post string, connID int64) (profilePrompt, error) {
-	prefix, turns, posts, maxWindow, prefixHash, err := m.buildPartyHistoryBlocks(ctx, chatID)
+func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, members []partyMember, main scroll.Main, mainText, pre, post string, connID int64) (profilePrompt, error) {
+	prefix, turns, posts, maxWindow, prefixHash, err := m.buildPartyHistoryBlocks(ctx, chatID, main)
 	if err != nil {
 		return profilePrompt{}, err
 	}
@@ -95,7 +98,7 @@ func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, memb
 		ConnID: connID,
 		Prefix: prefix, Turns: turns,
 		ActiveInfo: activeInfo, Profile: profile, MemberInfo: memberInfo,
-		MainReply: mainReply, Pre: pre,
+		Main: assistantMain(mainText), MainRef: main, Pre: pre,
 		Example:        m.partyExampleBlock(ctx, chatID),
 		Post:           post,
 		PromptbookPost: posts,
@@ -108,8 +111,8 @@ func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, memb
 // partyShortMessages builds the short party format: party instructions,
 // triggered lore, history bounded by the connection window, then the post
 // instruction. Only the stable leading blocks are hashed.
-func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *generation, members []partyMember, mainReply, pre, post string) (profilePrompt, error) {
-	payload, err := m.windowFor(ctx, chatID, partyShortWindow(gen.rc.ID))
+func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *generation, members []partyMember, main scroll.Main, mainText, pre, post string) (profilePrompt, error) {
+	payload, err := m.windowFor(ctx, chatID, partyShortWindow(gen.rc.ID, main))
 	if err != nil {
 		return profilePrompt{}, err
 	}
@@ -132,7 +135,9 @@ func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *gen
 		Kind: scroll.ProfilePartyShort, Surface: promptscope.Party,
 		Grouping: scroll.GroupPartyRows, ConnID: gen.rc.ID,
 		Lore: lore, Turns: history, Profile: profile, MemberInfo: memberInfo,
-		Pre: pre, Example: example, MainReply: mainReply,
+		Pre: pre, Example: example,
+		Main:           assistantMain(mainText),
+		MainRef:        main,
 		Post:           post,
 		PromptbookPost: promptbookPosts,
 		TrimPrefix:     trimPrefix, HashPrefix: trimPrefix,
@@ -192,7 +197,7 @@ func partyPromptBlock(name, role, text string) scroll.Block {
 }
 
 // partyMessagesForMember is used by per-member regeneration.
-func (m *Manager) partyMessagesForMember(ctx context.Context, chatID, member int64, grouped bool, mainReply string) (profilePrompt, error) {
+func (m *Manager) partyMessagesForMember(ctx context.Context, chatID, member int64, grouped bool, main scroll.Main, mainText string) (profilePrompt, error) {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil {
 		return profilePrompt{}, err
@@ -207,7 +212,7 @@ func (m *Manager) partyMessagesForMember(ctx context.Context, chatID, member int
 			if err != nil {
 				return profilePrompt{}, err
 			}
-			return m.partyMessages(ctx, chatID, settings, []partyMember{pm}, grouped, mainReply, gen.rc.ID)
+			return m.partyMessages(ctx, chatID, settings, []partyMember{pm}, grouped, main, mainText, gen.rc.ID)
 		}
 	}
 	return profilePrompt{}, fmt.Errorf("%w: party member %d not found", apperr.ErrValidation, member)

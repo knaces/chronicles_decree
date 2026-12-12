@@ -11,6 +11,15 @@ func profileBlockKey(block scroll.Block) string {
 	return string(block.Source) + "|" + block.Name
 }
 
+// assistantMain is the fixture's assistant main seam: one transient main block
+// built through the package constructor.
+func assistantMain(text string) []scroll.Block {
+	if block := scroll.MainBlock("assistant", text); block != nil {
+		return []scroll.Block{*block}
+	}
+	return nil
+}
+
 func profileBlockKeys(blocks []scroll.Block) []string {
 	out := make([]string, 0, len(blocks))
 	for _, block := range blocks {
@@ -75,7 +84,7 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 			plan: scroll.ProfilePlan{
 				Kind:   scroll.ProfileUniverseParty,
 				Prefix: prefix, Turns: turns, MemberInfo: member,
-				MainReply: " main ", Reactions: "react", ReactionHeader: "<h>", ReactionFooter: "</h>",
+				Main: assistantMain(" main "), Reactions: "react", ReactionHeader: "<h>", ReactionFooter: "</h>",
 				Pacing: "pace", Post: "post", PostName: "party",
 				Final: "fin", FinalName: "party-final",
 			},
@@ -91,7 +100,7 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 			plan: scroll.ProfilePlan{
 				Kind: scroll.ProfileUniverseShort,
 				Lore: lore, Turns: turns, MemberInfo: member,
-				MainReply: "main", Reactions: "react", ReactionHeader: "", ReactionFooter: "",
+				Main: assistantMain("main"), Reactions: "react", ReactionHeader: "", ReactionFooter: "",
 				Pacing: "pace", Post: "post", PostName: "party",
 				Final: "fin", FinalName: "party-final",
 			},
@@ -108,7 +117,7 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 				Kind:   scroll.ProfilePartyPiggyback,
 				Prefix: prefix, Turns: turns, Profile: profile,
 				ActiveInfo: active, MemberInfo: member, Example: example,
-				MainReply: "main", Pre: "pre", Post: "post",
+				Main: assistantMain("main"), Pre: "pre", Post: "post",
 			},
 			want: []string{
 				"card-instruction|prefix", "character-info|active",
@@ -122,7 +131,7 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 			plan: scroll.ProfilePlan{
 				Kind: scroll.ProfilePartyShort,
 				Lore: lore, Profile: profile, Turns: turns, MemberInfo: member,
-				Example: example, MainReply: "main", Pre: "pre", Post: "post",
+				Example: example, Main: assistantMain("main"), Pre: "pre", Post: "post",
 			},
 			want: []string{
 				"party-prompt|party-pre", "party-prompt|example", "lorebook-baked|lore",
@@ -161,7 +170,7 @@ func TestProfileSharedWrapping(t *testing.T) {
 	plan := scroll.ProfilePlan{
 		Kind:   scroll.ProfileUniverseParty,
 		Prefix: prefix, Turns: turns, MemberInfo: member,
-		MainReply: "  main reply  ", Reactions: "r1\nr2", ReactionHeader: "<h>", ReactionFooter: "</h>",
+		Main: assistantMain("  main reply  "), Reactions: "r1\nr2", ReactionHeader: "<h>", ReactionFooter: "</h>",
 		Pacing: "  pace  ", Post: "  post  ", PostName: "party", Final: "  final  ", FinalName: "party-final",
 	}
 	blocks := plan.Blocks()
@@ -214,13 +223,13 @@ func TestShortProfileHashesOnlyStableBlocks(t *testing.T) {
 	base := scroll.ProfilePlan{
 		Kind: scroll.ProfilePartyShort,
 		Pre:  "pre", Example: example, Lore: lore, Profile: profile,
-		MemberInfo: member, Turns: turns, MainReply: "main", Post: "post",
+		MemberInfo: member, Turns: turns, Main: assistantMain("main"), Post: "post",
 		TrimPrefix: 5, HashPrefix: 5,
 	}
 	one := scroll.BuildProfile(base, scroll.ProfileOptions{})
 	more := base
 	more.Turns = []scroll.Block{turns[0], turn2}
-	more.MainReply = "another reply"
+	more.Main = assistantMain("another reply")
 	two := scroll.BuildProfile(more, scroll.ProfileOptions{})
 	if one.PrefixHash == "" || one.PrefixHash != two.PrefixHash {
 		t.Fatalf("volatile tail split the short prefix: %q vs %q", one.PrefixHash, two.PrefixHash)
@@ -285,15 +294,31 @@ func TestBuildProfileFillsTokensAndGatesResponseID(t *testing.T) {
 	}
 	reused := scroll.BuildProfile(plan, scroll.ProfileOptions{
 		StoredPrefixHash: first.PrefixHash, StoredResponseID: "resp-1",
+		StoredMainKey: first.MainKey,
 	})
 	if reused.PreviousResponseID != "resp-1" {
 		t.Fatalf("matching prefix did not reuse the id: %q", reused.PreviousResponseID)
 	}
 	dropped := scroll.BuildProfile(plan, scroll.ProfileOptions{
 		StoredPrefixHash: "other", StoredResponseID: "resp-1",
+		StoredMainKey: first.MainKey,
 	})
 	if dropped.PreviousResponseID != "" {
 		t.Fatalf("changed prefix reused the id: %q", dropped.PreviousResponseID)
+	}
+	// A new newest message keeps the prefix but must not continue the cached
+	// transcript: the main key is the second gate.
+	other := plan
+	other.MainRef = scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: []int64{7}}
+	remained := scroll.BuildProfile(other, scroll.ProfileOptions{
+		StoredPrefixHash: first.PrefixHash, StoredResponseID: "resp-1",
+		StoredMainKey: first.MainKey,
+	})
+	if remained.PrefixHash != first.PrefixHash {
+		t.Fatal("main reference changed the prefix hash")
+	}
+	if remained.PreviousResponseID != "" {
+		t.Fatalf("new main reused the stored id: %q", remained.PreviousResponseID)
 	}
 }
 

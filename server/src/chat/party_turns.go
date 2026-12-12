@@ -223,7 +223,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
-			built, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, latestReply, gen.rc.ID)
+			built, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, turnMainRef(mainTurnID), latestReply, gen.rc.ID)
 			if err != nil {
 				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
@@ -281,7 +281,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamPartyGroup, Err: err})
 			return nil
 		}
-		built, err := m.partyMessages(ctx, chatID, settings, members, true, latestReply, gen.rc.ID)
+		built, err := m.partyMessages(ctx, chatID, settings, members, true, turnMainRef(mainTurnID), latestReply, gen.rc.ID)
 		if err != nil {
 			discardAll()
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamPartyGroup, Err: err})

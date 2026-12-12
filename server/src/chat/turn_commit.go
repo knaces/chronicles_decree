@@ -42,7 +42,9 @@ func (m *Manager) commitReplySlot(ctx context.Context, chatID int64, token, key,
 	if token != "" && !m.turns.tokenValid(chatID, token) {
 		return storage.ChatTurn{}, false, nil
 	}
-	meta.Slot = key
+	if meta.Slot == "" {
+		meta.Slot = key
+	}
 	meta.Prompt = prompt
 	stampJobCorrelation(ctx, &meta)
 	row, err := m.store.AppendChatTurnAtMeta(ctx, chatID, role, member, text, "", origin, position, meta)
@@ -61,12 +63,10 @@ func (m *Manager) SelectCurrentCandidate(ctx context.Context, chatID int64, slot
 	}
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	turns, err := m.store.ListChatTurns(ctx, chatID)
+	turn, err := m.ensureDerived(ctx, chatID)
 	if err != nil {
 		return storage.ChatTurn{}, err
 	}
-	m.turns.EnsureDerived(chatID, deriveCurrentTurn(chatID, turns))
-	_, _, turn := m.turns.state(chatID)
 	if turn == nil {
 		return storage.ChatTurn{}, fmt.Errorf("%w: no current turn", apperr.ErrValidation)
 	}
@@ -109,10 +109,10 @@ func (m *Manager) SelectCurrentCandidate(ctx context.Context, chatID int64, slot
 	return row, nil
 }
 
-// consumeActiveTurnLocked commits any text already streamed for pending
-// slots before a new user prompt is appended, then invalidates the old turn
-// token. The caller holds the chat lock.
-func (m *Manager) consumeActiveTurnLocked(ctx context.Context, chatID int64) error {
+// settleTurnLocked commits any text already streamed for pending slots before
+// a new user prompt is appended, then invalidates the old turn token. The
+// caller holds the chat lock.
+func (m *Manager) settleTurnLocked(ctx context.Context, chatID int64) error {
 	_, pending := m.turns.InvalidateTurn(chatID)
 	for i := range pending {
 		slot := &pending[i]
@@ -141,6 +141,15 @@ func (m *Manager) consumeActiveTurnLocked(ctx context.Context, chatID int64) err
 		m.turns.CommitSlot(chatID, slot.Key, row.ID, slot.Reserved, text)
 	}
 	return nil
+}
+
+// settleOnSealLocked seals the current turn before a new boundary row: it
+// stops prior party/regenerate/continue work and settles pending text. It is
+// the one helper both boundary writers (reply and manual append) call; the
+// caller holds the chat lock.
+func (m *Manager) settleOnSealLocked(ctx context.Context, chatID int64) error {
+	m.cancelPriorTurnJobs(ctx, chatID)
+	return m.settleTurnLocked(ctx, chatID)
 }
 
 // cancelPriorTurnJobs stops queued/running party, regenerate, and continue

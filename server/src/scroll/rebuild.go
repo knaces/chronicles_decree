@@ -15,8 +15,10 @@ import (
 	"chronicles-decree/server/src/user"
 )
 
-// contextWindow refreshes and returns the payload.
-func (e *Engine) contextWindow(ctx context.Context, m *Manager) (Payload, error) {
+// contextWindow refreshes and returns the payload. main is the pull's newest
+// message (see Main); it never changes the engine key, but a turn-reference
+// pull truncates history and therefore forces a rebuild.
+func (e *Engine) contextWindow(ctx context.Context, m *Manager, main Main) (Payload, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -36,6 +38,14 @@ func (e *Engine) contextWindow(ctx context.Context, m *Manager) (Payload, error)
 	if err != nil {
 		return Payload{}, err
 	}
+	// A turn-reference pull truncates the history at the referenced row. The
+	// append frontier (lastSeenID, groupsAtRebuild) assumes every row is in the
+	// prompt, so a changed reference is a delete-shaped rebuild: reset the
+	// frontier from the surviving rows instead of rolling an append.
+	if e.built && main.Kind == MainTurnRefs && !main.sameRefs(e.main) {
+		e.dirtyFrom = -1
+	}
+	e.main = main
 	groups := len(groupTurns(turns, e.turnGrouping))
 	e.turnsSinceRebuild = groups - e.groupsAtRebuild
 	if e.turnsSinceRebuild < 0 {
@@ -91,7 +101,10 @@ func (e *Engine) resetCache() {
 	e.promptCacheKey = ""
 	e.previousResponseID = ""
 	e.responsePrefixHash = ""
+	e.responseMainKey = ""
 	e.prefixHash = ""
+	e.mainBlocks = nil
+	e.mainKey = ""
 	e.createdAt = 0
 }
 
@@ -264,12 +277,19 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 
 // compose rebuilds the payload: static → scroll (summary head, middle,
 // verbatim base, lorebook appends) → transient references → volatile
-// (action instruction, turns closest to the model) → post instructions.
+// (action instruction, turns closest to the model) → post instructions. The
+// main is resolved from the same rows and exposed as Payload.Main, so a profile
+// builder places it exactly once instead of it riding the block list.
 func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 	maxWindow := e.maxWindow
 	if maxWindow <= 0 {
 		maxWindow = DefaultMaxWindow
 	}
+	// The main is resolved here, from the already-loaded rows: history
+	// selection, CT charge, MRT end, and the trailing main block.
+	plan := resolveMain(turns, e.main, e.counter, e.turnGrouping)
+	e.mainBlocks = append([]Block(nil), plan.blocks...)
+	e.mainKey = e.main.Key()
 	// Hard blocks: fixed prompt text (instructions + post + the optional
 	// action instruction) and the actual lore usage.
 	instruct := tokensOf(e.static) - e.loreBakedTokens + tokensOf(e.post) +
@@ -281,7 +301,7 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 	}
 
 	scrollBlocks, volatileTurnBlocks, summaryText, report := allocateBudget(
-		turns, e.counter, maxWindow, e.turnGrouping, e.budgetCfg,
+		plan, e.counter, maxWindow, e.budgetCfg,
 		instruct, lore, e.loreBudget, loreOverage)
 	if report.HardError != "" {
 		e.budget = report
@@ -314,7 +334,7 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 				loreOverage = lore - e.loreBudget
 			}
 			scrollBlocks, volatileTurnBlocks, summaryText, report = allocateBudget(
-				turns, e.counter, maxWindow, e.turnGrouping, e.budgetCfg,
+				plan, e.counter, maxWindow, e.budgetCfg,
 				instruct, lore, e.loreBudget, loreOverage)
 			report.Warnings = append(report.Warnings, fmt.Sprintf(
 				"lore trimmed to fit the window: %d of %d tokens available", lore, available))
@@ -335,7 +355,7 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 	for cfg.RecentRounds > floor && report.Hard.Recent > 0 && hardBlocks(report) > maxWindow {
 		cfg.RecentRounds--
 		scrollBlocks, volatileTurnBlocks, summaryText, report = allocateBudget(
-			turns, e.counter, maxWindow, e.turnGrouping, cfg,
+			plan, e.counter, maxWindow, cfg,
 			instruct, lore, e.loreBudget, loreOverage)
 		if report.HardError != "" {
 			e.budget = report

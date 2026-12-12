@@ -1,0 +1,3 @@
+/* Must be the first CSS import in src/main.ts: this one statement fixes the
+   cascade order. The extension layers are declared early on purpose (P3/P5). */
+@layer mantine, mantine-contextmenu, mantine-window, mantine-border-animate, ui-base, ui-components, ui-overrides;

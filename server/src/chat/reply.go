@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
@@ -90,42 +91,58 @@ type ReplyEvent struct {
 	Final       bool
 }
 
-// Reply runs one full turn: commit pending swipes -> user append ->
-// scroll payload -> transport stream -> summary/outbound transforms ->
-// assistant append.
+// Reply runs one full turn: payload with the new message as its main ->
+// provider dispatch -> user boundary row -> `start` -> stream -> commit.
+// No row exists while the payload is built (M-6/F19), and `start` never
+// precedes the boundary row the client seals on.
 func (m *Manager) Reply(ctx context.Context, chatID int64, text string, emit func(ReplyEvent) error) error {
 	return m.generateMainReply(ctx, chatID, mainReplyPlan{
 		origin: "user",
-		// The user turn (AppendTurn commits any pending swipe first, then
-		// materializes the greeting if this is the first prompt).
-		setup: func(ctx context.Context) (storage.ChatTurn, error) {
+		// Prompt-affecting inbound commands run on the text before the pull;
+		// the new message has no row to anchor to yet.
+		main: func(ctx context.Context) (scroll.Main, error) {
+			m.runInboundCommands(ctx, chatID, text, 0, inboundBeforePrompt)
+			return scroll.Main{Kind: scroll.MainText, Text: text}, nil
+		},
+		// The boundary write settles the previous scope, then appends the
+		// user row. Row-dependent commands run afterwards: they can no longer
+		// change the prompt that is already dispatched.
+		boundary: func(ctx context.Context) (storage.ChatTurn, error) {
 			member := int64(0)
 			turn, err := m.AppendTurn(ctx, chatID, "user", &member, text)
 			if err != nil {
 				return storage.ChatTurn{}, err
 			}
-			// Inbound command rules run once on the new prompt, not on
-			// every prompt rebuild.
-			m.runInboundCommands(ctx, chatID, text, turn.ID)
+			m.runInboundCommands(ctx, chatID, text, turn.ID, inboundAfterRow)
 			return turn, nil
 		},
+		slot: "main", phase: "reply",
 	}, emit)
 }
 
 // mainReplyPlan is one main universe reply. The shared pipeline owns the
-// provider call, <db>/<state>/outbound transforms, the main row, and the
-// party/universe phases; the plan supplies the guard origin and the setup
-// step that produces the anchor turn.
+// provider call, <db>/<state>/outbound transforms, the boundary write order,
+// the main row, and the party/universe phases; the plan supplies the guard
+// origin, the payload main, and the anchor step.
 type mainReplyPlan struct {
 	// origin labels the generation guard (user | continue).
 	origin string
-	// setup runs after the guard is acquired and returns the turn the new
-	// reply anchors after (and replies to).
-	setup func(context.Context) (storage.ChatTurn, error)
+	// main runs before the payload is built and returns the request main.
+	main func(context.Context) (scroll.Main, error)
+	// boundary runs after dispatch and returns the turn the new reply anchors
+	// after. It may append the boundary row (reply) or return the tail row
+	// unchanged (continue).
+	boundary func(context.Context) (storage.ChatTurn, error)
+	// slot is the internal streaming stage key ("main", "main:continue").
+	slot string
+	// phase is the committed row's meta.phase ("reply", "continue").
+	phase string
 }
 
 // generateMainReply is the one main-reply pipeline behind Reply and Continue.
-// Events are emitted synchronously; a non-nil emit error aborts the pipeline.
+// Write order is fixed: payload -> dispatch -> boundary row -> start ->
+// deltas -> commit. Events are emitted synchronously; a non-nil emit error
+// aborts the pipeline.
 func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan mainReplyPlan, emit func(ReplyEvent) error) error {
 	if m.transport == nil {
 		return fmt.Errorf("chat: reply transport not configured")
@@ -142,35 +159,67 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	}
 	defer m.releaseGeneration(guard)
 
-	anchor, err := plan.setup(ctx)
+	main, err := plan.main(ctx)
 	if err != nil {
 		return err
 	}
-
-	// The main reply commits at its reserved position as soon as the stream
-	// finishes; there is no transient turn state.
-	mainPosition := anchor.Position + 1000
-	mainMeta := storage.TurnMeta{
-		Slot: "main", Phase: "reply",
-		OwnerKind: "universe", TargetKind: "user",
-		ReplyToTurnID: anchor.ID, AnchorTurnID: anchor.ID, Source: "llm",
-	}
-	turn := m.turns.BeginTurn(chatID, anchor, mainPosition, mainMeta)
-	emit = m.wrapTurnEmit(chatID, turn.Token, emit)
-
-	if err := emit(ReplyEvent{Kind: ReplyEventStart}); err != nil {
-		return err
-	}
-
-	built, err := m.buildMessagesForGeneration(ctx, chatID)
+	// Build the payload before any row exists: the main reference carries the
+	// message, so the history and the budget are resolved without the row.
+	built, err := m.buildMessagesForGeneration(ctx, chatID, main)
 	if err != nil {
 		return err
 	}
 	applyProfileHints(gen, built.payload)
-	final, err := m.streamGeneration(ctx, chatID, gen, built.messages, emit)
+
+	// Dispatch the provider stream without consuming deltas. Chunk
+	// application is gated on ready, which closes only after the boundary row
+	// and `start` exist.
+	ready := make(chan struct{})
+	var readyOnce sync.Once
+	openReady := func() { readyOnce.Do(func() { close(ready) }) }
+	deliver := emit
+	gated := func(ev ReplyEvent) error {
+		select {
+		case <-ready:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return deliver(ev)
+	}
+	streamDone := make(chan struct{})
+	var (
+		final     string
+		streamErr error
+	)
+	go func() {
+		defer close(streamDone)
+		final, streamErr = m.streamGeneration(ctx, chatID, gen, built.messages, gated)
+	}()
+
+	// The boundary write settles the prior scope and appends the row; the new
+	// token is minted from that anchor. A failure before the row leaves no
+	// orphan and aborts the provider stream.
+	anchor, err := plan.boundary(ctx)
 	if err != nil {
+		openReady()
+		<-streamDone
 		return err
 	}
+	turn, mainPosition, mainMeta := m.beginMainTurn(chatID, anchor, plan)
+	deliver = m.wrapTurnEmit(chatID, turn.Token, emit)
+
+	// `start` follows the row: the client seals on it.
+	if err := deliver(ReplyEvent{Kind: ReplyEventStart}); err != nil {
+		openReady()
+		<-streamDone
+		return err
+	}
+	openReady()
+	<-streamDone
+	if streamErr != nil {
+		return streamErr
+	}
+
 	m.rememberResponseID(ctx, chatID, gen, built.window)
 	promptMeta := m.promptMetaFor(ctx, chatID, gen, built.messages, final)
 
@@ -189,25 +238,25 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	// Text a rule or action removed is deliberate suppression: no row and
 	// no reactions to a message the user never sees.
 	if strings.TrimSpace(visible) == "" {
-		m.turns.DropSlot(chatID, turn.Token, "main")
-		return emit(ReplyEvent{Kind: ReplyEventDone, Text: ""})
+		m.turns.DropSlot(chatID, turn.Token, plan.slot)
+		return deliver(ReplyEvent{Kind: ReplyEventDone, Text: ""})
 	}
 
 	// A late completion from the previous turn is dropped; AppendTurn has
 	// already committed any text that had streamed before the new prompt.
 	mainMeta = withReasoning(mainMeta, gen.reasoning)
-	mainRow, ok, err := m.commitReplySlot(ctx, chatID, turn.Token, "main", "assistant", nil, visible, "", mainMeta, promptMeta, mainPosition)
+	mainRow, ok, err := m.commitReplySlot(ctx, chatID, turn.Token, plan.slot, "assistant", nil, visible, "", mainMeta, promptMeta, mainPosition)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		return emit(ReplyEvent{Kind: ReplyEventDone, Text: visible})
+		return deliver(ReplyEvent{Kind: ReplyEventDone, Text: visible})
 	}
-	if err := emit(ReplyEvent{Kind: ReplyEventDone, Text: visible}); err != nil {
+	if err := deliver(ReplyEvent{Kind: ReplyEventDone, Text: visible}); err != nil {
 		return err
 	}
 	// Party reactions + universe phase (non-fatal).
-	if err := m.runPartyPhases(ctx, chatID, turn.Token, mainPosition, mainRow.ID, visible, true, 0, emit); err != nil {
+	if err := m.runPartyPhases(ctx, chatID, turn.Token, mainPosition, mainRow.ID, visible, true, 0, deliver); err != nil {
 		return err
 	}
 	m.runGeneratedCommands(ctx, chatID, &mainRow.ID, replyCtx, regex.TargetToUserResponse, blocks, commands)
@@ -217,6 +266,34 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 		m.turns.DropTurn(chatID)
 	}
 	return nil
+}
+
+// beginMainTurn mints the new turn for a committed anchor. A user boundary uses
+// BeginWithUser; a continue tail uses BeginWithAnchor under its own stage key.
+// Either way the anchor is an identity slot with no candidate (M-2).
+func (m *Manager) beginMainTurn(chatID int64, anchor storage.ChatTurn, plan mainReplyPlan) (*CurrentTurn, float64, storage.TurnMeta) {
+	mainPosition := anchor.Position + 1000
+	mainMeta := storage.TurnMeta{
+		Slot: "main", Phase: plan.phase,
+		OwnerKind: "universe", TargetKind: "user",
+		ReplyToTurnID: anchor.ID, AnchorTurnID: anchor.ID, Source: "llm",
+	}
+	anchorKey := anchorSlotKey(anchor)
+	if anchorKey == "user" && plan.slot == "main" {
+		return m.turns.BeginWithUser(chatID, anchor, mainPosition, mainMeta), mainPosition, mainMeta
+	}
+	return m.turns.BeginWithAnchor(chatID, anchor, anchorKey, plan.slot, mainPosition, mainMeta), mainPosition, mainMeta
+}
+
+// anchorSlotKey names the identity slot of a committed anchor row.
+func anchorSlotKey(row storage.ChatTurn) string {
+	if !isBoundary(row) {
+		return slotLegacyKey(row)
+	}
+	if row.Role == "user" {
+		return "user"
+	}
+	return "greeting"
 }
 
 // AppendReply persists an assistant turn with its summary, touches

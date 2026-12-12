@@ -32,6 +32,7 @@ import (
 	"chronicles-decree/server/src/secrets"
 	"chronicles-decree/server/src/seed"
 	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/uistate"
 	"chronicles-decree/server/src/universe"
 	"chronicles-decree/server/src/user"
 )
@@ -49,9 +50,11 @@ type Space struct {
 	Characters   *character.Manager
 	Lorebooks    *lorebookmgr.Manager
 	QuickReplies *quickreplies.Manager
-	Chats        *chat.Manager
-	Profile      *user.Manager
-	Compressor   *compressor.Service
+	// UIState owns per-UI state documents (ui_state in profile.db).
+	UIState    *uistate.Manager
+	Chats      *chat.Manager
+	Profile    *user.Manager
+	Compressor *compressor.Service
 	// Seeds owns the shipped numeric/operational seed catalog for this
 	// profile (profile_seed provenance + user.config values).
 	Seeds *seed.Service
@@ -389,6 +392,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	// Character templates are no longer imported on every open: the starter
 	// picker/reload path owns that explicit selection.
 	replies := quickreplies.New(store)
+	uiState := uistate.New(store)
 	scrollEngine := scroll.New(store, universes, apis, profile, promptbooks, characters)
 	scrollEngine.Subscribe(bus)
 	scrollEngine.SetDefaults(profileUser)
@@ -442,6 +446,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		Promptbooks: promptbooks, Characters: characters,
 		Lorebooks: lorebooks, Chats: chats, Profile: profile,
 		QuickReplies: replies,
+		UIState:      uiState,
 		Compressor:   compressorSvc,
 		Seeds:        seeds,
 		Defaults: defaults.Defaults{

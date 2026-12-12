@@ -32,6 +32,7 @@ import (
 	"chronicles-decree/server/src/seed"
 	"chronicles-decree/server/src/space"
 	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/uistate"
 	"chronicles-decree/server/src/universe"
 	"chronicles-decree/server/src/user"
 )
@@ -48,6 +49,8 @@ type Deps struct {
 	Characters   *character.Manager
 	Lorebooks    *lorebookmgr.Manager
 	QuickReplies *quickreplies.Manager
+	// UIState owns per-UI state documents (ui_state).
+	UIState *uistate.Manager
 	// Client is the outbound provider transport (model listing,
 	// connection tests); nil = a fresh default client.
 	Client *api.Client
@@ -66,6 +69,9 @@ type Deps struct {
 	// Seeds is the profile seed catalog service (provenance + scoped
 	// reimport). A nil service fails only the seed routes.
 	Seeds *seed.Service
+	// StaticRoot is the build-only UI root (virtual/global, not per-space);
+	// /uis reads it to list served folders. Empty = no UIs.
+	StaticRoot string
 }
 
 // Validate reports missing required managers so startup fails fast.
@@ -115,6 +121,9 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	}
 	h := &handlers{deps: d}
 
+	// Served UI discovery (post-auth switcher surface).
+	mux.HandleFunc("GET /uis", h.listUIs)
+
 	// User profile.
 	mux.HandleFunc("GET /user", h.getUser)
 	mux.HandleFunc("PUT /user", h.putUser)
@@ -149,6 +158,15 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /quickreplies/{name}", h.getQuickReply)
 	mux.HandleFunc("PUT /quickreplies/{name}", h.putQuickReply)
 	mux.HandleFunc("DELETE /quickreplies/{name}", h.deleteQuickReply)
+
+	// Per-UI UX state (one row per address; no bulk write).
+	mux.HandleFunc("POST /ui-state/read", h.readUIState)
+	mux.HandleFunc("GET /ui-state/{ui}", h.indexUIState)
+	mux.HandleFunc("GET /ui-state/{ui}/{ns}/{key}", h.getUIStateRow)
+	mux.HandleFunc("PUT /ui-state/{ui}/{ns}/{key}", h.putUIStateRow)
+	mux.HandleFunc("DELETE /ui-state/{ui}/{ns}/{key}", h.deleteUIStateRow)
+	mux.HandleFunc("DELETE /ui-state/{ui}/{ns}", h.deleteUIStateNamespace)
+	mux.HandleFunc("DELETE /ui-state/{ui}", h.deleteUIStateUI)
 
 	// Characters: per-user sheets + universe card activation.
 	mux.HandleFunc("GET /characters", h.listCharacters)
@@ -302,6 +320,7 @@ func DepsFromSpace(sp *space.Space) Deps {
 		APIs: sp.APIs, Secrets: sp.Secrets, Users: sp.Profile,
 		Promptbook: sp.Promptbooks, Characters: sp.Characters,
 		Lorebooks: sp.Lorebooks, QuickReplies: sp.QuickReplies, Client: sp.Client, Defaults: sp.Defaults,
+		UIState:   sp.UIState,
 		SharedDir: sp.SharedDir, ProfileSharedDir: sp.ProfileSharedDir, Seeds: sp.Seeds,
 	}
 	if sp.Reset != nil {
@@ -316,11 +335,14 @@ type handlers struct {
 	deps Deps
 }
 
-// MountStatic serves the built webui. API route patterns are more
-// specific, so they win over this catch-all (GET /). A missing root
-// simply 404s for unknown paths.
+// MountStatic serves the built webui from root using the same build-only host
+// production mounts: "/" redirects to /default/, only allowlisted UI ids are
+// served, extension-less navigation falls back to that theme's index.html, and
+// directory listings are never rendered. API route patterns are more specific,
+// so they win over this catch-all; a missing root 404s the generic page for
+// unknown paths.
 func MountStatic(mux *http.ServeMux, root string) {
-	mux.Handle("GET /", http.FileServer(http.Dir(root)))
+	mux.Handle("/", newStaticHandler(root, "default"))
 }
 
 func (h *handlers) healthz(w http.ResponseWriter, r *http.Request) {
@@ -345,6 +367,13 @@ func decodeOptionalBody(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, v any, required bool) bool {
+	return decodeJSONBodyLimit(w, r, v, required, 0, "")
+}
+
+// decodeJSONBodyLimit is the one strict JSON body decoder; limit <= 0 uses
+// maxBodyBytes, and tooLargeCode is the error code reported for an oversized
+// body ("" keeps the status-derived fallback).
+func decodeJSONBodyLimit(w http.ResponseWriter, r *http.Request, v any, required bool, limit int64, tooLargeCode string) bool {
 	if ct := strings.TrimSpace(r.Header.Get("Content-Type")); ct != "" {
 		media, _, err := mime.ParseMediaType(ct)
 		if err != nil || media != "application/json" {
@@ -352,13 +381,16 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, v any, required bool
 			return false
 		}
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	if limit <= 0 {
+		limit = maxBodyBytes
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: "request body too large"})
+			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: "request body too large", Code: tooLargeCode})
 			return false
 		}
 		if !required && errors.Is(err, io.EOF) {
@@ -459,6 +491,31 @@ func writeError(w http.ResponseWriter, err error) {
 			"error": err.Error(), "code": apperr.CodeQueueFull, "limit": limit,
 			"retry_after": int(retryAfter.Seconds()),
 		})
+	case errors.Is(err, uistate.ErrMissing):
+		writeJSON(w, http.StatusNotFound, errorBody{Error: "ui state row not found", Code: "ui_state_missing"})
+	case errors.Is(err, uistate.ErrConflict):
+		body := map[string]any{"error": err.Error(), "code": "ui_state_conflict", "current": nil}
+		var conflict *uistate.ConflictError
+		if errors.As(err, &conflict) {
+			body["current"] = conflict.Current
+		}
+		writeJSON(w, http.StatusConflict, body)
+	case errors.Is(err, uistate.ErrLimit):
+		body := map[string]any{"error": err.Error(), "code": "ui_state_limit", "limit": "", "cap": int64(0), "current": int64(0)}
+		var limit *uistate.LimitError
+		if errors.As(err, &limit) {
+			body["limit"], body["cap"], body["current"] = limit.Limit, limit.Cap, limit.Current
+		}
+		writeJSON(w, http.StatusConflict, body)
+	case errors.Is(err, uistate.ErrTooLarge):
+		body := map[string]any{"error": err.Error(), "code": "ui_state_too_large", "bytes": int64(0), "cap": int64(0)}
+		var tooLarge *uistate.TooLargeError
+		if errors.As(err, &tooLarge) {
+			body["bytes"], body["cap"] = tooLarge.Bytes, tooLarge.Cap
+		}
+		writeJSON(w, http.StatusRequestEntityTooLarge, body)
+	case errors.Is(err, uistate.ErrValidation):
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error(), Code: apperr.CodeValidation})
 	case errors.Is(err, storage.ErrChatNotFound), errors.Is(err, storage.ErrNotFound),
 		errors.Is(err, universe.ErrNotFound), errors.Is(err, backup.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found", Code: apperr.CodeNotFound})
@@ -484,6 +541,9 @@ func writeError(w http.ResponseWriter, err error) {
 		// A missing precondition the user fixes in settings; the UI routes
 		// this code to the connection guide.
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error(), Code: apperr.CodeNotConfigured})
+	case errors.Is(err, apperr.ErrGenerateRequired):
+		// Continue is not valid on a user-row tail; the client runs generate.
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error(), Code: apperr.CodeGenerateRequired})
 	case errors.Is(err, apperr.ErrValidation):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error(), Code: apperr.CodeValidation})
 	default:

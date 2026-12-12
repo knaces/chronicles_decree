@@ -11,7 +11,7 @@ Backup and restore procedures live in `scripts/backup.ps1` / `backup.sh`; this p
 
 ## Owners
 
-`storage` (SQL, handles, schema, migrations), `space` (profile lifecycle and idle reaping), `backup` (snapshots and restore swap), `fsutil` (bounded tree copy).
+`storage` (SQL, handles, schema, migrations), `space` (profile lifecycle and idle reaping), `uistate` (per-UI state documents and cleanup), `backup` (snapshots and restore swap), `fsutil` (bounded tree copy).
 
 ## Overview
 
@@ -30,7 +30,7 @@ Idle spaces close after `app.spaces.idle_minutes` (0 disables); idle chat handle
 | Layer | Owner | Contract |
 |---|---|---|
 | System tier | `storage.SystemStore` | accounts, auth sessions/tokens, invites, `system_config` |
-| Profile tier | `storage.Manager` | APIs/connections/secrets, libraries, universes, characters, media index, `user.config` |
+| Profile tier | `storage.Manager` | APIs/connections/secrets, libraries, universes, characters, media index, `ui_state`, `user.config` |
 | Chat tier | `storage.Manager.Chat` | settings, chatlog, lorebook, party, images, favorites, FTS |
 | Space lifecycle | `space.Manager` | one `Space` per account; open, reuse, reap, delete |
 | Snapshots | `backup.Manager` | `<data>/backups/<timestamp>/` and staged restore |
@@ -41,7 +41,7 @@ Idle spaces close after `app.spaces.idle_minutes` (0 disables); idle chat handle
 - `storage` never imports a domain package; cross-tier references are explicit ids, never joins.
 - Each tier owns a `schema_version` row and changes only by appending a migration; never edit or reorder a landed migration.
 - Write mutations use `BEGIN IMMEDIATE`; multi-statement reads use `query_only=ON` plus a deferred `BEGIN`.
-- A chat id is allocated from the profile `config` counter before its file is created; delete closes the handle before removing the file and `-wal`/`-shm` sidecars.
+- A chat id is allocated from the profile `config` counter before its file is created; delete removes its `ui_state` scope rows in a profile write transaction, then closes the handle before removing the file and `-wal`/`-shm` sidecars.
 - `user` is a single row at id 1; `UpdateUserTx` runs read, patch, and write in one transaction.
 - Chat and image pull windows rely on `idx_chatlog_position` and `idx_image_position`; `chatlog.position` is the ordering scale, not `id`.
 - Backups use `VACUUM INTO` per database and copy `session.key`, per-profile `secret.key`, media/shared roots, and deployment defaults; `manifest.json` carries `format`, `version`, `created_at`, and `files`.

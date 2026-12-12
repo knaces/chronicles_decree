@@ -57,21 +57,25 @@ func (s *ChatSyncSubscription) Close() {
 	}
 }
 
-// SyncSnapshot builds the full current view. The history window is read
-// first, then the live turn, so a just-committed row is represented by the
-// live slot even if the window read raced the commit.
+// SyncSnapshot builds the full current view. The epoch/seq cursor is captured
+// before the reads so a commit that lands during them is replayed by seq
+// rather than lost; the history window is deduped by row id.
 func (m *Manager) SyncSnapshot(ctx context.Context, chatID int64) (ChatSyncSnapshot, error) {
+	epoch, seq, turn := m.turns.state(chatID)
 	win, err := m.store.ListChatTurnsWindow(ctx, chatID, storage.TurnWindowQuery{Limit: storage.DefaultTurnWindow})
 	if err != nil {
 		return ChatSyncSnapshot{}, err
 	}
-	epoch, seq, turn := m.turns.state(chatID)
 	if turn == nil {
-		turn = deriveCurrentTurn(chatID, win.Turns)
+		derived, _, _, err := m.deriveTurn(ctx, chatID)
+		if err != nil {
+			return ChatSyncSnapshot{}, err
+		}
+		turn = derived
 	}
 
 	out := ChatSyncSnapshot{
-		Epoch: epoch, Seq: seq, History: win.Turns,
+		Epoch: epoch, Seq: seq, History: dedupeTurns(win.Turns),
 		CurrentTurn: ChatSyncTurn{
 			AnchorID: turn.AnchorID, ParentID: turn.ParentID,
 			Position: turn.Position, Slots: slotsToSync(turn.Slots),
@@ -120,80 +124,21 @@ func (m *Manager) SubscribeSync(ctx context.Context, chatID, after, epoch int64)
 	return sub, nil
 }
 
-// deriveCurrentTurn recovers the frontier from committed history.
-func deriveCurrentTurn(chatID int64, history []storage.ChatTurn) *CurrentTurn {
-	turn := &CurrentTurn{index: map[string]*Slot{}}
-	anchorIndex := -1
-	for i := len(history) - 1; i >= 0; i-- {
-		if history[i].Role == "user" {
-			anchorIndex = i
-			break
-		}
-	}
-	if anchorIndex >= 0 {
-		anchor := history[anchorIndex]
-		turn.AnchorID = anchor.ID
-		turn.ParentID = anchor.ParentID
-		if turn.ParentID == 0 {
-			turn.ParentID = anchor.Meta.ReplyToTurnID
-		}
-		turn.Position = anchor.Position
-		user := &Slot{
-			Key: "user", Member: 0, ParentID: turn.ParentID,
-			Committed: anchor.ID, Reserved: anchor.Position,
-			Candidates: []Candidate{{ID: fmt.Sprintf("db:%d", anchor.ID), Text: anchor.Text}},
-			Role:       "user",
-		}
-		turn.Slots = append(turn.Slots, user)
-		turn.index[user.Key] = user
-		for _, row := range history[anchorIndex+1:] {
-			if row.Role == "user" {
+// dedupeTurns keeps one row per id: a committed row can appear in both the
+// history window and the current-turn read.
+func dedupeTurns(turns []storage.ChatTurn) []storage.ChatTurn {
+	out := make([]storage.ChatTurn, 0, len(turns))
+	seen := make(map[int64]bool, len(turns))
+	for _, turn := range turns {
+		if turn.ID != 0 {
+			if seen[turn.ID] {
 				continue
 			}
-			addDerivedSlot(turn, row)
+			seen[turn.ID] = true
 		}
-		if len(turn.Slots) == 1 {
-			main := &Slot{
-				Key: "main", TmpID: fmt.Sprintf("TMP_derived_%d_main", chatID),
-				ParentID: anchor.ID, Reserved: anchor.Position + 1000, Pending: true,
-				Role: "assistant",
-				Meta: storage.TurnMeta{
-					Slot: "main", Phase: "reply", OwnerKind: "universe",
-					TargetKind: "user", ReplyToTurnID: anchor.ID, AnchorTurnID: anchor.ID,
-				},
-			}
-			turn.Slots = append(turn.Slots, main)
-			turn.index[main.Key] = main
-		}
-		return turn
+		out = append(out, turn)
 	}
-
-	for i := len(history) - 1; i >= 0; i-- {
-		row := history[i]
-		if row.Origin != "greeting" {
-			continue
-		}
-		turn.AnchorID = row.ID
-		turn.Position = row.Position
-		slot := slotFromRow(row, "greeting")
-		slot.Locked = true
-		turn.Slots = append(turn.Slots, slot)
-		turn.index[slot.Key] = slot
-		return turn
-	}
-	return turn
-}
-
-// addDerivedSlot appends one committed row after the anchor, keeping keys
-// unique when legacy rows share a slot name.
-func addDerivedSlot(turn *CurrentTurn, row storage.ChatTurn) {
-	key := slotLegacyKey(row)
-	if _, exists := turn.index[key]; exists {
-		key = fmt.Sprintf("%s:%d", key, row.ID)
-	}
-	slot := slotFromRow(row, key)
-	turn.Slots = append(turn.Slots, slot)
-	turn.index[key] = slot
+	return out
 }
 
 func slotFromRow(row storage.ChatTurn, key string) *Slot {

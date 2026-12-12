@@ -1,0 +1,59 @@
+@layer ui-base {
+  /* First-paint defaults equal to the shipped dark preset; applyUiCssVars
+     replaces them from the active `theme/active` item once the host mounts. */
+  :root {
+    --ui-bg: #14161a;
+    --ui-panel: #1d2026;
+    --ui-panel-raised: #232830;
+    --ui-border: #2c313a;
+    --ui-border-strong: #3a414d;
+    --ui-text: #e6e8ec;
+    --ui-muted: #9aa3b2;
+    --ui-accent: #7c9cff;
+    --ui-accent-soft: rgba(124, 156, 255, 0.12);
+    --ui-danger: #ff6b6b;
+    --ui-success: #6fbf73;
+    --ui-dialogue: #d9c48a;
+    --ui-action: var(--ui-muted);
+    --ui-font: "Segoe UI", system-ui, sans-serif;
+    --ui-font-body: 14px;
+    --ui-font-label: 12px;
+    --ui-font-hint: 11px;
+    --ui-font-title: 15px;
+    --ui-font-chat: 16px;
+    --ui-line-height: normal;
+    --ui-space-1: 4px;
+    --ui-space-2: 8px;
+    --ui-space-3: 12px;
+    --ui-space-4: 16px;
+    --ui-space-5: 24px;
+    --ui-radius-sm: 4px;
+    --ui-radius-md: 6px;
+    --ui-radius-lg: 8px;
+    --ui-main-bar-h: 52px;
+    --ui-context-bar-h: 40px;
+    --ui-rail-icon-w: 56px;
+    --ui-focus-ring: 2px;
+    --ui-dock-offset: 0px;
+    --ui-drawer-w: min(320px, 86vw);
+    --ui-chrome-z: 10;
+    --ui-dock-z: 20;
+  }
+
+  [data-shell-class="compact"] {
+    --ui-main-bar-h: 48px;
+  }
+
+  [data-shell-class="overlay"] {
+    --ui-main-bar-h: 44px;
+  }
+
+  [data-ui-contrast="true"] {
+    --ui-focus-ring: 3px;
+  }
+
+  [data-ui-prose] {
+    font-size: var(--ui-font-chat);
+    line-height: var(--ui-line-height);
+  }
+}

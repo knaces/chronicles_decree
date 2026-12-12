@@ -38,6 +38,43 @@ var profileMigrations = []migration{
 	{version: 18, name: "promptbook placement and scope", apply: profilePromptbookPlacementScopeMigration},
 	{version: 19, name: "profile seed provenance", apply: profileSeedMigration},
 	{version: 20, name: "prompt text into user config", apply: profilePromptSnapshotMigration},
+	{version: 21, name: "per-ui state rows", apply: profileUIStateMigration},
+}
+
+// profileUIStateMigration creates the per-UI state table and its scope
+// indexes. The JSON1 probe fails the migration (and therefore the open) when
+// the driver build cannot evaluate JSON documents: every value is stored as
+// JSON and patches run in SQL.
+func profileUIStateMigration(ctx context.Context, tx writeTx) error {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS ui_state (
+			ui_id          TEXT    NOT NULL,
+			namespace      TEXT    NOT NULL,
+			key            TEXT    NOT NULL,
+			scope          TEXT    NOT NULL,
+			revision       INTEGER NOT NULL,
+			schema_version INTEGER NOT NULL,
+			updated_at     INTEGER NOT NULL,
+			bytes          INTEGER NOT NULL,
+			value          TEXT    NOT NULL CHECK (json_valid(value)),
+			PRIMARY KEY (ui_id, namespace, key, scope)
+		) WITHOUT ROWID`,
+		`CREATE INDEX IF NOT EXISTS idx_ui_state_scope    ON ui_state (scope)`,
+		`CREATE INDEX IF NOT EXISTS idx_ui_state_ui_scope ON ui_state (ui_id, scope)`,
+	}
+	for _, statement := range statements {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return err
+		}
+	}
+	var valid int
+	if err := tx.QueryRowContext(ctx, `SELECT json_valid('{}')`).Scan(&valid); err != nil {
+		return fmt.Errorf("storage: ui_state requires SQLite JSON1: %w", err)
+	}
+	if valid != 1 {
+		return fmt.Errorf("storage: ui_state requires SQLite JSON1 (json_valid('{}') = %d)", valid)
+	}
+	return nil
 }
 
 // profileUniverseOverrideTimestampMigration converts legacy millisecond

@@ -128,7 +128,7 @@ func (m *Manager) previewPartyPayloads(ctx context.Context, chatID int64) ([]Par
 		// prompt that will actually run. The preview does not need the secret;
 		// a stale inherited id falls back to the chat connection.
 		connID := m.partyConnectionID(ctx, partyConnectionChoice(settings, &pm))
-		built, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, "", connID)
+		built, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, scroll.Main{Kind: scroll.MainContinue}, "", connID)
 		if err != nil {
 			continue
 		}
@@ -144,7 +144,7 @@ func (m *Manager) previewPartyPayloads(ctx context.Context, chatID int64) ([]Par
 	}
 	if len(members) > 1 && settings.PartyResponse == PartyResponseGrouped {
 		connID := m.partyConnectionID(ctx, partyConnectionChoice(settings, nil))
-		if built, err := m.partyMessages(ctx, chatID, settings, members, true, "", connID); err == nil {
+		if built, err := m.partyMessages(ctx, chatID, settings, members, true, scroll.Main{Kind: scroll.MainContinue}, "", connID); err == nil {
 			out = append(out, PartyPayloadPreview{
 				Label:          "grouped",
 				Kind:           built.payload.Kind.Normalized(),

@@ -50,6 +50,12 @@ func budgetCfg(mutate func(*defaults.Budget)) defaults.Budget {
 	return cfg
 }
 
+// budgetPlan resolves a continue main (no strip) for the allocation tests; the
+// newest user row is the current turn.
+func budgetPlan(turns []storage.ChatTurn, mode string) mainPlan {
+	return resolveMain(turns, Main{Kind: MainContinue}, runeCounter{}, mode)
+}
+
 // TestAllocateBudgetBuckets pins the V/C/S fill and R headroom: the newest
 // groups of the older history go to verbatim, the next older ones to
 // compression, and the oldest to the summary head.
@@ -61,7 +67,7 @@ func TestAllocateBudgetBuckets(t *testing.T) {
 		b.RecentRounds = 2
 	})
 	scrollBlocks, volatileBlocks, summaryText, report := allocateBudget(
-		turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0)
+		budgetPlan(turns, GroupFullRound), runeCounter{}, 10000, cfg, 0, 0, 0, 0)
 
 	// CT + MRT are volatile: the current user turn plus the last two rounds.
 	if len(volatileBlocks) != 3 {
@@ -108,7 +114,7 @@ func TestAllocateBudgetTraditional(t *testing.T) {
 		b.RecentRounds = 2
 	})
 	scrollBlocks, _, summaryText, report := allocateBudget(
-		turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0)
+		budgetPlan(turns, GroupFullRound), runeCounter{}, 10000, cfg, 0, 0, 0, 0)
 
 	if report.Targets.Compression != 0 || report.Targets.Summary != 0 || report.SummaryOn {
 		t.Fatalf("traditional targets = %+v (summaryOn=%v)", report.Targets, report.SummaryOn)
@@ -136,7 +142,7 @@ func TestAllocateBudgetBufferOnlyWithoutUserTurn(t *testing.T) {
 		b.CurrentTurnPercent = 5
 		b.RecentRounds = 2
 	})
-	_, _, _, report := allocateBudget(turns, runeCounter{}, 10000, GroupPartyRows, cfg, 0, 0, 0, 0)
+	_, _, _, report := allocateBudget(budgetPlan(turns, GroupPartyRows), runeCounter{}, 10000, cfg, 0, 0, 0, 0)
 	if report.Hard.CurrentTurn != 512 {
 		t.Fatalf("CT = %d, want buffer 512", report.Hard.CurrentTurn)
 	}
@@ -154,7 +160,7 @@ func TestAllocateBudgetMeasuresPrimaryPayload(t *testing.T) {
 		b.CurrentTurnTokens = 2000
 		b.RecentRounds = 2
 	})
-	_, _, _, report := allocateBudget(turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0)
+	_, _, _, report := allocateBudget(budgetPlan(turns, GroupFullRound), runeCounter{}, 10000, cfg, 0, 0, 0, 0)
 	if report.Hard.CurrentTurn != 100 {
 		t.Fatalf("CT = %d, want measured 100 (buffer must not be charged)", report.Hard.CurrentTurn)
 	}
@@ -169,7 +175,7 @@ func TestAllocateBudgetCTOverage(t *testing.T) {
 		b.CurrentTurnPercent = 5 // 500 at 10k, clamped to 512..4000
 		b.RecentRounds = 2
 	})
-	_, _, _, report := allocateBudget(turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0)
+	_, _, _, report := allocateBudget(budgetPlan(turns, GroupFullRound), runeCounter{}, 10000, cfg, 0, 0, 0, 0)
 	if report.Hard.CurrentTurn != 4000 {
 		t.Fatalf("CT = %d, want 4000", report.Hard.CurrentTurn)
 	}
@@ -184,7 +190,7 @@ func TestAllocateBudgetHardErrorWhenInstructAndCTOverflow(t *testing.T) {
 	t.Parallel()
 	turns := makeTurns(10, 100, false)
 	cfg := budgetCfg(nil)
-	_, _, _, report := allocateBudget(turns, runeCounter{}, 2000, GroupFullRound, cfg, 5000, 0, 0, 0)
+	_, _, _, report := allocateBudget(budgetPlan(turns, GroupFullRound), runeCounter{}, 2000, cfg, 5000, 0, 0, 0)
 	if report.AT != 0 {
 		t.Fatalf("AT = %d, want 0", report.AT)
 	}
@@ -202,7 +208,7 @@ func TestAllocateBudgetMRTDeficitWarns(t *testing.T) {
 	t.Parallel()
 	turns := makeTurns(10, 100, false)
 	cfg := budgetCfg(nil)
-	_, _, _, report := allocateBudget(turns, runeCounter{}, 1000, GroupFullRound, cfg, 600, 0, 0, 0)
+	_, _, _, report := allocateBudget(budgetPlan(turns, GroupFullRound), runeCounter{}, 1000, cfg, 600, 0, 0, 0)
 	if report.HardError != "" {
 		t.Fatalf("unexpected hard error: %s", report.HardError)
 	}
@@ -221,7 +227,7 @@ func TestAllocateBudgetLoreStarvation(t *testing.T) {
 	turns := makeTurns(10, 100, false)
 	cfg := budgetCfg(nil)
 	_, _, _, report := allocateBudget(
-		turns, runeCounter{}, 10000, GroupFullRound, cfg, 1000, 6000, 4000, 2000)
+		budgetPlan(turns, GroupFullRound), runeCounter{}, 10000, cfg, 1000, 6000, 4000, 2000)
 	if report.Hard.Lore != 6000 || report.LoreOverage != 2000 {
 		t.Fatalf("LB/overage = %d/%d, want 6000/2000", report.Hard.Lore, report.LoreOverage)
 	}
@@ -327,11 +333,11 @@ func TestAllocateGroupingChangesVolatileTail(t *testing.T) {
 	}
 	cfg := budgetCfg(func(b *defaults.Budget) { b.RecentRounds = 4 })
 
-	_, fullVolatile, _, _ := allocateBudget(turns, runeCounter{}, DefaultMaxWindow, GroupFullRound, cfg, 0, 0, 0, 0)
+	_, fullVolatile, _, _ := allocateBudget(budgetPlan(turns, GroupFullRound), runeCounter{}, DefaultMaxWindow, cfg, 0, 0, 0, 0)
 	if len(fullVolatile) != 10 {
 		t.Fatalf("full_round volatile = %d rows, want 10 (current turn + 4 rounds)", len(fullVolatile))
 	}
-	_, rowVolatile, _, _ := allocateBudget(turns, runeCounter{}, DefaultMaxWindow, GroupPartyRows, cfg, 0, 0, 0, 0)
+	_, rowVolatile, _, _ := allocateBudget(budgetPlan(turns, GroupPartyRows), runeCounter{}, DefaultMaxWindow, cfg, 0, 0, 0, 0)
 	if len(rowVolatile) != 6 {
 		t.Fatalf("party_rows volatile = %d rows, want 6 (current turn + following reply + 4 rounds)", len(rowVolatile))
 	}
@@ -362,7 +368,7 @@ func TestAllocateCompressionTargetUsesCompressedSize(t *testing.T) {
 	}
 
 	scrollBlocks, _, summaryText, report := allocateBudget(
-		turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0)
+		budgetPlan(turns, GroupFullRound), runeCounter{}, 10000, cfg, 0, 0, 0, 0)
 	if report.Targets.Compression <= 0 {
 		t.Fatalf("compression target = %d, want a positive bucket", report.Targets.Compression)
 	}
@@ -384,7 +390,7 @@ func TestAllocateCompressionTargetUsesCompressedSize(t *testing.T) {
 		turns[i].CompressedText = &fits
 	}
 	scrollBlocks, _, _, report = allocateBudget(
-		turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0)
+		budgetPlan(turns, GroupFullRound), runeCounter{}, 10000, cfg, 0, 0, 0, 0)
 	if report.Used.Compression == 0 {
 		t.Fatal("compressed groups that fit should fill C")
 	}
@@ -420,7 +426,7 @@ func TestAllocatePrefersCompressed(t *testing.T) {
 	})
 
 	scrollBlocks, _, _, _ := allocateBudget(
-		turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0)
+		budgetPlan(turns, GroupFullRound), runeCounter{}, 10000, cfg, 0, 0, 0, 0)
 	for _, b := range scrollBlocks {
 		if b.TurnID == 61 {
 			if b.Tokens != 10 || !b.Compressed {

@@ -58,6 +58,7 @@ A swiped row keeps its id/position: the new candidate is appended in memory, sel
 - A committed swipe updates one row and publishes `slot_candidate_add`/`slot_select` plus `history_patch`; no delete-and-reinsert path runs in production.
 - A late completion from a previous turn is rejected by its turn token; text already streamed before a new prompt is committed at its reserved position, never appended after the new prompt.
 - A party/universe phase failure leaves the main reply committed; pending slots are dropped and the failure is reported on `slot_error`.
+- Stages are `primary` -> `party` -> `followup`; the client progress pair counts stages with a candidate or a committed row, never slots or rows.
 - An edit lease lasts 10 minutes; a save or close clears it, and the compressor rechecks it after the provider call.
 - Regeneration rejects greeting/system turns and any turn outside the current turn.
 
@@ -72,7 +73,6 @@ A swiped row keeps its id/position: the new candidate is appended in memory, sel
 
 - A duplicate target -> `apperr.ErrBusy` (`409`); a missing connection or secret fails before the user turn is appended.
 - Empty, non-SSE, or malformed provider output -> `apperr.ErrUpstream` (`502`); the user turn remains.
-- A party-phase failure still leaves the main reply committed, so no current slot stays `generating`.
 - A late completion after a new prompt is dropped by the turn token; the streamed prefix remains the committed row.
 - A failed swipe leaves the committed row id, position, and text unchanged.
 - `/lastreply` on the composer -> validation error (model/rule only); an ambiguous party owner -> validation error.

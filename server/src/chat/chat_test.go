@@ -27,6 +27,20 @@ type fakeScroll struct {
 	// responseIDs records provider cache ids per surface entry so tests can
 	// pin which cache chain a call wrote to.
 	responseIDs map[scrollResponseKey]string
+	// store, when set, records every pull's row count and main so a flow can
+	// prove the payload was built before the boundary row existed.
+	store *storage.Manager
+	// live builds the payload from the store at pull time instead of
+	// returning payload; used by ordering tests.
+	live     bool
+	pulls    []scrollPull
+	rendered []scroll.Payload
+}
+
+// scrollPull is one recorded pull: how many rows existed and the main it named.
+type scrollPull struct {
+	rows int
+	main scroll.Main
 }
 
 type scrollResponseKey struct {
@@ -40,16 +54,97 @@ func (f *fakeScroll) Open(chatID int64) error {
 	f.opens = append(f.opens, chatID)
 	return f.openErr
 }
-func (f *fakeScroll) ContextWindow(context.Context, int64) (scroll.Payload, error) {
-	return f.payload, nil
+func (f *fakeScroll) ContextWindow(ctx context.Context, chatID int64) (scroll.Payload, error) {
+	return f.Window(ctx, chatID, scroll.Window{})
 }
-func (f *fakeScroll) Window(_ context.Context, _ int64, req scroll.Window) (scroll.Payload, error) {
+func (f *fakeScroll) Window(ctx context.Context, chatID int64, req scroll.Window) (scroll.Payload, error) {
+	if f.store != nil {
+		if turns, err := f.store.ListChatTurns(ctx, chatID); err == nil {
+			f.pulls = append(f.pulls, scrollPull{rows: len(turns), main: req.Main})
+			if f.live {
+				payload := storePayload(turns, req.Main)
+				f.rendered = append(f.rendered, payload)
+				return payload, nil
+			}
+		}
+	}
 	if f.payloads != nil {
 		if payload, ok := f.payloads[req.Surface]; ok {
 			return payload, nil
 		}
 	}
 	return f.payload, nil
+}
+
+// storePayload renders the store rows as one chat-turn block each and resolves
+// the request main the way the engine does: a turn-reference pull strips the
+// earliest referenced row and everything after it, and the referenced rows
+// come back as main blocks after history. A flow test can then count how many
+// times the main text reaches the provider prompt.
+func storePayload(turns []storage.ChatTurn, main scroll.Main) scroll.Payload {
+	history := turns
+	if main.Kind == scroll.MainTurnRefs && len(main.TurnIDs) > 0 {
+		byID := make(map[int64]storage.ChatTurn, len(turns))
+		for _, turn := range turns {
+			byID[turn.ID] = turn
+		}
+		var earliest *storage.ChatTurn
+		for _, id := range main.TurnIDs {
+			row, ok := byID[id]
+			if !ok {
+				continue
+			}
+			if earliest == nil || row.Position < earliest.Position ||
+				(row.Position == earliest.Position && row.ID < earliest.ID) {
+				earliest = &row
+			}
+		}
+		if earliest != nil {
+			cut := len(turns)
+			for i, turn := range turns {
+				if turn.Position > earliest.Position ||
+					(turn.Position == earliest.Position && turn.ID >= earliest.ID) {
+					cut = i
+					break
+				}
+			}
+			history = turns[:cut]
+		}
+	}
+	blocks := make([]scroll.Block, 0, len(history))
+	for _, turn := range history {
+		text := turn.Text
+		if turn.Summary != nil {
+			text += " [summary:" + *turn.Summary + "]"
+		}
+		blocks = append(blocks, scroll.Block{
+			Section: scroll.SectionVolatile, Source: scroll.SourceChatTurn,
+			Role: turn.Role, TurnID: turn.ID, Text: text,
+		})
+	}
+	payload := scroll.Payload{Blocks: blocks, MaxWindow: 48000, PrefixHash: "store"}
+	switch main.Kind {
+	case scroll.MainText:
+		if block := scroll.MainBlock("user", main.Text); block != nil {
+			payload.Main = []scroll.Block{*block}
+		}
+	case scroll.MainTurnRefs:
+		for _, id := range main.TurnIDs {
+			for _, turn := range turns {
+				if turn.ID != id {
+					continue
+				}
+				if block := scroll.MainBlock(turn.Role, turn.Text); block != nil {
+					payload.Main = append(payload.Main, *block)
+				}
+			}
+		}
+	case scroll.MainContinue:
+		if block := scroll.MainBlock("user", main.Text); block != nil {
+			payload.Main = []scroll.Block{*block}
+		}
+	}
+	return payload
 }
 func (f *fakeScroll) Notify(_ int64, change scroll.Change) { f.notifies = append(f.notifies, change) }
 func (f *fakeScroll) NotifyAll(change scroll.Change)       { f.notifyAll = append(f.notifyAll, change) }
@@ -85,7 +180,7 @@ func newStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager) {
 	seedUniverse(t, store, "CYOA", cardJSON)
 	universes := universe.New(store, "")
 
-	fs := &fakeScroll{}
+	fs := &fakeScroll{store: store}
 	m := chat.New(store, universes, api.New(store), fs)
 	m.SetDefaults(testUserDefaults(t))
 	t.Cleanup(func() { m.Close(context.Background()) })

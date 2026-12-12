@@ -96,7 +96,14 @@ type ProfilePlan struct {
 	// ImageModel expands {{image_model}} in the image-textgen profile.
 	ImageModel string
 
-	MainReply      string
+	// Main is the trailing main block(s): the referenced committed row(s) or
+	// the new user message. The caller owns role and text; the engine owns the
+	// history strip that keeps the same rows out of Turns.
+	Main []Block
+	// MainRef is the pull main this plan was built from. It only gates the
+	// previous response id; it is never hashed into the prefix.
+	MainRef Main
+
 	Reactions      string
 	ReactionHeader string
 	ReactionFooter string
@@ -114,6 +121,7 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks := append([]Block{}, p.Prefix...)
 		blocks = appendOptionalBlock(blocks, p.ActiveInfo)
 		blocks = append(blocks, p.WrappedTurns...)
+		blocks = appendMainBlocks(blocks, p.Main)
 		if strings.TrimSpace(p.Notice) != "" {
 			blocks = append(blocks, profileSystemBlock(SourceDeferredParty, "deferred-party", p.Notice))
 			if strings.TrimSpace(p.PartyPost) != "" {
@@ -128,7 +136,7 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = appendOptionalBlock(blocks, p.ActiveInfo)
 		blocks = append(blocks, p.Profile...)
 		blocks = append(blocks, p.Turns...)
-		blocks = appendProfileMainReply(blocks, p.MainReply)
+		blocks = appendMainBlocks(blocks, p.Main)
 		blocks = appendProfilePartyPre(blocks, p.Pre)
 		blocks = appendOptionalBlock(blocks, p.Example)
 		blocks = appendOptionalBlock(blocks, p.MemberInfo)
@@ -141,14 +149,14 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks = append(blocks, p.Profile...)
 		blocks = appendOptionalBlock(blocks, p.MemberInfo)
 		blocks = append(blocks, p.Turns...)
-		blocks = appendProfileMainReply(blocks, p.MainReply)
+		blocks = appendMainBlocks(blocks, p.Main)
 		blocks = append(blocks, p.PromptbookPost...)
 		return appendProfilePartyPost(blocks, p.Post)
 	case ProfileUniverseParty:
 		blocks := append([]Block{}, p.Prefix...)
 		blocks = appendOptionalBlock(blocks, p.MemberInfo)
 		blocks = append(blocks, p.Turns...)
-		blocks = appendProfileMainReply(blocks, p.MainReply)
+		blocks = appendMainBlocks(blocks, p.Main)
 		blocks = appendProfileReactions(blocks, p)
 		blocks = appendProfilePacing(blocks, p.Pacing)
 		blocks = append(blocks, profileUserBlock(p.PostName, p.Post))
@@ -158,7 +166,7 @@ func (p ProfilePlan) Blocks() []Block {
 		blocks := append([]Block{}, p.Lore...)
 		blocks = appendOptionalBlock(blocks, p.MemberInfo)
 		blocks = append(blocks, p.Turns...)
-		blocks = appendProfileMainReply(blocks, p.MainReply)
+		blocks = appendMainBlocks(blocks, p.Main)
 		blocks = appendProfileReactions(blocks, p)
 		blocks = appendProfilePacing(blocks, p.Pacing)
 		blocks = append(blocks, profileUserBlock(p.PostName, p.Post))
@@ -203,15 +211,37 @@ func profileUserBlock(name, text string) Block {
 	}
 }
 
-func appendProfileMainReply(blocks []Block, reply string) []Block {
-	reply = strings.TrimSpace(reply)
-	if reply == "" {
-		return blocks
+// MainBlock builds the one transient main block. role is the referenced row's
+// role: "user" for a new message or a user boundary, "assistant" for a reply or
+// party reference. Empty text yields nil.
+func MainBlock(role, text string) *Block {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
 	}
-	return append(blocks, Block{
+	return &Block{
 		Section: SectionVolatile, Source: SourceTransientTurn,
-		Name: "main", Role: "assistant", Text: reply,
-	})
+		Name: "main", Role: role, Text: text,
+	}
+}
+
+// appendMainBlocks appends the resolved main blocks. It normalizes the block
+// identity so a caller cannot place a main outside the volatile tail.
+func appendMainBlocks(blocks []Block, main []Block) []Block {
+	for _, block := range main {
+		text := strings.TrimSpace(block.Text)
+		if text == "" {
+			continue
+		}
+		block.Section = SectionVolatile
+		block.Source = SourceTransientTurn
+		block.Text = text
+		if block.Name == "" {
+			block.Name = "main"
+		}
+		blocks = append(blocks, block)
+	}
+	return blocks
 }
 
 func appendProfileReactions(blocks []Block, p ProfilePlan) []Block {
@@ -296,9 +326,12 @@ type ProfileOptions struct {
 	Count func(string) int
 	// Cache controls the two provider cache hints.
 	Cache defaults.ScrollCache
-	// StoredPrefixHash/StoredResponseID are the entry's last stored id.
+	// StoredPrefixHash/StoredResponseID/StoredMainKey are the entry's last
+	// stored identity. The response id is reused only when the prefix and the
+	// main key both still match.
 	StoredPrefixHash string
 	StoredResponseID string
+	StoredMainKey    string
 }
 
 // BuildProfile assembles, trims, token-counts, and hashes one profile. It is
@@ -333,10 +366,14 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 	if !strings.EqualFold(strings.TrimSpace(opt.Cache.PromptCacheKey), "off") && prefixHash != "" {
 		promptCacheKey = "cd-" + shortHash(strconv.FormatInt(opt.ChatID, 10)+"|"+opt.Identity+"|"+prefixHash)
 	}
+	// The prefix hash never covers the main: the provider KV cache survives a
+	// new message. The main key is a separate gate so a response id is reused
+	// only for the exact same newest message.
+	mainKey := plan.MainRef.Key()
 	previousResponseID := ""
 	if !strings.EqualFold(strings.TrimSpace(opt.Cache.PreviousResponseID), "off") &&
 		opt.StoredResponseID != "" && opt.StoredPrefixHash != "" &&
-		opt.StoredPrefixHash == prefixHash {
+		opt.StoredPrefixHash == prefixHash && opt.StoredMainKey == mainKey {
 		previousResponseID = opt.StoredResponseID
 	}
 
@@ -348,6 +385,7 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 		PrefixHash:         prefixHash,
 		PromptCacheKey:     promptCacheKey,
 		PreviousResponseID: previousResponseID,
+		MainKey:            mainKey,
 	}
 }
 

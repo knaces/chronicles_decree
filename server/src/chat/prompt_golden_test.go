@@ -28,12 +28,19 @@ func checkGolden(t *testing.T, name string, msgs []api.Message) {
 	for i, m := range msgs {
 		fmt.Fprintf(&b, "--- %d %s ---\n%s\n", i, m.Role, m.Content)
 	}
+	checkGoldenText(t, name, b.String())
+}
+
+// checkGoldenText is the shared golden file assertion; callers own the text
+// shape (one message array or a multi-call trace).
+func checkGoldenText(t *testing.T, name, body string) {
+	t.Helper()
 	path := filepath.Join("testdata", name+".golden")
 	if *updateGolden {
 		if err := os.MkdirAll("testdata", 0o755); err != nil {
 			t.Fatalf("mkdir testdata: %v", err)
 		}
-		if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatalf("write golden: %v", err)
 		}
 		return
@@ -42,8 +49,8 @@ func checkGolden(t *testing.T, name string, msgs []api.Message) {
 	if err != nil {
 		t.Fatalf("read golden %s (run with -update to create): %v", path, err)
 	}
-	if want := string(raw); want != b.String() {
-		t.Fatalf("prompt output for %s changed\n--- want ---\n%s\n--- got ---\n%s", name, want, b.String())
+	if want := string(raw); want != body {
+		t.Fatalf("prompt output for %s changed\n--- want ---\n%s\n--- got ---\n%s", name, want, body)
 	}
 }
 

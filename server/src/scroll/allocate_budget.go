@@ -10,33 +10,24 @@ import (
 
 // allocateBudget fills the verbatim/compression/summary buckets from the
 // history, excluding the current turn (CT) and the most recent rounds (MRT),
-// which become the volatile tail.
+// which become the volatile tail. The plan is the resolved main (see
+// resolveMain): it owns the history rows, the CT charge, the MRT end, and the
+// trailing main block.
 //
 // hardInstruct includes all fixed prompt text; hardLore is LB (actual baked +
 // transient usage).
 func allocateBudget(
-	turns []storage.ChatTurn,
+	plan mainPlan,
 	counter tokenizer.Counter,
 	mcw int,
-	mode string,
 	cfg defaults.Budget,
 	hardInstruct, hardLore, loreBudget, loreOverage int,
 ) (scrollBlocks, volBlocks []Block, summaryText string, report BudgetReport) {
 	cfg = defaults.EnsureBudget(cfg)
-	groups := groupTurns(turns, mode)
+	groups := plan.groups
 
-	// The current turn is the newest user message. It is the primary payload
-	// and is always present once the chat is running. The configured buffer is
-	// only a cache-build safety reserve for an empty chat (no user turn yet).
-	currentIdx := -1
-	for i := len(groups) - 1; i >= 0 && currentIdx < 0; i-- {
-		for _, t := range groups[i] {
-			if t.Role == "user" {
-				currentIdx = i
-				break
-			}
-		}
-	}
+	// The configured buffer is only a cache-build safety reserve for an empty
+	// chat (no user turn yet); a measured CT always wins.
 	bufferCT := cfg.CurrentTurnTokens
 	if bufferCT <= 0 {
 		pct := cfg.CurrentTurnPercent
@@ -47,24 +38,19 @@ func allocateBudget(
 	}
 	bufferCT = clampInt(bufferCT, 0, mcw)
 	ct := bufferCT
-	if currentIdx >= 0 {
-		// Measure the newest user row (the primary payload), not the whole
-		// group: party/universe replies are volatile tail, not CT.
-		for _, t := range groups[currentIdx] {
-			if t.Role == "user" {
-				ct = count(counter, t.Text)
-			}
-		}
+	if plan.ct > 0 {
+		ct = plan.ct
 	}
-	mrtEnd := len(groups)
-	if currentIdx >= 0 {
-		mrtEnd = currentIdx
+	mrtEnd := plan.mrtEnd
+	if mrtEnd < 0 || mrtEnd > len(groups) {
+		mrtEnd = len(groups)
 	}
 	mrtStart := mrtEnd - cfg.RecentRounds
 	if mrtStart < 0 {
 		mrtStart = 0
 	}
 	recent := groupListTokens(groups[mrtStart:mrtEnd], counter, false)
+	mainTokens := tokensOf(plan.blocks)
 
 	report = PlanBudget(mcw, cfg, BudgetHard{
 		Instruct: hardInstruct, CurrentTurn: ct, Recent: recent, Lore: hardLore,
@@ -110,7 +96,7 @@ func allocateBudget(
 	// turn or MRT), collapse the oldest verbatim/middle groups into summary
 	// candidates until the raw layers fit. Hard blocks are never trimmed.
 	baseTokens := func() int {
-		return hardInstruct + hardLore + countVolatile(volatile, counter) +
+		return hardInstruct + hardLore + countVolatile(volatile, counter) + mainTokens +
 			groupListTokens(middle, counter, true) +
 			groupListTokens(verbatim, counter, false)
 	}

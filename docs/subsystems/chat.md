@@ -47,9 +47,9 @@ Pull window: `before` (position, exclusive) or `focus` -> filters -> newest-firs
 - Every logical chat mutation takes the striped per-chat lock (64 shards) and never holds it across a provider call.
 - One transaction per logical mutation: session init (settings, roster, greeting), settings patch, branch clone, and range delete.
 - `position` orders history; range delete removes turns and optionally their image rows in one transaction, then marks later prompts stale.
-- Completed replies commit immediately at reserved positions; the current turn is derived from the newest prompt (or greeting) plus the rows after it.
-- A committed swipe updates the same `chatlog` id and position; `RegenerateTurn` never deletes/reinserts the row, and a late result after a new prompt is dropped by the tail check.
-- `TurnManager` assigns the chat-wide `seq` under its own lock; edits/deletes publish `history_patch`/`history_delete`, and a current row emits its slot candidate so only that slot re-renders.
+- Completed replies commit immediately at reserved positions; the boundary row is written after the payload is dispatched and before the first delta, and `start` follows the row; the current turn is the rows after the newest boundary (`role=user` or greeting), ordered by `(position,id)`, so a greeting appended after a user row opens a new turn.
+- A committed swipe updates the same `chatlog` id and position; `RegenerateTurn` never deletes/reinserts the row, and a late result after a new prompt is dropped by the tail check. A continuation row keeps `meta.slot=main` with `meta.phase=continue` and an empty `origin`; a user-tail continue is refused with `generate_required`.
+- `TurnManager` assigns the chat-wide `seq` under its own lock; edits/deletes publish `history_patch`/`history_delete`, and a current row emits its slot candidate so only that slot re-renders. Boundary identity slots carry no candidates.
 - `parent_id` is the authoritative primary reply target; `parent_ids` is the ordered grouped-reaction set with the primary first, and copy paths remap both through destination ids.
 - Turn and image reads are bounded newest-first windows (`before`/`limit`, `has_more`/`next_before`); the UI keeps one virtualized tail and pulls older pages on demand.
 - A branch copies settings, roster, favorites, chat lorebook, turns, and anchored images into the destination DB in one transaction; media files are compensating and the source is never modified.

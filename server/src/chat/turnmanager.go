@@ -192,27 +192,33 @@ func (tm *TurnManager) tokenValid(chatID int64, token string) bool {
 	return cs != nil && cs.turn != nil && cs.turn.Token == token
 }
 
-// BeginTurn replaces the chat's current turn with the newest prompt anchor.
-// Returns a copy of the new turn; the caller passes turn.Token to every
-// insert so a late completion can be dropped.
-func (tm *TurnManager) BeginTurn(chatID int64, anchor storage.ChatTurn, mainPosition float64, mainMeta storage.TurnMeta) *CurrentTurn {
+// BeginWithUser replaces the chat's current turn with a committed user
+// boundary anchor. The buffer never holds a user candidate (M-2): the anchor is
+// an identity slot only, and the main stage streams at anchor+1000.
+func (tm *TurnManager) BeginWithUser(chatID int64, anchor storage.ChatTurn, mainPosition float64, mainMeta storage.TurnMeta) *CurrentTurn {
+	return tm.BeginWithAnchor(chatID, anchor, "user", "main", mainPosition, mainMeta)
+}
+
+// BeginWithAnchor mints a new token and installs a committed anchor row as an
+// identity slot with no candidate. mainKey names the streaming stage: "main"
+// for a new prompt, "main:continue" for a continuation so it never overwrites
+// the prior primary slot. The anchor key is the row's stable slot ("user",
+// "greeting", or its stored slot key for a continue tail).
+func (tm *TurnManager) BeginWithAnchor(chatID int64, anchor storage.ChatTurn, anchorKey, mainKey string, mainPosition float64, mainMeta storage.TurnMeta) *CurrentTurn {
 	token := fmt.Sprintf("turn-%d-%d", chatID, tm.turnSeq.Add(1))
-	userCandidate := Candidate{ID: "user:0", Text: anchor.Text}
 	mainSlot := &Slot{
-		Key: "main", TmpID: tm.newTmpID(), Member: 0, ParentID: anchor.ID,
+		Key: mainKey, TmpID: tm.newTmpID(), Member: 0, ParentID: anchor.ID,
 		Reserved: mainPosition, Pending: true,
 		Role: "assistant", Origin: "",
 		Meta: mainMeta,
 	}
-	userSlot := &Slot{
-		Key: "user", Member: 0, ParentID: anchor.ParentID, Committed: anchor.ID,
-		Reserved:   anchor.Position,
-		Candidates: []Candidate{userCandidate},
-		Role:       "user", Origin: "",
+	anchorSlot := &Slot{
+		Key: anchorKey, Member: 0, ParentID: anchor.ParentID, Committed: anchor.ID,
+		Reserved: anchor.Position, Role: anchor.Role, Meta: anchor.Meta,
 	}
 	turn := &CurrentTurn{
 		AnchorID: anchor.ID, ParentID: anchor.ParentID, Position: anchor.Position,
-		Token: token, Slots: []*Slot{userSlot, mainSlot},
+		Token: token, Slots: []*Slot{anchorSlot, mainSlot},
 	}
 	turn.reindex()
 

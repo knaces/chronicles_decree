@@ -48,8 +48,8 @@ func TestFreshProfileBaseline(t *testing.T) {
 		t.Fatalf("storage.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	if got := schemaVersion(t, store.Core()); got != 20 {
-		t.Fatalf("schema version = %d, want 20", got)
+	if got := schemaVersion(t, store.Core()); got != 21 {
+		t.Fatalf("schema version = %d, want 21", got)
 	}
 	if !column(t, store.Core(), "api", "name") {
 		t.Fatal("api.name missing")
@@ -86,6 +86,25 @@ func TestFreshProfileBaseline(t *testing.T) {
 	if !column(t, store.Core(), "quick_reply", "shortcut") {
 		t.Fatal("quick_reply table missing")
 	}
+	if !column(t, store.Core(), "ui_state", "value") || !column(t, store.Core(), "ui_state", "scope") {
+		t.Fatal("ui_state table missing")
+	}
+	for _, name := range []string{"idx_ui_state_scope", "idx_ui_state_ui_scope"} {
+		if !indexExists(t, store.Core(), name) {
+			t.Fatalf("index %s missing", name)
+		}
+	}
+}
+
+// indexExists reports one named index in the database.
+func indexExists(t *testing.T, db *sql.DB, name string) bool {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(
+		`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?`, name).Scan(&n); err != nil {
+		t.Fatalf("index lookup %s: %v", name, err)
+	}
+	return n > 0
 }
 
 func TestFreshSystemAuthSchema(t *testing.T) {

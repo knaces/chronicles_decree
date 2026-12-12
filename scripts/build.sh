@@ -162,7 +162,6 @@ if [ "$out" != "$builds" ]; then
 fi
 cp -R "$repo/defaults" "$out/defaults"
 mkdir -p "$out/webui"
-cp "$repo/webui/index.html" "$out/webui/index.html"
 cp -R "$repo/webui/default" "$out/webui/default"
 mkdir -p "$out/companion"
 cp "$repo/companion/compressor_server.py" "$repo/companion/requirements.txt" \

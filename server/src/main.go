@@ -69,6 +69,7 @@ func main() {
 		univRoot     = flag.String("universe-root", envString("CHRONICLES_UNIVERSE_ROOT", ""), "root of read-only universe templates (default: <exe dir>/defaults/universe)")
 		charRoot     = flag.String("character-root", envString("CHRONICLES_CHARACTER_ROOT", ""), "root of character templates seeded into each profile (default: <exe dir>/defaults/character)")
 		webuiDir     = flag.String("webui-root", envString("CHRONICLES_WEBUI_ROOT", ""), "root of the built webui (default: <exe dir>/webui)")
+		uiDefault    = flag.String("ui-default", "default", "UI folder served by the / redirect")
 		defaultsPath = flag.String("defaults", envString("CHRONICLES_DEFAULTS", ""), "defaults directory with defines/ and configs/ (default: <exe dir>/defaults)")
 		tlsCert      = flag.String("tls-cert", envString("CHRONICLES_TLS_CERT", ""), "TLS certificate (PEM); with -tls-key serves HTTPS")
 		tlsKey       = flag.String("tls-key", envString("CHRONICLES_TLS_KEY", ""), "TLS private key (PEM); required with -tls-cert")
@@ -218,7 +219,7 @@ func main() {
 	mux := http.NewServeMux()
 	httpapi.MountGlobal(mux, httpapi.GlobalDeps{
 		System: system, Auth: authManager, Spaces: spaces, Backups: backups, Catalog: catalog,
-		Defaults: appDefaults, StaticRoot: webuiRoot(*webuiDir),
+		Defaults: appDefaults, StaticRoot: webuiRoot(*webuiDir), UIDefault: *uiDefault,
 		Version: buildVersion, Listen: hostOf(addr), Port: portOf(addr),
 	})
 	step("routes mounted")

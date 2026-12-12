@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/storage"
 )
@@ -384,7 +386,8 @@ func TestGreetingEditUpdatesOneRow(t *testing.T) {
 }
 
 // TestSyncSnapshotGreetingOnly pins the greeting frontier before the first
-// prompt: the committed greeting row is the current panel turn.
+// prompt: the committed greeting row is the current panel turn, and its slot
+// is a committed identity slot with no candidates.
 func TestSyncSnapshotGreetingOnly(t *testing.T) {
 	t.Parallel()
 	m, _, _ := newStack(t)
@@ -400,8 +403,11 @@ func TestSyncSnapshotGreetingOnly(t *testing.T) {
 		t.Fatalf("SyncSnapshot: %v", err)
 	}
 	slot, ok := syncSlotByKey(snap.CurrentTurn.Slots, "greeting")
-	if !ok || !slot.Locked || slot.Committed == 0 || len(slot.Candidates) != 1 {
+	if !ok || !slot.Locked || slot.Committed == 0 || len(slot.Candidates) != 0 {
 		t.Fatalf("greeting slot = %+v (slots=%+v)", slot, snap.CurrentTurn.Slots)
+	}
+	if snap.CurrentTurn.AnchorID != slot.Committed {
+		t.Fatalf("greeting anchor = %d, want greeting row %d", snap.CurrentTurn.AnchorID, slot.Committed)
 	}
 }
 
@@ -441,10 +447,10 @@ func TestSelectCurrentCandidateUpdatesSameRow(t *testing.T) {
 	}
 }
 
-// TestBlankPromptRegenerationNoDuplicate pins the interrupted-turn path: a
-// prompt with no replies regenerates its reply without appending the prompt
-// again.
-func TestBlankPromptRegenerationNoDuplicate(t *testing.T) {
+// TestContinueRejectsUserTail pins the O-3 default: a prompt with no reply is
+// the generate case, so continue refuses it with the machine code the client
+// routes on and writes no row.
+func TestContinueRejectsUserTail(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
@@ -454,8 +460,11 @@ func TestBlankPromptRegenerationNoDuplicate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AppendTurn: %v", err)
 	}
-	if err := m.Continue(ctx, chatID, prompt.ID, noopEmit); err != nil {
-		t.Fatalf("Continue: %v", err)
+	if err := m.Continue(ctx, chatID, prompt.ID, noopEmit); !errors.Is(err, apperr.ErrGenerateRequired) {
+		t.Fatalf("Continue = %v, want ErrGenerateRequired", err)
+	}
+	if _, err := m.StartContinue(ctx, chatID, prompt.ID, ""); !errors.Is(err, apperr.ErrGenerateRequired) {
+		t.Fatalf("StartContinue = %v, want ErrGenerateRequired", err)
 	}
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
@@ -464,8 +473,8 @@ func TestBlankPromptRegenerationNoDuplicate(t *testing.T) {
 	if n := countText(turns, "hi"); n != 1 {
 		t.Fatalf("prompt duplicated: %+v", turns)
 	}
-	if n := countText(turns, "reply"); n != 1 {
-		t.Fatalf("reply count = %d: %+v", n, turns)
+	if n := countText(turns, "reply"); n != 0 {
+		t.Fatalf("rejected continue wrote a reply: %+v", turns)
 	}
 }
 

@@ -37,6 +37,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `putPromptbookRequest` | PUT /promptbook/{name} |
 | `putQuickReplyRequest` | PUT /quickreplies/{name} |
 | `putSecretRequest` | PUT /secrets/{name} |
+| `readUIStateRequest` | POST /ui-state/read |
 | `scrollSharesRequest` | POST /connections/scroll-shares |
 | `seedReimportRequest` | POST /profile/seeds/reimport |
 | `turnEditingRequest` | POST /chats/{id}/turns/{turnID}/editing |
@@ -379,6 +380,16 @@ Defined in `server/src/httpapi/secret_routes.go`.
 |---|---|---|---|
 | `Value` | `value` | `string` |  |
 | `Account` | `account` | `string` |  |
+
+## `readUIStateRequest`
+
+Defined in `server/src/httpapi/uistate_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `UI` | `ui` | `string` |  |
+| `Scopes` | `scopes` | `[]string` |  |
+| `Select` | `select` | `map[string][]string` |  |
 
 ## `scrollSharesRequest`
 

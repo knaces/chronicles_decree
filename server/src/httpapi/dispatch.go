@@ -43,6 +43,7 @@ type GlobalDeps struct {
 	Catalog    *modelinfo.Service
 	Defaults   defaults.Defaults
 	StaticRoot string
+	UIDefault  string
 	Version    string
 	Listen     string
 	Port       int
@@ -66,7 +67,7 @@ type loginAttempt struct {
 // MountGlobal registers system/auth routes plus the app/static dispatcher.
 func MountGlobal(mux *http.ServeMux, d GlobalDeps) {
 	h := &globalHandlers{
-		deps: d, static: http.FileServer(http.Dir(d.StaticRoot)),
+		deps: d, static: newStaticHandler(d.StaticRoot, d.UIDefault),
 		muxes: map[int64]cachedSpaceMux{}, attempts: map[string]*loginAttempt{},
 	}
 	// Build a matcher with the same app route patterns. Handlers are never
@@ -75,6 +76,7 @@ func MountGlobal(mux *http.ServeMux, d GlobalDeps) {
 	MountApp(h.appMatcher, Deps{Client: api.NewClient()})
 
 	mux.HandleFunc("GET /healthz", h.healthz)
+	mux.HandleFunc("GET /ui-version", h.uiVersion)
 	mux.HandleFunc("GET /defaults", h.getDefaults)
 	mountAuthRoutes(mux, h)
 	mountAccountRoutes(mux, h)
@@ -161,6 +163,7 @@ func (h *globalHandlers) muxFor(sp *space.Space) *http.ServeMux {
 	mux := http.NewServeMux()
 	deps := DepsFromSpace(sp)
 	deps.ModelInfo = h.deps.Catalog
+	deps.StaticRoot = h.deps.StaticRoot
 	MountApp(mux, deps)
 	h.muxes[sp.ID] = cachedSpaceMux{sp: sp, mux: mux}
 	return mux

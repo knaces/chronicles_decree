@@ -32,14 +32,16 @@ func (m *Manager) StartRegenerate(ctx context.Context, chatID, turnID int64, req
 	return m.jobs.submit(ctx, chatID, JobKindRegenerate, member, turnID, "", requestID)
 }
 
-// StartContinue enqueues a continue job (new message after the tail).
+// StartContinue enqueues a continue job (new message after the tail). A
+// user-row tail is refused: the prompt has no reply yet, so the client must
+// generate instead.
 func (m *Manager) StartContinue(ctx context.Context, chatID, turnID int64, requestID string) (*Job, error) {
 	tail, err := m.tailTurn(ctx, chatID)
 	if err != nil {
 		return nil, err
 	}
-	if tail.Role != "assistant" && tail.Role != "user" {
-		return nil, fmt.Errorf("%w: the newest turn is not a reply or prompt", apperr.ErrValidation)
+	if err := continueableTail(tail); err != nil {
+		return nil, err
 	}
 	if turnID > 0 && tail.ID != turnID {
 		return nil, fmt.Errorf("%w: only the newest turn can be continued", apperr.ErrValidation)

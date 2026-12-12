@@ -10,6 +10,7 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/regex"
+	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/tokenizer"
 )
@@ -171,11 +172,12 @@ func (m *Manager) prepareGenerationFor(ctx context.Context, chatID, connID int64
 }
 
 // buildMessagesForGeneration builds the normal universe reply payload
-// (user response kind). Deferred party turns are already committed to
-// history by AppendTurn and get a transient notice instead. The returned
-// profile is the scene entry the main reply stores its id on.
-func (m *Manager) buildMessagesForGeneration(ctx context.Context, chatID int64) (profilePrompt, error) {
-	return m.universeResponseMessages(ctx, chatID, universeResponseUser, nil, nil, "")
+// (user response kind). main is the request's newest message: the new prompt
+// text (no row yet) or a referenced committed row. Deferred party turns are
+// committed history and get a transient notice instead. The returned profile is
+// the scene entry the main reply stores its id on.
+func (m *Manager) buildMessagesForGeneration(ctx context.Context, chatID int64, main scroll.Main) (profilePrompt, error) {
+	return m.universeResponseMessages(ctx, chatID, universeResponseUser, nil, nil, main, "")
 }
 
 // streamSpec carries the per-surface choices for one stream call. The helper

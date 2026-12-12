@@ -1,0 +1,21 @@
+@layer ui-components {
+  html,
+  body,
+  #root {
+    height: 100%;
+    min-width: 0;
+  }
+
+  #root {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  body {
+    margin: 0;
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font-family: var(--ui-font, "Segoe UI", system-ui, sans-serif);
+    font-size: var(--ui-font-body);
+  }
+}

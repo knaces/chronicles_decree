@@ -159,7 +159,9 @@ func (m *Manager) CreateChat(ctx context.Context) (int64, error) {
 }
 
 // DeleteChat closes the chat handle (if open) and permanently removes
-// Chat_[ID].db plus its WAL/SHM sidecars. Missing file -> ErrChatNotFound.
+// Chat_[ID].db plus its WAL/SHM sidecars. Its chat-scoped per-UI state rows are
+// removed in the profile transaction before the handle closes, so a failed
+// profile write leaves the chat intact. Missing file -> ErrChatNotFound.
 func (m *Manager) DeleteChat(ctx context.Context, id int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -173,6 +175,9 @@ func (m *Manager) DeleteChat(ctx context.Context, id int64) error {
 			return fmt.Errorf("storage: chat %d: %w", id, ErrChatNotFound)
 		}
 		return fmt.Errorf("storage: stat chat %d: %w", id, err)
+	}
+	if err := m.deleteChatUIState(ctx, id); err != nil {
+		return err
 	}
 	if h, ok := m.chats[id]; ok {
 		if err := h.db.Close(); err != nil {

@@ -158,7 +158,8 @@ func (m *Manager) ContextWindow(ctx context.Context, chatID int64) (Payload, err
 }
 
 // Window pulls one surface payload. Surface and grouping are the engine key;
-// connID 0 means the chat's active connection.
+// connID 0 means the chat's active connection. Main is the request's newest
+// message; the engine key never includes it (the cache entry is per shape).
 func (m *Manager) Window(ctx context.Context, chatID int64, req Window) (Payload, error) {
 	surface := req.Surface
 	if surface == "" {
@@ -166,7 +167,7 @@ func (m *Manager) Window(ctx context.Context, chatID int64, req Window) (Payload
 	}
 	grouping := m.windowGrouping(ctx, req.Grouping)
 	id := m.identityFor(ctx, chatID, req.ConnID)
-	return m.engineFor(chatID, id, surface, grouping, req.Profile).contextWindow(ctx, m)
+	return m.engineFor(chatID, id, surface, grouping, req.Profile).contextWindow(ctx, m, req.Main)
 }
 
 // RenderProfile builds one engine-owned request shape: the exact block list,
@@ -206,6 +207,7 @@ func (m *Manager) RenderProfile(ctx context.Context, chatID, connID int64, plan 
 		Cache:            connScroll.Cache,
 		StoredPrefixHash: e.responsePrefixHash,
 		StoredResponseID: e.previousResponseID,
+		StoredMainKey:    e.responseMainKey,
 	})
 	e.prefixHash = payload.PrefixHash
 	return payload, nil
@@ -416,6 +418,15 @@ type Engine struct {
 	groupsAtRebuild   int
 	turnGrouping      string
 	dirtyFrom         int64 // 0 clean; >0 invalidate at id; -1 full
+
+	// main is the pull's newest message (see Main). mainBlocks is what the
+	// resolved main renders after history; mainKey gates previousResponseID
+	// and never feeds the prefix hash.
+	main       Main
+	mainKey    string
+	mainBlocks []Block
+	// responseMainKey is the main key that produced previousResponseID.
+	responseMainKey string
 }
 
 // noteChange records a notification (no DB work).
@@ -505,7 +516,8 @@ func shortHash(s string) string {
 // SetResponseID stores the provider response id on the surface/profile cache
 // entry so the next call for the same shape can refresh the provider cache.
 // Each profile keeps its own chain; a party or universe reaction never
-// overwrites the scene id.
+// overwrites the scene id. The stored main key is the response-id gate: the id
+// is only offered back for the exact same newest message.
 func (m *Manager) SetResponseID(ctx context.Context, chatID int64, req Window, responseID string) {
 	if strings.TrimSpace(responseID) == "" {
 		return
@@ -519,16 +531,19 @@ func (m *Manager) SetResponseID(ctx context.Context, chatID int64, req Window, r
 	e.mu.Lock()
 	e.previousResponseID = responseID
 	e.responsePrefixHash = e.prefixHash
+	e.responseMainKey = req.Main.Key()
 	e.mu.Unlock()
 }
 
 // reusableResponseID returns the stored provider response id only when it was
-// produced by the cached prefix that is about to be sent. A rebuild or any
-// prefix change invalidates the id: reusing it would point the provider at a
-// different transcript and can only waste or corrupt its cache.
+// produced by the cached prefix and the same main message that are about to be
+// sent. A rebuild, a prefix change, or a new newest message invalidates the
+// id: reusing it would point the provider at a different transcript and can
+// only waste or corrupt its cache.
 func (e *Engine) reusableResponseID() string {
 	if e.previousResponseID == "" || e.responsePrefixHash == "" ||
-		e.responsePrefixHash != e.prefixHash {
+		e.responsePrefixHash != e.prefixHash ||
+		e.responseMainKey != e.mainKey {
 		return ""
 	}
 	return e.previousResponseID
@@ -570,6 +585,9 @@ func (e *Engine) recount() {
 			e.scrollTurns++
 		}
 	}
+	for _, b := range e.mainBlocks {
+		e.totalTokens += b.Tokens
+	}
 }
 
 // snapshot returns a defensive copy of the payload.
@@ -595,6 +613,7 @@ func (e *Engine) snapshot(rb int) Payload {
 	return Payload{
 		Kind:               ProfileScene,
 		Blocks:             blocks,
+		Main:               append([]Block(nil), e.mainBlocks...),
 		PrefixHash:         e.prefixHash,
 		TotalTokens:        e.totalTokens,
 		MaxWindow:          maxWindow,
@@ -608,6 +627,7 @@ func (e *Engine) snapshot(rb int) Payload {
 		TurnsSinceRebuild:  e.turnsSinceRebuild,
 		PromptCacheKey:     e.promptCacheKey,
 		PreviousResponseID: e.reusableResponseID(),
+		MainKey:            e.mainKey,
 	}
 }
 

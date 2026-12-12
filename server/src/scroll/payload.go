@@ -99,6 +99,11 @@ type Payload struct {
 	// shape always names its profile kind.
 	Kind   ProfileKind `json:"kind,omitempty"`
 	Blocks []Block     `json:"blocks"`
+	// Main holds the resolved main block(s) (the newest message) that the
+	// request carries after history. The engine keeps them out of Blocks so a
+	// profile builder can place its own seam exactly once; they are never part
+	// of the prefix hash.
+	Main []Block `json:"main,omitempty"`
 	// PrefixHash is the exact stable prefix the provider cache key and any
 	// response-id reuse are gated on. Empty disables response-id reuse.
 	PrefixHash  string `json:"prefix_hash,omitempty"`
@@ -127,6 +132,9 @@ type Payload struct {
 	// derived for this chat+identity entry (empty when disabled).
 	PromptCacheKey     string `json:"prompt_cache_key,omitempty"`
 	PreviousResponseID string `json:"previous_response_id,omitempty"`
+	// MainKey is the newest-message identity that gates PreviousResponseID.
+	// It is never part of PrefixHash.
+	MainKey string `json:"main_key,omitempty"`
 }
 
 // Flatten joins every block's text with blank lines. Convenience for

@@ -45,6 +45,10 @@ var (
 	// 200 body that is not the expected wire format, or an empty generated
 	// reply. It maps to HTTP 502 with code "upstream".
 	ErrUpstream = errors.New("provider failure")
+	// ErrGenerateRequired marks a continue request against a user-row tail:
+	// the caller must run generate (a new reply) instead. It maps to HTTP 400
+	// with code "generate_required".
+	ErrGenerateRequired = errors.New("generate required: the newest turn is a user prompt")
 )
 
 // Stable machine-readable codes. These are API surface: the UI branches on
@@ -64,6 +68,9 @@ const (
 	CodeRateLimited   = "rate_limited"
 	CodeTimeout       = "timeout"
 	CodeInternal      = "internal"
+	// CodeGenerateRequired tells the client that continue is not valid on a
+	// user-row tail; the generate action is the valid continuation.
+	CodeGenerateRequired = "generate_required"
 )
 
 // Code classifies an error using the sentinels this package owns. Errors
@@ -77,6 +84,8 @@ func Code(err error) string {
 		return CodeTimeout
 	case errors.Is(err, ErrUpstream):
 		return CodeUpstream
+	case errors.Is(err, ErrGenerateRequired):
+		return CodeGenerateRequired
 	case errors.Is(err, ErrNotConfigured):
 		return CodeNotConfigured
 	case errors.Is(err, ErrValidation):

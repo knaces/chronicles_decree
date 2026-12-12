@@ -117,12 +117,50 @@ func (m *Manager) applyResponse(ctx context.Context, chatID int64, text, target 
 	return macros.ExpandUser(out, m.userDisplayName(ctx, chatID)), commands
 }
 
-// runInboundCommands scans the new user prompt for request-side command rules.
-// The new prompt is the newest history turn (age 0); it runs once at send time
-// (not on prompt rebuilds) and anchors any command to that user turn.
-func (m *Manager) runInboundCommands(ctx context.Context, chatID int64, text string, turnID int64) {
+// inboundPhase selects when a request-side command runs relative to the
+// boundary write (M-6). A prompt-affecting command must see the state the pull
+// will read; a row-dependent command needs the committed row and must not be
+// able to change the already-dispatched prompt.
+type inboundPhase int
+
+const (
+	// inboundBeforePrompt runs before the payload is built. Only commands that
+	// change prompt state belong here (/db).
+	inboundBeforePrompt inboundPhase = iota
+	// inboundAfterRow runs after the boundary row exists. Row-dependent
+	// commands belong here (/lastreply, summary writers, /image anchors).
+	inboundAfterRow
+)
+
+// isPromptAffectingCommand reports whether an inbound command changes state the
+// next payload reads. /db reads and writes committed rows (summaries feed the
+// summary head); /lastreply and /image anchor to the newest row instead.
+func isPromptAffectingCommand(raw string) bool {
+	text := strings.TrimPrefix(strings.TrimSpace(raw), "/")
+	head, _ := splitCommand(text)
+	return strings.EqualFold(head, "db")
+}
+
+// runInboundCommands scans the new user prompt for request-side command rules
+// once at send time (not on prompt rebuilds). The phase splits the work: the
+// prompt-affecting half runs on the text before the payload is built (turnID 0,
+// no row yet), the row-dependent half after the boundary row is committed.
+func (m *Manager) runInboundCommands(ctx context.Context, chatID int64, text string, turnID int64, phase inboundPhase) {
 	commands := m.regexEngine(ctx, chatID).CommandsRequest(
 		text, regex.TargetUserMessage, regex.GroupHistory, 0)
+	var anchor *int64
+	if phase == inboundAfterRow && turnID > 0 {
+		anchor = &turnID
+	}
+	kept := make([]regex.Command, 0, len(commands))
+	for _, command := range commands {
+		if isPromptAffectingCommand(command.Text) == (phase == inboundBeforePrompt) {
+			kept = append(kept, command)
+		}
+	}
+	if len(kept) == 0 {
+		return
+	}
 	replyCtx := action.ReplyContext{OwnerKind: "user", TargetKind: "universe"}
-	m.runRegexCommands(ctx, chatID, &turnID, commands, replyCtx)
+	m.runRegexCommands(ctx, chatID, anchor, kept, replyCtx)
 }

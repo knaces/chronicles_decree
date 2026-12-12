@@ -13,6 +13,7 @@ import (
 
 // RegenerateTurn streams a new candidate for one committed current-turn reply
 // and updates that exact row in place. Id and position never change.
+// S3: replaced by delete-then-generate (D-169 TR-6).
 func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit func(ReplyEvent) error) error {
 	if m.transport == nil {
 		return fmt.Errorf("chat: reply transport not configured")
@@ -36,11 +37,12 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 		unlock()
 		return err
 	}
-	if !currentTurnContains(turns, target.ID) {
+	scope := deriveTurnScope(chatID, turns)
+	if !scope.inTail(target) {
 		unlock()
 		return fmt.Errorf("%w: only the current turn can be regenerated", apperr.ErrValidation)
 	}
-	current := currentTurnRows(turns)
+	current := scope.Tail
 	partyResults := m.partyResultsFromTurns(ctx, chatID, current)
 	member := int64(0)
 	if target.Meta.OwnerKind == "party" {
@@ -66,7 +68,25 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 		return err
 	}
 	targetKey := slotLegacyKey(target)
-	m.turns.EnsureDerived(chatID, deriveCurrentTurn(chatID, turns))
+	m.turns.EnsureDerived(chatID, scope.Turn)
+	// The main reference is the last row the new prompt keeps: the user
+	// boundary for a scene reply (the model regenerates the reply to it), the
+	// primary reply for party/universe reactions (their text rides the
+	// SourcePartyReaction block). Either way the referenced row is stripped
+	// from history, so its text reaches the prompt exactly once.
+	keepThrough := regenerateKeepThroughRow(scope, target)
+	mainRef := turnMainRef(keepThrough.ID)
+	mainText := ""
+	if isReactionTarget(target) {
+		if keepThrough.Role == "assistant" {
+			mainText = keepThrough.Text
+		} else {
+			// A reaction without a committed primary cannot carry the main as
+			// an assistant message; keep every row instead of stripping the
+			// boundary out of the prompt.
+			mainRef = scroll.Main{Kind: scroll.MainContinue}
+		}
+	}
 	unlock()
 
 	if target.Meta.OwnerKind == "universe" &&
@@ -75,11 +95,11 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 		if target.Meta.TargetKind == "party_group" {
 			kind = universeResponseGroupParty
 		}
-		built, err = m.universeResponseMessages(ctx, chatID, kind, nil, partyResults, mainTurnReply(current))
+		built, err = m.universeResponseMessages(ctx, chatID, kind, nil, partyResults, mainRef, mainText)
 	} else if target.Meta.OwnerKind == "party" {
-		built, err = m.partyMessagesForMember(ctx, chatID, member, false, mainTurnReply(current))
+		built, err = m.partyMessagesForMember(ctx, chatID, member, false, mainRef, mainText)
 	} else {
-		built, err = m.buildMessagesForGeneration(ctx, chatID)
+		built, err = m.buildMessagesForGeneration(ctx, chatID, mainRef)
 	}
 	if err != nil {
 		return err
@@ -123,6 +143,29 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 	})
 }
 
+// isReactionTarget reports a party/universe reaction row (as opposed to the
+// scene reply to the user).
+func isReactionTarget(target storage.ChatTurn) bool {
+	return target.Meta.OwnerKind == "party" ||
+		(target.Meta.OwnerKind == "universe" &&
+			(target.Meta.TargetKind == "party" || target.Meta.TargetKind == "party_group"))
+}
+
+// regenerateKeepThroughRow is the last row a regenerated prompt keeps. A scene
+// reply regenerates against its user boundary; a party/universe reaction keeps
+// the primary reply whose text the reaction block already carries.
+func regenerateKeepThroughRow(scope turnScope, target storage.ChatTurn) storage.ChatTurn {
+	if !isReactionTarget(target) {
+		return scope.Boundary
+	}
+	for _, row := range scope.Tail {
+		if row.Role == "assistant" && defaultSlot(row) == "main" {
+			return row
+		}
+	}
+	return scope.Boundary
+}
+
 // updateRegeneratedTurn rewrites the committed target row in place and
 // publishes the candidate/history events. ok=false means the row is no longer
 // part of the current turn (a new prompt landed first).
@@ -142,7 +185,7 @@ func (m *Manager) updateRegeneratedTurn(ctx context.Context, chatID, turnID int6
 			break
 		}
 	}
-	if !found || !currentTurnContains(turns, turnID) {
+	if !found || !deriveTurnScope(chatID, turns).inTail(target) {
 		return storage.ChatTurn{}, 0, 0, false, nil
 	}
 	meta := target.Meta
@@ -164,43 +207,6 @@ func (m *Manager) updateRegeneratedTurn(ctx context.Context, chatID, turnID int6
 	}
 	m.notify(chatID, scroll.Change{OldestTouched: row.ID, Kind: scroll.ChangeEdited})
 	return row, index, total, true, nil
-}
-
-// currentTurnContains reports whether a row belongs to the newest prompt (or
-// the greeting-only frontier).
-func currentTurnContains(turns []storage.ChatTurn, turnID int64) bool {
-	start := currentTurnStart(turns)
-	if start < 0 {
-		return false
-	}
-	for _, turn := range turns[start:] {
-		if turn.ID == turnID {
-			return true
-		}
-	}
-	return false
-}
-
-// currentTurnRows returns the newest prompt and the rows after it, or the
-// greeting-only tail.
-func currentTurnRows(turns []storage.ChatTurn) []storage.ChatTurn {
-	start := currentTurnStart(turns)
-	if start < 0 {
-		return nil
-	}
-	return append([]storage.ChatTurn(nil), turns[start:]...)
-}
-
-func currentTurnStart(turns []storage.ChatTurn) int {
-	if len(turns) == 0 {
-		return -1
-	}
-	for i := len(turns) - 1; i >= 0; i-- {
-		if turns[i].Role == "user" {
-			return i
-		}
-	}
-	return len(turns) - 1
 }
 
 // targetResponseTarget maps a committed turn to its from-provider target.

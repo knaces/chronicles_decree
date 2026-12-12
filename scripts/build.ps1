@@ -163,7 +163,6 @@ foreach ($path in @(
 }
 Copy-Item -Recurse -Force (Join-Path $repo "defaults") (Join-Path $out "defaults")
 New-Item -ItemType Directory -Force -Path (Join-Path $out "webui") | Out-Null
-Copy-Item -Force (Join-Path $webui "index.html") (Join-Path $out "webui")
 Copy-Item -Recurse -Force (Join-Path $webui "default") (Join-Path $out "webui\default")
 New-Item -ItemType Directory -Force -Path (Join-Path $out "companion") | Out-Null
 foreach ($name in @("compressor_server.py", "requirements.txt", "README.md", "setup-windows.ps1", "setup.sh")) {

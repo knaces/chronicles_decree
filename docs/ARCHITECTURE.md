@@ -2,7 +2,7 @@
 
 **Status:** current (Tier 1). Topology, dependency direction, storage tiers, config scope chain, request lifecycle, and global ownership only. Contracts: [subsystems/](subsystems/); facts: [generated/](generated/); overview: [readme.md](../readme.md); commands: [AGENTS.md](../AGENTS.md).
 
-Chronicles Decree ("ScrollCache Engine") is an LLM roleplay/chat platform: one CGo-free Go binary serves the REST/SSE API and the built Lit frontend, persists state in SQLite, and can supervise an optional Python LLMLingua-2 sidecar; breaking changes are allowed until 1.0. Layout: `server/` backend (`main` is wiring), `webui/` Lit SPA, `defaults/` shipped JSON/JSONC, `companion/` optional sidecar, `packaging/` and `builds/` deployment assets.
+Chronicles Decree ("ScrollCache Engine") is an LLM roleplay/chat platform: one CGo-free Go binary serves the REST/SSE API and built UI folders (one folder per UI id; the server never parses UI routes), persists state in SQLite, and can supervise an optional Python LLMLingua-2 sidecar; breaking changes are allowed until 1.0. Layout: `server/` backend (`main` is wiring), `webui/` Lit SPA, `defaults/` shipped JSON/JSONC, `companion/` optional sidecar, `packaging/` and `builds/` deployment assets.
 
 ## Processes and boundaries
 
@@ -38,7 +38,7 @@ api      -->  regex  (pre/post transforms at the transport boundary)
 | Tier | File | Owns |
 |---|---|---|
 | System | `App_Core.db` | Accounts, login families/tokens, invites, system config |
-| Profile | `users/<id>/profile.db` | APIs/connections/secrets, libraries, universes, characters, media index, prompt defaults |
+| Profile | `users/<id>/profile.db` | APIs/connections/secrets, libraries, universes, characters, media index, prompt defaults, per-UI `ui_state` |
 | Chat | `users/<id>/chats/Chat_<id>.db` | Settings, chatlog, lorebook, party roster, images, favorites, FTS index |
 
 Three isolated tiers; each owns its own `schema_version` and changes only by appended migrations (owner: [data.md](subsystems/data.md)); every handle opens with WAL and pragmas on the DSN, `SetMaxOpenConns(1)`, and closes lazily when idle, and cross-tier references are explicit ids with only `universe_character` cascading.
@@ -60,6 +60,7 @@ Runtime values resolve strictly broad to narrow: `application -> profile -> prof
 - **Extension seams:** stubs such as `tts.Provider` and adapters such as `compressor.Provider` are interface contracts wired through job runners, never branches in the prompt pipeline.
 - **Temporary markers:** every `TODO`/`FIXME`/`XXX`/`HACK` names what is temporary and when it can be removed; the live list is [generated/temporary-code.md](generated/temporary-code.md).
 - **Version policy:** the build version is stamped from `git describe` and packaged `VERSION`/`-version` must match; schema tiers version independently; at 1.0 migrations, previous-format import, and operator backup/restore become release gates.
+- **React theme pipeline:** `theme/active` row -> `UiConfig` -> `buildMantineTheme` + CSS-variable resolver + `<style id="ui-tokens">`; layer order `mantine, mantine-contextmenu, mantine-window, mantine-border-animate, ui-base, ui-components, ui-overrides`; only `design/z-index.ts` owns overlay constants.
 
 ## Subsystem index
 

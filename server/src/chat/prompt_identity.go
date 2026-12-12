@@ -22,19 +22,23 @@ func (m *Manager) windowFor(ctx context.Context, chatID int64, win scroll.Window
 	return m.ContextWindow(ctx, chatID)
 }
 
-// userWindow is the scene/main-reply surface pull window.
-func userWindow() scroll.Window {
-	return scroll.Window{Surface: promptscope.User}
+// userWindow is the scene/main-reply surface pull window. main is the request's
+// newest message; the zero value continues from the tail.
+func userWindow(main scroll.Main) scroll.Window {
+	return scroll.Window{Surface: promptscope.User, Main: main}
 }
 
 // partyWindow is the piggyback party surface (chat grouping).
-func partyWindow(connID int64) scroll.Window {
-	return scroll.Window{ConnID: connID, Surface: promptscope.Party}
+func partyWindow(connID int64, main scroll.Main) scroll.Window {
+	return scroll.Window{ConnID: connID, Surface: promptscope.Party, Main: main}
 }
 
 // partyShortWindow is the short party surface (party_rows grouping).
-func partyShortWindow(connID int64) scroll.Window {
-	return scroll.Window{ConnID: connID, Surface: promptscope.Party, Grouping: scroll.GroupPartyRows}
+func partyShortWindow(connID int64, main scroll.Main) scroll.Window {
+	return scroll.Window{
+		ConnID: connID, Surface: promptscope.Party,
+		Grouping: scroll.GroupPartyRows, Main: main,
+	}
 }
 
 // generationIdentity is the provider cache key: base URL + secret account +
@@ -136,7 +140,8 @@ func (m *Manager) renderProfile(ctx context.Context, chatID int64, plan scroll.P
 	return profilePrompt{
 		messages: prompt.Messages(blocks, rules),
 		window: scroll.Window{
-			ConnID: plan.ConnID, Surface: surface, Grouping: plan.Grouping, Profile: kind,
+			ConnID: plan.ConnID, Surface: surface, Grouping: plan.Grouping,
+			Profile: kind, Main: plan.MainRef,
 		},
 		payload: payload,
 		budget:  budget,

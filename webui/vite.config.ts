@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 
 // The app source lives in app/; the build lands in default/ (served by
-// the Go binary at /default/). webui/index.html is a static redirect.
+// the Go binary at /default/).
 export default defineConfig({
   root: "app",
   base: "/default/",

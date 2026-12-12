@@ -124,7 +124,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **20**
+`schema_version`: **21**
 
 ### `api`
 
@@ -355,6 +355,28 @@ Indexes:
 | Index | Unique | Columns | Origin | Partial |
 |---|---|---|---|---|
 | `sqlite_autoindex_secret_1` | yes | name | u | no |
+
+### `ui_state`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `ui_id` | TEXT | no | — | yes |
+| 1 | `namespace` | TEXT | no | — | yes |
+| 2 | `key` | TEXT | no | — | yes |
+| 3 | `scope` | TEXT | no | — | yes |
+| 4 | `revision` | INTEGER | no | — | no |
+| 5 | `schema_version` | INTEGER | no | — | no |
+| 6 | `updated_at` | INTEGER | no | — | no |
+| 7 | `bytes` | INTEGER | no | — | no |
+| 8 | `value` | TEXT | no | — | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `idx_ui_state_scope` | no | scope | c | no |
+| `idx_ui_state_ui_scope` | no | ui_id, scope | c | no |
+| `sqlite_autoindex_ui_state_1` | yes | ui_id, namespace, key, scope | pk | no |
 
 ### `universe`
 

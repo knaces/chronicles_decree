@@ -27,6 +27,7 @@ import (
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/secrets"
 	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/uistate"
 	"chronicles-decree/server/src/universe"
 	"chronicles-decree/server/src/user"
 )
@@ -202,6 +203,7 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 		APIs: apis, Secrets: secretsMgr, Users: users,
 		Promptbook: promptbooks, Characters: characters, Lorebooks: lorebooks,
 		QuickReplies: replies,
+		UIState:      uistate.New(store),
 		ModelInfo:    modelinfo.New(t.TempDir()),
 		Defaults:     testDefaults(t),
 		ResetProfile: func(_ context.Context, clearConnections bool) (any, error) {

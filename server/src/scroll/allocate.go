@@ -15,8 +15,10 @@ const (
 
 // groupTurns collapses chatlog rows into logical turns. In full_round
 // mode a logical turn is one user prompt plus all replies until the next
-// user prompt. In party_rows mode consecutive user/party rows group
-// together and main/system rows form singleton groups.
+// user prompt or greeting. In party_rows mode consecutive user/party rows
+// group together and main/system rows form singleton groups. A greeting row
+// is a boundary in both modes: it opens its own group and never joins a
+// prompt group, so it is never part of the current turn.
 func groupTurns(turns []storage.ChatTurn, mode string) [][]storage.ChatTurn {
 	if len(turns) == 0 {
 		return nil
@@ -31,6 +33,11 @@ func groupTurns(turns []storage.ChatTurn, mode string) [][]storage.ChatTurn {
 	}
 	if mode == GroupPartyRows {
 		for _, t := range turns {
+			if isGreetingRow(t) {
+				flush()
+				groups = append(groups, []storage.ChatTurn{t})
+				continue
+			}
 			isPartyOrUser := t.Role == "user" || (t.Member != nil && *t.Member > 0)
 			if isPartyOrUser {
 				current = append(current, t)
@@ -43,6 +50,11 @@ func groupTurns(turns []storage.ChatTurn, mode string) [][]storage.ChatTurn {
 		return groups
 	}
 	for _, t := range turns {
+		if isGreetingRow(t) {
+			flush()
+			groups = append(groups, []storage.ChatTurn{t})
+			continue
+		}
 		if t.Role == "user" && len(current) > 0 {
 			flush()
 		}
@@ -50,6 +62,166 @@ func groupTurns(turns []storage.ChatTurn, mode string) [][]storage.ChatTurn {
 	}
 	flush()
 	return groups
+}
+
+// isGreetingRow reports a greeting row by its stored markers. It mirrors the
+// chat overlay's boundary predicate for the greeting half.
+func isGreetingRow(t storage.ChatTurn) bool {
+	return t.Origin == "greeting" || t.Meta.OwnerKind == "greeting"
+}
+
+// mainPlan is the resolved pull main: the history rows allocation may use,
+// their grouping, the current-turn token charge, the index where MRT ends, and
+// the trailing main block(s) the profile seam renders after history.
+type mainPlan struct {
+	history []storage.ChatTurn
+	groups  [][]storage.ChatTurn
+	ct      int
+	mrtEnd  int
+	blocks  []Block
+}
+
+// resolveMain resolves a pull's main against the already-loaded turn list; the
+// scroll layer never asks chat for the main text. kinds:
+//
+//   - MainText: history is every row; the text is a synthetic user main after
+//     history and is charged as CT.
+//   - MainTurnRefs: history is the rows before the earliest referenced row; the
+//     referenced rows, in caller order, are the main. A user ref is the CT; an
+//     assistant ref leaves CT on the last user row before it.
+//   - MainContinue: history is every row; the directive (if any) is a transient
+//     user block after the tail; CT stays the newest user row.
+func resolveMain(turns []storage.ChatTurn, main Main, counter tokenizer.Counter, mode string) mainPlan {
+	plan := mainPlan{history: turns}
+	var userRef *storage.ChatTurn
+	if main.Kind == MainTurnRefs {
+		refs, earliest, ok := resolveMainRefs(turns, main.TurnIDs)
+		if ok {
+			if earliest.Role == "user" {
+				userRef = &earliest
+			}
+			cut := 0
+			for i, t := range turns {
+				if turnBefore(t, earliest) {
+					cut = i + 1
+				}
+			}
+			plan.history = turns[:cut]
+			for _, t := range refs {
+				block := MainBlock(t.Role, t.Text)
+				if block == nil {
+					continue
+				}
+				block.TurnID = t.ID
+				block.Member = t.Member
+				block.Tokens = count(counter, t.Text)
+				plan.blocks = append(plan.blocks, *block)
+			}
+		}
+	}
+	plan.groups = groupTurns(plan.history, mode)
+	currentIdx := lastUserGroup(plan.groups)
+
+	switch {
+	case main.Kind == MainText:
+		plan.ct = count(counter, main.Text)
+		// The synthetic main is the current turn; the newest history group
+		// is the most recent round.
+		plan.mrtEnd = len(plan.groups)
+		plan.blocks = appendTextMain(plan.blocks, "user", main.Text, counter)
+	case userRef != nil:
+		// The referenced user boundary is the prompt; the rows before it are
+		// the most recent rounds.
+		plan.ct = count(counter, userRef.Text)
+		plan.mrtEnd = len(plan.groups)
+	default:
+		plan.ct = currentTurnTokens(plan.groups, currentIdx, counter)
+		plan.mrtEnd = mrtEndFor(currentIdx, plan.groups)
+		if main.Kind == MainContinue {
+			plan.blocks = appendTextMain(plan.blocks, "user", main.Text, counter)
+		}
+	}
+	return plan
+}
+
+// appendTextMain appends one synthetic main block when text is non-empty.
+func appendTextMain(blocks []Block, role, text string, counter tokenizer.Counter) []Block {
+	block := MainBlock(role, text)
+	if block == nil {
+		return blocks
+	}
+	block.Tokens = count(counter, text)
+	return append(blocks, *block)
+}
+
+// resolveMainRefs maps turn ids to rows in caller order. The earliest row by
+// (position, id) is the truncation boundary.
+func resolveMainRefs(turns []storage.ChatTurn, ids []int64) ([]storage.ChatTurn, storage.ChatTurn, bool) {
+	if len(ids) == 0 {
+		return nil, storage.ChatTurn{}, false
+	}
+	byID := make(map[int64]storage.ChatTurn, len(turns))
+	for _, t := range turns {
+		byID[t.ID] = t
+	}
+	refs := make([]storage.ChatTurn, 0, len(ids))
+	var earliest storage.ChatTurn
+	found := false
+	for _, id := range ids {
+		row, ok := byID[id]
+		if !ok {
+			continue
+		}
+		refs = append(refs, row)
+		if !found || turnBefore(row, earliest) {
+			earliest = row
+			found = true
+		}
+	}
+	return refs, earliest, found
+}
+
+// turnBefore reports whether a is ordered before b by (position, id).
+func turnBefore(a, b storage.ChatTurn) bool {
+	if a.Position != b.Position {
+		return a.Position < b.Position
+	}
+	return a.ID < b.ID
+}
+
+// lastUserGroup is the newest group holding a user row (-1 when none).
+func lastUserGroup(groups [][]storage.ChatTurn) int {
+	for i := len(groups) - 1; i >= 0; i-- {
+		for _, t := range groups[i] {
+			if t.Role == "user" {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// currentTurnTokens measures the newest user row (the primary payload), not
+// the whole group: party/universe replies are volatile tail, not CT.
+func currentTurnTokens(groups [][]storage.ChatTurn, idx int, counter tokenizer.Counter) int {
+	if idx < 0 || idx >= len(groups) {
+		return 0
+	}
+	for _, t := range groups[idx] {
+		if t.Role == "user" {
+			return count(counter, t.Text)
+		}
+	}
+	return 0
+}
+
+// mrtEndFor is the group index where MRT ends. With a current-turn group it is
+// that group (CT is excluded); otherwise every group is a recent round.
+func mrtEndFor(currentIdx int, groups [][]storage.ChatTurn) int {
+	if currentIdx < 0 {
+		return len(groups)
+	}
+	return currentIdx
 }
 
 func groupTokens(group []storage.ChatTurn, counter tokenizer.Counter, compressed bool) int {

@@ -43,18 +43,20 @@ const (
 func (k universeResponseKind) party() bool { return k != universeResponseUser }
 
 // universeResponseMessages builds the provider messages for one universe
-// response. members/results are the reacting party set for party kinds;
-// mainReply is the current turn's committed main reply text. The returned
-// window is the surface payload the call will send, so cache hints and the
-// stored response id stay on the same entry.
+// response. members/results are the reacting party set for party kinds; main is
+// the request's newest message (a user text not yet a row, or the referenced
+// committed row) and mainText is the assistant main text a party/universe
+// reaction owns. The returned window is the surface payload the call will send,
+// so cache hints and the stored response id stay on the same entry.
 func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
-	kind universeResponseKind, members []partyMember, results []partyResult, mainReply string,
+	kind universeResponseKind, members []partyMember, results []partyResult,
+	main scroll.Main, mainText string,
 ) (profilePrompt, error) {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil {
 		return profilePrompt{}, err
 	}
-	win := userWindow()
+	win := userWindow(main)
 	var partyGen *generation
 	specialized := false
 	if kind.party() {
@@ -69,7 +71,7 @@ func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 		chatGen, chatErr := m.prepareGenerationFor(ctx, chatID, 0)
 		specialized = chatErr != nil || !m.sameIdentity(ctx, partyGen, chatGen) ||
 			partySpecializedEnabled(&partyGen.rc)
-		win = scroll.Window{ConnID: connID, Surface: promptscope.Universe}
+		win = scroll.Window{ConnID: connID, Surface: promptscope.Universe, Main: main}
 		if specialized {
 			win.Grouping = scroll.GroupPartyRows
 		}
@@ -83,7 +85,7 @@ func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 			members = reacting
 		}
 	}
-	plan := m.universePlan(ctx, chatID, settings, kind, members, results, mainReply, payload, specialized, partyGen)
+	plan := m.universePlan(ctx, chatID, settings, kind, members, results, main, mainText, payload, specialized, partyGen)
 	return m.renderProfile(ctx, chatID, plan), nil
 }
 
@@ -91,7 +93,7 @@ func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 // block order; this fills the semantic pieces for the selected surface.
 func (m *Manager) universePlan(ctx context.Context, chatID int64,
 	settings PartySettings, kind universeResponseKind,
-	members []partyMember, results []partyResult, mainReply string,
+	members []partyMember, results []partyResult, main scroll.Main, mainText string,
 	payload scroll.Payload, specialized bool, partyGen *generation,
 ) scroll.ProfilePlan {
 	prefix, turns, postInstructions, promptbookPost := splitUniversePayload(payload.Blocks)
@@ -105,11 +107,22 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 	if kind == universeResponseUser {
 		userGen := settings.UniverseGeneration.User
 		notice := m.deferredPartyNotice(ctx, chatID)
+		// The engine resolves the main (the new message, the referenced row,
+		// or a continue directive) into payload.Main. A payload without one
+		// (legacy/embedded scroll double) keeps the newest history user turn
+		// as the wrapped main.
+		mainBlocks := wrapMainBlocks(payload.Main, userGen.Header, userGen.Footer)
+		wrapped := turns
+		if len(mainBlocks) == 0 {
+			wrapped = wrapUserTurns(turns, userGen.Header, userGen.Footer)
+		}
 		plan := scroll.ProfilePlan{
 			Kind: scroll.ProfileScene, Surface: promptscope.User,
 			Prefix:           prefix,
 			ActiveInfo:       characterInfoBlock(m.activeMembers(ctx, chatID)),
-			WrappedTurns:     wrapUserTurns(turns, userGen.Header, userGen.Footer),
+			WrappedTurns:     wrapped,
+			Main:             mainBlocks,
+			MainRef:          main,
 			Notice:           notice,
 			PostInstructions: postInstructions,
 			PromptbookPost:   promptbookPost,
@@ -139,7 +152,8 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 			Kind: scroll.ProfileUniverseShort, Surface: promptscope.Universe,
 			Grouping: scroll.GroupPartyRows, ConnID: connID,
 			Lore: lore, Turns: history, MemberInfo: memberInfo,
-			MainReply:      mainReply,
+			Main:           assistantMain(mainText),
+			MainRef:        main,
 			Reactions:      reactions,
 			ReactionHeader: partyConfig.Header, ReactionFooter: partyConfig.Footer,
 			Pacing: partyConfig.Pacing.Directive(), Post: fallbackReactionPost(post),
@@ -153,7 +167,8 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 		Kind: scroll.ProfileUniverseParty, Surface: promptscope.Universe,
 		ConnID: connID,
 		Prefix: prefix, Turns: turns, MemberInfo: characterInfoBlock(members),
-		MainReply:      mainReply,
+		Main:           assistantMain(mainText),
+		MainRef:        main,
 		Reactions:      reactions,
 		ReactionHeader: partyConfig.Header, ReactionFooter: partyConfig.Footer,
 		Pacing: partyConfig.Pacing.Directive(), Post: fallbackReactionPost(post),
@@ -162,6 +177,35 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 		BasePrefixHash: payload.PrefixHash,
 		TrimPrefix:     len(prefix), MaxWindow: maxWindow,
 	}
+}
+
+// assistantMain is the party/universe main seam: the referenced assistant row
+// (the primary reply) the caller owns. The engine strips that row from Turns,
+// so the text appears exactly once.
+func assistantMain(text string) []scroll.Block {
+	if block := scroll.MainBlock("assistant", text); block != nil {
+		return []scroll.Block{*block}
+	}
+	return nil
+}
+
+// wrapMainBlocks applies the configured user header/footer to the user-role
+// main block. Assistant mains (a referenced reply) are never wrapped.
+func wrapMainBlocks(main []scroll.Block, header, footer string) []scroll.Block {
+	header = strings.TrimSpace(header)
+	footer = strings.TrimSpace(footer)
+	if len(main) == 0 || (header == "" && footer == "") {
+		return main
+	}
+	out := make([]scroll.Block, len(main))
+	copy(out, main)
+	for i := len(out) - 1; i >= 0; i-- {
+		if out[i].Role == "user" {
+			out[i].Text = wrapText(out[i].Text, header, footer)
+			break
+		}
+	}
+	return out
 }
 
 // fallbackReactionPost keeps the historical default when the configured party
@@ -333,28 +377,18 @@ func partyReactionsText(results []partyResult, prefix, suffix string) string {
 	return "Party responses:\n" + strings.Join(lines, "\n")
 }
 
-// deferredPartyNotice names the party members whose committed turns sit
-// just before the latest user message. Rows are committed by
-// AppendTurn before the new user turn, so the notice never duplicates
-// the reaction text.
+// deferredPartyNotice names the party members whose committed turns sit at the
+// tail of the current turn, just before the prompt being sent. The prompt row is
+// written after the payload is built (M-6), so the notice reads the tail after
+// the last user row and never duplicates the reaction text.
 func (m *Manager) deferredPartyNotice(ctx context.Context, chatID int64) string {
 	turns, err := m.store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		return ""
 	}
-	lastUser := -1
-	for i := len(turns) - 1; i >= 0; i-- {
-		if turns[i].Role == "user" {
-			lastUser = i
-			break
-		}
-	}
-	if lastUser < 0 {
-		return ""
-	}
 	var ids []int64
 	seen := map[int64]bool{}
-	for i := lastUser - 1; i >= 0; i-- {
+	for i := len(turns) - 1; i >= 0; i-- {
 		t := turns[i]
 		if t.Role == "user" {
 			break

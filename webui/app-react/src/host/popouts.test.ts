@@ -1,0 +1,213 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_POPOUT_SIZE,
+  MAX_POPOUTS,
+  createPopoutRegistry,
+  installUnloadGuard,
+  popoutKey,
+  popoutWindowName,
+} from "./popouts";
+import type { PopoutWindow } from "./popouts";
+
+interface FakeHandle extends PopoutWindow {
+  focusCalls: number;
+  closeCalls: number;
+}
+
+function makeHandle(): FakeHandle {
+  const handle: FakeHandle = {
+    closed: false,
+    focusCalls: 0,
+    closeCalls: 0,
+    focus() {
+      handle.focusCalls += 1;
+    },
+    close() {
+      handle.closeCalls += 1;
+    },
+  };
+  return handle;
+}
+
+interface OpenCall {
+  url: string;
+  name: string;
+  features: string;
+  handle: FakeHandle;
+}
+
+function setup(deps: { screenSize?: () => { width: number; height: number }; onCloseRequest?: (key: string) => void } = {}) {
+  const opens: OpenCall[] = [];
+  const registry = createPopoutRegistry({
+    uiId: "react",
+    open: (url, name, features) => {
+      const handle = makeHandle();
+      opens.push({ url, name, features, handle });
+      return handle;
+    },
+    screenSize: deps.screenSize ?? (() => ({ width: 1280, height: 900 })),
+    onCloseRequest: deps.onCloseRequest,
+  });
+  return { opens, registry };
+}
+
+function featuresMap(features: string): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const part of features.split(",")) {
+    const [name, value = ""] = part.split("=");
+    map[name] = value;
+  }
+  return map;
+}
+
+describe("popoutKey", () => {
+  it("serializes one, two, and three parts", () => {
+    expect(popoutKey({ kind: "party" })).toBe("party");
+    expect(popoutKey({ kind: "party", chatId: 5 })).toBe("party:5");
+    expect(popoutKey({ kind: "party", chatId: "abc", tab: "log" })).toBe("party:abc:log");
+  });
+
+  it("never appends a tab without a chat id", () => {
+    expect(popoutKey({ kind: "party", tab: "lore" })).toBe("party");
+  });
+});
+
+describe("popoutWindowName", () => {
+  it("uses the chronicles-<ui>-<key> shape", () => {
+    expect(popoutWindowName("react", popoutKey({ kind: "party", chatId: 5, tab: "log" }))).toBe(
+      "chronicles-react-party-5-log",
+    );
+  });
+
+  it("truncates to 60 characters", () => {
+    const name = popoutWindowName("react", "k".repeat(80));
+    expect(name).toHaveLength(60);
+    expect(name.startsWith("chronicles-react-")).toBe(true);
+  });
+});
+
+describe("open", () => {
+  it("builds the popout url and required features", () => {
+    const { opens, registry } = setup();
+    expect(registry.open({ kind: "party", chatId: 5, tab: "log" })).toBe("opened");
+    expect(opens[0].url).toBe("/react/window/party?chat=5&tab=log");
+    expect(opens[0].name).toBe("chronicles-react-party-5-log");
+    expect(opens[0].features).toContain("popup=yes");
+    expect(opens[0].features).not.toContain("noopener");
+    expect(featuresMap(opens[0].features)).toMatchObject({
+      width: String(DEFAULT_POPOUT_SIZE[0]),
+      height: String(DEFAULT_POPOUT_SIZE[1]),
+      left: "0",
+      top: "0",
+    });
+  });
+
+  it("focuses the existing handle instead of opening a second window", () => {
+    const { opens, registry } = setup();
+    expect(registry.open({ kind: "party", chatId: 5 })).toBe("opened");
+    expect(registry.open({ kind: "party", chatId: 5 })).toBe("focused");
+    expect(opens).toHaveLength(1);
+    expect(opens[0].handle.focusCalls).toBe(1);
+  });
+
+  it("drops a closed handle and reopens it", () => {
+    const { opens, registry } = setup();
+    registry.open({ kind: "party" });
+    opens[0].handle.closed = true;
+    expect(registry.isOpen("party")).toBe(false);
+    expect(registry.open({ kind: "party" })).toBe("opened");
+    expect(opens).toHaveLength(2);
+  });
+
+  it("rejects past the concurrent popout cap", () => {
+    const { opens, registry } = setup();
+    for (let index = 0; index < MAX_POPOUTS; index += 1) {
+      expect(registry.open({ kind: `kind-${index}` })).toBe("opened");
+    }
+    expect(registry.open({ kind: "kind-overflow" })).toBe("rejected");
+    expect(opens).toHaveLength(MAX_POPOUTS);
+  });
+
+  it("frees a slot when a capped handle has closed", () => {
+    const { opens, registry } = setup();
+    for (let index = 0; index < MAX_POPOUTS; index += 1) registry.open({ kind: `kind-${index}` });
+    opens[0].handle.closed = true;
+    expect(registry.open({ kind: "kind-overflow" })).toBe("opened");
+  });
+
+  it("clamps geometry into the screen", () => {
+    const { opens, registry } = setup({ screenSize: () => ({ width: 1000, height: 800 }) });
+    registry.open({ kind: "party" }, { width: 5000, height: 5000, left: 5000, top: 5000 });
+    expect(featuresMap(opens[0].features)).toMatchObject({ width: "1000", height: "800", left: "0", top: "0" });
+  });
+
+  it("keeps in-screen geometry and falls back for empty values", () => {
+    const { opens, registry } = setup({ screenSize: () => ({ width: 1000, height: 800 }) });
+    registry.open({ kind: "one" }, { width: 600, height: 400, left: 100, top: 50 });
+    expect(featuresMap(opens[0].features)).toMatchObject({ width: "600", height: "400", left: "100", top: "50" });
+    registry.open({ kind: "two" }, { width: 0, height: -10, left: -5, top: -5 });
+    expect(featuresMap(opens[1].features)).toMatchObject({
+      width: String(DEFAULT_POPOUT_SIZE[0]),
+      height: String(DEFAULT_POPOUT_SIZE[1]),
+      left: "0",
+      top: "0",
+    });
+  });
+});
+
+describe("lifecycle", () => {
+  it("requests a close through the channel and never calls handle.close()", () => {
+    const onCloseRequest = vi.fn();
+    const { opens, registry } = setup({ onCloseRequest });
+    registry.open({ kind: "party", chatId: 5 });
+    registry.requestClose("party:5");
+    expect(onCloseRequest).toHaveBeenCalledWith("party:5");
+    expect(opens[0].handle.closeCalls).toBe(0);
+  });
+
+  it("reports closed keys from prune", () => {
+    const { opens, registry } = setup();
+    registry.open({ kind: "one" });
+    registry.open({ kind: "two" });
+    opens[1].handle.closed = true;
+    expect(registry.keys()).toEqual(["one", "two"]);
+    expect(registry.prune()).toEqual(["two"]);
+    expect(registry.keys()).toEqual(["one"]);
+  });
+
+  it("focus returns false for unknown or closed keys", () => {
+    const { opens, registry } = setup();
+    expect(registry.focus("missing")).toBe(false);
+    registry.open({ kind: "one" });
+    opens[0].handle.closed = true;
+    expect(registry.focus("one")).toBe(false);
+  });
+});
+
+describe("installUnloadGuard", () => {
+  it("preventDefaults only while dirty and detaches on dispose", () => {
+    const listeners: Function[] = [];
+    const target = {
+      addEventListener: (_type: string, handler: Function) => {
+        listeners.push(handler);
+      },
+      removeEventListener: (_type: string, handler: Function) => {
+        listeners.splice(listeners.indexOf(handler), 1);
+      },
+    };
+    let dirty = false;
+    const dispose = installUnloadGuard(() => dirty, target);
+    expect(listeners).toHaveLength(1);
+
+    const event = { preventDefault: vi.fn() };
+    listeners[0](event);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+
+    dirty = true;
+    listeners[0](event);
+    expect(event.preventDefault).toHaveBeenCalledTimes(1);
+
+    dispose();
+    expect(listeners).toHaveLength(0);
+  });
+});

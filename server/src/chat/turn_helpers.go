@@ -4,18 +4,17 @@ import (
 	"context"
 	"fmt"
 
+	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 )
 
-// mainTurnReply returns a turn set's committed main reply text.
-func mainTurnReply(turns []storage.ChatTurn) string {
-	for _, t := range turns {
-		slot := defaultSlot(t)
-		if slot == "main" && t.Role == "assistant" {
-			return t.Text
-		}
+// turnMainRef builds the payload main for a referenced committed row. A row id
+// of 0 means there is no reference: the pull continues from the tail.
+func turnMainRef(turnID int64) scroll.Main {
+	if turnID <= 0 {
+		return scroll.Main{Kind: scroll.MainContinue}
 	}
-	return ""
+	return scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: []int64{turnID}}
 }
 
 // defaultSlot maps a stored turn to its stable current-turn slot key.

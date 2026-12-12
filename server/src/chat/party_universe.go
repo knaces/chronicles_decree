@@ -31,7 +31,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, token stri
 		if err != nil {
 			return err
 		}
-		built, err := m.universeResponseMessages(ctx, chatID, universeResponseGroupParty, members, results, mainReply)
+		built, err := m.universeResponseMessages(ctx, chatID, universeResponseGroupParty, members, results, turnMainRef(mainTurnID), mainReply)
 		if err != nil {
 			return err
 		}
@@ -70,7 +70,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, token stri
 			if err != nil {
 				return err
 			}
-			built, err := m.universeResponseMessages(ctx, chatID, universeResponseSingleParty, membersForResult(members, r), []partyResult{r}, mainReply)
+			built, err := m.universeResponseMessages(ctx, chatID, universeResponseSingleParty, membersForResult(members, r), []partyResult{r}, turnMainRef(mainTurnID), mainReply)
 			if err != nil {
 				return err
 			}
