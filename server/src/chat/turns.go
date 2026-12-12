@@ -110,6 +110,10 @@ func (m *Manager) syncGreetingTurnLocked(ctx context.Context, chatID int64) (sto
 	if err != nil {
 		return storage.ChatTurn{}, false, err
 	}
+	// The row keeps its id/position, so the open panel and the scroll engine
+	// both need the rewritten text. A greeting is not a prompt user turn:
+	// no prompt metadata goes stale.
+	m.notify(chatID, scroll.Change{OldestTouched: target.ID, Kind: scroll.ChangeEdited})
 	return updated, true, nil
 }
 
@@ -126,6 +130,9 @@ func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text strin
 	defer unlock()
 	turn, err := m.store.ChatTurnByID(ctx, chatID, turnID)
 	if err != nil {
+		return err
+	}
+	if err := m.ensureMutable(ctx, chatID, turnID, "edit"); err != nil {
 		return err
 	}
 	if err := m.store.EditChatTurnText(ctx, chatID, turnID, text); err != nil {
@@ -145,7 +152,8 @@ func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text strin
 		return err
 	}
 	// A current-turn row updates its in-panel candidate; an older row only
-	// needs the history patch. Neither path drops the frontier.
+	// needs the history patch. Neither path drops the frontier. The re-read row
+	// carries the cleared summary, so the overlay never resurrects the stale one.
 	m.turns.UpdateCommittedText(chatID, slotLegacyKey(updated), updated.ID, updated.Text,
 		summaryText(updated.Summary), updated.Meta, updated.Meta.Prompt)
 	m.turns.PublishHistoryPatch(chatID, updated)
@@ -161,8 +169,62 @@ func summaryText(summary *string) string {
 	return *summary
 }
 
-// DeleteTurn removes a turn and notifies the engine with the turn id
-// as oldest touched.
+// turnEdgeOf is the (position, id) ordering edge of one row.
+func turnEdgeOf(t storage.ChatTurn) storage.TurnEdge {
+	return storage.TurnEdge{Position: t.Position, ID: t.ID}
+}
+
+// nextBoundaryEdge returns the edge of the first boundary ordered after row by
+// (position, id), or nil when row is the newest boundary. turns is in display
+// order, and isBoundary/turnEdgeAfter are the overlay's only scope rules.
+func nextBoundaryEdge(turns []storage.ChatTurn, row storage.ChatTurn) *storage.TurnEdge {
+	for i := range turns {
+		candidate := turns[i]
+		if !isBoundary(candidate) || !turnEdgeAfter(candidate, row) {
+			continue
+		}
+		edge := turnEdgeOf(candidate)
+		return &edge
+	}
+	return nil
+}
+
+// publishDeletedRowsLocked runs the post-commit consequences shared by every
+// delete path: downstream prompts go stale, edit leases clear, activity
+// touches, scroll is notified, then history_delete is broadcast. Any close or
+// reset follows this call, so history_delete can never arrive after it. The
+// caller holds the chat lock.
+func (m *Manager) publishDeletedRowsLocked(ctx context.Context, chatID int64, start float64, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	if err := m.store.MarkPromptStaleFrom(ctx, chatID, start, true); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		m.clearEditLease(chatID, id)
+	}
+	if err := m.store.TouchActivity(ctx, chatID); err != nil {
+		return err
+	}
+	m.notify(chatID, scroll.Change{OldestTouched: ids[0], Kind: scroll.ChangeDeleted})
+	m.turns.PublishHistoryDelete(chatID, ids...)
+	return nil
+}
+
+// deleteOneRowLocked is the single-row R6 delete shared by DeleteTurn and the
+// committed-candidate removal: one row, then the delete consequences.
+func (m *Manager) deleteOneRowLocked(ctx context.Context, chatID int64, row storage.ChatTurn) error {
+	if err := m.store.DeleteChatTurn(ctx, chatID, row.ID); err != nil {
+		return err
+	}
+	return m.publishDeletedRowsLocked(ctx, chatID, row.Position, []int64{row.ID})
+}
+
+// DeleteTurn removes a turn. A boundary row (user or greeting) deletes its whole
+// turn, bounded by the next boundary edge, so responses are never orphaned and
+// a later turn is never touched; any other row deletes one row. Deleting an
+// older sealed turn leaves the live turn open.
 func (m *Manager) DeleteTurn(ctx context.Context, chatID, turnID int64) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
@@ -170,20 +232,32 @@ func (m *Manager) DeleteTurn(ctx context.Context, chatID, turnID int64) error {
 	if err != nil {
 		return err
 	}
-	if err := m.store.DeleteChatTurn(ctx, chatID, turnID); err != nil {
+	if err := m.ensureMutable(ctx, chatID, turnID, "delete"); err != nil {
 		return err
 	}
-	if err := m.store.MarkPromptStaleFrom(ctx, chatID, turn.Position, true); err != nil {
+	if !isBoundary(turn) {
+		if err := m.deleteOneRowLocked(ctx, chatID, turn); err != nil {
+			return err
+		}
+		if m.turns.LiveTouchesIDs(chatID, []int64{turn.ID}) {
+			m.turns.DropTurn(chatID)
+		}
+		return nil
+	}
+	turns, err := m.store.ListChatTurns(ctx, chatID)
+	if err != nil {
 		return err
 	}
-	if err := m.store.TouchActivity(ctx, chatID); err != nil {
+	ids, _, err := m.store.DeleteChatTurnRange(ctx, chatID, turnEdgeOf(turn), nextBoundaryEdge(turns, turn), false)
+	if err != nil {
 		return err
 	}
-	m.turns.PublishHistoryDelete(chatID, turnID)
-	// The anchor or a reply in the frontier may have disappeared; let the
-	// next snapshot derive the new current turn from the surviving rows.
-	m.turns.DropTurn(chatID)
-	m.notify(chatID, scroll.Change{OldestTouched: turnID, Kind: scroll.ChangeDeleted})
+	if err := m.publishDeletedRowsLocked(ctx, chatID, turn.Position, ids); err != nil {
+		return err
+	}
+	if m.turns.LiveTouchesIDs(chatID, ids) {
+		m.turns.DropTurn(chatID)
+	}
 	return nil
 }
 
@@ -195,6 +269,16 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 	}
 	unlock := m.lockChat(chatID)
 	defer unlock()
+	// A live generation owns the turned boundary and everything after it; a
+	// destination inside that range would reorder rows the job still writes.
+	if err := m.ensureMutable(ctx, chatID, turnID, "move"); err != nil {
+		return err
+	}
+	if beforeTurnID > 0 {
+		if err := m.ensureMutable(ctx, chatID, beforeTurnID, "move"); err != nil {
+			return err
+		}
+	}
 	if err := m.store.MoveChatTurn(ctx, chatID, turnID, beforeTurnID); err != nil {
 		return err
 	}

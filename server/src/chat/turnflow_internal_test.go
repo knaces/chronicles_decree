@@ -17,9 +17,11 @@ func TestF3StaleDeltaRejected(t *testing.T) {
 	}
 	tm.Observe(7, turn.Token, &ReplyEvent{Kind: ReplyEventDelta, Text: "first"})
 
-	// A new boundary invalidates the token.
-	if token, _ := tm.InvalidateTurn(7); token != turn.Token {
-		t.Fatalf("invalidated token = %q, want %q", token, turn.Token)
+	// A new boundary settles the turn, clearing its token; the streamed prefix
+	// is handed back for the caller to commit.
+	commits, ok := tm.settleTake(7, turn.Token)
+	if !ok || len(commits) != 1 || commits[0].Text != "first" {
+		t.Fatalf("settle commits = %+v ok=%v", commits, ok)
 	}
 	tm.Observe(7, turn.Token, &ReplyEvent{Kind: ReplyEventDelta, Text: "late"})
 

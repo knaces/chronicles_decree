@@ -126,7 +126,7 @@ type Job struct {
 	ChatID     int64
 	Member     int64
 	TurnID     int64
-	Kind       string // reply | regenerate | image
+	Kind       string // reply | regenerate | continue | image
 	Operation  string
 	Priority   int
 	Prompt     string
@@ -138,6 +138,9 @@ type Job struct {
 	StartedAt  time.Time
 	FinishedAt time.Time
 	Err        error
+	// stages selects the regenerate stages (the party route carries R3's
+	// mask; the primary route carries the resolved request mask).
+	stages StageMask
 
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -216,7 +219,6 @@ const (
 	JobKindReply       = "reply"
 	JobKindRegenerate  = "regenerate"
 	JobKindContinue    = "continue"
-	JobKindParty       = "party"
 	JobKindImage       = "image"
 	JobKindEntityImage = "entity_image"
 )
@@ -272,13 +274,10 @@ func (jm *JobManager) registerRunners() {
 	jm.runners = map[string]jobRunner{
 		JobKindReply: {run: jm.runReplyJob},
 		JobKindRegenerate: {run: func(ctx context.Context, job *Job) error {
-			return jm.m.RegenerateTurn(ctx, job.ChatID, job.TurnID, jm.emitFn(job))
+			return jm.runRegenerateJob(ctx, job)
 		}},
 		JobKindContinue: {run: func(ctx context.Context, job *Job) error {
 			return jm.m.Continue(ctx, job.ChatID, job.TurnID, jm.emitFn(job))
-		}},
-		JobKindParty: {run: func(ctx context.Context, job *Job) error {
-			return jm.m.GenerateParty(ctx, job.ChatID, job.Member, jm.emitFn(job))
 		}},
 		JobKindImage: {
 			run:       func(ctx context.Context, job *Job) error { return jm.m.runImageJob(ctx, job) },
@@ -301,6 +300,21 @@ func (jm *JobManager) emitFn(job *Job) func(ReplyEvent) error {
 
 func (jm *JobManager) runReplyJob(ctx context.Context, job *Job) error {
 	return jm.m.Reply(ctx, job.ChatID, job.Prompt, jm.emitFn(job))
+}
+
+// runRegenerateJob runs the destructive primitive. A missing turn id is the
+// party route (R3): the current turn's primary is resolved first, and no
+// primary is a generate-required error.
+func (jm *JobManager) runRegenerateJob(ctx context.Context, job *Job) error {
+	afterID := job.TurnID
+	if afterID < 1 {
+		primary, err := jm.m.currentPrimaryTurn(ctx, job.ChatID)
+		if err != nil {
+			return err
+		}
+		afterID = primary.ID
+	}
+	return jm.m.regenerate(ctx, job.ChatID, afterID, job.stages, jm.emitFn(job))
 }
 
 func (jm *JobManager) ticker() {

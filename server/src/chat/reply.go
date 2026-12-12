@@ -1,17 +1,15 @@
 // Reply pipeline: the session manager's "Reply Message" flow (spec
-// §Server Backend): append the user turn, pull the scroll payload,
-// call the provider transport, stream deltas, then persist the
-// assistant turn with its command-written summary and notify scroll.
+// §Server Backend): build the Scroll payload with the new message as its main,
+// dispatch the provider, write the user boundary row, stream deltas, then
+// persist the assistant turn with its command-written summary and notify
+// scroll.
 package chat
 
 import (
 	"context"
 	"fmt"
-	"strings"
-	"sync"
 
 	"chronicles-decree/server/src/api"
-	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
@@ -171,95 +169,49 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	}
 	applyProfileHints(gen, built.payload)
 
-	// Dispatch the provider stream without consuming deltas. Chunk
-	// application is gated on ready, which closes only after the boundary row
-	// and `start` exist.
-	ready := make(chan struct{})
-	var readyOnce sync.Once
-	openReady := func() { readyOnce.Do(func() { close(ready) }) }
-	deliver := emit
-	gated := func(ev ReplyEvent) error {
-		select {
-		case <-ready:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-		return deliver(ev)
-	}
-	streamDone := make(chan struct{})
-	var (
-		final     string
-		streamErr error
-	)
-	go func() {
-		defer close(streamDone)
-		final, streamErr = m.streamGeneration(ctx, chatID, gen, built.messages, gated)
-	}()
+	// Dispatch the provider stream before the boundary row: the payload carries
+	// the new message, so the provider can start while no row exists for it.
+	stream := m.openMainStream(ctx, chatID, gen, built.messages, emit)
 
 	// The boundary write settles the prior scope and appends the row; the new
 	// token is minted from that anchor. A failure before the row leaves no
 	// orphan and aborts the provider stream.
 	anchor, err := plan.boundary(ctx)
 	if err != nil {
-		openReady()
-		<-streamDone
+		stream.open()
 		return err
 	}
 	turn, mainPosition, mainMeta := m.beginMainTurn(chatID, anchor, plan)
-	deliver = m.wrapTurnEmit(chatID, turn.Token, emit)
+	// A stop settles the streamed prefix before finish marks the job
+	// cancelled: the prefix commits at its reserved position, the turn stays
+	// current, and no stop marker or second settlement path exists.
+	defer func() {
+		if ctx.Err() != nil {
+			_ = m.settleStop(context.WithoutCancel(ctx), chatID, turn.Token)
+		}
+	}()
 
-	// `start` follows the row: the client seals on it.
-	if err := deliver(ReplyEvent{Kind: ReplyEventStart}); err != nil {
-		openReady()
-		<-streamDone
-		return err
-	}
-	openReady()
-	<-streamDone
-	if streamErr != nil {
-		return streamErr
-	}
-
-	m.rememberResponseID(ctx, chatID, gen, built.window)
-	promptMeta := m.promptMetaFor(ctx, chatID, gen, built.messages, final)
-
-	// <db>/<state> extraction + outbound transform, on the final
-	// text: per-chunk regex would break across boundaries. The <preplan>
-	// COT block is now one seeded from-provider rule, not an action.
-	replyCtx := replyContextFromMeta(mainMeta)
-	blocks := m.runReplyActions(ctx, chatID, final, true, replyCtx)
-	visible, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToUserResponse)
-
-	// An empty provider reply is a failure, not a silent success: a blank
-	// assistant turn hides the problem and pollutes the Scroll.
-	if strings.TrimSpace(final) == "" {
-		return fmt.Errorf("%w: empty reply", apperr.ErrUpstream)
-	}
-	// Text a rule or action removed is deliberate suppression: no row and
-	// no reactions to a message the user never sees.
-	if strings.TrimSpace(visible) == "" {
-		m.turns.DropSlot(chatID, turn.Token, plan.slot)
-		return deliver(ReplyEvent{Kind: ReplyEventDone, Text: ""})
-	}
-
-	// A late completion from the previous turn is dropped; AppendTurn has
-	// already committed any text that had streamed before the new prompt.
-	mainMeta = withReasoning(mainMeta, gen.reasoning)
-	mainRow, ok, err := m.commitReplySlot(ctx, chatID, turn.Token, plan.slot, "assistant", nil, visible, "", mainMeta, promptMeta, mainPosition)
+	stage, err := m.runMainStage(ctx, chatID, mainStage{
+		Token: turn.Token, SlotKey: plan.slot, Position: mainPosition,
+		Gen: gen, Built: built, MainMeta: mainMeta,
+		Channel: regex.TargetToUserResponse, Stream: stream,
+	}, emit)
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return deliver(ReplyEvent{Kind: ReplyEventDone, Text: visible})
-	}
-	if err := deliver(ReplyEvent{Kind: ReplyEventDone, Text: visible}); err != nil {
-		return err
+	if stage.Row.ID == 0 {
+		// Suppressed text or a late completion: no reactions, no commands.
+		return nil
 	}
 	// Party reactions + universe phase (non-fatal).
-	if err := m.runPartyPhases(ctx, chatID, turn.Token, mainPosition, mainRow.ID, visible, true, 0, deliver); err != nil {
+	stages := StageMask{Party: true, Followup: true}
+	if err := m.runPartyPhases(ctx, chatID, turn.Token, mainPosition, stage.Row.ID, stage.Text, stages, emit); err != nil {
 		return err
 	}
-	m.runGeneratedCommands(ctx, chatID, &mainRow.ID, replyCtx, regex.TargetToUserResponse, blocks, commands)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	m.runGeneratedCommands(ctx, chatID, &stage.Row.ID, replyContextFromMeta(mainMeta), regex.TargetToUserResponse, stage.Blocks, stage.Commands)
 	if plan.origin == "continue" {
 		// Continue is not a new prompt: snapshots derive the frontier from
 		// the newest prompt so the whole reply set stays one current turn.
@@ -268,21 +220,26 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	return nil
 }
 
+// mainTurnMeta builds the committed primary row's metadata for one anchor.
+func mainTurnMeta(anchor storage.ChatTurn, phase string) storage.TurnMeta {
+	return storage.TurnMeta{
+		Slot: "main", Phase: phase,
+		OwnerKind: "universe", TargetKind: "user",
+		ReplyToTurnID: anchor.ID, AnchorTurnID: anchor.ID, Source: "llm",
+	}
+}
+
 // beginMainTurn mints the new turn for a committed anchor. A user boundary uses
 // BeginWithUser; a continue tail uses BeginWithAnchor under its own stage key.
 // Either way the anchor is an identity slot with no candidate (M-2).
 func (m *Manager) beginMainTurn(chatID int64, anchor storage.ChatTurn, plan mainReplyPlan) (*CurrentTurn, float64, storage.TurnMeta) {
 	mainPosition := anchor.Position + 1000
-	mainMeta := storage.TurnMeta{
-		Slot: "main", Phase: plan.phase,
-		OwnerKind: "universe", TargetKind: "user",
-		ReplyToTurnID: anchor.ID, AnchorTurnID: anchor.ID, Source: "llm",
-	}
+	mainMeta := mainTurnMeta(anchor, plan.phase)
 	anchorKey := anchorSlotKey(anchor)
 	if anchorKey == "user" && plan.slot == "main" {
 		return m.turns.BeginWithUser(chatID, anchor, mainPosition, mainMeta), mainPosition, mainMeta
 	}
-	return m.turns.BeginWithAnchor(chatID, anchor, anchorKey, plan.slot, mainPosition, mainMeta), mainPosition, mainMeta
+	return m.turns.BeginWithAnchor(chatID, anchor, anchorKey, plan.slot, mainPosition, mainMeta, nil), mainPosition, mainMeta
 }
 
 // anchorSlotKey names the identity slot of a committed anchor row.

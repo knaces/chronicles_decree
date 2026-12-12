@@ -194,8 +194,9 @@ func TestTurnScopeF2NoUserRowInTail(t *testing.T) {
 }
 
 // TestTurnScopeF8ScopeAgreement pins that the snapshot anchor and the
-// regenerate guard describe the same turn: an in-scope row regenerates, an
-// older sealed row is rejected.
+// regenerate target describe the same turn: an older prompt is a destructive
+// regenerate target (F23) and the snapshot anchor follows the surviving
+// boundary afterwards.
 func TestTurnScopeF8ScopeAgreement(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
@@ -214,29 +215,37 @@ func TestTurnScopeF8ScopeAgreement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
-	prompt := turnWithText(turns, "second prompt")
+	older := turnWithText(turns, "first prompt")
+	newer := turnWithText(turns, "second prompt")
+	oldReply := turnWithText(turns, "First reply.")
 	snap, err := m.SyncSnapshot(ctx, chatID)
 	if err != nil {
 		t.Fatalf("SyncSnapshot: %v", err)
 	}
-	if snap.CurrentTurn.AnchorID != prompt.ID {
-		t.Fatalf("snapshot anchor = %d, want newest prompt %d", snap.CurrentTurn.AnchorID, prompt.ID)
+	if snap.CurrentTurn.AnchorID != newer.ID {
+		t.Fatalf("snapshot anchor = %d, want newest prompt %d", snap.CurrentTurn.AnchorID, newer.ID)
 	}
 
-	current := turnWithText(turns, "Second reply.")
-	if err := m.RegenerateTurn(ctx, chatID, current.ID, noopEmit); err != nil {
-		t.Fatalf("in-scope regenerate rejected: %v", err)
+	if view := runRegenerate(t, m, chatID, older.ID); view.State != chat.JobDone {
+		t.Fatalf("older regenerate job = %+v", view)
 	}
-	sealed := turnWithText(turns, "First reply.")
-	if err := m.RegenerateTurn(ctx, chatID, sealed.ID, noopEmit); err == nil {
-		t.Fatal("out-of-scope regenerate accepted a sealed row")
+	turns, err = store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns after regenerate: %v", err)
+	}
+	if _, ok := turnByID(turns, newer.ID); ok {
+		t.Fatalf("later prompt %d survived the destructive cascade", newer.ID)
+	}
+	fresh := turnWithText(turns, "Regenerated.")
+	if fresh.ID == 0 || fresh.Position != oldReply.Position {
+		t.Fatalf("regenerated row = %+v, want position %v", fresh, oldReply.Position)
 	}
 
 	snap, err = m.SyncSnapshot(ctx, chatID)
 	if err != nil {
 		t.Fatalf("SyncSnapshot after regenerate: %v", err)
 	}
-	if snap.CurrentTurn.AnchorID != prompt.ID {
-		t.Fatalf("anchor drifted after regenerate: %d, want %d", snap.CurrentTurn.AnchorID, prompt.ID)
+	if snap.CurrentTurn.AnchorID != older.ID {
+		t.Fatalf("anchor drifted after regenerate: %d, want %d", snap.CurrentTurn.AnchorID, older.ID)
 	}
 }

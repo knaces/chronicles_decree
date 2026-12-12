@@ -16,20 +16,13 @@ import (
 func (m *Manager) JobView(job *Job) JobView { return m.jobs.view(job) }
 
 func (m *Manager) StartReply(ctx context.Context, chatID int64, text, requestID string) (*Job, error) {
-	return m.jobs.submit(ctx, chatID, JobKindReply, 0, 0, text, requestID)
+	return m.jobs.submit(ctx, chatID, JobKindReply, 0, 0, text, requestID, StageMask{})
 }
 
-// StartRegenerate enqueues a regenerate job for a committed turn.
-func (m *Manager) StartRegenerate(ctx context.Context, chatID, turnID int64, requestID string) (*Job, error) {
-	turn, err := m.store.ChatTurnByID(ctx, chatID, turnID)
-	if err != nil {
-		return nil, err
-	}
-	member := int64(0)
-	if turn.Meta.OwnerKind == "party" {
-		member = turn.Meta.OwnerMember
-	}
-	return m.jobs.submit(ctx, chatID, JobKindRegenerate, member, turnID, "", requestID)
+// StartRegenerate enqueues the destructive regenerate primitive for a
+// keep-through row.
+func (m *Manager) StartRegenerate(ctx context.Context, chatID, afterTurnID int64, stages StageMask, requestID string) (*Job, error) {
+	return m.jobs.submit(ctx, chatID, JobKindRegenerate, 0, afterTurnID, "", requestID, stages)
 }
 
 // StartContinue enqueues a continue job (new message after the tail). A
@@ -46,18 +39,13 @@ func (m *Manager) StartContinue(ctx context.Context, chatID, turnID int64, reque
 	if turnID > 0 && tail.ID != turnID {
 		return nil, fmt.Errorf("%w: only the newest turn can be continued", apperr.ErrValidation)
 	}
-	return m.jobs.submit(ctx, chatID, JobKindContinue, 0, tail.ID, "", requestID)
+	return m.jobs.submit(ctx, chatID, JobKindContinue, 0, tail.ID, "", requestID, StageMask{})
 }
 
-// StartParty enqueues an out-of-turn party reaction: party members respond to
-// the current tail without a new user prompt or main reply. member 0 runs the
-// normal trigger selection; a positive id generates that one member regardless
-// of triggers (an explicit panel action).
-func (m *Manager) StartParty(ctx context.Context, chatID, member int64, requestID string) (*Job, error) {
-	tail, err := m.tailTurn(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
+// StartParty enqueues the party-block entry (R3): the regenerate runner keeps
+// the current turn's primary and reruns every member plus the follow-up. There
+// is no per-member target; R1 swipe covers one message.
+func (m *Manager) StartParty(ctx context.Context, chatID int64, requestID string) (*Job, error) {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil {
 		return nil, err
@@ -65,32 +53,18 @@ func (m *Manager) StartParty(ctx context.Context, chatID, member int64, requestI
 	if !settings.Enabled {
 		return nil, fmt.Errorf("%w: party generation is disabled", apperr.ErrValidation)
 	}
-	if member > 0 {
-		roster, err := m.partyRoster(ctx, chatID)
-		if err != nil {
-			return nil, err
-		}
-		found := false
-		for _, pm := range roster {
-			if pm.Row.ID == member {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return nil, fmt.Errorf("%w: party member %d is not in this chat", apperr.ErrValidation, member)
-		}
-	}
-	return m.jobs.submit(ctx, chatID, JobKindParty, member, tail.ID, "", requestID)
+	// The R3 entry is selected by resolving the current primary; its default
+	// mask is party plus the follow-up when enabled, so no stages are forced.
+	return m.jobs.submit(ctx, chatID, JobKindRegenerate, 0, 0, "", requestID, StageMask{})
 }
 
-func (jm *JobManager) submit(ctx context.Context, chatID int64, kind string, member, turnID int64, text, requestID string) (*Job, error) {
+func (jm *JobManager) submit(ctx context.Context, chatID int64, kind string, member, turnID int64, text, requestID string, stages StageMask) (*Job, error) {
 	if member < 0 {
 		return nil, fmt.Errorf("%w: member must be >= 0", apperr.ErrValidation)
 	}
 	return jm.enqueue(ctx, jobSpec{
 		chatID: chatID, kind: kind, op: OpChat, priority: PriorityText,
-		member: member, turnID: turnID, text: text,
+		member: member, turnID: turnID, text: text, stages: stages,
 		requestID: requestID, dedupe: true,
 	}, func() (*generation, error) {
 		if member > 0 {
@@ -98,6 +72,35 @@ func (jm *JobManager) submit(ctx context.Context, chatID int64, kind string, mem
 		}
 		return jm.m.prepareGenerationFor(ctx, chatID, 0)
 	})
+}
+
+// isTextKind reports whether a job kind competes for the chat's text channel.
+func isTextKind(kind string) bool {
+	switch kind {
+	case JobKindReply, JobKindRegenerate, JobKindContinue:
+		return true
+	}
+	return false
+}
+
+// liveTextJob returns the queued/running text job for one chat, if any.
+func (jm *JobManager) liveTextJob(chatID int64) *Job {
+	jm.mu.Lock()
+	defer jm.mu.Unlock()
+	return jm.liveTextJobLocked(chatID)
+}
+
+// liveTextJobLocked scans the chat's jobs; callers hold jm.mu.
+func (jm *JobManager) liveTextJobLocked(chatID int64) *Job {
+	for _, job := range jm.byChat[chatID] {
+		if job.State != JobQueued && job.State != JobRunning {
+			continue
+		}
+		if isTextKind(job.Kind) {
+			return job
+		}
+	}
+	return nil
 }
 
 // jobSpec describes one queued job submission. enqueue owns the shared
@@ -110,6 +113,7 @@ type jobSpec struct {
 	member    int64
 	turnID    int64
 	text      string
+	stages    StageMask
 	requestID string
 	imageID   int64
 	// targetType overrides the target-lock type (defaults to op). Entity
@@ -182,7 +186,7 @@ func (jm *JobManager) enqueue(ctx context.Context, spec jobSpec, prepare func() 
 	}
 	job := &Job{
 		ID: newJobID(), RequestID: requestID, ChatID: spec.chatID, Member: spec.member,
-		TurnID: spec.turnID,
+		TurnID: spec.turnID, stages: spec.stages,
 		Kind:   spec.kind, Operation: spec.op, Priority: spec.priority, Prompt: spec.text,
 		State: JobQueued, Phase: "queued", CreatedAt: now,
 		ctx: jobCtx, cancel: cancel, done: make(chan struct{}),
@@ -198,6 +202,16 @@ func (jm *JobManager) enqueue(ctx context.Context, spec jobSpec, prepare func() 
 		EntitySettings: spec.entityConfig,
 	}
 	jm.mu.Lock()
+	// One text job per chat: a second reply/continue/regenerate/party is
+	// refused with the live one. The client owns Stop & Send (S2 admission).
+	if isTextKind(spec.kind) {
+		if live := jm.liveTextJobLocked(spec.chatID); live != nil {
+			jm.mu.Unlock()
+			cancel()
+			releaseInflight()
+			return nil, fmt.Errorf("%w: %s job %s is live", apperr.ErrBusy, spec.kind, live.ID)
+		}
+	}
 	cfg := jm.genCfgLocked()
 	queuedGlobal, queuedChat := 0, 0
 	for _, other := range jm.jobs {

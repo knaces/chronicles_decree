@@ -411,13 +411,15 @@ func TestSyncSnapshotGreetingOnly(t *testing.T) {
 	}
 }
 
-// TestSelectCurrentCandidateUpdatesSameRow pins in-place selection: choosing
-// an older swipe candidate rewrites text without changing id or position.
+// TestSelectCurrentCandidateUpdatesSameRow pins in-place selection: choosing an
+// older swipe candidate rewrites text without changing id or position. S3 has
+// no production path that mints a second candidate on a fresh row, so the
+// buffer is seeded directly.
 func TestSelectCurrentCandidateUpdatesSameRow(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
-	tr := &scriptedTransport{replies: []string{"First reply.", "Second reply."}}
+	tr := &scriptedTransport{replies: []string{"First reply."}}
 	m.SetReplyDeps(tr, fakeSecrets{})
 	if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
 		t.Fatalf("Reply: %v", err)
@@ -427,8 +429,8 @@ func TestSelectCurrentCandidateUpdatesSameRow(t *testing.T) {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
 	original := turnWithText(turns, "First reply.")
-	if err := m.RegenerateTurn(ctx, chatID, original.ID, noopEmit); err != nil {
-		t.Fatalf("RegenerateTurn: %v", err)
+	if ids := chat.SeedSwipeCandidatesForTest(m, chatID, "main", "Second reply."); len(ids) != 1 {
+		t.Fatalf("seeded candidates = %v", ids)
 	}
 	snap, err := m.SyncSnapshot(ctx, chatID)
 	if err != nil {
@@ -444,6 +446,17 @@ func TestSelectCurrentCandidateUpdatesSameRow(t *testing.T) {
 	}
 	if row.ID != original.ID || row.Position != original.Position || row.Text != "First reply." {
 		t.Fatalf("selection changed identity: before=%+v after=%+v", original, row)
+	}
+	// The row write is coalesced; flush it before reading the store.
+	if err := m.FlushSelections(ctx, chatID); err != nil {
+		t.Fatalf("FlushSelections: %v", err)
+	}
+	stored, err := store.ChatTurnByID(ctx, chatID, original.ID)
+	if err != nil {
+		t.Fatalf("ChatTurnByID: %v", err)
+	}
+	if stored.Text != "First reply." || stored.Position != original.Position {
+		t.Fatalf("flushed row = %+v, want the selected text at the same position", stored)
 	}
 }
 

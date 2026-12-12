@@ -1,6 +1,7 @@
-// Chat turn deletion: one row, a position-through-tail range (optionally with
-// anchored image rows or a trailing orphan prompt), and the image-row helper
-// that keeps SQLite parameter lists chunked.
+// Chat turn deletion: one row, a position-through-tail range, bounded
+// (position, id) ranges used by turn delete and destructive regenerate
+// (optionally with anchored image rows), and the image-row helper that keeps
+// SQLite parameter lists chunked.
 package storage
 
 import (
@@ -76,11 +77,14 @@ func reanchorImagesForTurnsTx(ctx context.Context, tx writeTx, turnIDs []int64) 
 		}
 		positions = append(positions, placedTurn{id: id, position: position})
 	}
-	query := `SELECT id FROM chatlog WHERE position < ? AND id NOT IN (` +
+	// The nearest earlier row follows (position, id): a same-position survivor
+	// with a smaller id counts, so position alone would skip it.
+	query := `SELECT id FROM chatlog WHERE (position < ? OR (position = ? AND id < ?)) AND id NOT IN (` +
 		strings.Join(placeholders, ",") + `) ORDER BY position DESC, id DESC LIMIT 1`
 	for _, turn := range positions {
 		var anchor sql.NullInt64
-		err := tx.QueryRowContext(ctx, query, append([]any{turn.position}, args...)...).Scan(&anchor)
+		boundArgs := append([]any{turn.position, turn.position, turn.id}, args...)
+		err := tx.QueryRowContext(ctx, query, boundArgs...).Scan(&anchor)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("storage: re-anchor image turn %d: %w", turn.id, err)
 		}
@@ -210,16 +214,10 @@ func (m *Manager) deleteChatTurnsFromPosition(ctx context.Context, chatID int64,
 		if err != nil {
 			return nil, nil, err
 		}
-	} else {
+	} else if err := reanchorImagesForTurnsTx(ctx, tx, ids); err != nil {
 		// Keep the image rows: move them to the nearest surviving turn below
 		// the deleted range (NULL when none), so no anchor goes dangling.
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE image SET anchor_turn_id = (
-			   SELECT id FROM chatlog WHERE position < ? ORDER BY position DESC, id DESC LIMIT 1
-			 ) WHERE anchor_turn_id IN (SELECT id FROM chatlog WHERE position >= ?)`,
-			position, position); err != nil {
-			return nil, nil, fmt.Errorf("storage: delete turns re-anchor images: %w", err)
-		}
+		return nil, nil, err
 	}
 	if err := cleanParentIDsForTurnsTx(ctx, tx, ids); err != nil {
 		return nil, nil, err
@@ -229,6 +227,114 @@ func (m *Manager) deleteChatTurnsFromPosition(ctx context.Context, chatID int64,
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, nil, fmt.Errorf("storage: delete turns commit: %w", err)
+	}
+	return ids, images, nil
+}
+
+// TurnEdge identifies one chatlog row by the (position, id) ordering edge.
+// A row id is identity only; every range comparison uses the pair.
+type TurnEdge struct {
+	Position float64
+	ID       int64
+}
+
+// Lower/upper bound predicates. Kept as plain comparisons on position so
+// idx_chatlog_position stays usable; values are always bound, never spliced.
+const (
+	turnAtOrAfterWhere = `(position > ? OR (position = ? AND id >= ?))`
+	turnAfterWhere     = `(position > ? OR (position = ? AND id > ?))`
+	turnBeforeWhere    = `(position < ? OR (position = ? AND id < ?))`
+)
+
+// DeleteChatTurnRange removes the turns in the half-open (position, id) range
+// [lo, hi) in one transaction and returns the deleted ids in display order.
+// A nil hi leaves the range unbounded above. With includeImages the image rows
+// anchored to the deleted turns are removed and returned for file cleanup;
+// otherwise they re-anchor to the nearest surviving turn below. The caller
+// owns the commit consequences (leases, scroll, activity).
+func (m *Manager) DeleteChatTurnRange(ctx context.Context, chatID int64, lo TurnEdge, hi *TurnEdge, includeImages bool) ([]int64, []ImageRecord, error) {
+	where := turnAtOrAfterWhere
+	args := []any{lo.Position, lo.Position, lo.ID}
+	if hi != nil {
+		where += ` AND ` + turnBeforeWhere
+		args = append(args, hi.Position, hi.Position, hi.ID)
+	}
+	return m.deleteChatTurnsWhere(ctx, chatID, where, args, includeImages)
+}
+
+// DeleteChatTurnsAfter removes every turn strictly after the edge in
+// (position, id) order in one transaction and returns the deleted ids in
+// display order. It is the destructive-regenerate primitive: the edge row and
+// everything before it survive.
+func (m *Manager) DeleteChatTurnsAfter(ctx context.Context, chatID int64, edge TurnEdge, includeImages bool) ([]int64, []ImageRecord, error) {
+	return m.deleteChatTurnsWhere(ctx, chatID, turnAfterWhere,
+		[]any{edge.Position, edge.Position, edge.ID}, includeImages)
+}
+
+// deleteChatTurnsWhere selects, detaches, and deletes every row matching the
+// predicate in one transaction. Images either go with the turns or re-anchor
+// below them; surviving parent_ids lose the deleted ids and the self-FK nulls
+// parent_id. The delete runs in chunks to stay under SQLite's parameter limit.
+func (m *Manager) deleteChatTurnsWhere(ctx context.Context, chatID int64, where string, args []any, includeImages bool) ([]int64, []ImageRecord, error) {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return nil, nil, err
+	}
+	tx, err := beginWrite(ctx, db)
+	if err != nil {
+		return nil, nil, fmt.Errorf("storage: delete turn range begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
+	rows, err := tx.QueryContext(ctx,
+		`SELECT id FROM chatlog WHERE `+where+` ORDER BY position, id`, args...)
+	if err != nil {
+		return nil, nil, fmt.Errorf("storage: delete turn range list: %w", err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return nil, nil, fmt.Errorf("storage: delete turn range scan: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, nil, fmt.Errorf("storage: delete turn range rows: %w", err)
+	}
+	_ = rows.Close()
+	if len(ids) == 0 {
+		return nil, nil, nil
+	}
+	var images []ImageRecord
+	if includeImages {
+		images, err = deleteImagesForTurnsTx(ctx, tx, ids)
+		if err != nil {
+			return nil, nil, err
+		}
+	} else if err := reanchorImagesForTurnsTx(ctx, tx, ids); err != nil {
+		return nil, nil, err
+	}
+	if err := cleanParentIDsForTurnsTx(ctx, tx, ids); err != nil {
+		return nil, nil, err
+	}
+	const chunk = 400
+	for start := 0; start < len(ids); start += chunk {
+		end := min(start+chunk, len(ids))
+		part := ids[start:end]
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
+		deleteArgs := make([]any, len(part))
+		for i, id := range part {
+			deleteArgs[i] = id
+		}
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM chatlog WHERE id IN (`+placeholders+`)`, deleteArgs...); err != nil {
+			return nil, nil, fmt.Errorf("storage: delete turn range: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, fmt.Errorf("storage: delete turn range commit: %w", err)
 	}
 	return ids, images, nil
 }

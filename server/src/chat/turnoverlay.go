@@ -148,3 +148,61 @@ func (m *Manager) ensureDerived(ctx context.Context, chatID int64) (*CurrentTurn
 	}
 	return m.turns.EnsureDerived(chatID, turn), nil
 }
+
+// settleLocked commits every uncommitted slot that streamed text and drops the
+// rest, then optionally seals the turn. The caller holds the chat lock; row
+// writes happen after the turn lock releases (lock order chat -> storage ->
+// tm.mu). token == "" settles the live turn; a replaced token is a no-op.
+func (m *Manager) settleLocked(ctx context.Context, chatID int64, token string, seal bool) error {
+	if err := m.flushSelectionsLocked(ctx, chatID); err != nil {
+		return err
+	}
+	commits, ok := m.turns.settleTake(chatID, token)
+	if !ok {
+		return nil
+	}
+	for _, s := range commits {
+		meta := s.Meta
+		if meta.Slot == "" {
+			meta.Slot = s.Key
+		}
+		meta.Prompt = s.Prompt
+		stampJobCorrelation(ctx, &meta)
+		var member *int64
+		if s.Member > 0 {
+			id := s.Member
+			member = &id
+		}
+		role := s.Role
+		if role == "" {
+			role = "assistant"
+		}
+		row, err := m.store.AppendChatTurnAtMeta(ctx, chatID, role, member, s.Text, s.Summary, s.Origin, s.Reserved, meta)
+		if err != nil {
+			m.turns.DropSlot(chatID, "", s.Key)
+			return err
+		}
+		m.turns.settleCommit(chatID, s, row.ID)
+	}
+	if seal {
+		m.turns.DropTurn(chatID)
+	}
+	return nil
+}
+
+// settleStop settles one interrupted generation without sealing: the streamed
+// prefix commits at its reserved position and the turn stays current with its
+// candidates intact (no stop marker, no second settlement path).
+func (m *Manager) settleStop(ctx context.Context, chatID int64, token string) error {
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	return m.settleLocked(ctx, chatID, token, false)
+}
+
+// Settle commits any pending text and optionally seals the current turn. Close
+// and the out-of-turn writers call it; the reply pipeline settles itself.
+func (m *Manager) Settle(ctx context.Context, chatID int64, seal bool) error {
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	return m.settleLocked(ctx, chatID, "", seal)
+}

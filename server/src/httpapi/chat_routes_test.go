@@ -188,6 +188,39 @@ func TestChatTurnRoutes(t *testing.T) {
 	} else {
 		r.Body.Close()
 	}
+
+	// A boundary delete is bounded: the later turn stays readable.
+	res7 := doJSON(t, http.MethodPost, ts.URL+"/chats/1/turns",
+		`{"role":"user","member":0,"text":"second prompt"}`)
+	if res7.StatusCode != http.StatusCreated {
+		res7.Body.Close()
+		t.Fatalf("append second prompt status = %d, want 201", res7.StatusCode)
+	}
+	appended := decodeBody(t, res7)
+	res7.Body.Close()
+	var secondID int64
+	if rows, ok := appended["turns"].([]any); ok {
+		for _, row := range rows {
+			entry, ok := row.(map[string]any)
+			if ok && entry["text"] == "second prompt" {
+				secondID = int64(entry["id"].(float64))
+			}
+		}
+	}
+	if secondID == 0 {
+		t.Fatalf("appended second prompt id missing: %v", appended)
+	}
+	if r := doJSON(t, http.MethodDelete, ts.URL+"/chats/1/turns/2", ""); r.StatusCode != http.StatusNoContent {
+		r.Body.Close()
+		t.Fatalf("boundary delete status = %d, want 204", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	later := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns/"+itoa(secondID), "")
+	defer later.Body.Close()
+	if later.StatusCode != http.StatusOK {
+		t.Fatalf("later turn after boundary delete = %d, want 200", later.StatusCode)
+	}
 }
 
 // TestDeleteChatRoute pins DELETE /chats/{id}.
@@ -626,18 +659,20 @@ func TestSwipeRoutes(t *testing.T) {
 		t.Fatalf("decode turns: %v", err)
 	}
 	turnRes.Body.Close()
-	turnID := int64(initial.Turns[1]["id"].(float64))
+	userID := int64(initial.Turns[0]["id"].(float64))
+	oldReplyID := int64(initial.Turns[1]["id"].(float64))
+	oldPosition := initial.Turns[1]["position"]
 
-	// Regenerate streams a variant into the reopened group.
+	// Regenerate is destructive: the reply after the prompt is deleted and a
+	// new row lands at the same position with a new id.
 	res2 := doJSON(t, http.MethodPost, ts.URL+"/chats/1/regenerate?stream=1",
-		`{"turn_id":`+fmt.Sprint(turnID)+`}`)
+		`{"after_turn_id":`+fmt.Sprint(userID)+`}`)
 	body2, _ := io.ReadAll(res2.Body)
 	res2.Body.Close()
-	if res2.StatusCode != http.StatusOK || !strings.Contains(string(body2), `"swipe"`) {
+	if res2.StatusCode != http.StatusOK || !strings.Contains(string(body2), "event: done") {
 		t.Fatalf("regenerate failed: %d\n%s", res2.StatusCode, string(body2))
 	}
 
-	// The swipe updates the same row in place: no draft group, same id.
 	res3 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
 	var swiped struct {
 		Turns []map[string]any `json:"turns"`
@@ -647,13 +682,14 @@ func TestSwipeRoutes(t *testing.T) {
 	}
 	res3.Body.Close()
 	if len(swiped.Turns) != 2 || swiped.Turns[1]["text"] != "reply two" {
-		t.Fatalf("swiped turns wrong: %v", swiped.Turns)
+		t.Fatalf("regenerated turns wrong: %v", swiped.Turns)
 	}
-	if int64(swiped.Turns[1]["id"].(float64)) != turnID {
-		t.Fatalf("swipe replaced the row: id %d -> %v", turnID, swiped.Turns[1]["id"])
+	turnID := int64(swiped.Turns[1]["id"].(float64))
+	if turnID == oldReplyID {
+		t.Fatalf("regenerate kept the old row: id %d", oldReplyID)
 	}
-	if swiped.Turns[1]["position"] != initial.Turns[1]["position"] {
-		t.Fatalf("swipe moved the row: %v -> %v", initial.Turns[1]["position"], swiped.Turns[1]["position"])
+	if swiped.Turns[1]["position"] != oldPosition {
+		t.Fatalf("regenerate moved the row: %v -> %v", oldPosition, swiped.Turns[1]["position"])
 	}
 
 	// A manual edit keeps the same row identity and updates history in place.

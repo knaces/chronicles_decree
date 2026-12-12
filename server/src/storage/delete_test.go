@@ -69,6 +69,53 @@ func TestDeleteChatTurnReanchorsImages(t *testing.T) {
 	}
 }
 
+// TestDeleteChatTurnRangeImageTie pins the (position, id) tie-break: a
+// same-position survivor with a smaller id is the nearest earlier row, so an
+// image anchored to the higher-id row re-anchors to it on delete.
+func TestDeleteChatTurnRangeImageTie(t *testing.T) {
+	t.Parallel()
+	store := newManager(t)
+	ctx := context.Background()
+	chatID, err := store.CreateChat(ctx)
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	lower, err := store.AppendChatTurnAtMeta(ctx, chatID, "user", nil, "lower", "", "", 1000, storage.TurnMeta{})
+	if err != nil {
+		t.Fatalf("append lower: %v", err)
+	}
+	higher, err := store.AppendChatTurnAtMeta(ctx, chatID, "assistant", nil, "higher", "", "", 1000, storage.TurnMeta{})
+	if err != nil {
+		t.Fatalf("append higher: %v", err)
+	}
+	if higher.ID <= lower.ID {
+		t.Fatalf("fixture ids lower=%d higher=%d", lower.ID, higher.ID)
+	}
+	higherID := higher.ID
+	imageID, err := store.CreateImage(ctx, chatID, storage.ImageRecord{
+		Position: 1000, AnchorTurnID: &higherID, Status: "ready", Origin: "manual",
+	})
+	if err != nil {
+		t.Fatalf("CreateImage: %v", err)
+	}
+
+	ids, _, err := store.DeleteChatTurnRange(ctx, chatID,
+		storage.TurnEdge{Position: higher.Position, ID: higher.ID}, nil, false)
+	if err != nil {
+		t.Fatalf("DeleteChatTurnRange: %v", err)
+	}
+	if len(ids) != 1 || ids[0] != higher.ID {
+		t.Fatalf("deleted ids = %v, want [%d]", ids, higher.ID)
+	}
+	image, err := store.GetImage(ctx, chatID, imageID)
+	if err != nil {
+		t.Fatalf("GetImage: %v", err)
+	}
+	if image.AnchorTurnID == nil || *image.AnchorTurnID != lower.ID {
+		t.Fatalf("image anchor = %v, want the same-position lower-id row %d", image.AnchorTurnID, lower.ID)
+	}
+}
+
 // TestDeleteChat pins handle close + file removal + idempotent error.
 func TestDeleteChat(t *testing.T) {
 	t.Parallel()

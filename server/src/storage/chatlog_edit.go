@@ -146,9 +146,10 @@ func (m *Manager) UpdateChatTurnContent(ctx context.Context, chatID, turnID int6
 	return turn, nil
 }
 
-// EditChatTurnText replaces a turn's text and clears compression state only
-// when the text actually changed (compressed=0, compressed_text=NULL). An
-// unchanged save preserves the existing compressed rendering. The background
+// EditChatTurnText replaces a turn's text and clears the derived rendering
+// state only when the text actually changed: compressed=0, compressed_text=NULL,
+// and summary=NULL. The summary described the old text, so scroll must not
+// prefer it over the edit. An unchanged save preserves both. The background
 // compressor picks a cleared row up eventually; no active compression runs at
 // prompt time.
 func (m *Manager) EditChatTurnText(ctx context.Context, chatID, turnID int64, text string) error {
@@ -160,9 +161,10 @@ func (m *Manager) EditChatTurnText(ctx context.Context, chatID, turnID int64, te
 		`UPDATE chatlog
 		 SET compressed = CASE WHEN text = ? THEN compressed ELSE 0 END,
 		     compressed_text = CASE WHEN text = ? THEN compressed_text ELSE NULL END,
+		     summary = CASE WHEN text = ? THEN summary ELSE NULL END,
 		     text = ?
 		 WHERE id = ?`,
-		text, text, text, turnID,
+		text, text, text, text, turnID,
 	)
 	if err != nil {
 		return fmt.Errorf("storage: edit chat turn %d: %w", turnID, err)

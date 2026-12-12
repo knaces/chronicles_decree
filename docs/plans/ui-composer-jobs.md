@@ -39,9 +39,9 @@ One composer that never loses input, one job state that every surface reads, and
 | Dependency | Owner / gate | What P3B needs | Until the S phase lands |
 |---|---|---|---|
 | Bound user row after payload dispatch (M-6) | D-169 S1 | the send controller's seal signal | seal on the first `start`/`delta` or a terminal state; the fallback is a client guard, not a ship path |
-| Destructive `regenerate(keepThrough, stages)` | D-169 S3 | R2/R3/R4 delete-then-generate | the actions are not exposed; B2 does not exit without S3 |
+| Destructive `regenerate(after_turn_id, stages)` | D-169 S3 (landed) | R2/R3/R4 delete-then-generate | satisfied: one primitive, entry mask, no in-place path |
 | M-21 refusal on edit/delete/move | D-169 S2 | server-side 409 | the UI guard plus single-flight holds; B2 does not exit without S2 |
-| Candidate delete endpoint (`DELETE /sync/slots/{slot}/candidates/{id}`) | D-169 S3 (C-2) | R6 on an unselected candidate | the control is not exposed; committed-row delete works once S3 lands |
+| Candidate delete endpoint (`DELETE /sync/slots/{slot}/candidates/{id}`) | D-169 S3 (landed) | R6 on an unselected candidate | satisfied: buffer transaction, `{index,total}`, full reset event |
 | `pending` derivation from the active generation (M-18) | P3A | nothing; P3B supplies the job | - |
 
 ## 3. Verified current state (anchors, 2026-12-11)
@@ -62,8 +62,8 @@ One composer that never loses input, one job state that every surface reads, and
 | Job polling | 5 s timer lives in `generation-queue` (`:80-89`) and stops when the rail unmounts | shell-level poller + focus refresh (C-12) |
 | Notifications | activity rail only; no feed, badge, dock, or job toast; completions are silent | one feed + dock + terminal toasts (C-14) |
 | Turn actions | tail actions always at `opacity .55`, no copy, no candidate control; "swipe" calls regenerate (`last-reply-views.ts:81-88`) | action model split into R1 vs R2 (C-13, A-2) |
-| Regenerate | rewrites one row in place, current turn only, no cascade, no confirm (`regenerate.go:16-124`) | M-17 contradiction; R2-R4 are gated on D-169 S3 |
-| Delete | single row emits `history_delete`; range delete emits only `current_turn_closed` + a server-internal scroll change (`delete.go:72-73`) | every R2-R6 success must refetch local turns (C-16) |
+| Regenerate | destructive `regenerate(after_turn_id, stages)` (`chat/regenerate.go:175`); entries R2-R5/F23/F5, no in-place path, new rows at `1/1` | R2-R4 map to the entry table; the confirm names the cascade |
+| Delete | a boundary delete is bounded `[position, nextBoundary.position)` and every delete publishes `history_delete` before the close (`chat/turns.go:197`, `storage/chatlog_delete.go:255`) | local turns refetch on `history_delete` (C-16) |
 | Coverage | no per-row "active generation" predicate anywhere; tail actions gated by a global `_streaming` | `selectCoverage` in the job store (C-13) |
 
 ## 4. Reused primitives, libraries, and endpoints
@@ -107,7 +107,7 @@ Read from live `server/src`; P3B binds to these and may not invent a name or a f
 | Fact | Value | Consequence |
 |---|---|---|
 | Stream | `GET /chats/{id}/jobs/{jobID}/events`, replay via `?after=`/`Last-Event-ID`, handler filters to one job id | `job-stream.ts` subscribes per live job; feed completeness comes from the 5 s snapshot poller, not from one stream |
-| Events | `queued, start, delta, reasoning, done, party_start, party_delta, party_reasoning, party_done, party_error, retract, party_retract, error, cancelled, job_done, throttled, snapshot, image_start, image_done, image_error` | one reducer owns these names; `snapshot` is synthetic on subscribe; `retract` ships no char count |
+| Events | `queued, start, delta, reasoning, done, party_start, party_delta, party_reasoning, party_done, party_error, retract, party_retract, error, cancelled, job_done, throttled, snapshot, image_start, image_done, image_error` | one reducer owns these names; `snapshot` is synthetic on subscribe; `writeJobEvent` omits `JobEvent.Chars`, so a retract arrives without a count |
 | Field split | `JobView.state` = `queued|running|done|error|cancelled`; `JobView.phase` = nine display strings (`queued, starting, streaming, party, universe, done, error, cancelled, cancelling`) | `JobPhase` maps from `state` only; `phase` becomes `phaseLabel` and is never a stored phase |
 | No `request_id` | sent in the submit body and used as the server dedupe key, absent from `JobView` and every event | `attempt:<requestId>` cannot reconcile by id; correlate by chat scope (one live attempt per chat) and keep the id client-side for error copy (C-11) |
 | `turn_id` | `JobView.turn_id` numeric and omitted for a plain reply; event `turn_id` is a string | coverage parses both; 0/absent means no target, correct for reply |
@@ -562,18 +562,19 @@ P3B owns the hook values for the composer, the action bar, and the job surfaces;
 - `webui/app-react/src/jobs/job-types.ts` - `JobKind`, `JobPhase`, `JobRecord`, `toJobRecord(JobView)`, `mergeAttempt`.
 - `webui/app-react/src/jobs/job-store.ts` - the `zustand/vanilla` store, `order`/`byId`, intents (`openAttempt`, `apply`, `mergeSnapshot`, `dismiss`, `clearCompleted`, `cancel`).
 - `webui/app-react/src/jobs/job-reducer.ts` - pure, total reducer over job SSE frames and snapshots.
-- `webui/app-react/src/jobs/job-stream.ts` - job SSE subscription with backoff, `after`/`epoch` resume, and one `sync_snapshot` rebuild (5.9.1).
+- `webui/app-react/src/jobs/job-stream.ts` - one `connectJobStream` per live job (backoff 0.5/1/2 s cap 15 s, `after` resume, 404 stop) plus the store-driven `startJobStreams` manager; no `epoch`, the ring-loss `snapshot` frame rebuilds (5.9.1, P1-2, P1-11).
 - `webui/app-react/src/jobs/job-polling.ts` - shell-level poller + focus/visibility refresh.
 - `webui/app-react/src/jobs/job-selectors.ts` - `selectFeed`, `selectDock`, `selectWorstStatus`, `selectCounts`, `selectCoverage`, `isInDock`.
 - `webui/app-react/src/chat/state/reply-job.ts` - `ReplyPhase`, `ReplyJobState`, `useReplyJob`, `usePendingBoundary`.
 - `webui/app-react/src/chat/composer/draft-store.ts` - `zustand/persist` store, TTL prune.
 - `webui/app-react/src/chat/composer/send-controller.ts` - attempt, idempotent transport retry, seal detection, restore rules, mode dispatch.
-- Tests: `job-reducer.test.ts`, `job-store.test.ts`, `reply-job.test.ts`, `draft-store.test.ts`, `send-controller.test.ts`.
+- `webui/app-react/src/chat/data/wire.ts` - `JobEventData`, `JobStreamEvent`, `JobStreamEventName`, `JobStreamSnapshot`, `JobSwipeInfo` next to `ChatSyncEvent` (P1-1).
+- Tests: one per module (`job-types`, `job-reducer`, `job-store`, `job-stream`, `job-polling`, `job-selectors`, `reply-job`, `draft-store`, `send-controller`).
 
 **Invariants**
 
 - `JobRecord` is the only place a **job** phase is stored. `SendAttempt.dispatch` is dispatch bookkeeping and is never rendered; `ReplyJobState.phase` is a derived selector. A type-level test asserts the store state has no `generation`, `activeJobs`, `partyJobs`, `queue`, or `attachedJobId`.
-- One record per attempt: `openAttempt` then `queued` merges by `requestId`; the record count never grows for one send.
+- One record per attempt: `openAttempt` then the first `queued`/`snapshot` view for the same chat and kind replaces it in the same slot; the record count never grows for one send.
 - `reply-job.ts` imports only `job-store`/`job-types`; no React component imports `job-store` for reply state.
 - Draft is one `zustand/persist` store, hydrated from `localStorage` before first paint; no second cache, no rev field, and it never clears except on a 2xx accept.
 - `send-controller.ts` imports no stream/projection module; it cannot create a `ChatTurn`.
@@ -581,6 +582,32 @@ P3B owns the hook values for the composer, the action bar, and the job surfaces;
 - Reducer is total: an unknown event name is ignored, never thrown.
 
 **Exit:** reducer and store unit tests green; a fixture snapshot + event sequence produces exactly one card; a simulated pre-seal failure restores the draft; `ReplyJobState` maps all five phases correctly against fixtures.
+
+**Status:** landed 2026-12-12. Verification: `npx tsc -p app-react/tsconfig.json --noEmit` clean; `npm run test:react -- src/jobs src/chat/state src/chat/composer` = 145 tests over 11 files green (includes the pre-existing overlay/stream-ui suites); `npm run build:react` exit 0 with the entry unchanged at 394.11 kB / 124.00 kB gzip; no `webui/app/**`, `server/**`, or subsystem-doc change from this phase.
+
+**Landed beyond the file list:** test-only `src/test/job-fixtures.ts` (`fakeJobView`); the job stream wire types sit in `chat/data/wire.ts` next to `ChatSyncEvent` and are re-exported by `jobs/job-types.ts` (P1-1); `jobs/job-stream.ts` also exports the store-driven `startJobStreams` manager (P1-11).
+
+#### 6.1 Phase 1 decisions (binding on later phases)
+
+| # | Decision | Why |
+|---|---|---|
+| P1-1 | Job wire shapes live in `chat/data/wire.ts` next to `ChatSyncEvent` (`JobEventData`, `JobStreamEvent`, `JobStreamEventName`, `JobStreamSnapshot`, `JobSwipeInfo`), re-exported by `jobs/job-types.ts`; `isJobView` and every projection stay in job-types | one wire mirror; the job layer imports it read-only and keeps a single import surface |
+| P1-2 | Job stream resume is `?after=<event id>` only; this route has **no `epoch`** and no `sync_snapshot`. Ring loss arrives as the synthetic `snapshot` frame (`job_events.go:9-46`, `reply_routes.go:146-156`), which rebuilds `liveText` from `snapshot.buffers` | 5.9.1's `after` + `epoch` + `sync_snapshot` is the chat-sync contract; the job route exposes only `after`/`Last-Event-ID` |
+| P1-3 | Text-job dedupe window verified at 10 min (`jobs.go:238`). Image POSTs are **not** deduped (`image_job.go:224-243` sets no `dedupe`), so image transport failures are never re-sent and settle as `unconfirmed` | a retried image POST would create a second image row and job |
+| P1-4 | `JobRecord` gains two client-only attempt fields, `text` and `sealed` (SendAttempt projection, never a card field) | `reply-job.ts` may import only `jobs/*`, so the provisional boundary and the draft restore hint must ride on the record |
+| P1-5 | Draft persist key is `chronicles.draft.default`; `createDraftStore({profileId})` accepts the real scope when boot has one | the React layer has no profile id; P1 stamps `profileName` into its mirror envelope instead of keying by profile. Documented client derivation, not a server contract |
+| P1-6 | Draft clears at accept only while the entry still holds the sent text; typing during `dispatching` is kept | "clear at accept" without destroying a newer draft (G-1) |
+| P1-7 | `selectCoverage` is client-derived: `live` from text-kind `queued|running` jobs; `targetIds` from their `turn_id`; `rangeStart` = smallest non-null of the caller's boundary position and `positionOf(targetTurnId)`, `null` when unresolvable (callers then treat every target as in range while `live`) | the server has no `rangeStart`/`live`; positions are not ids |
+| P1-8 | Post-seal vs pre-seal restore keys on `sawRun` (a record observed `running`, or live text, or `done`), not on the 10 s forced seal | the forced seal only hides the provisional boundary; a job that never ran wrote no user row (M-6), so its text must be restored (G-1) |
+| P1-9 | `selectWorstStatus` maps `paused -> running` and `cancelled -> done`; `paused`/`failed` remain labels (`jobStatusLabel`), never phases | the existing `JobDockShell` prop is `queued|running|failed|done`; `JobPhase` stays five values |
+| P1-10 | `commit()` resolves at accept or definitive failure; `onSettle` reports `accepted`, then `sealed`/terminal outcomes | seal and restore are background observations, not part of the POST's promise |
+| P1-11 | `startJobStreams(store)` is the single producer of job frames: one connection per live server-id record, frames forwarded to `applyFrame`, closed on terminal; chat-less entity images are not streamed | the send controller seals on job events, so the base layer owns the subscription wiring, not Phase 2 |
+| P1-12 | A single `GET /jobs/{id}` never writes `queue_position`; any non-`queued` phase clears it | the position is recomputed only inside `list()`; `viewLocked` copies the last value |
+| P1-13 | A frame for an already-known job id leaves a live `attempt:` record untouched; only a new id adopts a provisional | an old job's event must never consume a newer send's draft snapshot |
+| P1-14 | `job-stream.ts` stops reconnecting on `404`; the poller owns closing the record | a vanished job would otherwise reconnect forever against `job not found` |
+| P1-15 | `retract` trims `liveText` only when `chars` is present, which this route never serializes; the preview persists until the next delta or a `snapshot` | `writeJobEvent` omits the count, so a charless retract must not blank the card subtitle |
+
+**Deferred to their owning phases:** cross-window `bindDraftStorageListener` behaviour and the forced-seal expiry row (Phase 3 table); cards, toasts, dock/feed wiring, and the `useJobPolling`/`startJobStreams` shell mounts (Phase 2); `docs/subsystems/ui.md` owner rows (Phase 4).
 
 ## 7. Phase 2 - thin specializations (composer, actions, cards)
 

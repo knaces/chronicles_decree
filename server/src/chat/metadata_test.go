@@ -3,6 +3,8 @@ package chat_test
 import (
 	"context"
 	"testing"
+
+	"chronicles-decree/server/src/chat"
 )
 
 func TestReplyMetadata(t *testing.T) {
@@ -26,6 +28,9 @@ func TestReplyMetadata(t *testing.T) {
 	}
 }
 
+// TestRegenerationMetadataRoundTrip pins the destructive row shape: a
+// regenerated primary is a new id at the same position with the same ownership
+// metadata, and a later edit keeps that row's identity.
 func TestRegenerationMetadataRoundTrip(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
@@ -34,27 +39,27 @@ func TestRegenerationMetadataRoundTrip(t *testing.T) {
 	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
-	commitDrafts(t, m, chatID)
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
 	target := turns[len(turns)-1]
-	if err := m.RegenerateTurn(ctx, chatID, target.ID, noopEmit); err != nil {
-		t.Fatalf("RegenerateTurn: %v", err)
+	if view := runRegenerate(t, m, chatID, turns[0].ID); view.State != chat.JobDone {
+		t.Fatalf("regenerate job = %+v", view)
 	}
 	turns, err = store.ListChatTurns(ctx, chatID)
 	if err != nil {
-		t.Fatalf("ListChatTurns after swipe: %v", err)
+		t.Fatalf("ListChatTurns after regenerate: %v", err)
 	}
 	last := turns[len(turns)-1]
-	if last.ID != target.ID || last.Text != "second" {
-		t.Fatalf("swipe did not update the same row: before=%+v after=%+v", target, last)
+	if last.ID == target.ID || last.Position != target.Position || last.Text != "second" {
+		t.Fatalf("regenerated row = %+v, want a new id at %v with the new text", last, target.Position)
 	}
 	if last.Meta.OwnerKind != "universe" || last.Meta.TargetKind != "user" {
 		t.Fatalf("committed meta = %+v", last.Meta)
 	}
-	if err := m.EditTurn(ctx, chatID, target.ID, "edited"); err != nil {
+	newID := last.ID
+	if err := m.EditTurn(ctx, chatID, newID, "edited"); err != nil {
 		t.Fatalf("EditTurn: %v", err)
 	}
 	turns, err = store.ListChatTurns(ctx, chatID)
@@ -62,7 +67,7 @@ func TestRegenerationMetadataRoundTrip(t *testing.T) {
 		t.Fatalf("ListChatTurns after edit: %v", err)
 	}
 	last = turns[len(turns)-1]
-	if last.ID != target.ID || last.Text != "edited" {
+	if last.ID != newID || last.Text != "edited" {
 		t.Fatalf("edit did not update the same row: %+v", last)
 	}
 	if last.Meta.OwnerKind != "universe" || last.Meta.TargetKind != "user" {

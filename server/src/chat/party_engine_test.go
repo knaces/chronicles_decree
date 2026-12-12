@@ -243,7 +243,10 @@ func TestPartySettingsResolve(t *testing.T) {
 	}
 }
 
-// TestPartySwipePerMember pins per-member regeneration + commit.
+// TestPartySwipePerMember pins per-member swipe: a second candidate on one
+// party slot is selected and written to that same row without changing its id,
+// position, or member attribution. S3 seeds the buffer because a fresh row
+// starts at 1/1.
 func TestPartySwipePerMember(t *testing.T) {
 	t.Parallel()
 	m, fs, store, chatID := newReplyStack(t)
@@ -266,56 +269,30 @@ func TestPartySwipePerMember(t *testing.T) {
 	}
 	fs.payload = partyPayload()
 
-	tr := &queueTransport{replies: []string{"Main.", "First reaction."}}
-	m.SetReplyDeps(tr, fakeSecrets{})
-	if err := m.Reply(ctx, chatID, "go", func(chat.ReplyEvent) error { return nil }); err != nil {
+	m.SetReplyDeps(&queueTransport{replies: []string{"Main.", "First reaction."}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
-
-	commitDrafts(t, m, chatID)
-	turns, err := store.ListChatTurns(ctx, chatID)
+	party := turnBySlot(t, m, chatID, "party:1")
+	ids := chat.SeedSwipeCandidatesForTest(m, chatID, "party:1", "Second reaction.")
+	if len(ids) != 1 {
+		t.Fatalf("seeded candidates = %v", ids)
+	}
+	if _, err := m.SelectCurrentCandidate(ctx, chatID, "party:1", ids[0]); err != nil {
+		t.Fatalf("SelectCurrentCandidate: %v", err)
+	}
+	if err := m.FlushSelections(ctx, chatID); err != nil {
+		t.Fatalf("FlushSelections: %v", err)
+	}
+	stored, err := store.ChatTurnByID(ctx, chatID, party.ID)
 	if err != nil {
-		t.Fatalf("ListChatTurns: %v", err)
+		t.Fatalf("ChatTurnByID: %v", err)
 	}
-	var partyTurnID int64
-	for _, turn := range turns {
-		if turn.Origin == "party" && turn.Member != nil && *turn.Member == 1 {
-			partyTurnID = turn.ID
-		}
+	if stored.Text != "Second reaction." || stored.Position != party.Position {
+		t.Fatalf("party swipe = %+v, want the selected text at %v", stored, party.Position)
 	}
-	if partyTurnID == 0 {
-		t.Fatalf("party turn missing: %+v", turns)
-	}
-	tr.replies = []string{"Second reaction."}
-	var done *chat.ReplyEvent
-	if err := m.RegenerateTurn(ctx, chatID, partyTurnID, func(ev chat.ReplyEvent) error {
-		if ev.Kind == chat.ReplyEventDone {
-			e := ev
-			done = &e
-		}
-		return nil
-	}); err != nil {
-		t.Fatalf("RegenerateTurn: %v", err)
-	}
-	if done == nil || done.Member != 1 {
-		t.Fatalf("done = %+v", done)
-	}
-	turns, err = store.ListChatTurns(ctx, chatID)
-	if err != nil {
-		t.Fatalf("ListChatTurns: %v", err)
-	}
-	found := false
-	for _, turn := range turns {
-		if turn.Origin == "party" && turn.Member != nil && *turn.Member == 1 &&
-			strings.Contains(turn.Text, "Second reaction.") {
-			if turn.ID != partyTurnID {
-				t.Fatalf("party swipe replaced row %d with %d", partyTurnID, turn.ID)
-			}
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("committed party variant missing: %+v", turns)
+	if stored.Member == nil || *stored.Member != 1 {
+		t.Fatalf("party member changed: %+v", stored.Member)
 	}
 }
 

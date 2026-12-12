@@ -126,8 +126,8 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, token, slot 
 		GateTarget: regex.TargetToPartyResponse, Slot: slot,
 	}, emit)
 	if err != nil {
-		m.turns.DropSlot(chatID, token, slot)
 		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Slot: slot, Err: err})
+		m.turns.DropSlot(chatID, token, slot)
 		return nil
 	}
 	m.rememberResponseID(ctx, chatID, gen, built.window)
@@ -145,6 +145,7 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, token, slot 
 	meta = withReasoning(meta, gen.reasoning)
 	row, ok, err := m.commitReplySlot(ctx, chatID, token, slot, "assistant", nil, text, "universe", meta, promptMeta, position)
 	if err != nil {
+		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Slot: slot, Err: err})
 		m.turns.DropSlot(chatID, token, slot)
 		return err
 	}

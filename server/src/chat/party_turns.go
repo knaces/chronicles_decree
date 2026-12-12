@@ -138,38 +138,23 @@ func (m *Manager) reservePartySlot(chatID int64, token string, pm partyMember, m
 		mainPosition+float64(seq)*1000, true, meta, "party", "assistant")
 }
 
-// runPartyPhases runs the party and universe phases after the main
-// reply. The main reply is already committed; failures are reported and
-// never roll it back. forcedMember > 0 bypasses triggers and generation-mode
-// selection and reacts as that one member. token == "" means out-of-turn
-// generation with no current-turn tracking.
-func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string, mainPosition float64, mainTurnID int64, latestReply string, reactUniverse bool, forcedMember int64, emit func(ReplyEvent) error) error {
+// runPartyPhases runs the party and universe phases after the main reply. The
+// main reply is already committed; failures are reported and never roll it
+// back. stages selects the phases: party runs only when stages.Party (and the
+// settings stay enabled), the universe reaction only when stages.Followup and a
+// party row was produced. token == "" means out-of-turn generation with no
+// current-turn tracking.
+func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string, mainPosition float64, mainTurnID int64, latestReply string, stages StageMask, emit func(ReplyEvent) error) error {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil {
 		return err
 	}
-	if !settings.Enabled {
+	if !settings.Enabled || !stages.Party {
 		return nil
 	}
 	members, err := m.selectPartyMembers(ctx, chatID, settings, latestReply)
 	if err != nil {
 		return err
-	}
-	if forcedMember > 0 {
-		roster, err := m.partyRoster(ctx, chatID)
-		if err != nil {
-			return err
-		}
-		members = nil
-		for _, pm := range roster {
-			if pm.Row.ID == forcedMember {
-				members = []partyMember{pm}
-				break
-			}
-		}
-		if len(members) == 0 {
-			return fmt.Errorf("%w: party member %d is not in this chat", apperr.ErrValidation, forcedMember)
-		}
 	}
 	if len(members) == 0 {
 		return nil
@@ -214,19 +199,22 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 	single := settings.PartyResponse == PartyResponseIndividual || turnMode || len(members) == 1
 	if single {
 		for _, pm := range members {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			if !m.turnAlive(chatID, token) {
 				return nil
 			}
 			gen, err := m.preparePartyMemberGeneration(ctx, chatID, pm)
 			if err != nil {
-				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				continue
 			}
 			built, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, turnMainRef(mainTurnID), latestReply, gen.rc.ID)
 			if err != nil {
-				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				continue
 			}
 			applyProfileHints(gen, built.payload)
@@ -236,8 +224,8 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 			}
 			final, err := m.streamMember(ctx, chatID, gen, built.messages, pm.Row.ID, emit)
 			if err != nil {
-				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				continue
 			}
 			m.rememberResponseID(ctx, chatID, gen, built.window)
@@ -250,8 +238,8 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 			}
 			res, err := m.commitPartyText(ctx, chatID, pm, body, token, mainPosition, mainTurnID, memberSlot[pm.Row.ID], gen.reasoning, promptMeta)
 			if err != nil {
-				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				continue
 			}
 			if res.Skip {
@@ -275,45 +263,73 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 			discardAll()
 			return nil
 		}
+		groupPosition := mainPosition + float64(len(members))*1000 + 500
 		gen, err := m.partyGroupGeneration(ctx, chatID, settings)
 		if err != nil {
-			discardAll()
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamPartyGroup, Err: err})
+			discardAll()
 			return nil
 		}
 		built, err := m.partyMessages(ctx, chatID, settings, members, true, turnMainRef(mainTurnID), latestReply, gen.rc.ID)
 		if err != nil {
-			discardAll()
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamPartyGroup, Err: err})
+			discardAll()
 			return nil
 		}
 		applyProfileHints(gen, built.payload)
-		if err := emit(ReplyEvent{Kind: ReplyEventPartyStart, Member: StreamPartyGroup}); err != nil {
-			discardAll()
-			return err
-		}
+		// The group slot exists before party_start so the start event binds to
+		// it and every path terminates it.
 		m.turns.AddSlot(chatID, token, "party:group", StreamPartyGroup, mainTurnID, nil,
-			mainPosition+float64(len(members))*1000+500, true, storage.TurnMeta{
+			groupPosition, true, storage.TurnMeta{
 				Slot: "party:group", Phase: "party",
 				OwnerKind: "party", TargetKind: "universe", AnchorTurnID: mainTurnID,
 			}, "party", "assistant")
+		if err := emit(ReplyEvent{Kind: ReplyEventPartyStart, Member: StreamPartyGroup}); err != nil {
+			m.turns.DropSlot(chatID, token, "party:group")
+			discardAll()
+			return err
+		}
 		final, promptMeta, err := m.streamPartyRaw(ctx, chatID, gen, built.messages, members, emit)
 		if err != nil {
-			discardAll()
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamPartyGroup, Err: err})
+			discardAll()
+			m.turns.DropSlot(chatID, token, "party:group")
 			return nil
 		}
 		m.rememberResponseID(ctx, chatID, gen, built.window)
+		sections := parseGroupSections(final)
+		if len(sections) == 0 && strings.TrimSpace(final) != "" {
+			// C-1: a malformed grouped response commits its raw text as one
+			// generic party row so nothing is silently lost; the job still ends
+			// error so the client sees the parse failure. Never fabricate a
+			// speaker.
+			for _, pm := range members {
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
+			}
+			_, ok, commitErr := m.commitReplySlot(ctx, chatID, token, "party:group", "assistant", nil, final, "party",
+				storage.TurnMeta{
+					Slot: "party:group", Phase: "party", OwnerKind: "party",
+					TargetKind: "universe", AnchorTurnID: mainTurnID,
+				}, nil, groupPosition)
+			if commitErr != nil {
+				m.turns.DropSlot(chatID, token, "party:group")
+				return commitErr
+			}
+			if !ok {
+				m.turns.DropSlot(chatID, token, "party:group")
+			}
+			return fmt.Errorf("%w: grouped party response did not parse", apperr.ErrUpstream)
+		}
 		filled := make(map[int64]bool, len(members))
-		for _, section := range parseGroupSections(final) {
+		for _, section := range sections {
 			pm, ok := matchMember(members, section.Name)
 			if !ok {
 				continue
 			}
 			res, err := m.commitPartyText(ctx, chatID, pm, section.Text, token, mainPosition, mainTurnID, memberSlot[pm.Row.ID], "", promptMeta)
 			if err != nil {
-				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				continue
 			}
 			if res.Skip {
@@ -335,6 +351,9 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 		m.turns.DropSlot(chatID, token, "party:group")
 	}
 
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if len(results) == 0 {
 		return nil
 	}
@@ -343,7 +362,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 	sort.SliceStable(results, func(i, j int) bool {
 		return memberSlot[results[i].Member] < memberSlot[results[j].Member]
 	})
-	if !reactUniverse {
+	if !stages.Followup {
 		return nil
 	}
 	return m.runUniversePhase(ctx, chatID, token, mainPosition, mainTurnID, settings, members, results, latestReply, emit)

@@ -10,6 +10,6 @@
 - A committed swipe updates the same `chatlog` id/position via `UpdateChatTurnContent`; never delete/reinsert a committed row.
 - A new user prompt cancels party/regenerate jobs, commits non-empty streamed text, invalidates the token, then appends the prompt.
 - Party row 0 is the user; NPC ids come from `party.next_id` and never recycle.
-- A settings patch validates the whole patch and writes all keys together; a rejected patch leaves the greeting and queued work untouched.
+- A settings patch validates the whole patch and writes all keys together; a rejected patch leaves the greeting, pending selection, and queued work untouched, and a sealing patch flushes the selection debounce before dropping the overlay.
 - A branch copies into the destination in one transaction and never modifies the source; media copies are compensating.
 - FTS triggers are the only search writers; reply, edit, delete, and branch paths carry no search code.

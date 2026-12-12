@@ -1,6 +1,6 @@
 # Chat turn server refactor (D-169) - implementation plan
 
-**Status:** APPROVED FOR IMPLEMENTATION (2026-12-11; [ui-integration-lock.md](ui-integration-lock.md) I-22). **S1 COMPLETE (2026-12-12)**; S2-S5 remain gated per I-22. S1-S5 are integrated into the UI program, not deferred: S1 ships with P3A B1, S2/S3 with P3A B2 and P3B, and S4/S5 land before the P6 cutover. There is no "UI cutover without the server refactor" path. The model is [chat-turn-flow-position.md](chat-turn-flow-position.md) section 6 (M-1..M-21, R1-R6, F1-F25; MODEL LOCKED); this page does not redefine it. Section 13 records the review findings and conditions.
+**Status:** APPROVED FOR IMPLEMENTATION (2026-12-11; [ui-integration-lock.md](ui-integration-lock.md) I-22). **S1, S2, and S3 COMPLETE (2026-12-12)**; S4-S5 remain gated per I-22. S1-S5 are integrated into the UI program, not deferred: S1 ships with P3A B1, S2/S3 with P3A B2 and P3B, and S4/S5 land before the P6 cutover. There is no "UI cutover without the server refactor" path. The model is [chat-turn-flow-position.md](chat-turn-flow-position.md) section 6 (M-1..M-21, R1-R6, F1-F25; MODEL LOCKED); this page does not redefine it. Section 13 records the review findings and conditions.
 
 **Read with:** [ui-chat-stream.md](ui-chat-stream.md) 1-3, 8-10 (the consumer contract), [ui-composer-jobs.md](ui-composer-jobs.md) 5.9-5.13 (Stop & Send, R1-R6, M-21 coverage), [chat.md](../subsystems/chat.md), [chat-reply.md](../subsystems/chat-reply.md), [prompting.md](../subsystems/prompting.md), [prompting-scroll.md](../subsystems/prompting-scroll.md).
 
@@ -499,6 +499,8 @@ go vet ./...
 
 **Goal.** A stop leaves a complete visible turn; selection is debounced but the annotation is immediate; every slot has a terminal; `slot_error` is reachable; party parse failures follow C-1; edit/delete/move/select respect M-21; continue carries `meta.phase`.
 
+**Status:** COMPLETE (2026-12-12). Verification: `go build ./...`/`go vet ./...` exit 0; `go test ./src/chat -run 'TestTurnFlow|TestJob|TestParty|TestChatSync|TestSwipe'` exit 0; `go test ./src/httpapi -run 'TestJob|TestChatSync'` exit 0; `TestTurnFlowStopCompletes`, `TestTurnFlowFailureBeforeCommit`, `TestPartyGroupedParseFailure`, `TestSwipeDebounceOneWrite`, `TestChatSyncSlotTerminal` (5 subtests), `TestTurnFlowEditRefusedDuringGeneration` pass. S3 (regenerate rewrite, bounded delete, candidate delete) not started.
+
 **Files**
 
 - `chat/turnoverlay.go`, `chat/turnmanager.go`: `Settle(seal)`, terminal publication, `slot_remove`, debounced selection state, candidate lookup.
@@ -523,9 +525,35 @@ go vet ./...
 
 **Exit.** `stop-completes`, `failure-before-commit`, `party-grouped-parse-failure`, `swipe-debounce-one-write`, `slot-terminal`, `edit-refused-during-generation` pass. Report.
 
+#### S2 execution spec (locked 2026-12-12)
+
+**Settlement primitive.** `Manager.settleLocked(ctx, chatID, token, seal)` (caller holds `lockChat`) wraps `TurnManager.settleTake(chatID, token)`. `settleTake` runs under `tm.mu`: token-checked (`token==""` operates on the live turn; mismatch is a no-op); clears the turn token; classifies every uncommitted slot as a commit (non-blank selected text) or a drop (blank or errored); sets `Pending=false` on all; removes dropped slots publishing `slot_error` (when `Slot.Error`/`Slot.Code` is set) then `slot_remove`. Row writes happen after `tm.mu` releases (lock order chat -> storage -> tm.mu). Each commit: `AppendChatTurnAtMeta` at `Slot.Reserved` (mirror `commitReplySlot`) then `settleCommit` -> `slot_final` + `turn_committed` + `slot_complete`. `seal=true` also `DropTurn` (publishes `current_turn_closed`); `seal=false` keeps the overlay current with candidates intact. No `meta.extra.stopped`, no partial flag.
+
+**Terminals.** `Observe` stores `Slot.Error`/`Slot.Code` instead of publishing `slot_error`; `DropSlot` is the single emission point (`slot_error` then `slot_remove`). Every `slot_start` ends in exactly one of `slot_complete` (row) or `slot_remove` (no row). Main stream/blank failure emits `ReplyEventError` then `DropSlot(main)`; suppressed/blank-visible emits `DropSlot(main)` only. Party/universe error sites emit `PartyError` before `DropSlot`; `party:group` is added before `PartyStart` and terminated on every path. Stop settlement runs in a deferred `settleStop(withoutCancel(ctx), chatID, token)` inside `generateMainReply` after the token exists, so it precedes `finish`'s `cancelled`/`job_done`.
+
+**C-1 grouped parse failure.** Grouped output that parses to zero `<turn>` blocks with non-blank raw text commits that text as one assistant row under `party:group` (member `nil`, `origin=party`, `phase=party`) and returns a parse error so the job ends `error` (forward notice). Empty output drops the group slot with no error. Never fabricate a speaker.
+
+**Debounce.** `candidateSelectDebounce = 300 * time.Millisecond`; `SelectCurrentCandidate` publishes `slot_select` immediately, schedules one coalesced `(chatID, slotKey)` write via injectable `Manager.selAfter` (`time.AfterFunc` default), and returns the committed row view. Flush writes `UpdateChatTurnContent`, `history_patch`, `MarkPromptStaleFrom`, `notify(ChangeEdited)`. Flush on settle/seal, stop, new generation (continue), and `CloseSession`; expose `Manager.FlushSelections(ctx, chatID)` for close/tests.
+
+**M-21.** `ensureMutable(ctx, chatID, rowID, op)` returns `apperr.ErrBusy` (409) naming the live job kind/id when a queued/running text job exists and the target position is `>= rangeStart` (live overlay boundary `Turn.Position`, else derived boundary). Move also checks the `before` destination. Text-job admission refuses a new text job while another live text job exists in the chat. Older committed-row delete stays allowed.
+
+**Storage/docs.** Text edit clears `compressed`/`compressed_text`/`summary` (`EditChatTurnText`); greeting-index rewrite notifies `ChangeEdited`; no prompt-stale mark for a greeting.
+
+**Test drift.** The S2 `-run` regex misses the primary sync suite (`TestSync*`, `TestSelectCurrent*`, `TestContinue*`, `TestF1..F19`, `TestReply*`). New S2 cases are named `TestTurnFlow*`/`TestParty*`/`TestSwipe*`/`TestChatSync*`/`TestJob*`; verification additionally runs those existing families.
+
 ### Phase S3 - Destructive regenerate, bounded delete, candidate delete (UI B2 partner 2)
 
 **Goal.** R2-R6/F20-F24 are real operations on one primitive; deleting a boundary removes exactly its turn; unselected candidates can be deleted; all destructive paths are guarded and publish consistent events.
+
+**Status:** COMPLETE (2026-12-12), landed in three verified runs. Verification: `go build ./...` and `go vet ./...` exit 0; scoped `go test ./src/chat ./src/storage ./src/httpapi -run 'TestRegenerate|TestDelete|TestTurnFlow|TestChatSync|TestParty|TestCandidate'` exit 0; full `go test ./src/... -count=1` exit 0; docsgen regenerates the new route and reports no finding in a file this phase touched. One repo-wide finding predates the phase and keeps `-check` red: R10 rejects `docs/AGENTS.md` at the docs root, which is the tracked documentation standards file; resolving it is a docs-ownership decision, not an S3 code change. Exit cases: `TestF5RegenerateResponse`, `TestF5FollowupOnly`, `TestF20RegenerateTurn`, `TestF21RegenerateParty`, `TestF22GenerateReply`, `TestF23RegenerateOlder`, `TestF8BoundedDelete`, `TestF8RangeDelete`, `TestF24DeleteResponse`, `TestF24DeleteCandidate`, `TestDeleteCandidateRoute`, `TestDeleteOldTurnKeepsLiveTurn`, `TestRegenerateGreetingRefused`, `TestRegenerateBusyRefused`, `TestRegeneratePartyGenerateMapsR3`, `TestDeleteChatTurnRangeTies/Ties/Slices/Images/ImageNullAnchor/Parents/ImageTie`.
+
+**S3 deviations (binding on S4/S5).**
+- `StartParty` enqueues a zero mask so entry resolution computes the R3 mask; an explicit mask only narrows. `regenerate` is the only caller of the delete primitive.
+- R3 refuses an older primary ("regenerate the turn boundary instead"): R3 is the current-turn party block, and an older turn is F23/R4 through its boundary. Party rows are always regenerated as a block.
+- Regenerate emits no `SwipeInfo`: a new row starts at `1/1` and the `current_turn_reset` carries the whole slot state, so a swipe index would describe a candidate list that no longer exists.
+- The primary stream is opened by the caller and consumed by `runMainStage`, preserving reply's dispatch-before-boundary order (F19) while regenerate dispatches before `BeginWithAnchor`.
+- `DeleteChatTurnsAfter` is an additive second entry over the single `deleteChatTurnsWhere` transaction: a half-open `[lo, hi)` cannot express "strictly after" without an `id+1` hack. No image/parent/delete logic is duplicated.
+- A settings patch that seals the turn flushes the debounce before dropping the overlay (S2's flush list implied it; the row write was previously lost).
 
 **Files**
 
@@ -549,6 +577,60 @@ go vet ./...
 **Verification.** Scoped `go test ./src/chat ./src/storage ./src/httpapi -run 'TestRegenerate|TestDelete|TestTurnFlow|TestChatSync|TestParty'`; storage range tests; `go run ./cmd/docsgen -check`.
 
 **Exit.** `regenerate-last-reply`, `regenerate-whole-turn-cascade`, `regenerate-from-here`, `regenerate-party-block`, `generate-responses-broken`, `bounded-turn-delete`, `delete-one-response`, `candidate-delete` pass. Report.
+
+#### S3 execution spec (locked 2026-12-12)
+
+Live anchors, verified 2026-12-12: `RegenerateTurn` `chat/regenerate.go:17` (+ `updateRegeneratedTurn:172`, `regenerateKeepThroughRow:157`); in-place commit `UpdateChatTurnContent:196` + `AppendCommittedCandidate:200`; `StartRegenerate(turnID)` `jobs_submit.go:23`; request `{turn_id}` `reply_routes.go:74`; `StartParty(member)` `jobs_submit.go:56`; `DeleteTurn` `turns.go:174`; `DeleteTurnsFrom` `delete.go:15`; `DeleteChatTurnsFromPositionWithImages` `storage/chatlog_delete.go:172` (position-only, open-ended); `ensureMutable` `guards.go:17`; `SelectCurrentCandidate` `turn_commit.go:66`; `BeginWithUser:199`/`BeginWithAnchor:208`; `settleStop` in `generateMainReply` `reply.go:212`. No `TurnEdge`, `DeleteChatTurnRange`, stage mask, or candidate-delete route exists; a range delete ends in `DropTurn` (`delete.go:72`) with no `history_delete`.
+
+**Entry resolution.** `after_turn_id` alone selects the entry; explicit `stages` may narrow the default mask and never widen it. Greeting target -> `ErrValidation` (M-19; R6 delete only). A row id is not a position: all comparisons use `(position, id)`.
+
+| Target row | Entry | Default mask |
+|---|---|---|
+| user boundary, >=1 row after its edge | R2/R4, F23 when older | primary + party (if party configured) + followup (if party requested and universe response is not `user`/deferred) |
+| user boundary, no row after its edge | R5 | same mask; no delete step |
+| primary (`meta.slot="main"`) | R3 (= D-084) | party + followup when enabled; primary kept |
+| last party row of the turn (F5 follow-up) | F5-followup | followup only; primary and party kept |
+| any other party/universe row, system, injected, greeting | refused | `ErrValidation` naming the rule |
+
+Explicit stages: `party` refused when party is not configured; `primary` refused unless the target is a boundary; `followup` refused when the universe response is `user`/deferred or the resulting turn has no party rows. Parse `["primary","party","followup"]`; unknown name -> validation. A single party member is never a target (R1 or R3 instead).
+
+**Storage (one transaction, one logic path).** New in `storage/chatlog_delete.go`:
+
+```go
+type TurnEdge struct { Position float64; ID int64 }
+func (m *Manager) DeleteChatTurnRange(ctx, chatID int64, lo TurnEdge, hi *TurnEdge, includeImages bool) (ids []int64, images []ImageRecord, err error) // [lo, hi)
+func (m *Manager) DeleteChatTurnsAfter(ctx, chatID int64, edge TurnEdge, includeImages bool) (ids []int64, images []ImageRecord, err error)          // (position, id) > edge
+```
+
+Both call one unexported `deleteChatTurnsWhere(ctx, chatID, where string, args []any, includeImages bool)`: `beginWrite` -> `SELECT id FROM chatlog WHERE <where> ORDER BY position, id` (empty -> zero values) -> `reanchorImagesForTurnsTx` (keep) or `deleteImagesForTurnsTx` -> `cleanParentIDsForTurnsTx` -> `DELETE FROM chatlog WHERE id IN (...)` chunked 400 -> commit. Predicates: after = `(position > ? OR (position = ? AND id > ?))`; range = `(position > ? OR (position = ? AND id >= ?)) AND (position < ? OR (position = ? AND id < ?))`. `hi == nil` means unbounded. Plan line 330 names only the range entry; `DeleteChatTurnsAfter` is additive because a half-open `[lo, hi)` cannot express "strictly after" without an `id+1` hack, and it reuses the same tx helper (no second delete logic, no image/parent code duplicated).
+
+**`regenerate` primitive.** `chat/regenerate.go` is rewritten around `func (m *Manager) regenerate(ctx context.Context, chatID, afterTurnID int64, stages StageMask, emit func(ReplyEvent) error) error`; `RegenerateTurn`, `updateRegeneratedTurn`, `regenerateKeepThroughRow`, `isReactionTarget`, `slotLegacyKey` are deleted. Keep `targetResponseTarget`-equivalent mapping and the actions/`applyResponse` pipeline by moving them into the extracted stage.
+
+1. `lockChat`; load `after`; resolve entry + `StageMask` against settings; refuse greeting/other targets.
+2. Refuse when `jobs.liveTextJob(chatID)` exists (`apperr.ErrBusy` naming the job); regenerate never cancels. `FlushSelections(ctx, chatID)`.
+3. `kept := turns.KeptSlots(chatID, afterEdge)` for R3/F5-followup (R-3); nil for R2/R4/R5/F23.
+4. `store.DeleteChatTurnsAfter(ctx, chatID, afterEdge, false)` - images re-anchor, keeps files. Empty result is legal (R5).
+5. Same lock, after commit: `MarkPromptStaleFrom(after.Position, false)`; `clearEditLease` for each deleted id; `TouchActivity`; `turns.PublishHistoryDelete(ids...)`; `notify(Change{Kind:ChangeDeleted, OldestTouched: ids[0]})`; `turns.DropTurn(chatID)` (publishes `current_turn_closed`). Order: commit -> stale/lease/activity -> scroll notify -> `history_delete` -> `current_turn_closed`. Unlock.
+6. Build the payload with `scroll.Main{Kind: MainTurnRefs, TurnIDs: []int64{after.ID}}`; the ref and everything after are stripped (M-20). Dispatch the provider stream before minting the token (TR-3 shape, no row write here).
+7. `lockChat`; `turns.BeginWithAnchor(chatID, anchorRow, anchorKey, "main", mainPosition, mainMeta, kept)` where anchor = the boundary for R2/R4/R5/F23/R3 and the last party row for F5; `mainPosition` = `after.Position+1000` for boundary entries, the kept primary position for R3, and no main slot for F5. The begin publishes one `current_turn_reset` carrying kept slots (candidate ids unchanged), skips the pending main slot when a kept `main` exists, and returns the new token. R3 reserves party slots at `primary.Position + seq*1000`; F5 reserves one `universe:1` at the existing follow-up position. Unlock.
+8. Primary stage (R2/R4/R5/F23 and no-kept-main cases): `runMainStage` with the minted token/slot/position; party/followup stages run through `runPartyPhases` with the same token and `StageMask`. R3 calls `runPartyPhases` with `Party:true, Followup:<mask>` and no primary. F5 calls `runUniversePhase` directly with the existing party results (no party stream, no new main).
+9. Defer `settleStop(withoutCancel(ctx), chatID, token)` for every entry (TR-5 applies to regenerate and party phases now). A stage failure after the delete leaves the deletion standing and the turn complete-but-short; the error is the job's attempt error; no repair call is made.
+
+**Primary stage extraction.** New `chat/reply_stage.go`: `type mainStage struct { Token, SlotKey string; Position float64; Member int64; Gen *generation; Built *builtPrompt; Stream io.ReadCloser; Channel regex.Target; ReplyCtx replyContext }` and `func (m *Manager) runMainStage(ctx, chatID int64, st mainStage, emit func(ReplyEvent) error) (storage.ChatTurn, string, error)`. It is the existing `generateMainReply` body from `emit(ReplyEventStart)` through `commitReplySlot` + `runGeneratedCommands` + `PublishHistoryPatch`, moved verbatim (no rewrite of stream/retract/action logic). `generateMainReply` calls it after the boundary write + begin; `regenerate` calls it after step 7. No second stream/commit path.
+
+**Kept candidates.** `TurnManager.KeptSlots(chatID int64, edge TurnEdge) []*Slot`: clones, under `tm.mu`, every slot whose committed row or reserved position is at/before the edge, with candidates/index/committed/reserved/meta intact. `BeginWithAnchor` gains a trailing `kept []*Slot` (reply/continue pass nil) and installs the clones before its single reset publish; kept candidate ids keep their existing form so `slot_select` stays valid. Only deleted/regenerated stages lose candidates.
+
+**Job wiring.** `jobSpec` and `Job` gain `stages StageMask`; `StartRegenerate(ctx, chatID, afterTurnID int64, stages StageMask, requestID string)`. `StartParty(ctx, chatID int64, requestID string)` drops `member`, enqueues kind `regenerate` with the R3 mask, and the party runner resolves the current turn's committed primary row (live overlay, else derived scope) then calls `regenerate` with the R3 mask; no primary -> `apperr.ErrGenerateRequired`. `POST /party/generate` therefore has exactly one implementation (R3); `partyGenerateRequest.member` is removed. The regenerate runner calls `regenerate`; the reply runner is unchanged.
+
+**Bounded turn delete.** `chat.DeleteTurn` (`turns.go`): load row; `ensureMutable`; a boundary row (`isBoundaryRow`: `role=user` or `origin=greeting`) deletes `[rowEdge, nextBoundaryEdge)` via `DeleteChatTurnRange` (unbounded when no later boundary), a response row deletes one id via `DeleteChatTurn`. `nextBoundaryEdge(turns, row)` reuses the overlay's boundary predicate over one full-history read. After the commit: `MarkPromptStaleFrom(row.Position, true)`, clear edit leases for every deleted id, `TouchActivity`, `PublishHistoryDelete(ids...)`, `notify(ChangeDeleted)`, and `DropTurn` **only when the deleted range covers the live/derived turn's boundary** - deleting an older sealed turn must not drop a live overlay.
+
+**Range delete.** `DeleteTurnsFrom`: `CancelChat` first (stays), then lock, resolve start, delete (existing include-images flag), `MarkPromptStaleFrom(inclusive)`, clear leases, `TouchActivity`, notify, `PublishHistoryDelete(ids...)`, then `DropTurn`. `history_delete` precedes `current_turn_closed` on every delete path.
+
+**Candidate delete (C-2).** Route `DELETE /chats/{id}/sync/slots/{slot}/candidates/{candidateID}` (literal, `handleErr`, no body -> not `route(...)`); `Manager.DeleteCandidate(ctx, chatID int64, slotKey, candidateID string) (index, total int, err error)`; storage read for a committed-row delete. Existing slot-key strings are passed through untouched. Under `tm.mu`, `TurnManager.DeleteCandidate(chatID, key, candidateID) (removed Candidate, index, total int, ok bool)` removes and reindexes (`index > removed -> index-1`; `index == removed -> clamp to the new length`; empty list -> `index=0`). Refuse with `apperr.ErrBusy` while a text job is live in the chat (no active generation may see its buffer change). `FlushSelections` runs first so committed == selected. Deleting an unselected candidate publishes one `current_turn_reset` (full slots, new seq). Deleting the selected/committed candidate with remaining candidates deletes the row through the R6 single-row path, selects the clamped index, and lets the normal debounced write persist it; deleting the last candidate removes the row, drops the slot (`slot_remove`), and leaves the turn empty (R5 precondition, not an error). The HTTP response returns `{index,total}`. No `slot_candidate_remove` event is added.
+
+**R1 reachability note.** Destructive regenerate plus "new rows start at `1/1`; deleted candidates are unrecoverable" (4.5 step 5, F5 row "variants") means a regenerated stage holds one candidate. The only multi-candidate stages are kept predecessors (R3/F5/R-3) or a test-seeded buffer; no production path mints a second candidate on a new row. R1 selection + the 300 ms debounce stay implemented and tested (seeded buffer), but F13's swipe surface has no S3 production path. S5 signs this consequence or reopens the model; S3 does not invent candidate retention to fake it.
+
+**Non-goals.** No schema change; no candidate table; no new event names; no UI edits (`webui/**` untouched); no `slot_candidate_remove`; no auto-cancel on regenerate; no per-member regenerate target; no API version bump.
 
 ### Phase S4 - Greeting, branch, move, full conformance harness, docs
 

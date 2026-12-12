@@ -26,6 +26,11 @@ func (m *Manager) Continue(ctx context.Context, chatID, turnID int64, emit func(
 	if err := continueableTail(tail); err != nil {
 		return err
 	}
+	// A pending swipe write belongs to the turn this continuation extends:
+	// flush it before the payload reads history.
+	if err := m.FlushSelections(ctx, chatID); err != nil {
+		return err
+	}
 	return m.generateMainReply(ctx, chatID, mainReplyPlan{
 		origin: "continue",
 		main: func(context.Context) (scroll.Main, error) {

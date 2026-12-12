@@ -219,7 +219,7 @@ func TestJobAdaptivePoolFailureAndRecovery(t *testing.T) {
 
 func TestQueueFull(t *testing.T) {
 	t.Parallel()
-	m, _, store, chatID := newReplyStack(t)
+	m, _, store, chatA := newReplyStack(t)
 	ctx := context.Background()
 	users := user.New(store)
 	if _, err := users.Update(ctx, user.Profile{Name: "Tester", Config: map[string]any{
@@ -229,20 +229,39 @@ func TestQueueFull(t *testing.T) {
 	}
 	m.SetCharacterDeps(nil, users)
 
+	// A second text job in one chat is refused by the S2 admission guard, so
+	// the queue cap is exercised across chats: the first job holds the shared
+	// connection, the second stays queued, and the third hits the global cap.
+	apis := api.New(store)
+	conns, err := apis.ListConnections(ctx, "chat")
+	if err != nil || len(conns) == 0 {
+		t.Fatalf("connections: %v %v", conns, err)
+	}
+	chatB, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA", ConnectionID: conns[0].ID})
+	if err != nil {
+		t.Fatalf("CreateSession B: %v", err)
+	}
+	chatC, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA", ConnectionID: conns[0].ID})
+	if err != nil {
+		t.Fatalf("CreateSession C: %v", err)
+	}
+
 	tr := &blockingTransport{started: make(chan struct{}), release: make(chan struct{})}
 	m.SetReplyDeps(tr, fakeSecrets{})
-	if _, err := m.StartReply(ctx, chatID, "one", ""); err != nil {
+	if _, err := m.StartReply(ctx, chatA, "one", ""); err != nil {
 		t.Fatalf("first: %v", err)
 	}
 	<-tr.started
-	if _, err := m.StartReply(ctx, chatID, "two", ""); err != nil {
+	if _, err := m.StartReply(ctx, chatB.ID, "two", ""); err != nil {
 		t.Fatalf("second should queue: %v", err)
 	}
-	_, err := m.StartReply(ctx, chatID, "three", "")
+	_, err = m.StartReply(ctx, chatC.ID, "three", "")
 	var qf *chat.QueueFullError
 	if !errors.As(err, &qf) {
 		t.Fatalf("third = %v, want QueueFullError", err)
 	}
 	close(tr.release)
-	m.CancelChat(context.Background(), chatID)
+	m.CancelChat(context.Background(), chatA)
+	m.CancelChat(context.Background(), chatB.ID)
+	m.CancelChat(context.Background(), chatC.ID)
 }

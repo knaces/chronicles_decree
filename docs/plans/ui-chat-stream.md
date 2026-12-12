@@ -421,24 +421,26 @@ Swap the fixture adapter for the real overlay; delete the two-render-path code; 
 
 Derived pending, error notices, broken, stale, out-of-sync banner, paging merge, R6 delete.
 
-**Status:** BLOCKED (2026-12-12). Gate re-verified against the working tree, not the phase claims: server S2 and S3 are absent and the P3B job store does not exist, so `pending`, the error notice, `cancelled`, M-21 coverage, R2-R6, and the bounded delete have no producer. Nothing in B2 is implemented; no fixture, flag, or client-side simulation stands in for the missing server state.
+**Status:** UNBLOCKED (gate re-verified against the working tree). Server S2, the P3B job store, and server S3 are present, so R2-R6 have real primitives. `regenerate(ctx, chatID, afterTurnID, stages, emit)` is the single destructive primitive (`chat/regenerate.go:175`, `ParseStages:30`, request `after_turn_id` `reply_routes.go:77`); `storage.DeleteChatTurnRange`/`DeleteChatTurnsAfter` (`chatlog_delete.go:255,269`) back the bounded turn delete (`chat/turns.go:251`, `nextBoundaryEdge:180`); `Manager.DeleteCandidate` plus `DELETE /chats/{id}/sync/slots/{slot}/candidates/{candidateID}` (`chat/candidate.go:20`, `httpapi.go:225`) back the buffer delete; every delete path publishes `history_delete` before the close (`chat/turns.go:197`, `delete.go:65`). B2 client work can start; no client-side stand-in for missing server state is allowed.
 
 | Gate | Verdict | Evidence |
 |---|---|---|
-| S2 settlement | absent | `turnoverlay.go` is scope-only; the seal path is S1's `settleTurnLocked` (`turn_commit.go:115-144`) and discards candidates via `InvalidateTurn`; no `Settle(seal bool)` |
-| S2 `slot_remove` | absent | 0 hits in `server/src`; `DropSlot` (`turnmanager.go:281-307`) publishes nothing |
-| S2 `slot_error` reachability | absent | `ReplyEventError` has no emitter; party paths `DropSlot` before the error and `Observe` early-returns (`turnmanager.go:576-579`); `reply.go:219-221` returns a bare error |
-| S2 debounce | absent | no `candidateSelectDebounce`; `SelectCurrentCandidate` writes the row immediately (`turn_commit.go:96`) |
-| S2 M-21 guards | absent | no `ensureMutable`; edit/delete/move/select take only `lockChat` (`turns.go:121-188`) |
-| S2 `phase=continue` | present | `continue.go:39` (`slot: main:continue`, `phase: continue`), `origin=""` |
-| S3 regenerate primitive | absent | `POST /regenerate` still takes `turn_id` (`reply_routes.go:74-98`); `updateRegeneratedTurn` keeps the in-place `UpdateChatTurnContent` path (`regenerate.go:172-210`) behind a "S3: replaced" comment |
-| S3 bounded delete | absent | no `DeleteChatTurnRange`; `DeleteChatTurnsFromPosition` has no end edge; `DELETE /turns/{id}` deletes one row (`chatlog_delete.go:19-48`); no `nextBoundary` |
-| S3 candidate delete | absent | no candidates route, no manager method |
-| S3 `history_delete` on range | absent | range delete publishes only `current_turn_closed` (`delete.go:72`) |
-| P3B job store | absent | no `ReplyJobState`/`useReplyJob`/`job-store`/`selectCoverage`/job SSE in `webui/app-react`; `chatKeys.jobs` is a reserved key only (`data/keys.ts:14-15`) and `JobDockShell` is store-agnostic |
-| B2 client prerequisite already true | present | turn paging is append-only (`data/paging.ts:31-42`) and a history merge pushes a synthetic newest page instead of replacing the array (`host/use-chat-stream.ts:138-143`) |
+| S2 settlement | present | `turnoverlay.go:204` `Settle(chatID, seal)` -> `settleLocked:156-191` commits every uncommitted slot at its reserved position (`AppendChatTurnAtMeta` + `settleCommit`), `seal` drops the turn; `settleStop:196` settles without sealing (M-9) |
+| S2 terminals | present | `turnmanager.go:429-440` `publishDropLocked` emits `slot_error` (only when the slot recorded one) then `slot_remove`; `DropSlot:286` is the single terminal point for a slot without a row; `s2_turnflow_test.go:117-141` pins the error-before-remove order and one terminal per `slot_start` |
+| S2 `slot_error` reachability | present | `reply.go:229` (stream failure) and `reply.go:251` (commit failure) deliver `ReplyEventError`; `jobs_schedule.go:157` routes the kind |
+| S2 debounce | present | `turn_commit.go:60` `candidateSelectDebounce = 300ms`; `SelectCurrentCandidate:66-105` publishes the annotation immediately (`:100-101`) and arms `scheduleSelection:114`; `FlushSelections:133` on seal/stop/continue/close and on a settings patch that seals the turn |
+| S2 M-21 guards | present | `guards.go:17-37` `ensureMutable` returns `apperr.ErrBusy` naming the live job for any target at/after `rangeStart:42`; wired at `turn_commit.go:93` (select), `turns.go:135` (edit), `:181` (delete), `:211`/`:215` (move) |
+| S2 `phase=continue` | present | `continue.go:44` (`slot: main:continue`, `phase: continue`) |
+| S3 regenerate primitive | present | `chat/regenerate.go:175` deletes `(position,id) > after` through `DeleteChatTurnsAfter` and runs the stage mask; `StageMask`/`ParseStages` at `:14`/`:30`; entry resolution covers R2/R3/R4/R5/F23/F5-followup; no `UpdateChatTurnContent`/`AppendCommittedCandidate` path remains in `regenerate.go`/`reply_stage.go` |
+| S3 bounded delete | present | `storage/chatlog_delete.go:255` `DeleteChatTurnRange([lo,hi))` (+`:269` strict-after) with image re-anchor by `(position,id)`; `chat/turns.go:251` deletes `[rowEdge, nextBoundaryEdge)`; `LiveTouchesIDs` keeps an older delete from closing a live turn |
+| S3 candidate delete | present | `chat/candidate.go:20` `DeleteCandidate` (busy guard, flush, reindex, one reset, committed-candidate row delete); `TurnManager.DeleteCandidate` publishes `current_turn_reset` or `slot_remove`; route `httpapi.go:225`, response `{index,total}` |
+| S3 `history_delete` on range | present | `chat/turns.go:197` `publishDeletedRowsLocked` (stale -> leases -> touch -> notify -> `history_delete`) used by `DeleteTurn:255` and `DeleteTurnsFrom` (`delete.go:65`), then a conditional `DropTurn`: `history_delete` precedes `current_turn_closed` |
+| P3B job store | present | `src/jobs/{job-types,job-store,job-reducer,job-stream,job-polling,job-selectors}.ts` plus `src/chat/state/reply-job.ts` (`selectReplyJob:48`, `selectPendingBoundary:93`, `useReplyJob:148`, `usePendingBoundary:152`); `selectCoverage` is `job-selectors.ts:134` (`Coverage` at `:123`) |
+| B2 client prerequisite | present | turn pages append only (`data/paging.ts:31-42`) and a history merge pushes a synthetic newest page instead of replacing the array (`host/use-chat-stream.ts:138-143`) |
 
-**Unblock order.** S2 (settlement, terminals, debounce, M-21) -> S3 (regenerate primitive, bounded delete, candidate delete) -> P3B Phase 1 (`job-store` + `reply-job.ts`, no UI) -> B2. S2 and P3B Phase 1 touch disjoint trees (`server/src/chat/**` vs `webui/app-react/src/jobs/**`) and may run in parallel.
+**Unblock order.** S3 is landed, so B2 starts now; Server S2 and P3B Phase 1 no longer gate this phase.
+
+**Why the phase is not partially landed.** The S2-only subset is `stop-completes`, `failure-before-commit`, `delete-all-tail-broken`, `stream-page-survives-commit`, `stream-disconnect-resync`, plus derived `pending`, the error notice without repair, stale, and the out-of-sync banner. Every destructive exit (`regenerate-last-reply`, `regenerate-whole-turn-cascade`, `regenerate-party-block`, `generate-responses-broken`, `delete-boundary-truncate`, `delete-one-response`) is an S3 call, and the test table is per phase, so the phase lands whole. A B2a (states, paging, banner) / B2b (R2-R6, bounded delete) split is available, but it needs an explicit authorization; no session re-scopes the phase on its own judgement.
 
 **Exit.** `stop-completes`, `failure-before-commit`, `delete-one-response`, `delete-all-tail-broken`, `delete-boundary-truncate`, `stream-page-survives-commit`, `stream-disconnect-resync`, `regenerate-last-reply`, `regenerate-whole-turn-cascade`, `regenerate-party-block`, `generate-responses-broken`.
 

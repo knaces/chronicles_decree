@@ -5,6 +5,7 @@ package chat_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -97,27 +98,36 @@ func TestF2SingleSend(t *testing.T) {
 }
 
 // F2_prior_scope_sealed_on_send pins settlement before the boundary: text a
-// failed stream left in the buffer is committed at its reserved position before
-// the new prompt row is appended, so the new row never lands underneath it.
+// stopped stream left in the buffer is committed at its reserved position and
+// the next prompt is appended after it, so the new row never lands underneath.
 func TestF2PriorScopeSealedOnSend(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
 
-	// The provider streams text and then fails: the turn keeps the streamed
-	// prefix pending and no row is written.
-	m.SetReplyDeps(&failAfterDeltaTransport{text: "partial reply"}, fakeSecrets{})
-	if err := m.Reply(ctx, chatID, "first", noopEmit); err == nil {
-		t.Fatal("expected the provider failure")
+	// The provider streams text and then blocks; the stop settles the prefix
+	// at its reserved position and leaves the turn current (no seal yet).
+	stopCtx, cancel := context.WithCancel(ctx)
+	tr := &cancelAfterDeltaTransport{text: "partial reply", started: make(chan struct{})}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	done := make(chan error, 1)
+	go func() { done <- m.Reply(stopCtx, chatID, "first", noopEmit) }()
+	<-tr.started
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("stopped reply = %v, want context.Canceled", err)
 	}
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
-	if len(turns) != 1 || turns[0].Role != "user" {
-		t.Fatalf("failed reply wrote rows: %+v", turns)
+	if len(turns) != 2 || turns[0].Role != "user" || turns[1].Role != "assistant" {
+		t.Fatalf("stopped reply rows = %+v, want the user boundary and its prefix", turns)
 	}
 	first := turns[0]
+	if turns[1].Text != "partial reply" || turns[1].Position != first.Position+1000 {
+		t.Fatalf("sealed prefix = %+v, want the reserved position %v", turns[1], first.Position+1000)
+	}
 
 	m.SetReplyDeps(&fakeTransport{chunks: []string{"second reply"}}, fakeSecrets{})
 	if err := m.Reply(ctx, chatID, "second", noopEmit); err != nil {
@@ -149,16 +159,22 @@ func TestF2PriorScopeSealedOnSend(t *testing.T) {
 	}
 }
 
-// failAfterDeltaTransport streams one delta and then fails, mimicking a
-// provider that dies mid-stream.
-type failAfterDeltaTransport struct{ text string }
+// cancelAfterDeltaTransport streams one delta, signals, then blocks until its
+// context is cancelled, mimicking a stopped generation that already streamed a
+// prefix.
+type cancelAfterDeltaTransport struct {
+	text    string
+	started chan struct{}
+}
 
-func (f *failAfterDeltaTransport) Stream(_ context.Context, _ api.ResolvedConnection, _ string,
+func (c *cancelAfterDeltaTransport) Stream(ctx context.Context, _ api.ResolvedConnection, _ string,
 	_ []api.Message, _ api.ChatOptions, onDelta func(api.Delta) error) (string, error) {
-	if err := onDelta(api.Delta{Text: f.text}); err != nil {
+	if err := onDelta(api.Delta{Text: c.text}); err != nil {
 		return "", err
 	}
-	return "", context.DeadlineExceeded
+	close(c.started)
+	<-ctx.Done()
+	return "", ctx.Err()
 }
 
 // F3_multi_send pins two sends: the first turn seals on the second, each main

@@ -2,8 +2,6 @@ package chat
 
 import (
 	"context"
-
-	"chronicles-decree/server/src/scroll"
 )
 
 // DeleteTurnsFrom removes every committed post from fromTurnID through the
@@ -53,9 +51,6 @@ func (m *Manager) DeleteTurnsFrom(ctx context.Context, chatID, fromTurnID int64,
 	if deleted == 0 {
 		return 0, 0, nil
 	}
-	if err := m.store.MarkPromptStaleFrom(ctx, chatID, startPos, true); err != nil {
-		return 0, 0, err
-	}
 
 	// Rows (turns + images) committed together; asset files are removed
 	// after commit. A missing file is not an error.
@@ -66,10 +61,12 @@ func (m *Manager) DeleteTurnsFrom(ctx context.Context, chatID, fromTurnID int64,
 	}
 	images = len(removed)
 
-	if err := m.store.TouchActivity(ctx, chatID); err != nil {
-		return deleted, images, err
+	// history_delete precedes the close so a reconnect cannot resurrect rows.
+	if err := m.publishDeletedRowsLocked(ctx, chatID, startPos, ids); err != nil {
+		return 0, 0, err
 	}
-	m.turns.DropTurn(chatID)
-	m.notify(chatID, scroll.Change{OldestTouched: ids[0], Kind: scroll.ChangeDeleted})
+	if m.turns.LiveTouchesIDs(chatID, ids) {
+		m.turns.DropTurn(chatID)
+	}
 	return deleted, images, nil
 }

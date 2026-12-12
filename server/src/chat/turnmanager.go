@@ -1,13 +1,14 @@
 // Chat-wide current-turn buffer and sync event hub (Phase 1B).
 //
-// The newest user prompt derives the current turn; completed rows are the
-// source of truth and already live in chatlog. This manager only keeps the
-// in-flight candidate text, reserved positions, and the chat-wide sequence
-// that lets a client verify it did not miss an event.
+// Scope is derived from the newest boundary (user or greeting) by position;
+// completed rows are the source of truth and already live in chatlog. This
+// manager only keeps the in-flight candidate text, reserved positions, and the
+// chat-wide sequence that lets a client verify it did not miss an event.
 package chat
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,6 +54,7 @@ type Slot struct {
 	Locked     bool
 	JobID      string
 	Error      string
+	Code       string
 
 	// streamSeq orders deltas/retracts for one candidate.
 	streamSeq int64
@@ -196,30 +198,112 @@ func (tm *TurnManager) tokenValid(chatID int64, token string) bool {
 // boundary anchor. The buffer never holds a user candidate (M-2): the anchor is
 // an identity slot only, and the main stage streams at anchor+1000.
 func (tm *TurnManager) BeginWithUser(chatID int64, anchor storage.ChatTurn, mainPosition float64, mainMeta storage.TurnMeta) *CurrentTurn {
-	return tm.BeginWithAnchor(chatID, anchor, "user", "main", mainPosition, mainMeta)
+	return tm.BeginWithAnchor(chatID, anchor, "user", "main", mainPosition, mainMeta, nil)
+}
+
+// KeptSlots deep-clones every live slot ordered at or before the edge position.
+// A destructive regenerate snapshots its kept predecessors (R3 keeps the
+// primary, F5 keeps the primary and party) before deleting the tail and
+// reinstalls them with the same candidate ids so `slot_select` stays valid.
+func (tm *TurnManager) KeptSlots(chatID int64, edge storage.TurnEdge) []*Slot {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	cs := tm.chats[chatID]
+	if cs == nil || cs.turn == nil || len(cs.turn.Slots) == 0 {
+		return nil
+	}
+	out := make([]*Slot, 0, len(cs.turn.Slots))
+	for _, slot := range cs.turn.Slots {
+		if slot.Reserved > edge.Position {
+			continue
+		}
+		cp := *slot
+		cp.Parents = append([]int64(nil), slot.Parents...)
+		cp.Candidates = append([]Candidate(nil), slot.Candidates...)
+		cp.Pending = false
+		out = append(out, &cp)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// LiveTouchesIDs reports whether the live turn is anchored on, or has a
+// committed slot pointing at, any of ids. Delete paths drop the overlay only
+// when it was actually touched, so deleting an older sealed turn never closes
+// the live turn.
+func (tm *TurnManager) LiveTouchesIDs(chatID int64, ids []int64) bool {
+	if len(ids) == 0 {
+		return false
+	}
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	cs := tm.chats[chatID]
+	if cs == nil || cs.turn == nil {
+		return false
+	}
+	target := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		target[id] = true
+	}
+	if target[cs.turn.AnchorID] {
+		return true
+	}
+	for _, slot := range cs.turn.Slots {
+		if slot.Committed != 0 && target[slot.Committed] {
+			return true
+		}
+	}
+	return false
 }
 
 // BeginWithAnchor mints a new token and installs a committed anchor row as an
 // identity slot with no candidate. mainKey names the streaming stage: "main"
 // for a new prompt, "main:continue" for a continuation so it never overwrites
 // the prior primary slot. The anchor key is the row's stable slot ("user",
-// "greeting", or its stored slot key for a continue tail).
-func (tm *TurnManager) BeginWithAnchor(chatID int64, anchor storage.ChatTurn, anchorKey, mainKey string, mainPosition float64, mainMeta storage.TurnMeta) *CurrentTurn {
+// "greeting", or its stored slot key for a continue tail). kept installs
+// clones captured before a destructive regenerate first; an anchor or pending
+// main slot that is already present is not duplicated, and the full set is
+// published in one reset.
+func (tm *TurnManager) BeginWithAnchor(chatID int64, anchor storage.ChatTurn, anchorKey, mainKey string, mainPosition float64, mainMeta storage.TurnMeta, kept []*Slot) *CurrentTurn {
 	token := fmt.Sprintf("turn-%d-%d", chatID, tm.turnSeq.Add(1))
-	mainSlot := &Slot{
-		Key: mainKey, TmpID: tm.newTmpID(), Member: 0, ParentID: anchor.ID,
-		Reserved: mainPosition, Pending: true,
-		Role: "assistant", Origin: "",
-		Meta: mainMeta,
-	}
-	anchorSlot := &Slot{
-		Key: anchorKey, Member: 0, ParentID: anchor.ParentID, Committed: anchor.ID,
-		Reserved: anchor.Position, Role: anchor.Role, Meta: anchor.Meta,
-	}
+	haveAnchor, haveMain := false, false
 	turn := &CurrentTurn{
 		AnchorID: anchor.ID, ParentID: anchor.ParentID, Position: anchor.Position,
-		Token: token, Slots: []*Slot{anchorSlot, mainSlot},
+		Token: token,
 	}
+	for _, slot := range kept {
+		if slot == nil {
+			continue
+		}
+		turn.Slots = append(turn.Slots, slot)
+		if slot.Key == anchorKey {
+			haveAnchor = true
+		}
+		if slot.Key == mainKey {
+			haveMain = true
+		}
+	}
+	if !haveAnchor {
+		turn.Slots = append(turn.Slots, &Slot{
+			Key: anchorKey, Member: 0, ParentID: anchor.ParentID, Committed: anchor.ID,
+			Reserved: anchor.Position, Role: anchor.Role, Meta: anchor.Meta,
+		})
+	}
+	if !haveMain {
+		turn.Slots = append(turn.Slots, &Slot{
+			Key: mainKey, TmpID: tm.newTmpID(), Member: 0, ParentID: anchor.ID,
+			Reserved: mainPosition, Pending: true,
+			Role: "assistant", Origin: "",
+			Meta: mainMeta,
+		})
+	}
+	// Positional order is the display order (M-15); kept clones keep their
+	// candidates and ids untouched.
+	sort.SliceStable(turn.Slots, func(i, j int) bool {
+		return turn.Slots[i].Reserved < turn.Slots[j].Reserved
+	})
 	turn.reindex()
 
 	tm.mu.Lock()
@@ -277,17 +361,170 @@ func (tm *TurnManager) AddSlot(chatID int64, token, key string, member, parentID
 	return true
 }
 
-// DropSlot removes a pending reservation that produced no reply.
+// DropSlot removes a pending reservation that produced no reply. It is the one
+// terminal emission point for a slot without a row: it publishes slot_error
+// (when the slot recorded one) and then slot_remove. token == "" targets the
+// live turn; settlement calls it after clearing the token. A committed slot is
+// never dropped (its terminal is slot_complete).
 func (tm *TurnManager) DropSlot(chatID int64, token, key string) {
-	if token == "" || key == "" {
+	if key == "" {
 		return
 	}
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
-	turn := tm.turnForTokenLocked(chatID, token)
-	if turn == nil || turn.index[key] == nil {
+	cs := tm.chats[chatID]
+	if cs == nil || cs.turn == nil {
 		return
 	}
+	turn := cs.turn
+	if token != "" && turn.Token != token {
+		return
+	}
+	slot := turn.index[key]
+	if slot == nil || slot.Committed != 0 {
+		return
+	}
+	tm.publishDropLocked(cs, slot)
+	removeSlotLocked(turn, key)
+}
+
+// settleSlot is one uncommitted slot captured for settlement after tm.mu
+// releases. Row writes happen outside the turn lock (lock order chat -> storage
+// -> tm.mu).
+type settleSlot struct {
+	Key         string
+	Member      int64
+	Role        string
+	Origin      string
+	Text        string
+	Summary     string
+	CandidateID string
+	Reserved    float64
+	Meta        storage.TurnMeta
+	Prompt      *storage.PromptMeta
+	Errored     bool
+}
+
+// settleTake closes the live turn's token and classifies every uncommitted slot
+// as a commit (non-blank selected text) or a drop (blank or errored). Dropped
+// slots leave the buffer with their terminals; committed rows are written by the
+// caller. token == "" settles the live turn; a mismatch is a no-op.
+func (tm *TurnManager) settleTake(chatID int64, token string) ([]settleSlot, bool) {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	cs := tm.chats[chatID]
+	if cs == nil || cs.turn == nil {
+		return nil, token == ""
+	}
+	turn := cs.turn
+	if token != "" && turn.Token != token {
+		return nil, false
+	}
+	turn.Token = ""
+	commits := make([]settleSlot, 0, len(turn.Slots))
+	dropped := make([]string, 0, len(turn.Slots))
+	for _, slot := range turn.Slots {
+		if slot.Committed != 0 {
+			continue
+		}
+		slot.Pending = false
+		text, summary, candidate := selectedCandidateView(slot)
+		if slot.Error != "" || strings.TrimSpace(text) == "" {
+			tm.publishDropLocked(cs, slot)
+			dropped = append(dropped, slot.Key)
+			continue
+		}
+		commits = append(commits, settleSlot{
+			Key: slot.Key, Member: slot.Member, Role: slot.Role, Origin: slot.Origin,
+			Text: text, Summary: summary, CandidateID: candidate,
+			Reserved: slot.Reserved, Meta: slot.Meta, Prompt: slot.Prompt,
+		})
+	}
+	for _, key := range dropped {
+		removeSlotLocked(turn, key)
+	}
+	return commits, true
+}
+
+// settleCommit records the written row for one settled slot: slot_final, then
+// turn_committed and slot_complete with the same payload CommitSlot publishes.
+func (tm *TurnManager) settleCommit(chatID int64, s settleSlot, rowID int64) {
+	if s.Key == "" || rowID == 0 {
+		return
+	}
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	cs := tm.ensureLocked(chatID)
+	if cs.turn == nil {
+		return
+	}
+	slot := cs.turn.index[s.Key]
+	if slot == nil {
+		return
+	}
+	candidate := ensureCandidate(slot)
+	candidateID := s.CandidateID
+	if candidateID == "" {
+		candidateID = candidate.ID
+	}
+	tm.publishLocked(cs, "slot_final", SyncEventData{
+		Slot: s.Key, Member: slot.Member, CandidateID: candidateID,
+		Text: s.Text, Summary: s.Summary, Final: true,
+	})
+	slot.Committed = rowID
+	slot.Pending = false
+	slot.Reserved = s.Reserved
+	slot.Error = ""
+	slot.Code = ""
+	candidate.Text = s.Text
+	candidate.Summary = s.Summary
+	tmp := slot.TmpID
+	payload := SyncEventData{
+		TurnID: strconv.FormatInt(rowID, 10), TmpID: tmp, Slot: s.Key,
+		Member: slot.Member, TargetID: slot.ParentID, CommittedID: rowID,
+		Position: s.Reserved, Text: s.Text,
+	}
+	tm.publishLocked(cs, "turn_committed", payload)
+	tm.publishLocked(cs, "slot_complete", payload)
+}
+
+// SelectedCommitted reads the committed row id and selected candidate for one
+// slot. The debounced selection flush uses it to write the coalesced value.
+func (tm *TurnManager) SelectedCommitted(chatID int64, key string) (int64, Candidate, bool) {
+	if key == "" {
+		return 0, Candidate{}, false
+	}
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	cs := tm.chats[chatID]
+	if cs == nil || cs.turn == nil {
+		return 0, Candidate{}, false
+	}
+	slot := cs.turn.index[key]
+	if slot == nil || slot.Committed == 0 {
+		return 0, Candidate{}, false
+	}
+	return slot.Committed, selectedCandidate(slot), true
+}
+
+// publishDropLocked publishes the terminals for a slot that produced no row.
+// Callers hold tm.mu.
+func (tm *TurnManager) publishDropLocked(cs *chatSync, slot *Slot) {
+	turnID := slotTurnID(slot)
+	if slot.Error != "" || slot.Code != "" {
+		tm.publishLocked(cs, "slot_error", SyncEventData{
+			TurnID: turnID, Slot: slot.Key, Member: slot.Member,
+			TargetID: slot.ParentID, Error: slot.Error, Code: slot.Code,
+		})
+	}
+	tm.publishLocked(cs, "slot_remove", SyncEventData{
+		TurnID: turnID, Slot: slot.Key, Member: slot.Member, TargetID: slot.ParentID,
+	})
+}
+
+// removeSlotLocked deletes one slot and re-derives the active universe slot.
+// Callers hold tm.mu.
+func removeSlotLocked(turn *CurrentTurn, key string) {
 	slots := turn.Slots[:0]
 	for _, slot := range turn.Slots {
 		if slot.Key != key {
@@ -335,36 +572,6 @@ func (tm *TurnManager) CommitSlot(chatID int64, key string, rowID int64, positio
 	}
 	tm.publishLocked(cs, "turn_committed", payload)
 	tm.publishLocked(cs, "slot_complete", payload)
-}
-
-// InvalidateTurn drops the active token and returns a copy of the pending
-// slots that already streamed text. AppendTurn commits that text before the
-// new prompt, so a late provider result cannot append into the new turn.
-func (tm *TurnManager) InvalidateTurn(chatID int64) (string, []Slot) {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	cs := tm.chats[chatID]
-	if cs == nil || cs.turn == nil {
-		return "", nil
-	}
-	turn := cs.turn
-	token := turn.Token
-	turn.Token = ""
-	pending := make([]Slot, 0, len(turn.Slots))
-	for _, slot := range turn.Slots {
-		if slot.Committed != 0 {
-			continue
-		}
-		text := selectedText(slot)
-		if strings.TrimSpace(text) == "" {
-			continue
-		}
-		cp := *slot
-		cp.Candidates = append([]Candidate(nil), slot.Candidates...)
-		cp.Candidates[slot.Index].Text = text
-		pending = append(pending, cp)
-	}
-	return token, pending
 }
 
 // DropTurn clears the in-memory frontier so the next snapshot derives the
@@ -521,6 +728,75 @@ func (tm *TurnManager) Candidate(chatID int64, key, candidateID string) (Candida
 	return Candidate{}, false
 }
 
+// PeekCandidate reads one live candidate without mutating the buffer: whether
+// it is selected, its index, the slot's candidate total, and the committed row
+// id. Candidate delete uses it to decide the row consequence before the removal.
+func (tm *TurnManager) PeekCandidate(chatID int64, key, candidateID string) (selected bool, index, total int, committed int64, ok bool) {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	cs := tm.chats[chatID]
+	if cs == nil || cs.turn == nil {
+		return false, 0, 0, 0, false
+	}
+	slot := cs.turn.index[key]
+	if slot == nil {
+		return false, 0, 0, 0, false
+	}
+	for i, candidate := range slot.Candidates {
+		if candidate.ID == candidateID {
+			return slot.Index == i, i, len(slot.Candidates), slot.Committed, true
+		}
+	}
+	return false, 0, 0, 0, false
+}
+
+// DeleteCandidate removes one live candidate and reindexes in the same lock
+// section. It publishes exactly one event: a full current_turn_reset with a new
+// seq when candidates remain, or the slot's slot_remove when the list empties.
+// remaining reports whether the slot still has candidates; ok=false means the
+// slot or candidate was unknown and nothing changed.
+func (tm *TurnManager) DeleteCandidate(chatID int64, key, candidateID string) (index, total int, remaining, ok bool) {
+	tm.mu.Lock()
+	defer tm.mu.Unlock()
+	cs := tm.chats[chatID]
+	if cs == nil || cs.turn == nil {
+		return 0, 0, false, false
+	}
+	turn := cs.turn
+	slot := turn.index[key]
+	if slot == nil {
+		return 0, 0, false, false
+	}
+	removed := -1
+	for i, candidate := range slot.Candidates {
+		if candidate.ID == candidateID {
+			removed = i
+			break
+		}
+	}
+	if removed < 0 {
+		return 0, 0, false, false
+	}
+	slot.Candidates = append(slot.Candidates[:removed], slot.Candidates[removed+1:]...)
+	if removed < slot.Index {
+		slot.Index--
+	}
+	if len(slot.Candidates) == 0 {
+		slot.Index = 0
+		tm.publishDropLocked(cs, slot)
+		removeSlotLocked(turn, key)
+		return 0, 0, false, true
+	}
+	if slot.Index >= len(slot.Candidates) {
+		slot.Index = len(slot.Candidates) - 1
+	}
+	tm.publishLocked(cs, "current_turn_reset", SyncEventData{
+		AnchorID: turn.AnchorID, ParentID: turn.ParentID, Position: turn.Position,
+		Slots: slotsToSync(turn.Slots),
+	})
+	return slot.Index, len(slot.Candidates), true, true
+}
+
 // PublishHistoryPatch sends one updated committed row to every client.
 func (tm *TurnManager) PublishHistoryPatch(chatID int64, turn storage.ChatTurn) {
 	tm.mu.Lock()
@@ -642,22 +918,17 @@ func (tm *TurnManager) Observe(chatID int64, token string, ev *ReplyEvent) {
 			StreamSeq: ev.StreamSeq, Text: ev.Text, Final: true,
 		})
 	case ReplyEventError, ReplyEventPartyError:
+		// The terminal pair is published by DropSlot, so the error is only
+		// recorded here; settlement or the failure path drops the slot.
 		if ev.Err != nil {
 			slot.Error = ev.Err.Error()
+			slot.Code = apperr.Code(ev.Err)
 		}
 		slot.Pending = false
 		ev.TurnID = slotTurnID(slot)
 		ev.TmpID = slot.TmpID
 		ev.CandidateID = candidateID(slot)
 		ev.TargetID = slot.ParentID
-		code := ""
-		if ev.Err != nil {
-			code = apperr.Code(ev.Err)
-		}
-		tm.publishLocked(cs, "slot_error", SyncEventData{
-			TurnID: ev.TurnID, TmpID: ev.TmpID, Slot: key, Member: slot.Member,
-			TargetID: slot.ParentID, Error: slot.Error, Code: code,
-		})
 	}
 }
 
@@ -808,15 +1079,22 @@ func ensureCandidate(slot *Slot) *Candidate {
 	return &slot.Candidates[slot.Index]
 }
 
-func selectedText(slot *Slot) string {
+// selectedCandidate returns the slot's selected candidate (index fallback to
+// the first one, blank when the slot has none).
+func selectedCandidate(slot *Slot) Candidate {
 	if len(slot.Candidates) == 0 {
-		return ""
+		return Candidate{}
 	}
 	idx := slot.Index
 	if idx < 0 || idx >= len(slot.Candidates) {
 		idx = 0
 	}
-	return slot.Candidates[idx].Text
+	return slot.Candidates[idx]
+}
+
+func selectedCandidateView(slot *Slot) (text, summary, candidateID string) {
+	candidate := selectedCandidate(slot)
+	return candidate.Text, candidate.Summary, candidate.ID
 }
 
 func candidateID(slot *Slot) string {

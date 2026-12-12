@@ -1,4 +1,5 @@
-// Chat sync routes: snapshot, health, and the chat-wide SSE stream.
+// Chat sync routes: snapshot, health, slot select/candidate delete, and the
+// chat-wide SSE stream.
 package httpapi
 
 import (
@@ -34,6 +35,23 @@ func (h *handlers) selectSyncSlot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"turn": turn})
+}
+
+// deleteSyncCandidate removes one unselected swipe candidate from the live
+// buffer and reindexes. Slot and candidate ids pass through raw: the slot-key
+// alphabet is minted by chat and must not be reinterpreted.
+func (h *handlers) deleteSyncCandidate(w http.ResponseWriter, r *http.Request) {
+	chatID, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	index, total, err := h.deps.Chats.DeleteCandidate(r.Context(), chatID,
+		r.PathValue("slot"), r.PathValue("candidateID"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"index": index, "total": total})
 }
 
 func (h *handlers) getChatSync(w http.ResponseWriter, r *http.Request) {

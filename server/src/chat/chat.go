@@ -111,6 +111,15 @@ type Manager struct {
 	// sync event sequence (Phase 1B).
 	turns *TurnManager
 
+	// Selection is annotated immediately (slot_select) but written once after
+	// a short debounce: selPending coalesces per (chat, slot), selStop cancels
+	// the previous timer, and selAfter is the injectable scheduler (tests
+	// capture it; production uses time.AfterFunc).
+	selMu      sync.Mutex
+	selPending map[string]*pendingSelection
+	selStop    map[string]func()
+	selAfter   func(time.Duration, func()) func()
+
 	// media owns generated asset files under the data root (images
 	// today; audio later).
 	media *media.Store
@@ -138,6 +147,13 @@ type generationKey struct {
 // ErrBusy reports a duplicate in-flight generation for the same target.
 var ErrBusy = apperr.ErrBusy
 
+// pendingSelection is one coalesced candidate selection awaiting its write.
+type pendingSelection struct {
+	chatID      int64
+	slotKey     string
+	candidateID string
+}
+
 // New builds a chat manager. apis/scroll may be nil (session-only use).
 func New(store *storage.Manager, universes *universe.Manager, apis *api.Manager, sc Scroll) *Manager {
 	m := &Manager{
@@ -145,7 +161,13 @@ func New(store *storage.Manager, universes *universe.Manager, apis *api.Manager,
 		inflight:   map[generationKey]bool{},
 		editLeases: map[int64]map[int64]time.Time{},
 		turns:      newTurnManager(),
-		media:      media.New(store.DataDir())}
+		selPending: map[string]*pendingSelection{},
+		selStop:    map[string]func(){},
+		selAfter: func(d time.Duration, f func()) func() {
+			t := time.AfterFunc(d, f)
+			return func() { t.Stop() }
+		},
+		media: media.New(store.DataDir())}
 	m.jobs = newJobManager(m)
 	return m
 }

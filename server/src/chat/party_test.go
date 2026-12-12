@@ -177,30 +177,26 @@ func TestPartyMutationValidationKeepsHistory(t *testing.T) {
 	}
 }
 
-// TestGeneratePartyErrorLeavesNoGroup pins C-10 in the commit-on-completion
-// model: a failed out-of-turn party phase writes no rows and leaves no group
-// stuck "generating".
-func TestGeneratePartyErrorLeavesNoGroup(t *testing.T) {
+// TestPartyGenerateRequiresPrimary pins the R3 entry: the party-block job
+// resolves the current turn's primary and refuses when the turn has none.
+func TestPartyGenerateRequiresPrimary(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
-	m.SetReplyDeps(&scriptedTransport{replies: []string{"reply"}}, fakeSecrets{})
-	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
-		t.Fatalf("Reply: %v", err)
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"unused"}}, fakeSecrets{})
+	job, err := m.StartParty(ctx, chatID, "")
+	if err != nil {
+		t.Fatalf("StartParty: %v", err)
 	}
-	commitDrafts(t, m, chatID)
-	before, err := store.ListChatTurns(ctx, chatID)
+	view := waitJob(t, m, chatID, job.ID)
+	if view.State != chat.JobError || view.Code != apperr.CodeGenerateRequired {
+		t.Fatalf("party job = %+v, want generate_required", view)
+	}
+	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
-	if err := m.GenerateParty(ctx, chatID, 999, noopEmit); err == nil {
-		t.Fatal("unknown party member should fail")
-	}
-	after, err := store.ListChatTurns(ctx, chatID)
-	if err != nil {
-		t.Fatalf("ListChatTurns after: %v", err)
-	}
-	if len(after) != len(before) {
-		t.Fatalf("failed party phase wrote rows: before=%d after=%d", len(before), len(after))
+	if len(turns) != 0 {
+		t.Fatalf("refused party generate wrote rows: %+v", turns)
 	}
 }

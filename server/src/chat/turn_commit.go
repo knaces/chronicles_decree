@@ -8,7 +8,7 @@ package chat
 import (
 	"context"
 	"fmt"
-	"strings"
+	"time"
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/scroll"
@@ -55,8 +55,14 @@ func (m *Manager) commitReplySlot(ctx context.Context, chatID int64, token, key,
 	return row, true, nil
 }
 
+// candidateSelectDebounce coalesces rapid swipes into one row write; the
+// annotation (slot_select) is still published immediately.
+const candidateSelectDebounce = 300 * time.Millisecond
+
 // SelectCurrentCandidate makes an existing swipe candidate the committed text
-// of the same row. The row id and position never change.
+// of the same row. The annotation publishes immediately; the row write is one
+// coalesced write after the debounce, flushed on seal/stop/continue/close. The
+// returned row is the selected view (Text is display-only here).
 func (m *Manager) SelectCurrentCandidate(ctx context.Context, chatID int64, slotKey, candidateID string) (storage.ChatTurn, error) {
 	if slotKey == "" || candidateID == "" {
 		return storage.ChatTurn{}, fmt.Errorf("%w: slot and candidate are required", apperr.ErrValidation)
@@ -84,63 +90,117 @@ func (m *Manager) SelectCurrentCandidate(ctx context.Context, chatID int64, slot
 	if !ok {
 		return storage.ChatTurn{}, fmt.Errorf("%w: candidate %s not found", apperr.ErrValidation, candidateID)
 	}
+	if err := m.ensureMutable(ctx, chatID, slot.Committed, "select"); err != nil {
+		return storage.ChatTurn{}, err
+	}
 	row, err := m.store.ChatTurnByID(ctx, chatID, slot.Committed)
 	if err != nil {
 		return storage.ChatTurn{}, err
+	}
+	m.turns.SelectCandidate(chatID, slotKey, candidateID)
+	m.scheduleSelection(chatID, slotKey, candidateID)
+	view := row
+	view.Text = selected.Text
+	return view, nil
+}
+
+// selectionKey identifies one coalesced (chat, slot) write.
+func selectionKey(chatID int64, slotKey string) string {
+	return fmt.Sprintf("%d\x00%s", chatID, slotKey)
+}
+
+// scheduleSelection arms the single debounced write for a slot, replacing any
+// still-pending candidate.
+func (m *Manager) scheduleSelection(chatID int64, slotKey, candidateID string) {
+	key := selectionKey(chatID, slotKey)
+	m.selMu.Lock()
+	if stop := m.selStop[key]; stop != nil {
+		stop()
+	}
+	pending := m.selPending[key]
+	if pending == nil {
+		pending = &pendingSelection{chatID: chatID, slotKey: slotKey}
+		m.selPending[key] = pending
+	}
+	pending.candidateID = candidateID
+	m.selStop[key] = m.selAfter(candidateSelectDebounce, func() {
+		_ = m.flushSelections(context.Background(), chatID)
+	})
+	m.selMu.Unlock()
+}
+
+// FlushSelections writes every pending selection write for the chat now.
+func (m *Manager) FlushSelections(ctx context.Context, chatID int64) error {
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	return m.flushSelectionsLocked(ctx, chatID)
+}
+
+// flushSelections is the timer body: it locks the chat and flushes.
+func (m *Manager) flushSelections(ctx context.Context, chatID int64) error {
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	return m.flushSelectionsLocked(ctx, chatID)
+}
+
+// flushSelectionsLocked writes the selected candidate of every pending slot for
+// the chat in one pass. The caller holds the chat lock.
+func (m *Manager) flushSelectionsLocked(ctx context.Context, chatID int64) error {
+	m.selMu.Lock()
+	slotKeys := make([]string, 0, len(m.selPending))
+	for key, pending := range m.selPending {
+		if pending.chatID != chatID {
+			continue
+		}
+		if stop := m.selStop[key]; stop != nil {
+			stop()
+		}
+		delete(m.selStop, key)
+		delete(m.selPending, key)
+		slotKeys = append(slotKeys, pending.slotKey)
+	}
+	m.selMu.Unlock()
+	for _, slotKey := range slotKeys {
+		if err := m.writeSelectedCandidate(ctx, chatID, slotKey); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeSelectedCandidate persists the currently selected candidate on its
+// committed row and publishes the same patches the immediate path used.
+func (m *Manager) writeSelectedCandidate(ctx context.Context, chatID int64, slotKey string) error {
+	rowID, selected, ok := m.turns.SelectedCommitted(chatID, slotKey)
+	if !ok || rowID == 0 {
+		return nil
+	}
+	row, err := m.store.ChatTurnByID(ctx, chatID, rowID)
+	if err != nil {
+		return err
 	}
 	meta := row.Meta
 	if selected.Prompt != nil {
 		meta.Prompt = selected.Prompt
 	}
 	meta = withReasoning(meta, selected.Reasoning)
-	row, err = m.store.UpdateChatTurnContent(ctx, chatID, row.ID, selected.Text, selected.Summary, meta)
+	row, err = m.store.UpdateChatTurnContent(ctx, chatID, rowID, selected.Text, selected.Summary, meta)
 	if err != nil {
-		return storage.ChatTurn{}, err
+		return err
 	}
-	m.turns.SelectCandidate(chatID, slotKey, candidateID)
 	m.turns.PublishHistoryPatch(chatID, row)
 	if err := m.store.MarkPromptStaleFrom(ctx, chatID, row.Position, false); err != nil {
-		return storage.ChatTurn{}, err
+		return err
 	}
-	if err := m.store.TouchActivity(ctx, chatID); err != nil {
-		return storage.ChatTurn{}, err
-	}
-	m.notify(chatID, scroll.Change{OldestTouched: row.ID, Kind: scroll.ChangeEdited})
-	return row, nil
+	m.notify(chatID, scroll.Change{OldestTouched: rowID, Kind: scroll.ChangeEdited})
+	return m.store.TouchActivity(ctx, chatID)
 }
 
-// settleTurnLocked commits any text already streamed for pending slots before
-// a new user prompt is appended, then invalidates the old turn token. The
-// caller holds the chat lock.
+// settleTurnLocked settles any text already streamed for pending slots and
+// seals the turn before a new user prompt is appended. The caller holds the
+// chat lock.
 func (m *Manager) settleTurnLocked(ctx context.Context, chatID int64) error {
-	_, pending := m.turns.InvalidateTurn(chatID)
-	for i := range pending {
-		slot := &pending[i]
-		text := selectedText(slot)
-		if strings.TrimSpace(text) == "" {
-			continue
-		}
-		meta := slot.Meta
-		if meta.Slot == "" {
-			meta.Slot = slot.Key
-		}
-		stampJobCorrelation(ctx, &meta)
-		var member *int64
-		if slot.Member > 0 {
-			id := slot.Member
-			member = &id
-		}
-		role := slot.Role
-		if role == "" {
-			role = "assistant"
-		}
-		row, err := m.store.AppendChatTurnAtMeta(ctx, chatID, role, member, text, "", slot.Origin, slot.Reserved, meta)
-		if err != nil {
-			return err
-		}
-		m.turns.CommitSlot(chatID, slot.Key, row.ID, slot.Reserved, text)
-	}
-	return nil
+	return m.settleLocked(ctx, chatID, "", true)
 }
 
 // settleOnSealLocked seals the current turn before a new boundary row: it
@@ -161,7 +221,6 @@ func (m *Manager) cancelPriorTurnJobs(ctx context.Context, chatID int64) int {
 		exclude = job.ID
 	}
 	return m.jobs.cancelKinds(chatID, map[string]bool{
-		JobKindParty:      true,
 		JobKindRegenerate: true,
 		JobKindContinue:   true,
 	}, exclude)

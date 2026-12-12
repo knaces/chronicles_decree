@@ -12,6 +12,7 @@
 //   chat.SyncCandidate      server/src/chat/turnmanager.go
 //   chat.SyncEventData      server/src/chat/turnmanager.go
 //   chat.JobView            server/src/chat/jobs.go
+//   chat.JobEvent           server/src/chat/job_events.go
 //   chat.SessionInfo        server/src/chat/session_info.go
 //   storage.TurnWindow      server/src/storage/chatlog_read.go
 //   chat.ImageView          server/src/chat/image.go
@@ -211,6 +212,78 @@ export type ChatSyncEvent =
   | { event: "history_delete"; data: SyncEventData };
 
 export type ChatSyncEventName = ChatSyncEvent["event"];
+
+/** `chat.SwipeInfo` (reply.go:58). */
+export interface JobSwipeInfo {
+  index: number;
+  total: number;
+}
+
+/** `chat.JobSnapshot` (job_events.go:9-13): ring loss rebuild. */
+export interface JobStreamSnapshot {
+  job: JobView;
+  buffers?: Record<string, string>;
+  reasoning?: Record<string, string>;
+}
+
+/**
+ * `httpapi.writeJobEvent` payload (reply_routes.go:208). The route drops
+ * `chars`, so a live retract carries no count: the text arrives with the next
+ * `delta` or the `snapshot` rebuild.
+ */
+export interface JobEventData {
+  job_id?: string;
+  job?: JobView;
+  snapshot?: JobStreamSnapshot;
+  member?: number;
+  turn_id?: string;
+  tmp_id?: string;
+  slot?: string;
+  target_id?: number;
+  candidate_id?: string;
+  stream_seq?: number;
+  final?: boolean;
+  text?: string;
+  /** `chat.JobEvent.Chars` (retract rune count); NOT serialized by the route. */
+  chars?: number;
+  turn?: ChatTurn;
+  swipe?: JobSwipeInfo;
+  error?: string;
+  code?: string;
+  image?: ChatImage;
+  retry_after?: number;
+  attempt?: number;
+  max_attempts?: number;
+  network_issue?: boolean;
+}
+
+/**
+ * The event names `httpapi.writeJobEvent` serializes. `snapshot` is synthetic
+ * on subscribe (ring loss rebuild), not a server mutation.
+ */
+export type JobStreamEvent =
+  | { event: "queued"; data: JobEventData }
+  | { event: "start"; data: JobEventData }
+  | { event: "delta"; data: JobEventData }
+  | { event: "reasoning"; data: JobEventData }
+  | { event: "done"; data: JobEventData }
+  | { event: "party_start"; data: JobEventData }
+  | { event: "party_delta"; data: JobEventData }
+  | { event: "party_reasoning"; data: JobEventData }
+  | { event: "party_done"; data: JobEventData }
+  | { event: "party_error"; data: JobEventData }
+  | { event: "retract"; data: JobEventData }
+  | { event: "party_retract"; data: JobEventData }
+  | { event: "error"; data: JobEventData }
+  | { event: "cancelled"; data: JobEventData }
+  | { event: "job_done"; data: JobEventData }
+  | { event: "throttled"; data: JobEventData }
+  | { event: "snapshot"; data: JobEventData }
+  | { event: "image_start"; data: JobEventData }
+  | { event: "image_done"; data: JobEventData }
+  | { event: "image_error"; data: JobEventData };
+
+export type JobStreamEventName = JobStreamEvent["event"];
 
 /** `storage.TurnWindow` + `httpapi.writeTurnWindow` envelope. */
 export interface TurnWindowPage {

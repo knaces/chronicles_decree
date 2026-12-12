@@ -69,6 +69,11 @@ func (m *Manager) UpdateSettings(ctx context.Context, chatID int64, patch Settin
 	if err != nil {
 		return SessionInfo{}, err
 	}
+	// This patch seals the turn below, so a pending debounced selection write
+	// must land first; otherwise the drop discards the selected text.
+	if err := m.FlushSelections(ctx, chatID); err != nil {
+		return SessionInfo{}, err
+	}
 	// Settings can append or rewrite the greeting tail; derive the next
 	// snapshot from history instead of a stale live frontier.
 	m.turns.DropTurn(chatID)

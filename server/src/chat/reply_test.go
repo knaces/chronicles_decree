@@ -470,8 +470,9 @@ func TestReplySuppressedByActionWritesNoTurn(t *testing.T) {
 	}
 }
 
-// TestRegenerateRejectsEmptyVariant pins that a regeneration producing nothing
-// keeps the existing reply instead of writing a blank one.
+// TestRegenerateRejectsEmptyVariant pins the failure contract: a regeneration
+// that produces nothing writes no blank row, and the deletion stands (the turn
+// is complete with no response; repair is another regenerate).
 func TestRegenerateRejectsEmptyVariant(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
@@ -480,19 +481,16 @@ func TestRegenerateRejectsEmptyVariant(t *testing.T) {
 	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
-	commitDrafts(t, m, chatID)
 	turns, _ := store.ListChatTurns(ctx, chatID)
-	if len(turns) < 2 {
-		t.Fatalf("turns = %+v, want a committed reply", turns)
-	}
-	target := turns[len(turns)-1]
+	boundary := turns[0]
 
 	m.SetReplyDeps(&scriptedTransport{replies: []string{"   "}}, fakeSecrets{})
-	if err := m.RegenerateTurn(ctx, chatID, target.ID, noopEmit); !errors.Is(err, apperr.ErrUpstream) {
-		t.Fatalf("RegenerateTurn err = %v, want ErrUpstream", err)
+	view := runRegenerate(t, m, chatID, boundary.ID)
+	if view.State != chat.JobError || view.Code != apperr.CodeUpstream {
+		t.Fatalf("job = %+v, want an upstream failure", view)
 	}
 	turns, _ = store.ListChatTurns(ctx, chatID)
-	if len(turns) == 0 || turns[len(turns)-1].Text != "first reply" {
-		t.Fatalf("committed reply changed = %+v", turns)
+	if len(turns) != 1 || turns[0].Role != "user" || turns[0].ID != boundary.ID {
+		t.Fatalf("turns = %+v, want the deletion to stand with no blank row", turns)
 	}
 }

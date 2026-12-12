@@ -78,7 +78,8 @@ func TestUpdateSettings(t *testing.T) {
 }
 
 // TestInvalidSettingsPatchKeepsQueuedJobs pins the same rule for generation
-// work: a rejected PATCH must not cancel the running/queued jobs.
+// work: a rejected PATCH must not cancel the running text job. A second text
+// job is refused by the S2 admission rule instead of queuing.
 func TestInvalidSettingsPatchKeepsQueuedJobs(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
@@ -97,19 +98,19 @@ func TestInvalidSettingsPatchKeepsQueuedJobs(t *testing.T) {
 		t.Fatalf("first: %v", err)
 	}
 	<-tr.started
-	if _, err := m.StartReply(ctx, chatID, "two", ""); err != nil {
-		t.Fatalf("second should queue: %v", err)
+	if _, err := m.StartReply(ctx, chatID, "two", ""); !errors.Is(err, chat.ErrBusy) {
+		t.Fatalf("second text job = %v, want ErrBusy", err)
 	}
-	if active := m.ListJobs(chatID, true); len(active) != 2 {
-		t.Fatalf("active jobs before patch = %d, want 2", len(active))
+	if active := m.ListJobs(chatID, true); len(active) != 1 {
+		t.Fatalf("active jobs before patch = %d, want 1", len(active))
 	}
 
 	bad := "missing"
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &bad}); err == nil {
 		t.Fatal("invalid scenario accepted")
 	}
-	if active := m.ListJobs(chatID, true); len(active) != 2 {
-		t.Fatalf("invalid patch changed jobs: %d, want 2", len(active))
+	if active := m.ListJobs(chatID, true); len(active) != 1 {
+		t.Fatalf("invalid patch changed jobs: %d, want 1", len(active))
 	}
 
 	close(tr.release)
@@ -266,26 +267,33 @@ func TestUpdateSettingsGreeting(t *testing.T) {
 	}
 }
 
-// TestUpdateSettingsClearsSwipes pins that changing context commits the
-// pending variant before invalidating swipe state.
+// TestUpdateSettingsClearsSwipes pins that a settled swipe keeps its row and
+// text across a context change, while the new scenario's opener appends at the
+// tail. S3 has no production path that mints a second candidate, so the buffer
+// is seeded directly.
 func TestUpdateSettingsClearsSwipes(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
-	tr := &scriptedTransport{replies: []string{"reply one", "reply two"}}
-	m.SetReplyDeps(tr, fakeSecrets{})
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"reply one"}}, fakeSecrets{})
 
 	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
-	commitDrafts(t, m, chatID)
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
 	targetID := turns[len(turns)-1].ID
-	if err := m.RegenerateTurn(ctx, chatID, targetID, noopEmit); err != nil {
-		t.Fatalf("RegenerateTurn: %v", err)
+	if ids := chat.SeedSwipeCandidatesForTest(m, chatID, "main", "reply two"); len(ids) != 1 {
+		t.Fatalf("seeded candidates = %v", ids)
+	} else if _, err := m.SelectCurrentCandidate(ctx, chatID, "main", ids[0]); err != nil {
+		t.Fatalf("SelectCurrentCandidate: %v", err)
+	}
+	// The annotation is immediate; the row write is a coalesced debounce, so
+	// flush it like any seal trigger before changing the context.
+	if err := m.FlushSelections(ctx, chatID); err != nil {
+		t.Fatalf("FlushSelections: %v", err)
 	}
 	turns, err = store.ListChatTurns(ctx, chatID)
 	if err != nil {
@@ -304,12 +312,161 @@ func TestUpdateSettingsClearsSwipes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
-	if len(turns) != 3 || turns[1].Text != "reply two" {
+	if len(turns) != 3 || turns[1].Text != "reply two" || turns[1].ID != targetID {
 		t.Fatalf("turns after settings change = %+v", turns)
 	}
 	if turns[2].Origin != "greeting" || turns[2].Text == "" {
 		t.Fatalf("scenario switch did not append a greeting: %+v", turns)
 	}
+}
+
+// TestUpdateSettingsFlushesPendingSelection pins the seal rule: a successful
+// patch drops the current turn, so the still-debounced selection write lands
+// first and the selected text survives exactly once.
+func TestUpdateSettingsFlushesPendingSelection(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"First reply."}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	original := turnWithText(turns, "First reply.")
+	if ids := chat.SeedSwipeCandidatesForTest(m, chatID, "main", "Second reply."); len(ids) != 1 {
+		t.Fatalf("seeded candidates = %v", ids)
+	}
+	next, restore := chat.CaptureSelectionTimersForTest(m)
+	defer restore()
+	snap, err := m.SyncSnapshot(ctx, chatID)
+	if err != nil {
+		t.Fatalf("SyncSnapshot: %v", err)
+	}
+	main, ok := syncSlotByKey(snap.CurrentTurn.Slots, "main")
+	if !ok || len(main.Candidates) != 2 {
+		t.Fatalf("swipe candidates = %+v", main)
+	}
+	if _, err := m.SelectCurrentCandidate(ctx, chatID, "main", main.Candidates[1].ID); err != nil {
+		t.Fatalf("SelectCurrentCandidate: %v", err)
+	}
+	if next() == nil {
+		t.Fatal("selection did not arm the debounced write")
+	}
+
+	sub, err := m.SubscribeSync(ctx, chatID, 0, 0)
+	if err != nil {
+		t.Fatalf("SubscribeSync: %v", err)
+	}
+	defer sub.Close()
+
+	scenario := "pokemon"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario}); err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	stored, err := store.ChatTurnByID(ctx, chatID, original.ID)
+	if err != nil {
+		t.Fatalf("ChatTurnByID: %v", err)
+	}
+	if stored.Text != "Second reply." {
+		t.Fatalf("selected text after seal = %q, want the pending candidate", stored.Text)
+	}
+	if n := historyPatchesFor(drainSync(t, sub.Live), original.ID); n != 1 {
+		t.Fatalf("selection row writes = %d, want exactly one", n)
+	}
+	// The flush stopped the timer; firing the captured callback must not
+	// write the row a second time.
+	if flush := next(); flush != nil {
+		flush()
+	}
+	if n := historyPatchesFor(drainSync(t, sub.Live), original.ID); n != 0 {
+		t.Fatalf("stopped debounce wrote the row again: %d extra patches", n)
+	}
+}
+
+// TestUpdateSettingsRejectedPatchKeepsPendingSelection pins validation-before-
+// flush: a rejected patch leaves the committed row and the pending selection
+// untouched, and the selection still lands on the next flush.
+func TestUpdateSettingsRejectedPatchKeepsPendingSelection(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"First reply."}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	original := turnWithText(turns, "First reply.")
+	if ids := chat.SeedSwipeCandidatesForTest(m, chatID, "main", "Second reply."); len(ids) != 1 {
+		t.Fatalf("seeded candidates = %v", ids)
+	}
+	next, restore := chat.CaptureSelectionTimersForTest(m)
+	defer restore()
+	snap, err := m.SyncSnapshot(ctx, chatID)
+	if err != nil {
+		t.Fatalf("SyncSnapshot: %v", err)
+	}
+	main, ok := syncSlotByKey(snap.CurrentTurn.Slots, "main")
+	if !ok || len(main.Candidates) != 2 {
+		t.Fatalf("swipe candidates = %+v", main)
+	}
+	if _, err := m.SelectCurrentCandidate(ctx, chatID, "main", main.Candidates[1].ID); err != nil {
+		t.Fatalf("SelectCurrentCandidate: %v", err)
+	}
+
+	bad := "missing"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &bad}); err == nil {
+		t.Fatal("invalid scenario accepted")
+	}
+	stored, err := store.ChatTurnByID(ctx, chatID, original.ID)
+	if err != nil {
+		t.Fatalf("ChatTurnByID: %v", err)
+	}
+	if stored.Text != "First reply." {
+		t.Fatalf("rejected patch wrote the row: %q", stored.Text)
+	}
+
+	sub, err := m.SubscribeSync(ctx, chatID, 0, 0)
+	if err != nil {
+		t.Fatalf("SubscribeSync: %v", err)
+	}
+	defer sub.Close()
+
+	flush := next()
+	if flush == nil {
+		t.Fatal("rejected patch cleared the pending selection")
+	}
+	flush()
+	stored, err = store.ChatTurnByID(ctx, chatID, original.ID)
+	if err != nil {
+		t.Fatalf("ChatTurnByID after flush: %v", err)
+	}
+	if stored.Text != "Second reply." {
+		t.Fatalf("pending selection lost after rejected patch: %q", stored.Text)
+	}
+	if n := historyPatchesFor(drainSync(t, sub.Live), original.ID); n != 1 {
+		t.Fatalf("selection row writes = %d, want exactly one", n)
+	}
+}
+
+// historyPatchesFor counts committed-row patches for one turn id.
+func historyPatchesFor(events []chat.SyncEvent, turnID int64) int {
+	n := 0
+	for _, ev := range events {
+		if ev.Name != "history_patch" {
+			continue
+		}
+		data, ok := ev.Data.(chat.SyncEventData)
+		if ok && data.Turn != nil && data.Turn.ID == turnID {
+			n++
+		}
+	}
+	return n
 }
 
 // TestGreetingTurnFollowsSelection pins greeting swipes: selecting a
@@ -373,11 +530,16 @@ func TestScenarioSwitchAppendsGreeting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
-	// Leave only the reply so it is turn 0: the shape that used to be rewritten.
+	// A boundary delete now removes its whole turn, so drop the user prompt (and
+	// its reply) and rebuild the shape with a plain assistant row: the first
+	// turn is a normal reply and no greeting row exists yet.
 	for i := 0; i < len(turns)-1; i++ {
 		if err := m.DeleteTurn(ctx, chatID, turns[i].ID); err != nil {
 			t.Fatalf("DeleteTurn %d: %v", turns[i].ID, err)
 		}
+	}
+	if _, err := m.AppendTurn(ctx, chatID, "assistant", nil, "first reply"); err != nil {
+		t.Fatalf("AppendTurn reply: %v", err)
 	}
 	before, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {

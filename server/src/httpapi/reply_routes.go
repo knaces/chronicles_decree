@@ -71,18 +71,21 @@ func (h *handlers) reply(w http.ResponseWriter, r *http.Request) {
 	h.finishJob(w, r, chatID, job)
 }
 
+// regenerateRequest names the keep-through row and, optionally, the stages to
+// narrow the entry's default mask.
 type regenerateRequest struct {
-	TurnID    int64  `json:"turn_id"`
-	RequestID string `json:"request_id,omitempty"`
+	AfterTurnID int64    `json:"after_turn_id"`
+	Stages      []string `json:"stages,omitempty"`
+	RequestID   string   `json:"request_id,omitempty"`
 }
 
-// partyGenerateRequest selects the whole party or one explicit member.
+// partyGenerateRequest selects the party-block entry (R3) for the current turn.
 type partyGenerateRequest struct {
-	Member    int64  `json:"member,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
 }
 
-// regenerate starts a regenerate job for one committed turn.
+// regenerate starts the destructive regenerate primitive for a keep-through
+// row.
 func (h *handlers) regenerate(w http.ResponseWriter, r *http.Request) {
 	chatID, ok := pathID(w, r, "id")
 	if !ok {
@@ -92,16 +95,27 @@ func (h *handlers) regenerate(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	if req.TurnID < 1 {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "turn_id is required"})
+	if req.AfterTurnID < 1 {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "after_turn_id is required"})
 		return
 	}
-	job, err := h.deps.Chats.StartRegenerate(r.Context(), chatID, req.TurnID, req.RequestID)
+	stages, _, err := chat.ParseStages(req.Stages)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	job, err := h.deps.Chats.StartRegenerate(r.Context(), chatID, req.AfterTurnID, stages, req.RequestID)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	h.finishJob(w, r, chatID, job)
+}
+
+// continueRequest names the newest tail row to extend.
+type continueRequest struct {
+	TurnID    int64  `json:"turn_id"`
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // continueTurn starts a continue job: a new assistant message after the
@@ -111,7 +125,7 @@ func (h *handlers) continueTurn(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	job, ok := startJob(w, r, true, func(ctx context.Context, req regenerateRequest) (*chat.Job, error) {
+	job, ok := startJob(w, r, true, func(ctx context.Context, req continueRequest) (*chat.Job, error) {
 		return h.deps.Chats.StartContinue(ctx, chatID, req.TurnID, req.RequestID)
 	})
 	if !ok {
@@ -120,15 +134,14 @@ func (h *handlers) continueTurn(w http.ResponseWriter, r *http.Request) {
 	h.finishJob(w, r, chatID, job)
 }
 
-// startParty enqueues an out-of-turn party reaction (no new user turn or main
-// reply).
+// startParty enqueues the party-block regeneration (R3) for the current turn.
 func (h *handlers) startParty(w http.ResponseWriter, r *http.Request) {
 	chatID, ok := pathID(w, r, "id")
 	if !ok {
 		return
 	}
 	job, ok := startJob(w, r, true, func(ctx context.Context, req partyGenerateRequest) (*chat.Job, error) {
-		return h.deps.Chats.StartParty(ctx, chatID, req.Member, req.RequestID)
+		return h.deps.Chats.StartParty(ctx, chatID, req.RequestID)
 	})
 	if !ok {
 		return

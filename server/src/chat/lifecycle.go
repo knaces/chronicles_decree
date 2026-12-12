@@ -15,6 +15,14 @@ func (m *Manager) CloseSession(ctx context.Context, chatID int64) error {
 	if err := m.store.TouchActivity(ctx, chatID); err != nil {
 		return err
 	}
+	// A close settles the live turn before teardown: pending selections and
+	// any streamed text commit, then the frontier drops. No provider call.
+	if err := m.flushSelectionsLocked(ctx, chatID); err != nil {
+		return err
+	}
+	if err := m.settleLocked(ctx, chatID, "", true); err != nil {
+		return err
+	}
 	if s, ok := m.scroll.(interface{ Stale(int64) }); ok {
 		s.Stale(chatID)
 	}

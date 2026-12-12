@@ -222,6 +222,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /chats/{id}/sync/check", h.checkChatSync)
 	mux.HandleFunc("GET /chats/{id}/sync/events", h.chatSyncEvents)
 	mux.HandleFunc("POST /chats/{id}/sync/slots/{slot}/select", h.selectSyncSlot)
+	mux.HandleFunc("DELETE /chats/{id}/sync/slots/{slot}/candidates/{candidateID}", h.deleteSyncCandidate)
 	mux.HandleFunc("GET /chats/{id}/context", h.getContext)
 	mux.HandleFunc("POST /chats/{id}/db", h.runDBCommand)
 	mux.HandleFunc("POST /chats/{id}/branch", h.branchChat)
