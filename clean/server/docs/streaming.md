@@ -1,0 +1,82 @@
+# Streaming contract (queued actions + modern HTTP streaming)
+
+**Purpose.** One protocol for every LLM operation: operations are submitted as queued actions to their owner's action queue, each action that runs work exposes one resumable SSE stream (ids, snapshots, canonical commits), and cancellation is a control action on the same queue rather than a side route.
+
+## Owner queues and action submission
+
+- **Shared action envelope:** `{idempotencyKey, owner, type, payload, group/seq, state}`. The UI outbox and the server owner queue are the same generic queued-message idea on both sides: the client queues intents per owner in order and drains them; the server queue is authoritative for ordering, idempotency, and execution. Cancel is simply another action type.
+- **Two identifiers:** the message key (`Idempotency-Key`, unique per action -> dedupe/replay) and the owner/group identity plus target guards -> ordering and mutual exclusion (one active generation action per owner). Queue existence/state is observable through action/job state (`queued|running|done|cancelled|error`) and the state snapshot.
+- **Owners:** `chat:<id>`, `character:<id>`, `universe:<name>`, `guided` (profile scope). One ordered action queue per owner.
+- **Submit:** `POST /<owner>/actions` (e.g. `/chats/{id}/actions`, `/characters/{id}/actions`, `/universes/{name}/actions`, `/guided/actions`) with `Idempotency-Key` and JSON `{type, payload}`. Dedicated convenience routes are optional sugar over the same queue, never a second path.
+  - Chat actions: `send`, `regenerate`, `continue`, `party`, `image`, `image.regenerate`, `cancel`.
+  - Entity actions: `image.generate`, `cancel`. Guided actions: `card`, `cancel`.
+  - `Accept: text/event-stream` streams that action's job (or immediate result) once it starts; without it the response is `202 {action}` (id, type, state, job id when started).
+  - Read-only job endpoints remain: `GET /jobs/{jobID}` (view/state), `GET /jobs/{jobID}/events` (read-only attach/resume stream), `GET /chats/{id}/state` (resync snapshot).
+- **Queue semantics:** per owner, generation actions execute one at a time in submission order. A `cancel` action is a control action applied immediately to the owner's active action/job: idempotent; a queued job cancels writing nothing; a running job settles through its owning pipeline. Queued actions behind a cancel start after the active action reaches its terminal state. A generation action that would violate a guard (target covered by a live generation, conflicting live text action) is refused with 409 naming the live action/job; nothing is auto-cancelled. **Stop & Send** enqueues `cancel` then `send` in order; the server starts the send after cancel settlement (no client wait/timeout race).
+- **Idempotency:** every action submission carries a client-stable `Idempotency-Key`; duplicate submission returns or attaches to the same action/job. Durable records persist keys and terminal outcomes across restarts (bounded TTL, removed with the chat/space). Same key with a different body -> 409 `idempotency_conflict`. Completed replay within TTL emits `snapshot` plus terminal.
+
+## SSE framing and sequence
+
+- Response headers: `text/event-stream`, `no-cache`, `X-Accel-Buffering: no`; heartbeat comment `: ping` every 15s; write timeout disabled for streams.
+- Frames: `id: <seq>`, `event: <name>`, `data: <single-line JSON>`, blank line. `seq` is per job/action, monotonic from 1; `id:`/`Last-Event-ID` use it.
+- Pre-header failures (auth, validation, conflict, unknown route/action) use the normal JSON error envelope with status codes. Failures after headers are error events followed by the terminal event.
+
+## Event families
+
+| Event | Payload | Meaning |
+|---|---|---|
+| `start` | job id, operation, stages, reserved targets/positions | action's work started; stream begins |
+| `commit` | canonical chat rows (id, position, parent, role, author, text, meta, turn ordinal) | rows written; replaces provisional state for those rows/positions (user boundary mid-stream, assistant/party rows at settlement) |
+| `delta` | stage/slot id, sequence, text | visible text increment; coalesced (~40 ms), flushed before commit/stage end/terminal |
+| `retract` | stage/slot id, runes | remove N runes from the tail of the stage's provisional text; exact count accounts for flushed deltas |
+| `stage` | stage id, state `start|done|remove|error`, error/code when applicable | stage lifecycle; every `start` ends in exactly one `done`, `remove`, or `error` |
+| `artifact` | kind + row (image row, guided result) | canonical artifact created/updated |
+| `snapshot` | job-local current state (stages, provisional text, committed rows, artifacts, last seq) | resume gap or terminal replay; client replaces job-local state |
+| `throttled` | attempt, retry-after, network flag | retry attempt before first delta |
+| `job_done` | job id, outcome | terminal: completed |
+| `cancelled` | job id | terminal: cancelled |
+| `error` | error, code, details (e.g. `guided_invalid` raw tail) | terminal: failed |
+
+- Exactly one terminal event per action/job; commits precede any event depending on them; `job_done` follows all stage/commit events. Unknown events are ignored by clients.
+- `commit` is authoritative: on `commit` the client replaces provisional text/rows with canonical row(s) and dedupes rows by id (snapshot/replay races are idempotent).
+
+## Resume and cancellation
+
+- A dropped connection never cancels: the action/job continues. The initiator re-submits the same action (same `Idempotency-Key` and body) with `Last-Event-ID: <seq>`, or any client attaches with `GET /jobs/{jobID}/events` and `Last-Event-ID: <seq>`. Events after the cursor are replayed while retained; gap or terminal -> `snapshot` (plus terminal when applicable). A job lost to server restart returns a typed `job_lost` error before headers; the client resyncs from `GET /chats/{id}/state`.
+- Cancellation is an action: `{type:"cancel"}` submitted to the same owner action route. A client Stop aborts the local read (AbortController) and enqueues `cancel`; a plain transport abort only detaches. Cancel is idempotent; with no live action it is a no-op success; a queued action that never starts writes nothing; a running action settles (prefix commit, placeholders dropped, terminal events) before the next queued action runs.
+- Streams are projections of job/action state; they never own canonical state.
+
+## Resync (replacing the chat-wide sync stream)
+
+- No chat-wide event stream exists. `GET /chats/{id}/state` returns one consistent snapshot: chat settings, newest page of chat rows ordered by `(position, id)` (with derived boundaries/turn ordinals), newest page of image rows, and active actions/jobs. Older history/images page through REST.
+- Snapshots are always available as a baseline: any client can ignore deltas and rebuild from `GET /chats/{id}/state` (or record reads) at any time. SSE events/deltas are an optimization over the same REST/SSE operations, materialized once per client origin by its sync layer (never a per-window requirement).
+- Events are mutation notifications and a resume transport, not a stored view log: clients materialize current documents (rows, live turn document, job/artifacts) from snapshots plus applied events; once a reply commits, canonical rows replace the provisional document and no delta history is kept.
+- Multi-window consistency is a client concern (e.g. one shared client sync host per origin); other clients resync on focus/reconnect or observe their own action/job streams.
+- A missed event or `snapshot` gap is resolved by the snapshot event or state read; state is never reconstructed from text deltas.
+
+## Invariants
+
+- One ordered action queue per owner; one active generation action at a time; every started action/job ends in exactly one terminal event.
+- Action submission is the only way to start/steer/cancel LLM work; `cancel` is an action type on the same route (no separate cancel route).
+- One ordered event log per action/job; `commit` is canonical; streams never own state; `seq` monotonic and stable across retries.
+- Same idempotency key never creates a second action/job/turn across retries, reconnects, or restarts; queued actions behind a cancel start only after settlement.
+- Transport loss never cancels; cancellation is explicit and idempotent; delta coalescing preserves exact retraction counts and flushes before commit/stage end/terminal/cancel.
+
+## Failure modes
+
+- Guard/conflict -> 409 naming the live action/job before headers (or an error event if streaming); nothing auto-cancelled.
+- Cancel with no live action -> idempotent no-op success; cancel race -> the terminal event reflects the winning transactional state; late deltas after terminal are dropped.
+- Subscriber lag past retention -> `snapshot` (replace, never merge); job lost to restart -> `job_lost`, resync via state snapshot.
+- Provider failure -> terminal `error` (or stage error then terminal); committed rows remain canonical.
+- Stream write failure -> subscriber detached; action/job continues; client resumes with cursor.
+
+## Future hooks
+
+- **D-144 guided diagnostics:** guided action `error` carries raw tail, finish reason/response id, truncation cause; guided streams use the same `artifact` + terminal events.
+- **D-005 TTS:** chat action type; audio jobs stream progress with the same events; bytes served by media URL.
+- **D-083 replay:** non-persisting action/job using the same stream shape.
+- **D-162/D-164** do not change the protocol; new operations reuse the owner action + stream shape.
+
+## Dropped legacy
+
+- Per-operation POST routes and a separate cancel route; chat-wide `/sync/events`, `/sync/check`, epoch/seq window sync and `current_turn_*`/`slot_*` display vocabulary; slot mirror as state owner; `?stream=1`; separate display/debug stream as authority (job-scoped resume remains); per-chat shared ring sized with deltas; in-memory-only text request-id dedupe; implicit cancel/keep on disconnect ambiguity; per-delta unbuffered flush.

@@ -1,0 +1,30 @@
+# Server design index
+
+Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [glossary](../../docs/glossary.md) | [design principles](../../docs/DESIGN.md) | [verification](../../docs/verification.md) | [dropped legacy](../../docs/dropped.md)
+
+| Page | Aspect |
+|---|---|
+| [storage.md](storage.md) | SQLite tiers, handles, transactions, backups, owners |
+| [configuration.md](configuration.md) | Scope chain, owner per key, sparse merge, seeds/provenance |
+| [security.md](security.md) | Accounts, sessions, spaces, secrets, admin |
+| [providers.md](providers.md) | Protocol registry, transport, connections, tokenizer, models |
+| [prompting.md](prompting.md) | Prompt pipeline, contributors, scopes, profiles, macros/regex, main slot |
+| [prompting-cache.md](prompting-cache.md) | Scroll engine entries, profiles, scope IDs, prefix/prompt-cache keys, response chains |
+| [prompting-scroll.md](prompting-scroll.md) | Budgets, rebuilds, invalidation, compression, tokenizer |
+| [prompting-lore.md](prompting-lore.md) | Lore entries, triggers, surfaces, recursion, budgets, placement |
+| [actions.md](actions.md) | Command system, action tags, response transforms |
+| [chat.md](chat.md) | Chat log, turns, overlay, candidates, operations, guards, LLM loop |
+| [party.md](party.md) | Party roster, triggers, response modes, stages, reactions, positions |
+| [extensions.md](extensions.md) | Card extension definitions, extension-store chat data, command extraction, transient prompt injection, display |
+| [chat-reply.md](chat-reply.md) | Reply pipeline, stream gate, settlement, stop |
+| [generation.md](generation.md) | Job model, queues, pools, limits, streams, idempotency |
+| [streaming.md](streaming.md) | Modern HTTP streaming contract, events, resume, cancel |
+| [guided.md](guided.md) | Guided scopes, templates/schemas, validation, stepper |
+| [images-media.md](images-media.md) | Image rows, pipeline, variants, media store, galleries |
+| [libraries-sharing.md](libraries-sharing.md) | Entities, identity, import decision contract, bundles |
+| [defaults-seed.md](defaults-seed.md) | Shipped content, seeding, provenance, reset |
+| [http-api.md](http-api.md) | HTTP edge, routing, decode, errors, resource families |
+| [static-host.md](static-host.md) | Static UI hosting, SPA fallback, caching, worker files |
+| [ui-datastore.md](ui-datastore.md) | Generic UI-state rows, revisions, caps, change feed |
+| [companion.md](companion.md) | Sidecar supervision and compression service |
+| [tooling.md](tooling.md) | Scripts, docs generation, packaging, versioning |

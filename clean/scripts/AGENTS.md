@@ -1,0 +1,7 @@
+# Scripts (root orchestration)
+
+Repo-level scripts that orchestrate projects and packaging: build all projects, cross-project verification, docsgen/contract checks, version stamping, changelog rotation, and assembling `dist/` release bundles (server binary, `themes/<theme>/` UI builds, defaults, companion, packaging assets). They own no product behavior.
+
+- **Project-internal build/test scripts live inside each project**: `server/` (Go module + any `server/scripts/`), `ui/<project>/` (`package.json` scripts + project `scripts/` for boundary lint, wrapper allowlist, dependency manifest, contract checks), `companion/` (setup/venv/test scripts). Root scripts only call them.
+- PowerShell-first on Windows with mirrored `.sh` variants where practical; logs go to temp paths; no network access unless stated.
+- Detailed ownership and commands: [../docs/layout.md](../docs/layout.md), [../server/docs/tooling.md](../server/docs/tooling.md).

@@ -1,0 +1,50 @@
+# Static UI host (theme folders)
+
+**Purpose.** A generic static file host for built UI theme folders: serve the configured default theme at `/` and additional themes at `/<theme>/...` with direct file access and standard index resolution. This is the only UI-related manager the server documents or knows: no UI project names, routes, frameworks, themes state, or implementation.
+
+## Rules
+
+- **Themes root:** server config points at one directory containing theme folders (packaged as `themes/<theme>/`; one is the configured default/primary included with the server). A theme folder name is an opaque URL-safe id; the server never reads manifests, project metadata, or route tables.
+- **Routing:**
+  - `/` and unmatched normal paths serve the default theme (with its index resolution and optional HTML fallback).
+  - `/<theme>/...` serves that theme folder when the first path segment matches an existing theme directory; a theme directory path resolves its `index.html`.
+  - API routes always win over theme paths; unknown API paths/methods keep JSON error behavior. A theme folder named like an API first segment is simply unreachable (naming convention, not a reserved list in code).
+- **Direct file access + index:** request paths map directly to files under the selected theme root; GET/HEAD only (others 405); reject traversal (`.`, `..`, backslash, NUL); no directory listings; missing themes root or default returns a clear non-200 message naming the path.
+- **Optional generic HTML fallback:** when enabled, an extensionless navigation request accepting `text/html` serves the selected theme's root `index.html`; any missing asset (`.js`, `.css`, `.json`, worker, image, font) returns 404 and never index. Static-only mode disables fallback. No UI route table is known.
+- **Assets are real files:** scripts, modules, workers, and metadata are served at their real same-origin paths under the theme base with correct MIME types; never inlined or rewritten (no blob/data URL). The UI project's router/asset base matches its serving base (`/` or `/<theme>/`).
+- **Cache:** per-theme `index.html` and unhashed metadata are `no-cache`; hashed assets (hash >= 8 chars under assets) are `public, max-age=31536000, immutable`; everything else is `no-cache`. HEAD mirrors GET.
+- **No auth on static files:** loading a shell needs no session; API calls authenticate independently.
+
+## Ownership
+
+| Concern | Owner | Rule |
+|---|---|---|
+| Static mapping, theme-prefix resolution, index, optional fallback, cache headers | static host handler | generic; no UI project/framework/route knowledge |
+| Build outputs | UI projects (`ui/<theme>/` builds) collected under the themes root | default/primary included with the server; server config only points at root + default id |
+| API routing precedence | httpapi router | API routes first; 405 before static |
+| Security headers | edge middleware | applied to static responses too |
+| UI project design/docs | each UI project (e.g. `ui/default/`) | separate project; server docs never define its routes, framework, or state implementation |
+
+## Invariants
+
+- The server knows only the configured themes root, default theme id, and generic file/index rules; it never parses UI routes, project names, theme names, or framework behavior.
+- `/` and unmatched paths resolve to the default theme; `/<theme>/...` resolves to that theme; assets/workers/JSON never receive `index.html`; HTML navigation never receives a missing asset; traversal/listings impossible.
+- Adding or switching a theme is a config/build-folder change, not a server code change; the server never enumerates themes and serves nothing outside the configured root.
+- Alternative UIs share only the API contract (`/capabilities` etc.).
+
+## Failure modes
+
+- Missing themes root/default -> non-200 explanatory response naming the path; API still runs.
+- Unknown first segment: HTML navigation gets the default theme's index if fallback is enabled, otherwise 404; missing assets return 404 in their theme.
+- Corrupt/missing bundled worker or asset -> 404 (the UI project reports its own failure); the server never substitutes content.
+- Traversal attempt -> 400/404 rejection.
+
+## Future hooks
+
+- Multiple UI projects may coexist as `ui/<theme>/` siblings; each builds its own theme folder, and adding/switching a theme is dropping/configuring the folder (default at `/`, others at `/<theme>/`).
+- Version/feature handshake is the API `/capabilities` contract, not a static metadata file.
+- Any theme's workers/assets are ordinary files under its base; hashed names keep immutable caching while URLs stay real and same-origin.
+
+## Dropped legacy
+
+- Legacy multi-UI control plane: mandatory `/` -> `/<ui-id>/` redirects, `ui-default` flag naming, `themeid` grammar/reserved-segment table, `/uis`, `ui.json`, `/ui-version`, `?ui=` switching; SPA fallback for assets; source/node_modules/coverage folders inside served roots.
