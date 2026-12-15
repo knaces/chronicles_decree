@@ -49,6 +49,14 @@ type Character struct {
 	SourceKey string `json:"source_key,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
+	// UpdatedAtToken is the RFC3339Nano write token carried in an exported
+	// sheet envelope. It is envelope-only: the integer updated_at above keeps
+	// its display shape. Empty means the envelope has no token yet.
+	UpdatedAtToken string `json:"updated_at_token,omitempty"`
+	// ExpectedUpdatedAt is request-only: the integer updated_at revision the
+	// caller last read, carried as an opaque string. A non-empty value makes
+	// the write conditional; it is never persisted or echoed.
+	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 	// Created is the decoded creation date (YYYY-MM-DD) from the name's
 	// date code. It is derived on read and never stored.
 	Created string `json:"created,omitempty"`

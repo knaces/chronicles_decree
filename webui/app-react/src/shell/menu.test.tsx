@@ -31,6 +31,29 @@ async function flush() {
   });
 }
 
+function stubRect(
+  element: HTMLElement,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): void {
+  Object.defineProperty(element, "getBoundingClientRect", {
+    configurable: true,
+    value: () => ({
+      x: left,
+      y: top,
+      top,
+      left,
+      bottom: top + height,
+      right: left + width,
+      width,
+      height,
+      toJSON: () => ({}),
+    }),
+  });
+}
+
 describe("menu registry", () => {
   it("drops hidden actions and resolves disabled thunks", () => {
     const hidden = vi.fn(() => true);
@@ -98,15 +121,20 @@ interface Surfaced {
   unmount(): Promise<void>;
 }
 
-async function renderSurface(actions: MenuAction[], target: unknown): Promise<Surfaced> {
-  const registry = createMenuRegistry({ row: () => actions });
+async function renderSurface(
+  actions: MenuAction[],
+  target: unknown,
+  kind: MenuKind = "row",
+): Promise<Surfaced> {
+  const registry = createMenuRegistry();
+  registry.register(kind, () => actions);
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => {
     root.render(
       <AppProviders>
-        <SurfaceMenu kind="row" target={target} registry={registry}>
+        <SurfaceMenu kind={kind} target={target} registry={registry}>
           <button type="button" data-anchor-child>
             row
           </button>
@@ -292,6 +320,33 @@ describe("SurfaceMenu context paths", () => {
       expect(document.querySelector('[role="menu"]')).toBeNull();
       await openKeyboard(view);
       expect(document.querySelector('[role="menu"]')).toBeNull();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("opens a window menu on Shift+F10 when the anchor has no box", async () => {
+    const view = await renderSurface(renderedActions(() => {}), "window:chat", "window");
+    try {
+      const focused = view.anchor.querySelector<HTMLElement>("[data-anchor-child]") as HTMLElement;
+      stubRect(view.anchor, 0, 0, 0, 0);
+      stubRect(focused, 200, 120, 400, 300);
+      const dispatched: MouseEvent[] = [];
+      view.anchor.addEventListener("contextmenu", (event) => {
+        dispatched.push(event as MouseEvent);
+      });
+      await act(async () => {
+        focused.focus();
+        focused.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true }),
+        );
+      });
+      await flush();
+      expect(document.querySelector('[role="menu"]')).not.toBeNull();
+      expect(labels()).toEqual(LABELS);
+      expect(dispatched).toHaveLength(1);
+      expect(dispatched[0].clientX).toBe(400);
+      expect(dispatched[0].clientY).toBe(270);
     } finally {
       await view.unmount();
     }

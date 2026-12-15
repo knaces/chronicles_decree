@@ -40,7 +40,7 @@ func newManager(t *testing.T, templateRoot string) (*universe.Manager, *storage.
 
 func mustSave(t *testing.T, m *universe.Manager, card universe.Universe) universe.Universe {
 	t.Helper()
-	saved, err := m.Save(card, false)
+	saved, err := m.Save(card, false, "")
 	if err != nil {
 		t.Fatalf("Save %q: %v", card.Name, err)
 	}
@@ -222,18 +222,18 @@ func TestSaveUniverse(t *testing.T) {
 	if saved.Name != want || len(m.Names()) != 1 {
 		t.Fatalf("saved = %+v names=%v", saved, m.Names())
 	}
-	if _, err := m.Save(card, false); !errors.Is(err, universe.ErrExists) {
+	if _, err := m.Save(card, false, ""); !errors.Is(err, universe.ErrExists) {
 		t.Fatalf("second save = %v, want ErrExists", err)
 	}
 	card.Note = "updated"
 	card.Name = want
-	if _, err := m.Save(card, true); err != nil {
+	if _, err := m.Save(card, true, ""); err != nil {
 		t.Fatalf("overwrite: %v", err)
 	}
 	if got, _ := m.Get(want); got.Note != "updated" {
 		t.Fatalf("overwrite note = %q", got.Note)
 	}
-	if _, err := m.Save(universe.Universe{Name: "../evil"}, true); err == nil {
+	if _, err := m.Save(universe.Universe{Name: "../evil"}, true, ""); err == nil {
 		t.Fatal("path traversal name should fail")
 	}
 }
@@ -450,7 +450,7 @@ func TestInstructionAndScenarioScopes(t *testing.T) {
 	}
 
 	m, _ := newManager(t, "")
-	saved, err := m.Save(card, false)
+	saved, err := m.Save(card, false, "")
 	if err != nil {
 		t.Fatalf("Save: %v", err)
 	}

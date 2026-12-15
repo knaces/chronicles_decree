@@ -476,12 +476,12 @@ export class UIStateClient {
       sink.saved(row);
       return true;
     } catch (err) {
-      this.fail(key, write, sink, err);
+      this.fail(sink, err);
       return false;
     }
   }
 
-  private fail(key: string, write: QueuedWrite, sink: WriteSink, err: unknown): void {
+  private fail(sink: WriteSink, err: unknown): void {
     if (err instanceof UiStateConflictError) {
       // A stale full document must never overwrite another window's work.
       sink.conflict(err);
@@ -523,7 +523,7 @@ export class UIStateClient {
         return true;
       } catch (err) {
         if (!(err instanceof UiStateConflictError)) {
-          this.fail(key, write, sink, err);
+          this.fail(sink, err);
           return false;
         }
         if (attempt >= this.maxAttempts) {

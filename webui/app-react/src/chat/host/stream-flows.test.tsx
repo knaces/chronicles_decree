@@ -15,6 +15,8 @@ import { AppProviders } from "../../design/mantine-provider";
 import { ChatStreamHost } from "./chat-stream-host";
 import { buildProjectionInput } from "../stream-model";
 import { peekChatOverlay } from "../data/use-chat-queries";
+import { jobStore } from "../../jobs/job-store";
+import { fakeJobView } from "../../test/job-fixtures";
 import type {
   ChatSyncSnapshot,
   ChatTurn,
@@ -27,7 +29,7 @@ import {
   fakeSlot,
   fakeSnapshot,
 } from "../../test/chat-server";
-import type { FakeChatServer } from "../../test/chat-server";
+import type { FakeChatServer, FakeRequest } from "../../test/chat-server";
 
 interface StreamState {
   rows: ChatTurn[];
@@ -194,6 +196,27 @@ function boundary(id: number): HTMLElement | null {
   ) ?? null;
 }
 
+function messageRow(id: number): HTMLElement | null {
+  return container.querySelector<HTMLElement>(
+    `[data-role="message"][data-stream-row="${id}"]`,
+  );
+}
+
+async function openMessageMenu(id: number): Promise<void> {
+  await waitFor(() => expect(messageRow(id)).not.toBeNull());
+  await act(async () => {
+    messageRow(id)
+      ?.querySelector<HTMLButtonElement>('[aria-label="Message actions"]')
+      ?.click();
+  });
+}
+
+function requests(path: string, method?: string): FakeRequest[] {
+  return server.requests.filter(
+    (request) => request.path === path && (method === undefined || request.method === method),
+  );
+}
+
 async function commitBoundary(id: number, position: number, text: string): Promise<void> {
   state.rows.push(userRow(id, position, text));
   state.anchorId = id;
@@ -253,6 +276,9 @@ afterEach(async () => {
   await unmountHost();
   document.body.innerHTML = "";
   queryClient.clear();
+  // The job store is one module singleton; a live record would gate the next
+  // case's Edit entry.
+  for (const id of [...jobStore.getState().order]) jobStore.remove(id);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -667,6 +693,150 @@ describe("chat stream B1 flows", () => {
     expect(
       messages().find((node) => node.getAttribute("data-stream-row") === "11")?.textContent,
     ).toContain("Stale");
+  });
+
+  it("F7_assistant_edit", async () => {
+    state.rows = [
+      userRow(10, 1000, "first prompt"),
+      replyRow(11, 3000, "first reply"),
+      userRow(20, 5000, "second prompt"),
+      replyRow(21, 7000, "second reply"),
+    ];
+    state.anchorId = 20;
+    state.slots = [
+      fakeSlot({ key: "user", committed: 20, position: 5000 }),
+      fakeSlot({
+        key: "main",
+        committed: 21,
+        position: 7000,
+        candidates: [
+          { id: "main:1:21", text: "second reply" },
+          { id: "main:2:21", text: "alt reply" },
+        ],
+      }),
+    ];
+    // `PATCH /chats/{id}/turns/{id}` rewrites the selected candidate in place:
+    // the row's id, position and candidates all stay.
+    server.route("/chats/1/turns/11", (request) => {
+      const body = request.body as { text: string };
+      const row = state.rows.find((entry) => entry.id === 11);
+      if (row) {
+        row.text = body.text;
+        row.meta = { ...(row.meta ?? {}), edited: true };
+      }
+      state.seq += 1;
+      return { status: 204 };
+    });
+
+    await mountHost();
+    await waitFor(() => expect(messages()).toHaveLength(2));
+    await waitFor(() =>
+      expect(container.querySelector("[data-variant-count]")?.textContent).toBe("1/2"),
+    );
+    const order = rowIds();
+
+    await openMessageMenu(11);
+    await waitFor(() => expect(findMenuItem("Edit")).not.toBeNull());
+    await act(async () => {
+      findMenuItem("Edit")?.click();
+    });
+    await waitFor(() =>
+      expect(document.querySelector("[data-ui-dialog-input]")).not.toBeNull(),
+    );
+    await typeInto(
+      document.querySelector<HTMLInputElement>("[data-ui-dialog-input]"),
+      "edited reply",
+    );
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>("[data-ui-dialog-save]")?.click();
+    });
+
+    await waitFor(() => expect(requests("/chats/1/turns/11", "PATCH")).toHaveLength(1));
+    expect((requests("/chats/1/turns/11", "PATCH")[0] as FakeRequest).body).toEqual({
+      text: "edited reply",
+    });
+    await waitFor(() => expect(messageRow(11)?.textContent).toContain("edited reply"));
+    await waitFor(() => expect(messageRow(11)?.textContent).toContain("Edited"));
+    expect(messageRow(21)?.textContent).not.toContain("Edited");
+
+    // Text in place: same row id, position, ordinal and turn membership.
+    expect(rowIds()).toEqual(order);
+    expect(messageRow(11)?.getAttribute("data-stream-row")).toBe("11");
+    const turn10 = container.querySelector<HTMLElement>('[data-stream-turn="turn:10"]');
+    expect(turn10?.contains(boundary(10))).toBe(true);
+    expect(turn10?.contains(messageRow(11))).toBe(true);
+    expect(turn10?.contains(messageRow(21))).toBe(false);
+    expect(boundary(10)?.textContent).toContain("Turn 0");
+    // No other row moved and an edit never regenerates.
+    expect(boundary(10)?.textContent).toContain("first prompt");
+    expect(boundary(20)?.textContent).toContain("second prompt");
+    expect(messageRow(21)?.textContent).toContain("second reply");
+    expect(requests("/chats/1/regenerate", "POST")).toHaveLength(0);
+
+    // The edit's slot chain replaces the selected candidate under the same id,
+    // so the list and the `n/m` pointer never reset. A sealed row renders no
+    // stepper (the Edit entry exists only while the turn is sealed), so the
+    // candidate-kept invariant is asserted on the one row that shows `n/m`.
+    await emit("slot_candidate_add", {
+      slot: "main",
+      candidate_id: "main:1:21",
+      text: "second reply",
+    });
+    await emit("slot_select", { slot: "main", candidate_id: "main:1:21" });
+    await emit("history_patch", {
+      turn: state.rows.find((entry) => entry.id === 21) ?? null,
+    });
+
+    await waitFor(() =>
+      expect(container.querySelector("[data-variant-count]")?.textContent).toBe("1/2"),
+    );
+    expect(rowIds()).toEqual(order);
+    expect(messageRow(11)?.textContent).toContain("edited reply");
+  });
+
+  it("F7_assistant_edit_blocked_while_live", async () => {
+    state.rows = [
+      userRow(10, 1000, "first prompt"),
+      replyRow(11, 3000, "first reply"),
+      userRow(20, 5000, "second prompt"),
+      replyRow(21, 7000, "second reply"),
+    ];
+    state.anchorId = 20;
+    state.slots = [
+      fakeSlot({ key: "user", committed: 20, position: 5000 }),
+      fakeSlot({ key: "main", committed: 21, position: 7000 }),
+    ];
+    // The live job names the row it rewrites; the frontier starts there.
+    state.jobs = [
+      fakeJobView({ id: "job-7", state: "running", phase: "streaming", turn_id: 11 }),
+    ];
+    server.route("/chats/1/sync", () => ({
+      body: fakeSnapshot({
+        seq: state.seq,
+        history: newestFirst(state.rows),
+        current_turn: { anchor_id: state.anchorId, position: 5000, slots: state.slots },
+        jobs: state.jobs,
+      }),
+    }));
+
+    await mountHost();
+    await waitFor(() => expect(messages()).toHaveLength(2));
+    await openMessageMenu(11);
+    await waitFor(() => expect(findMenuItem("Edit")).not.toBeNull());
+
+    const edit = findMenuItem("Edit");
+    expect(edit?.getAttribute("data-disabled")).toBe("true");
+    expect(edit?.getAttribute("aria-disabled")).toBe("true");
+    expect(edit?.getAttribute("title")).toBe("Generation in progress");
+    // The blocked menu offers the one stop entry instead of hiding the action.
+    expect(findMenuItem("Stop generation")).not.toBeNull();
+
+    await act(async () => {
+      edit?.click();
+    });
+    await tick();
+    expect(document.querySelector("[data-ui-dialog-input]")).toBeNull();
+    expect(server.requests.filter((request) => request.method === "PATCH")).toHaveLength(0);
   });
 });
 

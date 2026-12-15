@@ -255,4 +255,140 @@ describe("StreamTurn", () => {
       await view.unmount();
     }
   });
+
+  it("renders the broken tail's R5 empty state and generates a reply", async () => {
+    const rows = [makeTurn({ id: 1, role: "user", text: "prompt" })];
+    const stream = model(rows, null, null);
+    expect(stream.status).toBe("broken");
+    const onGenerate = vi.fn();
+    const view = await mount(
+      <StreamTurn
+        model={stream}
+        item={stream.items[0]}
+        ctx={ctxFor(false)}
+        ui={createStreamUi()}
+        stageText={createStageTextStore()}
+        onGenerate={onGenerate}
+      />,
+    );
+    try {
+      const emptyTail = view.container.querySelector('[data-ui-surface="chat-empty-tail"]');
+      expect(emptyTail).not.toBeNull();
+      expect(emptyTail?.textContent).toContain("No reply yet");
+      expect(emptyTail?.querySelector("[data-empty-tail-label]")?.textContent).toBe(
+        "No reply yet",
+      );
+      expect(emptyTail?.textContent).toContain("This chat ends with your message");
+      expect(emptyTail?.textContent).toContain(
+        "No response has been generated for this turn.",
+      );
+      expect(emptyTail?.textContent).toContain("Generate reply");
+      const generate = view.container.querySelector<HTMLButtonElement>(
+        '[data-ui-action="generate-reply"]',
+      );
+      expect(generate?.disabled).toBe(false);
+      await act(async () => {
+        generate?.click();
+      });
+      expect(onGenerate).toHaveBeenCalledTimes(1);
+      // Nothing is generating, so no stop entry is offered.
+      expect(view.container.querySelector('[data-ui-action="stop-generation"]')).toBeNull();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("greys the R5 button with the reason and offers stop while generating", async () => {
+    const rows = [makeTurn({ id: 1, role: "user", text: "prompt" })];
+    const stream = model(rows, null, null);
+    const onStop = vi.fn();
+    const view = await mount(
+      <StreamTurn
+        model={stream}
+        item={stream.items[0]}
+        ctx={ctxFor(false)}
+        ui={createStreamUi()}
+        stageText={createStageTextStore()}
+        onStop={onStop}
+        generateDisabled
+        generateReason="Generation in progress"
+      />,
+    );
+    try {
+      const generate = view.container.querySelector<HTMLButtonElement>(
+        '[data-ui-action="generate-reply"]',
+      );
+      expect(generate?.disabled).toBe(true);
+      expect(generate?.title).toBe("Generation in progress");
+      const stop = view.container.querySelector<HTMLButtonElement>(
+        '[data-ui-action="stop-generation"]',
+      );
+      expect(stop).not.toBeNull();
+      await act(async () => {
+        stop?.click();
+      });
+      expect(onStop).toHaveBeenCalledTimes(1);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("renders a passed notice above the boundary card", async () => {
+    const rows = [
+      makeTurn({ id: 1, role: "user", text: "prompt" }),
+      makeTurn({ id: 2, text: "reply", meta: { slot: "main" } }),
+    ];
+    const stream = model(rows, liveAnnotation("reply", false), 1);
+    const view = await mount(
+      <StreamTurn
+        model={stream}
+        item={stream.items[0]}
+        ctx={ctxFor(true)}
+        ui={createStreamUi()}
+        stageText={createStageTextStore()}
+        notice={<div data-turn-notice-slot="1">Generation stopped</div>}
+      />,
+    );
+    try {
+      const notice = view.container.querySelector("[data-turn-notice-slot]");
+      const boundary = view.container.querySelector('[data-ui-surface="chat-boundary"]');
+      expect(notice).not.toBeNull();
+      expect(boundary).not.toBeNull();
+      expect(
+        notice!.compareDocumentPosition(boundary!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("offers a stop control in the live-tail header while pending", async () => {
+    const rows = [
+      makeTurn({ id: 1, role: "user", text: "prompt" }),
+      makeTurn({ id: 2, ts: 0, text: "", meta: { slot: "main" } }),
+    ];
+    const stream = model(rows, liveAnnotation("", true), 1);
+    const onStop = vi.fn();
+    const view = await mount(
+      <StreamTurn
+        model={stream}
+        item={stream.items[0]}
+        ctx={ctxFor(true)}
+        ui={createStreamUi()}
+        stageText={createStageTextStore({ main: "" })}
+        onStop={onStop}
+      />,
+    );
+    try {
+      const stop = view.container.querySelector<HTMLButtonElement>("[data-stream-stop]");
+      expect(stop).not.toBeNull();
+      expect(stop?.getAttribute("aria-label")).toBe("Stop generation");
+      await act(async () => {
+        stop?.click();
+      });
+      expect(onStop).toHaveBeenCalledTimes(1);
+    } finally {
+      await view.unmount();
+    }
+  });
 });

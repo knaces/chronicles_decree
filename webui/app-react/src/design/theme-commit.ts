@@ -1,10 +1,12 @@
-// The single writer of the `theme/active` row (ui-foundation.md 6.6, P4A).
-// Keep the active item's custom CSS under the policy cap before the write, and
-// retry exactly once with a smaller stylesheet on the server's oversize signal
-// (`stale && pending === false`). No transport, no mirror, no store creation:
-// persistence and conflict handling stay in the row store.
+// The single writer of the `theme/active` row (ui-foundation.md 6.6,
+// ui-editor-shell.md A-17): the Appearance channel's direct conditional PUT. It
+// keeps the active item's custom CSS under the policy cap before the write and
+// retries exactly once with a smaller stylesheet on the server's oversize signal.
+// No mirror and no store creation: persistence and conflict handling stay in the
+// draft controller.
 
-import type { RowStore } from "../host/ui-state-row";
+import { UiStateTooLargeError } from "../host/ui-state-client";
+import type { Row, UIStateClient } from "../host/ui-state-client";
 import { CUSTOM_CSS_POLICY_CAP } from "./custom-css";
 import { normalizeUiConfig } from "./ui-config";
 import type { ThemeEnvelope, UiConfig } from "./ui-config";
@@ -46,17 +48,6 @@ export function trimCssToBytes(css: string, maxBytes: number): string {
   return css.slice(0, low);
 }
 
-export interface SaveThemeEnvelopeOptions {
-  store: RowStore;
-  envelope: ThemeEnvelope;
-  /** Overrides `CUSTOM_CSS_POLICY_CAP` for tests and future tuning. */
-  policyCap?: number;
-}
-
-export type SaveThemeEnvelopeResult =
-  | { ok: true }
-  | { ok: false; reason: "too-large"; envelope: ThemeEnvelope };
-
 /** The item `resolveThemeEnvelope` would render: active if present, else first. */
 function renderedItemId(envelope: ThemeEnvelope): string | undefined {
   const active = envelope.themes.find((item) => item.id === envelope.activeId);
@@ -89,57 +80,68 @@ function withActiveCss(
   };
 }
 
-/** Oversize is reported as `stale` with the write already dropped (`pending` false). */
-function isOversizeSignal(store: RowStore): boolean {
-  const state = store.getState();
-  return state.status === "stale" && state.pending === false;
+export interface PutThemeEnvelopeOptions {
+  client: UIStateClient;
+  envelope: ThemeEnvelope;
+  /** Row revision the draft was loaded at; `overwrite` drops it deliberately. */
+  revision: number;
+  /** Overrides `CUSTOM_CSS_POLICY_CAP` for tests and future tuning. */
+  policyCap?: number;
+  /** The explicit Overwrite path only (plan 4.10); never a default. */
+  overwrite?: boolean;
 }
 
-/** A flushed write that is not the oversize signal: only `idle` counts as saved. */
-function settled(
-  store: RowStore,
+export interface PutThemeEnvelopeResult {
+  value: ThemeEnvelope;
+  revision: number;
+  /** The server row, so the owner can `store.applyRemote(row)` (A-17). */
+  row: Row;
+}
+
+/** Trims the rendered item's CSS to `cap`; returns `envelope` untouched when it fits. */
+function cappedEnvelope(envelope: ThemeEnvelope, cap: number): ThemeEnvelope {
+  const id = renderedItemId(envelope);
+  const css = customCssOf(envelope, id);
+  if (encoder.encode(css).length <= cap) return envelope;
+  return withActiveCss(envelope, id, trimCssToBytes(css, cap));
+}
+
+function putRow(
+  client: UIStateClient,
   envelope: ThemeEnvelope,
-): SaveThemeEnvelopeResult {
-  return store.getState().status === "idle"
-    ? { ok: true }
-    : { ok: false, reason: "too-large", envelope };
+  revision: number,
+  overwrite: boolean,
+): Promise<Row> {
+  return client.put("theme", "active", { revision, value: envelope, overwrite });
 }
 
 /**
- * Writes the envelope and awaits the row store's flush. The active item's CSS is
- * trimmed to `policyCap` first; on the oversize signal the CSS is halved and one
- * more write is attempted. Two writes at most, then `{ok:false}`.
+ * The Appearance channel's writer (A-17): one conditional `PUT` of the whole
+ * envelope against the row's integer `revision`. The oversize policy trims to
+ * `CUSTOM_CSS_POLICY_CAP` first, then halves the custom CSS and retries exactly
+ * once on `UiStateTooLargeError`. A `409` is not caught here:
+ * `UiStateConflictError` propagates to the draft controller.
  */
-export async function saveThemeEnvelope(
-  options: SaveThemeEnvelopeOptions,
-): Promise<SaveThemeEnvelopeResult> {
+export async function putThemeEnvelope(
+  options: PutThemeEnvelopeOptions,
+): Promise<PutThemeEnvelopeResult> {
   const cap = options.policyCap ?? CUSTOM_CSS_POLICY_CAP;
-  const id = renderedItemId(options.envelope);
+  const overwrite = options.overwrite === true;
+  let envelope = cappedEnvelope(options.envelope, cap);
 
-  let envelope = options.envelope;
-  const css = customCssOf(envelope, id);
-  if (encoder.encode(css).length > cap) {
-    envelope = withActiveCss(envelope, id, trimCssToBytes(css, cap));
+  try {
+    const row = await putRow(options.client, envelope, options.revision, overwrite);
+    return { value: envelope, revision: row.revision, row };
+  } catch (error) {
+    if (!(error instanceof UiStateTooLargeError)) throw error;
+
+    const id = renderedItemId(envelope);
+    const css = customCssOf(envelope, id);
+    const bytes = encoder.encode(css).length;
+    if (bytes === 0) throw error;
+
+    envelope = withActiveCss(envelope, id, trimCssToBytes(css, Math.floor(bytes / 2)));
+    const row = await putRow(options.client, envelope, options.revision, overwrite);
+    return { value: envelope, revision: row.revision, row };
   }
-
-  options.store.set(envelope);
-  await options.store.flush();
-
-  if (!isOversizeSignal(options.store)) return settled(options.store, envelope);
-
-  const firstCss = customCssOf(envelope, id);
-  const firstBytes = encoder.encode(firstCss).length;
-  const retried = withActiveCss(
-    envelope,
-    id,
-    trimCssToBytes(firstCss, Math.floor(firstBytes / 2)),
-  );
-
-  options.store.set(retried);
-  await options.store.flush();
-
-  if (isOversizeSignal(options.store)) {
-    return { ok: false, reason: "too-large", envelope: retried };
-  }
-  return settled(options.store, retried);
 }

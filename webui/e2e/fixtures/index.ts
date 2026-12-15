@@ -1,12 +1,17 @@
-// Worker-scoped base fixtures (ui-foundation.md Phase 0, I-33/I-34): one real
-// Go server per worker with its own fresh data dir, seeded from immutable
-// templates. Every worker proves isolation through its own seeded rows.
+// Worker-scoped base fixtures (ui-foundation.md Phase 0, I-33/I-34;
+// ui-cutover.md 7.2): one real Go server per worker booted on its own copy of
+// the selected committed dbtool backup (`E2E_FIXTURE`, default `base`). No
+// mutable fixture is shared across workers; every worker proves isolation
+// through its own seeded `layout/shell.wide.left` marker.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test as base, expect } from "@playwright/test";
 import type { WorkerInfo } from "@playwright/test";
 import { dataDirFor, portFor, serverUrlFor } from "../workers/ports";
 import { joinUi, normalizeUiBase, uiIdFromBase } from "./config";
 import { layoutShellValue, loadStates } from "./states";
-import type { LayoutShellValue, StateRow } from "./states";
+import type { StateRow } from "./states";
 
 export interface E2EServer {
   readonly index: number;
@@ -20,21 +25,53 @@ export interface E2EServer {
   uiUrl(path?: string): string;
 }
 
+export interface FixtureMeta {
+  fixture: string;
+  description: string;
+  chatId: string;
+  chats: Array<{
+    id: string;
+    name: string;
+    role: string;
+    universe: string;
+    turns: number;
+  }>;
+  counts: Record<string, number>;
+  ids: Record<string, unknown>;
+  states?: Record<string, unknown>;
+}
+
 interface Seed {
   server: E2EServer;
   chatId: string;
+  meta: FixtureMeta;
 }
 
 interface WorkerFixtures {
   seed: Seed;
   server: E2EServer;
   chatId: string;
+  fixtureMeta: FixtureMeta;
 }
 
 interface TestFixtures {}
 
 const HEALTH_TIMEOUT_MS = 120_000;
 const JSON_HEADERS = { "content-type": "application/json" };
+const fixturesDir = dirname(fileURLToPath(import.meta.url));
+
+export function fixtureName(): string {
+  return (process.env.E2E_FIXTURE ?? "base").trim() || "base";
+}
+
+export function loadFixtureMeta(name = fixtureName()): FixtureMeta {
+  const path = join(fixturesDir, `${name}.meta.json`);
+  const parsed = JSON.parse(readFileSync(path, "utf8")) as FixtureMeta;
+  if (parsed.fixture !== name) {
+    throw new Error(`e2e fixture meta mismatch: ${path} names ${parsed.fixture}`);
+  }
+  return parsed;
+}
 
 function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -54,21 +91,6 @@ async function bodyOrThrow(res: Response, what: string): Promise<unknown> {
   }
 }
 
-async function getJson(url: string, what: string): Promise<unknown> {
-  return bodyOrThrow(await fetch(url), what);
-}
-
-async function postJson(url: string, payload: unknown, what: string): Promise<unknown> {
-  return bodyOrThrow(
-    await fetch(url, {
-      method: "POST",
-      headers: JSON_HEADERS,
-      body: JSON.stringify(payload),
-    }),
-    what,
-  );
-}
-
 async function waitForHealth(url: string): Promise<void> {
   const deadline = Date.now() + HEALTH_TIMEOUT_MS;
   while (Date.now() < deadline) {
@@ -83,46 +105,19 @@ async function waitForHealth(url: string): Promise<void> {
   throw new Error(`e2e: ${url}/healthz did not answer within ${HEALTH_TIMEOUT_MS}ms`);
 }
 
-async function setupProfile(url: string, index: number): Promise<void> {
-  const setup = await fetch(`${url}/auth/setup`, {
-    method: "POST",
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ username: `e2e-w${index}`, password: "", mode: "single" }),
-  });
-  if (setup.status !== 409 && !setup.ok) {
-    throw new Error(`auth setup: HTTP ${setup.status} ${await setup.text()}`);
+async function assertFixtureChat(url: string, meta: FixtureMeta): Promise<void> {
+  const res = await fetch(`${url}/chats`);
+  const body = await bodyOrThrow(res, "fixture chats");
+  const chats = isRecord(body) && Array.isArray(body.chats) ? body.chats : [];
+  const ids = chats
+    .map((chat) => (isRecord(chat) && chat.id !== undefined ? String(chat.id) : ""))
+    .filter(Boolean);
+  if (!ids.includes(meta.chatId)) {
+    throw new Error(
+      `e2e: worker server at ${url} is not serving fixture "${meta.fixture}" ` +
+        `(missing chat ${meta.chatId}; found ${ids.join(",") || "none"})`,
+    );
   }
-
-  const imported = await postJson(
-    `${url}/profile/defaults/import`,
-    { universes: ["*"], characters: ["*"], mode: "skip" },
-    "defaults import",
-  );
-  const marker = isRecord(imported) ? imported.universes : undefined;
-  if (!isRecord(marker)) {
-    throw new Error(`defaults import: response has no universes marker (${JSON.stringify(imported)})`);
-  }
-  const total = ["added", "updated", "overwritten", "renamed", "skipped", "duplicate"].reduce(
-    (sum, key) => sum + Number(marker[key] ?? 0),
-    0,
-  );
-  if (total === 0) {
-    throw new Error("defaults import: the universes marker reports no entries; is -universe-root empty?");
-  }
-}
-
-async function createFixtureChat(url: string): Promise<string> {
-  const listed = await getJson(`${url}/universes`, "universe list");
-  const universes = isRecord(listed) && Array.isArray(listed.universes) ? listed.universes : [];
-  const first = universes[0];
-  const name = isRecord(first) && typeof first.name === "string" ? first.name : "";
-  if (!name) throw new Error("universes: no universe available to open a fixture chat");
-
-  const created = await postJson(`${url}/chats`, { universe: name }, "create chat");
-  const id = isRecord(created) ? created.id : undefined;
-  const chatId = typeof id === "number" || typeof id === "string" ? String(id) : "";
-  if (!chatId) throw new Error(`create chat: response has no id (${JSON.stringify(created)})`);
-  return chatId;
 }
 
 async function putRow(url: string, uiId: string, row: StateRow): Promise<void> {
@@ -137,36 +132,48 @@ async function putRow(url: string, uiId: string, row: StateRow): Promise<void> {
   );
 }
 
-/**
- * Template rows with this worker's `layout/shell` substituted. The template
- * owns the shape; only `wide.left` carries the per-worker isolation marker.
- */
-function seedRows(layout: LayoutShellValue): StateRow[] {
-  let replaced = false;
-  const rows = loadStates().map((row) => {
-    if (row.namespace !== "layout" || row.key !== "shell") return row;
-    replaced = true;
-    return { ...row, value: layout };
-  });
-  if (!replaced) throw new Error("e2e states: templates/states.json has no layout/shell row");
-  return rows;
+async function rowPresent(url: string, uiId: string, row: StateRow): Promise<boolean> {
+  const address = `${url}/ui-state/${encodeURIComponent(uiId)}/${row.namespace}/${row.key}?scope=ui`;
+  const res = await fetch(address);
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`ui-state ${row.namespace}/${row.key}: HTTP ${res.status}`);
+  return true;
 }
 
+/**
+ * Per-worker isolation writes `layout/shell` from the shared template with a
+ * shifted `wide.left`; every other template row (`theme/active`,
+ * `prefs/safeMode`) is written only when the fixture does not already carry it.
+ */
 async function setupWorker(workerInfo: WorkerInfo): Promise<Seed> {
-  const index = workerInfo.workerIndex;
+  // `parallelIndex` is the stable worker slot (0..WORKERS-1). `workerIndex` is
+  // unique per process and changes when Playwright restarts a failed worker,
+  // which would point the fixture at a non-existent port/data dir (>= WORKERS).
+  const index = workerInfo.parallelIndex;
   const port = portFor(index);
   const url = serverUrlFor(index);
   const dataDir = dataDirFor(index);
   const uiBase = normalizeUiBase();
   const uiId = uiIdFromBase(uiBase);
+  const meta = loadFixtureMeta();
+  const layout = layoutShellValue(index);
 
   await waitForHealth(url);
-  await setupProfile(url, index);
-  const chatId = await createFixtureChat(url);
-  const layout = layoutShellValue(index);
-  const rows = seedRows(layout);
-  for (const row of rows) {
-    await putRow(url, uiId, row);
+  await assertFixtureChat(url, meta);
+
+  let written = 0;
+  let preserved = 0;
+  for (const row of loadStates()) {
+    const isLayout = row.namespace === "layout" && row.key === "shell";
+    if (isLayout) {
+      await putRow(url, uiId, { ...row, value: layout });
+      written += 1;
+    } else if (await rowPresent(url, uiId, row)) {
+      preserved += 1;
+    } else {
+      await putRow(url, uiId, row);
+      written += 1;
+    }
   }
 
   const server: E2EServer = {
@@ -179,10 +186,11 @@ async function setupWorker(workerInfo: WorkerInfo): Promise<Seed> {
     uiUrl: (path = "") => joinUi(url, uiBase, path),
   };
   console.log(
-    `[e2e] w${index} seeded ${url} data=${dataDir} ui=${uiBase} chat=${chatId} ` +
-      `rows=${rows.length} layoutLeft=${layout.wide.left}`,
+    `[e2e] w${index} fixture=${meta.fixture} ready ${url} data=${dataDir} ui=${uiBase} ` +
+      `chat=${meta.chatId} rowsWritten=${written} rowsKept=${preserved} ` +
+      `layoutLeft=${layout.wide.left}`,
   );
-  return { server, chatId };
+  return { server, chatId: meta.chatId, meta };
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
@@ -201,6 +209,12 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   chatId: [
     async ({ seed }, use) => {
       await use(seed.chatId);
+    },
+    { scope: "worker" },
+  ],
+  fixtureMeta: [
+    async ({ seed }, use) => {
+      await use(seed.meta);
     },
     { scope: "worker" },
   ],

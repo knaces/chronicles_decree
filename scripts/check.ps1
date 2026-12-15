@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Runs the local quality gate: formatting, vet, tests, coverage floors, lint, docs, webui.
+Runs the local quality gate: formatting, vet, tests, coverage floors, lint, docs, flow ids, webui.
 
 .EXAMPLE
 scripts/check.ps1
@@ -88,6 +88,7 @@ try {
         }
     }
     Invoke-Step "docs check" { & $go run ./cmd/docsgen -root .. -check }
+    Invoke-Step "turnflow ids" { & (Join-Path $repo "scripts\check-turnflow-ids.ps1") }
 }
 finally {
     Pop-Location

@@ -10,13 +10,28 @@
 //   state); only `error`/`cancelled`/`job_done` end a job here.
 // - Streamed text keeps the last line only, capped at 400 chars.
 
-import { isJobView, mergeAttempt, overlayRecord, toJobRecord } from "./job-types";
+import { isJobView, isTerminalPhase, mergeAttempt, overlayRecord, toJobRecord } from "./job-types";
 import type { JobKind, JobRecord } from "./job-types";
 import type { JobView } from "../chat/data/wire";
+
+/** Ephemeral transport/load signal; reducers never author it. */
+export interface JobTransportState {
+  online: boolean;
+  error: string | null;
+  loading: boolean;
+}
+
+export const DEFAULT_JOB_TRANSPORT: Readonly<JobTransportState> = {
+  online: true,
+  error: null,
+  loading: false,
+};
 
 export interface JobStoreState {
   byId: Record<string, JobRecord>;
   order: string[];
+  /** Optional ephemeral signal; absent means the defaults above. */
+  transport?: JobTransportState;
 }
 
 const LIVE_TEXT_MAX = 400;
@@ -204,12 +219,17 @@ export function reduceJobFrame(state: JobStoreState, event: string, data: unknow
 
     case "error": {
       const error = typeof payload.error === "string" && payload.error !== "" ? payload.error : undefined;
-      return patchRecord(state, jobId, (record) => ({
-        ...record,
-        phase: "error",
-        phaseLabel: "error",
-        error: error ?? record.error,
-      }));
+      return patchRecord(state, jobId, (record) => {
+        // A late error frame never regresses a job the server already finished
+        // (cancelled or done); the terminal frame is authoritative.
+        if (record.phase === "cancelled" || record.phase === "done") return record;
+        return {
+          ...record,
+          phase: "error",
+          phaseLabel: "error",
+          error: error ?? record.error,
+        };
+      });
     }
 
     case "party_error": {
@@ -221,11 +241,19 @@ export function reduceJobFrame(state: JobStoreState, event: string, data: unknow
     }
 
     case "cancelled":
-      return patchRecord(state, jobId, (record) =>
-        record.phase === "cancelled" && record.phaseLabel === "cancelled"
-          ? record
-          : { ...record, phase: "cancelled", phaseLabel: "cancelled" },
-      );
+      return patchRecord(state, jobId, (record) => {
+        if (record.phase === "done") return record;
+        if (
+          record.phase === "cancelled" &&
+          record.phaseLabel === "cancelled" &&
+          record.error === undefined
+        ) {
+          return record;
+        }
+        const next: JobRecord = { ...record, phase: "cancelled", phaseLabel: "cancelled" };
+        delete next.error;
+        return next;
+      });
 
     case "throttled":
       return patchRecord(state, jobId, (record) => ({
@@ -250,12 +278,25 @@ export function reduceJobFrame(state: JobStoreState, event: string, data: unknow
             ? payload.error
             : undefined;
       return patchRecord(state, jobId, (record) => {
+        // Terminal frames win over late image frames: a cancelled or done
+        // record never regresses to running or error, and an image_start never
+        // lifts any terminal phase.
+        if (event === "image_start" && isTerminalPhase(record.phase)) return record;
+        if (
+          (event === "image_done" || event === "image_error") &&
+          (record.phase === "cancelled" || record.phase === "done")
+        ) {
+          return record;
+        }
         const next = { ...record };
         if (url !== undefined) next.thumbnailUrl = url;
         if (event === "image_start") next.phase = "running";
-        else if (event === "image_done") next.phase = "done";
-        else {
+        else if (event === "image_done") {
+          next.phase = "done";
+          next.phaseLabel = "done";
+        } else {
           next.phase = "error";
+          next.phaseLabel = "error";
           if (imageError !== undefined) next.error = imageError;
         }
         return next;

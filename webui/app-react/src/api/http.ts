@@ -1,20 +1,31 @@
-// Same-origin JSON + SSE transport for the chat data layer
+// Same-origin JSON, raw-body, and SSE transport for the chat data layer
 // (ui-chat-stream.md 7). Framework-free: no React, no cache, no query keys.
 // Errors keep the server `{error, code}` shape; a `401` refreshes once
 // (single flight across parallel callers) and then expires the session with
 // one `auth-expired` window event. SSE frames are split on the blank line, so
 // an event split across arbitrary chunks is reassembled.
+//
+// `apiJSON` and `apiUpload` share one request path: only the body encoder (and
+// therefore the content type) differs, so the refresh/retry and the error
+// mapping can never drift between a JSON write and an upload.
 
 /** A non-2xx response mapped onto the server error body. */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /**
+   * The 409 body's `current` row, copied verbatim. `editor/conflict.tsx` adopts
+   * it so Reload shows the server value without a second read; absent on every
+   * other status.
+   */
+  readonly current?: unknown;
 
-  constructor(status: number, message: string, code = "") {
+  constructor(status: number, message: string, code = "", current?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.current = current;
   }
 }
 
@@ -52,22 +63,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 interface ErrorBody {
   message: string;
   code: string;
+  /** Present only on a 409 that carries the conflicting row. */
+  current?: unknown;
 }
 
-/** Reads `{error, code}`; a non-JSON or empty body keeps the fallback text. */
+/**
+ * Reads `{error, code, current}`; a non-JSON or empty body keeps the fallback
+ * text. `current` is copied untouched so the conflict UI adopts the exact row.
+ */
 async function readErrorBody(res: Response, fallback: string): Promise<ErrorBody> {
   let message = fallback;
   let code = "";
+  let current: unknown;
   try {
     const body: unknown = await res.json();
     if (isRecord(body)) {
       if (typeof body.error === "string" && body.error !== "") message = body.error;
       if (typeof body.code === "string") code = body.code;
+      if ("current" in body) current = body.current;
     }
   } catch {
     // Non-JSON / empty error body: the status line is all we have.
   }
-  return { message, code };
+  const result: ErrorBody = { message, code };
+  if (current !== undefined) result.current = current;
+  return result;
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
@@ -111,23 +131,57 @@ function isAuthPath(path: string): boolean {
  * `AuthExpiredError` after dispatching `auth-expired`.
  */
 export async function apiJSON<T>(path: string, request: ApiRequest = {}): Promise<T> {
-  return send<T>(path, request, false);
-}
-
-async function send<T>(path: string, request: ApiRequest, retried: boolean): Promise<T> {
   const method = request.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json" };
-  let body: string | undefined;
+  let body: BodyInit | undefined;
   if (request.body !== undefined) {
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(request.body);
   }
+  return send<T>(path, { method, headers, body, signal: request.signal }, false);
+}
+
+export interface ApiUploadOptions {
+  /** Uploads are writes; `POST` is the only accepted method. */
+  method?: "POST";
+  /** Defaults to `application/octet-stream`. */
+  contentType?: string;
+}
+
+/**
+ * Posts a raw body (a `Blob`/`File`, e.g. a shared-folder upload or a `.zst`
+ * archive) through the same path as `apiJSON`: same `fetch` call, same
+ * single-flight `401` refresh + one retry, same `{error, code}` mapping.
+ * Returns the parsed JSON body, or `undefined` for `204`/an empty body.
+ */
+export async function apiUpload<T>(
+  path: string,
+  body: Blob | File,
+  options: ApiUploadOptions = {},
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": options.contentType ?? "application/octet-stream",
+  };
+  return send<T>(path, { method: options.method ?? "POST", headers, body }, false);
+}
+
+/** One encoded request: the single shape both transports hand to `fetch`. */
+interface RawRequest {
+  method: HttpMethod;
+  headers: Record<string, string>;
+  body: BodyInit | undefined;
+  signal?: AbortSignal;
+}
+
+async function send<T>(path: string, request: RawRequest, retried: boolean): Promise<T> {
+  const method = request.method;
 
   const res = await getFetch()(path, {
     method,
     credentials: "same-origin",
-    headers,
-    body,
+    headers: request.headers,
+    body: request.body,
     signal: request.signal,
   });
 
@@ -141,8 +195,8 @@ async function send<T>(path: string, request: ApiRequest, retried: boolean): Pro
   }
 
   if (!res.ok) {
-    const { message, code } = await readErrorBody(res, `${method} ${path}: ${res.status}`);
-    throw new ApiError(res.status, message, code);
+    const { message, code, current } = await readErrorBody(res, `${method} ${path}: ${res.status}`);
+    throw new ApiError(res.status, message, code, current);
   }
 
   if (res.status === 204 || res.status === 205) return undefined as T;
@@ -230,12 +284,12 @@ export async function streamSSE(path: string, opts: StreamSseOptions): Promise<v
     signal: opts.signal,
   });
   if (!res.ok) {
-    const { message, code } = await readErrorBody(res, `GET ${path}: ${res.status}`);
+    const { message, code, current } = await readErrorBody(res, `GET ${path}: ${res.status}`);
     if (res.status === 401 && !isAuthPath(path)) {
       dispatchAuthExpired();
       throw new AuthExpiredError(message);
     }
-    throw new ApiError(res.status, message, code);
+    throw new ApiError(res.status, message, code, current);
   }
   if (!res.body) {
     throw new ApiError(res.status, "stream response has no body", "stream_empty");

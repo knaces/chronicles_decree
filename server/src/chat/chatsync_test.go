@@ -163,8 +163,9 @@ func TestSyncSnapshotDerivesLastTurn(t *testing.T) {
 	}
 }
 
-// TestSyncSnapshotBlankPrompt pins the interrupted-turn shape: the newest
-// prompt anchors the turn with a pending main slot and no committed reply.
+// TestSyncSnapshotBlankPrompt pins the boundary-only shape: the newest prompt
+// anchors the turn with its identity slot alone. Derivation never invents a
+// pending main slot; pending comes from an active generation only.
 func TestSyncSnapshotBlankPrompt(t *testing.T) {
 	t.Parallel()
 	m, _, _, chatID := newReplyStack(t)
@@ -182,12 +183,14 @@ func TestSyncSnapshotBlankPrompt(t *testing.T) {
 		t.Fatalf("anchor = %d, want %d", snap.CurrentTurn.AnchorID, prompt.ID)
 	}
 	user, ok := syncSlotByKey(snap.CurrentTurn.Slots, "user")
-	if !ok || user.Committed != prompt.ID {
+	if !ok || user.Committed != prompt.ID || user.Pending {
 		t.Fatalf("user slot = %+v", user)
 	}
-	main, ok := syncSlotByKey(snap.CurrentTurn.Slots, "main")
-	if !ok || !main.Pending || main.Committed != 0 {
-		t.Fatalf("blank-turn main slot = %+v", main)
+	if len(snap.CurrentTurn.Slots) != 1 {
+		t.Fatalf("boundary-only slots = %+v, want the identity slot alone", snap.CurrentTurn.Slots)
+	}
+	if main, ok := syncSlotByKey(snap.CurrentTurn.Slots, "main"); ok {
+		t.Fatalf("boundary-only snapshot derived a phantom main slot: %+v", main)
 	}
 }
 
@@ -530,7 +533,9 @@ func TestHistoryEventsOnEditAndDelete(t *testing.T) {
 
 func waitSyncEvent(t *testing.T, live <-chan chat.SyncEvent, name string) chat.SyncEvent {
 	t.Helper()
-	deadline := time.After(5 * time.Second)
+	// Same rationale as waitJob: t.Parallel() across the whole package makes a
+	// 5 s wall-clock cap flaky under load; a missing event still fails.
+	deadline := time.After(30 * time.Second)
 	for {
 		select {
 		case ev, open := <-live:

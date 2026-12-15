@@ -22,13 +22,13 @@ func TestUpdateUserTxAtomic(t *testing.T) {
 
 	if err := m.UpdateUser(ctx, storage.UserRecord{
 		ID: 1, Name: "Tester", Config: `{"ui":{"radius":6}}`,
-	}); err != nil {
+	}, ""); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
 
 	// The callback reads the committed row.
 	seen := ""
-	if _, err := m.UpdateUserTx(ctx, func(rec storage.UserRecord) (storage.UserRecord, error) {
+	if _, err := m.UpdateUserTx(ctx, "", func(rec storage.UserRecord) (storage.UserRecord, error) {
 		seen = rec.Name + "|" + rec.Config
 		return rec, nil
 	}); err != nil {
@@ -40,7 +40,7 @@ func TestUpdateUserTxAtomic(t *testing.T) {
 
 	// A callback error rolls the whole transaction back.
 	sentinel := errors.New("reject")
-	if _, err := m.UpdateUserTx(ctx, func(rec storage.UserRecord) (storage.UserRecord, error) {
+	if _, err := m.UpdateUserTx(ctx, "", func(rec storage.UserRecord) (storage.UserRecord, error) {
 		rec.Name = "Changed"
 		return rec, sentinel
 	}); !errors.Is(err, sentinel) {
@@ -55,7 +55,7 @@ func TestUpdateUserTxAtomic(t *testing.T) {
 	}
 
 	// A successful callback writes its result.
-	if _, err := m.UpdateUserTx(ctx, func(rec storage.UserRecord) (storage.UserRecord, error) {
+	if _, err := m.UpdateUserTx(ctx, "", func(rec storage.UserRecord) (storage.UserRecord, error) {
 		rec.Note = "updated"
 		return rec, nil
 	}); err != nil {

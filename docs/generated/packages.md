@@ -7,18 +7,18 @@ Generated from `go list -json ./...` in `server/`.
 | Package | Go files | Test files | Internal imports |
 |---|---|---|---|
 | `cmd/covercheck` | 1 | 1 |  |
-| `cmd/dbtool` | 1 | 0 | src/storage |
+| `cmd/dbtool` | 1 | 1 | src/storage, src/uistate |
 | `cmd/docsgen` | 6 | 3 | src/defaults, src/storage |
 | `src` | 1 | 1 | src/api, src/auth, src/backup, src/bootstrap, src/character, src/companion, src/compressor, src/defaults, src/httpapi, src/modelinfo, src/space, src/storage, src/universe |
 | `src/action` | 1 | 1 |  |
 | `src/api` | 12 | 11 | src/apperr, src/defaults, src/notify, src/storage |
-| `src/apperr` | 1 | 1 | src/storage |
+| `src/apperr` | 2 | 1 | src/storage |
 | `src/auth` | 5 | 3 | src/apperr, src/storage |
 | `src/backup` | 2 | 1 | src/fsutil, src/storage |
 | `src/bootstrap` | 1 | 1 | src/auth, src/storage |
 | `src/bundle` | 1 | 2 |  |
 | `src/character` | 7 | 10 | src/apperr, src/entitymedia, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/macros, src/notify, src/refs, src/storage |
-| `src/chat` | 66 | 59 | src/action, src/api, src/apperr, src/character, src/chat/prompt, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/lorebooks, src/macros, src/media, src/promptscope, src/refs, src/regex, src/scroll, src/storage, src/textmatch, src/tokenizer, src/universe, src/user |
+| `src/chat` | 66 | 62 | src/action, src/api, src/apperr, src/character, src/chat/prompt, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/lorebooks, src/macros, src/media, src/promptscope, src/refs, src/regex, src/scroll, src/storage, src/textmatch, src/tokenizer, src/universe, src/user |
 | `src/chat/prompt` | 1 | 1 | src/api, src/identity, src/macros, src/regex, src/scroll |
 | `src/chatsettings` | 2 | 2 | src/sparse |
 | `src/companion` | 5 | 3 |  |
@@ -27,7 +27,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/entitymedia` | 1 | 1 | src/apperr, src/imageasset, src/media, src/storage |
 | `src/fsutil` | 1 | 1 |  |
 | `src/guided` | 1 | 1 | src/api, src/apperr, src/character, src/defaults, src/identity, src/jsonc, src/lorebooks, src/texttemplate, src/universe |
-| `src/httpapi` | 43 | 46 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/compressor, src/defaults, src/guided, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/promptscope, src/quickreplies, src/scroll, src/secrets, src/seed, src/space, src/storage, src/themeid, src/tokenizer, src/uistate, src/universe, src/user |
+| `src/httpapi` | 43 | 48 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/compressor, src/defaults, src/guided, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/promptscope, src/quickreplies, src/scroll, src/secrets, src/seed, src/space, src/storage, src/themeid, src/tokenizer, src/uistate, src/universe, src/user |
 | `src/identity` | 1 | 1 | src/apperr |
 | `src/image` | 3 | 3 | src/api |
 | `src/imageasset` | 1 | 1 | src/fsutil |
@@ -44,19 +44,19 @@ Generated from `go list -json ./...` in `server/`.
 | `src/quickreplies` | 1 | 1 | src/apperr, src/storage |
 | `src/refs` | 1 | 1 |  |
 | `src/regex` | 1 | 1 | src/macros |
-| `src/scroll` | 15 | 23 | src/api, src/apperr, src/character, src/chatsettings, src/compressor, src/defaults, src/identity, src/lorebookmgr, src/lorebooks, src/macros, src/notify, src/promptbook, src/promptscope, src/refs, src/storage, src/tokenizer, src/universe, src/user |
+| `src/scroll` | 15 | 24 | src/api, src/apperr, src/character, src/chatsettings, src/compressor, src/defaults, src/identity, src/lorebookmgr, src/lorebooks, src/macros, src/notify, src/promptbook, src/promptscope, src/refs, src/storage, src/tokenizer, src/universe, src/user |
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
 | `src/seed` | 1 | 1 | src/apperr, src/defaults, src/storage, src/user |
 | `src/space` | 1 | 1 | src/api, src/apperr, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/promptscope, src/quickreplies, src/refs, src/regex, src/scroll, src/secrets, src/seed, src/storage, src/uistate, src/universe, src/user |
 | `src/sparse` | 1 | 1 | src/apperr |
-| `src/storage` | 38 | 29 | src/fsutil |
+| `src/storage` | 40 | 30 | src/fsutil |
 | `src/textmatch` | 1 | 1 |  |
 | `src/texttemplate` | 1 | 1 |  |
 | `src/themeid` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |
 | `src/tts` | 1 | 0 | src/api |
 | `src/uistate` | 1 | 1 | src/storage, src/themeid |
-| `src/universe` | 7 | 9 | src/apperr, src/character, src/entitymedia, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify, src/promptscope, src/regex, src/storage |
+| `src/universe` | 7 | 10 | src/apperr, src/character, src/entitymedia, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify, src/promptscope, src/regex, src/storage |
 | `src/user` | 1 | 1 | src/apperr, src/notify, src/sparse, src/storage |
 
 ## Dependency graph
@@ -116,6 +116,7 @@ flowchart LR
   p50["src/universe"]
   p51["src/user"]
   p1 --> p43
+  p1 --> p49
   p11 --> p18
   p11 --> p22
   p11 --> p24

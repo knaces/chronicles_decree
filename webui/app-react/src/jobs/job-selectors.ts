@@ -8,7 +8,8 @@
 
 import { isTextKind } from "./job-types";
 import type { JobRecord } from "./job-types";
-import type { JobStoreState } from "./job-reducer";
+import { DEFAULT_JOB_TRANSPORT } from "./job-reducer";
+import type { JobStoreState, JobTransportState } from "./job-reducer";
 
 export const MAX_FEED = 50;
 export const DOCK_SIZE = 3;
@@ -50,12 +51,29 @@ function visible(state: JobStoreState, scope?: JobScope): JobRecord[] {
   return records;
 }
 
+/** Ephemeral transport/load view; absent state means online, no error, idle. */
+export function selectTransport(state: JobStoreState): Readonly<JobTransportState> {
+  return state.transport ?? DEFAULT_JOB_TRANSPORT;
+}
+
 export function selectFeed(state: JobStoreState, scope?: JobScope): JobRecord[] {
   return visible(state, scope).slice(0, MAX_FEED);
 }
 
 export function selectLive(state: JobStoreState, scope?: JobScope): JobRecord[] {
   return visible(state, scope).filter(isLive);
+}
+
+/**
+ * Queue projection (ui-remaining-surfaces.md 9.3): the feed's newest-first
+ * records whose stored phase is `queued` or whose presentation label is `paused`
+ * (a server-owned retry window or an offline transport). A plain `running`
+ * record stays in the dock and Notifications; the queue never repeats it.
+ */
+export function selectQueued(state: JobStoreState, scope?: JobScope): JobRecord[] {
+  return selectFeed(state, scope).filter(
+    (record) => record.phase === "queued" || jobStatusLabel(record) === "paused",
+  );
 }
 
 export function selectDock(

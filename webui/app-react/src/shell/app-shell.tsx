@@ -1,8 +1,9 @@
 // Shell frame (ui-foundation.md 7, F-06, F-07; Phase 2 interface lock).
 //
-// One `AppShell` header, one context bar, one `SplitWorkspace`; no Navbar/Aside
-// and no AppShell `resizeHandle` (F-06), so the Splitter is the only resize
-// owner. Reads go through `state/rows.ts`; the only writers are the debounced
+// One `AppShell` header (global menu + toolbar), one context bar (chat-scoped
+// History/Context openers), one `SplitWorkspace`; no Navbar/Aside and no
+// AppShell `resizeHandle` (F-06), so the Splitter is the only resize owner.
+// Reads go through `state/rows.ts`; the only writers are the debounced
 // `layout` writer and the tab registry (rails payload). A missing row renders
 // class defaults with zero writes, and a class change never calls `apply`:
 // `lastClass` stays read-only until the migration owner lands.
@@ -15,8 +16,8 @@
 // that width, so no component here creates an observer of its own.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { ReactElement } from "react";
-import { AppShell as MantineAppShell, Drawer, Group, Text } from "@mantine/core";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
+import { AppShell as MantineAppShell, Drawer, Group } from "@mantine/core";
 import { spotlight } from "@mantine/spotlight";
 import {
   IconLayoutSidebarLeftCollapse,
@@ -37,17 +38,89 @@ import { OverflowToolbar } from "./overflow-toolbar";
 import type { ToolbarItem } from "./overflow-toolbar";
 import { createTabRegistry } from "./tabs/registry";
 import type { TabRegistry, TabRegistrySnapshot } from "./tabs/registry";
-import { KeyScope, createKeyRegistry, shellBindings } from "./key-scope";
+import { KeyScope, registerBindings, shellBindings, shellKeyRegistry } from "./key-scope";
+import { ShortcutHelp, openShortcutHelp } from "./shortcut-help";
+import { GlobalMenu } from "./global-menu";
+import { ContextBar } from "./context-bar";
+import { SkipLinks } from "../a11y/skip-links";
 
 export interface ShellContext {
   rows: Map<string, RowStore>;
   uiId?: string;
+  /**
+   * The chat the workspace route resolved (`chat/$chatId`), or null on the
+   * landing route. The shell surfaces it for the chat host (P3); it never
+   * writes a row.
+   */
+  chatId?: string | null;
 }
 
 export interface AppShellProps {
   context: ShellContext;
   registry?: TabRegistry;
+  /**
+   * The route body the layout supplies for the centre pane (ui-remaining-
+   * surfaces.md Phase 2c). The shell owns the region: the centre div stays the
+   * one sizing and scroll host, and an absent slot renders the empty workspace
+   * (`/` and the settings/library overlay branch). Optional so a shell-only
+   * mount is still valid.
+   */
+  center?: ReactNode;
+  /**
+   * Main-bar entries the route supplies (P5.5 D-5a-11). They render in the one
+   * header `OverflowToolbar` beside the rail toggles, so a route action never
+   * creates a second bar; an absent list is the shell-only toolbar.
+   */
+  actions?: ToolbarItem[];
 }
+
+// The shell is a flex child of `[data-ui-surface="shell-frame"]` (height 100dvh,
+// display flex). Its root fills that frame as a bounded column, so `Main` owns
+// the remaining height and the split workspace / chat stream get a definite
+// height to scroll inside. Without these the AppShell root shrink-wraps and
+// `main` is content-sized, leaving `#chat-stream` with no scroll range.
+const SHELL_STYLES: {
+  root: CSSProperties;
+  header: CSSProperties;
+  main: CSSProperties;
+} = {
+  root: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+    display: "flex",
+    flexDirection: "column",
+    height: "100%",
+  },
+  // Absolute, z-auto (not Mantine's z-indexed fixed header): the header stays
+  // below the settings/library route overlay like the shell, while a single
+  // elevated trigger can sit above `Z.routeSurface` on those routes.
+  header: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: "var(--ui-main-bar-h)",
+    zIndex: "auto",
+  },
+  main: {
+    flex: 1,
+    display: "flex",
+    flexDirection: "column",
+    minHeight: 0,
+    minWidth: 0,
+  },
+};
+
+const CENTER_STYLE: CSSProperties = {
+  flex: 1,
+  display: "flex",
+  flexDirection: "column",
+  width: "100%",
+  height: "100%",
+  minWidth: 0,
+  minHeight: 0,
+};
 
 const EMPTY_SNAPSHOT: TabRegistrySnapshot = {
   rails: {
@@ -61,9 +134,10 @@ const EMPTY_SNAPSHOT: TabRegistrySnapshot = {
 /**
  * Read-only registry for a shell with no `tabs/rails` row: both rails still
  * render their empty state and every mutation is a no-op, so a click can never
- * create the missing row.
+ * create the missing row. Exported because the popout window route renders the
+ * same layer without a shell.
  */
-const EMPTY_REGISTRY: TabRegistry = {
+export const EMPTY_REGISTRY: TabRegistry = {
   register: () => () => {},
   defs: () => [],
   def: () => undefined,
@@ -73,6 +147,7 @@ const EMPTY_REGISTRY: TabRegistry = {
   activate: () => {},
   close: async () => {},
   move: async () => {},
+  rekeyRailTabs: () => {},
   isOpen: () => false,
   hasVisited: () => false,
 };
@@ -81,6 +156,9 @@ export function AppShell(props: AppShellProps): ReactElement {
   const rootRef = useRef<HTMLDivElement>(null);
   const { shellClass, width } = useShellMetrics(rootRef);
   const overlay = shellClass === "overlay";
+  // The router leaves `center` absent only when a route surface (settings /
+  // library) paints above the workspace.
+  const overlayRoute = props.center === undefined;
 
   const layoutStore = findRowStore(props.context, "layout", "shell");
   const railsStore = findRowStore(props.context, "tabs", "rails");
@@ -181,15 +259,15 @@ export function AppShell(props: AppShellProps): ReactElement {
 
   const keys = useMemo(
     () =>
-      createKeyRegistry(
-        shellBindings({
-          toggleRail: setRailCollapsed,
-          toggleSpotlight: () => spotlight.open(),
-          closeActiveTab,
-        }),
-      ),
+      shellBindings({
+        toggleRail: setRailCollapsed,
+        toggleSpotlight: () => spotlight.open(),
+        closeActiveTab,
+        openShortcutHelp,
+      }),
     [setRailCollapsed, closeActiveTab],
   );
+  useEffect(() => registerBindings(keys), [keys]);
 
   const railToggle = (side: RailSide): ToolbarItem => {
     const collapsed = overlay ? drawer !== side : resolved[side] <= RAIL_COLLAPSED;
@@ -213,6 +291,8 @@ export function AppShell(props: AppShellProps): ReactElement {
       icon,
       label: `${verb} ${side} rail`,
       shortcut: side === "left" ? "Ctrl+B" : "Ctrl+Shift+B",
+      ariaExpanded: !collapsed,
+      ariaControls: `rail-${side}`,
       onSelect: () => setRailCollapsed(side),
     };
   };
@@ -237,45 +317,34 @@ export function AppShell(props: AppShellProps): ReactElement {
       ref={rootRef}
       header={{ height: 52 }}
       padding={0}
-      styles={{
-        header: { height: "var(--ui-main-bar-h)" },
-        main: { display: "flex", flexDirection: "column", minHeight: 0 },
-      }}
+      styles={SHELL_STYLES}
       data-ui-surface="shell"
       data-shell-class={shellClass}
+      data-ui-chat-id={props.context.chatId ?? undefined}
       data-ui-ready={ready ? "surface" : undefined}
     >
+      {/* The chat route mounts the two skip links as the page's first tab stops;
+          every other route has no stream/composer pair to skip to. */}
+      {props.center !== undefined ? <SkipLinks /> : null}
       <MantineAppShell.Header>
         <Group h="100%" px="sm" justify="space-between" wrap="nowrap">
-          <Text size="sm" fw={600} truncate>
-            Chronicles Decree
-          </Text>
+          <GlobalMenu chatId={props.context.chatId} elevated={overlayRoute} />
           <OverflowToolbar
-            items={[railToggle("left"), railToggle("right")]}
+            items={[railToggle("left"), railToggle("right"), ...(props.actions ?? [])]}
             label="Main bar"
             compact={shellClass === "compact" || overlay}
           />
         </Group>
       </MantineAppShell.Header>
       <MantineAppShell.Main>
-        <div
-          data-ui-surface="context-bar"
-          style={{
-            height: "var(--ui-context-bar-h)",
-            flex: "0 0 auto",
-            minWidth: 0,
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-          }}
-        />
+        <ContextBar chatId={props.context.chatId} />
         <SplitWorkspace
           shellClass={shellClass}
           containerWidth={width}
           row={layout}
           onResize={onResize}
           left={rail("left", resolved.left)}
-          center={<div style={{ height: "100%", minWidth: 0, minHeight: 0 }} />}
+          center={<div style={CENTER_STYLE}>{props.center}</div>}
           right={rail("right", resolved.right)}
         />
         <Drawer
@@ -288,7 +357,8 @@ export function AppShell(props: AppShellProps): ReactElement {
           {drawer ? rail(drawer, drawerWidth(drawer)) : null}
         </Drawer>
       </MantineAppShell.Main>
-      <KeyScope registry={keys} />
+      <KeyScope registry={shellKeyRegistry} />
+      <ShortcutHelp />
     </MantineAppShell>
   );
 }

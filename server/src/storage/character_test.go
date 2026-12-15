@@ -53,7 +53,7 @@ func TestCharacterCRUD(t *testing.T) {
 
 	got.Name = "Mira Two"
 	got.Description = "Edited."
-	updated, err := store.UpdateCharacter(ctx, got)
+	updated, err := store.UpdateCharacter(ctx, got, 0)
 	if err != nil {
 		t.Fatalf("UpdateCharacter: %v", err)
 	}

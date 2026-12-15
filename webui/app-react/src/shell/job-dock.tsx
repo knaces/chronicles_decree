@@ -1,20 +1,23 @@
-// Job dock shell (ui-foundation.md 13.4): layout, focus order, and the
-// `aria-live` announcement hook only. P3B owns the store, cards, toasts,
-// thumbnails, filters, and retry; this component receives the already-built
-// nodes and never reads a row.
+// Job dock shell (ui-foundation.md 13.4): layout, focus order, and the summary
+// text only. P3B owns the store, cards, toasts, thumbnails, filters, and retry;
+// this component receives the already-built nodes and never reads a row. The
+// summary is announced through the app-root `AnnounceHost`, never a local live
+// region: one status-text writer per document (P5 Phase 6).
 //
 // `Ctrl+J` toggling is the caller's binding (one hotkey owner: `KeyScope`);
 // Escape deliberately does nothing here because it belongs to `overlay-stack`.
 
+import { useEffect, useRef } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { ActionIcon, Badge, Button, Card, Group, Stack, Text } from "@mantine/core";
 import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
-
-export type JobStatus = "queued" | "running" | "failed" | "done";
+import { announce } from "../a11y/announcer";
+import type { JobDockStatus } from "../jobs/job-selectors";
 
 export interface JobDockShellProps {
   activeCount: number;
-  worstStatus: JobStatus;
+  /** The dock's own label set (`selectWorstStatus`); never a stored phase. */
+  worstStatus: JobDockStatus;
   /** Cards supplied by P3B; the shell renders at most three. */
   items: ReactNode[];
   total: number;
@@ -25,7 +28,7 @@ export interface JobDockShellProps {
 
 const MAX_VISIBLE = 3;
 
-const STATUS_COLOR: Record<JobStatus, string> = {
+const STATUS_COLOR: Record<JobDockStatus, string> = {
   queued: "gray",
   running: "blue",
   failed: "red",
@@ -62,8 +65,22 @@ export function JobDockShell({
   const hidden = Math.max(0, total - visible.length);
   const summary = `${activeCount} active ${activeCount === 1 ? "job" : "jobs"}, worst status ${worstStatus}`;
 
+  // The first render paints the region text; only a later change is announced,
+  // so a dock that mounts on navigation never re-reads its own state.
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    const changed = previous.current !== null && previous.current !== summary;
+    previous.current = summary;
+    if (changed && summary !== "") announce(summary, { key: "job-dock" });
+  }, [summary]);
+
   return (
-    <section data-ui-surface="job-dock" data-job-dock={collapsed ? "collapsed" : "expanded"} style={DOCK_STYLE}>
+    <section
+      data-ui-surface="job-dock"
+      data-ui-ready="surface"
+      data-job-dock={collapsed ? "collapsed" : "expanded"}
+      style={DOCK_STYLE}
+    >
       <Card withBorder padding="sm" radius={collapsed ? "xl" : "md"} shadow="sm">
         <Group justify="space-between" wrap="nowrap" gap="xs">
           <Group gap="xs" wrap="nowrap">
@@ -91,7 +108,7 @@ export function JobDockShell({
           ) : null}
         </Group>
 
-        <span aria-live="polite" role="status" style={VISUALLY_HIDDEN} data-job-announcement>
+        <span style={VISUALLY_HIDDEN} data-job-announcement>
           {summary}
         </span>
 

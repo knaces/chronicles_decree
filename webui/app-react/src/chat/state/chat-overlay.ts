@@ -5,7 +5,10 @@
 //
 // Two revisions (2.2): a structural change bumps `structureRev` exactly once;
 // `stream_delta`/`stream_retract` touch only that stage's `StageTextStore`
-// revision, so the stream root never re-renders for a token. The boundary
+// revision, so the stream root never re-renders for a token. The one exception
+// is a stage's first non-empty delta (and the retraction that empties it): it
+// sets or clears `streaming` with one bump, which is how `status` reports
+// `streaming` without the root subscribing to text (2.1 rule 7). The boundary
 // identity slot (`user`/`greeting`) is never a stage: the DB row is the
 // render source (M-1).
 
@@ -28,6 +31,11 @@ export interface OverlayStage {
   candidates: string[];
   index: number;
   pending: boolean;
+  /**
+   * Text has arrived for this stage during the active attempt (2.1 rule 7).
+   * Flips once, on the first non-empty delta, and clears on final/commit/reset.
+   */
+  streaming: boolean;
   /** Committed row id; 0 means the stage still occupies a placeholder. */
   committedId: number;
   reservedPosition: number;
@@ -128,6 +136,7 @@ function stageFromSlot(slot: SyncSlot): OverlayStage | null {
     candidates: candidates.map((candidate) => candidate.text),
     index,
     pending: slot.pending === true,
+    streaming: false,
     committedId: slot.committed ?? 0,
     reservedPosition: slot.position ?? 0,
   };
@@ -168,6 +177,7 @@ function createdStage(data: SyncEventData, pending: boolean): OverlayStage | nul
     candidates: text === "" ? [] : [text],
     index: 0,
     pending,
+    streaming: false,
     committedId: 0,
     reservedPosition: data.position ?? 0,
   };
@@ -299,6 +309,9 @@ export function createChatOverlay(): ChatOverlayStore {
         committedId: data.committed_id ?? current.committedId,
         reservedPosition: data.position ?? current.reservedPosition,
         pending: false,
+        // The stage's text is a committed row now, so it is no longer a live
+        // `streaming` mark (2.1 rule 7).
+        streaming: false,
       };
     };
     const stages = existing
@@ -348,14 +361,25 @@ export function createChatOverlay(): ChatOverlayStore {
         return;
       }
       case "stream_delta": {
-        if (!slotKey || typeof data.text !== "string" || !findStage(slotKey)) return;
-        // Text only: no structural bump (2.2).
+        if (!slotKey || typeof data.text !== "string") return;
+        const stage = findStage(slotKey);
+        if (!stage) return;
+        // Text only: no structural bump (2.2). The one mark is this stage's
+        // first non-empty delta, so `status` can report `streaming` without the
+        // root subscribing to text. A stage whose candidate already carries
+        // text is `streaming` through the candidate term, so it never bumps.
+        const before = state.stageText.get(slotKey);
         state.stageText.append(slotKey, data.text);
+        if (before === "" && !stage.streaming && state.stageText.get(slotKey) !== "") {
+          patchStage(slotKey, { streaming: true });
+        }
         advance(seq);
         return;
       }
       case "stream_retract": {
-        if (!slotKey || !findStage(slotKey)) return;
+        if (!slotKey) return;
+        const stage = findStage(slotKey);
+        if (!stage) return;
         const chars = data.chars ?? 0;
         if (chars > 0) {
           const points = Array.from(state.stageText.get(slotKey));
@@ -363,6 +387,11 @@ export function createChatOverlay(): ChatOverlayStore {
             slotKey,
             points.slice(0, Math.max(0, points.length - chars)).join(""),
           );
+        }
+        // Only a retraction back to no text is structural: the stage is a
+        // reservation again (2.1 rule 7).
+        if (stage.streaming && state.stageText.get(slotKey) === "") {
+          patchStage(slotKey, { streaming: false });
         }
         advance(seq);
         return;
@@ -374,12 +403,16 @@ export function createChatOverlay(): ChatOverlayStore {
         if (typeof data.text === "string") state.stageText.set(slotKey, data.text);
         const text = data.text ?? selectedText(stage.candidates, stage.index);
         const selected = stage.candidates[stage.index];
-        if (stage.pending || (stage.candidates.length > 0 && text !== selected)) {
+        if (
+          stage.pending ||
+          stage.streaming ||
+          (stage.candidates.length > 0 && text !== selected)
+        ) {
           const candidates =
             stage.candidates.length === 0
               ? [text]
               : stage.candidates.map((value, at) => (at === stage.index ? text : value));
-          patchStage(slotKey, { pending: false, candidates });
+          patchStage(slotKey, { pending: false, candidates, streaming: false });
         }
         advance(seq);
         return;
@@ -426,6 +459,22 @@ export function createChatOverlay(): ChatOverlayStore {
         structural({
           stages: existing ? state.stages.map(update) : [...state.stages, update(stage)],
         });
+        advance(seq);
+        return;
+      }
+      case "slot_remove": {
+        if (!slotKey) return;
+        const stage = findStage(slotKey);
+        if (!stage) {
+          advance(seq);
+          return;
+        }
+        // The slot is gone: its stage, its streaming mark, its reservations,
+        // and its candidate ids go with it. The anchor row is untouched (its
+        // row still exists).
+        candidateIds.delete(slotKey);
+        const stages = state.stages.filter((item) => item.slotKey !== slotKey);
+        structural({ stages, placeholders: placeholdersFor(stages, state.anchorId) });
         advance(seq);
         return;
       }

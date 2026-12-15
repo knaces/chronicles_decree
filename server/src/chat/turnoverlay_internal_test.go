@@ -46,6 +46,18 @@ func TestDerivedTurnTailRoles(t *testing.T) {
 		t.Fatalf("greeting identity key = %q", key)
 	}
 
+	// A user boundary with an empty tail also yields only its identity slot:
+	// pending slots are derived from an active generation, not history.
+	emptyUser := deriveTurnScope(7, []storage.ChatTurn{
+		{ID: 10, Role: "user", Position: 2000, Meta: storage.TurnMeta{OwnerKind: "user"}},
+	})
+	if !emptyUser.Found || emptyUser.Turn.AnchorID != 10 || len(emptyUser.Turn.Slots) != 1 {
+		t.Fatalf("empty-tail user scope = %+v", emptyUser.Turn)
+	}
+	if slot := emptyUser.Turn.Slots[0]; slot.Key != "user" || slot.Pending {
+		t.Fatalf("empty-tail user slot = %+v, want only the identity slot", slot)
+	}
+
 	// Shared position: id breaks the tie for both the boundary and the tail.
 	tie := deriveTurnScope(7, []storage.ChatTurn{
 		{ID: 7, Role: "user", Position: 2000},

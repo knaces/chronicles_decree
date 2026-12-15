@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -28,12 +29,15 @@ type entryResource struct {
 	Type lorebookmgr.Type `json:"type"`
 	Book string           `json:"book"`
 	lorebooks.Spec
+	// UpdatedAtToken is the entry's compare token (user books only; other
+	// homes have no token column).
+	UpdatedAtToken string `json:"updated_at_token,omitempty"`
 }
 
 func entryFrom(entry lorebooks.Entry, target lorebookmgr.Target) entryResource {
 	return entryResource{
 		ID: entry.ID, Name: entry.Name, Type: target.Type, Book: target.ID,
-		Spec: entry.Spec(),
+		Spec: entry.Spec(), UpdatedAtToken: entry.UpdatedAtToken,
 	}
 }
 
@@ -143,6 +147,9 @@ func (h *handlers) listLorebooks(w http.ResponseWriter, r *http.Request) {
 // bookBody is the whole-book write payload.
 type bookBody struct {
 	Entries map[string]lorebooks.Spec `json:"entries"`
+	// ExpectedUpdatedAt is the book's updated_at_token the caller last read;
+	// empty means an unconditional write.
+	ExpectedUpdatedAt string `json:"expected_updated_at"`
 }
 
 // getLorebook returns one whole book.
@@ -186,7 +193,7 @@ func (h *handlers) putLorebook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route(w, r, http.StatusOK, func(ctx context.Context, req bookBody) (any, error) {
-		return h.deps.Lorebooks.PutBook(ctx, target, req.Entries)
+		return h.deps.Lorebooks.PutBook(ctx, target, req.Entries, req.ExpectedUpdatedAt)
 	})
 }
 
@@ -249,6 +256,15 @@ func (h *handlers) createLorebookEntry(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// entryBody is the single-entry write payload: the shared lorebook spec plus
+// the entry's compare token.
+type entryBody struct {
+	lorebooks.Spec
+	// ExpectedUpdatedAt is the entry's updated_at_token the caller last read;
+	// empty means an unconditional write.
+	ExpectedUpdatedAt string `json:"expected_updated_at"`
+}
+
 // putLorebookEntry upserts one entry.
 func (h *handlers) putLorebookEntry(w http.ResponseWriter, r *http.Request) {
 	target, ok := targetOrFail(w, r)
@@ -260,9 +276,17 @@ func (h *handlers) putLorebookEntry(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	route(w, r, http.StatusOK, func(ctx context.Context, spec lorebooks.Spec) (any, error) {
-		entry, err := h.deps.Lorebooks.UpdateEntry(ctx, target, name, spec)
+	route(w, r, http.StatusOK, func(ctx context.Context, req entryBody) (any, error) {
+		entry, err := h.deps.Lorebooks.UpdateEntry(ctx, target, name, req.Spec, req.ExpectedUpdatedAt)
 		if err != nil {
+			// The wire DTO for a single entry is built here (entryResource),
+			// so a stale-token conflict re-reads it through the same shape.
+			var conflict *apperr.ConflictError
+			if errors.As(err, &conflict) {
+				if current, found := conflict.Current.(lorebooks.Entry); found {
+					return nil, &apperr.ConflictError{Entity: conflict.Entity, Current: entryFrom(current, target)}
+				}
+			}
 			return nil, err
 		}
 		return entryFrom(entry, target), nil

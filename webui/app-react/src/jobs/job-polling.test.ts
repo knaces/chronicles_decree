@@ -1,16 +1,25 @@
 // job-polling: shell-level 5 s poll, focus/visibility refresh, and the
 // missed-terminal fallback (ui-composer-jobs.md C-12, 4.1; section 11
-// Phase 1 rows `job-missed-terminal-404`).
+// Phase 1 row `job-missed-terminal-404`; Phase 3 rows
+// `job-missed-terminal-404` toast silence and `job-reload-terminal-id-reuse`).
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { notifications } from "@mantine/notifications";
 import { createFakeChatServer } from "../test/chat-server";
 import { fakeJobView } from "../test/job-fixtures";
 import { createJobStore } from "./job-store";
-import { startJobPolling } from "./job-polling";
+import { refreshActiveJobs, startJobPolling } from "./job-polling";
+import { selectTransport } from "./job-selectors";
+import { syncJobToasts } from "./job-toasts";
+
+vi.mock("@mantine/notifications", () => ({
+  notifications: { show: vi.fn(), hide: vi.fn() },
+}));
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  vi.clearAllMocks();
 });
 
 function stubServer() {
@@ -92,7 +101,7 @@ describe("startJobPolling", () => {
     expect(win.listeners.has("focus")).toBe(false);
   });
 
-  it("fetches a live record missing from the active list (job-missed-terminal-404)", async () => {
+  it("fetches a live record missing from the active list", async () => {
     const server = stubServer();
     server.route("/chats/1/jobs", () => ({ body: { jobs: [] } }));
     server.route("/jobs/job_live", () => ({
@@ -130,7 +139,7 @@ describe("startJobPolling", () => {
     handle.stop();
   });
 
-  it("closes a 404 terminal as done/unconfirmed without onError", async () => {
+  it("job-missed-terminal-404 closes as done/unconfirmed with no success toast", async () => {
     const server = stubServer();
     server.route("/chats/1/jobs", () => ({ body: { jobs: [] } }));
     const onError = vi.fn();
@@ -142,8 +151,36 @@ describe("startJobPolling", () => {
     expect(record?.phase).toBe("done");
     expect(record?.phaseLabel).toBe("unconfirmed");
     expect(onError).not.toHaveBeenCalled();
+    expect(selectTransport(jobs.getState()).error).toBeNull();
     expect(server.requests.map((request) => request.path)).toContain("/jobs/job_gone");
+
+    // End-to-end: the toast pass over the same store stays silent.
+    syncJobToasts(
+      jobs.getState(),
+      { dockExpanded: false, documentVisible: true, windowFocused: true },
+      new Set(),
+    );
+    expect(notifications.show).not.toHaveBeenCalled();
     handle.stop();
+  });
+
+  it("job-reload-terminal-id-reuse", () => {
+    // After a reload the document store knows no ids; the stream's snapshot
+    // frame is the only evidence of a job that finished while the page was
+    // gone. It must land as one record in that server terminal state.
+    const jobs = createJobStore();
+    const view = fakeJobView({ id: "job_reused", state: "done", phase: "done" });
+    jobs.applyFrame("snapshot", { snapshot: { job: view } });
+    let state = jobs.getState();
+    expect(state.order).toEqual(["job_reused"]);
+    expect(state.byId.job_reused?.phase).toBe("done");
+
+    // A repeat frame for the same id merges in place: exactly one record.
+    jobs.applyFrame("snapshot", { snapshot: { job: view } });
+    state = jobs.getState();
+    expect(state.order).toEqual(["job_reused"]);
+    expect(Object.keys(state.byId)).toEqual(["job_reused"]);
+    expect(state.byId.job_reused?.phase).toBe("done");
   });
 
   it("never fetches a client-only attempt record", async () => {
@@ -165,6 +202,89 @@ describe("startJobPolling", () => {
     await handle.pollNow();
     expect(server.requests).toHaveLength(0);
     handle.stop();
+  });
+
+  it("records the error message on a failed poll and clears it on success", async () => {
+    const server = stubServer();
+    let fail = true;
+    server.route("/chats/1/jobs", () =>
+      fail
+        ? { status: 500, body: { error: "engine down" } }
+        : { body: { jobs: [] } },
+    );
+    const onError = vi.fn();
+    const jobs = createJobStore();
+    const handle = startJobPolling({ chatId: 1, jobs, onError });
+    await handle.pollNow();
+    expect(selectTransport(jobs.getState())).toEqual({
+      online: true,
+      error: "engine down",
+      loading: false,
+    });
+    expect(onError).toHaveBeenCalledTimes(1);
+
+    fail = false;
+    await handle.pollNow();
+    expect(selectTransport(jobs.getState())).toEqual({
+      online: true,
+      error: null,
+      loading: false,
+    });
+    handle.stop();
+  });
+
+  it("records a thrown network error message", async () => {
+    const server = stubServer();
+    server.route("/chats/1/jobs", () => {
+      throw new Error("socket closed");
+    });
+    const jobs = createJobStore();
+    const handle = startJobPolling({ chatId: 1, jobs });
+    await handle.pollNow();
+    expect(selectTransport(jobs.getState()).error).toBe("socket closed");
+    handle.stop();
+  });
+
+  it("marks loading true while the active list request is in flight", async () => {
+    const server = stubServer();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.route("/chats/1/jobs", async () => {
+      await gate;
+      return { body: { jobs: [] } };
+    });
+    const jobs = createJobStore();
+    const handle = startJobPolling({ chatId: 1, jobs });
+    const poll = handle.pollNow();
+    expect(selectTransport(jobs.getState()).loading).toBe(true);
+    release();
+    await poll;
+    expect(selectTransport(jobs.getState()).loading).toBe(false);
+    handle.stop();
+  });
+
+  it("retries through the active poller seam without creating a second poller", async () => {
+    const server = stubServer();
+    let fail = true;
+    server.route("/chats/1/jobs", () =>
+      fail ? { status: 503, body: { error: "busy" } } : { body: { jobs: [] } },
+    );
+    const jobs = createJobStore();
+    const handle = startJobPolling({ chatId: 1, jobs });
+    await handle.pollNow();
+    expect(selectTransport(jobs.getState()).error).toBe("busy");
+    const before = server.requests.length;
+
+    fail = false;
+    await refreshActiveJobs();
+    expect(server.requests.length).toBe(before + 1);
+    expect(selectTransport(jobs.getState()).error).toBeNull();
+
+    handle.stop();
+    await refreshActiveJobs();
+    expect(server.requests.length).toBe(before + 1);
   });
 
   it("clears the interval on stop", async () => {

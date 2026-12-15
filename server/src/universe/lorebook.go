@@ -38,7 +38,7 @@ func (m *Manager) PutLorebook(universeName, rule string, spec lorebooks.Spec) er
 		card.Lorebook = map[string]lorebooks.Spec{}
 	}
 	card.Lorebook[rule] = spec
-	_, err := m.saveLocked(card, true, false)
+	_, err := m.saveLocked(card, true, false, "")
 	return err
 }
 
@@ -58,7 +58,7 @@ func (m *Manager) DeleteLorebook(universeName, rule string) error {
 	if card.Lorebook != nil {
 		delete(card.Lorebook, rule)
 	}
-	_, err := m.saveLocked(card, true, false)
+	_, err := m.saveLocked(card, true, false, "")
 	return err
 }
 
@@ -75,7 +75,7 @@ func (m *Manager) ReplaceLorebook(universeName string, entries map[string]lorebo
 		return ErrNotFound
 	}
 	card.Lorebook = entries
-	_, err := m.saveLocked(card, true, false)
+	_, err := m.saveLocked(card, true, false, "")
 	return err
 }
 

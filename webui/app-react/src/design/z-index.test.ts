@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as zIndex from "./z-index";
 import { Z } from "./z-index";
-
 // Mantine defaults we deliberately do not touch (ui-foundation.md F-05/6.7).
 const MENU_POPOVER = 300;
 const TOAST_LIGHTBOX_SPOTLIGHT = 400;
@@ -9,13 +8,33 @@ const TOAST_LIGHTBOX_SPOTLIGHT = 400;
 describe("overlay constants", () => {
   it("exports one object and no other values", () => {
     expect(Object.keys(zIndex)).toEqual(["Z"]);
-    expect(Object.keys(Z).sort()).toEqual(["contextMenu", "window", "windowMax"]);
+    expect(Object.keys(Z).sort()).toEqual([
+      "contextMenu",
+      "librarySurface",
+      "routeSurface",
+      "window",
+      "windowMax",
+    ]);
   });
 
   it("pins the documented values", () => {
+    expect(Z.librarySurface).toBe(90);
     expect(Z.window).toBe(100);
     expect(Z.windowMax).toBe(149);
+    expect(Z.routeSurface).toBe(160);
     expect(Z.contextMenu).toBe(300);
+  });
+
+  it("paints the page surface above windows and below every modal", () => {
+    expect(Z.windowMax).toBeLessThan(Z.routeSurface);
+    expect(Z.routeSurface).toBeLessThan(200);
+  });
+
+  it("keeps the library host overlay below windows so launched windows float above", () => {
+    expect(Z.librarySurface).toBeLessThan(Z.window);
+    expect(Z.librarySurface).toBeGreaterThan(20);
+    expect(Z.librarySurface).toBeLessThan(Z.routeSurface);
+    expect(Z.routeSurface).toBeLessThan(200);
   });
 
   it("orders windows under menus, modals, toasts, lightbox, and spotlight", () => {

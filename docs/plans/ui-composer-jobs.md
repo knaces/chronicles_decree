@@ -157,7 +157,7 @@ Purpose check. Each major decision is judged by whether it serves the job and ma
 ```
 
 - Row 1 is a `required` group per P2 F-09: the token meter and the send control never enter an overflow menu at any width. The textarea takes the remaining space with `min-width: 0`.
-- Row 2 is the `OverflowList` group, in priority order: mode, connection, quick actions, starred, overflow. Only the overflow trigger is pinned; the rest may collapse, and the trigger always renders.
+- Row 2 is the `OverflowList` group, in priority order: mode, connection, quick actions, starred, overflow. Mode, connection, starred, and the overflow trigger render as icon targets down to 320 px (5.13.3's "4 icons + 1 chip + overflow"); the quick-action chips are the group that collapses, and the trigger always renders.
 - The composer is a sibling of the stream, not a sticky overlay inside it. It owns no scrolling except the textarea's own overflow past 8 rows.
 - One filled primary per region: the send control is the only filled button in the composer. Mode, connection, starred, and overflow are `ActionIcon` tiers.
 - The composer measures itself with a `ResizeObserver` and is the **only writer** of `--ui-dock-offset`'s value on the shell root (P2 declares the variable and its fallback; nothing else sets it). Runtime only, never persisted. The dock adds its own 12 px margin.
@@ -221,7 +221,7 @@ Purpose check. Each major decision is judged by whether it serves the job and ma
 - Modes are exactly the plan kinds that **consume the draft text**: Chat and Image. Party takes no text (`POST /party/generate` has no prompt), so it stays a command/panel action and can never discard what the user typed; `db`, `search`, and `roll` are commands; `continue` is a turn action; `impersonate` has no engine and is not offered (A-1).
 - **The draft text is the single source of send intent.** If it starts with a command token (`/img`, `/image`, `/party`, `/db`, `/search`, `/roll`), the command wins: the chip shows the parsed command and is read-only for that send; the text is **not** stripped, because commands carry arguments that a mode enum cannot express. The chip is selectable only for a plain draft, and selecting a mode never rewrites the text.
 - A plain draft with a selected mode sends through that mode's endpoint. The mode resets to Chat after a successful accept and on chat switch, and it is retained after a definitive failure so the retry keeps the user's intent.
-- **Connection picker:** shows connection name, model, and context size; writes `PATCH /chats/{id}/settings {connection_id}` and updates `chatInfo`. Disabled while `replyJob.phase` is `queued` or `running` with the tooltip "Stop generation to change connection"; image jobs do not disable it. Missing/invalid connection shows a warning icon plus a "Choose connection" link to Settings -> Connections; send is blocked inline, never silently swapped.
+- **Connection picker:** shows connection name, model, and context size; writes `PATCH /chats/{id} {connection_id}` (the chat `SettingsPatch`; there is no `/chats/{id}/settings` route) and invalidates the session query `['chat',id,'session']`. Disabled while `replyJob.phase` is `queued` or `running` with the tooltip "Stop generation to change connection"; image jobs do not disable it. Missing/invalid connection shows a warning icon plus a "Choose connection" link to Settings -> Connections; send is blocked inline, never silently swapped.
 
 ### C-7 Starred, overflow, and what they may not contain
 
@@ -629,7 +629,102 @@ P3B owns the hook values for the composer, the action bar, and the job surfaces;
 
 **Exit:** kitchen-sink renders the composer at 320/480/640/960/1280/1600 with all four send states, the action bar in all eight target variants, and the job card in all five phases; `tsc` green.
 
+### 7.1 Phase 2 execution contract (verified 2026-12-12)
+
+Read from the working tree (P3B Phase 1, P3A A1/A2/B1/B2, P2 shell all landed). Phase 2 binds to these facts and may not re-derive them.
+
+| Fact | Evidence | Consequence |
+|---|---|---|
+| `ChatStreamHost` has no production mount | `chat/host/chat-stream-host.tsx` imported only by its tests; `AppShell` is imported only by its test; `main.ts` renders `AppProviders` with no children | Phase 2 ships components + a kitchen-sink mount; **page assembly stays P5's**. Same exit shape as A2. |
+| R1-R6 already exist as `MenuAction[]` | `chat/host/actions.ts` (`createChatActions`, `buildMenu`, `repairActions`, `stop`) | Phase 2 renders that array; it does **not** author a second action model. |
+| `ChatActions`/`notify` are unreachable outside the host | `ChatStreamView` is internal to `use-chat-stream.ts` | The action bar takes a resolved `MenuAction[]` + a `live` flag as props. No context-object rebuild. |
+| Both kebab and context menu already resolve one array | `shell/menu.tsx` `useSurfaceMenu`/`SurfaceMenu`/`renderMenuItems`; `message-card.tsx` `CardMenu`; `MenuKind` already reserves `"turn"` | `register.ts` registers `"turn"`; the bar reuses `renderMenuItems`. |
+| `sendController` module singleton takes no settle sink | `composer/send-controller.ts:444` (`createSendController()`); `onSettle` only via options | Additive `onSettle(listener)` on the instance keeps one controller. |
+| `SendMode = "command"` is unreachable | `commit()` POSTs `/reply` or `/images` only | `dispatchCommand()` added (P2-5). |
+| No budget reaches the client | `wire.ts` has no budget field; `POST /tokens` -> `{tokens, counts, encoding}`; `GET /chats/{id}/context` builds the stitched payload | Meter is count-only (P2-2). |
+| `useJobPolling` is unmounted; job feed is inside the host | `jobs/job-polling.ts:144` has no call site; `useJobFeed` called at `host/use-chat-stream.ts:134` | Job surfaces mount the poller and a second refcount holder (P2-8). |
+| Component/behaviour tests use `test/chat-server.ts`, a generic route/SSE fake | `createFakeChatServer()` + `fakeSessionRow`/`fakeSnapshot`; no job routes pre-wired | New endpoints are registered per test; no fake-server fork. |
+| No composer/actions/jobs UI file exists yet | `src/chat/composer` holds `draft-store.ts` + `send-controller.ts` only | Phase 2 is greenfield UI over landed seams. |
+
+#### 7.1.1 Phase 2 decisions (binding)
+
+| # | Decision | Why |
+|---|---|---|
+| P2-1 | Connection writes go to `PATCH /chats/{id}` with `{connection_id}` (`chat.SettingsPatch`), then invalidate `chatKeys.session(id)`. | Verified route table (`httpapi.go:220`); no `/settings` route exists. Clarifies C-6 (A-9). |
+| P2-2 | Token meter is count-only: `POST /tokens {text, connection_id}` debounced 300 ms, abortable, 50-entry `(connectionId, textHash)` memory cache, `~N` + "draft text only" tooltip. The 80/100 % tiers and `charged / mcw` bind to no state because no `BudgetReport` reaches the client. | `GET /chats/{id}/context` builds the whole payload; the preview surface owns the budget read. A fabricated denominator is worse than an honest absence. |
+| P2-3 | Quick replies come from `GET /quickreplies` -> `{quick_replies: QuickReply[]}` (`name, text, shortcut, category, position`) through one read-only query; P3B writes nothing. | The endpoint exists and is profile-scoped; P4B owns the editor. |
+| P2-4 | Connections come from `GET /connections` -> `{connections: api.Connection[]}`; the picker projects `{id, name, type, model: config.model, contextSize: config.params.chat.context_size}` behind runtime guards and offers only chat-capable types (`chat`, `multimodal`). A missing `context_size` renders no size segment. | `context_size` rides inside `ConnectionConfig.Params`, not a typed field; a guard is the only honest read. |
+| P2-5 | `dispatchCommand()` routes the three command families that have endpoints: `/img` + `/image` -> `POST /chats/{id}/images` with the remainder as `prompt`, `/party` -> `POST /chats/{id}/party/generate`, `/db` -> `POST /chats/{id}/db {command}`. `/search` and `/roll` are not dispatched: Send is refused inline with "not available yet" and the text is kept. The attempt records the full typed text so any failure restores it. | A leading command token wins the send (C-6) and cannot be expressed as a mode enum; the remaining two have no verified endpoint or engine in this phase. |
+| P2-6 | `SendController` gains `onSettle(listener: (r: SettleResult) => void): () => void`; `options.onSettle` and every registered listener fire. The module singleton stays the one instance. | The composer needs `recovery.text`; a second controller would double-subscribe the store. |
+| P2-7 | Mount scope is the kitchen sink only. `main.ts`, `AppShell`, and `ChatStreamHost` are untouched. | Neither the shell nor the host is mounted in production; the page is P5's. |
+| P2-8 | `src/shell/job-surfaces.tsx` (`JobSurfaces`) owns `useJobPolling(chatId)`, a second `startJobStreams` refcount via `useJobFeed`'s exported refcount hook, the collapsed state, and mounts `JobDockShell` + `JobFeed` + `useJobToasts`. `useJobFeed` stays in the chat host for the snapshot merge. | The refcount makes the double mount a no-op; surfacing without the host mounted is the point of the phase. Shell composes, `src/jobs` stays presentation. |
+| P2-9 | `chat/actions/action-groups.ts` holds the pure tier map (`t0Actions(actions, variant)`); `turn-action-bar.tsx` renders it; `register.ts` registers `MenuKind "turn"`. `regenerate-confirm.ts` and `variant-control.tsx` are **not created**: B2 owns the confirm copy and A2 owns `chat/stream/variant-control.tsx`. | One owner per fact; the plan's file list predates B2. |
+| P2-10 | The four stream cards (`message-card`, `boundary-card`, `greeting-card`, `tail-group`) gain one additive optional prop `actionBar?: ReactNode`, rendered in place of their internal kebab; absent -> today's DOM byte-for-byte. | A2's tests must pass untouched; the bar is opt-in. |
+| P2-11 | Width tests assert structure, not pixel collapse: the required group holds meter + textarea + send, no Send/Stop appears inside `data-toolbar-group="overflow"`, and all five row-2 controls are declared. | happy-dom has no layout, so `OverflowList` measurement cannot collapse. Real collapse is the P6 visual matrix. |
+| P2-12 | `--ui-dock-offset` is written only by the composer root (`ResizeObserver`) and reset to `0px` on unmount. | C-1's single writer; runtime only. |
+| P2-13 | Starred renders a trigger only and calls `onOpenStarred?()`; absent -> disabled with the tooltip "Starred prompts open in the window layer". | The `chat-starred` kind is P5's. |
+| P2-14 | `composer/composer-bindings.ts` exports the factory `composerBindings(commit)` and `jobs/job-bindings.ts` exports `jobBindings(onToggleDock)`, both returning `KeyBinding[]`; the kitchen sink composes them with `shellBindings` into one registry. No second `KeyScope`. | One document listener; a static request/response table cannot reach `commit()`, so the composer's array must be built from it. P5 composes the three at cutover. |
+| P2-15 | Stop & Send ordering lands here (`composer/stop-and-send.ts`): cancel -> await the terminal job event or 5 s -> dispatch; `409` after the wait surfaces "still stopping" and keeps the draft. | C-10's sequence needs a home; the section 11 integration row stays Phase 3. |
+| P2-16 | No `composer.css` and no `job-card.css`. Styles are inline `CSSProperties` with `var(--ui-*)`, matching A2's decision that this page's earlier "CSS modules" wording predates the repo convention. The only `overflow-y` in the whole feature is the textarea past 8 rows. | A CSS file here would collide with the `stream-no-nested-scroll` assertion and split one convention across two mechanisms. |
+| P2-17 | `register.ts` exposes `registerTurnMenuSource` and is the declared `MenuKind "turn"` seam, but nothing resolves it in Phase 2: the four cards' pointer menu stays `CardMenu`'s `actions` prop, which resolves the identical `restActions` output. | C-13 5.13.5 assumed P3B authored the builders; B2 did, and passes them as props. The registry entry costs nothing, cannot drift, and is what the window layer will mount. |
+| P2-18 | The T0 sets are id-selected from whatever array the caller supplies, and never synthesize an action: `live` shows `stop` only when the caller's array carries it (B2's `buildMenu` appends it). | One action vocabulary; a bar that fabricates a `stop` would be a second owner of the coverage rule. |
+| P2-19 | `composer.confirm_cancel` is read and written by `ChatComposer`, not by row 2: the row takes `confirmCancel` + `onConfirmCancelChange` as props. `sendImmediately` stays browser-local (`chronicles.composer.send-immediately`). | A presentational row must render without a Query provider; the container is already inside the app's. `ConnectionPicker`'s write-only `useChatConnectionWriter` still needs a client, so the kitchen-sink gallery keeps one throwaway provider (inert: no query fires). |
+
+#### 7.1.2 File map
+
+| Slice | Files |
+|---|---|
+| Composer | `src/chat/composer/{composer.tsx, composer-row-1.tsx, composer-row-2.tsx, token-meter.tsx, connection-picker.tsx, mode-menu.tsx, quick-actions.tsx, slash-menu.tsx, use-autosize.ts, use-dock-offset.ts, use-composer-data.ts, command-dispatch.ts, stop-and-send.ts, composer-bindings.ts, composer.css}`; additive `send-controller.ts` (`onSettle` listener). |
+| Actions | `src/chat/actions/{turn-action-bar.tsx, action-groups.ts, register.ts}`; additive `actionBar?` on `src/chat/stream/{message-card,boundary-card,greeting-card,tail-group}.tsx`. |
+| Jobs | `src/jobs/{job-card.tsx, job-feed.tsx, job-dock-items.tsx, job-toasts.ts, job-card.css}`; `src/shell/job-surfaces.tsx`; `src/jobs/job-bindings.ts`. |
+| Integration | `src/dev/kitchen-sink.tsx` (two new sections), `docs/subsystems/ui.md`, `docs/plans/PLAN.md`, changelog. |
+
+#### 7.1.3 Test matrix (Phase 2 rows of section 11, plus the two clarifications)
+
+| Test file | Asserts |
+|---|---|
+| `composer/composer-t0.test.tsx` | `composer-t0-320/480/640`: required group = meter + textarea + send, never overflowed (P2-11); all five row-2 controls declared; no `Splitter` import (`composer-no-vertical-splitter`). |
+| `composer/composer-keys.test.tsx` | `enter-matrix-fine`, `enter-matrix-coarse`, `ime-never-sends`, `enter-never-stops`. |
+| `composer/composer-draft.test.tsx` | `draft-survives-chat-switch`, `draft-cleared-on-accept`, `composer-data-ui-hooks` (`data-ui-state` from `ReplyJobState` + `dispatching`). |
+| `composer/slash-menu.test.tsx` | `slash-focus-retained`, `slash-insert-at-cursor`. |
+| `composer/token-meter.test.tsx` | `token-meter-debounced` (one call per 300 ms burst), failure renders `-` and never blocks. |
+| `composer/command-dispatch.test.ts` | `/img`, `/image`, `/party`, `/db` route to their endpoints with the text preserved; `/search`, `/roll` refuse without a request. |
+| `composer/stop-and-send.test.ts` | dispatch waits for the terminal event, 5 s cap, `409` keeps the draft. |
+| `composer/connection-picker.test.tsx` | `PATCH /chats/{id} {connection_id}`, disabled while `queued`/`running`, missing connection blocks send inline. |
+| `actions/turn-action-bar.test.tsx` | `turn-t0-320` (icons present with `aria-label`), `data-ui-state` from `live`, kebab and context menu resolve one array (`menu-kebab-context-identical`). |
+| `actions/action-groups.test.ts` | eight target variants produce the C-13 5.13.1 T0 sets; nothing destructive is T0 on a sealed row. |
+| `jobs/job-card.test.tsx` | `job-card-presentation-state` (`paused`/`failed` derived), `job-no-retry-action`, `job-thumbnail-from-image-view`. |
+| `jobs/job-feed.test.tsx` | `job-feed-max-50`, filters, clear completed, empty state. |
+| `jobs/job-dock-items.test.tsx` | `job-dock-3-plus-n`, `job-dock-collapsed-pill`. |
+| `jobs/job-toasts.test.ts` | `job-no-toast-when-dock-visible`, `job-toast-once-per-id`. |
+| `shell/job-surfaces.test.tsx` | polling mounts and stops; dock reads one store; `data-ui-surface="job-dock"`. |
+
+Rows that stay Phase 3 (not pulled forward): `send-stop-and-send-waits-terminal` (integration), `draft-offline-kept`, `draft-last-write-wins-cross-window`, `job-toast-focused-window-only`, `job-missed-terminal-404`, `regenerate-older-is-r4`, `actions-disabled-under-generation`, `coverage-*`, `stop-replaces-disabled-action`, `delete-boundary-deletes-turn`, `mutation-refetch-after-range-delete`. All of these are landed in Phase 3 (8.1).
+
+#### 7.1.4 Verification
+
+```powershell
+cd webui
+cmd /c npx tsc -p app-react/tsconfig.json --noEmit
+cmd /c npm run test:react -- src/chat/composer src/chat/actions src/jobs src/shell
+cmd /c npm run test:react
+cmd /c npm run build:react
+git status --porcelain   # no webui/app/**, no server file, no main.ts/AppShell change
+```
+
+#### 7.2 Phase 2 status
+
+**Status:** COMPLETE (2026-12-12). Verification: `npx tsc -p app-react/tsconfig.json --noEmit` exit 0; `npm run test:react` 100 files / 1009 tests green (scoped runs: `src/chat/composer` 140, `src/chat/actions` + `src/chat/stream` 208 with zero edits to the A2/B2 suites, `src/jobs` + `src/shell` 316); `npm run build:react` exit 0 with the entry unchanged at 394.11 kB / 124.00 kB gzip and no dev chunk emitted; `git status --porcelain` shows no `webui/app/**` and no server file from this phase.
+
+**Landed beyond the file list.** `composer/use-dock-offset.ts` (the `--ui-dock-offset` single writer), `composer/use-composer-data.ts` (`useConnections`, `useQuickReplies`, token count, `useConfirmCancel`/`useConfirmCancelWriter`), `composer/command-dispatch.ts`, `composer/stop-and-send.ts`, `composer/composer-bindings.ts`, `chat/actions/action-groups.ts` + `register.ts`, `jobs/job-bindings.ts`, and `shell/job-surfaces.tsx` (the poller, the stream lease, the dock, the feed, the toast bridge). Additive seam in `chat/composer/send-controller.ts`: `onSettle(listener)` plus the `mode === "command"` branch. Additive `useJobStreamLease()` in `chat/data/use-job-feed.ts`, with `useJobFeed` reusing it at unchanged behaviour. One attribute added to `shell/job-dock.tsx` (`data-ui-ready="surface"`, C-17).
+
+**Not created.** `chat/actions/regenerate-confirm.ts` and `chat/actions/variant-control.tsx` (B2 owns the confirm copy, A2 owns the control), `composer.css`, `job-card.css` (P2-16). The section 7.1.3 test names are module placeholders; the landed suites are one file per module.
+
+**Interview-level facts worth carrying forward.** `AppProviders` carries no `QueryClientProvider`, so no production surface is mounted yet: the composer and the job surfaces exist as components plus a gallery (P2-7), and P5 assembles them. `AppShell` remains unrendered by `main.ts`, so `Ctrl/Cmd+J` and the dock's `data-ui-ready` only become reachable when P5 composes `shellBindings` + `composerBindings(commit)` + `jobBindings(toggleDock)` into the one `KeyScope`.
+
 ## 8. Phase 3 - states and edges
+
+**Status:** COMPLETE (2026-12-13; record in 8.1).
 
 | Area | States to make reachable |
 |---|---|
@@ -639,6 +734,44 @@ P3B owns the hook values for the composer, the action bar, and the job surfaces;
 | Jobs | none, 1, 3, 50, cap 200, queued with position, running with no token count, throttled, network issue, done image with thumbnail, failed persistent, cancelled, dismissed, clear completed, filter empty, rail closed, popout, unfocused, missed terminal (404) |
 
 Edges: a send completes while the user is typing a new draft; a chat switch during `accepted`; a draft restore of 40 lines; a token-meter failure; a stop arriving after the boundary write; a regenerate confirm whose projection changed while open (recompute, never submit a stale count); a dock card dismissed while its toast is visible; a job id reused after reload (server terminal, in-memory gone).
+
+### 8.1 Phase 3 execution record (2026-12-13)
+
+**Status:** COMPLETE. Verification: `npx tsc -p app-react/tsconfig.json --noEmit` exit 0; `npm run test:react` 106 files / 1036 tests green (after Phase 2: 100 files / 1009); `npm run build:react` exit 0 with the entry unchanged at 394.11 kB / 124.00 kB gzip; `git status --porcelain` shows no `webui/app/**` and no server file from this phase.
+
+**Phase 3 rows now landed by name** (the Phase column in section 11 is unchanged; every name exists verbatim in a suite):
+
+- Composer and draft: `draft-offline-kept`, `draft-last-write-wins-cross-window`, `draft-restore-40-lines`, `send-force-seal-expiry`, `send-stop-and-send-waits-terminal`, `stop-and-send-seals-at-boundary`, `failure-before-seal-restores-draft`, `failure-after-seal-keeps-history`, `send-transport-exhausted-keeps-draft`, `send-completes-while-typing`, `chat-switch-during-accepted`.
+- Actions and jobs: `actions-disabled-under-generation`, `coverage-older-target-blocked`, `coverage-r6-older-row-allowed`, `stop-replaces-disabled-action`, `regenerate-older-is-r4`, `regenerate-confirm-recomputes`, `delete-boundary-deletes-turn`, `delete-one-response`, `mutation-refetch-after-range-delete`, `job-toast-dismissed-hidden`, `job-toast-focused-window-only`, `job-missed-terminal-404` (extended with end-to-end toast silence), `job-reload-terminal-id-reuse`.
+- Gallery: the section 8 job, action-bar, feed-cap, and dock states render in `dev/kitchen-sink.tsx` behind `data-kitchen-*` / existing `data-ui-surface` hooks.
+
+#### 8.1.1 Phase 3 decisions (binding)
+
+| # | Decision | Why |
+|---|---|---|
+| P3-1 | The offline gate is one hook, `chat/composer/use-transport-health.ts#useTransportUp(chatId)`: `navigator.onLine !== false` AND this chat's overlay `health !== "offline"`, with one per-document subscription to `online`/`offline`/`visibilitychange`. It feeds `commit({transportUp})` and a new `offline` branch in `commitDecision`. | `transportUp` existed on `CommitInput` with no producer; reusing the landed `useChatHealth` keeps one health model. Chat scoping is load-bearing: chat A's drop must not disable chat B. |
+| P3-2 | `data-ui-state` gains no `offline` value: the composer reports its reply phase (plus `dispatching`) and surfaces the reason through the send control's disabled reason and `data-composer-send-reason`. | C-17 fixes the enum; encoding transport in the state attribute would give E2E a fifth source of truth. |
+| P3-3 | `offline` precedes `queued`/`running` in `commitDecision`, so Stop & Send is blocked while offline but plain Stop stays clickable. | A commit cannot leave the browser offline; cancelling still reaches the server once the link returns. |
+| P3-4 | The forced seal drops only the attempt's boundary claim and RETAINS the `SendAttempt` record; the 10 s timer is per chat, keyed by request id, and cleared by seal, terminal, or `dispose`. | Pre-seal terminal restore reads `attempt.text`; deleting the record would silently lose the draft (G-1), and `stop-before-seal-restores-text` asserts the same record. |
+| P3-5 | One deletion accounting: exported `countTurnDeletion(turns, target)` feeds both the confirm copy and the confirm-time recheck. `deletionSignature` fingerprints only the counts one copy names (`replies` / `turn` / `older`), and `onConfirm` recomputes from `liveTurns(ctx)` (cached pages plus live overlay through the one projection). A mismatch notifies and submits nothing. | `confirm()` returns a modal id, not a promise, so `onConfirm` is the only recompute point. Scoping the fingerprint per copy is what stops a streaming later turn from blocking an allowed older-row delete. |
+| P3-6 | Toast hide is a second pass in the one bridge: `planJobToastHides` + `syncJobToasts` call `notifications.hide(id)` for a toasted record that became dismissed, removed, or cleared, and dismissed records are skipped BEFORE entering the dedupe memory. | Otherwise the hide pass re-fires on every store change, and a cleared card leaves a live toast. |
+| P3-7 | The `dismissed` card state is not renderable: `JobCard` never reads `record.dismissed`, and the selectors filter dismissed records out of the feed and dock. | A dismissed record has no surface by definition; a card rendering itself as dismissed would imply a second feed state. |
+| P3-8 | The `rate-limited` composer state maps to the job surface's `throttled` presentation (Phase 2) plus the inline send-rejection message; no 429 branch was added. | No send endpoint returns a rate-limit status, and `throttled` is the provider-retry state the server owns. A fabricated branch would be unreachable code. |
+| P3-9 | `coverage` was already wired: `use-chat-stream.ts` passes `{boundaryPosition: overlay.anchorPosition, positionOf}` into `useJobCoverage`, so the 7.1.3 "Phase 3" action rows were test-only. | Verified in the working tree; no code change was needed and none was made. |
+| P3-10 | `usePendingBoundary` and the cards' `actionBar` prop still have no production consumer (`chat-stream-host.tsx` passes A2's kebab props only, and no page is mounted). Both are composition obligations of P5, not P3B defects. | P2-7/P2-8 keep page assembly in P5; recording it prevents a later "the bar never rendered" surprise. |
+
+#### 8.1.2 Amendments applied to section 11
+
+| Row | Was | Now |
+|---|---|---|
+| `job-thumbnail-from-image-view` | "40 px leading image, 48 px preview opens lightbox" | 40 px leading image from `ImageView.url`; no preview or lightbox in P3B (verified ABSENT: `shell/overlay-stack.ts` reserves only the `lightbox` overlay kind, and `chat/stream/media-block.tsx#onOpen` is the P5 hook) |
+| `rate-limited` (section 8, composer row) | listed as a composer state | satisfied by the `throttled` job card (`data-job-retry-in`) plus the inline send-rejection notice (P3-8) |
+
+#### 8.1.3 Carried forward
+
+- `dev/kitchen-sink.tsx` re-derives `useJobDock`'s four-line memo body because that hook subscribes to the singleton store; a pure `jobDockView(state, handlers)` export in `jobs/**` would remove the duplication. Deferred (gallery-only).
+- `docs/subsystems/ui.md` owner rows for `chat/composer`, `chat/actions`, and `jobs` remain Phase 4 (section 9), as does `docs/generated/tests.md` (`docsgen` runs with the server commands this phase does not run).
+- A `localStorage`-less run logs `ExperimentalWarning: localStorage is not available` from the draft store's probe; the memory fallback is the designed behaviour (section 12).
 
 ## 9. Phase 4 - verification and docs
 
@@ -652,6 +785,45 @@ cmd /c npm run build:react
 - Manual matrix: composer and action bar at 320/480/640/960/1280/1600; 200 percent zoom; reduced motion; contrast scheme; coarse pointer emulation; two windows for the draft last-write-wins and the toast rule; a forced SSE disconnect to prove reconnect without a banner or a lost draft.
 - Docs (same change): `docs/subsystems/ui.md` gains owner rows for `app-react/src/chat/composer`, `chat/actions`, and `jobs`, scoped to the React folder, with the draft persist key and the "one job store" invariant. `docs/subsystems/chat.md` is owned by D-169 and is not touched. No `ARCHITECTURE.md` change: the send attempt is UI-local.
 - No server command runs in this phase. A server change here is a P1/D-169 defect, not a P3B task.
+
+### 9.1 Phase 4 execution record (2026-12-13)
+
+**Status:** COMPLETE. Every gate below is green and no Lit, server, or page-assembly file changed.
+
+| Gate | Command (from `webui/`) | Result |
+|---|---|---|
+| Types | `cmd /c npx tsc -p app-react/tsconfig.json --noEmit` | exit 0 |
+| Scoped suites | `cmd /c npm run test:react -- src/chat/composer src/chat/actions src/jobs src/chat/state` | exit 0, 39 files / 330 tests |
+| Full suite | `cmd /c npm run test:react` | exit 0, 107 files / 1042 tests (Phase 3: 106 / 1036; Phase 2: 100 / 1009) |
+| Bundle | `cmd /c npm run build:react` | exit 0, entry `index-DDMFMKze.js` 394.11 kB / 124.00 kB gzip (unchanged from Phase 3), CSS 295.29 kB / 44.30 kB |
+| Docs | `powershell -File scripts/docs.ps1 -Check` | `docs: up to date` -- no generated file changed. The new guard is a TS test and `docs/generated/tests.md` indexes Go tests only. The check still exits 1 on a pre-existing `R4 docs/changelog/2026-12-13.md: non-ASCII byte 0xef at line 1`, written by another session; P3B does not own that file. |
+| Tree | `git status --porcelain` | Phase 4 entries: `?? webui/app-react/src/jobs/job-phase-guard.test.ts`, `M webui/app-react/src/shell/job-dock.tsx`, `M docs/plans/ui-composer-jobs.md`. No `webui/app/**` (Lit) entry and no `server/**` edit; the `M server/**` entries predate this phase (the D-169 working set). |
+
+**Command corrections (the original lines in section 9 stand unchanged).** `npx tsc -p app-react --noEmit` does not resolve (`app-react` is a folder, not a tsconfig), and `npm run test -- <paths>` runs the bare `vitest` script without `app-react/vitest.config.ts`, so its path filters match nothing. Working forms: `cmd /c npx tsc -p app-react/tsconfig.json --noEmit` and `cmd /c npm run test:react -- src/chat/composer src/chat/actions src/jobs src/chat/state`. `cmd /c npm run build:react` is correct as written (tsc, then `vite build --config vite.config.react.ts`).
+
+**Guard landed: `app-react/src/jobs/job-phase-guard.test.ts`, `describe("grep-no-stored-job-phase-outside-store")` (6 tests).** It walks every non-test `.ts`/`.tsx` under `app-react/src` (comment-stripped, `test/` skipped as fixtures), resolving the tree from `process.cwd()` candidates exactly like `chat/stream/stream-guards.test.tsx`. A phase counts as declared or stored outside the allowlist when a file (1) declares a named phase type (`JobPhase`/`ReplyPhase`/`DispatchPhase`/`ReplyJobState`/`JobState`), (2) writes a literal union of three or more machine phase words, or a two-word union on a `phase` field or `*Phase*` alias, (3) holds one in a `useState`/`useRef`/`useReducer` typed by that vocabulary (or seeded with a machine word) or in a second `create`/`createStore` cell with a `phase:` field, or (4) declares a G-2 ghost field (`generation`, `activeJobs`, `partyJobs`, `queue`, `attachedJobId`) outside `jobs/`. Allowlist, each grounded in the file: `jobs/**` (`job-types.ts` owns `JobKind`/`JobPhase`/`JobRecord.phase`; `job-reducer.ts` is the only writer; `job-store.ts` owns `JobStoreState`; `job-selectors.ts` derives `JobPresentationStatus`/`JobDockStatus` as labels), `chat/state/reply-job.ts` (`ReplyPhase`/`ReplyJobState` is the derived selector), `chat/composer/send-controller.ts` (`DispatchPhase`/`SendAttempt.dispatch`, never rendered), `chat/data/wire.ts` (`JobState`/`JobView.phase`/`WireTurnMeta.phase` is a string-typed read-only server mirror). Reads stay legal by construction: `.phase`/`.phaseLabel` reads, props annotated with the allowlisted type (`CommitInputs.phase`, `SendControlProps.phase` in `composer.tsx`), `turn-notice.tsx`'s two-word notice `kind` union, and the stream's own `phase: "reply" | "party" | "universe_reaction"`. Fail-on-regression was proved twice: a ten-snippet matrix (prop union, `useState<ReplyPhase>`, `useRef<JobPhase[]>`, `useState("queued")`, a second store cell, a new alias, four ghost fields) plus a temporary `tmp-phase-probe.ts` carrying `useState<ReplyPhase>` and `generation: string`, which failed two guard rules and was deleted. A paired legal matrix (six snippets) asserts the rules do not fire on reads, typed props, the wire mirror, or the stream phase.
+
+**Defect found and fixed:** `shell/job-dock.tsx` declared its own `export type JobStatus = "queued" | "running" | "failed" | "done"` -- a byte-identical second declaration of `jobs/job-selectors.ts`'s `JobDockStatus`, which `selectWorstStatus` already returns and `job-surfaces.tsx` already passes into that prop. The guard flagged it; the fix imports `JobDockStatus` and deletes the local union (type-only, zero runtime change, `shell/job-dock.test.tsx` 8 tests still green). No allowlist entry was widened for it.
+
+**Manual matrix (section 9) resolved into a coverage map.** The behavioural half of each item is asserted; nothing below was visually verified.
+
+| Matrix item | Behavioural half, landed test | Visual half |
+|---|---|---|
+| 320 / 480 / 640 | `composer-t0.test.tsx` "renders the required group with the meter, textarea, and send control", "declares all five row-2 controls and never overflows Send or Stop"; `turn-action-bar.test.tsx` "turn-t0-320: the current row keeps four named icons and one kebab" | P6 matrix |
+| 960 / 1280 / 1600 | none: no suite asserts a wide layout | P6 matrix |
+| 200 percent zoom | none: happy-dom has no layout engine (P2-11) | P6 matrix |
+| reduced motion | `use-stream-scroll.test.ts` "suppresses growth autoscroll under reduced motion", "uses an instant write on send under reduced motion" | P6 matrix |
+| contrast scheme | `theme-adapter.test.ts` "writes one :root token block and flips the contrast flag"; `theme-matrix.test.ts` asserts `data-ui-contrast` per scheme | P6 matrix |
+| coarse pointer | `composer-keys.test.tsx` "never sends on Enter for a coarse pointer, but does on Ctrl+Enter" | P6 matrix |
+| two windows, draft last write wins | `draft-store-cross-window.test.ts` `draft-last-write-wins-cross-window` | P6 matrix |
+| two windows, toast rule | `job-toasts.test.ts` `job-toast-focused-window-only`, "is focused-window only", "marks an unfocused arrival as handled" | P6 matrix |
+| forced SSE disconnect | `job-stream.test.ts` "resumes by after, backs off 500/1000/2000, resets on a frame, and stops at job_done", "stops reconnecting on a 404 without backoff", "close() aborts the connection and never reconnects"; `use-transport-health.test.tsx` "follows navigator.onLine across the offline and online events", "reads the chat sync overlay's offline health"; `composer-draft.test.tsx` `draft-offline-kept` (Send disabled with the reconnect reason, text intact) | P6 matrix |
+
+The visual, zoom, and contrast halves are P6's visual matrix, with `dev/kitchen-sink.tsx` and `dev/kitchen-sink.test.tsx` as their structural stand-in. No visual verification is claimed here.
+
+**Docs verification outcome (no edit made).** `docs/subsystems/ui.md` already owns every Phase 4 fact: line 45's React row names `src/chat/composer` (draft key `chronicles.draft.<profile>`, browser-local `zustand/persist`, never a `ui_state` row), `src/chat/actions`, `src/jobs` (only job surface layer, one `JobRecord`), and `shell/job-surfaces.tsx`; line 56 holds "One job phase lives in `jobs/job-store.ts`" with `reply-job.ts` as the only reply selector and `SendAttempt.dispatch` as the only dispatch bookkeeping. Each was re-read against the tree and is accurate (`draft-store.ts:44` builds `chronicles.draft.${profileId}` through `persist` + `createJSONStorage`; `job-surfaces.tsx` mounts `useJobPolling` and `useJobStreamLease`). Adding anything would have duplicated a row in an 80-line file, so the file is unchanged.
+
+**Residual, unchanged by this phase:** P3-10 still stands (no page composes `usePendingBoundary` or the card `actionBar`; that is P5), and the kitchen-sink's `useJobDock` memo duplication stays deferred. Section 11's last row is now landed by name; no other Phase 4 row exists.
 
 ## 10. State coverage summary
 
@@ -694,7 +866,7 @@ Covered by the Phase 3 table. The four gate states are explicit: `draft-*` (G-1)
 | `job-no-toast-when-dock-visible` | 2 | `shouldToast` false when the card is in the dock |
 | `job-toast-once-per-id` | 2 | 1 toast across 3 terminal events |
 | `job-toast-focused-window-only` | 3 | popout unfocused does not toast |
-| `job-thumbnail-from-image-view` | 2 | 40 px leading image, 48 px preview opens lightbox |
+| `job-thumbnail-from-image-view` | 2 | 40 px leading image from `ImageView.url`; no preview or lightbox in P3B (8.1.2) |
 | `job-no-retry-action` | 2 | cards expose Stop/Open/Regenerate/Dismiss only |
 | `job-card-presentation-state` | 2 | card `data-ui-state` is queued/running/paused/done/failed/cancelled; `paused` derives from retry/offline, `failed` from `error`, neither is stored |
 | `composer-data-ui-hooks` | 2 | composer root surface/state/ready; state comes from `ReplyJobState` only |
@@ -761,6 +933,9 @@ Covered by the Phase 3 table. The four gate states are explicit: `draft-*` (G-1)
 | A-6 | Token meter "draft tokens" (2.6, 4.2) | the only cheap counter is `POST /tokens`, which excludes prompt and history | Label the meter "draft only" and state the exclusion in the tooltip |
 | A-7 | "Send failure ... Retry" (2.6, 4.2, 4.10) | a send failure is a transport or validation event, not a job retry | Amend to: automatic idempotent re-send; on definitive failure, inline error + request id; the text stays; the user may send again |
 | A-8 | "Image completion ... toast if the dock is collapsed or the window is unfocused" (3.7) | a toast in an unfocused window is never seen (5 s), and toasting in every window duplicates | Amend to: toast when the card is not visible in the expanded dock, the document is visible, and this window has focus. Otherwise the rail badge and dock pill carry the count; failure toasts persist until dismissed |
+| A-9 | Connection picker "writes `PATCH /chats/{id}/settings {connection_id}`" (C-6) | no `/chats/{id}/settings` route exists; the chat settings patch is `PATCH /chats/{id}` taking `chat.SettingsPatch` (`httpapi.go:220`, `chat/settings.go:25`) | Amend to `PATCH /chats/{id} {connection_id}`, then invalidate `['chat',id,'session']` (the query that carries `connection_id`) |
+| A-10 | "Only the overflow trigger is pinned; the rest may collapse" (C-1) | it contradicts the phase's own width table: at 320 the row is "4 icons + 1 chip + overflow" (5.13.3), which means mode/connection/starred/overflow stay visible and the chips are what collapses | Amend C-1 to: mode, connection, starred, and the overflow trigger render as icon targets down to 320; the quick-action chips are the collapsible group |
+| A-11 | `/image` and `/img` "both consume the draft text" (C-6) | they are different server paths: `Mode:"raw"` skips history and the prompt-writing model (`/image`), an empty `Mode` runs the two-step path (`/img`), and any other value is a 400 (`chat/image.go:59-84`) | Amend to: `/image` posts `{mode:"raw", prompt, request_id}`; `/img` and the composer's Image mode post `{prompt, request_id}` |
 
 ## 14. Review resolutions
 

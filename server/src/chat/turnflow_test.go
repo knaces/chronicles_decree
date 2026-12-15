@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
@@ -459,4 +460,599 @@ func flattenMessages(msgs []api.Message) string {
 		parts = append(parts, msg.Role+":"+msg.Content)
 	}
 	return strings.Join(parts, "\n")
+}
+
+// F1_greeting_append pins the scenario-change append: a story already in
+// progress gets the opener at the tail, scroll is told the boundary was
+// appended, and exactly one history_patch carries the new row. A greeting is
+// not a prompt turn, so no prompt metadata goes stale.
+func TestF1GreetingAppend(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"first reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "hello", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	reply := turnWithText(turns, "first reply")
+	if reply.ID == 0 {
+		t.Fatalf("reply row missing: %+v", turns)
+	}
+
+	sub, err := m.SubscribeSync(ctx, chatID, 0, 0)
+	if err != nil {
+		t.Fatalf("SubscribeSync: %v", err)
+	}
+	defer sub.Close()
+	fs.notifies = nil
+
+	scenario := "pokemon"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario}); err != nil {
+		t.Fatalf("switch scenario: %v", err)
+	}
+	after, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns after switch: %v", err)
+	}
+	greeting := after[len(after)-1]
+	if greeting.Origin != "greeting" || !strings.HasPrefix(greeting.Text, "greet one") {
+		t.Fatalf("appended greeting = %+v", greeting)
+	}
+	if greeting.Position != reply.Position+1000 {
+		t.Fatalf("greeting position = %v, want %v", greeting.Position, reply.Position+1000)
+	}
+	var appended, edited int
+	for _, notify := range fs.notifies {
+		switch notify.Kind {
+		case scroll.ChangeAppended:
+			if notify.OldestTouched == greeting.ID {
+				appended++
+			}
+		case scroll.ChangeEdited:
+			edited++
+		}
+	}
+	if appended != 1 || edited != 0 {
+		t.Fatalf("notifications = %+v, want one ChangeAppended and no rewrite", fs.notifies)
+	}
+	events := drainSync(t, sub.Live)
+	if n := historyPatchesFor(events, greeting.ID); n != 1 {
+		t.Fatalf("greeting history patches = %d, want exactly one", n)
+	}
+	patches := 0
+	for _, ev := range events {
+		if ev.Name == "history_patch" {
+			patches++
+		}
+	}
+	if patches != 1 {
+		t.Fatalf("history patches = %d, want only the greeting row", patches)
+	}
+	// Boundary membership: the appended greeting is the newest turn boundary.
+	snap, err := m.SyncSnapshot(ctx, chatID)
+	if err != nil {
+		t.Fatalf("SyncSnapshot: %v", err)
+	}
+	if snap.CurrentTurn.AnchorID != greeting.ID {
+		t.Fatalf("anchor = %d, want the appended greeting %d", snap.CurrentTurn.AnchorID, greeting.ID)
+	}
+	if stored, err := store.ChatTurnByID(ctx, chatID, reply.ID); err != nil {
+		t.Fatalf("ChatTurnByID: %v", err)
+	} else if stored.Meta.Prompt != nil && stored.Meta.Prompt.Stale {
+		t.Fatalf("greeting append marked the reply prompt stale: %+v", stored.Meta.Prompt)
+	}
+}
+
+// F1_greeting_delete pins the bounded delete: removing a greeting boundary
+// deletes only its own turn, keeps later sealed turns, and leaves the greeting
+// selection untouched.
+func TestF1GreetingDelete(t *testing.T) {
+	t.Parallel()
+	m, fs, store := newStack(t)
+	ctx := context.Background()
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{
+		UniverseName: "CYOA", ScenarioName: "pokemon", GreetingIndex: 0,
+	})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	turns, err := store.ListChatTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	if len(turns) != 1 || turns[0].Origin != "greeting" {
+		t.Fatalf("seeded greeting = %+v", turns)
+	}
+	greeting := turns[0]
+	member := int64(0)
+	later, err := m.AppendTurn(ctx, info.ID, "user", &member, "after the greeting")
+	if err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+
+	sub, err := m.SubscribeSync(ctx, info.ID, 0, 0)
+	if err != nil {
+		t.Fatalf("SubscribeSync: %v", err)
+	}
+	defer sub.Close()
+	fs.notifies = nil
+
+	if err := m.DeleteTurn(ctx, info.ID, greeting.ID); err != nil {
+		t.Fatalf("DeleteTurn: %v", err)
+	}
+	remaining, err := store.ListChatTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListChatTurns after delete: %v", err)
+	}
+	if len(remaining) != 1 || remaining[0].ID != later.ID || remaining[0].Text != "after the greeting" {
+		t.Fatalf("delete kept = %+v, want only the later prompt", remaining)
+	}
+	var deleted bool
+	for _, ev := range drainSync(t, sub.Live) {
+		if ev.Name != "history_delete" {
+			continue
+		}
+		if data, ok := ev.Data.(chat.SyncEventData); ok && len(data.IDs) == 1 && data.IDs[0] == greeting.ID {
+			deleted = true
+		}
+	}
+	if !deleted {
+		t.Fatalf("history_delete did not name the greeting row %d", greeting.ID)
+	}
+	var notified bool
+	for _, change := range fs.notifies {
+		if change.Kind == scroll.ChangeDeleted && change.OldestTouched == greeting.ID {
+			notified = true
+		}
+	}
+	if !notified {
+		t.Fatalf("ChangeDeleted missing: %+v", fs.notifies)
+	}
+	reloaded, err := m.SessionInfo(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("SessionInfo: %v", err)
+	}
+	if reloaded.GreetingIndex == nil || *reloaded.GreetingIndex != 0 {
+		t.Fatalf("greeting index = %v, want 0 (delete must not clear it)", reloaded.GreetingIndex)
+	}
+}
+
+// F1_greeting_index_rewrite pins a variant change: the newest greeting is
+// rewritten in place, scroll gets one ChangeEdited, history gets one patch for
+// the row, no prompt goes stale, and no variant candidate list is minted.
+func TestF1GreetingIndexRewrite(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"first reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "hello", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	scenario := "pokemon"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario}); err != nil {
+		t.Fatalf("switch scenario: %v", err)
+	}
+	before, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	var greeting storage.ChatTurn
+	for _, turn := range before {
+		if turn.Origin == "greeting" {
+			greeting = turn
+		}
+	}
+	if greeting.ID == 0 {
+		t.Fatalf("greeting missing: %+v", before)
+	}
+
+	sub, err := m.SubscribeSync(ctx, chatID, 0, 0)
+	if err != nil {
+		t.Fatalf("SubscribeSync: %v", err)
+	}
+	defer sub.Close()
+	fs.notifies = nil
+
+	one := 1
+	updated, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{GreetingIndex: &one})
+	if err != nil {
+		t.Fatalf("select greeting: %v", err)
+	}
+	after, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns after rewrite: %v", err)
+	}
+	var rewrote storage.ChatTurn
+	for _, turn := range after {
+		if turn.Origin == "greeting" {
+			rewrote = turn
+		}
+	}
+	if rewrote.ID != greeting.ID || rewrote.Position != greeting.Position {
+		t.Fatalf("rewrite moved the greeting: %+v -> %+v", greeting, rewrote)
+	}
+	if rewrote.Text != updated.Greetings[1] {
+		t.Fatalf("greeting text = %q, want %q", rewrote.Text, updated.Greetings[1])
+	}
+	if rewrote.Meta.Edited {
+		t.Fatalf("greeting rewrite marked edited: %+v", rewrote.Meta)
+	}
+	var edited, appended int
+	for _, notify := range fs.notifies {
+		switch notify.Kind {
+		case scroll.ChangeEdited:
+			if notify.OldestTouched == greeting.ID {
+				edited++
+			}
+		case scroll.ChangeAppended:
+			appended++
+		}
+	}
+	if edited != 1 || appended != 0 {
+		t.Fatalf("notifications = %+v, want one ChangeEdited and no append", fs.notifies)
+	}
+	events := drainSync(t, sub.Live)
+	if n := historyPatchesFor(events, greeting.ID); n != 1 {
+		t.Fatalf("greeting history patches = %d, want exactly one", n)
+	}
+	patches := 0
+	for _, ev := range events {
+		if ev.Name == "history_patch" {
+			patches++
+		}
+	}
+	if patches != 1 {
+		t.Fatalf("history patches = %d, want only the greeting row", patches)
+	}
+	// A greeting never enters the prompt as a user turn: the reply stays fresh.
+	reply := turnWithText(after, "first reply")
+	if stored, err := store.ChatTurnByID(ctx, chatID, reply.ID); err != nil {
+		t.Fatalf("ChatTurnByID: %v", err)
+	} else if stored.Meta.Prompt != nil && stored.Meta.Prompt.Stale {
+		t.Fatalf("greeting rewrite marked the reply prompt stale: %+v", stored.Meta.Prompt)
+	}
+	// Variants are settings, never slot candidates.
+	snap, err := m.SyncSnapshot(ctx, chatID)
+	if err != nil {
+		t.Fatalf("SyncSnapshot: %v", err)
+	}
+	slot, ok := syncSlotByKey(snap.CurrentTurn.Slots, "greeting")
+	if !ok || slot.Committed != greeting.ID || len(slot.Candidates) != 0 {
+		t.Fatalf("greeting slot = %+v, want committed %d with no candidates", slot, greeting.ID)
+	}
+}
+
+// F1_greeting_refused_while_live pins the M-21 greeting guard: a scenario
+// change that would append past the live boundary is refused with the job
+// named, the settings and greeting row are untouched, and the running job
+// survives the refusal.
+func TestF1GreetingRefusedWhileLive(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	scenario := "pokemon"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario}); err != nil {
+		t.Fatalf("seed scenario: %v", err)
+	}
+
+	tr := newBlockingTransport()
+	m.SetReplyDeps(tr, fakeSecrets{})
+	job, err := m.StartReply(ctx, chatID, "live prompt", "")
+	if err != nil {
+		t.Fatalf("StartReply: %v", err)
+	}
+	waitForCurrentSlot(t, m, chatID, func(slot chat.SyncSlot) bool { return slot.Key == "main" && slot.Committed == 0 })
+
+	noir := "noir"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &noir}); !errors.Is(err, apperr.ErrBusy) {
+		t.Fatalf("live scenario change = %v, want ErrBusy", err)
+	}
+	settings, err := store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("GetUniverseSettings: %v", err)
+	}
+	if settings[chat.SettingScenario] != "pokemon" {
+		t.Fatalf("refused patch wrote settings: scenario = %q", settings[chat.SettingScenario])
+	}
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	if greeting := turnWithText(turns, "greet one"); greeting.ID == 0 || greeting.Origin != "greeting" {
+		t.Fatalf("greeting row = %+v", greeting)
+	}
+	if view, ok := m.GetJob(chatID, job.ID); !ok || view.State != chat.JobRunning {
+		t.Fatalf("refused patch dropped the job: %+v", view)
+	}
+	close(tr.release)
+	if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("job after refusal = %+v", view)
+	}
+}
+
+// F12_branch pins the mid-turn cut: a branch through the first party row copies
+// the greeting and preceding turn, excludes the later party row, remaps parent
+// links to the destination ids, and never touches the source.
+func TestF12Branch(t *testing.T) {
+	t.Parallel()
+	m, store, _, chatID := newBranchStack(t)
+	ctx := context.Background()
+	if _, err := store.AppendChatTurnAtMeta(ctx, chatID, "assistant", nil, "a new opener", "", "greeting", 1000,
+		storage.TurnMeta{Slot: "greeting", Phase: "greeting", OwnerKind: "greeting", System: true}); err != nil {
+		t.Fatalf("seed greeting: %v", err)
+	}
+	member := int64(0)
+	prompt, err := m.AppendTurn(ctx, chatID, "user", &member, "go")
+	if err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	if _, err := store.AppendChatTurnAtMeta(ctx, chatID, "assistant", nil, "main reply", "", "", 3000,
+		storage.TurnMeta{Slot: "main", Phase: "reply", ReplyToTurnID: prompt.ID, AnchorTurnID: prompt.ID}); err != nil {
+		t.Fatalf("seed main: %v", err)
+	}
+	mira := int64(1)
+	firstParty, err := store.AppendChatTurnAtMeta(ctx, chatID, "assistant", &mira, "Mira reacts", "", "party", 4000,
+		storage.TurnMeta{Slot: "party:1", Phase: "party", ReplyToTurnID: prompt.ID})
+	if err != nil {
+		t.Fatalf("seed first party: %v", err)
+	}
+	jax := int64(2)
+	if _, err := store.AppendChatTurnAtMeta(ctx, chatID, "assistant", &jax, "Jax reacts", "", "party", 5000,
+		storage.TurnMeta{Slot: "party:2", Phase: "party", ReplyToTurnID: prompt.ID}); err != nil {
+		t.Fatalf("seed second party: %v", err)
+	}
+
+	info, err := m.BranchSession(ctx, chatID, chat.BranchSessionOpts{TurnID: firstParty.ID, Name: "cut"})
+	if err != nil {
+		t.Fatalf("BranchSession: %v", err)
+	}
+	dest, err := store.ListChatTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("branch turns: %v", err)
+	}
+	if len(dest) != 4 {
+		t.Fatalf("branch turns = %+v, want greeting+prompt+main+first party", dest)
+	}
+	if dest[0].Origin != "greeting" || dest[0].Text != "a new opener" {
+		t.Fatalf("greeting not copied: %+v", dest[0])
+	}
+	if dest[1].Text != "go" || dest[2].Text != "main reply" || dest[3].Text != "Mira reacts" {
+		t.Fatalf("branch order = %+v", dest)
+	}
+	for _, turn := range dest {
+		if turn.Text == "Jax reacts" {
+			t.Fatalf("later party row copied: %+v", dest)
+		}
+	}
+	// Parent links point at the destination's own prompt row.
+	if dest[2].Meta.ReplyToTurnID != dest[1].ID || dest[2].Meta.AnchorTurnID != dest[1].ID {
+		t.Fatalf("main meta remap = %+v, want prompt %d", dest[2].Meta, dest[1].ID)
+	}
+	if dest[3].Meta.ReplyToTurnID != dest[1].ID || dest[3].ParentID != dest[1].ID {
+		t.Fatalf("party parent remap = %+v / %d, want prompt %d", dest[3].Meta, dest[3].ParentID, dest[1].ID)
+	}
+	// The destination derives a shorter tail from its own history, never broken.
+	snap, err := m.SyncSnapshot(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("destination snapshot: %v", err)
+	}
+	if snap.CurrentTurn.AnchorID != dest[1].ID {
+		t.Fatalf("destination anchor = %d, want its own prompt %d", snap.CurrentTurn.AnchorID, dest[1].ID)
+	}
+	// The source keeps every row.
+	src, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("source turns: %v", err)
+	}
+	if len(src) != 5 || turnWithText(src, "Jax reacts").ID == 0 {
+		t.Fatalf("source mutated: %+v", src)
+	}
+}
+
+// F12_branch_tie_break pins the (position, id) cutoff: a same-position row with
+// a higher id than the target never copies.
+func TestF12BranchTieBreak(t *testing.T) {
+	t.Parallel()
+	m, store, _, chatID := newBranchStack(t)
+	ctx := context.Background()
+	member := int64(0)
+	prompt, err := m.AppendTurn(ctx, chatID, "user", &member, "prompt")
+	if err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	target, err := store.AppendChatTurnAtMeta(ctx, chatID, "assistant", nil, "target", "", "", 2000,
+		storage.TurnMeta{Slot: "main", Phase: "reply", ReplyToTurnID: prompt.ID})
+	if err != nil {
+		t.Fatalf("seed target: %v", err)
+	}
+	if _, err := store.AppendChatTurnAtMeta(ctx, chatID, "assistant", nil, "sibling", "", "", 2000,
+		storage.TurnMeta{Slot: "main", Phase: "reply", ReplyToTurnID: prompt.ID}); err != nil {
+		t.Fatalf("seed sibling: %v", err)
+	}
+
+	info, err := m.BranchSession(ctx, chatID, chat.BranchSessionOpts{TurnID: target.ID})
+	if err != nil {
+		t.Fatalf("BranchSession: %v", err)
+	}
+	dest, err := store.ListChatTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("branch turns: %v", err)
+	}
+	if len(dest) != 2 || dest[1].Text != "target" {
+		t.Fatalf("tie-break branch = %+v, want prompt+target only", dest)
+	}
+	if src, err := store.ListChatTurns(ctx, chatID); err != nil {
+		t.Fatalf("source turns: %v", err)
+	} else if len(src) != 3 {
+		t.Fatalf("source turns = %+v, want all three", src)
+	}
+}
+
+// F25_move pins the older-row move during a live generation: the row reorders
+// across a boundary and publishes one history_patch, the job survives (no
+// current_turn_closed), the live anchor stays by id, and the blocked stream
+// still commits at its reserved position.
+func TestF25Move(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"first reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "first", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	user1 := turnWithText(turns, "first")
+	reply1 := turnWithText(turns, "first reply")
+	if user1.ID == 0 || reply1.ID == 0 {
+		t.Fatalf("first turn missing: %+v", turns)
+	}
+
+	tr := newBlockingTransport()
+	m.SetReplyDeps(tr, fakeSecrets{})
+	job, err := m.StartReply(ctx, chatID, "second", "")
+	if err != nil {
+		t.Fatalf("StartReply: %v", err)
+	}
+	waitForCurrentSlot(t, m, chatID, func(slot chat.SyncSlot) bool { return slot.Key == "main" && slot.Committed == 0 })
+	liveTurns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns live: %v", err)
+	}
+	user2 := turnWithText(liveTurns, "second")
+	if user2.ID == 0 {
+		t.Fatalf("live boundary missing: %+v", liveTurns)
+	}
+
+	sub, err := m.SubscribeSync(ctx, chatID, 0, 0)
+	if err != nil {
+		t.Fatalf("SubscribeSync: %v", err)
+	}
+	defer sub.Close()
+
+	// Move the older reply across the first prompt's boundary. The live range
+	// starts at the second prompt, so both edges are before it: allowed.
+	if err := m.MoveTurn(ctx, chatID, reply1.ID, user1.ID); err != nil {
+		t.Fatalf("MoveTurn older row: %v", err)
+	}
+	events := drainSync(t, sub.Live)
+	for _, ev := range events {
+		if ev.Name == "current_turn_closed" {
+			t.Fatalf("older move dropped the live turn: %+v", events)
+		}
+	}
+	if n := historyPatchesFor(events, reply1.ID); n != 1 {
+		t.Fatalf("moved row history patches = %d, want exactly one", n)
+	}
+	moved, err := store.ChatTurnByID(ctx, chatID, reply1.ID)
+	if err != nil {
+		t.Fatalf("ChatTurnByID moved: %v", err)
+	}
+	if moved.Position >= user1.Position {
+		t.Fatalf("moved row position = %v, want before %v", moved.Position, user1.Position)
+	}
+	if view, ok := m.GetJob(chatID, job.ID); !ok || view.State != chat.JobRunning {
+		t.Fatalf("older move dropped the job: %+v", view)
+	}
+	if snap, err := m.SyncSnapshot(ctx, chatID); err != nil {
+		t.Fatalf("SyncSnapshot: %v", err)
+	} else if snap.CurrentTurn.AnchorID != user2.ID {
+		t.Fatalf("live anchor = %d, want %d by id", snap.CurrentTurn.AnchorID, user2.ID)
+	}
+
+	// The blocked stream still owns its token: the reply commits at the
+	// position reserved when the live boundary was written.
+	close(tr.release)
+	if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("job after move = %+v", view)
+	}
+	finalTurns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns final: %v", err)
+	}
+	committed := turnWithText(finalTurns, "blocked reply")
+	if committed.ID == 0 {
+		t.Fatalf("live token did not commit after the move: %+v", finalTurns)
+	}
+	if committed.Position != user2.Position+1000 {
+		t.Fatalf("committed position = %v, want %v", committed.Position, user2.Position+1000)
+	}
+}
+
+// F25_move_refused_live pins the M-21 move guard: the live boundary, a
+// destination inside the live range, and a move-to-end all refuse with ErrBusy
+// while the job keeps running.
+func TestF25MoveRefusedLive(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"first reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "first", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	user1 := turnWithText(turns, "first")
+	reply1 := turnWithText(turns, "first reply")
+
+	tr := newBlockingTransport()
+	m.SetReplyDeps(tr, fakeSecrets{})
+	job, err := m.StartReply(ctx, chatID, "second", "")
+	if err != nil {
+		t.Fatalf("StartReply: %v", err)
+	}
+	waitForCurrentSlot(t, m, chatID, func(slot chat.SyncSlot) bool { return slot.Key == "main" && slot.Committed == 0 })
+	liveTurns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns live: %v", err)
+	}
+	user2 := turnWithText(liveTurns, "second")
+
+	if err := m.MoveTurn(ctx, chatID, user2.ID, user1.ID); !errors.Is(err, apperr.ErrBusy) {
+		t.Fatalf("move live boundary = %v, want ErrBusy", err)
+	}
+	if err := m.MoveTurn(ctx, chatID, reply1.ID, user2.ID); !errors.Is(err, apperr.ErrBusy) {
+		t.Fatalf("move before live boundary = %v, want ErrBusy", err)
+	}
+	if err := m.MoveTurn(ctx, chatID, reply1.ID, 0); !errors.Is(err, apperr.ErrBusy) {
+		t.Fatalf("move to end while live = %v, want ErrBusy", err)
+	}
+	if view, ok := m.GetJob(chatID, job.ID); !ok || view.State != chat.JobRunning {
+		t.Fatalf("refused move dropped the job: %+v", view)
+	}
+	close(tr.release)
+	if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("job after refusals = %+v", view)
+	}
+}
+
+// waitForCurrentSlot polls the snapshot until the current turn exposes a
+// matching slot. It proves the boundary row was written and the live token was
+// minted while the provider stream is still blocked.
+func waitForCurrentSlot(t *testing.T, m *chat.Manager, chatID int64, match func(chat.SyncSlot) bool) chat.ChatSyncSnapshot {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		snap, err := m.SyncSnapshot(context.Background(), chatID)
+		if err != nil {
+			t.Fatalf("SyncSnapshot: %v", err)
+		}
+		for _, slot := range snap.CurrentTurn.Slots {
+			if match(slot) {
+				return snap
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("current turn slot did not appear: %+v", snap.CurrentTurn)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }

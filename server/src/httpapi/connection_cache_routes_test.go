@@ -195,7 +195,7 @@ func TestConnectionCacheGroupsSkipsUnresolved(t *testing.T) {
 	if _, err := deps.Store.UpdateAPI(context.Background(), 2, storage.APIRecord{
 		Name: "ghost", Connection: "https://ghost.example/v1", API: "openai",
 		Config: json.RawMessage(`{"secret_name":"missing","auth_scheme":"none"}`),
-	}); err != nil {
+	}, ""); err != nil {
 		t.Fatalf("break ghost api: %v", err)
 	}
 

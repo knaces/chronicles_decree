@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearTab, peekTab } from "../surfaces/instance-tab";
 import { HostBootHalted, bootstrapHost } from "./host-boot";
 import { CATALOG } from "./ui-state-catalog";
 import { createRowMirror, mirrorKey } from "./ui-state-mirror";
@@ -262,5 +263,178 @@ describe("bootstrapHost", () => {
       context.client.dispose();
       context.sync.close();
     }
+  });
+
+  /** A stand-in for `globalThis`'s pagehide target. */
+  function pagehideTarget() {
+    const listeners: Array<() => void> = [];
+    return {
+      listeners,
+      events: {
+        addEventListener: (type: string, listener: () => void) => {
+          if (type === "pagehide") listeners.push(listener);
+        },
+      },
+    };
+  }
+
+  it("posts POPOUT_CLOSED from a popout document on pagehide", async () => {
+    const { fetchFn } = bootFetch(baseRoute);
+    const { document } = fakeDocument();
+    const { events, listeners } = pagehideTarget();
+
+    const context = await bootstrapHost({
+      baseUrl: "/react/",
+      href: "https://host.test/react/window/party?chat=5&tab=log",
+      fetch: fetchFn,
+      document,
+      events,
+    });
+    try {
+      // The key is the one the master's registry opened: kind + chat + tab.
+      expect(listeners).toHaveLength(1);
+      const publish = vi.spyOn(context.sync, "publishPopoutClosed");
+      listeners[0]?.();
+      expect(publish).toHaveBeenCalledWith("party:5:log");
+    } finally {
+      context.client.dispose();
+      context.sync.close();
+    }
+  });
+
+  it("keeps the tab out of the key when the popout has no chat", async () => {
+    const { fetchFn } = bootFetch(baseRoute);
+    const { document } = fakeDocument();
+    const { events, listeners } = pagehideTarget();
+
+    const context = await bootstrapHost({
+      baseUrl: "/react/",
+      href: "https://host.test/react/window/settings?tab=debug",
+      fetch: fetchFn,
+      document,
+      events,
+    });
+    try {
+      const publish = vi.spyOn(context.sync, "publishPopoutClosed");
+      listeners[0]?.();
+      expect(publish).toHaveBeenCalledWith("settings");
+    } finally {
+      context.client.dispose();
+      context.sync.close();
+    }
+  });
+
+  it("installs no close emitter in a master document", async () => {
+    const { fetchFn } = bootFetch(baseRoute);
+    const { document } = fakeDocument();
+    const { events, listeners } = pagehideTarget();
+
+    const context = await bootstrapHost({
+      baseUrl: "/react/",
+      href: "https://host.test/react/chat/5",
+      fetch: fetchFn,
+      document,
+      events,
+    });
+    try {
+      expect(listeners).toHaveLength(0);
+    } finally {
+      context.client.dispose();
+      context.sync.close();
+    }
+  });
+
+  /** One boot in a popout document; the caller disposes the returned context. */
+  async function bootPopout(href: string) {
+    const { fetchFn } = bootFetch(baseRoute);
+    return bootstrapHost({
+      baseUrl: "/react/",
+      href,
+      fetch: fetchFn,
+      document: fakeDocument().document,
+      events: pagehideTarget().events,
+    });
+  }
+
+  it("seeds the chat-settings tab store from a popout document's ?tab", async () => {
+    const key = "chat-settings@chat:12";
+    const context = await bootPopout(
+      "https://host.test/react/window/chat-settings?chat=12&tab=regex",
+    );
+    try {
+      // The same instance key the master's `openSurface` wrote, with the tab it
+      // recorded projected back through the URL.
+      expect(peekTab(key)).toBe("regex");
+    } finally {
+      context.client.dispose();
+      context.sync.close();
+      clearTab(key);
+    }
+  });
+
+  it("normalizes an unknown popout tab to general", async () => {
+    const key = "chat-settings@chat:12";
+    const context = await bootPopout(
+      "https://host.test/react/window/chat-settings?chat=12&tab=notes",
+    );
+    try {
+      expect(peekTab(key)).toBe("general");
+    } finally {
+      context.client.dispose();
+      context.sync.close();
+      clearTab(key);
+    }
+  });
+
+  it("seeds no tab outside a chat-settings popout", async () => {
+    const key = "chat-settings@chat:12";
+    const master = await bootPopout("https://host.test/react/chat/12?tab=regex");
+    try {
+      expect(peekTab(key)).toBeUndefined();
+    } finally {
+      master.client.dispose();
+      master.sync.close();
+    }
+    const party = await bootPopout("https://host.test/react/window/party?chat=12&tab=log");
+    try {
+      expect(peekTab("party@chat:12")).toBeUndefined();
+      expect(peekTab(key)).toBeUndefined();
+    } finally {
+      party.client.dispose();
+      party.sync.close();
+    }
+  });
+
+  it("seeds the rails once on the first chat boot and never again", async () => {
+    const { fetchFn } = bootFetch(baseRoute);
+    const boot = (): Promise<Awaited<ReturnType<typeof bootstrapHost>>> =>
+      bootstrapHost({
+        baseUrl: "/react/",
+        href: "https://host.test/react/chat/5",
+        fetch: fetchFn,
+        document: fakeDocument().document,
+        history: { replaceState: vi.fn() },
+      });
+
+    const first = await boot();
+    const seeded = first.rows.get("tabs/rails@ui")?.getState().value as {
+      seeded?: boolean;
+      rails: { left: { order: string[] }; right: { order: string[] } };
+    };
+    expect(seeded.seeded).toBe(true);
+    expect(seeded.rails.left.order[0]).toBe("party@chat:5");
+    expect(seeded.rails.right.order).toEqual(["notifications@chat:5", "media@chat:5"]);
+    first.client.dispose();
+    first.sync.close();
+
+    // A second boot reads the marker (from the mirror here): no re-seed, so the
+    // order is identical and nothing is duplicated.
+    const second = await boot();
+    const reloaded = second.rows.get("tabs/rails@ui")?.getState().value as typeof seeded;
+    expect(reloaded.seeded).toBe(true);
+    expect(reloaded.rails.left.order).toEqual(seeded.rails.left.order);
+    expect(reloaded.rails.left.order).toHaveLength(3);
+    second.client.dispose();
+    second.sync.close();
   });
 });

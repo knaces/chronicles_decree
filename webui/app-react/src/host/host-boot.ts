@@ -1,7 +1,11 @@
 // Boot order for the React host (ui-state-store.md 13.3). Every step is
 // fail-soft except the version mismatch, which renders a blocking gate and
 // halts with a named error. Reads never write: a UI with no rows boots against
-// its defaults and issues zero PUT requests.
+// its defaults and issues zero PUT requests -- the one exception is the
+// once-ever rail seed (P5.1b, `shell/tabs/seed.ts`) after the batch read, and it
+// writes only when the row carries no `seeded` marker. The popout tab seed
+// (P5.5, `seedPopoutTab`) writes no row at all: the instance tab store is
+// session memory (`surfaces/instance-tab.ts`).
 //
 // Dependency-injected fetch/document/history/href/mount so the whole flow is
 // testable in node; the zero-arg form uses globalThis.
@@ -15,9 +19,14 @@ import {
 import { CATALOG, catalogRows } from "./ui-state-catalog";
 import { createRowStore } from "./ui-state-row";
 import type { RowStore } from "./ui-state-row";
+import { popoutKey } from "./popouts";
 import { HostSync } from "./sync";
-import { normalizeLegacyRoute } from "./url";
+import { chatIdFromPath, chatSettingsTab, isChatId, normalizeLegacyRoute, windowKindFromPath } from "./url";
 import { resolveUiId } from "./uiid";
+import { seedRailTabs } from "../shell/tabs/seed";
+import { surfaceInstanceKey } from "../surfaces/instances";
+import { setTab } from "../surfaces/instance-tab";
+import "../surfaces/index"; // the table must be seeded before a key is built
 
 export interface HostEnv {
   baseUrl?: string;
@@ -29,6 +38,8 @@ export interface HostEnv {
   };
   history?: { replaceState(data: unknown, unused: string, url?: string): void };
   assign?: (url: string) => void;
+  /** The popout document's lifecycle target; defaults to the real global. */
+  events?: { addEventListener(type: string, listener: () => void): void };
 }
 
 export interface HostContext {
@@ -79,8 +90,6 @@ interface Globals {
 
 const globals = globalThis as unknown as Globals;
 
-const CHAT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-
 function defaultBootFetch(): BootFetch {
   const fetchFn = globals.fetch;
   if (typeof fetchFn !== "function") throw new Error("host: fetch is unavailable");
@@ -114,19 +123,6 @@ function parseHref(href: string): URL | null {
   } catch {
     return null;
   }
-}
-
-function chatIdFromPath(pathname: string, uiId: string): string | null {
-  const prefix = `/${uiId}/chat/`;
-  if (!pathname.startsWith(prefix)) return null;
-  const segment = pathname.slice(prefix.length).split("/")[0] ?? "";
-  let id: string;
-  try {
-    id = decodeURIComponent(segment);
-  } catch {
-    return null;
-  }
-  return CHAT_ID_PATTERN.test(id) ? id : null;
 }
 
 function rowKey(namespace: string, key: string, scope: string): string {
@@ -228,6 +224,47 @@ function catalogSelect(): Record<string, string[]> {
   return select;
 }
 
+/**
+ * A popout document announces its own close (`POPOUT_CLOSED`) so the master can
+ * restore the host the surface came from with one `{host}` patch plus
+ * `tabs.open` (ui-remaining-surfaces.md 8.3). The key is rebuilt with the same
+ * `popoutKey` the master opened, from this document's own path and search
+ * (`?chat`, `?tab`, `?turn` -- R-1); a bfcache restore that hides twice is not a
+ * second restore, because the master only re-hosts a key whose host is still
+ * `popout`.
+ */
+function installPopoutClosedEmitter(env: HostEnv, sync: HostSync, url: URL, uiId: string): void {
+  const kind = windowKindFromPath(url.pathname, uiId);
+  if (kind === null) return;
+  const target =
+    env.events ?? (typeof globalThis.addEventListener === "function" ? globalThis : undefined);
+  if (!target) return;
+  const key = popoutKey({
+    kind,
+    chatId: url.searchParams.get("chat") ?? undefined,
+    tab: url.searchParams.get("tab") ?? undefined,
+    turn: url.searchParams.get("turn") ?? undefined,
+  });
+  target.addEventListener("pagehide", () => sync.publishPopoutClosed(key));
+}
+
+/**
+ * A popout document seeds the instance tab store from its own `?tab=` (D-5a-1),
+ * so the body reads one source in both hosts: the master wrote the tab through
+ * `openSurface` before the popout opened, and this document restates it from the
+ * URL through the same instance grammar and the same normalizer
+ * (`chatSettingsTab`). Only a tab-bearing kind does this, and the key's chat
+ * scope is the `?chat=` the popout pinned -- `chatIdFromPath` answers null here
+ * because a popout path is `/window/<kind>`, not `/chat/<id>`.
+ */
+function seedPopoutTab(url: URL, uiId: string): void {
+  if (windowKindFromPath(url.pathname, uiId) !== "chat-settings") return;
+  const chat = url.searchParams.get("chat");
+  if (chat === null || !isChatId(chat)) return;
+  const key = surfaceInstanceKey({ kind: "chat-settings", chatId: chat });
+  setTab(key, chatSettingsTab(url.searchParams.get("tab")));
+}
+
 export async function bootstrapHost(env: HostEnv = {}): Promise<HostContext> {
   const fetchFn = env.fetch ?? defaultBootFetch();
   const document = env.document ?? globals.document;
@@ -312,6 +349,12 @@ export async function bootstrapHost(env: HostEnv = {}): Promise<HostContext> {
 
   const sync = new HostSync({ uiId });
 
+  // A popout document reports its own close (R2.2); the master's manager turns
+  // the message into one `{host}` patch plus `tabs.open`.
+  if (current) installPopoutClosedEmitter(env, sync, current, uiId);
+  // ...and restates its active tab in the instance tab store (D-5a-1).
+  if (current) seedPopoutTab(current, uiId);
+
   const context: HostContext = {
     uiId,
     client,
@@ -326,6 +369,28 @@ export async function bootstrapHost(env: HostEnv = {}): Promise<HostContext> {
 
   // 9. Batch read for the boot scopes.
   await read();
+
+  // 10. The once-ever rail seed (P5.1b). It runs after the read so it can tell an
+  // absent row from a row the user already emptied, and it writes nothing on the
+  // landing route: a chat-scoped rail tab cannot be keyed without a chat.
+  const railsStore = rows.get(rowKey("tabs", "rails", "ui"));
+  if (railsStore && chatId !== null) {
+    // A persisted in-app window already owns its surface instance: seeding the
+    // default rail tab for the same key too would render a second body in the
+    // rail. A popout keeps its rail slot (placeholder), so only "window" host
+    // keys are excluded.
+    const windowKeys = new Set<string>();
+    const registryValue = rows.get(rowKey("windows", "registry", "ui"))?.getState().value;
+    if (isRecord(registryValue) && Array.isArray(registryValue.open)) {
+      const hostMap = isRecord(registryValue.host) ? registryValue.host : {};
+      for (const key of registryValue.open) {
+        if (typeof key === "string" && (hostMap[key] ?? "window") === "window") {
+          windowKeys.add(key);
+        }
+      }
+    }
+    seedRailTabs({ store: railsStore, chatId, excludeKeys: windowKeys });
+  }
 
   // 10. Cross-window hint: re-read exactly the changed row, never trust a body.
   sync.subscribe((message) => {

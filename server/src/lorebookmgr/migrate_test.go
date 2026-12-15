@@ -31,7 +31,7 @@ func TestMigrateLegacyBookNames(t *testing.T) {
 	}
 	if _, err := store.PutCoreLorebook(ctx, storage.LorebookRecord{
 		Scope: "user", Book: "Mira", Name: "legacy", Config: string(raw), Enabled: true,
-	}); err != nil {
+	}, ""); err != nil {
 		t.Fatalf("legacy entry: %v", err)
 	}
 	if err := store.SetUniverseSetting(ctx, chatID, "lorebook.refs", `["Mira"]`); err != nil {

@@ -4,7 +4,8 @@
 // `var(--ui-*)` references written by applyUiCssVars.
 
 import type { CSSVariablesResolver, MantineThemeOverride } from "@mantine/core";
-import { SIZE_PRESETS } from "./ui-config";
+import { generateColors } from "@mantine/colors-generator";
+import { SHIPPED_PALETTES, SIZE_PRESETS } from "./ui-config";
 import type { UiConfig } from "./ui-config";
 
 export type ColorShades = [
@@ -25,9 +26,6 @@ interface Rgb {
   g: number;
   b: number;
 }
-
-const BLACK: Rgb = { r: 0, g: 0, b: 0 };
-const WHITE: Rgb = { r: 255, g: 255, b: 255 };
 
 /** Test hook and token writer both read this element. */
 export const UI_TOKENS_STYLE_ID = "ui-tokens";
@@ -56,38 +54,33 @@ function parseHex(value: string): Rgb | null {
   return { r: (numeric >> 16) & 0xff, g: (numeric >> 8) & 0xff, b: numeric & 0xff };
 }
 
-function toHex(rgb: Rgb): string {
-  const channel = (value: number) => value.toString(16).padStart(2, "0");
-  return `#${channel(rgb.r)}${channel(rgb.g)}${channel(rgb.b)}`;
-}
+/** `primaryShade` per scheme; one ramp serves both, so both indices pin. */
+const PRIMARY_SHADE = { light: 6, dark: 5 } as const;
+const PINNED_INDICES = [PRIMARY_SHADE.dark, PRIMARY_SHADE.light] as const;
 
-/** sRGB linear interpolation from `from` to `to` at `t` in 0..1. */
-function mix(from: Rgb, to: Rgb, t: number): string {
-  const channel = (a: number, b: number) => Math.round(a + (b - a) * t);
-  return toHex({ r: channel(from.r, to.r), g: channel(from.g, to.g), b: channel(from.b, to.b) });
-}
+/** Ramp seed when the configured accent is not a `#rrggbb` literal. */
+const FALLBACK_ACCENT = SHIPPED_PALETTES.dark.accent;
+// The shipped seed is a hex literal, so this parse cannot fail.
+const FALLBACK_RGB = parseHex(FALLBACK_ACCENT) as Rgb;
 
 /**
- * Ten shades for `theme.colors.brand` (and the semantic tuples): 0 = bg,
- * 4 = accent, 9 = text. Indices 0-4 mix the accent toward bg, 5-9 toward text.
- * Total: an unparseable hex degrades to black instead of throwing.
+ * Ten shades for `theme.colors.brand` (and the semantic tuples) in Mantine's
+ * index order: 0 = lightest, 9 = darkest. The ramp is the library ramp except
+ * at the indices `primaryShade` selects: those are the accent itself, because a
+ * filled control must render the color the user chose. An absent or
+ * non-`#rrggbb` accent degrades to the shipped default ramp instead of throwing
+ * (total, like the rest of the projection).
  */
-export function accentShades(accent: string, bg: string, text: string): ColorShades {
-  const accentRgb = parseHex(accent) ?? BLACK;
-  const bgRgb = parseHex(bg) ?? BLACK;
-  const textRgb = parseHex(text) ?? WHITE;
-  const shades: string[] = [];
-  for (let index = 0; index < 5; index += 1) {
-    shades.push(mix(accentRgb, bgRgb, (4 - index) / 4));
-  }
-  for (let index = 5; index < 10; index += 1) {
-    shades.push(mix(accentRgb, textRgb, (index - 4) / 5));
-  }
-  return shades as ColorShades;
+export function accentShades(accent: string): ColorShades {
+  const seed = parseHex(accent) ? accent.trim().toLowerCase() : FALLBACK_ACCENT;
+  const shades = [...generateColors(seed)];
+  for (const index of PINNED_INDICES) shades[index] = seed;
+  return shades as unknown as ColorShades;
 }
 
+/** Library ramps are opaque; the soft token stays a 12% accent wash. */
 function accentSoft(accent: string): string {
-  const rgb = parseHex(accent) ?? BLACK;
+  const rgb = parseHex(accent) ?? FALLBACK_RGB;
   return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.12)`;
 }
 
@@ -115,13 +108,13 @@ export function buildMantineTheme(config: UiConfig): MantineThemeOverride {
 
   return {
     colors: {
-      brand: accentShades(palette.accent, palette.bg, palette.text),
-      red: accentShades(palette.danger, palette.bg, palette.text),
-      green: accentShades(palette.success, palette.bg, palette.text),
-      yellow: accentShades(palette.dialogue, palette.bg, palette.text),
+      brand: accentShades(palette.accent),
+      red: accentShades(palette.danger),
+      green: accentShades(palette.success),
+      yellow: accentShades(palette.dialogue),
     },
     primaryColor: "brand",
-    primaryShade: { light: 6, dark: 5 },
+    primaryShade: PRIMARY_SHADE,
     fontFamily: '"Segoe UI", system-ui, sans-serif',
     fontSizes: {
       xs: px(body - 3),

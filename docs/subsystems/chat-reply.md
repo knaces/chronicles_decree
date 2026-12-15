@@ -17,13 +17,13 @@ No additional package; the reply path is `chat` (owner: [chat.md](chat.md)).
 
 A reply is one job: resolve the connection and secret, build the Scroll profile payload with the new message as `main`, dispatch the provider stream, write the user boundary row, emit `start`, stream, strip actions, apply response rules, then commit the visible row immediately at its reserved position.
 `runMainStage` (`chat/reply_stage.go`) is the one primary stage behind reply, continue, and regenerate: ready gate, stream, actions, commit, `done`; the caller owns the token, settlement, party phases, and generated commands.
-Regeneration is the destructive `regenerate(after_turn_id, stages)` primitive: delete every row after the target by `(position, id)`, then run the stage mask. R2/R3/R4/R5/F23 and the F5 follow-up are entries, not separate paths; there is no in-place rewrite and no non-tail rejection.
+Regeneration is the destructive `regenerate(afterTurnID, stages)` primitive: delete every row after the target by `(position, id)`, then run the stage mask. R2/R3/R4/R5/F23 and the F5 follow-up are entries, not separate paths; there is no in-place rewrite and no non-tail rejection.
 
 ## Precedence
 
 Admission is one in-flight key per `(chat, kind, connection, origin)`; a duplicate target is busy. One live text job per chat.
 Order: preconditions -> payload build -> dispatch -> boundary write/settle -> token -> `start` -> deltas -> commit -> party -> generated commands.
-Regenerate order: resolve entry and mask -> refuse a live text job (`409`) -> flush selections -> keep slots (R3/F5) -> delete after the target -> stale/lease/activity -> `history_delete` -> scroll `deleted` -> `current_turn_closed` -> build `main` from the target -> dispatch -> begin with kept slots -> run the mask.
+Regenerate order: resolve entry and mask -> refuse a live text job (`409`) -> flush selections -> keep slots (R3/F5) -> delete after the target -> stale/lease/activity -> scroll `deleted` -> `history_delete` -> `current_turn_closed` -> build `main` from the target -> dispatch -> begin with kept slots -> run the mask.
 Entry mask: a prompt boundary defaults to primary + configured party + enabled follow-up; a primary defaults to party + follow-up with the primary kept; the last party row defaults to follow-up only. Explicit `stages` narrow the entry mask and never widen it.
 Party triggers are `normal` (independent per turn) or `sticky` (`state.present`, keyword/toggle entry, `OFFSTAGE` exit); party response is `individual`, `individual-turn`, or `grouped`, and universe response is `user` (deferred), `grouped`, or `individual`.
 `reply` and `continue` share one main pipeline; only the setup and anchor differ.
@@ -58,7 +58,7 @@ A new user prompt cancels prior party/regenerate jobs, commits non-empty streame
 - A regenerate stage failure after the delete stands: committed rows stay, the turn is complete-but-short, and the error belongs to the attempt.
 - A greeting is not a regenerate target; R1/R6 still apply.
 - A late completion from a previous turn is rejected by its turn token; text already streamed before a new prompt is committed at its reserved position, never appended after the new prompt.
-- A party/universe phase failure leaves the main reply committed; pending slots are dropped and the failure is reported on `slot_error`.
+- A party/universe phase failure leaves the main reply committed; pending slots are dropped and the failure is reported as `slot_error` before `slot_remove`.
 - Stages are `primary` -> `party` -> `followup`; the client progress pair counts stages with a candidate or a committed row, never slots or rows.
 
 ## Interface

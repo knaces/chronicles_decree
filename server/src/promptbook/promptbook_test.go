@@ -38,6 +38,56 @@ func newManager(t *testing.T) *promptbook.Manager {
 	return m
 }
 
+// TestEntryUpdatedAtTokenRoundTrip pins the bundle envelope token: a row read
+// leaves it empty, an entry without the key marshals without it, one with it
+// round-trips, and an import carries (tolerates) it without persisting it.
+func TestEntryUpdatedAtTokenRoundTrip(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	entry, err := m.Upsert(ctx, promptbook.Entry{Name: "token", Text: "Text."})
+	if err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	if entry.UpdatedAtToken != "" {
+		t.Fatalf("row read carries a token: %q", entry.UpdatedAtToken)
+	}
+
+	plain := promptbook.Entry{Name: "style", Text: "Text."}
+	raw, err := json.Marshal(plain)
+	if err != nil {
+		t.Fatalf("Marshal plain: %v", err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("Unmarshal plain: %v", err)
+	}
+	if _, ok := doc["updated_at_token"]; ok {
+		t.Fatalf("empty token was serialized: %s", raw)
+	}
+
+	const token = "2026-12-13T10:00:00.123456789Z"
+	stamped := promptbook.Entry{Name: "style", Text: "Text.", UpdatedAtToken: token}
+	raw, err = json.Marshal(stamped)
+	if err != nil {
+		t.Fatalf("Marshal stamped: %v", err)
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("Unmarshal stamped: %v", err)
+	}
+	if doc["updated_at_token"] != token {
+		t.Fatalf("token round-trip = %v, want %q", doc["updated_at_token"], token)
+	}
+
+	imported, _, err := m.Import(ctx, stamped, library.ModeSkip)
+	if err != nil {
+		t.Fatalf("Import with token: %v", err)
+	}
+	if imported.UpdatedAtToken != "" {
+		t.Fatalf("imported entry kept the envelope token: %q", imported.UpdatedAtToken)
+	}
+}
+
 // TestUpsertValidation pins required name/text, trimming, and the canonical
 // name stamp for a new display.
 func TestUpsertValidation(t *testing.T) {
@@ -96,7 +146,7 @@ func TestLegacyStoredScopeDecodesToAll(t *testing.T) {
 	ctx := context.Background()
 	rec, err := store.UpsertPromptbook(ctx, storage.PromptbookRecord{
 		Name: "7L7_legacy", Text: "Old entry.", Placement: promptbook.PlacementInstruction,
-	})
+	}, 0)
 	if err != nil {
 		t.Fatalf("seed legacy: %v", err)
 	}
@@ -264,14 +314,14 @@ func TestMigrateLegacyNames(t *testing.T) {
 		{Name: "Style", Text: "A"},
 		{Name: "Tone", Text: "B"},
 	} {
-		if _, err := store.UpsertPromptbook(ctx, rec); err != nil {
+		if _, err := store.UpsertPromptbook(ctx, rec, 0); err != nil {
 			t.Fatalf("seed %s: %v", rec.Name, err)
 		}
 	}
 	if err := store.UpdateUser(ctx, storage.UserRecord{
 		ID: 1, Name: "User",
 		Config: `{"promptbook":["Style","Tone"],"other":1}`,
-	}); err != nil {
+	}, ""); err != nil {
 		t.Fatalf("user config: %v", err)
 	}
 	chatID, err := store.CreateChat(ctx)

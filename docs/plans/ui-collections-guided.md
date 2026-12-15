@@ -695,6 +695,8 @@ All React paths are prospective: `webui/app-react/src/...`. Tests use Vitest + h
 
 ## 12. Phases
 
+**Status (2026-12-13):** phases 1-4 landed and verified; phase 5 landed with `ui-integration-remediation` R3.3, which added `library/search.test.tsx` and the consolidated edge matrix (G-14/G-15) and upgraded the kitchen-sink fixtures to the real lorebook workspace and guided window body. Gate results and the width matrix: 17.6.
+
 ### Phase 1 - Channels, bulk runner, guided store, tab rows
 
 **Files.** `webui/app-react/src/collections/{keys.ts, channels.ts, bulk.ts, types.ts}`; `src/guided/{store.ts, types.ts}`; `src/settings/tab-map.ts` (four rows); tests `{keys, channels, bulk, guided-store, tab-map}.test.*`.
@@ -852,3 +854,93 @@ Remaining decisions:
 **P5 (remaining surfaces)** reads 5.5-5.6 of this page for the lorebook chat window host, the guided window host, and the users row, and P4A 4.4 for host transfer. **P6 consumes** this page's collection contracts and verifies parity for the removed wrapper bars, the guided window retirement, and the Lit cutover; it does not patch the save model or the tab map.
 
 **Planning only.** No React file, Lit file, server schema, or migration is authorized by this page. Phase 1 starts after P2 scaffolding and P4A Phases 1 and 3 are approved; A-12 is a separate server phase.
+
+---
+
+## 17. Implementation record (P4B, 2026-12-13)
+
+### 17.1 A-12 route contract as shipped
+
+This replaces 7.1's "today" column. Profile schema stays at v22 (no v23); tokens ride the existing columns.
+
+| Entity | Read token field | Conditional write (`expected_updated_at`) | 409 `current` |
+|---|---|---|---|
+| profile `user` | `updated_at` | `PUT`/`PATCH /user` | `Profile` |
+| `api` | `updated_at` | `PATCH /apis/{id}` | `API` |
+| `connection` | `updated_at` | `PATCH /connections/{id}` | `Connection` |
+| `quick_reply` | `updated_at_token` | `PUT /quickreplies/{name}` | `QuickReply` |
+| `lorebook_book` | `updated_at_token` | `PUT /lorebook` (user books) | `BookDetail` |
+| `lorebook_entry` | `updated_at_token` | `PUT /lorebook/entry` | `entryResource` |
+| `universe` | `updated_at` (envelope) | `PUT /universes/{name}` | `Universe` |
+| `character` | `updated_at` (integer revision) | `PATCH /characters/{id}` | `Character` |
+| `promptbook` | `updated_at` (integer revision) | `PUT /promptbook/{name}` | `Entry` |
+| secrets, account/users, chat attachments, lorebook book metadata + import, all deletes | none | unconditional | - |
+
+- 409 body is `{"error":"<entity> updated elsewhere","code":"conflict","current":<detail DTO>}`. `editor/conflict.tsx` reads `code`, `current`, and `current.updatedAt ?? current.updated_at`; `api/http.ts` `ApiError.current` carries the body's `current`.
+- Character and promptbook reuse the existing `updated_at` INTEGER as an integer revision (`max(unix_now, previous+1)`) because no v23 column is authorized. Under rapid writes the value is a revision, not an exact timestamp.
+- The universe compare runs inside `universe.Manager.writeMu` against the card envelope, because the token is not a column and every card write already serializes on that mutex.
+- Non-user lorebook homes (universe/chat) read `updated_at_token: ""`, so those books write unconditionally and render no conflict UI; their entries still carry the `lorebook` row token.
+- Deletes take no token and a 404 is success (C-09).
+
+### 17.2 Deviations accepted during implementation
+
+| # | Deviation | Type | Reason | Remediation |
+|---|---|---|---|---|
+| D-P4B-1 | Test, Duplicate, Export, and whole-entry Reset render as detail-header row actions (`CollectionDetail.rowActions`) plus header overflow, not as an `ActionRegion` left-cluster extension (6.1 last bullet). | `contract-widening` | `ActionRegion` exposes no secondary-command slot and the P4B session forbids modifying it; one action region, one filled primary, and no second bar all still hold. | R3.2 adds the `secondary` slot (P4A A-20) and moves the four commands back into the region. Resolved by R3 |
+| D-P4B-2 | `LibraryKind`, `library:lorebook`, and the `/library/<kind>` host live in `src/library/{kinds,surface,registry}.ts` + `src/library/pages/library-page.tsx`; `host/router.tsx` gains the kind gate, the route component, and `/library/` overlay/return-path parity with `/settings/`. | `prerequisite-substitution` | React had no `LibraryKind` and no library host: the route was an empty redirect stub and the plan's `src/router.ts LibraryKind` is the Lit type. | R1.1 seeds `src/surfaces`, R2.1/R2.2 move the kind authority into `host/url.ts`; the surface host stays |
+| D-P4B-3 | The four collection settings rows render through `settings/collections/settings-collection-page.tsx`, a second settings host, with `EditorShell`'s footer track suppressed (`mode: "command"`, no destructive) so the **detail** footer is the one `ActionRegion`. | `contract-preserving` | `SettingsPageHost` owns the shell footer, but a collection needs the footer inside the detail pane so the bulk `ActionBar` replaces it (6, 6.1). `EditorShell` itself is unmodified. | None (permanent) |
+| D-P4B-4 | The guided window mounts a P2 `WindowLayer` inside the library page host and registers its tab on first launch (`guided:<kind>:<hostEntityKey>`, window-only, one instance per host+kind). | `prerequisite-substitution` | `AppShell` mounts no master window layer yet (a P5/P2 seam); the window still floats over the host page and no P2 file changes. | R2.3/R2.4 mount one layer per document; R3.1 deletes the page-local layer, `INERT_TABS`, `closeDetachedWindows`, `inertGuidedChrome`, and the manual size. Resolved by R3 |
+| D-P4B-5 | The request field is `expected_updated_at` (not the plan's `expectedUpdatedAt`), and character/promptbook tokens are integer revisions. | `contract-preserving` | Go house style plus the no-v23 constraint; the token stays opaque to the client. | None (permanent) |
+| D-P4B-6 | The lorebook surface renders its own three-region workspace (`library/collections/lorebook/workspace.tsx`) over the base primitives (`COLLECTION_CONTAINER_BREAKPOINT`, `Splitter`, `useDebouncedQuery`, `VIRTUALIZE_THRESHOLD`/`VIRTUAL_OVERSCAN`, shared keys) instead of mounting `CollectionWorkspace`. | `contract-widening` | The base's two-level compact switch and single-scroll detail cannot express books -> entries -> editor with two sibling scroll owners without modifying `CollectionWorkspace`, which the P4B session forbade; 6.5 already declares the two-region detail as the only detail-contract deviation. | P6 parity verifies the three-level compact separately; a later session may mount the base once its detail slot supports two sibling regions |
+
+### 17.3 Status
+
+- A-12 route half: landed. `go build ./...`, `go vet ./...`, full `go test ./...`, and `docsgen -root .. -check` are green.
+- React foundation: landed (`api/entities.ts`, `collections/{types,keys,identity,bulk,channels}`, `guided/{types,store,engine/*}`).
+- Hosts, the five library surfaces, the four settings collections, and the guided split are landed: each section 12 phase 1-4 item exists under `webui/app-react/src/{collections,guided,settings/collections,library}`, every host surface renders exactly one `ActionRegion`, and all nine testable section 1 criteria are asserted.
+- Component presence is not a signoff. Section 1's single-window-layer and document-global guidance criteria are unmet by D-P4B-4, section 12 phase 5 is unbuilt (no kitchen-sink collection fixtures, no `library/search.test.tsx`, no consolidated edge matrix), and D-P4B-2 moved the kind authority out of P1's grammar. Correction: [ui-integration-remediation.md](ui-integration-remediation.md) R0-R4.
+- **Post-R0 landing (same day).** The fixture half of Phase 5 and the test-poll hardening landed after the line above was written: `dev/kitchen-sink-p4b.tsx` carries 0/1/50/500-row collections, 56/64/60 px rows (including the real connection row and cache header), a three-pane lorebook stage, and guided stages at 759/760/1100; 22 test files moved from bespoke fixed-attempt polls to `test/wait-for.ts` `waitUntil` after two load-induced flake runs. G-13 is superseded. `library/search.test.tsx` (G-14) and the consolidated edge matrix (G-15) landed with `ui-integration-remediation` R3.3 (`settings/collections/edge-matrix.test.tsx`); the same session made the collection counts selectable and mounted the real lorebook workspace and guided window body in place of the reduced stages.
+
+### 17.6 P4B session verification record (final)
+
+| Gate | Result |
+|---|---|
+| `npx tsc -p app-react/tsconfig.json --noEmit` | 0 |
+| `npm run test:react` | 197 files / 1722 tests green, twice (144.9 s, 146.2 s) |
+| `npm run build:react` | 0 (JS 1,527.89 kB / 467.16 kB gzip; CSS 297.43 kB / 44.59 kB gzip) |
+| `go test ./src/storage/...` | ok (conditional-write and integer-revision tests included) |
+| `go run ./cmd/docsgen -root .. -check` | `docs: up to date`, curated checks passed |
+| `scripts/check-turnflow-ids.ps1 -RequireTs` | `ts=25` |
+| `git status --porcelain webui/app` | empty |
+
+#### 17.6.1 Width matrix (1920..320)
+
+Recorded from the shipped predicates and container-query thresholds. happy-dom cannot compute layout, so every row is asserted structurally (predicate tests plus the `dev/kitchen-sink-p4b.tsx` stages), not by a browser screenshot pass.
+
+| Container width | Collections (`@container ui-collection (width < 760px)`) | Guided (`guidedLayoutFor`) | Assertion |
+|---|---|---|---|
+| 1920 | split | wide | `width < 760` false; `guidedLayoutFor(1920) === "wide"` |
+| 1440 | split | wide | same |
+| 1280 | split | wide | same |
+| 1100 | split | wide | `guidedLayoutFor(1100) === "wide"` (upper boundary) |
+| 1099 | split | narrow | `guidedLayoutFor(1099) === "narrow"` |
+| 960 | split | narrow | workspaces stay split; the 960 `page` bound is unrelated |
+| 900 | split | narrow | kitchen-sink stage |
+| 768 | split | narrow | split because the query is `< 760` |
+| 761 | split | narrow | split one pixel above the switch |
+| 760 | split | narrow | split at exactly 760; guided's stacked branch starts below 760 |
+| 759 | compact | stacked | both switches flip |
+| 480 | compact | stacked | list <-> detail; inputs above the request log |
+| 320 | compact | stacked | window minimum 320x240; `min-width: 0` on every guided pane and card |
+
+- Dark / light / contrast are token-driven (`design/theme-matrix.test.ts`, `layers.test.ts`) and unchanged by P4B; no real-browser 200% zoom pass was run in this session.
+- Split rows also assert one scroll owner per pane and preserved selection/scroll on return; guided rows assert no fixed header `min-width`, no horizontal scroll, and the `View requests (N)` jump only in the stacked branch.
+
+#### 17.6.2 Known limits carried forward
+
+- `ActionRegion` has no secondary-command slot and no create label; row commands live in `CollectionDetail.rowActions`, create mode's primary reads `Save`, and a no-selection detail shows the host's disabled Save with `Add` in the body (R3.2).
+- `CollectionRowAction` has no `disabled`; commands that must not run while dirty are omitted rather than rendered disabled.
+- P4A's `selection.ts`/`CollectionList` key handling is two-segment, so regex and lorebook project composite keys onto a list key.
+- `settingsSpotlightEntries` has no production caller yet, so the four collection rows appear in the nav but not in Spotlight.
+- Invalid Form/JSON text blocks Save and shows an inline alert, but text that never parses stays outside the draft, so only the settings nav can leave it unguarded; parsed edits commit on keystroke and arm the guard.
+- `docs/generated/*` is regenerated, never hand-edited.

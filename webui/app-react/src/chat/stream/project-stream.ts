@@ -144,6 +144,9 @@ function hasStageText(
   liveTail: readonly TailRow[],
 ): boolean {
   return (
+    // A stage that has streamed text carries the mark from its first non-empty
+    // delta, so `status` never reads `StageTextStore` (2.1 rule 7, 2.2).
+    annotation.stages.some((stage) => stage.streaming === true) ||
     annotation.stages.some((stage) => stage.candidates.some((text) => text !== "")) ||
     liveTail.some((tail) => !tail.provisional && tail.row.text !== "")
   );
@@ -164,10 +167,13 @@ function computeProgress(
     const hasCandidate = stageAnnotations.some((candidate) =>
       candidate.candidates.some((text) => text !== ""),
     );
+    // A stage whose text is still only in `StageTextStore` is a real step: the
+    // `streaming` mark names it without the progress reading the text.
+    const hasDelta = stageAnnotations.some((candidate) => candidate.streaming === true);
     const hasCommittedRow = liveTail.some(
       (tail) => tail.stage === stage.stage && !tail.provisional,
     );
-    if (hasCandidate || hasCommittedRow) stages.push(stage.stage);
+    if (hasCandidate || hasDelta || hasCommittedRow) stages.push(stage.stage);
   }
 
   let done = 0;
@@ -195,6 +201,7 @@ function computeStatus(args: {
   annotation: TailAnnotation | null;
   placeholders: readonly Placeholder[];
   liveTail: readonly TailRow[];
+  generationPending?: boolean;
 }): StreamStatus {
   const { items, messages, annotation, placeholders, liveTail } = args;
   // (a) no renderable rows
@@ -216,8 +223,11 @@ function computeStatus(args: {
   }
   // (e) an annotation that is no longer pending
   if (annotation) return "completed";
-  // (f) the stream ends on a boundary with nothing reserved
-  if (isBoundary(messages[messages.length - 1])) return "broken";
+  // (f) the stream ends on a boundary with nothing reserved: a queued/running
+  // text job means the reply has not landed yet, not that the tail is broken.
+  if (isBoundary(messages[messages.length - 1])) {
+    return args.generationPending === true ? "pending" : "broken";
+  }
   // (g) everything else is a complete (possibly short) tail
   return "completed";
 }
@@ -283,6 +293,22 @@ export function assertProjection(
   }
 }
 
+/**
+ * Opener row id -> `TurnItem.ordinal` for one row set, built from the same
+ * `dedupeRows` -> `isSystemRow` -> `buildItems` path `projectStream` uses, so a
+ * label never re-derives an order. The orphan item opens no turn and therefore
+ * contributes no entry: it has no opener id to name.
+ */
+export function turnOrdinals(rows: readonly ChatTurn[]): Map<number, number> {
+  const messages = dedupeRows(rows).filter((row) => !isSystemRow(row));
+  const { items } = buildItems(messages);
+  const ordinals = new Map<number, number>();
+  items.forEach((item, index) => {
+    if (item.opener !== null) ordinals.set(item.opener.id, index);
+  });
+  return ordinals;
+}
+
 export function projectStream(input: ProjectionInput): StreamModel {
   const rows = dedupeRows(input.rows);
   const messages = rows.filter((row) => !isSystemRow(row));
@@ -319,6 +345,7 @@ export function projectStream(input: ProjectionInput): StreamModel {
     annotation: liveAnnotation,
     placeholders,
     liveTail,
+    generationPending: input.generationPending,
   });
 
   const model: StreamModel = {
@@ -347,19 +374,22 @@ export function createProjectionCache(): (input: ProjectionInput) => StreamModel
         anchorId: number | null;
         placeholders: readonly Placeholder[];
         structureRev: number;
+        generationPending: boolean;
         model: StreamModel;
       }
     | null = null;
 
   return (input) => {
     const placeholders = input.placeholders ?? EMPTY_PLACEHOLDERS;
+    const generationPending = input.generationPending === true;
     if (
       cached &&
       cached.structureRev === input.structureRev &&
       cached.rows === input.rows &&
       cached.annotation === input.annotation &&
       cached.anchorId === input.anchorId &&
-      cached.placeholders === placeholders
+      cached.placeholders === placeholders &&
+      cached.generationPending === generationPending
     ) {
       return cached.model;
     }
@@ -370,6 +400,7 @@ export function createProjectionCache(): (input: ProjectionInput) => StreamModel
       anchorId: input.anchorId,
       placeholders,
       structureRev: input.structureRev,
+      generationPending,
       model,
     };
     return model;

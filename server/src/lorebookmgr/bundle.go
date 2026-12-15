@@ -95,7 +95,7 @@ func (m *Manager) ImportBook(ctx context.Context, bundle BookBundle, mode librar
 	if decision.Action == library.ActionRenamed {
 		target = decision.Name
 	}
-	if _, err := m.PutBook(ctx, Target{Type: TypeUser, ID: target}, bundle.Entries); err != nil {
+	if _, err := m.PutBook(ctx, Target{Type: TypeUser, ID: target}, bundle.Entries, ""); err != nil {
 		return BookBundle{}, "", err
 	}
 	if _, err := m.store.PutLorebookBook(ctx, storage.LorebookBookRecord{

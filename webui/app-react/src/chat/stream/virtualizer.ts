@@ -1,12 +1,13 @@
 // Sealed-turn virtualizer (ui-chat-stream.md 6.3). The only virtualizer in the
 // app: it is disabled below the threshold and passed the sealed item array
 // unchanged, so its identity (memoized on the projection) can anchor
-// measurements. The hot region below the list is never virtualized.
+// measurements. The hot region below the list is never virtualized. Items only
+// have to carry a stable `key`, so the history index reuses this hook instead of
+// adding a second virtualizer (ui-remaining-surfaces.md 13 P5.4a D-4a-6).
 
 import { useMemo } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { VirtualItem, Virtualizer } from "@tanstack/react-virtual";
-import type { TurnItem } from "./types";
 
 export const SEALED_OVERSCAN = 6;
 /** Fallback row estimate until `measureElement` reports a real height. */
@@ -22,7 +23,7 @@ export interface SealedVirtualizerHandle {
 
 export function useSealedVirtualizer(opts: {
   enabled: boolean;
-  items: TurnItem[];
+  items: readonly { key: string }[];
   getScrollElement(): HTMLElement | null;
   estimateSize?: number;
 }): SealedVirtualizerHandle | null {

@@ -11,7 +11,7 @@ Import modes, identity naming, bundles, and shared folders are [libraries-sharin
 
 ## Owners
 
-`universe` (cards, local cast, card images), `character` (sheets, templates, galleries), `lorebookmgr` (book homes and CRUD), `promptbook` (instruction supplements), `quickreplies` (composer snippets), `refs` (name-reference normalization), `imageasset` (gallery shape), `entitymedia` (media index).
+`universe` (cards, local cast, card images), `character` (sheets, templates, galleries), `lorebookmgr` (book homes and CRUD), `promptbook` (instruction supplements), `quickreplies` (composer snippets), `refs` (name-reference normalization), `imageasset` (gallery shape), `entitymedia` (media index). React editors: `webui/app-react/src/library/collections/{universes,characters,promptbook,lorebook}` (one library workspace each, [ui-editor.md](ui-editor.md)) and `src/settings/collections/{quick-replies,regex,connections}` (profile-side editors), all reading/writing through `src/api/entities.ts`.
 
 ## Overview
 

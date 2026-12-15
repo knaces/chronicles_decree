@@ -126,9 +126,9 @@ func (m *Manager) CreateSession(ctx context.Context, opts CreateSessionOpts) (Se
 		return SessionInfo{}, err
 	}
 
-	// Link the new session to its scroll engine. Session creation is
-	// not a rebuild trigger: the log is empty, the greeting
-	// materializes on first prompt.
+	// Link the new session to its scroll engine. Session creation is not a
+	// rebuild trigger: InitChatSession already wrote the greeting row (if
+	// any), and the engine picks it up on the first pull.
 	if m.scroll != nil {
 		if err := m.scroll.Open(id); err != nil {
 			cleanup()

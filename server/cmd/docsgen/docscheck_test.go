@@ -228,14 +228,24 @@ func TestCheckDocsRoot(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "docs", "ARCHITECTURE.md"), "# Arch\n")
+	writeFile(t, filepath.Join(root, "docs", "AGENTS.md"), "# Docs standards\n")
 	if failures := checkDocsRoot(root); len(failures) != 0 {
-		t.Fatalf("clean root: %v", failures)
+		t.Fatalf("allowed root files: %v", failures)
 	}
-	writeFile(t, filepath.Join(root, "docs", "notes.md"), "# Notes\n")
-	writeFile(t, filepath.Join(root, "docs", "legacy", "verification.md"), "# Ledger\n")
-	failures := checkDocsRoot(root)
-	if len(failures) != 2 || !failuresContain(failures, "docs/notes.md") || !failuresContain(failures, "docs/legacy") {
-		t.Fatalf("failures = %v", failures)
+
+	stray := t.TempDir()
+	writeFile(t, filepath.Join(stray, "docs", "ARCHITECTURE.md"), "# Arch\n")
+	writeFile(t, filepath.Join(stray, "docs", "AGENTS.md"), "# Docs standards\n")
+	writeFile(t, filepath.Join(stray, "docs", "NOTES.md"), "# Notes\n")
+	failures := checkDocsRoot(stray)
+	if len(failures) != 1 || !failuresContain(failures, "docs/NOTES.md") ||
+		!failuresContain(failures, "only ARCHITECTURE.md and AGENTS.md") {
+		t.Fatalf("stray file: %v", failures)
+	}
+	writeFile(t, filepath.Join(stray, "docs", "legacy", "verification.md"), "# Ledger\n")
+	failures = checkDocsRoot(stray)
+	if len(failures) != 2 || !failuresContain(failures, "docs/NOTES.md") || !failuresContain(failures, "docs/legacy") {
+		t.Fatalf("legacy tier: %v", failures)
 	}
 }
 

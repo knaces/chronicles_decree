@@ -10,6 +10,8 @@ export type Role = "user" | "assistant" | "system";
 /** `meta.prompt` subset the stream reads (`storage.PromptMeta`). */
 export interface TurnPromptMeta {
   stale?: boolean;
+  /** `storage.PromptMeta.TotalTokens`; the history index sums it per turn. */
+  total_tokens?: number;
 }
 
 /** `meta` subset the stream reads (`storage.TurnMeta`). */
@@ -20,6 +22,7 @@ export interface TurnMeta {
   owner_kind?: string;
   owner_member?: number;
   system?: boolean;
+  edited?: boolean;
   prompt?: TurnPromptMeta;
 }
 
@@ -48,6 +51,13 @@ export interface StageAnnotation {
   slotKey?: string;
   /** Committed row id, so a card resolves its own stage (not its stage kind). */
   committedId?: number;
+  /**
+   * Text has arrived for this stage during the active attempt; cleared on
+   * final/commit/reset. It is the one structural signal that lets `status`
+   * report `streaming` while the text itself stays in `StageTextStore`
+   * (section 2.1 rule 7, 2.2).
+   */
+  streaming?: boolean;
 }
 
 /** The stream buffer for one turn. */
@@ -112,4 +122,10 @@ export interface ProjectionInput {
   anchorId: number | null;
   placeholders?: Placeholder[];
   structureRev: number;
+  /**
+   * A text job is queued/running for this chat (`reply-job.ts` phase). The
+   * stream ends on a boundary while it is true, so the missing reply is
+   * "pending", not "broken".
+   */
+  generationPending?: boolean;
 }

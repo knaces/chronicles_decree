@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -288,8 +289,15 @@ func (m *Manager) UpdateAPI(ctx context.Context, id int64, a API) (API, error) {
 	row, err := m.store.UpdateAPI(ctx, id, storage.APIRecord{
 		Name: existing.Name, Connection: existing.Connection, API: existing.Protocol,
 		Config: marshalConfig(existing.Config),
-	})
+	}, a.ExpectedUpdatedAt)
 	if err != nil {
+		if errors.Is(err, storage.ErrConflict) {
+			conflict := &apperr.ConflictError{Entity: "api"}
+			if current, getErr := m.GetAPI(ctx, id); getErr == nil {
+				conflict.Current = current
+			}
+			return API{}, conflict
+		}
 		return API{}, err
 	}
 	return apiFromRecord(row), nil
@@ -390,7 +398,7 @@ func (m *Manager) MaterializeImageDefaults(ctx context.Context) (int, error) {
 		if _, err := m.store.UpdateConnection(ctx, c.ID, storage.ConnectionRecord{
 			Type: c.Type, Name: c.Name, Provider: c.Provider, APIID: c.APIID,
 			Config: marshalConfig(cfg),
-		}); err != nil {
+		}, ""); err != nil {
 			log.Printf("api: connection %d: materialize image defaults: %v", c.ID, err)
 			continue
 		}
@@ -429,7 +437,7 @@ func (m *Manager) MaterializeScrollDefaults(ctx context.Context, budget defaults
 		if _, err := m.store.UpdateConnection(ctx, c.ID, storage.ConnectionRecord{
 			Type: c.Type, Name: c.Name, Provider: c.Provider, APIID: c.APIID,
 			Config: marshalConfig(cfg),
-		}); err != nil {
+		}, ""); err != nil {
 			log.Printf("api: connection %d: materialize scroll defaults: %v", c.ID, err)
 			continue
 		}
@@ -545,8 +553,15 @@ func (m *Manager) UpdateConnection(ctx context.Context, id int64, c Connection) 
 	row, err := m.store.UpdateConnection(ctx, id, storage.ConnectionRecord{
 		Type: existing.Type, Name: existing.Name, Provider: existing.Provider, APIID: existing.APIID,
 		Config: marshalConfig(existing.Config),
-	})
+	}, c.ExpectedUpdatedAt)
 	if err != nil {
+		if errors.Is(err, storage.ErrConflict) {
+			conflict := &apperr.ConflictError{Entity: "connection"}
+			if current, getErr := m.GetConnection(ctx, id); getErr == nil {
+				conflict.Current = current
+			}
+			return Connection{}, conflict
+		}
 		return Connection{}, err
 	}
 	m.notifyConnections()
@@ -692,7 +707,7 @@ func marshalConfig(v any) json.RawMessage {
 }
 
 func apiFromRecord(r storage.APIRecord) API {
-	a := API{ID: r.ID, Name: strings.TrimSpace(r.Name), Connection: r.Connection, Protocol: r.API}
+	a := API{ID: r.ID, Name: strings.TrimSpace(r.Name), Connection: r.Connection, Protocol: r.API, UpdatedAt: r.UpdatedAt}
 	if len(r.Config) > 0 {
 		a.Config = new(APIConfig)
 		_ = json.Unmarshal(r.Config, a.Config)
@@ -704,7 +719,7 @@ func apiFromRecord(r storage.APIRecord) API {
 }
 
 func connectionFromRecord(r storage.ConnectionRecord) Connection {
-	c := Connection{ID: r.ID, Type: r.Type, Name: r.Name, Provider: r.Provider, APIID: r.APIID}
+	c := Connection{ID: r.ID, Type: r.Type, Name: r.Name, Provider: r.Provider, APIID: r.APIID, UpdatedAt: r.UpdatedAt}
 	if len(r.Config) > 0 {
 		c.Config = new(ConnectionConfig)
 		_ = json.Unmarshal(r.Config, c.Config)

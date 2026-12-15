@@ -62,9 +62,12 @@ type TurnMeta struct {
 	AnchorTurnID   int64   `json:"anchor_turn_id,omitempty"`
 	// JobID is the generation job that produced this turn, so a turn can be
 	// followed into the debug capture and job views.
-	JobID  string         `json:"job_id,omitempty"`
-	Source string         `json:"source,omitempty"`
-	System bool           `json:"system,omitempty"`
+	JobID  string `json:"job_id,omitempty"`
+	Source string `json:"source,omitempty"`
+	System bool   `json:"system,omitempty"`
+	// Edited marks a row rewritten through EditTurn; greeting rewrites and
+	// generated turns never set it.
+	Edited bool           `json:"edited,omitempty"`
 	Extra  map[string]any `json:"extra,omitempty"`
 	Prompt *PromptMeta    `json:"prompt,omitempty"`
 }

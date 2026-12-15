@@ -7,6 +7,7 @@ import { createFakeChatServer } from "../test/chat-server";
 import { fakeJobView } from "../test/job-fixtures";
 import { createJobStore, MAX_RECORDS } from "./job-store";
 import type { JobStore, JobStoreState } from "./job-store";
+import { selectTransport } from "./job-selectors";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -31,6 +32,86 @@ describe("state shape (reply-job-single-source)", () => {
 
     const jobs = createJobStore();
     expect(Object.keys(jobs.getState()).sort()).toEqual(["byId", "order"]);
+  });
+});
+
+describe("transport signal", () => {
+  it("defaults an absent transport field to online, no error, idle loading", () => {
+    const jobs = createJobStore();
+    expect(jobs.getState().transport).toBeUndefined();
+    expect(selectTransport(jobs.getState())).toEqual({
+      online: true,
+      error: null,
+      loading: false,
+    });
+  });
+
+  it("does not add the optional field for default no-op updates", () => {
+    const jobs = createJobStore();
+    jobs.setOnline(true);
+    jobs.clearTransportError();
+    jobs.setLoading(false);
+    expect(Object.keys(jobs.getState()).sort()).toEqual(["byId", "order"]);
+  });
+
+  it("records, clears, and preserves the signal across reducer commits", () => {
+    const jobs = createJobStore();
+    jobs.reportTransportError("link down");
+    jobs.setOnline(false);
+    jobs.setLoading(true);
+    expect(selectTransport(jobs.getState())).toEqual({
+      online: false,
+      error: "link down",
+      loading: true,
+    });
+
+    jobs.mergeSnapshot([acceptedView("job_a")]);
+    expect(selectTransport(jobs.getState())).toEqual({
+      online: false,
+      error: "link down",
+      loading: true,
+    });
+
+    jobs.applyFrame("delta", { job_id: "job_a", text: "streamed" });
+    expect(selectTransport(jobs.getState()).error).toBe("link down");
+
+    jobs.remove("job_a");
+    expect(selectTransport(jobs.getState())).toEqual({
+      online: false,
+      error: "link down",
+      loading: true,
+    });
+
+    jobs.clearTransportError();
+    jobs.setLoading(false);
+    jobs.setOnline(true);
+    expect(selectTransport(jobs.getState())).toEqual({
+      online: true,
+      error: null,
+      loading: false,
+    });
+  });
+
+  it("uses the fallback message for an empty transport error", () => {
+    const jobs = createJobStore();
+    jobs.reportTransportError("   ");
+    expect(selectTransport(jobs.getState()).error).toBe("The job list could not be refreshed.");
+  });
+
+  it("preserves the signal when retention caps records", () => {
+    const jobs = createJobStore();
+    const many = Array.from({ length: MAX_RECORDS + 1 }, (_, index) =>
+      fakeJobView({
+        id: `job_${index}`,
+        state: "done",
+        phase: "done",
+        created_at: 2_000_000_000 - index,
+      }),
+    );
+    jobs.reportTransportError("stale");
+    jobs.mergeSnapshot(many);
+    expect(jobs.getState().order).toHaveLength(MAX_RECORDS);
+    expect(selectTransport(jobs.getState()).error).toBe("stale");
   });
 });
 
@@ -112,6 +193,61 @@ describe("mergeSnapshot", () => {
     const jobs = createJobStore();
     jobs.mergeSnapshot([acceptedView("job_new"), acceptedView("job_old")]);
     expect(jobs.getState().order).toEqual(["job_new", "job_old"]);
+  });
+});
+
+describe("reconcileActive", () => {
+  it("closes a live server record the snapshot no longer lists", () => {
+    const jobs = createJobStore();
+    jobs.mergeSnapshot([
+      fakeJobView({
+        id: "job_gone",
+        chat_id: 1,
+        state: "running",
+        phase: "streaming",
+        queue_position: 2,
+      }),
+    ]);
+    jobs.applyFrame("delta", { job_id: "job_gone", text: "partial" });
+    expect(jobs.getState().byId.job_gone?.liveText).toBe("partial");
+
+    jobs.reconcileActive(1, []);
+    const record = jobs.getState().byId.job_gone;
+    expect(record?.phase).toBe("done");
+    expect(record?.phaseLabel).toBe("unconfirmed");
+    expect(record?.liveText).toBeUndefined();
+    expect(record?.queuePosition).toBeUndefined();
+    expect(jobs.getState().order).toEqual(["job_gone"]);
+  });
+
+  it("keeps a listed live record, a terminal one, an attempt, and another chat", () => {
+    const jobs = createJobStore();
+    jobs.mergeSnapshot([
+      fakeJobView({ id: "job_listed", chat_id: 1, state: "running" }),
+      fakeJobView({ id: "job_done", chat_id: 1, state: "done", phase: "done" }),
+      fakeJobView({ id: "job_other", chat_id: 2, state: "running" }),
+    ]);
+    jobs.openAttempt({ requestId: "req-1", chatId: 1, kind: "reply", text: "hi" });
+    const before = jobs.getState();
+
+    jobs.reconcileActive(1, ["job_listed"]);
+    const state = jobs.getState();
+    expect(state.byId.job_listed?.phase).toBe("running");
+    expect(state.byId.job_done?.phase).toBe("done");
+    expect(state.byId.job_other?.phase).toBe("running");
+    expect(state.byId["attempt:req-1"]?.phase).toBe("queued");
+    // Nothing changed, so the store state keeps its identity.
+    expect(state).toBe(before);
+  });
+
+  it("is a no-op when nothing changes", () => {
+    const jobs = createJobStore();
+    jobs.mergeSnapshot([fakeJobView({ id: "job_a", chat_id: 1, state: "running" })]);
+    const before = jobs.getState();
+    jobs.reconcileActive(1, ["job_a"]);
+    expect(jobs.getState()).toBe(before);
+    jobs.reconcileActive(0, []);
+    expect(jobs.getState()).toBe(before);
   });
 });
 

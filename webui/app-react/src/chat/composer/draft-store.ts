@@ -13,6 +13,8 @@
 // - Hydration prunes (24 h TTL, 50 newest chats) through `merge`; runtime
 //   writes do not prune, so a live draft is never dropped mid-session.
 // - `setText(chatId, "")` deletes the entry; an empty draft is not stored.
+// - `insertComposerText` appends behind a blank line and never replaces (D-4b-1);
+//   the starred panel and the `insert` intent are its only callers.
 // - A quota/denied `setItem` is swallowed: the previous snapshot stays and
 //   send is never blocked. No second cache, no conflict dialog.
 
@@ -32,6 +34,12 @@ export interface DraftStoreState {
 
 export interface DraftStore extends DraftStoreState {
   setText(chatId: number, text: string): void;
+  /**
+   * Appends text to the chat's draft (D-4b-1): the current draft with trailing
+   * whitespace trimmed, then a blank line, then `text`; `text` alone when there
+   * is no draft yet. Never replaces, never touches a caret.
+   */
+  insertComposerText(chatId: number, text: string): void;
   clear(chatId: number): void;
   setActive(chatId: number | null): void;
 }
@@ -174,6 +182,20 @@ export function createDraftStore(options: DraftStoreOptions = {}) {
           else byChat[key] = { text, updatedAt: now() };
           set({ byChat });
         },
+        insertComposerText(chatId, text) {
+          // D-4b-1: append only. An empty insert or a non-positive chat is a
+          // no-op, so a caller never has to pre-validate before publishing.
+          if (!(chatId > 0) || text === "") return;
+          const key = String(chatId);
+          const byChat = { ...get().byChat };
+          const current = byChat[key]?.text ?? "";
+          const head = current.replace(/\s+$/, "");
+          byChat[key] = {
+            text: head === "" ? text : `${head}\n\n${text}`,
+            updatedAt: now(),
+          };
+          set({ byChat });
+        },
         clear(chatId) {
           if (!(chatId > 0)) return;
           const key = String(chatId);
@@ -225,3 +247,12 @@ export function bindDraftStorageListener(
 
 /** One draft store per document, keyed to the documented default profile. */
 export const useDraftStore: DraftStoreApi = createDraftStore();
+
+/**
+ * The composer's one insert seam (D-4b-1): the `APP_INTENT` consumer and the
+ * starred panel call this, never `setText`, so a second writer cannot replace
+ * the draft. Bound to the document store at call time.
+ */
+export function insertComposerText(chatId: number, text: string): void {
+  useDraftStore.getState().insertComposerText(chatId, text);
+}

@@ -4,13 +4,16 @@
 // `renderMenuItems`, so no surface invents a second menu vocabulary.
 //
 // `Menu.ContextMenu` (Mantine 9.9.1) ships no keyboard handler: Shift+F10 / the
-// ContextMenu key dispatch a synthetic `contextmenu` at the anchor and flip the
-// controlled `opened` state, so the menu still opens where synthetic events are
+// ContextMenu key dispatch a synthetic `contextmenu` at the anchor (or the
+// focused descendant when the anchor has no box) and flip the controlled
+// `opened` state, so the menu still opens where synthetic events are
 // unsupported. Both paths render the identical list from the same resolution.
 
 import { useRef, useState } from "react";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import { Kbd, Menu } from "@mantine/core";
+import { openContextMenuFromKey } from "./menu-keyboard";
+import type { ContextMenuKeyEvent } from "./menu-keyboard";
 
 export type MenuKind = "turn" | "tab" | "row" | "stream" | "window";
 
@@ -132,21 +135,13 @@ export function renderMenuItems(actions: MenuAction[], target: unknown): ReactNo
   return actions.map((action) => renderMenuAction(action, target));
 }
 
-/** Structural shape of the keyboard event the anchor handles. */
-type SurfaceKeyEvent = {
-  key: string;
-  shiftKey: boolean;
-  preventDefault(): void;
-  stopPropagation?(): void;
-};
-
 interface MenuSurfaceProps {
   actions: MenuAction[];
   target: unknown;
   opened: boolean;
   onChange(opened: boolean): void;
   anchorRef: RefObject<HTMLDivElement | null>;
-  onKeyDown(event: SurfaceKeyEvent): void;
+  onKeyDown(event: ContextMenuKeyEvent): void;
   children: ReactNode;
 }
 
@@ -182,12 +177,7 @@ export function useSurfaceMenu(
   setOpened(opened: boolean): void;
   anchorRef: RefObject<HTMLDivElement | null>;
   menu: ReactNode;
-  onKeyDown(event: {
-    key: string;
-    shiftKey: boolean;
-    preventDefault(): void;
-    stopPropagation?(): void;
-  }): void;
+  onKeyDown(event: ContextMenuKeyEvent): void;
 } {
   const registry = opts?.registry ?? menuRegistry;
   // Resolved per render so disabled/when thunks stay fresh on every open.
@@ -195,27 +185,12 @@ export function useSurfaceMenu(
   const [opened, setOpened] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
 
-  const onKeyDown = (event: SurfaceKeyEvent) => {
-    const isContextKey =
-      event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
-    if (!isContextKey || actions.length === 0) return;
-    event.preventDefault();
-    const anchor = anchorRef.current;
-    if (anchor) {
-      const rect = anchor.getBoundingClientRect();
-      const clientX = rect ? rect.left + rect.width / 2 : 0;
-      const clientY = rect ? rect.top + rect.height / 2 : 0;
-      anchor.dispatchEvent(
-        new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          clientX,
-          clientY,
-        }),
-      );
-    }
-    // Mantine's own handler may not run for synthetic events; open anyway.
-    setOpened(true);
+  const onKeyDown = (event: ContextMenuKeyEvent) => {
+    openContextMenuFromKey(event, {
+      anchor: anchorRef.current,
+      hasActions: actions.length > 0,
+      open: () => setOpened(true),
+    });
   };
 
   const menu = (

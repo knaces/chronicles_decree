@@ -230,6 +230,44 @@ describe("stream events", () => {
     expect(next.byId.job_a?.phase).toBe("cancelled");
     expect(next.byId.job_a?.phaseLabel).toBe("cancelled");
   });
+
+  it("clears stale error on cancelled and ignores late error/image_error frames", () => {
+    const state = stateOf([
+      accepted({ id: "job_img", kind: "image", error: "context canceled" }),
+    ]);
+    const cancelled = reduceJobFrame(state, "cancelled", { job_id: "job_img" });
+    expect(cancelled.byId.job_img?.phase).toBe("cancelled");
+    expect(cancelled.byId.job_img?.error).toBeUndefined();
+
+    const lateError = reduceJobFrame(cancelled, "error", {
+      job_id: "job_img",
+      error: "context canceled",
+    });
+    expect(lateError).toBe(cancelled);
+    expect(lateError.byId.job_img?.phase).toBe("cancelled");
+    expect(lateError.byId.job_img?.error).toBeUndefined();
+
+    const lateImageError = reduceJobFrame(cancelled, "image_error", {
+      job_id: "job_img",
+      image: { error: "context canceled" },
+    });
+    expect(lateImageError).toBe(cancelled);
+    expect(lateImageError.byId.job_img?.phase).toBe("cancelled");
+    expect(lateImageError.byId.job_img?.error).toBeUndefined();
+  });
+
+  it("does not regress a done record on late error or image_error", () => {
+    const state = stateOf([accepted({ id: "job_a", phase: "done", phaseLabel: "done" })]);
+    expect(
+      reduceJobFrame(state, "error", { job_id: "job_a", error: "late failure" }),
+    ).toBe(state);
+    expect(
+      reduceJobFrame(state, "image_error", {
+        job_id: "job_a",
+        image: { error: "late failure" },
+      }),
+    ).toBe(state);
+  });
 });
 
 describe("image events", () => {
@@ -259,6 +297,7 @@ describe("image events", () => {
       image: { url: "/media/2.png", error: "render failed" },
     });
     expect(failed.byId.job_img?.phase).toBe("error");
+    expect(failed.byId.job_img?.phaseLabel).toBe("error");
     expect(failed.byId.job_img?.thumbnailUrl).toBe("/media/2.png");
     expect(failed.byId.job_img?.error).toBe("render failed");
   });

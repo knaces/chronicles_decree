@@ -18,6 +18,7 @@ package user
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -38,6 +39,14 @@ type Profile struct {
 	// (promptbook references) and preferences. Shape is owned by the
 	// consuming systems.
 	Config map[string]any `json:"config,omitempty"`
+	// UpdatedAt is the row's RFC3339Nano write token, returned by every
+	// readable call. Empty means the row has no token yet, so the next
+	// conditional write is unconditional.
+	UpdatedAt string `json:"updated_at,omitempty"`
+	// ExpectedUpdatedAt is request-only: the token the caller last read. A
+	// non-empty value makes the write conditional; it is never persisted or
+	// echoed.
+	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 }
 
 // Manager exposes the profile.
@@ -52,14 +61,15 @@ func New(store *storage.Manager) *Manager { return &Manager{store: store} }
 // decodeProfile maps one storage row to the profile shape. A malformed config
 // blob is tolerated: config is optional.
 func decodeProfile(rec storage.UserRecord) Profile {
-	p := Profile{Name: rec.Name, Note: rec.Note}
+	p := Profile{Name: rec.Name, Note: rec.Note, UpdatedAt: rec.UpdatedAt}
 	if strings.TrimSpace(rec.Config) != "" {
 		_ = json.Unmarshal([]byte(rec.Config), &p.Config)
 	}
 	return p
 }
 
-// encodeProfile maps the profile shape to one storage row.
+// encodeProfile maps the profile shape to one storage row. UpdatedAt is
+// server-issued on write, so the incoming value is never persisted.
 func encodeProfile(p Profile) (storage.UserRecord, error) {
 	var config string
 	if len(p.Config) > 0 {
@@ -91,12 +101,25 @@ func (m *Manager) Update(ctx context.Context, p Profile) (Profile, error) {
 	if err != nil {
 		return Profile{}, err
 	}
-	if err := m.store.UpdateUser(ctx, rec); err != nil {
-		return Profile{}, err
+	if err := m.store.UpdateUser(ctx, rec, p.ExpectedUpdatedAt); err != nil {
+		return Profile{}, m.conflict(ctx, err)
 	}
 	// Identity and promptbook refs feed the static block.
 	m.Emit(notify.Change{Kind: notify.KindProfile})
 	return m.Get(ctx)
+}
+
+// conflict maps a stale conditional write onto the typed conflict carrying the
+// freshly read profile, so the HTTP layer can return it as `current`.
+func (m *Manager) conflict(ctx context.Context, err error) error {
+	if !errors.Is(err, storage.ErrConflict) {
+		return err
+	}
+	conflict := &apperr.ConflictError{Entity: "user"}
+	if current, getErr := m.Get(ctx); getErr == nil {
+		conflict.Current = current
+	}
+	return conflict
 }
 
 // UniverseOverride returns the per-universe config overrides (nil when
@@ -135,6 +158,9 @@ type ProfilePatch struct {
 	Note   *string        `json:"note,omitempty"`
 	Config map[string]any `json:"config,omitempty"`
 	Clear  []string       `json:"clear,omitempty"`
+	// ExpectedUpdatedAt is request-only: the token the caller last read. A
+	// non-empty value makes the write conditional.
+	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 }
 
 // ConfigDomains is the known `user.config` top-level domain set. It exists only
@@ -170,13 +196,12 @@ var ConfigDomains = map[string]bool{
 	"universe_generation": true,
 }
 
-// Patch applies a sparse profile update and returns the merged profile. The
-// read, merge, and write run inside one storage transaction, so a concurrent
-// patch (another window or settings screen) cannot interleave and drop a
-// domain.
+// Patch applies a sparse profile update and returns the merged profile with
+// its new write token. The read, merge, and write run inside one storage
+// transaction, so a concurrent patch (another window or settings screen)
+// cannot interleave and drop a domain.
 func (m *Manager) Patch(ctx context.Context, patch ProfilePatch) (Profile, error) {
-	var merged Profile
-	_, err := m.store.UpdateUserTx(ctx, func(rec storage.UserRecord) (storage.UserRecord, error) {
+	written, err := m.store.UpdateUserTx(ctx, patch.ExpectedUpdatedAt, func(rec storage.UserRecord) (storage.UserRecord, error) {
 		current := decodeProfile(rec)
 		if patch.Name != nil {
 			current.Name = strings.TrimSpace(*patch.Name)
@@ -195,26 +220,20 @@ func (m *Manager) Patch(ctx context.Context, patch ProfilePatch) (Profile, error
 			return storage.UserRecord{}, err
 		}
 		current.Config = cfg
-		next, err := encodeProfile(current)
-		if err != nil {
-			return storage.UserRecord{}, err
-		}
-		merged = current
-		return next, nil
+		return encodeProfile(current)
 	})
 	if err != nil {
-		return Profile{}, err
+		return Profile{}, m.conflict(ctx, err)
 	}
 	m.Emit(notify.Change{Kind: notify.KindProfile})
-	return merged, nil
+	return decodeProfile(written), nil
 }
 
 // PatchGuided stores one profile-owned guided template override. The
 // read/merge/write runs in one transaction so a scope save cannot drop another
 // scope's guide. Empty fields mean "inherit the profile base".
 func (m *Manager) PatchGuided(ctx context.Context, scope, template, schema string) (Profile, error) {
-	var merged Profile
-	_, err := m.store.UpdateUserTx(ctx, func(rec storage.UserRecord) (storage.UserRecord, error) {
+	written, err := m.store.UpdateUserTx(ctx, "", func(rec storage.UserRecord) (storage.UserRecord, error) {
 		current := decodeProfile(rec)
 		if current.Config == nil {
 			current.Config = map[string]any{}
@@ -225,25 +244,19 @@ func (m *Manager) PatchGuided(ctx context.Context, scope, template, schema strin
 		}
 		guided[scope] = map[string]any{"template": template, "schema": schema}
 		current.Config["guided"] = guided
-		next, err := encodeProfile(current)
-		if err != nil {
-			return storage.UserRecord{}, err
-		}
-		merged = current
-		return next, nil
+		return encodeProfile(current)
 	})
 	if err != nil {
 		return Profile{}, err
 	}
 	m.Emit(notify.Change{Kind: notify.KindProfile})
-	return merged, nil
+	return decodeProfile(written), nil
 }
 
 // ClearGuided removes one guided override so the scope falls back to the
 // profile's seeded guide.
 func (m *Manager) ClearGuided(ctx context.Context, scope string) (Profile, error) {
-	var merged Profile
-	_, err := m.store.UpdateUserTx(ctx, func(rec storage.UserRecord) (storage.UserRecord, error) {
+	written, err := m.store.UpdateUserTx(ctx, "", func(rec storage.UserRecord) (storage.UserRecord, error) {
 		current := decodeProfile(rec)
 		if guided, _ := current.Config["guided"].(map[string]any); guided != nil {
 			delete(guided, scope)
@@ -253,16 +266,11 @@ func (m *Manager) ClearGuided(ctx context.Context, scope string) (Profile, error
 				current.Config["guided"] = guided
 			}
 		}
-		next, err := encodeProfile(current)
-		if err != nil {
-			return storage.UserRecord{}, err
-		}
-		merged = current
-		return next, nil
+		return encodeProfile(current)
 	})
 	if err != nil {
 		return Profile{}, err
 	}
 	m.Emit(notify.Change{Kind: notify.KindProfile})
-	return merged, nil
+	return decodeProfile(written), nil
 }

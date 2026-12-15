@@ -5,6 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,7 +33,8 @@ func putUIState(t *testing.T, store *storage.Manager, uiID, namespace, key, scop
 }
 
 // TestProfileUIStateMigrationFromV20 pins the append-only upgrade: a profile
-// at version 20 gets the ui_state table back and ends at 21.
+// at version 20 gets the ui_state table back through v21 and the editor token
+// columns through v22.
 func TestProfileUIStateMigrationFromV20(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -61,8 +66,8 @@ func TestProfileUIStateMigrationFromV20(t *testing.T) {
 		`SELECT COALESCE(MAX(version), 0) FROM schema_version`).Scan(&version); err != nil {
 		t.Fatalf("schema_version: %v", err)
 	}
-	if version != 21 {
-		t.Fatalf("schema version = %d, want 21", version)
+	if version != 22 {
+		t.Fatalf("schema version = %d, want 22", version)
 	}
 	var table int
 	if err := upgraded.Core().QueryRow(
@@ -269,6 +274,95 @@ func TestUIStateUsage(t *testing.T) {
 	}
 	if usage.Rows != 2 || usage.Bytes != first.Bytes+second.Bytes {
 		t.Fatalf("usage = %+v", usage)
+	}
+}
+
+// TestListUIStateUsage pins the per-ui aggregate: ordering, counts, bytes,
+// and the empty table.
+func TestListUIStateUsage(t *testing.T) {
+	t.Parallel()
+	store := newManager(t)
+	ctx := context.Background()
+
+	empty, err := store.ListUIStateUsage(ctx)
+	if err != nil {
+		t.Fatalf("ListUIStateUsage empty: %v", err)
+	}
+	if empty == nil || len(empty) != 0 {
+		t.Fatalf("empty usage = %+v", empty)
+	}
+
+	alpha := putUIState(t, store, "ui_alpha", "ns_one", "k.1", "ui", `{"a":1}`)
+	betaOne := putUIState(t, store, "ui_beta", "ns_one", "k.1", "ui", `{"b":22}`)
+	betaTwo := putUIState(t, store, "ui_beta", "ns_two", "k.2", "chat:7", `{"c":333}`)
+
+	got, err := store.ListUIStateUsage(ctx)
+	if err != nil {
+		t.Fatalf("ListUIStateUsage: %v", err)
+	}
+	want := []storage.UIStateUISummary{
+		{UIID: "ui_alpha", Rows: 1, Bytes: alpha.Bytes},
+		{UIID: "ui_beta", Rows: 2, Bytes: betaOne.Bytes + betaTwo.Bytes},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("usage = %+v, want %+v", got, want)
+	}
+}
+
+// TestOpenProfileReadOnly pins that the inspection path never creates or
+// writes a profile and still serves the aggregate read.
+func TestOpenProfileReadOnly(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if _, err := storage.OpenProfileReadOnly(dir); err == nil {
+		t.Fatal("missing profile opened read-only")
+	}
+	if _, err := os.Stat(filepath.Join(dir, storage.ProfileFile)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("read-only open created profile.db: %v", err)
+	}
+
+	write, err := storage.Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	row := putUIState(t, write, "ui_alpha", "ns_one", "k.1", "ui", `{"a":1}`)
+	if err := write.Close(); err != nil {
+		t.Fatalf("close writer: %v", err)
+	}
+
+	ro, err := storage.OpenProfileReadOnly(dir)
+	if err != nil {
+		t.Fatalf("OpenProfileReadOnly: %v", err)
+	}
+	var queryOnly int
+	if err := ro.Core().QueryRow(`PRAGMA query_only`).Scan(&queryOnly); err != nil {
+		t.Fatalf("query_only: %v", err)
+	}
+	if queryOnly != 1 {
+		t.Fatalf("query_only = %d, want 1", queryOnly)
+	}
+	if _, err := ro.Core().ExecContext(context.Background(), `DELETE FROM ui_state`); err == nil {
+		t.Fatal("read-only profile accepted a write")
+	}
+	usage, err := ro.ListUIStateUsage(context.Background())
+	if err != nil {
+		t.Fatalf("ListUIStateUsage read-only: %v", err)
+	}
+	if len(usage) != 1 || usage[0].UIID != "ui_alpha" || usage[0].Rows != 1 {
+		t.Fatalf("read-only usage = %+v", usage)
+	}
+	if err := ro.Close(); err != nil {
+		t.Fatalf("close read-only: %v", err)
+	}
+
+	check, err := storage.Open(dir)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	t.Cleanup(func() { _ = check.Close() })
+	if got, err := check.GetUIState(context.Background(), "ui_alpha", "ns_one", "k.1", "ui"); err != nil ||
+		string(got.Value) != `{"a":1}` || got.Bytes != row.Bytes {
+		t.Fatalf("row after inspection = %+v, err=%v", got, err)
 	}
 }
 

@@ -28,13 +28,16 @@ type home interface {
 	prepareCreate(ctx context.Context) error
 	// entries lists the normalized entries in the book.
 	entries(ctx context.Context) ([]lorebooks.Entry, error)
-	// replace writes the whole (already normalized) book.
-	replace(ctx context.Context, normalized map[string]lorebooks.Spec) error
+	// replace writes the whole (already normalized) book. expected is the
+	// book's compare token ("" = unconditional); homes without a token
+	// column ignore it.
+	replace(ctx context.Context, normalized map[string]lorebooks.Spec, expected string) error
 	// clear removes the whole book.
 	clear(ctx context.Context) error
 	// putEntry writes one normalized entry and returns its stored form
-	// with the home anchor id.
-	putEntry(ctx context.Context, entry lorebooks.Entry) (lorebooks.Entry, error)
+	// with the home anchor id. expected is the entry's compare token
+	// ("" = unconditional).
+	putEntry(ctx context.Context, entry lorebooks.Entry, expected string) (lorebooks.Entry, error)
 	// deleteEntry removes one entry by its canonical name.
 	deleteEntry(ctx context.Context, name string) error
 }
@@ -70,11 +73,16 @@ func encodeSpec(name string, spec lorebooks.Spec) (string, error) {
 }
 
 // entriesFromRows maps stored rows to normalized entries, skipping broken
-// configs (a bad row never fails the whole book).
-func entriesFromRows(homeName string, ids []int64, names []string, configs []string, enabled []bool) []lorebooks.Entry {
+// configs (a bad row never fails the whole book). tokens is the per-row
+// compare token list ("" for homes without a token column).
+func entriesFromRows(homeName string, ids []int64, names []string, configs []string, enabled []bool, tokens []string) []lorebooks.Entry {
 	out := make([]lorebooks.Entry, 0, len(names))
 	for i := range names {
-		entry, err := entryFromRecord(homeName, ids[i], names[i], configs[i], enabled[i])
+		token := ""
+		if i < len(tokens) {
+			token = tokens[i]
+		}
+		entry, err := entryFromRecord(homeName, ids[i], names[i], configs[i], enabled[i], token)
 		if err != nil {
 			continue
 		}
@@ -135,13 +143,22 @@ func (h userHome) entries(ctx context.Context) ([]lorebooks.Entry, error) {
 	names := make([]string, len(rows))
 	configs := make([]string, len(rows))
 	enabled := make([]bool, len(rows))
+	tokens := make([]string, len(rows))
 	for i, rec := range rows {
-		ids[i], names[i], configs[i], enabled[i] = rec.ID, rec.Name, rec.Config, rec.Enabled
+		ids[i], names[i], configs[i], enabled[i], tokens[i] = rec.ID, rec.Name, rec.Config, rec.Enabled, rec.UpdatedAtToken
 	}
-	return entriesFromRows(lorebooks.HomeUser, ids, names, configs, enabled), nil
+	return entriesFromRows(lorebooks.HomeUser, ids, names, configs, enabled, tokens), nil
 }
 
-func (h userHome) replace(ctx context.Context, normalized map[string]lorebooks.Spec) error {
+func (h userHome) replace(ctx context.Context, normalized map[string]lorebooks.Spec, expected string) error {
+	exists, err := h.bookExists(ctx)
+	if err != nil {
+		return err
+	}
+	if !exists && expected != "" {
+		// The book was deleted elsewhere: the caller's token cannot match.
+		return storage.ErrConflict
+	}
 	if err := h.ensureBook(ctx); err != nil {
 		return err
 	}
@@ -156,14 +173,14 @@ func (h userHome) replace(ctx context.Context, normalized map[string]lorebooks.S
 			Name: name, Config: raw, Enabled: enabledOf(spec),
 		})
 	}
-	return h.m.store.ReplaceCoreLorebooks(ctx, string(TypeUser), h.book, rows)
+	return h.m.store.ReplaceCoreLorebooks(ctx, string(TypeUser), h.book, rows, expected)
 }
 
 func (h userHome) clear(ctx context.Context) error {
 	return h.m.store.DeleteLorebookBook(ctx, string(TypeUser), h.book)
 }
 
-func (h userHome) putEntry(ctx context.Context, entry lorebooks.Entry) (lorebooks.Entry, error) {
+func (h userHome) putEntry(ctx context.Context, entry lorebooks.Entry, expected string) (lorebooks.Entry, error) {
 	if err := h.ensureBook(ctx); err != nil {
 		return lorebooks.Entry{}, err
 	}
@@ -174,11 +191,11 @@ func (h userHome) putEntry(ctx context.Context, entry lorebooks.Entry) (lorebook
 	rec, err := h.m.store.PutCoreLorebook(ctx, storage.LorebookRecord{
 		Scope: string(TypeUser), Book: h.book,
 		Name: entry.Name, Config: raw, Enabled: entry.Enabled,
-	})
+	}, expected)
 	if err != nil {
 		return lorebooks.Entry{}, err
 	}
-	return entryFromRecord(lorebooks.HomeUser, rec.ID, rec.Name, rec.Config, rec.Enabled)
+	return entryFromRecord(lorebooks.HomeUser, rec.ID, rec.Name, rec.Config, rec.Enabled, rec.UpdatedAtToken)
 }
 
 func (h userHome) deleteEntry(ctx context.Context, name string) error {
@@ -220,10 +237,12 @@ func (h chatHome) entries(ctx context.Context) ([]lorebooks.Entry, error) {
 	for i, rec := range rows {
 		ids[i], names[i], configs[i], enabled[i] = rec.ID, rec.Name, rec.Config, rec.Enabled
 	}
-	return entriesFromRows(lorebooks.HomeChat, ids, names, configs, enabled), nil
+	return entriesFromRows(lorebooks.HomeChat, ids, names, configs, enabled, nil), nil
 }
 
-func (h chatHome) replace(ctx context.Context, normalized map[string]lorebooks.Spec) error {
+// replace writes a chat book; a chat row has no editor token column, so the
+// expected token is not applicable and the write stays unconditional.
+func (h chatHome) replace(ctx context.Context, normalized map[string]lorebooks.Spec, _ string) error {
 	rows := make([]storage.ChatLorebook, 0, len(normalized))
 	for name, spec := range normalized {
 		raw, err := encodeSpec(name, spec)
@@ -241,7 +260,7 @@ func (h chatHome) clear(ctx context.Context) error {
 	return h.m.store.ReplaceChatLorebooks(ctx, h.chatID, nil)
 }
 
-func (h chatHome) putEntry(ctx context.Context, entry lorebooks.Entry) (lorebooks.Entry, error) {
+func (h chatHome) putEntry(ctx context.Context, entry lorebooks.Entry, _ string) (lorebooks.Entry, error) {
 	raw, err := encodeSpec(entry.Name, entry.Spec())
 	if err != nil {
 		return lorebooks.Entry{}, err
@@ -252,7 +271,7 @@ func (h chatHome) putEntry(ctx context.Context, entry lorebooks.Entry) (lorebook
 	if err != nil {
 		return lorebooks.Entry{}, err
 	}
-	return entryFromRecord(lorebooks.HomeChat, rec.ID, rec.Name, rec.Config, rec.Enabled)
+	return entryFromRecord(lorebooks.HomeChat, rec.ID, rec.Name, rec.Config, rec.Enabled, "")
 }
 
 func (h chatHome) deleteEntry(ctx context.Context, name string) error {
@@ -297,7 +316,9 @@ func (h universeHome) entries(context.Context) ([]lorebooks.Entry, error) {
 	return entries, nil
 }
 
-func (h universeHome) replace(_ context.Context, normalized map[string]lorebooks.Spec) error {
+// replace writes a universe card's lorebook; the card envelope token is
+// guarded by the universe routes, not the lorebook routes.
+func (h universeHome) replace(_ context.Context, normalized map[string]lorebooks.Spec, _ string) error {
 	return h.m.universes.ReplaceLorebook(h.book, normalized)
 }
 
@@ -305,7 +326,7 @@ func (h universeHome) clear(context.Context) error {
 	return h.m.universes.ReplaceLorebook(h.book, nil)
 }
 
-func (h universeHome) putEntry(ctx context.Context, entry lorebooks.Entry) (lorebooks.Entry, error) {
+func (h universeHome) putEntry(ctx context.Context, entry lorebooks.Entry, _ string) (lorebooks.Entry, error) {
 	if err := h.m.universes.PutLorebook(h.book, entry.Name, entry.Spec()); err != nil {
 		return lorebooks.Entry{}, err
 	}

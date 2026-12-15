@@ -1,0 +1,111 @@
+{
+  "fixture": "states",
+  "description": "persistent states only: failed, broken, greeting, stale, terminal job labels, editor baselines",
+  "chatId": "1",
+  "chats": [
+    {
+      "id": "1",
+      "name": "Greeting",
+      "role": "greeting",
+      "universe": "7L7_States Universe",
+      "turns": 1
+    },
+    {
+      "id": "2",
+      "name": "Broken",
+      "role": "broken",
+      "universe": "7L7_States Universe",
+      "turns": 1
+    },
+    {
+      "id": "3",
+      "name": "Stale",
+      "role": "stale",
+      "universe": "7L7_States Universe",
+      "turns": 2
+    },
+    {
+      "id": "4",
+      "name": "Media States",
+      "role": "media",
+      "universe": "7L7_States Universe",
+      "turns": 2
+    },
+    {
+      "id": "5",
+      "name": "Empty Chat",
+      "role": "empty",
+      "universe": "7L7_States Universe",
+      "turns": 0
+    }
+  ],
+  "counts": {
+    "universes": 1,
+    "characters": 2,
+    "chats": 5,
+    "turns": 6,
+    "connections": 1,
+    "images": 5,
+    "quick_replies": 1,
+    "lorebook_entries": 1,
+    "lorebook_books": 2,
+    "promptbook_entries": 1,
+    "regex_rules": 2
+  },
+  "ids": {
+    "api": 1,
+    "connection": 1,
+    "characters": [
+      1,
+      2
+    ],
+    "universe": "7L7_States Universe",
+    "promptbook": "7L7_States Note",
+    "states_lorebook": "7L7_States Lore",
+    "empty_lorebook": "7L7_Empty Lore",
+    "image_states": {
+      "ready": 1,
+      "variant": 2,
+      "failed": 3,
+      "slow": 4,
+      "cancelled": 5
+    }
+  },
+  "states": {
+    "persisted": {
+      "failed": "image.status=error with error text (turn/job error is derived at runtime; no stored turn failure)",
+      "broken": "chat whose last committed row is a user boundary with no reply",
+      "greeting": "scenario greeting row (origin=greeting, meta.owner_kind=greeting)",
+      "stale": "assistant turn meta.prompt.stale=true after editing the user boundary",
+      "job_labels": {
+        "done": "image.status=ready",
+        "failed": "image.status=error",
+        "cancelled": "image.status=cancelled"
+      },
+      "image_states": [
+        "ready",
+        "ready",
+        "error",
+        "ready",
+        "cancelled"
+      ]
+    },
+    "transient_not_baked": [
+      "pending",
+      "streaming",
+      "running",
+      "saving",
+      "queued",
+      "paused"
+    ],
+    "derived_at_runtime": {
+      "job_paused": "retry_after/network_issue on the live job view (mock provider)",
+      "job_queued_running": "live in-memory job store; never persisted",
+      "job_streaming": "live job phase; never persisted"
+    },
+    "editor": {
+      "persisted": "existing universe/character/lorebook/promptbook/quick-reply/regex rows with compare tokens; one empty user book",
+      "transient": "dirty/saving/saved/save-error/validation/conflict/delete-confirm/deleting/loading are interaction states; locked is role/session-derived"
+    }
+  }
+}

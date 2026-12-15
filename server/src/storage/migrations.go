@@ -39,6 +39,53 @@ var profileMigrations = []migration{
 	{version: 19, name: "profile seed provenance", apply: profileSeedMigration},
 	{version: 20, name: "prompt text into user config", apply: profilePromptSnapshotMigration},
 	{version: 21, name: "per-ui state rows", apply: profileUIStateMigration},
+	{version: 22, name: "editor updated_at tokens", apply: profileEditorUpdatedAtMigration},
+	// v23 is reserved for the P6 cutover relabel: append it after v22, never renumber.
+}
+
+// profileEditorUpdatedAtMigration adds the sub-second write token behind the
+// editor's conditional saves. A table without its own updated_at takes
+// `updated_at`; a table whose integer updated_at must keep its type and JSON
+// shape takes `updated_at_token`. Legacy rows stay NULL (a null token), so the
+// first save writes unconditionally. Tables missing from an older fixture are
+// skipped and the column guard keeps a re-run a no-op.
+func profileEditorUpdatedAtMigration(ctx context.Context, tx writeTx) error {
+	columns := []struct {
+		table  string
+		column string
+	}{
+		{"user", "updated_at"},
+		{"api", "updated_at"},
+		{"connections", "updated_at"},
+		{"quick_reply", "updated_at_token"},
+		{"lorebook_book", "updated_at_token"},
+		{"lorebook", "updated_at_token"},
+	}
+	for _, target := range columns {
+		var table int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`,
+			target.table).Scan(&table); err != nil {
+			return err
+		}
+		if table == 0 {
+			continue
+		}
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`,
+			target.table, target.column).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx,
+			`ALTER TABLE `+target.table+` ADD COLUMN `+target.column+` TEXT`); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // profileUIStateMigration creates the per-UI state table and its scope

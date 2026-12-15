@@ -260,6 +260,41 @@ func (m *Manager) UIStateUsage(ctx context.Context, uiID string) (UIStateUsage, 
 	return usage, nil
 }
 
+// UIStateUISummary is one UI id's row and byte totals in a profile.
+type UIStateUISummary struct {
+	UIID  string
+	Rows  int64
+	Bytes int64
+}
+
+// ListUIStateUsage returns one summary per UI id, ordered by ui_id. It backs
+// the dbtool verification mode; the empty table returns an empty slice.
+func (m *Manager) ListUIStateUsage(ctx context.Context) ([]UIStateUISummary, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rows, err := m.core.QueryContext(ctx,
+		`SELECT ui_id, COUNT(*), COALESCE(SUM(bytes), 0)
+		   FROM ui_state GROUP BY ui_id ORDER BY ui_id`)
+	if err != nil {
+		return nil, fmt.Errorf("storage: list ui state usage: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := []UIStateUISummary{}
+	for rows.Next() {
+		var summary UIStateUISummary
+		if err := rows.Scan(&summary.UIID, &summary.Rows, &summary.Bytes); err != nil {
+			return nil, fmt.Errorf("storage: scan ui state usage: %w", err)
+		}
+		out = append(out, summary)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("storage: list ui state usage: %w", err)
+	}
+	return out, nil
+}
+
 // PutUIState writes one value or patch inside one profile transaction. The
 // revision token, the size cap, and the usage caps are checked after the
 // mutation and before commit, so a rejected write changes nothing.

@@ -17,7 +17,7 @@ func TestQuickReplyCRUD(t *testing.T) {
 
 	first, err := store.UpsertQuickReply(ctx, storage.QuickReplyRecord{
 		Name: "greet", Text: "Hello {{user}}.", Shortcut: "/hi", Category: "social",
-	})
+	}, "")
 	if err != nil {
 		t.Fatalf("UpsertQuickReply: %v", err)
 	}
@@ -29,7 +29,7 @@ func TestQuickReplyCRUD(t *testing.T) {
 	}
 	second, err := store.UpsertQuickReply(ctx, storage.QuickReplyRecord{
 		Name: "ooc", Text: "(OOC: keep it short.)",
-	})
+	}, "")
 	if err != nil {
 		t.Fatalf("UpsertQuickReply second: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestQuickReplyCRUD(t *testing.T) {
 	// Upsert by name preserves creation time and position.
 	updated, err := store.UpsertQuickReply(ctx, storage.QuickReplyRecord{
 		Name: "greet", Text: "Hi there.", Shortcut: "/hello",
-	})
+	}, "")
 	if err != nil {
 		t.Fatalf("UpsertQuickReply update: %v", err)
 	}

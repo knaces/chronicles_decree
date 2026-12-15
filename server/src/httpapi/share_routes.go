@@ -59,6 +59,7 @@ func (h *handlers) exportItems(r *http.Request, kind, name string) ([]any, error
 			if err != nil {
 				return nil, err
 			}
+			entry.UpdatedAtToken = exportToken()
 			return []any{entry}, nil
 		}
 		entries, err := h.deps.Promptbook.List(ctx)
@@ -67,6 +68,7 @@ func (h *handlers) exportItems(r *http.Request, kind, name string) ([]any, error
 		}
 		out := make([]any, 0, len(entries))
 		for _, entry := range entries {
+			entry.UpdatedAtToken = exportToken()
 			out = append(out, entry)
 		}
 		return out, nil
@@ -76,6 +78,7 @@ func (h *handlers) exportItems(r *http.Request, kind, name string) ([]any, error
 			if err != nil {
 				return nil, err
 			}
+			entry.UpdatedAtToken = exportToken()
 			return []any{entry}, nil
 		}
 		entries, err := h.deps.Characters.List(ctx)
@@ -84,6 +87,7 @@ func (h *handlers) exportItems(r *http.Request, kind, name string) ([]any, error
 		}
 		out := make([]any, 0, len(entries))
 		for _, entry := range entries {
+			entry.UpdatedAtToken = exportToken()
 			out = append(out, entry)
 		}
 		return out, nil
@@ -198,6 +202,12 @@ func (h *handlers) prepareImport(kind string, mode library.Mode, raw json.RawMes
 		return nil, fmt.Errorf("%w: unsupported import kind %q", apperr.ErrValidation, kind)
 	}
 }
+
+// exportToken is the RFC3339Nano write token stamped into an exported
+// character/promptbook envelope. The envelope is that entity's persistence
+// form: a file without the key loads as a null token, and every export carries
+// a fresh one.
+func exportToken() string { return time.Now().UTC().Format(time.RFC3339Nano) }
 
 func bundleFileName(kind, name string) string {
 	if kind == "" {

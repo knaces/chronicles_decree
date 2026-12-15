@@ -49,6 +49,20 @@ function snapshot(overrides: Partial<ChatSyncSnapshot> = {}): ChatSyncSnapshot {
   });
 }
 
+/** One current turn whose primary stage has no text yet: the fresh-scope case. */
+function emptyPrimary(): ChatSyncSnapshot {
+  return fakeSnapshot({
+    current_turn: {
+      anchor_id: 42,
+      position: 2000,
+      slots: [
+        slot({ key: "user", committed: 42, pending: false }),
+        slot({ key: "main", position: 3000 }),
+      ],
+    },
+  });
+}
+
 describe("createChatOverlay", () => {
   it("maps slots to stages and never maps the boundary", () => {
     const overlay = createChatOverlay();
@@ -127,6 +141,76 @@ describe("createChatOverlay", () => {
     overlay.applyEvent("stream_retract", { slot: "main", chars: 2 }, 12);
     expect(overlay.getState().stageText.get("main")).toBe("helloabcd");
     expect(overlay.getState().structureRev).toBe(structureRev);
+  });
+
+  it("marks an empty stage streaming on its first non-empty delta, once", () => {
+    const overlay = createChatOverlay();
+    overlay.applySnapshot(emptyPrimary());
+    const structureRev = overlay.getState().structureRev;
+    expect(overlay.getState().stages[0].streaming).toBe(false);
+
+    // An empty delta carries no text: still a reservation, no bump.
+    overlay.applyEvent("stream_delta", { slot: "main", text: "" }, 11);
+    expect(overlay.getState().stages[0].streaming).toBe(false);
+    expect(overlay.getState().structureRev).toBe(structureRev);
+
+    overlay.applyEvent("stream_delta", { slot: "main", text: "Hel" }, 12);
+    expect(overlay.getState().stages[0].streaming).toBe(true);
+    expect(overlay.getState().structureRev).toBe(structureRev + 1);
+
+    // Every later token is text-only: no second projection.
+    overlay.applyEvent("stream_delta", { slot: "main", text: "lo" }, 13);
+    expect(overlay.getState().stageText.get("main")).toBe("Hello");
+    expect(overlay.getState().stages[0].streaming).toBe(true);
+    expect(overlay.getState().structureRev).toBe(structureRev + 1);
+  });
+
+  it("clears the streaming mark only when a retraction empties the stage", () => {
+    const overlay = createChatOverlay();
+    overlay.applySnapshot(emptyPrimary());
+    overlay.applyEvent("stream_delta", { slot: "main", text: "abc" }, 11);
+    const marked = overlay.getState().structureRev;
+
+    overlay.applyEvent("stream_retract", { slot: "main", chars: 1 }, 12);
+    expect(overlay.getState().stageText.get("main")).toBe("ab");
+    expect(overlay.getState().stages[0].streaming).toBe(true);
+    expect(overlay.getState().structureRev).toBe(marked);
+
+    overlay.applyEvent("stream_retract", { slot: "main", chars: 5 }, 13);
+    expect(overlay.getState().stageText.get("main")).toBe("");
+    expect(overlay.getState().stages[0].streaming).toBe(false);
+    expect(overlay.getState().structureRev).toBe(marked + 1);
+  });
+
+  it("clears the streaming mark on slot_final and on commit", () => {
+    const finalized = createChatOverlay();
+    finalized.applySnapshot(emptyPrimary());
+    finalized.applyEvent("stream_delta", { slot: "main", text: "abc" }, 11);
+    expect(finalized.getState().stages[0].streaming).toBe(true);
+    finalized.applyEvent("slot_final", { slot: "main", text: "abc" }, 12);
+    expect(finalized.getState().stages[0].streaming).toBe(false);
+    expect(finalized.getState().stageText.get("main")).toBe("abc");
+
+    const committed = createChatOverlay();
+    committed.applySnapshot(emptyPrimary());
+    committed.applyEvent("stream_delta", { slot: "main", text: "abc" }, 11);
+    committed.applyEvent(
+      "turn_committed",
+      { slot: "main", committed_id: 55, position: 3000, text: "abc" },
+      12,
+    );
+    expect(committed.getState().stages[0].streaming).toBe(false);
+
+    // A reset rebuilds the stage with the mark cleared.
+    const reset = createChatOverlay();
+    reset.applySnapshot(emptyPrimary());
+    reset.applyEvent("stream_delta", { slot: "main", text: "abc" }, 11);
+    reset.applyEvent("current_turn_reset", {
+      anchor_id: 42,
+      position: 2000,
+      slots: [slot({ key: "main", position: 3000 })],
+    }, 12);
+    expect(reset.getState().stages[0]?.streaming).toBe(false);
   });
 
   it("selects a candidate locally and rolls back on the server selection", () => {
@@ -264,6 +348,32 @@ describe("createChatOverlay", () => {
     expect(overlay.getState().stages).toEqual([]);
     expect(overlay.getState().placeholders).toEqual([]);
     expect(overlay.getState().anchorId).toBe(42);
+  });
+
+  it("drops a removed slot's stage and placeholder without moving the anchor", () => {
+    const overlay = createChatOverlay();
+    overlay.applySnapshot(snapshot());
+    const structureRev = overlay.getState().structureRev;
+
+    overlay.applyEvent("slot_remove", { slot: "party:2" }, 11);
+
+    const state = overlay.getState();
+    expect(state.stages.map((stage) => stage.slotKey)).toEqual(["main", "universe:1"]);
+    expect(state.placeholders.map((placeholder) => placeholder.stage)).toEqual([
+      "primary",
+      "followup",
+    ]);
+    expect(state.anchorId).toBe(42);
+    expect(state.anchorPosition).toBe(2000);
+    expect(state.structureRev).toBe(structureRev + 1);
+    expect(state.seq).toBe(11);
+
+    // A second remove of the same slot changes nothing structural.
+    overlay.applyEvent("slot_remove", { slot: "party:2" }, 12);
+    expect(overlay.getState().stages.map((stage) => stage.slotKey)).toEqual([
+      "main",
+      "universe:1",
+    ]);
   });
 
   it("keeps a local optimistic boundary until it is cleared", () => {

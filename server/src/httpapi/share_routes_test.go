@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func importJSONBundle(t *testing.T, url string, body []byte) (int, map[string]any) {
@@ -148,6 +149,49 @@ func TestJSONImportValidatesBeforeApplying(t *testing.T) {
 	for _, c := range chars.Characters {
 		if c.Name == testCode+"_ImportGuard" {
 			t.Fatalf("valid item was written before validation: %+v", chars.Characters)
+		}
+	}
+}
+
+// TestJSONExportCarriesUpdatedAtToken pins the envelope token on the export
+// path: exported character and promptbook items carry a fresh RFC3339Nano token
+// even though the row stores none.
+func TestJSONExportCarriesUpdatedAtToken(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	t.Cleanup(ts.Close)
+
+	res := doJSON(t, http.MethodPost, ts.URL+"/characters", `{"name":"Token","description":{"content":"Scout."}}`)
+	if res.StatusCode != http.StatusCreated {
+		res.Body.Close()
+		t.Fatalf("create character = %d", res.StatusCode)
+	}
+	created := decodeBody(t, res)
+	res.Body.Close()
+	characterName := created["name"].(string)
+
+	if r := doJSON(t, http.MethodPut, ts.URL+"/promptbook/token-export", `{"text":"Token text."}`); r.StatusCode != http.StatusOK {
+		r.Body.Close()
+		t.Fatalf("create promptbook = %d", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+
+	for _, target := range []string{
+		"/export?kind=character&name=" + characterName,
+		"/export?kind=promptbook",
+	} {
+		res := doJSON(t, http.MethodGet, ts.URL+target, "")
+		body := decodeBody(t, res)
+		res.Body.Close()
+		items, _ := body["items"].([]any)
+		if len(items) == 0 {
+			t.Fatalf("%s: items = %v", target, body["items"])
+		}
+		item, _ := items[0].(map[string]any)
+		token, _ := item["updated_at_token"].(string)
+		if _, err := time.Parse(time.RFC3339Nano, token); err != nil {
+			t.Fatalf("%s: token %q: %v", target, token, err)
 		}
 	}
 }

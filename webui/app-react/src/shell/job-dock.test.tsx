@@ -2,8 +2,9 @@
 import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it, vi } from "vitest";
-import { MantineProvider } from "@mantine/core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetAnnouncer } from "../a11y/announcer";
+import { AppProviders } from "../design/mantine-provider";
 import { JobDockShell } from "./job-dock";
 import type { JobDockShellProps } from "./job-dock";
 
@@ -17,6 +18,7 @@ function cards(count: number): ReactNode[] {
 
 interface Mounted {
   container: HTMLDivElement;
+  render(props: Partial<JobDockShellProps>): Promise<void>;
   unmount(): Promise<void>;
 }
 
@@ -24,24 +26,28 @@ async function renderDock(props: Partial<JobDockShellProps> = {}): Promise<Mount
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  const full: JobDockShellProps = {
-    activeCount: 0,
-    worstStatus: "queued",
-    items: [],
-    total: 0,
-    collapsed: false,
-    onOpenFeed: () => {},
-    ...props,
+  const render = async (next: Partial<JobDockShellProps>): Promise<void> => {
+    const full: JobDockShellProps = {
+      activeCount: 0,
+      worstStatus: "queued",
+      items: [],
+      total: 0,
+      collapsed: false,
+      onOpenFeed: () => {},
+      ...next,
+    };
+    await act(async () => {
+      root.render(
+        <AppProviders>
+          <JobDockShell {...full} />
+        </AppProviders>,
+      );
+    });
   };
-  await act(async () => {
-    root.render(
-      <MantineProvider>
-        <JobDockShell {...full} />
-      </MantineProvider>,
-    );
-  });
+  await render(props);
   return {
     container,
+    render,
     async unmount() {
       await act(async () => {
         root.unmount();
@@ -55,12 +61,47 @@ function dock(container: HTMLElement): HTMLElement | null {
   return container.querySelector<HTMLElement>('[data-ui-surface="job-dock"]');
 }
 
+function announced(container: HTMLElement): string {
+  return (
+    container.querySelector<HTMLElement>('[data-a11y-announcer="polite"]')
+      ?.textContent ?? ""
+  );
+}
+
+beforeEach(() => {
+  resetAnnouncer();
+});
+
 describe("JobDockShell", () => {
-  it("carries the surface hook and the live region", async () => {
+  it("carries the surface hook and no local live region", async () => {
     const view = await renderDock();
     try {
-      expect(dock(view.container)).not.toBeNull();
-      expect(view.container.querySelector('[aria-live="polite"]')).not.toBeNull();
+      const surface = dock(view.container);
+      expect(surface).not.toBeNull();
+      // The summary text stays for copy/paste, but the app-root regions speak.
+      expect(surface?.querySelector("[aria-live]")).toBeNull();
+      expect(surface?.querySelector('[role="status"]')).toBeNull();
+      expect(surface?.querySelector("[data-job-announcement]")?.textContent).toContain(
+        "0 active jobs",
+      );
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("announces a changed summary through the app-root announcer", async () => {
+    const view = await renderDock({ activeCount: 1, items: cards(1), total: 1 });
+    try {
+      // The mount paints the region text; it is not an announcement.
+      expect(announced(view.container)).toBe("");
+
+      await view.render({
+        activeCount: 2,
+        worstStatus: "running",
+        items: cards(2),
+        total: 2,
+      });
+      expect(announced(view.container)).toBe("2 active jobs, worst status running");
     } finally {
       await view.unmount();
     }

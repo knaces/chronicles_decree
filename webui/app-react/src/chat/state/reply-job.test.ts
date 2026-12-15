@@ -4,18 +4,25 @@
 // `reply-job-error-survives-dismiss`, `send-provisional-boundary-from-attempt`).
 
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createJobStore, jobStore } from "../../jobs/job-store";
 import type { JobStoreState } from "../../jobs/job-store";
 import { toJobRecord } from "../../jobs/job-types";
 import type { JobRecord } from "../../jobs/job-types";
+import { createFakeChatServer } from "../../test/chat-server";
 import { fakeJobView } from "../../test/job-fixtures";
 import {
+  cancelReply,
+  readCoverage,
   readPendingBoundary,
   readReplyJob,
   selectPendingBoundary,
   selectReplyJob,
 } from "./reply-job";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function rec(overrides: Partial<JobRecord> = {}): JobRecord {
   return { ...toJobRecord(fakeJobView()), ...overrides };
@@ -241,5 +248,89 @@ describe("stable snapshots", () => {
     expect(second).not.toBe(queued);
     expect(readReplyJob(99)).toBe(second);
     expect(readPendingBoundary(99)).not.toBe(boundary);
+  });
+});
+
+describe("readCoverage", () => {
+  it("is live with the target ids and the boundary range start while a job runs", () => {
+    jobStore.openAttempt({ requestId: "cov-1", chatId: 97, kind: "reply", text: "hi" });
+    try {
+      const idle = readCoverage(97);
+      expect(idle.live).toBe(true);
+      expect(idle.targetIds).toEqual([]);
+      expect(idle.rangeStart).toBeNull();
+      expect(readCoverage(97)).toBe(idle);
+
+      const bounded = readCoverage(97, { boundaryPosition: 2000 });
+      expect(bounded.rangeStart).toBe(2000);
+      expect(readCoverage(97, { boundaryPosition: 2000 })).toBe(bounded);
+      expect(readCoverage(97, { boundaryPosition: 1500 }).rangeStart).toBe(1500);
+    } finally {
+      jobStore.remove("attempt:cov-1");
+    }
+  });
+
+  it("uses the smallest known target position as the range start", () => {
+    jobStore.mergeSnapshot([
+      fakeJobView({ id: "job_t", chat_id: 93, state: "running", turn_id: 12 }),
+    ]);
+    try {
+      const coverage = readCoverage(93, {
+        boundaryPosition: 4000,
+        positionOf: (turnId) => (turnId === 12 ? 1000 : null),
+      });
+      expect(coverage.live).toBe(true);
+      expect(coverage.targetIds).toEqual([12]);
+      expect(coverage.rangeStart).toBe(1000);
+    } finally {
+      jobStore.remove("job_t");
+    }
+  });
+
+  it("keeps a chat with no live text job out of range", () => {
+    const idle = readCoverage(96);
+    expect(idle).toEqual({ live: false, rangeStart: null, targetIds: [] });
+    expect(readCoverage(96)).toBe(idle);
+  });
+});
+
+describe("cancelReply", () => {
+  it("cancels the earliest queued/running text record", async () => {
+    const server = createFakeChatServer();
+    vi.stubGlobal("fetch", server.fetch);
+    const route = "/chats/95/jobs/job_early/cancel";
+    server.route(route, () => ({ status: 204 }));
+    jobStore.mergeSnapshot([
+      fakeJobView({ id: "job_late", chat_id: 95, state: "running", created_at: 200 }),
+      fakeJobView({ id: "job_early", chat_id: 95, state: "running", created_at: 100 }),
+    ]);
+    try {
+      await cancelReply(95);
+      expect(server.requests).toHaveLength(1);
+      expect(server.requests[0]?.method).toBe("POST");
+      expect(server.requests[0]?.path).toBe(route);
+    } finally {
+      jobStore.remove("job_late");
+      jobStore.remove("job_early");
+    }
+  });
+
+  it("is a no-op with no live record and swallows a 404", async () => {
+    const server = createFakeChatServer();
+    vi.stubGlobal("fetch", server.fetch);
+    await cancelReply(94);
+    expect(server.requests).toHaveLength(0);
+
+    server.route("/chats/94/jobs/job_gone/cancel", () => ({
+      status: 404,
+      body: { error: "not found" },
+    }));
+    jobStore.mergeSnapshot([fakeJobView({ id: "job_gone", chat_id: 94, state: "queued" })]);
+    try {
+      await expect(cancelReply(94)).resolves.toBeUndefined();
+      expect(server.requests).toHaveLength(1);
+    } finally {
+      jobStore.remove("job_gone");
+    }
   });
 });

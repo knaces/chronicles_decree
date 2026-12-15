@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/scroll"
@@ -66,42 +65,9 @@ func (m *Manager) syncGreetingTurnLocked(ctx context.Context, chatID int64) (sto
 	if err != nil {
 		return storage.ChatTurn{}, false, err
 	}
-	scenarioName := settings[SettingScenario]
-	if scenarioName == "" {
-		return storage.ChatTurn{}, false, nil
-	}
-	idx, err := strconv.Atoi(settings[SettingGreeting])
-	if err != nil || idx < 0 {
-		return storage.ChatTurn{}, false, nil
-	}
-	if m.universes == nil {
-		return storage.ChatTurn{}, false, nil
-	}
-	card, ok := m.universes.Get(settings[SettingUniverse])
-	if !ok {
-		return storage.ChatTurn{}, false, nil
-	}
-	sc, ok := card.Scenario(scenarioName)
-	if !ok || len(sc.FirstMessages) == 0 || idx >= len(sc.FirstMessages) {
-		return storage.ChatTurn{}, false, nil
-	}
-	turns, err := m.store.ListChatTurns(ctx, chatID)
-	if err != nil {
+	target, text, changed, err := m.resolveGreetingRewriteLocked(ctx, chatID, settings)
+	if err != nil || !changed {
 		return storage.ChatTurn{}, false, err
-	}
-	var target *storage.ChatTurn
-	for i := len(turns) - 1; i >= 0; i-- {
-		if turns[i].Origin == "greeting" {
-			target = &turns[i]
-			break
-		}
-	}
-	if target == nil || target.Role != "assistant" || target.Member != nil {
-		return storage.ChatTurn{}, false, nil
-	}
-	text := m.greetingVariants(ctx, chatID, card.Name, sc.FirstMessages)[idx].Text
-	if target.Text == text {
-		return *target, false, nil
 	}
 	if err := m.store.EditChatTurnText(ctx, chatID, target.ID, text); err != nil {
 		return storage.ChatTurn{}, false, err
@@ -110,9 +76,8 @@ func (m *Manager) syncGreetingTurnLocked(ctx context.Context, chatID int64) (sto
 	if err != nil {
 		return storage.ChatTurn{}, false, err
 	}
-	// The row keeps its id/position, so the open panel and the scroll engine
-	// both need the rewritten text. A greeting is not a prompt user turn:
-	// no prompt metadata goes stale.
+	// The row keeps its id/position, so the scroll engine needs the rewritten
+	// text. A greeting is not a prompt user turn: no prompt metadata goes stale.
 	m.notify(chatID, scroll.Change{OldestTouched: target.ID, Kind: scroll.ChangeEdited})
 	return updated, true, nil
 }
@@ -149,6 +114,12 @@ func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text strin
 	}
 	updated, err := m.store.ChatTurnByID(ctx, chatID, turnID)
 	if err != nil {
+		return err
+	}
+	// The edit badge is first-class metadata written only here; the re-read
+	// carries the stale prompt flag so both survive together.
+	updated.Meta.Edited = true
+	if err := m.store.SetChatTurnMeta(ctx, chatID, turnID, updated.Meta); err != nil {
 		return err
 	}
 	// A current-turn row updates its in-panel candidate; an older row only
@@ -269,8 +240,13 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 	}
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	// A live generation owns the turned boundary and everything after it; a
-	// destination inside that range would reorder rows the job still writes.
+	// A live generation owns the turned boundary and everything after it. The
+	// end destination is always inside that range, so a move-to-end is refused
+	// even when the moved row itself is older.
+	live := m.jobs.liveTextJob(chatID)
+	if live != nil && beforeTurnID == 0 {
+		return busyRefused(live, "move")
+	}
 	if err := m.ensureMutable(ctx, chatID, turnID, "move"); err != nil {
 		return err
 	}
@@ -305,7 +281,16 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 	if err := m.store.TouchActivity(ctx, chatID); err != nil {
 		return err
 	}
-	m.turns.DropTurn(chatID)
+	// Publish the new order after the commit; a live turn survives an older
+	// row's move, so only a non-live overlay is dropped.
+	moved, err := m.store.ChatTurnByID(ctx, chatID, turnID)
+	if err != nil {
+		return err
+	}
+	m.turns.PublishHistoryPatch(chatID, moved)
+	if live == nil {
+		m.turns.DropTurn(chatID)
+	}
 	oldest := turnID
 	if beforeTurnID > 0 && beforeTurnID < oldest {
 		oldest = beforeTurnID

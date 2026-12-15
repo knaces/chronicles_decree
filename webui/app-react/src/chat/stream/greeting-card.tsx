@@ -3,7 +3,7 @@
 // but no regenerate entries because there is nothing to generate. The start
 // border uses `--ui-dialogue` for the spec's violet accent.
 
-import type { CSSProperties, ReactElement } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { ActionIcon, Badge, Group, Paper, Text, Tooltip } from "@mantine/core";
 import { IconDotsVertical } from "@tabler/icons-react";
 import { CardMenu } from "./message-card";
@@ -18,6 +18,8 @@ export interface GreetingCardProps {
   ordinal: number;
   variants?: VariantControlProps | null;
   actions?: MenuAction[];
+  /** Replaces the internal kebab when supplied (P2-10); absent renders today's DOM. */
+  actionBar?: ReactNode;
 }
 
 const CARD_STYLE: CSSProperties = {
@@ -47,6 +49,7 @@ export function GreetingCard({
   ordinal,
   variants,
   actions = [],
+  actionBar,
 }: GreetingCardProps): ReactElement {
   return (
     <CardMenu actions={actions} target={row}>
@@ -65,7 +68,9 @@ export function GreetingCard({
                 Greeting
               </Badge>
             </Group>
-            {actions.length > 0 ? (
+            {actionBar !== undefined ? (
+              actionBar
+            ) : actions.length > 0 ? (
               <Tooltip label="Message actions">
                 <ActionIcon
                   aria-label="Message actions"

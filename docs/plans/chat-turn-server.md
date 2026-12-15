@@ -1,6 +1,6 @@
 # Chat turn server refactor (D-169) - implementation plan
 
-**Status:** APPROVED FOR IMPLEMENTATION (2026-12-11; [ui-integration-lock.md](ui-integration-lock.md) I-22). **S1, S2, and S3 COMPLETE (2026-12-12)**; S4-S5 remain gated per I-22. S1-S5 are integrated into the UI program, not deferred: S1 ships with P3A B1, S2/S3 with P3A B2 and P3B, and S4/S5 land before the P6 cutover. There is no "UI cutover without the server refactor" path. The model is [chat-turn-flow-position.md](chat-turn-flow-position.md) section 6 (M-1..M-21, R1-R6, F1-F25; MODEL LOCKED); this page does not redefine it. Section 13 records the review findings and conditions.
+**Status:** APPROVED FOR IMPLEMENTATION (2026-12-11; [ui-integration-lock.md](ui-integration-lock.md) I-22). **S1, S2, S3, and S4 COMPLETE (2026-12-12)**; S5 (final cross-plan review) remains. S1-S5 are integrated into the UI program, not deferred: S1 ships with P3A B1, S2/S3 with P3A B2 and P3B, and S4/S5 land before the P6 cutover. There is no "UI cutover without the server refactor" path. The model is [chat-turn-flow-position.md](chat-turn-flow-position.md) section 6 (M-1..M-21, R1-R6, F1-F25; MODEL LOCKED); this page does not redefine it. Section 13 records the review findings and conditions.
 
 **Read with:** [ui-chat-stream.md](ui-chat-stream.md) 1-3, 8-10 (the consumer contract), [ui-composer-jobs.md](ui-composer-jobs.md) 5.9-5.13 (Stop & Send, R1-R6, M-21 coverage), [chat.md](../subsystems/chat.md), [chat-reply.md](../subsystems/chat-reply.md), [prompting.md](../subsystems/prompting.md), [prompting-scroll.md](../subsystems/prompting-scroll.md).
 
@@ -353,7 +353,7 @@ One primitive, `regenerate(ctx, chatID, afterTurnID, stages StageMask)`.
 
 **Snapshot**
 
-- `current_turn.anchor_id` is always the boundary row id, including a greeting. `slots` are the overlay stages; an empty tail after a boundary yields an empty slot list. Keep `epoch`, `seq`, `history`, `jobs`, `locked`.
+- `current_turn.anchor_id` is always the boundary row id, including a greeting. `slots` are the overlay stages; an empty tail after a boundary yields only the boundary identity slot (no tail/pending slot; pending comes from an active generation). Keep `epoch`, `seq`, `history`, `jobs`, `locked`.
 - `anchor_id` must match a row that is in `history` when the window contains it; committed rows appear in both `history` and their slot (`committed`), so a snapshot consumer sees one row once (`chat-sync.ts:335-352` records the previous shape). Do not remove the row from `history` when it commits.
 - The snapshot is derived from the boundary query, not the 200-row window. If the boundary is outside the window, the client loads it; do not synthesize a fake endpoint.
 - **Snapshot consistency.** Capture `epoch`/`seq` before reading `history`/scope (or under the same chat read lock), then let the client replay events with `seq > captured`. A commit that lands during the read may appear both in the snapshot and in a replayed event; dedupe by row id. Do not set the snapshot seq from a state read that happens after the history read without replaying the intervening events; a client drops `seq <= snapshot.seq`, so that race would lose a row. Add a sync test that commits between the two reads.
@@ -545,7 +545,7 @@ go vet ./...
 
 **Goal.** R2-R6/F20-F24 are real operations on one primitive; deleting a boundary removes exactly its turn; unselected candidates can be deleted; all destructive paths are guarded and publish consistent events.
 
-**Status:** COMPLETE (2026-12-12), landed in three verified runs. Verification: `go build ./...` and `go vet ./...` exit 0; scoped `go test ./src/chat ./src/storage ./src/httpapi -run 'TestRegenerate|TestDelete|TestTurnFlow|TestChatSync|TestParty|TestCandidate'` exit 0; full `go test ./src/... -count=1` exit 0; docsgen regenerates the new route and reports no finding in a file this phase touched. One repo-wide finding predates the phase and keeps `-check` red: R10 rejects `docs/AGENTS.md` at the docs root, which is the tracked documentation standards file; resolving it is a docs-ownership decision, not an S3 code change. Exit cases: `TestF5RegenerateResponse`, `TestF5FollowupOnly`, `TestF20RegenerateTurn`, `TestF21RegenerateParty`, `TestF22GenerateReply`, `TestF23RegenerateOlder`, `TestF8BoundedDelete`, `TestF8RangeDelete`, `TestF24DeleteResponse`, `TestF24DeleteCandidate`, `TestDeleteCandidateRoute`, `TestDeleteOldTurnKeepsLiveTurn`, `TestRegenerateGreetingRefused`, `TestRegenerateBusyRefused`, `TestRegeneratePartyGenerateMapsR3`, `TestDeleteChatTurnRangeTies/Ties/Slices/Images/ImageNullAnchor/Parents/ImageTie`.
+**Status:** COMPLETE (2026-12-12), landed in three verified runs. Verification: `go build ./...` and `go vet ./...` exit 0; scoped `go test ./src/chat ./src/storage ./src/httpapi -run 'TestRegenerate|TestDelete|TestTurnFlow|TestChatSync|TestParty|TestCandidate'` exit 0; full `go test ./src/... -count=1` exit 0; docsgen regenerates the new route and `go run ./cmd/docsgen -root .. -check` exits 0 (R10 now allows the tracked `docs/AGENTS.md` standards file at the docs root). Exit cases: `TestF5RegenerateResponse`, `TestF5FollowupOnly`, `TestF20RegenerateTurn`, `TestF21RegenerateParty`, `TestF22GenerateReply`, `TestF23RegenerateOlder`, `TestF8BoundedDelete`, `TestF8RangeDelete`, `TestF24DeleteResponse`, `TestF24DeleteCandidate`, `TestDeleteCandidateRoute`, `TestDeleteOldTurnKeepsLiveTurn`, `TestRegenerateGreetingRefused`, `TestRegenerateBusyRefused`, `TestRegeneratePartyGenerateMapsR3`, `TestDeleteChatTurnRangeTies/Ties/Slices/Images/ImageNullAnchor/Parents/ImageTie`.
 
 **S3 deviations (binding on S4/S5).**
 - `StartParty` enqueues a zero mask so entry resolution computes the R3 mask; an explicit mask only narrows. `regenerate` is the only caller of the delete primitive.
@@ -657,7 +657,95 @@ Both call one unexported `deleteChatTurnsWhere(ctx, chatID, where string, args [
 
 **Exit.** Full server harness and docs; report the F-id matrix. Stop for the final review.
 
+#### S4 execution spec (locked 2026-12-12)
+
+**Live anchors (verified 2026-12-12).** `greetingSeedFromSettings` `chat/greeting.go:30`; `InitChatSession` `storage/session_write.go:34` (seed at `:65`); `appendScenarioGreetingLocked` `chat/greeting.go:65`; `applySettingsLocked` `chat/settings.go:305`; settings notify `chat/settings.go:88`; greeting patch `chat/settings.go:80-87`, `:320-332`; `syncGreetingTurnLocked` `chat/turns.go:64`; `DeleteTurn` `chat/turns.go:228`; `MoveTurn` `chat/turns.go:266`; `MoveChatTurn` `storage/chatlog_position.go:21`; `BranchSession` `chat/branch.go:32`; `CloneChatBranch` `storage/branch.go:37`; `ensureMutable` `chat/guards.go:17`; `rangeStart` `chat/guards.go:42`; `isBoundary` `chat/turnoverlay.go:15`; `nextBoundaryEdge` `chat/turns.go:180`; `publishDeletedRowsLocked` `chat/turns.go:197`. Absent: `scripts/check-turnflow-ids.ps1`; greeting-append `ChangeAppended`; greeting/settings live-job 409; move-to-end live guard; move `history_patch`; `(position,id)` branch cutoff.
+
+**Decisions (binding).**
+
+| ID | Decision |
+|---|---|
+| S4-D1 | Scenario-change append notifies `ChangeAppended` and greeting rewrite notifies `ChangeEdited`; `PublishHistoryPatch` targets the written row only. Remove the generic last-row greeting patch in `UpdateSettings` when it duplicates the rewrite patch. |
+| S4-D2 | Greeting/scenario mutation while a text job is live is refused `ErrBusy` (kind/id in the message) when the row to rewrite or the append position is at/after `rangeStart`; `ClearQueued` stays. |
+| S4-D3 | Branch cutoff is `(position,id) <= (target.Position,target.ID)` (R-1 tie-break). A same-position higher-id row after the target never copies. |
+| S4-D4 | `MoveTurn` refuses `before=0` while live (the tail is inside the live range). An allowed older-row move preserves the live overlay: no `DropTurn` while a text job is live; `DropTurn` only when no live turn. |
+| S4-D5 | Move publishes `history_patch` for the moved row after the storage commit and before the overlay reset/close. |
+| S4-D6 | The model doc has no literal `F17` token (only the `**17. autopilot**` flow-section heading), so the checker derives required ids from 6.4 first-cell rows, doc `F<id>` tokens, and the 6.4 numbered flow-section headings; required is the contiguous range `1..max`, and a model-side gap throws before the Go check. |
+| S4-D7 | TS flow ids were pending until the P3A/P3B renames land; a partially-tagged TS file fails. **Amended in S5:** the checker scans the four React flow suites (`chat/host/stream-flows.test.tsx`, `chat/host/lifecycle-flows.test.tsx`, `chat/stream/stream-scenarios.test.tsx`, `chat/stream/project-stream.test.ts`), matches `F<id>` titles with a non-digit lookahead, and reports the landed count; missing TS ids are fatal only under `-RequireTs`, which is the P6 cutover gate and is not wired into `check.ps1`. |
+| S4-D8 | F-prefixed cases may live in the owning package's test file (HTTP/scroll facts) instead of `chat/turnflow_test.go`; the checker scans every `server/src/**/*_test.go`. |
+| S4-D9 | The golden trace extends to F1->F2->F3->F8 as `turnflow_f1_f2_f3_f8.golden`; the shorter golden is deleted. |
+
+**S4-A greeting (`chat/greeting.go`, `chat/settings.go`, `chat/turns.go`).**
+
+- `appendScenarioGreetingLocked` returns the written row and `appended bool`; `applySettingsLocked`/`UpdateSettings` publish `ChangeAppended` (new boundary) or `ChangeEdited` and one `history_patch` for that row. No prompt-stale mark.
+- Live guard per S4-D2 inside the settings path (rewrite row or `tail.Position+1000` append against `rangeStart`); refusal names the job kind/id and leaves the job running.
+- Fix the false comment at `chat/session_create.go:129-131` (the greeting row is written by `InitChatSession`).
+- Variants stay on `chat_info.greetings` + `settings.greeting_index`; no greeting candidate list is minted; older greeting rows stay sealed.
+- Greeting delete already routes through the bounded range delete and leaves `settings.greeting_index`; add the assertion instead of code.
+- Cases (in `chat/turnflow_test.go`): `TestF1GreetingAppend` (append notify + boundary membership + patch), `TestF1GreetingDelete` (bounded turn, later sealed turns kept, index untouched), `TestF1GreetingIndexRewrite` (ChangeEdited + patch + no stale mark + no candidate list), `TestF1GreetingRefusedWhileLive` (409; Job still running).
+
+**S4-B branch (`chat/branch.go`, tests).**
+
+- Cutoff predicate per S4-D3; no other copy change. Verify parents/meta remap and asset/favorites/settings copies stay untouched.
+- Source rows untouched; destination derives its own overlay lazily, so a mid-turn cut renders a shorter tail, never broken; greeting rows inside the cutoff stay boundaries by `origin`.
+- Cases: `TestF12Branch` (mid-turn cut at the first party row: source unchanged, destination shorter tail, parent remap, greeting copied), `TestF12BranchTieBreak` (same-position higher-id row excluded).
+
+**S4-C move (`chat/turns.go`, tests).**
+
+- Add the `before=0` live refusal (S4-D4); keep the existing `ensureMutable` checks for row and `before` destination.
+- Publish `history_patch` for the reread moved row (S4-D5). Keep `MarkAllPromptsStale`, reply-target clearing on move-to-end, `TouchActivity`.
+- Overlay: `DropTurn` only when no live text job; the guard already forbids moving the live boundary, so no live placeholder can anchor a moved row.
+- Keep the HTTP 204 shape.
+- Cases: `TestF25Move` (older move while live: job survives, row order + `history_patch`, derived membership after crossing a boundary, anchor by id), `TestF25MoveRefusedLive` (live boundary, `before` inside the range, and `before=0` all 409).
+
+**S4-D conformance cases (new files, no code change).**
+
+| Case | File | Assertion |
+|---|---|---|
+| `TestF4PartyGrouped` | `chat/turnflow_flows_test.go` | one row per member at `main+seq*1000`; grouped parse; no synthesized speaker |
+| `TestF4PartyError` | same | C-1 raw fallback row + job error; `party:group` terminated |
+| `TestF6EditUser` | same | row edit in place, FTS updated, compression/summary cleared, downstream stale, scope unchanged |
+| `TestF7EditAssistant` | same | same with candidate annotation updated and no reorder |
+| `TestF10Stop` / `TestF10Failure` / `TestF10PartyError` | same (rename `TestTurnFlowStopCompletes`, `TestTurnFlowFailureBeforeCommit`, `TestPartyGroupedParseFailure` in `s2_turnflow_test.go`) | stop commits the prefix, no marker; `slot_error` before `slot_remove`; no dangling slot |
+| `TestF11Resync` | same | seq gap -> snapshot; placeholder/candidates dropped, not merged; anchor by id |
+| `TestF13Swipe` (+ rename `TestSwipeDebounceOneWrite` -> `TestF13SwipeDebounce`) | same / `s2_turnflow_test.go` | immediate `slot_select`, one debounced write, no cascade, no stale badge |
+| `TestF17NoAutopilot` | same | tail with no user boundary anchors on the greeting; no synthetic row written |
+| `TestF14GuidedNoChat` | `httpapi/turnflow_guided_test.go` | no chat row, no chatlog row, no sync state before `POST /chats` |
+| `TestF15Actions` | `chat/turnflow_actions_test.go` | `action.Run` strips markup/commands from stored text; the reply summary writes to the committed row (no extra row; `meta.system` marks only injected rows, which keep their source) |
+| `TestF16ImageAnchor` | `chat/turnflow_image_test.go` | image job anchors to a turn and adds no `chatlog` row; no TTS runner |
+| `TestF18LoreNoRow` | `scroll/turnflow_lore_test.go` | lorebook/instructions surface as profile blocks; chatlog unchanged |
+
+**S4-E flow-id checker (`scripts/check-turnflow-ids.ps1`, `scripts/check.ps1`).**
+
+- Params: `-Model` (default `docs/plans/chat-turn-flow-position.md`), `-GoRoot` (default `server/src`), `-TsPath` (default: the four React flow suites listed in S4-D7 as amended), `-RequireTs`.
+- Model ids: 6.4 first-cell `F<id>` rows, `F<id>` doc tokens, and the 6.4 numbered flow-section headings; require contiguous `1..max` (a model-side gap throws before the Go check). Go: `func TestF<id>` with a non-digit lookahead across all `*_test.go`. TS: per S4-D7.
+- Print `turnflow ids: model=<n> go=<n> ts=<pending|n>`; throw with the missing ids. Wire into `scripts/check.ps1` after the docs check via `Invoke-Step "turnflow ids"`.
+
+**S4-F docs + goldens.**
+
+- `chat/turnflow_golden_test.go`: extend the trace to F8 and regenerate `testdata/turnflow_f1_f2_f3_f8.golden` with `-update`; delete the old golden. Review the trace shows greeting, both sends, and only the bounded turn's rows removed.
+- `docs/subsystems/chat.md:20,51`, `chat-reply.md:20,26,38,61`, `prompting.md:27,41,69`, `prompting-scroll.md:49,50,54`, `generation.md:37,63` (stale user-row-before-payload, newest-turn CT, pending-text, `slot_error`-unreachable, and regenerate-shape lines) rewritten in place. `http.md` only if the route family changes (it does not).
+- Regenerate `docs/generated/*` with `scripts/docs.ps1`; `PLAN.md` + changelog by the orchestrator.
+
+**S4 verification.** `go build ./...`, `go vet ./...`, scoped `go test ./src/chat ./src/storage ./src/httpapi ./src/scroll`, the checker, then the section 9 full matrix sequentially (no parallel full-suite runs).
+
+**S4 COMPLETE (2026-12-12).** Verification: `go build ./...` and `go vet ./...` exit 0; full `go test ./... -count=1` 52 packages ok, 0 failures; coverage `72.9%` total with every package floor ok (chat 78.1, chat/prompt 92.8, httpapi 67.6, scroll 87.1, storage 56.0); `go run ./cmd/docsgen -root ..` rewrote `docs/generated/*`; `-check` fails on exactly one external line (below) and on no S4 file; `scripts/check-turnflow-ids.ps1` prints `model=25 go=25 ts=pending` and exits 0. `go test -race` cannot run in this environment (`gcc` absent; `CGO_ENABLED=1` fails with `C compiler "gcc" not found`); the race run remains an environment-gated item for a machine with cgo.
+
+S4 deviations (binding on S5, recorded):
+
+- `chat/settings_test.go` `TestUpdateSettings` asserted the old single-notify contract; it now expects `ChangeAppended` then `ChangeSettings` for an empty-log scenario switch (S4-D1). No production behavior beyond the locked spec.
+- F15 "summary row with `meta.system`" in the S4-D table was wrong: `action.Run` writes the summary to the committed row's `summary` column and creates no system row; the only `meta.system` row is the injected greeting, which keeps `origin=greeting`/`source=injected`. The test pins the actual pipeline.
+- The checker's F17 anchor is the 6.4 numbered flow-section heading (`**17. autopilot**`), not an `F17` token, which the model doc does not contain (S4-D6).
+- `TestF4PartyError` and `TestF10PartyError` share the C-1 fixture by design: F4 asserts the row/event result, F10 asserts the terminal `slot_error`/`slot_remove` order.
+- The golden trace deletes the last opened turn, so "leaves later rows" is demonstrated as "earlier turn untouched"; a middle-turn bounded delete stays covered by `TestF8BoundedDelete`.
+- `docsgen -check` failed during S4 on `docs/plans/ui-composer-jobs.md:667` (a non-ASCII section-sign escape written by the parallel P3B session, R4 check). Fixed in S5 together with the same byte in this file (section 6 S4 deviation line); the S5 gate re-runs `docsgen -check` and passes.
+
+
+
+
 ### Phase S5 - Final cross-plan review (the user's overview session)
+
+**Status:** COMPLETE (2026-12-12). Findings S5-F1..S5-F9 applied; sign-off in 11.1; the plan stays in `docs/plans/` until the P6 cutover because that gate names this page's matrix and `-RequireTs`.
 
 **Goal.** One read of the whole D-169 plan after the piecemeal phases. No new feature work.
 
@@ -673,6 +761,111 @@ Checklist:
 8. Confirm AMD-1..AMD-7 are applied and sign the section 11 choices; no open question is silently defaulted.
 
 **Exit.** Reviewer signs the matrix; the plan is approved for implementation and moves to `docs/archive/plans/` only after completion.
+
+#### S5 execution spec (locked 2026-12-12)
+
+**Status:** COMPLETE (2026-12-12). Findings below are applied; sign-off rows are in 11.1.
+
+**Findings applied**
+
+| ID | Finding | Resolution |
+|---|---|---|
+| S5-F1 | The flow-id checker read one TS file that carries no flow ids, so its TS arm was blind (`ts=pending`) | `-TsPath` now defaults to the four React flow suites; TS ids match `F<id>` with a non-digit lookahead (so `F2_x` and `F10-x` match and `F20` is not read as `F2`); missing TS ids fail only under `-RequireTs`, the P6 cutover gate. `model=25 go=25 ts=20`. |
+| S5-F2 | O-10 (`prefix both`) was applied to Go only; 23 React flow cases carried hyphen titles with no id | Titles prefixed on `chat/host/lifecycle-flows.test.tsx` (14) and `chat/stream/stream-scenarios.test.tsx` (9); `chat/host/stream-flows.test.tsx` already compliant. `ui-chat-stream.md` section 10 records the suffix-only table convention. |
+| S5-F3 | `docsgen -check` failed on non-ASCII bytes in plan text (3 lines, 2 files) | Replaced with `section N` wording in `chat-turn-server.md` and `ui-composer-jobs.md`; `docsgen -check` passes. |
+| S5-F4 | `chat.md` said a late result is dropped by the "tail check" | Rewritten to "dropped by the turn token", matching `turn_commit.go` token validation. |
+| S5-F5 | Two M-21 rules had a guard in code but no named test | `TestTurnFlowSelectRefusedDuringGeneration` and `TestTurnFlowDeleteRefusedDuringGeneration` added; the older-row delete stays allowed (`TestDeleteOldTurnKeepsLiveTurn`). Select on a fresh-prompt turn is architecturally unreachable (the main slot is uncommitted, so the "not committed" validation fires before `ensureMutable`); the test therefore holds a committed party stage open. |
+| S5-F6 | `api-requests.md` has no request shapes for `reply`/`continue`/`regenerate`/`party/generate` | Pre-existing docsgen limitation: those handlers decode through `decodeBody`/`startJob`, and the generator reads only `route(...)`. Routes are present in `routes.md`; the request-shape gap is assigned to D-015 in `PLAN.md` rather than fixed by hand-editing generated output. |
+| S5-F7 | Five flow rows had no landed UI case although B2 met its own exit list (`regenerate-from-here` and `move-reposition` were table rows, not exit rows) | Assigned to `ui-chat-stream.md` Phase C with the exact case list; `-RequireTs` is the cutover gate. |
+| S5-F8 | S4-D7/S4-E described the old single-file TS behavior | Amended in place; no other S4 decision changes. |
+| S5-F9 | The full-suite gate flaked (`TestF4PartyError` "job did not finish", `TestTTLExpiryDropsResponseID` "response id before TTL") although both pass in isolation | `waitJob` and `waitSyncEvent` raise their wall-clock budget from 5 s to 30 s (test-only; the package runs every case with `t.Parallel()`, so a 5 s cap is a load test, not a job test). The scroll TTL case is a different class: its 1 s cache TTL is asserted after a full payload build, so it needs a clock/TTL seam or a direct cache read rather than a bigger sleep; logged in `PLAN.md` as a test-stability follow-up, not patched here. |
+
+**F matrix - server 25/25, UI 20/25**
+
+| Phase | F ids with a Go case |
+|---|---|
+| S1 | F1 `GreetingBoundary`, F2 `SingleSend`/`PriorScopeSealedOnSend`/`PromptCarriesMainExactlyOnce`, F3 `MultiSend`/`StaleDeltaRejected`, F4 `PartyIndividual`, F6 `EditUser`, F7 `EditAssistant`, F9 `Continue`, F13 `Swipe`, F19 `NoRowBeforeDispatch` |
+| S2 | F10 `Stop`/`Failure`/`PartyError`, F11 `Resync`, F13 `SwipeDebounce` |
+| S3 | F5 `RegenerateResponse`/`FollowupOnly`, F8 `BoundedDelete`/`RangeDelete`, F20 `RegenerateTurn`, F21 `RegenerateParty`, F22 `GenerateReply`, F23 `RegenerateOlder`, F24 `DeleteResponse`/`DeleteCandidate` (+ `TestDeleteCandidateRoute`) |
+| S4 | F1 `GreetingAppend`/`GreetingDelete`/`GreetingIndexRewrite`/`GreetingRefusedWhileLive`, F4 `PartyGrouped`/`PartyError`, F12 `Branch`/`BranchTieBreak`, F14 `GuidedNoChat`, F15 `Actions`, F16 `ImageAnchor`, F17 `NoAutopilot`, F18 `LoreNoRow`, F25 `Move`/`MoveRefusedLive` |
+
+UI landed with an `F<id>_` title (20): F1, F2, F3, F4, F5, F6, F8, F10, F11, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F24. Deferred to `ui-chat-stream.md` Phase C (5): F7 assistant edit, F9 continue, F12 branch, F23 regenerate-from-here, F25 move-reposition.
+
+**M-1..M-21 - one owner, one proof**
+
+| Rule | Owner seam | Proof |
+|---|---|---|
+| M-1 | `chatlog` row per settled message; snapshot dedupe by id | `TestF2SingleSend`, `TestSyncSnapshotSeparatesCurrentTurn` |
+| M-2 | `BeginWithUser` commits an identity slot with zero candidates | `TestF2SingleSend`, `TestTurnScopeF1GreetingBoundary` |
+| M-3 | `deriveTurnScope` (boundary -> tail) | `TestF17NoAutopilot`, `TestTurnScopeF1GreetingBoundary` |
+| M-4 | memory-only candidates, selected-only write | `TestF13Swipe`, `TestF24DeleteCandidate`; no candidate table in `storage` |
+| M-5 | per-message candidates, one pass per operation | `TestF20RegenerateTurn`, `TestF21RegenerateParty` |
+| M-6 | payload -> dispatch -> boundary row -> `start` | `TestF19NoRowBeforeDispatch`, `TestTurnFlowStartAfterBoundaryRow` |
+| M-7 | reserved positions per stage | `TestF4PartyIndividual`, `TestF2SingleSend` |
+| M-8 | withdrawn | no code; F4 has no inline case |
+| M-9 | stop writes existing text, no marker | `TestF10Stop` |
+| M-10 | six entries, one primitive | `TestF5`, `TestF20`, `TestF21`, `TestF22`, `TestF23`, `TestF24` |
+| M-11 | boundary + tail, ordinal by boundary, no column | `TestF1GreetingAppend`, `TestF17NoAutopilot`; no turn column |
+| M-12 | non-message rows are data | `TestF15Actions`, `TestF18LoreNoRow` |
+| M-13 | party/follow-up second-class | `TestF4PartyGrouped`, `TestF21RegenerateParty` |
+| M-14 | swipe never cascades or marks stale | `TestF13SwipeDebounce`, `TestF13Swipe`; UI `F13_primary_swipe_no_cascade` |
+| M-15 | `position` orders, `id` breaks ties, placeholders are reservations | `TestTurnScopeF1GreetingBoundary`, `TestDeleteChatTurnRangeTies`, `TestF11Resync` |
+| M-16 | server-authoritative buffer, selection-only debounce | `TestF13SwipeDebounce`, `TestF13Swipe` |
+| M-17 | destructive, response-anchored regeneration | `TestF23RegenerateOlder` |
+| M-18 | `pending` derived from the live job | `TestF10Stop`, `TestChatSyncSlotTerminal`; UI `reply-job.ts` |
+| M-19 | greeting is a boundary; variants are settings; not a regenerate target | `TestF1GreetingIndexRewrite`, `TestRegenerateGreetingRefused` |
+| M-20 | one main slot, refs stripped with everything after | `TestWindowMainRefsStripsRef`, `TestF2PromptCarriesMainExactlyOnce` |
+| M-21 | edit/delete/move/select refused while covered; range delete may cancel | `TestTurnFlowEditRefusedDuringGeneration`, `TestTurnFlowSelectRefusedDuringGeneration`, `TestTurnFlowDeleteRefusedDuringGeneration`, `TestF25MoveRefusedLive`, `TestJobTextAdmissionGuard` |
+
+**R1-R6 - one primitive, one proof**
+
+| Rule | Proof |
+|---|---|
+| R1 swipe | `TestF13Swipe`, `TestF13SwipeDebounce`; boundary-only if no candidates |
+| R2 regenerate universe | `TestF5RegenerateResponse` |
+| R3 party block | `TestF21RegenerateParty` (primary kept, candidates kept) |
+| R4 whole turn | `TestF20RegenerateTurn` |
+| R5 generate responses | `TestF22GenerateReply` |
+| R6 delete one response | `TestF24DeleteResponse`, `TestF24DeleteCandidate`, `TestDeleteCandidateRoute` |
+
+**TR-1..TR-16 - disposition**
+
+| Rule | Disposition |
+|---|---|
+| TR-1 | Implemented S1 - `chat/turnoverlay.go` is the only scope owner. |
+| TR-2 | Deleted S1 - `deriveCurrentTurn`/`currentTurnStart`/`currentTurnContains`/`currentTurnRows` absent (repo grep). |
+| TR-3 | Implemented S1 - payload then boundary row, `start` after the row. |
+| TR-4 | Implemented S2 - `slot_select` immediate, one coalesced write after 300 ms, flush list. |
+| TR-5 | Implemented S2 - prefix commit at reserved positions, no marker. |
+| TR-6 | Implemented S3 - one `regenerate` primitive (R2-R6, F23). |
+| TR-7 | Implemented S2 - `slot_error` stored then emitted before `slot_remove`; `party:group` never leaks. |
+| TR-8 | Implemented S1/S2 - `meta.phase=continue`, `origin` stays empty; the stale `origin='continue'` doc claim is gone. |
+| TR-9 | Client-owned - React annotation store (P3A B1/B2); server sends slots, never rows-as-render-source. |
+| TR-10 | Client-owned - `committedIds`/`historyForDisplay` replaced by the derived scope (P3A). |
+| TR-11 | Client-owned - optimistic boundary only; `F19_optimistic_boundary_not_in_tail` landed. |
+| TR-12 | Client-owned - `repairAfterClose` replaced by load triggers (P3A). |
+| TR-13 | Already satisfied - `chat_sync:1` at `/capabilities`; the client deletes the legacy job-stream turn model (P3A). |
+| TR-14 | Client-owned - `mergeTurnHistory` merges by id, older pages survive (landed). |
+| TR-15 | Implemented S1 - `scroll.Main` kinds, strip, main key as the response-id gate. |
+| TR-16 | Implemented S3 - `TurnEdge` + `DeleteChatTurnRange`/`DeleteChatTurnsAfter` over one transaction. |
+
+**S5 verification** (every step run after the last S5 edit; no production `.go` file changed in S5):
+
+| Gate | Result |
+|---|---|
+| `go build ./...`, `go vet ./...` | exit 0 |
+| `go test ./src/chat ./src/scroll -count=1` | exit 0 |
+| `go test ./... -count=1` | exit 0, 50 packages |
+| `go test ./src/... -coverprofile` + `covercheck` | 72.9% total (floor 65.0%), every package floor ok (chat 78.1, chat/prompt 92.8, httpapi 67.6, scroll 87.1, storage 56.0) |
+| `go run ./cmd/docsgen -root .. -check` | `docs: up to date`, `docs: curated checks passed` |
+| `scripts/check-turnflow-ids.ps1` | `model=25 go=25 ts=20`, exit 0 |
+| `scripts/check-turnflow-ids.ps1 -RequireTs` | exit 1 listing `F7, F9, F12, F23, F25` (the Phase C gap; this is the cutover gate) |
+| React: `npx tsc -p app-react/tsconfig.json --noEmit`, `npm run test:react -- src/chat/host src/chat/stream` | exit 0; 26 files / 206 tests pass |
+| `go test -race ./...` | environment-gated: no `gcc`/`cl`, `CGO_ENABLED=0` (unchanged since S4) |
+
+Flake evidence for S5-F9: one default-parallelism run failed `TestF4PartyError` and `TestTTLExpiryDropsResponseID`; both pass in isolation, a `-p 2` full run is green, and the default gate is green after the waiter-budget change. The scroll TTL fixture remains the logged follow-up.
+
+
 
 ---
 
@@ -822,6 +1015,30 @@ Each has a recommendation and a default. "Default" is what implementation will f
 | O-11 | Snapshot anchor outside the 200-row window | Load pages only, or add the anchor row to the snapshot | **Pages only** for now; `anchor_id` is enough; revisit if a real chat exceeds the window. Default: no extra field. |
 
 O-1/O-2 are model corrections; O-3..O-11 are implementation choices. The final review (S5) signs all of them; no open item is silently defaulted.
+
+### 11.1 S5 sign-off
+
+Signed 2026-12-12. Every row is verified against live code and a named test, not re-litigated.
+
+| # | Signed as | Evidence |
+|---|---|---|
+| O-1 | Withdrawn (M-8) | No inline party mode in `chat/party_*.go`; F4 has no inline clause; no `role=user` party path. |
+| O-2 | No stop marker | `turnoverlay.go:196` `settleStop` with `seal=false`; `s2_turnflow_test.go` asserts no `Extra["stopped"]`; no `partial`/`stopped` column or meta key. |
+| O-3 | Continue restricted to non-user tails | User-tail continue refused with `generate_required`; `TestF9Continue`; blank-prompt case routes to R5. |
+| O-4 | `POST /party/generate` maps to R3 | `StartParty` enqueues the R3 mask and resolves the current primary; no per-member target; `TestF21RegenerateParty`. |
+| O-5 | `{after_turn_id, stages}` | Single `regenerate` primitive; `TestF5/F20/F21/F22/F23`. |
+| O-6 | `slot_remove` added, `chat_sync` stays 1 | `turnmanager.go:520`; `sync_routes.go:15`; `TestChatSyncSlotTerminal`. |
+| O-7 | 300 ms server-side debounce + flush list | `turn_commit.go:60`; `TestF13SwipeDebounce`; flush sites settle/seal, stop, new generation, close. |
+| O-8 | Older greeting rows sealed | Variants only for the current scenario's newest greeting; `TestF1GreetingIndexRewrite`. |
+| O-9 | No server auto-cancel; client owns Stop & Send | `jobs_submit.go:204-213` refuses a second text job; range delete is the only cancel exception. |
+| O-10 | Prefix both (Go and TS) | Go `TestF<id>*`; React `F<id>_` titles across the four flow suites; checker `model=25 go=25 ts=20`. |
+| O-11 | Pages only, no extra snapshot field | `anchor_id` may sit outside the 200-row window; client pages. |
+
+AMD-1..AMD-7 are applied as recorded in section 3 and 3.1 (M-8 withdrawn, no stop marker, followup naming, greeting sealing, main role seam, AMD-6 B1/B2 split with TR-15, AMD-7 ids-new wording). Review findings R-1..R-9 are all closed by implementation: `(position,id)` edges, main key as a response-id gate, kept-slot reinstall, seq-before-reads snapshot, text-job admission, inbound-command split, summary clear on edit, move `before` destination guard, greeting/scenario live refusal.
+
+**R1 reachability - signed.** Reviewer accepted the S3 consequence: destructive-only regeneration (M-17/R2) plus memory-only candidates (M-4/M-16) means a new row holds one candidate, so multi-variant swiping is reachable only from kept predecessors (R3/F5) or a seeded test buffer. No model change, no candidate table, no schema migration. `TestF13Swipe`/`TestF13SwipeDebounce` remain the R1 proof.
+
+**Kept-slot tie-break - accepted as is.** `KeptSlots` (`turnmanager.go:217`) filters by reserved position only, unlike the `(position,id)` comparisons elsewhere. Reserved positions are unique within a turn (boundary at `MAX+1000`, party at `main+seq*1000`, follow-up after the last), so the reinstall is correct; no code change, recorded so a future position scheme does not silently reintroduce ties.
 
 ---
 

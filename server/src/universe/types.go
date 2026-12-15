@@ -46,6 +46,10 @@ type Universe struct {
 	CreatedBy string   `json:"created_by,omitempty"`
 	Version   string   `json:"version,omitempty"` // free-form string, not semver-parsed
 	Tags      []string `json:"tags,omitempty"`
+	// UpdatedAt is the RFC3339Nano write token carried in the persisted card
+	// envelope. Empty means the card predates the token; every card write
+	// stamps a fresh value.
+	UpdatedAt string `json:"updated_at,omitempty"`
 
 	// Example / PartyExample are plain generation text. Example is the
 	// normal universe example; PartyExample is used by party generation.

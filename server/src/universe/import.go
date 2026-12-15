@@ -485,11 +485,13 @@ func CardFileIn(dir string) (string, error) {
 		"%w: missing a card file (%s.json or %s)", ErrNotFound, base, fileName)
 }
 
-// cardFingerprint digests the card without loaded characters or gallery
-// assets (those are stored separately from the universe document).
+// cardFingerprint digests the card without loaded characters, gallery assets,
+// or the per-write token (those are not card content, and a token must not make
+// a re-import of the same card look new).
 func cardFingerprint(card Universe) (string, error) {
 	card.Characters = nil
 	card.Images = nil
+	card.UpdatedAt = ""
 	return identity.Fingerprint(card)
 }
 

@@ -5,6 +5,7 @@
 // `provisional` hides the identity metadata. Kebab and right-click share one
 // `Menu` and one `MenuAction[]` (P2 F-10). `CardMenu` is the shared menu shell;
 // the boundary and greeting cards import it rather than forking the pattern.
+// Footer copy is Mantine `CopyButton`: its own "Copied" flash and timer.
 
 import { useCallback, useRef, useState } from "react";
 import type {
@@ -13,8 +14,18 @@ import type {
   ReactElement,
   ReactNode,
 } from "react";
-import { ActionIcon, Badge, Group, Menu, Paper, Popover, Text, Tooltip } from "@mantine/core";
-import { IconCopy, IconDots, IconDotsVertical } from "@tabler/icons-react";
+import {
+  ActionIcon,
+  Badge,
+  CopyButton,
+  Group,
+  Menu,
+  Paper,
+  Popover,
+  Text,
+  Tooltip,
+} from "@mantine/core";
+import { IconCheck, IconCopy, IconDots, IconDotsVertical } from "@tabler/icons-react";
 import { MarkdownStream } from "./markdown-stream";
 import { MediaBlock } from "./media-block";
 import type { MediaBlockProps } from "./media-block";
@@ -37,6 +48,8 @@ export interface MessageCardProps {
   reasoning?: { text: string; expanded: boolean; onToggle(): void } | null;
   media?: MediaBlockProps | null;
   actions?: MenuAction[];
+  /** Replaces the internal kebab when supplied (P2-10); absent renders today's DOM. */
+  actionBar?: ReactNode;
   live?: boolean;
   edited?: boolean;
   compressed?: boolean;
@@ -140,6 +153,7 @@ export function MessageCard({
   reasoning,
   media,
   actions = [],
+  actionBar,
   live = false,
   edited = false,
   compressed = false,
@@ -149,11 +163,6 @@ export function MessageCard({
   const bodyText = row ? row.text : (text ?? "");
   const time = row && !provisional ? formatTime(row.ts) : "";
   const showMeta = row !== null && !provisional;
-
-  const copy = (): void => {
-    if (typeof navigator === "undefined" || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(bodyText).catch(() => {});
-  };
 
   const badges: ReactElement[] = [
     <Badge key="stage" size="xs" variant="light">
@@ -257,19 +266,30 @@ export function MessageCard({
 
           <Group gap="xs" justify="space-between" wrap="nowrap" style={FOOTER_STYLE}>
             <Group gap="xs" wrap="nowrap">
-              <Tooltip label="Copy">
-                <ActionIcon
-                  aria-label="Copy text"
-                  variant="subtle"
-                  size="sm"
-                  onClick={copy}
-                >
-                  <IconCopy size={14} aria-hidden />
-                </ActionIcon>
-              </Tooltip>
+              <CopyButton value={bodyText}>
+                {({ copied, copy }) => (
+                  <Tooltip label={copied ? "Copied" : "Copy"}>
+                    <ActionIcon
+                      aria-label="Copy text"
+                      variant="subtle"
+                      size="sm"
+                      onClick={copy}
+                      data-ui-copy={copied ? "copied" : "idle"}
+                    >
+                      {copied ? (
+                        <IconCheck size={14} aria-hidden />
+                      ) : (
+                        <IconCopy size={14} aria-hidden />
+                      )}
+                    </ActionIcon>
+                  </Tooltip>
+                )}
+              </CopyButton>
               {variants ? <VariantControl {...variants} /> : null}
             </Group>
-            {actions.length > 0 ? (
+            {actionBar !== undefined ? (
+              actionBar
+            ) : actions.length > 0 ? (
               <Tooltip label="Message actions">
                 <ActionIcon
                   aria-label="Message actions"

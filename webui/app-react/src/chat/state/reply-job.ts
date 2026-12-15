@@ -8,13 +8,19 @@
 // - `done` is a job-card state, never a `ReplyPhase`; dismissal never changes
 //   the phase (the turn notice outlives the card). `openAttempt` removes the
 //   chat's previous error/cancelled record, so the next attempt clears it.
+// - `readCoverage` is the one R1-R6/Edit gate: it re-exports
+//   `selectCoverage` (never a second frontier) and memoizes the result so a
+//   `useSyncExternalStore` read stays referentially stable.
 // - Import surface: `react` plus the jobs modules only (hard guard).
 
 import { useSyncExternalStore } from "react";
 import { jobStore } from "../../jobs/job-store";
 import type { JobStoreState } from "../../jobs/job-store";
-import { selectReplyRecords } from "../../jobs/job-selectors";
+import { selectCoverage, selectReplyRecords } from "../../jobs/job-selectors";
+import type { Coverage, CoverageOptions } from "../../jobs/job-selectors";
 import type { JobRecord } from "../../jobs/job-types";
+
+export type { Coverage, CoverageOptions };
 
 export type ReplyPhase = "idle" | "queued" | "running" | "error" | "cancelled";
 
@@ -110,6 +116,7 @@ export function selectPendingBoundary(
 interface SnapshotMemo {
   reply: Map<number, ReplyJobState>;
   boundary: Map<number, PendingBoundary | null>;
+  coverage: Map<string, Coverage>;
 }
 
 const snapshots = new WeakMap<JobStoreState, SnapshotMemo>();
@@ -117,7 +124,7 @@ const snapshots = new WeakMap<JobStoreState, SnapshotMemo>();
 function memoFor(state: JobStoreState): SnapshotMemo {
   const cached = snapshots.get(state);
   if (cached) return cached;
-  const created: SnapshotMemo = { reply: new Map(), boundary: new Map() };
+  const created: SnapshotMemo = { reply: new Map(), boundary: new Map(), coverage: new Map() };
   snapshots.set(state, created);
   return created;
 }
@@ -151,4 +158,44 @@ export function useReplyJob(chatId: number): ReplyJobState {
 
 export function usePendingBoundary(chatId: number): PendingBoundary | null {
   return useSyncExternalStore(subscribeJobs, () => readPendingBoundary(chatId));
+}
+
+/** Identity key of one coverage value: the fields a host branches on. */
+function coverageKey(chatId: number, value: Coverage): string {
+  return `${chatId}|${value.live ? 1 : 0}|${value.rangeStart ?? "-"}|${value.targetIds.join(",")}`;
+}
+
+/**
+ * The R1-R6/Edit gate for one chat, memoized to the fields it reports: the
+ * selector recomputes from the current state, but the returned object is the
+ * one the store state already produced for those fields.
+ */
+export function readCoverage(chatId: number, options?: CoverageOptions): Coverage {
+  const state = jobStore.getState();
+  const value = selectCoverage(state, chatId, options);
+  const memo = memoFor(state);
+  const key = coverageKey(chatId, value);
+  const cached = memo.coverage.get(key);
+  if (cached) return cached;
+  memo.coverage.set(key, value);
+  return value;
+}
+
+export function useJobCoverage(chatId: number, options?: CoverageOptions): Coverage {
+  return useSyncExternalStore(subscribeJobs, () => readCoverage(chatId, options));
+}
+
+/**
+ * Cancels the earliest live text job of one chat: the reply the composer would
+ * stop. `jobStore.cancel` leaves the record to the server event, so this is a
+ * pure intent with no optimistic mutation.
+ */
+export async function cancelReply(chatId: number): Promise<void> {
+  let earliest: JobRecord | undefined;
+  for (const record of selectReplyRecords(jobStore.getState(), chatId)) {
+    if (record.phase !== "queued" && record.phase !== "running") continue;
+    if (!earliest || isEarlier(record, earliest)) earliest = record;
+  }
+  if (!earliest) return;
+  await jobStore.cancel(earliest.id);
 }

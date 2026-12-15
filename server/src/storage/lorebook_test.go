@@ -29,7 +29,7 @@ func TestRenameLorebookBook(t *testing.T) {
 	}
 	if _, err := m.PutCoreLorebook(ctx, storage.LorebookRecord{
 		Scope: "user", Book: "old", Name: "entry", Config: `{"description":"x"}`, Enabled: true,
-	}); err != nil {
+	}, ""); err != nil {
 		t.Fatalf("put entry: %v", err)
 	}
 	if err := m.RenameLorebookBook(ctx, "user", "old", "new"); err != nil {

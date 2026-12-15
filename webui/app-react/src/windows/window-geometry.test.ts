@@ -8,6 +8,7 @@ import {
   cascadeGeometry,
   clampGeometry,
   defaultGeometry,
+  geometryAddressFor,
   geometryValue,
   readGeometry,
 } from "./window-geometry";
@@ -179,5 +180,58 @@ describe("geometryValue", () => {
       height: null,
       collapsed: false,
     });
+  });
+});
+
+const ADDRESS_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const ADDRESS_SCOPE = /^(ui|[a-z][a-z0-9]{0,15}:[A-Za-z0-9][A-Za-z0-9._-]{0,63})$/;
+
+function expectLegalAddress(instanceKey: string): { key: string; scope: string } {
+  const address = geometryAddressFor(instanceKey);
+  expect(ADDRESS_KEY.test(address.key), `${instanceKey} key=${address.key}`).toBe(true);
+  expect(ADDRESS_SCOPE.test(address.scope), `${instanceKey} scope=${address.scope}`).toBe(true);
+  expect(address.key).not.toMatch(/[@:#]/);
+  return address;
+}
+
+describe("geometryAddressFor", () => {
+  it("maps every documented instance shape into the row grammar", () => {
+    expect(geometryAddressFor("history@chat:1")).toEqual({ key: "history", scope: "chat:1" });
+    expect(geometryAddressFor("chat-settings@chat:1")).toEqual({
+      key: "chat-settings",
+      scope: "chat:1",
+    });
+    expect(geometryAddressFor("lorebook@chat:abc")).toEqual({
+      key: "lorebook",
+      scope: "chat:abc",
+    });
+    expect(geometryAddressFor("settings@global")).toEqual({ key: "settings", scope: "ui" });
+  });
+
+  it("keeps one distinct key per turn instance", () => {
+    expect(geometryAddressFor("turn-detail@chat:1#turn:7")).toEqual({
+      key: "turn-detail.turn.7",
+      scope: "chat:1",
+    });
+    expect(geometryAddressFor("turn-detail@chat:1#turn:8")).toEqual({
+      key: "turn-detail.turn.8",
+      scope: "chat:1",
+    });
+  });
+
+  it("hashes transient opaque and unparseable keys into legal stable addresses", () => {
+    const first = expectLegalAddress("guided@chat:12#universe#greeting");
+    const second = expectLegalAddress("guided@chat:12#universe#other");
+    expect(first.scope).toBe("chat:12");
+    expect(first.key).not.toBe(second.key);
+    expect(geometryAddressFor("guided@chat:12#universe#greeting")).toEqual(first);
+
+    const raw = expectLegalAddress("party:alpha");
+    expect(raw.scope).toBe("ui");
+    expect(geometryAddressFor("party:alpha")).toEqual(raw);
+
+    const long = expectLegalAddress(`party@chat:1#${"x".repeat(200)}`);
+    expect(long.key.length).toBeLessThanOrEqual(64);
+    expect(long.scope).toBe("ui");
   });
 });

@@ -57,7 +57,7 @@ func TestUniverseImageGallery(t *testing.T) {
 	saved, err := m.Save(universe.Universe{
 		Name:         card.Name,
 		Instructions: []universe.InstructionSet{{Name: "rules", Instructions: "Narrate better."}},
-	}, true)
+	}, true, "")
 	if err != nil {
 		t.Fatalf("save card: %v", err)
 	}

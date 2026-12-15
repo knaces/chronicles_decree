@@ -35,17 +35,37 @@ export interface PromptOptions {
 }
 
 export interface DiscardGuardOptions {
-  title?: string;
+  /** Names the surface inside the sheet, e.g. "Chat settings". */
+  surfaceTitle?: string;
   body?: ReactNode;
-  /** Save is omitted when the caller has no save path. */
-  onSave?: () => void;
+  /** Save renders only with `onSave`; `false` disables it with `saveReason`. */
+  canSave?: boolean;
+  saveReason?: string;
+  /** Copy shown after a failed save; `null` falls back to the default. */
+  saveError?: string | null;
+  /** Action labels; the multi-surface sheet says "Save all" / "Discard all". */
+  saveLabel?: string;
+  discardLabel?: string;
+  stayLabel?: string;
+  /** Resolving `false` or throwing keeps the sheet open and dirty. */
+  onSave?: () => void | Promise<boolean | void>;
   onDiscard: () => void;
   onStay?: () => void;
+  /** Stay + focus the first invalid field, so the sheet never traps. */
+  onReview?: () => void;
 }
 
 const DISCARD_TITLE = "Unsaved changes";
 const DISCARD_BODY =
   "Your edits are not saved. Save them to keep the work, discard them to lose it, or stay on this page.";
+const DISCARD_SAVE_ERROR = "The work could not be saved. Stay to try again, or discard the edits.";
+
+const DEFAULT_SAVE_LABEL = "Save";
+const DEFAULT_DISCARD_LABEL = "Discard";
+const DEFAULT_STAY_LABEL = "Stay";
+
+/** Distinguishes one sheet from the next so its transient state cannot leak. */
+let guardSequence = 0;
 
 /**
  * Pushes the dialog's one Esc entry and returns the modal id. The entry is
@@ -228,54 +248,176 @@ export function prompt(options: PromptOptions): string {
   return modalId;
 }
 
+export interface DialogOptions {
+  title: string;
+  /**
+   * The dialog body. It receives its own id-scoped close, so a form that writes
+   * on submit (never on a draft) can dismiss itself when the write resolves.
+   */
+  body(close: () => void): ReactNode;
+  /** Preferred max width in px; Mantine clamps it to the viewport. */
+  width?: number;
+  /** Runs on every exit path: an action, the close button, Esc, or the backdrop. */
+  onClose?: () => void;
+}
+
+/**
+ * A body-carrying dialog for a form whose controls commit one at a time (the
+ * party member and add-member dialogs, ui-remaining-surfaces.md 9.1). It rides
+ * the same `modals` entry and the same overlay-stack entry as `confirm` and
+ * `prompt`: no screen mounts a second `<Modal>` or a second Esc layer.
+ */
+export function dialog(options: DialogOptions): string {
+  const { title, body, width, onClose } = options;
+  let modalId = "";
+
+  modalId = trackDialog((close) =>
+    modals.open({
+      title,
+      centered: true,
+      size: width,
+      onClose: () => {
+        onClose?.();
+        close();
+      },
+      children: body(() => modals.close(modalId)),
+    }),
+  );
+
+  return modalId;
+}
+
+/** Shared between the dialog helper and its body: one flow, one close path. */
+interface DiscardFlow {
+  /** A save is in flight: Escape, the close button, and every action are inert. */
+  saving: boolean;
+  /** An action already ran, so the closing `onClose` must not report Stay. */
+  settled: boolean;
+}
+
 function DiscardGuardBody({
+  surfaceTitle,
   body,
+  canSave,
+  saveReason,
+  saveError,
+  saveLabel,
+  discardLabel,
+  stayLabel,
   onSave,
   onDiscard,
   onStay,
+  onReview,
+  flow,
+  setPending,
   onClose,
 }: {
+  surfaceTitle?: string;
   body: ReactNode;
-  onSave?: () => void;
+  canSave?: boolean;
+  saveReason?: string;
+  saveError?: string | null;
+  saveLabel?: string;
+  discardLabel?: string;
+  stayLabel?: string;
+  onSave?: () => void | Promise<boolean | void>;
   onDiscard: () => void;
   onStay?: () => void;
+  onReview?: () => void;
+  flow: DiscardFlow;
+  setPending(pending: boolean): void;
   onClose(): void;
 }): ReactElement {
+  const [pending, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const saveDisabled = pending || canSave === false;
+
+  const settle = (action: () => void) => {
+    flow.settled = true;
+    action();
+    onClose();
+  };
+
+  const runSave = async () => {
+    if (!onSave || saveDisabled) return;
+    setSaving(true);
+    setPending(true);
+    setError(null);
+    try {
+      const result = await onSave();
+      if (result === false) {
+        setError(saveError ?? DISCARD_SAVE_ERROR);
+        setSaving(false);
+        setPending(false);
+        return;
+      }
+      settle(() => {});
+    } catch {
+      setError(saveError ?? DISCARD_SAVE_ERROR);
+      setSaving(false);
+      setPending(false);
+    }
+  };
+
   return (
     <Stack gap="sm">
+      {surfaceTitle ? (
+        <Text size="sm" fw={500} data-ui-dialog-surface>
+          {surfaceTitle}
+        </Text>
+      ) : null}
       <DialogBody body={body} />
+      {canSave === false && saveReason ? (
+        <Text size="xs" c="dimmed" data-ui-dialog-save-reason>
+          {saveReason}
+        </Text>
+      ) : null}
+      {error ? (
+        <Text c="red" size="xs" data-ui-dialog-error>
+          {error}
+        </Text>
+      ) : null}
+      {pending ? (
+        <Text size="sm" c="dimmed" data-ui-dialog-pending>
+          Saving...
+        </Text>
+      ) : null}
       <Group justify="flex-end" gap="sm">
         <Button
           variant="default"
-          onClick={() => {
-            onStay?.();
-            onClose();
-          }}
+          disabled={pending}
+          onClick={() => settle(() => onStay?.())}
           data-ui-dialog-stay
         >
-          Stay
+          {stayLabel}
         </Button>
+        {onReview ? (
+          <Button
+            variant="default"
+            disabled={pending}
+            onClick={() => settle(onReview)}
+            data-ui-dialog-review
+          >
+            Review
+          </Button>
+        ) : null}
         {onSave ? (
           <Button
             variant="default"
-            onClick={() => {
-              onSave();
-              onClose();
-            }}
+            disabled={saveDisabled}
+            onClick={() => void runSave()}
             data-ui-dialog-save
           >
-            Save
+            {saveLabel}
           </Button>
         ) : null}
         <Button
           color="red"
-          onClick={() => {
-            onDiscard();
-            onClose();
-          }}
+          disabled={pending}
+          onClick={() => settle(onDiscard)}
           data-ui-dialog-discard
         >
-          Discard
+          {discardLabel}
         </Button>
       </Group>
     </Stack>
@@ -284,31 +426,74 @@ function DiscardGuardBody({
 
 export function discardGuard(options: DiscardGuardOptions): string {
   const {
-    title = DISCARD_TITLE,
+    surfaceTitle,
     body = DISCARD_BODY,
+    canSave,
+    saveReason,
+    saveError,
+    saveLabel = DEFAULT_SAVE_LABEL,
+    discardLabel = DEFAULT_DISCARD_LABEL,
+    stayLabel = DEFAULT_STAY_LABEL,
     onSave,
     onDiscard,
     onStay,
+    onReview,
   } = options;
+  const flow: DiscardFlow = { saving: false, settled: false };
+  // Mantine can reuse the modal fiber between two sheets, so the body is keyed
+  // per call: a stale "Saving..." or error from a closed sheet never leaks into
+  // the next decision.
+  guardSequence += 1;
+  const guardKey = `discard-guard-${guardSequence}`;
   let modalId = "";
+  let modalReady = false;
+
+  // Escape and the close button mean Stay, and both are inert while a write is
+  // in flight so a pending save can never be closed out from under itself.
+  const setPending = (pending: boolean) => {
+    flow.saving = pending;
+    if (!modalReady) return;
+    modals.updateModal({ modalId, closeOnEscape: !pending, withCloseButton: !pending });
+  };
 
   modalId = trackDialog((onClose) =>
     modals.open({
-      title,
+      title: DISCARD_TITLE,
       centered: true,
       closeOnClickOutside: false,
-      onClose,
+      onClose: () => {
+        // Mantine already decided to close (Escape, the close button, or our
+        // own `modals.close`); only an uncommitted close reports Stay. The
+        // overlay entry is always released, so no layer leaks.
+        if (!flow.saving && !flow.settled) {
+          flow.settled = true;
+          onStay?.();
+        }
+        onClose();
+      },
       children: (
         <DiscardGuardBody
+          key={guardKey}
+          surfaceTitle={surfaceTitle}
           body={body}
+          canSave={canSave}
+          saveReason={saveReason}
+          saveError={saveError}
+          saveLabel={saveLabel}
+          discardLabel={discardLabel}
+          stayLabel={stayLabel}
           onSave={onSave}
           onDiscard={onDiscard}
           onStay={onStay}
+          onReview={onReview}
+          flow={flow}
+          setPending={setPending}
           onClose={() => modals.close(modalId)}
         />
       ),
     }),
   );
+  modalReady = true;
 
   return modalId;
 }

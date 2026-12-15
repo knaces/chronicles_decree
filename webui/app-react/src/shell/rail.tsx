@@ -5,6 +5,12 @@
 // `data-ui-surface={"rail-" + side}` plus `data-rail-side`. Other styling hooks
 // are `data-rail-*` attributes; no new `data-ui-*` selector exists here.
 //
+// Landmarks and names (a11y, P5 Phase 6): the root is a `<nav id="rail-<side>">`
+// named by the rail title, its panel body is a named region when the rail passes
+// a label (the active surface title), and the tab list carries the rail title as
+// its `aria-label`. The wide header's chevron collapses the rail and names the
+// nav it controls; the collapsed icon rail already has its own toggle.
+//
 // The expanded rail owns the `Tabs` root that `RailTabStrip`/`TabPanels`
 // (tabs/tab-strip.tsx) render into: keepMounted={false} plus per-panel
 // `keepMounted={visited}` gives lazy first mount and keep-alive afterwards,
@@ -15,7 +21,13 @@
 
 import type { ReactElement, ReactNode } from "react";
 import { ActionIcon, Badge, Button, Menu, Tabs, Text, Tooltip } from "@mantine/core";
-import { IconPlus, IconRefresh } from "@tabler/icons-react";
+import {
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarRightCollapse,
+  IconPlus,
+  IconRefresh,
+} from "@tabler/icons-react";
+import { SurfaceBadgeSlot } from "../surfaces/badges";
 import { RAIL_COLLAPSED } from "./responsive";
 import type { RailSide } from "./responsive";
 import { isTabDirty } from "./tabs/dirty-guard";
@@ -107,7 +119,9 @@ export function Rail(props: RailProps): ReactElement {
   const title = props.title ?? (side === "left" ? "Left rail" : "Right rail");
 
   return (
-    <div
+    <nav
+      id={`rail-${side}`}
+      aria-label={title}
       data-ui-surface={`rail-${side}`}
       data-rail-side={side}
       data-rail-collapsed={isCollapsed ? "true" : undefined}
@@ -137,6 +151,15 @@ export function Rail(props: RailProps): ReactElement {
             count={rail.order.length}
             narrow={width < RAIL_NARROW_WIDTH}
             menu={props.menu}
+            onToggleCollapse={props.onToggleCollapse}
+            controlsId={`rail-${side}`}
+            collapseIcon={
+              side === "left" ? (
+                <IconLayoutSidebarLeftCollapse size={14} aria-hidden />
+              ) : (
+                <IconLayoutSidebarRightCollapse size={14} aria-hidden />
+              )
+            }
           />
           <Tabs
             keepMounted={false}
@@ -152,10 +175,11 @@ export function Rail(props: RailProps): ReactElement {
               side={side}
               tabs={items}
               activeId={rail.active}
+              label={title}
               onActivate={props.onActivate}
               onClose={props.onClose}
             />
-            <RailPanelBody>
+            <RailPanelBody label={activeDef?.title ?? title}>
               {rail.order.length === 0 ? (
                 <EmptyRail side={side} registry={registry} onOpenTab={props.onOpenTab} />
               ) : (
@@ -165,7 +189,7 @@ export function Rail(props: RailProps): ReactElement {
           </Tabs>
         </>
       )}
-    </div>
+    </nav>
   );
 }
 
@@ -218,6 +242,8 @@ export function IconRail(props: IconRailProps): ReactElement {
             {typeof item.count === "number" && item.count > 0 ? (
               <span data-rail-count="true">{item.count}</span>
             ) : null}
+            {/* Collapsed rail: the same registry badge the tab strip renders. */}
+            <SurfaceBadgeSlot tabId={item.id} />
           </ActionIcon>
         </Tooltip>
       ))}
@@ -234,14 +260,34 @@ export interface RailPanelHeaderProps {
   search?: ReactNode;
   filter?: ReactNode;
   onRefresh?(): void;
+  /** Collapses the rail from the header chevron; absent renders no chevron. */
+  onToggleCollapse?(): void;
+  /** The element the chevron controls (the rail nav). */
+  controlsId?: string;
+  /** Glyph for the collapse chevron; the shell passes the side's own icon. */
+  collapseIcon?: ReactNode;
 }
 
 /**
  * Panel chrome. `narrow` (the shell passes `width < 280`) collapses it to icon
  * plus count as specified in 7.5; the title stays available as a native hint.
+ * The wide header's collapse chevron is a disclosure that stays expanded while
+ * it is visible (it collapses the rail, which unmounts it).
  */
 export function RailPanelHeader(props: RailPanelHeaderProps): ReactElement {
-  const { title, icon, count, narrow, menu, search, filter, onRefresh } = props;
+  const {
+    title,
+    icon,
+    count,
+    narrow,
+    menu,
+    search,
+    filter,
+    onRefresh,
+    onToggleCollapse,
+    controlsId,
+    collapseIcon,
+  } = props;
 
   if (narrow) {
     return (
@@ -275,6 +321,18 @@ export function RailPanelHeader(props: RailPanelHeaderProps): ReactElement {
         </ActionIcon>
       ) : null}
       {menu}
+      {onToggleCollapse ? (
+        <ActionIcon
+          variant="subtle"
+          size="sm"
+          aria-label={`Collapse ${title}`}
+          aria-expanded="true"
+          aria-controls={controlsId}
+          onClick={onToggleCollapse}
+        >
+          {collapseIcon}
+        </ActionIcon>
+      ) : null}
     </div>
   );
 }
@@ -291,13 +349,17 @@ const headerStyle = {
 
 export interface RailPanelBodyProps {
   children: ReactNode;
+  /** Names the region; a panel that owns a heading passes its title. */
+  label?: string;
 }
 
-/** The only scroll owner inside the rail. */
-export function RailPanelBody({ children }: RailPanelBodyProps): ReactElement {
+/** The only scroll owner inside the rail; a region when it has a name. */
+export function RailPanelBody({ children, label }: RailPanelBodyProps): ReactElement {
   return (
     <div
       data-rail-body="true"
+      role={label === undefined ? undefined : "region"}
+      aria-label={label}
       style={{ flex: 1, minHeight: 0, minWidth: 0, overflow: "auto" }}
     >
       {children}

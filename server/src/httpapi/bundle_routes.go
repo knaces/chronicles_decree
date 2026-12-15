@@ -156,6 +156,7 @@ func (h *handlers) collectCharacterFiles(ctx context.Context, name string) ([]bu
 		exported.SourceKey = ""
 		exported.CreatedAt = 0
 		exported.UpdatedAt = 0
+		exported.UpdatedAtToken = exportToken()
 		prefix := "character_" + archiveSegment(sheet.Name)
 		entry, err := bundle.JSONFile(path.Join(prefix, "character.json"), exported)
 		if err != nil {

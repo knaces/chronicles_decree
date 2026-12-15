@@ -9,3 +9,4 @@
 - `chatlog.position`/`image.position` order rows; `id` is identity only; completed turns are the only turn state (no draft tables).
 - `chatlog.parent_id` is the authoritative reply target; `parent_ids` is primary-first; copy/branch paths remap both.
 - Delete closes the handle before removing the file and its `-wal`/`-shm` sidecars.
+- Inspection opens profiles with `OpenProfileReadOnly` (`mode=ro` + `query_only`); never migrate or checkpoint to read.

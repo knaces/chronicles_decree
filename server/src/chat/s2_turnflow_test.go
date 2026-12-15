@@ -68,6 +68,44 @@ func (s *scriptedCallTransport) Stream(_ context.Context, _ api.ResolvedConnecti
 	return call.text, nil
 }
 
+// holdSecondTransport completes its first provider call and holds the second
+// open, so the main reply is already committed while a party stage streams.
+type holdSecondTransport struct {
+	mu      sync.Mutex
+	calls   int
+	once    sync.Once
+	started chan struct{}
+	release chan struct{}
+}
+
+func newHoldSecondTransport() *holdSecondTransport {
+	return &holdSecondTransport{started: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (h *holdSecondTransport) Stream(ctx context.Context, _ api.ResolvedConnection, _ string,
+	_ []api.Message, _ api.ChatOptions, onDelta func(api.Delta) error) (string, error) {
+	h.mu.Lock()
+	h.calls++
+	call := h.calls
+	h.mu.Unlock()
+	if call == 1 {
+		if err := onDelta(api.Delta{Text: "first reply"}); err != nil {
+			return "", err
+		}
+		return "first reply", nil
+	}
+	h.once.Do(func() { close(h.started) })
+	select {
+	case <-h.release:
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	if err := onDelta(api.Delta{Text: "held reply"}); err != nil {
+		return "", err
+	}
+	return "held reply", nil
+}
+
 // drainSync reads queued sync events until the stream has been idle; the reply
 // pipeline publishes everything synchronously before it returns.
 func drainSync(t *testing.T, live <-chan chat.SyncEvent) []chat.SyncEvent {
@@ -143,10 +181,10 @@ func assertSlotErrorOrder(t *testing.T, events []chat.SyncEvent) {
 	}
 }
 
-// TestTurnFlowStopCompletes pins F10 stop: the streamed prefix commits at the
-// main reserved position, the turn stays current with its candidate, and no
-// stop marker or closed-turn event exists.
-func TestTurnFlowStopCompletes(t *testing.T) {
+// TestF10Stop pins F10 stop: the streamed prefix commits at the main reserved
+// position, the turn stays current with its candidate, and no stop marker or
+// closed-turn event exists.
+func TestF10Stop(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
@@ -226,10 +264,10 @@ func TestTurnFlowStopCompletes(t *testing.T) {
 	}
 }
 
-// TestTurnFlowFailureBeforeCommit pins F10 failure: a provider error writes no
-// assistant row, keeps the user boundary, and terminates the main slot with
-// slot_error then slot_remove.
-func TestTurnFlowFailureBeforeCommit(t *testing.T) {
+// TestF10Failure pins F10 failure: a provider error writes no assistant row,
+// keeps the user boundary, and terminates the main slot with slot_error then
+// slot_remove.
+func TestF10Failure(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
@@ -280,10 +318,11 @@ func TestTurnFlowFailureBeforeCommit(t *testing.T) {
 	}
 }
 
-// TestPartyGroupedParseFailure pins C-1: grouped output without any <turn>
-// block commits its raw text as one generic party row under party:group, ends
-// the job error, and fabricates no member row.
-func TestPartyGroupedParseFailure(t *testing.T) {
+// TestF10PartyError pins C-1: grouped output without any <turn> block commits
+// its raw text as one generic party row under party:group, ends the job error
+// naming the parse failure, keeps the main prefix at its reserved position, and
+// leaves no dangling slot_start.
+func TestF10PartyError(t *testing.T) {
 	t.Parallel()
 	m, fs, store, chatID := newReplyStack(t)
 	ctx := context.Background()
@@ -315,10 +354,18 @@ func TestPartyGroupedParseFailure(t *testing.T) {
 	if view.Code != apperr.CodeUpstream {
 		t.Fatalf("job code = %q, want upstream", view.Code)
 	}
+	if !strings.Contains(view.Error, "did not parse") {
+		t.Fatalf("job error %q does not name the parse failure", view.Error)
+	}
 
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
+	}
+	user := turnWithRole(turns, "user")
+	mainRow := turnWithText(turns, "Main reply.")
+	if mainRow.ID == 0 || user.ID == 0 || mainRow.Position != user.Position+1000 {
+		t.Fatalf("main prefix = %+v/%+v, want it committed at the reserved position", user, mainRow)
 	}
 	var group *storage.ChatTurn
 	memberRows := 0
@@ -339,11 +386,15 @@ func TestPartyGroupedParseFailure(t *testing.T) {
 	}
 
 	events := drainSync(t, sub.Live)
+	assertSlotErrorOrder(t, events)
 	bySlot := slotEvents(events)
 	if bySlot["party:group"]["slot_complete"] != 1 || bySlot["party:group"]["slot_remove"] != 0 {
 		t.Fatalf("party:group terminals = %+v, want one slot_complete", bySlot["party:group"])
 	}
 	for slot, counts := range bySlot {
+		if counts["slot_start"] > 0 && counts["slot_complete"]+counts["slot_remove"] != 1 {
+			t.Fatalf("slot %q has a dangling slot_start: %+v", slot, counts)
+		}
 		if slot == "party:group" || !strings.HasPrefix(slot, "party:") {
 			continue
 		}
@@ -353,11 +404,11 @@ func TestPartyGroupedParseFailure(t *testing.T) {
 	}
 }
 
-// TestSwipeDebounceOneWrite pins F13 debounce: two selections publish two
+// TestF13SwipeDebounce pins F13 debounce: two selections publish two
 // slot_select events immediately, write nothing until the debounce fires, then
 // write once with the last selection. S3 seeds the buffer because a fresh row
 // starts at 1/1.
-func TestSwipeDebounceOneWrite(t *testing.T) {
+func TestF13SwipeDebounce(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
@@ -668,6 +719,147 @@ func TestTurnFlowEditRefusedDuringGeneration(t *testing.T) {
 	}
 }
 
+// TestTurnFlowSelectRefusedDuringGeneration pins M-21 for selection: while a
+// text job covers a committed slot, selecting another of its candidates is
+// refused naming the job and writes nothing. A fresh prompt keeps its main slot
+// uncommitted, so the fixture holds the party stage open: the main row is
+// committed and selectable while the job is still live.
+func TestTurnFlowSelectRefusedDuringGeneration(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	addPartyMembers(t, m, store, chatID, "Mira")
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+		PartyResponse:    strPtr(chat.PartyResponseIndividual),
+		UniverseResponse: strPtr(chat.UniverseResponseUser),
+	}}); err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	tr := newHoldSecondTransport()
+	m.SetReplyDeps(tr, fakeSecrets{})
+	fs.payload = partyPayload()
+
+	sub, err := m.SubscribeSync(ctx, chatID, 0, 0)
+	if err != nil {
+		t.Fatalf("SubscribeSync: %v", err)
+	}
+	defer sub.Close()
+
+	job, err := m.StartReply(ctx, chatID, "go", "")
+	if err != nil {
+		t.Fatalf("StartReply: %v", err)
+	}
+	select {
+	case <-tr.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("party stage did not start")
+	}
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	mainRow := turnWithText(turns, "first reply")
+	if mainRow.ID == 0 {
+		t.Fatalf("committed main reply missing while the party stage streams: %+v", turns)
+	}
+	ids := chat.SeedSwipeCandidatesForTest(m, chatID, "main", "second reply")
+	if len(ids) != 1 {
+		t.Fatalf("seeded candidates = %v", ids)
+	}
+
+	if _, err := m.SelectCurrentCandidate(ctx, chatID, "main", ids[0]); !errors.Is(err, apperr.ErrBusy) {
+		t.Fatalf("select during the live job = %v, want ErrBusy", err)
+	} else if !strings.Contains(err.Error(), job.Kind) || !strings.Contains(err.Error(), job.ID) {
+		t.Fatalf("busy error %q does not name job %s/%s", err, job.Kind, job.ID)
+	}
+	stored, err := store.ChatTurnByID(ctx, chatID, mainRow.ID)
+	if err != nil {
+		t.Fatalf("ChatTurnByID: %v", err)
+	}
+	if stored.Text != "first reply" {
+		t.Fatalf("refused select wrote the row: %q", stored.Text)
+	}
+	for _, ev := range drainSync(t, sub.Live) {
+		if ev.Name == "history_patch" {
+			t.Fatalf("refused select published history_patch: %+v", ev.Data)
+		}
+	}
+
+	// The guard releases with the job: the same select then rewrites the row.
+	close(tr.release)
+	if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("reply job = %+v, want done", view)
+	}
+	if _, err := m.SelectCurrentCandidate(ctx, chatID, "main", ids[0]); err != nil {
+		t.Fatalf("select after the job stopped: %v", err)
+	}
+	if err := m.FlushSelections(ctx, chatID); err != nil {
+		t.Fatalf("FlushSelections: %v", err)
+	}
+	stored, err = store.ChatTurnByID(ctx, chatID, mainRow.ID)
+	if err != nil {
+		t.Fatalf("ChatTurnByID after select: %v", err)
+	}
+	if stored.Text != "second reply" {
+		t.Fatalf("selected text = %q, want the seeded candidate", stored.Text)
+	}
+}
+
+// TestTurnFlowDeleteRefusedDuringGeneration pins M-21 for deletes: with a live
+// text job, deleting the live boundary row (which owns the whole turn) is
+// refused naming the job and the row survives. The allowed case, deleting a row
+// before the live boundary, is covered by TestTurnFlowEditRefusedDuringGeneration
+// and TestDeleteOldTurnKeepsLiveTurn.
+func TestTurnFlowDeleteRefusedDuringGeneration(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&fakeTransport{chunks: []string{"older reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "first", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+
+	tr := newBlockingTransport()
+	m.SetReplyDeps(tr, fakeSecrets{})
+	job, err := m.StartReply(ctx, chatID, "live prompt", "")
+	if err != nil {
+		t.Fatalf("StartReply: %v", err)
+	}
+	// The live boundary is the user row written after dispatch; wait for it so
+	// the covered range is unambiguous.
+	var boundary storage.ChatTurn
+	deadline := time.Now().Add(5 * time.Second)
+	for boundary.ID == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("live boundary row was never written")
+		}
+		turns, err := store.ListChatTurns(ctx, chatID)
+		if err != nil {
+			t.Fatalf("ListChatTurns: %v", err)
+		}
+		boundary = turnWithText(turns, "live prompt")
+		if boundary.ID == 0 {
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+
+	err = m.DeleteTurn(ctx, chatID, boundary.ID)
+	if !errors.Is(err, apperr.ErrBusy) {
+		t.Fatalf("delete of the live boundary = %v, want ErrBusy", err)
+	}
+	if !strings.Contains(err.Error(), job.Kind) || !strings.Contains(err.Error(), job.ID) {
+		t.Fatalf("busy error %q does not name job %s/%s", err, job.Kind, job.ID)
+	}
+	if _, err := store.ChatTurnByID(ctx, chatID, boundary.ID); err != nil {
+		t.Fatalf("refused delete removed the boundary row: %v", err)
+	}
+
+	close(tr.release)
+	if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("reply job = %+v, want done", view)
+	}
+}
+
 // TestTurnFlowEditClearsSummary pins that a real text edit clears the derived
 // rendering state: the stale summary and the compressed rendering both go, so
 // scroll cannot prefer them over the edited text.
@@ -770,5 +962,8 @@ func TestTurnFlowGreetingRewriteNotify(t *testing.T) {
 	}
 	if rewritten.Meta.Prompt != nil && rewritten.Meta.Prompt.Stale {
 		t.Fatalf("greeting prompt metadata marked stale: %+v", rewritten.Meta.Prompt)
+	}
+	if rewritten.Meta.Edited {
+		t.Fatalf("greeting rewrite marked edited: %+v", rewritten.Meta)
 	}
 }

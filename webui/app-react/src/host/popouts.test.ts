@@ -2,12 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_POPOUT_SIZE,
   MAX_POPOUTS,
+  createPopoutGeometryPort,
   createPopoutRegistry,
   installUnloadGuard,
   popoutKey,
   popoutWindowName,
 } from "./popouts";
 import type { PopoutWindow } from "./popouts";
+import type { RowStore } from "./ui-state-row";
+import type { UIStateClient } from "./ui-state-client";
+import type { HostSync } from "./sync";
 
 interface FakeHandle extends PopoutWindow {
   focusCalls: number;
@@ -67,8 +71,16 @@ describe("popoutKey", () => {
     expect(popoutKey({ kind: "party", chatId: "abc", tab: "log" })).toBe("party:abc:log");
   });
 
-  it("never appends a tab without a chat id", () => {
+  it("appends the turn segment after the tab (R-1)", () => {
+    expect(popoutKey({ kind: "turn-detail", chatId: 12, turn: 7 })).toBe("turn-detail:12:turn7");
+    expect(popoutKey({ kind: "turn-detail", chatId: 12, tab: "log", turn: 7 })).toBe(
+      "turn-detail:12:log:turn7",
+    );
+  });
+
+  it("never appends a tab or a turn without a chat id", () => {
     expect(popoutKey({ kind: "party", tab: "lore" })).toBe("party");
+    expect(popoutKey({ kind: "turn-detail", turn: 7 })).toBe("turn-detail");
   });
 });
 
@@ -152,6 +164,97 @@ describe("open", () => {
       left: "0",
       top: "0",
     });
+  });
+});
+
+describe("geometry row", () => {
+  const client = {
+    get: async () => undefined,
+    queue: () => {},
+    flush: async () => {},
+  } as unknown as UIStateClient;
+
+  function geometrySetup(opts: { open?: boolean } = {}) {
+    const opens: OpenCall[] = [];
+    const rows = new Map<string, RowStore>();
+    const port = createPopoutGeometryPort({
+      uiId: "react",
+      client,
+      rows,
+      sync: { subscribe: () => () => {} } as unknown as Pick<HostSync, "subscribe">,
+    });
+    const registry = createPopoutRegistry({
+      uiId: "react",
+      open: (url, name, features) => {
+        if (opts.open === false) return null;
+        const handle = makeHandle();
+        opens.push({ url, name, features, handle });
+        return handle;
+      },
+      screenSize: () => ({ width: 1280, height: 900 }),
+      geometry: port,
+    });
+    const stored = () => rows.get("windows/popouts@ui")?.getState().value;
+    return { opens, rows, port, registry, stored };
+  }
+
+  it("writes the centred default for a first open with no explicit geometry", () => {
+    const { opens, registry, stored } = geometrySetup();
+    expect(registry.open({ kind: "party", chatId: 5 })).toBe("opened");
+    expect(featuresMap(opens[0].features)).toMatchObject({
+      width: String(DEFAULT_POPOUT_SIZE[0]),
+      height: String(DEFAULT_POPOUT_SIZE[1]),
+      left: "0",
+      top: "0",
+    });
+    expect(stored()).toEqual({
+      byKey: {
+        "party:5": { width: DEFAULT_POPOUT_SIZE[0], height: DEFAULT_POPOUT_SIZE[1], left: 0, top: 0 },
+      },
+    });
+  });
+
+  it("adds only the new key's entry on a second open", () => {
+    const { registry, stored } = geometrySetup();
+    registry.open({ kind: "party", chatId: 5 }, { width: 600, height: 400, left: 100, top: 50 });
+    registry.open({ kind: "media" });
+    expect(stored()).toEqual({
+      byKey: {
+        "party:5": { width: 600, height: 400, left: 100, top: 50 },
+        media: { width: DEFAULT_POPOUT_SIZE[0], height: DEFAULT_POPOUT_SIZE[1], left: 0, top: 0 },
+      },
+    });
+  });
+
+  it("lets explicit geometry win and stores the resolved rectangle", () => {
+    const { opens, registry, stored } = geometrySetup();
+    registry.open({ kind: "party" }, { width: 900, height: 500, left: 120, top: 60 });
+    expect(featuresMap(opens[0].features)).toMatchObject({
+      width: "900",
+      height: "500",
+      left: "120",
+      top: "60",
+    });
+    expect(stored()).toEqual({ byKey: { party: { width: 900, height: 500, left: 120, top: 60 } } });
+  });
+
+  it("reuses the stored rectangle when a reopened popout passes none", () => {
+    const { opens, registry } = geometrySetup();
+    registry.open({ kind: "party" }, { width: 600, height: 400, left: 100, top: 50 });
+    opens[0].handle.closed = true;
+    expect(registry.open({ kind: "party" })).toBe("opened");
+    expect(featuresMap(opens[1].features)).toMatchObject({
+      width: "600",
+      height: "400",
+      left: "100",
+      top: "50",
+    });
+  });
+
+  it("writes nothing when the browser refuses the window", () => {
+    const { rows, registry } = geometrySetup({ open: false });
+    expect(registry.open({ kind: "party" })).toBe("rejected");
+    expect(rows.size).toBe(0);
   });
 });
 

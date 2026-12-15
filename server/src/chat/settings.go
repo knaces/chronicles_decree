@@ -69,22 +69,15 @@ func (m *Manager) UpdateSettings(ctx context.Context, chatID int64, patch Settin
 	if err != nil {
 		return SessionInfo{}, err
 	}
-	// This patch seals the turn below, so a pending debounced selection write
-	// must land first; otherwise the drop discards the selected text.
+	// This patch can seal the turn below, so a pending debounced selection
+	// write must land first; otherwise the drop discards the selected text.
 	if err := m.FlushSelections(ctx, chatID); err != nil {
 		return SessionInfo{}, err
 	}
 	// Settings can append or rewrite the greeting tail; derive the next
-	// snapshot from history instead of a stale live frontier.
+	// snapshot from history instead of a stale live frontier. The greeting
+	// write published its own row patch and scroll change under the lock.
 	m.turns.DropTurn(chatID)
-	if turns, err := m.store.ListChatTurns(ctx, chatID); err == nil && len(turns) > 0 {
-		last := turns[len(turns)-1]
-		if last.Origin == "greeting" {
-			m.turns.UpdateCommittedText(chatID, "greeting", last.ID, last.Text,
-				summaryText(last.Summary), last.Meta, last.Meta.Prompt)
-		}
-		m.turns.PublishHistoryPatch(chatID, last)
-	}
 	m.notify(chatID, scroll.Change{Kind: scroll.ChangeSettings})
 	return m.SessionInfo(ctx, chatID)
 }
@@ -306,6 +299,40 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 	// settings context.
 	m.ClearQueued(chatID)
 
+	// A running generation owns the turn boundary; refuse a greeting write
+	// whose rewrite row or append position is at/after it (M-21/S4-D2). Queued
+	// work above is still cancelled, but a running generation is never dropped
+	// by a refused patch.
+	if m.jobs.liveTextJob(chatID) != nil && (scenarioChanged || patch.GreetingIndex != nil) {
+		effective := make(map[string]string, len(settings)+len(values))
+		for key, value := range settings {
+			effective[key] = value
+		}
+		for key, value := range values {
+			effective[key] = value
+		}
+		var pos float64
+		var covered bool
+		if scenarioChanged {
+			write, ok, err := m.resolveScenarioGreetingLocked(ctx, chatID, effective)
+			if err != nil {
+				return err
+			}
+			pos, covered = write.Position, ok
+		} else {
+			target, _, changed, err := m.resolveGreetingRewriteLocked(ctx, chatID, effective)
+			if err != nil {
+				return err
+			}
+			pos, covered = target.Position, changed
+		}
+		if covered {
+			if err := m.ensureBoundaryMutable(ctx, chatID, pos, "greeting"); err != nil {
+				return err
+			}
+		}
+	}
+
 	// Everything validated; commit all keys together.
 	if err := m.store.SetUniverseSettings(ctx, chatID, values); err != nil {
 		return err
@@ -313,8 +340,20 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 	if scenarioChanged {
 		// A new scenario rewrites an empty/tail opening or appends its opener
 		// to a story already in progress; existing story turns are untouched.
-		if err := m.appendScenarioGreetingLocked(ctx, chatID); err != nil {
+		row, appended, err := m.appendScenarioGreetingLocked(ctx, chatID)
+		if err != nil {
 			return err
+		}
+		if row.ID != 0 {
+			// A new row opens a boundary; a replaced tail greeting keeps its id
+			// and only changes text. Greetings never enter the prompt as user
+			// turns, so nothing goes stale and no slot candidate is minted.
+			kind := scroll.ChangeEdited
+			if appended {
+				kind = scroll.ChangeAppended
+			}
+			m.turns.PublishHistoryPatch(chatID, row)
+			m.notify(chatID, scroll.Change{OldestTouched: row.ID, Kind: kind})
 		}
 	}
 	if !scenarioChanged && patch.GreetingIndex != nil {
@@ -323,10 +362,8 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 			return err
 		}
 		if changed {
-			// The greeting row keeps its id/position; publish the new text so
-			// an open current-turn panel updates without a full snapshot.
-			m.turns.UpdateCommittedText(chatID, "greeting", updated.ID, updated.Text,
-				summaryText(updated.Summary), updated.Meta, updated.Meta.Prompt)
+			// The greeting row keeps its id/position; the history patch carries
+			// the new text. Variants stay settings-driven, never a slot select.
 			m.turns.PublishHistoryPatch(chatID, updated)
 		}
 	}

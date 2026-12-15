@@ -216,8 +216,9 @@ Apply these in `ui-design-spec.md` before locking it. Each item references the a
 3. D-169 S1 + P3A B1.
 4. D-169 S2/S3 + P3A B2 + P3B.
 5. P4A/P4B + v22 timestamps + D-170 UI (compression server gated).
-6. P5 surfaces.
-7. P6 cutover v23; reference source retained.
+6. Post-P4B correction [ui-integration-remediation.md](ui-integration-remediation.md) R0-R4: R1 `src/surfaces` kind registry + window internals, R2 app-root `WindowLayer` + route-grammar closure, R3 P4B closure (`ActionRegion` secondary slot, Phase 5 bed), R4 dependency disposition. P5 does not start until R1, R2, and R4 are green.
+7. P5 surfaces (seeded kind registry, not a new one).
+8. P6 cutover v23; reference source retained.
 
 ---
 

@@ -16,7 +16,7 @@ chronicles-server  --->  provider HTTP APIs (chat, images, models)
 SQLite: App_Core.db + users/<id>/profile.db + chats/Chat_<id>.db
 ```
 
-- The browser holds no database copy; values arrive through `GET /defaults` and the REST API, windows sync over `BroadcastChannel` plus REST id verification, and an open chat follows one chat-wide sync stream (`epoch`/`seq`) for current-turn text.
+- The browser holds no database copy; values arrive through `GET /defaults` and the REST API, windows sync over `BroadcastChannel` plus REST id verification, an open chat follows one chat-wide sync stream (`epoch`/`seq`) for current-turn text, and a cross-window app intent (`APP_INTENT`: turn jump) is applied by the master alone, which drops a chat it is not showing.
 
 ## Package split and dependency direction
 
@@ -60,7 +60,7 @@ Runtime values resolve strictly broad to narrow: `application -> profile -> prof
 - **Extension seams:** stubs such as `tts.Provider` and adapters such as `compressor.Provider` are interface contracts wired through job runners, never branches in the prompt pipeline.
 - **Temporary markers:** every `TODO`/`FIXME`/`XXX`/`HACK` names what is temporary and when it can be removed; the live list is [generated/temporary-code.md](generated/temporary-code.md).
 - **Version policy:** the build version is stamped from `git describe` and packaged `VERSION`/`-version` must match; schema tiers version independently; at 1.0 migrations, previous-format import, and operator backup/restore become release gates.
-- **React theme pipeline:** `theme/active` row -> `UiConfig` -> `buildMantineTheme` + CSS-variable resolver + `<style id="ui-tokens">`; layer order `mantine, mantine-contextmenu, mantine-window, mantine-border-animate, ui-base, ui-components, ui-overrides`; only `design/z-index.ts` owns overlay constants.
+- **React theme pipeline:** `theme/active` row -> `UiConfig` -> `buildMantineTheme` + CSS-variable resolver + `<style id="ui-tokens">`; layer order `mantine, mantine-window, mantine-border-animate, ui-base, ui-components, ui-overrides`; only `design/z-index.ts` owns overlay constants.
 
 ## Subsystem index
 
@@ -77,4 +77,4 @@ Runtime values resolve strictly broad to narrow: `application -> profile -> prof
 | [generation.md](subsystems/generation.md) | Job queues, pools, SSE replay, image pipeline, media |
 | [libraries.md](subsystems/libraries.md) (+ [sharing](subsystems/libraries-sharing.md)) | Universes, characters, lorebooks, promptbook, quick replies, bundles |
 | [guided.md](subsystems/guided.md) | Guided scope kinds, templates, schema validation, stepper |
-| [ui.md](subsystems/ui.md) (+ [styling](subsystems/ui-styling.md)) | WebUI shell, routing, state modules, child windows, API client, theme tokens |
+| [ui.md](subsystems/ui.md) (+ [styling](subsystems/ui-styling.md), [editor family](subsystems/ui-editor.md)) | WebUI shell, routing, state modules, child windows, API client, theme tokens, editor shell/draft/guard, settings nav, collections |

@@ -16,6 +16,7 @@ import { useState } from "react";
 import type { ReactElement, ReactNode, Ref } from "react";
 import { ActionIcon, Menu, OverflowList, Tabs } from "@mantine/core";
 import { IconDots, IconX } from "@tabler/icons-react";
+import { SurfaceBadgeSlot } from "../../surfaces/badges";
 import type { TabDef } from "./registry";
 
 export interface RailTabItem {
@@ -32,6 +33,8 @@ export interface RailTabStripProps {
   tabs: RailTabItem[];
   activeId: string | null;
   coarse?: boolean;
+  /** Names the tab list (`aria-label` on `Tabs.List`). */
+  label?: string;
   onActivate(id: string): void;
   onClose(id: string): void;
 }
@@ -50,17 +53,22 @@ function TabBadges({ item }: { item: RailTabItem }): ReactElement {
       {typeof item.count === "number" && item.count > 0 ? (
         <span data-rail-count="true">{item.count}</span>
       ) : null}
+      {/* The registry badge (surfaces/badges.ts) is the rail's count path: a
+          surface declares its own badge and this strip renders it unchanged. */}
+      <SurfaceBadgeSlot tabId={item.id} />
     </>
   );
 }
 
-/** Never a nested `<button>`: the tab itself is already a button element. */
+/**
+ * Pointer-only close chip. Never a nested `<button>` (the tab is the button) and
+ * never a second tab stop or an announced control: it is hidden from assistive
+ * tech, and `Alt+W` closes the active tab from the keyboard.
+ */
 function CloseAffordance(props: { item: RailTabItem; onClose(id: string): void }): ReactElement {
   return (
     <span
-      role="button"
-      tabIndex={-1}
-      aria-label={`Close ${props.item.title}`}
+      aria-hidden="true"
       data-rail-close={props.item.id}
       style={{ display: "inline-flex", alignItems: "center", padding: 2, cursor: "pointer" }}
       onClick={(event) => {
@@ -150,6 +158,7 @@ export function RailTabStrip(props: RailTabStripProps): ReactElement {
   return (
     <Tabs.List
       data-rail-strip={props.side}
+      aria-label={props.label}
       justify="flex-start"
       style={{ flexWrap: "nowrap", minWidth: 0, overflow: "hidden" }}
     >

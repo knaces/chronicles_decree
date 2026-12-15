@@ -66,10 +66,11 @@ type Manager struct {
 	core    *sql.DB
 	opts    Options
 
-	mu      sync.Mutex
-	chats   map[int64]*chatHandle
-	idleTTL time.Duration
-	closed  bool
+	mu       sync.Mutex
+	chats    map[int64]*chatHandle
+	idleTTL  time.Duration
+	closed   bool
+	readOnly bool
 }
 
 type chatHandle struct {
@@ -115,6 +116,34 @@ func OpenWithOptions(dataDir string, opts Options) (*Manager, error) {
 		opts:    opts,
 		chats:   make(map[int64]*chatHandle),
 		idleTTL: DefaultIdleTTL,
+	}, nil
+}
+
+// OpenProfileReadOnly opens an existing profile.db without creating it,
+// applying the schema, or running migrations. The connection is opened with
+// SQLite mode=ro plus query_only, and Close never checkpoints, so inspecting a
+// profile cannot mutate or upgrade it. Use this for tools such as dbtool; use
+// Open for a live profile.
+func OpenProfileReadOnly(profileDir string) (*Manager, error) {
+	opts, err := normalizeOptions(Options{})
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(profileDir, ProfileFile)
+	if _, err := os.Stat(path); err != nil {
+		return nil, fmt.Errorf("storage: open read-only %s: %w", path, err)
+	}
+	core, err := openSQLiteReadOnly(path, opts)
+	if err != nil {
+		return nil, fmt.Errorf("storage: open read-only %s: %w", path, err)
+	}
+	return &Manager{
+		dataDir:  profileDir,
+		core:     core,
+		opts:     opts,
+		chats:    make(map[int64]*chatHandle),
+		idleTTL:  DefaultIdleTTL,
+		readOnly: true,
 	}, nil
 }
 
@@ -287,7 +316,7 @@ func (m *Manager) ChatIDs(ctx context.Context) ([]int64, error) {
 func (m *Manager) Checkpoint(ctx context.Context) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed {
+	if m.closed || m.readOnly {
 		return nil
 	}
 	var firstErr error
@@ -319,7 +348,9 @@ func (m *Manager) Close() error {
 		}
 		delete(m.chats, id)
 	}
-	_, _ = m.core.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	if !m.readOnly {
+		_, _ = m.core.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	}
 	if err := m.core.Close(); err != nil && firstErr == nil {
 		firstErr = err
 	}
@@ -461,5 +492,46 @@ func openSQLite(path string, opts Options) (*sql.DB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("storage: %s journal_mode is %q, want WAL", path, mode)
 	}
+	return db, nil
+}
+
+// sqliteReadOnlyDSN opens an existing file with SQLite's mode=ro URI parameter
+// and query_only. Journal mode and synchronous are omitted: both would write
+// the file. The path is a file: URI so SQLite parses mode=ro itself.
+func sqliteReadOnlyDSN(path string, opts Options) string {
+	pragmas := []string{
+		fmt.Sprintf("busy_timeout(%d)", opts.BusyTimeoutMS),
+		`foreign_keys(1)`,
+		fmt.Sprintf("cache_size(-%d)", opts.CacheSizeKiB),
+		`temp_store(` + opts.TempStore + `)`,
+		`query_only(ON)`,
+	}
+	q := url.Values{}
+	q.Set("mode", "ro")
+	for _, pragma := range pragmas {
+		q.Add("_pragma", pragma)
+	}
+	slash := filepath.ToSlash(path)
+	if !strings.HasPrefix(slash, "/") {
+		slash = "/" + slash
+	}
+	u := url.URL{Scheme: "file", Path: slash, RawQuery: q.Encode()}
+	return u.String()
+}
+
+func openSQLiteReadOnly(path string, opts Options) (*sql.DB, error) {
+	// A relative path would become a root-relative file: URI ("file:///...");
+	// resolve first so `dbtool -data relative/dir` works on Windows.
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("storage: resolve %s: %w", path, err)
+	}
+	db, err := sql.Open("sqlite", sqliteReadOnlyDSN(abs, opts))
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	db.SetConnMaxLifetime(0)
 	return db, nil
 }

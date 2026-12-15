@@ -68,6 +68,9 @@ type putPromptbookRequest struct {
 	Scope     []string `json:"scope"`
 	CreatedBy string   `json:"created_by"`
 	Version   string   `json:"version"`
+	// ExpectedUpdatedAt is the integer updated_at revision the caller last
+	// read, sent as an opaque string; empty means an unconditional write.
+	ExpectedUpdatedAt string `json:"expected_updated_at"`
 }
 
 // putPromptbook upserts one entry by name (name-keyed resource).
@@ -82,6 +85,7 @@ func (h *handlers) putPromptbook(w http.ResponseWriter, r *http.Request) {
 			Name: name, Text: req.Text, Note: req.Note,
 			Placement: req.Placement, Scope: promptscope.FromStrings(req.Scope),
 			CreatedBy: req.CreatedBy, Version: req.Version,
+			ExpectedUpdatedAt: req.ExpectedUpdatedAt,
 		})
 	})
 }

@@ -4,14 +4,15 @@
 // placeholders, and keeps `meta.system` rows in a details popover (4.3). It is
 // the only place that reads `stream-ui` for a row's reasoning/media state.
 
-import { useCallback, useState } from "react";
-import type { CSSProperties, ReactElement } from "react";
+import { useCallback, useId, useState } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { ActionIcon, Group, Menu, Popover, Stack, Text, Tooltip } from "@mantine/core";
 import {
   IconChevronDown,
   IconChevronUp,
   IconDotsVertical,
   IconInfoCircle,
+  IconPlayerStop,
 } from "@tabler/icons-react";
 import { LiveSlot } from "./live-slot";
 import { MessageCard } from "./message-card";
@@ -43,9 +44,15 @@ export interface TailGroupProps {
   systemRows?: ChatTurn[];
   actions?: (row: TailRow) => MenuAction[];
   groupActions?: MenuAction[];
+  /** Replaces the group kebab when supplied (P2-10); absent renders today's DOM. */
+  actionBar?: ReactNode;
   onGrowth(): void;
   onText?(stageKey: string, text: string): void;
   onVariant?(row: TailRow, delta: -1 | 1): void;
+  /** Stops the current generation; rendered while the annotation is pending. */
+  onStop?(): void;
+  /** Live-generation gate for a row's variant stepper. */
+  variantGate?(row: TailRow): { disabled: boolean; reason?: string };
   /** Party member id -> display name; absent keeps the badge-only card. */
   memberNameFor?(member: number | null): string | null;
   /** Reasoning text per row; `ChatTurn` carries no reasoning field (8). */
@@ -203,18 +210,26 @@ function VariantsFor({
   annotation,
   row,
   onVariant,
+  variantGate,
+  onStop,
 }: {
   annotation: TailAnnotation | null;
   row: TailRow;
   onVariant?: (row: TailRow, delta: -1 | 1) => void;
+  variantGate?: (row: TailRow) => { disabled: boolean; reason?: string };
+  onStop?: () => void;
 }): VariantControlProps | null {
   const stage = annotationFor(annotation, row);
   if (!stage || stage.candidates.length <= 1 || !onVariant) return null;
+  const gate = variantGate ? variantGate(row) : { disabled: false };
   return {
     index: stage.index,
     total: stage.candidates.length,
     onPrev: () => onVariant(row, -1),
     onNext: () => onVariant(row, 1),
+    disabled: gate.disabled,
+    disabledReason: gate.reason,
+    onStop,
   };
 }
 
@@ -224,6 +239,8 @@ function TailRowCard({
   ui,
   actions,
   onVariant,
+  variantGate,
+  onStop,
   memberNameFor,
   reasoningFor,
   mediaFor,
@@ -233,6 +250,8 @@ function TailRowCard({
   ui: StreamUiStore;
   actions?: (row: TailRow) => MenuAction[];
   onVariant?: (row: TailRow, delta: -1 | 1) => void;
+  variantGate?: (row: TailRow) => { disabled: boolean; reason?: string };
+  onStop?: () => void;
   memberNameFor?(member: number | null): string | null;
   reasoningFor?(row: TailRow): string | null;
   mediaFor?(row: TailRow): MediaItem[] | null;
@@ -249,13 +268,14 @@ function TailRowCard({
 
   const reasoningText = reasoningFor ? reasoningFor(row) : null;
   const mediaItems = mediaFor ? mediaFor(row) : null;
-  const variants = VariantsFor({ annotation, row, onVariant });
+  const variants = VariantsFor({ annotation, row, onVariant, variantGate, onStop });
 
   return (
     <MessageCard
       row={row.row}
       stage={row.stage}
       provisional={row.provisional}
+      edited={row.provisional ? undefined : row.row.meta?.edited === true}
       memberName={memberNameFor ? memberNameFor(row.row.member ?? null) : null}
       variants={variants}
       reasoning={
@@ -330,14 +350,19 @@ export function TailGroup({
   systemRows = [],
   actions,
   groupActions = [],
+  actionBar,
   onGrowth,
   onText,
   onVariant,
+  onStop,
+  variantGate,
   memberNameFor,
   reasoningFor,
   mediaFor,
 }: TailGroupProps): ReactElement {
   const [partyCollapsed, setPartyCollapsed] = useState(false);
+  // `useId` yields `:r0:`; the colons are stripped so the id is selector-safe.
+  const partyId = `party-${useId().replace(/:/g, "")}`;
 
   const primaryRows = rows.filter((row) => row.stage === "primary");
   const partyRows = rows.filter((row) => row.stage === "party");
@@ -380,11 +405,28 @@ export function TailGroup({
       ui={ui}
       actions={actions}
       onVariant={onVariant}
+      variantGate={variantGate}
+      onStop={onStop}
       memberNameFor={memberNameFor}
       reasoningFor={reasoningFor}
       mediaFor={mediaFor}
     />
   );
+
+  const stopControl =
+    annotation?.pending === true && onStop ? (
+      <Tooltip label="Stop generation">
+        <ActionIcon
+          aria-label="Stop generation"
+          data-stream-stop
+          variant="subtle"
+          size="sm"
+          onClick={onStop}
+        >
+          <IconPlayerStop size={16} aria-hidden />
+        </ActionIcon>
+      </Tooltip>
+    ) : null;
 
   return (
     <Stack gap="sm" data-ui-surface="chat-tail" style={ROOT_STYLE}>
@@ -398,14 +440,17 @@ export function TailGroup({
           </Text>
         </Group>
         <Group gap="xs" wrap="nowrap">
+          {stopControl}
           {systemRows.length > 0 ? (
-            <Popover withinPortal position="bottom-end" shadow="md" width={320}>
+            // The details sheet is sized against the viewport, not a fixed 320px:
+            // at 320px wide, 92vw is narrower than the old fixed width.
+            <Popover withinPortal position="bottom-end" shadow="md" width="min(320px, 92vw)">
               <Popover.Target>
                 <ActionIcon aria-label="Details" variant="subtle" size="sm">
                   <IconInfoCircle size={16} aria-hidden />
                 </ActionIcon>
               </Popover.Target>
-              <Popover.Dropdown>
+              <Popover.Dropdown style={{ maxWidth: "92vw" }}>
                 <Stack gap="xs" data-stream-details-panel>
                   {systemRows.map((row) => (
                     <Stack
@@ -427,7 +472,9 @@ export function TailGroup({
               </Popover.Dropdown>
             </Popover>
           ) : null}
-          {groupActions.length > 0 ? (
+          {actionBar !== undefined ? (
+            actionBar
+          ) : groupActions.length > 0 ? (
             <Menu withinPortal position="bottom-end" shadow="md">
               <Menu.Target>
                 <ActionIcon aria-label="Tail actions" variant="subtle" size="sm">
@@ -450,6 +497,7 @@ export function TailGroup({
               type="button"
               data-stream-party-toggle
               aria-expanded={!partyCollapsed}
+              aria-controls={partyId}
               onClick={() => setPartyCollapsed((value) => !value)}
               style={DISCLOSURE_STYLE}
             >
@@ -462,7 +510,11 @@ export function TailGroup({
                 <IconChevronUp size={14} aria-hidden />
               )}
             </button>
-            {partyCollapsed ? null : partyRows.map(renderRow)}
+            {/* The controlled body stays mounted (hidden while collapsed) so the
+                toggle's `aria-controls` always resolves to a live element. */}
+            <div id={partyId} data-stream-party-rows hidden={partyCollapsed}>
+              {partyCollapsed ? null : partyRows.map(renderRow)}
+            </div>
           </Stack>
         ) : null}
         {followupRows.map(renderRow)}

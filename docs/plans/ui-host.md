@@ -173,9 +173,9 @@ No ETag is generated; `ServeFileFS` supplies `Last-Modified` and conditional GET
 
 - Only the master window writes history. `canWriteHistory` = the resolved route is not `/window/*`. Popouts never call `pushState`/`replaceState`.
 - Legacy normalization runs once in `bootstrapHost`, before the router mounts, via `history.replaceState`:
-  - `?chat=<id>` -> `/<ui>/chat/<id>` (universal, survives a cross-UI switch)
+  - `?chat=<id>` -> `/<ui>/chat/<id>` on the master surfaces only (`/<ui>/` and `/<ui>/chat/<id>`); `window`, `settings`, and `library` paths are returned byte-identical so a popout keeps its `?chat=`/`?tab=`/`?turn=` host params; the rewrite is idempotent and survives a cross-UI switch
   - `?landing=1` -> `/<ui>/`
-  - `?window=<kind>` -> owned by the surface registry (P5), because the old kind vocabulary does not map 1:1. Until that table lands, an unknown `window` value is dropped after `chat` is preserved.
+  - `?window=<kind>` -> the surface registry's vocabulary, because the old kind vocabulary does not map 1:1. **Landed (R2.1, 2026-12-13):** `host/url.ts` `legacyWindowTarget` holds the 13-value table; a mapped value wins over `?chat=` (which rides into the window query), and an unknown value is dropped after `chat` is preserved.
 - UI switch preserves `chat` only: `location.assign('/<target>/' + (chat ? '?chat=' + chat : ''))`; `window`, `tab`, `turn`, and `landing` are dropped because the target UI's kind vocabulary is its own. The target normalizes `?chat=` into its own route.
 - The Lit UI keeps its query router verbatim. `router.ts` (Lit) and `host/url.ts` (React) are separate owners; neither imports the other.
 - Fallback if TanStack `basepath` fights Vite dev or the trailing slash: keep H-04 and switch this UI to query routing (`?window=`/`?chat=`), which the fallback still supports. Decision point at Phase 2 exit, recorded in this page.
@@ -487,7 +487,7 @@ Caps are owned by [ui-state-store.md](ui-state-store.md) 10 and audited against 
 
 ### Phase 1 - Delivery base (server)
 
-**Status:** COMPLETE (2026-12-12). Landed: `themeid` id grammar and reserved set; `newStaticHandler` (root 302 preserving the query, allowlist, extensionless fallback, cache policy, 405); `GET /uis`; unauthenticated `GET /ui-version` (`APIVersion`); `-ui-default`; `webui/index.html` deletion with its build-script copies; `serve:assemble` (`webui/scripts/assemble-serve.mjs`) assembling the gitignored `webui/.serve/{default,react}` dev/E2E root.
+**Status:** COMPLETE (2026-12-12), **router gap found and remediated 2026-12-13** per [ui-dependency-audit.md](ui-dependency-audit.md) row 8: the locked TanStack Router (`basepath`, 7 L163) was not implemented by this phase, so `bootstrapHost`'s final router step and close paths 3/4/5 had no host. Landed: `themeid` id grammar and reserved set; `newStaticHandler` (root 302 preserving the query, allowlist, extensionless fallback, cache policy, 405); `GET /uis`; unauthenticated `GET /ui-version` (`APIVersion`); `-ui-default`; `webui/index.html` deletion with its build-script copies; `serve:assemble` (`webui/scripts/assemble-serve.mjs`) assembling the gitignored `webui/.serve/{default,react}` dev/E2E root.
 
 **Files.**
 
@@ -515,7 +515,7 @@ Caps are owned by [ui-state-store.md](ui-state-store.md) 10 and audited against 
 
 ### Phase 2 - Host layer (client contracts + scaffold)
 
-**Status:** COMPLETE (2026-12-12). Landed: `webui/app-react/` scaffold (`index.html`, `src/main.ts`, `tsconfig.json`, `vitest.config.ts`); `host/{uiid,url,popouts,sync,ui-switch,host-boot}.ts`; the store-owned `ui-state-{client,row,mirror,catalog}.ts`; `webui/vite.config.react.ts` (`root: app-react`, `base: /react/`, `outDir: ../react`); `build:react`/`dev:react`/`test:react`/`serve:assemble` scripts; `zustand` 5 as the only new dependency (store plan S-12). Host modules import no React and no design system; one `UIStateClient` and one `HostSync`/`sourceId` per document; boot issues zero server writes. Verification: `go build`/`go vet`, scoped Go tests, `docsgen` (generated pages current; curated checks still fail on pre-existing changelog BOMs, `docs/plans/connections.md` boxes, and untracked `docs/AGENTS.md`), `npm run build:react` -> `webui/react/`, `npm run test:react` 9 files / 80 tests, Lit suite unchanged.
+**Status:** COMPLETE (2026-12-12). Landed: `webui/app-react/` scaffold (`index.html`, `src/main.ts`, `tsconfig.json`, `vitest.config.ts`); `host/{uiid,url,popouts,sync,ui-switch,host-boot}.ts`; `host/router.tsx` (the router contract, landed 2026-12-13); the store-owned `ui-state-{client,row,mirror,catalog}.ts`; `webui/vite.config.react.ts` (`root: app-react`, `base: /react/`, `outDir: ../react`); `build:react`/`dev:react`/`test:react`/`serve:assemble` scripts; `zustand` 5 as the only new dependency (store plan S-12). Host modules import no React and no design system; one `UIStateClient` and one `HostSync`/`sourceId` per document; boot issues zero server writes. Verification: `go build`/`go vet`, scoped Go tests, `docsgen` (generated pages current; curated checks still fail on pre-existing changelog BOMs, `docs/plans/connections.md` boxes, and untracked `docs/AGENTS.md`), `npm run build:react` -> `webui/react/`, `npm run test:react` 9 files / 80 tests, Lit suite unchanged.
 Deviation recorded: `PUT /ui-state/{ui}/{ns}/{key}` is hand-written for per-case `201`/`200` statuses (a documented `route.go` exception), so `docs/generated/api-requests.md` lists `readUIStateRequest` but not `putUIStateRequest`. `docs/subsystems/ui.md` owner rows stay with the store plan's Phase 4.
 
 **Files.**
@@ -523,7 +523,8 @@ Deviation recorded: `PUT /ui-state/{ui}/{ns}/{key}` is hand-written for per-case
 - `webui/app-react/` scaffold: `index.html`, `src/main.ts`, `src/host/*`, `tsconfig.json`, `vitest.config.ts`. Renders `#root` + the boot gate only; no design system.
 - `webui/app-react/src/host/uiid.ts`: `resolveUiId(baseUrl)`; the grammar itself lives in `themeid` on the server and is duplicated here only as a boot-time sanity check, never as a second source of truth.
 - Per-UI state client: **owned by [ui-state-store.md](ui-state-store.md)** (`ui-state-client.ts`, `ui-state-row.ts`, `ui-state-mirror.ts`, `ui-state-catalog.ts`). This phase does not hand-roll a mirror, a debounce, or a store.
-- `webui/app-react/src/host/url.ts`: path grammar constants, `chatPath`, `windowPath`, `settingsPath`, `libraryPath`, `normalizeLegacyRoute`.
+- `webui/app-react/src/host/url.ts`: path grammar constants, `chatPath`, `windowPath`, `settingsPath`, `libraryPath`, `normalizeLegacyRoute`, `isChatId`, `chatIdFromPath`.
+- `webui/app-react/src/host/router.tsx`: the one `createRouter` (browser history, `basepath` = `BASE_URL` minus the trailing slash), the five-pattern route tree, `mountRouter`, and `registerNavigationBlocker` (TanStack `router.history.block`; `useNavigationBlocker` is the component adapter). `/<ui>/settings/<tab>` and `/<ui>/library/<kind>` validate and `replace` to `/` until their page hosts land.
 - `webui/app-react/src/host/popouts.ts`: `openPopout`, `focusPopout`, `closePopout`, `popoutKey`, `popoutRegistry`, `installUnloadGuard`.
 - `webui/app-react/src/host/sync.ts`: `HostSync` (channel `chronicles-decree.<ns>`) with `sourceId`, state/popout/intent message types.
 - `webui/app-react/src/host/host-boot.ts`: `bootstrapHost()` ordering (uiId -> metadata -> handshake -> auth -> row stores rehydrate -> batch read -> migration -> router); the state steps call the store plan's modules.

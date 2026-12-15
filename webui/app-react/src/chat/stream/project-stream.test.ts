@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertProjection, projectStream } from "./project-stream";
+import { assertProjection, projectStream, turnOrdinals } from "./project-stream";
 import {
   createFixtureModel,
   makeRows,
@@ -19,6 +19,7 @@ function project(
     annotation?: TailAnnotation | null;
     anchorId?: number | null;
     placeholders?: Placeholder[];
+    generationPending?: boolean;
   } = {},
 ): StreamModel {
   return projectStream({
@@ -27,6 +28,9 @@ function project(
     anchorId: options.anchorId ?? null,
     placeholders: options.placeholders,
     structureRev: 0,
+    ...(options.generationPending === undefined
+      ? {}
+      : { generationPending: options.generationPending }),
   });
 }
 
@@ -252,6 +256,19 @@ describe("status", () => {
     ).toBe("streaming");
   });
 
+  it("(d) a stage that has only streamed text is streaming", () => {
+    const rows = [makeTurn({ id: 1, role: "user", text: "question" })];
+    // Token text lives in `StageTextStore`; the stage carries the one mark.
+    const annotation: TailAnnotation = {
+      stages: [
+        { stage: "primary", member: null, candidates: [], index: 0, pending: true, streaming: true },
+      ],
+      pending: true,
+      phase: "reply",
+    };
+    expect(project(rows, { annotation, anchorId: 1 }).status).toBe("streaming");
+  });
+
   it("(e) a finished annotation is completed", () => {
     const rows = [makeTurn({ id: 1, role: "user", text: "question" })];
     expect(
@@ -263,6 +280,18 @@ describe("status", () => {
     expect(project([makeTurn({ id: 1, role: "user", text: "question" })]).status).toBe(
       "broken",
     );
+  });
+
+  it("(f) a dangling boundary with a queued reply is pending, not broken", () => {
+    const rows = [makeTurn({ id: 1, role: "user", text: "question" })];
+    expect(project(rows, { generationPending: true }).status).toBe("pending");
+    expect(project(rows, { generationPending: false }).status).toBe("broken");
+  });
+
+  it("(f) a dangling greeting boundary is pending while a reply is queued", () => {
+    expect(project([greeting()], { generationPending: true }).status).toBe("greeting");
+    const afterGreeting = [greeting(), makeTurn({ id: 2, role: "user", text: "ask" })];
+    expect(project(afterGreeting, { generationPending: true }).status).toBe("pending");
   });
 
   it("(g) any other tail is completed", () => {
@@ -310,6 +339,21 @@ describe("progress", () => {
         stages: [
           { stage: "primary", member: null, candidates: ["ok"], index: 0, pending: true },
           { stage: "party", member: null, candidates: [""], index: 0, pending: true },
+          { stage: "followup", member: null, candidates: [], index: 0, pending: true },
+        ],
+        pending: true,
+      },
+      anchorId: 1,
+    });
+    expect(model.progress).toEqual({ steps: 1, done: 0 });
+  });
+
+  it("counts a stage whose text is still only a streaming mark", () => {
+    const rows = [makeTurn({ id: 1, role: "user", text: "question" })];
+    const model = project(rows, {
+      annotation: {
+        stages: [
+          { stage: "primary", member: null, candidates: [], index: 0, pending: true, streaming: true },
           { stage: "followup", member: null, candidates: [], index: 0, pending: true },
         ],
         pending: true,
@@ -457,5 +501,41 @@ describe("system rows", () => {
 
   it("keeps a system-flagged greeting as an opener", () => {
     expect(project([greeting()]).status).toBe("greeting");
+  });
+});
+
+describe("turnOrdinals", () => {
+  it("matches the projection's own ordinals for the same rows", () => {
+    const rows = [
+      ...makeRows(6),
+      greeting(7),
+      makeTurn({ id: 8, role: "assistant", text: "after greeting" }),
+    ];
+    const model = project(rows);
+    const ordinals = turnOrdinals(rows);
+
+    for (const item of model.items) {
+      if (item.opener === null) continue;
+      expect(ordinals.get(item.opener.id)).toBe(item.ordinal);
+    }
+    expect(ordinals.size).toBe(model.items.filter((item) => item.opener !== null).length);
+    // The greeting opens its own item after the three user/assistant pairs.
+    expect(ordinals.get(7)).toBe(3);
+  });
+
+  it("names no ordinal for a leading orphan", () => {
+    const rows = [
+      makeTurn({ id: 1, role: "assistant", text: "ungrouped" }),
+      makeTurn({ id: 2, role: "user", text: "prompt" }),
+      makeTurn({ id: 3, role: "assistant", text: "reply", meta: { slot: "main" } }),
+    ];
+    const model = project(rows);
+    const ordinals = turnOrdinals(rows);
+
+    expect(model.items.map((item) => item.kind)).toEqual(["orphan", "turn"]);
+    // The orphan item holds ordinal 0 but owns no opener; the real turn keeps 1.
+    expect(ordinals.size).toBe(1);
+    expect(ordinals.get(2)).toBe(1);
+    expect(ordinals.has(1)).toBe(false);
   });
 });

@@ -36,6 +36,9 @@ type putQuickReplyRequest struct {
 	Text     string `json:"text"`
 	Shortcut string `json:"shortcut"`
 	Category string `json:"category"`
+	// ExpectedUpdatedAt is the updated_at_token the caller last read; empty
+	// means an unconditional write.
+	ExpectedUpdatedAt string `json:"expected_updated_at"`
 }
 
 // putQuickReply upserts one entry by name (name-keyed resource).
@@ -48,6 +51,7 @@ func (h *handlers) putQuickReply(w http.ResponseWriter, r *http.Request) {
 	route(w, r, http.StatusOK, func(ctx context.Context, req putQuickReplyRequest) (any, error) {
 		return h.deps.QuickReplies.Upsert(ctx, quickreplies.QuickReply{
 			Name: name, Text: req.Text, Shortcut: req.Shortcut, Category: req.Category,
+			ExpectedUpdatedAt: req.ExpectedUpdatedAt,
 		})
 	})
 }

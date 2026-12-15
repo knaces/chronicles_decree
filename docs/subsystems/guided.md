@@ -40,7 +40,7 @@ Steps: universe -> scenarios (optional) -> greetings (optional) -> review; G.Add
 | Character draft | `guided.buildLegacy` / `character.ParseSheet` | one-shot legacy dialog |
 | Guide catalog | `guided.Documentation` | variables, flags, macros for the editor |
 | Profile override | `user.PatchGuided` / `seed.ReimportFields` | atomic per-scope template/schema; reset writes shipped leaves |
-| Wizard state | `guided-wizard` / `GuidedDraftStore` | in-memory requests; dual panel; no server state |
+| Wizard state | `guided-wizard` / `GuidedDraftStore` (Lit); `guided/store.ts` (React) | in-memory requests; dual panel; no server state; the React store is keyed by `guidedSessionKey(hostSurfaceId, hostEntityKey, kind)` and clears only on host save (inserted results) or reset |
 | Standalone forms | `guided-scenario-form` / `guided-greeting-form` | stepper wrappers over the shared step bodies |
 
 ## Invariants
@@ -59,7 +59,8 @@ Steps: universe -> scenarios (optional) -> greetings (optional) -> review; G.Add
 - Missing template or schema -> not configured; an unresolved template tag or missing split -> validation error.
 - A blank profile field inherits the seeded value; reset rewrites that scope's template/schema leaves from the seed.
 - A shipped seed update never overwrites a profile guide; reset is explicit.
-- Wizard and dialog state live only in the browser; the review panel saves the universe, and closing before save discards drafts.
+- Wizard and dialog state live only in the browser; the review panel saves the universe, and closing before save discards drafts; the React guided store survives a window close or host unmount and never cancels a running request. A host binding is looked up by `hostSurfaceId#hostEntityKey`, so a changed host disables Finish instead of applying to a stale draft; guided-origin marks are session-only and clear on the host's Save/Discard.
+- The React guided window is one P2 window per `guided:<kind>:<hostEntityKey>` with a stepper; `guided/open.ts` owns the launcher and binds the document's app-level window manager/tab registry, `guided/window.tsx` is the body only, `surfaces/bodies/guided.tsx` resolves the retained request by key, and `transfers: []` leaves Close as its only menu entry; the window `X` keeps the session, and Finish inserts through the binding with zero server writes.
 - Scenario and greeting requests are independent; accepting a completed draft never waits for or cancels another request.
 
 ## Interface
@@ -67,13 +68,12 @@ Steps: universe -> scenarios (optional) -> greetings (optional) -> review; G.Add
 - `GET /guided`, `PUT`/`DELETE /guided/{kind}`, `POST /guided/card`, `POST /guided/preview`.
 - `guided.Kind` / `ParseKind`, `Build` / `BuildScenario` / `BuildGreeting`, `Parse` / `ParseScenario` / `ParseGreetings`, `Documentation`.
 - `texttemplate.Render`; `user.PatchGuided` / `ClearGuided`; `seed.ReimportFields`; `defaults.GuidedPrompt` / `GuidedDefaults`.
-- UI: `guided-wizard`, `GuidedDraftStore`, `guided-scenario-form`, `guided-greeting-form`, `guided-universe-step`, `guided-scenario-step`, `guided-greeting-step`, `guided-step-base`, `ui-stepper`.
+- UI: `guided-wizard`, `GuidedDraftStore`, `guided-scenario-form`, `guided-greeting-form`, `guided-universe-step`, `guided-scenario-step`, `guided-greeting-step`, `guided-step-base`, `ui-stepper`; React `guided/types.ts` (`guidedSessionKey`), `guided/store.ts` (`createGuidedStore`), `guided/engine/{sources,validate,preview}.ts`, `guided/hosts.ts` (`registerGuidedHost`, `guidedHostFor`, `guidedHostKeys`), `guided/origin.ts` (`markGuided`, `clearGuided`, `guidedMarks`, `useGuidedMark`), `guided/open.ts` (`openGuided`, `bindGuidedWindowHost`, `guidedTabId`, `guidedRequestFor`, `guidedLauncherAvailable`, `closeGuided`), `guided/window.tsx` (`GuidedWindow` body only), `surfaces/bodies/guided.tsx` (the `guided` surface adapter), `guided/split-layout.tsx` (`guidedLayoutFor`, `useContainerWidth`, `GuidedSplit`), `guided/inputs-pane.tsx`, `guided/kinds/*.tsx`, `guided/request-log.tsx`, `guided/request-card.tsx` (`guidedResultEdit`, `setGuidedResultEdit`).
 - `GET /guided` returns the effective scopes plus the `Catalog`; `POST /guided/preview` returns token counts per message and the connection's `context_size`/`output_cap`.
 
 ## Failure modes
 
-- No chat connection selected -> `400` with `not_configured`; a non-chat connection -> `400` validation.
-- A payload that leaves no room for the configured output cap -> `400` naming payload tokens, context size, and cap.
+- No chat connection -> `400` `not_configured`; a non-chat connection -> `400` validation; a payload with no room for the configured output cap -> `400` naming payload tokens, context size, and cap.
 - A provider failure -> `502` with the upstream code; a truncated or malformed reply -> `422` `guided_invalid` with a truncated raw tail.
 - Empty input, empty name, duplicate scenario name, or no greetings -> validation error; no partial card is returned.
 - Missing guide template or schema -> `not_configured`; a missing scope reference (scenario or greeting source) -> validation error.

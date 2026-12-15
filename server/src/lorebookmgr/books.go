@@ -41,6 +41,9 @@ type Book struct {
 	// User books only: sharing metadata (blank until set by an import).
 	CreatedBy string `json:"created_by,omitempty"`
 	Version   string `json:"version,omitempty"`
+	// UpdatedAtToken is the book's compare token (user books only; other
+	// homes have no token column).
+	UpdatedAtToken string `json:"updated_at_token,omitempty"`
 
 	names []string
 	specs map[string]lorebooks.Spec
@@ -49,13 +52,14 @@ type Book struct {
 // MarshalJSON emits the union `entries` field selected by return mode.
 func (b Book) MarshalJSON() ([]byte, error) {
 	type bookJSON struct {
-		Type      Type   `json:"type"`
-		ID        string `json:"id"`
-		Name      string `json:"name"`
-		Count     int    `json:"count"`
-		CreatedBy string `json:"created_by,omitempty"`
-		Version   string `json:"version,omitempty"`
-		Entries   any    `json:"entries,omitempty"`
+		Type           Type   `json:"type"`
+		ID             string `json:"id"`
+		Name           string `json:"name"`
+		Count          int    `json:"count"`
+		CreatedBy      string `json:"created_by,omitempty"`
+		Version        string `json:"version,omitempty"`
+		UpdatedAtToken string `json:"updated_at_token,omitempty"`
+		Entries        any    `json:"entries,omitempty"`
 	}
 	var entries any
 	switch {
@@ -66,7 +70,8 @@ func (b Book) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(bookJSON{
 		Type: b.Type, ID: b.ID, Name: b.Name, Count: b.Count,
-		CreatedBy: b.CreatedBy, Version: b.Version, Entries: entries,
+		CreatedBy: b.CreatedBy, Version: b.Version, UpdatedAtToken: b.UpdatedAtToken,
+		Entries: entries,
 	})
 }
 
@@ -95,7 +100,11 @@ type BookDetail struct {
 	Name      string                    `json:"name"`
 	CreatedBy string                    `json:"created_by,omitempty"`
 	Version   string                    `json:"version,omitempty"`
-	Entries   map[string]lorebooks.Spec `json:"entries"`
+	// UpdatedAtToken is the book's compare token (user books only; other
+	// homes have no token column). A whole-book PUT sends it back as
+	// expected_updated_at.
+	UpdatedAtToken string                    `json:"updated_at_token,omitempty"`
+	Entries        map[string]lorebooks.Spec `json:"entries"`
 }
 
 // Compressor previews a compressed candidate for one lore entry. It must not
@@ -165,6 +174,7 @@ func (m *Manager) allBooks(ctx context.Context, typ Type, id string, mode Return
 			}
 			book := bookFromEntries(TypeUser, rec.Name, rec.Name, entries, mode)
 			book.CreatedBy, book.Version = rec.CreatedBy, rec.Version
+			book.UpdatedAtToken = rec.UpdatedAtToken
 			out = append(out, book)
 		}
 		if typ == TypeUser && id != "" && !matched {
@@ -285,6 +295,7 @@ func (m *Manager) bookForTarget(ctx context.Context, target Target, mode Return)
 	if target.Type == TypeUser {
 		if rec, err := m.store.GetLorebookBook(ctx, string(TypeUser), target.ID); err == nil {
 			book.CreatedBy, book.Version = rec.CreatedBy, rec.Version
+			book.UpdatedAtToken = rec.UpdatedAtToken
 		}
 	}
 	return book, nil
@@ -400,6 +411,7 @@ func (m *Manager) Book(ctx context.Context, t Target) (BookDetail, error) {
 	if target.Type == TypeUser {
 		if rec, err := m.store.GetLorebookBook(ctx, string(TypeUser), target.ID); err == nil {
 			detail.CreatedBy, detail.Version = rec.CreatedBy, rec.Version
+			detail.UpdatedAtToken = rec.UpdatedAtToken
 		}
 	}
 	return detail, nil
@@ -426,11 +438,13 @@ func (m *Manager) CreateBook(ctx context.Context, t Target, entries map[string]l
 	if err := h.prepareCreate(ctx); err != nil {
 		return BookDetail{}, err
 	}
-	return m.putBook(ctx, target, entries)
+	return m.putBook(ctx, target, entries, "")
 }
 
-// PutBook replaces the whole book.
-func (m *Manager) PutBook(ctx context.Context, t Target, entries map[string]lorebooks.Spec) (BookDetail, error) {
+// PutBook replaces the whole book. expected is the book's updated_at_token
+// from GET /lorebook: a non-empty value is compared inside the write
+// transaction, so a stale whole-book write cannot clobber a newer one.
+func (m *Manager) PutBook(ctx context.Context, t Target, entries map[string]lorebooks.Spec, expected string) (BookDetail, error) {
 	if typ, err := ParseType(string(t.Type)); err == nil && typ == TypeUser {
 		name, nameErr := m.canonicalBookName(ctx, t.ID)
 		if nameErr != nil {
@@ -442,11 +456,22 @@ func (m *Manager) PutBook(ctx context.Context, t Target, entries map[string]lore
 	if err != nil {
 		return BookDetail{}, err
 	}
-	return m.putBook(ctx, target, entries)
+	detail, err := m.putBook(ctx, target, entries, expected)
+	if err != nil {
+		if errors.Is(err, storage.ErrConflict) {
+			conflict := &apperr.ConflictError{Entity: "lorebook"}
+			if current, getErr := m.Book(ctx, target); getErr == nil {
+				conflict.Current = current
+			}
+			return BookDetail{}, conflict
+		}
+		return BookDetail{}, err
+	}
+	return detail, nil
 }
 
 // putBook writes normalized entries for an already-resolved target.
-func (m *Manager) putBook(ctx context.Context, target Target, entries map[string]lorebooks.Spec) (BookDetail, error) {
+func (m *Manager) putBook(ctx context.Context, target Target, entries map[string]lorebooks.Spec, expected string) (BookDetail, error) {
 	normalized := make(map[string]lorebooks.Spec, len(entries))
 	for name, spec := range entries {
 		entry, err := spec.Normalize(name)
@@ -459,7 +484,7 @@ func (m *Manager) putBook(ctx context.Context, target Target, entries map[string
 	if err != nil {
 		return BookDetail{}, err
 	}
-	if err := h.replace(ctx, normalized); err != nil {
+	if err := h.replace(ctx, normalized, expected); err != nil {
 		return BookDetail{}, err
 	}
 	// A whole-book write is not an append-only edit: open sessions rebuild.

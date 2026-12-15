@@ -1,0 +1,31 @@
+{
+  "fixture": "bulk",
+  "description": "one 1000-turn chat, 500 quick replies, 120 regex rules, 60 images, 100 lorebook entries",
+  "chatId": "1",
+  "chats": [
+    {
+      "id": "1",
+      "name": "Bulk Chat",
+      "role": "primary",
+      "universe": "7L7_Bulk Universe",
+      "turns": 1000
+    }
+  ],
+  "counts": {
+    "universes": 1,
+    "characters": 0,
+    "chats": 1,
+    "turns": 1000,
+    "connections": 1,
+    "quick_replies": 500,
+    "regex_rules": 120,
+    "images": 60,
+    "lorebook_entries": 100
+  },
+  "ids": {
+    "api": 1,
+    "connection": 1,
+    "universe": "7L7_Bulk Universe",
+    "lorebook_book": "7L7_Bulk Lore"
+  }
+}

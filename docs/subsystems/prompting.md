@@ -24,7 +24,7 @@ Order is a KV-cache contract: static -> scroll -> transient -> volatile, and con
 Static contributors run in this order: card instructions, card example, promptbook instruction, scenario instruction, chat define, party cast, baked references.
 Card instructions/post instructions, scenario instruction/post, and promptbook instruction/post filter on the payload surface; card example, chat define, party cast, action writer, and lore stay on every surface, and image textgen reads the scenario instruction as `user`.
 Post contributors append scenario post, card post, and promptbook post to the volatile tail; the optional action writer is a separate volatile block.
-`compose` emits static, scroll (summary, middle, verbatim, appends), transient, then volatile (action writer, newest turns, post instructions).
+`compose` emits static, scroll (summary, middle, verbatim, appends), transient, then volatile (action writer, post instructions).
 Party instruction text is append-only: shipped text -> profile appends -> chat/party overrides; universe wrappers and the user final replace when present, and cards contribute personality/example, never party system instructions.
 Party and universe reactions pull their own surface payload: the scene reply is `user`, party generation is `party`, and universe reactions are `universe`; a short format adds the `party_rows` grouping.
 `FinalRole` rewrites the trailing instruction role before macro expansion; a trailing chat turn is never rewritten.
@@ -38,7 +38,7 @@ Reply actions strip registered blocks before response regex; response regex then
 |---|---|---|
 | Contributor + section order | `scroll.rebuildContributors` / `scroll.compose` | fixed named slice; static -> scroll -> transient -> volatile |
 | Surface vocabulary | `promptscope.Set` | user/party/universe; empty = every surface |
-| Surface payload | `scroll.Manager.Window` / `scroll.Payload` | one engine entry per chat, identity, surface, grouping, profile |
+| Surface payload | `scroll.Manager.Window` / `scroll.Payload` | one engine entry per chat, identity, surface, grouping, profile; the explicit main (text, turn refs, or continue) and its history strip |
 | Profile shape | `scroll.ProfilePlan` / `scroll.Manager.RenderProfile` | exact block order, trim/hash boundaries, tokens, cache hints |
 | Block to message | `chat/prompt.Messages` | macros, request rules, speaker tags, role clamp, same-role merge |
 | Prompt trim | `scroll.TrimBlocks` / `chat/prompt.Budget` | one trim path; `Budget` delegates |
@@ -66,7 +66,7 @@ Reply actions strip registered blocks before response regex; response regex then
 - `GET /chats/{id}/context`, `POST /chats/{id}/payload` (profile kind, prefix hash, trimmed total, cache key, plus per-party prompts), `POST /chats/{id}/db`.
 - `chat/prompt.Messages`, `chat/prompt.Budget` (delegates to `scroll.TrimBlocks`), `macros.ExpandAll`, `macros.ExpandSelf`, `macros.ExpandUniverse`, `macros.ExpandImageModel`.
 - `regex.CompileSet`, `regex.Engine.ApplyRequest`, `ApplyResponse`, `CommandsRequest`, `ResponseGates`; `action.Run` and `action.Pattern`.
-- `scroll.Manager.Window(ctx, chatID, scroll.Window{ConnID, Surface, Grouping, Profile})` and `RenderProfile`; `Promptbook` placement/scope is library data read by the engine.
+- `scroll.Manager.Window(ctx, chatID, scroll.Window{ConnID, Surface, Grouping, Profile, Main})` and `RenderProfile`; `Main` names the newest message (continue zero value, text, or turn refs) and `Promptbook` placement/scope is library data read by the engine.
 
 ## Failure modes
 

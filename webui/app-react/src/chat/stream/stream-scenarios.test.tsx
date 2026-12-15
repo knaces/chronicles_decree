@@ -79,7 +79,7 @@ function messageCards(container: HTMLElement): HTMLElement[] {
   );
 }
 
-describe("party-grouped-stream-split", () => {
+describe("F4_party-grouped-stream-split", () => {
   it("splits complete spans, keeps the open span as text, and substitutes rows on commit", async () => {
     const rows = [
       makeTurn({ id: 1, role: "user", text: "prompt", meta: { owner_kind: "user" } }),
@@ -139,7 +139,7 @@ describe("party-grouped-stream-split", () => {
   });
 });
 
-describe("swipe-select-no-jump", () => {
+describe("F13_swipe-select-no-jump", () => {
   // The 2px browser probe is a manual matrix item; here we assert that the
   // selection path writes no scroll position, preserves row order, and never
   // calls the imperative scroll-into-view API.
@@ -217,7 +217,7 @@ describe("swipe-select-no-jump", () => {
   });
 });
 
-describe("system-row-in-details", () => {
+describe("F15_system-row-in-details", () => {
   it("never renders a system row as a message and lists it in details", async () => {
     const systemRow = makeTurn({
       id: 3,
@@ -267,7 +267,7 @@ describe("system-row-in-details", () => {
   });
 });
 
-describe("image-row-not-a-turn", () => {
+describe("F16_image-row-not-a-turn", () => {
   it("renders media inside the anchored message and opens no turn", async () => {
     const rows = [
       makeTurn({ id: 1, role: "user", text: "prompt" }),
@@ -307,7 +307,7 @@ describe("image-row-not-a-turn", () => {
   });
 });
 
-describe("guided-draft-not-stream", () => {
+describe("F14_guided-draft-not-stream", () => {
   it("renders idle and greeting without a live tail", async () => {
     const empty = project([]);
     const ui = createStreamUi();
@@ -367,7 +367,7 @@ describe("guided-draft-not-stream", () => {
   });
 });
 
-describe("autopilot-orphan-tail", () => {
+describe("F17_autopilot-orphan-tail", () => {
   it("renders Ungrouped with no boundary card", async () => {
     const model = project([
       makeTurn({ id: 1, role: "assistant", text: "stray", meta: { slot: "main" } }),
@@ -400,7 +400,7 @@ describe("autopilot-orphan-tail", () => {
   });
 });
 
-describe("lore-not-a-row", () => {
+describe("F18_lore-not-a-row", () => {
   it("counts no message for a lore row and shows it in details", async () => {
     const loreRow = makeTurn({
       id: 3,
@@ -447,7 +447,7 @@ describe("lore-not-a-row", () => {
   });
 });
 
-describe("first-open-with-greeting", () => {
+describe("F1_first-open-with-greeting", () => {
   it("keeps the greeting at ordinal 0 ahead of the sealed turns", async () => {
     const model = project([
       makeTurn({
@@ -482,7 +482,7 @@ describe("first-open-with-greeting", () => {
   });
 });
 
-describe("greeting-appended-at-tail", () => {
+describe("F1_greeting-appended-at-tail", () => {
   it("opens its own turn and ordinal with an empty tail", async () => {
     const model = project([
       makeTurn({ id: 1, role: "user", text: "prompt" }),

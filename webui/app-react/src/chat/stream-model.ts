@@ -89,6 +89,9 @@ export function slotsToAnnotation(stages: readonly OverlayStage[]): TailAnnotati
       // `main:continue` while its committed row says `meta.slot=main`.
       slotKey: stage.slotKey,
       committedId: stage.committedId > 0 ? stage.committedId : undefined,
+      // Text has arrived: the projection reports `streaming` from this mark
+      // alone, without reading the per-token `StageTextStore` (2.1 rule 7).
+      streaming: stage.streaming,
     });
   }
   if (mapped.length === 0) return null;
@@ -102,6 +105,10 @@ export function slotsToAnnotation(stages: readonly OverlayStage[]): TailAnnotati
  * `afterRowId` is the last committed tail row before it in slot order (the
  * committed rows of that turn are the stages with a `committedId`), else the
  * anchor row. The projection attaches the placeholder to its turn by row id.
+ *
+ * A stage that has already streamed text reserves nothing: its live slot
+ * renders the text, and only "placeholders without text" report `pending`
+ * (2.1 rule 7).
  */
 export function placeholdersFromStages(
   stages: readonly OverlayStage[],
@@ -119,6 +126,7 @@ export function placeholdersFromStages(
       continue;
     }
     if (!stage.pending) continue;
+    if (stage.streaming) continue;
     if (selectedText(stage.candidates, stage.index) !== "") continue;
     out.push({
       stage: kind,
@@ -135,6 +143,8 @@ export interface BuildProjectionInputArgs {
   pages: readonly TurnWindowPage[];
   overlay: ChatOverlayState;
   structureRev?: number;
+  /** A queued/running text job for this chat (`reply-job.ts` phase). */
+  generationPending?: boolean;
 }
 
 /**
@@ -147,6 +157,7 @@ export function buildProjectionInput({
   pages,
   overlay,
   structureRev,
+  generationPending,
 }: BuildProjectionInputArgs): ProjectionInput {
   const rows: ChatTurn[] = [];
   for (const page of pages) {
@@ -160,5 +171,6 @@ export function buildProjectionInput({
     anchorId,
     placeholders: anchorLoaded ? placeholdersFromStages(overlay.stages, anchorId) : [],
     structureRev: structureRev ?? overlay.structureRev,
+    ...(generationPending === undefined ? {} : { generationPending }),
   };
 }

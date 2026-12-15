@@ -20,6 +20,29 @@ import type { JobView } from "../chat/data/wire";
 
 const DEFAULT_INTERVAL_MS = 5_000;
 const ATTEMPT_PREFIX = "attempt:";
+const FALLBACK_POLL_ERROR = "The job list could not be refreshed.";
+
+/** Active pollers in this document; the one retry seam for job state cells. */
+const activePollers = new Set<() => Promise<void>>();
+
+/**
+ * Retry seam for the shared job state cells: runs the already-mounted poller
+ * once instead of constructing a second poller. No active poller is a no-op.
+ */
+export async function refreshActiveJobs(): Promise<void> {
+  const pollers = [...activePollers];
+  await Promise.all(pollers.map((poll) => poll().catch(() => undefined)));
+}
+
+function transportErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message.trim() !== "") return error.message;
+  if (typeof error === "string" && error.trim() !== "") return error;
+  return FALLBACK_POLL_ERROR;
+}
+
+function readNavigatorOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
+}
 
 export interface JobPollingOptions {
   chatId: number | null;
@@ -71,27 +94,37 @@ export function startJobPolling(options: JobPollingOptions): JobPollingHandle {
   let inFlight: Promise<void> | null = null;
 
   const pollOnce = async (): Promise<void> => {
-    let views: JobView[];
+    jobs.setLoading(true);
     try {
-      const body = await apiJSON<unknown>(`/chats/${chatId}/jobs?state=active`);
-      views = parseJobs(body);
-    } catch (error) {
-      options.onError?.(error);
-      return;
-    }
-    jobs.mergeSnapshot(views);
-    const active = new Set(views.map((view) => view.id));
-    for (const record of liveForChat(jobs, chatId)) {
-      if (active.has(record.id)) continue;
+      let views: JobView[];
       try {
-        const body = await apiJSON<unknown>(`/jobs/${encodeURIComponent(record.id)}`);
-        const view = isRecord(body) ? body.job : undefined;
-        // Only `list()` recomputes a position; a single view is never authoritative.
-        if (isJobView(view)) jobs.mergeSnapshot([{ ...view, queue_position: undefined }]);
+        const body = await apiJSON<unknown>(`/chats/${chatId}/jobs?state=active`);
+        views = parseJobs(body);
       } catch (error) {
-        if (error instanceof ApiError && error.status === 404) jobs.resolveMissing(record.id);
-        else options.onError?.(error);
+        jobs.reportTransportError(transportErrorMessage(error));
+        options.onError?.(error);
+        return;
       }
+      jobs.mergeSnapshot(views);
+      jobs.clearTransportError();
+      const active = new Set(views.map((view) => view.id));
+      for (const record of liveForChat(jobs, chatId)) {
+        if (active.has(record.id)) continue;
+        try {
+          const body = await apiJSON<unknown>(`/jobs/${encodeURIComponent(record.id)}`);
+          const view = isRecord(body) ? body.job : undefined;
+          // Only `list()` recomputes a position; a single view is never authoritative.
+          if (isJobView(view)) jobs.mergeSnapshot([{ ...view, queue_position: undefined }]);
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) jobs.resolveMissing(record.id);
+          else {
+            jobs.reportTransportError(transportErrorMessage(error));
+            options.onError?.(error);
+          }
+        }
+      }
+    } finally {
+      jobs.setLoading(false);
     }
   };
 
@@ -126,11 +159,14 @@ export function startJobPolling(options: JobPollingOptions): JobPollingHandle {
     document.addEventListener("visibilitychange", onVisibility);
   }
 
+  activePollers.add(pollNow);
+
   return {
     pollNow,
     stop(): void {
       if (stopped) return;
       stopped = true;
+      activePollers.delete(pollNow);
       clearInterval(timer);
       if (typeof window !== "undefined") window.removeEventListener("focus", onFocus);
       if (typeof document !== "undefined") {
@@ -146,6 +182,29 @@ export function useJobPolling(
   options: Omit<JobPollingOptions, "chatId"> = {},
 ): void {
   const { jobs, intervalMs, isPanelOpen, onError } = options;
+  useEffect(() => {
+    const target = jobs ?? jobStore;
+    const syncOnline = (): void => {
+      target.setOnline(readNavigatorOnline());
+    };
+    syncOnline();
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", syncOnline);
+      window.addEventListener("offline", syncOnline);
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", syncOnline);
+    }
+    return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("online", syncOnline);
+        window.removeEventListener("offline", syncOnline);
+      }
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", syncOnline);
+      }
+    };
+  }, [jobs]);
   useEffect(() => {
     const handle = startJobPolling({ chatId, jobs, intervalMs, isPanelOpen, onError });
     return () => {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/user"
@@ -98,6 +99,54 @@ func TestPatchSparse(t *testing.T) {
 	}
 	if _, ok := got.Config["ui"]; ok {
 		t.Fatalf("ui not cleared: %#v", got.Config)
+	}
+}
+
+// TestPatchBumpsUpdatedAt pins the profile write token: every Patch returns a
+// fresh RFC3339Nano token that strictly advances, Get surfaces the same value,
+// and the sparse merge and domain allowlist are unchanged.
+func TestPatchBumpsUpdatedAt(t *testing.T) {
+	t.Parallel()
+	m, _ := newStack(t)
+	ctx := context.Background()
+	if _, err := m.Update(ctx, user.Profile{Name: "Knace"}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	first, err := m.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"ui": map[string]any{"radius": float64(6)},
+	}})
+	if err != nil {
+		t.Fatalf("Patch first: %v", err)
+	}
+	firstAt, err := time.Parse(time.RFC3339Nano, first.UpdatedAt)
+	if err != nil {
+		t.Fatalf("first token %q: %v", first.UpdatedAt, err)
+	}
+	second, err := m.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"chat": map[string]any{"font": "serif"},
+	}})
+	if err != nil {
+		t.Fatalf("Patch second: %v", err)
+	}
+	secondAt, err := time.Parse(time.RFC3339Nano, second.UpdatedAt)
+	if err != nil {
+		t.Fatalf("second token %q: %v", second.UpdatedAt, err)
+	}
+	if !secondAt.After(firstAt) {
+		t.Fatalf("tokens did not advance: %q -> %q", first.UpdatedAt, second.UpdatedAt)
+	}
+	if _, ok := second.Config["ui"]; !ok {
+		t.Fatalf("sparse merge dropped the earlier domain: %#v", second.Config)
+	}
+	got, err := m.Get(ctx)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.UpdatedAt != second.UpdatedAt {
+		t.Fatalf("Get token = %q, want %q", got.UpdatedAt, second.UpdatedAt)
+	}
+	if !user.ConfigDomains["ui"] || !user.ConfigDomains["chat"] {
+		t.Fatal("ConfigDomains lost a known domain")
 	}
 }
 

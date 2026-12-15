@@ -45,7 +45,7 @@ func TestRenameKeepsCardAndCharacters(t *testing.T) {
 		t.Fatalf("image did not move: %v", err)
 	}
 
-	if _, err := m.Save(universe.Universe{Name: "Other"}, false); err != nil {
+	if _, err := m.Save(universe.Universe{Name: "Other"}, false, ""); err != nil {
 		t.Fatalf("Save Other: %v", err)
 	}
 	if _, err := m.Rename(renamed.Name, "Other"); !errors.Is(err, universe.ErrExists) {
@@ -58,10 +58,10 @@ func TestRenameKeepsCardAndCharacters(t *testing.T) {
 func TestDuplicateUniverseMentionsCreationDate(t *testing.T) {
 	t.Parallel()
 	m, _ := newManager(t, "")
-	if _, err := m.Save(universe.Universe{Name: "Old"}, false); err != nil {
+	if _, err := m.Save(universe.Universe{Name: "Old"}, false, ""); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	_, err := m.Save(universe.Universe{Name: "Old"}, false)
+	_, err := m.Save(universe.Universe{Name: "Old"}, false, "")
 	if !errors.Is(err, universe.ErrExists) || !strings.Contains(err.Error(), "created 2026-11-15") {
 		t.Fatalf("duplicate error = %v", err)
 	}

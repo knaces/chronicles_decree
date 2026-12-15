@@ -6,7 +6,15 @@
 // never subscribes to text: it re-renders only when `model` or `pendingTurns`
 // changes. A host `renderTurn` replaces only the inner turn body; the wrapper,
 // the virtualizer positioning, hot-region membership, and the hooks are the
-// same in both paths (A2.1).
+// same in both paths (A2.1). The root's `data-ui-state` is the projection
+// status unless a `notice` or the host's `error` flag layers an error on it
+// (8.1), so a notice rendered inside a turn still marks the stream root.
+//
+// Keyboard ownership (ui-foundation.md 13.3 D-14): the stream registers its
+// Alt+Arrow chords as `surface` bindings in the shell's one registry and
+// resolves the current turn from the rendered `[data-stream-turn]` wrappers --
+// no second turn store, no focusable card, and no `scrollTop` write outside the
+// existing scroll hook.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
@@ -17,8 +25,11 @@ import {
 } from "./project-stream";
 import { useSealedVirtualizer } from "./virtualizer";
 import { useStreamScroll } from "./use-stream-scroll";
-import { createStreamUi } from "../state/stream-ui";
+import { streamBindings } from "./stream-bindings";
+import { createStreamUi, useStreamUiValue } from "../state/stream-ui";
 import type { StreamUiStore } from "../state/stream-ui";
+import { registerBindings, useShortcutScope } from "../../shell/key-scope";
+import { profileTurn } from "../../dev/stream-profiler";
 import type { Placeholder, Stage, StreamModel, TailRow, TurnItem } from "./types";
 
 /** Per-turn facts a `renderTurn` host needs (A2.1). */
@@ -48,6 +59,12 @@ export interface ChatStreamProps {
   onNotice?: (message: "Turn not loaded" | "History refreshed") => void;
   /** Replaces the whole inner turn body; the A1 wrapper stays (A2.1). */
   renderTurn?: (item: TurnItem, ctx: StreamTurnContext) => ReactNode;
+  /**
+   * The terminal job state is an error (ui-chat-stream.md 8.1): the host
+   * reports it as a layered surface state, so a notice rendered inside a turn
+   * still marks the stream root.
+   */
+  error?: boolean;
 }
 
 const ROOT_STYLE: CSSProperties = {
@@ -142,6 +159,45 @@ function turnPlaceholders(
   return placeholders.filter((placeholder) => ids.has(placeholder.afterRowId));
 }
 
+const TURN_SELECTOR = "[data-stream-turn]";
+
+/**
+ * Rendered turns in projection order. The virtualized path stamps the key on
+ * the measuring wrapper and on the A1 wrapper inside it, so duplicates collapse
+ * onto the first (the positioned element the virtualizer measures).
+ */
+function renderedTurns(viewport: HTMLElement): HTMLElement[] {
+  const turns: HTMLElement[] = [];
+  const seen = new Set<string>();
+  for (const node of viewport.querySelectorAll<HTMLElement>(TURN_SELECTOR)) {
+    const key = node.dataset.streamTurn;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    turns.push(node);
+  }
+  return turns;
+}
+
+/**
+ * The turn at the viewport's reading line: the last rendered turn whose top has
+ * scrolled to or above `line`. The line sits at the viewport's vertical middle,
+ * because `scrollToTurn` centers the turn it moves to -- judging by the raw top
+ * edge would report the *previous* turn right after centering and Alt+Down
+ * would oscillate between two turns. A viewport above the first turn keeps the
+ * first, so the resolver never reports "no current turn".
+ */
+function turnAtLine(turns: readonly HTMLElement[], line: number): HTMLElement {
+  let current = turns[0];
+  for (const turn of turns) if (turn.offsetTop <= line) current = turn;
+  return current;
+}
+
+/** A variant control that cannot move is not the chord's target. */
+function isDisabledControl(node: HTMLElement): boolean {
+  const button = node as Partial<HTMLButtonElement>;
+  return button.disabled === true || node.getAttribute("aria-disabled") === "true";
+}
+
 interface TurnRenderArgs {
   turn: TurnItem;
   isCurrent: boolean;
@@ -170,6 +226,28 @@ function renderTurnItem(args: TurnRenderArgs): ReactElement {
     onPreserveSelection,
   } = args;
   const openerStage: Stage = turn.tail[0]?.stage ?? "primary";
+  const body = renderTurn ? (
+    renderTurn(turn, {
+      isLive: turn.annotation !== null,
+      highlight: highlightTurnKey === turn.key,
+      placeholders: turnPlaceholders(turn, placeholders),
+      onGrowth,
+      onPreserveSelection,
+    })
+  ) : (
+    <>
+      {turn.opener ? (
+        <RowShell
+          id={turn.opener.id}
+          stage={openerStage}
+          text={turn.opener.text}
+        />
+      ) : null}
+      {turn.tail.map((row) => (
+        <Fragment key={row.row.id}>{renderRow(row)}</Fragment>
+      ))}
+    </>
+  );
   return (
     <div
       key={turn.key}
@@ -179,28 +257,11 @@ function renderTurnItem(args: TurnRenderArgs): ReactElement {
         isCurrent && turn.kind === "turn" ? turn.key : undefined
       }
     >
-      {renderTurn ? (
-        renderTurn(turn, {
-          isLive: turn.annotation !== null,
-          highlight: highlightTurnKey === turn.key,
-          placeholders: turnPlaceholders(turn, placeholders),
-          onGrowth,
-          onPreserveSelection,
-        })
-      ) : (
-        <>
-          {turn.opener ? (
-            <RowShell
-              id={turn.opener.id}
-              stage={openerStage}
-              text={turn.opener.text}
-            />
-          ) : null}
-          {turn.tail.map((row) => (
-            <Fragment key={row.row.id}>{renderRow(row)}</Fragment>
-          ))}
-        </>
-      )}
+      {/* P-2 DEV-only commit counter (ui-cutover.md 9.1); the branch folds out of
+          the production bundle, so no profiler code or `__uiPerf` ships. */}
+      {import.meta.env.DEV
+        ? profileTurn(turn.key, turn.annotation !== null, body)
+        : body}
     </div>
   );
 }
@@ -216,11 +277,14 @@ export function ChatStream({
   onRequestTurn,
   onNotice,
   renderTurn,
+  error = false,
 }: ChatStreamProps): ReactElement {
   // One memory-only store per mount; A2 cards read it through selectors.
   const [createdUi] = useState(createStreamUi);
   const ui = uiStore ?? createdUi;
-  void ui;
+  // Host-requested jump target ("Open turn", an APP_INTENT jump): the store is
+  // the slot, this root is the one reader that turns it into a scroll.
+  const pendingScroll = useStreamUiValue(ui, (state) => state.pendingScroll);
 
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -249,6 +313,94 @@ export function ChatStream({
     onRequestTurn,
     onNotice,
   });
+
+  // A pending target is one shot: clear the slot before scrolling, so a
+  // re-render with the same object can never scroll twice and the highlight
+  // timer stays the scroll hook's. No other effect or component scrolls.
+  useEffect(() => {
+    if (pendingScroll === null) return;
+    ui.clearPendingScroll();
+    scroll.scrollToTurn(pendingScroll.turnKey);
+  }, [pendingScroll, ui, scroll.scrollToTurn]);
+
+  // The last turn a pointer or focus landed in. It stands in for the viewport
+  // position when offsets are not measurable (no layout yet) and starts on the
+  // newest turn, which is where the mount pins the stream.
+  const rememberedTurn = useRef<string | null>(null);
+
+  const rememberTurn = useCallback((target: EventTarget | null): void => {
+    if (!(target instanceof Element)) return;
+    const key = target.closest<HTMLElement>(TURN_SELECTOR)?.dataset.streamTurn;
+    if (key) rememberedTurn.current = key;
+  }, []);
+
+  useEffect(() => {
+    if (rememberedTurn.current !== null) return;
+    const last = model.items[model.items.length - 1];
+    if (last) rememberedTurn.current = last.key;
+  }, [model]);
+
+  const resolveTurn = useCallback((): HTMLElement | null => {
+    const viewport = viewportRef.current;
+    if (!viewport) return null;
+    const turns = renderedTurns(viewport);
+    if (turns.length === 0) return null;
+    if (turns.some((turn) => turn.offsetTop > 0)) {
+      return turnAtLine(turns, viewport.scrollTop + viewport.clientHeight / 2);
+    }
+    const remembered = rememberedTurn.current;
+    return (
+      turns.find((turn) => turn.dataset.streamTurn === remembered) ??
+      turns[turns.length - 1]
+    );
+  }, []);
+
+  const scrollToNeighbor = useCallback(
+    (direction: -1 | 1) => {
+      const viewport = viewportRef.current;
+      if (!viewport) return;
+      const turns = renderedTurns(viewport);
+      const current = resolveTurn();
+      if (!current) return;
+      const target = turns[turns.indexOf(current) + direction];
+      const key = target?.dataset.streamTurn;
+      if (key) scroll.scrollToTurn(key);
+    },
+    [resolveTurn, scroll.scrollToTurn],
+  );
+
+  const stepVariant = useCallback(
+    (direction: -1 | 1) => {
+      const focused =
+        typeof document !== "undefined" && document.activeElement instanceof Element
+          ? document.activeElement.closest<HTMLElement>(TURN_SELECTOR)
+          : null;
+      const turn = focused ?? resolveTurn();
+      if (!turn) return;
+      const selector =
+        direction < 0 ? "[data-ui-variant-prev]" : "[data-ui-variant-next]";
+      const control = Array.from(turn.querySelectorAll<HTMLElement>(selector)).find(
+        (node) => !isDisabledControl(node),
+      );
+      control?.click();
+    },
+    [resolveTurn],
+  );
+
+  const streamKeys = useMemo(
+    () =>
+      streamBindings({
+        previousTurn: () => scrollToNeighbor(-1),
+        nextTurn: () => scrollToNeighbor(1),
+        latest: () => scroll.scrollToLatest(),
+        variant: stepVariant,
+      }),
+    [scrollToNeighbor, scroll.scrollToLatest, stepVariant],
+  );
+
+  useShortcutScope("surface");
+  useEffect(() => registerBindings(streamKeys), [streamKeys]);
+
   const hot = useMemo(() => hotTurns(model), [model]);
 
   // A host turn body draws its own reservations; the hot region then renders
@@ -288,7 +440,7 @@ export function ChatStream({
   return (
     <div
       data-ui-surface="chat-stream"
-      data-ui-state={notice ? "error" : model.status}
+      data-ui-state={notice || error ? "error" : model.status}
       data-ui-ready={ready ? "surface" : undefined}
       style={ROOT_STYLE}
     >
@@ -299,8 +451,12 @@ export function ChatStream({
       ) : null}
       <div
         ref={attachViewport}
+        id="chat-stream"
+        tabIndex={-1}
         data-stream-viewport
         {...scroll.scrollHandlers}
+        onClickCapture={(event) => rememberTurn(event.target)}
+        onFocusCapture={(event) => rememberTurn(event.target)}
         style={VIEWPORT_STYLE}
       >
         {virtualized && virtualizer ? (

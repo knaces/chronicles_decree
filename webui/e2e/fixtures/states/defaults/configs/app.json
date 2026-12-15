@@ -1,0 +1,7 @@
+{
+  "app": {
+    "companion": {
+      "autolaunch": false
+    }
+  }
+}

@@ -34,6 +34,7 @@ describe("toJobRecord", () => {
       chat_id: 12,
       member: 3,
       turn_id: 42,
+      image_id: 9,
       queue_position: 2,
       attempt: 2,
       max_attempts: 4,
@@ -49,6 +50,7 @@ describe("toJobRecord", () => {
     expect(result.kind).toBe("reply");
     expect(result.chatId).toBe(12);
     expect(result.member).toBe(3);
+    expect(result.imageId).toBe(9);
     expect(result.targetTurnId).toBe(42);
     expect(result.queuePosition).toBe(2);
     expect(result.attempt).toBe(2);
@@ -73,6 +75,7 @@ describe("toJobRecord", () => {
       fakeJobView({
         chat_id: 0,
         member: 0,
+        image_id: 0,
         turn_id: 0,
         queue_position: 0,
         attempt: 0,
@@ -87,6 +90,7 @@ describe("toJobRecord", () => {
     );
     expect(result.chatId).toBeNull();
     expect(result.member).toBeUndefined();
+    expect(result.imageId).toBeUndefined();
     expect(result.targetTurnId).toBeUndefined();
     expect(result.queuePosition).toBeUndefined();
     expect(result.attempt).toBeUndefined();

@@ -2,16 +2,30 @@
 // cache (ui-foundation.md 11, ui-state-store.md 6/12, F-11).
 //
 // Registry shape: `{ open: string[], host: Record<string, "window"|"popout"> }`.
-// `open` names every surface currently hosted by an in-app window or handed to a
-// popout; `host[key]` records which. Dock/expand remove the key from both. The
-// row is written on open/close/host change only, never on focus: z-order is
-// runtime-only state owned by `Window.Group`.
+// `open` names every persisted surface currently hosted by an in-app window or
+// handed to a popout; `host[key]` records which. Dock/expand remove the key from
+// both. The row is written on open/close/host change only, never on focus:
+// z-order is runtime-only state owned by `Window.Group`.
 //
-// Geometry lives in one row per surface (`windows/<surfaceKey>`) and is cached
-// only in the runtime map below, seeded from `GeometryPort.load`. `setGeometry`
-// persists only at a drag/resize end and skips deep-equal writes, so a drag does
-// not 409 a concurrent host change (ui-state-store.md 12). Each registry write
-// is one patch naming only the keys that changed.
+// Surface kinds come from `src/surfaces`: `surfaceKindOf(key)` decides whether a
+// key is a window at all, and the def supplies `defaultSize`, `minSize`,
+// `transient`, and `transfers`. A transient key (`transient: true`) is never
+// written to the row and never restored: it lives in the runtime `transientOpen`
+// set and the snapshot merges that set after the row's order. A persisted key
+// whose kind is no longer registered is pruned once at construction, in one
+// patch, and named in a debug note.
+//
+// Geometry lives in one row per surface address (`windows/<address.key>` at
+// `<address.scope>`), cached only in the runtime map below, seeded from
+// `GeometryPort.load`. The instance key is projected into the server row
+// grammar by `window-geometry.ts` `geometryAddressFor` (chat-scoped instances
+// keep `key=<kind>, scope=chat:<id>`; turns add `.turn.<n>`; global uses `ui`).
+// A key with no stored rectangle defaults to its def's `defaultSize` at the
+// cascade position; `open`, `geometryOf`, and `restore` all share that one path.
+// `setGeometry` persists only at a drag/resize end, skips deep-equal writes, and
+// never writes a transient key's rectangle, so a drag does not 409 a concurrent
+// host change (ui-state-store.md 12). Each registry write is one patch naming
+// only the keys that changed.
 //
 // Host transfer never clones a tab: dock/expand delegate to `TabRegistry.move`
 // and popout delegates to the P1 popout registry; the child document is never
@@ -32,15 +46,20 @@ import { defaultsFor } from "../host/ui-state-catalog";
 import { popoutKey } from "../host/popouts";
 import type { PopoutRegistry, PopoutResult, PopoutTarget } from "../host/popouts";
 import type { HostSync } from "../host/sync";
+import { assertCanLeave } from "../shell/tabs/dirty-guard";
 import type { TabRegistry } from "../shell/tabs/registry";
+import "../surfaces";
+import { surfaceKindOf } from "../surfaces";
 import {
   MAX_WINDOWS,
   clampGeometry,
   cascadeGeometry,
+  geometryAddressFor,
   geometryValue,
   readGeometry,
 } from "./window-geometry";
-import type { Geometry, WindowBounds } from "./window-geometry";
+import type { Geometry, GeometryAddress, WindowBounds } from "./window-geometry";
+import { surfaceDefFor } from "./window-surface";
 
 export type WindowHostKind = "window" | "popout";
 
@@ -49,7 +68,8 @@ export interface WindowsRow {
   host: Record<string, WindowHostKind>;
 }
 
-export type OpenResult = "opened" | "focused" | "limit";
+/** `"unknown"` is a key whose kind is not registered: nothing was written. */
+export type OpenResult = "opened" | "focused" | "limit" | "unknown";
 
 export interface GeometryPort {
   get(key: string): Geometry | undefined;
@@ -64,10 +84,17 @@ export interface WindowManagerDeps {
   tabs: Pick<TabRegistry, "open" | "move" | "close" | "snapshot">;
   geometry: GeometryPort;
   popouts?: Pick<PopoutRegistry, "open" | "focus" | "requestClose" | "isOpen" | "prune">;
-  popoutTarget?: (key: string) => PopoutTarget;
+  /**
+   * The key's popout projection; `undefined` means the key has none (a `route:
+   * false` or non-poppable kind), and the manager then falls back to the raw key.
+   */
+  popoutTarget?: (key: string) => PopoutTarget | undefined;
+
   bounds: () => WindowBounds;
   /** `POPOUT_CLOSED` from a child; the channel already drops own/foreign ui. */
   sync?: Pick<HostSync, "subscribe">;
+  /** Called with the refused key after `open` reports "limit". */
+  onLimit?: (key: string) => void;
 }
 
 export interface WindowManager {
@@ -79,6 +106,7 @@ export interface WindowManager {
   expand(key: string): Promise<void>;
   popout(key: string): "opened" | "focused" | "rejected";
   focusPopout(key: string): void;
+  /** Re-opens the tabs of persisted keys after a reload; never writes the row. */
   restore(records: Array<{ key: string; tabId?: string }>): void;
   geometryOf(key: string): Geometry | undefined;
   setGeometry(key: string, next: Geometry, opts?: { persist?: boolean }): void;
@@ -116,85 +144,103 @@ export function readWindows(value: unknown): WindowsRow {
 }
 
 const WINDOWS_NAMESPACE = "windows";
-const WINDOWS_SCOPE = "ui";
+
+interface GeometryEntry {
+  address: GeometryAddress;
+  store: RowStore;
+}
+
+function addressId(address: GeometryAddress): string {
+  return `${address.key}@${address.scope}`;
+}
 
 /**
- * Lazy per-surface geometry rows. The store is created on first `load` and
- * inserted into the caller's `rows` map under the same `<ns>/<key>@<scope>`
- * address grammar `host-boot.ts` uses (`windows/<surfaceKey>@ui`), so selectors
- * elsewhere find it. Reads always go through `store.getState().value`; there is
- * no second cache.
+ * Lazy per-surface geometry rows. The store is created on first `load`/`save`
+ * and inserted into the caller's `rows` map under `host-boot.ts`'s address
+ * grammar (`windows/<address.key>@<address.scope>`, e.g.
+ * `windows/history@chat:1`), so selectors and `UI_STATE_CHANGED` re-reads find
+ * the same row. `GeometryPort`'s parameter stays the window/instance key; the
+ * row address derives from `geometryAddressFor`. Reads always go through
+ * `store.getState().value`; there is no second cache.
  */
 export function createGeometryPort(deps: {
   uiId: string;
   client: Pick<UIStateClient, "get">;
   rows: Map<string, RowStore>;
   sync: Pick<HostSync, "subscribe">;
-  defaults?: (key: string) => unknown;
+  defaults?: (key: string, scope: string) => unknown;
 }): GeometryPort {
-  const stores = new Map<string, RowStore>();
+  const stores = new Map<string, GeometryEntry>();
   const hydrated = new Set<string>();
-  const resolveDefault = deps.defaults ?? ((key: string) => defaultsFor(WINDOWS_NAMESPACE, key));
+  const resolveDefault =
+    deps.defaults ??
+    ((key: string, scope: string) => defaultsFor(WINDOWS_NAMESPACE, key, scope));
 
-  // Mirrors host-boot.ts rowKey(): `<namespace>/<key>@<scope>`.
-  function addressOf(key: string): string {
-    return `${WINDOWS_NAMESPACE}/${key}@${WINDOWS_SCOPE}`;
+  function entryFor(key: string): GeometryEntry | undefined {
+    return stores.get(addressId(geometryAddressFor(key)));
   }
 
-  function ensure(key: string): RowStore {
-    let store = stores.get(key);
-    if (!store) {
-      store = createRowStore<unknown>({
+  function ensure(key: string): GeometryEntry {
+    const address = geometryAddressFor(key);
+    const id = addressId(address);
+    let entry = stores.get(id);
+    if (!entry) {
+      const store = createRowStore<unknown>({
         uiId: deps.uiId,
         namespace: WINDOWS_NAMESPACE,
-        key,
-        scope: WINDOWS_SCOPE,
+        key: address.key,
+        scope: address.scope,
         client: deps.client as UIStateClient,
       });
-      stores.set(key, store);
-      deps.rows.set(addressOf(key), store);
+      entry = { address, store };
+      stores.set(id, entry);
+      deps.rows.set(`${WINDOWS_NAMESPACE}/${address.key}@${address.scope}`, store);
     }
-    return store;
+    return entry;
   }
 
   const unsubscribe = deps.sync.subscribe((message) => {
     if (message.type !== "UI_STATE_CHANGED") return;
-    if (message.namespace !== WINDOWS_NAMESPACE || message.scope !== WINDOWS_SCOPE) return;
-    const store = stores.get(message.key);
-    if (!store) return;
+    if (message.namespace !== WINDOWS_NAMESPACE) return;
+    const entry = stores.get(addressId({ key: message.key, scope: message.scope }));
+    if (!entry) return;
+    const { store } = entry;
     void deps.client
-      .get(WINDOWS_NAMESPACE, message.key, WINDOWS_SCOPE)
+      .get(WINDOWS_NAMESPACE, message.key, message.scope)
       .then((row: Row | undefined) => {
         if (!store.getState().pending) store.applyRemote(row);
       })
-      .catch((err) => console.warn(`windows: geometry re-read failed for ${message.key}`, err));
+      .catch((err) =>
+        console.warn(`windows: geometry re-read failed for ${message.key}@${message.scope}`, err),
+      );
   });
 
   let disposed = false;
 
   return {
     get(key) {
-      const store = stores.get(key);
-      const raw = store?.getState().value;
-      const stored = readGeometry(raw);
+      const address = geometryAddressFor(key);
+      const entry = entryFor(key);
+      const stored = readGeometry(entry?.store.getState().value);
       if (stored) return stored;
-      return readGeometry(resolveDefault(key)) ?? undefined;
+      return readGeometry(resolveDefault(address.key, address.scope)) ?? undefined;
     },
     async load(key) {
-      const store = ensure(key);
-      if (!hydrated.has(key)) {
-        hydrated.add(key);
+      const { address, store } = ensure(key);
+      const id = addressId(address);
+      if (!hydrated.has(id)) {
+        hydrated.add(id);
         store.rehydrate();
       }
       try {
-        const row = await deps.client.get(WINDOWS_NAMESPACE, key, WINDOWS_SCOPE);
+        const row = await deps.client.get(WINDOWS_NAMESPACE, address.key, address.scope);
         if (!store.getState().pending) store.applyRemote(row);
       } catch (err) {
-        console.warn(`windows: geometry load failed for ${key}`, err);
+        console.warn(`windows: geometry load failed for ${address.key}@${address.scope}`, err);
       }
     },
     save(key, geometry) {
-      ensure(key).set(geometryValue(geometry));
+      ensure(key).store.set(geometryValue(geometry));
     },
     dispose() {
       if (disposed) return;
@@ -211,12 +257,15 @@ export function createGeometryPort(deps: {
 export function createWindowManager(deps: WindowManagerDeps): WindowManager {
   const runtime = new Map<string, Geometry>();
   const tabIds = new Map<string, string>();
+  // Transient keys (`transient: true` on the def) live here, never in the row.
+  const transientOpen = new Set<string>();
   // Kind each key held before its popout handoff, and the keys whose child
   // already accepted a master close request. Both are runtime-only.
   const popoutOrigin = new Map<string, WindowHostKind>();
   const closing = new Set<string>();
   const listeners = new Set<() => void>();
   let cachedSnapshot: WindowsRow | null = null;
+  let focusedKey: string | null = null;
 
   function current(): WindowsRow {
     return readWindows(deps.registry.getState().value);
@@ -229,11 +278,45 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
 
   deps.registry.subscribe(() => notify());
 
+  // Drop persisted keys whose kind is no longer registered: a removed surface
+  // must not come back as an untitled, bodyless window on the next reload. One
+  // patch, only when something changed, and every dropped key is named.
+  const persisted = current();
+  const dropped = persisted.open.filter((key) => surfaceKindOf(key) === undefined);
+  if (dropped.length > 0) {
+    const host: Record<string, WindowHostKind> = {};
+    for (const [key, kind] of Object.entries(persisted.host)) {
+      if (!dropped.includes(key)) host[key] = kind;
+    }
+    console.debug(`windows: dropped unregistered window keys: ${dropped.join(", ")}`);
+    deps.registry.patch({ open: persisted.open.filter((key) => !dropped.includes(key)), host });
+  }
+
   function snapshot(): WindowsRow {
     if (cachedSnapshot) return cachedSnapshot;
     const row = current();
-    cachedSnapshot = { open: [...row.open], host: { ...row.host } };
+    const open = [...row.open];
+    const host: Record<string, WindowHostKind> = { ...row.host };
+    for (const key of open) {
+      // The render contract is total: every open key has a host, and a row
+      // written before host existed reads as an in-app window.
+      if (host[key] === undefined) host[key] = "window";
+    }
+    for (const key of transientOpen) {
+      // Row order first, then transient insertion order.
+      if (!open.includes(key)) open.push(key);
+      if (host[key] === undefined) host[key] = "window";
+    }
+    cachedSnapshot = { open, host };
     return cachedSnapshot;
+  }
+
+  function dropRuntime(key: string): void {
+    runtime.delete(key);
+    tabIds.delete(key);
+    popoutOrigin.delete(key);
+    closing.delete(key);
+    if (focusedKey === key) focusedKey = null;
   }
 
   async function loadGeometry(key: string): Promise<void> {
@@ -247,8 +330,10 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
     }
   }
 
-  function targetFor(key: string): PopoutTarget {
-    return deps.popoutTarget?.(key) ?? { kind: key };
+  function targetFor(key: string): PopoutTarget | undefined {
+    // A supplied projection answers for every key: `undefined` means this kind has
+    // no popout at all (`route: false` or not poppable), so no target is invented.
+    return deps.popoutTarget ? deps.popoutTarget(key) : { kind: key };
   }
 
   function tabIdFor(key: string): string {
@@ -256,21 +341,31 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
   }
 
   function popoutId(key: string): string {
-    return popoutKey(targetFor(key));
+    return popoutKey(targetFor(key) ?? { kind: key });
   }
 
+  /**
+   * The one default-geometry path. A def's `defaultSize` wins over the cascade
+   * size; the cascade still owns x/y and the previous-window offset.
+   */
   function defaultFor(key: string): Geometry {
-    const row = current();
-    const index = Math.max(0, row.open.indexOf(key));
+    const open = snapshot().open;
+    const index = Math.max(0, open.indexOf(key));
     let previous: Geometry | null = null;
     for (let i = index - 1; i >= 0; i -= 1) {
-      const candidate = runtime.get(row.open[i]) ?? deps.geometry.get(row.open[i]);
+      const candidate = runtime.get(open[i]) ?? deps.geometry.get(open[i]);
       if (candidate) {
         previous = candidate;
         break;
       }
     }
-    return cascadeGeometry(previous, deps.bounds(), index);
+    const cascade = cascadeGeometry(previous, deps.bounds(), index);
+    const size = surfaceDefFor(key)?.defaultSize;
+    if (!size) return cascade;
+    return clampGeometry(
+      { x: cascade.x, y: cascade.y, width: size.width, height: size.height, collapsed: cascade.collapsed },
+      deps.bounds(),
+    );
   }
 
   function removeKey(key: string, row: WindowsRow): void {
@@ -279,11 +374,56 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
     delete host[key];
     // One patch: open and host both changed for this key.
     deps.registry.patch({ open, host });
-    runtime.delete(key);
-    tabIds.delete(key);
-    popoutOrigin.delete(key);
-    closing.delete(key);
+    dropRuntime(key);
     notify();
+  }
+
+  interface ReportedPopoutKey {
+    kind: string;
+    chatId?: string;
+    turn?: string;
+  }
+
+  /** The child's `popoutKey` grammar: `kind[:chatId[:tab][:turn<n>]]`. */
+  function parseReportedPopoutKey(reported: string): ReportedPopoutKey | null {
+    const parts = reported.split(":");
+    const kind = parts[0] ?? "";
+    if (kind.length === 0) return null;
+    if (parts.length === 1) return { kind };
+    const chatId = parts[1] ?? "";
+    if (chatId.length === 0) return null;
+    const last = parts.length >= 3 ? parts[parts.length - 1] ?? "" : "";
+    const turn = /^turn\d+$/.test(last) ? last.slice("turn".length) : undefined;
+    return turn === undefined ? { kind, chatId } : { kind, chatId, turn };
+  }
+
+  /**
+   * Child messages carry the P1 `popoutKey` projection (`history:1`,
+   * `turn-detail:1:turn7`, `chat-settings:1:<tab>`), while `windows/registry`
+   * keys are surface instance keys (`history@chat:1`, ...). Resolve the report:
+   * an exact open instance key is accepted for legacy/raw keys; otherwise the
+   * reported key is matched against each open key's own popout projection,
+   * then structurally by kind+chat+turn (the child's active tab can differ from
+   * the master's `?tab=` projection; kind+chat+turn still names one instance).
+   */
+  function resolvePopoutClosedKey(reported: string, row: WindowsRow): string | null {
+    if (row.open.includes(reported)) return reported;
+    for (const candidate of row.open) {
+      const target = targetFor(candidate);
+      if (target !== undefined && popoutKey(target) === reported) return candidate;
+    }
+    const parsed = parseReportedPopoutKey(reported);
+    if (parsed === null) return null;
+    for (const candidate of row.open) {
+      const target = targetFor(candidate);
+      if (target === undefined || target.kind !== parsed.kind) continue;
+      const chat = target.chatId === undefined ? undefined : String(target.chatId);
+      if (chat !== parsed.chatId) continue;
+      const turn = target.turn === undefined ? undefined : String(target.turn);
+      if (turn !== parsed.turn) continue;
+      return candidate;
+    }
+    return null;
   }
 
   /**
@@ -292,9 +432,10 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
    * before the handoff. Either way the tab is never re-created and z-order is
    * never written.
    */
-  function handlePopoutClosed(key: string): void {
+  function handlePopoutClosed(reported: string): void {
     const row = current();
-    if (!row.open.includes(key)) return;
+    const key = resolvePopoutClosedKey(reported, row);
+    if (key === null) return;
     if (closing.has(key)) {
       removeKey(key, row);
       return;
@@ -307,8 +448,6 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
     deps.popouts?.prune();
   }
 
-  let focusedKey: string | null = null;
-
   function focusKey(key: string): void {
     // Z-order belongs to Window.Group; this only records the latest programmatic
     // focus and never touches `windows/registry`.
@@ -317,28 +456,36 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
     notify();
   }
 
+  /**
+   * The reload path: a persisted key whose tab registry has no host needs its
+   * tab back. The row is the input, so this never writes it; repeated calls are
+   * idempotent because the second pass finds every tab hosted. Unknown and
+   * transient kinds are skipped, and no more than `MAX_WINDOWS` keys are hosted.
+   */
   function restore(records: Array<{ key: string; tabId?: string }>): void {
-    const row = current();
-    const open = [...row.open];
-    const host = { ...row.host };
-    let changed = false;
+    const hosted = deps.tabs.snapshot().hosts;
+    let slots = MAX_WINDOWS;
     for (const record of records) {
-      if (record.key.length === 0) continue;
-      if (open.includes(record.key)) {
-        void loadGeometry(record.key);
-        continue;
+      const key = record.key;
+      if (key.length === 0) continue;
+      if (transientOpen.has(key)) continue;
+      const def = surfaceDefFor(key);
+      if (def === undefined || def.transient === true) continue;
+      const tabId = record.tabId ?? key;
+      if (hosted[tabId] === undefined) {
+        if (slots <= 0) break;
+        slots -= 1;
+        tabIds.set(key, tabId);
+        deps.tabs.open(tabId, "window");
+      } else if (hosted[tabId] === "left" || hosted[tabId] === "right") {
+        // One host per tab: a persisted window key that still sits in a rail
+        // order (for example the default Media tab during a restored window)
+        // moves out of the rail instead of rendering a second body in it.
+        tabIds.set(key, tabId);
+        void deps.tabs.move(tabId, "window");
       }
-      if (open.length >= MAX_WINDOWS) break;
-      const tabId = record.tabId ?? record.key;
-      tabIds.set(record.key, tabId);
-      deps.tabs.open(tabId, "window");
-      open.push(record.key);
-      host[record.key] = "window";
-      changed = true;
-      void loadGeometry(record.key);
+      void loadGeometry(key);
     }
-    if (changed) deps.registry.patch({ open, host });
-    notify();
   }
 
   // Seed runtime geometry for already-open windows so a reloaded UI restores
@@ -364,60 +511,98 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
     snapshot,
     open(key, opts) {
       const row = current();
-      if (row.open.includes(key)) {
+      if (row.open.includes(key) || transientOpen.has(key)) {
         focusKey(key);
         return "focused";
       }
-      if (row.open.length >= MAX_WINDOWS) return "limit";
+      const def = surfaceDefFor(key);
+      if (def === undefined) {
+        console.debug(`windows: open refused, "${key}" has no registered surface kind`);
+        return "unknown";
+      }
+      if (row.open.length + transientOpen.size >= MAX_WINDOWS) {
+        deps.onLimit?.(key);
+        return "limit";
+      }
       const tabId = opts?.tabId ?? key;
       tabIds.set(key, tabId);
       deps.tabs.open(tabId, "window");
-      // One patch: a new window changes both the open set and the host map.
-      deps.registry.patch({
-        open: [...row.open, key],
-        host: { ...row.host, [key]: "window" },
-      });
+      if (def.transient === true) {
+        transientOpen.add(key);
+      } else {
+        // One patch: a new window changes both the open set and the host map.
+        deps.registry.patch({
+          open: [...row.open, key],
+          host: { ...row.host, [key]: "window" },
+        });
+      }
       void loadGeometry(key);
       focusKey(key);
       return "opened";
     },
     async close(key, opts) {
       const row = current();
-      if (!row.open.includes(key)) return;
-      if (row.host[key] === "popout") {
+      const transient = transientOpen.has(key);
+      if (!transient && !row.open.includes(key)) return;
+      const tabId = tabIdFor(key);
+      if (!transient && row.host[key] === "popout") {
         // Master-initiated close asks the child; it never calls win.close().
         // The record survives until `POPOUT_CLOSED` confirms the child is gone.
         closing.add(key);
         deps.popouts?.requestClose(popoutId(key));
         return;
       }
-      const tabId = tabIdFor(key);
       if (deps.tabs.snapshot().hosts[tabId] !== undefined) {
         await deps.tabs.close(tabId, opts);
-        const after = current();
-        if (!after.open.includes(key)) return;
         // A dirty tab refuses the close; keep the window record intact.
         if (deps.tabs.snapshot().hosts[tabId] !== undefined) return;
-        removeKey(key, after);
+      } else if (!opts?.force && !(await assertCanLeave(tabId))) {
+        // A restored-before-boot key can render before its tab host exists:
+        // consult the one dirty guard directly so a draft is never discarded.
         return;
       }
-      removeKey(key, row);
+      if (transient) {
+        transientOpen.delete(key);
+        dropRuntime(key);
+        notify();
+        return;
+      }
+      const after = current();
+      if (!after.open.includes(key)) {
+        dropRuntime(key);
+        return;
+      }
+      removeKey(key, after);
     },
     async dock(key, side) {
       const row = current();
-      if (!row.open.includes(key)) return;
+      const transient = transientOpen.has(key);
+      if (!transient && !row.open.includes(key)) return;
       const tabId = tabIdFor(key);
       await deps.tabs.move(tabId, side);
       if (deps.tabs.snapshot().hosts[tabId] !== side) return;
+      if (transient) {
+        transientOpen.delete(key);
+        dropRuntime(key);
+        notify();
+        return;
+      }
       const after = current();
       if (after.open.includes(key)) removeKey(key, after);
     },
     async expand(key) {
       const row = current();
-      if (!row.open.includes(key)) return;
+      const transient = transientOpen.has(key);
+      if (!transient && !row.open.includes(key)) return;
       const tabId = tabIdFor(key);
       await deps.tabs.move(tabId, "page");
       if (deps.tabs.snapshot().hosts[tabId] !== "page") return;
+      if (transient) {
+        transientOpen.delete(key);
+        dropRuntime(key);
+        notify();
+        return;
+      }
       const after = current();
       if (after.open.includes(key)) removeKey(key, after);
     },
@@ -425,11 +610,16 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
       const row = current();
       if (!row.open.includes(key)) return "rejected";
       const target = targetFor(key);
+      // A kind whose def declares no popout produces no target and no window.
+      if (target === undefined) return "rejected";
       const id = popoutKey(target);
       if (row.host[key] === "popout" && deps.popouts?.isOpen(id)) return "focused";
       const result: PopoutResult = deps.popouts?.open(target) ?? "rejected";
       if (result === "rejected") return "rejected";
       popoutOrigin.set(key, row.host[key] ?? "window");
+      // The master frame unmounts while the key lives in the child; the focus
+      // record must not suppress the notify when the key returns in-app.
+      if (focusedKey === key) focusedKey = null;
       const host = { ...row.host, [key]: "popout" as const };
       if (!deepEqual(row.host, host)) deps.registry.patch({ host });
       notify();
@@ -450,6 +640,9 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
         notify();
       }
       if (!opts?.persist) return;
+      // A transient key owns no geometry row: its rectangle never outlives the
+      // session, so a drag writes nothing.
+      if (surfaceDefFor(key)?.transient === true) return;
       const stored = deps.geometry.get(key);
       if (stored && deepEqual(stored, clamped)) return;
       deps.geometry.save(key, clamped);
@@ -473,13 +666,15 @@ export function createWindowManager(deps: WindowManagerDeps): WindowManager {
     },
     closeAll() {
       const row = current();
-      if (row.open.length === 0) return;
+      const hadTransient = transientOpen.size > 0;
+      transientOpen.clear();
       runtime.clear();
       tabIds.clear();
       popoutOrigin.clear();
       closing.clear();
-      deps.registry.patch({ open: [], host: {} });
-      notify();
+      focusedKey = null;
+      if (row.open.length > 0) deps.registry.patch({ open: [], host: {} });
+      if (row.open.length > 0 || hadTransient) notify();
     },
     dispose() {
       if (disposed) return;

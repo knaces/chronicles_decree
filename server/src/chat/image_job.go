@@ -179,6 +179,11 @@ func (m *Manager) reportImageProvider(gen *generation, err error) {
 		jm.reportSuccess(pool)
 		return
 	}
+	// A user cancellation aborts the provider call but is not a provider
+	// health signal.
+	if errors.Is(err, context.Canceled) {
+		return
+	}
 	switch classifyFailure(err) {
 	case failureConcurrency:
 		jm.reportConcurrencyFailure(pool, err)
@@ -190,6 +195,9 @@ func (m *Manager) reportImageProvider(gen *generation, err error) {
 }
 
 func (m *Manager) finishImage(job *Job, settings ImageSettings, target *generation, req image.Request, res image.Result) error {
+	if imageJobCanceled(job, nil) {
+		return context.Canceled
+	}
 	ext := media.ExtensionForMIMEOr(res.MIME, ".png")
 	rel, err := m.media.Write("images", job.ChatID, strconv.FormatInt(job.ImageID, 10), ext, res.Bytes)
 	if err != nil {
@@ -214,6 +222,9 @@ func (m *Manager) finishImage(job *Job, settings ImageSettings, target *generati
 	rec.UpdatedAt = m.now().Unix()
 	if err := m.store.UpdateImage(context.Background(), job.ChatID, rec); err != nil {
 		return err
+	}
+	if imageJobCanceled(job, nil) {
+		return context.Canceled
 	}
 	m.jobs.publishImage(job, "image_done")
 	return nil
@@ -270,7 +281,22 @@ func (m *Manager) updateImagePrompt(job *Job, prompt, negative string) error {
 	return m.store.UpdateImage(context.Background(), job.ChatID, rec)
 }
 
+// imageJobCanceled reports whether a job was cancelled, either through the
+// error being classified or the job context the runner received.
+func imageJobCanceled(job *Job, err error) bool {
+	if errors.Is(err, context.Canceled) {
+		return true
+	}
+	return job != nil && job.ctx != nil && errors.Is(job.ctx.Err(), context.Canceled)
+}
+
 func (m *Manager) failImage(job *Job, err error) {
+	// Cancellation is not a failure: finish emits cancelled then job_done and
+	// the runner's cancelled hook records the cancelled row with an empty
+	// error, so suppress the error row and the image_error event here.
+	if imageJobCanceled(job, err) {
+		return
+	}
 	m.setImageStatus(job, "error", err.Error())
 	m.jobs.publishImage(job, "image_error")
 }

@@ -34,7 +34,7 @@ Pool memory: starts at the ceiling, drops to active concurrency on 429/503 (floo
 | Concern | Owner | Contract |
 |---|---|---|
 | Job registry | `JobManager` | in-memory states, queue order, target locks, retention |
-| Job kinds | `runners` table | reply, regenerate, continue, party, image, entity_image |
+| Job kinds | `runners` table | reply, regenerate (party/follow-up are entries), continue, image, entity_image |
 | Transport call | `JobManager.call` | resource acquire, retry, `throttled` event |
 | Adaptive pool | `adaptivePool` / `PoolKey` | memory, cooldown, failure streak, idle prune |
 | Scene image | `runImageJob` | two-step or native prompt, variants, row status |
@@ -51,7 +51,7 @@ Pool memory: starts at the ceiling, drops to active concurrency on 429/503 (floo
 - Reply/job events carry sync identity (`turn_id`, `tmp_id`, `slot`, `target_id`, `candidate_id`, `stream_seq`, `final`); the chat stream maps TMP ids to committed ids with `turn_committed`, and per-job SSE is debug-only with display resync from `GET /chats/{id}/sync`.
 - `PoolKey` ignores connection ids/types; rows without a durable URL share only within their API row; 429/503 drops capacity to current active work and never below `min_concurrency`, and success restores one slot per timer.
 - Pools outlive a chat close; only an idle hour evicts a pool, so another chat keeps its learned capacity.
-- Image jobs snapshot effective image settings at admission; execution never re-reads a later profile or chat edit.
+- Image jobs snapshot effective image settings at admission; execution never re-reads a later profile or chat edit; `JobView.ImageID` carries the image row id for chat image jobs; cancelling a running image job suppresses `image_error` and emits `cancelled` then `job_done` (row `cancelled`, empty error).
 - A scene image with a raw or inspector prompt skips textgen; otherwise the text model writes the prompt and the prompt is persisted before the provider call.
 - Image bytes are sniffed and must be `image/*`; a result URL is http(s), capped, redirect-limited, and refused for loopback/private targets unless the provider itself is local.
 - Entity Imagine uses the profile image layer and captured generation; it writes one gallery asset tagged `generated` with the final prompt as note.
@@ -60,7 +60,7 @@ Pool memory: starts at the ceiling, drops to active concurrency on 429/503 (floo
 
 ## Interface
 
-- `POST /chats/{id}/reply`, `/continue`, `/regenerate`, `/party/generate`, `/images`, `/images/{imageID}/regenerate`.
+- `POST /chats/{id}/reply`, `/continue`, `/regenerate` (`{after_turn_id, stages?}`), `/party/generate` (R3 entry), `/images`, `/images/{imageID}/regenerate`.
 - `GET /chats/{id}/jobs`, `/jobs/{jobID}`, `/jobs/{jobID}/events` (debug; `after` or `Last-Event-ID`), `POST /jobs/{jobID}/cancel`, `/jobs/clear`, `/jobs/cancel-active`, `GET /generation/limits`.
 - `POST /characters/{id}/images/generate`, `POST /universes/{name}/images/generate`, `GET /jobs/{jobID}` for chatless entity jobs.
 - `JobManager` `StartReply` / `StartContinue` / `StartRegenerate` / `StartParty` / `StartImage` / `RegenerateImage` / `StartEntityImage`; `Subscribe`; `WaitJob`.

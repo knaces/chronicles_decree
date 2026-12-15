@@ -8,6 +8,7 @@ import {
   ApiError,
   AuthExpiredError,
   apiJSON,
+  apiUpload,
   parseSSE,
   streamSSE,
 } from "../api/http";
@@ -86,6 +87,25 @@ describe("apiJSON", () => {
     expect(apiError.message).toBe("no such chat");
   });
 
+  it("copies a 409 current row onto ApiError for conflict adoption", async () => {
+    server.route("/connections/1", () => ({
+      status: 409,
+      body: {
+        error: "changed elsewhere",
+        code: "conflict",
+        current: { id: 1, updated_at: "x" },
+      },
+    }));
+    const error = await apiJSON("/connections/1", { method: "PATCH", body: {} }).catch(
+      (failure: unknown) => failure,
+    );
+    expect(error).toBeInstanceOf(ApiError);
+    const apiError = error as ApiError;
+    expect(apiError.status).toBe(409);
+    expect(apiError.code).toBe("conflict");
+    expect(apiError.current).toEqual({ id: 1, updated_at: "x" });
+  });
+
   it("returns undefined for 204", async () => {
     server.route("/chats/1/turns/2", () => ({ status: 204 }));
     await expect(apiJSON("/chats/1/turns/2", { method: "DELETE" })).resolves.toBeUndefined();
@@ -96,6 +116,99 @@ describe("apiJSON", () => {
     await apiJSON("/chats/1/turns", { method: "POST", body: { text: "hi" } });
     const sent = server.requests.find((request) => request.method === "POST");
     expect(sent?.body).toEqual({ text: "hi" });
+  });
+});
+
+describe("apiUpload", () => {
+  /**
+   * Records the raw `RequestInit` the transport hands to `fetch`. The fake
+   * server parses JSON bodies only, so the upload assertions read the call
+   * itself instead of the recorded request.
+   */
+  function recordingFetch(): Array<{ url: string; init?: RequestInit }> {
+    const sent: Array<{ url: string; init?: RequestInit }> = [];
+    const inner = server.fetch;
+    vi.stubGlobal("fetch", ((input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ url: String(input), init });
+      return inner(input, init);
+    }) as typeof fetch);
+    return sent;
+  }
+
+  it("posts a raw body with the default octet-stream content type", async () => {
+    server.route("/shared/private", () => ({ status: 201, body: { name: "note.txt" } }));
+    const sent = recordingFetch();
+    const body = new Blob(["hello"]);
+
+    await expect(
+      apiUpload<{ name: string }>("/shared/private?name=note.txt", body),
+    ).resolves.toEqual({ name: "note.txt" });
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].init?.method).toBe("POST");
+    expect(sent[0].init?.body).toBe(body);
+    expect(sent[0].init?.headers).toMatchObject({
+      Accept: "application/json",
+      "Content-Type": "application/octet-stream",
+    });
+  });
+
+  it("uses an explicit content type when one is given", async () => {
+    server.route("/import/bundle", () => ({ status: 200, body: { added: 1 } }));
+    const sent = recordingFetch();
+
+    await apiUpload("/import/bundle?mode=copy", new Blob(["zstd"]), {
+      contentType: "application/zstd",
+    });
+
+    expect(sent[0].init?.headers).toMatchObject({ "Content-Type": "application/zstd" });
+  });
+
+  it("refreshes once on 401 and retries the same raw body", async () => {
+    let calls = 0;
+    server.route("/shared/private", () => {
+      calls += 1;
+      return calls === 1
+        ? { status: 401, body: { error: "expired", code: "unauthorized" } }
+        : { status: 201, body: { name: "note.txt" } };
+    });
+    server.route("/auth/refresh", () => ({ body: { refreshed: true } }));
+    const sent = recordingFetch();
+    const body = new Blob(["hello"]);
+
+    await expect(
+      apiUpload<{ name: string }>("/shared/private?name=note.txt", body),
+    ).resolves.toEqual({ name: "note.txt" });
+
+    expect(server.requests.filter((request) => request.path === "/shared/private")).toHaveLength(2);
+    expect(server.requests.filter((request) => request.path === "/auth/refresh")).toHaveLength(1);
+    expect(sent).toHaveLength(3);
+    expect(sent[0].init?.body).toBe(body);
+    expect(sent[2].init?.body).toBe(body);
+    expect(sent[2].init?.headers).toMatchObject({
+      "Content-Type": "application/octet-stream",
+    });
+  });
+
+  it("maps an upload failure onto ApiError", async () => {
+    server.route("/shared/private", () => ({
+      status: 413,
+      body: { error: "shared file too large", code: "too_large" },
+    }));
+    recordingFetch();
+
+    const error = await apiUpload("/shared/private", new Blob(["x"])).catch(
+      (failure: unknown) => failure,
+    );
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(413);
+    expect((error as ApiError).message).toBe("shared file too large");
+  });
+
+  it("returns undefined for 204", async () => {
+    server.route("/shared/private/note.txt", () => ({ status: 204 }));
+    recordingFetch();
+    await expect(apiUpload("/shared/private/note.txt", new Blob(["x"]))).resolves.toBeUndefined();
   });
 });
 

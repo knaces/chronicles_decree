@@ -244,18 +244,23 @@ func (m *Manager) Names() []string {
 }
 
 // Save validates and writes one universe card. Existing names require
-// overwrite. Character rows are written through CreateCharacter/UpdateCharacter.
-func (m *Manager) Save(u Universe, overwrite bool) (Universe, error) {
+// overwrite. expected is the card envelope's updated_at token the caller last
+// read: a non-empty value must still match (empty = unconditional). Character
+// rows are written through CreateCharacter/UpdateCharacter.
+func (m *Manager) Save(u Universe, overwrite bool, expected string) (Universe, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
-	return m.saveLocked(u, overwrite, true)
+	return m.saveLocked(u, overwrite, true, expected)
 }
 
 // saveLocked writes a card. announce controls change-bus publication:
 // lorebook writes persist the card too but publish a precise `KindLorebook`
-// change from lorebookmgr instead of a whole-card invalidation. The caller
-// holds writeMu.
-func (m *Manager) saveLocked(u Universe, overwrite, announce bool) (Universe, error) {
+// change from lorebookmgr instead of a whole-card invalidation. expected is
+// the conditional write token ("" = unconditional; internal card rewrites
+// pass ""). The compare sits inside writeMu, which serializes every card
+// write in this process; the token itself lives in the card JSON envelope, so
+// it cannot be compared by a single column UPDATE. The caller holds writeMu.
+func (m *Manager) saveLocked(u Universe, overwrite, announce bool, expected string) (Universe, error) {
 	name := strings.TrimSpace(u.Name)
 	if strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return Universe{}, vf("universe: invalid name %q", name)
@@ -273,6 +278,15 @@ func (m *Manager) saveLocked(u Universe, overwrite, announce bool) (Universe, er
 		name = identity.Canonical(identity.Prefix(m.now()), name)
 		if existing, exists, err = m.lookupLocked(name); err != nil {
 			return Universe{}, err
+		}
+	}
+	if expected != "" {
+		if !exists {
+			// The card was deleted elsewhere: the caller's token cannot match.
+			return Universe{}, &apperr.ConflictError{Entity: "universe"}
+		}
+		if err := storage.CompareToken(existing.UpdatedAt, expected); err != nil {
+			return Universe{}, &apperr.ConflictError{Entity: "universe", Current: existing}
 		}
 	}
 	if exists && !overwrite {
@@ -480,10 +494,13 @@ func (m *Manager) decodeRecord(ctx context.Context, rec storage.UniverseRecord) 
 }
 
 // encodeCard marshals a card without its loaded character rows or gallery
-// (media rows own images).
+// (media rows own images). It is the only writer of a persisted card envelope,
+// so it stamps the RFC3339Nano write token here: an envelope without one saves
+// with one unconditionally.
 func encodeCard(card Universe) (string, error) {
 	card.Characters = nil
 	card.Images = nil
+	card.UpdatedAt = storage.WriteToken()
 	raw, err := json.MarshalIndent(card, "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("universe: encode %q: %w", card.Name, err)

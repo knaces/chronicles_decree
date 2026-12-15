@@ -66,6 +66,14 @@ export interface TabRegistry {
   activate(id: string): void;
   close(id: string, opts?: { force?: boolean }): Promise<void>;
   move(id: string, host: TabHost): Promise<void>;
+  /**
+   * Rekeys rail-hosted tab ids in ONE `tabs/rails` write (D-17 chat rebind):
+   * order maps in place, `active` follows its tab, `pinned` survives, and a new
+   * id inherits the old id's visited flag so a warm panel is not remounted. A
+   * source that is not on a rail, a target already hosted, and an identity
+   * mapping are skipped rather than duplicated.
+   */
+  rekeyRailTabs(map: ReadonlyMap<string, string>): void;
   isOpen(id: string): boolean;
   hasVisited(id: string): boolean;
 }
@@ -137,6 +145,14 @@ function removeTab(state: RailState, id: string): RailState {
   let active = state.active;
   if (active === id) active = order[index] ?? order[index - 1] ?? null;
   if (active !== null && !order.includes(active)) active = null;
+  return { order, active, pinned };
+}
+
+/** One rail state with every id passed through `rename`, order preserved. */
+function remapRailState(state: RailState, rename: (id: string) => string): RailState {
+  const order = state.order.map(rename);
+  const active = state.active === null ? null : rename(state.active);
+  const pinned = state.pinned.map(rename).filter((id) => order.includes(id));
   return { order, active, pinned };
 }
 
@@ -292,6 +308,36 @@ export function createTabRegistry(opts: {
     else notify();
   }
 
+  /**
+   * D-17 chat rebind: one write, order preserved, `active` followed, `pinned`
+   * re-filtered, and the visited flag moved so the keep-alive panel survives.
+   */
+  function rekeyRailTabs(map: ReadonlyMap<string, string>): void {
+    if (map.size === 0) return;
+    const rails = readCurrentRails();
+    const hosted = new Set<string>();
+    for (const side of RAIL_SIDES) for (const id of rails[side].order) hosted.add(id);
+    const rename = (id: string): string => {
+      const next = map.get(id);
+      if (next === undefined || next === id) return id;
+      return hosted.has(next) || detachedHosts.has(next) ? id : next;
+    };
+    const nextRails: Rails = {
+      left: remapRailState(rails.left, rename),
+      right: remapRailState(rails.right, rename),
+    };
+    for (const [from, to] of map) {
+      if (from === to) continue;
+      if (visited.delete(from)) visited.add(to);
+    }
+    const changed: Partial<Record<RailSide, RailState>> = {};
+    for (const side of RAIL_SIDES) {
+      if (!deepEqual(nextRails[side], rails[side])) changed[side] = nextRails[side];
+    }
+    if (Object.keys(changed).length > 0) writeRails(changed);
+    else notify();
+  }
+
   function snapshot(): TabRegistrySnapshot {
     if (cachedSnapshot) return cachedSnapshot;
     const rails = readCurrentRails();
@@ -321,6 +367,7 @@ export function createTabRegistry(opts: {
     activate,
     close,
     move,
+    rekeyRailTabs,
     isOpen: (id) => hostOf(readCurrentRails(), id) !== null,
     hasVisited: (id) => visited.has(id),
   };

@@ -48,6 +48,9 @@ const ROWS: CatalogRow[] = [
         left: { order: [], active: null, pinned: [] },
         right: { order: [], active: null, pinned: [] },
       },
+      // The once-ever rail seed marker (P5.1b, `shell/tabs/seed.ts`): it rides
+      // this row because the row already owns the rail order.
+      seeded: false,
     },
   },
   {

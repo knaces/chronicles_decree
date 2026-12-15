@@ -43,6 +43,7 @@ export interface StageAnnotation {           // one message's candidates (M-4)
   stage: Stage; member: number | null;
   candidates: string[]; index: number;
   pending: boolean;
+  streaming?: boolean;                        // text arrived: set once on the first non-empty delta
 }
 
 export interface TailAnnotation {            // the buffer, for one turn
@@ -96,6 +97,8 @@ export interface StreamModel {
 ### 2.2 Two revisions
 
 Text mutates in place and notifies at most once per animation frame (`chat-sync.ts:538-548`, `:701-706`). Projecting per token would re-run the projection, re-measure the virtualizer, and re-render every card.
+
+A stage's first non-empty delta is structural, not text: `stream_delta` sets `StageAnnotation.streaming` once (one `structureRev` bump) and `placeholdersFromStages` drops that stage's reservation, so `pending -> streaming` and `progress.steps` move without the root subscribing to text. Every later token stays text-only, and a retraction that empties the stage clears the mark with one bump.
 
 | Revision | Bumped by | Recomputes |
 |---|---|---|
@@ -290,7 +293,7 @@ P3A owns the hook values for the surfaces it renders; P2 owns the contract (foun
 
 **Status:** landed 2026-12-12. Verification: 161 stream tests over 21 files (full suite 633/633 over 58 files), `npm run build:react` exit 0 with the entry unchanged at 394.11 kB / 124.00 kB gzip and no kitchen-sink/dev chunk emitted, `tsc -p app-react/tsconfig.json` clean, and a `git status --porcelain` baseline diff with zero new entries (no `webui/app/**`, no server file).
 
-**Files.** Core `src/chat/stream/{chat-stream.tsx (additive seam only), stage-text.ts, markdown-stream.tsx, party-stream-parser.ts, variant-control.tsx, reasoning-block.tsx, media-block.tsx}`; cards `src/chat/stream/{boundary-card.tsx, greeting-card.tsx, message-card.tsx, live-slot.tsx, live-tail.tsx, tail-group.tsx, stream-turn.tsx}`; host `src/dev/{stream-demo.ts, kitchen-sink-path.ts, kitchen-sink.tsx}` plus a DEV-only mount in `src/main.ts`; one test per module. Dependencies: `react-markdown`, `remark-gfm`, `rehype-sanitize` (design spec 0.1 markdown row; `@mantine/code-highlight` deliberately not added - the code-block bridge is deferred). **No CSS modules and no new CSS pipeline:** inline styles with `var(--ui-*)` in the existing layers, which is the repo convention this page's earlier "CSS modules" wording predates.
+**Files.** Core `src/chat/stream/{chat-stream.tsx (additive seam only), stage-text.ts, markdown-stream.tsx, party-stream-parser.ts, variant-control.tsx, reasoning-block.tsx, media-block.tsx}`; cards `src/chat/stream/{boundary-card.tsx, greeting-card.tsx, message-card.tsx, live-slot.tsx, live-tail.tsx, tail-group.tsx, stream-turn.tsx}`; host `src/dev/{stream-demo.ts, kitchen-sink-path.ts, kitchen-sink.tsx}` plus a DEV-only mount in `src/main.ts`; one test per module. Dependencies: `react-markdown`, `remark-gfm`, `rehype-sanitize` (design spec 0.1 markdown row); the `@mantine/code-highlight` code-block bridge was deferred here and landed 2026-12-13 as `src/chat/stream/code-block.tsx` (lazy import + `plainTextAdapter`, CSS inside `mantine`; see [ui-dependency-audit.md](ui-dependency-audit.md) row 4). **No CSS modules and no new CSS pipeline:** inline styles with `var(--ui-*)` in the existing layers, which is the repo convention this page's earlier "CSS modules" wording predates.
 
 #### A2.1 Additive `ChatStream` seam (A1 contract unchanged)
 
@@ -384,7 +387,7 @@ git status --porcelain   # no webui/app/**, no server file
 | Seam | `StreamTurnContext` = `{isLive, highlight, placeholders, onGrowth, onPreserveSelection}`; `renderTurn(item, ctx)` replaces only the inner turn body, so the A1 wrapper, hooks, hot-region membership, and virtualizer positioning stay A1's |
 | Stage text | `stage-text.ts` canonical keys `main`/`party:<n>`/`universe:<n>`; `primary`/`party`/`followup` are aliases rebound when the canonical key appears; store text wins over the annotation candidate snapshot |
 | Grouped party | the grouped stage is `stage: "party"` with `member: null`; `parsePartyStream` splits live spans, and committed rows still render the `Party` badge only until B1 supplies cast names |
-| Markdown | `react-markdown` + `remark-gfm` + `rehype-sanitize` (10.1.0/4.0.1/6.0.0); unclosed inline delimiters stay literal, fenced blocks follow CommonMark; caret is a separate `[data-stream-caret]` node after the rendered block; no code-block bridge (`@mantine/code-highlight`) yet |
+| Markdown | `react-markdown` + `remark-gfm` + `rehype-sanitize` (10.1.0/4.0.1/6.0.0); unclosed inline delimiters stay literal, fenced blocks follow CommonMark; caret is a separate `[data-stream-caret]` node after the rendered block; fenced code renders through `code-block.tsx` (lazy `@mantine/code-highlight`, `plainTextAdapter`) and inline code through Mantine `Code` |
 | Colour mapping | spec "teal" -> `--ui-success`, "violet" -> `--ui-dialogue`; no new colour literal, no new token |
 | Host-supplied data | `systemRows`, `reasoningFor`, `mediaFor`, party names, variants and actions arrive as props; `ChatTurn` has no reasoning/media field, so B1 supplies the real row sources |
 | Placeholders | reserved at `PLACEHOLDER_RESERVED_HEIGHT`; a `renderTurn` turn owns its placeholders and the hot region drops them (no double render) |
@@ -421,7 +424,9 @@ Swap the fixture adapter for the real overlay; delete the two-render-path code; 
 
 Derived pending, error notices, broken, stale, out-of-sync banner, paging merge, R6 delete.
 
-**Status:** UNBLOCKED (gate re-verified against the working tree). Server S2, the P3B job store, and server S3 are present, so R2-R6 have real primitives. `regenerate(ctx, chatID, afterTurnID, stages, emit)` is the single destructive primitive (`chat/regenerate.go:175`, `ParseStages:30`, request `after_turn_id` `reply_routes.go:77`); `storage.DeleteChatTurnRange`/`DeleteChatTurnsAfter` (`chatlog_delete.go:255,269`) back the bounded turn delete (`chat/turns.go:251`, `nextBoundaryEdge:180`); `Manager.DeleteCandidate` plus `DELETE /chats/{id}/sync/slots/{slot}/candidates/{candidateID}` (`chat/candidate.go:20`, `httpapi.go:225`) back the buffer delete; every delete path publishes `history_delete` before the close (`chat/turns.go:197`, `delete.go:65`). B2 client work can start; no client-side stand-in for missing server state is allowed.
+**Status:** COMPLETE (2026-12-12). Verification: `npx tsc -p app-react/tsconfig.json --noEmit` clean; `npm run test:react -- src/chat/stream src/chat/state src/chat/host` = 249 tests over 29 files green (B2 adds `host/lifecycle-flows.test.tsx` 16 flows plus the unit suites); `npm run build:react` exit 0 with the entry unchanged at 394.11 kB / 124.00 kB gzip and no dev chunk; `git status --porcelain` shows no `webui/app/**` and no B2 `server/**` edit.
+
+Gate re-verified against the working tree (not phase claims): `regenerate(ctx, chatID, afterTurnID, stages, emit)` is the single destructive primitive (`chat/regenerate.go:175`, `ParseStages:30`, request `after_turn_id` `reply_routes.go:77`, no `RegenerateTurn`/`updateRegeneratedTurn`); `storage.DeleteChatTurnRange`/`DeleteChatTurnsAfter` (`chatlog_delete.go:255,269`) back the bounded turn delete (`chat/turns.go:251`, `nextBoundaryEdge:180`); `Manager.DeleteCandidate` plus `DELETE /chats/{id}/sync/slots/{slot}/candidates/{candidateID}` (`chat/candidate.go:20`, `httpapi.go:225`) back the buffer delete; `publishDeletedRowsLocked` (`chat/turns.go:197`) is shared by `DeleteTurn:255` and `DeleteTurnsFrom` (`delete.go:65`) and publishes `history_delete` before the close.
 
 | Gate | Verdict | Evidence |
 |---|---|---|
@@ -436,30 +441,94 @@ Derived pending, error notices, broken, stale, out-of-sync banner, paging merge,
 | S3 candidate delete | present | `chat/candidate.go:20` `DeleteCandidate` (busy guard, flush, reindex, one reset, committed-candidate row delete); `TurnManager.DeleteCandidate` publishes `current_turn_reset` or `slot_remove`; route `httpapi.go:225`, response `{index,total}` |
 | S3 `history_delete` on range | present | `chat/turns.go:197` `publishDeletedRowsLocked` (stale -> leases -> touch -> notify -> `history_delete`) used by `DeleteTurn:255` and `DeleteTurnsFrom` (`delete.go:65`), then a conditional `DropTurn`: `history_delete` precedes `current_turn_closed` |
 | P3B job store | present | `src/jobs/{job-types,job-store,job-reducer,job-stream,job-polling,job-selectors}.ts` plus `src/chat/state/reply-job.ts` (`selectReplyJob:48`, `selectPendingBoundary:93`, `useReplyJob:148`, `usePendingBoundary:152`); `selectCoverage` is `job-selectors.ts:134` (`Coverage` at `:123`) |
-| B2 client prerequisite | present | turn pages append only (`data/paging.ts:31-42`) and a history merge pushes a synthetic newest page instead of replacing the array (`host/use-chat-stream.ts:138-143`) |
+| B2 client prerequisite | fixed | `data/paging.ts mergeTurnHistory` merges the snapshot window by id into the infinite pages (no synthetic newest page, older pages survive); `data/use-job-feed.ts` is the single job-store producer; `host/use-chat-stream.ts` projects `turnPages` only |
 
-**Unblock order.** S3 is landed, so B2 starts now; Server S2 and P3B Phase 1 no longer gate this phase.
+**Unblock order.** S3 landed before this phase; server S2 and P3B Phase 1 did not need to gate it. B2 landed 2026-12-12.
 
-**Why the phase is not partially landed.** The S2-only subset is `stop-completes`, `failure-before-commit`, `delete-all-tail-broken`, `stream-page-survives-commit`, `stream-disconnect-resync`, plus derived `pending`, the error notice without repair, stale, and the out-of-sync banner. Every destructive exit (`regenerate-last-reply`, `regenerate-whole-turn-cascade`, `regenerate-party-block`, `generate-responses-broken`, `delete-boundary-truncate`, `delete-one-response`) is an S3 call, and the test table is per phase, so the phase lands whole. A B2a (states, paging, banner) / B2b (R2-R6, bounded delete) split is available, but it needs an explicit authorization; no session re-scopes the phase on its own judgement.
+**Server facts B2 consumes (do not re-derive).**
+
+| Fact | Value |
+|---|---|
+| Regenerate | `POST /chats/{id}/regenerate {after_turn_id, stages?: ["primary","party","followup"], request_id?}`; the entry comes from the target row, explicit stages narrow only, greeting -> `400`, older primary -> `400` (use its boundary, F23), live text job -> `409` |
+| Party block | `POST /chats/{id}/party/generate {request_id?}` is R3 on the current turn's primary; no per-member target |
+| Boundary delete | `DELETE /chats/{id}/turns/{turnID}` -> `204`, deleting `[edge, nextBoundary)` for a boundary and one row for a response |
+| Candidate delete | `DELETE /chats/{id}/sync/slots/{slot}/candidates/{candidateID}` -> `{index,total}`, `409` while a text job is live, followed by one full `current_turn_reset` |
+| Event order | `history_delete` precedes `current_turn_closed`/`current_turn_reset`; a regenerate job `done` carries no `swipe` field |
+| Variants | a regenerated row starts at `1/1`; R1 is reachable from kept predecessor candidates (R3/F5) or a seeded buffer only (see [chat-turn-server.md](chat-turn-server.md) S3 `R1 reachability note`) |
+
+**B2 decisions (binding on P3B Phase 2 / Phase C).**
+
+| Decision | Value |
+|---|---|
+| Job feed | `src/chat/data/use-job-feed.ts` is the one producer: the sync snapshot's active `JobView[]` merges into the job store and absent live records close as `done/unconfirmed`; one refcounted `startJobStreams()` per document owns the per-job SSE. P3B Phase 2 replaces the refcount mount point, never the seam. |
+| Derived pending | `reply-job.ts` is the only job input: `pendingTurns` = 1 while `ReplyJobState.phase` is queued/running; `ProjectionInput.generationPending` makes a boundary-with-no-tail `pending` while a job is live, so `broken` always means no live generation. |
+| Gate | `selectCoverage` (through `readCoverage`/`useJobCoverage`) is the only R1-R6/Edit frontier; a blocked entry keeps its label + `disabledReason` and the menu appends one `Stop generation` entry; no retry entry exists. |
+| `slot_remove` | The overlay drops the stage, its candidate ids, and its placeholders; the anchor is untouched (`chat/data/wire.ts` event union extended). |
+| Paging | `mergeTurnHistory` writes the snapshot window by id into the infinite pages (page 0 appends only unseen ids, every page re-sorts newest-first); no synthetic newest page, older pages survive a commit. |
+| Notices | Error/cancelled render above the last turn's opener from `ReplyJobState`; error carries the request id and the R1/R2/R3/R4/R6 repair `MenuAction[]`; cancelled is neutral and marks no row; the stream root reports `error` while the error is layered. |
+| Stop | The live-tail header and a gated menu cancel the earliest queued/running text job by id (`cancelReply`), then refetch turns+sync; no optimistic removal, no marker, no stored state. Stop & Send stays the composer's control (P3B Phase 2). |
+| Bounded R6 | Boundary delete = `DELETE /turns/{id}` (whole turn) with a computed reply count; response delete = the same route for one row; unselected candidate = the candidate route, `{index,total}` compared against the pre-delete stage, mismatch -> `markGap()` + full refetch; no local candidate edit. |
+| Greeting R1 | `chat_info.greetings` + `greeting_index` through `PATCH /chats/{id}`, then session+turns+sync refetch; R2-R5 absent on a greeting. |
+| Mutation refresh | Every R2-R6 success awaits the response, then awaits `refetchChatQueries` (turns+sync); a `409` refetches only; never an optimistic list edit. |
+
+**Why the phase was not split.** The S2-only subset is `stop-completes`, `failure-before-commit`, `delete-all-tail-broken`, `stream-page-survives-commit`, `stream-disconnect-resync`, plus derived `pending`, the error notice without repair, stale, and the out-of-sync banner. Every destructive exit (`regenerate-last-reply`, `regenerate-whole-turn-cascade`, `regenerate-party-block`, `generate-responses-broken`, `delete-boundary-truncate`, `delete-one-response`) is an S3 call, and the test table is per phase, so the phase landed whole. A B2a (states, paging, banner) / B2b (R2-R6, bounded delete) split was available, but it needed an explicit authorization; no session re-scopes the phase on its own judgement.
 
 **Exit.** `stop-completes`, `failure-before-commit`, `delete-one-response`, `delete-all-tail-broken`, `delete-boundary-truncate`, `stream-page-survives-commit`, `stream-disconnect-resync`, `regenerate-last-reply`, `regenerate-whole-turn-cascade`, `regenerate-party-block`, `generate-responses-broken`.
 
 ### Phase C - Verification and docs
 
+**Status:** COMPLETE (2026-12-13). Verification: `npx tsc -p app-react/tsconfig.json --noEmit` exit 0; `npm run test:react -- src/chat/host src/chat/stream src/chat/state` = 269 tests over 31 files; full `npm run test:react` = 1053 tests over 107 files; `npm run build:react` exit 0 with the entry unchanged at 394.11 kB / 124.00 kB gzip and a single chunk; `pwsh scripts/check-turnflow-ids.ps1 -RequireTs` prints `turnflow ids: model=25 go=25 ts=25` and exits 0; no `webui/app/**` or `server/**` change.
+
 ```powershell
 cd webui
 cmd /c npx tsc -p app-react/tsconfig.json --noEmit
-cmd /c npm run test:react -- src/chat/stream src/chat/state
+cmd /c npm run test:react -- src/chat/host src/chat/stream src/chat/state
+cmd /c npm run test:react
 cmd /c npm run build:react
+cd ..
+pwsh -NoProfile -File scripts/check-turnflow-ids.ps1 -RequireTs
 ```
 
-Docs: `docs/subsystems/ui.md` gains a `chat/stream` owner row. `docs/subsystems/chat.md` is owned by the D-169 change (TR-1), not by this page.
+Docs: `docs/subsystems/ui.md` records the `chat/stream` ownership inside the React design + shell row (one scroll owner, the sealed virtualizer, `{steps,done}` progress, `reply-job.ts` as the only job input, the `selectCoverage` gate, the paging merge). `docs/subsystems/chat.md` is owned by the D-169 change (TR-1), not by this page.
+
+**Remaining flow cases (added by D-169 S5).** B2 landed against its own exit list, which does not name these rows. Phase C owns them before the P6 cutover: `F7` assistant edit (same invariants as `F6`, candidate annotation updated, no reorder), `F9` continue (row after the tail, `meta.phase=continue`, no strip), `F12` branch (mid-turn cut renders a shorter tail, source untouched), `F23` regenerate-from-here (older target deletes later turns, ordinal kept, row ids new), `F25` move-reposition (membership re-derives, anchor survives by id). Phase C is green only when `scripts/check-turnflow-ids.ps1 -RequireTs` exits 0; until then the checker prints `ts=20`.
+
+**Landed 2026-12-13:** all five cases carry their `F<id>_` title and the checker prints `ts=25`. `F7`/`F23` drive the landed seams (`editTurn`, `regenerateTurnEntry` older scope); `F9`/`F12`/`F25` assert the read contract (section 9 wording), because the Continue/Branch/Move *affordances* are not built - see the findings below and `PLAN.md` `## Deferred`.
+
+**Phase C brief (locked 2026-12-13; scope is verification, not new affordances).**
+
+Verified before locking: `scripts/check-turnflow-ids.ps1` = `model=25 go=25 ts=20`, missing exactly F7/F9/F12/F23/F25. `docs/subsystems/ui.md` row "React design + shell" already carries every ownership item this phase names, so the doc half is a verification, not new prose.
+
+| Decision | Value |
+|---|---|
+| Scope | tests plus the plan/PLAN/changelog lifecycle; no new `ChatHostClient` method, no new menu entry, no server edit |
+| F7 seam | the landed `editTurn` (`host/actions.ts:405`) on a sealed assistant row (`sealedAssistant`, `:722`); the test asserts the PATCH body, kept candidates, unchanged id/position/ordinal, no reorder, and the blocked entry under a live job |
+| F9 seam | read contract only: the continuation commit chain (`current_turn_reset`/`slot_start`/`stream_delta`/`turn_committed`/`slot_complete`) through the landed `main:continue` stage alias (`state/chat-overlay.ts:93`); the client does not post `/continue` (P3B 5.13 owns that entry, absent today) |
+| F12 seam | read contract only: the test calls `POST /chats/1/branch` directly; the destination scope renders the cut tail as `completed`; the client sends no source-chat mutation and invents no delete/reset event (the server publishes none) |
+| F23 seam | the landed `regenerateTurnEntry` older scope (`host/actions.ts:486-507`) on the sealed tail-group kebab; body is `{after_turn_id}` with the boundary id and no `stages`; `history_delete` ids drop, ordinal kept, replacement rows carry new ids |
+| F25 seam | read contract only: `history_patch {turn}` invalidates turns; the new positions re-derive membership; the anchor survives by row id; a move emits no `history_delete` and no `current_turn_reset` (`turns.go:284-287`) |
+| Wire shapes | `history_delete {ids}`, `history_patch {turn}`, `current_turn_reset\|closed {anchor_id, position?, slots[]}`, `turn_committed {turn_id, committed_id, position, text}` (`wire.ts:198-215`) |
+| Test placement | F7 beside `F6_edit_user_message` in `host/stream-flows.test.tsx`; F9/F12/F23/F25 in `host/lifecycle-flows.test.tsx`; titles carry the `F<id>_` prefix per D-169 O-10 |
+| Non-goals | no Branch/Continue/Move affordance (P3B 5.13 and P5 own those; recorded as a P6 parity gap), no `webui/app/**` or `server/**` change; the only contract change is the finding below (one `streaming` mark per stage), which section 2.2 now carries |
+
+Verification adds the phase's own three commands plus `npm run test:react -- src/chat/host src/chat/stream src/chat/state`, the full `npm run test:react`, and `pwsh scripts/check-turnflow-ids.ps1 -RequireTs` (must print `ts=25` and exit 0).
+
+**Phase C findings (2026-12-13).**
+
+| Finding | Resolution |
+|---|---|
+| A fresh scope painted `pending` for the whole token stream: `computeStatus` (d) read candidate text only, `stream_delta` wrote `StageTextStore` only, and `placeholdersFromStages` reserved every stage without candidate text | Fixed at the owner layer: the one-time `streaming` mark (section 2.2), the reservation dropped for a stage that has text, and `computeStatus`/`computeProgress` reading the mark. `overlay.test.ts`, `project-stream.test.ts`, and `F9` pin it; disabling the reservation line fails F9 with `expected 'pending' to be 'streaming'`. |
+| F7 cannot observe "candidates kept" on the edited row: `rowActions` offers Edit only on a sealed row, and sealed rows paint no stepper | Asserted on the annotated turn's primary instead, plus unchanged id/position/ordinal/turn membership for the edited row. |
+| Continue, Branch, and Move affordances are unbuilt: no `POST /continue` or `/branch` client method and no move entry (only `ICON_BY_ID.branch`) | Out of Phase C scope (this section is a read contract; P3B 5.13 owns the Branch/Continue entries and `ui-composer-jobs.md:430` defers Move). Recorded in `PLAN.md` `## Deferred` as a P6 parity gap: the design spec and section 8 name Branch on sealed rows, so parity cannot sign without it. |
+| A move publishes only `history_patch` (no `history_delete`/`current_turn_reset`), and a branch publishes nothing on the source chat | Encoded in `F25`/`F12`: both fail if the client ever needs a delete/reset to reorder or invents a source-chat mutation. |
 
 ---
 
 ## 10. Tests
 
 Flow ids resolve in [chat-turn-flow-position.md](chat-turn-flow-position.md) section 6.4.
+
+Naming (D-169 O-10, applied in S5): every flow case that has landed in the React tree carries the `F<id>_` prefix on its `it(...)`/`describe(...)` title; this table lists the descriptive suffix. `scripts/check-turnflow-ids.ps1` scans `chat/host/stream-flows.test.tsx`, `chat/host/lifecycle-flows.test.tsx`, `chat/stream/stream-scenarios.test.tsx`, and `chat/stream/project-stream.test.ts`, and reports the landed count (Phase C: 25 of 25, `-RequireTs` green).
 
 | Test | Phase | Asserts |
 |---|---|---|
@@ -481,11 +550,20 @@ Flow ids resolve in [chat-turn-flow-position.md](chat-turn-flow-position.md) sec
 | `swipe-keeps-row-id` | B1 | R1 selection swaps text only: same row id and position, `n/m` moves, no reflow (selection is the non-destructive path, M-14) |
 | `primary-swipe-no-cascade` | B1 | party and follow-up rows unchanged after a primary select; no stale badge; group kebab offers the bulk repair |
 | `edit-user-message` | B1 | grouping unchanged, stale badges downstream |
-| `delete-boundary-truncate` | B2 | scope reload, ordinals recomputed |
-| `delete-all-tail-broken` | B2 | `broken`, primary disabled with a reason until TR-6 |
-| `stop-completes` | B2 | prefix written at its reserved position, generation ends, nothing marked, no state that can wedge |
-| `failure-before-commit` | B2 | no row, error notice above the turn, boundary intact |
-| `delete-one-response` | B2 | committed response removed, ordinals unchanged; an unselected candidate drops to `n-1`; deleting a boundary removes the turn |
+| `assistant-edit` | C | F7: one `PATCH /turns/{id}` with `{text}`, candidate list kept, id/position/ordinal unchanged, no reorder; entry blocked under a live job |
+| `continue-row-after-tail` | C | F9: the committed continuation row renders after the tail in the same turn, `meta.phase=continue` supplies the badge, the earlier tail text is not stripped |
+| `branch-mid-turn-cut` | C | F12: a destination scope cut mid-turn renders a shorter tail as `completed`, never `broken`; the source chat receives no client mutation and no invented delete/reset |
+| `regenerate-from-here` | C | F23: older target posts `{after_turn_id}` (boundary id, no `stages`), `history_delete` ids drop, the turn keeps its ordinal, replacement rows carry new ids |
+| `move-reposition` | C | F25: a `history_patch` reorder re-derives membership, the anchor survives by row id, and no `history_delete`/`current_turn_reset` is expected |
+| `delete-boundary-truncate` | B2 | scope reload, ordinals recomputed; the confirm names the removed replies |
+| `delete-all-tail-broken` | B2 | `broken`, R5 `Generate reply` enabled through the regenerate path (no delete step), empty tail + `EmptyState` |
+| `stop-completes` | B2 | prefix written at its reserved position, generation ends, nothing marked, no state that can wedge; Stop cancels the job by id |
+| `failure-before-commit` | B2 | no row, error notice above the turn with the request id, boundary intact, R5 available |
+| `error-repair-menu` | B2 | the error notice carries R1/R2/R3/R4/R6, each gated by `selectCoverage`; no retry that creates a second row or job |
+| `delete-one-response` | B2 | committed response removed via `DELETE /turns/{id}`, ordinals unchanged; an unselected candidate uses the candidate route and drops to `n-1`; deleting a boundary removes the turn |
+| `delete-candidate-mismatch-resync` | B2 | a `{index,total}` mismatch forces `markGap()` plus the turns/sync resync |
+| `stale-row-badge` | B2 | `meta.prompt.stale` badge renders and clears on refetch |
+| `greeting-swipe` | B2 | R1 over `chat_info.greetings` through `greeting_index`, refetching session+turns+sync |
 | `stream-retract` | A1 | shrink renders correctly, caret at end |
 | `stream-disconnect-resync` | B2 | swipes and placeholders dropped, anchor kept or `History refreshed` |
 | `stream-page-survives-commit` | B2 | pages survive a history merge |
@@ -505,7 +583,7 @@ Structural: `stream-single-scroll-owner`, `stream-no-nested-scroll`, `stream-vir
 
 | Risk | Mitigation |
 |---|---|
-| Building a state whose producer does not exist (`slot.error`) | section 3 sources `failed` from the job store; `slot.error` is decoration |
+| Building a state whose producer does not exist (`slot.error`) | section 3 sources error/cancelled from the job store (`reply-job.ts`); `slot_error`/`slot_remove` only drop the stage, never create a badge |
 | Inventing a persisted pending flag | M-18: `pending` is derived from the active generation; a stored flag is exactly the desync class that produced the previous attempts |
 | Re-introducing two render paths through an annotation | an annotation may not create or suppress a row; dev assertion |
 | Virtualizer and pin controller fight over `scrollTop` | controller scrolls, virtualizer measures, `overflow-anchor:none` |
@@ -535,4 +613,4 @@ Everything else (scope, swipe grouping, boundary source, broken action, regenera
 
 P3B reads 3 (`ReplyJobState`), 5 (progress), and D-169 section 6.4 F19 (no optimistic row: the composer's send path changes shape) and owns the job store. P5 reads 6.3-6.4 for the history-browser and details windows and must not add a nested scroll. No session re-plans the projection, the scroll owner, or the progress contract; the turn model is not this page's to change.
 
-A2 is the next phase here: it consumes `projectStream`/`createProjectionCache`, `useStreamScroll`, `useSealedVirtualizer`, `PLACEHOLDER_RESERVED_HEIGHT`, and `stream-ui`, adds the card anatomy plus the live tail with section 5 progress, and mounts the stream in the kitchen sink. It must not add a second scroll owner, a second virtualizer, or a card-level `overflow-y`, and it keeps the A1 decisions table above unchanged.
+P3A is complete (A1/A2/B1/B2/C). The next session is P6 cutover ([ui-cutover.md](ui-cutover.md)): its gate consumes this page's `ts=25` checker line and every B1/B2/C flow case. No session re-plans the projection, the scroll owner, the progress contract, or the turn model. Two items are pre-cutover findings, not open design: the Continue/Branch/Move affordances (`PLAN.md` `## Deferred`, P6 parity) and the F7 candidate observation (section 9 findings).

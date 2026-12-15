@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  chordLabel,
   chordsMatch,
   createKeyRegistry,
+  helpEntries,
   isEditableTarget,
+  mountScope,
+  registerBindings,
   shellBindings,
+  shellKeyRegistry,
 } from "./key-scope";
 import type { KeyBinding } from "./key-scope";
 
@@ -208,12 +213,39 @@ describe("createKeyRegistry.handle", () => {
   });
 });
 
+describe("shellKeyRegistry", () => {
+  it("registers bindings into the one document registry and disposes each", () => {
+    const before = shellKeyRegistry.bindings().length;
+    const one = binding({ id: "test.one", run: vi.fn() });
+    const two = binding({ id: "test.two", run: vi.fn() });
+
+    const dispose = registerBindings([one, two]);
+    expect(shellKeyRegistry.bindings().length).toBe(before + 2);
+    expect(shellKeyRegistry.handle(keyboardEvent({ ctrlKey: true }))).toBe(true);
+
+    dispose();
+    expect(shellKeyRegistry.bindings().length).toBe(before);
+  });
+
+  it("is idempotent per disposer and tolerates an empty list", () => {
+    const dispose = registerBindings([]);
+    expect(dispose).toBeTypeOf("function");
+    dispose();
+    const before = shellKeyRegistry.bindings().length;
+    const disposeOne = registerBindings([binding({ id: "test.single" })]);
+    disposeOne();
+    disposeOne();
+    expect(shellKeyRegistry.bindings().length).toBe(before);
+  });
+});
+
 describe("shellBindings", () => {
   function setup() {
     const actions = {
       toggleRail: vi.fn(),
       toggleSpotlight: vi.fn(),
       closeActiveTab: vi.fn(),
+      openShortcutHelp: vi.fn(),
     };
     return { actions, registry: createKeyRegistry(shellBindings(actions)) };
   }
@@ -243,6 +275,69 @@ describe("shellBindings", () => {
     expect(actions.toggleRail).not.toHaveBeenCalled();
   });
 
+  it("maps Ctrl+K to the spotlight from an editable target", () => {
+    const { actions, registry } = setup();
+    const textarea = keyboardEvent({
+      key: "k",
+      ctrlKey: true,
+      target: { tagName: "TEXTAREA" } as unknown as EventTarget,
+    });
+    expect(registry.handle(textarea)).toBe(true);
+    expect(actions.toggleSpotlight).toHaveBeenCalledTimes(1);
+    expect(actions.toggleRail).not.toHaveBeenCalled();
+  });
+
+  it("keeps editable suppression for the other shell bindings", () => {
+    const { actions, registry } = setup();
+    const editable = { tagName: "TEXTAREA" } as unknown as EventTarget;
+    expect(registry.handle(keyboardEvent({ key: "b", ctrlKey: true, target: editable }))).toBe(
+      false,
+    );
+    expect(
+      registry.handle(
+        keyboardEvent({ key: "b", ctrlKey: true, shiftKey: true, target: editable }),
+      ),
+    ).toBe(false);
+    expect(
+      registry.handle(keyboardEvent({ key: "w", altKey: true, target: editable })),
+    ).toBe(false);
+    expect(
+      registry.handle(keyboardEvent({ key: "?", shiftKey: true, target: editable })),
+    ).toBe(false);
+    expect(actions.toggleRail).not.toHaveBeenCalled();
+    expect(actions.closeActiveTab).not.toHaveBeenCalled();
+    expect(actions.openShortcutHelp).not.toHaveBeenCalled();
+  });
+
+  it("exposes the spotlight editable opt-in through helpEntries", () => {
+    const dispose = registerBindings(
+      shellBindings({
+        toggleRail: () => {},
+        toggleSpotlight: () => {},
+        closeActiveTab: () => {},
+        openShortcutHelp: () => {},
+      }),
+    );
+    try {
+      const entries = helpEntries();
+      const spotlight = entries.find((entry) => entry.id === "shell.spotlight");
+      expect(spotlight).toMatchObject({
+        allowInEditable: true,
+        chord: { key: "k", ctrl: true },
+      });
+      for (const id of [
+        "shell.toggleLeftRail",
+        "shell.toggleRightRail",
+        "shell.shortcutHelp",
+        "shell.closeActiveTab",
+      ]) {
+        expect(entries.find((entry) => entry.id === id)?.allowInEditable).toBe(false);
+      }
+    } finally {
+      dispose();
+    }
+  });
+
   it("maps Alt+W to closing the active tab", () => {
     const { actions, registry } = setup();
     expect(registry.handle(keyboardEvent({ key: "w", altKey: true }))).toBe(true);
@@ -255,18 +350,195 @@ describe("shellBindings", () => {
       toggleRail: () => {},
       toggleSpotlight: () => {},
       closeActiveTab: () => {},
+      openShortcutHelp: () => {},
     });
     expect(bindings.map((entry) => entry.id)).toEqual([
       "shell.toggleLeftRail",
       "shell.toggleRightRail",
       "shell.spotlight",
+      "shell.shortcutHelp",
       "shell.closeActiveTab",
     ]);
     expect(bindings.map((entry) => entry.group)).toEqual([
       "Layout",
       "Layout",
       "Navigation",
+      "Navigation",
       "Tabs",
     ]);
+  });
+
+  it("opens the shortcut sheet on ? but never from an editable target", () => {
+    const { actions, registry } = setup();
+    const input = keyboardEvent({
+      key: "?",
+      shiftKey: true,
+      target: { tagName: "INPUT" } as unknown as EventTarget,
+    });
+    expect(registry.handle(input)).toBe(false);
+    expect(actions.openShortcutHelp).not.toHaveBeenCalled();
+
+    expect(registry.handle(keyboardEvent({ key: "?", shiftKey: true }))).toBe(true);
+    expect(actions.openShortcutHelp).toHaveBeenCalledTimes(1);
+    expect(actions.toggleSpotlight).not.toHaveBeenCalled();
+  });
+});
+
+describe("key scopes", () => {
+  it("runs overlay before surface before global on one chord", () => {
+    const calls: string[] = [];
+    const registry = createKeyRegistry([
+      binding({ id: "global", run: () => calls.push("global") }),
+      binding({ id: "surface", scope: "surface", run: () => calls.push("surface") }),
+      binding({ id: "overlay", scope: "overlay", run: () => calls.push("overlay") }),
+    ]);
+    const press = (): boolean => registry.handle(keyboardEvent({ key: "b", ctrlKey: true }));
+
+    expect(press()).toBe(true);
+    expect(calls).toEqual(["global"]);
+
+    const surface = mountScope("surface");
+    try {
+      expect(press()).toBe(true);
+      expect(calls).toEqual(["global", "surface"]);
+
+      const overlay = mountScope("overlay");
+      try {
+        expect(press()).toBe(true);
+        expect(calls).toEqual(["global", "surface", "overlay"]);
+      } finally {
+        overlay();
+      }
+
+      expect(press()).toBe(true);
+      expect(calls[calls.length - 1]).toBe("surface");
+    } finally {
+      surface();
+    }
+
+    expect(press()).toBe(true);
+    expect(calls[calls.length - 1]).toBe("global");
+  });
+
+  it("falls through a mounted scope that has no matching chord", () => {
+    const surface = vi.fn();
+    const global = vi.fn();
+    const registry = createKeyRegistry([
+      binding({
+        id: "surface",
+        scope: "surface",
+        chord: { key: "j", ctrl: true },
+        run: surface,
+      }),
+      binding({ id: "global", run: global }),
+    ]);
+    const dispose = mountScope("surface");
+    try {
+      expect(registry.handle(keyboardEvent({ key: "b", ctrlKey: true }))).toBe(true);
+      expect(global).toHaveBeenCalledTimes(1);
+      expect(surface).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+    }
+  });
+
+  it("counts mounts so a StrictMode pair nets out exactly", () => {
+    const surface = vi.fn();
+    const global = vi.fn();
+    const registry = createKeyRegistry([
+      binding({ id: "surface", scope: "surface", run: surface }),
+      binding({ id: "global", run: global }),
+    ]);
+    const first = mountScope("surface");
+    const second = mountScope("surface");
+    const press = (): boolean => registry.handle(keyboardEvent({ key: "b", ctrlKey: true }));
+
+    // One disposal leaves the other mount open; disposing that same disposer
+    // again must not close it a second time.
+    first();
+    first();
+    expect(press()).toBe(true);
+    expect(surface).toHaveBeenCalledTimes(1);
+    expect(global).not.toHaveBeenCalled();
+
+    second();
+    expect(press()).toBe(true);
+    expect(global).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("chordLabel", () => {
+  it("prints modifiers in Ctrl/Cmd, Alt, Shift order", () => {
+    expect(chordLabel({ key: "b", ctrl: true, shift: true })).toBe(
+      "Ctrl/Cmd+Shift+B",
+    );
+    expect(chordLabel({ key: "b", ctrl: true, alt: true, shift: true })).toBe(
+      "Ctrl/Cmd+Alt+Shift+B",
+    );
+    expect(chordLabel({ key: "b", alt: true })).toBe("Alt+B");
+    expect(chordLabel({ key: "b" })).toBe("B");
+    expect(chordLabel({ key: "b", meta: true })).toBe("Cmd+B");
+  });
+
+  it("keeps named keys and symbols", () => {
+    expect(chordLabel({ key: "ArrowUp", alt: true })).toBe("Alt+ArrowUp");
+    expect(chordLabel({ key: "End", alt: true })).toBe("Alt+End");
+    expect(chordLabel({ key: "Enter", ctrl: true })).toBe("Ctrl/Cmd+Enter");
+    expect(chordLabel({ key: "Escape" })).toBe("Escape");
+    expect(chordLabel({ key: "/" })).toBe("/");
+    expect(chordLabel({ key: "?", shift: true })).toBe("Shift+?");
+  });
+});
+
+describe("helpEntries", () => {
+  it("lists registered bindings in registration order with their scope", () => {
+    const dispose = registerBindings([
+      binding({ id: "test.help.one", label: "One", group: "Alpha" }),
+      binding({
+        id: "test.help.two",
+        label: "Two",
+        group: "Beta",
+        scope: "surface",
+        chord: { key: "ArrowUp", alt: true },
+        allowInEditable: true,
+      }),
+    ]);
+    try {
+      const ids = helpEntries().map((entry) => entry.id);
+      expect(ids.indexOf("test.help.one")).toBeLessThan(ids.indexOf("test.help.two"));
+
+      const two = helpEntries().find((entry) => entry.id === "test.help.two");
+      expect(two).toMatchObject({
+        label: "Two",
+        group: "Beta",
+        scope: "surface",
+        chord: { key: "ArrowUp", alt: true },
+        allowInEditable: true,
+      });
+
+      const one = helpEntries().find((entry) => entry.id === "test.help.one");
+      expect(one?.scope).toBe("global");
+      expect(one?.allowInEditable).toBe(false);
+    } finally {
+      dispose();
+    }
+  });
+
+  it("dedupes by id and keeps the latest registration's row", () => {
+    const disposeFirst = registerBindings([
+      binding({ id: "test.help.dup", label: "Old", group: "Alpha" }),
+    ]);
+    const disposeSecond = registerBindings([
+      binding({ id: "test.help.dup", label: "New", group: "Beta" }),
+    ]);
+    try {
+      const rows = helpEntries().filter((entry) => entry.id === "test.help.dup");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ label: "New", group: "Beta" });
+    } finally {
+      disposeFirst();
+      disposeSecond();
+      expect(helpEntries().some((entry) => entry.id === "test.help.dup")).toBe(false);
+    }
   });
 });

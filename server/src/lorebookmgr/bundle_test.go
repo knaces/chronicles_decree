@@ -23,7 +23,7 @@ func TestBookBundleIdentity(t *testing.T) {
 	ctx := context.Background()
 	canonical := identity.Prefix(now) + "_Lore"
 
-	if _, err := m.PutBook(ctx, target(lorebookmgr.TypeUser, "Lore"), map[string]lorebooks.Spec{"a": spec("alpha", "gate")}); err != nil {
+	if _, err := m.PutBook(ctx, target(lorebookmgr.TypeUser, "Lore"), map[string]lorebooks.Spec{"a": spec("alpha", "gate")}, ""); err != nil {
 		t.Fatalf("PutBook: %v", err)
 	}
 	if _, err := store.PutLorebookBook(ctx, storage.LorebookBookRecord{

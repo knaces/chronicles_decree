@@ -27,6 +27,8 @@ func (h *handlers) createCharacter(w http.ResponseWriter, r *http.Request) {
 		req.SourceKey = ""
 		req.CreatedAt = 0
 		req.UpdatedAt = 0
+		req.UpdatedAtToken = ""
+		req.ExpectedUpdatedAt = ""
 		return h.deps.Characters.Create(ctx, req)
 	})
 }
@@ -52,6 +54,8 @@ func (h *handlers) patchCharacter(w http.ResponseWriter, r *http.Request) {
 	}
 	route(w, r, http.StatusOK, func(ctx context.Context, req character.Character) (any, error) {
 		req.ID = id
+		// The token is envelope metadata written by an export, never an input.
+		req.UpdatedAtToken = ""
 		return h.deps.Characters.Update(ctx, req)
 	})
 }

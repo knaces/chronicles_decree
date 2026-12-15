@@ -61,12 +61,13 @@ async function type(input: HTMLInputElement | null, value: string): Promise<void
   });
 }
 
+// The newest surface wins: a closed Mantine modal keeps its content mounted
+// until the exit transition ends, so a just-closed sheet can still match first.
 function findButton(label: string): HTMLButtonElement | null {
-  return (
-    Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      (button) => (button.textContent ?? "").trim() === label,
-    ) ?? null
+  const matches = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).filter(
+    (button) => (button.textContent ?? "").trim() === label,
   );
+  return matches.length > 0 ? matches[matches.length - 1] : null;
 }
 
 function modalOverlay(): HTMLElement | null {
@@ -271,6 +272,181 @@ describe("discardGuard", () => {
       expect(findButton("Save")).toBeNull();
       expect(findButton("Discard")).not.toBeNull();
       expect(findButton("Stay")).not.toBeNull();
+    } finally {
+      await unmount(view);
+    }
+  });
+
+  it("names the surface and disables Save with the reason when it cannot save", async () => {
+    const view = await mount();
+    try {
+      const onSave = vi.fn();
+      const onReview = vi.fn();
+      await act(async () => {
+        discardGuard({
+          surfaceTitle: "Chat settings",
+          canSave: false,
+          saveReason: "Fix 2 fields to save",
+          onSave,
+          onDiscard: vi.fn(),
+          onReview,
+        });
+      });
+
+      expect(document.querySelector("[data-ui-dialog-surface]")?.textContent).toContain(
+        "Chat settings",
+      );
+      expect(findButton("Save")?.disabled).toBe(true);
+      expect(document.querySelector("[data-ui-dialog-save-reason]")?.textContent).toContain(
+        "Fix 2 fields to save",
+      );
+
+      await click(findButton("Review"));
+      expect(onReview).toHaveBeenCalledTimes(1);
+      expect(modalCount()).toBe(0);
+    } finally {
+      await unmount(view);
+    }
+  });
+
+  it("disables every action while the save is pending and closes on success", async () => {
+    const view = await mount();
+    try {
+      let release: (value: boolean) => void = () => {};
+      const pending = new Promise<boolean>((resolve) => {
+        release = resolve;
+      });
+      await act(async () => {
+        discardGuard({ onSave: () => pending, onDiscard: vi.fn() });
+      });
+
+      await click(findButton("Save"));
+      expect(modalCount()).toBe(1);
+      expect(document.querySelector("[data-ui-dialog-pending]")?.textContent).toContain("Saving");
+      expect(findButton("Save")?.disabled).toBe(true);
+      expect(findButton("Discard")?.disabled).toBe(true);
+      expect(findButton("Stay")?.disabled).toBe(true);
+
+      await act(async () => {
+        release(true);
+      });
+      expect(modalCount()).toBe(0);
+    } finally {
+      await unmount(view);
+    }
+  });
+
+  it("stays open with the error when the save rejects", async () => {
+    const view = await mount();
+    try {
+      const onDiscard = vi.fn();
+      const onStay = vi.fn();
+      await act(async () => {
+        discardGuard({
+          saveError: "The write was refused.",
+          onSave: async () => {
+            throw new Error("500");
+          },
+          onDiscard,
+          onStay,
+        });
+      });
+
+      await click(findButton("Save"));
+      expect(modalCount()).toBe(1);
+      expect(document.querySelector("[data-ui-dialog-error]")?.textContent).toContain(
+        "The write was refused.",
+      );
+      expect(onDiscard).not.toHaveBeenCalled();
+      expect(onStay).not.toHaveBeenCalled();
+      expect(findButton("Save")?.disabled).toBe(false);
+
+      await click(findButton("Stay"));
+      expect(onStay).toHaveBeenCalledTimes(1);
+      expect(modalCount()).toBe(0);
+    } finally {
+      await unmount(view);
+    }
+  });
+
+  it("shows the default error when a save resolves false without copy", async () => {
+    const view = await mount();
+    try {
+      await act(async () => {
+        discardGuard({ onSave: async () => false, onDiscard: vi.fn() });
+      });
+
+      await click(findButton("Save"));
+      expect(modalCount()).toBe(1);
+      expect(document.querySelector("[data-ui-dialog-error]")?.textContent).toContain(
+        "could not be saved",
+      );
+    } finally {
+      await unmount(view);
+    }
+  });
+
+  it("keeps the default Save / Discard / Stay labels when none are given", async () => {
+    const view = await mount();
+    try {
+      await act(async () => {
+        discardGuard({ onSave: vi.fn(), onDiscard: vi.fn() });
+      });
+      expect(findButton("Save")).not.toBeNull();
+      expect(findButton("Discard")).not.toBeNull();
+      expect(findButton("Stay")).not.toBeNull();
+      expect(findButton("Save all")).toBeNull();
+      expect(findButton("Discard all")).toBeNull();
+    } finally {
+      await unmount(view);
+    }
+  });
+
+  it("renders the labels it is given for a multi-surface sheet", async () => {
+    const view = await mount();
+    try {
+      const onSave = vi.fn();
+      const onDiscard = vi.fn();
+      await act(async () => {
+        discardGuard({
+          body: "Three drafts have unsaved changes.",
+          saveLabel: "Save all",
+          discardLabel: "Discard all",
+          stayLabel: "Stay",
+          onSave,
+          onDiscard,
+        });
+      });
+
+      expect(findButton("Save all")).not.toBeNull();
+      expect(findButton("Discard all")).not.toBeNull();
+      expect(findButton("Stay")).not.toBeNull();
+      expect(findButton("Save")).toBeNull();
+      expect(findButton("Discard")).toBeNull();
+
+      await click(findButton("Discard all"));
+      expect(onDiscard).toHaveBeenCalledTimes(1);
+      expect(onSave).not.toHaveBeenCalled();
+      expect(modalCount()).toBe(0);
+    } finally {
+      await unmount(view);
+    }
+  });
+
+  it("reports Stay when Escape closes the sheet", async () => {
+    const view = await mount();
+    try {
+      const onStay = vi.fn();
+      const onDiscard = vi.fn();
+      await act(async () => {
+        discardGuard({ onSave: vi.fn(), onDiscard, onStay });
+      });
+
+      await act(async () => {
+        modals.closeAll();
+      });
+      expect(onStay).toHaveBeenCalledTimes(1);
+      expect(onDiscard).not.toHaveBeenCalled();
     } finally {
       await unmount(view);
     }

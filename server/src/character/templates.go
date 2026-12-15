@@ -419,7 +419,7 @@ func (m *Manager) adoptTemplateKey(ctx context.Context, folder, key string) (sto
 			continue
 		}
 		rec.SourceKey = key
-		updated, err := m.store.UpdateCharacter(ctx, rec)
+		updated, err := m.store.UpdateCharacter(ctx, rec, 0)
 		if err != nil {
 			return storage.CharacterRecord{}, false, err
 		}
@@ -486,7 +486,7 @@ func (m *Manager) adoptTemplateRow(ctx context.Context, key string, sheet Charac
 	}
 	rec := *match
 	rec.SourceKey = key
-	updated, err := m.store.UpdateCharacter(ctx, rec)
+	updated, err := m.store.UpdateCharacter(ctx, rec, 0)
 	return updated, 1, err
 }
 

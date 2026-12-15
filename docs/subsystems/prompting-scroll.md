@@ -47,11 +47,11 @@ Lore and grouping: profile `user.config.scroll.*` -> shipped `user.scroll.*`; lo
 ## Invariants
 
 - Rebuild fires when unbuilt, dirty, TTL expired, activity gap over 300 seconds, `turnsSinceRebuild >= RBT`, or `total + pending > MCW`.
-- `pending` counts every turn newer than `lastSeenID`, including the new user message.
+- `pending` counts committed turns newer than `lastSeenID`; the composer's new user row does not exist yet, and its provisional boundary is client-only.
 - Rebuild is the only path that reorganizes history and re-derives static content; append keeps the static prefix.
 - Hard order is INSTRUCT -> CT -> MRT -> LB; `AT = max(0, MCW - INSTRUCT - CT - MRT - LB)`.
 - Simple shares use `s = clamp((MCW - ramp_min) / (ramp_max - ramp_min), 0, 1)`, `R = 0.15 + 0.05s`, `V = 0.55 - 0.10s`, `C = 0.20 + 0.05s`, `S = AT - R - V - C`.
-- CT is the measured newest user row; the configured buffer is only a cache-build reserve when no user turn exists; MRT is `recent_rounds` groups, retaining at least `floor(N/2)` under pressure.
+- CT is the explicit main block (passed text, turn refs, or the continue tail) measured after that row and everything after it are stripped from history; the configured buffer is only a cache-build reserve when no main exists; MRT is `recent_rounds` groups, retaining at least `floor(N/2)` under pressure.
 - `INSTRUCT + CT > MCW` is a hard error; otherwise non-`ignore_budget` lore trims first, then recent rounds; only an unfittable remainder fails.
 - `ignore_budget` lore is exempt from the lore ceiling but not from MCW.
 - Baked lore uses the lore budget first, transient the remainder, and living appends have a separate always-finite budget; deferred or over-budget lore never forces a rebuild and simply misses that turn.
@@ -66,7 +66,7 @@ Lore and grouping: profile `user.config.scroll.*` -> shipped `user.scroll.*`; lo
 - `GET /chats/{id}/context` returns blocks plus `BudgetReport`, lore fields, `rebuild_turns`, and `turns_since_rebuild`.
 - `POST /chats/{id}/payload` previews the next request; the chat Context inspector is the live budget surface. `POST /connections/scroll-shares` returns the Simple/Traditional R/V/C/S split for a draft context size and preset; it reads the profile compression key and persists nothing.
 - `PUT /chats/{id}/turns/{turnID}/compressed` takes `{source, text}` and returns `204`; a stale source is a no-op and an unknown turn is `404`.
-- `scroll.Manager.Window`, `RenderProfile`, `Notify`, `NotifyAll`, `Stale`, `Forget`, `SetResponseID`; `scroll.Window{ConnID, Surface, Grouping, Profile}` selects the payload.
+- `scroll.Manager.Window`, `RenderProfile`, `Notify`, `NotifyAll`, `Stale`, `Forget`, `SetResponseID`; `scroll.Window{ConnID, Surface, Grouping, Profile, Main}` selects the payload and its main reference.
 - `PlanBudget`, `LoreBudgetFor`, `CompressionKeep`, `AutoRebuildTurns`.
 
 ## Failure modes

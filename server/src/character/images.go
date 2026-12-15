@@ -130,7 +130,7 @@ func (m *Manager) MigrateImages(ctx context.Context) (int, error) {
 			continue
 		}
 		rec.Images = ""
-		if _, err := m.store.UpdateCharacter(ctx, rec); err != nil {
+		if _, err := m.store.UpdateCharacter(ctx, rec, 0); err != nil {
 			errs = append(errs, err)
 			continue
 		}

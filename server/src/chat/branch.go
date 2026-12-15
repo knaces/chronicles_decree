@@ -65,10 +65,13 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 	selected := make([]storage.ChatTurn, 0, len(turns))
 	selectedIDs := make(map[int64]bool, len(turns))
 	for _, turn := range turns {
-		if turn.Position <= target.Position {
-			selected = append(selected, turn)
-			selectedIDs[turn.ID] = true
+		// Cutoff is the (position, id) edge: a same-position higher-id row after
+		// the target never copies (R-1 tie-break).
+		if turnEdgeAfter(turn, *target) {
+			continue
 		}
+		selected = append(selected, turn)
+		selectedIDs[turn.ID] = true
 	}
 	if len(selected) == 0 {
 		return SessionInfo{}, fmt.Errorf("%w: nothing to branch before turn %d", apperr.ErrValidation, opts.TurnID)

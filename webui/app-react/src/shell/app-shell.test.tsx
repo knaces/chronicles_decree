@@ -6,14 +6,16 @@
 
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it } from "vitest";
-import type { ReactElement } from "react";
+import { describe, expect, it, vi } from "vitest";
+import type { ReactElement, ReactNode } from "react";
 import { createRowStore } from "../host/ui-state-row";
 import type { QueuedWrite, Row, RowAddress, UIStateClient, WriteSink } from "../host/ui-state-client";
 import { AppProviders } from "../design/mantine-provider";
 import { fakeContext, fakeRowStore, memoryStorage } from "../test/rows";
+import { surfaceHarness } from "../test/surfaces";
 import { AppShell } from "./app-shell";
 import type { ShellContext } from "./app-shell";
+import type { ToolbarItem } from "./overflow-toolbar";
 import { createTabRegistry } from "./tabs/registry";
 import type { TabRegistry } from "./tabs/registry";
 
@@ -61,14 +63,23 @@ interface Mounted {
 
 async function mount(
   context: ShellContext,
-  options: { registry?: TabRegistry } = {},
+  options: {
+    registry?: TabRegistry;
+    actions?: ToolbarItem[];
+    center?: ReactNode;
+  } = {},
 ): Promise<Mounted> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   const tree: ReactElement = (
     <AppProviders>
-      <AppShell context={context} registry={options.registry} />
+      <AppShell
+        context={context}
+        registry={options.registry}
+        actions={options.actions}
+        center={options.center}
+      />
     </AppProviders>
   );
   await act(async () => {
@@ -254,6 +265,38 @@ describe("AppShell", () => {
     }
   });
 
+  it("fills the shell frame as a bounded column so the centre pane owns scrolling", async () => {
+    setViewport(1280);
+    const { store } = layoutStore();
+    const view = await mount(fakeContext(store), { center: <div data-marker="centre" /> });
+    try {
+      const root = shellRoot(view.container);
+      expect(root?.style.display).toBe("flex");
+      expect(root?.style.flexDirection).toBe("column");
+      expect(root?.style.flex).toMatch(/^1(\s|$)/);
+      expect(root?.style.minWidth).toMatch(/^0(px)?$/);
+      expect(root?.style.height).toBe("100%");
+
+      const main = view.container.querySelector<HTMLElement>("main");
+      expect(main?.style.display).toBe("flex");
+      expect(main?.style.flexDirection).toBe("column");
+      expect(main?.style.flex).toMatch(/^1(\s|$)/);
+      expect(main?.style.minHeight).toMatch(/^0(px)?$/);
+
+      const centre = view.container.querySelector<HTMLElement>('[data-marker="centre"]')
+        ?.parentElement;
+      expect(centre?.style.display).toBe("flex");
+      expect(centre?.style.flexDirection).toBe("column");
+      expect(centre?.style.flex).toMatch(/^1(\s|$)/);
+      expect(centre?.style.width).toBe("100%");
+      expect(centre?.style.height).toBe("100%");
+      expect(centre?.style.minWidth).toMatch(/^0(px)?$/);
+      expect(centre?.style.minHeight).toMatch(/^0(px)?$/);
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it("pins both rail toggles in the required toolbar group", async () => {
     setViewport(1280);
     const { store } = layoutStore();
@@ -265,6 +308,219 @@ describe("AppShell", () => {
       expect(view.container.querySelector('[data-toolbar-group="overflow"]')).toBeNull();
     } finally {
       await view.unmount();
+    }
+  });
+
+  it("renders a route action beside the rail toggles and runs it once", async () => {
+    setViewport(1280);
+    const { store } = layoutStore();
+    const onSelect = vi.fn();
+    const actions: ToolbarItem[] = [
+      {
+        id: "surface.chat-settings",
+        tier: 1,
+        icon: <span data-marker="settings-icon" />,
+        label: "Chat settings",
+        onSelect,
+      },
+    ];
+    const view = await mount(fakeContext(store), { actions });
+    try {
+      // The rail toggles stay the only hard-pinned entries; the route action rides
+      // the same toolbar's overflow group instead of a second bar.
+      const required = view.container.querySelector('[data-toolbar-group="required"]');
+      expect(required?.querySelectorAll("button")).toHaveLength(2);
+      expect(view.container.querySelectorAll('[role="toolbar"]')).toHaveLength(1);
+      const overflow = view.container.querySelector('[data-toolbar-group="overflow"]');
+      expect(overflow).not.toBeNull();
+
+      const item = overflow?.querySelector<HTMLElement>('button[aria-label="Chat settings"]');
+      expect(item).not.toBeNull();
+      await act(async () => {
+        item?.click();
+      });
+      await flush();
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("keeps the shell-only toolbar unchanged with no actions", async () => {
+    setViewport(1280);
+    const { store } = layoutStore();
+    const view = await mount(fakeContext(store), { actions: [] });
+    try {
+      expect(view.container.querySelector('[data-toolbar-group="required"]')).not.toBeNull();
+      expect(view.container.querySelector('[data-toolbar-group="overflow"]')).toBeNull();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("mounts exactly one document keydown listener and removes it on unmount", async () => {
+    const add = vi.spyOn(document, "addEventListener");
+    const remove = vi.spyOn(document, "removeEventListener");
+    const { store } = layoutStore();
+    const view = await mount(fakeContext(store));
+    const addedKeydown = add.mock.calls.filter(([type]) => type === "keydown");
+    expect(addedKeydown).toHaveLength(1);
+    const listener = addedKeydown[0][1];
+
+    await view.unmount();
+    const removedKeydown = remove.mock.calls.filter(
+      ([type, fn]) => type === "keydown" && fn === listener,
+    );
+    expect(removedKeydown).toHaveLength(1);
+
+    add.mockRestore();
+    remove.mockRestore();
+  });
+
+  it("mounts the two skip links before the header only on a chat centre", async () => {
+    setViewport(1280);
+    const { store } = layoutStore();
+
+    const shellOnly = await mount(fakeContext(store));
+    try {
+      expect(shellOnly.container.querySelector("[data-ui-skip-link]")).toBeNull();
+    } finally {
+      await shellOnly.unmount();
+    }
+
+    const chat = await mount(fakeContext(store), {
+      center: <div data-marker="centre" />,
+    });
+    try {
+      const links = chat.container.querySelectorAll<HTMLAnchorElement>("[data-ui-skip-link]");
+      expect(links).toHaveLength(2);
+      expect([...links].map((anchor) => anchor.textContent)).toEqual([
+        "Skip to chat stream",
+        "Skip to composer",
+      ]);
+      // First child of the shell: the anchors precede the header in the DOM.
+      const header = chat.container.querySelector("header");
+      expect(links[0].compareDocumentPosition(header as Node)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    } finally {
+      await chat.unmount();
+    }
+  });
+
+  it("names the rail landmarks and wires the toggle disclosure attributes", async () => {
+    setViewport(1280);
+    const { store } = layoutStore();
+    const view = await mount(fakeContext(store));
+    try {
+      const left = view.container.querySelector<HTMLElement>("nav#rail-left");
+      const right = view.container.querySelector<HTMLElement>("nav#rail-right");
+      expect(left?.getAttribute("aria-label")).toBe("Left rail");
+      expect(right?.getAttribute("aria-label")).toBe("Right rail");
+
+      const toggle = view.container.querySelector<HTMLButtonElement>(
+        '[data-toolbar-group="required"] [aria-label="Collapse left rail"]',
+      );
+      expect(toggle).not.toBeNull();
+      expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+      expect(toggle?.getAttribute("aria-controls")).toBe("rail-left");
+      expect(toggle?.getAttribute("aria-keyshortcuts")).toBe("Ctrl+B");
+
+      const rightToggle = view.container.querySelector<HTMLButtonElement>(
+        '[data-toolbar-group="required"] [aria-label="Collapse right rail"]',
+      );
+      expect(rightToggle?.getAttribute("aria-controls")).toBe("rail-right");
+      expect(rightToggle?.getAttribute("aria-keyshortcuts")).toBe("Ctrl+Shift+B");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("collapses the rail from its header chevron", async () => {
+    setViewport(1280);
+    const { store } = layoutStore({ wide: { left: 300, right: 320 } });
+    const view = await mount(fakeContext(store));
+    try {
+      const chevron = view.container.querySelector<HTMLButtonElement>(
+        '[aria-label="Collapse Left rail"]',
+      );
+      expect(chevron).not.toBeNull();
+      await act(async () => {
+        chevron?.click();
+      });
+      // The layout writer debounces the row write; past it the rail is collapsed.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      });
+      await flush();
+      expect(
+        view.container.querySelector("nav#rail-left")?.getAttribute("data-rail-collapsed"),
+      ).toBe("true");
+      expect(
+        view.container.querySelector('[data-toolbar-group="required"] [aria-label="Expand left rail"]'),
+      ).not.toBeNull();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("renders one global menu trigger in the header", async () => {
+    setViewport(1280);
+    const { store } = layoutStore();
+    const view = await mount(fakeContext(store));
+    try {
+      const header = view.container.querySelector('[data-ui-surface="shell"] header');
+      expect(header).not.toBeNull();
+      const triggers = Array.from(header?.querySelectorAll<HTMLButtonElement>("button") ?? []).filter(
+        (button) =>
+          /global menu|application menu|menu|chronicles decree/i.test(
+            button.getAttribute("aria-label") ?? button.textContent ?? "",
+          ),
+      );
+      expect(triggers).toHaveLength(1);
+      expect(triggers[0].getAttribute("aria-label")).toBe("Global menu");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("opens History and Context from the context bar only when a chat is resolved", async () => {
+    setViewport(1280);
+    const { store } = layoutStore();
+    const harness = surfaceHarness();
+    const view = await mount({ rows: fakeContext(store).rows, chatId: "5" });
+    try {
+      const bar = view.container.querySelector<HTMLElement>('[data-ui-surface="context-bar"]');
+      expect(bar).not.toBeNull();
+      const historyButtons = Array.from(bar?.querySelectorAll<HTMLButtonElement>("button") ?? []).filter(
+        (button) => /history/i.test(button.getAttribute("aria-label") ?? button.textContent ?? ""),
+      );
+      expect(historyButtons).toHaveLength(1);
+      await act(async () => {
+        historyButtons[0].click();
+      });
+      await flush();
+      expect(harness.manager.snapshot().open).toContain("history@chat:5");
+
+      const contextButton = bar?.querySelector<HTMLButtonElement>('button[aria-label="Context"]');
+      expect(contextButton).not.toBeNull();
+      await act(async () => {
+        contextButton?.click();
+      });
+      await flush();
+      expect(harness.manager.snapshot().open).toContain("context@chat:5");
+    } finally {
+      harness.dispose();
+      await view.unmount();
+    }
+
+    const noChat = await mount(fakeContext(store));
+    try {
+      const bar = noChat.container.querySelector<HTMLElement>('[data-ui-surface="context-bar"]');
+      expect(bar).not.toBeNull();
+      expect(bar?.querySelectorAll("button")).toHaveLength(0);
+    } finally {
+      await noChat.unmount();
     }
   });
 });

@@ -8,6 +8,7 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/user"
 )
 
@@ -52,9 +53,12 @@ func TestUpdateSettings(t *testing.T) {
 	if len(updated.PromptbookRefs) != 1 || updated.PromptbookRefs[0] != "style_guide" {
 		t.Fatalf("promptbook refs = %v", updated.PromptbookRefs)
 	}
-	// Settings changes request a full scroll rebuild.
-	if len(fs.notifies) != 1 || fs.notifies[0].Kind != "settings" {
-		t.Fatalf("notify = %+v, want settings", fs.notifies)
+	// Settings changes request a full scroll rebuild; an empty-log scenario
+	// switch also appends the opener boundary.
+	if len(fs.notifies) != 2 ||
+		fs.notifies[0].Kind != scroll.ChangeAppended ||
+		fs.notifies[1].Kind != scroll.ChangeSettings {
+		t.Fatalf("notify = %+v, want appended then settings", fs.notifies)
 	}
 
 	// Invalid scenario rejected.
@@ -511,6 +515,9 @@ func TestGreetingTurnFollowsSelection(t *testing.T) {
 	}
 	if turns[0].Text != updated.Greetings[1] {
 		t.Fatalf("greeting text = %q, want %q", turns[0].Text, updated.Greetings[1])
+	}
+	if turns[0].Meta.Edited {
+		t.Fatalf("greeting rewrite marked edited: %+v", turns[0].Meta)
 	}
 }
 

@@ -1226,3 +1226,222 @@ func TestImageFocusSlot(t *testing.T) {
 		t.Fatalf("custom focus slot = %q", last.Content)
 	}
 }
+
+// assertImageCancelHistory pins the cancel event contract: no image_error on
+// a cancelled job, cancelled before job_done, and the terminal view carries
+// the image id.
+func assertImageCancelHistory(t *testing.T, history []chat.JobEvent, imageID int64) {
+	t.Helper()
+	cancelledAt, doneAt := -1, -1
+	for i, ev := range history {
+		if ev.Name == "image_error" {
+			t.Fatalf("cancelled image job emitted image_error: %+v", history)
+		}
+		if ev.Name == "cancelled" && cancelledAt < 0 {
+			cancelledAt = i
+		}
+		if ev.Name == "job_done" {
+			doneAt = i
+			if ev.Job == nil || ev.Job.ImageID != imageID {
+				t.Fatalf("job_done view = %+v, want image_id %d", ev.Job, imageID)
+			}
+		}
+	}
+	if cancelledAt < 0 || doneAt < 0 || cancelledAt > doneAt {
+		t.Fatalf("cancel event order = cancelled@%d job_done@%d in %+v", cancelledAt, doneAt, history)
+	}
+}
+
+// TestImageJobCancelRunningNoImageError pins a running cancel: the aborted
+// provider call is not a failure, so the row ends cancelled with an empty
+// error and the event log has cancelled then job_done with no image_error.
+func TestImageJobCancelRunningNoImageError(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID, provider := newImageStack(t)
+	ctx := context.Background()
+	gate := provider.setGate()
+	defer close(gate)
+
+	img, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{
+		Mode: "raw", Prompt: "cancel while running",
+	}, "manual")
+	if err != nil {
+		t.Fatalf("StartImage: %v", err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for provider.requestCount() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("image job never reached the provider")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !m.CancelJob(chatID, job.ID) {
+		t.Fatal("CancelJob refused a running image job")
+	}
+	waitCtx, cancelWait := context.WithTimeout(ctx, 30*time.Second)
+	defer cancelWait()
+	view, err := m.WaitJob(waitCtx, job.ID)
+	if err != nil {
+		t.Fatalf("WaitJob: %v", err)
+	}
+	if view.State != chat.JobCancelled {
+		t.Fatalf("job = %+v, want cancelled", view)
+	}
+	if view.ImageID != img.ID {
+		t.Fatalf("job image_id = %d, want %d", view.ImageID, img.ID)
+	}
+	rec, err := store.GetImage(ctx, chatID, img.ID)
+	if err != nil {
+		t.Fatalf("GetImage: %v", err)
+	}
+	if rec.Status != "cancelled" || rec.Error != "" {
+		t.Fatalf("cancelled row = status %q error %q, want cancelled with empty error", rec.Status, rec.Error)
+	}
+	history, _, _, cancelSub := m.SubscribeJob(chatID, job.ID, 0)
+	cancelSub()
+	assertImageCancelHistory(t, history, img.ID)
+}
+
+// TestImageJobCancelQueuedNoImageError pins the queued-cancel path unchanged:
+// a queued image job cancelled behind a gated blocker marks its row cancelled
+// and emits cancelled then job_done with no image_error.
+func TestImageJobCancelQueuedNoImageError(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID, provider := newImageStack(t)
+	ctx := context.Background()
+	gate := provider.setGate()
+	defer close(gate)
+
+	_, blocker, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{
+		Mode: "raw", Prompt: "blocker",
+	}, "manual")
+	if err != nil {
+		t.Fatalf("StartImage blocker: %v", err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for provider.requestCount() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("blocker image job never reached the provider")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	img, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{
+		Mode: "raw", Prompt: "cancel while queued",
+	}, "manual")
+	if err != nil {
+		t.Fatalf("StartImage queued: %v", err)
+	}
+	if current, ok := m.GetJob(chatID, job.ID); !ok || current.State != chat.JobQueued {
+		t.Fatalf("second image job = %+v ok=%v, want queued behind the blocker", current, ok)
+	}
+	if !m.CancelJob(chatID, job.ID) {
+		t.Fatal("CancelJob refused a queued image job")
+	}
+	waitCtx, cancelWait := context.WithTimeout(ctx, 30*time.Second)
+	defer cancelWait()
+	view, err := m.WaitJob(waitCtx, job.ID)
+	if err != nil {
+		t.Fatalf("WaitJob queued: %v", err)
+	}
+	if view.State != chat.JobCancelled || view.ImageID != img.ID {
+		t.Fatalf("queued job = %+v, want cancelled with image_id %d", view, img.ID)
+	}
+	rec, err := store.GetImage(ctx, chatID, img.ID)
+	if err != nil {
+		t.Fatalf("GetImage queued: %v", err)
+	}
+	if rec.Status != "cancelled" || rec.Error != "" {
+		t.Fatalf("queued cancel row = status %q error %q, want cancelled with empty error", rec.Status, rec.Error)
+	}
+	history, _, _, cancelSub := m.SubscribeJob(chatID, job.ID, 0)
+	cancelSub()
+	assertImageCancelHistory(t, history, img.ID)
+
+	if !m.CancelJob(chatID, blocker.ID) {
+		t.Fatal("CancelJob refused the running blocker")
+	}
+	if _, err := m.WaitJob(waitCtx, blocker.ID); err != nil {
+		t.Fatalf("WaitJob blocker: %v", err)
+	}
+}
+
+// TestJobViewImageIDCarrier pins image_id on job views, polls, terminal views,
+// and events, and its omission for text jobs.
+func TestJobViewImageIDCarrier(t *testing.T) {
+	t.Parallel()
+	m, _, _, chatID, _ := newImageStack(t)
+	ctx := context.Background()
+	img, imageJob, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{
+		Mode: "raw", Prompt: "carrier",
+	}, "manual")
+	if err != nil {
+		t.Fatalf("StartImage: %v", err)
+	}
+	if polled, ok := m.GetJob(chatID, imageJob.ID); !ok || polled.ImageID != img.ID {
+		t.Fatalf("image job poll = %+v ok=%v, want image_id %d", polled, ok, img.ID)
+	}
+	listed := false
+	for _, view := range m.ListJobs(chatID, false) {
+		if view.ID == imageJob.ID {
+			listed = true
+			if view.ImageID != img.ID {
+				t.Fatalf("listed image job = %+v, want image_id %d", view, img.ID)
+			}
+		}
+	}
+	if !listed {
+		t.Fatal("image job missing from ListJobs")
+	}
+	waitCtx, cancelWait := context.WithTimeout(ctx, 30*time.Second)
+	defer cancelWait()
+	view, err := m.WaitJob(waitCtx, imageJob.ID)
+	if err != nil {
+		t.Fatalf("WaitJob image: %v", err)
+	}
+	if view.State != chat.JobDone || view.ImageID != img.ID {
+		t.Fatalf("image view = %+v, want done with image_id %d", view, img.ID)
+	}
+	raw, err := json.Marshal(view)
+	if err != nil {
+		t.Fatalf("marshal image view: %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal image view: %v", err)
+	}
+	if decoded["image_id"] != float64(img.ID) {
+		t.Fatalf("image view json = %s, want image_id %d", raw, img.ID)
+	}
+	history, _, _, cancelSub := m.SubscribeJob(chatID, imageJob.ID, 0)
+	cancelSub()
+	terminalCarried := false
+	for _, ev := range history {
+		if ev.Name == "job_done" && ev.Job != nil {
+			terminalCarried = ev.Job.ImageID == img.ID
+		}
+	}
+	if !terminalCarried {
+		t.Fatalf("job_done event did not carry image_id %d: %+v", img.ID, history)
+	}
+
+	m.SetReplyDeps(&lockedTransport{reply: "text ok"}, fakeSecrets{})
+	textJob, err := m.StartReply(ctx, chatID, "hello", "")
+	if err != nil {
+		t.Fatalf("StartReply: %v", err)
+	}
+	textView, err := m.WaitJob(waitCtx, textJob.ID)
+	if err != nil {
+		t.Fatalf("WaitJob text: %v", err)
+	}
+	if textView.State != chat.JobDone || textView.ImageID != 0 {
+		t.Fatalf("text view = %+v, want done with zero image_id", textView)
+	}
+	raw, err = json.Marshal(textView)
+	if err != nil {
+		t.Fatalf("marshal text view: %v", err)
+	}
+	if strings.Contains(string(raw), `"image_id"`) {
+		t.Fatalf("text job view serialized image_id: %s", raw)
+	}
+}

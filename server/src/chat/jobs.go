@@ -66,6 +66,7 @@ type JobView struct {
 	ChatID       int64    `json:"chat_id"`
 	Member       int64    `json:"member"`
 	TurnID       int64    `json:"turn_id,omitempty"`
+	ImageID      int64    `json:"image_id,omitempty"`
 	Kind         string   `json:"kind"`
 	Operation    string   `json:"operation"`
 	State        JobState `json:"state"`

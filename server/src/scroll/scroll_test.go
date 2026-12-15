@@ -81,7 +81,7 @@ func newStackCard(t *testing.T, cardBody string) (*scroll.Manager, *storage.Mana
 	}
 	if err := store.UpdateUser(context.Background(), storage.UserRecord{
 		ID: 1, Config: string(rawConfig),
-	}); err != nil {
+	}, ""); err != nil {
 		t.Fatalf("seed profile scroll: %v", err)
 	}
 	m := scroll.New(store, universes, api.New(store), users, promptbook.New(store), character.New(store))

@@ -22,6 +22,12 @@ export interface ToolbarItem {
   disabled?: boolean;
   disabledReason?: string;
   hidden?: boolean;
+  /** Disclosure state for a toggle that expands/collapses a region. */
+  ariaExpanded?: boolean;
+  /** The element the toggle controls (a rail nav). */
+  ariaControls?: string;
+  /** Overrides the chord advertised from `shortcut` when the chord differs. */
+  ariaKeyshortcuts?: string;
   onSelect(): void;
 }
 
@@ -50,9 +56,27 @@ function dangerAttributes(item: ToolbarItem) {
   return item.danger ? { "data-toolbar-danger": "true" } : {};
 }
 
+/**
+ * Disclosure wiring on both toolbar treatments. The chord comes from the item's
+ * own `shortcut` unless it names a different advertised one; an undefined value
+ * is dropped by React, so a plain action carries no disclosure attributes.
+ */
+function disclosureAttributes(item: ToolbarItem): {
+  "aria-expanded"?: boolean;
+  "aria-controls"?: string;
+  "aria-keyshortcuts"?: string;
+} {
+  return {
+    "aria-expanded": item.ariaExpanded,
+    "aria-controls": item.ariaControls,
+    "aria-keyshortcuts": item.ariaKeyshortcuts ?? item.shortcut,
+  };
+}
+
 function renderToolbarItem(item: ToolbarItem, compact: boolean): ReactNode {
   const color = item.danger ? "red" : undefined;
   const danger = dangerAttributes(item);
+  const disclosure = disclosureAttributes(item);
 
   if (compact) {
     const icon = (
@@ -62,6 +86,7 @@ function renderToolbarItem(item: ToolbarItem, compact: boolean): ReactNode {
         color={color}
         disabled={item.disabled}
         onClick={() => item.onSelect()}
+        {...disclosure}
         {...danger}
       >
         {item.icon}
@@ -93,6 +118,7 @@ function renderToolbarItem(item: ToolbarItem, compact: boolean): ReactNode {
       leftSection={item.icon}
       disabled={item.disabled}
       onClick={() => item.onSelect()}
+      {...disclosure}
       {...danger}
     >
       {item.label}

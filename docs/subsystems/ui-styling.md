@@ -20,7 +20,7 @@ The theme is one document-level `--ui-*` contract inherited by every shadow root
 ## Precedence
 
 Theme: `sharedStyles` fallbacks -> `UI_DEFAULTS` -> profile `user.config.ui` (normalized) -> `<style id="chronicles-ui-theme">` -> `<style id="chronicles-ui-custom">`.
-Layers: `sharedStyles` base -> `uiStyles` layout/fields -> `formStyles`/`libraryStyles` legacy shapes -> component-local CSS for layout only.
+Layers: `sharedStyles` base -> `uiStyles` layout/fields -> `formStyles`/`libraryStyles` legacy shapes -> component-local CSS for layout only. React: `design/layers.css` declares the order, `main.ts` imports one sheet per layer, and `a11y/reduced-motion.css` adds the one `ui-base` `prefers-reduced-motion` rule (imported after `design/tokens.css`).
 Presets: `dark`, `light`, and `contrast` replace colors only; typography, density, and radii stay the profile values.
 
 ## Ownership

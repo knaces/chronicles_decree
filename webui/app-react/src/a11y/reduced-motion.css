@@ -1,0 +1,20 @@
+@layer ui-base {
+  /* Global reduced motion (ui-foundation.md 6.5, P5 Phase 6): the one override
+     that covers every surface, including the library sheets. Durations collapse
+     to 0.01ms rather than 0 so an `animationend` / `transitionend` listener still
+     fires; `scroll-behavior` is forced to auto so a jump never animates. */
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

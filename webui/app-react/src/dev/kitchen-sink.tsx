@@ -7,8 +7,21 @@
 // is local. Two local `TabDef`s back the demo windows and are unregistered on
 // unmount. No `SpotlightShell` mount: the provider already owns the one
 // spotlight, so this page only reports the registry size. No URL import.
+//
+// P3B Phase 3 adds the action-bar, job-card, feed-cap, and dock edges on
+// fabricated literals: `selectFeed`/`selectDock` are pure over a local
+// `JobStoreState`, so no cell seeds or reads `jobStore`.
+//
+// P4B/R3.3 add the width/row-count matrix: one selectable collection fixture at
+// 0/1/50/500 rows, the 56/64 collection rows plus the 60px connections row and
+// cache header, the real three-pane lorebook workspace over a fixture book, and
+// the real guided window body at 759/760/1100. Those stages live in
+// `dev/kitchen-sink-p4b.tsx` because each owns a scroll pane and this page must
+// keep its single page scroller. Fixtures are fabricated props only (no writer,
+// no `ui_state` row); the only reads are the guided body's own panes, which
+// settle into their disconnected states when no server answers.
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import {
   Badge,
@@ -43,17 +56,35 @@ import {
 import { LiveTailBorder } from "../windows/live-tail-border";
 import type { LiveTailState } from "../windows/live-tail-border";
 import { WindowLayer, useWindowManager } from "../windows/window-host";
+import { registerSurface } from "../surfaces";
+import { sizeFor } from "../surfaces/sizes";
 import { ChatStream } from "../chat/stream/chat-stream";
 import { OrphanTail, StreamTurn } from "../chat/stream/stream-turn";
 import { buildStreamDemo, STREAM_DEMO_SCENARIOS } from "./stream-demo";
 import type { StreamDemoScenario } from "./stream-demo";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ComposerRow1 } from "../chat/composer/composer-row-1";
+import { ComposerRow2 } from "../chat/composer/composer-row-2";
+import type { ComposerMode } from "../chat/composer/mode-menu";
+import { TurnActionBar } from "../chat/actions/turn-action-bar";
+import { TURN_ACTION_VARIANTS } from "../chat/actions/action-groups";
+import type { TurnActionVariant } from "../chat/actions/action-groups";
+import { VariantControl } from "../chat/stream/variant-control";
+import type { MenuAction } from "../shell/menu";
+import { JobCard } from "../jobs/job-card";
+import { jobDockItems } from "../jobs/job-dock-items";
+import type { JobDockHandlers, JobDockView } from "../jobs/job-dock-items";
+import type { JobStoreState } from "../jobs/job-reducer";
+import { selectCounts, selectDock, selectFeed, selectWorstStatus } from "../jobs/job-selectors";
+import type { JobRecord } from "../jobs/job-types";
+import { P4BStages, Section } from "./kitchen-sink-p4b";
 
 export interface KitchenSinkProps {
   context: { rows: Map<string, RowStore>; uiId?: string };
   tabs: TabRegistry;
 }
 
-const DEMO_WINDOW_KEYS = ["dev.kitchen-sink.alpha", "dev.kitchen-sink.beta"] as const;
+const DEMO_WINDOW_KEYS = ["dev:kitchen-sink.alpha", "dev:kitchen-sink.beta"] as const;
 
 const LIVE_TAIL_STATES: readonly LiveTailState[] = ["pending", "streaming", "failed", "final"];
 
@@ -99,6 +130,35 @@ function demoWindowBody(label: string): ReactNode {
   );
 }
 
+// The dev surface kind (ui-integration-remediation R1.1). Registered once per
+// module load, from the dev entry only: production surfaces are seeded by
+// `src/surfaces/index.ts`. `dev:` is the key prefix the demo windows carry.
+//
+// Row 6 of the P5 table (ui-remaining-surfaces.md section 6): a transient window
+// with no route and no popout, so it declares no transfer. Its size stays in
+// `surfaces/sizes.ts`.
+let devSurfaceRegistered = false;
+
+function registerDevSurface(): void {
+  if (devSurfaceRegistered) return;
+  devSurfaceRegistered = true;
+  registerSurface({
+    kind: "dev",
+    title: "Kitchen sink",
+    hosts: ["window"],
+    defaultHost: "window",
+    route: false,
+    popout: false,
+    instance: "transient",
+    transient: true,
+    ...sizeFor("dev"),
+    transfers: [],
+    load: () => import("../surfaces/bodies/dev"),
+  });
+}
+
+registerDevSurface();
+
 const DEMO_TABS: TabDef[] = [
   {
     id: DEMO_WINDOW_KEYS[0],
@@ -124,16 +184,564 @@ const DEMO_JOB_ITEMS: ReactNode[] = ["Generate chapter 1", "Generate chapter 2",
   ),
 );
 
-function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
+// --- P3B Phase 2 gallery (ui-composer-jobs.md 7) ---------------------------
+// The composer is demonstrated through its two rows, not through
+// `ChatComposer`: the container needs a live chat and a Query client, and this
+// page has neither. Row 2 takes its C-7 confirm preference as a prop, so it
+// performs no profile read; the one Query client below is still required by
+// `ConnectionPicker`'s `useChatConnectionWriter` and settles to the documented
+// state without fetching anything.
+
+const COMPOSER_DEMO_WIDTHS = [320, 480, 640, 960, 1280, 1600] as const;
+
+const COMPOSER_DEMO_STATES: readonly {
+  id: string;
+  text: string;
+  tokens: string;
+  sendLabel: string;
+  sendDisabled: boolean;
+}[] = [
+  {
+    id: "send",
+    text: "The lantern gutters. Write what happens next.",
+    tokens: "~123",
+    sendLabel: "Send",
+    sendDisabled: false,
+  },
+  { id: "send-disabled", text: "", tokens: "0", sendLabel: "Send", sendDisabled: true },
+  {
+    id: "queued",
+    text: "One more line before the tide turns.",
+    tokens: "~64",
+    sendLabel: "Send",
+    sendDisabled: true,
+  },
+  {
+    id: "stop-and-send",
+    text: "Stop there and take the other path.",
+    tokens: "~88",
+    sendLabel: "Stop & Send",
+    sendDisabled: false,
+  },
+];
+
+const DEMO_CONNECTIONS = [
+  { id: 7, name: "Local GPT", type: "chat" as const, model: "gpt-4o-mini", contextSize: 32768 },
+];
+
+const DEMO_QUICK_REPLIES = [
+  { name: "Describe", text: "Describe the room in three sentences.", position: 0 },
+  { name: "Roll", text: "/roll 1d20", position: 1 },
+];
+
+const NOOP_ID = (..._args: unknown[]): void => {};
+
+const DEMO_TURN_ACTIONS: MenuAction[] = [
+  { id: "copy", label: "Copy", run: NOOP_ID },
+  { id: "edit", label: "Edit", run: NOOP_ID },
+  { id: "r2", label: "Regenerate reply", run: NOOP_ID },
+  { id: "regenerate-party", label: "Regenerate party block", run: NOOP_ID },
+  { id: "r4", label: "Regenerate turn", run: NOOP_ID },
+  { id: "r6", label: "Delete reply", danger: true, run: NOOP_ID },
+  { id: "stop", label: "Stop generation", run: NOOP_ID },
+];
+
+const DEMO_JOB_RECORDS: JobRecord[] = [
+  {
+    id: "demo-queued",
+    kind: "reply",
+    chatId: 1,
+    phase: "queued",
+    title: "Universe reply",
+    subtitle: "waiting for a slot",
+    createdAt: 1,
+    dismissed: false,
+    queuePosition: 2,
+  },
+  {
+    id: "demo-running",
+    kind: "reply",
+    chatId: 1,
+    phase: "running",
+    phaseLabel: "streaming",
+    title: "Universe reply",
+    subtitle: "gpt-4o-mini",
+    createdAt: 2,
+    startedAt: 2,
+    dismissed: false,
+    liveText: "The door creaks open on a hall of dust...",
+  },
+  {
+    id: "demo-paused",
+    kind: "image",
+    chatId: 1,
+    phase: "running",
+    title: "Image generation",
+    subtitle: "provider throttled",
+    createdAt: 3,
+    startedAt: 3,
+    dismissed: false,
+    retryAfter: 4,
+  },
+  {
+    id: "demo-done",
+    kind: "image",
+    chatId: 1,
+    phase: "done",
+    title: "Image generation",
+    subtitle: "1024x1024",
+    createdAt: 4,
+    startedAt: 4,
+    finishedAt: 9,
+    dismissed: false,
+    thumbnailUrl:
+      "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+  },
+  {
+    id: "demo-failed",
+    kind: "reply",
+    chatId: 1,
+    phase: "error",
+    title: "Universe reply",
+    subtitle: "gpt-4o-mini",
+    createdAt: 5,
+    startedAt: 5,
+    finishedAt: 9,
+    dismissed: false,
+    error: "Provider rejected the request (400)",
+    attempt: 2,
+    maxAttempts: 3,
+  },
+  {
+    id: "demo-cancelled",
+    kind: "reply",
+    chatId: 1,
+    phase: "cancelled",
+    title: "Universe reply",
+    subtitle: "stopped",
+    createdAt: 6,
+    startedAt: 6,
+    finishedAt: 9,
+    dismissed: false,
+  },
+  {
+    id: "demo-network-issue",
+    kind: "reply",
+    chatId: 1,
+    phase: "running",
+    phaseLabel: "reconnecting",
+    title: "Universe reply",
+    subtitle: "gpt-4o-mini",
+    createdAt: 7,
+    startedAt: 7,
+    dismissed: false,
+    networkIssue: true,
+  },
+  {
+    id: "demo-running-silent",
+    kind: "reply",
+    chatId: 1,
+    phase: "running",
+    title: "Universe reply",
+    subtitle: "gpt-4o-mini",
+    createdAt: 8,
+    startedAt: 8,
+    dismissed: false,
+  },
+];
+
+// Action-bar edges: B2's array, not the bar, owns the disabled reason and the
+// stop entry, so each case is one fabricated `MenuAction[]`. `variants` is the
+// R1 control (A2's `VariantControl`): it is never a `MenuAction` id.
+interface DemoActionEdge {
+  id: string;
+  label: string;
+  actions: MenuAction[];
+  variant: TurnActionVariant;
+  live?: boolean;
+  variants?: number;
+}
+
+const DEMO_ACTION_EDGES: readonly DemoActionEdge[] = [
+  {
+    id: "blocked-reason",
+    label: "live: blocked action with a reason, stop adjacent",
+    variant: "live",
+    live: true,
+    actions: [
+      { id: "stop", label: "Stop generation", run: NOOP_ID },
+      {
+        id: "copy",
+        label: "Copy",
+        disabled: true,
+        disabledReason: "The reply is still streaming.",
+        run: NOOP_ID,
+      },
+    ],
+  },
+  {
+    id: "variants-n",
+    label: "variants n: 1/5 candidates",
+    variant: "primary-sealed",
+    actions: [{ id: "copy", label: "Copy", run: NOOP_ID }],
+    variants: 5,
+  },
+  {
+    id: "no-candidates",
+    label: "no candidates: empty row, kebab disabled",
+    variant: "tail-group",
+    actions: [],
+  },
+  {
+    id: "older-turn",
+    label: "older turn: R4 leads, later turns deleted",
+    variant: "tail-group",
+    actions: [
+      { id: "r4", label: "Regenerate turn", run: NOOP_ID },
+      { id: "copy", label: "Copy", run: NOOP_ID },
+      { id: "r6", label: "Delete reply", danger: true, run: NOOP_ID },
+      { id: "branch", label: "Branch from here", run: NOOP_ID },
+    ],
+  },
+];
+
+const DEMO_JOB_HANDLERS: JobDockHandlers = {
+  onOpen: NOOP_ID,
+  onCancel: NOOP_ID,
+  onDismiss: NOOP_ID,
+};
+
+/** A local `JobStoreState` in array order; the selectors are pure over it. */
+function demoJobState(records: readonly JobRecord[]): JobStoreState {
+  const byId: Record<string, JobRecord> = {};
+  for (const record of records) byId[record.id] = record;
+  return { order: records.map((record) => record.id), byId };
+}
+
+const DEMO_FEED_SOURCE: readonly JobRecord[] = Array.from({ length: 60 }, (_value, index) => ({
+  id: `demo-feed-${index + 1}`,
+  kind: "reply",
+  chatId: 1,
+  phase: "done",
+  title: "Universe reply",
+  subtitle: `batch ${index + 1}`,
+  createdAt: index + 1,
+  startedAt: index + 1,
+  finishedAt: index + 2,
+  dismissed: false,
+}));
+
+const DEMO_FEED_CAP: readonly JobRecord[] = selectFeed(demoJobState(DEMO_FEED_SOURCE), {
+  chatId: null,
+});
+
+const DEMO_DOCK_RECORDS: readonly JobRecord[] = [
+  {
+    id: "demo-dock-live-1",
+    kind: "reply",
+    chatId: 1,
+    phase: "running",
+    phaseLabel: "streaming",
+    title: "Universe reply",
+    subtitle: "gpt-4o-mini",
+    createdAt: 11,
+    startedAt: 11,
+    dismissed: false,
+    liveText: "The lantern gutters under the arch...",
+  },
+  {
+    id: "demo-dock-live-2",
+    kind: "image",
+    chatId: 1,
+    phase: "running",
+    title: "Image generation",
+    subtitle: "1024x1024",
+    createdAt: 12,
+    startedAt: 12,
+    dismissed: false,
+    retryAfter: 6,
+  },
+  {
+    id: "demo-dock-live-3",
+    kind: "reply",
+    chatId: 1,
+    phase: "queued",
+    title: "Universe reply",
+    subtitle: "queued behind the image",
+    createdAt: 13,
+    dismissed: false,
+    queuePosition: 1,
+  },
+  {
+    id: "demo-dock-done-1",
+    kind: "image",
+    chatId: 1,
+    phase: "done",
+    title: "Image generation",
+    subtitle: "768x768",
+    createdAt: 9,
+    startedAt: 9,
+    finishedAt: 10,
+    dismissed: false,
+    thumbnailUrl:
+      "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+  },
+  {
+    id: "demo-dock-done-2",
+    kind: "reply",
+    chatId: 1,
+    phase: "done",
+    title: "Universe reply",
+    subtitle: "sealed",
+    createdAt: 8,
+    startedAt: 8,
+    finishedAt: 9,
+    dismissed: false,
+  },
+];
+
+/**
+ * The `useJobDock` body without its store subscription: that hook reads the
+ * singleton, which this page must not seed.
+ */
+function demoDockView(records: readonly JobRecord[]): JobDockView {
+  const state = demoJobState(records);
+  const scope = { chatId: null };
+  const dock = selectDock(state, scope);
+  return {
+    items: jobDockItems(dock.items, DEMO_JOB_HANDLERS),
+    activeCount: selectCounts(state, scope).active,
+    worstStatus: selectWorstStatus(state, scope),
+    total: dock.total,
+  };
+}
+
+const DEMO_DOCK_VIEW = demoDockView(DEMO_DOCK_RECORDS);
+
+/** A stage that contains the fixed dock so both dock states share one page. */
+function dockStageStyle(height: number): CSSProperties {
+  return {
+    position: "relative",
+    height,
+    flex: "1 1 320px",
+    minWidth: 300,
+    border: "1px solid var(--ui-border)",
+    borderRadius: "var(--ui-radius-md)",
+    // A transformed ancestor becomes the containing block of a fixed child.
+    transform: "translateZ(0)",
+  };
+}
+
+function DemoComposerRow({
+  width,
+  demo,
+}: {
+  width: number;
+  demo: (typeof COMPOSER_DEMO_STATES)[number];
+}): ReactElement {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [text, setText] = useState(demo.text);
+  const [caret, setCaret] = useState(demo.text.length);
   return (
-    <Paper withBorder p="md" radius="md">
+    <div
+      style={{ width, maxWidth: "100%" }}
+      data-kitchen-composer-state={demo.id}
+      data-kitchen-composer-width={width}
+    >
+      <ComposerRow1
+        meter={
+          <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+            {demo.tokens}
+          </Text>
+        }
+        send={
+          <Button
+            size="compact-sm"
+            variant={demo.sendDisabled ? "default" : "filled"}
+            disabled={demo.sendDisabled}
+          >
+            {demo.sendLabel}
+          </Button>
+        }
+        textareaRef={textareaRef}
+        text={text}
+        placeholder="Write a message"
+        onChange={(value, next) => {
+          setText(value);
+          setCaret(next);
+        }}
+        onKeyDown={() => {}}
+        onSelect={(range) => setCaret(range.start)}
+      />
+      <Text size="xs" c="dimmed" mt={4}>
+        {demo.id} - {width}px - caret {caret}
+      </Text>
+    </div>
+  );
+}
+
+function ComposerDemoSection(): ReactElement {
+  const [width, setWidth] = useState<number>(480);
+  const [mode, setMode] = useState<ComposerMode>("chat");
+  const client = useMemo(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }),
+    [],
+  );
+  return (
+    <Section title="Composer">
+      <Group gap={4} wrap="wrap">
+        {COMPOSER_DEMO_WIDTHS.map((value) => (
+          <Button
+            key={value}
+            size="compact-xs"
+            variant={value === width ? "filled" : "default"}
+            data-kitchen-composer-width-choice={value}
+            onClick={() => setWidth(value)}
+          >
+            {value}px
+          </Button>
+        ))}
+      </Group>
       <Stack gap="sm">
-        <Title order={3} size="h5">
-          {title}
-        </Title>
-        {children}
+        {COMPOSER_DEMO_STATES.map((demo) => (
+          <DemoComposerRow key={demo.id} width={width} demo={demo} />
+        ))}
       </Stack>
-    </Paper>
+      <QueryClientProvider client={client}>
+        <div style={{ width, maxWidth: "100%" }} data-kitchen-composer-row2>
+          <ComposerRow2
+            chatId={1}
+            mode={mode}
+            command={null}
+            connections={DEMO_CONNECTIONS}
+            selectedConnectionId={7}
+            onModeChange={setMode}
+            quickReplies={DEMO_QUICK_REPLIES}
+            sendImmediately={[]}
+            confirmCancel={true}
+            onConfirmCancelChange={NOOP_ID}
+            onInsertQuickReply={NOOP_ID}
+            onSendQuickReply={NOOP_ID}
+            onInsertCommand={NOOP_ID}
+            onOpenStarred={NOOP_ID}
+            compact={width < 640}
+          />
+        </div>
+      </QueryClientProvider>
+    </Section>
+  );
+}
+
+// The 50-card cap list renders on demand: the whole page mounts in every
+// kitchen-sink test, so the gallery leaves the record renderer idle until the
+// proof is asked for.
+function FeedCapDemo(): ReactElement {
+  const [shown, setShown] = useState(false);
+  return (
+    <div data-kitchen-feed-cap>
+      <Group gap="sm" wrap="wrap" align="center">
+        <Text size="xs" c="dimmed">
+          {`Job feed cap: ${DEMO_FEED_SOURCE.length} records -> ${DEMO_FEED_CAP.length} cards (\`selectFeed\`, \`MAX_FEED\`)`}
+        </Text>
+        <Button
+          size="compact-xs"
+          variant="default"
+          data-kitchen-feed-cap-toggle
+          onClick={() => setShown((current) => !current)}
+        >
+          {shown ? "Hide cap list" : "Render cap list"}
+        </Button>
+      </Group>
+      {shown ? (
+        <Group gap="sm" wrap="wrap" align="stretch" mt="xs">
+          {jobDockItems(DEMO_FEED_CAP, DEMO_JOB_HANDLERS)}
+        </Group>
+      ) : null}
+    </div>
+  );
+}
+
+function TurnActionsDemoSection(): ReactElement {
+  return (
+    <Section title="Turn actions and jobs">
+      <Stack gap="sm">
+        {TURN_ACTION_VARIANTS.map((variant) => (
+          <div key={variant} data-kitchen-turn-variant={variant}>
+            <Text size="xs" c="dimmed" mb={4}>
+              {variant}
+            </Text>
+            <TurnActionBar
+              actions={DEMO_TURN_ACTIONS}
+              variant={variant}
+              live={variant === "live"}
+            />
+          </div>
+        ))}
+        <Stack gap="sm" data-kitchen-action-edges>
+          <Text size="xs" c="dimmed">
+            Action bar edges
+          </Text>
+          {DEMO_ACTION_EDGES.map((edge) => (
+            <div key={edge.id} data-kitchen-action-edge={edge.id}>
+              <Text size="xs" c="dimmed" mb={4}>
+                {edge.label}
+              </Text>
+              <Group gap="sm" wrap="wrap" align="center">
+                <TurnActionBar
+                  actions={edge.actions}
+                  variant={edge.variant}
+                  live={edge.live === true}
+                />
+                {edge.variants === undefined ? null : (
+                  <VariantControl index={0} total={edge.variants} onNext={NOOP_ID} />
+                )}
+              </Group>
+            </div>
+          ))}
+        </Stack>
+        <Group gap="sm" wrap="wrap" align="stretch">
+          {DEMO_JOB_RECORDS.map((record) => (
+            <div
+              key={record.id}
+              style={{ flex: "1 1 260px", minWidth: 240 }}
+              data-kitchen-job-record={record.id}
+            >
+              <JobCard
+                record={record}
+                onOpen={NOOP_ID}
+                onCancel={NOOP_ID}
+                onDismiss={NOOP_ID}
+                onRegenerate={NOOP_ID}
+              />
+            </div>
+          ))}
+        </Group>
+        <FeedCapDemo />
+        <Stack gap="sm" data-kitchen-dock-states>
+          <Text size="xs" c="dimmed">
+            Job dock states from the dock adapter (no store read)
+          </Text>
+          <Group gap="sm" wrap="wrap" align="stretch">
+            <div data-kitchen-dock="expanded" style={dockStageStyle(360)}>
+              <JobDockShell
+                {...DEMO_DOCK_VIEW}
+                collapsed={false}
+                onToggle={NOOP_ID}
+                onOpenFeed={NOOP_ID}
+              />
+            </div>
+            <div data-kitchen-dock="collapsed" style={dockStageStyle(120)}>
+              <JobDockShell
+                {...DEMO_DOCK_VIEW}
+                collapsed
+                onToggle={NOOP_ID}
+                onOpenFeed={NOOP_ID}
+              />
+            </div>
+          </Group>
+        </Stack>
+      </Stack>
+    </Section>
   );
 }
 
@@ -510,6 +1118,10 @@ export function KitchenSink({ context, tabs }: KitchenSinkProps): ReactElement {
           </div>
         </Section>
 
+        <ComposerDemoSection />
+
+        <TurnActionsDemoSection />
+
         <Section title="Overlay stack">
           <Group gap="sm" wrap="wrap">
             <Button variant="default" onClick={pushProbe} disabled={probeId !== null}>
@@ -571,6 +1183,8 @@ export function KitchenSink({ context, tabs }: KitchenSinkProps): ReactElement {
             <WindowLayer context={context} tabs={tabs} manager={manager} />
           </div>
         </Section>
+
+        <P4BStages />
       </Stack>
     </div>
   );

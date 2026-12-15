@@ -1,13 +1,16 @@
 // Pure window geometry math (ui-foundation.md 11, F-11). No React, no store,
 // no bound reading: the caller supplies the container rectangle and this module
-// returns finite, integer, clamped values. `windows/<surfaceKey>` rows store
-// exactly the `geometryValue` shape below.
+// returns finite, integer, clamped values. `windows/<geometryAddress>` rows
+// store exactly the `geometryValue` shape below.
 //
 // Every position is clamped so at least MIN_VISIBLE px of the box stays inside
 // the container; a geometry that would fall below that is moved to the cascade
 // origin, which is the only deterministic answer for an offscreen window. Size
 // is clamped to [MIN_SIZE, MAX_FRACTION * container], so a tiny container still
 // yields a positive, finite box rather than a negative width.
+
+import "../surfaces"; // the instance parser resolves kinds through the seeded table
+import { parseSurfaceInstance } from "../surfaces/instances";
 
 export interface Geometry {
   x: number;
@@ -170,4 +173,71 @@ export function cascadeGeometry(
  */
 export function defaultGeometry(bounds: WindowBounds, index: number): Geometry {
   return cascadeGeometry(null, bounds, index);
+}
+
+/**
+ * The `windows` row address of one surface instance's geometry. The server
+ * ui-state grammar accepts key `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` and scope
+ * `"ui"` or `"<lowerkind>:<id>"`; the client instance key (`history@chat:1`,
+ * `turn-detail@chat:1#turn:7`, `settings@global`) is identity, never a row key.
+ *
+ * `geometryAddressFor` is the one grammar-native projection:
+ * - chat-scoped `<kind>@chat:<id>` -> `{ key: "<kind>", scope: "chat:<id>" }`
+ *   (e.g. `history@chat:1` -> `windows/history@chat:1`; the E2E contract);
+ * - global `<kind>@global` -> `{ key: "<kind>", scope: "ui" }`;
+ * - chat+turn `<kind>@chat:<id>#turn:<n>` -> `{ key: "<kind>.turn.<n>",
+ *   scope: "chat:<id>" }`, so two turn details keep distinct rows;
+ * - transient opaque `<kind>@chat:<id>#...` -> `{ key: "<kind>.k.<hash8>",
+ *   scope: "chat:<id>" }` (or `ui` without a chat);
+ * - unparseable / legacy raw keys -> `{ key: "x.<sanitized>.<hash8>",
+ *   scope: "ui" }`.
+ * Illegal characters are replaced with `_`, keys are capped at 64 chars, and
+ * `<hash8>` is deterministic FNV-1a hex over the raw instance key.
+ */
+export interface GeometryAddress {
+  key: string;
+  scope: string;
+}
+
+const GEOMETRY_KEY_MAX = 64;
+const HASH_HEX_LEN = 8;
+
+function fnv1a(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(HASH_HEX_LEN, "0");
+}
+
+function sanitizeKey(raw: string, maxLen: number = GEOMETRY_KEY_MAX): string {
+  let out = "";
+  for (const char of raw) {
+    if (out.length >= maxLen) break;
+    out += /[A-Za-z0-9._-]/.test(char) ? char : "_";
+  }
+  if (out.length === 0) return "x";
+  if (/^[A-Za-z0-9]/.test(out)) return out;
+  return `x${out.slice(0, Math.max(0, maxLen - 1))}`;
+}
+
+export function geometryAddressFor(instanceKey: string): GeometryAddress {
+  const parsed = parseSurfaceInstance(instanceKey);
+  if (!parsed.ok) {
+    const suffix = `.${fnv1a(instanceKey)}`;
+    const room = Math.max(1, GEOMETRY_KEY_MAX - 2 - suffix.length);
+    return { key: `x.${sanitizeKey(instanceKey, room)}${suffix}`, scope: "ui" };
+  }
+  const instance = parsed.instance;
+  const scope = instance.chatId === undefined ? "ui" : `chat:${String(instance.chatId)}`;
+  if (instance.turnId !== undefined) {
+    return { key: sanitizeKey(`${instance.kind}.turn.${instance.turnId}`), scope };
+  }
+  if (instance.key !== undefined) {
+    const suffix = `.k.${fnv1a(instanceKey)}`;
+    const room = Math.max(1, GEOMETRY_KEY_MAX - suffix.length);
+    return { key: `${sanitizeKey(instance.kind, room)}${suffix}`, scope };
+  }
+  return { key: sanitizeKey(instance.kind), scope };
 }

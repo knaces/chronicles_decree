@@ -478,11 +478,25 @@ type limitReporter interface {
 // writeError maps domain errors to status codes and stable machine codes.
 func writeError(w http.ResponseWriter, err error) {
 	var lim limitReporter
+	var conflict *apperr.ConflictError
 	switch {
 	case errors.Is(err, context.Canceled):
 		writeJSON(w, http.StatusRequestTimeout, errorBody{Error: "request cancelled", Code: apperr.CodeTimeout})
 	case errors.Is(err, context.DeadlineExceeded):
 		writeJSON(w, http.StatusGatewayTimeout, errorBody{Error: "request timed out", Code: apperr.CodeTimeout})
+	case errors.As(err, &conflict), errors.Is(err, storage.ErrConflict):
+		// One 409 shape for every conditional editor write: the entity copy in
+		// `error`, the stable `conflict` code, and the current row (with its
+		// token) in `current`. The client adopts `current` on Reload. A bare
+		// storage sentinel (the domain could not re-read the row) still gets
+		// the shape, with a null `current`.
+		body := map[string]any{
+			"error": "resource updated elsewhere", "code": apperr.CodeConflict, "current": nil,
+		}
+		if conflict != nil {
+			body["error"], body["current"] = conflict.Error(), conflict.Current
+		}
+		writeJSON(w, http.StatusConflict, body)
 	case errors.Is(err, apperr.ErrQueueFull):
 		limit, retryAfter := "", time.Duration(0)
 		if errors.As(err, &lim) {

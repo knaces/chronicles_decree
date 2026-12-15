@@ -16,11 +16,21 @@ import type { QueryClient } from "@tanstack/react-query";
 import { streamSSE } from "../../api/http";
 import type { SseFrame } from "../../api/http";
 import type { ChatSyncSnapshot, SyncEventData } from "./wire";
+import { isBoundarySlotKey } from "../state/chat-overlay";
 import type { ChatOverlayStore } from "../state/chat-overlay";
 import { chatKeys } from "./keys";
 
 const RECONNECT_BASE_MS = 500;
 const RECONNECT_MAX_MS = 30_000;
+
+/**
+ * One turns refetch per rapid event burst. A commit burst (main, party,
+ * follow-up stages) publishes `turn_committed` + `slot_complete` pairs; the
+ * timer coalesces them into one refetch. A later invalidation calls
+ * `invalidateQueries` again, whose default `cancelRefetch` cancels an earlier
+ * in-flight fetch so the newest commit wins.
+ */
+export const TURNS_INVALIDATE_COALESCE_MS = 50;
 
 /** Implemented beside the overlay registry; re-exported for this module. */
 export { useChatHealth } from "./use-chat-queries";
@@ -57,6 +67,22 @@ export function invalidateChatQueries(queryClient: QueryClient, chatId: number):
   invalidateChatTurns(queryClient, chatId);
 }
 
+/**
+ * C-16: a destructive success awaits BOTH refetches, so the stream view is
+ * rebuilt from the server before the next interaction. `perform` in
+ * `chat/host/actions.ts` owns this path; the SSE gap, epoch change, and the
+ * stop handler keep the fire-and-forget `invalidateChatQueries`.
+ */
+export async function refetchChatQueries(
+  queryClient: QueryClient,
+  chatId: number,
+): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: chatKeys.turns(chatId) }),
+    queryClient.invalidateQueries({ queryKey: chatKeys.sync(chatId) }),
+  ]);
+}
+
 export interface ChatStreamSyncOptions {
   chatId: number;
   overlay: ChatOverlayStore;
@@ -79,7 +105,13 @@ export function useChatSyncStream({
   useEffect(() => {
     if (!snapshot) return;
     const state = overlay.getState();
-    const reseed = seededEpoch.current !== snapshot.epoch || state.health === "gap" || state.health === "unknown";
+    // A mutation refetch must apply the authoritative snapshot: `seq` past the
+    // overlay's cursor means the view is behind, not just stale by epoch.
+    const reseed =
+      seededEpoch.current !== snapshot.epoch ||
+      state.health === "gap" ||
+      state.health === "unknown" ||
+      snapshot.seq > state.seq;
     if (!reseed) return;
     const { epochChanged } = overlay.applySnapshot(snapshot);
     seededEpoch.current = snapshot.epoch;
@@ -93,6 +125,18 @@ export function useChatSyncStream({
     const controller = new AbortController();
     let alive = true;
     let attempt = 0;
+    let turnsTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleTurnsInvalidation = (): void => {
+      if (turnsTimer !== null) return;
+      turnsTimer = setTimeout(() => {
+        turnsTimer = null;
+        if (!alive) return;
+        // Default `cancelRefetch` is true: this also supersedes an earlier
+        // in-flight refetch (a commit arriving after a history_delete fetch).
+        invalidateChatTurns(queryClient, chatId);
+      }, TURNS_INVALIDATE_COALESCE_MS);
+    };
 
     const handleFrame = (frame: SseFrame): void => {
       attempt = 0;
@@ -139,14 +183,23 @@ export function useChatSyncStream({
         return;
       }
       if (frame.event === "history_patch" || frame.event === "history_delete") {
-        invalidateChatTurns(queryClient, chatId);
+        scheduleTurnsInvalidation();
         return;
       }
       if (frame.event === "turn_committed") {
         const data = (payload ?? {}) as SyncEventData;
-        if (data.slot === "user" || data.slot === "greeting") {
+        const slot = data.slot;
+        if (slot !== undefined && isBoundarySlotKey(slot)) {
+          // The boundary row rides the snapshot: only the sync view is stale.
           invalidateChatSync(queryClient, chatId);
+        } else {
+          scheduleTurnsInvalidation();
         }
+        return;
+      }
+      if (frame.event === "slot_complete") {
+        // Published with the same payload right after `turn_committed`:
+        // overlay-only here, never a second turns refetch.
       }
     };
 
@@ -173,6 +226,10 @@ export function useChatSyncStream({
     return () => {
       alive = false;
       controller.abort();
+      if (turnsTimer !== null) {
+        clearTimeout(turnsTimer);
+        turnsTimer = null;
+      }
     };
   }, [ready, chatId, overlay, queryClient]);
 }

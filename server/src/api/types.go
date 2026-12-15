@@ -44,6 +44,11 @@ type API struct {
 	Connection string     `json:"connection"` // base URL (api endpoint mode)
 	Protocol   string     `json:"protocol"`   // provider transport: openai, koboldcpp, openrouter, nanogpt
 	Config     *APIConfig `json:"config,omitempty"`
+	// UpdatedAt is the RFC3339Nano write token returned by every read.
+	UpdatedAt string `json:"updated_at,omitempty"`
+	// ExpectedUpdatedAt is request-only: the token the caller last read. A
+	// non-empty value makes the write conditional.
+	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 }
 
 // Connection is one downstream configuration building on an API row.
@@ -57,6 +62,11 @@ type Connection struct {
 	Provider string            `json:"provider,omitempty"` // upstream router/aggregator label
 	APIID    int64             `json:"api_id"`
 	Config   *ConnectionConfig `json:"config,omitempty"`
+	// UpdatedAt is the RFC3339Nano write token returned by every read.
+	UpdatedAt string `json:"updated_at,omitempty"`
+	// ExpectedUpdatedAt is request-only: the token the caller last read. A
+	// non-empty value makes the write conditional.
+	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 }
 
 // APIConfig is the JSON blob on api.config.

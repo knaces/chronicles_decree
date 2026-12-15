@@ -19,7 +19,7 @@ func TestResetProfileContent(t *testing.T) {
 	t.Cleanup(func() { _ = m.Close() })
 	ctx := context.Background()
 
-	if err := m.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "Tester"}); err != nil {
+	if err := m.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "Tester"}, ""); err != nil {
 		t.Fatalf("user: %v", err)
 	}
 	if _, err := m.SaveUniverse(ctx, storage.UniverseRecord{
@@ -30,10 +30,10 @@ func TestResetProfileContent(t *testing.T) {
 	if _, err := m.InsertCharacter(ctx, storage.CharacterRecord{Name: "Mira"}); err != nil {
 		t.Fatalf("character: %v", err)
 	}
-	if _, err := m.UpsertPromptbook(ctx, storage.PromptbookRecord{Name: "Style", Text: "Short."}); err != nil {
+	if _, err := m.UpsertPromptbook(ctx, storage.PromptbookRecord{Name: "Style", Text: "Short."}, 0); err != nil {
 		t.Fatalf("promptbook: %v", err)
 	}
-	if _, err := m.UpsertQuickReply(ctx, storage.QuickReplyRecord{Name: "Hi", Text: "Hello"}); err != nil {
+	if _, err := m.UpsertQuickReply(ctx, storage.QuickReplyRecord{Name: "Hi", Text: "Hello"}, ""); err != nil {
 		t.Fatalf("quick reply: %v", err)
 	}
 	if _, err := m.PutLorebookBook(ctx, storage.LorebookBookRecord{Name: "Lore", Scope: "user"}); err != nil {

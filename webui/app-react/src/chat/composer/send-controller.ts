@@ -27,6 +27,8 @@ import type { JobRecord } from "../../jobs/job-types";
 import { selectByRequestId } from "../../jobs/job-selectors";
 import { jobStore } from "../../jobs/job-store";
 import type { JobStore, JobStoreState } from "../../jobs/job-store";
+import { commandRequest, dispatchCommand, parseCommand } from "./command-dispatch";
+import type { CommandOutcome } from "./command-dispatch";
 import { useDraftStore } from "./draft-store";
 import type { DraftStoreApi } from "./draft-store";
 
@@ -110,6 +112,11 @@ export interface SendControllerOptions {
 export interface SendController {
   commit(input: CommitInput): Promise<CommitResult>;
   attempt(chatId: number): SendAttempt | undefined;
+  /**
+   * Registers a settle sink (P2-6). `options.onSettle` and every listener fire
+   * for the same result; the returned function removes only this listener.
+   */
+  onSettle(listener: (result: SettleResult) => void): () => void;
   dispose(): void;
 }
 
@@ -174,11 +181,13 @@ export function createSendController(options: SendControllerOptions = {}): SendC
 
   const attempts = new Map<number, SendAttempt>();
   const sealTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const settleListeners = new Set<(result: SettleResult) => void>();
   let suspendSettle = false;
   let disposed = false;
 
   const emit = (result: SettleResult): void => {
     onSettle?.(result);
+    for (const listener of [...settleListeners]) listener(result);
   };
 
   const clearSealTimer = (requestId: string): void => {
@@ -290,6 +299,125 @@ export function createSendController(options: SendControllerOptions = {}): SendC
     draft.getState().setText(chatId, "");
   };
 
+  /**
+   * Command dispatch (P2-5): a leading token wins the send. The mapping and the
+   * refusal copy live in `command-dispatch.ts`; failure classification, the
+   * attempt record, and the clear-at-accept rule stay here so there is one
+   * owner. Command POSTs are attempted once: image POSTs are not deduped
+   * (P1-3) and `/db` is a write, so a lost response is `unconfirmed`.
+   */
+  const commitCommand = async (args: {
+    chatId: number;
+    text: string;
+    connectionId: number;
+    requestId: string;
+  }): Promise<CommitResult> => {
+    const { chatId, text, connectionId, requestId } = args;
+    const parsed = parseCommand(text);
+    if (!parsed) {
+      return { ok: false, requestId, reason: "rejected", dispatch: "idle", error: "Not a command." };
+    }
+    const plan = commandRequest(chatId, parsed, requestId);
+    if (!plan) {
+      return {
+        ok: false,
+        requestId,
+        reason: "rejected",
+        dispatch: "idle",
+        error: `${parsed.token} is not available yet.`,
+      };
+    }
+
+    const attempt: SendAttempt = {
+      requestId,
+      chatId,
+      mode: "command",
+      text,
+      connectionId,
+      dispatch: "dispatching",
+      transportTries: 1,
+      sawRun: true,
+    };
+    attempts.set(chatId, attempt);
+    const provisionalId =
+      plan.kind === null
+        ? null
+        : jobs.openAttempt({ requestId, chatId, kind: plan.kind });
+
+    let outcome: CommandOutcome;
+    try {
+      outcome = await dispatchCommand(chatId, parsed, { requestId });
+    } catch (error) {
+      const failure = classifyFailure(error);
+      attempts.delete(chatId);
+      attempt.dispatch = "failed";
+      if (failure.kind === "definitive") {
+        attempt.error = { message: failure.message, code: failure.code };
+        if (provisionalId !== null) jobs.remove(provisionalId);
+        emit({ chatId, requestId, outcome: "failed-definitive", error: failure.message });
+        return {
+          ok: false,
+          requestId,
+          reason: failure.status === 409 ? "busy" : "rejected",
+          dispatch: "failed",
+          error: failure.message,
+        };
+      }
+      attempt.error = { message: failure.message };
+      // Keep the provisional record as `unconfirmed`: the server may have
+      // accepted one attempt even though every response was lost.
+      if (provisionalId !== null) jobs.failAttempt(requestId, failure.message, false);
+      emit({ chatId, requestId, outcome: "failed-unconfirmed", error: failure.message });
+      return {
+        ok: false,
+        requestId,
+        reason: "unconfirmed",
+        dispatch: "failed",
+        error: failure.message,
+        unconfirmed: true,
+      };
+    }
+
+    if (plan.kind !== null && outcome.job === undefined) {
+      attempts.delete(chatId);
+      if (provisionalId !== null) jobs.failAttempt(requestId, "unconfirmed response", false);
+      emit({ chatId, requestId, outcome: "failed-unconfirmed", error: "unconfirmed response" });
+      return {
+        ok: false,
+        requestId,
+        reason: "unconfirmed",
+        dispatch: "failed",
+        error: "unconfirmed response",
+        unconfirmed: true,
+      };
+    }
+
+    const jobId = outcome.job?.id ?? "";
+    if (outcome.job && plan.kind !== null) {
+      suspendSettle = true;
+      try {
+        jobs.acceptAttempt(requestId, outcome.job);
+        if (plan.kind === "image" && outcome.imageUrl !== undefined) {
+          jobs.attachImage(outcome.job.id, outcome.imageUrl);
+        }
+      } finally {
+        suspendSettle = false;
+      }
+      jobs.sealAttempt(requestId);
+    } else if (provisionalId !== null) {
+      jobs.remove(provisionalId);
+    }
+
+    clearDraft(chatId, text);
+    attempt.dispatch = "sealed";
+    attempts.delete(chatId);
+    const accepted: SettleResult = { chatId, requestId, outcome: "accepted" };
+    if (jobId !== "") accepted.jobId = jobId;
+    emit(accepted);
+    const result: CommitResult = { ok: true, requestId, jobId, dispatch: "sealed" };
+    return result;
+  };
+
   const commit = async (input: CommitInput): Promise<CommitResult> => {
     const mode: SendMode = input.mode ?? "chat";
 
@@ -320,6 +448,9 @@ export function createSendController(options: SendControllerOptions = {}): SendC
 
     const { chatId, text, connectionId } = input;
     const requestId = input.requestId ?? newRequestId();
+    if (mode === "command") {
+      return commitCommand({ chatId, text, connectionId, requestId });
+    }
     const attempt: SendAttempt = {
       requestId,
       chatId,
@@ -429,6 +560,12 @@ export function createSendController(options: SendControllerOptions = {}): SendC
   return {
     commit,
     attempt: (chatId) => attempts.get(chatId),
+    onSettle(listener) {
+      settleListeners.add(listener);
+      return () => {
+        settleListeners.delete(listener);
+      };
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -436,6 +573,7 @@ export function createSendController(options: SendControllerOptions = {}): SendC
       for (const timer of sealTimers.values()) clearTimeout(timer);
       sealTimers.clear();
       attempts.clear();
+      settleListeners.clear();
     },
   };
 }

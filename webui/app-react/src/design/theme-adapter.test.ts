@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MantineTheme } from "@mantine/core";
+import { generateColors } from "@mantine/colors-generator";
 import {
   accentShades,
   applyUiCssVars,
@@ -7,7 +8,7 @@ import {
   buildMantineTheme,
   clearUiCssVars,
 } from "./theme-adapter";
-import { COLOR_SCHEMES, SIZE_PRESETS, normalizeUiConfig } from "./ui-config";
+import { COLOR_SCHEMES, SHIPPED_PALETTES, SIZE_PRESETS, normalizeUiConfig } from "./ui-config";
 import type { SizePreset } from "./ui-config";
 
 const PRESETS: SizePreset[] = ["compact", "comfortable", "spacious"];
@@ -74,20 +75,48 @@ function remOf(value: number, factor: number): string {
   return `${String(Math.round(value * factor * 1000) / 1000)}rem`;
 }
 
+/** Rec. 709 luminance; enough to order an opaque hex ramp. */
+function luma(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((offset) => Number.parseInt(hex.slice(offset, offset + 2), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Indices `primaryShade` fills per scheme; one ramp serves both schemes. */
+const PINNED = new Set([5, 6]);
+
+/** Pinned indices are the accent; every other shade is the library ramp. */
+function expectPinnedRamp(ramp: readonly string[], accent: string): void {
+  const library = generateColors(accent);
+  expect(ramp).toHaveLength(10);
+  for (let index = 0; index < 10; index += 1) {
+    expect(ramp[index], `shade ${index}`).toBe(PINNED.has(index) ? accent : library[index]);
+  }
+}
+
 describe("accentShades", () => {
-  it("mixes to bg on 0-4 and to text on 5-9", () => {
-    const shades = accentShades("#7c9cff", "#14161a", "#e6e8ec");
-    expect(shades).toHaveLength(10);
-    expect(shades[0]).toBe("#14161a");
-    expect(shades[4]).toBe("#7c9cff");
-    expect(shades[9]).toBe("#e6e8ec");
+  it("pins the primary shades to the accent and takes the rest from the library", () => {
+    const shades = accentShades("#7c9cff");
+    expectPinnedRamp(shades, "#7c9cff");
+    expect(shades[5]).toBe("#7c9cff");
+    expect(shades[6]).toBe("#7c9cff");
     for (const shade of shades) expect(shade).toMatch(HEX);
   });
 
-  it("is total for unparseable input", () => {
-    const shades = accentShades("rebeccapurple", "", "#fff");
-    expect(shades).toHaveLength(10);
-    for (const shade of shades) expect(shade).toMatch(HEX);
+  it("runs lightest to darkest outside the pinned primary shades", () => {
+    const ramp = accentShades(SHIPPED_PALETTES.dark.accent).map(luma);
+    expect(ramp[0]).toBe(Math.max(...ramp));
+    expect(ramp[9]).toBe(Math.min(...ramp));
+    for (let index = 1; index < ramp.length; index += 1) {
+      if (PINNED.has(index) || PINNED.has(index - 1)) continue;
+      expect(ramp[index], `shade ${index}`).toBeLessThanOrEqual(ramp[index - 1]);
+    }
+  });
+
+  it("accepts upper-case hex and falls back to the shipped default ramp", () => {
+    expect(accentShades("#7C9CFF")).toEqual(accentShades("#7c9cff"));
+    for (const input of ["", "rebeccapurple", "#abc", "#7c9cff00", "var(--ui-accent)"]) {
+      expectPinnedRamp(accentShades(input), SHIPPED_PALETTES.dark.accent);
+    }
   });
 });
 
@@ -109,9 +138,7 @@ describe("buildMantineTheme matrix", () => {
 
           expect(brand).toHaveLength(10);
           for (const shade of brand) expect(shade).toMatch(HEX);
-          expect(brand[0]).toBe(palette.bg);
-          expect(brand[4]).toBe(palette.accent);
-          expect(brand[9]).toBe(palette.text);
+          expectPinnedRamp(brand, palette.accent);
 
           expect(theme.primaryColor).toBe("brand");
           expect(theme.primaryShade).toEqual({ light: 6, dark: 5 });
@@ -169,6 +196,37 @@ describe("buildMantineTheme matrix", () => {
       }
     }
   }
+});
+
+describe("primary shade pin", () => {
+  it("fills light and dark from the chosen accent", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const config = normalizeUiConfig({ colorScheme: scheme });
+      const theme = buildMantineTheme(config);
+      const primary = theme.primaryShade as { light: number; dark: number };
+      const index = primary[scheme];
+
+      expect(index).toBe(scheme === "light" ? 6 : 5);
+      expect((theme.colors?.brand as unknown as string[])[index]).toBe(config.colors.accent);
+    }
+  });
+});
+
+describe("semantic tuples", () => {
+  it("gives every semantic accent its own pinned library ramp", () => {
+    const config = normalizeUiConfig({});
+    const palette = config.colors;
+    const colors = buildMantineTheme(config).colors ?? {};
+    const seeds: Record<string, string> = {
+      brand: palette.accent,
+      red: palette.danger,
+      green: palette.success,
+      yellow: palette.dialogue,
+    };
+    for (const [name, seed] of Object.entries(seeds)) {
+      expectPinnedRamp(colors[name] ?? [], seed);
+    }
+  });
 });
 
 describe("buildCssVariablesResolver", () => {
@@ -249,5 +307,15 @@ describe("applyUiCssVars", () => {
     const { doc, nodes } = fakeDoc();
     applyUiCssVars(normalizeUiConfig({ colorScheme: "light" }), doc);
     expect(nodes.get("ui-tokens")?.textContent).toContain("--ui-action: var(--ui-muted);");
+  });
+
+  it("keeps the soft token a 12% wash, defaulting to the shipped accent", () => {
+    const { doc, nodes } = fakeDoc();
+    const config = normalizeUiConfig({});
+    config.palettes.dark.accent = "not-a-color";
+    applyUiCssVars(config, doc);
+    expect(nodes.get("ui-tokens")?.textContent).toContain(
+      "--ui-accent-soft: rgba(124, 156, 255, 0.12);",
+    );
   });
 });

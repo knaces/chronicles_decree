@@ -29,7 +29,7 @@ func (h *handlers) listUniverses(w http.ResponseWriter, r *http.Request) {
 			InstructionSets: len(u.Instructions), Scenarios: len(u.Scenarios),
 			Source:  h.deps.Universes.Source(u.Name),
 			Image:   defaultImage(u.Images),
-			Created: created,
+			Created: created, UpdatedAt: u.UpdatedAt,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"universes": out})
@@ -46,6 +46,16 @@ func (h *handlers) getUniverse(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, u)
 }
 
+// putUniverseRequest is the card body plus the conditional write token. The
+// token is request-only, so it does not live on universe.Universe (which is
+// persisted as the card envelope).
+type putUniverseRequest struct {
+	universe.Universe
+	// ExpectedUpdatedAt is the card envelope's updated_at token the caller
+	// last read; empty means an unconditional write.
+	ExpectedUpdatedAt string `json:"expected_updated_at"`
+}
+
 // putUniverse creates or overwrites a universe template folder.
 func (h *handlers) putUniverse(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
@@ -54,15 +64,16 @@ func (h *handlers) putUniverse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	overwrite := r.URL.Query().Get("overwrite") == "true"
-	route(w, r, http.StatusOK, func(ctx context.Context, card universe.Universe) (any, error) {
+	route(w, r, http.StatusOK, func(ctx context.Context, req putUniverseRequest) (any, error) {
 		// Character cards are stored as universe_character rows and authored
 		// through /universes/{name}/characters; the card body never carries
 		// them. Reject instead of silently dropping edits.
+		card := req.Universe
 		if len(card.Characters) > 0 {
 			return nil, fmt.Errorf("%w: universe characters are managed through the character routes, not the card body", apperr.ErrValidation)
 		}
 		card.Name = name
-		return h.deps.Universes.Save(card, overwrite)
+		return h.deps.Universes.Save(card, overwrite, req.ExpectedUpdatedAt)
 	})
 }
 
@@ -161,6 +172,8 @@ type universeSummary struct {
 	Image string `json:"image,omitempty"`
 	// Created is the decoded creation date (YYYY-MM-DD) from the name code.
 	Created string `json:"created,omitempty"`
+	// UpdatedAt is the card envelope's compare token.
+	UpdatedAt string `json:"updated_at,omitempty"`
 }
 
 // defaultImage reports the default gallery file (first asset).

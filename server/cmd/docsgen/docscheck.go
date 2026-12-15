@@ -695,7 +695,9 @@ func checkPlanCheckboxes(root string) []docsFailure {
 	return failures
 }
 
-// R10: the docs root holds no files except ARCHITECTURE.md and no legacy tier.
+// R10: the docs root holds only ARCHITECTURE.md and AGENTS.md (the
+// documentation-standards control plane loaded for agents working in docs/),
+// and no legacy tier.
 func checkDocsRoot(root string) []docsFailure {
 	dir := docPath(root)
 	entries, err := os.ReadDir(dir)
@@ -713,10 +715,10 @@ func checkDocsRoot(root string) []docsFailure {
 			}
 			continue
 		}
-		if entry.Name() != "ARCHITECTURE.md" {
+		if entry.Name() != "ARCHITECTURE.md" && entry.Name() != "AGENTS.md" {
 			failures = append(failures, docsFailure{
 				Rule: "R10", Path: relDocPath(root, filepath.Join(dir, entry.Name())),
-				Message: "docs root holds only ARCHITECTURE.md",
+				Message: "docs root holds only ARCHITECTURE.md and AGENTS.md",
 			})
 		}
 	}

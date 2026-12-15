@@ -2,8 +2,18 @@
 // listener delegates to one registry; every shell shortcut registers here so
 // Spotlight (Ctrl+K), rails (Ctrl+B / Ctrl+Shift+B), and tab close (Alt+W)
 // never fork a second global listener.
+//
+// Bindings carry a scope (ui-foundation.md 13.3, D-14): a mounted `overlay`
+// outranks a mounted `surface`, which outranks the always-on `global` rank. A
+// scope with no matching chord never blocks the rank below, so a focused chat
+// keeps its Alt+Arrow keys without stealing Ctrl+K, and an open sheet keeps
+// Escape without swallowing the shell's own chords. Editable targets suppress
+// every binding that does not opt into `allowInEditable` (the spec 4.8
+// allowlist: Ctrl/Cmd+Enter, Ctrl/Cmd+S, Ctrl/Cmd+K).
 
 import { useEffect, useRef } from "react";
+
+export type KeyScopeName = "global" | "surface" | "overlay";
 
 export interface KeyChord {
   key: string;
@@ -17,6 +27,8 @@ export interface KeyBinding {
   id: string;
   label: string;
   group: string;
+  /** Absent means `"global"`: the shell's always-on rank. */
+  scope?: KeyScopeName;
   chord: KeyChord;
   allowInEditable?: boolean;
   when?: () => boolean;
@@ -51,6 +63,21 @@ export function chordsMatch(event: ChordEvent, chord: KeyChord): boolean {
   return ctrlOk && metaOk && shiftOk && altOk && keyOk;
 }
 
+/**
+ * The label the help sheet prints: `Ctrl/Cmd+Alt+Shift+Key`, in that order.
+ * A single character key is upper-cased (`B`, `?`); a named key keeps its own
+ * spelling (`ArrowUp`, `End`, `Escape`).
+ */
+export function chordLabel(chord: KeyChord): string {
+  const parts: string[] = [];
+  if (chord.ctrl === true) parts.push("Ctrl/Cmd");
+  else if (chord.meta === true) parts.push("Cmd");
+  if (chord.alt === true) parts.push("Alt");
+  if (chord.shift === true) parts.push("Shift");
+  parts.push(chord.key.length === 1 ? chord.key.toUpperCase() : chord.key);
+  return parts.join("+");
+}
+
 /** Editable targets suppress every binding that does not opt in. */
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!target) return false;
@@ -61,6 +88,47 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   }
   if (element.isContentEditable === true) return true;
   return typeof element.closest === "function" && element.closest('[contenteditable="true"]') !== null;
+}
+
+/** Highest rank first: an overlay owns the chord before a surface and a surface before the shell. */
+const SCOPE_ORDER: readonly KeyScopeName[] = ["overlay", "surface", "global"];
+
+/**
+ * Open scopes, counted rather than flagged: StrictMode mounts twice and
+ * disposes twice, so the multiset nets out and a scope never leaks a binding
+ * into the next surface.
+ */
+const openScopes = new Map<KeyScopeName, number>();
+
+/**
+ * Marks `scope` as mounted until the returned disposer runs. Disposal is
+ * symmetric and idempotent: mounting twice needs two disposals, and calling one
+ * disposer twice never closes a scope another mount still holds.
+ */
+export function mountScope(scope: KeyScopeName): () => void {
+  openScopes.set(scope, (openScopes.get(scope) ?? 0) + 1);
+  let mounted = true;
+  return () => {
+    if (!mounted) return;
+    mounted = false;
+    const count = (openScopes.get(scope) ?? 0) - 1;
+    if (count > 0) openScopes.set(scope, count);
+    else openScopes.delete(scope);
+  };
+}
+
+/** Mounts `scope` for the calling component's lifetime (StrictMode-safe). */
+export function useShortcutScope(scope: KeyScopeName): void {
+  useEffect(() => mountScope(scope), [scope]);
+}
+
+/** `global` needs no mount: it is the shell's own rank. */
+function scopeIsOpen(scope: KeyScopeName): boolean {
+  return scope === "global" || (openScopes.get(scope) ?? 0) > 0;
+}
+
+function bindingScope(binding: KeyBinding): KeyScopeName {
+  return binding.scope ?? "global";
 }
 
 export function createKeyRegistry(bindings: KeyBinding[] = []): {
@@ -84,16 +152,69 @@ export function createKeyRegistry(bindings: KeyBinding[] = []): {
     handle(event: KeyboardEvent): boolean {
       if (event.defaultPrevented || event.isComposing) return false;
       const editable = isEditableTarget(event.target);
-      for (const binding of list) {
-        if (!chordsMatch(event, binding.chord)) continue;
-        if (editable && !binding.allowInEditable) continue;
-        if (binding.when && !binding.when()) continue;
-        binding.run(event);
-        return true;
+      for (const scope of SCOPE_ORDER) {
+        if (!scopeIsOpen(scope)) continue;
+        for (const binding of list) {
+          if (bindingScope(binding) !== scope) continue;
+          if (!chordsMatch(event, binding.chord)) continue;
+          if (editable && !binding.allowInEditable) continue;
+          if (binding.when && !binding.when()) continue;
+          binding.run(event);
+          return true;
+        }
       }
       return false;
     },
   };
+}
+
+/**
+ * The one document key registry (ui-editor-shell.md 12.1 A-14). `AppShell`
+ * mounts the single `KeyScope` over it; an editor surface registers its
+ * `Ctrl/Cmd+S` here instead of mounting a second scope, so a document never
+ * forks the `keydown` listener.
+ */
+export const shellKeyRegistry = createKeyRegistry();
+
+/**
+ * Registers bindings into `shellKeyRegistry` and returns one disposer. Called
+ * from an effect so StrictMode re-registration is counted, not duplicated.
+ */
+export function registerBindings(bindings: KeyBinding[]): () => void {
+  const disposers = bindings.map((binding) => shellKeyRegistry.register(binding));
+  return () => {
+    for (const dispose of disposers) dispose();
+  };
+}
+
+/** One row of the generated shortcut sheet (ui-foundation.md 13.3, D-14). */
+export interface HelpEntry {
+  id: string;
+  label: string;
+  group: string;
+  scope: KeyScopeName;
+  chord: KeyChord;
+  allowInEditable: boolean;
+}
+
+/**
+ * The shortcut sheet's data: every registered binding in registration order,
+ * deduped by `id` with the latest registration winning the row. The sheet never
+ * keeps a hand-written list, so a new binding appears without editing it.
+ */
+export function helpEntries(): HelpEntry[] {
+  const byId = new Map<string, HelpEntry>();
+  for (const binding of shellKeyRegistry.bindings()) {
+    byId.set(binding.id, {
+      id: binding.id,
+      label: binding.label,
+      group: binding.group,
+      scope: bindingScope(binding),
+      chord: binding.chord,
+      allowInEditable: binding.allowInEditable === true,
+    });
+  }
+  return [...byId.values()];
 }
 
 /** Mounts the one document listener and delegates to the latest registry. */
@@ -127,6 +248,7 @@ export function shellBindings(actions: {
   toggleRail(side: "left" | "right"): void;
   toggleSpotlight(): void;
   closeActiveTab(): void;
+  openShortcutHelp(): void;
 }): KeyBinding[] {
   return [
     {
@@ -148,7 +270,19 @@ export function shellBindings(actions: {
       label: "Open spotlight",
       group: "Navigation",
       chord: { key: "k", ctrl: true },
+      // Spotlight is on the spec 4.8 allowlist: Ctrl/Cmd+K works from a draft.
+      allowInEditable: true,
       run: () => actions.toggleSpotlight(),
+    },
+    {
+      id: "shell.shortcutHelp",
+      label: "Keyboard shortcuts",
+      group: "Navigation",
+      // Shift+/ is the key that prints `?`; an editable target keeps the
+      // character, so the sheet never opens over a draft.
+      chord: { key: "?", shift: true },
+      allowInEditable: false,
+      run: () => actions.openShortcutHelp(),
     },
     {
       id: "shell.closeActiveTab",

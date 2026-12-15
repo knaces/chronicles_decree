@@ -17,11 +17,20 @@
 //   storage.TurnWindow      server/src/storage/chatlog_read.go
 //   chat.ImageView          server/src/chat/image.go
 //   httpapi.partyResource   server/src/httpapi/party_routes.go
+//   chat.PartyConfig        server/src/chat/party_triggers.go
+//   chat.SearchHit          server/src/chat/search.go (embeds storage.SearchHit)
+//   chat.SearchResult       server/src/chat/search.go
+//   scroll.Payload          server/src/scroll/payload.go
+//   scroll.Block            server/src/scroll/payload.go
+//   scroll.BudgetReport     server/src/scroll/budget.go (with Hard/Targets/Used)
+//   chat.FavoriteView       server/src/chat/favorites.go (spec = lorebooks.Spec)
 //
 // The sync snapshot, the current turn, and every SSE payload are the same
 // values the server mutates under `TurnManager.mu`; they are display data, not
 // a second source of truth. Query caches them, `chat-overlay.ts` annotates
 // them, and nothing here writes.
+
+import type { LorebookSpec } from "../../api/entities";
 
 export type ChatRole = "user" | "assistant" | "system";
 
@@ -61,6 +70,7 @@ export interface WireTurnMeta {
   job_id?: string;
   source?: string;
   system?: boolean;
+  edited?: boolean;
   extra?: Record<string, unknown>;
   prompt?: WirePromptMeta;
 }
@@ -129,6 +139,7 @@ export interface JobView {
   chat_id: number;
   member: number;
   turn_id?: number;
+  image_id?: number;
   kind: string;
   operation: string;
   state: JobState;
@@ -207,6 +218,7 @@ export type ChatSyncEvent =
   | { event: "turn_committed"; data: SyncEventData }
   | { event: "slot_complete"; data: SyncEventData }
   | { event: "slot_candidate_add"; data: SyncEventData }
+  | { event: "slot_remove"; data: SyncEventData }
   | { event: "slot_select"; data: SyncEventData }
   | { event: "history_patch"; data: SyncEventData }
   | { event: "history_delete"; data: SyncEventData };
@@ -294,9 +306,10 @@ export interface TurnWindowPage {
 
 /**
  * `chat.SessionInfo` (session_info.go:12) as `GET /chats/{id}` returns it
- * (`httpapi.sessionResource` adds `turns`). Only the read fields this layer
- * consumes are typed; the settings blocks (party/image/history/instructions)
- * stay untyped until a consumer needs them.
+ * (`httpapi.sessionResource` adds `turns`). The settings blocks are typed as far
+ * as a consumer needs them: the chat-settings General tab reads the three toggle
+ * maps and the chat promptbook refs (P5.5 D-5a-5); the Party/Images/History/
+ * Compression blocks stay untyped until their tabs read them.
  */
 export interface ChatSessionInfo {
   id: number;
@@ -307,6 +320,14 @@ export interface ChatSessionInfo {
   scenario?: string;
   greeting_index?: number;
   connection_id?: number;
+  /** Instruction name -> on/off override; absent means "use the card default". */
+  instructions?: Record<string, boolean>;
+  /** Post-instruction name -> on/off override (`post_instructions`). */
+  post_instructions?: Record<string, boolean>;
+  /** Promptbook name -> mute override; absent means attached and unmuted. */
+  promptbook?: Record<string, boolean>;
+  /** Chat-scope promptbook attachments; profile refs are always attached. */
+  promptbook_refs?: string[];
   created_at: number;
   last_activity: number;
   greetings?: string[];
@@ -327,6 +348,54 @@ export interface PartyMemberRow {
 /** `GET /chats/{id}/party` envelope (party_routes.go:62). */
 export interface PartyRoster {
   party: PartyMemberRow[];
+}
+
+// `chat.PartyConfig` (party_triggers.go:84): the typed view of the opaque
+// `config` blob. It is a decode of `PartyMemberRow.config`, not a second wire
+// field. Unknown keys survive the round trip (the server preserves them), so a
+// writer merges into the raw record instead of serializing this shape back.
+
+export type PartyTurnBasis = "universe" | "round" | "any";
+
+/** `chat.PartyTurnTrigger`: `every` 0 disables, 1 always, 2+ every N. */
+export interface PartyTurnTrigger {
+  every?: number;
+  basis?: PartyTurnBasis;
+}
+
+/** `chat.PartyProbabilityTrigger`: 0..1 per turn. */
+export interface PartyProbabilityTrigger {
+  chance?: number;
+}
+
+/** `chat.PartyKeywordTrigger`. */
+export interface PartyKeywordTrigger {
+  keywords?: string[];
+}
+
+/** `chat.PartyToggleTrigger`; `active` is flipped by the server on a keyword hit. */
+export interface PartyToggleTrigger {
+  keywords?: string[];
+  active?: boolean;
+}
+
+/** `chat.PartyTriggers`: ORed, not selected from. */
+export interface PartyTriggers {
+  turn?: PartyTurnTrigger;
+  probability?: PartyProbabilityTrigger;
+  keywords?: PartyKeywordTrigger;
+  toggle?: PartyToggleTrigger;
+}
+
+/**
+ * `chat.PartyConfig`. `state` (`present`, `last_spoke_turn`) is server-owned
+ * runtime: a writer spreads the stored value back unchanged and never authors it.
+ */
+export interface PartyConfig {
+  enabled?: boolean;
+  triggers?: PartyTriggers;
+  connection_id?: number;
+  state?: Record<string, unknown>;
 }
 
 /** `character.Character` subset: roster names resolve persona -> name. */
@@ -372,4 +441,156 @@ export interface ImagesWindow {
   images: ChatImage[];
   has_more: boolean;
   next_before: number;
+}
+
+/**
+ * `chat.SearchHit` (chat/search.go:33) = `storage.SearchHit`
+ * (storage/search.go:39) plus the chat/speaker enrichment. The matched row id is
+ * `turn_id` (not `id`); `member` is absent for a system row, `origin` absent for
+ * a normal row, `position` is the float display position, and `highlights` are
+ * rune ranges inside `snippet` (`storage.SearchHighlight`, search.go:33).
+ */
+export interface SearchHit {
+  turn_id: number;
+  role: ChatRole;
+  member?: number;
+  origin?: string;
+  position: number;
+  created_at: number;
+  score: number;
+  snippet: string;
+  highlights?: { start: number; end: number }[];
+  chat_id: number;
+  chat_name: string;
+  owner: string;
+}
+
+/** `chat.SearchResult` (chat/search.go:41) = the `GET /search` body. */
+export interface SearchResponse {
+  hits: SearchHit[];
+  chats_searched: number;
+  truncated: boolean;
+}
+
+/**
+ * `promptscope.Surface` (promptscope/promptscope.go:21). `promptscope.Set` is a
+ * `[]Surface`, so a block's scope marshals as a JSON string array.
+ */
+export type PromptScopeSurface = "user" | "party" | "universe";
+
+/** `scroll.Block` (payload.go:71): one structured payload unit. */
+export interface PayloadBlock {
+  section: string;
+  source: string;
+  /** Instruction set / scenario name; absent for turns. */
+  name?: string;
+  /** Chatlog role for turns ("system" for text blocks); absent otherwise. */
+  role?: string;
+  /** Absent (0) for non-turn blocks. */
+  turn_id?: number;
+  /** Party attribution passthrough; absent means internal. */
+  member?: number;
+  /** Session-tokenizer count for the block. */
+  tokens: number;
+  /** Middle buffer rendered `compressed_text`, not the raw row text. */
+  compressed?: boolean;
+  /**
+   * Generation surfaces the source instruction applies to. The server omits an
+   * empty set (`omitempty`), and an empty set means every surface.
+   */
+  scope?: PromptScopeSurface[];
+  text: string;
+}
+
+/** `scroll.BudgetHard` (budget.go:17): measured hard-block usage. */
+export interface BudgetHard {
+  instruct: number;
+  current_turn: number;
+  recent: number;
+  lore: number;
+  lore_baked?: number;
+  lore_transient?: number;
+}
+
+/** `scroll.BudgetTargets` (budget.go:27): the AT bucket caps. */
+export interface BudgetTargets {
+  reserved: number;
+  verbatim: number;
+  compression: number;
+  summary: number;
+}
+
+/** `scroll.BudgetUsed` (budget.go:35): actual fill after allocation. */
+export interface BudgetUsed {
+  verbatim: number;
+  compression: number;
+  summary: number;
+  appends: number;
+  transient_lore: number;
+}
+
+/**
+ * `scroll.BudgetReport` (budget.go:44): the planner snapshot the UI reads
+ * instead of recomputing (payload.go:114).
+ *
+ * `at` is the AT bucket total in **tokens** (budget.go:58), not a timestamp; the
+ * payload carries no server time, so the inspector stamps its own read.
+ */
+export interface BudgetReport {
+  mode: string;
+  preset?: string;
+  compression?: string;
+  mcw: number;
+  scale: number;
+  hard: BudgetHard;
+  lore_budget?: number;
+  lore_overage?: number;
+  lore_live?: number;
+  lore_live_overage?: number;
+  at: number;
+  targets: BudgetTargets;
+  used: BudgetUsed;
+  summary_on?: boolean;
+  hard_error?: string;
+  warnings?: string[];
+}
+
+/**
+ * `scroll.Payload` (payload.go:97) = the bare body of `GET /chats/{id}/context`
+ * (chat_routes.go:94). `blocks` is prompt order; `main` holds the newest
+ * message separately and is never part of `prefix_hash`.
+ */
+export interface ScrollPayload {
+  kind?: string;
+  blocks: PayloadBlock[];
+  main?: PayloadBlock[];
+  prefix_hash?: string;
+  total_tokens: number;
+  max_window: number;
+  budget?: BudgetReport;
+  warnings?: string[];
+  lore_baked_tokens?: number;
+  lore_budget?: number;
+  lore_dropped?: string[];
+  lore_warning?: string;
+  rebuild_turns: number;
+  turns_since_rebuild: number;
+  prompt_cache_key?: string;
+  previous_response_id?: string;
+  main_key?: string;
+}
+
+/**
+ * `chat.FavoriteView` (favorites.go:23): one resolved starred reference.
+ * `missing` marks an entry whose book or entry is gone; `spec` is absent then.
+ */
+export interface FavoriteView {
+  id: number;
+  scope: string;
+  book: string;
+  name: string;
+  position: number;
+  missing?: boolean;
+  /** `lorebooks.Spec` (`api/entities.ts` `LorebookSpec`; Go spec.go:108). */
+  spec?: LorebookSpec;
 }

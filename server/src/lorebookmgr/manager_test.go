@@ -48,13 +48,13 @@ func TestNotifiesEntryChanges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if _, err := m.UpdateEntry(ctx, chat, "bus-rule", spec("bus rule 2", "bus")); err != nil {
+	if _, err := m.UpdateEntry(ctx, chat, "bus-rule", spec("bus rule 2", "bus"), ""); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if err := m.DeleteEntry(ctx, chat, "bus-rule"); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	if _, err := m.PutBook(ctx, chat, map[string]lorebooks.Spec{"whole": spec("whole book")}); err != nil {
+	if _, err := m.PutBook(ctx, chat, map[string]lorebooks.Spec{"whole": spec("whole book")}, ""); err != nil {
 		t.Fatalf("put book: %v", err)
 	}
 	if err := m.DeleteBook(ctx, chat); err != nil {
@@ -103,7 +103,7 @@ func newStack(t *testing.T) (*lorebookmgr.Manager, *storage.Manager, int64) {
 		}
 	})
 	ctx := context.Background()
-	if err := store.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "Tester"}); err != nil {
+	if err := store.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "Tester"}, ""); err != nil {
 		t.Fatalf("UpdateUser: %v", err)
 	}
 	if _, err := store.SaveUniverse(ctx, storage.UniverseRecord{
@@ -236,7 +236,7 @@ func TestBooksAndBulk(t *testing.T) {
 	// Bulk replace.
 	book, err = m.PutBook(ctx, chat, map[string]lorebooks.Spec{
 		"only": spec("Only."),
-	})
+	}, "")
 	if err != nil {
 		t.Fatalf("PutBook: %v", err)
 	}
@@ -280,11 +280,11 @@ func TestEntryCRUD(t *testing.T) {
 		if _, err := m.CreateEntry(ctx, tc, "gate", spec("dup")); !errors.Is(err, storage.ErrInUse) {
 			t.Fatalf("duplicate %s = %v", tc.Type, err)
 		}
-		updated, err := m.UpdateEntry(ctx, tc, "gate", spec("Updated.", "gate"))
+		updated, err := m.UpdateEntry(ctx, tc, "gate", spec("Updated.", "gate"), "")
 		if err != nil || updated.Description != "Updated." {
 			t.Fatalf("UpdateEntry %s = %+v, %v", tc.Type, updated, err)
 		}
-		if _, err := m.UpdateEntry(ctx, tc, "missing", spec("x")); !errors.Is(err, storage.ErrNotFound) {
+		if _, err := m.UpdateEntry(ctx, tc, "missing", spec("x"), ""); !errors.Is(err, storage.ErrNotFound) {
 			t.Fatalf("update missing %s = %v", tc.Type, err)
 		}
 		got, ok, err := m.GetEntry(ctx, tc, "gate")
@@ -465,7 +465,7 @@ func TestCompressedUpdateNotifies(t *testing.T) {
 	}
 	if _, err := m.UpdateEntry(ctx, chat, "compress-me", lorebooks.Spec{
 		Description: "original", Compressed: "short",
-	}); err != nil {
+	}, ""); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if len(got) != 2 || got[1].Action != notify.ActionCompressed {

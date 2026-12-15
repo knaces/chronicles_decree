@@ -6,6 +6,7 @@ package quickreplies
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -24,6 +25,12 @@ type QuickReply struct {
 	// CreatedAt/UpdatedAt are unix seconds.
 	CreatedAt int64 `json:"created_at"`
 	UpdatedAt int64 `json:"updated_at"`
+	// UpdatedAtToken is the RFC3339Nano write token returned by every read.
+	// Empty means the row predates the token column.
+	UpdatedAtToken string `json:"updated_at_token,omitempty"`
+	// ExpectedUpdatedAt is request-only: the token the caller last read. A
+	// non-empty value makes the write conditional; it is never persisted.
+	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 }
 
 // Manager owns the profile quick reply list.
@@ -79,8 +86,15 @@ func (m *Manager) Upsert(ctx context.Context, q QuickReply) (QuickReply, error) 
 	}
 	rec, err := m.store.UpsertQuickReply(ctx, storage.QuickReplyRecord{
 		Name: q.Name, Text: q.Text, Shortcut: q.Shortcut, Category: q.Category,
-	})
+	}, q.ExpectedUpdatedAt)
 	if err != nil {
+		if errors.Is(err, storage.ErrConflict) {
+			conflict := &apperr.ConflictError{Entity: "quick reply"}
+			if current, getErr := m.Get(ctx, q.Name); getErr == nil {
+				conflict.Current = current
+			}
+			return QuickReply{}, conflict
+		}
 		return QuickReply{}, err
 	}
 	return fromRecord(rec), nil
@@ -184,5 +198,6 @@ func fromRecord(rec storage.QuickReplyRecord) QuickReply {
 		Name: rec.Name, Text: rec.Text, Shortcut: rec.Shortcut,
 		Category: rec.Category, Position: rec.Position,
 		CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
+		UpdatedAtToken: rec.UpdatedAtToken,
 	}
 }

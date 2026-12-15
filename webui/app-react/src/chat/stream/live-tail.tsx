@@ -21,7 +21,14 @@ export function LiveTail({
   children,
 }: LiveTailProps): ReactElement {
   return (
-    <div data-ui-surface="live-tail" data-ui-state={state} style={WRAP_STYLE}>
+    // Busy only while the generation is pending (the stage slots have no text
+    // yet). Streaming text is not a live region: tokens are never announced.
+    <div
+      data-ui-surface="live-tail"
+      data-ui-state={state}
+      aria-busy={state === "pending" ? "true" : undefined}
+      style={WRAP_STYLE}
+    >
       <LiveTailBorder state={state} progress={progress}>
         {children}
       </LiveTailBorder>

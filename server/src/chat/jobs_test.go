@@ -37,7 +37,10 @@ func (d *denialTransport) Stream(_ context.Context, _ api.ResolvedConnection, _ 
 
 func waitJob(t *testing.T, m *chat.Manager, chatID int64, id string) chat.JobView {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	// Generous budget: the package runs every case with t.Parallel(), so a
+	// 5 s wall-clock cap fails under a loaded full-suite run even when the job
+	// is healthy. A real hang still fails, just later.
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		view, ok := m.GetJob(chatID, id)
 		if ok && (view.State == chat.JobDone || view.State == chat.JobError || view.State == chat.JobCancelled) {

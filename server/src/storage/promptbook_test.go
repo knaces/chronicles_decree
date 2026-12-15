@@ -17,7 +17,7 @@ func TestPromptbookCRUD(t *testing.T) {
 	first, err := store.UpsertPromptbook(ctx, storage.PromptbookRecord{
 		Name: "style", Note: "tone", Text: "Write tersely.",
 		Placement: "post", Scope: `["user"]`,
-	})
+	}, 0)
 	if err != nil {
 		t.Fatalf("UpsertPromptbook: %v", err)
 	}
@@ -33,7 +33,7 @@ func TestPromptbookCRUD(t *testing.T) {
 
 	second, err := store.UpsertPromptbook(ctx, storage.PromptbookRecord{
 		Name: "safety", Text: "No gore.",
-	})
+	}, 0)
 	if err != nil {
 		t.Fatalf("UpsertPromptbook second: %v", err)
 	}
@@ -47,7 +47,7 @@ func TestPromptbookCRUD(t *testing.T) {
 	// Upsert by name updates in place and preserves created_at/position.
 	updated, err := store.UpsertPromptbook(ctx, storage.PromptbookRecord{
 		Name: "style", Text: "Write vividly.",
-	})
+	}, 0)
 	if err != nil {
 		t.Fatalf("UpsertPromptbook update: %v", err)
 	}

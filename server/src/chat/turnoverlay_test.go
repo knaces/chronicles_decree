@@ -10,6 +10,8 @@ import (
 
 // TestTurnScopeF2BreadthBoundaryNewestUser pins breadth: two user turns make
 // the newer one the boundary; the earlier turn is sealed and never in scope.
+// A boundary-only history yields the identity slot alone: pending slots come
+// from an active generation, never from derivation.
 func TestTurnScopeF2BreadthBoundaryNewestUser(t *testing.T) {
 	t.Parallel()
 	m, _, _, chatID := newReplyStack(t)
@@ -35,11 +37,16 @@ func TestTurnScopeF2BreadthBoundaryNewestUser(t *testing.T) {
 	if !ok || identity.Committed != second.ID || len(identity.Candidates) != 0 || identity.Pending {
 		t.Fatalf("user identity slot = %+v", identity)
 	}
-	main, ok := syncSlotByKey(snap.CurrentTurn.Slots, "main")
-	if !ok || !main.Pending || main.Committed != 0 {
-		t.Fatalf("empty-tail main slot = %+v", main)
+	if len(snap.CurrentTurn.Slots) != 1 {
+		t.Fatalf("boundary-only slots = %+v, want the identity slot alone", snap.CurrentTurn.Slots)
+	}
+	if main, ok := syncSlotByKey(snap.CurrentTurn.Slots, "main"); ok {
+		t.Fatalf("boundary-only snapshot derived a phantom main slot: %+v", main)
 	}
 	for _, slot := range snap.CurrentTurn.Slots {
+		if slot.Pending {
+			t.Fatalf("boundary-only snapshot has a pending slot: %+v", slot)
+		}
 		if slot.Committed == first.ID {
 			t.Fatalf("earlier prompt %d leaked into scope: %+v", first.ID, slot)
 		}

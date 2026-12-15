@@ -124,7 +124,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **21**
+`schema_version`: **22**
 
 ### `api`
 
@@ -135,6 +135,7 @@ Indexes:
 | 2 | `connection` | TEXT | no | — | no |
 | 3 | `api` | TEXT | no | — | no |
 | 4 | `config` | TEXT | yes | — | no |
+| 5 | `updated_at` | TEXT | yes | — | no |
 
 ### `character`
 
@@ -193,6 +194,7 @@ Indexes:
 | 3 | `provider` | TEXT | no | `''` | no |
 | 4 | `api_id` | INTEGER | no | — | no |
 | 5 | `config` | TEXT | yes | — | no |
+| 6 | `updated_at` | TEXT | yes | — | no |
 
 Indexes:
 
@@ -218,6 +220,7 @@ Foreign keys:
 | 5 | `enabled` | INTEGER | no | `1` | no |
 | 6 | `created_at` | INTEGER | no | `0` | no |
 | 7 | `updated_at` | INTEGER | no | `0` | no |
+| 8 | `updated_at_token` | TEXT | yes | — | no |
 
 Indexes:
 
@@ -237,6 +240,7 @@ Indexes:
 | 5 | `version` | TEXT | no | `''` | no |
 | 6 | `created_at` | INTEGER | no | `0` | no |
 | 7 | `updated_at` | INTEGER | no | `0` | no |
+| 8 | `updated_at_token` | TEXT | yes | — | no |
 
 Indexes:
 
@@ -326,6 +330,7 @@ Indexes:
 | 5 | `position` | REAL | no | `0` | no |
 | 6 | `created_at` | INTEGER | no | — | no |
 | 7 | `updated_at` | INTEGER | no | — | no |
+| 8 | `updated_at_token` | TEXT | yes | — | no |
 
 Indexes:
 
@@ -444,6 +449,7 @@ Indexes:
 | 1 | `name` | TEXT | no | — | no |
 | 2 | `note` | TEXT | yes | — | no |
 | 3 | `config` | TEXT | yes | — | no |
+| 4 | `updated_at` | TEXT | yes | — | no |
 
 ## Chat_[ID].db
 

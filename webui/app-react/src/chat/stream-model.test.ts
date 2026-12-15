@@ -17,6 +17,7 @@ function stage(overrides: Partial<OverlayStage> & { slotKey: string }): OverlayS
     candidates: [],
     index: 0,
     pending: false,
+    streaming: false,
     committedId: 0,
     reservedPosition: 0,
     ...overrides,

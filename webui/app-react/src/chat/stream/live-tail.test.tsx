@@ -88,4 +88,37 @@ describe("LiveTail", () => {
       await view.unmount();
     }
   });
+
+  it("is busy only while the generation is pending, with no live region", async () => {
+    const pending = await mount(
+      <LiveTail state="pending" progress={{ steps: 2, done: 0 }}>
+        <span>tail</span>
+      </LiveTail>,
+    );
+    try {
+      const wrap = pending.container.querySelector<HTMLElement>(
+        '[data-ui-surface="live-tail"]',
+      );
+      expect(wrap?.getAttribute("aria-busy")).toBe("true");
+      // Tokens are never announced: the tail is busy, not a status region.
+      expect(wrap?.querySelector("[aria-live]")).toBeNull();
+      expect(wrap?.querySelector('[role="status"]')).toBeNull();
+    } finally {
+      await pending.unmount();
+    }
+
+    const streaming = await mount(
+      <LiveTail state="streaming" progress={{ steps: 4, done: 1 }}>
+        <span>tail</span>
+      </LiveTail>,
+    );
+    try {
+      const wrap = streaming.container.querySelector<HTMLElement>(
+        '[data-ui-surface="live-tail"]',
+      );
+      expect(wrap?.hasAttribute("aria-busy")).toBe(false);
+    } finally {
+      await streaming.unmount();
+    }
+  });
 });

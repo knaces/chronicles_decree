@@ -19,7 +19,8 @@ func (jm *JobManager) view(job *Job) JobView {
 func (jm *JobManager) viewLocked(job *Job) JobView {
 	v := JobView{
 		ID: job.ID, ChatID: job.ChatID, Member: job.Member, TurnID: job.TurnID,
-		Kind: job.Kind, Operation: job.Operation, State: job.State,
+		ImageID: job.ImageID,
+		Kind:    job.Kind, Operation: job.Operation, State: job.State,
 		Phase: job.Phase, Priority: job.Priority, QueuePos: job.QueuePos,
 		Prompt: job.Prompt, Attempt: job.Attempt, MaxAttempts: jm.genCfgLocked().MaxAttempts,
 		CreatedAt: job.CreatedAt.Unix(), StartedAt: unix(job.StartedAt), FinishedAt: unix(job.FinishedAt),

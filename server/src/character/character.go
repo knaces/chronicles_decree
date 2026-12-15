@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/entitymedia"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/library"
@@ -226,8 +227,19 @@ func (m *Manager) update(ctx context.Context, c, current Character) (Character, 
 	}
 	rec.ID = c.ID
 	rec.CreatedAt = current.CreatedAt
-	saved, err := m.store.UpdateCharacter(ctx, rec)
+	expected, err := storage.ParseRevision(c.ExpectedUpdatedAt)
 	if err != nil {
+		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	}
+	saved, err := m.store.UpdateCharacter(ctx, rec, expected)
+	if err != nil {
+		if errors.Is(err, storage.ErrConflict) {
+			conflict := &apperr.ConflictError{Entity: "character"}
+			if fresh, getErr := m.Get(ctx, c.ID); getErr == nil {
+				conflict.Current = fresh
+			}
+			return Character{}, conflict
+		}
 		return Character{}, err
 	}
 	if imagesProvided {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CHANNEL_PREFIX, HostSync, channelName, newSourceId } from "./sync";
+import { CHANNEL_PREFIX, HostSync, INTENT_TEXT_MAX, channelName, newSourceId } from "./sync";
 import type { HostChannel, HostMessage } from "./sync";
 
 interface FakeChannel extends HostChannel {
@@ -143,5 +143,118 @@ describe("HostSync receiving", () => {
     sync.publishPopoutClosed("party");
     expect(channel.sent).toHaveLength(0);
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("HostSync intents", () => {
+  it("publishes an APP_INTENT with the envelope and its ids", () => {
+    const { sync, channel } = setup("self");
+    sync.publishIntent({ intent: "jump", chatId: 4, turnKey: "turn:9" });
+    expect(channel.sent).toEqual([
+      {
+        type: "APP_INTENT",
+        uiId: "react",
+        sourceId: "self",
+        intent: "jump",
+        chatId: 4,
+        turnKey: "turn:9",
+      },
+    ]);
+  });
+
+  it("delivers a remote intent", () => {
+    const { channel, handler } = setup();
+    const message: HostMessage = {
+      type: "APP_INTENT",
+      uiId: "react",
+      sourceId: "remote",
+      intent: "focus",
+      chatId: 4,
+    };
+    deliver(channel, message);
+    expect(handler).toHaveBeenCalledWith(message);
+  });
+
+  it("drops its own intent echo", () => {
+    const { sync, channel, handler } = setup("self");
+    sync.publishIntent({ intent: "jump", chatId: 4, turnKey: "turn:9" });
+    deliver(channel, channel.sent[0]);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown kind or a mistyped payload", () => {
+    const { channel, handler } = setup();
+    for (const payload of [
+      { type: "APP_INTENT", uiId: "react", sourceId: "remote" },
+      { type: "APP_INTENT", uiId: "react", sourceId: "remote", intent: "explode" },
+      { type: "APP_INTENT", uiId: "react", sourceId: "remote", intent: "jump", chatId: "4" },
+      { type: "APP_INTENT", uiId: "react", sourceId: "remote", intent: "jump", turnKey: 9 },
+      { type: "APP_INTENT", uiId: "react", intent: "jump", chatId: 4 },
+    ]) {
+      deliver(channel, payload);
+    }
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("accepts an insert carrying a non-empty bounded text", () => {
+    const { channel, handler } = setup();
+    const text = "x".repeat(INTENT_TEXT_MAX);
+    deliver(channel, {
+      type: "APP_INTENT",
+      uiId: "react",
+      sourceId: "remote",
+      intent: "insert",
+      chatId: 4,
+      text,
+    });
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler.mock.calls[0][0]).toMatchObject({ intent: "insert", chatId: 4, text });
+  });
+
+  it("drops an insert with a missing, empty, mistyped, or oversized text", () => {
+    const { channel, handler } = setup();
+    for (const text of [undefined, "", 7, "x".repeat(INTENT_TEXT_MAX + 1)]) {
+      deliver(channel, {
+        type: "APP_INTENT",
+        uiId: "react",
+        sourceId: "remote",
+        intent: "insert",
+        chatId: 4,
+        text,
+      });
+    }
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("keeps jump and focus text-free", () => {
+    const { channel, handler } = setup();
+    deliver(channel, {
+      type: "APP_INTENT",
+      uiId: "react",
+      sourceId: "remote",
+      intent: "jump",
+      chatId: 4,
+      turnKey: "turn:9",
+      text: "stray",
+    });
+    deliver(channel, {
+      type: "APP_INTENT",
+      uiId: "react",
+      sourceId: "remote",
+      intent: "focus",
+      chatId: 4,
+      text: "stray",
+    });
+    expect(handler).not.toHaveBeenCalled();
+
+    deliver(channel, {
+      type: "APP_INTENT",
+      uiId: "react",
+      sourceId: "remote",
+      intent: "jump",
+      chatId: 4,
+      turnKey: "turn:9",
+    });
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 });

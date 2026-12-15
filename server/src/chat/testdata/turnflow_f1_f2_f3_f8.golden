@@ -1,0 +1,45 @@
+### F1 greeting open ###
+rows:
+  1000|1|assistant|-|greeting|greeting|Welcome, traveler.
+buffer: anchor=1@1000 scope=0 slots=1
+  slot greeting member=0 committed=1 reserved=1000 candidates=[none] index=0 pending=false
+### F2 first send ###
+rows:
+  1000|1|assistant|-|greeting|greeting|Welcome, traveler.
+  2000|2|user|0|-|-|first prompt
+  3000|3|assistant|-|-|reply|First reply.
+buffer: anchor=2@2000 scope=1 slots=2
+  slot user member=0 committed=2 reserved=2000 candidates=[none] index=0 pending=false
+  slot main member=0 committed=3 reserved=3000 candidates=[main:0] index=0 pending=false
+=== call 0 ===
+--- 0 assistant ---
+Welcome, traveler.
+--- 1 user ---
+first prompt
+### F3 second send ###
+rows:
+  1000|1|assistant|-|greeting|greeting|Welcome, traveler.
+  2000|2|user|0|-|-|first prompt
+  3000|3|assistant|-|-|reply|First reply.
+  4000|4|user|0|-|-|second prompt
+  5000|5|assistant|-|-|reply|Second reply.
+buffer: anchor=4@4000 scope=1 slots=2
+  slot user member=0 committed=4 reserved=4000 candidates=[none] index=0 pending=false
+  slot main member=0 committed=5 reserved=5000 candidates=[main:0] index=0 pending=false
+=== call 1 ===
+--- 0 assistant ---
+Welcome, traveler.
+--- 1 user ---
+first prompt
+--- 2 assistant ---
+First reply.
+--- 3 user ---
+second prompt
+### F8 bounded delete ###
+rows:
+  1000|1|assistant|-|greeting|greeting|Welcome, traveler.
+  2000|2|user|0|-|-|first prompt
+  3000|3|assistant|-|-|reply|First reply.
+buffer: anchor=2@2000 scope=1 slots=2
+  slot user member=0 committed=2 reserved=2000 candidates=[none] index=0 pending=false
+  slot main member=0 committed=3 reserved=3000 candidates=[db:3] index=0 pending=false

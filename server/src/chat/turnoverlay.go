@@ -41,8 +41,10 @@ func (s turnScope) inTail(row storage.ChatTurn) bool {
 }
 
 // deriveTurnScope computes the scope from full history. turns must be in
-// display order (position, id), as ListChatTurns returns them.
-func deriveTurnScope(chatID int64, turns []storage.ChatTurn) turnScope {
+// display order (position, id), as ListChatTurns returns them. Pending slots
+// are derived from an active generation only; a boundary-only turn yields the
+// identity slot alone.
+func deriveTurnScope(_ int64, turns []storage.ChatTurn) turnScope {
 	scope := turnScope{Turn: &CurrentTurn{index: map[string]*Slot{}}}
 	for _, row := range turns {
 		if !isBoundary(row) {
@@ -85,23 +87,6 @@ func deriveTurnScope(chatID int64, turns []storage.ChatTurn) turnScope {
 		}
 		scope.Tail = append(scope.Tail, row)
 		appendDerivedSlot(turn, row)
-	}
-
-	// An empty tail after a user boundary is a prompt with no reply yet: the
-	// reserved main slot stays pending. A greeting boundary has no reply slot.
-	if len(scope.Tail) == 0 && scope.Boundary.Role == "user" {
-		main := &Slot{
-			Key: "main", TmpID: fmt.Sprintf("TMP_derived_%d_main", chatID),
-			ParentID: scope.Boundary.ID, Reserved: scope.Boundary.Position + 1000,
-			Pending: true, Role: "assistant",
-			Meta: storage.TurnMeta{
-				Slot: "main", Phase: "reply", OwnerKind: "universe",
-				TargetKind: "user", ReplyToTurnID: scope.Boundary.ID,
-				AnchorTurnID: scope.Boundary.ID,
-			},
-		}
-		turn.Slots = append(turn.Slots, main)
-		turn.index[main.Key] = main
 	}
 	return scope
 }

@@ -85,6 +85,14 @@ type Entry struct {
 	Position  float64         `json:"position"`
 	CreatedAt int64           `json:"created_at"`
 	UpdatedAt int64           `json:"updated_at"`
+	// UpdatedAtToken is the RFC3339Nano write token carried in an exported
+	// bundle envelope. It is envelope-only; the integer updated_at above
+	// keeps its display shape. Empty means the envelope has no token yet.
+	UpdatedAtToken string `json:"updated_at_token,omitempty"`
+	// ExpectedUpdatedAt is request-only: the integer updated_at revision the
+	// caller last read, carried as an opaque string. A non-empty value makes
+	// the write conditional; it is never persisted or echoed.
+	ExpectedUpdatedAt string `json:"expected_updated_at,omitempty"`
 	// Created is the decoded creation date (YYYY-MM-DD) from the name code.
 	Created string `json:"created,omitempty"`
 }
@@ -175,6 +183,10 @@ func (m *Manager) Upsert(ctx context.Context, entry Entry) (Entry, error) {
 	}
 	entry.Placement = placement
 	entry.Scope = scope
+	expected, err := storage.ParseRevision(entry.ExpectedUpdatedAt)
+	if err != nil {
+		return Entry{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	}
 	if !identity.HasPrefix(entry.Name) {
 		existing, err := m.Find(ctx, entry.Name)
 		switch {
@@ -194,8 +206,15 @@ func (m *Manager) Upsert(ctx context.Context, entry Entry) (Entry, error) {
 		Name: entry.Name, Note: entry.Note, Text: entry.Text,
 		Placement: entry.Placement, Scope: promptscope.Encode(entry.Scope),
 		CreatedBy: entry.CreatedBy, Version: entry.Version,
-	})
+	}, expected)
 	if err != nil {
+		if errors.Is(err, storage.ErrConflict) {
+			conflict := &apperr.ConflictError{Entity: "promptbook entry"}
+			if current, getErr := m.Get(ctx, entry.Name); getErr == nil {
+				conflict.Current = current
+			}
+			return Entry{}, conflict
+		}
 		return Entry{}, err
 	}
 	// The static block changed: every open session rebuilds.
@@ -379,7 +398,7 @@ func (m *Manager) MigrateLegacyNames(ctx context.Context) error {
 func (m *Manager) renameProfileRefs(ctx context.Context, renamed map[string]string) error {
 	// One transaction: the config read, the reference rewrite, and the write
 	// cannot interleave with a concurrent profile patch.
-	_, err := m.store.UpdateUserTx(ctx, func(user storage.UserRecord) (storage.UserRecord, error) {
+	_, err := m.store.UpdateUserTx(ctx, "", func(user storage.UserRecord) (storage.UserRecord, error) {
 		if strings.TrimSpace(user.Config) == "" {
 			return user, nil
 		}

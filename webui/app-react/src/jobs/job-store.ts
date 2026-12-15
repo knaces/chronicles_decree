@@ -11,8 +11,8 @@
 import { createStore } from "zustand/vanilla";
 import type { StoreApi } from "zustand/vanilla";
 import { ApiError, apiJSON } from "../api/http";
-import { reduceJobFrame, reduceJobSnapshot } from "./job-reducer";
-import type { JobStoreState } from "./job-reducer";
+import { DEFAULT_JOB_TRANSPORT, reduceJobFrame, reduceJobSnapshot } from "./job-reducer";
+import type { JobStoreState, JobTransportState } from "./job-reducer";
 import {
   isTerminalPhase,
   isTextKind,
@@ -24,11 +24,12 @@ import {
 import type { JobKind, JobRecord } from "./job-types";
 import type { JobView } from "../chat/data/wire";
 
-export type { JobStoreState } from "./job-reducer";
+export type { JobStoreState, JobTransportState } from "./job-reducer";
 
 export const MAX_RECORDS = 200;
 
 const ATTEMPT_PREFIX = "attempt:";
+const FALLBACK_TRANSPORT_ERROR = "The job list could not be refreshed.";
 
 export interface JobAttemptInput {
   requestId: string;
@@ -40,9 +41,15 @@ export interface JobAttemptInput {
 export interface JobStore {
   getState(): JobStoreState;
   subscribe(listener: (state: JobStoreState) => void): () => void;
+  setTransport(patch: Partial<JobTransportState>): void;
+  reportTransportError(message: string): void;
+  clearTransportError(): void;
+  setOnline(online: boolean): void;
+  setLoading(loading: boolean): void;
   openAttempt(input: JobAttemptInput): string;
   applyFrame(event: string, data: unknown): void;
   mergeSnapshot(views: readonly JobView[]): void;
+  reconcileActive(chatId: number, activeIds: readonly string[]): void;
   acceptAttempt(requestId: string, view: JobView): void;
   sealAttempt(requestId: string): void;
   failAttempt(requestId: string, error: string, definitive: boolean): void;
@@ -89,7 +96,7 @@ function capRecords(state: JobStoreState): JobStoreState {
     const record = byId[order[index]];
     if (record && isTerminalPhase(record.phase)) drop(index);
   }
-  return order.length === original ? state : { byId, order };
+  return order.length === original ? state : { ...state, byId, order };
 }
 
 export function createJobStore(): JobStore {
@@ -99,8 +106,35 @@ export function createJobStore(): JobStore {
   }));
 
   const commit = (state: JobStoreState): void => {
-    const capped = capRecords(state);
-    if (capped !== store.getState()) store.setState(capped);
+    const current = store.getState();
+    // Reducers return only `{ byId, order }`; carry the ephemeral transport
+    // signal across every commit so a poll error never clears on a snapshot.
+    const preserved =
+      current.transport === undefined || state.transport === current.transport
+        ? state
+        : state.transport === undefined
+          ? { ...state, transport: current.transport }
+          : state;
+    const capped = capRecords(preserved);
+    if (capped !== current) store.setState(capped);
+  };
+
+  const setTransport = (patch: Partial<JobTransportState>): void => {
+    const current = store.getState();
+    const prev = current.transport ?? DEFAULT_JOB_TRANSPORT;
+    const next: JobTransportState = {
+      online: patch.online ?? prev.online,
+      error: patch.error === undefined ? prev.error : patch.error,
+      loading: patch.loading ?? prev.loading,
+    };
+    if (
+      prev.online === next.online &&
+      prev.error === next.error &&
+      prev.loading === next.loading
+    ) {
+      return;
+    }
+    store.setState({ ...current, transport: next });
   };
 
   const findRecordId = (match: (record: JobRecord) => boolean): string | null => {
@@ -139,6 +173,26 @@ export function createJobStore(): JobStore {
     getState: () => store.getState(),
 
     subscribe: (listener) => store.subscribe((state) => listener(state)),
+
+    setTransport,
+
+    reportTransportError(message) {
+      setTransport({
+        error: message.trim() === "" ? FALLBACK_TRANSPORT_ERROR : message,
+      });
+    },
+
+    clearTransportError() {
+      setTransport({ error: null });
+    },
+
+    setOnline(online) {
+      setTransport({ online });
+    },
+
+    setLoading(loading) {
+      setTransport({ loading });
+    },
 
     openAttempt(input) {
       const state = store.getState();
@@ -181,6 +235,35 @@ export function createJobStore(): JobStore {
 
     mergeSnapshot(views) {
       commit(reduceJobSnapshot(store.getState(), views));
+    },
+
+    /**
+     * The server list is the live-set authority (ui-chat-stream.md 7): a
+     * queued/running server-id record this chat reports but the snapshot no
+     * longer lists never finishes, so it closes as done/unconfirmed.
+     * `attempt:` records are client-only and terminal records already ended.
+     */
+    reconcileActive(chatId, activeIds) {
+      if (!(chatId > 0)) return;
+      const state = store.getState();
+      const active = new Set(activeIds);
+      const byId = { ...state.byId };
+      let changed = false;
+      for (const id of state.order) {
+        const record = byId[id];
+        if (!record) continue;
+        if (record.chatId !== chatId) continue;
+        if (!isTextKind(record.kind)) continue;
+        if (record.phase !== "queued" && record.phase !== "running") continue;
+        if (id.startsWith(ATTEMPT_PREFIX) || active.has(id)) continue;
+        const next: JobRecord = { ...record, phase: "done", phaseLabel: "unconfirmed" };
+        delete next.liveText;
+        delete next.queuePosition;
+        byId[id] = next;
+        changed = true;
+      }
+      if (!changed) return;
+      commit({ byId, order: state.order });
     },
 
     acceptAttempt(requestId, view) {

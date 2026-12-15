@@ -148,6 +148,11 @@ type Entry struct {
 	BM25Enabled      bool
 	Vector           *VectorSpec
 	Probability      float64
+	// UpdatedAtToken is the editor compare token of the row backing a
+	// profile (user) entry. Empty for homes without a token column (universe
+	// card, chat DB); the HTTP layer returns it as the entry's
+	// `updated_at_token`.
+	UpdatedAtToken string
 	// ProbabilitySet distinguishes an omitted probability from an explicit
 	// 0. A configured 0 disables the probability method; an omitted value
 	// leaves the entry eligible for the no-method always-on default.

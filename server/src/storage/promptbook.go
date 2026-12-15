@@ -73,8 +73,15 @@ func (m *Manager) GetPromptbook(ctx context.Context, name string) (PromptbookRec
 }
 
 // UpsertPromptbook inserts or updates by name. New entries get the next
-// position slot (MAX + 1000); CreatedAt is preserved across updates.
-func (m *Manager) UpsertPromptbook(ctx context.Context, rec PromptbookRecord) (PromptbookRecord, error) {
+// position slot (MAX + 1000); CreatedAt is preserved across updates. expected
+// is the integer updated_at revision the caller last read (0 = unconditional);
+// the compare and the write share one transaction.
+//
+// Promptbook has no RFC3339 token column and none may be added, so the stored
+// integer updated_at doubles as the revision token: it is max(unix_now,
+// previous+1), which means a rapid burst of writes yields second values that
+// run ahead of the wall clock. The column is a revision, not a timestamp.
+func (m *Manager) UpsertPromptbook(ctx context.Context, rec PromptbookRecord, expected int64) (PromptbookRecord, error) {
 	now := time.Now().Unix()
 	if rec.CreatedAt == 0 {
 		rec.CreatedAt = now
@@ -92,6 +99,25 @@ func (m *Manager) UpsertPromptbook(ctx context.Context, rec PromptbookRecord) (P
 		return PromptbookRecord{}, fmt.Errorf("storage: upsert promptbook: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	var stored int64
+	err = tx.QueryRowContext(ctx,
+		`SELECT updated_at FROM promptbook WHERE name = ?`, rec.Name).Scan(&stored)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if expected != 0 {
+			return PromptbookRecord{}, ErrConflict
+		}
+	case err != nil:
+		return PromptbookRecord{}, fmt.Errorf("storage: read promptbook %q revision: %w", rec.Name, err)
+	default:
+		if err := compareRevision(stored, expected); err != nil {
+			return PromptbookRecord{}, err
+		}
+		if stored >= rec.UpdatedAt {
+			rec.UpdatedAt = stored + 1
+		}
+	}
 
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO promptbook (name, note, text, placement, scope, created_by, version, position, created_at, updated_at)

@@ -13,9 +13,11 @@
 // Mantine surface; an entry without `onEsc` answers "self" and stays on top.
 // Only the top entry can close, so one Escape always consumes exactly one
 // layer. Mantine's modal answers Escape at window capture before this listener
-// runs, so a surface that owns its own close must keep its entry until the
-// event finishes (dialogs do) -- otherwise the same key would close the layer
-// below as well.
+// runs, so a surface has one of two contracts: either it disables Mantine's
+// Escape (`closeOnEscape={false}`, as `shortcut-help` does, leaving this stack
+// the sole owner) or it keeps its entry until the event finishes (dialogs do
+// via a deferred remove) -- otherwise the same key would close the layer below
+// as well.
 
 import { isEditableTarget } from "./key-scope";
 

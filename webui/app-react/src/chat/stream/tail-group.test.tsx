@@ -77,6 +77,7 @@ function row(partial: {
   member?: number | null;
   provisional?: boolean;
   stale?: boolean;
+  edited?: boolean;
 }): TailRow {
   return {
     row: makeTurn({
@@ -91,6 +92,7 @@ function row(partial: {
               ? "universe:1"
               : "main",
         ...(partial.stale ? { prompt: { stale: true } } : {}),
+        ...(partial.edited ? { edited: true } : {}),
       },
     }),
     stage: partial.stage,
@@ -212,6 +214,40 @@ describe("TailGroup", () => {
       expect(
         view.container.querySelector("[data-stream-composition]")?.textContent,
       ).toBe("Universe + Party: 2 replies");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("keeps the party toggle's controlled body resolvable and stable", async () => {
+    const rows = [
+      row({ id: 2, stage: "party", member: 1, text: "p1" }),
+      row({ id: 3, stage: "party", member: 2, text: "p2" }),
+    ];
+    const view = await mount(<TailGroup {...base({ rows })} />);
+    try {
+      const toggle = view.container.querySelector<HTMLButtonElement>(
+        "[data-stream-party-toggle]",
+      );
+      const controls = toggle?.getAttribute("aria-controls") ?? "";
+      expect(controls).not.toBe("");
+      const body = document.getElementById(controls);
+      expect(body).not.toBeNull();
+      expect(body?.hasAttribute("hidden")).toBe(false);
+      expect(body?.textContent).toContain("p1");
+      expect(body?.textContent).toContain("p2");
+
+      await act(async () => {
+        toggle?.click();
+      });
+
+      // The same element is still the controlled body, now hidden and empty.
+      const collapsedBody = document.getElementById(
+        toggle?.getAttribute("aria-controls") ?? "",
+      );
+      expect(collapsedBody).toBe(body);
+      expect(collapsedBody?.hasAttribute("hidden")).toBe(true);
+      expect(collapsedBody?.textContent).toBe("");
     } finally {
       await view.unmount();
     }
@@ -368,6 +404,56 @@ describe("TailGroup", () => {
     const view = await mount(<TailGroup {...base({ rows })} />);
     try {
       expect(view.container.textContent).toContain("Stale");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("shows the Edited badge only on committed edited rows", async () => {
+    const rows = [
+      row({ id: 5, stage: "primary", text: "refined", edited: true }),
+      row({ id: 6, stage: "primary", text: "plain" }),
+      row({
+        id: 7,
+        stage: "party",
+        member: 1,
+        text: "streaming",
+        edited: true,
+        provisional: true,
+      }),
+    ];
+    const view = await mount(<TailGroup {...base({ rows })} />);
+    try {
+      const card = (id: number) =>
+        view.container.querySelector<HTMLElement>(
+          `[data-ui-surface="chat-message"][data-stream-row="${id}"]`,
+        );
+      expect(card(5)?.textContent).toContain("Edited");
+      expect(card(6)?.textContent).not.toContain("Edited");
+      expect(card(7)?.textContent).not.toContain("Edited");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("fits the details popover inside a 320px viewport", async () => {
+    const systemRows = [
+      makeTurn({ id: 40, role: "system", text: "lore entry", meta: { system: true } }),
+    ];
+    const view = await mount(<TailGroup {...base({ systemRows })} />);
+    try {
+      const details = view.container.querySelector<HTMLButtonElement>('[aria-label="Details"]');
+      await act(async () => {
+        details?.click();
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      const panel = document.body.querySelector<HTMLElement>("[data-stream-details-panel]");
+      const dropdown = panel?.parentElement;
+      // The dropdown may never exceed the viewport; happy-dom does not keep a
+      // `width: min(...)` inline value, so the max-width is the observable guard.
+      expect(dropdown?.style.maxWidth).toBe("92vw");
     } finally {
       await view.unmount();
     }

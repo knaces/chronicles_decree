@@ -3,13 +3,15 @@
 // annotation and the stream is pending or streaming, so a finished ring is
 // never visible. Ordinals come from `item.ordinal` only.
 
-import type { CSSProperties, ReactElement } from "react";
-import { Stack, Text } from "@mantine/core";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
+import { Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { IconMessagePlus } from "@tabler/icons-react";
 import { BoundaryCard } from "./boundary-card";
 import { GreetingCard } from "./greeting-card";
 import { LiveTail } from "./live-tail";
 import { MessageCard } from "./message-card";
 import { TailGroup } from "./tail-group";
+import { EmptyStateBlock } from "../../panels/state-blocks";
 import type { StreamTurnContext } from "./chat-stream";
 import type { MediaItem } from "./media-block";
 import type { StageTextStore } from "./stage-text";
@@ -30,6 +32,16 @@ export interface StreamTurnProps {
   openerActions?: MenuAction[];
   openerVariants?: VariantControlProps | null;
   onVariant?(row: TailRow, delta: -1 | 1): void;
+  /** Rendered above the opener card (a generation error or cancel notice). */
+  notice?: ReactNode;
+  /** Stops the current generation from the live-tail header or empty tail. */
+  onStop?(): void;
+  /** Broken tail (R5): generate the missing reply for this turn's opener. */
+  onGenerate?(): void;
+  generateDisabled?: boolean;
+  generateReason?: string;
+  /** Live-generation gate for a row's variant stepper. */
+  variantGate?(row: TailRow): { disabled: boolean; reason?: string };
   /** Party member id -> display name; absent keeps the badge-only card. */
   memberNameFor?(member: number | null): string | null;
   /** Reasoning text per row; `ChatTurn` carries none (8). */
@@ -72,6 +84,12 @@ export function StreamTurn({
   openerActions = [],
   openerVariants = null,
   onVariant,
+  notice,
+  onStop,
+  onGenerate,
+  generateDisabled = false,
+  generateReason,
+  variantGate,
   memberNameFor,
   reasoningFor,
   mediaFor,
@@ -102,6 +120,8 @@ export function StreamTurn({
       groupActions={groupActions}
       onGrowth={ctx.onGrowth}
       onVariant={onVariant}
+      onStop={onStop}
+      variantGate={variantGate}
       memberNameFor={memberNameFor}
       reasoningFor={reasoningFor}
       mediaFor={mediaFor}
@@ -122,8 +142,16 @@ export function StreamTurn({
       tail
     );
 
+  const lastItem = model.items[model.items.length - 1];
+  const brokenTail =
+    model.status === "broken" &&
+    item.kind === "turn" &&
+    item.opener !== null &&
+    lastItem?.key === item.key;
+
   return (
     <Stack gap="sm" data-stream-turn-body style={ROOT_STYLE}>
+      {notice}
       {item.kind === "greeting" && item.opener ? (
         <GreetingCard
           row={item.opener}
@@ -139,6 +167,43 @@ export function StreamTurn({
         />
       ) : null}
       {body}
+      {brokenTail ? (
+        <Stack gap="xs" data-ui-surface="chat-empty-tail" data-ui-state="broken" style={ROOT_STYLE}>
+          <Group justify="center">
+            <Badge size="xs" variant="light" color="gray" data-empty-tail-label>
+              No reply yet
+            </Badge>
+          </Group>
+          <EmptyStateBlock
+            icon={<IconMessagePlus size={28} />}
+            title="This chat ends with your message"
+            description="No response has been generated for this turn."
+            action={
+              <Group gap="xs">
+                <Button
+                  data-ui-action="generate-reply"
+                  size="compact-sm"
+                  disabled={generateDisabled}
+                  title={generateReason}
+                  onClick={onGenerate}
+                >
+                  Generate reply
+                </Button>
+                {onStop && generateDisabled ? (
+                  <Button
+                    data-ui-action="stop-generation"
+                    size="compact-sm"
+                    variant="light"
+                    onClick={onStop}
+                  >
+                    Stop generation
+                  </Button>
+                ) : null}
+              </Group>
+            }
+          />
+        </Stack>
+      ) : null}
     </Stack>
   );
 }

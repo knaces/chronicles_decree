@@ -3,7 +3,7 @@
 // bubble, so it spans the stream width with `min-width:0` and no prose measure
 // cap (design spec 1.2, O-07).
 
-import type { CSSProperties, ReactElement } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { ActionIcon, Badge, Group, Paper, Text, Tooltip } from "@mantine/core";
 import { IconDotsVertical } from "@tabler/icons-react";
 import { CardMenu } from "./message-card";
@@ -15,6 +15,8 @@ export interface BoundaryCardProps {
   row: ChatTurn;
   ordinal: number;
   actions?: MenuAction[];
+  /** Replaces the internal kebab when supplied (P2-10); absent renders today's DOM. */
+  actionBar?: ReactNode;
 }
 
 const CARD_STYLE: CSSProperties = {
@@ -42,6 +44,7 @@ export function BoundaryCard({
   row,
   ordinal,
   actions = [],
+  actionBar,
 }: BoundaryCardProps): ReactElement {
   return (
     <CardMenu actions={actions} target={row}>
@@ -62,7 +65,9 @@ export function BoundaryCard({
               <Text style={META_STYLE}>#{row.id}</Text>
               <Text style={META_STYLE}>Turn {ordinal}</Text>
             </Group>
-            {actions.length > 0 ? (
+            {actionBar !== undefined ? (
+              actionBar
+            ) : actions.length > 0 ? (
               <Tooltip label="Message actions">
                 <ActionIcon
                   aria-label="Message actions"

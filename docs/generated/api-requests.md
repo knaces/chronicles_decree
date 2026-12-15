@@ -26,23 +26,24 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `defaultsImportRequest` | POST /profile/defaults/import |
 | `deleteTurnsRequest` | POST /chats/{id}/turns/delete |
 | `editTurnRequest` | PATCH /chats/{id}/turns/{turnID} |
+| `entryBody` | PUT /lorebook/entry |
 | `favoriteReorderRequest` | POST /chats/{id}/favorites/reorder |
 | `favoriteRequest` | POST /chats/{id}/favorites |
 | `guidedCardRequest` | POST /guided/preview |
 | `guidedSaveRequest` | PUT /guided/{kind} |
-| `lorebooks.Spec` | POST /lorebook/entry, PUT /lorebook/entry |
+| `lorebooks.Spec` | POST /lorebook/entry |
 | `moveTurnRequest` | POST /chats/{id}/turns/{turnID}/move |
 | `previewCompressionRequest` | POST /lorebook/entry/compress/preview |
 | `putPartyRequest` | PUT /chats/{id}/party/{memberID} |
 | `putPromptbookRequest` | PUT /promptbook/{name} |
 | `putQuickReplyRequest` | PUT /quickreplies/{name} |
 | `putSecretRequest` | PUT /secrets/{name} |
+| `putUniverseRequest` | PUT /universes/{name} |
 | `readUIStateRequest` | POST /ui-state/read |
 | `scrollSharesRequest` | POST /connections/scroll-shares |
 | `seedReimportRequest` | POST /profile/seeds/reimport |
 | `turnEditingRequest` | POST /chats/{id}/turns/{turnID}/editing |
 | `universe.CharacterCard` | POST /universes/{name}/characters, PUT /universes/{name}/characters/{key} |
-| `universe.Universe` | PUT /universes/{name} |
 | `user.Profile` | PUT /user |
 | `user.ProfilePatch` | PATCH /user |
 
@@ -103,6 +104,8 @@ Defined in `server/src/api/types.go`.
 | `Connection` | `connection` | `string` | base URL (api endpoint mode) |
 | `Protocol` | `protocol` | `string` | provider transport: openai, koboldcpp, openrouter, nanogpt |
 | `Config` | `config` | `*APIConfig` |  |
+| `UpdatedAt` | `updated_at` | `string` | UpdatedAt is the RFC3339Nano write token returned by every read. |
+| `ExpectedUpdatedAt` | `expected_updated_at` | `string` | ExpectedUpdatedAt is request-only: the token the caller last read. A non-empty value makes the write conditional. |
 
 ## `api.Connection`
 
@@ -116,6 +119,8 @@ Defined in `server/src/api/types.go`.
 | `Provider` | `provider` | `string` | upstream router/aggregator label |
 | `APIID` | `api_id` | `int64` |  |
 | `Config` | `config` | `*ConnectionConfig` |  |
+| `UpdatedAt` | `updated_at` | `string` | UpdatedAt is the RFC3339Nano write token returned by every read. |
+| `ExpectedUpdatedAt` | `expected_updated_at` | `string` | ExpectedUpdatedAt is request-only: the token the caller last read. A non-empty value makes the write conditional. |
 
 ## `bookBody`
 
@@ -124,6 +129,7 @@ Defined in `server/src/httpapi/lorebook_routes.go`.
 | Field | JSON | Type | Notes |
 |---|---|---|---|
 | `Entries` | `entries` | `map[string]lorebooks.Spec` |  |
+| `ExpectedUpdatedAt` | `expected_updated_at` | `string` | ExpectedUpdatedAt is the book's updated_at_token the caller last read; empty means an unconditional write. |
 
 ## `character.Character`
 
@@ -149,6 +155,8 @@ Defined in `server/src/character/sheet.go`.
 | `SourceKey` | `source_key` | `string` |  |
 | `CreatedAt` | `created_at` | `int64` |  |
 | `UpdatedAt` | `updated_at` | `int64` |  |
+| `UpdatedAtToken` | `updated_at_token` | `string` | UpdatedAtToken is the RFC3339Nano write token carried in an exported sheet envelope. It is envelope-only: the integer updated_at above keeps its display shape. Empty means the envelope has no token yet. |
+| `ExpectedUpdatedAt` | `expected_updated_at` | `string` | ExpectedUpdatedAt is request-only: the integer updated_at revision the caller last read, carried as an opaque string. A non-empty value makes the write conditional; it is never persisted or echoed. |
 | `Created` | `created` | `string` | Created is the decoded creation date (YYYY-MM-DD) from the name's date code. It is derived on read and never stored. |
 
 ## `chat.ImagePromptRequest`
@@ -262,6 +270,15 @@ Defined in `server/src/httpapi/turn_routes.go`.
 |---|---|---|---|
 | `Text` | `text` | `string` |  |
 
+## `entryBody`
+
+Defined in `server/src/httpapi/lorebook_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `(embedded)` | — | `lorebooks.Spec` |  |
+| `ExpectedUpdatedAt` | `expected_updated_at` | `string` | ExpectedUpdatedAt is the entry's updated_at_token the caller last read; empty means an unconditional write. |
+
 ## `favoriteReorderRequest`
 
 Defined in `server/src/httpapi/favorite_routes.go`.
@@ -361,6 +378,7 @@ Defined in `server/src/httpapi/promptbook_routes.go`.
 | `Scope` | `scope` | `[]string` |  |
 | `CreatedBy` | `created_by` | `string` |  |
 | `Version` | `version` | `string` |  |
+| `ExpectedUpdatedAt` | `expected_updated_at` | `string` | ExpectedUpdatedAt is the integer updated_at revision the caller last read, sent as an opaque string; empty means an unconditional write. |
 
 ## `putQuickReplyRequest`
 
@@ -371,6 +389,7 @@ Defined in `server/src/httpapi/quickreply_routes.go`.
 | `Text` | `text` | `string` |  |
 | `Shortcut` | `shortcut` | `string` |  |
 | `Category` | `category` | `string` |  |
+| `ExpectedUpdatedAt` | `expected_updated_at` | `string` | ExpectedUpdatedAt is the updated_at_token the caller last read; empty means an unconditional write. |
 
 ## `putSecretRequest`
 
@@ -380,6 +399,15 @@ Defined in `server/src/httpapi/secret_routes.go`.
 |---|---|---|---|
 | `Value` | `value` | `string` |  |
 | `Account` | `account` | `string` |  |
+
+## `putUniverseRequest`
+
+Defined in `server/src/httpapi/universe_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `(embedded)` | — | `universe.Universe` |  |
+| `ExpectedUpdatedAt` | `expected_updated_at` | `string` | ExpectedUpdatedAt is the card envelope's updated_at token the caller last read; empty means an unconditional write. |
 
 ## `readUIStateRequest`
 
@@ -440,27 +468,6 @@ Defined in `server/src/universe/types.go`.
 | `Entries` | `entries` | `map[string]lorebooks.Spec` |  |
 | `Config` | `config` | `map[string]any` |  |
 
-## `universe.Universe`
-
-Defined in `server/src/universe/types.go`.
-
-| Field | JSON | Type | Notes |
-|---|---|---|---|
-| `Name` | `name` | `string` | Name is the unique id; chats reference universes by name. |
-| `Note` | `note` | `string` | Note is meta text (who this is for); never prompt text. |
-| `CreatedBy` | `created_by` | `string` | Flat metadata (top level, deliberately ungrouped). |
-| `Version` | `version` | `string` | free-form string, not semver-parsed |
-| `Tags` | `tags` | `[]string` |  |
-| `Example` | `example` | `string` | Example / PartyExample are plain generation text. Example is the normal universe example; PartyExample is used by party generation. |
-| `PartyExample` | `party_example` | `string` |  |
-| `Instructions` | `instructions` | `[]InstructionSet` | Instructions are the card's base instruction sets, each toggleable on/off per chat (DefaultToggle = starting state). |
-| `PostInstructions` | `post_instructions` | `[]InstructionSet` | PostInstructions are the card's tail instruction sets — same toggleable shape as Instructions, but bound for the volatile block (close to attention) instead of the static block. |
-| `Scenarios` | `scenarios` | `[]Scenario` | Scenarios are single-select adjustments expanding the card (one active per chat); each carries its own entry greetings. |
-| `Lorebook` | `lorebook` | `map[string]lorebooks.Spec` | Lorebook holds universe-scoped references keyed by rule name. Read-only template data; the engine normalizes defaults. |
-| `Regex` | `regex` | `regex.RuleSet` | Regex holds card-scoped transforms. They run before the profile's user.config.regex rules; inbound history rules can strip setup/tracking markup before the model sees it. |
-| `Characters` | `characters` | `[]CharacterCard` | Characters are cards shipped in <folder>/characters/*.json. They are predefined party members (static assets, like lorebook entries): imported or reset into the profile library, never referenced by the card. Populated by the loader, never written. |
-| `Images` | `images` | `[]imageasset.Asset` | Images is the tagged cover gallery stored in <folder>/images/. The first asset is the default cover. |
-
 ## `user.Profile`
 
 Defined in `server/src/user/user.go`.
@@ -470,6 +477,8 @@ Defined in `server/src/user/user.go`.
 | `Name` | `name` | `string` | Name is the user identity injected into the prompt as the "chat defines" static block. |
 | `Note` | `note` | `string` | Note is meta text; never prompt text. |
 | `Config` | `config` | `map[string]any` | Config is an opaque JSON slot for user-stored attachments (promptbook references) and preferences. Shape is owned by the consuming systems. |
+| `UpdatedAt` | `updated_at` | `string` | UpdatedAt is the row's RFC3339Nano write token, returned by every readable call. Empty means the row has no token yet, so the next conditional write is unconditional. |
+| `ExpectedUpdatedAt` | `expected_updated_at` | `string` | ExpectedUpdatedAt is request-only: the token the caller last read. A non-empty value makes the write conditional; it is never persisted or echoed. |
 
 ## `user.ProfilePatch`
 
@@ -481,4 +490,5 @@ Defined in `server/src/user/user.go`.
 | `Note` | `note` | `*string` |  |
 | `Config` | `config` | `map[string]any` |  |
 | `Clear` | `clear` | `[]string` |  |
+| `ExpectedUpdatedAt` | `expected_updated_at` | `string` | ExpectedUpdatedAt is request-only: the token the caller last read. A non-empty value makes the write conditional. |
 

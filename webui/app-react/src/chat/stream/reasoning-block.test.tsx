@@ -90,4 +90,22 @@ describe("ReasoningBlock", () => {
       await view.unmount();
     }
   });
+
+  it("points the toggle at the body it controls", async () => {
+    const view = await mount(
+      <ReasoningBlock text={TEXT} expanded={false} onToggle={() => {}} />,
+    );
+    try {
+      const toggle = view.container.querySelector<HTMLButtonElement>(
+        "[data-reasoning-toggle]",
+      );
+      const controls = toggle?.getAttribute("aria-controls") ?? "";
+      expect(controls).not.toBe("");
+      const body = document.getElementById(controls);
+      expect(body).toBe(bodyOf(view.container));
+      expect(body?.getAttribute("data-reasoning-body")).toBe("collapsed");
+    } finally {
+      await view.unmount();
+    }
+  });
 });

@@ -54,16 +54,22 @@ export interface ErrorBlockProps {
   title: ReactNode;
   message: ReactNode;
   retry?: () => void;
+  /** Label of the retry action; a stream resync says "Resync". */
+  retryLabel?: string;
   requestId?: string;
   minHeight?: number;
+  /** Extra actions below the message (a repair menu, a resync entry). */
+  children?: ReactNode;
 }
 
 export function ErrorBlock({
   title,
   message,
   retry,
+  retryLabel = "Retry",
   requestId,
   minHeight = STATE_BLOCK_MIN_HEIGHT,
+  children,
 }: ErrorBlockProps): ReactElement {
   return (
     <Alert
@@ -98,10 +104,11 @@ export function ErrorBlock({
         {retry ? (
           <Group justify="flex-end">
             <Button size="compact-sm" color="red" variant="light" onClick={retry}>
-              Retry
+              {retryLabel}
             </Button>
           </Group>
         ) : null}
+        {children}
       </Stack>
     </Alert>
   );

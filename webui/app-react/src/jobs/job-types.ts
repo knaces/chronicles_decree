@@ -92,6 +92,7 @@ export interface JobRecord {
   kind: JobKind;
   chatId: number | null;
   member?: number;
+  imageId?: number;
   phase: JobPhase;
   phaseLabel?: string;
   title: string;
@@ -137,6 +138,7 @@ export function toJobRecord(view: JobView): JobRecord {
     dismissed: false,
   };
   if (typeof view.member === "number" && view.member > 0) record.member = view.member;
+  if (typeof view.image_id === "number" && view.image_id > 0) record.imageId = view.image_id;
   if (typeof view.turn_id === "number" && view.turn_id > 0) record.targetTurnId = view.turn_id;
   if (typeof view.attempt === "number" && view.attempt > 0) record.attempt = view.attempt;
   if (typeof view.max_attempts === "number" && view.max_attempts > 0) {

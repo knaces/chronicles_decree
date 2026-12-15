@@ -71,7 +71,7 @@ func TestInstructGroupingProfileOverride(t *testing.T) {
 	raw := `{"instruct_grouping":{"instruct_system_header":"","instruct_system_footer":""}}`
 	if err := store.UpdateUser(context.Background(), storage.UserRecord{
 		ID: 1, Name: "User", Config: raw,
-	}); err != nil {
+	}, ""); err != nil {
 		t.Fatalf("UpdateUser: %v", err)
 	}
 

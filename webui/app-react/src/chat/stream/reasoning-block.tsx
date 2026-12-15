@@ -2,6 +2,7 @@
 // clamp; expanded is the full text. Neither state introduces an inner scroller:
 // the card grows and the stream remains the only scroller (spec 1.3 rule 5).
 
+import { useId } from "react";
 import type { CSSProperties, ReactElement } from "react";
 
 export interface ReasoningBlockProps {
@@ -50,9 +51,12 @@ export function ReasoningBlock({
   expanded,
   onToggle,
 }: ReasoningBlockProps): ReactElement {
+  // `useId` yields `:r0:`; the colons are stripped so the id is selector-safe.
+  const bodyId = `reasoning-${useId().replace(/:/g, "")}`;
   return (
     <div data-reasoning-block style={ROOT_STYLE}>
       <div
+        id={bodyId}
         data-reasoning-body={expanded ? "expanded" : "collapsed"}
         style={expanded ? EXPANDED_BODY_STYLE : COLLAPSED_BODY_STYLE}
       >
@@ -62,6 +66,7 @@ export function ReasoningBlock({
         type="button"
         data-reasoning-toggle
         aria-expanded={expanded}
+        aria-controls={bodyId}
         onClick={onToggle}
         style={TOGGLE_STYLE}
       >

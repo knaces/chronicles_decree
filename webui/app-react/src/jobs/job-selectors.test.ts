@@ -15,7 +15,9 @@ import {
   selectDock,
   selectFeed,
   selectLive,
+  selectQueued,
   selectReplyRecords,
+  selectTransport,
   selectWorstStatus,
 } from "./job-selectors";
 import { toJobRecord } from "./job-types";
@@ -32,6 +34,28 @@ function stateOf(records: JobRecord[]): JobStoreState {
     order: records.map((record) => record.id),
   };
 }
+
+describe("selectTransport", () => {
+  it("returns the defaults when the optional transport field is absent", () => {
+    expect(selectTransport(stateOf([]))).toEqual({
+      online: true,
+      error: null,
+      loading: false,
+    });
+  });
+
+  it("reads the ephemeral transport signal when present", () => {
+    const state: JobStoreState = {
+      ...stateOf([]),
+      transport: { online: false, error: "link down", loading: true },
+    };
+    expect(selectTransport(state)).toEqual({
+      online: false,
+      error: "link down",
+      loading: true,
+    });
+  });
+});
 
 describe("selectFeed", () => {
   it("scopes to one chat plus entity images and excludes dismissed", () => {
@@ -62,6 +86,24 @@ describe("selectLive", () => {
       rec({ id: "e", phase: "error" }),
     ]);
     expect(selectLive(state).map((record) => record.id)).toEqual(["q", "r"]);
+  });
+});
+
+describe("selectQueued", () => {
+  it("keeps queued and paused/offline records only, newest first", () => {
+    const state = stateOf([
+      rec({ id: "q1", chatId: 1, phase: "queued" }),
+      rec({ id: "run", chatId: 1, phase: "running" }),
+      rec({ id: "paused", chatId: 1, phase: "running", retryAfter: 8 }),
+      rec({ id: "offline", chatId: 1, phase: "queued", networkIssue: true }),
+      rec({ id: "done", chatId: 1, phase: "done" }),
+      rec({ id: "other", chatId: 2, phase: "queued" }),
+    ]);
+    expect(selectQueued(state, { chatId: 1 }).map((record) => record.id)).toEqual([
+      "q1",
+      "paused",
+      "offline",
+    ]);
   });
 });
 

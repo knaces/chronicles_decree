@@ -91,13 +91,15 @@ func (m *Manager) nameTaken(ctx context.Context) func(string) bool {
 }
 
 // sheetForFingerprint drops volatile fields so a re-import of the same
-// content compares equal.
+// content compares equal. The write token is one of them: it is envelope
+// metadata, not content.
 func sheetForFingerprint(c Character) Character {
 	c.ID = 0
 	c.Source = ""
 	c.SourceKey = ""
 	c.CreatedAt = 0
 	c.UpdatedAt = 0
+	c.UpdatedAtToken = ""
 	c.Created = ""
 	c.Images = nil
 	return c
@@ -163,7 +165,7 @@ func (m *Manager) Import(ctx context.Context, source, key string, c Character) (
 		return Character{}, err
 	}
 	if c.ID > 0 {
-		saved, err := m.store.UpdateCharacter(ctx, rec)
+		saved, err := m.store.UpdateCharacter(ctx, rec, 0)
 		if err != nil {
 			return Character{}, err
 		}

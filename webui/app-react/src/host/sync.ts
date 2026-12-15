@@ -11,6 +11,33 @@ export function channelName(uiId: string): string {
   return `${CHANNEL_PREFIX}.${uiId}`;
 }
 
+/**
+ * D-19 cross-window intents. The master is the only consumer; a popout is only
+ * ever the producer. `chatId` scopes the target chat and `turnKey` names a turn
+ * inside it; `insert` carries its own bounded `text` (D-4b-2) because the
+ * composer needs the note body, not a favorite id the master may never list.
+ */
+export type AppIntentKind = "jump" | "insert" | "focus";
+
+export interface AppIntent {
+  intent: AppIntentKind;
+  chatId?: number;
+  turnKey?: string;
+  /** `insert` only: the draft text to append (D-4b-2). */
+  text?: string;
+}
+
+/** D-4b-2 bound on one insert message; a larger body is not a draft excerpt. */
+export const INTENT_TEXT_MAX = 8192;
+
+/**
+ * The one `insert` payload guard, shared by `isHostMessage` and the master's
+ * consumer: present, non-empty, and at most `INTENT_TEXT_MAX` characters.
+ */
+export function isIntentText(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= INTENT_TEXT_MAX;
+}
+
 export type HostMessage =
   | {
       type: "UI_STATE_CHANGED";
@@ -23,7 +50,8 @@ export type HostMessage =
     }
   | { type: "POPOUT_OPENED"; uiId: string; key: string; sourceId: string }
   | { type: "POPOUT_CLOSED"; uiId: string; key: string; sourceId: string }
-  | { type: "POPOUT_CLOSE_REQUEST"; uiId: string; key: string; sourceId: string };
+  | { type: "POPOUT_CLOSE_REQUEST"; uiId: string; key: string; sourceId: string }
+  | ({ type: "APP_INTENT"; uiId: string; sourceId: string } & AppIntent);
 
 export function newSourceId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -36,6 +64,19 @@ export interface HostChannel {
   postMessage(message: unknown): void;
   close(): void;
   onmessage: ((event: { data: unknown }) => void) | null;
+}
+
+/**
+ * One `APP_INTENT`: a closed kind set, id fields typed as the handlers parse
+ * them, and the one payload (`insert.text`) bounded. `jump`/`focus` stay
+ * text-free so a stray body never reaches a consumer.
+ */
+function isAppIntentPayload(message: Record<string, unknown>): boolean {
+  const intent = message.intent;
+  if (intent !== "jump" && intent !== "insert" && intent !== "focus") return false;
+  if (message.chatId !== undefined && typeof message.chatId !== "number") return false;
+  if (message.turnKey !== undefined && typeof message.turnKey !== "string") return false;
+  return intent === "insert" ? isIntentText(message.text) : message.text === undefined;
 }
 
 function isHostMessage(value: unknown): value is HostMessage {
@@ -54,6 +95,8 @@ function isHostMessage(value: unknown): value is HostMessage {
     case "POPOUT_CLOSED":
     case "POPOUT_CLOSE_REQUEST":
       return typeof message.key === "string";
+    case "APP_INTENT":
+      return isAppIntentPayload(message);
     default:
       return false;
   }
@@ -124,6 +167,11 @@ export class HostSync {
 
   publishPopoutCloseRequest(key: string): void {
     this.post({ type: "POPOUT_CLOSE_REQUEST", ...this.envelope(), key });
+  }
+
+  /** D-19: the popout's only way to ask the master to jump, insert, or focus. */
+  publishIntent(intent: AppIntent): void {
+    this.post({ type: "APP_INTENT", ...this.envelope(), ...intent });
   }
 
   close(): void {

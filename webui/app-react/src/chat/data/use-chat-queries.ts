@@ -11,7 +11,14 @@ import {
 } from "@tanstack/react-query";
 import { apiJSON } from "../../api/http";
 import { chatKeys } from "./keys";
-import { fetchTurnPage, nextTurnPageParam } from "./paging";
+import {
+  fetchImagePage,
+  fetchTurn,
+  fetchTurnPage,
+  nextImagePageParam,
+  nextTurnPageParam,
+} from "./paging";
+import type { ImagePages } from "./paging";
 import { useChatSyncStream } from "./use-chat-sync";
 import { createChatOverlay } from "../state/chat-overlay";
 import type { ChatOverlayStore, OverlayHealth } from "../state/chat-overlay";
@@ -30,6 +37,16 @@ function enabled(chatId: number): boolean {
 }
 
 /**
+ * The one `GET /characters` id -> name map. Party names, roster names, and any
+ * later persona-name reader resolve here, so the profile character list has one
+ * decoder and one request shape (P5.2a).
+ */
+export async function loadCharacterNames(): Promise<Map<number, string>> {
+  const list = await apiJSON<CharacterList>("/characters");
+  return new Map(list.characters.map((character) => [character.id, character.name]));
+}
+
+/**
  * Party member id -> character name. `GET /chats/{id}` has no roster names and
  * `GET /chats/{id}/party` carries only persona ids, so names resolve through
  * `GET /characters` (one cached list request).
@@ -37,15 +54,14 @@ function enabled(chatId: number): boolean {
 async function loadPartyNames(rows: readonly PartyMemberRow[]): Promise<Record<number, string>> {
   const npcs = rows.filter((row) => row.id > 0 && row.persona > 0);
   if (npcs.length === 0) return {};
-  let list: CharacterList;
+  let names: Map<number, string>;
   try {
-    list = await apiJSON<CharacterList>("/characters");
+    names = await loadCharacterNames();
   } catch {
     // Named fallback: names are decoration on the party badge; a failed
     // roster-name read must not fail the session (greetings and settings).
     return {};
   }
-  const names = new Map(list.characters.map((character) => [character.id, character.name]));
   const out: Record<number, string> = {};
   for (const row of npcs) {
     const name = names.get(row.persona);
@@ -100,11 +116,49 @@ export function useChatTurnPages(chatId: number) {
   });
 }
 
-/** Image display metadata; anchoring by `anchor_turn_id` is B2's consumer. */
-export function useChatImages(chatId: number) {
+/**
+ * One turn row for the detail reader (P5.4a D-4a-4): `GET /chats/{id}/turns/
+ * {turnID}`. Dormant until both ids are positive, and frozen once read - no
+ * polling and no focus refetch, because a committed row only changes through an
+ * edit the stream already invalidates.
+ */
+export function useChatTurn(chatId: number | null, turnId: number | null) {
+  const scopedChat = chatId !== null && enabled(chatId) ? chatId : null;
+  const scopedTurn = turnId !== null && Number.isInteger(turnId) && turnId > 0 ? turnId : null;
   return useQuery({
+    // A null id makes no request; the key keeps one tuple shape either way.
+    queryKey: chatKeys.turn(scopedChat ?? 0, scopedTurn ?? 0),
+    queryFn: async () => {
+      if (scopedChat === null || scopedTurn === null) {
+        throw new Error("turn read requested without a chat and a turn id");
+      }
+      return fetchTurn(scopedChat, scopedTurn);
+    },
+    enabled: scopedChat !== null && scopedTurn !== null,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Newest-page-first image pages behind the one `chatKeys.images` key. The media
+ * panel pages it ("Load older" appends at the bottom) and the stream's inline
+ * block flattens the loaded rows; `anchor_turn_id` is the turn key both use.
+ * The generics are explicit so `data` is `ImagePages` (the typed page param the
+ * turn hook leaves open, because nothing hands its pages to a typed helper).
+ */
+export function useChatImagePages(chatId: number) {
+  return useInfiniteQuery<
+    ImagesWindow,
+    Error,
+    ImagePages,
+    readonly ["chat", number, "images"],
+    number | undefined
+  >({
     queryKey: chatKeys.images(chatId),
-    queryFn: () => apiJSON<ImagesWindow>(`/chats/${chatId}/images`),
+    queryFn: ({ pageParam }: { pageParam: number | undefined }) =>
+      fetchImagePage(chatId, pageParam),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last: ImagesWindow) => nextImagePageParam(last),
     enabled: enabled(chatId),
   });
 }

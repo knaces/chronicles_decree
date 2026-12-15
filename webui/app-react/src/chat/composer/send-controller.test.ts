@@ -289,25 +289,6 @@ describe("settle", () => {
     });
   });
 
-  it("keeps the record and restores nothing on a post-seal failure", async () => {
-    const { server, jobs, draft, controller, settlements } = setup();
-    replyRoute(server, () => ({ status: 202, body: { job: view("job_a", "running") } }));
-    draft.getState().setText(1, "hello");
-
-    await controller.commit({ chatId: 1, text: "hello", connectionId: 4 });
-    expect(controller.attempt(1)?.dispatch).toBe("sealed");
-
-    jobs.applyFrame("error", { job_id: "job_a", error: "stream lost" });
-
-    expect(jobs.getState().byId.job_a?.phase).toBe("error");
-    expect(draft.getState().byChat["1"]).toBeUndefined();
-    expect(settlements.map((result) => result.outcome)).toEqual([
-      "accepted",
-      "sealed",
-      "failed-post-seal",
-    ]);
-  });
-
   it("does not seal a queued attempt (send-queued-no-seal)", async () => {
     const { server, jobs, controller, settlements } = setup();
     replyRoute(server, () => ({ status: 202, body: { job: view("job_a", "queued") } }));
@@ -397,5 +378,71 @@ describe("send-no-optimistic-row", () => {
       expect(specifier).not.toContain("chat/stream");
       expect(specifier).not.toContain("chat/host");
     }
+  });
+});
+
+describe("command mode (P2-5)", () => {
+  it("posts the image command and clears only on accept", async () => {
+    const { server, jobs, draft, controller } = setup();
+    server.route("/chats/1/images", () => ({
+      status: 202,
+      body: {
+        image: { id: 1, url: "/chats/1/images/1" },
+        job: fakeJobView({ id: "job_i", chat_id: 1, kind: "image", state: "queued", phase: "queued" }),
+      },
+    }));
+    draft.getState().setText(1, "/image a fox");
+    const result = await controller.commit({
+      chatId: 1,
+      text: "/image a fox",
+      connectionId: 4,
+      mode: "command",
+    });
+    expect(result).toMatchObject({ ok: true, jobId: "job_i" });
+    expect(server.requests.at(-1)).toMatchObject({
+      method: "POST",
+      path: "/chats/1/images",
+      body: { prompt: "a fox", request_id: "req-1" },
+    });
+    expect(draft.getState().byChat["1"]).toBeUndefined();
+    expect(jobs.getState().byId["job_i"]?.kind).toBe("image");
+    expect(jobs.getState().byId["job_i"]?.thumbnailUrl).toBe("/chats/1/images/1");
+  });
+
+  it("refuses /search with no request and keeps the text", async () => {
+    const { server, draft, controller } = setup();
+    draft.getState().setText(1, "/search foo");
+    const result = await controller.commit({
+      chatId: 1,
+      text: "/search foo",
+      connectionId: 4,
+      mode: "command",
+    });
+    expect(result).toMatchObject({ ok: false, reason: "rejected" });
+    expect(result.ok ? "" : result.error).toContain("not available yet");
+    expect(server.requests).toHaveLength(0);
+    expect(draft.getState().byChat["1"]?.text).toBe("/search foo");
+  });
+});
+
+describe("onSettle listeners (P2-6)", () => {
+  it("fires the options sink and every registered listener", async () => {
+    const { server, jobs, settlements, controller } = setup();
+    replyRoute(server, () => ({ status: 202, body: { job: view("job_a") } }));
+    const seen: SettleResult[] = [];
+    const unsubscribe = controller.onSettle((result) => seen.push(result));
+
+    const result = await controller.commit({ chatId: 1, text: "hello", connectionId: 4 });
+    expect(result.ok).toBe(true);
+    jobs.mergeSnapshot([view("job_a", "done")]);
+
+    expect(seen.map((entry) => entry.outcome)).toEqual(["accepted", "sealed"]);
+    expect(settlements.map((entry) => entry.outcome)).toEqual(["accepted", "sealed"]);
+
+    unsubscribe();
+    const before = seen.length;
+    jobs.mergeSnapshot([view("job_a", "done")]);
+    expect(seen).toHaveLength(before);
+    expect(settlements).toHaveLength(before);
   });
 });

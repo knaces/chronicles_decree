@@ -9,7 +9,9 @@ import {
   DRAFT_TTL_MS,
   createDraftStore,
   draftStorageKey,
+  insertComposerText,
   pruneDrafts,
+  useDraftStore,
 } from "./draft-store";
 import type { DraftEntry } from "./draft-store";
 
@@ -96,6 +98,56 @@ describe("empty text", () => {
     store.getState().setText(1, "alpha");
     store.getState().setText(1, "");
     expect(store.getState().byChat["1"]).toBeUndefined();
+  });
+});
+
+describe("insertComposerText", () => {
+  it("appends the text behind a blank line and never replaces the draft", () => {
+    const store = createDraftStore({ storage: null, listen: false, now: () => 111 });
+    store.getState().setText(1, "first line");
+    store.getState().insertComposerText(1, "second line");
+
+    expect(store.getState().byChat["1"]).toEqual({
+      text: "first line\n\nsecond line",
+      updatedAt: 111,
+    });
+  });
+
+  it("trims trailing whitespace from the current draft before adding the separator", () => {
+    const store = createDraftStore({ storage: null, listen: false });
+    store.getState().setText(1, "keep me  \n\t ");
+    store.getState().insertComposerText(1, "note body");
+
+    expect(store.getState().byChat["1"]?.text).toBe("keep me\n\nnote body");
+  });
+
+  it("writes the text alone when there is no draft or only whitespace", () => {
+    const store = createDraftStore({ storage: null, listen: false });
+    store.getState().insertComposerText(1, "solo");
+    expect(store.getState().byChat["1"]?.text).toBe("solo");
+
+    store.getState().setText(2, "   ");
+    store.getState().insertComposerText(2, "clean");
+    expect(store.getState().byChat["2"]?.text).toBe("clean");
+  });
+
+  it("is a no-op for empty text and a non-positive chat", () => {
+    const store = createDraftStore({ storage: null, listen: false });
+    store.getState().setText(1, "keep me");
+    store.getState().insertComposerText(1, "");
+    expect(store.getState().byChat["1"]?.text).toBe("keep me");
+
+    store.getState().insertComposerText(0, "junk");
+    store.getState().insertComposerText(-2, "junk");
+    expect(store.getState().byChat["0"]).toBeUndefined();
+    expect(store.getState().byChat["-2"]).toBeUndefined();
+  });
+
+  it("binds the module export to the document store", () => {
+    useDraftStore.setState({ byChat: {}, activeChat: null });
+    useDraftStore.getState().insertComposerText(9, "base");
+    insertComposerText(9, "added");
+    expect(useDraftStore.getState().byChat["9"]?.text).toBe("base\n\nadded");
   });
 });
 

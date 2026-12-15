@@ -6,17 +6,20 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
+import { shellKeyRegistry } from "../../shell/key-scope";
 import { ChatStream } from "./chat-stream";
 import { projectStream } from "./project-stream";
+import { createStreamUi } from "../state/stream-ui";
 import type {
   Placeholder,
   StreamModel,
   StreamStatus,
   TailAnnotation,
   TailRow,
+  TurnItem,
 } from "./types";
 import {
   createFixtureModel,
@@ -200,6 +203,19 @@ describe("ChatStream scroll owner", () => {
     }
   });
 
+  it("is the focusable skip-link target", async () => {
+    const view = await mount(<ChatStream model={model(sealedTurns(2))} />);
+    try {
+      const viewport = view.container.querySelector<HTMLElement>("[data-stream-viewport]");
+      expect(viewport?.id).toBe("chat-stream");
+      expect(viewport?.getAttribute("tabindex")).toBe("-1");
+      // The target is the scroll viewport, not the surface root.
+      expect(rootOf(view.container).id).toBe("");
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it("reserves overflow-y for chat-stream.tsx in the source", () => {
     const offenders = sourceFiles().filter(
       (name) =>
@@ -207,6 +223,66 @@ describe("ChatStream scroll owner", () => {
         /overflowY|overflow-y/.test(readFileSync(join(STREAM_DIR, name), "utf8")),
     );
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("ChatStream pending scroll", () => {
+  /** Counts `scrollTop` writes, so "scrolled" is a behavior, not a class. */
+  function watchScrollTop(viewport: HTMLElement): { writes(): number } {
+    let top = 0;
+    let writes = 0;
+    Object.defineProperty(viewport, "scrollTop", {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        writes += 1;
+        top = value;
+      },
+    });
+    return { writes: () => writes };
+  }
+
+  it("scrolls to a pending target once and clears the slot", async () => {
+    const ui = createStreamUi();
+    const view = await mount(<ChatStream model={model(sealedTurns(2))} uiStore={ui} />);
+    try {
+      const viewport = view.container.querySelector<HTMLElement>(
+        "[data-stream-viewport]",
+      ) as HTMLElement;
+      // Let the mount pin settle before counting writes.
+      await frame();
+      const watch = watchScrollTop(viewport);
+
+      await act(async () => {
+        ui.setPendingScroll({ turnKey: "turn:3", highlightUntil: 1_000 });
+      });
+      await frame();
+
+      // One centered write (happy-dom offsets are 0) and an empty slot: the same
+      // target can never scroll twice.
+      expect(watch.writes()).toBe(1);
+      expect(ui.getState().pendingScroll).toBeNull();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("scrolls nothing and keeps the slot empty without a target", async () => {
+    const ui = createStreamUi();
+    const view = await mount(<ChatStream model={model(sealedTurns(2))} uiStore={ui} />);
+    try {
+      const viewport = view.container.querySelector<HTMLElement>(
+        "[data-stream-viewport]",
+      ) as HTMLElement;
+      await frame();
+      const watch = watchScrollTop(viewport);
+      await frame();
+
+      expect(watch.writes()).toBe(0);
+      expect(ui.getState().pendingScroll).toBeNull();
+    } finally {
+      await view.unmount();
+    }
   });
 });
 
@@ -383,6 +459,241 @@ describe("ChatStream text independence", () => {
       expect(renderRow.mock.calls.length).toBe(calls);
     } finally {
       await view.unmount();
+    }
+  });
+});
+
+describe("ChatStream keyboard shortcuts", () => {
+  /** Alt+Arrow as the registry sees it: no target element, so not editable. */
+  function altEvent(key: string): KeyboardEvent {
+    return {
+      key,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      altKey: true,
+      target: null,
+      defaultPrevented: false,
+      isComposing: false,
+      preventDefault: () => {},
+    } as unknown as KeyboardEvent;
+  }
+
+  async function pressAlt(key: string): Promise<boolean> {
+    let handled = false;
+    await act(async () => {
+      handled = shellKeyRegistry.handle(altEvent(key));
+    });
+    return handled;
+  }
+
+  interface Layout {
+    top(): number;
+    setTop(value: number): void;
+    writes(): number;
+  }
+
+  /**
+   * happy-dom has no layout, so the turns and the viewport report the geometry
+   * the scroll hook and the resolver read (`offsetTop`, `offsetHeight`,
+   * `scrollTop`, `clientHeight`).
+   */
+  function stubLayout(
+    viewport: HTMLElement,
+    turns: HTMLElement[],
+    options: { turnHeight?: number; clientHeight?: number; scrollHeight?: number } = {},
+  ): Layout {
+    const turnHeight = options.turnHeight ?? 200;
+    const clientHeight = options.clientHeight ?? 300;
+    const scrollHeight = options.scrollHeight ?? 800;
+    let top = 0;
+    let writes = 0;
+
+    turns.forEach((turn, index) => {
+      Object.defineProperty(turn, "offsetTop", {
+        configurable: true,
+        get: () => index * turnHeight,
+      });
+      Object.defineProperty(turn, "offsetHeight", {
+        configurable: true,
+        get: () => turnHeight,
+      });
+    });
+    Object.defineProperty(viewport, "clientHeight", {
+      configurable: true,
+      get: () => clientHeight,
+    });
+    Object.defineProperty(viewport, "scrollHeight", {
+      configurable: true,
+      get: () => scrollHeight,
+    });
+    Object.defineProperty(viewport, "scrollTop", {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        writes += 1;
+        // Browsers clamp to the scrollable range; the stub must too.
+        top = Math.min(Math.max(0, value), Math.max(0, scrollHeight - clientHeight));
+      },
+    });
+
+    return {
+      top: () => top,
+      setTop: (value: number) => {
+        top = value;
+      },
+      writes: () => writes,
+    };
+  }
+
+  function viewportOf(container: HTMLElement): HTMLDivElement {
+    return container.querySelector<HTMLDivElement>(
+      "[data-stream-viewport]",
+    ) as HTMLDivElement;
+  }
+
+  function turnsOf(container: HTMLElement): HTMLElement[] {
+    return Array.from(container.querySelectorAll<HTMLElement>("[data-stream-turn]"));
+  }
+
+  function variantTurn(
+    clicks: string[],
+    options: { disabled?: boolean } = {},
+  ): (item: TurnItem) => ReactNode {
+    return (item) => (
+      <div data-turn-body={item.key}>
+        <button data-ui-variant-prev onClick={() => clicks.push(`${item.key}:prev`)} />
+        <button
+          data-ui-variant-next
+          disabled={options.disabled === true}
+          onClick={() => clicks.push(`${item.key}:next`)}
+        />
+      </div>
+    );
+  }
+
+  it("moves to the neighbouring turn with Alt+Up and Alt+Down", async () => {
+    const stream = model(sealedTurns(3));
+    const keys = stream.items.map((item) => item.key);
+    const view = await mount(<ChatStream model={stream} />);
+    try {
+      await frame();
+      const viewport = viewportOf(view.container);
+      const probe = stubLayout(viewport, turnsOf(view.container));
+      expect(turnsOf(view.container).map((turn) => turn.dataset.streamTurn)).toEqual(keys);
+
+      // The reading line sits at the viewport middle: turns are 200px tall in a
+      // 300px viewport, so scrollTop 350 puts it inside the third turn.
+      probe.setTop(350);
+      await frame();
+
+      expect(await pressAlt("ArrowUp")).toBe(true);
+      // Centering the second turn: 200 - (300 - 200) / 2.
+      expect(probe.top()).toBe(150);
+
+      expect(await pressAlt("ArrowDown")).toBe(true);
+      expect(probe.top()).toBe(350);
+
+      expect(await pressAlt("ArrowDown")).toBe(true);
+      // The last turn clamps to the scrollable end (800 - 300).
+      expect(probe.top()).toBe(500);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("jumps to the latest turn with Alt+End", async () => {
+    const stream = model(sealedTurns(3));
+    const view = await mount(<ChatStream model={stream} />);
+    try {
+      await frame();
+      const viewport = viewportOf(view.container);
+      const probe = stubLayout(viewport, turnsOf(view.container));
+      probe.setTop(150);
+      await frame();
+      const before = probe.writes();
+
+      expect(await pressAlt("End")).toBe(true);
+      expect(probe.top()).toBe(500);
+      expect(probe.writes()).toBeGreaterThan(before);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("clicks the focused turn's variant controls with Alt+Left and Alt+Right", async () => {
+    const clicks: string[] = [];
+    const stream = model(sealedTurns(3));
+    const keys = stream.items.map((item) => item.key);
+    const view = await mount(
+      <ChatStream model={stream} renderTurn={variantTurn(clicks)} />,
+    );
+    try {
+      const focused = view.container.querySelector<HTMLButtonElement>(
+        `[data-stream-turn="${keys[1]}"] [data-ui-variant-next]`,
+      );
+      expect(focused).not.toBeNull();
+      await act(async () => {
+        focused?.focus();
+      });
+      expect(document.activeElement).toBe(focused);
+
+      expect(await pressAlt("ArrowRight")).toBe(true);
+      expect(clicks).toEqual([`${keys[1]}:next`]);
+
+      expect(await pressAlt("ArrowLeft")).toBe(true);
+      expect(clicks).toEqual([`${keys[1]}:next`, `${keys[1]}:prev`]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("falls back to the resolved turn when nothing is focused", async () => {
+    const clicks: string[] = [];
+    const stream = model(sealedTurns(3));
+    const keys = stream.items.map((item) => item.key);
+    const view = await mount(
+      <ChatStream model={stream} renderTurn={variantTurn(clicks)} />,
+    );
+    try {
+      await frame();
+      const probe = stubLayout(viewportOf(view.container), turnsOf(view.container));
+      probe.setTop(0);
+      await frame();
+
+      expect(await pressAlt("ArrowRight")).toBe(true);
+      expect(clicks).toEqual([`${keys[0]}:next`]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("no-ops when the turn has no variant control or the control is disabled", async () => {
+    const clicks: string[] = [];
+    const stripped = await mount(
+      <ChatStream
+        model={model(sealedTurns(1))}
+        renderTurn={(item) => <div data-turn-body={item.key} />}
+      />,
+    );
+    try {
+      expect(await pressAlt("ArrowLeft")).toBe(true);
+      expect(clicks).toEqual([]);
+    } finally {
+      await stripped.unmount();
+    }
+
+    const disabled = await mount(
+      <ChatStream
+        model={model(sealedTurns(1))}
+        renderTurn={variantTurn(clicks, { disabled: true })}
+      />,
+    );
+    try {
+      expect(await pressAlt("ArrowRight")).toBe(true);
+      expect(clicks).toEqual([]);
+    } finally {
+      await disabled.unmount();
     }
   });
 });

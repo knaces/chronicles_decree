@@ -2,12 +2,25 @@
 // Map<key, handle>; it never reads or writes the child document. The handle is
 // the source of truth for liveness, so the features string must never carry
 // `noopener` (H-13) -- without the handle there is no focus or closed check.
+//
+// Geometry lives in the declared `windows/popouts` row (`{ byKey: ... }`), one
+// sub-entry per popout key, so a reopened popout keeps its rectangle
+// (ui-integration-remediation R1.4/RM-7). There is no in-memory geometry cache:
+// `open` resolves explicit -> row entry -> centred default, then writes the
+// resolved rectangle back through the port.
+import { deepEqual } from "./ui-state-client";
+import type { Row, UIStateClient } from "./ui-state-client";
+import { createRowStore } from "./ui-state-row";
+import type { RowStore } from "./ui-state-row";
+import type { HostSync } from "./sync";
 import { windowPath } from "./url";
 
 export interface PopoutTarget {
   kind: string;
   chatId?: string | number;
   tab?: string;
+  /** `turn-detail`'s turn (R-1): several detail popouts coexist on one chat. */
+  turn?: string | number;
 }
 
 export interface PopoutWindow {
@@ -23,6 +36,18 @@ export interface PopoutGeometry {
   top?: number;
   width?: number;
   height?: number;
+}
+
+/**
+ * The `windows/popouts` row facade. `get` is total (no row, no entry, or junk
+ * input reads as "nothing stored"); `save` patches only this key's sub-entry,
+ * read-modify-write on the one row, and skips a deep-equal write.
+ */
+export interface PopoutGeometryPort {
+  get(popoutKey: string): PopoutGeometry | undefined;
+  save(popoutKey: string, geometry: PopoutGeometry): void;
+  /** Releases the sync subscription; absent on the inert port. */
+  dispose?(): void;
 }
 
 export interface PopoutRegistry {
@@ -42,15 +67,18 @@ export const MAX_POPOUTS = 8;
 const WINDOW_NAME_MAX_LEN = 60;
 
 /**
- * `kind`, `kind:chatId`, `kind:chatId:tab`. A tab is only appended with a chat
- * id: `kind:tab` would be indistinguishable from `kind:chatId`, and the popout
- * host route carries a chat whenever a tab is set.
+ * `kind`, `kind:chatId`, `kind:chatId:tab`, then an additive `turn<n>` (R-1):
+ * `turn-detail:12:turn7`. A tab or a turn is only appended with a chat id --
+ * `kind:tab` would be indistinguishable from `kind:chatId`, and a turn without its
+ * chat addresses nothing. The route carries the same values as `?chat`/`?tab`/
+ * `?turn`, so the child rebuilds this exact key from its own URL.
  */
 export function popoutKey(target: PopoutTarget): string {
   const parts = [target.kind];
   if (target.chatId !== undefined) {
     parts.push(String(target.chatId));
     if (target.tab !== undefined) parts.push(target.tab);
+    if (target.turn !== undefined) parts.push(`turn${String(target.turn)}`);
   }
   return parts.join(":");
 }
@@ -112,12 +140,110 @@ function defaultScreenSize(): { width: number; height: number } {
   };
 }
 
+const POPOUTS_NAMESPACE = "windows";
+const POPOUTS_ROW_KEY = "popouts";
+const POPOUTS_SCOPE = "ui";
+
+interface PopoutsRowValue {
+  byKey: Record<string, PopoutGeometry>;
+}
+
+function readPopoutGeometry(value: unknown): PopoutGeometry | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const geometry: PopoutGeometry = {};
+  for (const field of ["left", "top", "width", "height"] as const) {
+    const entry = record[field];
+    if (typeof entry === "number" && Number.isFinite(entry)) geometry[field] = entry;
+  }
+  return Object.keys(geometry).length > 0 ? geometry : undefined;
+}
+
+/** Total read of the row: unknown or junk keys are dropped, never thrown on. */
+export function readPopouts(value: unknown): PopoutsRowValue {
+  const byKey: Record<string, PopoutGeometry> = {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return { byKey };
+  const stored = (value as Record<string, unknown>).byKey;
+  if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return { byKey };
+  for (const [key, entry] of Object.entries(stored as Record<string, unknown>)) {
+    const geometry = readPopoutGeometry(entry);
+    if (geometry) byKey[key] = geometry;
+  }
+  return { byKey };
+}
+
+/**
+ * The `windows/popouts` row store, created lazily and inserted into the caller's
+ * `rows` map under the same `<ns>/<key>@<scope>` address `host-boot.ts` uses, so
+ * selectors elsewhere find it. Reads go through `store.getState().value`; there
+ * is no second cache.
+ */
+export function createPopoutGeometryPort(deps: {
+  uiId: string;
+  client: Pick<UIStateClient, "get">;
+  rows: Map<string, RowStore>;
+  sync: Pick<HostSync, "subscribe">;
+}): PopoutGeometryPort {
+  const address = `${POPOUTS_NAMESPACE}/${POPOUTS_ROW_KEY}@${POPOUTS_SCOPE}`;
+  let store: RowStore | null = null;
+
+  function ensure(): RowStore {
+    if (store === null) {
+      store = createRowStore<PopoutsRowValue>({
+        uiId: deps.uiId,
+        namespace: POPOUTS_NAMESPACE,
+        key: POPOUTS_ROW_KEY,
+        scope: POPOUTS_SCOPE,
+        client: deps.client as UIStateClient,
+      });
+      deps.rows.set(address, store);
+    }
+    return store;
+  }
+
+  const unsubscribe = deps.sync.subscribe((message) => {
+    if (message.type !== "UI_STATE_CHANGED") return;
+    if (message.namespace !== POPOUTS_NAMESPACE) return;
+    if (message.key !== POPOUTS_ROW_KEY || message.scope !== POPOUTS_SCOPE) return;
+    if (store === null) return;
+    const target = store;
+    void deps.client
+      .get(POPOUTS_NAMESPACE, POPOUTS_ROW_KEY, POPOUTS_SCOPE)
+      .then((row: Row | undefined) => {
+        if (!target.getState().pending) target.applyRemote(row);
+      })
+      .catch((err) => console.warn("windows: popout geometry re-read failed", err));
+  });
+
+  let disposed = false;
+
+  return {
+    get(popoutKey) {
+      if (store === null) return undefined;
+      return readPopouts(store.getState().value).byKey[popoutKey];
+    },
+    save(popoutKey, geometry) {
+      const target = ensure();
+      const byKey = readPopouts(target.getState().value).byKey;
+      if (deepEqual(byKey[popoutKey], geometry)) return;
+      target.patch({ byKey: { ...byKey, [popoutKey]: geometry } });
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      unsubscribe();
+    },
+  };
+}
+
 export function createPopoutRegistry(deps: {
   uiId: string;
   open?: (url: string, name: string, features: string) => PopoutWindow | null;
   href?: string;
   screenSize?: () => { width: number; height: number };
   onCloseRequest?: (key: string) => void;
+  /** Persisted geometry per popout key; absent keeps the in-memory default. */
+  geometry?: PopoutGeometryPort;
 }): PopoutRegistry {
   const uiId = deps.uiId;
   const href = deps.href ?? "";
@@ -152,10 +278,17 @@ export function createPopoutRegistry(deps: {
       // The only handle that can "match" a capped open is the same key, and
       // that case returned above; anything else is a rejection.
       if (handles.size >= MAX_POPOUTS) return "rejected";
-      const url = href + windowPath(uiId, target.kind, { chat: target.chatId, tab: target.tab });
-      const handle = openWindow(url, popoutWindowName(uiId, key), popoutFeatures(resolveGeometry(geometry, screenSize())));
+      const url = href + windowPath(uiId, target.kind, { chat: target.chatId, tab: target.tab, turn: target.turn });
+      // Explicit geometry wins over the stored rectangle, which wins over the
+      // centred default; the resolved rectangle is what the row keeps.
+      const resolved = resolveGeometry(
+        geometry ?? deps.geometry?.get(key),
+        screenSize(),
+      );
+      const handle = openWindow(url, popoutWindowName(uiId, key), popoutFeatures(resolved));
       if (!handle) return "rejected";
       handles.set(key, handle);
+      deps.geometry?.save(key, resolved);
       return "opened";
     },
     focus(key) {

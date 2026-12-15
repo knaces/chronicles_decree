@@ -123,7 +123,7 @@ func TestSpaceResetKeepsConnections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("space: %v", err)
 	}
-	card, err := sp.Universes.Save(universe.Universe{Name: "Mine", Instructions: nil}, false)
+	card, err := sp.Universes.Save(universe.Universe{Name: "Mine", Instructions: nil}, false, "")
 	if err != nil {
 		t.Fatalf("universe: %v", err)
 	}
@@ -762,7 +762,7 @@ func TestSpacesAreIsolated(t *testing.T) {
 		one.Universes.Source(installed.Name) != "template" {
 		t.Fatalf("installed universe = %+v, %v", card, ok)
 	}
-	if _, err := one.Universes.Save(universe.Universe{Name: "Private", Note: "one"}, false); err != nil {
+	if _, err := one.Universes.Save(universe.Universe{Name: "Private", Note: "one"}, false, ""); err != nil {
 		t.Fatalf("save private: %v", err)
 	}
 	privateName := ""
@@ -907,7 +907,7 @@ func TestSpaceMaterializesConnectionImageDefaultsOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("prepare store: %v", err)
 	}
-	if err := store.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "User"}); err != nil {
+	if err := store.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "User"}, ""); err != nil {
 		t.Fatalf("prepare profile: %v", err)
 	}
 	account, err := store.CreateAPI(ctx, storage.APIRecord{
@@ -1099,7 +1099,7 @@ func TestMaterializeConnectionScrollOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "User", Config: string(raw)}); err != nil {
+	if err := store.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "User", Config: string(raw)}, ""); err != nil {
 		t.Fatalf("prepare profile: %v", err)
 	}
 	account, err := store.CreateAPI(ctx, storage.APIRecord{

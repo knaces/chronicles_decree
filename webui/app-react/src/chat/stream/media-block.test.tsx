@@ -1,19 +1,57 @@
 // @vitest-environment happy-dom
 // Media group (ui-chat-stream.md 8, 9 A2.1): every frame reserves its ratio
 // before load, the height is capped in `dvh`, and no frame scrolls. Collapsed
-// is a summary plus a thumbnail strip.
+// is a summary plus a thumbnail strip. P5.3a: a tile opens the shared media
+// facade (never a local viewer) and the inspector affordance exists only for a
+// tile that carries its source row and chat scope.
 
 import { act } from "react";
 import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ChatImage } from "../data/wire";
 import { MediaBlock } from "./media-block";
 import type { MediaItem } from "./media-block";
+
+const media = vi.hoisted(() => ({
+  openMediaLightbox: vi.fn(),
+  openMediaThumbnail: vi.fn(),
+  openMediaInspector: vi.fn(),
+}));
+
+vi.mock("../../media/media-facade", () => ({
+  openMediaLightbox: media.openMediaLightbox,
+  openMediaThumbnail: media.openMediaThumbnail,
+  openMediaInspector: media.openMediaInspector,
+}));
 
 const ITEMS: MediaItem[] = [
   { id: "1", url: "/a.png", alt: "A", width: 800, height: 600 },
   { id: "2", url: "/b.png", alt: "B" },
 ];
+
+const ROW: ChatImage = {
+  id: 7,
+  url: "/chats/1/images/7",
+  ts: 1,
+  position: 2,
+  member: 1,
+  status: "ready",
+  origin: "manual",
+  prompt: "a keep",
+  created_at: 1,
+  updated_at: 1,
+};
+
+const SOURCED: MediaItem[] = [
+  { id: "7", url: ROW.url, alt: "a keep", width: 800, height: 600, image: ROW, chatId: 1 },
+  { id: "8", url: "/chats/1/images/8", alt: "a keep", width: 800, height: 600, image: ROW, chatId: 1 },
+];
+
+afterEach(() => {
+  vi.clearAllMocks();
+  document.body.innerHTML = "";
+});
 
 interface Mounted {
   container: HTMLDivElement;
@@ -110,6 +148,88 @@ describe("MediaBlock", () => {
     const view = await mount(<MediaBlock items={[]} expanded onToggle={() => {}} />);
     try {
       expect(view.container.querySelector("[data-media-block]")).toBeNull();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("points the toggle at the body it controls in either state", async () => {
+    const collapsed = await mount(
+      <MediaBlock items={ITEMS} expanded={false} onToggle={() => {}} />,
+    );
+    try {
+      const toggle = collapsed.container.querySelector<HTMLButtonElement>("[data-media-toggle]");
+      const controls = toggle?.getAttribute("aria-controls") ?? "";
+      expect(controls).not.toBe("");
+      expect(document.getElementById(controls)).toBe(
+        collapsed.container.querySelector("[data-media-strip]"),
+      );
+    } finally {
+      await collapsed.unmount();
+    }
+
+    const expanded = await mount(<MediaBlock items={ITEMS} expanded onToggle={() => {}} />);
+    try {
+      const toggle = expanded.container.querySelector<HTMLButtonElement>("[data-media-toggle]");
+      const controls = toggle?.getAttribute("aria-controls") ?? "";
+      expect(document.getElementById(controls)).toBe(
+        expanded.container.querySelector("[data-media-list]"),
+      );
+    } finally {
+      await expanded.unmount();
+    }
+  });
+});
+
+describe("MediaBlock media facade (P5.3a)", () => {
+  it("opens the lightbox through the facade with the group's source rows", async () => {
+    const view = await mount(<MediaBlock items={SOURCED} expanded onToggle={() => {}} />);
+    try {
+      await act(async () => {
+        view.container.querySelector<HTMLButtonElement>('[data-media-open="7"]')?.click();
+      });
+      expect(media.openMediaLightbox).toHaveBeenCalledTimes(1);
+      expect(media.openMediaLightbox).toHaveBeenCalledWith([ROW, ROW], 7);
+      expect(media.openMediaThumbnail).not.toHaveBeenCalled();
+      // The block renders no viewer of its own.
+      expect(document.querySelector("[data-media-inspector]")).toBeNull();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("opens a single slide through the facade when a tile has no source row", async () => {
+    const view = await mount(<MediaBlock items={ITEMS} expanded onToggle={() => {}} />);
+    try {
+      await act(async () => {
+        view.container.querySelector<HTMLButtonElement>('[data-media-open="2"]')?.click();
+      });
+      expect(media.openMediaThumbnail).toHaveBeenCalledTimes(1);
+      expect(media.openMediaThumbnail).toHaveBeenCalledWith("/b.png");
+      expect(media.openMediaLightbox).not.toHaveBeenCalled();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("offers the inspector only where the tile carries its row and chat scope", async () => {
+    const view = await mount(
+      <MediaBlock
+        items={[{ ...ITEMS[0] }, { ...SOURCED[0], id: "7" }]}
+        expanded
+        onToggle={() => {}}
+      />,
+    );
+    try {
+      expect(view.container.querySelector('[data-media-inspect="7"]')).not.toBeNull();
+      // The tile without `image`/`chatId` has no affordance.
+      expect(view.container.querySelectorAll("[data-media-inspect]")).toHaveLength(1);
+      await act(async () => {
+        view.container.querySelector<HTMLButtonElement>('[data-media-inspect="7"]')?.click();
+      });
+      expect(media.openMediaInspector).toHaveBeenCalledTimes(1);
+      expect(media.openMediaInspector).toHaveBeenCalledWith(ROW, 1);
     } finally {
       await view.unmount();
     }

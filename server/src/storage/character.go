@@ -125,9 +125,18 @@ func (m *Manager) InsertCharacter(ctx context.Context, rec CharacterRecord) (Cha
 	return rec, nil
 }
 
-// UpdateCharacter replaces a sheet by id (created_at preserved).
-func (m *Manager) UpdateCharacter(ctx context.Context, rec CharacterRecord) (CharacterRecord, error) {
-	rec.UpdatedAt = time.Now().Unix()
+// UpdateCharacter replaces a sheet by id (created_at preserved). expected is
+// the integer updated_at revision the caller last read (0 = unconditional),
+// compared in the same UPDATE, so a stale token loses the write race
+// atomically.
+//
+// Character has no RFC3339 token column and none may be added, so the stored
+// integer updated_at doubles as the revision token: it is max(unix_now,
+// previous+1), computed in SQL. A rapid burst of writes therefore yields
+// second values that run ahead of the wall clock; the column is a revision,
+// not a timestamp.
+func (m *Manager) UpdateCharacter(ctx context.Context, rec CharacterRecord, expected int64) (CharacterRecord, error) {
+	now := time.Now().Unix()
 	tags, config, err := characterArgs(rec)
 	if err != nil {
 		return CharacterRecord{}, err
@@ -137,20 +146,21 @@ func (m *Manager) UpdateCharacter(ctx context.Context, rec CharacterRecord) (Cha
 			personality=?, example=?,
 			description=?, notes=?,
 			description_trigger=?, notes_trigger=?, entries=?, images=?,
-			tags=?, config=?, source=?, source_key=?, updated_at=?
-		 WHERE id = ?`,
+			tags=?, config=?, source=?, source_key=?,
+			updated_at = CASE WHEN updated_at >= ? THEN updated_at + 1 ELSE ? END
+		 WHERE id = ? AND (? = 0 OR updated_at = ?)`,
 		rec.Name, rec.Note, rec.Persona, rec.CreatedBy, rec.Version,
 		rec.Personality, rec.Example,
 		rec.Description, rec.Notes,
 		rec.DescriptionTrigger, rec.NotesTrigger, rec.Entries, rec.Images,
-		tags, config, rec.Source, rec.SourceKey, rec.UpdatedAt, rec.ID,
+		tags, config, rec.Source, rec.SourceKey,
+		now, now, rec.ID, expected, expected,
 	)
 	if err != nil {
 		return CharacterRecord{}, fmt.Errorf("storage: update character %d: %w", rec.ID, err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return CharacterRecord{}, fmt.Errorf("storage: character %d: %w", rec.ID, ErrNotFound)
+	if n, _ := res.RowsAffected(); n == 0 {
+		return CharacterRecord{}, m.missingOrConflict(ctx, "character", rec.ID)
 	}
 	return m.GetCharacter(ctx, rec.ID)
 }
