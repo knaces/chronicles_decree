@@ -8,17 +8,20 @@ import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import RoleStars from '@/components/settings/RoleStars.vue';
 import {
   CONNECTION_ROLE_DEFS,
+  buildRolePatch,
   connectionRoleFit,
+  createRoleDraft,
+  isPartyPairRole,
   roleConnectionOptions,
+  validateRoleDraft,
 } from '@/components/settings/connection-helpers';
+import type { RoleDraft } from '@/components/settings/connection-helpers';
 import { deepEqual, isConflictUiError } from '@/components/settings/settings-helpers';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 
 // Connection roles page: capability-role pickers over real profile config role
-// keys, filtered by connection type, with default-role stars mirror, CAS save,
-// and conflict handling.
-
-type RoleDraft = Record<ConnectionRoleKey, string>;
+// keys, filtered by connection type, with default-role stars mirror, party
+// text pair validation (written together), CAS save, and conflict handling.
 
 const settings = useSettingsStore();
 
@@ -26,25 +29,15 @@ function domIdFor(role: ConnectionRoleKey): string {
   return `role-${role.replace(/\./g, '-')}`;
 }
 
-function fromRoles(roles: ConnectionRoles | null | undefined): RoleDraft {
-  const text = (value: unknown): string => (typeof value === 'string' ? value : '');
-  return {
-    'party.role.response_connection_id': text(roles?.['party.role.response_connection_id']),
-    'party.role.generation_connection_id': text(roles?.['party.role.generation_connection_id']),
-    'image.connection_id': text(roles?.['image.connection_id']),
-    'image.text_connection_id': text(roles?.['image.text_connection_id']),
-    'guided.connection_id': text(roles?.['guided.connection_id']),
-  };
-}
-
-const baseline = ref<RoleDraft>(fromRoles(settings.connectionRoles));
-const draft = reactive<RoleDraft>(fromRoles(settings.connectionRoles));
+const baseline = ref<RoleDraft>(createRoleDraft(settings.connectionRoles));
+const draft = reactive<RoleDraft>(createRoleDraft(settings.connectionRoles));
 const saving = ref(false);
 const conflict = ref(false);
 const localError = ref<string | null>(null);
+const roleIssues = computed(() => validateRoleDraft(draft));
 
 function adoptFrom(roles: ConnectionRoles | null | undefined): void {
-  const next = fromRoles(roles);
+  const next = createRoleDraft(roles);
   baseline.value = next;
   Object.assign(draft, next);
 }
@@ -62,16 +55,11 @@ watch(
 );
 
 function patchFromDraft(): Partial<Record<ConnectionRoleKey, string | null>> {
-  const patch: Partial<Record<ConnectionRoleKey, string | null>> = {};
-  for (const role of CONNECTION_ROLE_DEFS) {
-    if (draft[role.value] === baseline.value[role.value]) continue;
-    patch[role.value] = draft[role.value].length > 0 ? draft[role.value] : null;
-  }
-  return patch;
+  return buildRolePatch(baseline.value, draft);
 }
 
 async function save(): Promise<boolean> {
-  if (!dirty.value || saving.value) return false;
+  if (!dirty.value || saving.value || roleIssues.value.length > 0) return false;
   const patch = patchFromDraft();
   if (Object.keys(patch).length === 0) return false;
   saving.value = true;
@@ -98,7 +86,7 @@ async function reload(): Promise<void> {
 }
 
 async function overwrite(): Promise<void> {
-  if (!dirty.value || saving.value) return;
+  if (!dirty.value || saving.value || roleIssues.value.length > 0) return;
   const patch = patchFromDraft();
   if (Object.keys(patch).length === 0) return;
   conflict.value = false;
@@ -119,7 +107,7 @@ function optionsFor(role: ConnectionRoleKey): Array<{ label: string; value: stri
   const options = roleConnectionOptions(settings.connections, role, current.length > 0 ? current : null).map(
     (option) => ({ label: option.label, value: option.value }),
   );
-  return [{ label: 'Inherit (none)', value: '' }, ...options];
+  return [{ label: 'Unset (no default)', value: '' }, ...options];
 }
 
 function selectedFit(role: ConnectionRoleKey): 'ok' | 'incompatible' | 'unknown' | null {
@@ -140,7 +128,17 @@ function resolvedName(role: ConnectionRoleKey): string {
 function assignedRoleLabels(connectionId: string): string[] {
   const labels: string[] = [];
   for (const role of CONNECTION_ROLE_DEFS) {
-    if (settings.connectionRoles?.[role.value] === connectionId) labels.push(role.label);
+    if (settings.connectionRoles?.[role.value] !== connectionId) continue;
+    if (isPartyPairRole(role.value)) {
+      const other = role.value === 'party.role.response_connection_id'
+        ? 'party.role.generation_connection_id'
+        : 'party.role.response_connection_id';
+      if (settings.connectionRoles?.[other] === connectionId) {
+        if (role.value === 'party.role.response_connection_id') labels.push('Party text (pair)');
+        continue;
+      }
+    }
+    labels.push(role.label);
   }
   return labels;
 }
@@ -173,9 +171,11 @@ onMounted(() => {
         <template #content>
           <div class="u-col u-gap-3">
             <Message severity="info" :closable="false">
-              Choose which connection each role uses by default. Unset party roles fall back to the
-              chat connection per server precedence; image, image text, and guided roles require an
-              explicit connection when used. Party reply and generation roles must be set together.
+              Choose the default connection for each capability. Normal chat preselects new chats and
+              is the inheritance target when a chat clears its connection override (never a silent
+              fallback); a missing default blocks with an inline warning. Party replies and party
+              generation are one pair written together; universe reactions use the party generation
+              role. Image, image text, and guided roles require an explicit connection when used.
             </Message>
             <Fieldset legend="Roles">
               <div class="u-col u-gap-3">
@@ -192,7 +192,7 @@ onMounted(() => {
                     :options="optionsFor(role.value)"
                     option-label="label"
                     option-value="value"
-                    placeholder="Inherit (none)"
+                    placeholder="Unset (no default)"
                     show-clear
                     style="width: 100%"
                     @update:model-value="(value: string | null | undefined) => { draft[role.value] = value ?? ''; }"
@@ -208,12 +208,21 @@ onMounted(() => {
               </div>
             </Fieldset>
 
+            <InlineMessage
+              v-for="issue in roleIssues"
+              :key="issue.path + issue.message"
+              severity="error"
+              role="alert"
+            >
+              {{ issue.message }}
+            </InlineMessage>
+
             <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
               <Button
                 label="Save roles"
                 size="small"
                 :loading="saving"
-                :disabled="!dirty || saving"
+                :disabled="!dirty || saving || roleIssues.length > 0"
                 @click="save"
               />
               <Button
@@ -224,7 +233,9 @@ onMounted(() => {
                 :disabled="!dirty || saving"
                 @click="Object.assign(draft, baseline)"
               />
-              <span class="u-muted" style="font-size: 0.8rem">{{ dirty ? 'Unsaved changes' : 'Saved' }}</span>
+              <span class="u-muted" style="font-size: 0.8rem">
+                {{ roleIssues.length > 0 ? 'Fix pairing before saving' : dirty ? 'Unsaved changes' : 'Saved' }}
+              </span>
             </div>
           </div>
         </template>

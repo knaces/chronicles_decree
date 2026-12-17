@@ -17,9 +17,14 @@ type profileConnectionRef struct {
 	wantType string
 }
 
+// profileChatConnectionKey is the normal-chat capability role default key
+// (new-chat preselection and cleared chat connection override inheritance).
+const profileChatConnectionKey = "chat.connection_id"
+
 // profileConnectionRefs is the single list of profile connection reference
 // leaves validated on profile patch and scanned by the connection delete guard.
 var profileConnectionRefs = []profileConnectionRef{
+	{key: profileChatConnectionKey, wantType: "chat"},
 	{key: "image.connection_id", wantType: "image"},
 	{key: "image.text_connection_id", wantType: "chat"},
 	{key: "party.role.response_connection_id", wantType: "chat"},

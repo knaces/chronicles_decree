@@ -213,7 +213,7 @@ const imageConnectionList = computed(() => imageConnections(settings.connections
 
 const connectionOptions = computed(() => [
   {
-    label: `Inherit default (resolved: ${resolvedRoleConnectionName.value})`,
+    label: `Inherit profile Normal chat default (resolved: ${resolvedRoleConnectionName.value})`,
     value: '',
   },
   ...chatConnectionList.value.map((connection) => ({
@@ -223,17 +223,30 @@ const connectionOptions = computed(() => [
 ]);
 
 const resolvedRoleConnectionName = computed(() => {
-  const id = settings.defaultConnectionForRole('party.role.response_connection_id');
-  if (!id) return 'none';
+  const id = settings.defaultConnectionForRole('chat.connection_id');
+  if (!id) return 'not set';
   const connection = settings.connectionById(id);
-  return connection ? connection.name : id;
+  if (!connection) return `${id} (missing)`;
+  return `${connection.name}${connection.model ? ` - ${connection.model}` : ''}`;
 });
 
 const selectedConnectionText = computed(() => {
   if (draft.connectionId.length === 0) return `Inherited: ${resolvedRoleConnectionName.value}`;
   const connection = settings.connectionById(draft.connectionId);
-  if (!connection) return draft.connectionId;
+  if (!connection) return `${draft.connectionId} (missing)`;
   return `${connection.name}${connection.model ? ` - ${connection.model}` : ''}`;
+});
+
+const connectionMissingWarning = computed(() => {
+  if (!settings.loaded) return null;
+  if (draft.connectionId.length === 0) {
+    if (settings.defaultConnectionForRole('chat.connection_id')) return null;
+    return 'No profile Normal chat default is set; sending is blocked until a chat connection override or the Normal chat role is configured.';
+  }
+  const connection = settings.connectionById(draft.connectionId);
+  if (!connection) return 'The selected chat connection no longer exists. Choose another connection.';
+  if (connection.type !== 'chat') return 'The selected connection is not a chat connection. Choose a chat connection.';
+  return null;
 });
 
 const promptbookItems = computed(() => collections.listFor('promptbook'));
@@ -243,28 +256,7 @@ const promptbookOptions = computed(() =>
     value: entity.id,
   })),
 );
-const promptbookInherit = computed(() => draft.promptbookRefs === null);
-const promptbookValue = computed(() => {
-  if (draft.promptbookRefs !== null) return draft.promptbookRefs;
-  const values = baseline.value.values ?? {};
-  const existing = values['promptbook.refs'];
-  if (Array.isArray(existing)) return existing.map(String);
-  const prompting = settings.effective?.prompting;
-  if (isPlainObject(prompting) && Array.isArray(prompting.promptbook)) {
-    return prompting.promptbook.map(String);
-  }
-  return [];
-});
-
-function setPromptbookInherit(inherit: unknown): void {
-  if (Boolean(inherit)) {
-    draft.promptbookRefs = null;
-  } else {
-    const existing = baseline.value.values?.['promptbook.refs'];
-    draft.promptbookRefs = Array.isArray(existing) ? existing.map(String) : [];
-  }
-  touch();
-}
+const promptbookValue = computed(() => draft.promptbookRefs);
 
 function setPromptbookRefs(value: unknown): void {
   draft.promptbookRefs = Array.isArray(value) ? value.map(String) : [];
@@ -857,7 +849,14 @@ onBeforeUnmount(() => {
                       style="width: 100%"
                       @update:model-value="setConnection"
                     />
-                    <small class="u-muted">Resolved: {{ selectedConnectionText }}</small>
+                    <small class="u-muted">
+                      Resolved: {{ selectedConnectionText }}. Clear to inherit the profile Normal
+                      chat role default (`chat.connection_id`); switching selects a new cache identity.
+                    </small>
+                    <InlineMessage v-if="connectionMissingWarning" severity="warn" role="alert">
+                      {{ connectionMissingWarning }}
+                      <RouterLink to="/settings/roles" style="margin-left: 0.25rem">Connection roles</RouterLink>
+                    </InlineMessage>
                     <InlineMessage v-if="chat.isGenerating" severity="info">
                       Connection changes are disabled while a text generation is active. Stop the
                       generation or wait for it to finish.
@@ -867,15 +866,6 @@ onBeforeUnmount(() => {
                   <div class="u-col u-gap-1">
                     <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
                       <strong style="font-size: 0.86rem">Promptbook extras (`promptbook.refs`)</strong>
-                      <label for="chat-settings-promptbook-inherit" class="u-flex u-gap-2" style="align-items: center">
-                        <Checkbox
-                          input-id="chat-settings-promptbook-inherit"
-                          :model-value="promptbookInherit"
-                          binary
-                          @update:model-value="setPromptbookInherit"
-                        />
-                        Inherit profile promptbook extras
-                      </label>
                     </div>
                     <MultiSelect
                       input-id="chat-settings-promptbook-refs"
@@ -884,11 +874,15 @@ onBeforeUnmount(() => {
                       option-label="label"
                       option-value="value"
                       display="chip"
-                      :disabled="promptbookInherit"
-                      :placeholder="promptbookInherit ? 'Inherited from profile' : 'Choose promptbook extras'"
+                      placeholder="Choose promptbook extras"
                       style="width: 100%"
                       @update:model-value="setPromptbookRefs"
                     />
+                    <small class="u-muted">
+                      Materialized at chat creation from the profile promptbook default
+                      (`prompting.promptbook`) merged with the chosen extras; later profile edits do
+                      not change this chat. Edit the list here to change this chat only.
+                    </small>
                   </div>
 
                   <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">

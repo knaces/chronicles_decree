@@ -119,12 +119,17 @@ func TestProviderRouteCoverage(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	var connCreated struct {
 		Connection struct {
-			ID       string `json:"id"`
-			Revision int64  `json:"revision"`
+			ID            string `json:"id"`
+			Revision      int64  `json:"revision"`
+			CacheIdentity string `json:"cache_identity"`
 		} `json:"connection"`
 	}
 	resp.decode(t, &connCreated)
 	connID := connCreated.Connection.ID
+	if connCreated.Connection.CacheIdentity == "" {
+		t.Fatalf("connection DTO missing cache_identity: %s", resp.Body)
+	}
+	createdIdentity := connCreated.Connection.CacheIdentity
 
 	resp = h.jsonReq(t, client, http.MethodPatch, "/connections/"+connID, map[string]any{
 		"expected_revision": connCreated.Connection.Revision + 2,
@@ -137,6 +142,61 @@ func TestProviderRouteCoverage(t *testing.T) {
 		"scroll":            map[string]any{"budget": map[string]any{"mode": "simple"}},
 	})
 	resp.expect(t, http.StatusOK)
+	var connPatched struct {
+		Connection struct {
+			ID            string `json:"id"`
+			Revision      int64  `json:"revision"`
+			CacheIdentity string `json:"cache_identity"`
+		} `json:"connection"`
+	}
+	resp.decode(t, &connPatched)
+	if connPatched.Connection.CacheIdentity == "" || connPatched.Connection.CacheIdentity == createdIdentity {
+		t.Fatalf("cache identity after model change = %q (was %q)", connPatched.Connection.CacheIdentity, createdIdentity)
+	}
+	// Same base/account/model/options yields the same cache identity; scroll
+	// and concurrency never split the cache identity.
+	resp = h.jsonReq(t, client, http.MethodPost, "/connections", map[string]any{
+		"name":            "prov-conn-same-cache",
+		"type":            "chat",
+		"api_id":          apiID,
+		"model":           "prov-model-2",
+		"context_size":    4096,
+		"max_concurrency": 4,
+	})
+	resp.expect(t, http.StatusOK)
+	var connSame struct {
+		Connection struct {
+			ID            string `json:"id"`
+			Revision      int64  `json:"revision"`
+			CacheIdentity string `json:"cache_identity"`
+		} `json:"connection"`
+	}
+	resp.decode(t, &connSame)
+	if connSame.Connection.CacheIdentity != connPatched.Connection.CacheIdentity {
+		t.Fatalf("same identity connections differ: %q vs %q", connSame.Connection.CacheIdentity, connPatched.Connection.CacheIdentity)
+	}
+	// A cache-affecting option variant yields a separate identity.
+	resp = h.jsonReq(t, client, http.MethodPost, "/connections", map[string]any{
+		"name":            "prov-conn-variant",
+		"type":            "chat",
+		"api_id":          apiID,
+		"model":           "prov-model-2",
+		"context_size":    4096,
+		"max_concurrency": 1,
+		"options":         map[string]any{"reasoning_effort": "high"},
+	})
+	resp.expect(t, http.StatusOK)
+	var connVariant struct {
+		Connection struct {
+			ID            string `json:"id"`
+			Revision      int64  `json:"revision"`
+			CacheIdentity string `json:"cache_identity"`
+		} `json:"connection"`
+	}
+	resp.decode(t, &connVariant)
+	if connVariant.Connection.CacheIdentity == "" || connVariant.Connection.CacheIdentity == connPatched.Connection.CacheIdentity {
+		t.Fatalf("variant identity = %q, want separate from %q", connVariant.Connection.CacheIdentity, connPatched.Connection.CacheIdentity)
+	}
 
 	// Models and providers routes surface upstream metadata.
 	resp = h.jsonReq(t, client, http.MethodGet, "/apis/"+apiID+"/models", nil)
@@ -191,9 +251,16 @@ func TestProviderRouteCoverage(t *testing.T) {
 		t.Fatalf("tokens response = %+v body=%s", tokens, resp.Body)
 	}
 
-	// Delete flows: connection delete succeeds, then API and secret delete.
+	// Delete flows: connection deletes succeed, then API and secret delete.
 	resp = h.jsonReq(t, client, http.MethodDelete, "/connections/"+connID, map[string]any{"expected_revision": 2})
 	resp.expect(t, http.StatusOK)
+	for _, extra := range []struct {
+		id       string
+		revision int64
+	}{{connSame.Connection.ID, connSame.Connection.Revision}, {connVariant.Connection.ID, connVariant.Connection.Revision}} {
+		resp = h.jsonReq(t, client, http.MethodDelete, "/connections/"+extra.id, map[string]any{"expected_revision": extra.revision})
+		resp.expect(t, http.StatusOK)
+	}
 	resp = h.jsonReq(t, client, http.MethodDelete, "/apis/"+apiID, map[string]any{"expected_revision": patched.API.Revision})
 	resp.expect(t, http.StatusOK)
 	resp = h.jsonReq(t, client, http.MethodDelete, "/secrets/prov-secret", nil)

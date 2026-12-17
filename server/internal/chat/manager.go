@@ -77,6 +77,10 @@ type Hooks struct {
 	// ConnectionExists reports whether a profile connection id exists. Nil
 	// makes every non-empty connection id invalid.
 	ConnectionExists func(ctx context.Context, id string) (bool, error)
+	// ConnectionType returns the type of a profile connection id (empty when
+	// unknown/missing). Nil skips chat-type validation for chat connection
+	// references.
+	ConnectionType func(ctx context.Context, id string) (string, error)
 	// PromptbookExists reports whether a profile promptbook entry exists. Nil
 	// makes every non-empty promptbook ref invalid.
 	PromptbookExists func(ctx context.Context, id string) (bool, error)
@@ -308,6 +312,25 @@ func (m *Manager) connectionExists(ctx context.Context, id string) (bool, error)
 		return false, nil
 	}
 	return m.hooks.ConnectionExists(ctx, id)
+}
+
+// chatConnectionTypeError returns a validation error when the connection type
+// hook reports a non-chat connection. Nil hooks and empty types skip.
+func (m *Manager) chatConnectionTypeError(ctx context.Context, id, settingKey, message string) error {
+	if m.hooks.ConnectionType == nil || strings.TrimSpace(id) == "" {
+		return nil
+	}
+	connType, err := m.hooks.ConnectionType(ctx, id)
+	if err != nil {
+		return err
+	}
+	if connType != "" && connType != "chat" {
+		if message == "invalid chat creation" {
+			return apperr.Validation(message, settingKey+": must reference a chat connection")
+		}
+		return invalidSetting(settingKey, "must reference a chat connection")
+	}
+	return nil
 }
 
 func (m *Manager) promptbookExists(ctx context.Context, id string) (bool, error) {

@@ -22,6 +22,7 @@ import { cloneValue, getByPath, isRecord, setByPath } from './helpers';
 // --- Connection role keys (profile config paths) -----------------------------
 
 export const CONNECTION_ROLE_KEYS = [
+  'chat.connection_id',
   'party.role.response_connection_id',
   'party.role.generation_connection_id',
   'image.connection_id',

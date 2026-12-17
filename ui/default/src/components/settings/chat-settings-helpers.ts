@@ -48,8 +48,8 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = [
   { key: 'scenario', kind: 'string', editable: false, label: 'Scenario', help: 'Chat lifecycle key owned by chat creation.' },
   { key: 'greetings', kind: 'string-array', editable: false, label: 'Greetings', help: 'Chat greeting snapshot owned by chat creation.' },
   { key: 'greeting_index', kind: 'integer', editable: false, label: 'Greeting index', help: 'Selected greeting index owned by greeting swipes.' },
-  { key: 'connection_id', kind: 'connection', editable: false, connectionType: 'chat', label: 'Connection override', help: 'Chat connection override; clear to inherit the profile default.' },
-  { key: 'promptbook.refs', kind: 'string-array', editable: false, label: 'Promptbook refs', help: 'Promptbook extras override.' },
+  { key: 'connection_id', kind: 'connection', editable: false, connectionType: 'chat', label: 'Connection override', help: 'Chat connection override; clear to inherit the profile Normal chat role default (chat.connection_id).' },
+  { key: 'promptbook.refs', kind: 'string-array', editable: false, label: 'Promptbook refs', help: 'Creation snapshot materialized from the profile prompting.promptbook default; later profile edits never rewrite this chat.' },
   { key: 'regex.disabled', kind: 'string-array', editable: false, label: 'Disabled regex ids', help: 'Disabled regex rule ids.' },
   // General overrides.
   { key: 'context.settings.max_tokens', kind: 'integer', section: 'general', editable: true, min: 1, label: 'Max tokens override', help: 'Chat token budget override (whole number >= 1); clear to inherit.' },
@@ -110,7 +110,7 @@ const RESERVED_CHAT_KEYS = new Set(
 
 export interface ChatSettingsDraft {
   connectionId: string;
-  promptbookRefs: string[] | null;
+  promptbookRefs: string[];
   disabledRegexIds: string[] | null;
   /** All other flat dotted chat setting overrides. */
   overrides: Record<string, JsonValue>;
@@ -132,7 +132,7 @@ export function createChatSettingsDraft(
   const connectionId = typeof values.connection_id === 'string' ? values.connection_id : '';
   return {
     connectionId,
-    promptbookRefs: stringArray(values['promptbook.refs']),
+    promptbookRefs: stringArray(values['promptbook.refs']) ?? [],
     disabledRegexIds: stringArray(values['regex.disabled']),
     overrides,
   };
@@ -369,9 +369,14 @@ export function buildChatSettingsPatch(
       patch.connection_id = draft.connectionId;
     }
   }
-  const refs = listOverridePatch(baseValues['promptbook.refs'] as string[] | undefined, draft.promptbookRefs);
-  if (refs === null) clear.push('promptbook.refs');
-  else if (refs !== undefined) patch['promptbook.refs'] = refs;
+  // promptbook.refs is a creation snapshot (normal chat value, not an
+  // inherited override): edit it directly, never clear back to profile.
+  const basePromptbook = Array.isArray(baseValues['promptbook.refs'])
+    ? baseValues['promptbook.refs'].map(String)
+    : [];
+  if (!deepEqual(basePromptbook, draft.promptbookRefs)) {
+    patch['promptbook.refs'] = [...draft.promptbookRefs];
+  }
   const regexIds = listOverridePatch(
     baseValues['regex.disabled'] as string[] | undefined,
     draft.disabledRegexIds,

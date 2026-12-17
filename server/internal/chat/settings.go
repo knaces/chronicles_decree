@@ -448,6 +448,9 @@ func (m *Manager) validateTypedSettings(ctx context.Context, ts typedSettings) (
 		if !ok {
 			return UniverseInfo{}, invalidSetting(SettingConnectionID, "connection not found")
 		}
+		if err := m.chatConnectionTypeError(ctx, ts.connectionID, SettingConnectionID, "invalid chat settings"); err != nil {
+			return UniverseInfo{}, err
+		}
 	}
 	if ts.hasRefs {
 		for _, ref := range ts.refs {

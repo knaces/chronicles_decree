@@ -12,7 +12,7 @@ import type {
   SecretDTO,
   TestConnectionResponse,
 } from '@/contracts/wire.generated';
-import type { ConnectionRoleKey } from '@/stores';
+import type { ConnectionRoleKey, ConnectionRoles } from '@/stores';
 import { deepEqual, parseOptionalNumber } from './settings-helpers';
 
 // Pure draft/validation/patch helpers for the Connections composite navigator
@@ -29,20 +29,30 @@ export interface RoleDefinition {
   label: string;
   description: string;
   needsImage: boolean;
+  /** Party text role pair: written together, never one half alone. */
+  pair?: boolean;
 }
 
 export const CONNECTION_ROLE_DEFS: readonly RoleDefinition[] = [
   {
-    value: 'party.role.response_connection_id',
-    label: 'Party reply',
-    description: 'Party member replies (and fallback for chat replies)',
+    value: 'chat.connection_id',
+    label: 'Normal chat',
+    description: 'New-chat preselection and cleared chat connection override inheritance; never a silent fallback',
     needsImage: false,
+  },
+  {
+    value: 'party.role.response_connection_id',
+    label: 'Party replies',
+    description: 'Party member replies; written together with party generation',
+    needsImage: false,
+    pair: true,
   },
   {
     value: 'party.role.generation_connection_id',
     label: 'Party generation',
-    description: 'Grouped party and universe reaction generation calls',
+    description: 'Grouped party and universe reaction generation; written together with party replies',
     needsImage: false,
+    pair: true,
   },
   {
     value: 'image.connection_id',
@@ -63,6 +73,82 @@ export const CONNECTION_ROLE_DEFS: readonly RoleDefinition[] = [
     needsImage: false,
   },
 ];
+
+export const PARTY_ROLE_PAIR_KEYS = [
+  'party.role.response_connection_id',
+  'party.role.generation_connection_id',
+] as const;
+
+export function isPartyPairRole(role: ConnectionRoleKey): boolean {
+  return (PARTY_ROLE_PAIR_KEYS as readonly string[]).includes(role);
+}
+
+export type RoleDraft = Record<ConnectionRoleKey, string>;
+
+export function createRoleDraft(roles: ConnectionRoles | null | undefined): RoleDraft {
+  const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+  const out = {} as RoleDraft;
+  for (const def of CONNECTION_ROLE_DEFS) out[def.value] = text(roles?.[def.value]);
+  return out;
+}
+
+/** Address the first invalid role pairing condition (party pair half-set). */
+export function validateRoleDraft(draft: RoleDraft): FieldIssue[] {
+  const issues: FieldIssue[] = [];
+  const response = draft['party.role.response_connection_id'].trim();
+  const generation = draft['party.role.generation_connection_id'].trim();
+  if ((response.length > 0) !== (generation.length > 0)) {
+    issues.push({
+      path: 'party.role',
+      message: 'Party replies and party generation must be set together (choose both or clear both).',
+    });
+  }
+  return issues;
+}
+
+/**
+ * Build the profile config role patch. Whenever either half of the party pair
+ * changes, both keys are included so the pair is always written together.
+ */
+export function buildRolePatch(
+  baseline: RoleDraft,
+  draft: RoleDraft,
+): Partial<Record<ConnectionRoleKey, string | null>> {
+  const patch: Partial<Record<ConnectionRoleKey, string | null>> = {};
+  const changed = new Set<ConnectionRoleKey>();
+  for (const def of CONNECTION_ROLE_DEFS) {
+    if (draft[def.value] !== baseline[def.value]) changed.add(def.value);
+  }
+  if (
+    changed.has('party.role.response_connection_id') ||
+    changed.has('party.role.generation_connection_id')
+  ) {
+    changed.add('party.role.response_connection_id');
+    changed.add('party.role.generation_connection_id');
+  }
+  for (const def of CONNECTION_ROLE_DEFS) {
+    if (!changed.has(def.value)) continue;
+    const value = draft[def.value].trim();
+    patch[def.value] = value.length > 0 ? value : null;
+  }
+  return patch;
+}
+
+/** Patch for assigning/clearing one role; pair roles assign/clear both halves. */
+export function roleAssignmentPatch(
+  role: ConnectionRoleKey,
+  connectionId: string | null,
+): Partial<Record<ConnectionRoleKey, string | null>> {
+  const value = typeof connectionId === 'string' && connectionId.trim().length > 0
+    ? connectionId.trim()
+    : null;
+  if (isPartyPairRole(role)) {
+    const patch: Partial<Record<ConnectionRoleKey, string | null>> = {};
+    for (const key of PARTY_ROLE_PAIR_KEYS) patch[key] = value;
+    return patch;
+  }
+  return { [role]: value };
+}
 
 export const PROVIDER_PROTOCOL_OPTIONS: Array<{ label: string; value: string }> = [
   { label: 'OpenAI compatible', value: 'openai' },
@@ -467,6 +553,273 @@ export function connectionRoleFit(
   const isImageRole = role === 'image.connection_id';
   if (isImageRole) return type === 'image' ? 'ok' : 'incompatible';
   return type === 'image' ? 'incompatible' : 'ok';
+}
+
+// --- Cache identity grouping -------------------------------------------------
+
+function trimmed(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** Normalized API base (base URL or fixed host:port) for same-base grouping. */
+export function connectionApiBase(api: Pick<APIDTO, 'endpoint_mode' | 'base_url' | 'fixed_host' | 'fixed_port'> | null | undefined): string {
+  if (!api) return '';
+  if ((api.endpoint_mode ?? '').trim().toLowerCase() === 'fixed') {
+    return `fixed:${trimmed(api.fixed_host)}:${api.fixed_port ?? 0}`;
+  }
+  return trimmed(api.base_url).replace(/\/+$/, '');
+}
+
+/**
+ * Cache base signature (base + secret account + model) without the
+ * cache-affecting option variant. Two connections with equal signatures but
+ * different cache identities are separate caches differing only by variant.
+ */
+export function connectionCacheBase(
+  connection: Pick<ConnectionDTO, 'api_id' | 'model'>,
+  api: Pick<APIDTO, 'endpoint_mode' | 'base_url' | 'fixed_host' | 'fixed_port' | 'secret_name'> | null | undefined,
+  secret: Pick<SecretDTO, 'account'> | null | undefined,
+): string {
+  const account = api && trimmed(api.secret_name).length > 0 ? trimmed(secret?.account) : '';
+  return [connectionApiBase(api), account, trimmed(connection.model)].join('\n');
+}
+
+export interface CacheGroup {
+  identity: string;
+  connections: ConnectionDTO[];
+  baseLabel: string;
+  /** True when multiple connections share this exact cache identity. */
+  sameCache: boolean;
+  /** True when another group shares the same base/account/model but a different identity. */
+  separateCache: boolean;
+  label: string;
+}
+
+export interface CacheGroupingResult {
+  groups: CacheGroup[];
+  /** Distinct cache identity count (0 when ungrouped/error). */
+  count: number;
+  grouped: boolean;
+  error: string | null;
+}
+
+/**
+ * Group connections by server-exposed cache identity. When the identity list
+ * is stale/failed or any connection has no identity, return one ungrouped list
+ * with an inline error rather than fabricating groups.
+ */
+export function groupConnectionsByCache(
+  connections: readonly ConnectionDTO[],
+  apis: readonly APIDTO[],
+  secrets: readonly SecretDTO[],
+  opts: { error?: string | null } = {},
+): CacheGroupingResult {
+  const fallback = (error: string): CacheGroupingResult => ({
+    groups: [
+      {
+        identity: '',
+        connections: [...connections],
+        baseLabel: 'All connections',
+        sameCache: false,
+        separateCache: false,
+        label: 'All connections (ungrouped)',
+      },
+    ],
+    count: 0,
+    grouped: false,
+    error,
+  });
+  if (opts.error) return fallback(opts.error);
+  if (connections.length === 0) {
+    return { groups: [], count: 0, grouped: true, error: null };
+  }
+  const missing = connections.filter((connection) => trimmed(connection.cache_identity).length === 0);
+  if (missing.length > 0) {
+    return fallback(
+      `Cache grouping unavailable: ${missing.length} connection${missing.length === 1 ? '' : 's'} missing cache identity. Refresh connections to retry.`,
+    );
+  }
+  const apiById = new Map(apis.map((api) => [api.id, api]));
+  const secretByName = new Map(secrets.map((secret) => [secret.name, secret]));
+  const byIdentity = new Map<string, ConnectionDTO[]>();
+  const order: string[] = [];
+  for (const connection of connections) {
+    const identity = trimmed(connection.cache_identity);
+    const list = byIdentity.get(identity);
+    if (list) list.push(connection);
+    else {
+      byIdentity.set(identity, [connection]);
+      order.push(identity);
+    }
+  }
+  const baseOf = (connection: ConnectionDTO): string => {
+    const api = apiById.get(connection.api_id);
+    const secret = api ? secretByName.get(api.secret_name) : undefined;
+    return connectionCacheBase(connection, api, secret);
+  };
+  const identitiesByBase = new Map<string, Set<string>>();
+  for (const identity of order) {
+    const first = byIdentity.get(identity)?.[0];
+    if (!first) continue;
+    const base = baseOf(first);
+    const set = identitiesByBase.get(base) ?? new Set<string>();
+    set.add(identity);
+    identitiesByBase.set(base, set);
+  }
+  const groups: CacheGroup[] = order.map((identity, index) => {
+    const rows = byIdentity.get(identity) ?? [];
+    const first = rows[0] as ConnectionDTO;
+    const base = baseOf(first);
+    const sameCache = rows.length > 1;
+    const separateCache = (identitiesByBase.get(base)?.size ?? 0) > 1;
+    const label = sameCache && separateCache
+      ? 'Same cache (shared); separate cache from same-base variants'
+      : separateCache
+        ? 'Separate cache (same base, different variant)'
+        : sameCache
+          ? 'Same cache (shared)'
+          : 'Cache (single connection)';
+    const api = apiById.get(first.api_id);
+    const baseLabel = [
+      `Cache ${index + 1}`,
+      connectionApiBase(api) || 'unknown base',
+      trimmed(first.model) || 'no model',
+    ].join(' - ');
+    return { identity, connections: rows, baseLabel, sameCache, separateCache, label };
+  });
+  return { groups, count: groups.length, grouped: true, error: null };
+}
+
+// --- Quick switch / deep links ----------------------------------------------
+
+export type QuickSwitchValidity = 'ok' | 'missing' | 'invalid' | 'unknown';
+
+export interface ChatConnectionResolution {
+  overrideId: string | null;
+  effectiveId: string | null;
+  connection: ConnectionDTO | null;
+  validity: QuickSwitchValidity;
+  locked: boolean;
+  lockReason: string | null;
+  warning: string | null;
+}
+
+export const CONNECTION_LOCKED_REASON =
+  'Connection is locked while a text generation is active. Stop or wait for it to finish.';
+
+/**
+ * Resolve the chat quick-switch state: chat connection_id override else the
+ * profile chat.connection_id default. No silent substitute when neither exists;
+ * a missing/invalid connection blocks sending and surfaces inline guidance.
+ */
+export function resolveChatConnection(input: {
+  overrideId?: string | null;
+  profileDefaultId?: string | null;
+  connections: readonly ConnectionDTO[];
+  settingsLoaded: boolean;
+  textJobActive: boolean;
+}): ChatConnectionResolution {
+  const overrideId = trimmed(input.overrideId) || null;
+  const profileDefaultId = trimmed(input.profileDefaultId) || null;
+  const effectiveId = overrideId ?? profileDefaultId;
+  const locked = input.textJobActive;
+  const lockReason = locked ? CONNECTION_LOCKED_REASON : null;
+  if (!input.settingsLoaded) {
+    return {
+      overrideId,
+      effectiveId,
+      connection: null,
+      validity: 'unknown',
+      locked,
+      lockReason,
+      warning: null,
+    };
+  }
+  if (!effectiveId) {
+    return {
+      overrideId,
+      effectiveId: null,
+      connection: null,
+      validity: 'missing',
+      locked,
+      lockReason,
+      warning:
+        'No normal chat connection is configured. Choose a connection or set the Normal chat role.',
+    };
+  }
+  const connection = input.connections.find((row) => row.id === effectiveId) ?? null;
+  if (!connection) {
+    return {
+      overrideId,
+      effectiveId,
+      connection: null,
+      validity: 'invalid',
+      locked,
+      lockReason,
+      warning: 'The selected chat connection no longer exists. Choose another connection.',
+    };
+  }
+  if (trimmed(connection.type).toLowerCase() !== 'chat') {
+    return {
+      overrideId,
+      effectiveId,
+      connection: null,
+      validity: 'invalid',
+      locked,
+      lockReason,
+      warning: 'The selected connection is not a chat connection. Choose a chat connection.',
+    };
+  }
+  return {
+    overrideId,
+    effectiveId,
+    connection,
+    validity: 'ok',
+    locked,
+    lockReason,
+    warning: null,
+  };
+}
+
+export function chatConnectionLabel(
+  connection: Pick<ConnectionDTO, 'id' | 'name' | 'model' | 'context_size'>,
+): string {
+  const model = trimmed(connection.model) || 'no model';
+  const context = typeof connection.context_size === 'number' && connection.context_size > 0
+    ? ` (ctx ${connection.context_size})`
+    : '';
+  return `${trimmed(connection.name) || connection.id} - ${model}${context}`;
+}
+
+export function quickSwitchOptions(
+  connections: readonly ConnectionDTO[],
+  profileDefault: ConnectionDTO | null | undefined,
+): Array<{ label: string; value: string }> {
+  const inherit = profileDefault
+    ? `Inherit profile Normal chat default: ${chatConnectionLabel(profileDefault)}`
+    : 'Inherit profile Normal chat default (not configured)';
+  return [
+    { label: inherit, value: '' },
+    ...connections
+      .filter((connection) => trimmed(connection.type).toLowerCase() === 'chat')
+      .map((connection) => ({ label: chatConnectionLabel(connection), value: connection.id })),
+  ];
+}
+
+/** Full connection editor deep link; missing connections link to Roles instead. */
+export function connectionDeepLink(connectionId: string | null | undefined): string {
+  const id = trimmed(connectionId);
+  return id.length > 0
+    ? `/settings/connections?connection=${encodeURIComponent(id)}`
+    : '/settings/roles';
+}
+
+/** Read the selected connection id from the route query (`?connection=<id>`). */
+export function connectionIdFromQuery(query: Record<string, unknown> | null | undefined): string | null {
+  if (!query) return null;
+  const raw = query.connection;
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
 }
 
 export interface RoleConnectionOption {

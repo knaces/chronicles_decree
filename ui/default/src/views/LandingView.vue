@@ -17,7 +17,7 @@ import {
   Tag,
 } from 'openvue';
 import { PlusIcon, RefreshIcon, TrashIcon } from '@/design';
-import { useChatsStore, useCollectionsStore, useGuidedStore, useSettingsStore } from '@/stores';
+import { useChatsStore, useCollectionsStore, useGuidedStore, useSettingsStore, useUiStateStore } from '@/stores';
 import type {
   Card as UniverseCard,
   Chat,
@@ -39,6 +39,7 @@ import {
   buildChatCreatePayload,
   buildGreetingOptions,
   clampGreetingIndex,
+  preselectLandingConnection,
   scenarioGreetings,
 } from '@/components/collections/landing-helpers';
 
@@ -49,6 +50,7 @@ const router = useRouter();
 const chats = useChatsStore();
 const collections = useCollectionsStore();
 const settings = useSettingsStore();
+const uiState = useUiStateStore();
 const guided = useGuidedStore();
 const confirmAction = useConfirmAction();
 
@@ -227,6 +229,12 @@ const noUniverse = computed(() => universesLoaded.value && universes.value.lengt
 const noChatConnection = computed(
   () => settings.loaded && chatConnectionsList.value.length === 0,
 );
+const noNormalChatRole = computed(
+  () =>
+    settings.loaded &&
+    chatConnectionsList.value.length > 0 &&
+    !settings.defaultConnectionForRole('chat.connection_id'),
+);
 
 watch(selectedUniverseId, () => {
   scenarioId.value = NONE_SCENARIO;
@@ -244,15 +252,18 @@ watch(
   },
 );
 
-// Preselect when exactly one chat connection exists; otherwise the user picks.
+// Preselect: profile Normal chat role default, else single connection, else
+// last used, else first. The explicit choice is posted on chat creation.
 const connectionDefaultsApplied = ref(false);
 watch(
-  [() => settings.loaded, chatConnectionsList],
+  [() => settings.loaded, chatConnectionsList, () => uiState.prefs.lastConnectionId],
   () => {
     if (settings.loaded && !connectionDefaultsApplied.value) {
-      if (chatConnectionsList.value.length === 1) {
-        selectedConnectionId.value = chatConnectionsList.value[0]?.id ?? '';
-      }
+      selectedConnectionId.value = preselectLandingConnection({
+        connections: chatConnectionsList.value,
+        profileDefaultId: settings.defaultConnectionForRole('chat.connection_id'),
+        lastUsedId: uiState.prefs.lastConnectionId,
+      });
       connectionDefaultsApplied.value = true;
     }
     if (
@@ -333,6 +344,7 @@ async function createChat(): Promise<void> {
     createError.value = chats.error?.message ?? 'Unable to create the chat. Check the fields and try again.';
     return;
   }
+  void uiState.setPref('lastConnectionId', connection.id);
   try {
     await router.push(`/chat/${encodeURIComponent(info.id)}`);
   } catch (err) {
@@ -600,6 +612,13 @@ function rowMeta(chat: Chat): string {
                   <Message v-if="noChatConnection" severity="warn" :closable="false">
                     No chat connection is configured.
                     <RouterLink to="/settings/connections">Configure connections</RouterLink>
+                    or
+                    <RouterLink to="/settings/roles">Connection roles</RouterLink>
+                  </Message>
+                  <Message v-else-if="noNormalChatRole" severity="info" :closable="false">
+                    No profile Normal chat default is set; the selection for this chat is stored as
+                    its connection override.
+                    <RouterLink to="/settings/roles">Set Normal chat role</RouterLink>
                   </Message>
                 </div>
 
@@ -619,7 +638,8 @@ function rowMeta(chat: Chat): string {
                     style="width: 100%"
                   />
                   <span class="u-muted" style="font-size: 0.8125rem">
-                    Extra promptbook entries beyond the global profile default.
+                    Materialized at creation from the profile promptbook default merged with these
+                    extras; later profile edits do not change this chat.
                   </span>
                 </div>
 

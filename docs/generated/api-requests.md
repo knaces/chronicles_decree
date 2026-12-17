@@ -4018,6 +4018,7 @@ Nested struct shapes referenced by route request and response field tables.
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `api_id` | APIID | `string` | yes | - |
+| `cache_identity` | CacheIdentity | `string` | no | - |
 | `context_size` | ContextSize | `int` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `extra_headers` | ExtraHeaders | `map[string]string` | yes | - |

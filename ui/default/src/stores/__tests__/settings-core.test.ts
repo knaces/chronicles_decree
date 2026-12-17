@@ -27,6 +27,7 @@ function makeRule(id: string, overrides: Partial<Rule> = {}): Rule {
 describe('profile connection roles', () => {
   it('reads role keys from nested profile config values', () => {
     const roles = connectionRolesFromValues({
+      chat: { connection_id: ' conn:0 ' },
       party: {
         role: {
           response_connection_id: ' conn:1 ',
@@ -37,6 +38,7 @@ describe('profile connection roles', () => {
       guided: {},
     });
     expect(roles).toEqual({
+      'chat.connection_id': 'conn:0',
       'party.role.response_connection_id': 'conn:1',
       'party.role.generation_connection_id': null,
       'image.connection_id': 'conn:2',
@@ -48,11 +50,13 @@ describe('profile connection roles', () => {
   it('builds nested patch objects and clears with null', () => {
     expect(
       buildRolesConfigPatch({
+        'chat.connection_id': 'conn:0',
         'party.role.response_connection_id': 'conn:1',
         'image.connection_id': null,
         'image.text_connection_id': 'conn:3',
       }),
     ).toEqual({
+      chat: { connection_id: 'conn:0' },
       party: { role: { response_connection_id: 'conn:1' } },
       image: { connection_id: null, text_connection_id: 'conn:3' },
     });

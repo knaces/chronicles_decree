@@ -28,6 +28,7 @@ describe('UI-state defaults', () => {
       quickReplySend: 'send',
       debug: { payloadPreview: false, showRaw: false },
       lastChatId: null,
+      lastConnectionId: null,
     });
     expect(DEFAULT_LAYOUT).toEqual({ leftRailOpen: true, rightRailOpen: true });
   });
@@ -46,6 +47,7 @@ describe('UI-state defaults', () => {
       historyFilters: { role: 'user', origin: 'party', bogus: 'x' },
       debug: { payloadPreview: true, extra: 5 },
       lastChatId: 'chat:1',
+      lastConnectionId: 'conn:2',
     });
     expect(merged.theme).toBe('dark');
     expect(merged.confirmStop).toBe(false);
@@ -53,6 +55,7 @@ describe('UI-state defaults', () => {
     expect(merged.historyFilters).toEqual({ role: 'user', origin: 'party' });
     expect(merged.debug).toEqual({ payloadPreview: true, showRaw: false, extra: 5 });
     expect(merged.lastChatId).toBe('chat:1');
+    expect(merged.lastConnectionId).toBe('conn:2');
   });
 
   it('mergePrefs falls back to defaults for invalid row values', () => {
@@ -63,6 +66,7 @@ describe('UI-state defaults', () => {
       historyFilters: 'nope' as never,
       debug: false as never,
       lastChatId: 42 as never,
+      lastConnectionId: 7 as never,
     });
     expect(merged).toEqual(DEFAULT_PREFS);
   });

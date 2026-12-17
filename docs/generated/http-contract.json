@@ -5035,6 +5035,13 @@
           "nested": []
         },
         {
+          "json": "cache_identity",
+          "go": "CacheIdentity",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "context_size",
           "go": "ContextSize",
           "type": "int",

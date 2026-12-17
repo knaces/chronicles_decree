@@ -202,6 +202,7 @@ func TestInternalSpaceProfileConnectionRefsValidationAndDeleteGuard(t *testing.T
 	sp, _, _, _ := newInternalSpace(t)
 	apiID := seedProviderAPIInternal(t, sp)
 	chatConn := createTypedConnectionInternal(t, sp, apiID, "profile-chat", "chat", 4096)
+	normalChatConn := createTypedConnectionInternal(t, sp, apiID, "profile-normal-chat", "chat", 4096)
 	roleResp := createTypedConnectionInternal(t, sp, apiID, "profile-role-resp", "chat", 4096)
 	roleGen := createTypedConnectionInternal(t, sp, apiID, "profile-role-gen", "chat", 4096)
 	guidedConn := createTypedConnectionInternal(t, sp, apiID, "profile-guided", "chat", 4096)
@@ -235,6 +236,8 @@ func TestInternalSpaceProfileConnectionRefsValidationAndDeleteGuard(t *testing.T
 	}
 
 	// Missing connection ids fail validation without mutating config.
+	assertValidation(map[string]any{"chat.connection_id": "missing-connection"},
+		"chat.connection_id: connection not found")
 	assertValidation(map[string]any{"image.connection_id": "missing-connection"},
 		"image.connection_id: connection not found")
 	assertValidation(map[string]any{"party.role.response_connection_id": "missing-connection"},
@@ -245,6 +248,8 @@ func TestInternalSpaceProfileConnectionRefsValidationAndDeleteGuard(t *testing.T
 		"guided.connection_id: connection not found")
 
 	// Connection type mismatches fail validation.
+	assertValidation(map[string]any{"chat.connection_id": imageConn.ID},
+		"chat.connection_id: must reference a chat connection")
 	assertValidation(map[string]any{"image.connection_id": chatConn.ID},
 		"image.connection_id: must reference an image connection")
 	assertValidation(map[string]any{"party.role.response_connection_id": imageConn.ID},
@@ -256,6 +261,7 @@ func TestInternalSpaceProfileConnectionRefsValidationAndDeleteGuard(t *testing.T
 
 	// Valid references are accepted and stored.
 	valid, err := sp.Profile.Patch(ctx, initial.Revision, map[string]any{
+		"chat.connection_id":                  normalChatConn.ID,
 		"image.connection_id":                 imageConn.ID,
 		"party.role.response_connection_id":   roleResp.ID,
 		"party.role.generation_connection_id": roleGen.ID,
@@ -268,6 +274,7 @@ func TestInternalSpaceProfileConnectionRefsValidationAndDeleteGuard(t *testing.T
 		t.Fatalf("valid patch revision = %d, want %d", valid.Revision, initial.Revision+1)
 	}
 	wantValues := map[string]string{
+		"chat.connection_id":                  normalChatConn.ID,
 		"image.connection_id":                 imageConn.ID,
 		"party.role.response_connection_id":   roleResp.ID,
 		"party.role.generation_connection_id": roleGen.ID,
@@ -295,12 +302,13 @@ func TestInternalSpaceProfileConnectionRefsValidationAndDeleteGuard(t *testing.T
 			t.Fatalf("rejected delete removed connection %s: %v", conn.ID, gerr)
 		}
 	}
-	for _, conn := range []provider.Connection{imageConn, roleResp, roleGen, guidedConn} {
+	for _, conn := range []provider.Connection{normalChatConn, imageConn, roleResp, roleGen, guidedConn} {
 		assertDeleteBlocked(conn)
 	}
 
 	// Clearing the profile references releases deletion.
 	cleared, err := sp.Profile.Patch(ctx, valid.Revision, nil, []string{
+		"chat.connection_id",
 		"image.connection_id",
 		"party.role.response_connection_id",
 		"party.role.generation_connection_id",
@@ -317,7 +325,7 @@ func TestInternalSpaceProfileConnectionRefsValidationAndDeleteGuard(t *testing.T
 			t.Fatalf("cleared profile still has %s", key)
 		}
 	}
-	for _, conn := range []provider.Connection{imageConn, roleResp, roleGen, guidedConn} {
+	for _, conn := range []provider.Connection{normalChatConn, imageConn, roleResp, roleGen, guidedConn} {
 		if err := sp.Providers.DeleteConnectionWithRevision(ctx, conn.ID, conn.Revision); err != nil {
 			t.Fatalf("delete connection %s after clear: %v", conn.ID, err)
 		}

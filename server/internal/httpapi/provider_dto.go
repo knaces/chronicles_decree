@@ -131,9 +131,12 @@ type ConnectionDTO struct {
 	MaxConcurrency int               `json:"max_concurrency"`
 	Scroll         map[string]any    `json:"scroll"`
 	Party          map[string]any    `json:"party"`
-	CreatedAt      int64             `json:"created_at"`
-	UpdatedAt      int64             `json:"updated_at"`
-	Revision       int64             `json:"revision"`
+	// CacheIdentity is the derived provider cache identity (base URL + secret
+	// account + model + cache-affecting variant); empty when unresolved.
+	CacheIdentity string `json:"cache_identity,omitempty"`
+	CreatedAt     int64  `json:"created_at"`
+	UpdatedAt     int64  `json:"updated_at"`
+	Revision      int64  `json:"revision"`
 }
 
 // ConnectionInput is POST /connections. Raw JSON fields are validated by the
@@ -321,6 +324,20 @@ func connectionDTOFrom(row provider.Connection) ConnectionDTO {
 		UpdatedAt:      row.UpdatedAt,
 		Revision:       row.Revision,
 	}
+}
+
+// connectionDTOWithCacheIdentity enriches a connection DTO with its derived
+// cache identity from the provider manager. Unresolved identities stay empty.
+func (h *handlers) connectionDTOWithCacheIdentity(c *Call, row provider.Connection) (ConnectionDTO, error) {
+	dto := connectionDTOFrom(row)
+	if c != nil && c.Space != nil && c.Space.Providers != nil {
+		identity, err := c.Space.Providers.ConnectionCacheIdentity(c.Context, row)
+		if err != nil {
+			return ConnectionDTO{}, err
+		}
+		dto.CacheIdentity = identity
+	}
+	return dto, nil
 }
 
 func connectionInputFromDTO(req ConnectionInput) provider.ConnectionInput {

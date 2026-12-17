@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { RouterLink, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { Button, Dialog, Menu, Select, Textarea, useConfirm, useToast } from 'openvue';
 import {
   AngleDownIcon,
@@ -21,7 +21,7 @@ import {
 import type { JsonObject } from '@/contracts/common';
 import type { QuickReply } from '@/contracts/wire.generated';
 import { openOverlay } from '@/surfaces';
-import { chatConnections } from '@/components/collections/collection-helpers';
+import ConnectionPicker from './ConnectionPicker.vue';
 import SlashMenu from './SlashMenu.vue';
 import TokenMeter from './TokenMeter.vue';
 import PayloadPreviewDialog from './PayloadPreviewDialog.vue';
@@ -113,9 +113,6 @@ const composerError = ref('');
 const composerInfo = ref('');
 
 const hasText = computed(() => chat.draftText.trim().length > 0);
-const textJobActive = computed(() =>
-  chat.textJobs.some((job) => job.state === 'queued' || job.state === 'running'),
-);
 
 // --- Draft + restore chip ---------------------------------------------------
 
@@ -399,9 +396,7 @@ function dismissError(): void {
   if (chat.error) chat.clearError();
 }
 
-const showConnectionWarning = computed(
-  () => settings.loaded && chat.connectionValidity === 'missing',
-);
+
 
 // Payload preview (debug preference)
 const previewVisible = ref(false);
@@ -437,9 +432,9 @@ async function doStopAndSend(): Promise<void> {
 
 function confirmStopAndSend(): void {
   if (stopAndSendDisabled.value) return;
-  if (chat.connectionValidity === 'missing') {
+  if (chat.connectionValidity === 'missing' || chat.connectionValidity === 'invalid') {
     composerError.value =
-      'No valid chat connection is selected. Pick one in settings before sending.';
+      'No valid chat connection is selected. Pick one or configure the Normal chat role before sending.';
     return;
   }
   if (!uiState.prefs.confirmStop) {
@@ -785,33 +780,6 @@ function onKeydown(event: KeyboardEvent): void {
 
 // --- Connection / settings / overlays / overflow ----------------------------
 
-const connectionOptions = computed(() =>
-  chatConnections(settings.connections).map((connection) => {
-    const model = connection.model || 'no model';
-    const ctx = connection.context_size ? ` (${connection.context_size} ctx)` : '';
-    const disabled = connection.enabled === false ? ' [disabled]' : '';
-    return {
-      value: connection.id,
-      label: `${connection.name} - ${model}${ctx}${disabled}`,
-    };
-  }),
-);
-
-const connectionLocked = computed(() => textJobActive.value);
-
-async function onConnectionSelect(value: string | null | undefined): Promise<void> {
-  if (!value || value === chat.selectedConnectionId) return;
-  const ok = await chat.setConnection(value);
-  if (!ok) {
-    toast.add({
-      severity: 'error',
-      summary: 'Could not change connection',
-      detail: chat.error?.message ?? 'Unknown error',
-      life: 4000,
-    });
-  }
-}
-
 const hasStarred = computed(() => chat.starred.some((note) => note.enabled !== false));
 
 function openStarred(): void {
@@ -1024,14 +992,7 @@ onMounted(() => {
       {{ composerInfo }}
     </div>
 
-    <div v-if="showConnectionWarning" class="composer__warning u-flex u-gap-2" role="alert">
-      <span>
-        No valid chat connection is selected. Sending is blocked until you pick one.
-      </span>
-      <RouterLink to="/settings/connections" class="composer__link">
-        Open connection settings
-      </RouterLink>
-    </div>
+    <ConnectionPicker />
 
     <div v-if="statusReason" class="composer__reason u-muted" role="status">
       {{ statusReason }}
@@ -1039,18 +1000,7 @@ onMounted(() => {
 
     <div class="composer__row u-flex u-gap-2">
       <div class="u-flex u-gap-2 composer__selects">
-        <Select
-          :model-value="chat.selectedConnectionId"
-          :options="connectionOptions"
-          option-label="label"
-          option-value="value"
-          placeholder="Connection"
-          size="small"
-          :disabled="connectionLocked"
-          aria-label="Chat connection"
-          v-tooltip.top="connectionLocked ? 'Connection is locked while a text generation is active' : 'Chat connection'"
-          @update:model-value="onConnectionSelect"
-        />
+        <ConnectionPicker compact />
         <Select
           :model-value="mode"
           :options="modeOptions"

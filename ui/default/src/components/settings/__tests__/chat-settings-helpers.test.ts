@@ -49,7 +49,7 @@ describe('chat settings draft and patch', () => {
     expect(chatSettingValues(baseline)).toEqual(baseline.values);
   });
 
-  it('encodes connection override and clear-to-inherit', () => {
+  it('encodes connection override and clear-to-inherit the profile Normal chat default', () => {
     const baseline: ChatSettings = { values: { connection_id: 'c1' }, revision: 1, updated_at: 1 };
     const draft = createChatSettingsDraft(baseline);
     draft.connectionId = '';
@@ -62,9 +62,11 @@ describe('chat settings draft and patch', () => {
     const noBaseline = createChatSettingsDraft(emptyBaseline);
     expect(buildChatSettingsPatch(emptyBaseline, noBaseline)).toEqual({ patch: {}, clear: [] });
     expect(isChatSettingsDraftDirty(emptyBaseline, noBaseline)).toBe(false);
+    // Clearing an override that never existed leaves inheritance untouched.
+    expect(isChatSettingsDraftDirty(emptyBaseline, noBaseline)).toBe(false);
   });
 
-  it('encodes list overrides and null clears', () => {
+  it('edits creation-snapshot promptbook refs directly and clears regex ids', () => {
     const baseline: ChatSettings = {
       values: { 'promptbook.refs': ['a'], 'regex.disabled': ['r'] },
       revision: 1,
@@ -77,18 +79,23 @@ describe('chat settings draft and patch', () => {
       patch: { 'promptbook.refs': ['a', 'b'], 'regex.disabled': ['r', 'r2'] },
       clear: [],
     });
-    draft.promptbookRefs = null;
+    // promptbook.refs is a creation snapshot: clearing the list writes [] and
+    // never clears the key back to profile inheritance.
+    draft.promptbookRefs = [];
     draft.disabledRegexIds = null;
     const cleared = buildChatSettingsPatch(baseline, draft);
-    expect(cleared.clear).toEqual(['promptbook.refs', 'regex.disabled']);
+    expect(cleared.patch['promptbook.refs']).toEqual([]);
+    expect(cleared.clear).toEqual(['regex.disabled']);
   });
 
-  it('treats an empty array override over no baseline as explicit', () => {
+  it('treats an explicit promptbook list change over no baseline as a patch', () => {
     const baseline: ChatSettings = { values: {}, revision: 0, updated_at: 0 };
-    const draft = createChatSettingsDraft(baseline);
-    draft.promptbookRefs = [];
-    expect(buildChatSettingsPatch(baseline, draft)).toEqual({
-      patch: { 'promptbook.refs': [] },
+    const empty = createChatSettingsDraft(baseline);
+    expect(empty.promptbookRefs).toEqual([]);
+    expect(buildChatSettingsPatch(baseline, empty)).toEqual({ patch: {}, clear: [] });
+    empty.promptbookRefs = ['pb1'];
+    expect(buildChatSettingsPatch(baseline, empty)).toEqual({
+      patch: { 'promptbook.refs': ['pb1'] },
       clear: [],
     });
   });
@@ -198,6 +205,8 @@ describe('chat settings draft and patch', () => {
     expect(chatSettingKind('promptbook.refs')).toBe('string-array');
     expect(chatSettingKind('connection_id')).toBe('connection');
     expect(chatSettingKind('regex.disabled')).toBe('string-array');
+    expect(chatSettingDef('connection_id')?.help).toContain('chat.connection_id');
+    expect(chatSettingDef('promptbook.refs')?.help).toContain('Creation snapshot');
     expect(chatSettingKind('unknown.key')).toBeUndefined();
     for (const def of CHAT_SETTING_DEFS) {
       expect(chatSettingDef(def.key)).toBe(def);

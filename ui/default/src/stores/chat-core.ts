@@ -453,7 +453,7 @@ export type ComposerSendState =
   | 'blocked';
 
 export type ComposerBusy = 'idle' | 'queued' | 'running';
-export type ConnectionValidity = 'ok' | 'missing' | 'unknown';
+export type ConnectionValidity = 'ok' | 'missing' | 'invalid' | 'unknown';
 
 export interface ComposerStateInput {
   draft: string;
@@ -533,6 +533,14 @@ export function deriveComposerState(input: ComposerStateInput): ComposerState {
       canSend: false,
       canStop,
       sendDisabledReason: COMPOSER_REASONS.noConnection,
+    };
+  }
+  if (input.connection === 'invalid') {
+    return {
+      sendState: 'no_connection',
+      canSend: false,
+      canStop,
+      sendDisabledReason: COMPOSER_REASONS.invalidConnection,
     };
   }
   if (!hasText) {

@@ -3,6 +3,7 @@ import {
   buildChatCreatePayload,
   buildGreetingOptions,
   clampGreetingIndex,
+  preselectLandingConnection,
   scenarioGreetings,
 } from '../landing-helpers';
 
@@ -29,6 +30,22 @@ describe('landing greeting helpers', () => {
     expect(clampGreetingIndex(-1, 3)).toBe(0);
     expect(clampGreetingIndex(1.5, 3)).toBe(0);
     expect(clampGreetingIndex(1, 0)).toBe(0);
+  });
+
+  it('preselects profile default, else single, else last used, else first', () => {
+    const many = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }];
+    expect(
+      preselectLandingConnection({ connections: many, profileDefaultId: 'c2', lastUsedId: 'c3' }),
+    ).toBe('c2');
+    expect(
+      preselectLandingConnection({ connections: many, profileDefaultId: 'missing', lastUsedId: 'c3' }),
+    ).toBe('c3');
+    expect(preselectLandingConnection({ connections: many, lastUsedId: 'c3' })).toBe('c3');
+    expect(preselectLandingConnection({ connections: many })).toBe('c1');
+    expect(preselectLandingConnection({ connections: [{ id: 'only' }], lastUsedId: 'other' })).toBe(
+      'only',
+    );
+    expect(preselectLandingConnection({ connections: [] })).toBe('');
   });
 
   it('sends greeting_index only when a scenario is selected and index is valid', () => {

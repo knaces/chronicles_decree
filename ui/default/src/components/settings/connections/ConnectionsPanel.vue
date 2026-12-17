@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import {
   AutoComplete,
   Button,
@@ -25,9 +26,11 @@ import {
   CONNECTION_TYPE_OPTIONS,
   buildConnectionCreate,
   buildConnectionPatch,
+  connectionIdFromQuery,
   createConnectionDraft,
   describeConnectionTest,
   effectiveConcurrency,
+  groupConnectionsByCache,
   modelContextWindow,
   validateConnectionDraft,
 } from '@/components/settings/connection-helpers';
@@ -58,7 +61,11 @@ const JSON_EDITORS: ReadonlyArray<{ key: JsonEditorKey; label: string; hint?: st
   { key: 'party_json', label: 'Party overrides (JSON)' },
 ];
 
+const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
+
 const settings = useSettingsStore();
+const route = useRoute();
+const router = useRouter();
 const confirmAction = useConfirmAction();
 
 const selectedId = ref<string | null>(null);
@@ -74,6 +81,32 @@ const localError = ref<UiError | null>(null);
 const advancedOpen = ref(false);
 const apiModels = ref<string[]>([]);
 const modelsLoading = ref(false);
+// Cache grouping is session-only (never persisted): group by server-exposed
+// cache identity; stale/failed identity data keeps the flat list + inline error.
+const cacheMode = ref(false);
+
+const cacheGrouping = computed(() =>
+  groupConnectionsByCache(settings.connections, settings.apis, settings.secrets, {
+    error: settings.errorFor('connections')?.message ?? null,
+  }),
+);
+const displayGroups = computed(() =>
+  cacheMode.value && cacheGrouping.value.grouped
+    ? cacheGrouping.value.groups
+    : [
+        {
+          identity: 'all',
+          connections: settings.connections,
+          baseLabel: '',
+          label: '',
+          sameCache: false,
+          separateCache: false,
+        },
+      ],
+);
+const showCacheGroupHeaders = computed(
+  () => cacheMode.value && cacheGrouping.value.grouped && cacheGrouping.value.groups.length > 0,
+);
 
 const isCreate = computed(() => creating.value || selectedId.value === null);
 const issues = computed(() => validateConnectionDraft(draft as ConnectionDraft));
@@ -130,7 +163,15 @@ const lookupError = computed(() => settings.errorFor('modelLookup'));
 const modelsError = computed(() => settings.errorFor(`apiModels:${draft.api_id}`));
 const loading = computed(() => !settings.loaded && settings.loading);
 
-function show(connection: ConnectionDTO): void {
+function syncRouteSelection(id: string | null): void {
+  if (connectionIdFromQuery(route.query) === id) return;
+  const query = { ...route.query };
+  if (id) query.connection = id;
+  else delete query.connection;
+  void router.replace({ query });
+}
+
+function show(connection: ConnectionDTO, updateRoute = true): void {
   selectedId.value = connection.id;
   creating.value = false;
   attempted.value = false;
@@ -139,6 +180,7 @@ function show(connection: ConnectionDTO): void {
   baseline.value = { ...connection };
   apiModels.value = [];
   Object.assign(draft, createConnectionDraft(connection));
+  if (updateRoute) syncRouteSelection(connection.id);
 }
 
 function startCreate(): void {
@@ -150,6 +192,16 @@ function startCreate(): void {
   baseline.value = null;
   apiModels.value = [];
   Object.assign(draft, createConnectionDraft());
+  syncRouteSelection(null);
+}
+
+function discardDraft(): void {
+  if (saving.value) return;
+  attempted.value = false;
+  conflict.value = false;
+  localError.value = null;
+  if (isCreate.value) Object.assign(draft, createConnectionDraft());
+  else if (baseline.value) Object.assign(draft, createConnectionDraft(baseline.value));
 }
 
 async function save(): Promise<void> {
@@ -259,6 +311,7 @@ function confirmDelete(connection: ConnectionDTO): void {
             creating.value = false;
             baseline.value = null;
             Object.assign(draft, createConnectionDraft());
+            syncRouteSelection(null);
           }
         } else {
           localError.value = settings.errorFor(`connection:${connection.id}`) ?? {
@@ -333,15 +386,36 @@ watch(
       }
       return;
     }
+    const queryId = connectionIdFromQuery(route.query);
+    if (queryId && queryId !== selectedId.value && !creating.value) {
+      const target = list.find((item) => item.id === queryId);
+      if (target) {
+        show(target, false);
+        return;
+      }
+    }
     if (selectedId.value === null && !creating.value) {
-      show(list[0] as ConnectionDTO);
+      show(list[0] as ConnectionDTO, false);
       return;
     }
     if (selectedId.value && !list.some((item) => item.id === selectedId.value) && !dirty.value) {
-      show(list[0] as ConnectionDTO);
+      show(list[0] as ConnectionDTO, false);
     }
   },
   { immediate: true },
+);
+
+// Deep-link query changes (route/query selection) select the matching
+// connection; refresh preserves selection because the query stays stored.
+watch(
+  () => route.query.connection,
+  () => {
+    if (creating.value) return;
+    const id = connectionIdFromQuery(route.query);
+    if (!id || id === selectedId.value) return;
+    const target = settings.connectionById(id);
+    if (target) show(target, false);
+  },
 );
 
 onMounted(() => {
@@ -350,12 +424,21 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="conn-panel">
+  <div class="conn-panel" :class="{ 'conn-panel--compact': props.compact }">
     <section class="conn-list u-col u-gap-2" aria-label="Connections list">
       <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between; flex-wrap: wrap">
         <h2 style="margin: 0; font-size: 1rem">Connections</h2>
-        <div class="u-flex u-gap-1">
+        <div class="u-flex u-gap-1" style="flex-wrap: wrap">
           <Button label="New connection" size="small" @click="startCreate" />
+          <Button
+            :label="cacheMode ? `List (${settings.connections.length})` : `Cache (${cacheGrouping.count})`"
+            size="small"
+            :outlined="cacheMode"
+            :aria-pressed="cacheMode"
+            severity="secondary"
+            :title="cacheMode ? 'Show flat list' : 'Group connections by cache identity (session-only)'"
+            @click="cacheMode = !cacheMode"
+          />
           <Button
             label="Refresh"
             size="small"
@@ -371,44 +454,66 @@ onMounted(() => {
         <Skeleton width="100%" height="3.5rem" border-radius="6px" />
       </div>
       <ErrorAlert :error="loadError" retry-label="Retry" @retry="settings.refreshConnections()" />
+      <InlineMessage
+        v-if="cacheMode && cacheGrouping.error"
+        severity="warn"
+        role="alert"
+      >
+        {{ cacheGrouping.error }}
+      </InlineMessage>
       <div v-if="!loading && settings.connections.length === 0" class="u-muted">
         No connections yet. Add an API endpoint, then create a connection profile.
       </div>
-      <ul v-if="settings.connections.length > 0" class="conn-items" role="listbox" aria-label="Connections">
-        <li
-          v-for="connection in settings.connections"
-          :key="connection.id"
-          class="conn-item u-flex u-gap-2"
-          :class="{ 'conn-item--active': selectedId === connection.id }"
-        >
-          <button
-            type="button"
-            class="conn-item-main u-col u-gap-1 u-grow"
-            :aria-current="selectedId === connection.id ? 'true' : undefined"
-            @click="show(connection)"
+      <div v-if="settings.connections.length > 0" class="u-col u-gap-2" role="listbox" aria-label="Connections">
+        <div v-for="group in displayGroups" :key="group.identity" class="cache-group u-col u-gap-1">
+          <div
+            v-if="showCacheGroupHeaders"
+            class="u-flex u-gap-1"
+            style="align-items: center; flex-wrap: wrap"
           >
-            <span class="u-flex u-gap-1" style="align-items: center; flex-wrap: wrap">
-              <span style="font-weight: 600">{{ connection.name }}</span>
-              <Tag
-                v-for="label in roleLabels(connection.id)"
-                :key="label"
-                :value="label"
-                severity="warn"
+            <strong class="conn-meta">{{ group.baseLabel }}</strong>
+            <Tag
+              :value="group.label"
+              :severity="group.separateCache ? 'warn' : group.sameCache ? 'success' : 'secondary'"
+            />
+          </div>
+          <ul class="conn-items u-col u-gap-1" style="list-style: none; margin: 0; padding: 0">
+            <li
+              v-for="connection in group.connections"
+              :key="connection.id"
+              class="conn-item u-flex u-gap-2"
+              :class="{ 'conn-item--active': selectedId === connection.id }"
+            >
+              <button
+                type="button"
+                class="conn-item-main u-col u-gap-1 u-grow"
+                :aria-current="selectedId === connection.id ? 'true' : undefined"
+                @click="show(connection)"
+              >
+                <span class="u-flex u-gap-1" style="align-items: center; flex-wrap: wrap">
+                  <span style="font-weight: 600">{{ connection.name }}</span>
+                  <Tag
+                    v-for="label in roleLabels(connection.id)"
+                    :key="label"
+                    :value="label"
+                    severity="warn"
+                  />
+                </span>
+                <span class="u-muted conn-meta">{{ connectionSummary(connection) }}</span>
+              </button>
+              <Button
+                label="Delete"
+                size="small"
+                severity="danger"
+                text
+                :aria-label="`Delete connection ${connection.name}`"
+                :disabled="deleting"
+                @click="confirmDelete(connection)"
               />
-            </span>
-            <span class="u-muted conn-meta">{{ connectionSummary(connection) }}</span>
-          </button>
-          <Button
-            label="Delete"
-            size="small"
-            severity="danger"
-            text
-            :aria-label="`Delete connection ${connection.name}`"
-            :disabled="deleting"
-            @click="confirmDelete(connection)"
-          />
-        </li>
-      </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
       <InlineMessage severity="info">
         Effective concurrency = min(API max concurrency, connection max concurrency).
       </InlineMessage>
@@ -643,43 +748,58 @@ onMounted(() => {
         </div>
       </Message>
 
-      <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-        <Button
-          :label="isCreate ? 'Create connection' : 'Save connection'"
-          size="small"
-          :loading="saving"
-          :disabled="saving || (attempted && issues.length > 0)"
-          @click="save"
-        />
-        <Button
-          v-if="!isCreate"
-          label="Test connection"
-          size="small"
-          severity="secondary"
-          outlined
-          :loading="testing"
-          :disabled="testing || saving || creating || dirty"
-          :title="dirty ? 'Save or discard edits before testing' : undefined"
-          @click="testCurrent"
-        />
-        <Button
-          v-if="!isCreate"
-          label="New"
-          size="small"
-          severity="secondary"
-          text
-          :disabled="saving"
-          @click="startCreate"
-        />
-        <Button
-          v-if="!isCreate && currentConnection()"
-          label="Delete"
-          size="small"
-          severity="danger"
-          outlined
-          :disabled="deleting || saving"
-          @click="confirmDelete(currentConnection() as ConnectionDTO)"
-        />
+      <div class="conn-actions u-col u-gap-1">
+        <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+          <Button
+            :label="isCreate ? 'Create connection' : 'Save connection'"
+            size="small"
+            :loading="saving"
+            :disabled="saving || (attempted && issues.length > 0)"
+            @click="save"
+          />
+          <Button
+            v-if="dirty"
+            label="Cancel"
+            size="small"
+            severity="secondary"
+            text
+            :disabled="saving"
+            @click="discardDraft"
+          />
+          <Button
+            v-if="!isCreate"
+            label="Test connection"
+            size="small"
+            severity="secondary"
+            outlined
+            :loading="testing"
+            :disabled="testing || saving || creating || dirty"
+            :title="dirty ? 'Save first to test this connection' : 'Test connection'"
+            @click="testCurrent"
+          />
+          <Button
+            v-if="!isCreate"
+            label="New"
+            size="small"
+            severity="secondary"
+            text
+            :disabled="saving"
+            @click="startCreate"
+          />
+          <span class="u-grow"></span>
+          <Button
+            v-if="!isCreate && currentConnection()"
+            label="Delete"
+            size="small"
+            severity="danger"
+            outlined
+            :disabled="deleting || saving"
+            @click="confirmDelete(currentConnection() as ConnectionDTO)"
+          />
+        </div>
+        <small v-if="dirty && !isCreate" class="u-muted">
+          Save first to test this connection; test runs the stored connection.
+        </small>
       </div>
 
       <div v-if="!isCreate" class="u-col u-gap-2">
@@ -707,10 +827,28 @@ onMounted(() => {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.conn-panel--compact {
+  grid-template-columns: minmax(0, 1fr);
+}
+.conn-panel--compact .conn-list {
+  border-right: none;
+  padding-right: 0;
+  border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
+  padding-bottom: 0.75rem;
+}
 .conn-list {
   min-width: 0;
   border-right: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
   padding-right: 0.75rem;
+}
+.conn-actions {
+  position: sticky;
+  bottom: 0;
+  padding: 0.45rem 0;
+  background: var(--p-content-background, transparent);
+}
+.cache-group {
+  min-width: 0;
 }
 .conn-items {
   list-style: none;

@@ -94,10 +94,24 @@ func partyBehavior(snap provider.ConnectionSnapshot) (specialize bool, maxWindow
 	return specialize, maxWindow
 }
 
+// effectiveChatConnectionID resolves the live chat connection override else
+// the profile normal-chat capability role default (chat.connection_id). A
+// missing value is returned empty; callers surface a typed not_configured
+// error and never substitute another connection.
+func effectiveChatConnectionID(settings map[string]any, effective map[string]any) string {
+	if id := connectionSettingString(settings, chat.SettingConnectionID); id != "" {
+		return id
+	}
+	return strings.TrimSpace(promptStringPath(effective, profileChatConnectionKey))
+}
+
 // resolve applies the frozen connection precedence for q.CallKind:
 // member override/connection -> chat party response/generation override ->
-// profile role connection -> chat connection, then selects the scroll profile
+// profile role connection -> effective chat connection (chat connection_id
+// override else profile chat.connection_id), then selects the scroll profile
 // (piggyback when identity matches and specialization is off, else short).
+// Scene calls resolve chat connection_id override else profile chat.connection_id;
+// both empty return typed not_configured (never a silent substitute).
 func (r *connectionResolver) resolve(ctx context.Context, q generation.ConnectionQuery) (generation.ResolvedConnection, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -109,10 +123,17 @@ func (r *connectionResolver) resolve(ctx context.Context, q generation.Connectio
 	if err != nil {
 		return generation.ResolvedConnection{}, err
 	}
-	chatConnID := connectionSettingString(settings.Values, chat.SettingConnectionID)
+	effective, err := r.effectiveProfile(ctx)
+	if err != nil {
+		return generation.ResolvedConnection{}, err
+	}
+	chatConnID := effectiveChatConnectionID(settings.Values, effective)
 
 	switch q.CallKind {
 	case generation.CallScene:
+		if chatConnID == "" {
+			return generation.ResolvedConnection{}, apperr.NotConfigured("normal chat connection is not configured")
+		}
 		snap, sc, err := r.resolveSnapshot(ctx, chatConnID)
 		if err != nil {
 			return generation.ResolvedConnection{}, err
@@ -129,10 +150,6 @@ func (r *connectionResolver) resolve(ctx context.Context, q generation.Connectio
 		return generation.ResolvedConnection{}, apperr.Validation("invalid connection query", "unknown call kind")
 	}
 
-	effective, err := r.effectiveProfile(ctx)
-	if err != nil {
-		return generation.ResolvedConnection{}, err
-	}
 	var chatOverrideKey, rolePath, memberOverrideKey string
 	switch q.CallKind {
 	case generation.CallPartyMember:

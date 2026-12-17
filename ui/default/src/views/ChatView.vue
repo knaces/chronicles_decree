@@ -17,6 +17,7 @@ import {
 } from '@/surfaces';
 import ChatHistory from '@/components/chat/ChatHistory.vue';
 import Composer from '@/components/chat/Composer.vue';
+import ConnectionPicker from '@/components/chat/ConnectionPicker.vue';
 import SearchStrip from '@/components/chat/SearchStrip.vue';
 import StaleBanner from '@/components/chat/StaleBanner.vue';
 
@@ -260,6 +261,7 @@ watch(
           <Tag :value="syncLabel" :severity="syncSeverity" />
           <span class="u-muted chat-context-bar__meta">{{ turnCountLabel }}</span>
           <span class="u-grow"></span>
+          <ConnectionPicker compact />
           <Button
             size="small"
             text

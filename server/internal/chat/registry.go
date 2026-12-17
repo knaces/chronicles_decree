@@ -181,6 +181,9 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 		if !ok {
 			return preparedCreate{}, apperr.Validation("invalid chat creation", "connection_id: connection not found")
 		}
+		if err := m.chatConnectionTypeError(ctx, connID, SettingConnectionID, "invalid chat creation"); err != nil {
+			return preparedCreate{}, err
+		}
 	}
 	for _, ref := range refs {
 		ok, err := m.promptbookExists(ctx, ref)
@@ -251,11 +254,15 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 		values := map[string]any{
 			SettingUniverseID:     prepared.universeID,
 			SettingScenario:       prepared.scenario,
-			SettingConnectionID:   prepared.connectionID,
 			SettingPromptbookRefs: prepared.refs,
 			SettingLorebookRefs:   prepared.loreRefs,
 			SettingGreetings:      prepared.greetings,
 			SettingGreetingIndex:  prepared.greetingIdx,
+		}
+		// connection_id is a live override (clear restores profile
+		// chat.connection_id); only an explicit creation choice is stored.
+		if prepared.connectionID != "" {
+			values[SettingConnectionID] = prepared.connectionID
 		}
 		if err := insertSettingsRowTx(ctx, tx, values, now); err != nil {
 			return err

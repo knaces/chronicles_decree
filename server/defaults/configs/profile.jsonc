@@ -2,12 +2,20 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "6",
+  "version": "7",
   "scope": "profile",
   "schema": {
     "type": "object",
     "additionalProperties": false,
     "properties": {
+      "chat": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Normal chat capability role default (providers.md / configuration.md).
+          "connection_id": { "type": "string" }
+        }
+      },
       "generation": {
         "type": "object",
         "additionalProperties": false,
@@ -279,6 +287,9 @@
     }
   },
   "values": {
+    "chat": {
+      "connection_id": ""
+    },
     "generation": {
       "api_slots": 2,
       "connection_slots": 1,

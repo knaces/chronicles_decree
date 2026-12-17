@@ -18,6 +18,7 @@ import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 // replace a secret by name with write-only value, delete confirm with inline
 // referenced-error feedback.
 
+const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
 const settings = useSettingsStore();
 const confirmAction = useConfirmAction();
 
@@ -122,7 +123,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="conn-panel">
+  <div class="conn-panel" :class="{ 'conn-panel--compact': props.compact }">
     <section class="conn-list u-col u-gap-2" aria-label="Secrets list">
       <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between; flex-wrap: wrap">
         <h2 style="margin: 0; font-size: 1rem">Secrets</h2>
@@ -252,6 +253,15 @@ onMounted(() => {
   .conn-panel {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.conn-panel--compact {
+  grid-template-columns: minmax(0, 1fr);
+}
+.conn-panel--compact .conn-list {
+  border-right: none;
+  padding-right: 0;
+  border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
+  padding-bottom: 0.75rem;
 }
 .conn-list {
   min-width: 0;

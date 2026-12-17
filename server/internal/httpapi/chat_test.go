@@ -731,14 +731,16 @@ func TestChatSettingsRoutes(t *testing.T) {
 		t.Fatalf("initial settings = %+v", got.Settings)
 	}
 	for key, want := range map[string]any{
-		"universe_id":   "",
-		"scenario":      "",
-		"connection_id": "",
+		"universe_id": "",
+		"scenario":    "",
 	} {
 		v, ok := got.Settings.Values[key]
 		if !ok || v != want {
 			t.Fatalf("initial setting %s = %#v (ok=%v), want %#v", key, v, ok, want)
 		}
+	}
+	if v, ok := got.Settings.Values["connection_id"]; ok {
+		t.Fatalf("initial connection_id = %#v, want absent (inherit profile default)", v)
 	}
 	if idx, ok := got.Settings.Values["greeting_index"].(float64); !ok || idx != 0 {
 		t.Fatalf("initial greeting_index = %#v", got.Settings.Values["greeting_index"])

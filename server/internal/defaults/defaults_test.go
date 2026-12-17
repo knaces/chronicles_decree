@@ -266,7 +266,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "3", "profile": "6", "scroll": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "3", "profile": "7", "scroll": "2"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -318,6 +318,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, profile.Values, "generation.adaptive.max_cooldown_secs", float64(60))
 	assertPathValue(t, profile.Values, "generation.adaptive.max_retry_wait_secs", float64(60))
 	assertPathValue(t, profile.Values, "generation.adaptive.max_attempts", float64(5))
+	assertPathValue(t, profile.Values, "chat.connection_id", "")
 	assertPathValue(t, profile.Values, "image.connection_id", "")
 	assertPathValue(t, profile.Values, "image.max_tokens", float64(4000))
 	assertPathValue(t, profile.Values, "image.max_turns", float64(8))
@@ -411,7 +412,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, app.Values, "compression.server.timeout_secs", float64(60))
 
 	units := m.ProfileUnits()
-	wantUnitIDs := []string{"compression", "generation", "guided", "history", "image", "party", "prompting", "scroll"}
+	wantUnitIDs := []string{"chat", "compression", "generation", "guided", "history", "image", "party", "prompting", "scroll"}
 	if len(units) != len(wantUnitIDs) {
 		t.Fatalf("ProfileUnits len = %d, want %d: %#v", len(units), len(wantUnitIDs), unitIDs(units))
 	}
@@ -419,7 +420,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if u.ID != wantUnitIDs[i] {
 			t.Errorf("unit[%d] = %q, want %q", i, u.ID, wantUnitIDs[i])
 		}
-		wantVersion := "6"
+		wantVersion := "7"
 		if u.ID == "scroll" {
 			wantVersion = "2"
 		}

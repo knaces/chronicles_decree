@@ -1017,6 +1017,7 @@ No test functions.
 - TestInternalSpaceSharesCommandRegistryWithQuickReplies
 - TestJobPinBlocksDeleteAndSweep
 - TestLazyOpenMigratesAndSeeds
+- TestNormalChatRoleDefaultOverrideClearAndMissing
 - TestNotifyBusClose
 - TestNotifyBusConcurrentPublishSubscribe
 - TestNotifyBusOverflowNonBlocking
@@ -1025,6 +1026,7 @@ No test functions.
 - TestPathHelpers
 - TestPreviewPartyConnectionErrorsPropagate
 - TestProfilePartyRolePairAndImageTextRoleValidation
+- TestPromptbookRefsClearedDoesNotReinheritProfileDefault
 - TestReleaseIdempotent
 - TestScenarioImageStyleIgnoresLegacyScopeFields
 - TestShippedTemplatesLoadAndImport

@@ -3,7 +3,11 @@ import { computed, ref } from 'vue';
 import { Button, Message } from 'openvue';
 import { StarFillIcon, StarIcon } from '@/design';
 import { useSettingsStore } from '@/stores';
-import { CONNECTION_ROLE_DEFS } from './connection-helpers';
+import {
+  CONNECTION_ROLE_DEFS,
+  isPartyPairRole,
+  roleAssignmentPatch,
+} from './connection-helpers';
 import type { ConnectionRoleKey } from '@/stores';
 
 // Default-role stars for one connection: clicking a star assigns that role to
@@ -28,14 +32,21 @@ const errorText = ref<string | null>(null);
 const assignments = computed(() => settings.connectionRoles);
 
 function isAssigned(role: ConnectionRoleKey): boolean {
+  if (isPartyPairRole(role)) {
+    return (
+      assignments.value?.['party.role.response_connection_id'] === props.connectionId &&
+      assignments.value?.['party.role.generation_connection_id'] === props.connectionId
+    );
+  }
   return assignments.value?.[role] === props.connectionId;
 }
 
 function labelFor(role: ConnectionRoleKey, label: string): string {
   const name = props.connectionName || props.connectionId;
+  const target = isPartyPairRole(role) ? 'Party text role pair' : label;
   return isAssigned(role)
-    ? `Remove ${label} role from ${name}`
-    : `Assign ${label} role to ${name}`;
+    ? `Remove ${target} from ${name}`
+    : `Assign ${target} to ${name}`;
 }
 
 async function toggleRole(role: ConnectionRoleKey): Promise<void> {
@@ -44,7 +55,8 @@ async function toggleRole(role: ConnectionRoleKey): Promise<void> {
   busyRole.value = role;
   try {
     const next = isAssigned(role) ? null : props.connectionId;
-    const res = await settings.saveRoles({ [role]: next });
+    // Party reply + generation are one pair: write both keys together.
+    const res = await settings.saveRoles(roleAssignmentPatch(role, next));
     if (!res) {
       errorText.value = settings.errorFor('roles')?.message ?? 'Could not update connection roles';
     }
@@ -66,7 +78,7 @@ async function toggleRole(role: ConnectionRoleKey): Promise<void> {
         :severity="isAssigned(role.value) ? 'warn' : 'secondary'"
         :aria-label="labelFor(role.value, role.label)"
         :aria-pressed="isAssigned(role.value)"
-        v-tooltip.top="labelFor(role.value, role.label)"
+        v-tooltip.top="labelFor(role.value, role.label) + (role.pair ? ' (party reply + generation written together)' : '')"
         :loading="busyRole === role.value"
         :disabled="busyRole !== null && busyRole !== role.value"
         @click="toggleRole(role.value)"

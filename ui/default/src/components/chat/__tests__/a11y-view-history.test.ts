@@ -59,6 +59,10 @@ vi.mock('@/stores', async () => {
     hasMoreRows: false,
     resyncing: false,
     actionError: null as unknown,
+    textJobs: [] as unknown[],
+    connectionOverrideId: null as string | null,
+    normalChatDefaultConnectionId: null as string | null,
+    setConnection: vi.fn(async () => true),
     openChat: vi.fn(async (_id: string) => null),
     closeChat: vi.fn(),
     loadOlderRows: vi.fn(async () => []),
@@ -66,7 +70,15 @@ vi.mock('@/stores', async () => {
     resyncChat: vi.fn(async () => null),
   });
   h.chat = chat;
-  return { useChatStore: () => chat };
+  const settings = {
+    loaded: false,
+    connections: [] as unknown[],
+    apis: [] as unknown[],
+    secrets: [] as unknown[],
+    defaultConnectionForRole: () => null,
+    connectionById: () => undefined,
+  };
+  return { useChatStore: () => chat, useSettingsStore: () => settings };
 });
 
 vi.mock('@/surfaces', () => {

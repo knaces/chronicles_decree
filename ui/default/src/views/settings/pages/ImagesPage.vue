@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { Button, Card, Fieldset, InputText, Message, Select, Skeleton } from 'openvue';
+import { RouterLink } from 'vue-router';
+import { Button, Card, Fieldset, InputText, Message, Skeleton } from 'openvue';
 import { useSettingsStore } from '@/stores';
 import type { JsonObject } from '@/contracts/common';
 import type { ProfileConfigResponse } from '@/contracts/wire.generated';
@@ -19,7 +20,6 @@ import {
 // seed badges, per-field reset, validation, and conflict handling.
 
 interface ImagesDraft {
-  connection_id: string;
   max_tokens: string;
   max_turns: string;
   width: string;
@@ -47,11 +47,9 @@ const NUMERIC_FIELDS: ReadonlyArray<{
 const settings = useSettingsStore();
 
 function fromValues(values: Record<string, unknown>): ImagesDraft {
-  const text = (value: unknown): string => (typeof value === 'string' ? value : '');
   const num = (value: unknown): string =>
     typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
   return {
-    connection_id: text(values.connection_id),
     max_tokens: num(values.max_tokens),
     max_turns: num(values.max_turns),
     width: num(values.width),
@@ -91,16 +89,16 @@ const api = useGroupApi<ProfileConfigResponse>({
 });
 const defaultsError = computed(() => settings.errorFor('defaults'));
 
-const connectionOptions = computed(() => {
-  const options = [{ label: 'Inherit (none)', value: '' }];
-  for (const connection of settings.connections) {
-    if (connection.type !== 'image') continue;
-    options.push({ label: `${connection.name} - ${connection.model}`, value: connection.id });
-  }
-  if (draft.connection_id && !options.some((option) => option.value === draft.connection_id)) {
-    options.push({ label: `${draft.connection_id} (not in image connections list)`, value: draft.connection_id });
-  }
-  return options;
+// Image connection is owned by Connection roles (`image.connection_id`); this
+// page shows the effective role default read-only with a link to its owner.
+const resolvedImageConnection = computed(() => {
+  const id = settings.defaultConnectionForRole('image.connection_id');
+  if (!id) return { id: null, label: 'not set' };
+  const connection = settings.connectionById(id);
+  return {
+    id,
+    label: connection ? `${connection.name}${connection.model ? ` - ${connection.model}` : ''}` : id,
+  };
 });
 
 watch(
@@ -147,9 +145,6 @@ const validationErrors = computed(() => {
 
 function buildPatch(): JsonObject {
   const patch: JsonObject = {};
-  if (draft.connection_id !== baseline.value.connection_id) {
-    patch.connection_id = draft.connection_id.length > 0 ? draft.connection_id : null;
-  }
   for (const field of NUMERIC_FIELDS) {
     if (draft[field.key] === baseline.value[field.key]) continue;
     const parsed = parseNumericField(field.key);
@@ -216,9 +211,9 @@ onMounted(() => {
       <Message severity="info" :closable="false">
         Resolution chain: profile image defaults (this page) -> chat image overrides (chat settings
         Images tab) -> per-row image overrides (image inspector). Clear a lower-level override to
-        inherit the value resolved here. Image prompt style/focus/textgen text and the image-text
-        role connection live under <code>prompting.image</code>/<code>image.text_connection_id</code>
-        (Connection roles page and profile config editor).
+        inherit the value resolved here. Image prompt style/focus/textgen text live under
+        <code>prompting.image</code>; the image and image-text connections are owned by
+        <RouterLink to="/settings/roles">Connection roles</RouterLink>.
       </Message>
       <Message v-if="!settings.imagesSettings" severity="warn" :closable="false">
         Image defaults have not loaded yet.
@@ -233,30 +228,18 @@ onMounted(() => {
         <template #content>
           <div class="u-col u-gap-3">
             <Fieldset legend="Connection and limits">
+              <div class="u-col u-gap-1">
+                <strong style="font-size: 0.86rem">Image connection (owned by Connection roles)</strong>
+                <span class="u-muted">
+                  Effective image role: {{ resolvedImageConnection.label }}.
+                  <RouterLink to="/settings/roles">Edit in Connection roles</RouterLink>
+                </span>
+                <small class="u-muted">
+                  Profile image generation requires an image-type connection set as the Image role
+                  default; chat image overrides stay on the chat settings Images tab.
+                </small>
+              </div>
               <div class="u-grid-fields">
-                <div class="u-col u-gap-1" style="grid-column: 1 / -1">
-                  <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                    <label for="images-connection-id">Image connection</label>
-                    <SeedBadge
-                      :entry="settings.provenanceFor('image.connection_id')"
-                      field-label="Image connection"
-                      :busy="api.saving.value"
-                      @reset="resetField('connection_id')"
-                    />
-                  </div>
-                  <Select
-                    input-id="images-connection-id"
-                    :model-value="draft.connection_id"
-                    :options="connectionOptions"
-                    option-label="label"
-                    option-value="value"
-                    placeholder="Inherit (none)"
-                    show-clear
-                    style="width: 100%"
-                    @update:model-value="(value: string | null | undefined) => { draft.connection_id = value ?? ''; }"
-                  />
-                  <small class="u-muted">Profile image generation requires an image-type connection.</small>
-                </div>
                 <div v-for="field in NUMERIC_FIELDS" :key="field.key" class="u-col u-gap-1">
                   <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
                     <label :for="`images-${field.key}`">{{ field.label }}</label>

@@ -1,22 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import type { APIDTO, ConnectionDTO, SecretDTO } from '@/contracts/wire.generated';
 import {
+  CONNECTION_LOCKED_REASON,
+  CONNECTION_ROLE_DEFS,
   buildApiCreate,
   buildApiPatch,
   buildConnectionCreate,
   buildConnectionPatch,
+  buildRolePatch,
   buildSecretPut,
+  chatConnectionLabel,
+  connectionDeepLink,
+  connectionIdFromQuery,
   connectionRoleFit,
   createApiDraft,
   createConnectionDraft,
+  createRoleDraft,
   createSecretDraft,
   describeConnectionTest,
   effectiveConcurrency,
+  groupConnectionsByCache,
   modelContextWindow,
   parseExtraHeaders,
+  quickSwitchOptions,
+  resolveChatConnection,
+  roleAssignmentPatch,
   roleConnectionOptions,
   validateApiDraft,
   validateConnectionDraft,
+  validateRoleDraft,
   validateSecretDraft,
 } from '../connection-helpers';
 
@@ -260,5 +272,154 @@ describe('connection role type helpers', () => {
     expect(assigned.map((option) => option.value)).toEqual(['c1', 'c2']);
     const chatOptions = roleConnectionOptions(connections, 'guided.connection_id');
     expect(chatOptions.map((option) => option.value)).toEqual(['c1']);
+    expect(connectionRoleFit({ type: 'chat' }, 'chat.connection_id')).toBe('ok');
+    expect(connectionRoleFit({ type: 'image' }, 'chat.connection_id')).toBe('incompatible');
+    expect(CONNECTION_ROLE_DEFS[0]?.value).toBe('chat.connection_id');
+    expect(CONNECTION_ROLE_DEFS.some((role) => role.pair && role.value.startsWith('party.role.'))).toBe(true);
+  });
+
+  it('validates and builds party role pair patches written together', () => {
+    const empty = createRoleDraft(null);
+    const draft = { ...empty, 'party.role.response_connection_id': 'c1' };
+    expect(validateRoleDraft(draft).some((issue) => issue.path === 'party.role')).toBe(true);
+    expect(
+      validateRoleDraft({ ...draft, 'party.role.generation_connection_id': 'c2' }),
+    ).toEqual([]);
+    expect(buildRolePatch(empty, draft)).toEqual({
+      'party.role.response_connection_id': 'c1',
+      'party.role.generation_connection_id': null,
+    });
+    expect(buildRolePatch(empty, { ...draft, 'party.role.generation_connection_id': 'c2' })).toEqual({
+      'party.role.response_connection_id': 'c1',
+      'party.role.generation_connection_id': 'c2',
+    });
+    expect(roleAssignmentPatch('party.role.generation_connection_id', 'c1')).toEqual({
+      'party.role.response_connection_id': 'c1',
+      'party.role.generation_connection_id': 'c1',
+    });
+    expect(roleAssignmentPatch('chat.connection_id', null)).toEqual({ 'chat.connection_id': null });
+  });
+
+  it('groups connections by cache identity and falls back ungrouped on stale data', () => {
+    const apiRow = api();
+    const secret: SecretDTO = { name: 'sec1', account: 'acct', created_at: 1, updated_at: 2, revision: 1 };
+    const base = connection({ type: 'chat', api_id: 'api1', model: 'gpt-x' });
+    const conns: ConnectionDTO[] = [
+      { ...base, id: 'a', cache_identity: 'id-shared' },
+      { ...base, id: 'b', cache_identity: 'id-shared' },
+      { ...base, id: 'c', cache_identity: 'id-variant' },
+      { ...connection({ type: 'chat', api_id: 'api1', model: 'gpt-other' }), id: 'd', cache_identity: 'id-other' },
+    ];
+    const grouped = groupConnectionsByCache(conns, [apiRow], [secret]);
+    expect(grouped.grouped).toBe(true);
+    expect(grouped.error).toBeNull();
+    expect(grouped.count).toBe(3);
+    const shared = grouped.groups.find((group) => group.identity === 'id-shared');
+    expect(shared?.sameCache).toBe(true);
+    expect(shared?.separateCache).toBe(true);
+    expect(shared?.label).toBe('Same cache (shared); separate cache from same-base variants');
+    const variant = grouped.groups.find((group) => group.identity === 'id-variant');
+    expect(variant?.sameCache).toBe(false);
+    expect(variant?.separateCache).toBe(true);
+    expect(variant?.label).toContain('Separate cache');
+    const other = grouped.groups.find((group) => group.identity === 'id-other');
+    expect(other?.separateCache).toBe(false);
+    expect(other?.label).toBe('Cache (single connection)');
+
+    const stale = groupConnectionsByCache(conns, [apiRow], [secret], { error: 'network down' });
+    expect(stale.grouped).toBe(false);
+    expect(stale.count).toBe(0);
+    expect(stale.error).toContain('network down');
+    expect(stale.groups[0]?.connections).toHaveLength(4);
+
+    const missing = groupConnectionsByCache([base], [apiRow], [secret]);
+    expect(missing.grouped).toBe(false);
+    expect(missing.error).toContain('missing cache identity');
+    expect(missing.groups[0]?.connections).toHaveLength(1);
+  });
+
+  it('resolves quick switch override, inheritance, lock, missing and invalid states', () => {
+    const conns = [
+      connection({ id: 'c1', name: 'Fast', model: 'm1', context_size: 8192, type: 'chat' }),
+      connection({ id: 'c2', name: 'Long', model: 'm2', context_size: 32768, type: 'chat' }),
+      connection({ id: 'img', name: 'Image', model: 'im', context_size: 4096, type: 'image' }),
+    ];
+    const override = resolveChatConnection({
+      overrideId: 'c1',
+      profileDefaultId: 'c2',
+      connections: conns,
+      settingsLoaded: true,
+      textJobActive: false,
+    });
+    expect(override.effectiveId).toBe('c1');
+    expect(override.overrideId).toBe('c1');
+    expect(override.validity).toBe('ok');
+    const inherited = resolveChatConnection({
+      overrideId: '',
+      profileDefaultId: 'c2',
+      connections: conns,
+      settingsLoaded: true,
+      textJobActive: false,
+    });
+    expect(inherited.overrideId).toBeNull();
+    expect(inherited.effectiveId).toBe('c2');
+    expect(inherited.validity).toBe('ok');
+    expect(inherited.warning).toBeNull();
+    const locked = resolveChatConnection({
+      overrideId: null,
+      profileDefaultId: 'c2',
+      connections: conns,
+      settingsLoaded: true,
+      textJobActive: true,
+    });
+    expect(locked.locked).toBe(true);
+    expect(locked.lockReason).toBe(CONNECTION_LOCKED_REASON);
+    const missing = resolveChatConnection({
+      overrideId: null,
+      profileDefaultId: null,
+      connections: conns,
+      settingsLoaded: true,
+      textJobActive: false,
+    });
+    expect(missing.validity).toBe('missing');
+    expect(missing.warning).toContain('No normal chat connection');
+    const invalid = resolveChatConnection({
+      overrideId: 'gone',
+      profileDefaultId: null,
+      connections: conns,
+      settingsLoaded: true,
+      textJobActive: false,
+    });
+    expect(invalid.validity).toBe('invalid');
+    expect(invalid.warning).toContain('no longer exists');
+    const wrongType = resolveChatConnection({
+      overrideId: 'img',
+      profileDefaultId: null,
+      connections: conns,
+      settingsLoaded: true,
+      textJobActive: false,
+    });
+    expect(wrongType.validity).toBe('invalid');
+    expect(wrongType.warning).toContain('not a chat connection');
+    expect(
+      resolveChatConnection({
+        overrideId: 'c1',
+        profileDefaultId: null,
+        connections: conns,
+        settingsLoaded: false,
+        textJobActive: false,
+      }).validity,
+    ).toBe('unknown');
+
+    expect(chatConnectionLabel(conns[0]!)).toBe('Fast - m1 (ctx 8192)');
+    const options = quickSwitchOptions(conns, conns[1]);
+    expect(options[0]?.value).toBe('');
+    expect(options[0]?.label).toContain('Long - m2 (ctx 32768)');
+    expect(options.map((option) => option.value)).toEqual(['', 'c1', 'c2']);
+    expect(connectionDeepLink('c1')).toBe('/settings/connections?connection=c1');
+    expect(connectionDeepLink(null)).toBe('/settings/roles');
+    expect(connectionIdFromQuery({ connection: ' c2 ' })).toBe('c2');
+    expect(connectionIdFromQuery({ connection: ['c3', 'c4'] })).toBe('c3');
+    expect(connectionIdFromQuery({})).toBeNull();
   });
 });

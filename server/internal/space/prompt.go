@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
-	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptscope"
@@ -68,22 +67,16 @@ func (s *Space) ScrollConnection(ctx context.Context, connectionID string) (scro
 }
 
 // PayloadPreview builds one read-only scroll payload preview. It resolves the
-// chat's connection_id when no connection override is supplied, never calls a
-// provider, and never mutates chat rows or scroll engine entry state.
+// chat's effective scene connection (live connection_id override else profile
+// chat.connection_id default) when no explicit connection override is supplied,
+// never calls a provider, and never mutates chat rows or scroll engine entry
+// state. A missing connection yields typed not_configured.
 func (s *Space) PayloadPreview(ctx context.Context, chatID string, opts PromptPayloadPreviewOptions) (scroll.Payload, error) {
 	if s == nil || s.Scroll == nil || s.promptSource == nil || s.Chat == nil {
 		return scroll.Payload{}, apperr.NotConfigured("scroll preview is not configured")
 	}
 	if ctx == nil {
 		ctx = context.Background()
-	}
-	connID := strings.TrimSpace(opts.ConnectionID)
-	if connID == "" {
-		settings, err := s.Chat.GetSettings(ctx, chatID)
-		if err != nil {
-			return scroll.Payload{}, err
-		}
-		connID = strings.TrimSpace(stringValue(settings.Values[chat.SettingConnectionID]))
 	}
 	var main scroll.Main
 	if opts.Main != nil {
@@ -98,9 +91,26 @@ func (s *Space) PayloadPreview(ctx context.Context, chatID string, opts PromptPa
 	}); err != nil {
 		return scroll.Payload{}, err
 	}
-	conn, err := s.ScrollConnection(ctx, connID)
-	if err != nil {
-		return scroll.Payload{}, err
+	connID := strings.TrimSpace(opts.ConnectionID)
+	var conn scroll.ConnectionSnapshot
+	if connID == "" {
+		if s.connectionResolver == nil {
+			return scroll.Payload{}, apperr.NotConfigured("connection resolver is not configured")
+		}
+		resolved, err := s.connectionResolver.resolve(ctx, generation.ConnectionQuery{
+			ChatID: chatID, CallKind: generation.CallScene,
+		})
+		if err != nil {
+			return scroll.Payload{}, err
+		}
+		connID = resolved.ConnectionID
+		conn = resolved.Scroll
+	} else {
+		var err error
+		conn, err = s.ScrollConnection(ctx, connID)
+		if err != nil {
+			return scroll.Payload{}, err
+		}
 	}
 	req := scroll.PullRequest{
 		Window: scroll.Window{
@@ -133,11 +143,17 @@ func (s *Space) ContextPreview(ctx context.Context, chatID string) (PromptContex
 	if err != nil {
 		return PromptContextPreview{}, err
 	}
-	connID := strings.TrimSpace(stringValue(settings.Values[chat.SettingConnectionID]))
-	conn, err := s.ScrollConnection(ctx, connID)
+	if s.connectionResolver == nil {
+		return PromptContextPreview{}, apperr.NotConfigured("connection resolver is not configured")
+	}
+	resolvedScene, err := s.connectionResolver.resolve(ctx, generation.ConnectionQuery{
+		ChatID: chatID, CallKind: generation.CallScene,
+	})
 	if err != nil {
 		return PromptContextPreview{}, err
 	}
+	connID := resolvedScene.ConnectionID
+	conn := resolvedScene.Scroll
 	payload, err := s.Scroll.Preview(ctx, s.promptSource, scroll.PullRequest{
 		Window: scroll.Window{
 			ChatID:  chatID,

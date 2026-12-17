@@ -349,7 +349,8 @@ export const useChatStore = defineStore('chat', () => {
 
   const chatHealth = computed<ChatHealth>(() => health.getChatHealth(activeChatId.value));
 
-  const selectedConnectionId = computed<string | null>(() => {
+  /** Explicit chat connection_id override (null when inheriting). */
+  const connectionOverrideId = computed<string | null>(() => {
     const fromSettings = chatSettingValue(settings.value, 'connection_id');
     if (typeof fromSettings === 'string' && fromSettings.trim().length > 0) {
       return fromSettings.trim();
@@ -357,12 +358,25 @@ export const useChatStore = defineStore('chat', () => {
     return null;
   });
 
+  /** Profile Normal chat capability role default (`chat.connection_id`). */
+  const normalChatDefaultConnectionId = computed<string | null>(() => {
+    const id = settingsStore.defaultConnectionForRole('chat.connection_id');
+    return typeof id === 'string' && id.trim().length > 0 ? id.trim() : null;
+  });
+
+  /** Effective chat connection: override else profile default (no silent substitute). */
+  const selectedConnectionId = computed<string | null>(
+    () => connectionOverrideId.value ?? normalChatDefaultConnectionId.value,
+  );
+
   const connectionValidity = computed<ConnectionValidity>(() => {
     // Before settings are loaded, do not block on unknown connection data.
     if (!settingsStore.loaded) return 'unknown';
     const id = selectedConnectionId.value;
     if (!id) return 'missing';
-    return settingsStore.connectionById(id) ? 'ok' : 'missing';
+    const connection = settingsStore.connectionById(id);
+    if (!connection) return 'invalid';
+    return connection.type === 'chat' ? 'ok' : 'invalid';
   });
 
   // --- Draft state (local-only, Dexie-backed per chat) ----------------------
@@ -1450,7 +1464,7 @@ export const useChatStore = defineStore('chat', () => {
     return setGreetingIndex(stepGreetingIndex(greetingIndex.value, total, delta));
   }
 
-  /** Set the chat's connection override (null clears back to profile inheritance). */
+  /** Set the chat's connection override (null clears back to the profile chat.connection_id default). */
   async function setConnection(connectionId: string | null): Promise<boolean> {
     if (connectionId && connectionId.trim().length > 0) {
       const res = await updateSettings({ connection_id: connectionId.trim() });
@@ -1771,6 +1785,8 @@ export const useChatStore = defineStore('chat', () => {
     draftText,
     pendingRestore,
     attemptRestore,
+    connectionOverrideId,
+    normalChatDefaultConnectionId,
     selectedConnectionId,
     connectionValidity,
     textJobs,

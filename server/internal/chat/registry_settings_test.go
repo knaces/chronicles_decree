@@ -80,20 +80,23 @@ func TestCreateChatSnapshotsAndGreeting(t *testing.T) {
 	}
 
 	// Default creation with no universe/scenario writes normalized empty values
-	// and no greeting row.
+	// and no greeting row. connection_id is a live override; omitted creation
+	// leaves it absent so the profile chat.connection_id default is inherited.
 	def := env.createChat(CreateInput{Name: "Defaults"})
 	defState := env.state(def.ID, 0)
 	if len(defState.Rows) != 0 {
 		t.Fatalf("default chat rows = %d, want 0", len(defState.Rows))
 	}
 	for key, want := range map[string]any{
-		"universe_id":   "",
-		"scenario":      "",
-		"connection_id": "",
+		"universe_id": "",
+		"scenario":    "",
 	} {
 		if got, ok := defState.Settings.Values[key]; !ok || got != want {
 			t.Fatalf("default settings %s = %#v (present %v), want %#v", key, got, ok, want)
 		}
+	}
+	if got, ok := defState.Settings.Values["connection_id"]; ok {
+		t.Fatalf("default settings connection_id = %#v, want absent (inherit profile default)", got)
 	}
 	if refs := settingsStrings(t, defState.Settings, "promptbook.refs"); len(refs) != 0 {
 		t.Fatalf("default promptbook.refs = %v", refs)

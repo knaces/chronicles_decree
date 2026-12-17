@@ -1284,6 +1284,7 @@ export type ProviderConfigDTO = z.infer<typeof ProviderConfigDTOSchema>;
 
 export const ConnectionDTOSchema = z.looseObject({
   api_id: z.string(),
+  cache_identity: z.string().optional(),
   context_size: z.number().int(),
   created_at: z.number().int(),
   extra_headers: z.record(z.string(), z.string()),

@@ -178,7 +178,7 @@ func (h *handlers) listAPIConnections(c *Call, _ NoRequest) (ConnectionsResponse
 	if err != nil {
 		return ConnectionsResponse{}, err
 	}
-	return connectionsResponseFrom(rows), nil
+	return h.connectionsResponseFrom(c, rows)
 }
 
 func (h *handlers) listAPIModels(c *Call, _ NoRequest) (ModelsResponse, error) {
@@ -227,15 +227,19 @@ func (h *handlers) listConnections(c *Call, _ NoRequest) (ConnectionsResponse, e
 	if err != nil {
 		return ConnectionsResponse{}, err
 	}
-	return connectionsResponseFrom(rows), nil
+	return h.connectionsResponseFrom(c, rows)
 }
 
-func connectionsResponseFrom(rows []provider.Connection) ConnectionsResponse {
+func (h *handlers) connectionsResponseFrom(c *Call, rows []provider.Connection) (ConnectionsResponse, error) {
 	out := make([]ConnectionDTO, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, connectionDTOFrom(row))
+		dto, err := h.connectionDTOWithCacheIdentity(c, row)
+		if err != nil {
+			return ConnectionsResponse{}, err
+		}
+		out = append(out, dto)
 	}
-	return ConnectionsResponse{Connections: out}
+	return ConnectionsResponse{Connections: out}, nil
 }
 
 func (h *handlers) createConnection(c *Call, req ConnectionInput) (ConnectionResponse, error) {
@@ -246,7 +250,11 @@ func (h *handlers) createConnection(c *Call, req ConnectionInput) (ConnectionRes
 	if err != nil {
 		return ConnectionResponse{}, err
 	}
-	return ConnectionResponse{Connection: connectionDTOFrom(row)}, nil
+	dto, err := h.connectionDTOWithCacheIdentity(c, row)
+	if err != nil {
+		return ConnectionResponse{}, err
+	}
+	return ConnectionResponse{Connection: dto}, nil
 }
 
 func (h *handlers) getConnection(c *Call, _ NoRequest) (ConnectionResponse, error) {
@@ -257,7 +265,11 @@ func (h *handlers) getConnection(c *Call, _ NoRequest) (ConnectionResponse, erro
 	if err != nil {
 		return ConnectionResponse{}, err
 	}
-	return ConnectionResponse{Connection: connectionDTOFrom(row)}, nil
+	dto, err := h.connectionDTOWithCacheIdentity(c, row)
+	if err != nil {
+		return ConnectionResponse{}, err
+	}
+	return ConnectionResponse{Connection: dto}, nil
 }
 
 func (h *handlers) patchConnection(c *Call, req ConnectionPatchRequest) (ConnectionResponse, error) {
@@ -268,7 +280,11 @@ func (h *handlers) patchConnection(c *Call, req ConnectionPatchRequest) (Connect
 	if err != nil {
 		return ConnectionResponse{}, err
 	}
-	return ConnectionResponse{Connection: connectionDTOFrom(row)}, nil
+	dto, err := h.connectionDTOWithCacheIdentity(c, row)
+	if err != nil {
+		return ConnectionResponse{}, err
+	}
+	return ConnectionResponse{Connection: dto}, nil
 }
 
 func (h *handlers) deleteConnection(c *Call, req DeleteRequest) (Empty, error) {

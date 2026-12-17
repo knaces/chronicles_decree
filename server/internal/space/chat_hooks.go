@@ -75,6 +75,16 @@ func chatHooks(
 			return info, nil
 		},
 		ConnectionExists: connectionExistsHook(providers),
+		ConnectionType: func(ctx context.Context, id string) (string, error) {
+			conn, err := providers.GetConnection(ctx, id)
+			if err != nil {
+				if apperr.Is(err, apperr.CodeNotFound) {
+					return "", nil
+				}
+				return "", err
+			}
+			return conn.Type, nil
+		},
 		PromptbookExists: func(ctx context.Context, id string) (bool, error) {
 			if _, err := promptbooks.Get(ctx, id); err != nil {
 				if apperr.Is(err, apperr.CodeNotFound) {

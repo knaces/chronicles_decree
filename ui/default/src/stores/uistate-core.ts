@@ -34,6 +34,8 @@ export interface PrefsState {
   debug: DebugPrefs;
   /** Last opened chat id (landing resume card). */
   lastChatId: string | null;
+  /** Last used new-chat connection id (landing preselection fallback). */
+  lastConnectionId: string | null;
 }
 
 export const PREF_KEYS = [
@@ -43,6 +45,7 @@ export const PREF_KEYS = [
   'quickReplySend',
   'debug',
   'lastChatId',
+  'lastConnectionId',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
@@ -53,6 +56,7 @@ export const DEFAULT_PREFS: PrefsState = {
   quickReplySend: 'send',
   debug: { payloadPreview: false, showRaw: false },
   lastChatId: null,
+  lastConnectionId: null,
 };
 
 export interface LayoutState {
@@ -174,6 +178,7 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     quickReplySend: DEFAULT_PREFS.quickReplySend,
     debug: { ...DEFAULT_PREFS.debug },
     lastChatId: null,
+    lastConnectionId: null,
   };
   const theme = rowValues.theme;
   if (theme === 'light' || theme === 'dark') out.theme = theme;
@@ -184,6 +189,10 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
   if (rowValues.lastChatId === null) out.lastChatId = null;
   else if (typeof rowValues.lastChatId === 'string' && rowValues.lastChatId.length > 0) {
     out.lastChatId = rowValues.lastChatId;
+  }
+  if (rowValues.lastConnectionId === null) out.lastConnectionId = null;
+  else if (typeof rowValues.lastConnectionId === 'string' && rowValues.lastConnectionId.length > 0) {
+    out.lastConnectionId = rowValues.lastConnectionId;
   }
   const filters = rowValues.historyFilters;
   if (isRecord(filters)) {

@@ -330,6 +330,11 @@ describe('composer state derivation', () => {
       sendState: 'no_connection',
       canSend: false,
     });
+    expect(deriveComposerState({ ...base, draft: 'x', connection: 'invalid' })).toMatchObject({
+      sendState: 'no_connection',
+      canSend: false,
+      sendDisabledReason: 'The selected connection no longer exists. Pick another in chat settings.',
+    });
     expect(
       deriveComposerState({ ...base, draft: 'x', connection: 'unknown' }),
     ).toMatchObject({ sendState: 'text', canSend: true });

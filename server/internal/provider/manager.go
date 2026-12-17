@@ -1027,6 +1027,35 @@ func normalizedBase(api API) string {
 	}
 }
 
+// ConnectionCacheIdentity returns the provider cache identity for one
+// connection row (same key the runtime snapshot uses). Missing API rows and
+// missing secrets yield an empty identity so listing never fails on stale
+// references; other storage errors propagate.
+func (m *Manager) ConnectionCacheIdentity(ctx context.Context, conn Connection) (string, error) {
+	apiRow, err := m.GetAPI(ctx, conn.APIID)
+	if err != nil {
+		if apperr.Is(err, apperr.CodeNotFound) {
+			return "", nil
+		}
+		return "", err
+	}
+	account := ""
+	if strings.TrimSpace(apiRow.SecretName) != "" {
+		if m.sec == nil {
+			return "", nil
+		}
+		info, err := m.sec.Get(ctx, apiRow.SecretName)
+		if err != nil {
+			if apperr.Is(err, apperr.CodeNotFound) {
+				return "", nil
+			}
+			return "", err
+		}
+		account = info.Account
+	}
+	return ProviderIdentityKey(apiRow, conn, account), nil
+}
+
 func isEmptyCacheValue(value any) bool {
 	switch v := value.(type) {
 	case nil:
