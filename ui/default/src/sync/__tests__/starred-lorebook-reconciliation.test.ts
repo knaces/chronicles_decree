@@ -211,9 +211,16 @@ describe('starred note <-> chat lorebook reconciliation', () => {
     ).toEqual(entry);
   });
 
-  it('does not create a partial starred cache when none is cached', async () => {
+  it('initializes the shared starred cache from the server list when none is cached yet', async () => {
     const note = makeStarredNote({ id: 'sn9', entry_id: 'cen1', lorebook_id: 'cb1' });
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ note })));
+    const other = makeStarredNote({ id: 'sn1', entry_id: 'cen2', lorebook_id: 'cb1', position: 1 });
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse({ note }))
+        .mockResolvedValueOnce(jsonResponse({ notes: [note, other] })),
+    );
     const call = createRpcMethods();
     await call(
       'chats.starred.create',
@@ -230,7 +237,7 @@ describe('starred note <-> chat lorebook reconciliation', () => {
       },
       makeCtx(),
     );
-    expect(await getRecordDoc('starred', 'c1')).toBeUndefined();
+    expect((await cachedStarred('c1'))?.map((entry) => entry.id)).toEqual(['sn9', 'sn1']);
   });
 
   it('chat-scope starred update patches the cached note and refreshes that book entries', async () => {

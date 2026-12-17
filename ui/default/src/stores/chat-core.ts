@@ -575,6 +575,52 @@ export type PendingSendOutcome =
   | { kind: 'pre-seal-failure'; error: UiError; definitive: boolean }
   | { kind: 'post-seal-failure'; error: UiError };
 
+export interface PendingSendOutboxRow {
+  messageKey: string;
+  chatId?: string;
+  intentKind?: string;
+  actionType?: string;
+  state: string;
+  payload?: unknown;
+  createdAt?: number;
+}
+
+export interface RehydratedPendingSend {
+  messageKey: string;
+  chatId: string;
+  text: string;
+  createdAt: number;
+}
+
+/**
+ * Rebuild tracked pending-send state from an outbox row after reload or
+ * window switch. Only unresolved (`pending`/`inflight`/`failed`) send intents
+ * for the chat with a non-empty text payload are rehydrated; completed sends
+ * were already applied by the window that processed their acceptance.
+ */
+export function pendingSendFromOutboxRow(
+  row: PendingSendOutboxRow,
+  chatId: string,
+): RehydratedPendingSend | null {
+  if (row.intentKind !== 'action-stream') return null;
+  if (row.actionType !== 'send') return null;
+  if (row.state === 'done') return null;
+  if (row.chatId !== chatId) return null;
+  if (!isPlainObject(row.payload)) return null;
+  const text = row.payload.text;
+  if (typeof text !== 'string' || text.trim().length === 0) return null;
+  return {
+    messageKey: row.messageKey,
+    chatId,
+    text,
+    createdAt: typeof row.createdAt === 'number' ? row.createdAt : 0,
+  };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /** Classify an outbox row for a tracked send (acceptance = stream/job started). */
 export function classifyPendingSendOutbox(row: OutboxLike | undefined): PendingSendOutcome {
   if (!row) return { kind: 'waiting' };

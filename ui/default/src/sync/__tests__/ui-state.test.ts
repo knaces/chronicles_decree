@@ -11,6 +11,8 @@ import {
   fetchUiStateRead,
   isUiStateTooLargeError,
   parseUiStateFeedFrame,
+  processUiStateFeedFrame,
+  readUiState,
   resolveUiStateConflict,
   writeUiStatePatch,
   writeUiStateValue,
@@ -374,5 +376,74 @@ describe('applyUiStateFeedEvent', () => {
     expect(sent.ui).toBe('default');
     expect(sent.scopes).toEqual(['ui']);
     expect(sent.select['ui.prefs']).toEqual([]);
+  });
+});
+
+describe('scope-aware replace and malformed feed recovery', () => {
+  it('replace read only prunes rows covered by the requested scopes/selectors (keeps chat-scoped rows)', async () => {
+    await db.uiState.put(docRow({ namespace: 'ui.prefs', key: 'stale', scope: 'ui', value: 1 }));
+    await db.uiState.put(docRow({ namespace: 'ui.surfaces', key: 'panel', scope: 'ui', value: 1 }));
+    await db.uiState.put(
+      docRow({ namespace: 'ui.surfaces', key: 'panel', scope: 'chat:c1', value: 'scoped' }),
+    );
+    const response = UIStateReadResponseSchema.parse({
+      ui: 'default',
+      limits,
+      rows: [makeUiStateRow({ key: 'theme', value: { mode: 'dark' }, revision: 2 })],
+    });
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(response));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await readUiState({ replace: true });
+
+    expect(await db.uiState.get(['default', 'ui.prefs', 'theme', 'ui'])).toBeDefined();
+    expect(await db.uiState.get(['default', 'ui.prefs', 'stale', 'ui'])).toBeUndefined();
+    // Covered by the default selectors/scopes (ui.surfaces, ui scope) -> pruned.
+    expect(await db.uiState.get(['default', 'ui.surfaces', 'panel', 'ui'])).toBeUndefined();
+    // Non-ui scoped row is outside the read scope and must be preserved.
+    expect(await db.uiState.get(['default', 'ui.surfaces', 'panel', 'chat:c1'])).toBeDefined();
+  });
+
+  it('selector-restricted replace preserves other keys/namespaces', async () => {
+    await db.uiState.put(docRow({ namespace: 'ui.prefs', key: 'other', scope: 'ui', value: 1 }));
+    await db.uiState.put(docRow({ namespace: 'ui.layout', key: 'layout', scope: 'ui', value: 1 }));
+    const response = UIStateReadResponseSchema.parse({ ui: 'default', limits, rows: [] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse(response)));
+
+    await readUiState({
+      replace: true,
+      selectors: [{ namespace: 'ui.prefs', keys: ['theme'] }],
+    });
+
+    expect(await db.uiState.get(['default', 'ui.prefs', 'other', 'ui'])).toBeDefined();
+    expect(await db.uiState.get(['default', 'ui.layout', 'layout', 'ui'])).toBeDefined();
+  });
+
+  it('malformed or unknown feed frames advance the cursor and recover without replay loops', async () => {
+    await setMeta(META_UI_STATE_CURSOR, 4);
+    await db.uiState.put(docRow({ namespace: 'ui.prefs', key: 'old', scope: 'ui' }));
+    const readResponse = UIStateReadResponseSchema.parse({
+      ui: 'default',
+      limits,
+      rows: [makeUiStateRow({ key: 'theme', value: { mode: 'dark' }, revision: 3 })],
+    });
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(readResponse));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const recovered = await processUiStateFeedFrame({ id: '7', data: 'not-json' });
+    expect(recovered.recovered).toBe(true);
+    expect(recovered.cursor).toBe(7);
+    expect(await getMeta<number>(META_UI_STATE_CURSOR)).toBe(7);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((await db.uiState.get(['default', 'ui.prefs', 'theme', 'ui']))?.value).toEqual({
+      mode: 'dark',
+    });
+    expect(await db.uiState.get(['default', 'ui.prefs', 'old', 'ui'])).toBeUndefined();
+
+    // Unknown frame event names are skipped after advancing past their id.
+    const skipped = await processUiStateFeedFrame({ event: 'future', id: '8', data: '{}' });
+    expect(skipped.skipped).toBe(true);
+    expect(await getMeta<number>(META_UI_STATE_CURSOR)).toBe(8);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

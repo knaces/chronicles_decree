@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, reactive, ref } from 'vue';
 import { useObservable } from '@vueuse/rxjs';
 import { applyMergePatch, sync } from '@/sync';
-import type { UiStateDoc } from '@/sync';
+import type { OutboxRow, UiStateDoc } from '@/sync';
 import type { JsonObject, JsonValue } from '../contracts/common';
 import type { UiStateAddress } from '@/sync';
 import { isConflictError, toJsonValue, toUiError } from './helpers';
@@ -54,6 +54,37 @@ export const useUiStateStore = defineStore('uiState', () => {
       errors.value = { ...errors.value, _observe: ui };
     },
   });
+
+  const outboxObs = useObservable(sync.observeOutbox(), {
+    initialValue: [] as OutboxRow[],
+    onError: (err: unknown) => {
+      const ui = toUiError(err);
+      errors.value = { ...errors.value, _outbox: ui };
+    },
+  });
+
+  /** Failed UI-state outbox rows (paused group; recover via retry/discard). */
+  const failedOutboxRows = computed<OutboxRow[]>(() =>
+    (outboxObs.value ?? []).filter(
+      (row) =>
+        row.state === 'failed' &&
+        (row.intentKind === 'uistate-patch' ||
+          row.intentKind === 'uistate-put' ||
+          row.group?.startsWith('ui:') === true),
+    ),
+  );
+
+  async function retryFailedWrite(seq: number): Promise<boolean> {
+    const ok = await sync.retryFailed(seq);
+    if (ok) clearError('_outbox');
+    return ok;
+  }
+
+  async function discardFailedWrite(seq: number): Promise<boolean> {
+    const ok = await sync.discardFailed(seq);
+    if (ok) clearError('_outbox');
+    return ok;
+  }
 
   const rowMap = computed(() => {
     const map = new Map<string, UiStateDoc>();
@@ -471,6 +502,7 @@ export const useUiStateStore = defineStore('uiState', () => {
     windows,
     openWindows,
     rowMap,
+    failedOutboxRows,
     // readers
     getRow,
     getValue,
@@ -484,6 +516,8 @@ export const useUiStateStore = defineStore('uiState', () => {
     patchValue,
     removeRow,
     clearError,
+    retryFailedWrite,
+    discardFailedWrite,
     // prefs/layout
     setPref,
     setPrefs,

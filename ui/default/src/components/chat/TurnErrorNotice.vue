@@ -47,6 +47,32 @@ function dismissJobError(): void {
 function dismissActionError(): void {
   chat.clearActionError();
 }
+
+const failedRows = computed(() => chat.failedActionRows);
+
+async function retryFailed(seq: number | undefined): Promise<void> {
+  if (seq === undefined) return;
+  const ok = await chat.retryFailedAction(seq);
+  if (!ok) {
+    toast.add({
+      severity: 'error',
+      summary: 'Could not retry queued request',
+      life: 4000,
+    });
+  }
+}
+
+async function discardFailed(seq: number | undefined): Promise<void> {
+  if (seq === undefined) return;
+  const ok = await chat.discardFailedAction(seq);
+  if (!ok) {
+    toast.add({
+      severity: 'error',
+      summary: 'Could not discard failed request',
+      life: 4000,
+    });
+  }
+}
 </script>
 
 <template>
@@ -124,6 +150,23 @@ function dismissActionError(): void {
             <TimesIcon width="14" height="14" aria-hidden="true" />
           </template>
         </Button>
+      </div>
+    </div>
+
+    <div v-for="row in failedRows" :key="row.seq ?? row.messageKey" class="turn-error u-flex u-gap-2" role="alert">
+      <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="turn-error__icon" />
+      <div class="u-col u-gap-1 u-grow">
+        <strong>Pending {{ row.actionType ?? 'request' }} paused</strong>
+        <span class="turn-error__detail">
+          {{ row.error?.message ?? 'The request failed permanently; the queue is paused until retried or discarded.' }}
+        </span>
+        <span v-if="row.error?.code" class="u-muted" style="font-size: 0.78rem">
+          code: {{ row.error.code }}
+        </span>
+      </div>
+      <div class="u-flex u-gap-1 turn-error__actions">
+        <Button size="small" label="Retry" @click="retryFailed(row.seq)" />
+        <Button size="small" severity="secondary" outlined label="Discard" @click="discardFailed(row.seq)" />
       </div>
     </div>
 

@@ -318,7 +318,6 @@ describe('store construction smoke', () => {
     guided.forceClose();
     expect(guided.requestCount).toBe(0);
     expect(guided.activeHost).toBeNull();
-    expect(guided.scopes).toEqual([]);
   });
 
   it('media store lightbox transform + bytes route URL helpers + collapsed groups', () => {

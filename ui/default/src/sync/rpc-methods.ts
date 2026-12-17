@@ -22,6 +22,7 @@ import type {
   ConnectionsResponse,
   EntityMediaAssetResponse,
   EntityMediaListResponse,
+  EntryRecord,
   ExtensionRecordView,
   InvitationResponse,
   JobResponse,
@@ -84,6 +85,7 @@ import {
   chatEntryScopePrefix,
   chatScopePrefix,
   getRecordDoc,
+  listRecordDocs,
   listScopedRecordDocs,
   putRecord,
   putRecords,
@@ -229,9 +231,17 @@ function defaultActionGroup(
   routeId: string,
   routeParams: Record<string, string | number>,
   chatId: string | undefined,
+  actionType?: string,
 ): string {
-  if (chatId) return `chat:${chatId}:turn`;
-  if (routeId === 'guided.actions.submit') return 'guided:actions';
+  if (chatId) {
+    // Cancel is applied immediately in its own group so the turn group's
+    // inflight stream lock cannot delay it.
+    if (actionType === 'cancel') return `chat:${chatId}:cancel`;
+    return `chat:${chatId}:turn`;
+  }
+  if (routeId === 'guided.actions.submit') {
+    return actionType === 'cancel' ? 'guided:cancel' : 'guided:actions';
+  }
   if (routeId === 'characters.actions.submit') {
     return `character:${String(routeParams.id ?? 'unknown')}:actions`;
   }
@@ -416,10 +426,24 @@ function sortStarredNotes(notes: StarredNote[]): StarredNote[] {
   );
 }
 
-/** Patch a cached starred list for one chat only when it already exists. */
+/** Patch (or initialize from a list fetch) the cached starred list for one chat. */
 async function patchCachedStarredNote(chatId: string, note: StarredNote): Promise<void> {
   const doc = await getRecordDoc<StarredListResponse>('starred', chatId);
-  if (!doc) return;
+  if (!doc) {
+    try {
+      const res = await requestRoute<StarredListResponse>('chats.starred.list', {
+        params: { id: chatId },
+      });
+      const notes = sortStarredNotes([
+        ...(res.notes ?? []).filter((existing) => existing.id !== note.id),
+        note,
+      ]);
+      await putRecord('starred', chatId, { notes });
+    } catch {
+      await putRecord('starred', chatId, { notes: [note] });
+    }
+    return;
+  }
   const notes = sortStarredNotes([
     ...(doc.data?.notes ?? []).filter((existing) => existing.id !== note.id),
     note,
@@ -429,7 +453,17 @@ async function patchCachedStarredNote(chatId: string, note: StarredNote): Promis
 
 async function removeCachedStarredNote(chatId: string, noteId: string): Promise<void> {
   const doc = await getRecordDoc<StarredListResponse>('starred', chatId);
-  if (!doc) return;
+  if (!doc) {
+    try {
+      const res = await requestRoute<StarredListResponse>('chats.starred.list', {
+        params: { id: chatId },
+      });
+      await putRecord('starred', chatId, res);
+    } catch {
+      // Secondary refresh: keep no cache when unavailable.
+    }
+    return;
+  }
   const notes = (doc.data?.notes ?? []).filter((existing) => existing.id !== noteId);
   await putRecord('starred', chatId, { notes });
 }
@@ -946,7 +980,12 @@ export function createRpcMethods(): (
           newId(`action:${fields.envelope.type}`);
         const group =
           optString(p, 'group') ??
-          defaultActionGroup(fields.routeId, fields.routeParams, fields.chatId);
+          defaultActionGroup(
+            fields.routeId,
+            fields.routeParams,
+            fields.chatId,
+            fields.envelope.type,
+          );
         return submitActionIntent(ctx, {
           routeId: fields.routeId,
           routeParams: fields.routeParams,
@@ -965,7 +1004,7 @@ export function createRpcMethods(): (
           routeParams: { id: chatId },
           envelope: { type: 'cancel', payload: {} },
           messageKey,
-          group: optString(p, 'group') ?? `chat:${chatId}:turn`,
+          group: optString(p, 'group') ?? `chat:${chatId}:cancel`,
           chatId,
         });
       }
@@ -975,7 +1014,10 @@ export function createRpcMethods(): (
         if (sendEnvelope.type === 'cancel') {
           throw new ContractError('params', 'stopAndSend send action cannot be cancel');
         }
-        const group = optString(p, 'group') ?? `chat:${chatId}:turn`;
+        // Cancel runs immediately in its own group (preempts the active turn
+        // stream); the successor send queues behind the active turn row.
+        const sendGroup = optString(p, 'group') ?? `chat:${chatId}:turn`;
+        const cancelGroup = optString(p, 'cancelGroup') ?? `chat:${chatId}:cancel`;
         const cancelKey =
           optString(p, 'cancelIdempotencyKey') ?? `chat:${chatId}:cancel:${newId('cancel')}`;
         const sendKey =
@@ -984,7 +1026,7 @@ export function createRpcMethods(): (
         const pair = await db.transaction('rw', db.outbox, async () => {
           const cancel = await enqueueIntentWithin({
             messageKey: cancelKey,
-            group,
+            group: cancelGroup,
             intentKind: 'action-stream',
             method: 'POST',
             path,
@@ -994,7 +1036,7 @@ export function createRpcMethods(): (
           });
           const send = await enqueueIntentWithin({
             messageKey: sendKey,
-            group,
+            group: sendGroup,
             intentKind: 'action-stream',
             method: 'POST',
             path,
@@ -1009,13 +1051,13 @@ export function createRpcMethods(): (
           cancel: {
             outboxSeq: pair.cancel.seq,
             messageKey: pair.cancel.messageKey,
-            group,
+            group: cancelGroup,
             idempotencyKey: cancelKey,
           },
           send: {
             outboxSeq: pair.send.seq,
             messageKey: pair.send.messageKey,
-            group,
+            group: sendGroup,
             idempotencyKey: sendKey,
           },
         };
@@ -1036,7 +1078,7 @@ export function createRpcMethods(): (
         return job;
       }
 
-      // --- Records / generic route call ------------------------------------
+      // --- Records ----------------------------------------------------------
       case 'records.list': {
         const kind = reqString(p, 'kind');
         const query = optRecord(p, 'query');
@@ -1072,19 +1114,6 @@ export function createRpcMethods(): (
           optRecord(p, 'params') ? stringRecord(p.params) : {},
         );
       }
-      case 'api.call': {
-        const routeId = reqString(p, 'routeId');
-        const routeParams = optRecord(p, 'params');
-        const query = optRecord(p, 'query');
-        const idempotencyKey = optString(p, 'idempotencyKey');
-        return requestRoute(routeId, {
-          params: routeParams ? stringRecord(routeParams) : undefined,
-          query: query as RequestOptions['query'],
-          body: optBody(p),
-          idempotencyKey,
-        });
-      }
-
       // --- UI state ---------------------------------------------------------
       case 'uiState.read': {
         const scopes = p.scopes;
@@ -1333,7 +1362,7 @@ export function createRpcMethods(): (
           routeParams: {},
           envelope: { type: 'cancel', payload: {} },
           messageKey,
-          group: optString(p, 'group') ?? 'guided:actions',
+          group: optString(p, 'group') ?? 'guided:cancel',
         });
       }
 
@@ -1402,6 +1431,14 @@ export function createRpcMethods(): (
         const res = await requestRoute<LorebookEntriesResponse>('lorebooks.entries.list', {
           params: { id: bookId },
         });
+        const ids = new Set(res.entries.map((entry) => entry.id));
+        const existing = await listRecordDocs<EntryRecord>('lorebook_entry');
+        for (const doc of existing) {
+          const entry = doc.data;
+          if (entry && entry.book_id === bookId && !ids.has(doc.id)) {
+            await removeRecord('lorebook_entry', doc.id);
+          }
+        }
         await putRecords(
           'lorebook_entry',
           res.entries.map((entry) => ({ id: entry.id, data: entry })),
@@ -1506,12 +1543,14 @@ export function createRpcMethods(): (
       }
       case 'library.shared.list': {
         const root = optString(p, 'root');
+        const scope = root ?? 'public';
         const res = await requestRoute<SharedFilesResponse>('shared.files.list', {
           query: root ? { root } : undefined,
         });
-        await replaceRecords(
+        await replaceScopedRecords(
           'shared',
-          res.files.map((file) => ({ id: file.name, data: file })),
+          `${scope}:`,
+          res.files.map((file) => ({ id: `${scope}:${file.name}`, data: file })),
         );
         return { items: res.files };
       }
@@ -1644,6 +1683,7 @@ export function createRpcMethods(): (
         const res = await requestRoute<AdminAuditResponse>('admin.audit.list', {
           query: optRecord(p, 'query') as RequestOptions['query'],
         });
+        await putRecord('admin_audit', SINGLETON_RECORD_ID, { items: res.events });
         return { items: res.events };
       }
       case 'admin.systemConfig.get': {
@@ -1682,21 +1722,45 @@ export function createRpcMethods(): (
         return {
           items: await fetchRecordList('backup', optRecord(p, 'query') as RequestOptions['query']),
         };
-      case 'admin.backups.get':
-        return fetchRecord('backup', reqString(p, 'id'));
+      case 'admin.backups.get': {
+        const name = reqString(p, 'id');
+        const res = await fetchRecord<import('../contracts/wire.generated').BackupDetailResponse>(
+          'backup',
+          name,
+        );
+        await putRecord('backup_detail', name, res);
+        return res;
+      }
       case 'admin.backups.create':
         return createRecord('backup', {});
-      case 'admin.backups.delete':
-        return deleteRecord('backup', reqString(p, 'id'));
+      case 'admin.backups.delete': {
+        const name = reqString(p, 'id');
+        const res = await deleteRecord('backup', name);
+        await removeRecord('backup_detail', name);
+        return res;
+      }
       case 'admin.backups.restore': {
         const name = reqString(p, 'id');
-        return requestRoute('admin.backups.restore', {
-          params: { name },
-          body: {},
+        const res = await requestRoute<import('../contracts/wire.generated').RestoreStagedResponse>(
+          'admin.backups.restore',
+          {
+            params: { name },
+            body: {},
+          },
+        );
+        await putRecord('backup_restore', SINGLETON_RECORD_ID, {
+          pending: true,
+          restore: res.pending,
         });
+        return res;
       }
-      case 'admin.backups.pending.get':
-        return requestRoute('admin.backups.pending.get');
+      case 'admin.backups.pending.get': {
+        const res = await requestRoute<import('../contracts/wire.generated').PendingBackupResponse>(
+          'admin.backups.pending.get',
+        );
+        await putRecord('backup_restore', SINGLETON_RECORD_ID, res);
+        return res;
+      }
 
       default:
         throw new ContractError('route', `Unknown RPC method "${method}"`);

@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { firstValueFrom } from 'rxjs';
 import { clearAllTables, db, setMeta } from '../db';
+import { enqueueIntent } from '../outbox';
 import { sync } from '../facade';
 import type { ChatDoc, RowDoc, ImageDoc } from '../db';
 import { makeChat, makeImage, makeRow, makeSettings } from './fixtures';
@@ -97,6 +98,29 @@ describe('facade observables over liveQuery', () => {
     await setMeta('probe', { n: 1 });
     const meta = await firstValueFrom(sync.observeMeta<{ n: number }>('probe'));
     expect(meta).toEqual({ n: 1 });
+  });
+
+  it('exposes retryFailed/discardFailed to unblock paused outbox groups', async () => {
+    const row = await enqueueIntent({
+      messageKey: 'chat:c1:send:1',
+      group: 'chat:c1:turn',
+      intentKind: 'action-stream',
+      method: 'POST',
+      path: '/chats/c1/actions',
+      actionType: 'send',
+      payload: { text: 'hello' },
+      chatId: 'c1',
+    });
+    await db.outbox.update(row.seq ?? 0, {
+      state: 'failed',
+      error: { name: 'ApiError', code: 'validation', message: 'bad', status: 400, retryable: false, network: false },
+    });
+    expect(await sync.retryFailed(row.seq ?? 0)).toBe(true);
+    expect((await db.outbox.get(row.seq ?? 0))?.state).toBe('pending');
+
+    await db.outbox.update(row.seq ?? 0, { state: 'failed' });
+    expect(await sync.discardFailed(row.seq ?? 0)).toBe(true);
+    expect(await db.outbox.get(row.seq ?? 0)).toBeUndefined();
   });
 
   it('stores drafts locally per chat and observes them', async () => {

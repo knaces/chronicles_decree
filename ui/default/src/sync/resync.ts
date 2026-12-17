@@ -78,10 +78,11 @@ function toJobDoc(
 }
 
 /**
- * Authoritative snapshot replace: chat summary/settings, newest rows page,
- * newest images page, grouped actions record, running job views; drops
- * rows/images for the chat not in the snapshot and stale live docs for
- * inactive jobs.
+ * Snapshot replace: chat summary/settings, newest rows/images page, grouped
+ * actions record, running job views; drops rows/images inside the snapshot's
+ * replacement window that are no longer present, preserving older paged
+ * history/images outside the window (unless the snapshot is complete). Drops
+ * stale live docs for inactive jobs.
  */
 export async function replaceChatFromSnapshot(state: ChatStateResponse): Promise<void> {
   const now = Date.now();
@@ -90,8 +91,12 @@ export async function replaceChatFromSnapshot(state: ChatStateResponse): Promise
   const chatDoc = toChatDoc(state, existingChat, now);
   const rowDocs = state.rows.map((row) => toRowDoc(chatId, row));
   const rowIds = new Set(state.rows.map((row) => row.id));
+  const rowBoundary =
+    state.rows.length > 0 ? Math.min(...state.rows.map((row) => row.position)) : null;
   const imageDocs = state.images.map((image) => toImageDoc(chatId, image));
   const imageIds = new Set(state.images.map((image) => image.id));
+  const imageBoundary =
+    state.images.length > 0 ? Math.min(...state.images.map((image) => image.position)) : null;
   const activeIds = new Set(state.jobs.map((job) => job.id));
 
   await db.transaction(
@@ -102,14 +107,26 @@ export async function replaceChatFromSnapshot(state: ChatStateResponse): Promise
 
       const existingRows = await db.rows.filter((row) => row.chatId === chatId).toArray();
       const staleRowKeys = existingRows
-        .filter((row) => !rowIds.has(row.id))
+        .filter((row) => {
+          if (rowIds.has(row.id)) return false;
+          // Complete snapshot (no older rows beyond the page) replaces history.
+          if (!state.has_more_rows) return true;
+          // Preserve paged older rows strictly older than the snapshot window.
+          if (rowBoundary === null) return false;
+          return row.position >= rowBoundary;
+        })
         .map((row) => [chatId, row.id] as [string, string]);
       if (staleRowKeys.length > 0) await db.rows.bulkDelete(staleRowKeys);
       if (rowDocs.length > 0) await db.rows.bulkPut(rowDocs);
 
       const existingImages = await db.images.filter((image) => image.chatId === chatId).toArray();
       const staleImageKeys = existingImages
-        .filter((image) => !imageIds.has(image.id))
+        .filter((image) => {
+          if (imageIds.has(image.id)) return false;
+          // No has_more flag for images: always preserve older positions.
+          if (imageBoundary === null) return true;
+          return image.position >= imageBoundary;
+        })
         .map((image) => [chatId, image.id] as [string, string]);
       if (staleImageKeys.length > 0) await db.images.bulkDelete(staleImageKeys);
       if (imageDocs.length > 0) await db.images.bulkPut(imageDocs);
@@ -266,7 +283,11 @@ export async function applyChatList(chats: Chat[]): Promise<void> {
   });
 }
 
-/** Clear user-data caches after a profile reset (keeps meta settings/status). */
+/**
+ * Clear canonical caches after a profile reset or auth expiry/logout (keeps
+ * meta settings/status). Unsent outbox intents, local drafts, and pending
+ * optimistic UI-state rows survive so user intents are never silently lost.
+ */
 export async function clearProfileCaches(): Promise<void> {
   await db.transaction(
     'rw',
@@ -290,12 +311,20 @@ export async function clearProfileCaches(): Promise<void> {
         db.images.clear(),
         db.jobs.clear(),
         db.live.clear(),
-        db.drafts.clear(),
-        db.uiState.clear(),
-        db.outbox.clear(),
         db.records.clear(),
         db.extensions.clear(),
       ]);
+      const uiRows = await db.uiState.filter((row) => !row.pending).toArray();
+      if (uiRows.length > 0) {
+        await db.uiState.bulkDelete(
+          uiRows.map((row) => [row.ui, row.namespace, row.key, row.scope] as [
+            string,
+            string,
+            string,
+            string,
+          ]),
+        );
+      }
       const preserved = new Set([
         META_CAPABILITIES,
         META_AUTH_STATUS,

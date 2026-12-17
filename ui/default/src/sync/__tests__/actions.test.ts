@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAllTables, db } from '../db';
+import { claimOutboxRows } from '../outbox';
 import { createRpcMethods } from '../rpc-methods';
 import type { WorkerContext } from '../rpc-methods';
 import type { SyncStatus } from '../worker-rpc';
@@ -106,7 +107,7 @@ describe('action submission via rpc methods', () => {
     expect(await db.outbox.count()).toBe(0);
   });
 
-  it('submits cancel as a queued action type on the same route', async () => {
+  it('submits cancel as an immediate separate-group action on the chat actions route', async () => {
     const { ctx } = makeCtx();
     const call = createRpcMethods();
     await call(
@@ -118,14 +119,14 @@ describe('action submission via rpc methods', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       path: '/chats/c1/actions',
-      group: 'chat:c1:turn',
+      group: 'chat:c1:cancel',
       actionType: 'cancel',
       payload: {},
       messageKey: 'chat:c1:cancel:1',
     });
   });
 
-  it('Stop & Send enqueues cancel then send in the same group and in seq order', async () => {
+  it('Stop & Send enqueues cancel preemptively in the cancel group and send behind the turn group', async () => {
     const { ctx } = makeCtx();
     const call = createRpcMethods();
     const pair = (await call(
@@ -138,17 +139,68 @@ describe('action submission via rpc methods', () => {
         group: 'chat:c1:turn',
       },
       ctx,
-    )) as { cancel: { outboxSeq: number }; send: { outboxSeq: number } };
+    )) as {
+      cancel: { outboxSeq: number; group: string };
+      send: { outboxSeq: number; group: string };
+    };
     expect(pair.cancel.outboxSeq).toBeLessThan(pair.send.outboxSeq);
+    expect(pair.cancel.group).toBe('chat:c1:cancel');
+    expect(pair.send.group).toBe('chat:c1:turn');
     const rows = await db.outbox.orderBy('seq').toArray();
     expect(rows).toHaveLength(2);
     expect(rows[0]?.actionType).toBe('cancel');
     expect(rows[1]?.actionType).toBe('send');
-    expect(rows[0]?.group).toBe('chat:c1:turn');
+    expect(rows[0]?.group).toBe('chat:c1:cancel');
     expect(rows[1]?.group).toBe('chat:c1:turn');
     expect(rows[1]?.payload).toEqual({ text: 'next' });
     expect(rows[0]?.messageKey).toBe('chat:c1:cancel:9');
     expect(rows[1]?.messageKey).toBe('chat:c1:send:9');
+  });
+
+  it('claims cancel immediately while an active turn stream holds the turn group lock', async () => {
+    const { ctx } = makeCtx();
+    const call = createRpcMethods();
+    await call(
+      'action.submit',
+      {
+        routeId: 'chats.actions.submit',
+        params: { id: 'c1' },
+        envelope: { type: 'send', payload: { text: 'first' } },
+        idempotencyKey: 'chat:c1:send:1',
+        group: 'chat:c1:turn',
+        chatId: 'c1',
+      },
+      ctx,
+    );
+    const firstClaim = await claimOutboxRows({ now: 1000 });
+    expect(firstClaim).toHaveLength(1);
+    expect(firstClaim[0]?.actionType).toBe('send');
+    const activeTokens = new Set([firstClaim[0]?.leaseToken ?? '']);
+
+    const pair = (await call(
+      'action.stopAndSend',
+      {
+        chatId: 'c1',
+        send: { type: 'send', payload: { text: 'second' } },
+        sendIdempotencyKey: 'chat:c1:send:2',
+        cancelIdempotencyKey: 'chat:c1:cancel:1',
+      },
+      ctx,
+    )) as { cancel: { outboxSeq: number }; send: { outboxSeq: number } };
+
+    const whileActive = await claimOutboxRows({ now: 1001, activeTokens });
+    expect(whileActive.map((row) => row.actionType)).toEqual(['cancel']);
+    expect(whileActive[0]?.group).toBe('chat:c1:cancel');
+    const stillPendingSend = await db.outbox.get(pair.send.outboxSeq ?? 0);
+    expect(stillPendingSend?.state).toBe('pending');
+
+    await db.outbox.update(firstClaim[0]?.seq ?? 0, {
+      state: 'done',
+      leaseToken: undefined,
+    });
+    const afterTurn = await claimOutboxRows({ now: 1002 });
+    expect(afterTurn.map((row) => row.actionType)).toEqual(['send']);
+    expect(afterTurn[0]?.group).toBe('chat:c1:turn');
   });
 
   it('guided.card submits a guided owner action', async () => {

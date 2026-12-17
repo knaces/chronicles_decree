@@ -6,10 +6,8 @@ import { sync } from '@/sync';
 import type { GuidedArtifactRow, JobDoc } from '@/sync';
 import type { JsonObject } from '../contracts/common';
 import type {
-  GuidedCatalogResponse,
   GuidedPreviewRequestStrict,
   GuidedPreviewResponse,
-  GuidedScopeResponse,
 } from '../contracts/wire.generated';
 import {
   clearAcceptedMarkers,
@@ -105,9 +103,6 @@ export const useGuidedStore = defineStore('guided', () => {
   const canMerge = computed(() =>
     requests.value.some((req) => req.accepted && !req.dismissed && req.status === 'done'),
   );
-
-  const catalog = ref<GuidedCatalogResponse | null>(null);
-  const scopes = computed<GuidedScopeResponse[]>(() => catalog.value?.scopes ?? []);
 
   function requestById(id: string): GuidedRequest | undefined {
     return requests.value.find((req) => req.id === id);
@@ -260,17 +255,8 @@ export const useGuidedStore = defineStore('guided', () => {
   );
   watch(jobDocs, () => syncFromJobs());
 
-  async function refreshCatalog(): Promise<GuidedCatalogResponse | null> {
-    try {
-      const res = await sync.guided.get();
-      catalog.value = res;
-      lastError.value = null;
-      return res;
-    } catch (err) {
-      lastError.value = toUiError(err);
-      return null;
-    }
-  }
+  // The guided catalog is owned by settings.guidedCatalog (records mirror);
+  // this store holds session-local requests, preview state, and merge output.
 
   async function submitRequest(id: string): Promise<boolean> {
     const request = requestById(id);
@@ -446,8 +432,6 @@ export const useGuidedStore = defineStore('guided', () => {
     inputs,
     preview,
     lastError,
-    catalog,
-    scopes,
     // getters
     requestCount,
     activeRequestCount,
@@ -462,7 +446,6 @@ export const useGuidedStore = defineStore('guided', () => {
     forceClose,
     discardRequests,
     // requests
-    refreshCatalog,
     generate,
     submitRequest,
     cancel,

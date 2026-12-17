@@ -13,6 +13,7 @@ import { META_UI_STATE_CURSOR, db, getMeta, setMeta } from './db';
 import type { UiStateDoc } from './db';
 import { enqueueIntentWithin } from './outbox';
 import type { OutboxRow } from './outbox';
+import { uiStateFrameSeq } from './worker-core';
 
 // Generic UI-state client logic: RFC 7396 merge patch, known addresses,
 // optimistic local writes + outbox intents, 409 conflict retry, feed handler.
@@ -215,10 +216,31 @@ export async function fetchUiStateRead(
   });
 }
 
+export interface UiStateApplyReadOptions {
+  replace?: boolean;
+  /** Scopes covered by the read (default `['ui']`); other scopes are preserved. */
+  scopes?: readonly string[];
+  /** Namespace/key selection covered by the read (default all known namespaces). */
+  selectors?: UiStateSelector[];
+}
+
+function selectorCoversRow(
+  selectors: readonly UiStateSelector[],
+  namespace: string,
+  key: string,
+): boolean {
+  for (const selector of selectors) {
+    if (selector.namespace !== namespace) continue;
+    if (!selector.keys || selector.keys.length === 0) return true;
+    if (selector.keys.includes(key)) return true;
+  }
+  return false;
+}
+
 /** Validate a batch read and mirror rows into Dexie (reads never create rows server-side). */
 export async function applyUiStateRead(
   response: UIStateReadResponse,
-  options: { replace?: boolean } = {},
+  options: UiStateApplyReadOptions = {},
 ): Promise<void> {
   await db.transaction('rw', db.uiState, async () => {
     const returned = new Set<string>();
@@ -235,9 +257,16 @@ export async function applyUiStateRead(
       await db.uiState.put(docFromRow(row, existing));
     }
     if (options.replace) {
+      const scopes = options.scopes && options.scopes.length > 0
+        ? options.scopes
+        : DEFAULT_UI_STATE_SCOPES;
+      const scopeSet = new Set(scopes);
+      const selectors = options.selectors ?? knownUiStateSelectors();
       const existingRows = await db.uiState.filter((row) => row.ui === UI_OWNER_ID).toArray();
       for (const row of existingRows) {
         if (row.pending) continue;
+        if (!scopeSet.has(row.scope)) continue;
+        if (!selectorCoversRow(selectors, row.namespace, row.key)) continue;
         const key = [row.ui, row.namespace, row.key, row.scope].join('\u0000');
         if (!returned.has(key)) {
           await db.uiState.delete([row.ui, row.namespace, row.key, row.scope]);
@@ -252,7 +281,11 @@ export async function readUiState(
   options: UiStateReadOptions = {},
 ): Promise<UIStateReadResponse> {
   const response = await fetchUiStateRead(options);
-  await applyUiStateRead(response, { replace: options.replace ?? true });
+  await applyUiStateRead(response, {
+    replace: options.replace ?? true,
+    scopes: options.scopes ?? DEFAULT_UI_STATE_SCOPES,
+    selectors: options.selectors ?? knownUiStateSelectors(),
+  });
   return response;
 }
 
@@ -745,4 +778,59 @@ export async function applyUiStateFeedEvent(
   // Unknown future op: advance the cursor without mutating local state.
   await setMeta(META_UI_STATE_CURSOR, cursor);
   return { applied: true, cursor };
+}
+
+export interface UiStateFeedProcessResult extends UiStateFeedResult {
+  /** True when a malformed frame forced a full UI-state reread. */
+  recovered?: boolean;
+  /** True when an unknown/ignored frame was skipped after advancing its cursor. */
+  skipped?: boolean;
+}
+
+async function advanceUiStateCursorAtLeast(seq: number | null): Promise<number> {
+  const stored = (await getMeta<number>(META_UI_STATE_CURSOR)) ?? 0;
+  if (seq === null || seq <= stored) return stored;
+  await setMeta(META_UI_STATE_CURSOR, seq);
+  return seq;
+}
+
+async function recoverUiStateFeedFrame(
+  frame: SseFrame,
+  fallbackSeq?: number,
+): Promise<UiStateFeedProcessResult> {
+  await readUiState({ replace: true });
+  const current = (await getMeta<number>(META_UI_STATE_CURSOR)) ?? 0;
+  const frameSeq = uiStateFrameSeq(frame);
+  const candidate = Math.max(frameSeq ?? 0, fallbackSeq ?? 0);
+  const cursor = await advanceUiStateCursorAtLeast(candidate > current ? candidate : null);
+  return { applied: true, cursor, recovered: true };
+}
+
+/**
+ * Process one UI-state feed frame: valid events apply normally; unknown event
+ * names are skipped while advancing the stored cursor past their frame id;
+ * malformed frames trigger a full batch reread and advance the cursor so the
+ * same bad frame cannot replay forever.
+ */
+export async function processUiStateFeedFrame(
+  frame: SseFrame,
+): Promise<UiStateFeedProcessResult> {
+  let parsed: ParsedUiStateFeedFrame | null;
+  try {
+    parsed = parseUiStateFeedFrame(frame);
+  } catch (err) {
+    if (err instanceof ContractError) return recoverUiStateFeedFrame(frame);
+    throw err;
+  }
+  if (!parsed) {
+    const cursor = await advanceUiStateCursorAtLeast(uiStateFrameSeq(frame));
+    return { applied: false, cursor, skipped: true };
+  }
+  try {
+    const result = await applyUiStateFeedEvent(parsed.event);
+    return result;
+  } catch (err) {
+    if (err instanceof ContractError) return recoverUiStateFeedFrame(frame, parsed.seq);
+    throw err;
+  }
 }

@@ -201,6 +201,39 @@ describe('drainOutbox state machine', () => {
     expect(await db.outbox.where('messageKey').equals('bad').first()).toBeUndefined();
   });
 
+  it('pauses dispatch while unauthenticated and requeues 401 without failing or consuming attempts', async () => {
+    await enqueueIntent({ messageKey: 'a1', group: 'A', intentKind: 'request' });
+    await enqueueIntent({ messageKey: 'b1', group: 'B', intentKind: 'request' });
+    const executor = successExecutor(
+      async () => {
+        throw new ApiError({ status: 401, code: 'unauthorized', message: 'expired' });
+      },
+      { now: () => 5000, rng: () => 1 },
+    );
+    const result = await drainOutbox(executor);
+    expect(result.failed).toBe(0);
+    expect(result.done).toBe(0);
+    expect(result.requeued).toBe(2);
+    const rows = await db.outbox.orderBy('seq').toArray();
+    for (const row of rows) {
+      expect(row.state).toBe('pending');
+      expect(row.attempts).toBe(0);
+      expect(row.error?.code).toBe('unauthorized');
+      expect(row.retryAt).toBe(5500);
+    }
+
+    let calls = 0;
+    const pausedExecutor = successExecutor(async () => {
+      calls++;
+      return { result: { ok: true } };
+    });
+    pausedExecutor.isPaused = () => true;
+    await enqueueIntent({ messageKey: 'c1', group: 'C', intentKind: 'request' });
+    const paused = await drainOutbox(pausedExecutor);
+    expect(paused.claimed).toBe(0);
+    expect(calls).toBe(0);
+  });
+
   it('retries retryable errors with exponential backoff and pauses the group until retryAt', async () => {
     let now = 10_000;
     let attempts = 0;

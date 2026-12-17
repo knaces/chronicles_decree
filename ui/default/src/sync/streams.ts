@@ -1003,8 +1003,11 @@ export class StreamSession {
     const jobId = state.jobId;
     const terminal = result.terminal;
 
-    await db.transaction('rw', [db.live, db.jobs, db.rows, db.images, db.meta], async () => {
-      let jobDoc = await db.jobs.get(jobId);
+    await db.transaction(
+      'rw',
+      [db.live, db.jobs, db.rows, db.images, db.chats, db.meta],
+      async () => {
+        let jobDoc = await db.jobs.get(jobId);
       const chatId = state.chatId ?? jobDoc?.chatId ?? null;
       const ensureJobDoc = (): JobDoc => {
         if (jobDoc) return jobDoc;
@@ -1038,6 +1041,12 @@ export class StreamSession {
             }
             const rowDocs: RowDoc[] = effect.rows.map((row) => ({ ...row, chatId }));
             await db.rows.bulkPut(rowDocs);
+            // Keep the chat summary fresh (list ordering / last activity).
+            const maxUpdatedAt = Math.max(...effect.rows.map((row) => row.updated_at));
+            const chatDoc = await db.chats.get(chatId);
+            if (chatDoc && maxUpdatedAt > chatDoc.updated_at) {
+              await db.chats.put({ ...chatDoc, updated_at: maxUpdatedAt });
+            }
           }
         } else if (effect.type === 'upsert-image') {
           if (!chatId) {

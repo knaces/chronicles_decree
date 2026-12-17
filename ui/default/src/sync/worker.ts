@@ -51,14 +51,18 @@ import {
 } from './streams';
 import type { StreamEvent, StreamTerminal } from './streams';
 import {
-  applyUiStateFeedEvent,
   extractConflictPatch,
   fetchUiStateRow,
-  parseUiStateFeedFrame,
+  processUiStateFeedFrame,
   readUiState,
   resolveUiStateConflict,
 } from './ui-state';
 import { clearProfileCaches, resyncChat } from './resync';
+import {
+  createRetryableBoot,
+  shouldReconcileChatOnJob,
+} from './worker-core';
+import type { JobReconcileInfo } from './worker-core';
 import { createRpcMethods } from './rpc-methods';
 import type { WorkerContext } from './rpc-methods';
 import type {
@@ -100,7 +104,7 @@ let status: SyncStatus = {
   updatedAt: 0,
 };
 
-let bootPromise: Promise<void> | null = null;
+const boot = createRetryableBoot(runBootWithStatus);
 
 function broadcast(message: StatusPushMessage): void {
   for (const port of ports) {
@@ -204,9 +208,7 @@ function startFeed(): void {
         try {
           for await (const frame of conn.frames) {
             if (controller.signal.aborted) break;
-            const parsed = parseUiStateFeedFrame(frame);
-            if (!parsed) continue;
-            await applyUiStateFeedEvent(parsed.event);
+            await processUiStateFeedFrame(frame);
           }
         } finally {
           conn.abort();
@@ -360,8 +362,11 @@ function startJobBackground(jobId: string, chatId?: string | null): void {
   } as JobTask;
   const run = async (): Promise<JobTaskResult> => {
     let backoff = 500;
+    const initialJob = await db.jobs.get(jobId);
+    const initialChatId = chatId ?? initialJob?.chatId ?? (await db.live.get(jobId))?.chatId ?? null;
+    maybeReconcileDestructiveJob(jobId, initialChatId, { kind: initialJob?.kind });
     let resolvedChatId =
-      chatId ??
+      initialChatId ??
       (await db.jobs.get(jobId))?.chatId ??
       (await db.live.get(jobId))?.chatId ??
       null;
@@ -687,6 +692,12 @@ async function executeStreamAction(
   if (!row.actionType) {
     throw new ContractError('params', 'Streaming action outbox row is missing actionType');
   }
+  if (row.jobId) {
+    maybeReconcileDestructiveJob(row.messageKey, row.chatId ?? null, {
+      actionType: row.actionType,
+      kind: jobKindForActionType(row.actionType),
+    });
+  }
   const controller = new AbortController();
   activeStreamAborts.add(controller);
   try {
@@ -705,6 +716,9 @@ async function executeStreamAction(
       if (action.id) await outboxCtx.setActionId(action.id);
       if (action.job_id) {
         await outboxCtx.setJobId(action.job_id);
+        maybeReconcileDestructiveJob(row.messageKey, row.chatId ?? null, {
+          actionType: row.actionType,
+        });
         const terminal = await attachOnceForOutbox(
           action.job_id,
           row.chatId ?? null,
@@ -729,6 +743,12 @@ async function executeStreamAction(
         const parsed = parseStreamFrame(frame);
         if (!parsed) continue;
         const event = parsed.event;
+        if (event.event === 'start') {
+          maybeReconcileDestructiveJob(row.messageKey, chatId, {
+            operation: event.operation,
+            actionType: row.actionType,
+          });
+        }
         const eventJobId = extractEventJobId(event);
         const nextJobId =
           eventJobId && eventJobId.length > 0 ? eventJobId : jobId;
@@ -817,15 +837,49 @@ function jobKindForActionType(actionType: string): string {
       return 'entity_image';
     case 'card':
       return 'guided';
-    case 'send':
     case 'party':
+      return 'regenerate';
+    case 'send':
     default:
       return 'reply';
   }
 }
 
+const reconciledJobs = new Set<string>();
+
+/**
+ * Reconcile a chat snapshot when a destructive regenerate/party job starts
+ * (rows are removed server-side without deletion events). Triggered from the
+ * worker job/outbox path rather than per-window Pinia watchers.
+ */
+function maybeReconcileDestructiveJob(
+  key: string,
+  chatId: string | null,
+  info: JobReconcileInfo,
+): void {
+  if (!chatId || !shouldReconcileChatOnJob(info)) return;
+  if (reconciledJobs.has(key)) return;
+  reconciledJobs.add(key);
+  if (reconciledJobs.size > 256) {
+    const oldest = reconciledJobs.values().next().value;
+    if (oldest !== undefined) reconciledJobs.delete(oldest);
+  }
+  void resyncChat(chatId).catch(async (err: unknown) => {
+    await setStatus({ error: errorToShape(err) });
+  });
+}
+
 const outboxExecutor: OutboxExecutor = {
+  isPaused: () => status.state !== 'authenticated',
   execute: async (row, ctx) => {
+    if (status.state !== 'authenticated') {
+      throw new ApiError({
+        status: 401,
+        code: 'unauthorized',
+        message: 'Session expired; outbox paused',
+        retryable: false,
+      });
+    }
     if (row.intentKind === 'action-stream') {
       return executeStreamAction(row, ctx);
     }
@@ -1024,7 +1078,7 @@ async function refreshAuth(opts: { forceResync?: boolean } = {}): Promise<void> 
   }
 }
 
-async function runBoot(): Promise<void> {
+async function runBoot(): Promise<boolean> {
   await db.open();
   await setStatus({
     state: 'booting',
@@ -1044,21 +1098,26 @@ async function runBoot(): Promise<void> {
     await setStatus({ error: errorToShape(err) });
   }
   const compatible = await ensureCapabilities();
-  if (!compatible) return;
+  if (!compatible) return false;
   await refreshAuth();
+  return status.state !== 'error';
+}
+
+async function runBootWithStatus(): Promise<boolean> {
+  try {
+    return await runBoot();
+  } catch (err) {
+    await setStatus({
+      state: 'error',
+      error: errorToShape(err),
+      online: err instanceof ApiError ? !err.network : status.online,
+    });
+    return false;
+  }
 }
 
 function ensureBoot(): Promise<void> {
-  if (!bootPromise) {
-    bootPromise = runBoot().catch(async (err: unknown) => {
-      await setStatus({
-        state: 'error',
-        error: errorToShape(err),
-        online: err instanceof ApiError ? !err.network : status.online,
-      });
-    });
-  }
-  return bootPromise;
+  return boot.ensure();
 }
 
 onSessionExpired(() => {
@@ -1081,12 +1140,19 @@ const ctx: WorkerContext = {
     const state = await resyncChat(chatId);
     for (const job of state.jobs) {
       if (isLiveJobState(job.state)) {
+        // The snapshot already reconciled the chat; avoid a duplicate resync
+        // from the background attach for destructive jobs.
+        if (shouldReconcileChatOnJob({ kind: job.kind })) reconciledJobs.add(job.id);
         startJobBackground(job.id, job.chat_id ?? chatId);
       }
     }
     return state;
   },
   attachJob: async (jobId: string, chatId?: string | null) => {
+    const job = await db.jobs.get(jobId);
+    maybeReconcileDestructiveJob(jobId, chatId ?? job?.chatId ?? null, {
+      kind: job?.kind,
+    });
     startJobBackground(jobId, chatId ?? null);
   },
 };

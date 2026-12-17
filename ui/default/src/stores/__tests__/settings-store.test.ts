@@ -4,6 +4,7 @@ import { nextTick } from 'vue';
 
 const mocks = vi.hoisted(() => ({
   records: {} as Record<string, unknown[]>,
+  subjects: new Map<string, { next: (value: unknown[]) => void }>(),
   configPatch: vi.fn(),
   regexGet: vi.fn(),
   regexPut: vi.fn(),
@@ -18,10 +19,20 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/sync', async () => {
-  const { of } = await import('rxjs');
+  const { of, BehaviorSubject } = await import('rxjs');
   const ok = async () => ({});
   const sync = {
-    observeRecords: (kind: string) => of(mocks.records[kind] ?? []),
+    status$: of(null),
+    observeRecords: (kind: string) => {
+      let subject = mocks.subjects.get(kind) as unknown as
+        | InstanceType<typeof BehaviorSubject<unknown[]>>
+        | undefined;
+      if (!subject) {
+        subject = new BehaviorSubject<unknown[]>(mocks.records[kind] ?? []);
+        mocks.subjects.set(kind, subject);
+      }
+      return subject.asObservable();
+    },
     profile: {
       config: {
         get: vi.fn(async () => ({ revision: 0, values: {} })),
@@ -97,12 +108,18 @@ vi.mock('@/sync', async () => {
 import { useSettingsStore } from '../settings';
 
 function seedRecord(kind: string, data: unknown, revision?: number): void {
-  mocks.records[kind] = [
-    { kind, id: 'default', data, updatedAt: 1 },
-  ];
+  const docs = [{ kind, id: 'default', data, updatedAt: 1 }];
+  mocks.records[kind] = docs;
+  mocks.subjects.get(kind)?.next(docs);
   if (revision !== undefined) {
     expect(revision).toBeGreaterThanOrEqual(0);
   }
+}
+
+function emitRecords(kind: string, docs: Array<{ id: string; data: unknown }>): void {
+  const rows = docs.map((doc) => ({ kind, id: doc.id, data: doc.data, updatedAt: 1 }));
+  mocks.records[kind] = rows;
+  mocks.subjects.get(kind)?.next(rows);
 }
 
 describe('settings store profile-config section mapping', () => {
@@ -110,6 +127,7 @@ describe('settings store profile-config section mapping', () => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
     mocks.records = {};
+    mocks.subjects.clear();
   });
 
   it('maps image/scroll/queue/compression sections to real config keys and revisions', async () => {
@@ -214,6 +232,7 @@ describe('settings store regex whole-set persistence', () => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
     mocks.records = {};
+    mocks.subjects.clear();
   });
 
   it('persists local rule edits as a strict RuleSet PUT with expected_revision', async () => {
@@ -287,6 +306,7 @@ describe('settings store admin account / restore / system-config mapping', () =>
     setActivePinia(createPinia());
     vi.clearAllMocks();
     mocks.records = {};
+    mocks.subjects.clear();
   });
 
   it('uses loaded account revision for update/delete bodies', async () => {
@@ -300,8 +320,15 @@ describe('settings store admin account / restore / system-config mapping', () =>
       updated_at: 1,
       revision: 3,
     };
-    mocks.accountList.mockResolvedValue([account]);
-    mocks.accountUpdate.mockResolvedValue({ ...account, active: false, revision: 4 });
+    mocks.accountList.mockImplementation(async () => {
+      emitRecords('account', [{ id: account.id, data: account }]);
+      return [account];
+    });
+    mocks.accountUpdate.mockImplementation(async () => {
+      const updated = { ...account, active: false, revision: 4 };
+      emitRecords('account', [{ id: updated.id, data: updated }]);
+      return updated;
+    });
     mocks.accountDelete.mockResolvedValue({});
 
     const settings = useSettingsStore();
@@ -322,8 +349,12 @@ describe('settings store admin account / restore / system-config mapping', () =>
 
   it('maps staged restore response into pending status and tracks restart flags', async () => {
     const pending = { created_at: 9, source: 'bk:1', staged: 'restore-bk:1' };
+    const restoreStatus = { pending: true, restore: pending };
     mocks.backupsRestore.mockResolvedValue({ pending, restart_required: true });
-    mocks.backupsPending.mockResolvedValue({ pending: true, restore: pending });
+    mocks.backupsPending.mockImplementation(async () => {
+      emitRecords('backup_restore', [{ id: 'default', data: restoreStatus }]);
+      return restoreStatus;
+    });
 
     const settings = useSettingsStore();
     const res = await settings.stageRestore('bk:1');
@@ -334,10 +365,14 @@ describe('settings store admin account / restore / system-config mapping', () =>
 
   it('patches system config with expected_revision and surfaces restart_required', async () => {
     seedRecord('system_config', { revision: 2, values: { server: { listen: '127.0.0.1:8080' } } });
-    mocks.systemConfigUpdate.mockResolvedValue({
-      revision: 3,
-      values: { server: { listen: '127.0.0.1:9090' } },
-      restart_required: true,
+    mocks.systemConfigUpdate.mockImplementation(async () => {
+      const res = {
+        revision: 3,
+        values: { server: { listen: '127.0.0.1:9090' } },
+        restart_required: true,
+      };
+      emitRecords('system_config', [{ id: 'default', data: res }]);
+      return res;
     });
 
     const settings = useSettingsStore();
@@ -352,5 +387,60 @@ describe('settings store admin account / restore / system-config mapping', () =>
     });
     expect(settings.restartRequired).toBe(true);
     expect(settings.systemConfig?.revision).toBe(3);
+  });
+
+  it('mirrors sessions, audit, backups, restore, shared files and system config reactively from records', async () => {
+    const settings = useSettingsStore();
+    emitRecords('session', [
+      {
+        id: 's1',
+        data: {
+          id: 's1',
+          bound_ip_prefix: '',
+          bound_user_agent_hash: '',
+          created_at: 10,
+          current: true,
+          device_id: 'd1',
+          expires_at: 20,
+          generation: 1,
+          grace_until: 30,
+          issued_at: 10,
+          revision: 1,
+          revoked_at: 0,
+          signing_key_id: 'k1',
+          step_up_at: 0,
+          updated_at: 10,
+        },
+      },
+    ]);
+    emitRecords('admin_audit', [
+      { id: 'default', data: { items: [{ id: 'ev1', account_id: 'a1', event: 'login', detail: {}, created_at: 1 }] } },
+    ]);
+    emitRecords('backup', [
+      { id: 'bk1', data: { name: 'bk1', bytes: 10, files: 1, created_at: 5 } },
+    ]);
+    emitRecords('backup_detail', [
+      { id: 'bk1', data: { backup: { name: 'bk1', bytes: 10, files: 1, created_at: 5 }, manifest: { version: 1, format: 'x', created_at: 5, files: [] } } },
+    ]);
+    emitRecords('backup_restore', [{ id: 'default', data: { pending: true } }]);
+    emitRecords('shared', [
+      { id: 'public:b.json', data: { name: 'b.json', size: 2, modified_at: 2 } },
+      { id: 'public:a.json', data: { name: 'a.json', size: 1, modified_at: 1 } },
+      { id: 'profile:p.json', data: { name: 'p.json', size: 3, modified_at: 3 } },
+    ]);
+    emitRecords('system_config', [{ id: 'default', data: { revision: 4, values: { server: { listen: 'x' } } } }]);
+    await nextTick();
+
+    expect(settings.sessions.map((session) => session.id)).toEqual(['s1']);
+    expect(settings.auditEvents.map((event) => event.id)).toEqual(['ev1']);
+    expect(settings.backups.map((backup) => backup.name)).toEqual(['bk1']);
+    expect(settings.restoreStatus).toEqual({ pending: true });
+    expect(settings.sharedFilesFor('public').map((file) => file.name)).toEqual(['a.json', 'b.json']);
+    expect(settings.sharedFilesFor('profile').map((file) => file.name)).toEqual(['p.json']);
+    expect(settings.systemConfig?.revision).toBe(4);
+
+    emitRecords('backup', []);
+    await nextTick();
+    expect(settings.backups).toEqual([]);
   });
 });

@@ -157,6 +157,10 @@ import type {
   UiStateWriteResult,
 } from './ui-state';
 import {
+  discardFailed as outboxDiscardFailed,
+  retryFailed as outboxRetryFailed,
+} from './outbox';
+import {
   connectWorkerClient,
   getWorkerClient,
   isSharedWorkerSupported,
@@ -175,21 +179,30 @@ function rpc<T>(method: string, params?: unknown): Promise<T> {
   return getWorkerClient().rpc<T>(method, params);
 }
 
-function callRoute<T = unknown>(
-  routeId: string,
-  options: {
-    params?: Record<string, string | number>;
-    query?: Record<string, QueryValue | QueryValue[]>;
-    body?: unknown;
-    idempotencyKey?: string;
-  } = {},
-): Promise<T> {
-  return getWorkerClient().callRoute<T>(routeId, options);
-}
-
 function nudgeOutbox(): void {
   if (!isSharedWorkerSupported()) return;
   connectWorkerClient().nudgeOutbox();
+}
+
+/**
+ * Outbox coverage: chat/owner actions (`action-stream` intents) and UI-state
+ * writes (optimistic `uistate-patch`/`uistate-put` plus UI-state deletes) are
+ * enqueued through the outbox. Read-only snapshots and immediate-response CRUD
+ * RPCs (records/library/profile/admin/media/commands) are validated direct
+ * requests for now; routing them through the outbox requires a result-wait
+ * contract and is tracked for follow-up.
+ */
+async function retryFailedOutbox(seq: number): Promise<boolean> {
+  const retried = await outboxRetryFailed(seq);
+  if (retried) nudgeOutbox();
+  return retried;
+}
+
+/** Permanently remove a failed outbox row (unblocks its group), then kick drain. */
+async function discardFailedOutbox(seq: number): Promise<boolean> {
+  const discarded = await outboxDiscardFailed(seq);
+  if (discarded) nudgeOutbox();
+  return discarded;
 }
 
 function randomToken(): string {
@@ -490,6 +503,7 @@ async function submitChatAction(
   options: ChatActionOptions = {},
 ): Promise<ActionSubmitResult> {
   const intentId = options.clientIntentId ?? randomToken();
+  const effectiveType = type === 'cancel' ? 'cancel' : type;
   const idempotencyKey =
     options.idempotencyKey ??
     (type === 'cancel'
@@ -500,7 +514,9 @@ async function submitChatAction(
     params: { id: chatId },
     envelope: { type, payload },
     idempotencyKey,
-    group: options.group ?? `chat:${chatId}:turn`,
+    group:
+      options.group ??
+      (effectiveType === 'cancel' ? `chat:${chatId}:cancel` : `chat:${chatId}:turn`),
     chatId,
   });
 }
@@ -538,7 +554,8 @@ function stopChat(chatId: string, options: ChatActionOptions = {}): Promise<Acti
   return rpc<ActionSubmitResult>('action.cancel', {
     chatId,
     idempotencyKey: options.idempotencyKey ?? `chat:${chatId}:cancel:${intentId}`,
-    group: options.group ?? `chat:${chatId}:turn`,
+    // Cancel is applied immediately in its own group, preempting the turn lock.
+    group: options.group ?? `chat:${chatId}:cancel`,
   });
 }
 
@@ -556,6 +573,7 @@ function stopAndSendChat(
     sendIdempotencyKey: sendKey,
     cancelIdempotencyKey: cancelKey,
     group: options.group ?? `chat:${chatId}:turn`,
+    cancelGroup: `chat:${chatId}:cancel`,
   });
 }
 
@@ -1253,12 +1271,14 @@ async function connect(): Promise<SyncStatus> {
 export const sync = {
   connect,
   status$,
-  rpc,
-  callRoute,
-  api: callRoute,
-  apiCall: callRoute,
   nudgeOutbox,
   isSupported: isSharedWorkerSupported,
+  retryFailed: retryFailedOutbox,
+  discardFailed: discardFailedOutbox,
+  outbox: {
+    retryFailed: retryFailedOutbox,
+    discardFailed: discardFailedOutbox,
+  },
 
   // auth / account
   ...authApi,
@@ -1415,6 +1435,7 @@ export type {
   UIStateReadResponse,
 } from '../contracts/wire.generated';
 export type { ActionSubmitResult } from './rpc-methods';
+export type { OutboxRow } from './outbox';
 export type {
   UiStateAddress,
   UiStateReadOptions,

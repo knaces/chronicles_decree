@@ -75,6 +75,7 @@ export type {
   StageState,
 } from './db';
 export type { ActionSubmitResult } from './rpc-methods';
+export type { OutboxRow } from './outbox';
 export type { EmptyResponse } from '../contracts/common';
 export type {
   ChatStateResponse as ChatState,

@@ -2,7 +2,7 @@ import {
   ApiError,
   errorFromShape,
 } from './transport';
-import type { QueryValue, RpcErrorShape } from './transport';
+import type { RpcErrorShape } from './transport';
 import type {
   RpcRequest,
   RpcResponse,
@@ -39,6 +39,8 @@ export class WorkerClient {
   private counter = 0;
   private readonly timeoutMs: number;
   private currentStatus: SyncStatus | null = null;
+  private reconnectScheduled = false;
+  private explicitlyClosed = false;
 
   constructor(options: WorkerClientOptions = {}) {
     this.timeoutMs = options.requestTimeoutMs ?? 30_000;
@@ -46,6 +48,7 @@ export class WorkerClient {
 
   /** Lazily create the SharedWorker and start the port. */
   connect(): void {
+    this.explicitlyClosed = false;
     this.ensureConnected();
   }
 
@@ -138,6 +141,25 @@ export class WorkerClient {
     });
     this.teardownPort();
     this.rejectAll(error);
+    this.scheduleRehandshake();
+  }
+
+  /**
+   * Attach a fresh port immediately after a worker transport error so status
+   * pushes and the boot handshake resume without waiting for the next RPC.
+   */
+  private scheduleRehandshake(): void {
+    if (this.explicitlyClosed || this.reconnectScheduled) return;
+    this.reconnectScheduled = true;
+    queueMicrotask(() => {
+      this.reconnectScheduled = false;
+      if (this.explicitlyClosed || this.port || !isSharedWorkerSupported()) return;
+      try {
+        this.ensureConnected();
+      } catch {
+        // Worker still unavailable; the next explicit RPC retries.
+      }
+    });
   }
 
   private teardownPort(): void {
@@ -218,20 +240,6 @@ export class WorkerClient {
     });
   }
 
-  /** Generic route call through the worker's validated `api.call` escape hatch. */
-  // Query values follow transport apiUrl encoding (scalars or arrays).
-  callRoute<T = unknown>(
-    routeId: string,
-    options: {
-      params?: Record<string, string | number>;
-      query?: Record<string, QueryValue | QueryValue[]>;
-      body?: unknown;
-      idempotencyKey?: string;
-    } = {},
-  ): Promise<T> {
-    return this.rpc<T>('api.call', { routeId, ...options });
-  }
-
   /** Wake the worker to drain newly enqueued outbox rows (best effort). */
   nudgeOutbox(): void {
     if (!this.port) return;
@@ -255,6 +263,7 @@ export class WorkerClient {
 
   /** Close the port and reject pending requests (used on test teardown). */
   disconnect(): void {
+    this.explicitlyClosed = true;
     this.teardownPort();
     this.rejectAll(
       new ApiError({

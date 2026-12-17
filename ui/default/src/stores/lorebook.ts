@@ -1,20 +1,15 @@
 import { defineStore } from 'pinia';
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
+import { useObservable } from '@vueuse/rxjs';
 import { sync } from '@/sync';
+import type { RecordDoc } from '@/sync';
 import type {
   EntryInputStrict,
   EntryRecord,
   LorebookEntryUpdateRequestStrict,
 } from '../contracts/wire.generated';
 import { MAX_BULK, runBulk } from './collections-core';
-import {
-  removeLorebookEntries,
-  removeLorebookEntry,
-  replaceLorebookEntry,
-  sortLorebookEntries,
-  uniqueIds,
-  upsertLorebookEntry,
-} from './lorebook-core';
+import { sortLorebookEntries, uniqueIds } from './lorebook-core';
 import type {
   LorebookBulkAction,
   LorebookBulkFailure,
@@ -40,24 +35,47 @@ export type LorebookEntryUpdateInput = Omit<
 > & { expected_revision?: number };
 
 export const useLorebookStore = defineStore('lorebook', () => {
-  /** Sorted entries cached per book id. */
-  const entriesByBook = reactive<Record<string, EntryRecord[]>>({});
   const loading = reactive<Record<string, boolean>>({});
   const errors = reactive<Record<string, UiError | null>>({});
   const bulkProgress = ref<LorebookBulkProgress | null>(null);
+  /** Books whose list was requested in this window (empty books stay loaded). */
+  const loadedBooks = reactive(new Set<string>());
 
-  const loadedBooks = new Set<string>();
+  const entryDocs = useObservable(sync.observeRecords<EntryRecord>('lorebook_entry'), {
+    initialValue: [] as RecordDoc<EntryRecord>[],
+    onError: (err: unknown) => {
+      // Page-level load errors are surfaced through loadEntries; observe
+      // failures are recorded on a sentinel key.
+      errors._observe = toUiError(err);
+    },
+  });
+
+  /** Sorted entries per book derived from the shared lorebook_entry records. */
+  const entriesByBook = computed<Record<string, EntryRecord[]>>(() => {
+    const grouped = new Map<string, EntryRecord[]>();
+    for (const doc of entryDocs.value ?? []) {
+      const entry = doc.data;
+      if (!entry || typeof entry.book_id !== 'string') continue;
+      const list = grouped.get(entry.book_id);
+      if (list) list.push(entry);
+      else grouped.set(entry.book_id, [entry]);
+    }
+    const out: Record<string, EntryRecord[]> = {};
+    for (const [bookId, entries] of grouped) {
+      out[bookId] = sortLorebookEntries(entries);
+    }
+    for (const bookId of loadedBooks) {
+      if (!(bookId in out)) out[bookId] = [];
+    }
+    return out;
+  });
 
   function getEntries(bookId: string): EntryRecord[] {
-    return entriesByBook[bookId] ?? [];
+    return entriesByBook.value[bookId] ?? [];
   }
 
   function entryById(bookId: string, entryId: string): EntryRecord | undefined {
     return getEntries(bookId).find((entry) => entry.id === entryId);
-  }
-
-  function setBook(bookId: string, entries: EntryRecord[]): void {
-    entriesByBook[bookId] = sortLorebookEntries(entries);
   }
 
   function noteError(bookId: string, error: unknown): UiError {
@@ -78,9 +96,8 @@ export const useLorebookStore = defineStore('lorebook', () => {
     errors[bookId] = null;
     try {
       const items = await sync.library.lorebooks.entries.list(bookId);
-      setBook(bookId, items);
       loadedBooks.add(bookId);
-      return getEntries(bookId);
+      return sortLorebookEntries(items);
     } catch (err) {
       noteError(bookId, err);
       return null;
@@ -98,9 +115,7 @@ export const useLorebookStore = defineStore('lorebook', () => {
     errors[bookId] = null;
     try {
       const entry = await sync.library.lorebooks.entries.create(bookId, body);
-      if (loadedBooks.has(bookId)) {
-        entriesByBook[bookId] = upsertLorebookEntry(getEntries(bookId), entry);
-      } else {
+      if (!loadedBooks.has(bookId)) {
         // Keep the cache authoritative when not yet loaded.
         await loadEntries(bookId, true);
       }
@@ -132,11 +147,6 @@ export const useLorebookStore = defineStore('lorebook', () => {
     errors[bookId] = null;
     try {
       const entry = await sync.library.lorebooks.entries.update(bookId, entryId, payload);
-      if (entriesByBook[bookId]) {
-        entriesByBook[bookId] = replaceLorebookEntry(getEntries(bookId), entry);
-      } else if (loadedBooks.has(bookId)) {
-        entriesByBook[bookId] = [entry];
-      }
       return entry;
     } catch (err) {
       noteError(bookId, err);
@@ -158,15 +168,9 @@ export const useLorebookStore = defineStore('lorebook', () => {
       await sync.library.lorebooks.entries.delete(bookId, entryId, {
         expected_revision: expected,
       });
-      if (entriesByBook[bookId]) {
-        entriesByBook[bookId] = removeLorebookEntry(getEntries(bookId), entryId);
-      }
       return true;
     } catch (err) {
       if (isNotFound(err)) {
-        if (entriesByBook[bookId]) {
-          entriesByBook[bookId] = removeLorebookEntry(getEntries(bookId), entryId);
-        }
         return true;
       }
       noteError(bookId, err);
@@ -249,9 +253,6 @@ export const useLorebookStore = defineStore('lorebook', () => {
         },
       });
       const succeededIds = [...runResult.succeeded];
-      if (entriesByBook[bookId]) {
-        entriesByBook[bookId] = removeLorebookEntries(getEntries(bookId), succeededIds);
-      }
       const failures: LorebookBulkFailure[] = runResult.failures.map((failure) => ({
         id: failure.id,
         error: failure.error,
@@ -276,7 +277,6 @@ export const useLorebookStore = defineStore('lorebook', () => {
 
     // enable | disable: per-entry spec.enabled update with expected_revision.
     const enabled = action === 'enable';
-    const updatedEntries = new Map<string, EntryRecord>();
     const runResult = await runBulk({
       ids: unique,
       limit: MAX_BULK,
@@ -292,11 +292,10 @@ export const useLorebookStore = defineStore('lorebook', () => {
           } as UiError;
         }
         const nextSpec = { ...existing.spec, enabled };
-        const updated = await sync.library.lorebooks.entries.update(bookId, id, {
+        await sync.library.lorebooks.entries.update(bookId, id, {
           expected_revision: existing.revision,
           spec: nextSpec,
         });
-        updatedEntries.set(id, updated);
       },
       onProgress: (done, count) => {
         if (bulkProgress.value) {
@@ -304,11 +303,6 @@ export const useLorebookStore = defineStore('lorebook', () => {
         }
       },
     });
-    if (updatedEntries.size > 0) {
-      let next = [...getEntries(bookId)];
-      for (const entry of updatedEntries.values()) next = upsertLorebookEntry(next, entry);
-      entriesByBook[bookId] = next;
-    }
     const succeededIds = [...runResult.succeeded];
     const failures: LorebookBulkFailure[] = runResult.failures.map((failure) => ({
       id: failure.id,

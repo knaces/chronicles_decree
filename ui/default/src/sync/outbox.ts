@@ -11,6 +11,10 @@ import type { ApiErrorShape, RpcErrorShape } from './transport';
 // Outbox state machine: unique semantic messageKey (dedupe/idempotency) plus
 // group lock (one inflight row per group, lowest seq first) over Dexie.
 // IndexedDB transactions serialize claims across tabs/popouts.
+// Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:meta`,
+// `ui:<namespace>`, `record:<kind>:<id>` (guided/actions use owner groups).
+// A permanent 4xx/failed row pauses its group until retryFailed/discardFailed
+// (exposed through the sync facade and stores for UI recovery).
 
 export const RETRY_BASE_MS = 500;
 export const RETRY_CAP_MS = 30_000;
@@ -319,6 +323,8 @@ export interface OutboxExecutor {
   ): Promise<ConflictResolution>;
   onJobLost?(row: OutboxRow, error: ApiError): Promise<void>;
   onSettled?(event: OutboxSettledEvent): Promise<void>;
+  /** True while dispatch must pause (e.g. session expired/logged out). */
+  isPaused?: () => boolean;
   now?: () => number;
   rng?: () => number;
   leaseTtlMs?: number;
@@ -526,6 +532,27 @@ async function handleExecutionError(
     return;
   }
 
+  // Session expiry/logout pauses dispatch: return the row to pending without
+  // consuming an attempt or failing it permanently.
+  if (error.status === 401 || executor.isPaused?.()) {
+    const updated = await updateClaimedRow(seq, leaseToken, (current) => ({
+      ...current,
+      state: 'pending',
+      error: error.toShape(),
+      retryAt: nowFn() + nextRetryDelay(1, rng),
+      leaseToken: undefined,
+      leaseAt: undefined,
+      updatedAt: nowFn(),
+    }));
+    if (updated) {
+      counts.requeued++;
+      await executor.onSettled?.({ row: updated, outcome: 'requeued' });
+    } else {
+      counts.failed++;
+    }
+    return;
+  }
+
   const isUiStateConflict =
     fresh.intentKind === 'uistate-patch' &&
     error.status === 409 &&
@@ -618,6 +645,7 @@ export async function drainOutbox(
   const maxRounds = options.maxRounds ?? 50;
   const nowFn = (): number => executor.now?.() ?? Date.now();
   for (let round = 0; round < maxRounds; round++) {
+    if (executor.isPaused?.()) break;
     await pruneDone(nowFn(), executor.retentionMs);
     const claimed = await claimOutboxRows({
       now: nowFn(),
@@ -638,6 +666,7 @@ export async function drainOutbox(
         }
       }),
     );
+    if (executor.isPaused?.()) break;
   }
   return counts;
 }

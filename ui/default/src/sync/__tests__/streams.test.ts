@@ -438,6 +438,8 @@ describe('StreamSession Dexie applier', () => {
     expect(doneJob?.outcome).toEqual({ ok: true });
     expect(doneJob?.finished_at).toEqual(expect.any(Number));
     expect(await getMeta(jobCursorKey('j1'))).toBeUndefined();
+    const summary = await db.chats.get('c1');
+    expect(summary?.updated_at).toBe(1_700_000_100_000);
     session.dispose();
   });
 

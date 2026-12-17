@@ -142,7 +142,7 @@ export const useSessionStore = defineStore('session', () => {
     return session ? session.account : null;
   }
 
-  /** Log out; worker status moves to anonymous and local caches clear. */
+  /** Log out; worker status moves to anonymous and canonical caches clear (drafts/outbox kept). */
   async function logout(): Promise<boolean> {
     const ok = await runAuth(() => sync.auth.logout());
     return ok !== null;

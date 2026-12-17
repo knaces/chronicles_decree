@@ -11,6 +11,7 @@ import type {
   ImageDoc,
   JobDoc,
   LiveDoc,
+  RecordDoc,
   RowDoc,
 } from '@/sync';
 import type { JsonObject, JsonValue } from '../contracts/common';
@@ -31,6 +32,7 @@ import type {
   Party,
   PartyPutRequestStrict,
   StarredCreateRequestStrict,
+  StarredListResponse,
   StarredNote,
   StarredPatchRequestStrict,
   StarredReorderRequestStrict,
@@ -55,6 +57,7 @@ import {
   greetingVariants,
   isTextJobKind,
   normalizeChatActionError,
+  pendingSendFromOutboxRow,
   projectTurns,
   searchQueryParams,
   stepGreetingIndex,
@@ -368,17 +371,42 @@ export const useChatStore = defineStore('chat', () => {
 
   const pendingSends = ref<PendingSend[]>([]);
   const reportedActionFailures = reactive(new Set<string>());
+  /** messageKeys already tracked/processed in this window (prevents re-tracking). */
+  const seenPendingKeys = new Set<string>();
   let processingOutbox = false;
   let outboxDirty = false;
 
   function registerPendingSend(messageKey: string, chatId: string, text: string): void {
     if (pendingSends.value.some((entry) => entry.messageKey === messageKey)) return;
+    seenPendingKeys.add(messageKey);
     pendingSends.value = [
       ...pendingSends.value,
       { messageKey, chatId, text, createdAt: Date.now() },
     ];
     outboxDirty = true;
     void processOutbox();
+  }
+
+  /** Rebuild pending-send tracking from unresolved outbox rows after reload. */
+  function rehydratePendingSends(): void {
+    const id = activeChatId.value;
+    if (!id) return;
+    let added = false;
+    const next = [...pendingSends.value];
+    for (const row of outboxRows.value) {
+      if (seenPendingKeys.has(row.messageKey)) continue;
+      const entry = pendingSendFromOutboxRow(row, id);
+      if (!entry) continue;
+      seenPendingKeys.add(entry.messageKey);
+      if (next.some((candidate) => candidate.messageKey === entry.messageKey)) continue;
+      next.push(entry);
+      added = true;
+    }
+    if (added) {
+      pendingSends.value = next;
+      outboxDirty = true;
+      void processOutbox();
+    }
   }
 
   function removePendingSend(messageKey: string): void {
@@ -388,6 +416,46 @@ export const useChatStore = defineStore('chat', () => {
   function pendingSendForChat(chatId: string | null): PendingSend | null {
     if (!chatId) return null;
     return pendingSends.value.find((entry) => entry.chatId === chatId) ?? null;
+  }
+
+  const failedActionRows = computed(() => {
+    const id = activeChatId.value;
+    if (!id) return [];
+    return outboxRows.value.filter(
+      (row) =>
+        row.state === 'failed' &&
+        (row.chatId === id ||
+          row.group === `chat:${id}:turn` ||
+          row.group === `chat:${id}:cancel`),
+    );
+  });
+
+  /** Requeue one failed outbox row (retry) and clear its reported error state. */
+  async function retryFailedAction(seq: number): Promise<boolean> {
+    const row = outboxRows.value.find((candidate) => candidate.seq === seq);
+    if (row) {
+      reportedActionFailures.delete(row.messageKey);
+      // Let the refreshed pending outbox row rehydrate pending-send tracking.
+      seenPendingKeys.delete(row.messageKey);
+      removePendingSend(row.messageKey);
+    }
+    const ok = await sync.retryFailed(seq);
+    if (!ok) return false;
+    actionError.value = null;
+    return true;
+  }
+
+  /** Permanently discard one failed outbox row (unblocks the group). */
+  async function discardFailedAction(seq: number): Promise<boolean> {
+    const row = outboxRows.value.find((candidate) => candidate.seq === seq);
+    const ok = await sync.discardFailed(seq);
+    if (!ok) return false;
+    if (row) {
+      reportedActionFailures.delete(row.messageKey);
+      removePendingSend(row.messageKey);
+    }
+    actionError.value = null;
+    return true;
   }
 
   async function handleAcceptedSend(entry: PendingSend): Promise<void> {
@@ -453,6 +521,7 @@ export const useChatStore = defineStore('chat', () => {
   watch(
     outboxRows,
     () => {
+      rehydratePendingSends();
       void processOutbox();
       scanOutboxForActionErrors();
     },
@@ -461,6 +530,7 @@ export const useChatStore = defineStore('chat', () => {
 
   // Re-scan when the active chat changes (failed rows may already exist).
   watch(activeChatId, () => {
+    rehydratePendingSends();
     void processOutbox();
     scanOutboxForActionErrors();
   });
@@ -579,9 +649,6 @@ export const useChatStore = defineStore('chat', () => {
 
   // --- Local reset -----------------------------------------------------------
 
-  const knownJobIds = new Set<string>();
-  let chatLoaded = false;
-
   function resetSaving(key: string, active: boolean): void {
     const next = { ...saving.value };
     if (active) next[key] = true;
@@ -622,18 +689,14 @@ export const useChatStore = defineStore('chat', () => {
     draftText.value = '';
     pendingRestore.value = null;
     lastLocalDraft = null;
-    knownJobIds.clear();
-    chatLoaded = false;
     dismissedErrorJobIds.clear();
     reportedActionFailures.clear();
     searchQuery.value = '';
     searchHits.value = [];
     searchError.value = null;
     searching.value = false;
-    starred.value = [];
     starredLoading.value = false;
     starredError.value = null;
-    party.value = null;
     partyLoading.value = false;
     partyError.value = null;
     resyncPromise = null;
@@ -668,9 +731,6 @@ export const useChatStore = defineStore('chat', () => {
     try {
       const state = await sync.open(id);
       if (activeChatId.value !== id) return state;
-      chatLoaded = true;
-      knownJobIds.clear();
-      for (const job of state.jobs) knownJobIds.add(job.id);
       outOfSync.value = false;
       resyncNeeded.value = false;
       health.markResynced(id);
@@ -711,9 +771,6 @@ export const useChatStore = defineStore('chat', () => {
       try {
         const state = await sync.resync(id);
         if (activeChatId.value !== id) return state;
-        chatLoaded = true;
-        knownJobIds.clear();
-        for (const job of state.jobs) knownJobIds.add(job.id);
         outOfSync.value = false;
         resyncNeeded.value = false;
         error.value = null;
@@ -751,24 +808,8 @@ export const useChatStore = defineStore('chat', () => {
     return state;
   }
 
-  // Destructive regenerate jobs delete rows server-side without a deletion
-  // event; when a new live regenerate job appears (own or from another
-  // window), resync the snapshot to reconcile canonical rows.
-  watch(chatJobs, (jobs) => {
-    if (!activeChatId.value || !chatLoaded) return;
-    let needsResync = false;
-    for (const job of jobs) {
-      if (knownJobIds.has(job.id)) continue;
-      knownJobIds.add(job.id);
-      if (
-        (job.kind === 'regenerate' || job.kind === 'party') &&
-        (job.state === 'running' || job.state === 'queued')
-      ) {
-        needsResync = true;
-      }
-    }
-    if (needsResync) void resyncChat();
-  });
+  // Destructive regenerate/party reconciliation runs in the shared worker
+  // when the job starts (no per-window Pinia job watcher).
 
   // --- History paging --------------------------------------------------------
 
@@ -1349,9 +1390,23 @@ export const useChatStore = defineStore('chat', () => {
 
   // --- Party -----------------------------------------------------------------
 
-  const party = ref<Party | null>(null);
   const partyLoading = ref(false);
   const partyError = ref<UiError | null>(null);
+  const partyObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id ? sync.observeRecord<Party>('party', id).pipe(startWith(undefined)) : of(undefined),
+      ),
+    ),
+    {
+      initialValue: undefined as RecordDoc<Party> | undefined,
+      onError: (err: unknown) => {
+        partyError.value = toUiError(err);
+      },
+    },
+  );
+  /** Active chat party roster from the shared `party` record mirror. */
+  const party = computed<Party | null>(() => partyObs.value?.data ?? null);
 
   async function loadParty(chatIdArg?: string): Promise<Party | null> {
     const id = chatIdArg ?? activeChatId.value;
@@ -1359,9 +1414,7 @@ export const useChatStore = defineStore('chat', () => {
     partyLoading.value = true;
     partyError.value = null;
     try {
-      const roster = await sync.chats.partyGet(id);
-      if (id === activeChatId.value) party.value = roster;
-      return roster;
+      return await sync.chats.partyGet(id);
     } catch (err) {
       if (id === activeChatId.value) partyError.value = toUiError(err);
       return null;
@@ -1384,9 +1437,7 @@ export const useChatStore = defineStore('chat', () => {
     };
     partyError.value = null;
     try {
-      const roster = await sync.chats.partyUpdate(id, body);
-      party.value = roster;
-      return roster;
+      return await sync.chats.partyUpdate(id, body);
     } catch (err) {
       const ui = toUiError(err);
       partyError.value = ui;
@@ -1397,15 +1448,34 @@ export const useChatStore = defineStore('chat', () => {
 
   // --- Starred lorebook notes ------------------------------------------------
 
-  const starred = ref<StarredNote[]>([]);
   const starredLoading = ref(false);
   const starredError = ref<UiError | null>(null);
+  const starredObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id
+          ? sync.observeRecord<StarredListResponse>('starred', id).pipe(startWith(undefined))
+          : of(undefined),
+      ),
+    ),
+    {
+      initialValue: undefined as RecordDoc<StarredListResponse> | undefined,
+      onError: (err: unknown) => {
+        starredError.value = toUiError(err);
+      },
+    },
+  );
 
   function sortStarred(notes: StarredNote[]): StarredNote[] {
     return [...notes].sort(
       (a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
   }
+
+  /** Active chat starred notes from the shared `starred` record mirror. */
+  const starred = computed<StarredNote[]>(() =>
+    sortStarred(starredObs.value?.data?.notes ?? []),
+  );
 
   async function loadStarred(chatIdArg?: string): Promise<StarredNote[] | null> {
     const id = chatIdArg ?? activeChatId.value;
@@ -1414,7 +1484,6 @@ export const useChatStore = defineStore('chat', () => {
     starredError.value = null;
     try {
       const res = await sync.chats.starredList(id);
-      if (id === activeChatId.value) starred.value = sortStarred(res.notes);
       return res.notes;
     } catch (err) {
       if (id === activeChatId.value) starredError.value = toUiError(err);
@@ -1430,7 +1499,6 @@ export const useChatStore = defineStore('chat', () => {
     starredError.value = null;
     try {
       const note = await sync.chats.starredCreate(id, payload);
-      starred.value = sortStarred([...starred.value.filter((item) => item.id !== note.id), note]);
       useChatLorebooksStore().invalidateChat(id);
       return note;
     } catch (err) {
@@ -1453,10 +1521,6 @@ export const useChatStore = defineStore('chat', () => {
     starredError.value = null;
     try {
       const note = await sync.chats.starredUpdate(id, noteId, body);
-      starred.value = sortStarred([
-        ...starred.value.filter((item) => item.id !== note.id),
-        note,
-      ]);
       useChatLorebooksStore().invalidateChat(id);
       return note;
     } catch (err) {
@@ -1475,7 +1539,6 @@ export const useChatStore = defineStore('chat', () => {
     starredError.value = null;
     try {
       await sync.chats.starredDelete(id, noteId, { expected_revision: expected });
-      starred.value = starred.value.filter((note) => note.id !== noteId);
       useChatLorebooksStore().invalidateChat(id);
       return true;
     } catch (err) {
@@ -1491,7 +1554,6 @@ export const useChatStore = defineStore('chat', () => {
     starredError.value = null;
     try {
       const res = await sync.chats.starredReorder(id, body);
-      starred.value = sortStarred(res.notes);
       useChatLorebooksStore().invalidateChat(id);
       return res.notes;
     } catch (err) {
@@ -1723,5 +1785,9 @@ export const useChatStore = defineStore('chat', () => {
     clearActionError,
     clearCommandError,
     clearRowErrors,
+    // outbox recovery
+    failedActionRows,
+    retryFailedAction,
+    discardFailedAction,
   };
 });

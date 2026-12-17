@@ -36,7 +36,6 @@ import type {
   PromptContextResponse,
   PromptPayloadRequestStrict,
   PromptPayloadResponse,
-  PromptTokensResponse,
   ProvidersResponse,
   PutSecretRequestStrict,
   RestoreStagedResponse,
@@ -60,7 +59,6 @@ import {
   API_SECTION_CONFIG_KEYS,
   CONNECTION_ROLE_KEYS,
   addRuleToSet,
-  backupKey,
   buildAccountUpdateRequest,
   buildProfileConfigPatch,
   buildRolesConfigPatch,
@@ -71,7 +69,6 @@ import {
   normalizeRuleSet,
   provenanceByPath,
   removeRuleFromSet,
-  restoreStatusFromStage,
   sectionValues,
   toRuleSetPayload,
   updateRuleInSet,
@@ -92,6 +89,7 @@ import type {
   ScrollSettingsValues,
 } from './settings-core';
 import { isConflictError, randomId, toUiError } from './helpers';
+import { useSessionStore } from './session';
 import type { UiError } from './types';
 
 // Settings/configuration store. All data lives in the Dexie records mirror
@@ -134,20 +132,12 @@ export const useSettingsStore = defineStore('settings', () => {
   const payloadPreviewResult = ref<PromptPayloadResponse | null>(null);
   const shareDraftResult = ref<ShareDraftResponse | null>(null);
 
-  // Account / admin / shared state.
-  const account = ref<Account | null>(null);
-  const sessions = ref<SessionInfo[]>([]);
+  // Account / admin / shared selection state (server data lives in records).
   const currentFamilyId = ref<string | null>(null);
-  const adminAccounts = ref<Account[]>([]);
-  const auditEvents = ref<AdminAuditEvent[]>([]);
-  const systemConfig = ref<SystemConfigResponse | null>(null);
+  const backupDetailName = ref<string | null>(null);
   const adminStatus = ref<SyscontrolStatus | null>(null);
   const companionStatus = ref<CompanionStatus | null>(null);
   const adminRestartRequired = ref(false);
-  const backups = ref<Backup[]>([]);
-  const backupDetails = ref<BackupDetailResponse | null>(null);
-  const restoreStatus = ref<PendingBackupResponse | null>(null);
-  const sharedFiles = ref<Record<string, FileInfo[]>>({});
 
   function setError(key: string, error: unknown): UiError {
     const ui = toUiError(error);
@@ -196,6 +186,14 @@ export const useSettingsStore = defineStore('settings', () => {
   const defaultsDocs = useRecordDocs<DefaultsResponse>('defaults');
   const guidedDocs = useRecordDocs<GuidedCatalogResponse>('guided');
   const systemConfigDocs = useRecordDocs<SystemConfigResponse>('system_config');
+  const accountDocs = useRecordDocs<Account>('account');
+  const sessionDocs = useRecordDocs<SessionInfo>('session');
+  const auditDocs = useRecordDocs<{ items: AdminAuditEvent[] }>('admin_audit');
+  const backupDocs = useRecordDocs<Backup>('backup');
+  const backupDetailDocs = useRecordDocs<BackupDetailResponse>('backup_detail');
+  const backupRestoreDocs = useRecordDocs<PendingBackupResponse>('backup_restore');
+  const sharedDocs = useRecordDocs<FileInfo>('shared');
+  const sessionStore = useSessionStore();
 
   const connections = computed<ConnectionDTO[]>(() =>
     (connectionDocs.value ?? []).map((doc) => doc.data),
@@ -224,12 +222,62 @@ export const useSettingsStore = defineStore('settings', () => {
   );
   const defaults = computed<DefaultsResponse | null>(() => pickSingleton(defaultsDocs));
   const guidedCatalog = computed<GuidedCatalogResponse | null>(() => pickSingleton(guidedDocs));
-  const storedSystemConfig = computed<SystemConfigResponse | null>(() =>
+  const systemConfig = computed<SystemConfigResponse | null>(() =>
     pickSingleton(systemConfigDocs),
   );
-  const resolvedSystemConfig = computed<SystemConfigResponse | null>(
-    () => systemConfig.value ?? storedSystemConfig.value,
+  const account = computed<Account | null>(() => {
+    const currentId = sessionStore.account?.id;
+    if (!currentId) return null;
+    const row = (accountDocs.value ?? []).find((doc) => doc.id === currentId);
+    return row?.data ?? null;
+  });
+  const adminAccounts = computed<Account[]>(() =>
+    [...(accountDocs.value ?? [])]
+      .map((doc) => doc.data)
+      .sort((a, b) => a.username.localeCompare(b.username) || a.id.localeCompare(b.id)),
   );
+  const sessions = computed<SessionInfo[]>(() =>
+    [...(sessionDocs.value ?? [])]
+      .map((doc) => doc.data)
+      .sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id)),
+  );
+  const auditEvents = computed<AdminAuditEvent[]>(() => {
+    const doc = (auditDocs.value ?? []).find((row) => row.id === SINGLETON_RECORD_ID) ??
+      (auditDocs.value ?? [])[0];
+    const items = doc?.data?.items;
+    return Array.isArray(items) ? items : [];
+  });
+  const backups = computed<Backup[]>(() =>
+    [...(backupDocs.value ?? [])]
+      .map((doc) => doc.data)
+      .sort((a, b) => b.created_at - a.created_at || a.name.localeCompare(b.name)),
+  );
+  const backupDetails = computed<BackupDetailResponse | null>(() => {
+    const name = backupDetailName.value;
+    if (!name) return null;
+    const doc = (backupDetailDocs.value ?? []).find((row) => row.id === name);
+    return doc?.data ?? null;
+  });
+  const restoreStatus = computed<PendingBackupResponse | null>(() =>
+    pickSingleton(backupRestoreDocs),
+  );
+  const sharedFiles = computed<Record<string, FileInfo[]>>(() => {
+    const out: Record<string, FileInfo[]> = {};
+    for (const doc of sharedDocs.value ?? []) {
+      const separator = doc.id.indexOf(':');
+      if (separator <= 0) continue;
+      const scope = doc.id.slice(0, separator);
+      const file = doc.data;
+      if (!file) continue;
+      const list = out[scope];
+      if (list) list.push(file);
+      else out[scope] = [file];
+    }
+    for (const list of Object.values(out)) {
+      list.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return out;
+  });
 
   const imagesSettings = computed<ProfileSectionSettings<ImageSettingsValues> | null>(() =>
     sectionRecord<ImageSettingsValues>(profileConfigResponse.value, 'image'),
@@ -828,23 +876,6 @@ export const useSettingsStore = defineStore('settings', () => {
 
   // --- Tokens / preview ------------------------------------------------------
 
-  async function countTokens(
-    text: string,
-    connectionId?: string | null,
-  ): Promise<number | null> {
-    const res = await countTokenTexts([text], connectionId);
-    return res ? res.counts[0] ?? 0 : null;
-  }
-
-  async function countTokenTexts(
-    texts: string[],
-    connectionId?: string | null,
-  ): Promise<PromptTokensResponse | null> {
-    const body: { texts: string[]; connection_id?: string } = { texts };
-    if (connectionId) body.connection_id = connectionId;
-    return track('tokens', () => sync.prompting.tokens.count(body));
-  }
-
   async function previewContext(chatId: string): Promise<PromptContextResponse | null> {
     if (!chatId) return null;
     try {
@@ -891,11 +922,7 @@ export const useSettingsStore = defineStore('settings', () => {
   // --- Account: account, password, sessions ---------------------------------
 
   async function refreshAccount(): Promise<Account | null> {
-    return track('account', async () => {
-      const res = await sync.account.get();
-      account.value = res;
-      return res;
-    });
+    return track('account', () => sync.account.get());
   }
 
   async function updatePassword(body: ChangePasswordRequestStrict): Promise<boolean> {
@@ -909,7 +936,6 @@ export const useSettingsStore = defineStore('settings', () => {
   async function refreshSessions(): Promise<SessionInfo[] | null> {
     return track('sessions', async () => {
       const res = await sync.account.sessions.list();
-      sessions.value = res.sessions;
       currentFamilyId.value = res.current_family_id;
       return res.sessions;
     });
@@ -933,11 +959,7 @@ export const useSettingsStore = defineStore('settings', () => {
   // --- Admin accounts + audit -----------------------------------------------
 
   async function refreshAdminAccounts(): Promise<Account[] | null> {
-    return track('adminAccounts', async () => {
-      const res = await sync.admin.accounts.list();
-      adminAccounts.value = res;
-      return res;
-    });
+    return track('adminAccounts', () => sync.admin.accounts.list());
   }
 
   async function createAdminAccount(body: CreateAccountRequestStrict): Promise<Account | null> {
@@ -984,21 +1006,13 @@ export const useSettingsStore = defineStore('settings', () => {
           >,
         )
       : undefined;
-    return track('audit', async () => {
-      const res = await sync.admin.audit.list(q);
-      auditEvents.value = res;
-      return res;
-    });
+    return track('audit', () => sync.admin.audit.list(q));
   }
 
   // --- Admin system config, status, controls --------------------------------
 
   async function refreshSystemConfig(): Promise<SystemConfigResponse | null> {
-    return track('systemConfig', async () => {
-      const res = await sync.admin.systemConfig.get();
-      systemConfig.value = res;
-      return res;
-    });
+    return track('systemConfig', () => sync.admin.systemConfig.get());
   }
 
   /** PATCH /admin/system-config with expected_revision CAS. */
@@ -1012,14 +1026,13 @@ export const useSettingsStore = defineStore('settings', () => {
     } = {
       expected_revision:
         input.expected_revision ??
-        resolvedSystemConfig.value?.revision ??
+        systemConfig.value?.revision ??
         0,
     };
     if (input.patch && Object.keys(input.patch).length > 0) body.patch = input.patch;
     if (input.clear && input.clear.length > 0) body.clear = input.clear;
     try {
       const res = await sync.admin.systemConfig.update(body);
-      systemConfig.value = { values: res.values, revision: res.revision };
       adminRestartRequired.value = res.restart_required;
       clearError('systemConfig');
       return res;
@@ -1088,11 +1101,7 @@ export const useSettingsStore = defineStore('settings', () => {
   // --- Admin backups + restore staging ---------------------------------------
 
   async function refreshBackups(): Promise<Backup[] | null> {
-    return track('backups', async () => {
-      const res = await sync.admin.backups.list();
-      backups.value = res;
-      return res;
-    });
+    return track('backups', () => sync.admin.backups.list());
   }
 
   async function createBackup(): Promise<Backup | null> {
@@ -1103,39 +1112,27 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function getBackupDetails(name: string): Promise<BackupDetailResponse | null> {
-    return track('backups', async () => {
-      const res = await sync.admin.backups.get(name);
-      backupDetails.value = res;
-      return res;
-    });
+    const res = await track('backups', () => sync.admin.backups.get(name));
+    if (res) backupDetailName.value = name;
+    return res;
   }
 
   async function deleteBackup(name: string): Promise<boolean> {
     const res = await track('backups', () => sync.admin.backups.delete(name));
     if (!res) return false;
-    if (backupDetails.value && backupKey(backupDetails.value.backup) === name) {
-      backupDetails.value = null;
-    }
+    if (backupDetailName.value === name) backupDetailName.value = null;
     await refreshBackups();
     await refreshRestoreStatus();
     return true;
   }
 
   async function refreshRestoreStatus(): Promise<PendingBackupResponse | null> {
-    return track('restore', async () => {
-      const res = await sync.admin.backups.pending();
-      restoreStatus.value = res;
-      return res;
-    });
+    return track('restore', () => sync.admin.backups.pending());
   }
 
   /** Stage a backup restore (applies on restart; no cancel route). */
   async function stageRestore(name: string): Promise<RestoreStagedResponse | null> {
-    const res = await track('restore', async () => {
-      const response = await sync.admin.backups.restore(name);
-      restoreStatus.value = restoreStatusFromStage(response);
-      return response;
-    });
+    const res = await track('restore', () => sync.admin.backups.restore(name));
     if (res) await refreshRestoreStatus();
     return res;
   }
@@ -1147,11 +1144,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function refreshSharedFiles(scope: SharedScope): Promise<FileInfo[] | null> {
-    return track(`sharedFiles:${scope}`, async () => {
-      const items = await sync.library.shared.list(scope);
-      sharedFiles.value = { ...sharedFiles.value, [scope]: items };
-      return items;
-    });
+    return track(`sharedFiles:${scope}`, () => sync.library.shared.list(scope));
   }
 
   async function downloadSharedFile(scope: SharedScope, name: string): Promise<Blob | null> {
@@ -1186,7 +1179,7 @@ export const useSettingsStore = defineStore('settings', () => {
     currentFamilyId,
     adminAccounts,
     auditEvents,
-    systemConfig: resolvedSystemConfig,
+    systemConfig,
     adminStatus,
     companionStatus,
     compressionStatus,
@@ -1266,8 +1259,6 @@ export const useSettingsStore = defineStore('settings', () => {
     setRegexRuleEnabled,
     exportRegexRules,
     importRegexRules,
-    countTokens,
-    countTokenTexts,
     previewContext,
     previewPayload,
     previewShares,

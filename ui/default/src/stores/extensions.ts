@@ -5,7 +5,7 @@ import type { Component } from 'vue';
 import { useObservable } from '@vueuse/rxjs';
 import { BehaviorSubject, of, switchMap, map, startWith } from 'rxjs';
 import { sync } from '@/sync';
-import type { ExtensionDoc } from '@/sync';
+import type { ExtensionDoc, RecordDoc } from '@/sync';
 import type { ExtensionRecordView } from '../contracts/wire.generated';
 import { isRecord, toUiError } from './helpers';
 import { useChatStore } from './chat';
@@ -92,10 +92,6 @@ export const useExtensionsStore = defineStore('extensions', () => {
   const chatStore = useChatStore();
   const activeChatId = computed(() => chatStore.activeChatId);
 
-  const rawDefinitions = shallowRef<unknown[]>([]);
-  const definitions = computed<ExtensionDefinitionView[]>(() =>
-    normalizeExtensionDefinitions(rawDefinitions.value ?? []),
-  );
   const loading = ref(false);
   const error = ref<UiError | null>(null);
   const loadedChatId = ref<string | null>(null);
@@ -111,6 +107,28 @@ export const useExtensionsStore = defineStore('extensions', () => {
   const renderers = shallowRef<Map<string, Component>>(new Map());
 
   const chatId$ = new BehaviorSubject<string | null>(activeChatId.value);
+  const rawDefinitionsObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id
+          ? sync
+              .observeRecord<{ definitions?: unknown[] }>('chat_extensions', id)
+              .pipe(startWith(undefined))
+          : of(undefined),
+      ),
+    ),
+    {
+      initialValue: undefined as RecordDoc<{ definitions?: unknown[] }> | undefined,
+      onError: (err: unknown) => {
+        error.value = toUiError(err);
+      },
+    },
+  );
+  /** Raw definitions from the shared chat_extensions record mirror (cross-window). */
+  const rawDefinitions = computed<unknown[]>(() => {
+    const data = rawDefinitionsObs.value?.data?.definitions;
+    return Array.isArray(data) ? data : [];
+  });
   const recordDocs = useObservable(
     chatId$.pipe(
       switchMap((id) =>
@@ -125,6 +143,10 @@ export const useExtensionsStore = defineStore('extensions', () => {
         error.value = toUiError(err);
       },
     },
+  );
+
+  const definitions = computed<ExtensionDefinitionView[]>(() =>
+    normalizeExtensionDefinitions(rawDefinitions.value),
   );
 
   /** Extension-store records for the active chat (server view shape). */
@@ -248,9 +270,10 @@ export const useExtensionsStore = defineStore('extensions', () => {
     try {
       const res = await sync.chats.extensionsList(id);
       if (id === activeChatId.value) {
-        rawDefinitions.value = Array.isArray(res.definitions) ? res.definitions : [];
         loadedChatId.value = id;
-        const normalized = normalizeExtensionDefinitions(rawDefinitions.value);
+        const normalized = normalizeExtensionDefinitions(
+          Array.isArray(res.definitions) ? res.definitions : [],
+        );
         if (
           viewer.selectedExt &&
           !normalized.some((definition) => definition.ext_uid === viewer.selectedExt) &&
@@ -374,7 +397,6 @@ export const useExtensionsStore = defineStore('extensions', () => {
     (id) => {
       chatId$.next(id);
       if (id === loadedChatId.value) return;
-      rawDefinitions.value = [];
       loadedChatId.value = null;
       viewer.selectedExt = null;
       viewer.selectedNamespace = null;

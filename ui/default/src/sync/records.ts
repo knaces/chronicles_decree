@@ -32,6 +32,9 @@ export const RECORD_KINDS = [
   'party',
   'starred',
   'shared',
+  'admin_audit',
+  'backup_detail',
+  'backup_restore',
 ] as const;
 
 export type KnownRecordKind = (typeof RECORD_KINDS)[number];
