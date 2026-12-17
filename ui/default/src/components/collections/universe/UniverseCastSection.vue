@@ -151,6 +151,7 @@ function onTagsInput(index: number, text: string | undefined): void {
             <label :for="fieldDomId(`data.cast.${index}.tags`)">Tags</label>
             <InputText
               :id="fieldDomId(`data.cast.${index}.tags`)"
+              :data-field="`data.cast.${index}.tags`"
               :model-value="tagTexts[String(index)] ?? formatTagList(member.tags)"
               size="small"
               placeholder="ally, tavern"

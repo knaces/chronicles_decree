@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import {
   Button,
   Message,
@@ -72,6 +72,21 @@ const characterOptions = computed(() =>
     label: String(entity.display_name ?? entity.name ?? entity.id),
   })),
 );
+
+const addableCharacterOptions = computed(() => {
+  const inParty = new Set(
+    members.value
+      .map((member) => member.character_id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0),
+  );
+  return characterOptions.value.filter((option) => !inParty.has(option.value));
+});
+
+watch(addableCharacterOptions, (options) => {
+  if (selectedCharacterId.value && !options.some((option) => option.value === selectedCharacterId.value)) {
+    selectedCharacterId.value = null;
+  }
+});
 
 async function loadRoster(): Promise<void> {
   const id = resolvedChatId.value;
@@ -466,7 +481,7 @@ async function generatePartyTurn(): Promise<void> {
           <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
             <Select
               :model-value="selectedCharacterId"
-              :options="characterOptions"
+              :options="addableCharacterOptions"
               option-label="label"
               option-value="value"
               placeholder="Choose a character"
@@ -485,6 +500,14 @@ async function generatePartyTurn(): Promise<void> {
           </div>
           <span v-if="characterOptions.length === 0" class="u-muted" style="font-size: 0.74rem">
             No characters loaded. Create characters in the library first.
+          </span>
+          <span
+            v-else-if="addableCharacterOptions.length === 0"
+            class="u-muted"
+            style="font-size: 0.74rem"
+          >
+            All loaded characters are already in this party. Remove a member to add another or
+            create a new character in the library.
           </span>
         </div>
 

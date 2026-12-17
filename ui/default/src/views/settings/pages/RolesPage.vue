@@ -12,6 +12,7 @@ import {
   roleConnectionOptions,
 } from '@/components/settings/connection-helpers';
 import { deepEqual, isConflictUiError } from '@/components/settings/settings-helpers';
+import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 
 // Connection roles page: four pickers over real profile config role keys,
 // filtered by connection type, with default-role stars mirror, CAS save, and
@@ -68,17 +69,21 @@ function patchFromDraft(): Partial<Record<ConnectionRoleKey, string | null>> {
   return patch;
 }
 
-async function save(): Promise<void> {
-  if (!dirty.value || saving.value) return;
+async function save(): Promise<boolean> {
+  if (!dirty.value || saving.value) return false;
   const patch = patchFromDraft();
-  if (Object.keys(patch).length === 0) return;
+  if (Object.keys(patch).length === 0) return false;
   saving.value = true;
   conflict.value = false;
   localError.value = null;
   try {
     const res = await settings.saveRoles(patch);
-    if (res) adoptFrom(res);
-    else if (isConflictUiError(settings.errorFor('roles'))) conflict.value = true;
+    if (res) {
+      adoptFrom(res);
+      return true;
+    }
+    if (isConflictUiError(settings.errorFor('roles'))) conflict.value = true;
+    return false;
   } finally {
     saving.value = false;
   }
@@ -138,6 +143,14 @@ function assignedRoleLabels(connectionId: string): string[] {
   }
   return labels;
 }
+
+useSettingsDraftGuard({
+  id: 'roles',
+  label: 'Connection roles',
+  dirty: () => dirty.value,
+  save,
+  discard: () => Object.assign(draft, baseline),
+});
 
 onMounted(() => {
   void settings.ensureLoaded();

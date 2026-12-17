@@ -522,6 +522,7 @@ const breadcrumbHome: MenuItem = { label: 'Home', command: () => notify('info', 
                   optionValue="value"
                   display="chip"
                   placeholder="Surfaces"
+                  :show-toggle-all="false"
                   style="width: 100%"
                 />
               </div>

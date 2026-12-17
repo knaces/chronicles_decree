@@ -83,9 +83,106 @@ export const PROMPT_SCOPE_OPTIONS: Array<{ label: string; value: PromptScope }> 
   { label: 'Universe', value: 'universe' },
 ];
 
+/** MultiSelect sentinel value for the explicit "All surfaces" option. */
+export const ALL_SURFACES_VALUE = '__all_surfaces__';
+export const PROMPT_SCOPE_VALUES: readonly PromptScope[] = ['user', 'party', 'universe'];
+
+/** MultiSelect options: explicit All surfaces sentinel plus the surfaces. */
+export const PROMPT_SCOPE_SELECT_OPTIONS: Array<{ label: string; value: string }> = [
+  { label: 'All surfaces', value: ALL_SURFACES_VALUE },
+  ...PROMPT_SCOPE_OPTIONS,
+];
+
+function promptScopeList(scopes: unknown): PromptScope[] {
+  if (!Array.isArray(scopes)) return [];
+  const out: PromptScope[] = [];
+  for (const entry of scopes) {
+    if (
+      typeof entry === 'string' &&
+      (PROMPT_SCOPE_VALUES as readonly string[]).includes(entry) &&
+      !out.includes(entry as PromptScope)
+    ) {
+      out.push(entry as PromptScope);
+    }
+  }
+  return out;
+}
+
+/** Normalize stored scopes: empty or all three surfaces collapse to [] (all). */
+export function normalizePromptScopes(scopes: unknown): PromptScope[] {
+  if (Array.isArray(scopes) && scopes.includes(ALL_SURFACES_VALUE)) return [];
+  const list = promptScopeList(scopes);
+  if (list.length === PROMPT_SCOPE_VALUES.length) return [];
+  return list;
+}
+
+/** MultiSelect model value: [] shows the explicit All surfaces sentinel. */
+export function promptScopeSelection(scopes: unknown): string[] {
+  const list = normalizePromptScopes(scopes);
+  return list.length === 0 ? [ALL_SURFACES_VALUE] : list;
+}
+
+/**
+ * Map a MultiSelect update back to the stored scope array ([] = all). Choosing
+ * the All surfaces sentinel clears specific scopes; choosing a surface while
+ * All surfaces is selected drops the sentinel; selecting all three collapses
+ * to [] (all surfaces).
+ */
+export function applyPromptScopeSelection(next: unknown, previous: unknown = []): PromptScope[] {
+  const raw = Array.isArray(next)
+    ? next.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+  const valid = promptScopeList(raw);
+  if (raw.includes(ALL_SURFACES_VALUE)) {
+    const prevHadAll = normalizePromptScopes(previous).length === 0;
+    if (prevHadAll && valid.length > 0) return normalizePromptScopes(valid);
+    return [];
+  }
+  return normalizePromptScopes(valid);
+}
+
 export function scopeSummary(scopes: unknown): string {
-  if (!Array.isArray(scopes) || scopes.length === 0) return 'All surfaces';
-  return scopes.filter((entry): entry is string => typeof entry === 'string').join(', ');
+  const list = normalizePromptScopes(scopes);
+  if (list.length === 0) return 'All surfaces';
+  const labels = new Map(PROMPT_SCOPE_OPTIONS.map((option) => [option.value, option.label]));
+  return list.map((scope) => labels.get(scope) ?? scope).join(', ');
+}
+
+// --- Connection option filters ---------------------------------------------
+
+export interface ConnectionTypeLike {
+  type?: unknown;
+}
+
+/** Filter connections by declared server type (case-insensitive exact match). */
+export function filterConnectionsByType<T extends ConnectionTypeLike>(
+  connections: readonly T[],
+  type: 'chat' | 'image',
+): T[] {
+  return connections.filter(
+    (connection) => typeof connection.type === 'string' && connection.type.trim().toLowerCase() === type,
+  );
+}
+
+/** Chat-capable connections only (composer, chat settings, party, guided). */
+export function chatConnections<T extends ConnectionTypeLike>(connections: readonly T[]): T[] {
+  return filterConnectionsByType(connections, 'chat');
+}
+
+/** Image connections only (image override pickers). */
+export function imageConnections<T extends ConnectionTypeLike>(connections: readonly T[]): T[] {
+  return filterConnectionsByType(connections, 'image');
+}
+
+/** Read profile promptbook extras from the real `prompting.promptbook` shape. */
+export function promptbookRefsFromProfile(profile: unknown): string[] {
+  if (!isPlainObject(profile)) return [];
+  const prompting = profile.prompting;
+  if (!isPlainObject(prompting)) return [];
+  const raw = prompting.promptbook;
+  return Array.isArray(raw)
+    ? raw.filter((entry): entry is string => typeof entry === 'string')
+    : [];
 }
 
 // --- JSON helpers -----------------------------------------------------------

@@ -309,6 +309,32 @@ describe('AppHeader accessible control names', () => {
     expect(wrapper.emitted('toggle-rail')).toEqual([['right']]);
   });
 
+  it('renders primary destinations from the registry on wide viewports and collapses to the global menu on narrow', async () => {
+    const wide = mountHeader({ narrow: false });
+    const wideLabels = wide.findAll('a').map((link) => link.text());
+    for (const label of [
+      'New chat',
+      'Chats',
+      'Universes',
+      'Characters',
+      'Lorebooks',
+      'Promptbook',
+      'Quick replies',
+      'Settings',
+    ]) {
+      expect(wideLabels).toContain(label);
+    }
+    expect(wide.findComponent({ name: 'GlobalMenu' }).exists()).toBe(false);
+    wide.unmount();
+
+    const narrow = mountHeader({ narrow: true });
+    expect(narrow.findComponent({ name: 'GlobalMenu' }).exists()).toBe(true);
+    const narrowLabels = narrow.findAll('a').map((link) => link.text());
+    expect(narrowLabels).not.toContain('Universes');
+    expect(narrowLabels).not.toContain('Quick replies');
+    narrow.unmount();
+  });
+
   it('hides rail toggles when the header is not on a rail-enabled route', () => {
     const wrapper = mountHeader({ showRailToggles: false });
     for (const label of [

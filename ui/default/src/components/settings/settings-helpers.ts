@@ -31,7 +31,8 @@ export type SettingsTabSlug =
   | 'compression-server'
   | 'companion'
   | 'backup'
-  | 'users';
+  | 'users'
+  | 'audit';
 
 export interface SettingsGroupDef {
   id: SettingsGroupId;
@@ -172,6 +173,13 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
     label: 'Users',
     group: 'admin',
     description: 'Accounts: create, edit, invite links, password resets, and delete.',
+    adminOnly: true,
+  },
+  {
+    slug: 'audit',
+    label: 'Audit',
+    group: 'admin',
+    description: 'Admin audit events: actor, event, target detail, and timestamps.',
     adminOnly: true,
   },
 ];

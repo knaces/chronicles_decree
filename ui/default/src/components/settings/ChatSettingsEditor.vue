@@ -6,6 +6,7 @@ import {
   Checkbox,
   Fieldset,
   InlineMessage,
+  InputNumber,
   InputText,
   Message,
   MultiSelect,
@@ -17,6 +18,7 @@ import {
   TabPanels,
   Tabs,
   Tag,
+  ToggleSwitch,
 } from 'openvue';
 import { normalizeRuleSet, useChatStore, useChatsStore, useCollectionsStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
@@ -28,6 +30,8 @@ import type {
   RuleSet,
 } from '@/contracts/wire.generated';
 import { openSurfaceWindow } from '@/surfaces';
+import { chatConnections, imageConnections } from '@/components/collections/collection-helpers';
+import JsonFieldEditor from '@/components/collections/JsonFieldEditor.vue';
 import ConflictBanner from './ConflictBanner.vue';
 import ErrorAlert from './ErrorAlert.vue';
 import {
@@ -35,29 +39,30 @@ import {
   CHAT_HISTORY_KEYS,
   CHAT_IMAGE_KEYS,
   CHAT_PARTY_KEYS,
+  CHAT_SETTING_DEFS,
   PARTY_MEMBER_MODE_OPTIONS,
   PARTY_ORDER_OPTIONS,
   PARTY_RESPONSE_MODE_OPTIONS,
   UNIVERSE_REACTION_OPTIONS,
   buildChatSettingsPatch,
   buildPartyPutInput,
+  chatSettingDef,
   clearOverrideField,
   createChatSettingsDraft,
   createPartyRosterDraft,
-  fieldInputKind,
   formatTriggerList,
   inputValueToString,
   isChatSettingsDraftDirty,
   isPartyDraftDirty,
   newPartyMemberId,
-  parseSectionInput,
+  parseChatSettingInput,
   parseTriggerList,
   resolvedSectionHint,
   setOverrideField,
 } from './chat-settings-helpers';
 import type {
+  ChatSettingDef,
   ChatSettingsDraft,
-  FieldInputKind,
   PartyOrder,
   PartyResponseMode,
   PartyRosterDraft,
@@ -203,12 +208,15 @@ function setConnection(value: string | null | undefined): void {
   touch();
 }
 
+const chatConnectionList = computed(() => chatConnections(settings.connections));
+const imageConnectionList = computed(() => imageConnections(settings.connections));
+
 const connectionOptions = computed(() => [
   {
     label: `Inherit default (resolved: ${resolvedRoleConnectionName.value})`,
     value: '',
   },
-  ...settings.connections.map((connection) => ({
+  ...chatConnectionList.value.map((connection) => ({
     label: `${connection.name}${connection.model ? ` - ${connection.model}` : ''}${connection.context_size ? ` (ctx ${connection.context_size})` : ''}`,
     value: connection.id,
   })),
@@ -270,9 +278,11 @@ const greetingIndex = computed(() => chat.greetingIndex);
 
 interface SectionRow {
   key: string;
-  kind: FieldInputKind;
+  def: ChatSettingDef;
   input: string;
+  value: JsonValue | undefined;
   hint: string;
+  inherited: JsonValue | undefined;
   overridden: boolean;
   error: string | null;
 }
@@ -289,32 +299,44 @@ function effectiveFlatValue(key: string): JsonValue | undefined {
   return cursor === undefined ? undefined : (cursor as JsonValue);
 }
 
+const registeredSettingKeys = new Set(CHAT_SETTING_DEFS.map((def) => def.key));
+
 function rowsFor(keys: readonly string[]): SectionRow[] {
-  return keys.map((key) => {
+  const overrides = draft.overrides as Record<string, JsonValue>;
+  const rows: SectionRow[] = [];
+  for (const key of keys) {
+    const def = chatSettingDef(key);
+    // Unknown/unregistered keys are never rendered as guessed string inputs.
+    if (!def || !def.editable) continue;
     const profileValue = effectiveFlatValue(key);
-    const overrides = draft.overrides as Record<string, JsonValue>;
     const hintValue = resolvedSectionHint(
       key,
       overrides,
       profileValue === undefined ? null : { [key]: profileValue },
     );
     const overridden = key in overrides;
-    const kind = fieldInputKind(hintValue);
-    return {
+    rows.push({
       key,
-      kind,
+      def,
       input: overridden ? inputValueToString(overrides[key]) : '',
+      value: overridden ? overrides[key] : undefined,
       hint: inputValueToString(hintValue).slice(0, 120),
+      inherited: profileValue,
       overridden,
       error: fieldErrors[key] ?? null,
-    };
-  });
+    });
+  }
+  return rows;
 }
 
 const generalRows = computed(() => rowsFor(CHAT_GENERAL_KEYS));
 const partySettingRows = computed(() => rowsFor(CHAT_PARTY_KEYS));
 const imagesRows = computed(() => rowsFor(CHAT_IMAGE_KEYS));
 const historyRows = computed(() => rowsFor(CHAT_HISTORY_KEYS));
+
+const unregisteredOverrideKeys = computed(() =>
+  Object.keys(draft.overrides).filter((key) => !registeredSettingKeys.has(key)),
+);
 
 function setOverride(key: string, value: JsonValue | undefined): void {
   draft.overrides = setOverrideField(draft.overrides, key, value);
@@ -339,8 +361,8 @@ function sectionHasOverrides(keys: readonly string[]): boolean {
   return keys.some((key) => key in draft.overrides);
 }
 
-function applyOverrideInput(key: string, kind: FieldInputKind, text: string): void {
-  const parsed = parseSectionInput(kind, text);
+function applyOverrideValue(key: string, raw: unknown): void {
+  const parsed = parseChatSettingInput(key, raw);
   if (!parsed.ok) {
     fieldErrors[key] = parsed.error;
     return;
@@ -351,6 +373,44 @@ function applyOverrideInput(key: string, kind: FieldInputKind, text: string): vo
 
 function rowPlaceholder(row: SectionRow): string {
   return `Inherit (${row.hint || 'unset'})`;
+}
+
+function rowNumberValue(row: SectionRow): number | null {
+  return row.overridden && typeof row.value === 'number' ? row.value : null;
+}
+
+function rowBoolValue(row: SectionRow): boolean {
+  if (row.overridden) return row.value === true;
+  return row.inherited === true;
+}
+
+function rowSelectValue(row: SectionRow): string {
+  return row.overridden && typeof row.value === 'string' ? row.value : '';
+}
+
+function rowNumberMin(row: SectionRow): number | undefined {
+  if (row.def.min !== undefined) return row.def.min;
+  if (row.def.exclusiveMin !== undefined) return row.def.exclusiveMin;
+  return undefined;
+}
+
+function connectionOptionsFor(def: ChatSettingDef): Array<{ label: string; value: string }> {
+  if (def.kind === 'image-connection' || def.connectionType === 'image') {
+    return [
+      { label: 'Inherit image connection', value: '' },
+      ...imageConnectionList.value.map((connection) => ({
+        label: `${connection.name}${connection.model ? ` - ${connection.model}` : ''}`,
+        value: connection.id,
+      })),
+    ];
+  }
+  return [
+    { label: 'Inherit profile default', value: '' },
+    ...chatConnectionList.value.map((connection) => ({
+      label: `${connection.name}${connection.model ? ` - ${connection.model}` : ''}`,
+      value: connection.id,
+    })),
+  ];
 }
 
 // --- Party tab ---------------------------------------------------------------
@@ -377,7 +437,10 @@ const userCharacterOptions = computed(() => [
 ]);
 const connectionChoices = computed(() => [
   { label: 'Inherit connection', value: '' },
-  ...settings.connections.map((connection) => ({ label: connection.name, value: connection.id })),
+  ...chatConnectionList.value.map((connection) => ({
+    label: connection.name,
+    value: connection.id,
+  })),
 ]);
 
 function setResponseMode(value: string | null | undefined): void {
@@ -850,7 +913,8 @@ onBeforeUnmount(() => {
                 <div class="u-col u-gap-2">
                   <div v-for="row in generalRows" :key="row.key" class="u-col u-gap-1">
                     <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                      <label :for="`chat-general-override-${row.key}`">{{ row.key }}</label>
+                      <label :for="`chat-general-override-${row.key}`">{{ row.def.label }}</label>
+                      <span class="u-muted" style="font-size: 0.72rem">{{ row.key }}</span>
                       <Tag v-if="row.overridden" value="Override" severity="warn" />
                       <span v-else class="u-muted" style="font-size: 0.76rem">
                         Inherit: {{ row.hint || '(unset)' }}
@@ -865,29 +929,55 @@ onBeforeUnmount(() => {
                         @click="clearOverride(row.key)"
                       />
                     </div>
-                    <Select
-                      v-if="row.kind === 'boolean'"
+                    <ToggleSwitch
+                      v-if="row.def.kind === 'boolean'"
                       :input-id="`chat-general-override-${row.key}`"
-                      :model-value="row.overridden ? row.input : ''"
-                      :options="[
-                        { label: 'Inherit', value: '' },
-                        { label: 'True', value: 'true' },
-                        { label: 'False', value: 'false' },
-                      ]"
+                      :model-value="rowBoolValue(row)"
+                      :aria-label="row.def.label"
+                      @update:model-value="(value: boolean) => applyOverrideValue(row.key, value)"
+                    />
+                    <InputNumber
+                      v-else-if="row.def.kind === 'integer' || row.def.kind === 'number'"
+                      :input-id="`chat-general-override-${row.key}`"
+                      :model-value="rowNumberValue(row)"
+                      :min="rowNumberMin(row)"
+                      :step="row.def.step"
+                      :max-fraction-digits="row.def.kind === 'integer' ? 0 : undefined"
+                      :placeholder="rowPlaceholder(row)"
+                      :aria-label="row.def.label"
+                      style="width: 100%; max-width: 14rem"
+                      @update:model-value="(value: number | null | undefined) => applyOverrideValue(row.key, value)"
+                    />
+                    <Select
+                      v-else-if="row.def.kind === 'connection' || row.def.kind === 'image-connection'"
+                      :input-id="`chat-general-override-${row.key}`"
+                      :model-value="rowSelectValue(row)"
+                      :options="connectionOptionsFor(row.def)"
                       option-label="label"
                       option-value="value"
-                      style="width: 100%; max-width: 20rem"
-                      @update:model-value="(value: string | null | undefined) => applyOverrideInput(row.key, 'boolean', value ?? '')"
+                      :aria-label="row.def.label"
+                      style="width: 100%; max-width: 24rem"
+                      @update:model-value="(value: string | null | undefined) => applyOverrideValue(row.key, value ?? '')"
+                    />
+                    <JsonFieldEditor
+                      v-else-if="row.def.kind === 'boolmap'"
+                      label="Toggle map JSON"
+                      expect="object"
+                      :id="`chat-general-override-${row.key}`"
+                      :model-value="row.overridden ? row.value : {}"
+                      :rows="3"
+                      @update:model-value="(value: unknown) => applyOverrideValue(row.key, value)"
                     />
                     <InputText
                       v-else
                       :id="`chat-general-override-${row.key}`"
                       :model-value="row.input"
-                      :type="row.kind === 'number' ? 'number' : 'text'"
                       :placeholder="rowPlaceholder(row)"
+                      :aria-label="row.def.label"
                       style="width: 100%; max-width: 28rem"
-                      @update:model-value="(value: string | undefined) => applyOverrideInput(row.key, row.kind, value ?? '')"
+                      @update:model-value="(value: string | undefined) => applyOverrideValue(row.key, value ?? '')"
                     />
+                    <small class="u-muted" style="font-size: 0.74rem">{{ row.def.help }}</small>
                     <small v-if="row.error" class="field-error" role="alert">{{ row.error }}</small>
                   </div>
                   <div v-if="sectionHasOverrides(CHAT_GENERAL_KEYS)">
@@ -897,6 +987,27 @@ onBeforeUnmount(() => {
                       severity="secondary"
                       text
                       @click="clearKeys(CHAT_GENERAL_KEYS)"
+                    />
+                  </div>
+                </div>
+              </Fieldset>
+
+              <Fieldset
+                v-if="unregisteredOverrideKeys.length > 0"
+                legend="Unregistered chat settings (read-only)"
+              >
+                <div class="u-col u-gap-2">
+                  <Message severity="info" :closable="false" size="small">
+                    These keys are stored in chat settings but are not in the server registry.
+                    Editing is disabled and Save preserves them untouched.
+                  </Message>
+                  <div v-for="key in unregisteredOverrideKeys" :key="key" class="u-col u-gap-1">
+                    <label :for="`chat-general-unregistered-${key}`">{{ key }}</label>
+                    <InputText
+                      :id="`chat-general-unregistered-${key}`"
+                      :model-value="inputValueToString(draft.overrides[key])"
+                      disabled
+                      style="width: 100%; max-width: 28rem"
                     />
                   </div>
                 </div>
@@ -1084,9 +1195,12 @@ onBeforeUnmount(() => {
                 <div class="u-col u-gap-2">
                   <div v-for="row in partySettingRows" :key="row.key" class="u-col u-gap-1">
                     <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                      <label :for="`chat-party-override-${row.key}`">{{ row.key }}</label>
+                      <label :for="`chat-party-override-${row.key}`">{{ row.def.label }}</label>
+                      <span class="u-muted" style="font-size: 0.72rem">{{ row.key }}</span>
                       <Tag v-if="row.overridden" value="Override" severity="warn" />
-                      <span v-else class="u-muted" style="font-size: 0.76rem">Inherit: {{ row.hint || '(unset)' }}</span>
+                      <span v-else class="u-muted" style="font-size: 0.76rem">
+                        Inherit: {{ row.hint || '(unset)' }}
+                      </span>
                       <Button
                         v-if="row.overridden"
                         label="Clear"
@@ -1097,28 +1211,55 @@ onBeforeUnmount(() => {
                         @click="clearOverride(row.key)"
                       />
                     </div>
-                    <Select
-                      v-if="row.kind === 'boolean'"
+                    <ToggleSwitch
+                      v-if="row.def.kind === 'boolean'"
                       :input-id="`chat-party-override-${row.key}`"
-                      :model-value="row.overridden ? row.input : ''"
-                      :options="[
-                        { label: 'Inherit', value: '' },
-                        { label: 'True', value: 'true' },
-                        { label: 'False', value: 'false' },
-                      ]"
+                      :model-value="rowBoolValue(row)"
+                      :aria-label="row.def.label"
+                      @update:model-value="(value: boolean) => applyOverrideValue(row.key, value)"
+                    />
+                    <InputNumber
+                      v-else-if="row.def.kind === 'integer' || row.def.kind === 'number'"
+                      :input-id="`chat-party-override-${row.key}`"
+                      :model-value="rowNumberValue(row)"
+                      :min="rowNumberMin(row)"
+                      :step="row.def.step"
+                      :max-fraction-digits="row.def.kind === 'integer' ? 0 : undefined"
+                      :placeholder="rowPlaceholder(row)"
+                      :aria-label="row.def.label"
+                      style="width: 100%; max-width: 14rem"
+                      @update:model-value="(value: number | null | undefined) => applyOverrideValue(row.key, value)"
+                    />
+                    <Select
+                      v-else-if="row.def.kind === 'connection' || row.def.kind === 'image-connection'"
+                      :input-id="`chat-party-override-${row.key}`"
+                      :model-value="rowSelectValue(row)"
+                      :options="connectionOptionsFor(row.def)"
                       option-label="label"
                       option-value="value"
-                      style="width: 100%; max-width: 20rem"
-                      @update:model-value="(value: string | null | undefined) => applyOverrideInput(row.key, 'boolean', value ?? '')"
+                      :aria-label="row.def.label"
+                      style="width: 100%; max-width: 24rem"
+                      @update:model-value="(value: string | null | undefined) => applyOverrideValue(row.key, value ?? '')"
+                    />
+                    <JsonFieldEditor
+                      v-else-if="row.def.kind === 'boolmap'"
+                      label="Toggle map JSON"
+                      expect="object"
+                      :id="`chat-party-override-${row.key}`"
+                      :model-value="row.overridden ? row.value : {}"
+                      :rows="3"
+                      @update:model-value="(value: unknown) => applyOverrideValue(row.key, value)"
                     />
                     <InputText
                       v-else
                       :id="`chat-party-override-${row.key}`"
                       :model-value="row.input"
                       :placeholder="rowPlaceholder(row)"
+                      :aria-label="row.def.label"
                       style="width: 100%; max-width: 28rem"
-                      @update:model-value="(value: string | undefined) => applyOverrideInput(row.key, row.kind, value ?? '')"
+                      @update:model-value="(value: string | undefined) => applyOverrideValue(row.key, value ?? '')"
                     />
+                    <small class="u-muted" style="font-size: 0.74rem">{{ row.def.help }}</small>
                     <small v-if="row.error" class="field-error" role="alert">{{ row.error }}</small>
                   </div>
                   <div v-if="sectionHasOverrides(CHAT_PARTY_KEYS)">
@@ -1145,7 +1286,8 @@ onBeforeUnmount(() => {
                 <div class="u-col u-gap-2">
                   <div v-for="row in imagesRows" :key="row.key" class="u-col u-gap-1">
                     <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                      <label :for="`chat-images-override-${row.key}`">{{ row.key }}</label>
+                      <label :for="`chat-images-override-${row.key}`">{{ row.def.label }}</label>
+                      <span class="u-muted" style="font-size: 0.72rem">{{ row.key }}</span>
                       <Tag v-if="row.overridden" value="Override" severity="warn" />
                       <span v-else class="u-muted" style="font-size: 0.76rem">
                         Inherit: {{ row.hint || '(unset)' }}
@@ -1160,14 +1302,55 @@ onBeforeUnmount(() => {
                         @click="clearOverride(row.key)"
                       />
                     </div>
+                    <ToggleSwitch
+                      v-if="row.def.kind === 'boolean'"
+                      :input-id="`chat-images-override-${row.key}`"
+                      :model-value="rowBoolValue(row)"
+                      :aria-label="row.def.label"
+                      @update:model-value="(value: boolean) => applyOverrideValue(row.key, value)"
+                    />
+                    <InputNumber
+                      v-else-if="row.def.kind === 'integer' || row.def.kind === 'number'"
+                      :input-id="`chat-images-override-${row.key}`"
+                      :model-value="rowNumberValue(row)"
+                      :min="rowNumberMin(row)"
+                      :step="row.def.step"
+                      :max-fraction-digits="row.def.kind === 'integer' ? 0 : undefined"
+                      :placeholder="rowPlaceholder(row)"
+                      :aria-label="row.def.label"
+                      style="width: 100%; max-width: 14rem"
+                      @update:model-value="(value: number | null | undefined) => applyOverrideValue(row.key, value)"
+                    />
+                    <Select
+                      v-else-if="row.def.kind === 'connection' || row.def.kind === 'image-connection'"
+                      :input-id="`chat-images-override-${row.key}`"
+                      :model-value="rowSelectValue(row)"
+                      :options="connectionOptionsFor(row.def)"
+                      option-label="label"
+                      option-value="value"
+                      :aria-label="row.def.label"
+                      style="width: 100%; max-width: 24rem"
+                      @update:model-value="(value: string | null | undefined) => applyOverrideValue(row.key, value ?? '')"
+                    />
+                    <JsonFieldEditor
+                      v-else-if="row.def.kind === 'boolmap'"
+                      label="Toggle map JSON"
+                      expect="object"
+                      :id="`chat-images-override-${row.key}`"
+                      :model-value="row.overridden ? row.value : {}"
+                      :rows="3"
+                      @update:model-value="(value: unknown) => applyOverrideValue(row.key, value)"
+                    />
                     <InputText
+                      v-else
                       :id="`chat-images-override-${row.key}`"
                       :model-value="row.input"
-                      :type="row.kind === 'number' ? 'number' : 'text'"
                       :placeholder="rowPlaceholder(row)"
+                      :aria-label="row.def.label"
                       style="width: 100%; max-width: 28rem"
-                      @update:model-value="(value: string | undefined) => applyOverrideInput(row.key, row.kind, value ?? '')"
+                      @update:model-value="(value: string | undefined) => applyOverrideValue(row.key, value ?? '')"
                     />
+                    <small class="u-muted" style="font-size: 0.74rem">{{ row.def.help }}</small>
                     <small v-if="row.error" class="field-error" role="alert">{{ row.error }}</small>
                   </div>
                   <div v-if="sectionHasOverrides(CHAT_IMAGE_KEYS)">
@@ -1190,7 +1373,8 @@ onBeforeUnmount(() => {
                 <div class="u-col u-gap-2">
                   <div v-for="row in historyRows" :key="row.key" class="u-col u-gap-1">
                     <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                      <label :for="`chat-history-override-${row.key}`">{{ row.key }}</label>
+                      <label :for="`chat-history-override-${row.key}`">{{ row.def.label }}</label>
+                      <span class="u-muted" style="font-size: 0.72rem">{{ row.key }}</span>
                       <Tag v-if="row.overridden" value="Override" severity="warn" />
                       <span v-else class="u-muted" style="font-size: 0.76rem">
                         Inherit: {{ row.hint || '(unset)' }}
@@ -1205,14 +1389,55 @@ onBeforeUnmount(() => {
                         @click="clearOverride(row.key)"
                       />
                     </div>
+                    <ToggleSwitch
+                      v-if="row.def.kind === 'boolean'"
+                      :input-id="`chat-history-override-${row.key}`"
+                      :model-value="rowBoolValue(row)"
+                      :aria-label="row.def.label"
+                      @update:model-value="(value: boolean) => applyOverrideValue(row.key, value)"
+                    />
+                    <InputNumber
+                      v-else-if="row.def.kind === 'integer' || row.def.kind === 'number'"
+                      :input-id="`chat-history-override-${row.key}`"
+                      :model-value="rowNumberValue(row)"
+                      :min="rowNumberMin(row)"
+                      :step="row.def.step"
+                      :max-fraction-digits="row.def.kind === 'integer' ? 0 : undefined"
+                      :placeholder="rowPlaceholder(row)"
+                      :aria-label="row.def.label"
+                      style="width: 100%; max-width: 14rem"
+                      @update:model-value="(value: number | null | undefined) => applyOverrideValue(row.key, value)"
+                    />
+                    <Select
+                      v-else-if="row.def.kind === 'connection' || row.def.kind === 'image-connection'"
+                      :input-id="`chat-history-override-${row.key}`"
+                      :model-value="rowSelectValue(row)"
+                      :options="connectionOptionsFor(row.def)"
+                      option-label="label"
+                      option-value="value"
+                      :aria-label="row.def.label"
+                      style="width: 100%; max-width: 24rem"
+                      @update:model-value="(value: string | null | undefined) => applyOverrideValue(row.key, value ?? '')"
+                    />
+                    <JsonFieldEditor
+                      v-else-if="row.def.kind === 'boolmap'"
+                      label="Toggle map JSON"
+                      expect="object"
+                      :id="`chat-history-override-${row.key}`"
+                      :model-value="row.overridden ? row.value : {}"
+                      :rows="3"
+                      @update:model-value="(value: unknown) => applyOverrideValue(row.key, value)"
+                    />
                     <InputText
+                      v-else
                       :id="`chat-history-override-${row.key}`"
                       :model-value="row.input"
-                      :type="row.kind === 'number' ? 'number' : 'text'"
                       :placeholder="rowPlaceholder(row)"
+                      :aria-label="row.def.label"
                       style="width: 100%; max-width: 28rem"
-                      @update:model-value="(value: string | undefined) => applyOverrideInput(row.key, row.kind, value ?? '')"
+                      @update:model-value="(value: string | undefined) => applyOverrideValue(row.key, value ?? '')"
                     />
+                    <small class="u-muted" style="font-size: 0.74rem">{{ row.def.help }}</small>
                     <small v-if="row.error" class="field-error" role="alert">{{ row.error }}</small>
                   </div>
                   <div v-if="sectionHasOverrides(CHAT_HISTORY_KEYS)">

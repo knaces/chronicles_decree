@@ -21,6 +21,7 @@ import {
 import type { JsonObject } from '@/contracts/common';
 import type { QuickReply } from '@/contracts/wire.generated';
 import { openOverlay } from '@/surfaces';
+import { chatConnections } from '@/components/collections/collection-helpers';
 import SlashMenu from './SlashMenu.vue';
 import TokenMeter from './TokenMeter.vue';
 import PayloadPreviewDialog from './PayloadPreviewDialog.vue';
@@ -785,7 +786,7 @@ function onKeydown(event: KeyboardEvent): void {
 // --- Connection / settings / overlays / overflow ----------------------------
 
 const connectionOptions = computed(() =>
-  settings.connections.map((connection) => {
+  chatConnections(settings.connections).map((connection) => {
     const model = connection.model || 'no model';
     const ctx = connection.context_size ? ` (${connection.context_size} ctx)` : '';
     const disabled = connection.enabled === false ? ' [disabled]' : '';

@@ -47,12 +47,16 @@ import BundleImportExportDialog from '../collections/BundleImportExportDialog.vu
 import LoreEntrySpecEditor from './LoreEntrySpecEditor.vue';
 import { useLorebookEntryDraft } from './useLorebookEntryDraft';
 import {
+  POSITION_HELP,
   bookHomeLabel,
   conditionSummary,
   effectiveRecursionOnly,
+  entryHeading,
   entrySpec,
   entryTitle,
+  nextEntryPosition,
   numberText,
+  priorityValue,
   surfacesSummary,
   validateLoreEntryDraft,
 } from './lorebook-helpers';
@@ -409,11 +413,8 @@ const entriesFiltered = computed<EntryRecord[]>(() => {
   if (entrySort.value === 'key') {
     list = [...list].sort((a, b) => a.key.localeCompare(b.key));
   } else if (entrySort.value === 'priority') {
-    list = [...list].sort((a, b) => {
-      const ap = entrySpecSafe(a).priority;
-      const bp = entrySpecSafe(b).priority;
-      return (typeof bp === 'number' ? bp : 1000) - (typeof ap === 'number' ? ap : 1000);
-    });
+    // Server prompt ordering: lower priority number runs earlier.
+    list = [...list].sort((a, b) => priorityValue(entrySpecSafe(a)) - priorityValue(entrySpecSafe(b)));
   }
   return list;
 });
@@ -573,7 +574,7 @@ function openEntry(entryId: string): void {
 function startCreateEntry(): void {
   if (!selectedBookId.value) return;
   runOrGuard(() => {
-    draftCtl.startCreate();
+    draftCtl.startCreate({ position: nextEntryPosition(entriesAll.value) });
     selectedEntryId.value = null;
     entryCommandError.value = null;
     entryBulkResult.value = null;
@@ -647,9 +648,10 @@ const entriesErrorVisible = computed(
 
 const entryEditorTitle = computed(() => {
   if (!entryDraft.value) return 'Entry';
-  if (entryDraft.value.entityId === null) return 'New entry';
-  return entryTitle(entryValue.value);
+  return entryHeading(entryValue.value, entryDraft.value.entityId === null);
 });
+
+const creatingEntryTitle = computed(() => entryHeading(entryValue.value, true));
 
 const entryEditorBadges = computed<RowBadge[]>(() => {
   const raw = entrySpecValue.value;
@@ -1005,7 +1007,7 @@ onBeforeUnmount(() => {
               :options="[
                 { label: 'Default order', value: 'default' },
                 { label: 'Key A-Z', value: 'key' },
-                { label: 'Priority high-low', value: 'priority' },
+                { label: 'Priority low-high', value: 'priority' },
               ]"
               option-label="label"
               option-value="value"
@@ -1100,7 +1102,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="creatingEntry" class="lb-row lb-row--active lb-row--new u-flex u-gap-2" role="status">
-            <span class="u-grow u-truncate" style="font-weight: 600">New entry</span>
+            <span class="u-grow u-truncate" style="font-weight: 600">{{ creatingEntryTitle }}</span>
             <span v-if="entryDraft?.dirty" class="dirty-dot" role="img" aria-label="Unsaved changes" />
             <span class="u-sr-only">New entry in progress</span>
           </div>
@@ -1236,14 +1238,15 @@ onBeforeUnmount(() => {
                     data-field="position"
                     type="number"
                     size="small"
-                    placeholder="auto"
+                    :placeholder="String(nextEntryPosition(entriesAll))"
                     :model-value="numberText(entryValue.position)"
                     @update:model-value="setPositionField"
                   />
                 </div>
               </div>
               <small class="u-muted">
-                Entries order by position then key. The key labels the entry in prompts and lists.
+                {{ POSITION_HELP }} The key labels the entry in prompts and lists; Priority orders
+                prompt placement (lower runs earlier, default 1000).
               </small>
               <LoreEntrySpecEditor
                 :model-value="entrySpecValue"

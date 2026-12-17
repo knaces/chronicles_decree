@@ -98,6 +98,8 @@ function jumpToLatest(): void {
   scrollToBottom();
 }
 
+defineExpose({ jumpToLatest });
+
 watch(contentKey, async () => {
   if (pinned.value) {
     await nextTick();

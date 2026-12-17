@@ -20,11 +20,17 @@ import { useChatsStore, useCollectionsStore, useSettingsStore } from '@/stores';
 import type {
   Card as UniverseCard,
   Chat,
-  ChatCreateRequestStrict,
   PromptbookEntry,
 } from '@/contracts/wire.generated';
 import { formatDateTime } from '@/composables/format';
 import { useConfirmAction } from '@/composables/useConfirmAction';
+import { chatConnections, promptbookRefsFromProfile } from '@/components/collections/collection-helpers';
+import {
+  buildChatCreatePayload,
+  buildGreetingOptions,
+  clampGreetingIndex,
+  scenarioGreetings,
+} from '@/components/collections/landing-helpers';
 
 const NONE_SCENARIO = '__none__';
 
@@ -117,11 +123,9 @@ const promptbookOptions = computed(() =>
   })),
 );
 
-const chatConnections = computed(() =>
-  settings.connections.filter((connection) => connection.type === 'chat'),
-);
+const chatConnectionsList = computed(() => chatConnections(settings.connections));
 const connectionOptions = computed(() =>
-  chatConnections.value.map((connection) => ({
+  chatConnectionsList.value.map((connection) => ({
     label: connection.model ? `${connection.name} (${connection.model})` : connection.name,
     value: connection.id,
   })),
@@ -140,6 +144,19 @@ const selectedUniverse = computed<UniverseCard | null>(
   () => universes.value.find((universe) => universe.id === selectedUniverseId.value) ?? null,
 );
 
+const selectedScenario = computed(() => {
+  if (!selectedUniverse.value || scenarioId.value === NONE_SCENARIO) return null;
+  const scenarios = selectedUniverse.value.data?.scenarios ?? [];
+  return scenarios.find((scenario) => scenario.name === scenarioId.value) ?? null;
+});
+
+const greetingChoices = computed(() => scenarioGreetings(selectedScenario.value));
+const greetingIndex = ref(0);
+const greetingOptions = computed(() => buildGreetingOptions(greetingChoices.value));
+const showGreetingPicker = computed(
+  () => selectedScenario.value !== null && greetingChoices.value.length > 1,
+);
+
 const scenarioOptions = computed(() => {
   const scenarios = selectedUniverse.value?.data?.scenarios ?? [];
   const seen = new Set<string>();
@@ -156,7 +173,7 @@ const scenarioOptions = computed(() => {
 });
 
 const selectedConnection = computed(
-  () => chatConnections.value.find((connection) => connection.id === selectedConnectionId.value) ?? null,
+  () => chatConnectionsList.value.find((connection) => connection.id === selectedConnectionId.value) ?? null,
 );
 const canCreate = computed(
   () =>
@@ -166,27 +183,39 @@ const canCreate = computed(
 );
 const noUniverse = computed(() => universesLoaded.value && universes.value.length === 0);
 const noChatConnection = computed(
-  () => settings.loaded && chatConnections.value.length === 0,
+  () => settings.loaded && chatConnectionsList.value.length === 0,
 );
 
 watch(selectedUniverseId, () => {
   scenarioId.value = NONE_SCENARIO;
+  greetingIndex.value = 0;
 });
+
+watch(scenarioId, () => {
+  greetingIndex.value = 0;
+});
+
+watch(
+  () => greetingChoices.value.length,
+  (count) => {
+    greetingIndex.value = clampGreetingIndex(greetingIndex.value, count);
+  },
+);
 
 // Preselect when exactly one chat connection exists; otherwise the user picks.
 const connectionDefaultsApplied = ref(false);
 watch(
-  [() => settings.loaded, chatConnections],
+  [() => settings.loaded, chatConnectionsList],
   () => {
     if (settings.loaded && !connectionDefaultsApplied.value) {
-      if (chatConnections.value.length === 1) {
-        selectedConnectionId.value = chatConnections.value[0]?.id ?? '';
+      if (chatConnectionsList.value.length === 1) {
+        selectedConnectionId.value = chatConnectionsList.value[0]?.id ?? '';
       }
       connectionDefaultsApplied.value = true;
     }
     if (
       selectedConnectionId.value &&
-      !chatConnections.value.some((connection) => connection.id === selectedConnectionId.value)
+      !chatConnectionsList.value.some((connection) => connection.id === selectedConnectionId.value)
     ) {
       selectedConnectionId.value = '';
     }
@@ -194,20 +223,10 @@ watch(
   { immediate: true },
 );
 
-function readStringArray(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
-    : [];
-}
-
 function defaultPromptbookRefs(): string[] {
-  const fromEffective = readStringArray(settings.effectiveValue('chat_defaults.promptbook_refs'));
+  const fromEffective = promptbookRefsFromProfile(settings.effective);
   if (fromEffective.length > 0) return fromEffective;
-  const defaults = settings.profileConfig?.chat_defaults;
-  if (defaults && typeof defaults === 'object' && !Array.isArray(defaults)) {
-    return readStringArray((defaults as Record<string, unknown>).promptbook_refs);
-  }
-  return [];
+  return promptbookRefsFromProfile(settings.profileConfig);
 }
 
 // Preselect default promptbook extras once settings + promptbook list are ready.
@@ -236,13 +255,16 @@ async function createChat(): Promise<void> {
   }
   creating.value = true;
   const trimmedName = chatName.value.trim();
-  const payload: ChatCreateRequestStrict = {
+  const payload = buildChatCreatePayload({
     name: trimmedName.length > 0 ? trimmedName : 'Untitled chat',
-    universe_id: universe.id,
+    universeId: universe.id,
     scenario: scenarioId.value === NONE_SCENARIO ? '' : scenarioId.value,
-    connection_id: connection.id,
-    promptbook_refs: [...selectedPromptbookRefs.value],
-  };
+    connectionId: connection.id,
+    promptbookRefs: selectedPromptbookRefs.value,
+    greetingIndex: selectedScenario.value
+      ? clampGreetingIndex(greetingIndex.value, greetingChoices.value.length)
+      : null,
+  });
   const info = await chats.create(payload);
   creating.value = false;
   if (!info) {
@@ -464,6 +486,18 @@ function rowMeta(chat: Chat): string {
                     optionValue="value"
                     :disabled="!selectedUniverse"
                     placeholder="No scenario"
+                    style="width: 100%"
+                  />
+                </div>
+
+                <div v-if="showGreetingPicker" class="u-col u-gap-1">
+                  <label for="new-chat-greeting">Opening greeting</label>
+                  <Select
+                    v-model="greetingIndex"
+                    inputId="new-chat-greeting"
+                    :options="greetingOptions"
+                    optionLabel="label"
+                    optionValue="value"
                     style="width: 100%"
                   />
                 </div>

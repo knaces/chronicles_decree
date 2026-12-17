@@ -139,6 +139,48 @@ describe('useLorebookEntryDraft default profile backend', () => {
 });
 
 describe('useLorebookEntryDraft custom backend', () => {
+  it('supports a concrete creation position while keeping the draft clean', async () => {
+    const entry = makeEntry({ id: 'ce1', book_id: 'cb1' });
+    const backend: LorebookEntryDraftBackend = {
+      entryById: vi.fn(() => entry),
+      loadEntries: vi.fn(async () => ({ book: null, entries: [] })),
+      getError: vi.fn(() => null),
+      createEntry: vi.fn(async (_bookId, body) =>
+        makeEntry({
+          id: 'ce2',
+          book_id: 'cb1',
+          key: body.key,
+          position: body.position ?? 0,
+          revision: 1,
+        }),
+      ),
+      updateEntry: vi.fn(async () => entry),
+    };
+    const ctl = useLorebookEntryDraft(backend);
+    ctl.startCreate({ position: 3 });
+    expect(ctl.draft.value?.value.position).toBe(3);
+    expect(ctl.draft.value?.dirty).toBe(false);
+    ctl.setField('key', 'Next');
+    ctl.setField('spec', {
+      description: 'Next body',
+      enabled: true,
+      match: { keyword: { list: [] } },
+      scope: { recursion_max: 1, recursion_only: 0 },
+    });
+    const created = await ctl.save('cb1');
+    expect(created.ok).toBe(true);
+    expect(backend.createEntry).toHaveBeenCalledWith('cb1', {
+      key: 'Next',
+      position: 3,
+      spec: {
+        description: 'Next body',
+        enabled: true,
+        match: { keyword: { list: [] } },
+        scope: { recursion_max: 1, recursion_only: 0 },
+      },
+    });
+  });
+
   it('routes all persistence through the supplied backend', async () => {
     const entry = makeEntry({ id: 'ce1', book_id: 'cb1' });
     const backend: LorebookEntryDraftBackend = {

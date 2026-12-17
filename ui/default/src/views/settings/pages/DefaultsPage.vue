@@ -15,6 +15,7 @@ import type { JsonObject } from '@/contracts/common';
 import type { ProvenanceEntry, UiError } from '@/stores';
 import { formatDateTime } from '@/composables/format';
 import { useConfirmAction } from '@/composables/useConfirmAction';
+import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import SeedBadge from '@/components/settings/SeedBadge.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import {
@@ -261,14 +262,14 @@ function overrideSource(kind: string, field: 'template' | 'schema'): string {
   return 'shipped define';
 }
 
-async function saveGuidedOverride(kind: string): Promise<void> {
-  if (guidedBusy.value || catalogBusy.value) return;
+async function saveGuidedOverride(kind: string): Promise<boolean> {
+  if (guidedBusy.value || catalogBusy.value) return false;
   const draft = guidedDrafts[kind] ?? { template: '', schema: '' };
   const validated = validateGuidedOverrideDraft(draft.template, draft.schema);
   guidedErrors[kind] = validated.errors;
   guidedStatus[kind] = '';
   guidedLocalError.value = null;
-  if (!validated.ok) return;
+  if (!validated.ok) return false;
   guidedBusy.value = kind;
   try {
     const patch: JsonObject = {};
@@ -279,14 +280,15 @@ async function saveGuidedOverride(kind: string): Promise<void> {
     else if (profileGuidedRaw(kind, 'schema').length > 0) clear.push(`guided.${kind}.schema`);
     if (Object.keys(patch).length === 0 && clear.length === 0) {
       guidedStatus[kind] = 'No changes to save.';
-      return;
+      syncGuidedDrafts(true);
+      return true;
     }
     const body: JsonObject = {};
     if (Object.keys(patch).length > 0) body.guided = { [kind]: patch };
     const res = await settings.patchConfig(body, clear.length > 0 ? { clear } : {});
     if (!res) {
       guidedLocalError.value = settings.errorFor('profileConfig');
-      return;
+      return false;
     }
     await Promise.all([
       settings.refreshProfileConfig(),
@@ -296,6 +298,7 @@ async function saveGuidedOverride(kind: string): Promise<void> {
     await nextTick();
     syncGuidedDrafts(true);
     guidedStatus[kind] = 'Override saved.';
+    return true;
   } finally {
     guidedBusy.value = null;
   }
@@ -336,6 +339,28 @@ async function resetGuidedOverride(kind: string): Promise<void> {
 }
 
 const guidedCatalogError = computed(() => settings.errorFor('guided'));
+const guidedDirtyKinds = computed(() =>
+  guidedKinds.value.filter((entry) => guidedDirtyFor(entry.kind)),
+);
+
+useSettingsDraftGuard({
+  id: 'defaults',
+  label: 'Defaults and guided overrides',
+  dirty: () => partyPersonaDirty.value || guidedDirtyKinds.value.length > 0,
+  save: async () => {
+    let ok = true;
+    if (partyPersonaDirty.value) ok = (await savePartyPersona()) && ok;
+    for (const entry of guidedDirtyKinds.value) {
+      if (!guidedDirtyFor(entry.kind)) continue;
+      ok = (await saveGuidedOverride(entry.kind)) && ok;
+    }
+    return ok;
+  },
+  discard: () => {
+    if (partyPersonaDirty.value) adoptPartyPersona();
+    syncGuidedDrafts(true);
+  },
+});
 
 onMounted(() => {
   void settings.ensureLoaded();

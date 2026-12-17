@@ -16,6 +16,7 @@ import type { UiError } from '@/stores';
 import { formatDateTime } from '@/composables/format';
 import { useConfirmAction } from '@/composables/useConfirmAction';
 import { useLogout } from '@/composables/useLogout';
+import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 
 // Account page: account identity summary (read-only), password change
@@ -65,11 +66,11 @@ function validatePasswordForm(): string | null {
   return null;
 }
 
-async function updatePassword(): Promise<void> {
-  if (passwordBusy.value) return;
+async function updatePassword(): Promise<boolean> {
+  if (passwordBusy.value) return false;
   passwordLocalError.value = validatePasswordForm();
   passwordFeedback.value = null;
-  if (passwordLocalError.value) return;
+  if (passwordLocalError.value) return false;
   passwordBusy.value = true;
   try {
     const ok = await settings.updatePassword({
@@ -85,10 +86,29 @@ async function updatePassword(): Promise<void> {
       void session.refreshStatus();
       void settings.refreshAccount();
     }
+    return ok;
   } finally {
     passwordBusy.value = false;
   }
 }
+
+function discardPasswordForm(): void {
+  currentPassword.value = '';
+  newPassword.value = '';
+  confirmPassword.value = '';
+  passwordLocalError.value = null;
+}
+
+useSettingsDraftGuard({
+  id: 'account',
+  label: 'Password form',
+  dirty: () =>
+    currentPassword.value.length > 0 ||
+    newPassword.value.length > 0 ||
+    confirmPassword.value.length > 0,
+  save: updatePassword,
+  discard: discardPasswordForm,
+});
 
 // --- Sessions ----------------------------------------------------------------
 
@@ -272,8 +292,14 @@ onMounted(() => {
             Account details have not loaded yet.
           </Message>
           <span class="u-muted" style="font-size: 0.8rem">
-            Usernames, roles, activation, and admin password resets are managed on the
-            <RouterLink to="/settings/users">Users page</RouterLink> by an administrator.
+            <template v-if="session.isAdmin">
+              Usernames, roles, activation, and admin password resets are managed on the
+              <RouterLink to="/settings/users">Users page</RouterLink>.
+            </template>
+            <template v-else>
+              Usernames, roles, activation, and admin password resets are managed by an
+              administrator.
+            </template>
           </span>
         </div>
       </template>

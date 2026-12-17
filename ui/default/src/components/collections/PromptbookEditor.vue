@@ -12,12 +12,15 @@ import {
 import { useCollectionsStore, useSettingsStore } from '@/stores';
 import type { CollectionEntity, UiError } from '@/stores';
 import {
-  PROMPT_SCOPE_OPTIONS,
+  PROMPT_SCOPE_SELECT_OPTIONS,
+  applyPromptScopeSelection,
   asArray,
   fieldDomId,
   formatJson,
   formatTagList,
   parseTagList,
+  promptScopeSelection,
+  promptbookRefsFromProfile,
   requiredFieldIssues,
   scopeSummary,
 } from './collection-helpers';
@@ -81,10 +84,7 @@ const issues = computed<ValidationIssue[]>(() => {
 
 const referenceLabels = computed<string[]>(() => {
   const labels: string[] = [];
-  const rawRefs = settings.profileConfig?.promptbook_refs;
-  const refs = Array.isArray(rawRefs)
-    ? rawRefs.filter((entry): entry is string => typeof entry === 'string')
-    : [];
+  const refs = promptbookRefsFromProfile(settings.effective ?? settings.profileConfig);
   if (refs.length === 0) return labels;
   const id = draft.value?.entityId;
   const name = typeof value.value.name === 'string' ? value.value.name : '';
@@ -103,13 +103,10 @@ function setPlacement(next: string | undefined): void {
 }
 
 function setScopes(next: unknown): void {
-  const scopes = asArray<unknown>(next).filter((entry): entry is string => typeof entry === 'string');
-  setField('scope', scopes);
+  setField('scope', applyPromptScopeSelection(next, value.value.scope));
 }
 
-const scopeValues = computed<string[]>(() =>
-  asArray<unknown>(value.value.scope).filter((entry): entry is string => typeof entry === 'string'),
-);
+const scopeValues = computed<string[]>(() => promptScopeSelection(value.value.scope));
 
 const {
   text: tagsText,
@@ -299,15 +296,20 @@ onMounted(() => {
               <label :for="fieldDomId('scope')">Scopes / surfaces</label>
               <MultiSelect
                 :input-id="fieldDomId('scope')"
+                data-field="scope"
                 :model-value="scopeValues"
-                :options="PROMPT_SCOPE_OPTIONS"
+                :options="PROMPT_SCOPE_SELECT_OPTIONS"
                 option-label="label"
                 option-value="value"
                 display="chip"
+                :show-toggle-all="false"
                 placeholder="All surfaces"
                 @update:model-value="setScopes"
               />
-              <small class="u-muted">Empty means every surface ({{ scopeSummary(value.scope) }}).</small>
+              <small class="u-muted">
+                Current: {{ scopeSummary(value.scope) }}. All surfaces means every prompt surface;
+                pick specific surfaces to restrict placement.
+              </small>
             </div>
             <div class="u-col u-gap-1">
               <label :for="fieldDomId('text')">Text <span aria-hidden="true">*</span></label>

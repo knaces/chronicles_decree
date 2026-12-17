@@ -1,28 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_SURFACES_VALUE,
+  PROMPT_SCOPE_SELECT_OPTIONS,
   SAVED_FLASH_MS,
+  applyPromptScopeSelection,
+  chatConnections,
   decisionActionLabel,
   deepEqualJson,
   fieldDomId,
+  filterConnectionsByType,
   focusFirstInvalid,
   formatByteSize,
   formatImportTally,
   formatJson,
   formatTagList,
   getPathValue,
+  imageConnections,
   importActionLabel,
   importActionSeverity,
   isRecentlySaved,
   mergeGuidedIntoCharacter,
   mergeGuidedIntoUniverse,
   moveListItem,
+  normalizePromptScopes,
   parseBundleText,
   parseJsonObject,
   parseJsonText,
   parseTagList,
+  promptScopeSelection,
+  promptbookRefsFromProfile,
   removeListItem,
   requiredFieldIssues,
   saveStatusFor,
+  scopeSummary,
   selectionSummary,
   shouldWarnBeforeUnload,
   supportsArchive,
@@ -46,6 +56,78 @@ function draft(partial: Partial<CollectionDraft>): CollectionDraft {
     ...partial,
   };
 }
+
+describe('prompt scope picker helpers', () => {
+  it('offers an explicit All surfaces sentinel alongside the surfaces', () => {
+    expect(PROMPT_SCOPE_SELECT_OPTIONS[0]).toEqual({
+      label: 'All surfaces',
+      value: ALL_SURFACES_VALUE,
+    });
+    expect(PROMPT_SCOPE_SELECT_OPTIONS.map((option) => option.value)).toEqual([
+      ALL_SURFACES_VALUE,
+      'user',
+      'party',
+      'universe',
+    ]);
+  });
+
+  it('normalizes empty and all-three scopes to [] (all surfaces)', () => {
+    expect(normalizePromptScopes(undefined)).toEqual([]);
+    expect(normalizePromptScopes([])).toEqual([]);
+    expect(normalizePromptScopes(['user', 'party', 'universe'])).toEqual([]);
+    expect(normalizePromptScopes([ALL_SURFACES_VALUE])).toEqual([]);
+    expect(normalizePromptScopes(['user', 'bogus', 'user', 'party'])).toEqual(['user', 'party']);
+    expect(promptScopeSelection([])).toEqual([ALL_SURFACES_VALUE]);
+    expect(promptScopeSelection(['user', 'party', 'universe'])).toEqual([ALL_SURFACES_VALUE]);
+    expect(promptScopeSelection(['user'])).toEqual(['user']);
+  });
+
+  it('maps MultiSelect updates to stored scopes with All surfaces semantics', () => {
+    expect(applyPromptScopeSelection([ALL_SURFACES_VALUE])).toEqual([]);
+    // Previous all surfaces (default []), picking a concrete surface selects it.
+    expect(applyPromptScopeSelection([ALL_SURFACES_VALUE, 'user'], [])).toEqual(['user']);
+    // Previous specific surface, picking All surfaces clears specifics.
+    expect(applyPromptScopeSelection([ALL_SURFACES_VALUE, 'user'], ['user'])).toEqual([]);
+    // Selecting all three concrete surfaces collapses to all surfaces.
+    expect(applyPromptScopeSelection(['user', 'party', 'universe'], ['user'])).toEqual([]);
+    expect(applyPromptScopeSelection(['user', 'party'], ['user'])).toEqual(['user', 'party']);
+    expect(applyPromptScopeSelection([], ['user'])).toEqual([]);
+  });
+
+  it('summarizes scopes with an exact All surfaces label', () => {
+    expect(scopeSummary([])).toMatch(/^All surfaces$/);
+    expect(scopeSummary(undefined)).toBe('All surfaces');
+    expect(scopeSummary(['user', 'party', 'universe'])).toBe('All surfaces');
+    expect(scopeSummary(['user'])).toBe('User');
+    expect(scopeSummary(['user', 'party'])).toBe('User, Party');
+  });
+});
+
+describe('connection filters and profile promptbook refs', () => {
+  it('filters connections by declared type', () => {
+    const connections = [
+      { id: 'c1', type: 'chat' },
+      { id: 'i1', type: 'image' },
+      { id: 'c2', type: ' CHAT ' },
+      { id: 'x1', type: '' },
+      { id: 'x2' },
+    ];
+    expect(filterConnectionsByType(connections, 'chat').map((c) => c.id)).toEqual(['c1', 'c2']);
+    expect(filterConnectionsByType(connections, 'image').map((c) => c.id)).toEqual(['i1']);
+    expect(chatConnections(connections).map((c) => c.id)).toEqual(['c1', 'c2']);
+    expect(imageConnections(connections).map((c) => c.id)).toEqual(['i1']);
+  });
+
+  it('reads profile promptbook refs from prompting.promptbook only', () => {
+    expect(promptbookRefsFromProfile({ prompting: { promptbook: ['pb1', 2, 'pb2'] } })).toEqual([
+      'pb1',
+      'pb2',
+    ]);
+    expect(promptbookRefsFromProfile({ promptbook: ['wrong-level'] })).toEqual([]);
+    expect(promptbookRefsFromProfile({ prompting: { books: ['wrong-field'] } })).toEqual([]);
+    expect(promptbookRefsFromProfile(null)).toEqual([]);
+  });
+});
 
 describe('JSON helpers', () => {
   it('parses objects and rejects malformed/non-object JSON', () => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
-import { Button, Skeleton } from 'openvue';
+import { Button, Skeleton, Tag } from 'openvue';
 import {
   ExclamationTriangleIcon,
   RefreshIcon,
@@ -9,7 +9,12 @@ import {
   WindowMaximizeIcon,
 } from '@/design';
 import { useChatStore } from '@/stores';
-import { openOverlay } from '@/surfaces';
+import {
+  openChatSettings,
+  openContextInspector,
+  openExtensionViewer,
+  openOverlay,
+} from '@/surfaces';
 import ChatHistory from '@/components/chat/ChatHistory.vue';
 import Composer from '@/components/chat/Composer.vue';
 import SearchStrip from '@/components/chat/SearchStrip.vue';
@@ -41,6 +46,7 @@ onBeforeUnmount(() => {
 const selectionMode = ref(false);
 const searchOpen = ref(false);
 const searchSeed = ref('');
+const historyRef = ref<{ jumpToLatest?: () => void } | null>(null);
 
 const initialLoading = computed(() => chat.loading && !chat.chat);
 const openError = computed(() => {
@@ -79,6 +85,52 @@ function openHistoryBrowser(): void {
     chatId: chat.activeChatId ?? undefined,
   });
 }
+
+function activeChatIdForSurfaces(): string {
+  return chat.activeChatId ?? chatId.value;
+}
+
+function openContext(): void {
+  openContextInspector(activeChatIdForSurfaces());
+}
+
+function openExtensions(): void {
+  openExtensionViewer(activeChatIdForSurfaces());
+}
+
+function openChatSettingsPanel(): void {
+  openChatSettings(activeChatIdForSurfaces());
+}
+
+function jumpToLatest(): void {
+  if (typeof historyRef.value?.jumpToLatest === 'function') historyRef.value.jumpToLatest();
+}
+
+const latestTurn = computed(() => chat.turns[chat.turns.length - 1] ?? null);
+const turnLabel = computed(() => {
+  const turn = latestTurn.value;
+  if (!turn) return 'No turns yet';
+  return turn.orphan ? 'Ungrouped tail' : `Turn ${turn.turnOrdinal}`;
+});
+const turnCountLabel = computed(() => {
+  const turns = chat.turns.length;
+  const rows = `${chat.rows.length}${chat.hasMoreRows ? '+' : ''}`;
+  return `${turns} turn${turns === 1 ? '' : 's'} - ${rows} row${chat.rows.length === 1 ? '' : 's'}`;
+});
+const syncLabel = computed(() => {
+  if (chat.resyncing) return 'Resyncing';
+  if (chat.outOfSync) return 'Out of sync';
+  if (chat.chatHealth === 'offline') return 'Offline';
+  if (chat.chatHealth === 'stale') return 'Stale';
+  if (chat.chatHealth === 'resyncing') return 'Resyncing';
+  return 'Synced';
+});
+const syncSeverity = computed<'success' | 'warn' | 'danger' | 'info'>(() => {
+  if (chat.resyncing) return 'info';
+  if (chat.outOfSync || chat.chatHealth === 'stale') return 'warn';
+  if (chat.chatHealth === 'offline') return 'danger';
+  return 'success';
+});
 
 // Live-region announcements only for generation start/commit/stop/fail.
 const announcement = ref('');
@@ -203,7 +255,49 @@ watch(
       </div>
 
       <template v-else>
-        <ChatHistory v-model:selection-mode="selectionMode" />
+        <div class="chat-context-bar u-flex u-gap-2" role="group" aria-label="Chat context">
+          <span class="chat-context-bar__turn">{{ turnLabel }}</span>
+          <Tag :value="syncLabel" :severity="syncSeverity" />
+          <span class="u-muted chat-context-bar__meta">{{ turnCountLabel }}</span>
+          <span class="u-grow"></span>
+          <Button
+            size="small"
+            text
+            label="Context inspector"
+            aria-label="Open context inspector"
+            v-tooltip.top="'Context inspector (read-only)'"
+            :disabled="!chat.chat"
+            @click="openContext"
+          />
+          <Button
+            size="small"
+            text
+            label="Extension data"
+            aria-label="Open extension data"
+            v-tooltip.top="'Extension data viewer'"
+            :disabled="!chat.chat"
+            @click="openExtensions"
+          />
+          <Button
+            size="small"
+            text
+            label="Chat settings"
+            aria-label="Open chat settings"
+            v-tooltip.top="'Chat settings'"
+            :disabled="!chat.chat"
+            @click="openChatSettingsPanel"
+          />
+          <Button
+            size="small"
+            text
+            label="Jump to latest"
+            aria-label="Jump to latest messages"
+            v-tooltip.top="'Jump to latest'"
+            :disabled="chat.turns.length === 0"
+            @click="jumpToLatest"
+          />
+        </div>
+        <ChatHistory ref="historyRef" v-model:selection-mode="selectionMode" />
         <Composer
           v-model:selection-mode="selectionMode"
           @open-search="openSearchFromComposer"
@@ -236,6 +330,22 @@ watch(
   margin: 0;
   font-size: 0.95rem;
   font-weight: 600;
+}
+.chat-context-bar {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.5rem;
+  padding: 0.3rem 0.75rem;
+  border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.04));
+  font-size: 0.8rem;
+  flex: none;
+}
+.chat-context-bar__turn {
+  font-weight: 600;
+}
+.chat-context-bar__meta {
+  font-size: 0.76rem;
 }
 .chat-view__loading {
   padding: 1rem 0.75rem;

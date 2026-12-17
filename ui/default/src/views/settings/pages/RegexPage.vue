@@ -20,6 +20,7 @@ import { normalizeRuleSet, useSettingsStore } from '@/stores';
 import type { RegexRuleSet, RegexSection, UiError } from '@/stores';
 import type { Rule } from '@/contracts/wire.generated';
 import { useConfirmAction } from '@/composables/useConfirmAction';
+import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import { copyToClipboard } from '@/components/collections';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import ConflictBanner from '@/components/settings/ConflictBanner.vue';
@@ -394,6 +395,14 @@ watch(
   { deep: true },
 );
 
+useSettingsDraftGuard({
+  id: 'regex',
+  label: 'Regex rules',
+  dirty: () => dirty.value,
+  save,
+  discard: discardChanges,
+});
+
 onMounted(() => {
   void settings.ensureLoaded().then(() => {
     adoptFromStore();
@@ -565,6 +574,7 @@ onMounted(() => {
                       option-value="value"
                       display="chip"
                       placeholder="Choose targets from this side"
+                      :show-toggle-all="false"
                       style="width: 100%"
                       @update:model-value="setTargets"
                     />

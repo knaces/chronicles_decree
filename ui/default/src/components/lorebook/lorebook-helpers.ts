@@ -32,6 +32,22 @@ export const RECURSION_ONLY_NOTE =
 export const SURFACES_NOTE =
   'Surfaces restrict which prompt surfaces may place this entry; empty means every surface.';
 
+export const PROBABILITY_PLACEHOLDER = 'Unset';
+
+export const PROBABILITY_HELP =
+  'Blank leaves the probability method unset; 0 explicitly disables the probability method (never falls back to always-on).';
+
+export const PRIORITY_HELP =
+  'Prompt ordering: lower numbers run earlier (default 1000). Not the same as the entry list Position.';
+
+export const POSITION_HELP =
+  'Entry list order in this book (ordered by position, then key). Not prompt ordering; see Priority.';
+
+export const IGNORE_BUDGET_LABEL = 'Ignore lore budget (force into context)';
+
+export const IGNORE_BUDGET_HELP =
+  'Hard insert: force this entry into context, exempt from the lore pool, append cap, and lore trimming; still counted in LB/MCW and never silently dropped.';
+
 /** Normalized home labels for read-only display (books from /lorebooks are home=user). */
 export function bookHomeLabel(home: unknown): string {
   switch (home) {
@@ -375,10 +391,43 @@ export function validateCharacterEntry(
   return issues;
 }
 
-export function entryTitle(value: Record<string, unknown>): string {
+/** True when a spec configures the score-match (BM25) fallback block. */
+export function hasScoreMatchConfig(spec: Record<string, unknown>): boolean {
+  const match = specMatch(spec);
+  if (!('score_match' in match)) return false;
+  const block = match.score_match;
+  return isPlainObject(block) && Object.keys(block).length > 0;
+}
+
+/** Effective prompt priority (server default 1000; lower runs earlier). */
+export function priorityValue(spec: Record<string, unknown>): number {
+  const raw = spec.priority;
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : 1000;
+}
+
+/** Next deterministic entry list position after the current book entries. */
+export function nextEntryPosition(
+  entries: readonly { position?: unknown }[],
+): number {
+  let max = -1;
+  for (const entry of entries) {
+    const pos = entry.position;
+    if (typeof pos === 'number' && Number.isInteger(pos) && pos >= 0 && pos > max) {
+      max = pos;
+    }
+  }
+  return max >= 0 ? max + 1 : entries.length;
+}
+
+/** Live entry heading: key when present, else New entry / Untitled entry. */
+export function entryHeading(value: Record<string, unknown>, isNew = false): string {
   const key = value.key;
   if (typeof key === 'string' && key.trim().length > 0) return key.trim();
-  return 'Untitled entry';
+  return isNew ? 'New entry' : 'Untitled entry';
+}
+
+export function entryTitle(value: Record<string, unknown>): string {
+  return entryHeading(value, false);
 }
 
 /** One-line condition summary for list rows and editor headers. */

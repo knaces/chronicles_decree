@@ -17,6 +17,7 @@ import {
 import { useSettingsStore } from '@/stores';
 import type { JsonObject } from '@/contracts/common';
 import type { UiError } from '@/stores';
+import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import ConflictBanner from '@/components/settings/ConflictBanner.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import {
@@ -273,9 +274,9 @@ async function load(): Promise<void> {
   adopt();
 }
 
-async function save(): Promise<void> {
+async function save(): Promise<boolean> {
   attempted.value = true;
-  if (!dirty.value || validationErrors.value.length > 0 || saving.value) return;
+  if (!dirty.value || validationErrors.value.length > 0 || saving.value) return false;
   saving.value = true;
   conflict.value = false;
   feedback.value = null;
@@ -291,9 +292,12 @@ async function save(): Promise<void> {
         ? 'Compression server policy saved. Restart the server to apply.'
         : 'Compression server policy saved.';
       void settings.refreshAdminStatus();
-    } else if (isConflictUiError(settings.errorFor('systemConfig'))) {
+      return true;
+    }
+    if (isConflictUiError(settings.errorFor('systemConfig'))) {
       conflict.value = true;
     }
+    return false;
   } finally {
     saving.value = false;
   }
@@ -328,6 +332,13 @@ async function overwrite(): Promise<void> {
   }
 }
 
+useSettingsDraftGuard({
+  id: 'compression-server',
+  label: 'Compression server policy',
+  dirty: () => dirty.value,
+  save,
+  discard: adopt,
+});
 onMounted(() => {
   void load();
 });
@@ -532,6 +543,7 @@ onMounted(() => {
                     option-value="value"
                     display="chip"
                     placeholder="No allowed profiles"
+                    :show-toggle-all="false"
                     style="width: 100%"
                     @update:model-value="(value: unknown) => { draft.allowed_profiles = Array.isArray(value) ? value.map(String) : []; }"
                   />

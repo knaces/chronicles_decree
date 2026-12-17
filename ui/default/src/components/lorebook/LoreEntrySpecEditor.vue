@@ -2,17 +2,24 @@
 import { computed } from 'vue';
 import { Checkbox, Fieldset, InputText, Message, MultiSelect, Select, Tag, Textarea } from 'openvue';
 import {
-  PROMPT_SCOPE_OPTIONS,
-  asArray,
+  PROMPT_SCOPE_SELECT_OPTIONS,
+  applyPromptScopeSelection,
   fieldDomId,
   isPlainObject,
+  promptScopeSelection,
 } from '../collections/collection-helpers';
 import {
   LORE_TURN_TYPE_OPTIONS,
+  IGNORE_BUDGET_HELP,
+  IGNORE_BUDGET_LABEL,
+  PRIORITY_HELP,
+  PROBABILITY_HELP,
+  PROBABILITY_PLACEHOLDER,
   PROBABILITY_ZERO_NOTE,
   RECURSION_ONLY_NOTE,
   SURFACES_NOTE,
   formatKeywords,
+  hasScoreMatchConfig,
   isExplicitProbabilityZero,
   numberText,
   parseKeywords,
@@ -58,9 +65,8 @@ const scoreMatch = computed<Record<string, unknown>>(() =>
 const bm25 = computed<Record<string, unknown>>(() =>
   isPlainObject(scoreMatch.value.BM25) ? (scoreMatch.value.BM25 as Record<string, unknown>) : {},
 );
-const surfaces = computed<string[]>(() =>
-  asArray<unknown>(spec.value.surfaces).filter((entry): entry is string => typeof entry === 'string'),
-);
+const surfaceSelection = computed<string[]>(() => promptScopeSelection(spec.value.surfaces));
+const scoreConfigured = computed(() => hasScoreMatchConfig(spec.value));
 const compressed = computed(() =>
   typeof spec.value.compressed === 'string' ? spec.value.compressed : '',
 );
@@ -149,10 +155,7 @@ const {
 const keywordTags = computed(() => parseKeywords(keywordsText.value).slice(0, 12));
 
 function setSurfaces(next: unknown): void {
-  const values = asArray<unknown>(next).filter(
-    (entry): entry is string => typeof entry === 'string',
-  );
-  setAtPath(['surfaces'], values, false);
+  setAtPath(['surfaces'], applyPromptScopeSelection(next, spec.value.surfaces), false);
 }
 
 function setTurnType(next: string | null | undefined): void {
@@ -204,11 +207,13 @@ function setScoreEnabled(next: unknown): void {
             <label :for="fid('surfaces')">Surfaces</label>
             <MultiSelect
               :input-id="fid('surfaces')"
-              :model-value="surfaces"
-              :options="PROMPT_SCOPE_OPTIONS"
+              :data-field="`${prefix}.surfaces`"
+              :model-value="surfaceSelection"
+              :options="PROMPT_SCOPE_SELECT_OPTIONS"
               option-label="label"
               option-value="value"
               display="chip"
+              :show-toggle-all="false"
               placeholder="All surfaces"
               size="small"
               :disabled="disabled"
@@ -220,6 +225,7 @@ function setScoreEnabled(next: unknown): void {
             <label :for="fid('turn_type')">Turn type</label>
             <Select
               :input-id="fid('turn_type')"
+              :data-field="`${prefix}.turn_type`"
               :model-value="typeof spec.turn_type === 'string' && spec.turn_type ? spec.turn_type : null"
               :options="LORE_TURN_TYPE_OPTIONS"
               option-label="label"
@@ -245,12 +251,14 @@ function setScoreEnabled(next: unknown): void {
             />
           </div>
         </div>
+        <small class="u-muted">{{ PRIORITY_HELP }}</small>
 
         <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: center">
           <label class="u-flex u-gap-2" style="align-items: center">
             <Checkbox
               :model-value="spec.enabled !== false"
               binary
+              :data-field="`${prefix}.enabled`"
               :disabled="disabled"
               @update:model-value="(next: unknown) => setBoolAt(['enabled'], next)"
             />
@@ -260,6 +268,7 @@ function setScoreEnabled(next: unknown): void {
             <Checkbox
               :model-value="spec.transient === true"
               binary
+              :data-field="`${prefix}.transient`"
               :disabled="disabled"
               @update:model-value="(next: unknown) => setBoolAt(['transient'], next)"
             />
@@ -269,12 +278,14 @@ function setScoreEnabled(next: unknown): void {
             <Checkbox
               :model-value="spec.ignore_budget === true"
               binary
+              :data-field="`${prefix}.ignore_budget`"
               :disabled="disabled"
               @update:model-value="(next: unknown) => setBoolAt(['ignore_budget'], next)"
             />
-            Ignore lore budget
+            {{ IGNORE_BUDGET_LABEL }}
           </label>
         </div>
+        <small class="u-muted">{{ IGNORE_BUDGET_HELP }}</small>
 
         <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: center">
           <span class="u-muted" style="font-size: 0.82rem">Trigger scope (where matching scans):</span>
@@ -282,6 +293,7 @@ function setScoreEnabled(next: unknown): void {
             <Checkbox
               :model-value="scope.chat !== false"
               binary
+              :data-field="`${prefix}.scope.chat`"
               :disabled="disabled"
               @update:model-value="(next: unknown) => setBoolAt(['scope', 'chat'], next)"
             />
@@ -291,6 +303,7 @@ function setScoreEnabled(next: unknown): void {
             <Checkbox
               :model-value="scope.instructions === true"
               binary
+              :data-field="`${prefix}.scope.instructions`"
               :disabled="disabled"
               @update:model-value="(next: unknown) => setBoolAt(['scope', 'instructions'], next)"
             />
@@ -300,6 +313,7 @@ function setScoreEnabled(next: unknown): void {
             <Checkbox
               :model-value="scope.active_party !== false"
               binary
+              :data-field="`${prefix}.scope.active_party`"
               :disabled="disabled"
               @update:model-value="(next: unknown) => setBoolAt(['scope', 'active_party'], next)"
             />
@@ -309,6 +323,7 @@ function setScoreEnabled(next: unknown): void {
             <Checkbox
               :model-value="scope.lorebooks === true"
               binary
+              :data-field="`${prefix}.scope.lorebooks`"
               :disabled="disabled"
               @update:model-value="(next: unknown) => setBoolAt(['scope', 'lorebooks'], next)"
             />
@@ -318,7 +333,29 @@ function setScoreEnabled(next: unknown): void {
       </div>
     </Fieldset>
 
-    <Fieldset legend="Triggers">
+    <Fieldset legend="Turn trigger">
+      <div class="u-col u-gap-2">
+        <div class="u-col u-gap-1" style="width: 12rem">
+          <label :for="fid('on_turn_count')">Every N turns (cadence)</label>
+          <InputText
+            :id="fid('on_turn_count')"
+            :data-field="`${prefix}.on_turn_count`"
+            type="number"
+            size="small"
+            placeholder="Unset"
+            :model-value="numberText(spec.on_turn_count)"
+            :disabled="disabled"
+            @update:model-value="(next: string | undefined) => setNumberAt(['on_turn_count'], next, { integer: true })"
+          />
+        </div>
+        <small class="u-muted">
+          Cadence fires on the configured interval using the zero-based main-response index
+          (greeting = 0). Blank leaves this trigger unset.
+        </small>
+      </div>
+    </Fieldset>
+
+    <Fieldset legend="Keyword trigger">
       <div class="u-col u-gap-3">
         <div class="u-col u-gap-1">
           <label :for="fid('match.keyword.list')">Keywords</label>
@@ -334,46 +371,21 @@ function setScoreEnabled(next: unknown): void {
             <Tag v-for="keyword in keywordTags" :key="keyword" :value="keyword" severity="secondary" />
           </div>
           <small class="u-muted">
-            Entries without keywords never scan or score; an empty trigger config is always-on.
+            Entries without keywords never scan or score. When no cadence, keyword, or probability
+            trigger is configured, the entry is always-on.
           </small>
         </div>
         <label class="u-flex u-gap-2" style="align-items: center">
           <Checkbox
             :model-value="keywordBlock.fuzzy !== false"
             binary
+            :data-field="`${prefix}.match.keyword.fuzzy`"
             :disabled="disabled"
             @update:model-value="(next: unknown) => setAtPath(['match', 'keyword', 'fuzzy'], Boolean(next), false)"
           />
           Fuzzy keyword matching
         </label>
-
         <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: flex-end">
-          <div class="u-col u-gap-1" style="width: 9rem">
-            <label :for="fid('on_turn_count')">On-turn count</label>
-            <InputText
-              :id="fid('on_turn_count')"
-              :data-field="`${prefix}.on_turn_count`"
-              type="number"
-              size="small"
-              placeholder="Off"
-              :model-value="numberText(spec.on_turn_count)"
-              :disabled="disabled"
-              @update:model-value="(next: string | undefined) => setNumberAt(['on_turn_count'], next, { integer: true })"
-            />
-          </div>
-          <div class="u-col u-gap-1" style="width: 9rem">
-            <label :for="fid('probability')">Probability (0-100)</label>
-            <InputText
-              :id="fid('probability')"
-              :data-field="`${prefix}.probability`"
-              type="number"
-              size="small"
-              placeholder="Off"
-              :model-value="numberText(spec.probability)"
-              :disabled="disabled"
-              @update:model-value="(next: string | undefined) => setNumberAt(['probability'], next)"
-            />
-          </div>
           <div class="u-col u-gap-1" style="width: 9rem">
             <label :for="fid('match.match_turns')">Match turns</label>
             <InputText
@@ -401,13 +413,95 @@ function setScoreEnabled(next: unknown): void {
             />
           </div>
         </div>
-        <small class="u-muted">
-          Methods combine with OR in order: cadence (on-turn count) -&gt; keyword/score -&gt;
-          probability. No configured method means always-on.
-        </small>
+
+        <Fieldset
+          legend="Score match fallback (BM25)"
+          toggleable
+          :collapsed="!scoreConfigured"
+        >
+          <div class="u-col u-gap-2">
+            <label class="u-flex u-gap-2" style="align-items: center">
+              <Checkbox
+                :model-value="scoreMatch.enabled !== false"
+                binary
+                :data-field="`${prefix}.match.score_match.enabled`"
+                :disabled="disabled"
+                @update:model-value="setScoreEnabled"
+              />
+              Enable BM25 score fallback on keyword misses
+            </label>
+            <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: flex-end">
+              <div class="u-col u-gap-1" style="width: 7rem">
+                <label :for="fid('score_k')">BM25 k</label>
+                <InputText
+                  :id="fid('score_k')"
+                  :data-field="`${prefix}.match.score_match.BM25.k`"
+                  type="number"
+                  step="0.1"
+                  size="small"
+                  :model-value="numberText(bm25.k)"
+                  :disabled="disabled"
+                  @update:model-value="(next: string | undefined) => setNumberAt(['match', 'score_match', 'BM25', 'k'], next)"
+                />
+              </div>
+              <div class="u-col u-gap-1" style="width: 7rem">
+                <label :for="fid('score_b')">BM25 b</label>
+                <InputText
+                  :id="fid('score_b')"
+                  :data-field="`${prefix}.match.score_match.BM25.b`"
+                  type="number"
+                  step="0.05"
+                  size="small"
+                  :model-value="numberText(bm25.b)"
+                  :disabled="disabled"
+                  @update:model-value="(next: string | undefined) => setNumberAt(['match', 'score_match', 'BM25', 'b'], next)"
+                />
+              </div>
+              <div class="u-col u-gap-1" style="width: 7rem">
+                <label :for="fid('score_tk')">BM25 top-k</label>
+                <InputText
+                  :id="fid('score_tk')"
+                  :data-field="`${prefix}.match.score_match.BM25.tk`"
+                  type="number"
+                  size="small"
+                  :model-value="numberText(bm25.tk)"
+                  :disabled="disabled"
+                  @update:model-value="(next: string | undefined) => setNumberAt(['match', 'score_match', 'BM25', 'tk'], next, { integer: true })"
+                />
+              </div>
+            </div>
+            <small class="u-muted">
+              BM25 runs in pass 0 only on a keyword miss; recursion re-tests keywords only. The
+              fallback is expanded by default when configured.
+            </small>
+          </div>
+        </Fieldset>
+      </div>
+    </Fieldset>
+
+    <Fieldset legend="Probability trigger">
+      <div class="u-col u-gap-2">
+        <div class="u-col u-gap-1" style="width: 12rem">
+          <label :for="fid('probability')">Probability (0-100)</label>
+          <InputText
+            :id="fid('probability')"
+            :data-field="`${prefix}.probability`"
+            type="number"
+            size="small"
+            :placeholder="PROBABILITY_PLACEHOLDER"
+            :model-value="numberText(spec.probability)"
+            :disabled="disabled"
+            @update:model-value="(next: string | undefined) => setNumberAt(['probability'], next)"
+          />
+        </div>
+        <small class="u-muted">{{ PROBABILITY_HELP }}</small>
         <Message v-if="isExplicitProbabilityZero(spec)" severity="info" :closable="false" size="small">
           {{ PROBABILITY_ZERO_NOTE }}
         </Message>
+        <small class="u-muted">
+          Methods combine with OR in order: cadence -&gt; keyword/score -&gt; probability. No
+          configured method means always-on.
+        </small>
       </div>
     </Fieldset>
 
@@ -442,60 +536,6 @@ function setScoreEnabled(next: unknown): void {
           </div>
         </div>
         <small class="u-muted">{{ RECURSION_ONLY_NOTE }}</small>
-      </div>
-    </Fieldset>
-
-    <Fieldset legend="Score match (BM25)" toggleable :collapsed="true">
-      <div class="u-col u-gap-2">
-        <label class="u-flex u-gap-2" style="align-items: center">
-          <Checkbox
-            :model-value="scoreMatch.enabled !== false"
-            binary
-            :disabled="disabled"
-            @update:model-value="setScoreEnabled"
-          />
-          Enable BM25 score fallback on keyword misses
-        </label>
-        <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: flex-end">
-          <div class="u-col u-gap-1" style="width: 7rem">
-            <label :for="fid('score_k')">BM25 k</label>
-            <InputText
-              :id="fid('score_k')"
-              type="number"
-              step="0.1"
-              size="small"
-              :model-value="numberText(bm25.k)"
-              :disabled="disabled"
-              @update:model-value="(next: string | undefined) => setNumberAt(['match', 'score_match', 'BM25', 'k'], next)"
-            />
-          </div>
-          <div class="u-col u-gap-1" style="width: 7rem">
-            <label :for="fid('score_b')">BM25 b</label>
-            <InputText
-              :id="fid('score_b')"
-              type="number"
-              step="0.05"
-              size="small"
-              :model-value="numberText(bm25.b)"
-              :disabled="disabled"
-              @update:model-value="(next: string | undefined) => setNumberAt(['match', 'score_match', 'BM25', 'b'], next)"
-            />
-          </div>
-          <div class="u-col u-gap-1" style="width: 7rem">
-            <label :for="fid('score_tk')">BM25 top-k</label>
-            <InputText
-              :id="fid('score_tk')"
-              type="number"
-              size="small"
-              :model-value="numberText(bm25.tk)"
-              :disabled="disabled"
-              @update:model-value="(next: string | undefined) => setNumberAt(['match', 'score_match', 'BM25', 'tk'], next, { integer: true })"
-            />
-          </div>
-        </div>
-        <small class="u-muted">
-          BM25 runs in pass 0 only on a keyword miss; recursion re-tests keywords only.
-        </small>
       </div>
     </Fieldset>
   </div>

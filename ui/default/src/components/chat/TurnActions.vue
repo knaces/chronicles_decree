@@ -6,10 +6,12 @@ import {
   AngleRightIcon,
   BlankIcon,
   ChevronDownIcon,
+  InfoCircleIcon,
   RefreshIcon,
   TrashIcon,
 } from '@/design';
 import { useChatStore, type ImageRow, type TurnVM } from '@/stores';
+import { openTurnDetail } from '@/surfaces';
 import {
   compareConfirmCounts,
   turnDeleteCounts,
@@ -322,7 +324,12 @@ async function copyTurn(): Promise<void> {
   }
 }
 
+function openDetails(): void {
+  openTurnDetail(chat.activeChatId, props.turn.turnOrdinal);
+}
+
 async function branchTurn(): Promise<void> {
+
 
   const rows = [...props.turn.rows].sort((a, b) => a.position - b.position);
   const target = rows[rows.length - 1];
@@ -395,6 +402,18 @@ async function branchTurn(): Promise<void> {
     >
       <BlankIcon width="14" height="14" aria-hidden="true" />
       <span>Copy</span>
+    </Button>
+
+    <Button
+      size="small"
+      text
+      :disabled="!chat.activeChatId"
+      aria-label="Open turn details"
+      v-tooltip.top="'Turn details'"
+      @click="openDetails"
+    >
+      <InfoCircleIcon width="14" height="14" aria-hidden="true" />
+      <span>Details</span>
     </Button>
 
     <Button

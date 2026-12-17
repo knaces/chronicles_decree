@@ -15,6 +15,7 @@ import type { UiError } from '@/stores';
 import type { JsonObject } from '@/contracts/common';
 import { formatDateTime } from '@/composables/format';
 import { useConfirmAction } from '@/composables/useConfirmAction';
+import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import ConflictBanner from '@/components/settings/ConflictBanner.vue';
 import {
@@ -203,9 +204,9 @@ async function loadSystem(): Promise<void> {
   adopt();
 }
 
-async function saveConfig(): Promise<void> {
+async function saveConfig(): Promise<boolean> {
   attempted.value = true;
-  if (!dirty.value || validationErrors.value.length > 0 || saving.value) return;
+  if (!dirty.value || validationErrors.value.length > 0 || saving.value) return false;
   saving.value = true;
   conflict.value = false;
   feedback.value = null;
@@ -221,9 +222,12 @@ async function saveConfig(): Promise<void> {
         ? 'System configuration saved. Restart the server to apply.'
         : 'System configuration saved.';
       void settings.refreshAdminStatus();
-    } else if (isConflictUiError(settings.errorFor('systemConfig'))) {
+      return true;
+    }
+    if (isConflictUiError(settings.errorFor('systemConfig'))) {
       conflict.value = true;
     }
+    return false;
   } finally {
     saving.value = false;
   }
@@ -354,6 +358,14 @@ function controlCompanion(action: 'start' | 'stop' | 'restart'): void {
     },
   });
 }
+
+useSettingsDraftGuard({
+  id: 'system',
+  label: 'System configuration',
+  dirty: () => dirty.value,
+  save: saveConfig,
+  discard: adopt,
+});
 
 onMounted(() => {
   void loadSystem();

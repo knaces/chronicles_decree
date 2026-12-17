@@ -99,7 +99,7 @@ export interface EntryDraftSyncOptions {
 export interface EntryDraftApi {
   draft: Ref<CollectionDraft | null>;
   beginEdit: (bookId: string, entryId: string) => boolean;
-  startCreate: () => void;
+  startCreate: (options?: { position?: number }) => void;
   setField: (path: string, value: unknown) => void;
   discard: () => void;
   save: (bookId: string) => Promise<ActionResult<EntryRecord>>;
@@ -153,10 +153,17 @@ export function useLorebookEntryDraft(
     return true;
   }
 
-  function startCreate(): void {
+  function startCreate(options: { position?: number } = {}): void {
     generation += 1;
     baselineRecord = null;
     const value: Record<string, unknown> = { key: '', spec: createDefaultLoreSpec() };
+    if (
+      typeof options.position === 'number' &&
+      Number.isFinite(options.position) &&
+      options.position >= 0
+    ) {
+      value.position = Math.trunc(options.position);
+    }
     newBaselineValue = clone(value);
     draft.value = {
       entityId: null,

@@ -22,6 +22,7 @@ import {
 import type { GuidedInputSnapshot } from './guided-helpers';
 import GuidedRequestCard from './GuidedRequestCard.vue';
 import { prettyJson, truncateText } from '../surfaces/surface-utils';
+import { chatConnections } from '../collections/collection-helpers';
 
 // Guided generation split view: inputs pane (connection, brief, host draft
 // context, kind, scenario options, advanced overrides, debounced preview fit
@@ -95,34 +96,34 @@ const selectedKindDescription = computed(
   () => kindOptions.value.find((option) => option.value === kind.value)?.description ?? '',
 );
 
+const chatConnectionList = computed(() => chatConnections(settings.connections));
+
 const connectionOptions = computed(() =>
-  settings.connections
-    .filter((connection) => connection.type === 'chat')
-    .map((connection) => ({
-      value: connection.id,
-      label: connection.model ? `${connection.name} (${connection.model})` : connection.name,
-    })),
+  chatConnectionList.value.map((connection) => ({
+    value: connection.id,
+    label: connection.model ? `${connection.name} (${connection.model})` : connection.name,
+  })),
 );
 
 function defaultConnectionId(): string | null {
+  const chatIds = new Set(chatConnectionList.value.map((connection) => connection.id));
   const roleDefault = settings.defaultConnectionForRole('guided.connection_id');
-  if (roleDefault) return roleDefault;
+  if (roleDefault && chatIds.has(roleDefault)) return roleDefault;
   const catalogDefault = settings.guidedCatalog?.connection_id;
-  if (catalogDefault) return catalogDefault;
-  return (
-    settings.connections.find((connection) => connection.type === 'chat')?.id ?? null
-  );
+  if (catalogDefault && chatIds.has(catalogDefault)) return catalogDefault;
+  return chatConnectionList.value[0]?.id ?? null;
 }
 
 watch(
-  () => [settings.loaded, settings.connections.map((c) => c.id).join(','), settings.connectionRoles],
+  () => [settings.loaded, settings.connections.map((c) => `${c.id}:${c.type}`).join(','), settings.connectionRoles],
   () => {
+    const chatIds = new Set(chatConnectionList.value.map((connection) => connection.id));
     if (!guided.inputs.connectionTouched) {
       const preferred = defaultConnectionId();
       if (preferred) connectionId.value = preferred;
       return;
     }
-    if (connectionId.value && !settings.connections.some((c) => c.id === connectionId.value)) {
+    if (connectionId.value && !chatIds.has(connectionId.value)) {
       connectionId.value = null;
     }
   },

@@ -4,13 +4,12 @@ import {
   Button,
   Fieldset,
   InputText,
-  MultiSelect,
+  Message,
   Textarea,
 } from 'openvue';
 import { useCollectionsStore, useGuidedStore } from '@/stores';
 import type { InstructionSet, Scenario } from '@/contracts/wire.generated';
 import {
-  PROMPT_SCOPE_OPTIONS,
   appendListItem,
   asArray,
   fieldDomId,
@@ -26,9 +25,11 @@ import InstructionSetList from './InstructionSetList.vue';
 import { useSyncedTextList } from '../useSyncedTextList';
 
 // Universe General section (real universe.CardData shape): identity/tags on
-// the card, note/example/party_example and instruction sets under `data`,
+// the card, note and prompt examples under `data`, instruction sets,
 // selectable scenarios (name/note/instruction/post_instruction/image_style/
-// scope/greeting strings), and the guided generation launch.
+// greetings; scenario scope is removed), and the guided generation launch.
+// Existing scope/party_example values stored on cards are preserved untouched
+// until the server contract drops them.
 
 const collections = useCollectionsStore();
 const guided = useGuidedStore();
@@ -112,7 +113,6 @@ function addScenario(): void {
     instruction: '',
     post_instruction: '',
     image_style: '',
-    scope: [],
     greetings: [],
   };
   const list = appendListItem(scenarios.value, next);
@@ -143,15 +143,6 @@ function moveScenario(index: number, dir: -1 | 1): void {
     scenarioKeys.value = keys;
   }
   setScenarios(moveListItem(scenarios.value, index, dir));
-}
-
-function scenarioScope(scenario: Scenario): string[] {
-  return asArray<unknown>(scenario.scope).filter((entry): entry is string => typeof entry === 'string');
-}
-
-function setScenarioScope(index: number, next: unknown): void {
-  const scope = asArray<unknown>(next).filter((entry): entry is string => typeof entry === 'string');
-  updateScenario(index, { scope });
 }
 
 function greetingsFor(scenario: Scenario): string[] {
@@ -236,32 +227,33 @@ function openGuided(): void {
           />
         </div>
 
-        <Fieldset legend="Advanced" toggleable :collapsed="true">
-          <div class="u-col u-gap-3">
-            <div class="u-col u-gap-1">
-              <label :for="fieldDomId('data.example')">Example text</label>
-              <Textarea
-                :id="fieldDomId('data.example')"
-                data-field="data.example"
-                :model-value="typeof data.example === 'string' ? data.example : ''"
-                :rows="3"
-                style="width: 100%"
-                @update:model-value="(next: string | undefined) => setField('data.example', next ?? '')"
-              />
-            </div>
-            <div class="u-col u-gap-1">
-              <label :for="fieldDomId('data.party_example')">Party example text</label>
-              <Textarea
-                :id="fieldDomId('data.party_example')"
-                data-field="data.party_example"
-                :model-value="typeof data.party_example === 'string' ? data.party_example : ''"
-                :rows="3"
-                style="width: 100%"
-                @update:model-value="(next: string | undefined) => setField('data.party_example', next ?? '')"
-              />
-            </div>
-          </div>
-        </Fieldset>
+      </div>
+    </Fieldset>
+
+    <Fieldset legend="Prompt examples">
+      <div class="u-col u-gap-3">
+        <div class="u-col u-gap-1">
+          <label :for="fieldDomId('data.example')">Example text</label>
+          <Textarea
+            :id="fieldDomId('data.example')"
+            data-field="data.example"
+            :model-value="typeof data.example === 'string' ? data.example : ''"
+            :rows="3"
+            style="width: 100%"
+            @update:model-value="(next: string | undefined) => setField('data.example', next ?? '')"
+          />
+          <small class="u-muted">Universe-level example text included with the card prompt.</small>
+        </div>
+        <Message
+          v-if="typeof data.party_example === 'string' && data.party_example.length > 0"
+          severity="info"
+          :closable="false"
+          size="small"
+        >
+          This card stores a legacy party example value. Party examples are owned by the profile
+          prompt (`prompting.party.example`); the existing card value is preserved untouched on
+          save and is no longer edited here.
+        </Message>
       </div>
     </Fieldset>
 
@@ -290,8 +282,8 @@ function openGuided(): void {
       <div class="u-col u-gap-2">
         <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between; flex-wrap: wrap">
           <span class="u-muted" style="font-size: 0.85rem">
-            Selectable overlays with their own instruction, post instruction, image style, scope,
-            and opening greetings.
+            Selectable overlays with their own instruction, post instruction, layered image style,
+            and opening greetings. Scenarios apply to the chat they are selected in.
           </span>
           <Button label="Add scenario" size="small" severity="secondary" outlined @click="addScenario" />
         </div>
@@ -385,31 +377,20 @@ function openGuided(): void {
                 @update:model-value="(next: string | undefined) => updateScenario(scenarioIndex, { post_instruction: next ?? '' })"
               />
             </div>
-            <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: flex-end">
-              <div class="u-col u-gap-1" style="min-width: 12rem">
-                <label :for="fieldDomId(`data.scenarios.${scenarioIndex}.image_style`)">Image style</label>
-                <InputText
-                  :id="fieldDomId(`data.scenarios.${scenarioIndex}.image_style`)"
-                  :data-field="`data.scenarios.${scenarioIndex}.image_style`"
-                  :model-value="scenario.image_style ?? ''"
-                  placeholder="Overrides profile image style"
-                  @update:model-value="(next: string | undefined) => updateScenario(scenarioIndex, { image_style: next ?? '' })"
-                />
-              </div>
-              <div class="u-col u-gap-1" style="min-width: 12rem">
-                <label :for="fieldDomId(`data.scenarios.${scenarioIndex}.scope`)">Surfaces / scopes</label>
-                <MultiSelect
-                  :input-id="fieldDomId(`data.scenarios.${scenarioIndex}.scope`)"
-                  :model-value="scenarioScope(scenario)"
-                  :options="PROMPT_SCOPE_OPTIONS"
-                  option-label="label"
-                  option-value="value"
-                  display="chip"
-                  placeholder="All surfaces"
-                  size="small"
-                  @update:model-value="(next: unknown) => setScenarioScope(scenarioIndex, next)"
-                />
-              </div>
+            <div class="u-col u-gap-1" style="min-width: 12rem">
+              <label :for="fieldDomId(`data.scenarios.${scenarioIndex}.image_style`)">Image style</label>
+              <InputText
+                :id="fieldDomId(`data.scenarios.${scenarioIndex}.image_style`)"
+                :data-field="`data.scenarios.${scenarioIndex}.image_style`"
+                :model-value="scenario.image_style ?? ''"
+                placeholder="Layered over profile image style"
+                @update:model-value="(next: string | undefined) => updateScenario(scenarioIndex, { image_style: next ?? '' })"
+              />
+              <small class="u-muted">
+                Scenario image style is layered over the profile image style and injected alongside
+                the image generation prompt (built-in -> profile -> scenario -> target connection ->
+                chat override).
+              </small>
             </div>
 
             <Fieldset legend="Greetings">

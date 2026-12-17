@@ -13,6 +13,13 @@ import {
   windowSurfaces,
 } from '../registry';
 import { closeOverlay, openOverlay, overlayState } from '../overlay';
+import {
+  openChatSettings,
+  openContextInspector,
+  openDebugDiagnostics,
+  openExtensionViewer,
+  openTurnDetail,
+} from '../openers';
 import { surfaceContextFromJson, surfaceContextToJson } from '../context-json';
 import {
   buildPageWindowUrl,
@@ -155,6 +162,68 @@ describe('overlay state', () => {
 
     closeOverlay();
     expect(overlayState.value).toBeNull();
+  });
+});
+
+describe('surface reachability openers', () => {
+  afterEach(() => closeOverlay());
+
+  it('opens the context inspector pinned to the chat and optional turn', () => {
+    expect(openContextInspector('c1', 3)).toBe(true);
+    expect(overlayState.value).toEqual({
+      surfaceId: 'context',
+      context: { surfaceId: 'context', chatId: 'c1', turn: 3 },
+    });
+    expect(getSurface('context')?.instanceKey(overlayState.value?.context)).toBe('chat:c1:turn:3');
+    expect(buildPopoutPath('context', overlayState.value?.context)).toBe(
+      '/popout/context?chat=c1&turn=3',
+    );
+
+    expect(openContextInspector('c1')).toBe(true);
+    expect(overlayState.value?.context).toEqual({ surfaceId: 'context', chatId: 'c1' });
+    expect(getSurface('context')?.instanceKey(overlayState.value?.context)).toBe('chat:c1');
+  });
+
+  it('requires a chat and finite turn for turn detail and matches popout context', () => {
+    expect(openTurnDetail('', 2)).toBe(false);
+    expect(openTurnDetail(null, 2)).toBe(false);
+    expect(openTurnDetail('c1', Number.NaN)).toBe(false);
+    expect(overlayState.value).toBeNull();
+
+    expect(openTurnDetail('c1', 2)).toBe(true);
+    expect(overlayState.value).toEqual({
+      surfaceId: 'turn-detail',
+      context: { surfaceId: 'turn-detail', chatId: 'c1', turn: 2 },
+    });
+    const ctx = overlayState.value?.context;
+    expect(getSurface('turn-detail')?.instanceKey(ctx)).toBe('chat:c1:turn:2');
+    expect(buildPopoutPath('turn-detail', ctx)).toBe('/popout/turn-detail?chat=c1&turn=2');
+  });
+
+  it('opens extension data, chat settings, and debug diagnostics with chat context', () => {
+    expect(openExtensionViewer('c1')).toBe(true);
+    expect(overlayState.value).toEqual({
+      surfaceId: 'extensions',
+      context: { surfaceId: 'extensions', chatId: 'c1' },
+    });
+    expect(openExtensionViewer()).toBe(true);
+    expect(overlayState.value?.context).toEqual({ surfaceId: 'extensions' });
+
+    expect(openChatSettings('c1')).toBe(true);
+    expect(overlayState.value).toEqual({
+      surfaceId: 'chat-settings',
+      context: { surfaceId: 'chat-settings', chatId: 'c1' },
+    });
+    expect(openChatSettings('')).toBe(false);
+    expect(overlayState.value?.surfaceId).toBe('chat-settings');
+
+    expect(openDebugDiagnostics('c1')).toBe(true);
+    expect(overlayState.value).toEqual({
+      surfaceId: 'debug',
+      context: { surfaceId: 'debug', chatId: 'c1' },
+    });
+    expect(openDebugDiagnostics()).toBe(true);
+    expect(overlayState.value?.context).toEqual({ surfaceId: 'debug' });
   });
 });
 

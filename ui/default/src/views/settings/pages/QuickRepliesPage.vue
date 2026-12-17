@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { Fieldset, InputText, Message, Textarea } from 'openvue';
 import { useCollectionsStore } from '@/stores';
 import type { CollectionDraft, CollectionEntity, UiError } from '@/stores';
+import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import { CollectionEditorShell, CollectionWorkspace } from '@/components/collections';
 import type { EditorCommandDef, RowBadge, ValidationIssue } from '@/components/collections';
 import { fieldDomId } from '@/components/collections/collection-helpers';
@@ -122,8 +123,8 @@ async function moveItem(dir: -1 | 1): Promise<void> {
   }
 }
 
-async function handleSave(): Promise<void> {
-  if (issues.value.length > 0 || !draft.value) return;
+async function handleSave(): Promise<boolean> {
+  if (issues.value.length > 0 || !draft.value) return false;
   saveNote.value = null;
   commandError.value = null;
   const validation = validateQuickReplyShortcut(String(value.value.shortcut ?? ''));
@@ -133,6 +134,7 @@ async function handleSave(): Promise<void> {
   const result = await collections.save('quickReplies');
   if (result.ok) saveNote.value = 'Saved';
   else commandError.value = result.error ?? null;
+  return result.ok;
 }
 
 function handleDiscard(): void {
@@ -241,6 +243,14 @@ function selectFirstIfNone(): void {
   const first = collections.filtered('quickReplies')[0];
   if (first) collections.beginEdit('quickReplies', first.id);
 }
+
+useSettingsDraftGuard({
+  id: 'quick-replies',
+  label: 'Quick reply draft',
+  dirty: () => draft.value?.dirty === true,
+  save: handleSave,
+  discard: handleDiscard,
+});
 
 onMounted(async () => {
   await collections.ensureLoaded('quickReplies');

@@ -3,10 +3,12 @@ import { computed } from 'vue';
 import { Button, Checkbox, InputText, MultiSelect, Textarea } from 'openvue';
 import type { InstructionSet } from '@/contracts/wire.generated';
 import {
-  PROMPT_SCOPE_OPTIONS,
+  PROMPT_SCOPE_SELECT_OPTIONS,
+  applyPromptScopeSelection,
   asArray,
   fieldDomId,
   moveListItem,
+  promptScopeSelection,
   removeListItem,
   updateListItem,
 } from '../collection-helpers';
@@ -74,17 +76,14 @@ function scopesOf(item: InstructionSet): string[] {
 }
 
 function setScopes(index: number, value: unknown): void {
-  const scopes = asArray<unknown>(value).filter(
-    (entry): entry is string => typeof entry === 'string',
-  );
-  update(index, { scope: scopes });
+  const item = items.value[index];
+  update(index, { scope: applyPromptScopeSelection(value, item?.scope ?? []) });
 }
 </script>
 
 <template>
   <div class="u-col u-gap-2">
-    <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between; flex-wrap: wrap">
-      <span style="font-weight: 600">{{ label }}</span>
+    <div class="u-flex u-gap-2" style="align-items: center; justify-content: flex-end; flex-wrap: wrap">
       <Button :label="addLabel" size="small" severity="secondary" outlined @click="add" />
     </div>
     <p v-if="items.length === 0" class="u-muted" style="margin: 0">{{ emptyText }}</p>
@@ -151,6 +150,7 @@ function setScopes(index: number, value: unknown): void {
         <label :for="fieldId(index, 'note')">Note</label>
         <InputText
           :id="fieldId(index, 'note')"
+          :data-field="`${prefix}.${index}.note`"
           :model-value="item.note ?? ''"
           size="small"
           placeholder="Optional one-line note"
@@ -163,11 +163,13 @@ function setScopes(index: number, value: unknown): void {
           <label :for="fieldId(index, 'scope')">Surfaces / scopes</label>
           <MultiSelect
             :input-id="fieldId(index, 'scope')"
-            :model-value="scopesOf(item)"
-            :options="PROMPT_SCOPE_OPTIONS"
+            :data-field="`${prefix}.${index}.scope`"
+            :model-value="promptScopeSelection(scopesOf(item))"
+            :options="PROMPT_SCOPE_SELECT_OPTIONS"
             option-label="label"
             option-value="value"
             display="chip"
+            :show-toggle-all="false"
             placeholder="All surfaces"
             size="small"
             @update:model-value="(value: unknown) => setScopes(index, value)"
@@ -177,6 +179,7 @@ function setScopes(index: number, value: unknown): void {
           <Checkbox
             :model-value="item.default_toggle ?? false"
             binary
+            :data-field="`${prefix}.${index}.default_toggle`"
             @update:model-value="(value: unknown) => update(index, { default_toggle: Boolean(value) })"
           />
           Default on
@@ -185,6 +188,7 @@ function setScopes(index: number, value: unknown): void {
           <Checkbox
             :model-value="item.required ?? false"
             binary
+            :data-field="`${prefix}.${index}.required`"
             @update:model-value="(value: unknown) => update(index, { required: Boolean(value) })"
           />
           Required

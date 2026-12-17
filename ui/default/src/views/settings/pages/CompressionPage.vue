@@ -5,6 +5,7 @@ import { Button, Card, Checkbox, Fieldset, InputText, Message, Select, Skeleton 
 import { useSessionStore, useSettingsStore } from '@/stores';
 import type { JsonObject } from '@/contracts/common';
 import type { ProfileConfigResponse } from '@/contracts/wire.generated';
+import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import SeedBadge from '@/components/settings/SeedBadge.vue';
 import ConflictBanner from '@/components/settings/ConflictBanner.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
@@ -188,12 +189,17 @@ function buildPatch(): JsonObject {
   return patch;
 }
 
-function save(): void {
+async function save(): Promise<boolean> {
   attempted.value = true;
-  if (!dirty.value || validationErrors.value.length > 0 || api.saving.value) return;
+  if (!dirty.value || validationErrors.value.length > 0 || api.saving.value) return false;
   const patch = buildPatch();
-  if (Object.keys(patch).length === 0) return;
-  void api.submit(patch);
+  if (Object.keys(patch).length === 0) return false;
+  const res = await api.submit(patch);
+  return res !== null;
+}
+
+function discardDraft(): void {
+  Object.assign(draft, baseline.value);
 }
 
 async function reload(): Promise<void> {
@@ -219,6 +225,13 @@ async function resetField(field: keyof CompressionDraft): Promise<void> {
 }
 
 const loading = computed(() => !settings.compressionSettings && settings.loading);
+useSettingsDraftGuard({
+  id: 'compression',
+  label: 'Compression settings',
+  dirty: () => dirty.value,
+  save,
+  discard: discardDraft,
+});
 onMounted(() => {
   void settings.ensureLoaded();
 });
@@ -460,7 +473,7 @@ onMounted(() => {
                 severity="secondary"
                 text
                 :disabled="!dirty || api.saving.value"
-                @click="Object.assign(draft, baseline)"
+                @click="discardDraft"
               />
               <span class="u-muted" style="font-size: 0.8rem">{{ dirty ? 'Unsaved changes' : 'Saved' }}</span>
             </div>

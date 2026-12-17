@@ -12,45 +12,99 @@ import { cloneJson, deepEqual, isPlainObject } from './settings-helpers';
 // keys; connection/promptbook/regex overrides are handled separately, and the
 // party roster is a separate full-replace PUT aggregate.
 
-export const CHAT_GENERAL_KEYS = [
-  'context.settings.max_tokens',
-  'context.settings.rebuild_turns',
-  'toggles.instructions',
-  'toggles.promptbook',
-  'actions.toggles.db',
-] as const;
+export type ChatSettingKind =
+  | 'string'
+  | 'integer'
+  | 'number'
+  | 'boolean'
+  | 'boolmap'
+  | 'string-array'
+  | 'connection'
+  | 'image-connection';
 
-export const CHAT_IMAGE_KEYS = [
-  'image.connection_id',
-  'image.max_tokens',
-  'image.max_turns',
-  'image.width',
-  'image.height',
-  'image.steps',
-  'image.cfg',
-] as const;
+export type ChatSettingSection = 'general' | 'party' | 'images' | 'history';
 
-export const CHAT_HISTORY_KEYS = [
-  'history.main_turns',
-  'history.older_turns',
-  'history.main_images',
-  'history.older_images',
-] as const;
+export interface ChatSettingDef {
+  key: string;
+  kind: ChatSettingKind;
+  label: string;
+  help: string;
+  section?: ChatSettingSection;
+  editable: boolean;
+  min?: number;
+  exclusiveMin?: number;
+  step?: number;
+  connectionType?: 'chat' | 'image';
+}
 
-export const CHAT_PARTY_KEYS = [
-  'party.enabled',
-  'party.response_connection_id',
-  'party.generation_connection_id',
-] as const;
+// Explicit registry mirroring the server chat settings registry
+// (chat/settings.go built-ins, party/settings.go, space/images_hooks.go,
+// space/generation_hooks.go). The editor never infers a value type from
+// profile effective values; kinds come from this table so the first edit sends
+// the correct JSON type.
+export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = [
+  // Lifecycle/reserved keys: registered server-side, owned by other chat seams.
+  { key: 'universe_id', kind: 'string', editable: false, label: 'Universe id', help: 'Chat lifecycle key owned by chat creation.' },
+  { key: 'scenario', kind: 'string', editable: false, label: 'Scenario', help: 'Chat lifecycle key owned by chat creation.' },
+  { key: 'greetings', kind: 'string-array', editable: false, label: 'Greetings', help: 'Chat greeting snapshot owned by chat creation.' },
+  { key: 'greeting_index', kind: 'integer', editable: false, label: 'Greeting index', help: 'Selected greeting index owned by greeting swipes.' },
+  { key: 'connection_id', kind: 'connection', editable: false, connectionType: 'chat', label: 'Connection override', help: 'Chat connection override; clear to inherit the profile default.' },
+  { key: 'promptbook.refs', kind: 'string-array', editable: false, label: 'Promptbook refs', help: 'Promptbook extras override.' },
+  { key: 'regex.disabled', kind: 'string-array', editable: false, label: 'Disabled regex ids', help: 'Disabled regex rule ids.' },
+  // General overrides.
+  { key: 'context.settings.max_tokens', kind: 'integer', section: 'general', editable: true, min: 1, label: 'Max tokens override', help: 'Chat token budget override (whole number >= 1); clear to inherit.' },
+  { key: 'context.settings.rebuild_turns', kind: 'integer', section: 'general', editable: true, min: 0, label: 'Rebuild turns', help: 'History turns before a rebuild (whole number >= 0); clear to inherit.' },
+  { key: 'toggles.instructions', kind: 'boolmap', section: 'general', editable: true, label: 'Instruction toggles', help: 'JSON object mapping instruction set names to booleans, e.g. {"core": false}.' },
+  { key: 'toggles.promptbook', kind: 'boolmap', section: 'general', editable: true, label: 'Promptbook toggles', help: 'JSON object mapping promptbook entry ids to booleans, e.g. {"pb1": false}.' },
+  { key: 'actions.toggles.db', kind: 'boolean', section: 'general', editable: true, label: 'DB command toggle', help: 'Enable or disable the /db action channel for this chat.' },
+  // Party overrides.
+  { key: 'party.enabled', kind: 'boolean', section: 'party', editable: true, label: 'Party enabled', help: 'Sparse opt-out: absent or true keeps party prompts enabled; false disables party prompts/calls.' },
+  { key: 'party.response_connection_id', kind: 'connection', section: 'party', editable: true, connectionType: 'chat', label: 'Party response connection', help: 'Chat connection override for party replies; clear to inherit the profile party role default.' },
+  { key: 'party.generation_connection_id', kind: 'connection', section: 'party', editable: true, connectionType: 'chat', label: 'Party generation connection', help: 'Chat connection override for party generation; clear to inherit the profile party role default.' },
+  // Image overrides.
+  { key: 'image.connection_id', kind: 'image-connection', section: 'images', editable: true, connectionType: 'image', label: 'Image connection', help: 'Image connection override for this chat; clear to inherit the profile image role default.' },
+  { key: 'image.max_tokens', kind: 'integer', section: 'images', editable: true, min: 1, label: 'Image max tokens', help: 'Prompt-generation token cap for image jobs (>= 1).' },
+  { key: 'image.max_turns', kind: 'integer', section: 'images', editable: true, min: 1, label: 'Image max turns', help: 'History turns scanned for image context (>= 1).' },
+  { key: 'image.width', kind: 'integer', section: 'images', editable: true, min: 1, label: 'Image width', help: 'Generated image width in pixels (>= 1).' },
+  { key: 'image.height', kind: 'integer', section: 'images', editable: true, min: 1, label: 'Image height', help: 'Generated image height in pixels (>= 1).' },
+  { key: 'image.steps', kind: 'integer', section: 'images', editable: true, min: 1, label: 'Image steps', help: 'Diffusion steps (>= 1).' },
+  { key: 'image.cfg', kind: 'number', section: 'images', editable: true, exclusiveMin: 0, step: 0.1, label: 'Image CFG', help: 'Classifier-free guidance scale (> 0).' },
+  // History overrides.
+  { key: 'history.main_turns', kind: 'integer', section: 'history', editable: true, min: 1, label: 'History main turns', help: 'Turns loaded on the main history page (>= 1).' },
+  { key: 'history.older_turns', kind: 'integer', section: 'history', editable: true, min: 1, label: 'History older turns', help: 'Turns loaded per older history page (>= 1).' },
+  { key: 'history.main_images', kind: 'integer', section: 'history', editable: true, min: 1, label: 'History main images', help: 'Images loaded on the main history page (>= 1).' },
+  { key: 'history.older_images', kind: 'integer', section: 'history', editable: true, min: 1, label: 'History older images', help: 'Images loaded per older history page (>= 1).' },
+];
+
+const CHAT_SETTING_REGISTRY: ReadonlyMap<string, ChatSettingDef> = new Map(
+  CHAT_SETTING_DEFS.map((def) => [def.key, def]),
+);
+
+export function chatSettingDef(key: string): ChatSettingDef | undefined {
+  return CHAT_SETTING_REGISTRY.get(key);
+}
+
+export function chatSettingKind(key: string): ChatSettingKind | undefined {
+  return CHAT_SETTING_REGISTRY.get(key)?.kind;
+}
+
+function editableKeysFor(section: ChatSettingSection): readonly string[] {
+  return CHAT_SETTING_DEFS.filter((def) => def.editable && def.section === section).map(
+    (def) => def.key,
+  );
+}
+
+export const CHAT_GENERAL_KEYS: readonly string[] = editableKeysFor('general');
+export const CHAT_IMAGE_KEYS: readonly string[] = editableKeysFor('images');
+export const CHAT_HISTORY_KEYS: readonly string[] = editableKeysFor('history');
+export const CHAT_PARTY_KEYS: readonly string[] = editableKeysFor('party');
 
 /** Image override field keys (flat chat settings keys). */
 export const IMAGE_OVERRIDE_FIELDS: readonly string[] = CHAT_IMAGE_KEYS;
 
-const RESERVED_CHAT_KEYS = new Set([
-  'connection_id',
-  'promptbook.refs',
-  'regex.disabled',
-]);
+const RESERVED_CHAT_KEYS = new Set(
+  CHAT_SETTING_DEFS.filter((def) => !def.editable).map((def) => def.key),
+);
 
 export interface ChatSettingsDraft {
   connectionId: string;
@@ -169,6 +223,113 @@ export function parseSectionInput(kind: FieldInputKind, text: string): SectionIn
   }
   if (text.length === 0) return { ok: true, value: undefined };
   return { ok: true, value: text };
+}
+
+export type ChatSettingParseResult =
+  | { ok: true; value: JsonValue | undefined }
+  | { ok: false; error: string };
+
+function parseFiniteNumber(raw: unknown): number | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+/**
+ * Parse/validate one chat override control value through the server key
+ * registry. Blank input clears the override (undefined); types are never
+ * guessed from profile values. Unregistered keys reject.
+ */
+export function parseChatSettingInput(key: string, raw: unknown): ChatSettingParseResult {
+  const def = chatSettingDef(key);
+  if (!def) return { ok: false, error: `Unregistered chat setting: ${key}` };
+  const blank =
+    raw === undefined ||
+    raw === null ||
+    (typeof raw === 'string' && raw.trim().length === 0);
+  if (blank) return { ok: true, value: undefined };
+  switch (def.kind) {
+    case 'boolean': {
+      if (typeof raw === 'boolean') return { ok: true, value: raw };
+      if (typeof raw === 'string') {
+        const lowered = raw.trim().toLowerCase();
+        if (lowered === 'true') return { ok: true, value: true };
+        if (lowered === 'false') return { ok: true, value: false };
+      }
+      return { ok: false, error: 'Expected true or false' };
+    }
+    case 'integer': {
+      const num = parseFiniteNumber(raw);
+      if (num === null || !Number.isInteger(num)) {
+        return { ok: false, error: 'Expected a whole number' };
+      }
+      if (def.min !== undefined && num < def.min) {
+        return { ok: false, error: `Must be >= ${def.min}` };
+      }
+      if (def.exclusiveMin !== undefined && num <= def.exclusiveMin) {
+        return { ok: false, error: `Must be > ${def.exclusiveMin}` };
+      }
+      return { ok: true, value: num };
+    }
+    case 'number': {
+      const num = parseFiniteNumber(raw);
+      if (num === null) return { ok: false, error: 'Expected a number' };
+      if (def.min !== undefined && num < def.min) {
+        return { ok: false, error: `Must be >= ${def.min}` };
+      }
+      if (def.exclusiveMin !== undefined && num <= def.exclusiveMin) {
+        return { ok: false, error: `Must be > ${def.exclusiveMin}` };
+      }
+      return { ok: true, value: num };
+    }
+    case 'boolmap': {
+      let parsed: unknown = raw;
+      if (typeof raw === 'string') {
+        try {
+          parsed = JSON.parse(raw);
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON' };
+        }
+      }
+      if (!isPlainObject(parsed)) {
+        return { ok: false, error: 'Expected a JSON object of booleans' };
+      }
+      for (const [name, value] of Object.entries(parsed)) {
+        if (typeof value !== 'boolean') {
+          return { ok: false, error: `Value for "${name}" must be true or false` };
+        }
+      }
+      return { ok: true, value: { ...parsed } as JsonValue };
+    }
+    case 'string-array': {
+      let parsed: unknown = raw;
+      if (typeof raw === 'string') {
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          return { ok: false, error: 'Expected a JSON array of strings' };
+        }
+      }
+      if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== 'string')) {
+        return { ok: false, error: 'Expected an array of strings' };
+      }
+      return { ok: true, value: [...parsed] as JsonValue };
+    }
+    case 'connection':
+    case 'image-connection':
+    case 'string':
+    default: {
+      if (typeof raw !== 'string') return { ok: false, error: 'Expected a string' };
+      const trimmed = raw.trim();
+      if (trimmed.length === 0) return { ok: true, value: undefined };
+      return { ok: true, value: trimmed };
+    }
+  }
 }
 
 function listOverridePatch(

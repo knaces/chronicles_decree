@@ -17,6 +17,7 @@ import type { UiError } from '@/stores';
 import type { Account, InvitationResponse } from '@/contracts/wire.generated';
 import { formatDateTime } from '@/composables/format';
 import { useConfirmAction } from '@/composables/useConfirmAction';
+import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import { copyToClipboard } from '@/components/collections';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 
@@ -136,13 +137,13 @@ const createError = computed<UiError | null>(() => {
   return accountsError.value;
 });
 
-async function submitCreate(): Promise<void> {
-  if (createBusy.value) return;
+async function submitCreate(): Promise<boolean> {
+  if (createBusy.value) return false;
   createLocalError.value = null;
   const username = createForm.username.trim();
   if (username.length === 0) {
     createLocalError.value = 'Username is required';
-    return;
+    return false;
   }
   createBusy.value = true;
   try {
@@ -150,7 +151,7 @@ async function submitCreate(): Promise<void> {
       username,
       is_admin: createForm.is_admin,
     });
-    if (!created) return;
+    if (!created) return false;
     createOpen.value = false;
     actionFeedback.value = `Account ${created.username} created (no password set).`;
     if (createForm.invite) {
@@ -160,6 +161,7 @@ async function submitCreate(): Promise<void> {
         revealInvitation('One-time invitation link', invitation, created.username);
       }
     }
+    return true;
   } finally {
     createBusy.value = false;
   }
@@ -188,14 +190,14 @@ const editError = computed<UiError | null>(() => {
   return accountsError.value;
 });
 
-async function submitEdit(): Promise<void> {
+async function submitEdit(): Promise<boolean> {
   const target = editTarget.value;
-  if (!target || editBusy.value) return;
+  if (!target || editBusy.value) return false;
   editLocalError.value = null;
   const username = editForm.username.trim();
   if (username.length === 0) {
     editLocalError.value = 'Username is required';
-    return;
+    return false;
   }
   editBusy.value = true;
   try {
@@ -204,10 +206,10 @@ async function submitEdit(): Promise<void> {
       is_admin: editForm.is_admin,
       active: editForm.active,
     });
-    if (updated) {
-      editOpen.value = false;
-      actionFeedback.value = `Account ${updated.username} updated.`;
-    }
+    if (!updated) return false;
+    editOpen.value = false;
+    actionFeedback.value = `Account ${updated.username} updated.`;
+    return true;
   } finally {
     editBusy.value = false;
   }
@@ -234,22 +236,22 @@ const resetError = computed<UiError | null>(() => {
   return accountsError.value;
 });
 
-async function submitReset(): Promise<void> {
+async function submitReset(): Promise<boolean> {
   const target = resetTarget.value;
-  if (!target || resetBusy.value) return;
+  if (!target || resetBusy.value) return false;
   resetLocalError.value = null;
   if (resetPasswordValue.value.trim().length === 0) {
     resetLocalError.value = 'Password must not be empty';
-    return;
+    return false;
   }
   resetBusy.value = true;
   try {
     const updated = await settings.resetAdminPassword(target.id, resetPasswordValue.value);
-    if (updated) {
-      resetOpen.value = false;
-      resetPasswordValue.value = '';
-      actionFeedback.value = `Password reset for ${updated.username}; all sessions for that account were revoked.`;
-    }
+    if (!updated) return false;
+    resetOpen.value = false;
+    resetPasswordValue.value = '';
+    actionFeedback.value = `Password reset for ${updated.username}; all sessions for that account were revoked.`;
+    return true;
   } finally {
     resetBusy.value = false;
   }
@@ -301,6 +303,61 @@ function confirmDeleteAccount(account: Account): void {
     },
   });
 }
+
+function editDialogDirty(): boolean {
+  if (!editOpen.value) return false;
+  const target = editTarget.value;
+  if (!target) return false;
+  return (
+    editForm.username !== target.username ||
+    editForm.is_admin !== target.is_admin ||
+    editForm.active !== target.active
+  );
+}
+
+const draftDirty = computed(
+  () =>
+    (createOpen.value && createForm.username.trim().length > 0) ||
+    editDialogDirty() ||
+    (resetOpen.value && resetPasswordValue.value.length > 0),
+);
+
+async function saveOpenDrafts(): Promise<boolean> {
+  let ok = true;
+  if (createOpen.value && createForm.username.trim().length > 0) {
+    ok = (await submitCreate()) && ok;
+  }
+  if (editDialogDirty()) ok = (await submitEdit()) && ok;
+  if (resetOpen.value && resetPasswordValue.value.length > 0) {
+    ok = (await submitReset()) && ok;
+  }
+  return ok;
+}
+
+function discardOpenDrafts(): void {
+  if (createOpen.value) {
+    createOpen.value = false;
+    createForm.username = '';
+    createLocalError.value = null;
+  }
+  if (editOpen.value) {
+    editOpen.value = false;
+    editLocalError.value = null;
+  }
+  if (resetOpen.value) {
+    resetOpen.value = false;
+    resetPasswordValue.value = '';
+    resetLocalError.value = null;
+  }
+}
+
+useSettingsDraftGuard({
+  id: 'users',
+  label: 'Account form drafts',
+  dirty: () => draftDirty.value,
+  save: saveOpenDrafts,
+  discard: discardOpenDrafts,
+});
 
 onMounted(() => {
   void loadAccounts();

@@ -1,22 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import {
+  IGNORE_BUDGET_HELP,
+  IGNORE_BUDGET_LABEL,
+  POSITION_HELP,
+  PRIORITY_HELP,
+  PROBABILITY_HELP,
+  PROBABILITY_PLACEHOLDER,
   PROBABILITY_ZERO_NOTE,
   bookHomeLabel,
   conditionSummary,
   createDefaultLoreSpec,
   effectiveRecursionMax,
   effectiveRecursionOnly,
+  entryHeading,
   entrySpec,
   entryTitle,
   formatKeywords,
   hasProbability,
+  hasScoreMatchConfig,
   isEntryConflictError,
   isExplicitProbabilityZero,
   keywordList,
+  nextEntryPosition,
   numberText,
   parseKeywords,
   parseOptionalInt,
   parseOptionalNumber,
+  priorityValue,
   specKeywords,
   specScope,
   surfacesSummary,
@@ -258,5 +268,32 @@ describe('entry summaries and defaults', () => {
     expect(isEntryConflictError({ code: 'conflict' })).toBe(true);
     expect(isEntryConflictError({ status: 500, code: 'internal' })).toBe(false);
     expect(isEntryConflictError(null)).toBe(false);
+  });
+
+  it('derives live headings, positions, priority ordering, and score config presence', () => {
+    expect(entryHeading({ key: ' Tavern ' }, true)).toBe('Tavern');
+    expect(entryHeading({ key: '' }, true)).toBe('New entry');
+    expect(entryHeading({}, true)).toBe('New entry');
+    expect(entryHeading({}, false)).toBe('Untitled entry');
+    expect(nextEntryPosition([])).toBe(0);
+    expect(nextEntryPosition([{ position: 0 }, { position: 4 }, { position: 2 }])).toBe(5);
+    expect(nextEntryPosition([{ position: 'bad' }, { position: 1.5 }])).toBe(2);
+    expect(priorityValue({ priority: 25 })).toBe(25);
+    expect(priorityValue({})).toBe(1000);
+    // Lower priority number sorts earlier.
+    const sorted = [baseSpec({ priority: 1000 }), baseSpec({ priority: 10 })].sort(
+      (a, b) => priorityValue(a) - priorityValue(b),
+    );
+    expect(priorityValue(sorted[0] as Record<string, unknown>)).toBe(10);
+    expect(hasScoreMatchConfig(baseSpec())).toBe(false);
+    expect(hasScoreMatchConfig(baseSpec({ match: { score_match: {} } }))).toBe(false);
+    expect(hasScoreMatchConfig(baseSpec({ match: { score_match: { enabled: false } } }))).toBe(true);
+    expect(PROBABILITY_PLACEHOLDER).toBe('Unset');
+    expect(PROBABILITY_PLACEHOLDER).not.toBe('Off');
+    expect(PROBABILITY_HELP).toContain('0 explicitly');
+    expect(PRIORITY_HELP).toContain('lower numbers');
+    expect(POSITION_HELP).toContain('list order');
+    expect(IGNORE_BUDGET_LABEL).toContain('force into context');
+    expect(IGNORE_BUDGET_HELP).toContain('Hard insert');
   });
 });

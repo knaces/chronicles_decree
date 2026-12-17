@@ -14,6 +14,9 @@ const h = vi.hoisted(() => ({
   chat: null as any,
   route: null as any,
   openOverlay: null as any,
+  openChatSettings: null as any,
+  openContextInspector: null as any,
+  openExtensionViewer: null as any,
 }));
 
 vi.mock('vue-router', async () => {
@@ -68,8 +71,14 @@ vi.mock('@/stores', async () => {
 
 vi.mock('@/surfaces', () => {
   const openOverlay = vi.fn();
+  const openChatSettings = vi.fn();
+  const openContextInspector = vi.fn();
+  const openExtensionViewer = vi.fn();
   h.openOverlay = openOverlay;
-  return { openOverlay };
+  h.openChatSettings = openChatSettings;
+  h.openContextInspector = openContextInspector;
+  h.openExtensionViewer = openExtensionViewer;
+  return { openOverlay, openChatSettings, openContextInspector, openExtensionViewer };
 });
 
 vi.mock('@/components/chat/Composer.vue', () => ({
@@ -130,6 +139,7 @@ beforeEach(() => {
     hasMoreRows: false,
     resyncing: false,
     actionError: null,
+    chatHealth: 'ok',
   });
   h.route.name = 'chat';
   h.route.path = '/chat/c1';
@@ -220,6 +230,28 @@ describe('ChatView live-region announcements', () => {
     expect(loading.exists()).toBe(true);
     expect(loading.text()).toContain('Loading chat...');
     expect(wrapper.find('[role="log"]').exists()).toBe(false);
+  });
+
+  it('wires the context bar openers to surface reachability helpers', async () => {
+    const row = makeRow({ id: 'row-1', position: 1 });
+    h.chat.rows = [row];
+    h.chat.turns = [
+      { ...makeTurn('turn-1', [row]), turnOrdinal: 3 },
+    ];
+    const wrapper = mountChatView();
+    const bar = wrapper.find('[role="group"][aria-label="Chat context"]');
+    expect(bar.exists()).toBe(true);
+    expect(bar.text()).toContain('Turn 3');
+    expect(bar.text()).toContain('Synced');
+
+    await wrapper.find('button[aria-label="Open context inspector"]').trigger('click');
+    expect(h.openContextInspector).toHaveBeenCalledWith('c1');
+    await wrapper.find('button[aria-label="Open extension data"]').trigger('click');
+    expect(h.openExtensionViewer).toHaveBeenCalledWith('c1');
+    await wrapper.find('button[aria-label="Open chat settings"]').trigger('click');
+    expect(h.openChatSettings).toHaveBeenCalledWith('c1');
+    const jump = wrapper.find('button[aria-label="Jump to latest messages"]');
+    expect(jump.exists()).toBe(true);
   });
 });
 

@@ -5,9 +5,12 @@ import {
   CHAT_HISTORY_KEYS,
   CHAT_IMAGE_KEYS,
   CHAT_PARTY_KEYS,
+  CHAT_SETTING_DEFS,
   IMAGE_OVERRIDE_FIELDS,
   buildChatSettingsPatch,
   buildPartyPutInput,
+  chatSettingDef,
+  chatSettingKind,
   chatSettingValues,
   clearOverrideField,
   createChatSettingsDraft,
@@ -16,6 +19,7 @@ import {
   inputValueToString,
   isChatSettingsDraftDirty,
   isPartyDraftDirty,
+  parseChatSettingInput,
   parseSectionInput,
   parseTriggerList,
   resolvedSectionHint,
@@ -147,6 +151,105 @@ describe('chat settings draft and patch', () => {
       'party.generation_connection_id',
     ]);
     expect(IMAGE_OVERRIDE_FIELDS).toEqual(CHAT_IMAGE_KEYS);
+  });
+
+  it('treats lifecycle keys as reserved and leaves unknown keys untouched', () => {
+    const baseline: ChatSettings = {
+      values: {
+        universe_id: 'u1',
+        scenario: 'night',
+        greetings: ['hi'],
+        greeting_index: 0,
+        'future.unknown': { nested: true },
+        'context.settings.max_tokens': 1024,
+      },
+      revision: 1,
+      updated_at: 1,
+    };
+    const draft = createChatSettingsDraft(baseline);
+    expect(draft.overrides).toEqual({
+      'future.unknown': { nested: true },
+      'context.settings.max_tokens': 1024,
+    });
+    draft.overrides = setOverrideField(draft.overrides, 'context.settings.max_tokens', 2048);
+    expect(buildChatSettingsPatch(baseline, draft)).toEqual({
+      patch: { 'context.settings.max_tokens': 2048 },
+      clear: [],
+    });
+  });
+
+  it('maps every registered server key to an explicit value kind', () => {
+    expect(chatSettingKind('context.settings.max_tokens')).toBe('integer');
+    expect(chatSettingKind('context.settings.rebuild_turns')).toBe('integer');
+    expect(chatSettingKind('toggles.instructions')).toBe('boolmap');
+    expect(chatSettingKind('toggles.promptbook')).toBe('boolmap');
+    expect(chatSettingKind('actions.toggles.db')).toBe('boolean');
+    expect(chatSettingKind('party.enabled')).toBe('boolean');
+    expect(chatSettingKind('party.response_connection_id')).toBe('connection');
+    expect(chatSettingKind('party.generation_connection_id')).toBe('connection');
+    expect(chatSettingKind('image.connection_id')).toBe('image-connection');
+    expect(chatSettingKind('image.cfg')).toBe('number');
+    expect(chatSettingKind('image.width')).toBe('integer');
+    expect(chatSettingKind('history.main_turns')).toBe('integer');
+    expect(chatSettingKind('history.older_images')).toBe('integer');
+    expect(chatSettingKind('greeting_index')).toBe('integer');
+    expect(chatSettingKind('promptbook.refs')).toBe('string-array');
+    expect(chatSettingKind('connection_id')).toBe('connection');
+    expect(chatSettingKind('regex.disabled')).toBe('string-array');
+    expect(chatSettingKind('unknown.key')).toBeUndefined();
+    for (const def of CHAT_SETTING_DEFS) {
+      expect(chatSettingDef(def.key)).toBe(def);
+    }
+    for (const key of [
+      ...CHAT_GENERAL_KEYS,
+      ...CHAT_PARTY_KEYS,
+      ...CHAT_IMAGE_KEYS,
+      ...CHAT_HISTORY_KEYS,
+    ]) {
+      expect(chatSettingDef(key)?.editable).toBe(true);
+    }
+  });
+
+  it('parses override inputs to exact JSON types and rejects mismatches', () => {
+    expect(parseChatSettingInput('context.settings.max_tokens', 2048)).toEqual({
+      ok: true,
+      value: 2048,
+    });
+    expect(parseChatSettingInput('context.settings.max_tokens', '2048')).toEqual({
+      ok: true,
+      value: 2048,
+    });
+    expect(parseChatSettingInput('context.settings.max_tokens', 0).ok).toBe(false);
+    expect(parseChatSettingInput('context.settings.max_tokens', 1.5).ok).toBe(false);
+    expect(parseChatSettingInput('context.settings.max_tokens', '').ok).toBe(true);
+    expect(parseChatSettingInput('context.settings.rebuild_turns', 0)).toEqual({
+      ok: true,
+      value: 0,
+    });
+    expect(parseChatSettingInput('actions.toggles.db', true)).toEqual({ ok: true, value: true });
+    expect(parseChatSettingInput('actions.toggles.db', 'false')).toEqual({
+      ok: true,
+      value: false,
+    });
+    expect(parseChatSettingInput('actions.toggles.db', 'yes').ok).toBe(false);
+    expect(parseChatSettingInput('toggles.instructions', '{"intro": false}')).toEqual({
+      ok: true,
+      value: { intro: false },
+    });
+    expect(parseChatSettingInput('toggles.instructions', '{"intro": 1}').ok).toBe(false);
+    expect(parseChatSettingInput('toggles.instructions', '[]').ok).toBe(false);
+    expect(parseChatSettingInput('image.cfg', 6.5)).toEqual({ ok: true, value: 6.5 });
+    expect(parseChatSettingInput('image.cfg', 0).ok).toBe(false);
+    expect(parseChatSettingInput('party.response_connection_id', 'c1')).toEqual({
+      ok: true,
+      value: 'c1',
+    });
+    expect(parseChatSettingInput('party.response_connection_id', '')).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(parseChatSettingInput('party.response_connection_id', 5).ok).toBe(false);
+    expect(parseChatSettingInput('unknown.key', 1).ok).toBe(false);
   });
 });
 

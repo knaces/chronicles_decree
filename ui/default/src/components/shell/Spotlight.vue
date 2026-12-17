@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Spotlight command palette (Ctrl/Cmd+K): destinations (pages, library,
-// settings tabs), recent chats, and actions (new chat, theme, rails, job
-// dock, window surfaces, restore windows, log out) with keyboard navigation.
+// Spotlight command palette (Ctrl/Cmd+K): destinations and settings tabs from
+// the single navigation registry (admin tabs gated), recent chats, and actions
+// (shortcuts, theme, rails, job dock, window surfaces, restore windows, log
+// out) with keyboard navigation.
 import { computed, nextTick, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Dialog, InputText, Message } from 'openvue';
-import { useChatsStore, useJobsStore, useUiStateStore } from '@/stores';
+import { useChatsStore, useJobsStore, useSessionStore, useUiStateStore } from '@/stores';
 import {
   openPageWindow,
   openSurfaceWindow,
@@ -17,6 +18,11 @@ import { useAppTheme } from '@/composables/useAppTheme';
 import { formatDateTime } from '@/composables/format';
 import { useLogout } from '@/composables/useLogout';
 import {
+  NAV_ACTIONS,
+  PRIMARY_DESTINATIONS,
+  settingsNavTabs,
+} from '@/components/shell/navigation';
+import {
   filterSpotlightItems,
   flattenSpotlightSections,
   groupSpotlightItems,
@@ -25,12 +31,16 @@ import {
 import type { SpotlightItem } from '@/composables/spotlight';
 
 const props = defineProps<{ visible: boolean }>();
-const emit = defineEmits<{ (e: 'update:visible', value: boolean): void }>();
+const emit = defineEmits<{
+  (e: 'update:visible', value: boolean): void;
+  (e: 'open-shortcuts'): void;
+}>();
 
 const route = useRoute();
 const router = useRouter();
 const chats = useChatsStore();
 const jobs = useJobsStore();
+const session = useSessionStore();
 const ui = useUiStateStore();
 const { toggle: toggleTheme } = useAppTheme();
 const { logout } = useLogout();
@@ -38,30 +48,6 @@ const { logout } = useLogout();
 const query = ref('');
 const selectedIndex = ref(0);
 const searchInput = ref<ComponentPublicInstance | null>(null);
-
-const SETTINGS_TABS: ReadonlyArray<{ tab: string; label: string }> = [
-  { tab: 'profile', label: 'Profile' },
-  { tab: 'defaults', label: 'Defaults' },
-  { tab: 'compression', label: 'Compression' },
-  { tab: 'scroll', label: 'Scroll' },
-  { tab: 'connections', label: 'Connections' },
-  { tab: 'roles', label: 'Connection roles' },
-  { tab: 'queue', label: 'Queue' },
-  { tab: 'images', label: 'Images' },
-  { tab: 'quick-replies', label: 'Quick replies' },
-  { tab: 'regex', label: 'Regex' },
-  { tab: 'shared', label: 'Shared' },
-  { tab: 'account', label: 'Account' },
-  { tab: 'about', label: 'About' },
-  { tab: 'debug', label: 'Debug' },
-];
-
-const LIBRARY_LINKS: ReadonlyArray<{ kind: string; label: string }> = [
-  { kind: 'universes', label: 'Universes' },
-  { kind: 'characters', label: 'Characters' },
-  { kind: 'lorebook', label: 'Lorebooks' },
-  { kind: 'promptbook', label: 'Promptbook' },
-];
 
 const activeChatId = computed<string | null>(() => {
   const raw = route.params.id;
@@ -86,33 +72,25 @@ function queryForWindow(query: Record<string, unknown>): Record<string, string |
 const items = computed<SpotlightItem[]>(() => {
   const list: SpotlightItem[] = [];
 
-  // Pages: landing, library kinds, settings tabs, dev kitchen sink.
-  list.push({
-    id: 'page:landing',
-    group: 'Pages',
-    label: 'Explorer',
-    detail: 'Landing / chat list',
-    keywords: 'home chats landing',
-    run: () => navigate('/'),
-  });
-  for (const link of LIBRARY_LINKS) {
+  // Pages: primary destinations and visible settings tabs from the registry.
+  for (const dest of PRIMARY_DESTINATIONS) {
     list.push({
-      id: `page:library:${link.kind}`,
+      id: `page:dest:${dest.id}`,
       group: 'Pages',
-      label: link.label,
-      detail: `Library / ${link.label}`,
-      keywords: 'library collections',
-      run: () => navigate(`/library/${link.kind}`),
+      label: dest.label,
+      detail: dest.description,
+      keywords: dest.keywords,
+      run: () => navigate(dest.to),
     });
   }
-  for (const tab of SETTINGS_TABS) {
+  for (const navTab of settingsNavTabs(session.isAdmin)) {
     list.push({
-      id: `page:settings:${tab.tab}`,
-      group: 'Pages',
-      label: `Settings: ${tab.label}`,
-      detail: `Settings / ${tab.label}`,
-      keywords: 'preferences configuration',
-      run: () => navigate(`/settings/${tab.tab}`),
+      id: `page:settings:${navTab.tab.slug}`,
+      group: 'Settings',
+      label: navTab.spotlightLabel,
+      detail: navTab.detail,
+      keywords: `settings preferences configuration ${navTab.groupLabel} ${navTab.tab.slug}`,
+      run: () => navigate(navTab.path),
     });
   }
   if (import.meta.env.DEV) {
@@ -138,22 +116,40 @@ const items = computed<SpotlightItem[]>(() => {
     });
   }
 
-  // Actions.
-  list.push({
-    id: 'action:new-chat',
-    group: 'Actions',
-    label: 'New chat',
-    detail: 'Open the explorer and focus the new-chat form',
-    keywords: 'create start',
-    run: () => navigate({ path: '/', query: { new: '1' } }),
-  });
-  list.push({
-    id: 'action:toggle-theme',
-    group: 'Actions',
-    label: 'Toggle light/dark theme',
-    keywords: 'appearance dark light',
-    run: () => toggleTheme(),
-  });
+  // Actions (metadata from the shared registry; one owner per action surface).
+  for (const action of NAV_ACTIONS) {
+    const id = `action:${action.id}`;
+    if (action.id === 'shortcuts') {
+      list.push({
+        id,
+        group: 'Actions',
+        label: action.label,
+        detail: action.description,
+        keywords: action.keywords,
+        run: () => emit('open-shortcuts'),
+      });
+    } else if (action.id === 'toggle-theme') {
+      list.push({
+        id,
+        group: 'Actions',
+        label: action.label,
+        detail: action.description,
+        keywords: action.keywords,
+        run: () => toggleTheme(),
+      });
+    } else if (action.id === 'logout') {
+      list.push({
+        id,
+        group: 'Actions',
+        label: action.label,
+        detail: action.description,
+        keywords: action.keywords,
+        run: () => {
+          void logout();
+        },
+      });
+    }
+  }
   list.push({
     id: 'action:toggle-left-rail',
     group: 'Actions',
@@ -229,14 +225,6 @@ const items = computed<SpotlightItem[]>(() => {
     keywords: 'popout multi-monitor restore',
     run: () => {
       restoreWindows();
-    },
-  });
-  list.push({
-    id: 'action:logout',
-    group: 'Actions',
-    label: 'Log out',
-    run: () => {
-      void logout();
     },
   });
 

@@ -9,6 +9,7 @@ import { useChatStore, useChatsStore, useJobsStore, useUiStateStore } from '@/st
 import { closeOverlay, overlayState } from '@/surfaces';
 import { useHotkeys } from '@/composables/useHotkeys';
 import { useMediaQuery } from '@/composables/useMediaQuery';
+import { settingsDestinationTarget } from '@/components/shell/navigation';
 import AppHeader from '@/components/shell/AppHeader.vue';
 import RailPanel from '@/components/shell/RailPanel.vue';
 import OverlayHost from '@/components/shell/OverlayHost.vue';
@@ -85,7 +86,7 @@ function openHelp(): void {
 useHotkeys({
   'global.spotlight': openSpotlight,
   'global.settings': () => {
-    void router.push('/settings/profile');
+    void router.push(settingsDestinationTarget());
   },
   'global.toggleLeftRail': () => toggleRail('left'),
   'global.toggleRightRail': () => toggleRail('right'),
@@ -183,7 +184,7 @@ watchEffect(() => {
     <JobDock />
     <OverlayHost />
 
-    <Spotlight v-model:visible="spotlightOpen" />
+    <Spotlight v-model:visible="spotlightOpen" @open-shortcuts="openHelp" />
     <ShortcutHelp v-model:visible="helpOpen" />
   </div>
 </template>

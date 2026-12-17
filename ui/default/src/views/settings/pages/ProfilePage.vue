@@ -16,6 +16,7 @@ import { useCollectionsStore, useSessionStore, useSettingsStore, useUiStateStore
 import type { JsonObject } from '@/contracts/common';
 import type { UiError } from '@/stores';
 import { useAppTheme } from '@/composables/useAppTheme';
+import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import SeedBadge from '@/components/settings/SeedBadge.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import ConflictBanner from '@/components/settings/ConflictBanner.vue';
@@ -140,8 +141,8 @@ function setPromptbookRefs(value: unknown): void {
   promptbookDraft.value = Array.isArray(value) ? value.map(String) : [];
 }
 
-async function savePromptbook(): Promise<void> {
-  if (!promptbookDirty.value || promptbookBusy.value) return;
+async function savePromptbook(): Promise<boolean> {
+  if (!promptbookDirty.value || promptbookBusy.value) return false;
   promptbookBusy.value = true;
   try {
     const ok = await applyProfilePatch(
@@ -149,6 +150,7 @@ async function savePromptbook(): Promise<void> {
       { adopt: true },
     );
     if (ok) rawStatus.value = 'Promptbook refs saved.';
+    return ok;
   } finally {
     promptbookBusy.value = false;
   }
@@ -185,9 +187,9 @@ function formatPatch(): void {
   if (patchParse.value.ok) patchText.value = formatJsonText(patchParse.value.value);
 }
 
-async function saveRawPatch(): Promise<void> {
+async function saveRawPatch(): Promise<boolean> {
   patchAttempted.value = true;
-  if (!patchParse.value.ok || saving.value) return;
+  if (!patchParse.value.ok || saving.value) return false;
   const patch = patchParse.value.value as JsonObject;
   const ok = await applyProfilePatch(patch, { adopt: true });
   if (ok) {
@@ -195,6 +197,14 @@ async function saveRawPatch(): Promise<void> {
     patchAttempted.value = false;
     rawStatus.value = 'Profile config patch applied.';
   }
+  return ok;
+}
+
+const patchDirty = computed(() => patchText.value.trim() !== '{}');
+
+function discardRawPatch(): void {
+  patchText.value = '{}';
+  patchAttempted.value = false;
 }
 
 // --- UI preferences ----------------------------------------------------------
@@ -218,12 +228,16 @@ const prefError = computed<UiError | null>(() => {
   return null;
 });
 
-async function writePref(key: 'theme' | 'confirmStop' | 'quickReplySend' | 'historyFilters', value: unknown): Promise<void> {
+async function writePref(
+  key: 'theme' | 'confirmStop' | 'quickReplySend' | 'historyFilters',
+  value: unknown,
+): Promise<boolean> {
   uiMessage.value = null;
   const ok = await uiState.setPref(key, value);
   if (!ok) {
     uiMessage.value = uiState.errorFor('ui.prefs', key, 'ui')?.message ?? 'Could not save preference';
   }
+  return ok;
 }
 
 function setThemeMode(mode: string | null | undefined): void {
@@ -232,12 +246,12 @@ function setThemeMode(mode: string | null | undefined): void {
   theme.setMode(next);
 }
 
-function saveHistoryFilters(): void {
+async function saveHistoryFilters(): Promise<boolean> {
   const filters: Record<string, string> = {};
   if (historyDraft.role) filters.role = historyDraft.role;
   if (historyDraft.origin) filters.origin = historyDraft.origin;
   if (historyDraft.sort) filters.sort = historyDraft.sort;
-  void writePref('historyFilters', filters);
+  return writePref('historyFilters', filters);
 }
 
 function clearHistoryFilters(): void {
@@ -277,6 +291,25 @@ const QUICK_REPLY_OPTIONS = [
   { label: 'Insert into composer', value: 'insert' },
   { label: 'Send immediately', value: 'send' },
 ];
+
+useSettingsDraftGuard({
+  id: 'profile',
+  label: 'Profile settings',
+  dirty: () =>
+    promptbookDirty.value || patchDirty.value || historyDirty.value,
+  save: async () => {
+    let ok = true;
+    if (promptbookDirty.value) ok = (await savePromptbook()) && ok;
+    if (patchDirty.value) ok = (await saveRawPatch()) && ok;
+    if (historyDirty.value) ok = (await saveHistoryFilters()) && ok;
+    return ok;
+  },
+  discard: () => {
+    if (promptbookDirty.value) adoptPromptbook();
+    if (patchDirty.value) discardRawPatch();
+    if (historyDirty.value) syncHistoryDraft();
+  },
+});
 
 onMounted(() => {
   void settings.ensureLoaded();
@@ -340,6 +373,7 @@ onMounted(() => {
               display="chip"
               placeholder="No promptbook extras"
               filter
+              :show-toggle-all="false"
               style="width: 100%"
               @update:model-value="setPromptbookRefs"
             />

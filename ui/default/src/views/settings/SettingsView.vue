@@ -5,15 +5,25 @@ import {
   defineComponent,
   h,
   nextTick,
+  onBeforeUnmount,
+  onMounted,
   ref,
   shallowRef,
   watch,
 } from 'vue';
 import type { Component } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from 'vue-router';
 import { Button, Message, Select, Skeleton } from 'openvue';
+import { AngleLeftIcon } from '@/design';
 import { useSessionStore } from '@/stores';
 import { useMediaQuery } from '@/composables/useMediaQuery';
+import {
+  discardDirtySettingsDrafts,
+  hasDirtySettingsDrafts,
+  saveDirtySettingsDrafts,
+  settingsGuardSummaries,
+} from '@/composables/useSettingsDraftGuard';
+import SettingsGuardDialog from '@/components/settings/SettingsGuardDialog.vue';
 import {
   resolveSettingsTab,
   settingsGroupsFor,
@@ -26,7 +36,8 @@ import type { SettingsTabSlug } from '@/components/settings/settings-helpers';
 // Generation, Data, Account, Admin), admin gating, and fallback redirect for
 // unknown/unauthorized tabs to the first visible page. Each page is a lazy
 // async chunk kept alive per tab so local state/drafts survive tab switches;
-// scroll position is remembered per tab slug.
+// scroll position is remembered per tab slug. A persistent top-right close
+// control and route-leave dirty guard protect drafts across settings pages.
 
 const PAGE_LOADERS: Record<SettingsTabSlug, () => Promise<{ default: Component }>> = {
   profile: () => import('./pages/ProfilePage.vue'),
@@ -48,6 +59,7 @@ const PAGE_LOADERS: Record<SettingsTabSlug, () => Promise<{ default: Component }
   companion: () => import('./pages/CompanionPage.vue'),
   backup: () => import('./pages/BackupPage.vue'),
   users: () => import('./pages/UsersPage.vue'),
+  audit: () => import('./pages/AuditPage.vue'),
 };
 
 const SettingsPageSkeleton = defineComponent({
@@ -97,7 +109,7 @@ const activeTab = computed<SettingsTabSlug>(() => resolved.value.tab);
 const activeDef = computed(() => settingsTab(activeTab.value));
 const groups = computed(() => settingsGroupsFor(session.isAdmin));
 
-const mainEl = ref<HTMLElement | null>(null);
+const scrollEl = ref<HTMLElement | null>(null);
 const scrollByTab = new Map<SettingsTabSlug, number>();
 const pageErrors = ref<Partial<Record<SettingsTabSlug, string>>>({});
 const pageVersions = ref<Partial<Record<SettingsTabSlug, number>>>({});
@@ -107,13 +119,13 @@ const pageVersions = ref<Partial<Record<SettingsTabSlug, number>>>({});
 const PAGE_CACHE_MAX = 8;
 
 function saveScroll(slug: SettingsTabSlug): void {
-  const el = mainEl.value;
+  const el = scrollEl.value;
   if (!el) return;
   scrollByTab.set(slug, el.scrollTop);
 }
 
 function restoreScroll(slug: SettingsTabSlug): void {
-  const el = mainEl.value;
+  const el = scrollEl.value;
   if (!el || activeTab.value !== slug) return;
   el.scrollTop = scrollByTab.get(slug) ?? 0;
 }
@@ -192,6 +204,98 @@ watch(
   },
   { immediate: true },
 );
+
+// --- Close/back + route-leave dirty guard ----------------------------------
+
+const guardOpen = ref(false);
+const guardBusy = ref(false);
+const guardError = ref<string | null>(null);
+const guardActionLabel = ref('Leaving settings');
+const guardSummaries = computed(() => settingsGuardSummaries());
+let pendingAction: (() => void | Promise<void>) | null = null;
+let bypassLeaveGuard = false;
+
+function requestLeave(
+  action: () => void | Promise<void>,
+  label = 'Leaving settings',
+): void {
+  if (!hasDirtySettingsDrafts()) {
+    void action();
+    return;
+  }
+  pendingAction = action;
+  guardActionLabel.value = label;
+  guardError.value = null;
+  guardOpen.value = true;
+}
+
+async function runPendingAction(): Promise<void> {
+  const action = pendingAction;
+  pendingAction = null;
+  guardOpen.value = false;
+  guardBusy.value = false;
+  guardError.value = null;
+  if (action) await action();
+}
+
+async function guardSave(): Promise<void> {
+  if (guardBusy.value) return;
+  guardBusy.value = true;
+  guardError.value = null;
+  const failures = await saveDirtySettingsDrafts();
+  if (failures.length > 0) {
+    guardBusy.value = false;
+    guardError.value = failures
+      .map((entry) => `${entry.label}: ${entry.message}`)
+      .join('; ');
+    return;
+  }
+  await runPendingAction();
+}
+
+function guardDiscard(): void {
+  if (guardBusy.value) return;
+  discardDirtySettingsDrafts();
+  void runPendingAction();
+}
+
+function guardStay(): void {
+  pendingAction = null;
+  guardOpen.value = false;
+  guardError.value = null;
+}
+
+function closeSettings(): void {
+  requestLeave(() => {
+    void router.push('/');
+  }, 'Closing settings');
+}
+
+onBeforeRouteLeave((to) => {
+  if (bypassLeaveGuard) return true;
+  if (!hasDirtySettingsDrafts()) return true;
+  requestLeave(() => {
+    bypassLeaveGuard = true;
+    void router.push(to.fullPath).finally(() => {
+      bypassLeaveGuard = false;
+    });
+  }, 'Leaving settings');
+  return false;
+});
+
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (!hasDirtySettingsDrafts()) return;
+  event.preventDefault();
+  event.returnValue = '';
+}
+
+onMounted(() => {
+  if (typeof window !== 'undefined') window.addEventListener('beforeunload', onBeforeUnload);
+});
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('beforeunload', onBeforeUnload);
+});
 </script>
 
 <template>
@@ -226,36 +330,69 @@ watch(
           </ul>
         </div>
       </nav>
-      <RouterLink to="/" class="settings-back-link">Back to app</RouterLink>
+      <div class="settings-nav-spacer"></div>
     </aside>
 
-    <main
-      ref="mainEl"
-      class="settings-main u-col u-gap-3 u-grow u-scroll-y"
-      aria-label="Settings content"
-    >
-      <div v-if="resolved.redirect" class="u-col u-gap-2" aria-busy="true" aria-label="Loading settings">
-        <Skeleton width="40%" height="1.4rem" />
-        <Skeleton width="100%" height="6rem" border-radius="8px" />
-      </div>
-      <template v-else>
-        <header class="u-col u-gap-1">
-          <h1 style="margin: 0; font-size: 1.35rem">{{ activeDef.label }}</h1>
-          <p class="u-muted" style="margin: 0; font-size: 0.88rem">{{ activeDef.description }}</p>
-        </header>
-        <div v-if="pageError" class="u-col u-gap-2" role="alert">
-          <Message severity="error" :closable="false">
-            Could not load {{ activeDef.label }}: {{ pageError }}
-          </Message>
-          <div>
-            <Button label="Retry" size="small" @click="retryPage(activeTab)" />
-          </div>
+    <main class="settings-pane u-col">
+      <header class="settings-topbar u-flex u-gap-2">
+        <div class="u-col u-grow" style="min-width: 0">
+          <template v-if="resolved.redirect">
+            <Skeleton width="40%" height="1.4rem" />
+            <Skeleton width="60%" height="0.9rem" />
+          </template>
+          <template v-else>
+            <h1 class="settings-topbar__title">{{ activeDef.label }}</h1>
+            <p class="settings-topbar__description u-muted">{{ activeDef.description }}</p>
+          </template>
         </div>
-        <KeepAlive :max="PAGE_CACHE_MAX">
-          <component :is="pageComponent" :key="pageKey" v-if="!pageError" />
-        </KeepAlive>
-      </template>
+        <Button
+          class="settings-close"
+          size="small"
+          severity="secondary"
+          outlined
+          aria-label="Close settings"
+          @click="closeSettings"
+        >
+          <template #icon><AngleLeftIcon width="14" height="14" aria-hidden="true" /></template>
+          <span>Close settings</span>
+        </Button>
+      </header>
+
+      <div
+        ref="scrollEl"
+        class="settings-main u-col u-gap-3 u-grow u-scroll-y"
+        aria-label="Settings content"
+      >
+        <div v-if="resolved.redirect" class="u-col u-gap-2" aria-busy="true" aria-label="Loading settings">
+          <Skeleton width="40%" height="1.4rem" />
+          <Skeleton width="100%" height="6rem" border-radius="8px" />
+        </div>
+        <template v-else>
+          <div v-if="pageError" class="u-col u-gap-2" role="alert">
+            <Message severity="error" :closable="false">
+              Could not load {{ activeDef.label }}: {{ pageError }}
+            </Message>
+            <div>
+              <Button label="Retry" size="small" @click="retryPage(activeTab)" />
+            </div>
+          </div>
+          <KeepAlive :max="PAGE_CACHE_MAX">
+            <component :is="pageComponent" :key="pageKey" v-if="!pageError" />
+          </KeepAlive>
+        </template>
+      </div>
     </main>
+
+    <SettingsGuardDialog
+      :visible="guardOpen"
+      :summaries="guardSummaries"
+      :action-label="guardActionLabel"
+      :busy="guardBusy"
+      :error="guardError"
+      @save="guardSave"
+      @discard="guardDiscard"
+      @stay="guardStay"
+    />
   </div>
 </template>
 
@@ -283,6 +420,9 @@ watch(
 }
 .settings-nav > * {
   flex: 0 0 auto;
+}
+.settings-nav-spacer {
+  flex: 1 1 auto;
 }
 .settings-group-title {
   margin: 0;
@@ -318,10 +458,28 @@ watch(
   border-color: var(--p-content-border-color, rgba(127, 127, 127, 0.25));
   font-weight: 600;
 }
-.settings-back-link {
-  margin-top: auto;
-  font-size: 0.85rem;
-  padding: 0.35rem 0.55rem;
+.settings-pane {
+  min-width: 0;
+  min-height: 0;
+}
+.settings-topbar {
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
+  margin-bottom: 0.25rem;
+}
+.settings-topbar__title {
+  margin: 0;
+  font-size: 1.35rem;
+}
+.settings-topbar__description {
+  margin: 0;
+  font-size: 0.88rem;
+}
+.settings-close {
+  flex: none;
 }
 .settings-main {
   padding-bottom: 1rem;

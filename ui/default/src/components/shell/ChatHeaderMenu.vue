@@ -1,13 +1,14 @@
 <script setup lang="ts">
-// Active chat title + menu for the shell header (rename, chat settings,
-// starred notes, pop out chat window, close chat).
+// Active chat title + menu for the shell header (rename, starred notes, debug
+// diagnostics, open in new window, close chat). Search/context/extensions/chat
+// settings live in the ChatView main bar; turn details live in turn actions.
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Button, Dialog, InputText, Menu, Message, useToast } from 'openvue';
 import type { MenuItem } from 'openvue/menuitem';
 import { AngleDownIcon } from '@/design';
 import { useChatStore, useChatsStore } from '@/stores';
-import { openOverlay, openPageWindow } from '@/surfaces';
+import { openDebugDiagnostics, openOverlay, openPageWindow } from '@/surfaces';
 import { useConfirmAction } from '@/composables/useConfirmAction';
 
 const props = defineProps<{ chatId: string }>();
@@ -61,12 +62,12 @@ async function saveRename(): Promise<void> {
   toast.add({ severity: 'success', summary: 'Chat renamed', detail: trimmed, life: 2500 });
 }
 
-function openSettings(): void {
-  openOverlay('chat-settings', { surfaceId: 'chat-settings', chatId: props.chatId });
-}
-
 function openStarred(): void {
   openOverlay('starred', { surfaceId: 'starred', chatId: props.chatId });
+}
+
+function openDebug(): void {
+  openDebugDiagnostics(props.chatId);
 }
 
 function popOutChat(): void {
@@ -99,8 +100,8 @@ function closeChat(): void {
 
 const items = computed<MenuItem[]>(() => [
   { label: 'Rename...', command: openRename },
-  { label: 'Chat settings', command: openSettings },
   { label: 'Starred notes', command: openStarred },
+  { label: 'Debug diagnostics', command: openDebug },
   { label: 'Open in new window', command: popOutChat },
   { separator: true },
   { label: 'Close chat', command: closeChat },
