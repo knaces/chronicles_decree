@@ -38,7 +38,7 @@ All entities carry `created_by`, a dotted content `version`, tags, timestamps, a
 - Bundles never carry secrets or credentials; imports report unresolved references.
 - Identity names/versions follow the identity manager contract; no manager invents names or bumps versions.
 - Card content carries no promptbook refs; promptbook references live in profile/chat settings.
-- Card `cast` seeds the new-chat party roster; scenarios carry no scope field/resolver; `party_example` and `SheetData.Config` are dropped.
+- Card `cast` seeds the new-chat party roster; cast rows optionally carry `character_id` to link a library character sheet, while rows without one seed name-only roster members in card order (no library sheet is created; an unresolvable ref fails chat creation); scenarios carry no scope field/resolver; `party_example` and `SheetData.Config` are dropped.
 - Entity deletes remove owned media/assets and scoped rows.
 
 ## Failure modes

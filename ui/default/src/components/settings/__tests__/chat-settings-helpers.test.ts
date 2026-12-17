@@ -188,6 +188,8 @@ describe('chat settings draft and patch', () => {
     expect(chatSettingKind('party.response_connection_id')).toBe('connection');
     expect(chatSettingKind('party.generation_connection_id')).toBe('connection');
     expect(chatSettingKind('image.connection_id')).toBe('image-connection');
+    expect(chatSettingKind('image.text_connection_id')).toBe('connection');
+    expect(chatSettingKind('image.style')).toBe('string');
     expect(chatSettingKind('image.cfg')).toBe('number');
     expect(chatSettingKind('image.width')).toBe('integer');
     expect(chatSettingKind('history.main_turns')).toBe('integer');

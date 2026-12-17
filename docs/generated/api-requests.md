@@ -4800,7 +4800,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `instructions` | Instructions | `[]universe.InstructionSet` | no | nested shape: universe.InstructionSet |
 | `lorebook` | Lorebook | `[]universe.LoreEntry` | no | nested shape: universe.LoreEntry |
 | `note` | Note | `string` | no | - |
-| `party_example` | PartyExample | `string` | no | - |
 | `post_instructions` | PostInstructions | `[]universe.InstructionSet` | no | nested shape: universe.InstructionSet |
 | `regex` | Regex | `json.RawMessage` | no | - |
 | `scenarios` | Scenarios | `[]universe.Scenario` | no | nested shape: universe.Scenario |
@@ -4809,6 +4808,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `character_id` | CharacterID | `string` | no | - |
 | `config` | Config | `map[string]any` | no | - |
 | `created_by` | CreatedBy | `string` | no | - |
 | `description` | Description | `character.Entry` | yes | nested shape: character.Entry |
@@ -4855,5 +4855,4 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `name` | Name | `string` | yes | - |
 | `note` | Note | `string` | no | - |
 | `post_instruction` | PostInstruction | `string` | no | - |
-| `scope` | Scope | `[]string` | no | - |
 

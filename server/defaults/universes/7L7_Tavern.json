@@ -47,7 +47,6 @@
       }
     ],
     "note": "A generic social sandbox for one-to-many conversation at a bar, club, party, or gathering. Uses the attached party cast or a scenario-defined group; scenarios add venue flavor, not a fixed cast. Choose no scenario for a custom room and a blank editable greeting.",
-    "party_example": "When {{user}} speaks, the room answers unevenly. One regular gives a dry half-answer and keeps working. Another swings around to include {{user}} in the story. A third looks up, decides the question is interesting, and asks a better one.",
     "post_instructions": [
       {
         "default_toggle": true,

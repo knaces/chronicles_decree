@@ -233,6 +233,12 @@ type Options struct {
 	// non-nil error aborts the submission with no action row, job, or turn.
 	// Duplicate replays never invoke it.
 	ValidateAction func(ctx context.Context, owner Owner, typ string, payload map[string]any) error
+	// PrepareAction, when non-nil, runs after ValidateAction and before queue
+	// limits/insertion. A non-nil returned payload replaces the stored action
+	// and job payload (for example an admission settings snapshot); the body
+	// hash remains derived from the caller's original canonical payload. Nil
+	// keeps the validated payload unchanged. Duplicate replays never invoke it.
+	PrepareAction func(ctx context.Context, owner Owner, typ string, payload map[string]any) (map[string]any, error)
 	// TargetLockResolver, when non-nil, canonicalizes the admission target lock
 	// for one action inside the owner write transaction (chat DB tx for chat
 	// owners, profile DB tx otherwise). handled=false keeps the static analyzed

@@ -293,6 +293,13 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	chatOpts.InitChat = append(chatOpts.InitChat, func(ctx context.Context, tx storage.Tx) error {
 		return partyMgr.InitTx(ctx, tx)
 	})
+	chatOpts.InitChatWithInfo = append(chatOpts.InitChatWithInfo, func(ctx context.Context, tx storage.Tx, info chat.UniverseInfo) error {
+		seeds := make([]party.CastSeed, 0, len(info.Cast))
+		for _, row := range info.Cast {
+			seeds = append(seeds, party.CastSeed{Name: row.Name, CharacterID: row.CharacterID})
+		}
+		return partyMgr.SeedCastTx(ctx, tx, seeds)
+	})
 	chatOpts.CloneChat = append(chatOpts.CloneChat, func(ctx context.Context, srcTx, dstTx storage.Tx) error {
 		return partyMgr.Clone(ctx, srcTx, dstTx)
 	})
@@ -322,7 +329,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr)
 	promptSource := chat.NewPromptSource(chatManager, promptSourceDeps(resolver, partyMgr, extMgr, universes))
 	connResolver := newConnectionResolver(prov, chatManager, partyMgr, profile, m.defs)
-	imageSettings := imageSettingsProvider{profile: profile, defs: m.defs, chat: chatManager}
+	imageSettings := imageSettingsProvider{profile: profile, defs: m.defs, chat: chatManager, universes: universes}
 	imagesMgr, err = images.NewManager(images.Deps{
 		DB:                db,
 		Chat:              chatManager,
@@ -336,7 +343,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Scroll:            scrollEngine,
 		PromptSource:      promptSource,
 		Settings:          imageSettings,
-		EntityInfo:        imageEntityInfo(characters),
+		EntityInfo:        imageEntityInfo(characters, universes),
 		Clock:             m.clock,
 	})
 	if err != nil {
@@ -358,8 +365,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		ProfileSettings:    generationProfileSettings(profile, m.defs),
 		ConnectionResolver: connResolver.resolve,
 		AdmissionHint:      composeAdmissionHint(prov, imageSettings, func() *guided.Manager { return guidedMgr }),
-		OwnerExists:        generationOwnerExists(chatManager, characters),
+		OwnerExists:        generationOwnerExists(chatManager, characters, universes),
 		ValidateAction:     composeValidateAction(imagesMgr, func() *guided.Manager { return guidedMgr }),
+		PrepareAction:      imagesMgr.PrepareAction,
 		TargetLockResolver: imagesMgr.ResolveTargetLock,
 	})
 	if err != nil {

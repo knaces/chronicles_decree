@@ -9,6 +9,7 @@ import (
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/universe"
 	vals "chronicles-decree/server/internal/values"
 )
 
@@ -171,8 +172,9 @@ func genIntPath(values map[string]any, path string, target *int, min int) {
 
 // generationOwnerExists validates owner existence for action submission. Chat
 // owners must name an existing chat, character owners an existing character
-// sheet, guided owners carry an empty id, and universe actions are unsupported.
-func generationOwnerExists(chatManager *chat.Manager, characters *character.Manager) func(context.Context, generation.Owner) error {
+// sheet, universe owners an existing universe card, and guided owners carry an
+// empty id.
+func generationOwnerExists(chatManager *chat.Manager, characters *character.Manager, universes *universe.Manager) func(context.Context, generation.Owner) error {
 	return func(ctx context.Context, owner generation.Owner) error {
 		if ctx == nil {
 			ctx = context.Background()
@@ -195,13 +197,22 @@ func generationOwnerExists(chatManager *chat.Manager, characters *character.Mana
 				return err
 			}
 			return nil
+		case generation.OwnerUniverse:
+			if universes == nil {
+				return apperr.NotConfigured("universe manager is not configured")
+			}
+			if _, err := universes.Get(ctx, owner.ID); err != nil {
+				if apperr.Is(err, apperr.CodeNotFound) {
+					return apperr.NotFound("universe not found")
+				}
+				return err
+			}
+			return nil
 		case generation.OwnerGuided:
 			if owner.ID != "" {
 				return apperr.Validation("invalid owner", "guided owner id must be empty")
 			}
 			return nil
-		case generation.OwnerUniverse:
-			return apperr.NotFound("universe actions are not supported")
 		default:
 			return apperr.Validation("invalid owner", "unsupported owner kind")
 		}

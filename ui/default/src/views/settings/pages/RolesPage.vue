@@ -14,9 +14,9 @@ import {
 import { deepEqual, isConflictUiError } from '@/components/settings/settings-helpers';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 
-// Connection roles page: four pickers over real profile config role keys,
-// filtered by connection type, with default-role stars mirror, CAS save, and
-// conflict handling.
+// Connection roles page: capability-role pickers over real profile config role
+// keys, filtered by connection type, with default-role stars mirror, CAS save,
+// and conflict handling.
 
 type RoleDraft = Record<ConnectionRoleKey, string>;
 
@@ -32,6 +32,7 @@ function fromRoles(roles: ConnectionRoles | null | undefined): RoleDraft {
     'party.role.response_connection_id': text(roles?.['party.role.response_connection_id']),
     'party.role.generation_connection_id': text(roles?.['party.role.generation_connection_id']),
     'image.connection_id': text(roles?.['image.connection_id']),
+    'image.text_connection_id': text(roles?.['image.text_connection_id']),
     'guided.connection_id': text(roles?.['guided.connection_id']),
   };
 }
@@ -173,8 +174,8 @@ onMounted(() => {
           <div class="u-col u-gap-3">
             <Message severity="info" :closable="false">
               Choose which connection each role uses by default. Unset party roles fall back to the
-              chat connection per server precedence; image and guided roles require an explicit
-              connection when used.
+              chat connection per server precedence; image, image text, and guided roles require an
+              explicit connection when used. Party reply and generation roles must be set together.
             </Message>
             <Fieldset legend="Roles">
               <div class="u-col u-gap-3">

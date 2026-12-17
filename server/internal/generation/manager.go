@@ -317,6 +317,20 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 			return SubmitResult{}, err
 		}
 	}
+	if m.opts.PrepareAction != nil {
+		prepared, perr := m.opts.PrepareAction(ctx, owner, typ, payloadMap)
+		if perr != nil {
+			return SubmitResult{}, perr
+		}
+		if prepared != nil {
+			preparedCanonical, cerr := canonicalJSONMap(prepared)
+			if cerr != nil {
+				return SubmitResult{}, cerr
+			}
+			payloadMap = prepared
+			canonical = preparedCanonical
+		}
+	}
 	if spec.IsCancel {
 		res, err := m.submitCancelLocked(ctx, owner, typ, key, hash, canonical, payloadMap)
 		if err != nil {

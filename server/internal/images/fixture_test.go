@@ -49,6 +49,8 @@ type fakeSettings struct {
 	profile        ImageSettings
 	chats          map[string]ImageSettings
 	pieces         ImagePromptPieces
+	layers         ImageStyleLayers
+	chatLayers     map[string]ImageStyleLayers
 	chatConn       map[string]string
 	effectiveCalls int
 }
@@ -71,10 +73,25 @@ func (f *fakeSettings) PromptPieces(ctx context.Context) (ImagePromptPieces, err
 	return f.pieces, nil
 }
 
-func (f *fakeSettings) ChatConnectionID(ctx context.Context, chatID string) (string, error) {
+func (f *fakeSettings) ImageTextConnectionID(ctx context.Context, chatID string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.chatConn[chatID], nil
+}
+
+func (f *fakeSettings) StyleLayers(ctx context.Context, chatID string) (ImageStyleLayers, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if chatID != "" {
+		if l, ok := f.chatLayers[chatID]; ok {
+			return l, nil
+		}
+	}
+	out := f.layers
+	if out.Profile == "" {
+		out.Profile = f.pieces.Style
+	}
+	return out, nil
 }
 
 type promptSourceFunc func(ctx context.Context, chatID string) (scroll.Snapshot, error)
@@ -165,9 +182,10 @@ func newTestEnv(t *testing.T) *testEnv {
 			ConnectionID: "conn-image", MaxTokens: 1000, MaxTurns: 2,
 			Width: 1024, Height: 1024, Steps: 28, Cfg: 6.5,
 		},
-		chats:    map[string]ImageSettings{},
-		pieces:   ImagePromptPieces{Style: "watercolor", TextgenPre: "pre", TextgenPost: "post"},
-		chatConn: map[string]string{},
+		chats:      map[string]ImageSettings{},
+		pieces:     ImagePromptPieces{Style: "watercolor", TextgenPre: "pre", TextgenPost: "post"},
+		chatLayers: map[string]ImageStyleLayers{},
+		chatConn:   map[string]string{},
 	}
 	env.mediaMgr = media.NewManager(profileDB, mediaStore, clk.Now, media.Hooks{
 		EntityExists: func(ctx context.Context, kind, id string) error {
@@ -233,6 +251,7 @@ func newTestEnv(t *testing.T) *testEnv {
 			}, nil
 		},
 		ValidateAction:     imgMgr.ValidateAction,
+		PrepareAction:      imgMgr.PrepareAction,
 		TargetLockResolver: imgMgr.ResolveTargetLock,
 	})
 	if err != nil {

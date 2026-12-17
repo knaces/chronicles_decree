@@ -73,7 +73,7 @@ func (m *Manager) ResolveTargetLock(ctx context.Context, tx storage.Tx, owner ge
 		default:
 			return generation.TargetLock{}, false, nil
 		}
-	case generation.OwnerCharacter:
+	case generation.OwnerCharacter, generation.OwnerUniverse:
 		if typ != "image.generate" {
 			return generation.TargetLock{}, false, nil
 		}
@@ -81,7 +81,7 @@ func (m *Manager) ResolveTargetLock(ctx context.Context, tx storage.Tx, owner ge
 			return generation.TargetLock{}, false, err
 		}
 		return generation.TargetLock{
-			ChatID: "character:" + owner.ID,
+			ChatID: string(owner.Kind) + ":" + owner.ID,
 			Type:   "entity_image",
 		}, true, nil
 	default:

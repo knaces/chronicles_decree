@@ -128,11 +128,6 @@ func (m *Manager) validateData(data *CardData) error {
 			return apperr.Validation("duplicate card section name", sc.Name)
 		}
 		seen[sc.Name] = true
-		scope, err := m.hooks.normalizeScope(sc.Scope)
-		if err != nil {
-			return err
-		}
-		sc.Scope = scope
 	}
 	if err := m.validateLoreEntries(data.Lorebook, "data.lorebook"); err != nil {
 		return err
@@ -145,6 +140,7 @@ func (m *Manager) validateData(data *CardData) error {
 		row := &data.Cast[i]
 		row.Key = strings.TrimSpace(row.Key)
 		row.Name = strings.TrimSpace(row.Name)
+		row.CharacterID = strings.TrimSpace(row.CharacterID)
 		if row.Key == "" {
 			return apperr.Validation("cast key is required", fmt.Sprintf("data.cast[%d].key", i))
 		}

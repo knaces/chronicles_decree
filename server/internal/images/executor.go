@@ -82,19 +82,17 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		return nil, apperr.Validation("invalid action type", "unsupported chat image action type "+job.ActionType())
 	}
 
-	settings, err := m.effectiveSettings(ctx, chatID)
+	var admission *generation.ImageAdmissionSnapshot
+	if isRegenerate {
+		admission = regen.Snapshot
+	} else {
+		admission = payload.Snapshot
+	}
+	admit, err := admissionSnapshot(admission, nil)
 	if err != nil {
 		return nil, err
 	}
-	actionConn := ""
-	if isRegenerate {
-		if overrides.ConnectionID != nil {
-			actionConn = *overrides.ConnectionID
-		}
-	} else {
-		actionConn = payload.ConnectionID
-	}
-	connID := effectiveConnectionID(actionConn, settings.ConnectionID)
+	connID := admit.ConnectionID
 	snap, err := m.resolveImageConnection(ctx, connID)
 	if err != nil {
 		return nil, err
@@ -139,11 +137,11 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 			row.Prompt = strings.TrimSpace(payload.Prompt)
 			row.Negative = strings.TrimSpace(payload.Negative)
 			row.Focus = strings.TrimSpace(payload.Focus)
-			row.Width = firstPositive(payload.Width, settings.Width)
-			row.Height = firstPositive(payload.Height, settings.Height)
+			row.Width = firstPositive(payload.Width, admit.Width)
+			row.Height = firstPositive(payload.Height, admit.Height)
 			row.Seed = payload.Seed
-			row.Steps = firstPositive(payload.Steps, settings.Steps)
-			row.Cfg = firstPositiveFloat(payload.Cfg, settings.Cfg)
+			row.Steps = firstPositive(payload.Steps, admit.Steps)
+			row.Cfg = firstPositiveFloat(payload.Cfg, admit.Cfg)
 			if err := insertImageTx(ctx, tx, row); err != nil {
 				return err
 			}
@@ -225,7 +223,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		if ctx.Err() != nil {
 			return nil, m.cancelImage(ctx, chatID, row.ID, job)
 		}
-		resolved, terr := m.resolveChatPrompt(ctx, chatID, settings)
+		resolved, terr := m.resolveChatPrompt(ctx, chatID, admit)
 		if terr != nil {
 			if ctx.Err() != nil || errors.Is(terr, context.Canceled) {
 				return nil, m.cancelImage(ctx, chatID, row.ID, job)
@@ -266,6 +264,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		Steps:        row.Steps,
 		CFG:          row.Cfg,
 		Seed:         row.Seed,
+		Style:        admit.Style,
 	}
 	result, genErr := m.deps.GenerateImage(ctx, req)
 	if genErr != nil {
@@ -581,15 +580,8 @@ func capTextgenSnapshot(snap scroll.Snapshot, settings ImageSettings) (scroll.Sn
 	return snap, nil
 }
 
-func (m *Manager) resolveChatPrompt(ctx context.Context, chatID string, settings ImageSettings) (string, error) {
-	if m.deps.Settings == nil {
-		return "", apperr.NotConfigured("image settings provider is not configured")
-	}
-	chatConnID, err := m.deps.Settings.ChatConnectionID(ctx, chatID)
-	if err != nil {
-		return "", err
-	}
-	chatConnID = strings.TrimSpace(chatConnID)
+func (m *Manager) resolveChatPrompt(ctx context.Context, chatID string, admit generation.ImageAdmissionSnapshot) (string, error) {
+	chatConnID := strings.TrimSpace(admit.TextgenConnectionID)
 	if chatConnID == "" {
 		return "", apperr.NotConfigured("image textgen connection is not configured")
 	}
@@ -605,7 +597,12 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, chatID string, settings
 	if err != nil {
 		return "", err
 	}
-	snap, err = capTextgenSnapshot(snap, settings)
+	// Use the admission snapshot for the image prompt pieces and effective
+	// style so later profile/chat edits never alter an admitted job.
+	snap.ImagePrompts.Style = admit.Style
+	snap.ImagePrompts.Pre = admit.PromptPre
+	snap.ImagePrompts.Post = admit.PromptPost
+	snap, err = capTextgenSnapshot(snap, ImageSettings{MaxTokens: admit.MaxTokens, MaxTurns: admit.MaxTurns})
 	if err != nil {
 		return "", err
 	}
@@ -698,10 +695,16 @@ func imageRenderRules(snap scroll.Snapshot) scroll.RenderRules {
 
 // --- entity image flow ---
 
-func buildEntityPrompt(info EntityDetails, pieces ImagePromptPieces) string {
+func buildEntityPrompt(kind string, info EntityDetails, pieces ImagePromptPieces) string {
 	parts := make([]string, 0, 8)
 	if name := strings.TrimSpace(info.Name); name != "" {
-		parts = append(parts, "Portrait of "+name)
+		if kind == string(generation.OwnerUniverse) {
+			parts = append(parts, "Illustration of "+name)
+		} else {
+			parts = append(parts, "Portrait of "+name)
+		}
+	} else if kind == string(generation.OwnerUniverse) {
+		parts = append(parts, "Universe illustration")
 	} else {
 		parts = append(parts, "Character portrait")
 	}
@@ -746,9 +749,10 @@ func (m *Manager) cleanupCanceledEntityAsset(ctx context.Context, kind, entityID
 func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle) (map[string]any, error) {
 	owner := job.Owner()
 	entityID := strings.TrimSpace(owner.ID)
-	if owner.Kind != generation.OwnerCharacter || entityID == "" {
-		return nil, apperr.Validation("invalid owner", "entity image job requires a character owner")
+	if (owner.Kind != generation.OwnerCharacter && owner.Kind != generation.OwnerUniverse) || entityID == "" {
+		return nil, apperr.Validation("invalid owner", "entity image job requires a character or universe owner")
 	}
+	entityKind := string(owner.Kind)
 	if job.ActionType() != "image.generate" {
 		return nil, apperr.Validation("invalid action type", "unsupported entity image action type "+job.ActionType())
 	}
@@ -756,11 +760,11 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 	if err != nil {
 		return nil, err
 	}
-	settings, err := m.effectiveSettings(ctx, "")
+	admit, err := admissionSnapshot(payload.Snapshot, nil)
 	if err != nil {
 		return nil, err
 	}
-	connID := effectiveConnectionID(payload.ConnectionID, settings.ConnectionID)
+	connID := admit.ConnectionID
 	snap, err := m.resolveImageConnection(ctx, connID)
 	if err != nil {
 		return nil, err
@@ -786,25 +790,25 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 		if m.deps.Settings == nil {
 			return nil, apperr.NotConfigured("image settings provider is not configured")
 		}
-		info, ierr := m.deps.EntityInfo(ctx, "character", entityID)
+		info, ierr := m.deps.EntityInfo(ctx, entityKind, entityID)
 		if ierr != nil {
 			return nil, ierr
 		}
-		pieces, perr := m.deps.Settings.PromptPieces(ctx)
-		if perr != nil {
-			return nil, perr
-		}
-		prompt = buildEntityPrompt(info, pieces)
+		prompt = buildEntityPrompt(entityKind, info, ImagePromptPieces{
+			Style:       admit.Style,
+			TextgenPre:  admit.PromptPre,
+			TextgenPost: admit.PromptPost,
+		})
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	job.SetPhase("generating")
 	negative := strings.TrimSpace(payload.Negative)
-	width := firstPositive(payload.Width, settings.Width)
-	height := firstPositive(payload.Height, settings.Height)
-	steps := firstPositive(payload.Steps, settings.Steps)
-	cfg := firstPositiveFloat(payload.Cfg, settings.Cfg)
+	width := firstPositive(payload.Width, admit.Width)
+	height := firstPositive(payload.Height, admit.Height)
+	steps := firstPositive(payload.Steps, admit.Steps)
+	cfg := firstPositiveFloat(payload.Cfg, admit.Cfg)
 	result, genErr := m.deps.GenerateImage(ctx, provider.GenerateImageRequest{
 		ConnectionID: connID,
 		Prompt:       prompt,
@@ -814,6 +818,7 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 		Steps:        steps,
 		CFG:          cfg,
 		Seed:         payload.Seed,
+		Style:        admit.Style,
 	})
 	if genErr != nil {
 		if ctx.Err() != nil || errors.Is(genErr, context.Canceled) {
@@ -847,7 +852,7 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	asset, addErr := m.deps.Media.Add(ctx, "character", entityID, generated.Data, []string{"generated"}, prompt)
+	asset, addErr := m.deps.Media.Add(ctx, entityKind, entityID, generated.Data, []string{"generated"}, prompt)
 	if addErr != nil {
 		if ctx.Err() != nil || errors.Is(addErr, context.Canceled) {
 			return nil, cancelErr(ctx)
@@ -857,13 +862,13 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 		return nil, addErr
 	}
 	if ctx.Err() != nil {
-		return nil, m.cleanupCanceledEntityAsset(ctx, "character", entityID, asset)
+		return nil, m.cleanupCanceledEntityAsset(ctx, entityKind, entityID, asset)
 	}
 	job.SetImageID(asset.ID)
 	job.EmitArtifact("entity_image", asset)
 	return map[string]any{
 		"asset_id":    asset.ID,
-		"entity_kind": "character",
+		"entity_kind": entityKind,
 		"entity_id":   entityID,
 		"prompt":      prompt,
 		"status":      StatusReady,

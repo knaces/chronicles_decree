@@ -26,7 +26,6 @@
       }
     ],
     "note": "An asymmetric social-deduction and hidden-role engine (Werewolf/Mafia-style); global rules govern secret factions, day/night phases, votes, and information asymmetry while scenarios tune the cast and mechanics.",
-    "party_example": "A cast of distinct roles with asymmetric goals—such as concealed predators/saboteurs coordinating secretly, an investigative or protective specialist with partial leads, and ordinary townsfolk/crew trying to read behavior and vote accurately.",
     "post_instructions": [
       {
         "default_toggle": true,

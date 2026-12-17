@@ -24,6 +24,7 @@ export const CONNECTION_ROLE_KEYS = [
   'party.role.response_connection_id',
   'party.role.generation_connection_id',
   'image.connection_id',
+  'image.text_connection_id',
   'guided.connection_id',
 ] as const;
 export type ConnectionRoleKey = (typeof CONNECTION_ROLE_KEYS)[number];
@@ -82,6 +83,7 @@ export interface ProfileSectionSettings<T> {
 
 export interface ImageSettingsValues {
   connection_id?: string;
+  text_connection_id?: string;
   max_tokens?: number;
   max_turns?: number;
   width?: number;

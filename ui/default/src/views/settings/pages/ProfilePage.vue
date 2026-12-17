@@ -28,9 +28,11 @@ import {
   parseJsonObjectText,
 } from '@/components/settings/settings-helpers';
 
-// Profile page: identity summary, promptbook refs (`prompting.promptbook`),
-// raw profile-config merge patch editor with CAS conflict handling, and
-// UI-state preferences. Profile regex lives on the Regex page.
+// Profile page: identity summary, default promptbook refs
+// (`prompting.promptbook`) and default user lorebook attachments
+// (`prompting.lorebook`), raw profile-config merge patch editor with CAS
+// conflict handling, and UI-state preferences. Profile regex lives on the
+// Regex page.
 
 const settings = useSettingsStore();
 const session = useSessionStore();
@@ -66,7 +68,10 @@ async function applyProfilePatch(
     }
     await Promise.all([settings.refreshProfileConfig(), settings.refreshEffective()]);
     await nextTick();
-    if (opts.adopt !== false) adoptPromptbook();
+    if (opts.adopt !== false) {
+      adoptPromptbook();
+      adoptLorebook();
+    }
     pendingPatch.value = null;
     return true;
   } finally {
@@ -81,6 +86,7 @@ async function reloadProfile(): Promise<void> {
   await Promise.all([settings.refreshProfileConfig(), settings.refreshEffective()]);
   await nextTick();
   adoptPromptbook();
+  adoptLorebook();
 }
 
 async function overwriteProfile(): Promise<void> {
@@ -92,53 +98,74 @@ async function overwriteProfile(): Promise<void> {
   await applyProfilePatch(preferred, { adopt: true });
 }
 
-// --- Promptbook refs (`prompting.promptbook`) --------------------------------
+// --- Promptbook/lorebook default refs ----------------------------------------
 
-function promptbookFromValues(values: JsonObject | null | undefined): string[] {
+function promptingListFromValues(
+  values: JsonObject | null | undefined,
+  key: 'promptbook' | 'lorebook',
+): string[] {
   const prompting = values?.prompting;
   if (!isPlainObject(prompting)) return [];
-  const raw = prompting.promptbook;
+  const raw = prompting[key];
   if (!Array.isArray(raw)) return [];
   return raw.filter((entry): entry is string => typeof entry === 'string');
 }
 
-const promptbookBaseline = ref<string[]>(promptbookFromValues(settings.effective));
-const promptbookDraft = ref<string[]>(promptbookFromValues(settings.effective));
+const promptbookBaseline = ref<string[]>(promptingListFromValues(settings.effective, 'promptbook'));
+const promptbookDraft = ref<string[]>(promptingListFromValues(settings.effective, 'promptbook'));
 const promptbookDirty = computed(() => !deepEqual(promptbookDraft.value, promptbookBaseline.value));
 const promptbookBusy = ref(false);
 
 function adoptPromptbook(): void {
-  const next = promptbookFromValues(settings.effective);
+  const next = promptingListFromValues(settings.effective, 'promptbook');
   promptbookBaseline.value = next;
   promptbookDraft.value = [...next];
+}
+
+const lorebookBaseline = ref<string[]>(promptingListFromValues(settings.effective, 'lorebook'));
+const lorebookDraft = ref<string[]>(promptingListFromValues(settings.effective, 'lorebook'));
+const lorebookDirty = computed(() => !deepEqual(lorebookDraft.value, lorebookBaseline.value));
+const lorebookBusy = ref(false);
+
+function adoptLorebook(): void {
+  const next = promptingListFromValues(settings.effective, 'lorebook');
+  lorebookBaseline.value = next;
+  lorebookDraft.value = [...next];
 }
 
 watch(
   () => settings.effective,
   () => {
-    if (promptbookDirty.value || promptbookBusy.value) return;
-    adoptPromptbook();
+    if (!promptbookDirty.value && !promptbookBusy.value) adoptPromptbook();
+    if (!lorebookDirty.value && !lorebookBusy.value) adoptLorebook();
   },
   { deep: true },
 );
 
-const promptbookOptions = computed(() => {
-  const options = collections.listFor('promptbook').map((entity) => ({
+function refOptions(kind: 'promptbook' | 'lorebooks', draft: string[]) {
+  const options = collections.listFor(kind).map((entity) => ({
     label: String(entity.title || entity.name || entity.id),
     value: entity.id,
   }));
   const seen = new Set(options.map((option) => option.value));
-  for (const value of promptbookDraft.value) {
+  for (const value of draft) {
     if (!seen.has(value)) {
       seen.add(value);
       options.push({ label: `${value} (not loaded)`, value });
     }
   }
   return options;
-});
+}
+
+const promptbookOptions = computed(() => refOptions('promptbook', promptbookDraft.value));
+const lorebookOptions = computed(() => refOptions('lorebooks', lorebookDraft.value));
 
 function setPromptbookRefs(value: unknown): void {
   promptbookDraft.value = Array.isArray(value) ? value.map(String) : [];
+}
+
+function setLorebookRefs(value: unknown): void {
+  lorebookDraft.value = Array.isArray(value) ? value.map(String) : [];
 }
 
 async function savePromptbook(): Promise<boolean> {
@@ -156,6 +183,21 @@ async function savePromptbook(): Promise<boolean> {
   }
 }
 
+async function saveLorebook(): Promise<boolean> {
+  if (!lorebookDirty.value || lorebookBusy.value) return false;
+  lorebookBusy.value = true;
+  try {
+    const ok = await applyProfilePatch(
+      { prompting: { lorebook: [...lorebookDraft.value] } },
+      { adopt: true },
+    );
+    if (ok) rawStatus.value = 'Lorebook attachments saved.';
+    return ok;
+  } finally {
+    lorebookBusy.value = false;
+  }
+}
+
 async function resetPromptbook(): Promise<void> {
   if (saving.value) return;
   localError.value = null;
@@ -166,6 +208,21 @@ async function resetPromptbook(): Promise<void> {
     await nextTick();
     adoptPromptbook();
     rawStatus.value = 'Promptbook refs reset to the shipped default.';
+  } else {
+    localError.value = settings.errorFor('defaults');
+  }
+}
+
+async function resetLorebook(): Promise<void> {
+  if (saving.value) return;
+  localError.value = null;
+  rawStatus.value = null;
+  const res = await settings.reapplyDefaults(undefined, ['prompting.lorebook']);
+  if (res) {
+    await Promise.all([settings.refreshProfileConfig(), settings.refreshEffective()]);
+    await nextTick();
+    adoptLorebook();
+    rawStatus.value = 'Lorebook attachments reset to the shipped default.';
   } else {
     localError.value = settings.errorFor('defaults');
   }
@@ -296,16 +353,18 @@ useSettingsDraftGuard({
   id: 'profile',
   label: 'Profile settings',
   dirty: () =>
-    promptbookDirty.value || patchDirty.value || historyDirty.value,
+    promptbookDirty.value || lorebookDirty.value || patchDirty.value || historyDirty.value,
   save: async () => {
     let ok = true;
     if (promptbookDirty.value) ok = (await savePromptbook()) && ok;
+    if (lorebookDirty.value) ok = (await saveLorebook()) && ok;
     if (patchDirty.value) ok = (await saveRawPatch()) && ok;
     if (historyDirty.value) ok = (await saveHistoryFilters()) && ok;
     return ok;
   },
   discard: () => {
     if (promptbookDirty.value) adoptPromptbook();
+    if (lorebookDirty.value) adoptLorebook();
     if (patchDirty.value) discardRawPatch();
     if (historyDirty.value) syncHistoryDraft();
   },
@@ -314,6 +373,7 @@ useSettingsDraftGuard({
 onMounted(() => {
   void settings.ensureLoaded();
   void collections.ensureLoaded('promptbook');
+  void collections.ensureLoaded('lorebooks');
 });
 </script>
 
@@ -398,6 +458,58 @@ onMounted(() => {
                 @click="adoptPromptbook"
               />
               <span class="u-muted" style="font-size: 0.8rem">{{ promptbookDirty ? 'Unsaved changes' : 'Saved' }}</span>
+            </div>
+          </div>
+        </template>
+      </Card>
+
+      <Card>
+        <template #title>Default lorebook attachments (`prompting.lorebook`)</template>
+        <template #content>
+          <div class="u-col u-gap-3">
+            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+              <label for="profile-lorebook">Default user lorebook attachments</label>
+              <SeedBadge
+                :entry="settings.provenanceFor('prompting.lorebook')"
+                field-label="Lorebook attachments"
+                :busy="saving || lorebookBusy"
+                @reset="resetLorebook"
+              />
+            </div>
+            <MultiSelect
+              input-id="profile-lorebook"
+              :model-value="lorebookDraft"
+              :options="lorebookOptions"
+              option-label="label"
+              option-value="value"
+              display="chip"
+              placeholder="No lorebook attachments"
+              filter
+              :show-toggle-all="false"
+              style="width: 100%"
+              @update:model-value="setLorebookRefs"
+            />
+            <small class="u-muted">
+              User lorebooks attached to new chats by default; stored under profile
+              <code>prompting.lorebook</code>.
+            </small>
+            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+              <Button
+                label="Save lorebook attachments"
+                size="small"
+                :loading="lorebookBusy"
+                :disabled="!lorebookDirty || lorebookBusy || saving"
+                @click="saveLorebook"
+              />
+              <Button
+                label="Discard changes"
+                size="small"
+                severity="secondary"
+                text
+                :disabled="!lorebookDirty || lorebookBusy"
+                @click="adoptLorebook"
+              />
+              <span class="u-muted" style="font-size: 0.8rem">{{ lorebookDirty ? 'Unsaved changes' : 'Saved' }}</span>
             </div>
           </div>
         </template>

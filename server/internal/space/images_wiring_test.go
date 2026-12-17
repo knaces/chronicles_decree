@@ -51,7 +51,7 @@ func TestInternalSpaceImagesWiringAndSettings(t *testing.T) {
 		t.Fatal("space Images manager not wired")
 	}
 
-	settingsProv := imageSettingsProvider{profile: sp.Profile, defs: sp.defs, chat: sp.Chat}
+	settingsProv := imageSettingsProvider{profile: sp.Profile, defs: sp.defs, chat: sp.Chat, universes: sp.Universes}
 	profileSettings, err := settingsProv.EffectiveImageSettings(ctx, "")
 	if err != nil {
 		t.Fatalf("EffectiveImageSettings profile: %v", err)
@@ -156,9 +156,12 @@ func TestInternalSpaceImagesWiringAndSettings(t *testing.T) {
 		}
 	}
 
-	// Chat textgen connection resolves from the chat's connection_id setting.
+	// Image-text connection resolves from the image.text_connection_id role:
+	// profile default with a live chat override that clears to the default;
+	// the normal chat connection_id is not used.
 	apiID := seedProviderAPIInternal(t, sp)
 	conn := createConnectionInternal(t, sp, apiID, "image-textgen-conn", 4096)
+	connOther := createConnectionInternal(t, sp, apiID, "image-textgen-other", 4096)
 	chatSettings, err = sp.Chat.GetSettings(ctx, created.ID)
 	if err != nil {
 		t.Fatalf("GetSettings connection: %v", err)
@@ -168,12 +171,46 @@ func TestInternalSpaceImagesWiringAndSettings(t *testing.T) {
 	}, nil); err != nil {
 		t.Fatalf("PatchSettings connection_id: %v", err)
 	}
-	chatConn, err := settingsProv.ChatConnectionID(ctx, created.ID)
-	if err != nil {
-		t.Fatalf("ChatConnectionID: %v", err)
+	textConn, err := settingsProv.ImageTextConnectionID(ctx, created.ID)
+	if err != nil || textConn != "" {
+		t.Fatalf("ImageTextConnectionID without role = %q, %v; want empty", textConn, err)
 	}
-	if chatConn != conn.ID {
-		t.Fatalf("ChatConnectionID = %q, want %q", chatConn, conn.ID)
+	profileSnap, err = sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("Profile.Get text role: %v", err)
+	}
+	if _, err := sp.Profile.Patch(ctx, profileSnap.Revision, map[string]any{
+		"image.text_connection_id": conn.ID,
+	}, nil); err != nil {
+		t.Fatalf("Profile.Patch image.text_connection_id: %v", err)
+	}
+	textConn, err = settingsProv.ImageTextConnectionID(ctx, created.ID)
+	if err != nil || textConn != conn.ID {
+		t.Fatalf("ImageTextConnectionID profile default = %q, %v; want %q", textConn, err, conn.ID)
+	}
+	chatSettings, err = sp.Chat.GetSettings(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetSettings text override: %v", err)
+	}
+	if _, err := sp.Chat.PatchSettings(ctx, created.ID, chatSettings.Revision, map[string]any{
+		"image.text_connection_id": connOther.ID,
+	}, nil); err != nil {
+		t.Fatalf("PatchSettings image.text_connection_id: %v", err)
+	}
+	textConn, err = settingsProv.ImageTextConnectionID(ctx, created.ID)
+	if err != nil || textConn != connOther.ID {
+		t.Fatalf("ImageTextConnectionID chat override = %q, %v; want %q", textConn, err, connOther.ID)
+	}
+	chatSettings, err = sp.Chat.GetSettings(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("GetSettings clear text override: %v", err)
+	}
+	if _, err := sp.Chat.PatchSettings(ctx, created.ID, chatSettings.Revision, nil, []string{"image.text_connection_id"}); err != nil {
+		t.Fatalf("clear image.text_connection_id: %v", err)
+	}
+	textConn, err = settingsProv.ImageTextConnectionID(ctx, created.ID)
+	if err != nil || textConn != conn.ID {
+		t.Fatalf("ImageTextConnectionID after clear = %q, %v; want profile %q", textConn, err, conn.ID)
 	}
 
 	// Image action admission validation rejects bad payloads with a typed

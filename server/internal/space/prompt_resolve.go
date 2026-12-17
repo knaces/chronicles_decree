@@ -486,22 +486,16 @@ func mapInstructionSets(sets []universe.InstructionSet) ([]scroll.Instruction, e
 }
 
 func mapScenario(scenarios []universe.Scenario, name string) (*scroll.Scenario, error) {
-	// Scenario scope is optional and empty means all surfaces; schema removal
-	// in a later phase leaves scroll behavior unchanged (always applies to the
-	// selected chat).
+	// Scenarios apply to every surface of the selected chat; no scope filter.
 	for _, sc := range scenarios {
 		if strings.TrimSpace(sc.Name) != name {
 			continue
-		}
-		scope, err := normalizedScope(sc.Scope)
-		if err != nil {
-			return nil, err
 		}
 		return &scroll.Scenario{
 			Name:            sc.Name,
 			Instruction:     sc.Instruction,
 			PostInstruction: sc.PostInstruction,
-			Scope:           scope,
+			ImageStyle:      sc.ImageStyle,
 			Greetings:       append([]string{}, sc.Greetings...),
 		}, nil
 	}

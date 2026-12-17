@@ -578,6 +578,8 @@ No test functions.
 
 ## internal/images
 
+- TestAdmissionSnapshotFreezesChatTextgenSettings
+- TestAdmissionSnapshotFreezesSettingsBetweenSubmitAndRun
 - TestAnchorDefaultsAndExplicit
 - TestAnchorDefaultsNoBoundaryRowsIsNull
 - TestBranchHookCopiesMediaRollsBackAndDeleteChat
@@ -589,13 +591,17 @@ No test functions.
 - TestExecutorChatSceneTextgenAndExplicitSkip
 - TestExecutorEntityImageFlow
 - TestExecutorRegenerateVariantsAndOverrides
+- TestExecutorStyleLayerPrecedence
+- TestExecutorUniverseEntityImageGenerate
 - TestExecutorUnsupportedProviderImageTypesRejectedTyped
 - TestImagePayloadValidationParity
+- TestLayeredImageStylePrecedence
 - TestPositionSourceRegistrationAndAllocator
 - TestReadsPagingAndOpenBytes
 - TestRecoverMarksInterruptedImagesJobLost
 - TestTargetLockCanonicalDefaultAndExplicitAnchor
 - TestTargetLockVariantGroupRegenerateAndImage
+- TestUniverseEntityImageValidationAndTargetLock
 - TestValidateActionTypedAndBackendSelection
 
 ## internal/jsonschema
@@ -854,6 +860,7 @@ No test functions.
 - TestResolveMCWAndRebuildTurns
 - TestResolveMainKinds
 - TestResponseChainGatesTTLAndHintModes
+- TestScenarioAppliesToEverySurfaceWithoutScope
 - TestShortAndImageHashBoundaries
 - TestTransientRerollsEachPull
 - TestWindowInputValidation
@@ -889,6 +896,7 @@ No test functions.
 ## internal/space
 
 - TestBeginUsePinsPreventsIdleClose
+- TestChatCastSeedingFromUniverseCard
 - TestCompressionAdapterCancellationReturnsCtxErrorAndReleasesLease
 - TestCompressionAdapterContinuesAfterProviderErrors
 - TestCompressionAdapterEditRaceNoSessionHeldAcrossProvider
@@ -911,6 +919,7 @@ No test functions.
 - TestIdleSweepSkipsBusyAndClosesIdle
 - TestIdleSweepSkipsBusySpace
 - TestIdleTTLDisabled
+- TestImageStyleLayersFromProfileScenarioAndChat
 - TestInsertionFoundationCharacterVariants
 - TestInternalChatCreationSnapshotsProfileDefaults
 - TestInternalExplicitZeroScrollSettingsResolution
@@ -941,7 +950,9 @@ No test functions.
 - TestOpenSpaceBuildsChatStoreAndCloseClosesHandles
 - TestPathHelpers
 - TestPreviewPartyConnectionErrorsPropagate
+- TestProfilePartyRolePairAndImageTextRoleValidation
 - TestReleaseIdempotent
+- TestScenarioImageStyleIgnoresLegacyScopeFields
 - TestShippedTemplatesLoadAndImport
 - TestSnapshotChatClosedSpaceFallback
 - TestSnapshotChatOpenAndClosedPaths
@@ -959,6 +970,7 @@ No test functions.
 - TestSpacePartyProfilePersonaInitialization
 - TestSpacePartyWiringAndChatHooks
 - TestSpaceWiresW3EntityHooks
+- TestUniverseEntityImageSpaceHooksAndHints
 
 ## internal/statichost
 
@@ -1025,6 +1037,7 @@ No test functions.
 ## internal/universe
 
 - TestMalformedStoredExtensionDefinitionsPreservedRaw
+- TestStoredScenarioScopeAndPartyExampleIgnored
 - TestUniverseCRUDAndIdentity
 - TestUniverseLoreEntriesHomes
 - TestUniverseNotifierAndAssetCleaner

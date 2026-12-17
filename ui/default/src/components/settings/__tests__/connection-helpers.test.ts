@@ -242,6 +242,8 @@ describe('connection role type helpers', () => {
     const unknownConn = { type: '' };
     expect(connectionRoleFit(textConn, 'party.role.response_connection_id')).toBe('ok');
     expect(connectionRoleFit(textConn, 'image.connection_id')).toBe('incompatible');
+    expect(connectionRoleFit(textConn, 'image.text_connection_id')).toBe('ok');
+    expect(connectionRoleFit(imageConn, 'image.text_connection_id')).toBe('incompatible');
     expect(connectionRoleFit(imageConn, 'image.connection_id')).toBe('ok');
     expect(connectionRoleFit(imageConn, 'party.role.generation_connection_id')).toBe('incompatible');
     expect(connectionRoleFit(unknownConn, 'image.connection_id')).toBe('unknown');

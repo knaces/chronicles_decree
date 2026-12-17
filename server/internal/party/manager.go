@@ -286,6 +286,66 @@ func (m *Manager) InitTx(ctx context.Context, tx storage.Tx) error {
 	return m.initDefaultsTx(ctx, tx, m.nowMs())
 }
 
+// CastSeed is one card cast row used to seed a new chat's party roster.
+// Empty CharacterID seeds a name-only member; a non-empty id must resolve to
+// an existing library character sheet.
+type CastSeed struct {
+	Name        string
+	CharacterID string
+}
+
+// SeedCastTx seeds NPC party members from the active universe card cast rows
+// in card order during chat creation. Member ids are allocated sequentially
+// from the non-recycling roster counter; the seeded members start enabled,
+// not present, normal trigger mode, with empty triggers/toggles/overrides and
+// turn 0. A cast row without a character id seeds a name-only member (no
+// library character sheet is created); a character id that does not resolve
+// fails creation validation. The creation-time roster keeps revision 1.
+func (m *Manager) SeedCastTx(ctx context.Context, tx storage.Tx, cast []CastSeed) error {
+	if len(cast) == 0 {
+		return nil
+	}
+	var nextSeq int64
+	if err := tx.QueryRow(ctx, `SELECT next_member_seq FROM party_state WHERE id = 1`).Scan(&nextSeq); err != nil {
+		if errors.Is(err, storage.ErrNoRows) {
+			return apperr.Internal(errors.New("party: party state missing before cast seeding"))
+		}
+		return err
+	}
+	if nextSeq < 1 {
+		nextSeq = 1
+	}
+	now := m.nowMs()
+	for i, seed := range cast {
+		name := strings.TrimSpace(seed.Name)
+		if name == "" {
+			return apperr.Validation("invalid chat creation", "universe cast name is required")
+		}
+		charID := strings.TrimSpace(seed.CharacterID)
+		if charID != "" {
+			if _, err := m.resolveCharacterForWrite(ctx, charID); err != nil {
+				return apperr.Validation("invalid chat creation", "universe cast character not found: "+charID)
+			}
+		}
+		id := strconv.FormatInt(nextSeq, 10)
+		nextSeq++
+		if id == UserMemberID {
+			id = strconv.FormatInt(nextSeq, 10)
+			nextSeq++
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO party_member (member_id, position, is_user, name, character_id, enabled, present,
+			                           trigger_mode, triggers_json, toggles_json, toggle_state_json,
+			                           last_spoke_turn, connection_id, overrides_json, created_at, updated_at, revision)
+			 VALUES (?, ?, 0, ?, ?, 1, 0, ?, '[]', '{}', '{}', 0, '', '{}', ?, ?, 1)`,
+			id, i+1, name, charID, TriggerModeNormal, now, now); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, `UPDATE party_state SET next_member_seq = ? WHERE id = 1`, nextSeq)
+	return err
+}
+
 // Clone copies party_state (preserving next_member_seq, revisions, and
 // timestamps) and every member row between chat transactions. A missing source
 // party_state initializes destination defaults so older chats branch safely.

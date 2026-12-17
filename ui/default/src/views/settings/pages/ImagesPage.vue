@@ -216,8 +216,9 @@ onMounted(() => {
       <Message severity="info" :closable="false">
         Resolution chain: profile image defaults (this page) -> chat image overrides (chat settings
         Images tab) -> per-row image overrides (image inspector). Clear a lower-level override to
-        inherit the value resolved here. Image prompt style/focus/textgen text lives under
-        <code>prompting.image</code> in the profile config editor.
+        inherit the value resolved here. Image prompt style/focus/textgen text and the image-text
+        role connection live under <code>prompting.image</code>/<code>image.text_connection_id</code>
+        (Connection roles page and profile config editor).
       </Message>
       <Message v-if="!settings.imagesSettings" severity="warn" :closable="false">
         Image defaults have not loaded yet.

@@ -26,7 +26,7 @@ Automatic scope, pacing, and exceptions:
 * Base instructions (instructions, 2-3 items): order logically from macro (core premise, world/system rules, or identity) to micro (scene pacing, tone, formatting, and interaction loop). Write direct behavioral commands for the LLM, not passive wiki trivia.
 * Post instruction (post_instructions, exactly one required item): a concise late-prompt guardrail enforcing voice, formatting, and strict {{user}} agency, distinct from the base instructions.
 * Macros and agency: use {{user}}, {{self}}, and {{party}} where appropriate. Explicitly prohibit the LLM from speaking, thinking, acting, or deciding outcomes for {{user}}.
-* Optional examples (example, party_example): populate only if they clarify the requested voice or mechanics without locking the Universe into an unrequested event or starting scene. Omit when unnecessary.
+* Optional example: populate only if it clarifies the requested voice or mechanics without locking the Universe into an unrequested event or starting scene. Omit when unnecessary.
 * Metadata: provide name, a one-line note, created_by, version, and 3-6 lowercase tags.
 * Structure rules: 2-3 instruction sets (at least two required), exactly one required post instruction, no scenarios, no lorebook, and no character cast. Instruction and post-instruction names are unique lower_snake_case.
 * Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, no API or runtime details, and no references to these design instructions.
@@ -50,7 +50,6 @@ Generate the Universe JSON strictly following the brief above. Default to a reus
       "version": { "type": "string" },
       "tags": { "type": "array", "items": { "type": "string" } },
       "example": { "type": "string" },
-      "party_example": { "type": "string" },
       "instructions": {
         "type": "array",
         "items": {

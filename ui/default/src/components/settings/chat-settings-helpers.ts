@@ -63,6 +63,8 @@ export const CHAT_SETTING_DEFS: readonly ChatSettingDef[] = [
   { key: 'party.generation_connection_id', kind: 'connection', section: 'party', editable: true, connectionType: 'chat', label: 'Party generation connection', help: 'Chat connection override for party generation; clear to inherit the profile party role default.' },
   // Image overrides.
   { key: 'image.connection_id', kind: 'image-connection', section: 'images', editable: true, connectionType: 'image', label: 'Image connection', help: 'Image connection override for this chat; clear to inherit the profile image role default.' },
+  { key: 'image.text_connection_id', kind: 'connection', section: 'images', editable: true, connectionType: 'chat', label: 'Image text connection', help: 'Chat connection override for image prompt-writing text calls; clear to inherit the profile image text role default.' },
+  { key: 'image.style', kind: 'string', section: 'images', editable: true, label: 'Image style override', help: 'Chat-level image style bias override; clear to inherit the layered profile/scenario/connection style.' },
   { key: 'image.max_tokens', kind: 'integer', section: 'images', editable: true, min: 1, label: 'Image max tokens', help: 'Prompt-generation token cap for image jobs (>= 1).' },
   { key: 'image.max_turns', kind: 'integer', section: 'images', editable: true, min: 1, label: 'Image max turns', help: 'History turns scanned for image context (>= 1).' },
   { key: 'image.width', kind: 'integer', section: 'images', editable: true, min: 1, label: 'Image width', help: 'Generated image width in pixels (>= 1).' },

@@ -18,17 +18,20 @@ import (
 	"chronicles-decree/server/internal/images"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/universe"
 	vals "chronicles-decree/server/internal/values"
 )
 
 const (
-	imageSettingConnectionID = "image.connection_id"
-	imageSettingMaxTokens    = "image.max_tokens"
-	imageSettingMaxTurns     = "image.max_turns"
-	imageSettingWidth        = "image.width"
-	imageSettingHeight       = "image.height"
-	imageSettingSteps        = "image.steps"
-	imageSettingCfg          = "image.cfg"
+	imageSettingConnectionID     = "image.connection_id"
+	imageSettingTextConnectionID = "image.text_connection_id"
+	imageSettingStyle            = "image.style"
+	imageSettingMaxTokens        = "image.max_tokens"
+	imageSettingMaxTurns         = "image.max_turns"
+	imageSettingWidth            = "image.width"
+	imageSettingHeight           = "image.height"
+	imageSettingSteps            = "image.steps"
+	imageSettingCfg              = "image.cfg"
 )
 
 // parsePositiveFloatSetting parses a JSON number greater than zero. JSON null,
@@ -53,6 +56,8 @@ func parsePositiveFloatSetting(raw json.RawMessage) (any, error) {
 func imageSettingKeys() []chat.SettingKey {
 	return []chat.SettingKey{
 		{Key: imageSettingConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
+		{Key: imageSettingTextConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
+		{Key: imageSettingStyle, Parse: chat.ParseStringSetting},
 		{Key: imageSettingMaxTokens, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingMaxTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
 		{Key: imageSettingWidth, Parse: chat.ParseIntSetting(1, "must be at least 1")},
@@ -67,9 +72,10 @@ func imageSettingKeys() []chat.SettingKey {
 // chat image.* and history.* values for a chat id. It performs read-only profile
 // and chat-settings reads and never writes state.
 type imageSettingsProvider struct {
-	profile *config.ProfileConfig
-	defs    *defaults.Manager
-	chat    *chat.Manager
+	profile   *config.ProfileConfig
+	defs      *defaults.Manager
+	chat      *chat.Manager
+	universes *universe.Manager
 }
 
 func (p imageSettingsProvider) effectiveProfileValues(ctx context.Context) (map[string]any, error) {
@@ -222,23 +228,77 @@ func (p imageSettingsProvider) PromptPieces(ctx context.Context) (images.ImagePr
 	}, nil
 }
 
-func (p imageSettingsProvider) ChatConnectionID(ctx context.Context, chatID string) (string, error) {
+// ImageTextConnectionID resolves the image-text capability role connection:
+// chat sparse image.text_connection_id override (clear restores profile
+// default) else profile image.text_connection_id. Empty means unset; callers
+// surface the typed not_configured error when textgen is required.
+func (p imageSettingsProvider) ImageTextConnectionID(ctx context.Context, chatID string) (string, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if p.chat == nil || strings.TrimSpace(chatID) == "" {
-		return "", nil
+	if strings.TrimSpace(chatID) != "" && p.chat != nil {
+		settings, err := p.chat.GetSettings(ctx, chatID)
+		if err != nil {
+			return "", err
+		}
+		if raw, ok := settings.Values[imageSettingTextConnectionID]; ok && raw != nil {
+			if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s), nil
+			}
+		}
 	}
-	settings, err := p.chat.GetSettings(ctx, chatID)
+	effective, err := p.effectiveProfileValues(ctx)
 	if err != nil {
 		return "", err
 	}
-	raw, ok := settings.Values[chat.SettingConnectionID]
-	if !ok || raw == nil {
-		return "", nil
+	return imageProfileString(effective, imageSettingTextConnectionID), nil
+}
+
+// StyleLayers resolves the style bias layers below target connection: profile
+// prompting.image.style, the active scenario's image_style (chat only), and
+// the chat sparse image.style override (clear restores inheritance).
+func (p imageSettingsProvider) StyleLayers(ctx context.Context, chatID string) (images.ImageStyleLayers, error) {
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	s, _ := raw.(string)
-	return strings.TrimSpace(s), nil
+	effective, err := p.effectiveProfileValues(ctx)
+	if err != nil {
+		return images.ImageStyleLayers{}, err
+	}
+	out := images.ImageStyleLayers{
+		Profile: strings.TrimSpace(promptStringPath(effective, "prompting.image.style")),
+	}
+	if strings.TrimSpace(chatID) == "" || p.chat == nil {
+		return out, nil
+	}
+	settings, err := p.chat.GetSettings(ctx, chatID)
+	if err != nil {
+		return images.ImageStyleLayers{}, err
+	}
+	if raw, ok := settings.Values[imageSettingStyle].(string); ok {
+		out.ChatOverride = strings.TrimSpace(raw)
+	}
+	universeID, _ := settings.Values[chat.SettingUniverseID].(string)
+	scenarioName, _ := settings.Values[chat.SettingScenario].(string)
+	universeID = strings.TrimSpace(universeID)
+	scenarioName = strings.TrimSpace(scenarioName)
+	if universeID == "" || scenarioName == "" || p.universes == nil {
+		return out, nil
+	}
+	card, err := p.universes.Get(ctx, universeID)
+	if err != nil {
+		if apperr.Is(err, apperr.CodeNotFound) {
+			return out, nil
+		}
+		return images.ImageStyleLayers{}, err
+	}
+	for _, sc := range card.Data.Scenarios {
+		if strings.TrimSpace(sc.Name) == scenarioName {
+			out.Scenario = strings.TrimSpace(sc.ImageStyle)
+			break
+		}
+	}
+	return out, nil
 }
 
 // --- images manager dependency closures ---
@@ -299,39 +359,64 @@ func imageGenerateTextFunc(prov *provider.Manager) func(context.Context, string,
 	}
 }
 
-// imageEntityInfo maps a character sheet to deterministic image prompt inputs.
-// Only characters are supported; missing characters map to not_found.
-func imageEntityInfo(characters *character.Manager) func(ctx context.Context, kind, id string) (images.EntityDetails, error) {
+// imageEntityInfo maps a character sheet or universe card to deterministic
+// image prompt inputs. Missing entities map to not_found.
+func imageEntityInfo(characters *character.Manager, universes *universe.Manager) func(ctx context.Context, kind, id string) (images.EntityDetails, error) {
 	return func(ctx context.Context, kind, id string) (images.EntityDetails, error) {
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		if kind != "character" {
-			return images.EntityDetails{}, apperr.Validation("invalid entity kind", "kind must be character")
-		}
-		if characters == nil {
-			return images.EntityDetails{}, apperr.NotConfigured("character manager is not configured")
-		}
-		sheet, err := characters.Get(ctx, id)
-		if err != nil {
-			if apperr.Is(err, apperr.CodeNotFound) {
-				return images.EntityDetails{}, apperr.NotFound("character not found")
+		switch kind {
+		case "character":
+			if characters == nil {
+				return images.EntityDetails{}, apperr.NotConfigured("character manager is not configured")
 			}
-			return images.EntityDetails{}, err
+			sheet, err := characters.Get(ctx, id)
+			if err != nil {
+				if apperr.Is(err, apperr.CodeNotFound) {
+					return images.EntityDetails{}, apperr.NotFound("character not found")
+				}
+				return images.EntityDetails{}, err
+			}
+			name := strings.TrimSpace(sheet.DisplayName)
+			if name == "" {
+				name = strings.TrimSpace(sheet.Name)
+			}
+			if name == "" {
+				name = strings.TrimSpace(sheet.ID)
+			}
+			return images.EntityDetails{
+				Name:        name,
+				Description: sheet.Data.Description.Description,
+				Note:        sheet.Data.Notes.Description,
+				Tags:        append([]string{}, sheet.Tags...),
+			}, nil
+		case "universe":
+			if universes == nil {
+				return images.EntityDetails{}, apperr.NotConfigured("universe manager is not configured")
+			}
+			card, err := universes.Get(ctx, id)
+			if err != nil {
+				if apperr.Is(err, apperr.CodeNotFound) {
+					return images.EntityDetails{}, apperr.NotFound("universe not found")
+				}
+				return images.EntityDetails{}, err
+			}
+			name := strings.TrimSpace(card.DisplayName)
+			if name == "" {
+				name = strings.TrimSpace(card.Name)
+			}
+			if name == "" {
+				name = strings.TrimSpace(card.ID)
+			}
+			return images.EntityDetails{
+				Name:        name,
+				Description: card.Data.Note,
+				Tags:        append([]string{}, card.Tags...),
+			}, nil
+		default:
+			return images.EntityDetails{}, apperr.Validation("invalid entity kind", "kind must be character|universe")
 		}
-		name := strings.TrimSpace(sheet.DisplayName)
-		if name == "" {
-			name = strings.TrimSpace(sheet.Name)
-		}
-		if name == "" {
-			name = strings.TrimSpace(sheet.ID)
-		}
-		return images.EntityDetails{
-			Name:        name,
-			Description: sheet.Data.Description.Description,
-			Note:        sheet.Data.Notes.Description,
-			Tags:        append([]string{}, sheet.Tags...),
-		}, nil
 	}
 }
 

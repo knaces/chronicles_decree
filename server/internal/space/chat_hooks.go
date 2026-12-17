@@ -66,6 +66,12 @@ func chatHooks(
 					Greetings: greetings,
 				})
 			}
+			for _, row := range card.Data.Cast {
+				info.Cast = append(info.Cast, chat.UniverseCastRow{
+					Name:        row.Name,
+					CharacterID: row.CharacterID,
+				})
+			}
 			return info, nil
 		},
 		ConnectionExists: connectionExistsHook(providers),

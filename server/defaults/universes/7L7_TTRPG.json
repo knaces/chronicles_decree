@@ -26,7 +26,6 @@
       }
     ],
     "note": "A universal tabletop-style resolution and state engine; global rules define the core mechanics while scenarios skin the genre, tone, and difficulty.",
-    "party_example": "A party defined by distinct functional tags—such as a heavy-armored vanguard [Ironclad, Slow], a silver-tongued fixer [Connected, Observant], and a specialist [Improviser, Fragile]—pooling resources and managing shared risk clocks.",
     "post_instructions": [
       {
         "default_toggle": true,

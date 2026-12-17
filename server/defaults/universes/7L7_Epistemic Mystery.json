@@ -26,7 +26,6 @@
       }
     ],
     "note": "A universal mystery and investigation engine; global rules govern ground truth, epistemic fog, clues, and contradictions while scenarios configure the setting and case.",
-    "party_example": "An investigative pairing or small team—such as a methodical field investigator, a sharp-eyed forensic or technical specialist, and a well-connected local liaison—comparing notes, dividing interviews, and testing theories.",
     "post_instructions": [
       {
         "default_toggle": true,

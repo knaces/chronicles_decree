@@ -49,6 +49,8 @@ func effectiveConnectionID(actionID, settingID string) string {
 // source), raw prompt requirement, and connection/backend selection. Non-image
 // action types are ignored.
 func (m *Manager) ValidateAction(ctx context.Context, owner generation.Owner, typ string, payload map[string]any) error {
+	// ValidateAction stays read-only; PrepareAction persists the admission
+	// settings snapshot into the stored action/job payload.
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -73,7 +75,7 @@ func (m *Manager) ValidateAction(ctx context.Context, owner generation.Owner, ty
 		default:
 			return nil
 		}
-	case generation.OwnerCharacter:
+	case generation.OwnerCharacter, generation.OwnerUniverse:
 		if typ != "image.generate" {
 			return nil
 		}
@@ -81,7 +83,7 @@ func (m *Manager) ValidateAction(ctx context.Context, owner generation.Owner, ty
 		if err != nil {
 			return err
 		}
-		return m.validateEntityImageAction(ctx, owner.ID, p)
+		return m.validateEntityImageAction(ctx, string(owner.Kind), owner.ID, p)
 	default:
 		return nil
 	}
@@ -156,7 +158,7 @@ func (m *Manager) validateChatRegenerateAction(ctx context.Context, chatID, imag
 	})
 }
 
-func (m *Manager) validateEntityImageAction(ctx context.Context, ownerID string, p generation.ImagePayload) error {
+func (m *Manager) validateEntityImageAction(ctx context.Context, entityKind, ownerID string, p generation.ImagePayload) error {
 	settings, err := m.effectiveSettings(ctx, "")
 	if err != nil {
 		return err
@@ -168,9 +170,161 @@ func (m *Manager) validateEntityImageAction(ctx context.Context, ownerID string,
 		return apperr.Validation("invalid owner", "owner id is required")
 	}
 	if m.deps.EntityInfo != nil {
-		if _, err := m.deps.EntityInfo(ctx, "character", ownerID); err != nil {
+		if _, err := m.deps.EntityInfo(ctx, entityKind, ownerID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// PrepareAction implements generation.Options.PrepareAction for image actions.
+// It resolves the effective image settings once and persists an admission
+// snapshot into the stored action/job payload so execution never re-reads
+// later profile or chat edits. Non-image actions return nil (unchanged).
+func (m *Manager) PrepareAction(ctx context.Context, owner generation.Owner, typ string, payload map[string]any) (map[string]any, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if m == nil {
+		return nil, apperr.Internal(errors.New("images: manager is nil"))
+	}
+	switch owner.Kind {
+	case generation.OwnerChat:
+		switch typ {
+		case "image":
+			p, err := generation.DecodeImagePayload(payload)
+			if err != nil {
+				return nil, err
+			}
+			snap, err := m.chatAdmissionSnapshot(ctx, owner.ID, p.ConnectionID)
+			if err != nil {
+				return nil, err
+			}
+			out := clonePayloadMap(payload)
+			out["snapshot"] = snapshotPayloadMap(snap)
+			return out, nil
+		case "image.regenerate":
+			_, ov, err := generation.DecodeImageRegeneratePayload(payload)
+			if err != nil {
+				return nil, err
+			}
+			overrideConn := ""
+			if ov.ConnectionID != nil {
+				overrideConn = *ov.ConnectionID
+			}
+			snap, err := m.chatAdmissionSnapshot(ctx, owner.ID, overrideConn)
+			if err != nil {
+				return nil, err
+			}
+			out := clonePayloadMap(payload)
+			out["snapshot"] = snapshotPayloadMap(snap)
+			return out, nil
+		default:
+			return nil, nil
+		}
+	case generation.OwnerCharacter, generation.OwnerUniverse:
+		if typ != "image.generate" {
+			return nil, nil
+		}
+		p, err := generation.DecodeImagePayload(payload)
+		if err != nil {
+			return nil, err
+		}
+		snap, err := m.entityAdmissionSnapshot(ctx, p.ConnectionID)
+		if err != nil {
+			return nil, err
+		}
+		out := clonePayloadMap(payload)
+		out["snapshot"] = snapshotPayloadMap(snap)
+		return out, nil
+	default:
+		return nil, nil
+	}
+}
+
+func (m *Manager) chatAdmissionSnapshot(ctx context.Context, chatID, actionConn string) (generation.ImageAdmissionSnapshot, error) {
+	settings, err := m.effectiveSettings(ctx, chatID)
+	if err != nil {
+		return generation.ImageAdmissionSnapshot{}, err
+	}
+	connID := effectiveConnectionID(actionConn, settings.ConnectionID)
+	snap, err := m.resolveImageConnection(ctx, connID)
+	if err != nil {
+		return generation.ImageAdmissionSnapshot{}, err
+	}
+	if m.deps.Settings == nil {
+		return generation.ImageAdmissionSnapshot{}, apperr.NotConfigured("image settings provider is not configured")
+	}
+	layers, err := m.deps.Settings.StyleLayers(ctx, chatID)
+	if err != nil {
+		return generation.ImageAdmissionSnapshot{}, err
+	}
+	pieces, err := m.deps.Settings.PromptPieces(ctx)
+	if err != nil {
+		return generation.ImageAdmissionSnapshot{}, err
+	}
+	textgenConn, err := m.deps.Settings.ImageTextConnectionID(ctx, chatID)
+	if err != nil {
+		return generation.ImageAdmissionSnapshot{}, err
+	}
+	return generation.ImageAdmissionSnapshot{
+		ConnectionID:        connID,
+		MaxTokens:           settings.MaxTokens,
+		MaxTurns:            settings.MaxTurns,
+		Width:               settings.Width,
+		Height:              settings.Height,
+		Steps:               settings.Steps,
+		Cfg:                 settings.Cfg,
+		Style:               resolveLayeredImageStyle(layers.Profile, layers.Scenario, connectionImageStyle(snap), layers.ChatOverride),
+		TextgenConnectionID: strings.TrimSpace(textgenConn),
+		PromptPre:           pieces.TextgenPre,
+		PromptPost:          pieces.TextgenPost,
+	}, nil
+}
+
+func (m *Manager) entityAdmissionSnapshot(ctx context.Context, actionConn string) (generation.ImageAdmissionSnapshot, error) {
+	settings, err := m.effectiveSettings(ctx, "")
+	if err != nil {
+		return generation.ImageAdmissionSnapshot{}, err
+	}
+	connID := effectiveConnectionID(actionConn, settings.ConnectionID)
+	snap, err := m.resolveImageConnection(ctx, connID)
+	if err != nil {
+		return generation.ImageAdmissionSnapshot{}, err
+	}
+	if m.deps.Settings == nil {
+		return generation.ImageAdmissionSnapshot{}, apperr.NotConfigured("image settings provider is not configured")
+	}
+	layers, err := m.deps.Settings.StyleLayers(ctx, "")
+	if err != nil {
+		return generation.ImageAdmissionSnapshot{}, err
+	}
+	pieces, err := m.deps.Settings.PromptPieces(ctx)
+	if err != nil {
+		return generation.ImageAdmissionSnapshot{}, err
+	}
+	return generation.ImageAdmissionSnapshot{
+		ConnectionID: connID,
+		MaxTokens:    settings.MaxTokens,
+		MaxTurns:     settings.MaxTurns,
+		Width:        settings.Width,
+		Height:       settings.Height,
+		Steps:        settings.Steps,
+		Cfg:          settings.Cfg,
+		Style:        resolveLayeredImageStyle(layers.Profile, "", connectionImageStyle(snap), ""),
+		PromptPre:    pieces.TextgenPre,
+		PromptPost:   pieces.TextgenPost,
+	}, nil
+}
+
+// admissionSnapshot returns the persisted admission snapshot for one image job.
+func admissionSnapshot(chatSnap, regenSnap *generation.ImageAdmissionSnapshot) (generation.ImageAdmissionSnapshot, error) {
+	switch {
+	case chatSnap != nil:
+		return *chatSnap, nil
+	case regenSnap != nil:
+		return *regenSnap, nil
+	default:
+		return generation.ImageAdmissionSnapshot{}, apperr.NotConfigured("image job settings snapshot is missing")
+	}
 }

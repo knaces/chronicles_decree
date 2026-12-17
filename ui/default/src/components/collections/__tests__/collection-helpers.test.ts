@@ -19,6 +19,7 @@ import {
   importActionLabel,
   importActionSeverity,
   isRecentlySaved,
+  lorebookRefsFromProfile,
   mergeGuidedIntoCharacter,
   mergeGuidedIntoUniverse,
   moveListItem,
@@ -126,6 +127,16 @@ describe('connection filters and profile promptbook refs', () => {
     expect(promptbookRefsFromProfile({ promptbook: ['wrong-level'] })).toEqual([]);
     expect(promptbookRefsFromProfile({ prompting: { books: ['wrong-field'] } })).toEqual([]);
     expect(promptbookRefsFromProfile(null)).toEqual([]);
+  });
+
+  it('reads profile default lorebook refs from prompting.lorebook only', () => {
+    expect(lorebookRefsFromProfile({ prompting: { lorebook: ['lb1', 2, 'lb2'] } })).toEqual([
+      'lb1',
+      'lb2',
+    ]);
+    expect(lorebookRefsFromProfile({ lorebook: ['wrong-level'] })).toEqual([]);
+    expect(lorebookRefsFromProfile({ prompting: { promptbook: ['pb'] } })).toEqual([]);
+    expect(lorebookRefsFromProfile(null)).toEqual([]);
   });
 });
 
@@ -352,7 +363,7 @@ describe('guided merge helpers', () => {
     const data = next.data as Record<string, unknown>;
     expect(data.note).toBe('A note');
     expect(data.example).toBe('Example');
-    expect(data.party_example).toBe('Party');
+    expect(data.party_example).toBeUndefined();
     expect(data.instructions).toEqual([{ name: 'core', instructions: 'Stay in voice' }]);
     expect(data.post_instructions).toEqual([{ name: 'post', instructions: 'Never speak for user' }]);
     const scenarios = data.scenarios as Array<Record<string, unknown>>;

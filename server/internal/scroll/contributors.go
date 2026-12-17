@@ -177,9 +177,9 @@ func buildStaticBeforeLore(snap Snapshot, surface promptscope.Surface, count fun
 	}
 
 	if snap.Scenario != nil {
-		if snap.Scenario.Scope.Includes(surface) && strings.TrimSpace(snap.Scenario.Instruction) != "" {
+		if strings.TrimSpace(snap.Scenario.Instruction) != "" {
 			text := macros.ExpandSelf(snap.Scenario.Instruction, self)
-			out = addStaticBlock(out, SectionStatic, SourceScenarioInstruction, snap.Scenario.Name, "system", text, snap.Scenario.Scope, count)
+			out = addStaticBlock(out, SectionStatic, SourceScenarioInstruction, snap.Scenario.Name, "system", text, nil, count)
 		}
 	}
 
@@ -273,11 +273,10 @@ func buildPostBlocks(snap Snapshot, surface promptscope.Surface, count func(stri
 			cardPost = addStaticBlock(cardPost, SectionVolatile, SourceCardPostInstruction, ins.Name, "system", text, ins.Scope, count)
 		}
 	}
-	if snap.Scenario != nil && snap.Scenario.Scope.Includes(surface) &&
-		strings.TrimSpace(snap.Scenario.PostInstruction) != "" {
+	if snap.Scenario != nil && strings.TrimSpace(snap.Scenario.PostInstruction) != "" {
 		text := macros.ExpandSelf(snap.Scenario.PostInstruction, self)
 		scenarioPost = addStaticBlock(scenarioPost, SectionVolatile, SourceScenarioPostInstruction,
-			snap.Scenario.Name, "system", text, snap.Scenario.Scope, count)
+			snap.Scenario.Name, "system", text, nil, count)
 	}
 	promptbookPost = promptbookPostBlocks(snap, surface, count)
 	return cardPost, scenarioPost, promptbookPost
@@ -443,7 +442,7 @@ func buildLoreContext(snap Snapshot, surface promptscope.Surface, rows []Row, co
 			inst.WriteString("\n")
 		}
 	}
-	if snap.Scenario != nil && snap.Scenario.Scope.Includes(surface) {
+	if snap.Scenario != nil {
 		if strings.TrimSpace(snap.Scenario.Instruction) != "" {
 			inst.WriteString(macros.ExpandSelf(snap.Scenario.Instruction, self))
 			inst.WriteString("\n")

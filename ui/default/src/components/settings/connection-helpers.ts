@@ -51,6 +51,12 @@ export const CONNECTION_ROLE_DEFS: readonly RoleDefinition[] = [
     needsImage: true,
   },
   {
+    value: 'image.text_connection_id',
+    label: 'Image text',
+    description: 'Image prompt-writing text generation connection',
+    needsImage: false,
+  },
+  {
     value: 'guided.connection_id',
     label: 'Guided',
     description: 'Guided generation runs',

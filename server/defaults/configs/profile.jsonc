@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "5",
+  "version": "6",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -57,6 +57,7 @@
         "properties": {
           // Profile image defaults (images-media.md).
           "connection_id": { "type": "string" },
+          "text_connection_id": { "type": "string" },
           "max_tokens": { "type": "integer", "minimum": 1 },
           "max_turns": { "type": "integer", "minimum": 1 },
           "width": { "type": "integer", "minimum": 1 },
@@ -303,6 +304,7 @@
     },
     "image": {
       "connection_id": "",
+      "text_connection_id": "",
       "max_tokens": 4000,
       "max_turns": 8,
       "width": 1024,

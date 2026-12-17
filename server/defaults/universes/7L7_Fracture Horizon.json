@@ -26,7 +26,6 @@
       }
     ],
     "note": "A modular, scalable sci-fi/frontier universe engine built to smoothly zoom from stellar geopolitics down to an intimate 1-on-1 scene.",
-    "party_example": "A small, mismatched crew or pairing bound by debt, contract, or shared survival—such as a pragmatic ship engineer, a disgraced diplomatic courier, and a quiet medic—operating on the margins of bloc jurisdiction.",
     "post_instructions": [
       {
         "default_toggle": true,

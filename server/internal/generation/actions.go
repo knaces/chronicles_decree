@@ -153,15 +153,10 @@ func analyzeAction(owner Owner, typ string, canonical []byte) (actionSpecInfo, e
 	switch owner.Kind {
 	case OwnerChat:
 		return analyzeChatAction(owner, typ, canonical)
-	case OwnerCharacter:
-		return analyzeCharacterAction(owner, typ, canonical)
+	case OwnerCharacter, OwnerUniverse:
+		return analyzeEntityAction(owner, typ, canonical)
 	case OwnerGuided:
 		return analyzeGuidedAction(typ, canonical)
-	case OwnerUniverse:
-		if typ == "cancel" {
-			return analyzeCancelPayload(canonical)
-		}
-		return actionSpecInfo{}, apperr.Validation("unknown action type", fmt.Sprintf("action type %q is not allowed for owner %q", typ, owner.Kind))
 	default:
 		return actionSpecInfo{}, apperr.Validation("invalid owner", fmt.Sprintf("owner kind %q is not allowed", owner.Kind))
 	}
@@ -243,7 +238,7 @@ func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInf
 	}
 }
 
-func analyzeCharacterAction(owner Owner, typ string, canonical []byte) (actionSpecInfo, error) {
+func analyzeEntityAction(owner Owner, typ string, canonical []byte) (actionSpecInfo, error) {
 	switch typ {
 	case "image.generate":
 		if _, err := DecodeImagePayloadJSON(canonical); err != nil {

@@ -16,6 +16,7 @@ export interface LandingCreateInput {
   scenario: string;
   connectionId: string;
   promptbookRefs: readonly string[];
+  lorebookRefs?: readonly string[];
   greetingIndex?: number | null;
 }
 
@@ -62,6 +63,9 @@ export function buildChatCreatePayload(input: LandingCreateInput): ChatCreateReq
     connection_id: input.connectionId,
     promptbook_refs: [...input.promptbookRefs],
   };
+  if (input.lorebookRefs && input.lorebookRefs.length > 0) {
+    payload.lorebook_refs = [...input.lorebookRefs];
+  }
   if (
     input.scenario &&
     typeof input.greetingIndex === 'number' &&

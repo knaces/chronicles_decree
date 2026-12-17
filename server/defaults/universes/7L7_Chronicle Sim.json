@@ -26,7 +26,6 @@
       }
     ],
     "note": "A simulation and consequence engine focused on evolving world states, factions, resource flows, and emergent events; scenarios configure the domain and initial simulation parameters.",
-    "party_example": "A command cell, expedition team, or faction leadership group—such as a logistics chief, a field scout, and a liaison—coordinating interventions while external forces react independently.",
     "post_instructions": [
       {
         "default_toggle": true,

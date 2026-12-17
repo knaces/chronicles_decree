@@ -83,13 +83,22 @@ type ImagePromptPieces struct {
 	TextgenPost string
 }
 
-// SettingsProvider resolves effective profile + chat sparse image settings and
-// profile prompt pieces. chatID "" requests profile-only values for entity
-// image generation.
+// ImageStyleLayers are the style bias layers below target connection: the
+// profile image style, active scenario image_style, and chat sparse override.
+type ImageStyleLayers struct {
+	Profile      string
+	Scenario     string
+	ChatOverride string
+}
+
+// SettingsProvider resolves effective profile + chat sparse image settings,
+// profile prompt pieces, the image-text capability connection, and style bias
+// layers. chatID "" requests profile-only values for entity image generation.
 type SettingsProvider interface {
 	EffectiveImageSettings(ctx context.Context, chatID string) (ImageSettings, error)
 	PromptPieces(ctx context.Context) (ImagePromptPieces, error)
-	ChatConnectionID(ctx context.Context, chatID string) (string, error)
+	ImageTextConnectionID(ctx context.Context, chatID string) (string, error)
+	StyleLayers(ctx context.Context, chatID string) (ImageStyleLayers, error)
 }
 
 // EntityDetails is the deterministic prompt input for one entity.

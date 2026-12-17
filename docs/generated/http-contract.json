@@ -11755,13 +11755,6 @@
           "nested": []
         },
         {
-          "json": "party_example",
-          "go": "PartyExample",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
           "json": "post_instructions",
           "go": "PostInstructions",
           "type": "[]universe.InstructionSet",
@@ -11835,6 +11828,13 @@
       "custom": false,
       "empty": false,
       "fields": [
+        {
+          "json": "character_id",
+          "go": "CharacterID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
         {
           "json": "config",
           "go": "Config",
@@ -12050,13 +12050,6 @@
           "json": "post_instruction",
           "go": "PostInstruction",
           "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "scope",
-          "go": "Scope",
-          "type": "[]string",
           "required": false,
           "nested": []
         }

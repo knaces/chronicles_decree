@@ -80,7 +80,7 @@ func imageAdmissionConnectionID(ctx context.Context, req generation.AdmissionHin
 	switch req.Owner.Kind {
 	case generation.OwnerChat:
 		chatID = req.Owner.ID
-	case generation.OwnerCharacter:
+	case generation.OwnerCharacter, generation.OwnerUniverse:
 	default:
 		return ""
 	}

@@ -170,15 +170,16 @@ type Card struct {
 	Regex            regex.RuleSet `json:"regex,omitempty"`
 }
 
-// Scenario is the active scenario overlay.
+// Scenario is the active scenario overlay. It applies to every surface of the
+// selected chat and carries the layered image style bias.
 type Scenario struct {
-	ID              string          `json:"id"`
-	Name            string          `json:"name"`
-	Instruction     string          `json:"instruction,omitempty"`
-	PostInstruction string          `json:"post_instruction,omitempty"`
-	Scope           promptscope.Set `json:"scope,omitempty"`
-	Regex           regex.RuleSet   `json:"regex,omitempty"`
-	Greetings       []string        `json:"greetings,omitempty"`
+	ID              string        `json:"id"`
+	Name            string        `json:"name"`
+	Instruction     string        `json:"instruction,omitempty"`
+	PostInstruction string        `json:"post_instruction,omitempty"`
+	ImageStyle      string        `json:"image_style,omitempty"`
+	Regex           regex.RuleSet `json:"regex,omitempty"`
+	Greetings       []string      `json:"greetings,omitempty"`
 }
 
 // PromptbookEntry is one resolved promptbook entry.

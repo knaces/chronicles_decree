@@ -26,7 +26,6 @@
       }
     ],
     "note": "A spatial and location-graph exploration engine; global rules govern rooms/nodes, thresholds, acoustics/sightlines, and physical permanence while scenarios configure the structure and hazards.",
-    "party_example": "A delver team or pair—such as a point/scout watching sightlines, a technician or lock-breaker handling thresholds, and a rear guard tracking noise and flanks—navigating connected zones.",
     "post_instructions": [
       {
         "default_toggle": true,

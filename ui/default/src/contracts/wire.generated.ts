@@ -560,6 +560,7 @@ export const UniverseLoreEntryStrictSchema = z.strictObject({
 export type UniverseLoreEntryStrict = z.infer<typeof UniverseLoreEntryStrictSchema>;
 
 export const CastRowSchema = z.looseObject({
+  character_id: z.string().optional(),
   config: z.record(z.string(), z.unknown()).optional(),
   created_by: z.string().optional(),
   description: CharacterEntrySchema,
@@ -576,6 +577,7 @@ export const CastRowSchema = z.looseObject({
 export type CastRow = z.infer<typeof CastRowSchema>;
 
 export const CastRowStrictSchema = z.strictObject({
+  character_id: z.string().optional(),
   config: z.record(z.string(), z.unknown()).optional(),
   created_by: z.string().optional(),
   description: CharacterEntryStrictSchema,
@@ -624,7 +626,6 @@ export const ScenarioSchema = z.looseObject({
   name: z.string(),
   note: z.string().optional(),
   post_instruction: z.string().optional(),
-  scope: z.array(z.string()).optional(),
 });
 export type Scenario = z.infer<typeof ScenarioSchema>;
 
@@ -635,7 +636,6 @@ export const ScenarioStrictSchema = z.strictObject({
   name: z.string(),
   note: z.string().optional(),
   post_instruction: z.string().optional(),
-  scope: z.array(z.string()).optional(),
 });
 export type ScenarioStrict = z.infer<typeof ScenarioStrictSchema>;
 
@@ -646,7 +646,6 @@ export const CardDataSchema = z.looseObject({
   instructions: z.array(InstructionSetSchema).optional(),
   lorebook: z.array(UniverseLoreEntrySchema).optional(),
   note: z.string().optional(),
-  party_example: z.string().optional(),
   post_instructions: z.array(InstructionSetSchema).optional(),
   regex: z.unknown().optional(),
   scenarios: z.array(ScenarioSchema).optional(),
@@ -660,7 +659,6 @@ export const CardDataStrictSchema = z.strictObject({
   instructions: z.array(InstructionSetStrictSchema).optional(),
   lorebook: z.array(UniverseLoreEntryStrictSchema).optional(),
   note: z.string().optional(),
-  party_example: z.string().optional(),
   post_instructions: z.array(InstructionSetStrictSchema).optional(),
   regex: z.unknown().optional(),
   scenarios: z.array(ScenarioStrictSchema).optional(),

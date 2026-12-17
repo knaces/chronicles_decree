@@ -185,6 +185,17 @@ export function promptbookRefsFromProfile(profile: unknown): string[] {
     : [];
 }
 
+/** Read profile default user lorebook refs from `prompting.lorebook`. */
+export function lorebookRefsFromProfile(profile: unknown): string[] {
+  if (!isPlainObject(profile)) return [];
+  const prompting = profile.prompting;
+  if (!isPlainObject(prompting)) return [];
+  const raw = prompting.lorebook;
+  return Array.isArray(raw)
+    ? raw.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+}
+
 // --- JSON helpers -----------------------------------------------------------
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -666,7 +677,7 @@ export function mergeGuidedIntoUniverse(
       }
       const tags = asStringArray(artifact.tags);
       if (tags) next.tags = tags;
-      for (const key of ['note', 'example', 'party_example'] as const) {
+      for (const key of ['note', 'example'] as const) {
         if (typeof artifact[key] === 'string') data[key] = artifact[key];
       }
       for (const key of ['instructions', 'post_instructions'] as const) {

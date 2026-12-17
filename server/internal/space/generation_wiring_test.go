@@ -223,7 +223,8 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 		t.Fatalf("Profile.Get: %v", err)
 	}
 	if _, err := sp.Profile.Patch(ctx, profileSnap.Revision, map[string]any{
-		"party.role.response_connection_id": connB.ID,
+		"party.role.response_connection_id":   connB.ID,
+		"party.role.generation_connection_id": connA.ID,
 	}, nil); err != nil {
 		t.Fatalf("Profile.Patch role response: %v", err)
 	}
@@ -292,6 +293,7 @@ func TestConnectionResolverPrecedenceAndProfiles(t *testing.T) {
 		t.Fatalf("Profile.Get second: %v", err)
 	}
 	if _, err := sp.Profile.Patch(ctx, profileSnap.Revision, map[string]any{
+		"party.role.response_connection_id":   connB.ID,
 		"party.role.generation_connection_id": connB.ID,
 	}, nil); err != nil {
 		t.Fatalf("Profile.Patch role generation: %v", err)

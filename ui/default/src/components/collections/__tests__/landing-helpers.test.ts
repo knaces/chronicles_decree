@@ -67,4 +67,33 @@ describe('landing greeting helpers', () => {
       'greeting_index',
     );
   });
+
+  it('sends lorebook_refs when lorebooks are selected', () => {
+    const payload = buildChatCreatePayload({
+      name: 'Chat',
+      universeId: 'u1',
+      scenario: '',
+      connectionId: 'c1',
+      promptbookRefs: ['pb'],
+      lorebookRefs: ['lb1', 'lb2'],
+    });
+    expect(payload).toEqual({
+      name: 'Chat',
+      universe_id: 'u1',
+      scenario: '',
+      connection_id: 'c1',
+      promptbook_refs: ['pb'],
+      lorebook_refs: ['lb1', 'lb2'],
+    });
+    expect(
+      buildChatCreatePayload({
+        name: 'Chat',
+        universeId: 'u1',
+        scenario: '',
+        connectionId: 'c1',
+        promptbookRefs: [],
+        lorebookRefs: [],
+      }),
+    ).not.toHaveProperty('lorebook_refs');
+  });
 });

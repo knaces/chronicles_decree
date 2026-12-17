@@ -30,21 +30,24 @@ type InstructionSet struct {
 	Scope         []string `json:"scope,omitempty"`
 }
 
-// Scenario is a selectable adjustment with its own greetings.
+// Scenario is a selectable adjustment with its own greetings. Scenarios are
+// overlays selected in a chat and expose no surface scope; stored legacy scope
+// values are ignored cleanly on decode.
 type Scenario struct {
 	Name            string   `json:"name"`
 	Note            string   `json:"note,omitempty"`
 	Instruction     string   `json:"instruction,omitempty"`
 	PostInstruction string   `json:"post_instruction,omitempty"`
 	ImageStyle      string   `json:"image_style,omitempty"`
-	Scope           []string `json:"scope,omitempty"`
 	Greetings       []string `json:"greetings,omitempty"`
 }
 
-// CastRow is a universe-local character row.
+// CastRow is a universe-local character row. CharacterID optionally links a
+// library character sheet; rows without it seed name-only party members.
 type CastRow struct {
 	Key         string          `json:"key"`
 	Name        string          `json:"name"`
+	CharacterID string          `json:"character_id,omitempty"`
 	Note        string          `json:"note,omitempty"`
 	CreatedBy   string          `json:"created_by,omitempty"`
 	Version     string          `json:"version,omitempty"`
@@ -99,7 +102,6 @@ func (e ExtensionDefinition) MarshalJSON() ([]byte, error) {
 type CardData struct {
 	Note             string                `json:"note,omitempty"`
 	Example          string                `json:"example,omitempty"`
-	PartyExample     string                `json:"party_example,omitempty"`
 	Instructions     []InstructionSet      `json:"instructions,omitempty"`
 	PostInstructions []InstructionSet      `json:"post_instructions,omitempty"`
 	Scenarios        []Scenario            `json:"scenarios,omitempty"`

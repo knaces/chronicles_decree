@@ -27,9 +27,9 @@ import { useSyncedTextList } from '../useSyncedTextList';
 // Universe General section (real universe.CardData shape): identity/tags on
 // the card, note and prompt examples under `data`, instruction sets,
 // selectable scenarios (name/note/instruction/post_instruction/image_style/
-// greetings; scenario scope is removed), and the guided generation launch.
-// Existing scope/party_example values stored on cards are preserved untouched
-// until the server contract drops them.
+// greetings; scenarios have no scope field), and the guided generation launch.
+// The server ignores removed legacy scenario scope/party_example fields on
+// read; neither is edited or preserved by this form.
 
 const collections = useCollectionsStore();
 const guided = useGuidedStore();
@@ -244,16 +244,6 @@ function openGuided(): void {
           />
           <small class="u-muted">Universe-level example text included with the card prompt.</small>
         </div>
-        <Message
-          v-if="typeof data.party_example === 'string' && data.party_example.length > 0"
-          severity="info"
-          :closable="false"
-          size="small"
-        >
-          This card stores a legacy party example value. Party examples are owned by the profile
-          prompt (`prompting.party.example`); the existing card value is preserved untouched on
-          save and is no longer edited here.
-        </Message>
       </div>
     </Fieldset>
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Landing / explorer (functional spec section 2): last-chat card, chat list
 // with filter/resume/delete, and the new-chat panel (universe -> scenario,
-// name, connection, promptbook extras) with inline errors and busy state.
+// name, connection, promptbook extras, lorebook attachments) with inline
+// errors and busy state.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
@@ -24,7 +25,11 @@ import type {
 } from '@/contracts/wire.generated';
 import { formatDateTime } from '@/composables/format';
 import { useConfirmAction } from '@/composables/useConfirmAction';
-import { chatConnections, promptbookRefsFromProfile } from '@/components/collections/collection-helpers';
+import {
+  chatConnections,
+  lorebookRefsFromProfile,
+  promptbookRefsFromProfile,
+} from '@/components/collections/collection-helpers';
 import {
   buildChatCreatePayload,
   buildGreetingOptions,
@@ -103,11 +108,13 @@ const universes = computed<UniverseCard[]>(
 const promptbookEntries = computed<PromptbookEntry[]>(
   () => collections.listFor('promptbook') as unknown as PromptbookEntry[],
 );
+const lorebookEntries = computed(() => collections.listFor('lorebooks'));
 
 const universesLoading = computed(() => collections.workspaces.universes?.loading ?? false);
 const universesLoaded = computed(() => collections.workspaces.universes?.loaded ?? false);
 const universesError = computed(() => collections.workspaces.universes?.error?.message ?? null);
 const promptbookLoaded = computed(() => collections.workspaces.promptbook?.loaded ?? false);
+const lorebookLoaded = computed(() => collections.workspaces.lorebooks?.loaded ?? false);
 
 const universeOptions = computed(() =>
   universes.value.map((universe) => ({
@@ -120,6 +127,12 @@ const promptbookOptions = computed(() =>
   promptbookEntries.value.map((entry) => ({
     label: entry.name || entry.id,
     value: entry.id,
+  })),
+);
+const lorebookOptions = computed(() =>
+  lorebookEntries.value.map((book) => ({
+    label: String(book.title || book.name || book.id),
+    value: String(book.id),
   })),
 );
 
@@ -136,6 +149,7 @@ const scenarioId = ref(NONE_SCENARIO);
 const chatName = ref('');
 const selectedConnectionId = ref('');
 const selectedPromptbookRefs = ref<string[]>([]);
+const selectedLorebookRefs = ref<string[]>([]);
 const creating = ref(false);
 const createError = ref<string | null>(null);
 const newChatPanel = ref<HTMLElement | null>(null);
@@ -229,6 +243,12 @@ function defaultPromptbookRefs(): string[] {
   return promptbookRefsFromProfile(settings.profileConfig);
 }
 
+function defaultLorebookRefs(): string[] {
+  const fromEffective = lorebookRefsFromProfile(settings.effective);
+  if (fromEffective.length > 0) return fromEffective;
+  return lorebookRefsFromProfile(settings.profileConfig);
+}
+
 // Preselect default promptbook extras once settings + promptbook list are ready.
 const promptbookDefaultsApplied = ref(false);
 watch(
@@ -238,6 +258,19 @@ watch(
     promptbookDefaultsApplied.value = true;
     const available = new Set(promptbookOptions.value.map((option) => option.value));
     selectedPromptbookRefs.value = defaultPromptbookRefs().filter((id) => available.has(id));
+  },
+  { immediate: true },
+);
+
+// Preselect default lorebook attachments once settings + lorebooks are ready.
+const lorebookDefaultsApplied = ref(false);
+watch(
+  [() => settings.loaded, lorebookLoaded, lorebookOptions],
+  ([settingsLoaded, booksLoaded]) => {
+    if (lorebookDefaultsApplied.value || !settingsLoaded || !booksLoaded) return;
+    lorebookDefaultsApplied.value = true;
+    const available = new Set(lorebookOptions.value.map((option) => option.value));
+    selectedLorebookRefs.value = defaultLorebookRefs().filter((id) => available.has(id));
   },
   { immediate: true },
 );
@@ -261,6 +294,7 @@ async function createChat(): Promise<void> {
     scenario: scenarioId.value === NONE_SCENARIO ? '' : scenarioId.value,
     connectionId: connection.id,
     promptbookRefs: selectedPromptbookRefs.value,
+    lorebookRefs: selectedLorebookRefs.value,
     greetingIndex: selectedScenario.value
       ? clampGreetingIndex(greetingIndex.value, greetingChoices.value.length)
       : null,
@@ -307,6 +341,7 @@ onMounted(() => {
   chats.init();
   void collections.ensureLoaded('universes');
   void collections.ensureLoaded('promptbook');
+  void collections.ensureLoaded('lorebooks');
   void settings.ensureLoaded();
   if (isNewQuery(route.query.new)) focusNewChat();
 });
@@ -548,6 +583,26 @@ function rowMeta(chat: Chat): string {
                   />
                   <span class="u-muted" style="font-size: 0.8125rem">
                     Extra promptbook entries beyond the global profile default.
+                  </span>
+                </div>
+
+                <div class="u-col u-gap-1">
+                  <label for="new-chat-lorebook">Lorebooks</label>
+                  <MultiSelect
+                    v-model="selectedLorebookRefs"
+                    inputId="new-chat-lorebook"
+                    :options="lorebookOptions"
+                    optionLabel="label"
+                    optionValue="value"
+                    display="chip"
+                    filter
+                    placeholder="Default attachments"
+                    :maxSelectedLabels="4"
+                    :loading="!lorebookLoaded"
+                    style="width: 100%"
+                  />
+                  <span class="u-muted" style="font-size: 0.8125rem">
+                    User lorebooks attached to this chat; defaults come from the profile lorebook list.
                   </span>
                 </div>
 

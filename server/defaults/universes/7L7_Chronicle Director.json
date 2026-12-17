@@ -26,7 +26,6 @@
       }
     ],
     "note": "A universal drama, social-dynamics, and narrative-pacing engine; global rules govern subtext, character autonomy, and scene tension while scenarios tune the genre and stakes.",
-    "party_example": "An entangled cast with overlapping loyalties and hidden agendas—such as an ambitious protege, a guarded veteran, and an outsider who knows too much—where every conversation shifts private trust.",
     "post_instructions": [
       {
         "default_toggle": true,

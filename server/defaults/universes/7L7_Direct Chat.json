@@ -40,7 +40,6 @@
       }
     ],
     "note": "One generic one-to-one scenario. Attach one character from the library in the Party panel; the scenario speaks as that character and the setup greeting is removed before the model sees it.",
-    "party_example": "One character only. Their voice owns the reply; there is no ensemble, no scene-camera hopping, and no speaking for {{user}}.",
     "post_instructions": [
       {
         "default_toggle": true,

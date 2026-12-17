@@ -11,24 +11,43 @@ import (
 // schema. Admission, image validation, target-lock resolution, and execution
 // all decode through this owner.
 type ImagePayload struct {
-	Mode         *string `json:"mode"`
-	Prompt       string  `json:"prompt"`
-	Negative     string  `json:"negative"`
-	Focus        string  `json:"focus"`
-	Width        int     `json:"width"`
-	Height       int     `json:"height"`
-	Seed         int64   `json:"seed"`
-	Steps        int     `json:"steps"`
-	Cfg          float64 `json:"cfg"`
-	ConnectionID string  `json:"connection_id"`
-	AnchorTurnID string  `json:"anchor_turn_id"`
-	VariantOf    string  `json:"variant_of"`
+	Mode         *string                 `json:"mode"`
+	Prompt       string                  `json:"prompt"`
+	Negative     string                  `json:"negative"`
+	Focus        string                  `json:"focus"`
+	Width        int                     `json:"width"`
+	Height       int                     `json:"height"`
+	Seed         int64                   `json:"seed"`
+	Steps        int                     `json:"steps"`
+	Cfg          float64                 `json:"cfg"`
+	ConnectionID string                  `json:"connection_id"`
+	AnchorTurnID string                  `json:"anchor_turn_id"`
+	VariantOf    string                  `json:"variant_of"`
+	Snapshot     *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
 }
 
 // ImageRegeneratePayload is the chat image.regenerate action payload.
 type ImageRegeneratePayload struct {
-	ImageID   string         `json:"image_id"`
-	Overrides map[string]any `json:"overrides"`
+	ImageID   string                  `json:"image_id"`
+	Overrides map[string]any          `json:"overrides"`
+	Snapshot  *ImageAdmissionSnapshot `json:"snapshot,omitempty"`
+}
+
+// ImageAdmissionSnapshot is the effective image configuration resolved once at
+// admission and persisted on the image action/job so execution never re-reads
+// later profile or chat edits.
+type ImageAdmissionSnapshot struct {
+	ConnectionID        string  `json:"connection_id"`
+	MaxTokens           int     `json:"max_tokens"`
+	MaxTurns            int     `json:"max_turns"`
+	Width               int     `json:"width"`
+	Height              int     `json:"height"`
+	Steps               int     `json:"steps"`
+	Cfg                 float64 `json:"cfg"`
+	Style               string  `json:"style,omitempty"`
+	TextgenConnectionID string  `json:"textgen_connection_id,omitempty"`
+	PromptPre           string  `json:"prompt_pre,omitempty"`
+	PromptPost          string  `json:"prompt_post,omitempty"`
 }
 
 // ImageOverrides is the validated override set for image.regenerate.

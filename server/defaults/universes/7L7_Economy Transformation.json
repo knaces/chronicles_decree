@@ -26,7 +26,6 @@
       }
     ],
     "note": "A universal resource, craft, and trade engine; global rules govern inputs, conversion processes, scarcity, and wear-and-tear while scenarios configure the economy and goods.",
-    "party_example": "A small enterprise, workshop crew, or caravan—such as a fabricator/crafter, a scout/forager, and a quartermaster/broker—balancing supply runs, production queues, and market margins.",
     "post_instructions": [
       {
         "default_toggle": true,

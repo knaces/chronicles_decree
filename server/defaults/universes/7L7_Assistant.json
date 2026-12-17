@@ -26,7 +26,6 @@
       }
     ],
     "note": "A versatile assistant engine built around one loop: Intent, Context, and Action. Scenarios specialize tone, structure, and domain workflows.",
-    "party_example": "A collaborative working group or specialized sub-roles—such as a researcher, a critical editor, and a pragmatic planner—helping {{user}} test ideas, spot blind spots, and draft solutions.",
     "post_instructions": [
       {
         "default_toggle": true,

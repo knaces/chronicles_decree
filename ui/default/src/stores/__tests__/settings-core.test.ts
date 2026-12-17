@@ -32,13 +32,14 @@ describe('profile connection roles', () => {
           generation_connection_id: '',
         },
       },
-      image: { connection_id: 'conn:2' },
+      image: { connection_id: 'conn:2', text_connection_id: ' conn:3 ' },
       guided: {},
     });
     expect(roles).toEqual({
       'party.role.response_connection_id': 'conn:1',
       'party.role.generation_connection_id': null,
       'image.connection_id': 'conn:2',
+      'image.text_connection_id': 'conn:3',
       'guided.connection_id': null,
     });
   });
@@ -48,10 +49,11 @@ describe('profile connection roles', () => {
       buildRolesConfigPatch({
         'party.role.response_connection_id': 'conn:1',
         'image.connection_id': null,
+        'image.text_connection_id': 'conn:3',
       }),
     ).toEqual({
       party: { role: { response_connection_id: 'conn:1' } },
-      image: { connection_id: null },
+      image: { connection_id: null, text_connection_id: 'conn:3' },
     });
     expect(buildRolesConfigPatch({ 'guided.connection_id': undefined })).toEqual({});
   });

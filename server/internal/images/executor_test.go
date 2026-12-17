@@ -29,6 +29,10 @@ func entityOwner(id string) generation.Owner {
 	return generation.Owner{Kind: generation.OwnerCharacter, ID: id}
 }
 
+func universeOwner(id string) generation.Owner {
+	return generation.Owner{Kind: generation.OwnerUniverse, ID: id}
+}
+
 func waitSignal(t *testing.T, ch <-chan struct{}, label string) {
 	t.Helper()
 	select {
@@ -138,6 +142,7 @@ func TestExecutorChatSceneTextgenAndExplicitSkip(t *testing.T) {
 	ch := env.createChat("scene")
 	env.settings.mu.Lock()
 	env.settings.chatConn[ch.ID] = "conn-chat"
+	env.settings.pieces = ImagePromptPieces{Style: "IMG STYLE", TextgenPre: "IMG PRE", TextgenPost: "IMG POST"}
 	env.settings.mu.Unlock()
 	env.mu.Lock()
 	env.promptSnap = scroll.Snapshot{
@@ -754,7 +759,7 @@ func TestExecutorEntityImageFlow(t *testing.T) {
 			t.Fatalf("requests = %d", len(requests))
 		}
 		req := requests[0]
-		wantPrompt := buildEntityPrompt(details, env.settings.pieces)
+		wantPrompt := buildEntityPrompt("character", details, env.settings.pieces)
 		if req.Prompt != wantPrompt {
 			t.Fatalf("entity prompt = %q, want %q", req.Prompt, wantPrompt)
 		}

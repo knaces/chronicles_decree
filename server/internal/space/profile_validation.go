@@ -21,6 +21,7 @@ type profileConnectionRef struct {
 // leaves validated on profile patch and scanned by the connection delete guard.
 var profileConnectionRefs = []profileConnectionRef{
 	{key: "image.connection_id", wantType: "image"},
+	{key: "image.text_connection_id", wantType: "chat"},
 	{key: "party.role.response_connection_id", wantType: "chat"},
 	{key: "party.role.generation_connection_id", wantType: "chat"},
 	{key: "guided.connection_id", wantType: "chat"},
@@ -71,6 +72,14 @@ func profileConnectionRefValidator(providers *provider.Manager) config.Validator
 				}
 				return apperr.Validation("invalid profile config", ref.key+": must reference a chat connection")
 			}
+		}
+		// Party text role pair is written together: response and generation
+		// keys are either both set or both absent/cleared.
+		_, hasResponse := profileConnectionID(values, "party.role.response_connection_id")
+		_, hasGeneration := profileConnectionID(values, "party.role.generation_connection_id")
+		if hasResponse != hasGeneration {
+			return apperr.Validation("invalid profile config",
+				"party.role.response_connection_id and party.role.generation_connection_id must be set together")
 		}
 		return nil
 	}

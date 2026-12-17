@@ -104,6 +104,7 @@ type preparedCreate struct {
 	greetings    []string
 	greetingIdx  int
 	displayName  string
+	universeInfo UniverseInfo
 }
 
 // prepareCreate validates all creation references before any chat storage is
@@ -210,6 +211,7 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 		greetings:    greetings,
 		greetingIdx:  idx,
 		displayName:  info.DisplayName,
+		universeInfo: info,
 	}, nil
 }
 
@@ -271,6 +273,14 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 				continue
 			}
 			if err := hook(ctx, tx); err != nil {
+				return err
+			}
+		}
+		for _, hook := range m.hooks.InitChatWithInfo {
+			if hook == nil {
+				continue
+			}
+			if err := hook(ctx, tx, prepared.universeInfo); err != nil {
 				return err
 			}
 		}
