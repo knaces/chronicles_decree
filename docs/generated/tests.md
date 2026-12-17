@@ -16,6 +16,8 @@ No test functions.
 - TestEntityMediaUploadRequestRendering
 - TestHTTPContractEmptyShapeFlag
 - TestHTTPContractRouteKindsAndShapes
+- TestLintDocsASCII
+- TestLintDocsCatchesBudgetsAndPhrases
 - TestValidateRoutesRejectsMissingShapes
 
 ## internal/api

@@ -57,7 +57,10 @@ func run(args []string) error {
 	}
 	genDir := filepath.Join(absRoot, filepath.FromSlash(generatedDirRel))
 	if *checkFlag {
-		return checkFiles(genDir, names, files)
+		if err := checkFiles(genDir, names, files); err != nil {
+			return err
+		}
+		return lintDocs(absRoot)
 	}
 	return writeFiles(genDir, names, files)
 }

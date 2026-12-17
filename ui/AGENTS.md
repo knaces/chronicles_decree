@@ -1,26 +1,13 @@
-# UI Agent Rules
+# UI projects container
 
-## Keep Files Concise
-Enforce high information density and eliminate verbose prose to prevent context drift. Only expand on genuine ambiguities. Never rehash existing documentation or easily discoverable codebase facts—use file path references instead. Reserve detailed design specs for UI systems with strict invariants (e.g., chat/turn flow, streaming/SSE state, prompt scroll budgets, sync, config, client auth). Standard entity views/CRUD require only a component owner and a reference to the standard validation/CRUD contract; never re-specify boilerplate CRUD.
+`ui/` holds independent UI projects (one subfolder per project/theme; `ui/default/` is primary). Each project owns its dependencies, build/test scripts, docs, and `AGENTS.md`; projects share only the server API contract. Served as static theme folders by the server's generic static host; no project knows the server's internals.
 
-## UI Verification Policy
-Start at the lowest-cost signal that proves the change and stop immediately once verified. Browser automation (e.g., Playwright) is high-latency, noisy, and token-expensive—treat it as a last resort with strict execution caps.
+## Shared rules
+- **Keep files concise:** enforce density; expand only for genuine ambiguities; reference paths instead of restating discoverable facts. Reserve deep design for high-invariant systems (chat/turn flow, streaming, prompt budgets, sync, config, client auth); standard CRUD points to the standard contract.
+- **Project docs:** behavior contracts and architecture live under `ui/<project>/docs/` (default: `functional-spec.md`, `blueprint.md`, `design-rules.md`); shared documentation standards in [../docs/AGENTS.md](../docs/AGENTS.md).
 
-Circuit Breakers (Strict Limits)
-
-• No Browser Debugging Loops: Never iterate on failing Playwright tests inside the edit loop. Maximum 1 automated browser run per task; if it fails, stop, log the failure, and diagnose via Vitest/unit tests or a visual browser instead of reading DOM dumps or retrying.
-• No Ad-Hoc Browser Scripts: Never generate temporary Playwright scripts or dump verbose DOM/accessibility trees to verify layout or styling.
-• Output Truncation: Redirect all test output to temp files (/tmp/...). Never dump raw browser traces, HTML snapshots, or full logs into context—extract only exit codes, pass/fail counts, and the first failing file:line.
-
-## Ladder
-1. Static: tsc --noEmit and frontend linters. Proves types, props, and interfaces.
-2. Scoped Tests: Vitest for UI stores, hooks, reducers, and client logic; stream contract tests for SSE/chunk framing, IDs, resume, and terminal states.
-3. Visual / Minimal Browser Smoke: For layout, CSS, or real end-to-end wiring, use a visual browser check or run only the existing minimal happy-path smoke suite (send/stream/stop, settings save, popout load). Forbidden: per-feature browser suites, visual baselines, expected-fail registries, and back-to-back parity runs.
-4. Full Suites: Run only at slice exits and in CI—never in the inner edit loop.
-
-## UI Test Value & Harness Rules
-• Keep High-Signal Contracts: Preserve tests encoding non-obvious UI invariants (turn settlement/stop/debounce, prompt scroll budgets, lore triggers, stream replay/resume, guided form validation, client config scope resolution).
-• Test Behavior, Not Internals: Assert user/store intent through public store actions or rendered roles—never test CSS class names, internal component state, or trivial getters.
-• Prune Dead Tests: Delete tests covering removed UI behavior alongside that behavior.
-• Deterministic & Isolated: Enforce per-test isolation. Never use wall-clock sleep or real setTimeout delays—use fake timers (vi.useFakeTimers()) and injected clocks.
-• Explicit Debt: Record quarantined tests or known flakes in the owning plan (docs/plans/<topic>.md); never mask failures behind a green summary.
+## UI verification policy
+Start at the lowest-cost signal that proves the change and stop once verified. Browser automation is high-latency, noisy, token-expensive: use it only as a last resort with strict caps.
+- **Circuit breakers:** no browser debugging loops (max 1 automated browser run per task; if it fails, log and diagnose via Vitest/unit tests or manual inspection, never retry or dump DOM); no ad-hoc Playwright scripts or verbose snapshots; redirect test output to temp files and extract only exit codes, counts, and first failing file:line.
+- **Ladder:** (1) static `tsc --noEmit`/linters; (2) scoped Vitest + stream contract tests for SSE/chunk framing/IDs/resume/terminals; (3) visual/minimal existing happy-path smoke for layout or end-to-end wiring (no per-feature suites, visual baselines, expected-fail registries, or parity runs); (4) full suites only at slice exits and CI, never in the inner edit loop.
+- **Test value & harness:** keep high-signal contract tests (turn settlement/stop/debounce, prompt budgets, lore triggers, stream replay, guided validation, client config scope); assert public store actions/rendered roles, never CSS classes/internal state/trivial getters; prune tests for removed behavior; deterministic and isolated (no wall-clock sleeps; fake timers/injected clocks); record quarantined tests/flakes in the owning plan, never mask failures.
