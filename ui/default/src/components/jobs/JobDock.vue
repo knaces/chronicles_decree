@@ -46,10 +46,11 @@ const overflowJobs = computed<JobView[]>(() => {
   return [...active, ...completed].slice(0, 12);
 });
 
-function openTarget(target: ReturnType<typeof jobOpenTarget>): void {
+function openTarget(target: ReturnType<typeof jobOpenTarget>, jobId?: string): void {
   if (target.type === 'none') return;
   if (target.type === 'guided') {
-    guided.openDialog();
+    if (jobId) guided.openJob(jobId);
+    else guided.openDialog();
     return;
   }
   void router.push({ path: target.path, query: target.query });
@@ -62,7 +63,7 @@ const overflowItems = computed(() => {
     separator?: boolean;
   }> = overflowJobs.value.map((job) => ({
     label: `${jobTitle(job)} (${job.state})`,
-    command: () => openTarget(jobOpenTarget(jobs.openJob(job))),
+    command: () => openTarget(jobOpenTarget(jobs.openJob(job)), job.id),
   }));
   const actionable = overflowJobs.value.some((job) => canOpenTarget(jobOpenTarget(jobs.openJob(job))));
   if (actionable) items.push({ separator: true, label: '' });

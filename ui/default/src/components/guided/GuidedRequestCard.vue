@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Button, Message, ProgressSpinner, Tag, useToast } from 'openvue';
+import { Button, Message, ProgressSpinner, Tag, Textarea, useToast } from 'openvue';
 import { useGuidedStore } from '@/stores';
 import type { GuidedRequest } from '@/stores';
 import { copyText, prettyJson, truncateText } from '../surfaces/surface-utils';
 import {
   artifactRawJson,
   extractGuidedDiagnostics,
+  guidedDiagnosticHint,
   guidedKindLabel,
   guidedStatusLabel,
   guidedStatusSeverity,
+  parseJsonObjectInput,
   requestCanAccept,
   requestCanCancel,
   requestCanDismiss,
@@ -19,8 +21,9 @@ import {
 } from './guided-helpers';
 
 // One guided request card: kind/status/attempt, streaming progress, per-kind
-// artifact preview, inline error with diagnostics (D-144 fields), frozen
-// request body, and Accept/Dismiss/Retry/Cancel actions through the store.
+// artifact preview, editable preview before Accept, inline error with
+// diagnostics (D-144 fields + shorten/retry hints), frozen request body, and
+// Accept/Dismiss/Retry/Cancel actions through the store.
 
 const props = defineProps<{ request: GuidedRequest }>();
 
@@ -28,6 +31,9 @@ const guided = useGuidedStore();
 const toast = useToast();
 const busy = ref(false);
 const actionError = ref<string | null>(null);
+const editing = ref(false);
+const editText = ref('');
+const editError = ref<string | null>(null);
 
 const kindLabel = computed(() => guidedKindLabel(props.request.kind));
 const statusLabel = computed(() => guidedStatusLabel(props.request.status));
@@ -54,6 +60,7 @@ const rawResult = computed(() => (artifact.value ? artifactRawJson(artifact.valu
 const bodyText = computed(() => prettyJson(props.request.body));
 const briefText = computed(() => truncateText(props.request.brief, 220));
 const diagnostics = computed(() => extractGuidedDiagnostics(props.request.error));
+const diagnosticHint = computed(() => guidedDiagnosticHint(diagnostics.value));
 const errorText = computed(() => props.request.error?.message ?? 'Guided generation failed');
 const diagnosticText = computed(() =>
   prettyJson({
@@ -75,7 +82,39 @@ async function showCopy(text: string, label: string): Promise<void> {
   });
 }
 
+function onEditStart(): void {
+  if (!canAccept.value) return;
+  editText.value = prettyJson(artifact.value?.artifact ?? {});
+  editError.value = null;
+  editing.value = true;
+}
+
+function onEditCancel(): void {
+  editing.value = false;
+  editError.value = null;
+}
+
+function onEditSave(): void {
+  const parsed = parseJsonObjectInput(editText.value);
+  if (!parsed.ok) {
+    editError.value = parsed.error;
+    return;
+  }
+  if (!parsed.value) {
+    editError.value = 'Result must be a JSON object';
+    return;
+  }
+  const ok = guided.updateArtifact(props.request.id, parsed.value);
+  if (!ok) {
+    editError.value = 'This result can no longer be edited';
+    return;
+  }
+  editing.value = false;
+  editError.value = null;
+}
+
 function onAccept(): void {
+  if (editing.value) return;
   actionError.value = null;
   const ok = guided.accept(props.request.id);
   if (!ok) actionError.value = 'This request cannot be accepted';
@@ -143,26 +182,58 @@ async function onCancel(): Promise<void> {
     </div>
 
     <template v-else-if="request.status === 'done'">
-      <div v-if="artifactSummary" class="guided-artifact u-col u-gap-1">
-        <strong style="font-size: 0.9rem">{{ artifactSummary.title }}</strong>
-        <p v-if="artifactSummary.subtitle" class="u-muted guided-subtitle">
-          {{ artifactSummary.subtitle }}
-        </p>
-        <div v-for="line in artifactSummary.lines" :key="line.label" class="u-col" style="gap: 0.15rem">
-          <span class="guided-line-label">{{ line.label }}</span>
-          <p v-if="line.text" class="guided-line-text">{{ line.text }}</p>
-          <ul v-if="line.items && line.items.length > 0" class="guided-line-items">
-            <li v-for="(item, index) in line.items" :key="index">{{ item }}</li>
-          </ul>
+      <template v-if="!editing">
+        <div v-if="artifactSummary" class="guided-artifact u-col u-gap-1">
+          <strong style="font-size: 0.9rem">{{ artifactSummary.title }}</strong>
+          <p v-if="artifactSummary.subtitle" class="u-muted guided-subtitle">
+            {{ artifactSummary.subtitle }}
+          </p>
+          <div v-for="line in artifactSummary.lines" :key="line.label" class="u-col" style="gap: 0.15rem">
+            <span class="guided-line-label">{{ line.label }}</span>
+            <p v-if="line.text" class="guided-line-text">{{ line.text }}</p>
+            <ul v-if="line.items && line.items.length > 0" class="guided-line-items">
+              <li v-for="(item, index) in line.items" :key="index">{{ item }}</li>
+            </ul>
+          </div>
+        </div>
+        <Message v-else severity="warn" :closable="false">
+          Completed without a structured artifact payload.
+        </Message>
+        <div v-if="canAccept" class="u-flex u-gap-2">
+          <Button
+            label="Edit before accept"
+            size="small"
+            severity="secondary"
+            text
+            :disabled="busy"
+            @click="onEditStart"
+          />
+        </div>
+        <details v-if="rawResult" class="guided-details">
+          <summary>Raw result JSON</summary>
+          <pre>{{ rawResult }}</pre>
+        </details>
+      </template>
+      <div v-else class="u-col u-gap-2">
+        <label class="guided-line-label" :for="`guided-edit-${request.id}`">Edit result JSON</label>
+        <Textarea
+          :id="`guided-edit-${request.id}`"
+          aria-label="Edit result JSON"
+          :model-value="editText"
+          :auto-resize="true"
+          rows="6"
+          :invalid="editError !== null"
+          fluid
+          @update:model-value="(value: string | undefined) => (editText = value ?? '')"
+        />
+        <Message v-if="editError" severity="error" :closable="false">
+          {{ editError }}
+        </Message>
+        <div class="u-flex u-gap-2">
+          <Button label="Save edit" size="small" :disabled="busy" @click="onEditSave" />
+          <Button label="Cancel edit" size="small" severity="secondary" text @click="onEditCancel" />
         </div>
       </div>
-      <Message v-else severity="warn" :closable="false">
-        Completed without a structured artifact payload.
-      </Message>
-      <details v-if="rawResult" class="guided-details">
-        <summary>Raw result JSON</summary>
-        <pre>{{ rawResult }}</pre>
-      </details>
     </template>
 
     <template v-else>
@@ -192,9 +263,9 @@ async function onCancel(): Promise<void> {
                 <dt>Finish reason</dt>
                 <dd>{{ diagnostics.finishReason }}</dd>
               </template>
-              <template v-if="diagnostics.truncationCause">
+              <template v-if="diagnostics.truncationCause || diagnostics.truncated">
                 <dt>Truncation cause</dt>
-                <dd>{{ diagnostics.truncationCause }}</dd>
+                <dd>{{ diagnostics.truncationCause ?? 'truncated' }}</dd>
               </template>
               <template v-if="diagnostics.responseId">
                 <dt>Response id</dt>
@@ -216,7 +287,18 @@ async function onCancel(): Promise<void> {
             <div v-if="diagnostics.rawTail" class="u-col" style="gap: 0.15rem">
               <span class="guided-line-label">Raw output tail</span>
               <pre class="guided-raw-tail">{{ diagnostics.rawTail }}</pre>
+              <div>
+                <Button
+                  label="Copy raw tail"
+                  size="small"
+                  text
+                  @click="showCopy(diagnostics.rawTail, 'Raw tail')"
+                />
+              </div>
             </div>
+            <p v-if="diagnosticHint" class="u-muted" style="margin: 0; font-size: 0.75rem">
+              {{ diagnosticHint }}
+            </p>
             <div>
               <Button
                 label="Copy diagnostics"
@@ -246,7 +328,13 @@ async function onCancel(): Promise<void> {
         :loading="busy"
         @click="onCancel"
       />
-      <Button v-if="canAccept" label="Accept" size="small" :disabled="busy" @click="onAccept" />
+      <Button
+        v-if="canAccept"
+        label="Accept"
+        size="small"
+        :disabled="busy || editing"
+        @click="onAccept"
+      />
       <Button
         v-if="canRetry"
         label="Retry"

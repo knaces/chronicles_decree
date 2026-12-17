@@ -47,7 +47,11 @@ export type {
   LorebookEntry,
 } from './lorebook-core';
 export { useGuidedStore } from './guided';
-export type { GuidedGenerateOptions, GuidedPreviewState } from './guided';
+export type {
+  GuidedGenerateOptions,
+  GuidedHostBinding,
+  GuidedPreviewState,
+} from './guided';
 export { useMediaStore } from './media';
 export type {
   GalleryAsset,
@@ -188,12 +192,17 @@ export {
   artifactDataAsJson,
   clearAcceptedMarkers,
   freezeGuidedBody,
+  guidedHostSnapshot,
+  guidedKindForHost,
   guidedRequestReducer,
+  isGuidedHostStale,
   latestArtifact,
   mergeAcceptedArtifacts,
+  summarizeGuidedHostContext,
 } from './guided-core';
 export type {
   GuidedArtifact,
+  GuidedGreetingMode,
   GuidedHostContext,
   GuidedMergeResult,
   GuidedRequest,

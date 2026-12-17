@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, watch } from 'vue';
+import { watch } from 'vue';
 import { Dialog, useConfirm } from 'openvue';
 import { useGuidedStore, useSettingsStore } from '@/stores';
 import type { GuidedMergeResult } from '@/stores';
@@ -8,10 +8,10 @@ import GuidedPanel from '../guided/GuidedPanel.vue';
 
 // Guided generation transient dialog (never a route/popout): owns the OpenVue
 // Dialog bound to guided.open. Escape/X close keeps session requests; Cancel
-// confirms when requests exist and drops them; Finish closes the dialog so
-// host editors (which watch guided.open and call guided.mergeAccepted) consume
-// accepted results on close; session requests are discarded after that flush.
-// Host editors call guided.clearAccepted on their save/discard paths.
+// confirms when requests exist and drops them; Finish hands the merged result
+// to the store, which applies it to the active host binding only, clears the
+// session requests, and closes. Host editors bind host context + apply and call
+// guided.clearAccepted on their save/discard paths.
 
 defineProps<{ context?: SurfaceContext }>();
 
@@ -41,15 +41,8 @@ function onVisible(visible: boolean): void {
 
 function onFinish(): void {
   if (!guided.canMerge) return;
-  const merged = guided.mergeAccepted(guided.activeHost);
+  const merged = guided.finishMerge();
   emit('finish', merged);
-  guided.closeDialog();
-  // Host editors consume accepted results when guided.open closes (watcher
-  // flush) and clear accepted markers; discard session requests afterward.
-  void nextTick(() => {
-    guided.discardRequests();
-    guided.clearPreview();
-  });
 }
 
 function onCancel(): void {

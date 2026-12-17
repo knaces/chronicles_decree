@@ -5,7 +5,9 @@ import {
   createGuidedRequest,
   freezeGuidedBody,
   guidedRequestReducer,
+  isGuidedHostStale,
   mergeAcceptedArtifacts,
+  summarizeGuidedHostContext,
 } from '../guided-core';
 import type { GuidedArtifact, GuidedRequest } from '../guided-core';
 
@@ -60,9 +62,35 @@ describe('freezeGuidedBody + createGuidedRequest', () => {
       accepted: false,
       dismissed: false,
       createdAt: 50,
+      hostSnapshot: '',
+      hasFrozenBody: true,
     });
     expect(req.body).not.toBe(body);
     expect(req.body).toEqual(body);
+
+    const recovering = createGuidedRequest({
+      id: 'r2',
+      body,
+      hostSnapshot: 'host_surface: library:universes',
+      hasFrozenBody: false,
+      now: 60,
+    });
+    expect(recovering.hostSnapshot).toBe('host_surface: library:universes');
+    expect(recovering.hasFrozenBody).toBe(false);
+  });
+
+  it('detects stale host snapshots across non-dismissed requests', () => {
+    const summary = summarizeGuidedHostContext({
+      surface: 'library:universes',
+      entityKind: 'universes',
+      entityId: 'u1',
+      draft: { name: 'A' },
+    });
+    const live = makeRequest({ hostSnapshot: summary });
+    expect(isGuidedHostStale([live], summary)).toBe(false);
+    expect(isGuidedHostStale([live], `${summary}\nchanged`)).toBe(true);
+    expect(isGuidedHostStale([{ ...live, dismissed: true }], 'other')).toBe(false);
+    expect(isGuidedHostStale([], 'anything')).toBe(false);
   });
 });
 
@@ -139,6 +167,31 @@ describe('guidedRequestReducer transitions', () => {
     const dismissed = guidedRequestReducer(accepted, { type: 'dismiss' });
     expect(dismissed.dismissed).toBe(true);
     expect(dismissed.accepted).toBe(false);
+  });
+
+  it('artifact-edit updates the latest artifact only for done, unaccepted requests', () => {
+    const queued = makeRequest();
+    const edit = artifact('universe', { name: 'Edited' });
+    expect(guidedRequestReducer(queued, { type: 'artifact-edit', artifact: edit }).artifacts).toEqual(
+      [],
+    );
+    const errorReq = guidedRequestReducer(makeRequest(), {
+      type: 'error',
+      error: { message: 'fail', code: 'guided' },
+    });
+    expect(
+      guidedRequestReducer(errorReq, { type: 'artifact-edit', artifact: edit }).artifacts,
+    ).toEqual([]);
+    const done = completeRequest('g1', 'universe', { name: 'U' });
+    const edited = guidedRequestReducer(done, { type: 'artifact-edit', artifact: edit });
+    expect(edited.artifacts[0]).toEqual(edit);
+    const accepted = guidedRequestReducer(edited, { type: 'accept' });
+    expect(
+      guidedRequestReducer(accepted, {
+        type: 'artifact-edit',
+        artifact: artifact('universe', { name: 'Ignored' }),
+      }),
+    ).toBe(accepted);
   });
 });
 

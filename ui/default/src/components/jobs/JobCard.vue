@@ -115,7 +115,7 @@ async function onOpen(): Promise<void> {
   const target = openTarget.value;
   if (target.type === 'none') return;
   if (target.type === 'guided') {
-    guided.openDialog();
+    guided.openJob(props.job.id);
     return;
   }
   try {

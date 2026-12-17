@@ -3,7 +3,7 @@ import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
 import { useObservable } from '@vueuse/rxjs';
 import { Subscription } from 'rxjs';
 import { sync } from '@/sync';
-import type { GuidedArtifactRow, JobDoc } from '@/sync';
+import type { GuidedArtifactRow, GuidedCardPayload, JobDoc } from '@/sync';
 import type { JsonObject } from '../contracts/common';
 import type {
   GuidedPreviewRequestStrict,
@@ -13,11 +13,15 @@ import {
   clearAcceptedMarkers,
   createGuidedRequest,
   freezeGuidedBody,
+  guidedHostSnapshot,
+  guidedKindForHost,
   guidedRequestReducer,
+  isGuidedHostStale,
   mergeAcceptedArtifacts,
 } from './guided-core';
 import type {
   GuidedArtifact,
+  GuidedGreetingMode,
   GuidedHostContext,
   GuidedMergeResult,
   GuidedRequest,
@@ -44,6 +48,15 @@ export interface GuidedGenerateOptions {
   template?: string | null;
   schema?: string | null;
   context?: string | null;
+  /** Base host-draft summary for the stale-host guard (defaults to activeHost). */
+  hostSnapshot?: string | null;
+}
+
+/** Host editor/create-flow registration for host resolution and finish merge. */
+export interface GuidedHostBinding {
+  id: string;
+  resolve: () => GuidedHostContext | null;
+  apply?: (result: GuidedMergeResult) => void;
 }
 
 /** Session-local input draft for the guided panel (survives dialog close/reopen). */
@@ -54,12 +67,18 @@ export interface GuidedPanelInputs {
   brief: string;
   template: string;
   schema: string;
+  /** Selected scenario name for greeting merge targets. */
+  targetScenario: string | null;
+  /** Greeting merge mode for the target scenario. */
+  greetingMode: GuidedGreetingMode;
 }
 
 export const useGuidedStore = defineStore('guided', () => {
   const requests = ref<GuidedRequest[]>([]);
   const open = ref(false);
   const activeHost = ref<GuidedHostContext | null>(null);
+  const activeBindingId = ref<string | null>(null);
+  const hostBindings = new Map<string, GuidedHostBinding>();
   const inputs = reactive<GuidedPanelInputs>({
     kind: 'universe',
     connectionId: null,
@@ -67,6 +86,8 @@ export const useGuidedStore = defineStore('guided', () => {
     brief: '',
     template: '',
     schema: '',
+    targetScenario: null,
+    greetingMode: 'replace',
   });
   const preview = reactive<GuidedPreviewState>({ loading: false, data: null, error: null });
   const lastError = ref<UiError | null>(null);
@@ -104,6 +125,8 @@ export const useGuidedStore = defineStore('guided', () => {
   const canMerge = computed(() =>
     requests.value.some((req) => req.accepted && !req.dismissed && req.status === 'done'),
   );
+  const hostSummary = computed(() => guidedHostSnapshot(activeHost.value));
+  const staleHost = computed(() => isGuidedHostStale(requests.value, hostSummary.value));
 
   function requestById(id: string): GuidedRequest | undefined {
     return requests.value.find((req) => req.id === id);
@@ -301,7 +324,11 @@ export const useGuidedStore = defineStore('guided', () => {
       schema: opts.schema,
       context: opts.context,
     });
-    const request = createGuidedRequest({ id: randomId('guided'), body });
+    const hostSnapshot =
+      opts.hostSnapshot !== undefined && opts.hostSnapshot !== null
+        ? opts.hostSnapshot
+        : guidedHostSnapshot(activeHost.value);
+    const request = createGuidedRequest({ id: randomId('guided'), body, hostSnapshot });
     requests.value = [...requests.value, request];
     lastError.value = null;
     const ok = await submitRequest(request.id);
@@ -352,6 +379,27 @@ export const useGuidedStore = defineStore('guided', () => {
     return updated?.accepted === true;
   }
 
+  /** Edit a completed, unaccepted request's artifact before accepting it. */
+  function updateArtifact(id: string, data: JsonObject): boolean {
+    const request = requestById(id);
+    if (
+      !request ||
+      request.status !== 'done' ||
+      request.accepted ||
+      request.dismissed ||
+      request.artifacts.length === 0
+    ) {
+      return false;
+    }
+    const existing = request.artifacts[request.artifacts.length - 1];
+    const kind = existing?.kind ?? request.kind;
+    const updated = patchRequest(id, {
+      type: 'artifact-edit',
+      artifact: { kind, artifact: data },
+    });
+    return updated !== undefined;
+  }
+
   function dismiss(id: string): boolean {
     const updated = patchRequest(id, { type: 'dismiss' });
     return updated?.dismissed === true;
@@ -367,9 +415,90 @@ export const useGuidedStore = defineStore('guided', () => {
     return mergeAcceptedArtifacts(requests.value, host ?? activeHost.value);
   }
 
+  // --- Host bindings ---------------------------------------------------------
+
+  function sameHostIdentity(a: GuidedHostContext, b: GuidedHostContext): boolean {
+    return (
+      (a.surface ?? '') === (b.surface ?? '') &&
+      (a.entityKind ?? '') === (b.entityKind ?? '') &&
+      (a.entityId ?? null) === (b.entityId ?? null)
+    );
+  }
+
+  function findBindingForHost(host: GuidedHostContext): GuidedHostBinding | undefined {
+    for (const binding of hostBindings.values()) {
+      let candidate: GuidedHostContext | null = null;
+      try {
+        candidate = binding.resolve();
+      } catch {
+        candidate = null;
+      }
+      if (candidate && sameHostIdentity(candidate, host)) return binding;
+    }
+    return undefined;
+  }
+
+  function resolveBoundHost(): { host: GuidedHostContext | null; bindingId: string | null } {
+    const bindings = [...hostBindings.values()].reverse();
+    for (const binding of bindings) {
+      let candidate: GuidedHostContext | null = null;
+      try {
+        candidate = binding.resolve();
+      } catch {
+        candidate = null;
+      }
+      if (candidate) return { host: candidate, bindingId: binding.id };
+    }
+    return { host: null, bindingId: null };
+  }
+
+  /** Register the mounted host editor/create flow for resolution and finish apply. */
+  function bindHost(binding: GuidedHostBinding): () => void {
+    hostBindings.delete(binding.id);
+    hostBindings.set(binding.id, binding);
+    return () => {
+      hostBindings.delete(binding.id);
+      if (activeBindingId.value === binding.id) {
+        activeBindingId.value = null;
+        if (!open.value) activeHost.value = null;
+      }
+    };
+  }
+
+  /** Refresh activeHost from the bound host (e.g. after host draft edits). */
+  function refreshHost(): GuidedHostContext | null {
+    const binding = activeBindingId.value ? hostBindings.get(activeBindingId.value) : undefined;
+    if (binding) {
+      activeHost.value = binding.resolve();
+      return activeHost.value;
+    }
+    if (activeHost.value) {
+      const matched = findBindingForHost(activeHost.value);
+      if (matched) {
+        activeBindingId.value = matched.id;
+        activeHost.value = matched.resolve();
+      }
+    }
+    return activeHost.value;
+  }
+
   function openDialog(host?: GuidedHostContext): void {
+    const target =
+      host !== undefined
+        ? { host, bindingId: findBindingForHost(host)?.id ?? null }
+        : resolveBoundHost();
+    activeHost.value = target.host;
+    activeBindingId.value = target.bindingId;
+    const hints = target.host;
+    if (hints?.step) {
+      inputs.kind = hints.step;
+    } else if (requests.value.length === 0) {
+      inputs.kind = guidedKindForHost(hints);
+    }
+    if (hints && hints.targetScenario !== undefined) {
+      inputs.targetScenario = hints.targetScenario;
+    }
     open.value = true;
-    if (host !== undefined) activeHost.value = host;
   }
 
   /** Close the dialog view; requests and input draft stay until Finish/Cancel. */
@@ -383,8 +512,120 @@ export const useGuidedStore = defineStore('guided', () => {
     for (const id of [...liveSubs.keys()]) unsubscribeProgress(id);
     requests.value = [];
     activeHost.value = null;
+    activeBindingId.value = null;
     open.value = false;
     clearPreview();
+  }
+
+  /**
+   * Finish: merge accepted artifacts, hand the result to the bound host
+   * (only the active binding applies), then clear session requests and close.
+   */
+  function finishMerge(): GuidedMergeResult | null {
+    const merged = mergeAcceptedArtifacts(requests.value, activeHost.value);
+    if (!merged) return null;
+    const binding = activeBindingId.value
+      ? hostBindings.get(activeBindingId.value)
+      : activeHost.value
+        ? findBindingForHost(activeHost.value)
+        : undefined;
+    if (binding?.apply) binding.apply(merged);
+    for (const id of [...liveSubs.keys()]) unsubscribeProgress(id);
+    requests.value = [];
+    activeHost.value = null;
+    activeBindingId.value = null;
+    open.value = false;
+    clearPreview();
+    return merged;
+  }
+
+  function recoverJobRequest(job: JobDoc): GuidedRequest {
+    const artifacts: GuidedArtifact[] = [];
+    for (const doc of job.artifacts ?? []) {
+      if (doc.kind !== 'guided') continue;
+      const row = doc.row as GuidedArtifactRow;
+      if (!row || typeof row !== 'object') continue;
+      artifacts.push({
+        kind: typeof row.kind === 'string' && row.kind.length > 0 ? row.kind : 'universe',
+        artifact: row.artifact,
+      });
+    }
+    const outbox = outboxRows.value.find((row) => row.jobId === job.id && row.payload);
+    const payload =
+      outbox?.payload && typeof outbox.payload === 'object'
+        ? (outbox.payload as Partial<GuidedCardPayload>)
+        : undefined;
+    const hasPayload = Boolean(
+      payload && typeof payload.kind === 'string' && typeof payload.brief === 'string',
+    );
+    let body: GuidedCardPayload;
+    if (hasPayload && payload) {
+      body = freezeGuidedBody({
+        kind: payload.kind as string,
+        brief: payload.brief as string,
+        connectionId: payload.connection_id,
+        template: payload.template,
+        schema: payload.schema,
+        context: payload.context,
+      });
+    } else {
+      const kind = artifacts[artifacts.length - 1]?.kind ?? 'universe';
+      body = freezeGuidedBody({ kind, brief: '' });
+    }
+    const request = createGuidedRequest({
+      id: `guided-job:${job.id}`,
+      body,
+      hostSnapshot: typeof payload?.context === 'string' ? payload.context : '',
+      hasFrozenBody: hasPayload,
+      now: typeof job.created_at === 'number' ? job.created_at : Date.now(),
+    });
+    request.jobId = job.id;
+    request.messageKey = outbox?.messageKey ?? null;
+    request.outboxSeq = outbox?.seq ?? null;
+    request.artifacts = artifacts;
+    switch (job.state) {
+      case 'done':
+        request.status = 'done';
+        break;
+      case 'cancelled':
+        request.status = 'error';
+        request.error = { message: 'Generation cancelled', code: 'cancelled' };
+        break;
+      case 'error':
+        request.status = 'error';
+        request.error = {
+          message: job.error ?? 'Guided generation failed',
+          code: job.code ?? 'guided',
+          requestId: job.request_id ?? undefined,
+        };
+        break;
+      case 'running':
+        request.status = 'running';
+        break;
+      default:
+        request.status = 'queued';
+        break;
+    }
+    return request;
+  }
+
+  /**
+   * Open a guided job from a notification/job card: recover its frozen body
+   * (outbox payload) and artifact from the job mirror when the session request
+   * is gone, resolve the bound host, and open the dialog.
+   */
+  function openJob(jobId: string): void {
+    const job = jobDocs.value.find((candidate) => candidate.id === jobId);
+    openDialog();
+    let request = requests.value.find((candidate) => candidate.jobId === jobId);
+    if (!request && job) {
+      request = recoverJobRequest(job);
+      if (!request.hostSnapshot) request.hostSnapshot = guidedHostSnapshot(activeHost.value);
+      requests.value = [...requests.value, request];
+    }
+    if (request && request.jobId && (request.status === 'queued' || request.status === 'running')) {
+      subscribeProgress(request.id, request.jobId);
+    }
   }
 
   function discardRequests(): void {
@@ -431,6 +672,7 @@ export const useGuidedStore = defineStore('guided', () => {
     requestsList,
     open,
     activeHost,
+    activeBindingId,
     inputs,
     preview,
     lastError,
@@ -441,12 +683,19 @@ export const useGuidedStore = defineStore('guided', () => {
     acceptedCount,
     hasAccepted,
     canMerge,
+    hostSummary,
+    staleHost,
     requestById,
     // dialog
     openDialog,
     closeDialog,
     forceClose,
     discardRequests,
+    finishMerge,
+    openJob,
+    // host bindings
+    bindHost,
+    refreshHost,
     // requests
     generate,
     submitRequest,
@@ -454,6 +703,7 @@ export const useGuidedStore = defineStore('guided', () => {
     retry,
     accept,
     dismiss,
+    updateArtifact,
     clearAccepted,
     mergeAccepted,
     // preview
@@ -466,6 +716,7 @@ export const useGuidedStore = defineStore('guided', () => {
 export type {
   GuidedArtifact,
   GuidedArtifactRow,
+  GuidedGreetingMode,
   GuidedHostContext,
   GuidedMergeResult,
   GuidedRequest,

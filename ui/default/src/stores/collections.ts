@@ -184,7 +184,7 @@ const API_INPUT_KEYS = [
   'max_concurrency',
 ] as const;
 
-const SHEET_UPDATE_KEYS = ['name', 'data', 'persona', 'tags', 'version'] as const;
+const SHEET_UPDATE_KEYS = ['name', 'data', 'persona', 'tags', 'created_by', 'version'] as const;
 
 function buildCardCreate(raw: Record<string, unknown>): CardInputStrict {
   const body: Record<string, unknown> = {
@@ -193,6 +193,8 @@ function buildCardCreate(raw: Record<string, unknown>): CardInputStrict {
   };
   const tags = optionalStringArray(raw.tags);
   if (tags) body.tags = tags;
+  const createdBy = optionalString(raw.created_by);
+  if (createdBy) body.created_by = createdBy;
   const version = optionalString(raw.version);
   if (version) body.version = version;
   return body as unknown as CardInputStrict;
@@ -215,6 +217,8 @@ function buildSheetCreate(raw: Record<string, unknown>): SheetInputStrict {
   if (persona !== undefined) body.persona = persona;
   const tags = optionalStringArray(raw.tags);
   if (tags) body.tags = tags;
+  const createdBy = optionalString(raw.created_by);
+  if (createdBy) body.created_by = createdBy;
   const version = optionalString(raw.version);
   if (version) body.version = version;
   return body as unknown as SheetInputStrict;
@@ -743,6 +747,12 @@ export const useCollectionsStore = defineStore('collections', () => {
           throw { message: `Creating ${kind} is not supported`, code: 'not_supported' } as UiError;
         }
         const body = stripReadonly(draft.value);
+        // created_by/version are card/sheet metadata preserved from drafts
+        // (including guided merges) even though they are readonly for diffs.
+        for (const key of ['created_by', 'version'] as const) {
+          const value = draft.value[key];
+          if (typeof value === 'string' && value.trim().length > 0) body[key] = value;
+        }
         const raw = await adapter.create(body);
         saved = normalizeAdapterEntity(adapter, raw);
       } else {

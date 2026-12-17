@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from 'vue-router';
 import { Button, Message, Skeleton } from 'openvue';
-import { useCollectionsStore } from '@/stores';
+import { useCollectionsStore, useGuidedStore } from '@/stores';
 import type { CollectionEntity, CollectionKind } from '@/stores';
 import CollectionWorkspace from '@/components/collections/CollectionWorkspace.vue';
 import UniverseEditor from '@/components/collections/UniverseEditor.vue';
@@ -34,6 +34,7 @@ import LorebookWorkspace from '@/components/lorebook/LorebookWorkspace.vue';
 const route = useRoute();
 const router = useRouter();
 const collections = useCollectionsStore();
+const guided = useGuidedStore();
 const guard = useCollectionGuard();
 
 const rawParam = computed(() => {
@@ -290,6 +291,24 @@ function deleteNote(entity: CollectionEntity): string {
   }
 }
 
+// --- Guided creation entry point --------------------------------------------
+
+const canCreateGuided = computed(
+  () => section.value === 'universes' || section.value === 'characters',
+);
+
+async function createWithGuided(): Promise<void> {
+  const kind = collectionKind.value;
+  if (kind !== 'universes' && kind !== 'characters') return;
+  await guard.request(async () => {
+    collections.startCreate(kind, createInitial());
+    await nextTick();
+    if (collectionKind.value !== kind) return;
+    // The editor binds host context on setup; resolve it from the binding.
+    guided.openDialog();
+  }, `Creating new ${singularFor.value}`);
+}
+
 // --- Bundle dialog ----------------------------------------------------------
 
 const bundleOpen = ref(false);
@@ -353,6 +372,14 @@ onBeforeRouteLeave((to) => {
             {{ LIBRARY_SECTION_TITLES[entry] }}
           </RouterLink>
         </nav>
+        <Button
+          v-if="canCreateGuided"
+          label="New with guided"
+          size="small"
+          severity="secondary"
+          outlined
+          @click="createWithGuided"
+        />
         <Button
           v-if="bundleKind"
           label="Import / Export"

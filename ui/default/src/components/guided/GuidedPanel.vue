@@ -5,30 +5,40 @@ import {
   Fieldset,
   Message,
   Select,
+  SelectButton,
   Tag,
   Textarea,
+  useConfirm,
 } from 'openvue';
 import { useGuidedStore, useSettingsStore } from '@/stores';
 import type { GuidedGenerateOptions } from '@/stores';
-import type { GuidedScopeKind } from '@/stores';
+import type { GuidedGreetingMode, GuidedScopeKind } from '@/stores';
 import {
-  GUIDED_SCOPE_KINDS,
   buildGuidedPreviewBody,
   generateDisabledReason,
+  guidedFinishState,
+  guidedGenerateTargetError,
+  guidedKindChain,
   guidedKindLabel,
+  guidedScenarioTargets,
   guidedStatusLabel,
   parseJsonObjectInput,
+  projectGuidedHostContext,
+  stepHasAcceptedResult,
   summarizeGuidedHostContext,
 } from './guided-helpers';
 import type { GuidedInputSnapshot } from './guided-helpers';
 import GuidedRequestCard from './GuidedRequestCard.vue';
 import { prettyJson, truncateText } from '../surfaces/surface-utils';
 import { chatConnections } from '../collections/collection-helpers';
+import type { GuidedMergeOptions } from '../collections/collection-helpers';
 
-// Guided generation split view: inputs pane (connection, brief, host draft
-// context, kind, scenario options, advanced overrides, debounced preview fit
-// report, Generate with explicit disabled reason) and requests pane (one card
-// per session request). Finish/Cancel are emitted for the dialog wrapper.
+// Guided generation split view: stepper-driven inputs pane (host-derived
+// kind/target chain, connection, brief, greeting target/mode, host draft
+// context projected with accepted results, advanced overrides, debounced
+// preview fit report, Generate with explicit disabled reason) and requests
+// pane (one card per session request). Finish merges accepted results into the
+// bound host draft via the store (never writes the server).
 
 const emit = defineEmits<{
   (e: 'finish'): void;
@@ -37,9 +47,10 @@ const emit = defineEmits<{
 
 const settings = useSettingsStore();
 const guided = useGuidedStore();
+const confirm = useConfirm();
 
 // Inputs live in the guided store so closing the dialog (X/Escape) and
-// reopening keeps the in-progress brief, connection, kind, and overrides.
+// reopening keeps the in-progress brief, connection, step, and overrides.
 const kind = computed<GuidedScopeKind>({
   get: () => guided.inputs.kind,
   set: (value) => {
@@ -70,6 +81,18 @@ const schemaOverride = computed<string>({
     guided.inputs.schema = value;
   },
 });
+const targetScenario = computed<string | null>({
+  get: () => guided.inputs.targetScenario,
+  set: (value) => {
+    guided.inputs.targetScenario = value;
+  },
+});
+const greetingMode = computed<GuidedGreetingMode>({
+  get: () => guided.inputs.greetingMode,
+  set: (value) => {
+    guided.inputs.greetingMode = value;
+  },
+});
 
 const generating = ref(false);
 const generateError = ref<string | null>(null);
@@ -77,24 +100,24 @@ const previewPending = ref(false);
 let previewTimer: ReturnType<typeof setTimeout> | null = null;
 let previewRequestSeq = 0;
 
-const kindOptions = computed(() => {
-  const scopes = settings.guidedCatalog?.scopes ?? [];
-  if (scopes.length > 0) {
-    return scopes.map((scope) => ({
-      value: scope.kind,
-      label: scope.label ?? guidedKindLabel(scope.kind),
-      description: scope.description ?? '',
-    }));
-  }
-  return GUIDED_SCOPE_KINDS.map((value) => ({
-    value,
-    label: guidedKindLabel(value),
-    description: '',
-  }));
-});
+const catalogScopes = computed(() => settings.guidedCatalog?.scopes ?? []);
+const steps = computed(() => guidedKindChain(guided.activeHost, catalogScopes.value));
+const allowedKinds = computed(() => steps.value.map((step) => step.kind));
+const currentStepIndex = computed(() => steps.value.findIndex((step) => step.kind === kind.value));
+const currentStep = computed(() => steps.value[currentStepIndex.value] ?? null);
+const nextStep = computed(
+  () => steps.value[currentStepIndex.value + 1] ?? null,
+);
 
-const selectedKindDescription = computed(
-  () => kindOptions.value.find((option) => option.value === kind.value)?.description ?? '',
+watch(
+  () => [allowedKinds.value.join(','), kind.value],
+  () => {
+    if (allowedKinds.value.length === 0) return;
+    if (!allowedKinds.value.includes(kind.value)) {
+      kind.value = allowedKinds.value[0] as GuidedScopeKind;
+    }
+  },
+  { immediate: true },
 );
 
 const chatConnectionList = computed(() => chatConnections(settings.connections));
@@ -145,22 +168,54 @@ const hostDraftText = computed(() => prettyJson(host.value?.draft ?? {}));
 const schemaParse = computed(() => parseJsonObjectInput(schemaOverride.value));
 const schemaError = computed(() => (schemaParse.value.ok ? null : schemaParse.value.error));
 
+const mergeOptions = computed<GuidedMergeOptions>(() => ({
+  greetingMode: greetingMode.value,
+  greetingTarget: targetScenario.value,
+}));
+const projectedHost = computed(() =>
+  projectGuidedHostContext(host.value, guided.requests, mergeOptions.value),
+);
+const contextSummary = computed(() => summarizeGuidedHostContext(projectedHost.value));
+
+const scenarioTargets = computed(() => guidedScenarioTargets(host.value, guided.requests));
+const targetError = computed(() =>
+  guidedGenerateTargetError(kind.value, scenarioTargets.value, targetScenario.value),
+);
+
+watch(
+  () => [kind.value, targetScenario.value, scenarioTargets.value.map((t) => t.value).join('|')],
+  () => {
+    if (kind.value !== 'greeting') return;
+    if (
+      targetScenario.value &&
+      scenarioTargets.value.some((target) => target.value === targetScenario.value)
+    ) {
+      return;
+    }
+    const next = scenarioTargets.value[0]?.value ?? null;
+    if (next !== targetScenario.value) targetScenario.value = next;
+  },
+  { immediate: true },
+);
+
 const snapshot = computed<GuidedInputSnapshot>(() => ({
   kind: kind.value,
   connectionId: connectionId.value,
   brief: brief.value,
   template: templateOverride.value,
   schema: schemaOverride.value,
-  context: summarizeGuidedHostContext(host.value),
+  context: contextSummary.value,
 }));
 
 const previewLoading = computed(() => guided.preview.loading || previewPending.value);
 const disabledReason = computed(() =>
   generateDisabledReason({
     kind: kind.value,
+    allowedKinds: allowedKinds.value,
     connectionId: connectionId.value,
     brief: brief.value,
     schemaError: schemaError.value,
+    targetError: targetError.value,
     preview: {
       loading: previewLoading.value,
       data: guided.preview.data,
@@ -168,6 +223,52 @@ const disabledReason = computed(() =>
     },
   }),
 );
+
+const stepAccepted = computed(() => stepHasAcceptedResult(guided.requests, kind.value));
+const canGoBack = computed(() => currentStepIndex.value > 0);
+const canGoNext = computed(
+  () =>
+    currentStepIndex.value >= 0 &&
+    currentStepIndex.value < steps.value.length - 1 &&
+    stepAccepted.value,
+);
+
+function goBack(): void {
+  if (!canGoBack.value) return;
+  const previous = steps.value[currentStepIndex.value - 1];
+  if (previous) kind.value = previous.kind;
+}
+
+function goNext(): void {
+  if (!canGoNext.value) return;
+  const next = steps.value[currentStepIndex.value + 1];
+  if (next) kind.value = next.kind;
+}
+
+const finishState = computed(() =>
+  guidedFinishState({
+    requests: guided.requests,
+    host: host.value,
+    options: mergeOptions.value,
+    hostSummary: guided.hostSummary,
+    hostStale: guided.staleHost,
+  }),
+);
+
+function requestFinish(): void {
+  if (!finishState.value.canFinish) return;
+  if (finishState.value.requiresConfirm) {
+    confirm.require({
+      header: 'Finish guided generation',
+      message: finishState.value.confirmMessage ?? 'Replace the universe shell?',
+      acceptLabel: 'Finish and merge',
+      rejectLabel: 'Cancel',
+      accept: () => emit('finish'),
+    });
+    return;
+  }
+  emit('finish');
+}
 
 function clearPreviewTimer(): void {
   if (previewTimer !== null) {
@@ -224,7 +325,7 @@ const previewSource = computed(() =>
     brief: brief.value,
     template: templateOverride.value,
     schema: schemaOverride.value,
-    context: summarizeGuidedHostContext(host.value),
+    context: contextSummary.value,
   }),
 );
 
@@ -232,10 +333,17 @@ watch(previewSource, () => schedulePreview(), { immediate: true });
 
 // --- Input handlers ---------------------------------------------------------
 
-function onKindChange(value: unknown): void {
-  if (typeof value === 'string' && value.length > 0) {
-    kind.value = value;
-  }
+const greetingModeOptions: Array<{ label: string; value: GuidedGreetingMode }> = [
+  { label: 'Replace', value: 'replace' },
+  { label: 'Append', value: 'append' },
+];
+
+function onTargetChange(value: unknown): void {
+  targetScenario.value = typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function onGreetingModeChange(value: unknown): void {
+  if (value === 'append' || value === 'replace') greetingMode.value = value;
 }
 
 function onConnectionChange(value: unknown): void {
@@ -265,6 +373,7 @@ async function onGenerate(): Promise<void> {
     if (templateOverride.value.trim().length > 0) opts.template = templateOverride.value;
     if (schemaOverride.value.trim().length > 0) opts.schema = schemaOverride.value.trim();
     opts.context = snapshot.value.context ?? '';
+    opts.hostSnapshot = guided.hostSummary;
     const result = await guided.generate(kind.value, brief.value.trim(), opts);
     if (!result.ok) {
       generateError.value = result.error?.message ?? result.reason ?? 'Failed to start guided generation';
@@ -317,19 +426,56 @@ const briefDisplay = computed(() => truncateText(brief.value, 140));
     <div class="guided-split u-grow">
       <section class="guided-inputs u-col u-gap-2 u-scroll-y" aria-label="Guided inputs">
         <div class="u-col u-gap-1">
-          <label class="guided-label" for="guided-kind">Kind</label>
-          <Select
-            input-id="guided-kind"
-            :model-value="kind"
-            :options="kindOptions"
-            option-label="label"
-            option-value="value"
-            :disabled="generating"
-            fluid
-            @update:model-value="onKindChange"
-          />
-          <span v-if="selectedKindDescription" class="u-muted guided-hint">
-            {{ selectedKindDescription }}
+          <span class="guided-label">Stepper</span>
+          <div
+            class="u-flex u-gap-1"
+            style="flex-wrap: wrap; align-items: center"
+            role="list"
+            aria-label="Guided steps"
+          >
+            <Tag
+              v-for="(step, index) in steps"
+              :key="step.kind"
+              :value="`${index + 1}. ${step.label}`"
+              :severity="
+                step.kind === kind
+                  ? 'info'
+                  : stepHasAcceptedResult(guided.requests, step.kind)
+                    ? 'success'
+                    : 'secondary'
+              "
+            />
+          </div>
+          <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+            <Button
+              label="Back"
+              size="small"
+              severity="secondary"
+              outlined
+              :disabled="!canGoBack"
+              @click="goBack"
+            />
+            <Button
+              label="Next"
+              size="small"
+              severity="secondary"
+              outlined
+              :disabled="!canGoNext"
+              :title="
+                canGoNext
+                  ? `Continue to ${nextStep?.label ?? 'next step'}`
+                  : stepAccepted
+                    ? 'No next step'
+                    : 'Accept a completed result for this step first'
+              "
+              @click="goNext"
+            />
+            <span v-if="currentStep?.description" class="u-muted guided-hint">
+              {{ currentStep.description }}
+            </span>
+          </div>
+          <span v-if="!stepAccepted && nextStep" class="u-muted guided-hint">
+            Accept a completed result in this step to enable Next.
           </span>
         </div>
 
@@ -367,19 +513,66 @@ const briefDisplay = computed(() => truncateText(brief.value, 140));
           />
         </div>
 
+        <div v-if="kind === 'greeting'" class="u-col u-gap-2">
+          <div class="u-col u-gap-1">
+            <label class="guided-label" for="guided-target">Target scenario</label>
+            <Select
+              input-id="guided-target"
+              :model-value="targetScenario"
+              :options="scenarioTargets"
+              option-label="label"
+              option-value="value"
+              placeholder="Select a scenario"
+              :disabled="generating"
+              fluid
+              @update:model-value="onTargetChange"
+            />
+            <span v-if="scenarioTargets.length === 0" class="u-muted guided-hint">
+              No scenarios in the host draft or accepted results. Add or accept a scenario
+              first.
+            </span>
+          </div>
+          <div class="u-col u-gap-1">
+            <span class="guided-label">Greeting merge mode</span>
+            <SelectButton
+              :model-value="greetingMode"
+              :options="greetingModeOptions"
+              option-label="label"
+              option-value="value"
+              :allow-empty="false"
+              :disabled="generating"
+              @update:model-value="onGreetingModeChange"
+            />
+            <span class="u-muted guided-hint">
+              Replace overwrites the target scenario's greetings; Append keeps existing
+              greetings and adds the generated ones.
+            </span>
+          </div>
+        </div>
+
         <div class="u-col u-gap-1">
           <span class="guided-label">Host draft context</span>
+          <Message v-if="!host" severity="warn" :closable="false" size="small">
+            No host draft attached; guided results cannot be merged until a host draft is
+            available.
+          </Message>
+          <Message v-else-if="guided.staleHost" severity="warn" :closable="false" size="small">
+            Host draft changed since these requests were created; Finish is disabled until the
+            host draft matches again.
+          </Message>
           <div class="guided-host">
             <template v-if="host">
               <span>{{ hostSummary }}</span>
+              <span v-if="guided.acceptedCount > 0" class="u-muted">
+                Context includes {{ guided.acceptedCount }} accepted result(s) projected into the
+                host draft.
+              </span>
               <details v-if="host.draft" class="guided-raw-details">
                 <summary>Host draft JSON</summary>
                 <pre>{{ hostDraftText }}</pre>
               </details>
             </template>
-            <span v-else class="u-muted">
-              No host draft attached; Finish will merge accepted artifacts without a host draft.
-            </span>
+            <span v-else class="u-muted">Finish requires a host draft to merge into.</span>
           </div>
         </div>
 
@@ -535,14 +728,25 @@ const briefDisplay = computed(() => truncateText(brief.value, 140));
     <footer class="guided-footer u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
       <span class="u-muted u-grow" style="font-size: 0.78rem">
         {{ guided.activeRequestCount }} active - {{ guided.acceptedCount }} accepted
+        <span
+          v-if="!finishState.canFinish && guided.requestCount > 0"
+          class="guided-block-reason"
+          role="status"
+        >
+          - {{ finishState.reason }}
+        </span>
       </span>
       <Button label="Cancel" size="small" severity="secondary" text @click="emit('cancel')" />
       <Button
-        :label="guided.canMerge ? `Finish and merge (${guided.acceptedCount})` : 'Finish and merge'"
+        :label="
+          guided.acceptedCount > 0
+            ? `Finish and merge (${guided.acceptedCount})`
+            : 'Finish and merge'
+        "
         size="small"
-        :disabled="!guided.canMerge"
-        :title="guided.canMerge ? 'Merge accepted results into the host draft and close' : 'Accept a completed request first'"
-        @click="emit('finish')"
+        :disabled="!finishState.canFinish"
+        :title="finishState.reason ?? 'Merge accepted results into the host draft and close'"
+        @click="requestFinish"
       />
     </footer>
   </div>

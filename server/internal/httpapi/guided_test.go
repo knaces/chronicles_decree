@@ -195,6 +195,15 @@ func TestGuidedCatalogPreviewAndPreflightHTTP(t *testing.T) {
 	if len(cat.Scopes) != 4 || cat.Scopes[0].Kind != "universe" || cat.Scopes[3].Kind != "character" {
 		t.Fatalf("catalog scopes = %+v", cat.Scopes)
 	}
+	if len(cat.Scopes[0].NextKinds) != 1 || cat.Scopes[0].NextKinds[0] != "scenario" {
+		t.Fatalf("universe next_kinds = %v", cat.Scopes[0].NextKinds)
+	}
+	if len(cat.Scopes[1].NextKinds) != 1 || cat.Scopes[1].NextKinds[0] != "greeting" {
+		t.Fatalf("scenario next_kinds = %v", cat.Scopes[1].NextKinds)
+	}
+	if len(cat.Scopes[2].NextKinds) != 0 || len(cat.Scopes[3].NextKinds) != 0 {
+		t.Fatalf("terminal next_kinds = %v / %v", cat.Scopes[2].NextKinds, cat.Scopes[3].NextKinds)
+	}
 	if cat.ConnectionID != f.conn.ID || cat.CatalogVersion == "" {
 		t.Fatalf("catalog connection/version = %q/%q", cat.ConnectionID, cat.CatalogVersion)
 	}
@@ -561,8 +570,11 @@ func TestGuidedCardActionStreamSuccessAndDiagnostics(t *testing.T) {
 		t.Fatalf("scan truncated frames: %v", err)
 	}
 	details = assertErrorFrame(t, frames, "guided_invalid")
-	if details["finish_reason"] != "length" || details["truncation"] != "output_cap" || details["truncated"] != true {
+	if details["finish_reason"] != "length" || details["truncation_cause"] != "output_cap" || details["truncated"] != true {
 		t.Fatalf("truncation details = %+v", details)
+	}
+	if _, legacy := details["truncation"]; legacy {
+		t.Fatalf("legacy truncation key present: %+v", details)
 	}
 	// Provider failure -> terminal upstream error.
 	up.setMode("provider_error")

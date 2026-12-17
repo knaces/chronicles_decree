@@ -3,7 +3,7 @@
 // with filter/resume/delete, and the new-chat panel (universe -> scenario,
 // name, connection, promptbook extras, lorebook attachments) with inline
 // errors and busy state.
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
   Button,
@@ -17,7 +17,7 @@ import {
   Tag,
 } from 'openvue';
 import { PlusIcon, RefreshIcon, TrashIcon } from '@/design';
-import { useChatsStore, useCollectionsStore, useSettingsStore } from '@/stores';
+import { useChatsStore, useCollectionsStore, useGuidedStore, useSettingsStore } from '@/stores';
 import type {
   Card as UniverseCard,
   Chat,
@@ -28,8 +28,13 @@ import { useConfirmAction } from '@/composables/useConfirmAction';
 import {
   chatConnections,
   lorebookRefsFromProfile,
+  mergeGuidedIntoUniverse,
   promptbookRefsFromProfile,
 } from '@/components/collections/collection-helpers';
+import {
+  landingNewUniverseHost,
+  newUniverseDraft,
+} from '@/components/guided/guided-entry';
 import {
   buildChatCreatePayload,
   buildGreetingOptions,
@@ -44,7 +49,30 @@ const router = useRouter();
 const chats = useChatsStore();
 const collections = useCollectionsStore();
 const settings = useSettingsStore();
+const guided = useGuidedStore();
 const confirmAction = useConfirmAction();
+
+// Landing new-universe entry point: bind a fresh universe draft host so the
+// guided dialog merges into a new local draft (never saves) and opens the
+// library editor for host Save.
+function openGuidedNewUniverse(): void {
+  guided.openDialog(landingNewUniverseHost());
+}
+
+const unbindGuidedHost = guided.bindHost({
+  id: 'landing-new-universe',
+  resolve: () => landingNewUniverseHost(),
+  apply: (result) => {
+    const outcome = mergeGuidedIntoUniverse(newUniverseDraft(), result.artifacts, {
+      greetingMode: guided.inputs.greetingMode,
+      greetingTarget: guided.inputs.targetScenario,
+    });
+    if (!outcome || outcome.applied.length === 0) return;
+    collections.startCreate('universes', outcome.value);
+    void router.push('/library/universes');
+  },
+});
+onBeforeUnmount(unbindGuidedHost);
 
 // --- Explorer: last chat + chat list ---------------------------------------
 
@@ -509,6 +537,15 @@ function rowMeta(chat: Chat): string {
                     No universes yet.
                     <RouterLink to="/library/universes">Create a universe</RouterLink>
                   </Message>
+                  <div>
+                    <Button
+                      label="Generate a universe with guided"
+                      size="small"
+                      severity="secondary"
+                      outlined
+                      @click="openGuidedNewUniverse"
+                    />
+                  </div>
                 </div>
 
                 <div class="u-col u-gap-1">

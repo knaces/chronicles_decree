@@ -172,7 +172,6 @@ func invalidError(
 		if truncationCause == "" {
 			truncationCause = "unbalanced"
 		}
-		details["truncation"] = truncationCause
 		details["truncation_cause"] = truncationCause
 	}
 	if len(fieldErrors) > 0 {

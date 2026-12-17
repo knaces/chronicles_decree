@@ -13,6 +13,8 @@ export type GuidedArtifact = GuidedArtifactRow;
 
 export type GuidedRequestStatus = 'queued' | 'running' | 'done' | 'error';
 
+export type GuidedGreetingMode = 'append' | 'replace';
+
 export interface GuidedRequest {
   id: string;
   kind: GuidedScopeKind;
@@ -32,6 +34,10 @@ export interface GuidedRequest {
   outboxSeq: number | null;
   /** Provisional stream text from the live guided stage. */
   progressText: string;
+  /** Base host-draft summary captured when the request was created (stale guard). */
+  hostSnapshot: string;
+  /** False when a job was recovered without its frozen request payload. */
+  hasFrozenBody: boolean;
 }
 
 export interface GuidedHostContext {
@@ -39,6 +45,63 @@ export interface GuidedHostContext {
   entityKind?: string;
   entityId?: string | null;
   draft?: JsonObject | null;
+  /** Optional launch hint selecting the initial stepper kind. */
+  step?: GuidedScopeKind;
+  /** Optional launch hint selecting the greeting target scenario name. */
+  targetScenario?: string | null;
+}
+
+/**
+ * Build a deterministic structured summary of the host draft for the guided
+ * request `context` field. The same string feeds preview and card generation.
+ * Stepper hints (step/targetScenario) are UI-only and never sent.
+ */
+export function summarizeGuidedHostContext(host: GuidedHostContext | null | undefined): string {
+  if (!host) return '';
+  const lines: string[] = [];
+  const surface = typeof host.surface === 'string' ? host.surface.trim() : '';
+  if (surface.length > 0) lines.push(`host_surface: ${surface}`);
+  if (typeof host.entityKind === 'string' && host.entityKind.trim().length > 0) {
+    lines.push(`entity_kind: ${host.entityKind.trim()}`);
+  }
+  if (typeof host.entityId === 'string' && host.entityId.trim().length > 0) {
+    lines.push(`entity_id: ${host.entityId.trim()}`);
+  }
+  if (host.draft !== undefined && host.draft !== null) {
+    try {
+      lines.push('host_draft:');
+      lines.push(JSON.stringify(host.draft, null, 2) ?? 'null');
+    } catch {
+      lines.push('host_draft: {}');
+    }
+  }
+  return lines.join('\n');
+}
+
+/** Initial stepper kind derived from a host context (step hint overrides). */
+export function guidedKindForHost(host: GuidedHostContext | null | undefined): GuidedScopeKind {
+  if (!host) return 'universe';
+  if (typeof host.step === 'string' && host.step.trim().length > 0) return host.step.trim();
+  const entityKind = (host.entityKind ?? '').toLowerCase();
+  const surface = (host.surface ?? '').toLowerCase();
+  if (entityKind === 'characters' || entityKind === 'character' || surface.includes('character')) {
+    return 'character';
+  }
+  return 'universe';
+}
+
+/** True when any non-dismissed request was created against a different host snapshot. */
+export function isGuidedHostStale(
+  requests: readonly GuidedRequest[],
+  currentHostSummary: string,
+): boolean {
+  return requests.some(
+    (request) => !request.dismissed && request.hostSnapshot !== currentHostSummary,
+  );
+}
+
+export function guidedHostSnapshot(host: GuidedHostContext | null | undefined): string {
+  return summarizeGuidedHostContext(host);
 }
 
 export interface GuidedFreezeInput {
@@ -55,6 +118,7 @@ export type GuidedRequestAction =
   | { type: 'running' }
   | { type: 'progress'; text: string }
   | { type: 'artifact'; artifact: GuidedArtifact }
+  | { type: 'artifact-edit'; artifact: GuidedArtifact }
   | { type: 'done' }
   | { type: 'error'; error: unknown }
   | { type: 'cancelled' }
@@ -85,7 +149,13 @@ export function freezeGuidedBody(input: GuidedFreezeInput): GuidedCardPayload {
 }
 
 export function createGuidedRequest(
-  input: { id: string; body: GuidedCardPayload; now?: number },
+  input: {
+    id: string;
+    body: GuidedCardPayload;
+    hostSnapshot?: string;
+    hasFrozenBody?: boolean;
+    now?: number;
+  },
   now = input.now ?? Date.now(),
 ): GuidedRequest {
   return {
@@ -105,6 +175,8 @@ export function createGuidedRequest(
     messageKey: null,
     outboxSeq: null,
     progressText: '',
+    hostSnapshot: input.hostSnapshot ?? '',
+    hasFrozenBody: input.hasFrozenBody ?? true,
   };
 }
 
@@ -132,6 +204,16 @@ export function guidedRequestReducer(
       if (request.status === 'done' || request.status === 'error') return request;
       return { ...request, status: 'running', progressText: action.text };
     case 'artifact':
+      return { ...request, artifacts: upsertArtifact(request.artifacts, action.artifact) };
+    case 'artifact-edit':
+      if (
+        request.status !== 'done' ||
+        request.accepted ||
+        request.dismissed ||
+        request.artifacts.length === 0
+      ) {
+        return request;
+      }
       return { ...request, artifacts: upsertArtifact(request.artifacts, action.artifact) };
     case 'done':
       return { ...request, status: 'done', error: null };

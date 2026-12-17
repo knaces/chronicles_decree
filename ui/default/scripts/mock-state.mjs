@@ -287,8 +287,8 @@ function makeSeedState() {
       {
         kind: 'universe',
         label: 'Universe',
-        description: 'Generate a universe card shell with instruction sets, scenarios, greetings and cast.',
-        next_kinds: ['scenario', 'greeting'],
+        description: 'Generate a universe card shell with instruction sets and post instructions.',
+        next_kinds: ['scenario'],
       },
       {
         kind: 'scenario',

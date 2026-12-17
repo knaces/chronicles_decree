@@ -9,6 +9,8 @@ import {
 } from 'openvue';
 import { useCollectionsStore, useGuidedStore } from '@/stores';
 import type { InstructionSet, Scenario } from '@/contracts/wire.generated';
+import { universeHostContext } from '../../guided/guided-entry';
+import type { GuidedHostHint } from '../../guided/guided-entry';
 import {
   appendListItem,
   asArray,
@@ -179,13 +181,15 @@ function moveGreeting(scenarioIndex: number, greetingIndex: number, dir: -1 | 1)
   setGreetings(scenarioIndex, moveListItem(greetingsFor(scenario), greetingIndex, dir));
 }
 
-function openGuided(): void {
-  guided.openDialog({
-    surface: 'library:universes',
-    entityKind: 'universes',
-    entityId: typeof value.value.id === 'string' ? value.value.id : null,
-    draft: toJsonSafeObject(value.value),
-  });
+function openGuided(hint?: GuidedHostHint): void {
+  guided.openDialog(
+    universeHostContext(
+      toJsonSafeObject(value.value),
+      typeof value.value.id === 'string' ? value.value.id : null,
+      'library:universes',
+      hint,
+    ),
+  );
 }
 </script>
 
@@ -275,7 +279,16 @@ function openGuided(): void {
             Selectable overlays with their own instruction, post instruction, layered image style,
             and opening greetings. Scenarios apply to the chat they are selected in.
           </span>
-          <Button label="Add scenario" size="small" severity="secondary" outlined @click="addScenario" />
+          <div class="u-flex u-gap-2" style="flex-wrap: wrap">
+            <Button label="Add scenario" size="small" severity="secondary" outlined @click="addScenario" />
+            <Button
+              label="Generate scenario"
+              size="small"
+              severity="secondary"
+              outlined
+              @click="openGuided({ step: 'scenario' })"
+            />
+          </div>
         </div>
         <p v-if="scenarios.length === 0" class="u-muted" style="margin: 0">
           No scenarios yet. The universe instructions serve chats started without a scenario.
@@ -385,8 +398,20 @@ function openGuided(): void {
 
             <Fieldset legend="Greetings">
               <div class="u-col u-gap-2">
-                <div class="u-flex" style="justify-content: flex-end">
+                <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">
                   <Button label="Add greeting" size="small" severity="secondary" outlined @click="addGreeting(scenarioIndex)" />
+                  <Button
+                    label="Generate greetings"
+                    size="small"
+                    severity="secondary"
+                    outlined
+                    @click="
+                      openGuided({
+                        step: 'greeting',
+                        targetScenario: (scenario.name ?? '').trim() || null,
+                      })
+                    "
+                  />
                 </div>
                 <p v-if="greetingsFor(scenario).length === 0" class="u-muted" style="margin: 0">
                   No greetings yet. The first greeting seeds the chat's opening message.
@@ -456,7 +481,13 @@ function openGuided(): void {
           scenario, and greeting results merge into this draft; Save is the only write.
         </p>
         <div class="u-flex u-gap-2" style="flex-wrap: wrap">
-          <Button label="Open guided generation" size="small" severity="secondary" outlined @click="openGuided" />
+          <Button
+            label="Open guided generation"
+            size="small"
+            severity="secondary"
+            outlined
+            @click="openGuided()"
+          />
         </div>
       </div>
     </Fieldset>

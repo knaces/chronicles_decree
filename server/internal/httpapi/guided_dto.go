@@ -78,7 +78,6 @@ type GuidedInvalidDetails struct {
 	FinishReason     string                     `json:"finish_reason,omitempty"`
 	ResponseID       string                     `json:"response_id,omitempty"`
 	Truncated        bool                       `json:"truncated,omitempty"`
-	Truncation       string                     `json:"truncation,omitempty"`
 	TruncationCause  string                     `json:"truncation_cause,omitempty"`
 	ValidationErrors []GuidedFieldErrorResponse `json:"validation_errors,omitempty"`
 }

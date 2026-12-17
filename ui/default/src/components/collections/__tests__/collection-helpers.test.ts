@@ -323,76 +323,166 @@ describe('bundle import/export helpers', () => {
 });
 
 describe('guided merge helpers', () => {
-  it('merges universe/scenario/greeting artifacts into the real card shape', () => {
+  it('replaces the universe shell, appends scenarios, and targets greetings by scenario name', () => {
     const card = {
       id: 'u1',
       name: '7L7_Mira',
       tags: ['old'],
-      data: { note: 'n', scenarios: [{ name: 'Base', greetings: ['hi'] }] },
+      data: {
+        note: 'n',
+        scenarios: [{ name: 'Base', greetings: ['hi'], image_style: 'kept' }],
+        lorebook: [{ key: 'legacy', spec: {} }],
+      },
     };
-    const outcome = mergeGuidedIntoUniverse(card, [
-      {
-        kind: 'universe',
-        artifact: {
-          name: 'Ember',
-          tags: ['fantasy', 'cozy'],
-          note: 'A note',
-          example: 'Example',
-          party_example: 'Party',
-          instructions: [{ name: 'core', instructions: 'Stay in voice' }],
-          post_instructions: [{ name: 'post', instructions: 'Never speak for user' }],
-          created_by: 'ignored',
-          version: '1.0',
+    const outcome = mergeGuidedIntoUniverse(
+      card,
+      [
+        {
+          kind: 'universe',
+          artifact: {
+            name: 'Ember',
+            tags: ['fantasy', 'cozy'],
+            note: 'A note',
+            example: 'Example',
+            party_example: 'Party',
+            instructions: [{ name: 'core', instructions: 'Stay in voice' }],
+            post_instructions: [{ name: 'post', instructions: 'Never speak for user' }],
+            created_by: 'guided',
+            version: '1.0',
+          },
         },
-      },
-      {
-        kind: 'scenario',
-        artifact: { name: 'Tavern', note: 'n', instruction: 'Warm room', post_instruction: 'late' },
-      },
-      { kind: 'greeting', artifact: { greetings: ['Hello', 'Welcome'] } },
-      { kind: 'character', artifact: { name: 'Ada' } },
-    ]);
+        {
+          kind: 'scenario',
+          artifact: {
+            name: 'Tavern',
+            note: 'n',
+            instruction: 'Warm room',
+            post_instruction: 'late',
+            image_style: 'oil',
+            tags: ['dropped'],
+          },
+        },
+        { kind: 'greeting', artifact: { greetings: ['Hello', 'Welcome'] } },
+        { kind: 'character', artifact: { name: 'Ada' } },
+      ],
+      { greetingTarget: 'Tavern', greetingMode: 'replace' },
+    );
     expect(outcome).not.toBeNull();
     if (!outcome) return;
     expect(outcome.applied).toEqual(['universe', 'scenario', 'greeting']);
     expect(outcome.ignored).toEqual(['character']);
+    expect(outcome.errors).toEqual([]);
     const next = outcome.value as Record<string, unknown>;
     expect(next.name).toBe('Ember');
     expect(next.tags).toEqual(['fantasy', 'cozy']);
-    expect(next.created_by).toBeUndefined();
+    expect(next.created_by).toBe('guided');
+    expect(next.version).toBe('1.0');
     const data = next.data as Record<string, unknown>;
     expect(data.note).toBe('A note');
     expect(data.example).toBe('Example');
     expect(data.party_example).toBeUndefined();
     expect(data.instructions).toEqual([{ name: 'core', instructions: 'Stay in voice' }]);
     expect(data.post_instructions).toEqual([{ name: 'post', instructions: 'Never speak for user' }]);
+    expect(data.lorebook).toEqual([{ key: 'legacy', spec: {} }]);
     const scenarios = data.scenarios as Array<Record<string, unknown>>;
     expect(scenarios).toHaveLength(2);
-    expect(scenarios[1]?.name).toBe('Tavern');
-    expect(scenarios[0]?.greetings).toEqual(['hi', 'Hello', 'Welcome']);
-    // input untouched
+    expect(scenarios[0]).toEqual({ name: 'Base', greetings: ['hi'], image_style: 'kept' });
+    expect(scenarios[1]).toEqual({
+      name: 'Tavern',
+      greetings: ['Hello', 'Welcome'],
+      note: 'n',
+      instruction: 'Warm room',
+      post_instruction: 'late',
+      image_style: 'oil',
+    });
     expect(card.tags).toEqual(['old']);
   });
 
-  it('creates a scenario when merging greetings into an empty card and ignores bad payloads', () => {
+  it('supports greeting append targeting a host scenario', () => {
+    const card = {
+      name: 'U',
+      data: { scenarios: [{ name: 'Base', greetings: ['hi'] }] },
+    };
     const outcome = mergeGuidedIntoUniverse(
-      { name: '', data: {} },
+      card,
+      [{ kind: 'greeting', artifact: { greetings: ['Hello', 'Welcome'] } }],
+      { greetingTarget: 'Base', greetingMode: 'append' },
+    );
+    expect(outcome?.applied).toEqual(['greeting']);
+    const scenarios = (outcome?.value.data as Record<string, unknown>).scenarios as Array<
+      Record<string, unknown>
+    >;
+    expect(scenarios[0]?.greetings).toEqual(['hi', 'Hello', 'Welcome']);
+  });
+
+  it('validates names, duplicate sections, greeting targets, and bad payloads', () => {
+    const outcome = mergeGuidedIntoUniverse(
+      {
+        name: '',
+        data: {
+          instructions: [{ name: 'core', instructions: 'x' }],
+          scenarios: [{ name: 'Existing', greetings: ['a'] }],
+        },
+      },
       [
-        { kind: 'greeting', artifact: { greetings: ['First light'] } },
+        { kind: 'scenario', artifact: { name: 'core' } },
+        { kind: 'scenario', artifact: { name: 'Existing' } },
         { kind: 'scenario', artifact: { name: '' } },
+        { kind: 'scenario', artifact: { name: 'New', instruction: 'fresh' } },
+        { kind: 'scenario', artifact: { name: 'New' } },
+        { kind: 'greeting', artifact: { greetings: ['Hi'] } },
         { kind: 'greeting', artifact: { greetings: 'bad' } },
+        { kind: 'universe', artifact: { name: '' } },
       ],
     );
     expect(outcome).not.toBeNull();
     if (!outcome) return;
-    expect(outcome.applied).toEqual(['greeting']);
-    expect(outcome.ignored).toEqual(['scenario', 'greeting']);
+    expect(outcome.applied).toEqual(['scenario']);
+    expect(outcome.ignored).toEqual([
+      'universe',
+      'scenario',
+      'scenario',
+      'scenario',
+      'scenario',
+      'greeting',
+      'greeting',
+    ]);
+    expect(outcome.errors).toEqual(
+      expect.arrayContaining([
+        'Universe result requires a name',
+        'Scenario name "core" already exists in the universe draft',
+        'Scenario name "Existing" already exists in the universe draft',
+        'Scenario result requires a name',
+        'Scenario name "New" already exists in the universe draft',
+        'Select a target scenario for greetings',
+        'Greeting result requires a non-empty greeting list',
+      ]),
+    );
     const data = outcome.value.data as Record<string, unknown>;
-    expect(data.scenarios).toEqual([{ name: 'Guided scenario', greetings: ['First light'] }]);
+    const scenarios = data.scenarios as Array<Record<string, unknown>>;
+    expect(scenarios).toHaveLength(2);
+    expect(scenarios[1]).toEqual({ name: 'New', instruction: 'fresh', greetings: [] });
     expect(mergeGuidedIntoUniverse({ name: '', data: {} }, [])).toBeNull();
   });
 
-  it('merges character artifacts into description/notes text while keeping triggers', () => {
+  it('reports missing greeting targets and invalid artifact objects', () => {
+    const outcome = mergeGuidedIntoUniverse(
+      { name: '', data: { scenarios: [{ name: 'Base', greetings: [] }] } },
+      [
+        { kind: 'greeting', artifact: { greetings: ['Hi'] } },
+        { kind: 'scenario', artifact: 'not-object' },
+      ],
+      { greetingTarget: 'Missing' },
+    );
+    expect(outcome?.applied).toEqual([]);
+    expect(outcome?.ignored).toEqual(['scenario', 'greeting']);
+    expect(outcome?.errors).toEqual([
+      'Guided scenario result is not a JSON object',
+      'Target scenario "Missing" was not found in the universe draft',
+    ]);
+  });
+
+  it('merges character artifacts preserving created_by/version and block triggers', () => {
     const sheet = {
       name: '',
       tags: [],
@@ -414,7 +504,9 @@ describe('guided merge helpers', () => {
           example: 'Line',
           description: { content: 'New description' },
           notes: { content: 'New notes' },
-          note: 'ignored',
+          note: 'dropped',
+          created_by: 'guided',
+          version: '2',
         },
       },
       { kind: 'universe', artifact: { name: 'X' } },
@@ -423,10 +515,14 @@ describe('guided merge helpers', () => {
     if (!outcome) return;
     expect(outcome.applied).toEqual(['character']);
     expect(outcome.ignored).toEqual(['universe']);
+    expect(outcome.errors).toEqual([]);
     const next = outcome.value;
     expect(next.name).toBe('Mira');
     expect(next.tags).toEqual(['rogue']);
     expect(next.persona).toBe(true);
+    expect(next.created_by).toBe('guided');
+    expect(next.version).toBe('2');
+    expect(next.note).toBeUndefined();
     const data = next.data as Record<string, unknown>;
     expect(data.personality).toBe('Dry');
     expect(data.example).toBe('Line');
@@ -436,5 +532,23 @@ describe('guided merge helpers', () => {
     });
     expect(data.notes).toEqual({ description: 'New notes' });
     expect(sheet.name).toBe('');
+  });
+
+  it('requires a character name and rejects non-character artifacts', () => {
+    const outcome = mergeGuidedIntoCharacter(
+      { name: '', data: {} },
+      [
+        { kind: 'character', artifact: { name: '   ' } },
+        { kind: 'scenario', artifact: { name: 'S' } },
+        { kind: 'character', artifact: 'bad' },
+      ],
+    );
+    expect(outcome?.applied).toEqual([]);
+    expect(outcome?.ignored).toEqual(['character', 'scenario', 'character']);
+    expect(outcome?.errors).toEqual([
+      'Character result requires a name',
+      'Guided character result is not a JSON object',
+    ]);
+    expect(mergeGuidedIntoCharacter({ name: '', data: {} }, [])).toBeNull();
   });
 });

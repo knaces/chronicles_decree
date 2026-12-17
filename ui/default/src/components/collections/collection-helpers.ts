@@ -620,10 +620,18 @@ export interface GuidedArtifactLike {
   artifact: unknown;
 }
 
+export interface GuidedMergeOptions {
+  /** Greeting merge mode for the target scenario (default replace). */
+  greetingMode?: 'append' | 'replace';
+  /** Target scenario name for greeting artifacts (host or accepted scenario). */
+  greetingTarget?: string | null;
+}
+
 export interface GuidedMergeOutcome {
   value: Record<string, unknown>;
   applied: string[];
   ignored: string[];
+  errors: string[];
 }
 
 function cloneJsonRecord(value: Record<string, unknown>): Record<string, unknown> {
@@ -636,10 +644,25 @@ function cloneJsonRecord(value: Record<string, unknown>): Record<string, unknown
   return { ...value };
 }
 
+function cloneJson<T>(value: T): T {
+  try {
+    return JSON.parse(JSON.stringify(value)) as T;
+  } catch {
+    return value;
+  }
+}
+
 function asStringArray(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
   if (!value.every((entry) => typeof entry === 'string')) return null;
   return [...(value as string[])];
+}
+
+function nonEmptyStringArray(value: unknown): string[] | null {
+  const list = asStringArray(value);
+  if (!list || list.length === 0) return null;
+  if (list.some((entry) => entry.trim().length === 0)) return null;
+  return list;
 }
 
 function nestedRecord(parent: Record<string, unknown>, key: string): Record<string, unknown> {
@@ -650,79 +673,159 @@ function nestedRecord(parent: Record<string, unknown>, key: string): Record<stri
   return created;
 }
 
+function cardScenarioList(data: Record<string, unknown>): unknown[] {
+  return Array.isArray(data.scenarios) ? [...data.scenarios] : [];
+}
+
+/** Existing card section names (instructions, post instructions, scenarios). */
+function cardSectionNames(data: Record<string, unknown>): Set<string> {
+  const names = new Set<string>();
+  for (const field of ['instructions', 'post_instructions', 'scenarios'] as const) {
+    const list = data[field];
+    if (!Array.isArray(list)) continue;
+    for (const entry of list) {
+      if (!isPlainObject(entry)) continue;
+      const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+      if (name.length > 0) names.add(name);
+    }
+  }
+  return names;
+}
+
+function scenarioArtifactName(artifact: Record<string, unknown>): string {
+  return typeof artifact.name === 'string' ? artifact.name.trim() : '';
+}
+
+function artifactRank(kind: string): number {
+  switch (kind) {
+    case 'universe':
+      return 0;
+    case 'scenario':
+      return 1;
+    case 'greeting':
+      return 2;
+    default:
+      return 3;
+  }
+}
+
 /**
- * Merge accepted guided artifacts (universe | scenario | greeting) into a
- * universe card draft value (real `data` shape). Returns the next value plus
- * applied/ignored kinds, or null when there are no artifacts.
+ * Merge accepted guided artifacts into a universe card draft value (real
+ * universe.Card shape). Precedence is kind-ordered: universe replaces the
+ * shell (identity/tags/created_by/version/note/example/instructions/
+ * post_instructions; scenarios/cast/lore/other sections stay), scenarios are
+ * appended with section-unique names, greeting results target the selected
+ * scenario (`greetings`, append or replace). Returns null with no artifacts.
  */
 export function mergeGuidedIntoUniverse(
   card: Record<string, unknown>,
   artifacts: readonly GuidedArtifactLike[],
+  options: GuidedMergeOptions = {},
 ): GuidedMergeOutcome | null {
   if (artifacts.length === 0) return null;
   const next = cloneJsonRecord(card);
   const data = nestedRecord(next, 'data');
   const applied: string[] = [];
   const ignored: string[] = [];
+  const errors: string[] = [];
+  const seenNames = cardSectionNames(data);
+  const ordered = artifacts
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => artifactRank(a.item.kind) - artifactRank(b.item.kind) || a.index - b.index);
 
-  for (const item of artifacts) {
+  for (const { item } of ordered) {
     const artifact = isPlainObject(item.artifact) ? item.artifact : null;
     if (!artifact) {
       ignored.push(item.kind);
+      errors.push(`Guided ${item.kind} result is not a JSON object`);
       continue;
     }
     if (item.kind === 'universe') {
-      if (typeof artifact.name === 'string' && artifact.name.trim().length > 0) {
-        next.name = artifact.name.trim();
+      const name = typeof artifact.name === 'string' ? artifact.name.trim() : '';
+      if (name.length === 0) {
+        ignored.push('universe');
+        errors.push('Universe result requires a name');
+        continue;
       }
+      next.name = name;
       const tags = asStringArray(artifact.tags);
       if (tags) next.tags = tags;
+      for (const key of ['created_by', 'version'] as const) {
+        if (typeof artifact[key] === 'string' && artifact[key].trim().length > 0) {
+          next[key] = artifact[key];
+        }
+      }
       for (const key of ['note', 'example'] as const) {
         if (typeof artifact[key] === 'string') data[key] = artifact[key];
       }
       for (const key of ['instructions', 'post_instructions'] as const) {
-        if (Array.isArray(artifact[key])) data[key] = artifact[key];
+        if (Array.isArray(artifact[key])) data[key] = cloneJson(artifact[key]);
       }
       applied.push('universe');
     } else if (item.kind === 'scenario') {
-      if (typeof artifact.name !== 'string' || artifact.name.trim().length === 0) {
+      const name = scenarioArtifactName(artifact);
+      if (name.length === 0) {
         ignored.push('scenario');
+        errors.push('Scenario result requires a name');
         continue;
       }
-      const scenarios = Array.isArray(data.scenarios) ? [...data.scenarios] : [];
-      scenarios.push(artifact);
+      if (seenNames.has(name)) {
+        ignored.push('scenario');
+        errors.push(`Scenario name "${name}" already exists in the universe draft`);
+        continue;
+      }
+      const scenario: Record<string, unknown> = { name, greetings: [] };
+      for (const key of ['note', 'instruction', 'post_instruction', 'image_style'] as const) {
+        if (typeof artifact[key] === 'string') scenario[key] = artifact[key];
+      }
+      const scenarios = cardScenarioList(data);
+      scenarios.push(scenario);
       data.scenarios = scenarios;
+      seenNames.add(name);
       applied.push('scenario');
     } else if (item.kind === 'greeting') {
-      const greetings = asStringArray(artifact.greetings);
+      const greetings = nonEmptyStringArray(artifact.greetings);
       if (!greetings) {
         ignored.push('greeting');
+        errors.push('Greeting result requires a non-empty greeting list');
         continue;
       }
-      const scenarios: unknown[] = Array.isArray(data.scenarios) ? [...data.scenarios] : [];
-      if (scenarios.length === 0) {
-        scenarios.push({ name: 'Guided scenario', greetings });
-      } else {
-        const rawFirst = scenarios[0];
-        const first: Record<string, unknown> = isPlainObject(rawFirst)
-          ? { ...rawFirst }
-          : { name: 'Scenario' };
-        const existing = asStringArray(first.greetings) ?? [];
-        first.greetings = [...existing, ...greetings];
-        scenarios[0] = first;
+      const target = typeof options.greetingTarget === 'string' ? options.greetingTarget.trim() : '';
+      if (target.length === 0) {
+        ignored.push('greeting');
+        errors.push('Select a target scenario for greetings');
+        continue;
       }
+      const scenarios = cardScenarioList(data);
+      const index = scenarios.findIndex(
+        (entry) => isPlainObject(entry) && scenarioArtifactName(entry) === target,
+      );
+      if (index < 0) {
+        ignored.push('greeting');
+        errors.push(`Target scenario "${target}" was not found in the universe draft`);
+        continue;
+      }
+      const current: Record<string, unknown> = isPlainObject(scenarios[index])
+        ? { ...(scenarios[index] as Record<string, unknown>) }
+        : { name: target };
+      const existing = asStringArray(current.greetings) ?? [];
+      current.greetings =
+        options.greetingMode === 'append' ? [...existing, ...greetings] : [...greetings];
+      scenarios[index] = current;
       data.scenarios = scenarios;
       applied.push('greeting');
     } else {
       ignored.push(item.kind);
     }
   }
-  return { value: next, applied, ignored };
+  return { value: next, applied, ignored, errors };
 }
 
 /**
  * Merge accepted guided artifacts (character) into a character sheet draft
- * value (real `data` shape). Returns null when there are no artifacts.
+ * value (real character.Sheet shape). Preserves created_by/version; note is
+ * not part of the sheet schema and is dropped; description/notes content map
+ * to insertion-block text (`description`) while keeping existing spec fields.
  */
 export function mergeGuidedIntoCharacter(
   sheet: Record<string, unknown>,
@@ -733,37 +836,43 @@ export function mergeGuidedIntoCharacter(
   const data = nestedRecord(next, 'data');
   const applied: string[] = [];
   const ignored: string[] = [];
+  const errors: string[] = [];
 
   for (const item of artifacts) {
     const artifact = isPlainObject(item.artifact) ? item.artifact : null;
     if (!artifact || item.kind !== 'character') {
       ignored.push(item.kind);
+      if (!artifact) errors.push(`Guided ${item.kind} result is not a JSON object`);
       continue;
     }
-    if (typeof artifact.name === 'string' && artifact.name.trim().length > 0) {
-      next.name = artifact.name.trim();
+    const name = typeof artifact.name === 'string' ? artifact.name.trim() : '';
+    if (name.length === 0) {
+      ignored.push('character');
+      errors.push('Character result requires a name');
+      continue;
     }
+    next.name = name;
     const tags = asStringArray(artifact.tags);
     if (tags) next.tags = tags;
     if (typeof artifact.persona === 'boolean') next.persona = artifact.persona;
+    for (const key of ['created_by', 'version'] as const) {
+      if (typeof artifact[key] === 'string' && artifact[key].trim().length > 0) {
+        next[key] = artifact[key];
+      }
+    }
     if (typeof artifact.personality === 'string') data.personality = artifact.personality;
     if (typeof artifact.example === 'string') data.example = artifact.example;
     for (const key of ['description', 'notes'] as const) {
       const block = artifact[key];
       if (!isPlainObject(block)) continue;
-      const text =
-        typeof block.description === 'string'
-          ? block.description
-          : typeof block.content === 'string'
-            ? block.content
-            : null;
+      const text = typeof block.content === 'string' ? block.content : null;
       if (text === null) continue;
       const existing = isPlainObject(data[key]) ? (data[key] as Record<string, unknown>) : {};
       data[key] = { ...existing, description: text };
     }
     applied.push('character');
   }
-  return { value: next, applied, ignored };
+  return { value: next, applied, ignored, errors };
 }
 
 // --- Library sections -------------------------------------------------------

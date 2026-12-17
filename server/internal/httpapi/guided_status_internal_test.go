@@ -12,10 +12,10 @@ func TestGuidedInvalidStatusMapping(t *testing.T) {
 		t.Fatalf("statusForCode(guided_invalid) = %d, want 422", got)
 	}
 	err := apperr.New(apperr.CodeGuidedInvalid, "guided output is invalid", map[string]any{
-		"raw_tail":      `{"greetings": [`,
-		"finish_reason": "length",
-		"response_id":   "resp-1",
-		"truncation":    "output_cap",
+		"raw_tail":         `{"greetings": [`,
+		"finish_reason":    "length",
+		"response_id":      "resp-1",
+		"truncation_cause": "output_cap",
 	})
 	status, ae := classify(err)
 	if status != http.StatusUnprocessableEntity {

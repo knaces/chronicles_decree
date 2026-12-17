@@ -133,6 +133,12 @@ func TestShippedCatalogAndPreview(t *testing.T) {
 		t.Fatalf("catalog scopes = %+v", cat.Scopes)
 	}
 	order := []string{"universe", "scenario", "greeting", "character"}
+	wantNext := map[string][]string{
+		"universe":  {"scenario"},
+		"scenario":  {"greeting"},
+		"greeting":  nil,
+		"character": nil,
+	}
 	for i, want := range order {
 		scope := cat.Scopes[i]
 		if scope.Kind != want || scope.TemplateSource != "shipped" || scope.SchemaSource != "shipped" {
@@ -140,6 +146,14 @@ func TestShippedCatalogAndPreview(t *testing.T) {
 		}
 		if !scope.RequestOverrides || scope.ConnectionNeeded {
 			t.Fatalf("scope flags[%d] = %+v", i, scope)
+		}
+		if len(scope.NextKinds) != len(wantNext[want]) {
+			t.Fatalf("scope[%d] next_kinds = %v, want %v", i, scope.NextKinds, wantNext[want])
+		}
+		for j, next := range wantNext[want] {
+			if scope.NextKinds[j] != next {
+				t.Fatalf("scope[%d] next_kinds = %v, want %v", i, scope.NextKinds, wantNext[want])
+			}
 		}
 		if _, ok := cat.Templates[want]; !ok || len(cat.Schemas[want]) == 0 {
 			t.Fatalf("catalog missing effective template/schema for %s", want)

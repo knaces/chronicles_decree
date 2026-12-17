@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import {
   Button,
   Checkbox,
@@ -9,7 +9,8 @@ import {
   Textarea,
 } from 'openvue';
 import { useCollectionsStore, useGuidedStore } from '@/stores';
-import type { CollectionEntity, UiError } from '@/stores';
+import type { CollectionEntity, GuidedMergeResult, UiError } from '@/stores';
+import { characterHostContext } from '../guided/guided-entry';
 import {
   asArray,
   fieldDomId,
@@ -152,13 +153,19 @@ const {
   write: (next) => setField('tags', next),
 });
 
+function currentGuidedHost() {
+  return draft.value
+    ? characterHostContext(
+        toJsonSafeObject(value.value),
+        draft.value.entityId ?? null,
+        'library:characters',
+      )
+    : null;
+}
+
 function openGuided(): void {
-  guided.openDialog({
-    surface: 'library:characters',
-    entityKind: 'characters',
-    entityId: draft.value?.entityId ?? null,
-    draft: toJsonSafeObject(value.value),
-  });
+  const host = currentGuidedHost();
+  if (host) guided.openDialog(host);
 }
 
 const cleanPersisted = computed(
@@ -273,35 +280,31 @@ function replaceValue(next: Record<string, unknown>): void {
   collections.editDraft('characters', patch);
 }
 
-function applyGuidedMerge(): void {
-  if (!draft.value || guided.acceptedCount === 0) return;
+function applyGuidedResult(result: GuidedMergeResult): void {
+  if (!draft.value) return;
   const current = value.value;
-  const result = guided.mergeAccepted({
-    surface: 'library:characters',
-    entityKind: 'characters',
-    entityId: draft.value.entityId,
-    draft: toJsonSafeObject(current),
-  });
-  guided.clearAccepted();
-  if (!result) return;
   const outcome = mergeGuidedIntoCharacter(current, result.artifacts);
   if (!outcome) return;
-  if (outcome.applied.length > 0) replaceValue(outcome.value);
-  if (outcome.ignored.length > 0) {
+  if (outcome.errors.length > 0) {
+    commandError.value = { message: outcome.errors[0] ?? 'Guided merge failed', code: 'validation' };
+  } else if (outcome.ignored.length > 0) {
     commandError.value = {
       message: `Guided ${outcome.ignored.join(', ')} result(s) cannot be merged into a character draft; apply them in the matching editor.`,
       code: 'validation',
     };
+  } else {
+    commandError.value = null;
   }
+  if (outcome.applied.length > 0) replaceValue(outcome.value);
   activeSection.value = 'general';
 }
 
-watch(
-  () => guided.open,
-  (open, wasOpen) => {
-    if (wasOpen && !open) applyGuidedMerge();
-  },
-);
+const unbindGuidedHost = guided.bindHost({
+  id: 'character-editor',
+  resolve: currentGuidedHost,
+  apply: applyGuidedResult,
+});
+onBeforeUnmount(unbindGuidedHost);
 </script>
 
 <template>

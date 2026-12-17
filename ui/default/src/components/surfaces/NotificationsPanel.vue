@@ -82,7 +82,7 @@ async function openJob(job: JobView): Promise<void> {
   const target = jobOpenTarget(jobs.openJob(job));
   if (target.type === 'none') return;
   if (target.type === 'guided') {
-    guided.openDialog();
+    guided.openJob(job.id);
     return;
   }
   try {

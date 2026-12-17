@@ -450,8 +450,10 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/guided
 
+- TestBuiltinKindSpecsValidateArtifacts
 - TestExtractObject
 - TestExtractObjectFailures
+- TestFormatContextNormalizesLineEndingsAndTrim
 - TestPreflightCard
 - TestPreviewValidationAndConnectionResolution
 - TestRegistryRegisterNewKind

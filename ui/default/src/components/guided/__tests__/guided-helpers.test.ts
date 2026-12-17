@@ -11,18 +11,26 @@ import {
   buildGuidedPreviewBody,
   extractGuidedDiagnostics,
   generateDisabledReason,
+  guidedDiagnosticHint,
+  guidedFinishState,
+  guidedGenerateTargetError,
+  guidedKindChain,
   guidedKindLabel,
+  guidedScenarioTargets,
   guidedStatusLabel,
   guidedStatusSeverity,
   parseJsonObjectInput,
+  projectGuidedHostContext,
   requestCanAccept,
   requestCanCancel,
   requestCanDismiss,
   requestCanRetry,
   requestLatestData,
+  stepHasAcceptedResult,
   summarizeGuidedArtifact,
   summarizeGuidedHostContext,
 } from '../guided-helpers';
+import type { GuidedHostContext } from '@/stores';
 
 function makePreview(overrides: Partial<GuidedPreviewResponse> = {}): GuidedPreviewResponse {
   return {
@@ -223,45 +231,84 @@ describe('generate disabled reasons', () => {
 });
 
 describe('guided artifact previews and diagnostics', () => {
-  it('summarizes each artifact kind', () => {
+  it('summarizes each artifact kind using the shipped guided_* schemas', () => {
     const universe = summarizeGuidedArtifact('universe', {
-      name: 'sky-market',
-      display_name: 'Sky Market',
-      description: 'A market above the clouds.',
-      instruction_sets: [{ name: 'Premise', text: 'Narrate a market.' }],
-      scenarios: [{ name: 'Opening', description: 'Arrival', greetings: [{ title: 'Open', text: 'Hi' }] }],
-      cast: [{ name: 'Guide', role: 'NPC', description: 'Knows more' }],
-      tags: ['guided'],
+      name: 'Ember',
+      note: 'A market above the clouds.',
+      created_by: 'guided',
+      version: '1',
+      tags: ['guided', 'fantasy', 'sky'],
+      example: 'Ember: The stalls open at dawn.',
+      instructions: [
+        { name: 'core_premise', instructions: 'Narrate a sky market.', default_toggle: true },
+        { name: 'pacing_rule', instructions: 'Keep scenes tight.' },
+      ],
+      post_instructions: [{ name: 'agency_guard', instructions: 'Never speak for {{user}}.' }],
     });
-    expect(universe.title).toBe('Sky Market');
-    expect(universe.lines.find((line) => line.label === 'Scenarios')?.items?.[0]).toContain('Opening');
-    expect(universe.lines.find((line) => line.label === 'Cast')?.items?.[0]).toContain('Guide');
-    expect(universe.lines.find((line) => line.label === 'Instructions')?.items?.length).toBe(1);
+    expect(universe.title).toBe('Ember');
+    expect(universe.subtitle).toBe('A market above the clouds.');
+    expect(universe.lines.find((line) => line.label === 'Instructions')?.items?.[0]).toContain(
+      'core_premise',
+    );
+    expect(universe.lines.find((line) => line.label === 'Instructions')?.items?.[0]).toContain(
+      'Narrate a sky market',
+    );
+    expect(universe.lines.find((line) => line.label === 'Post instructions')?.items?.length).toBe(1);
+    expect(universe.lines.find((line) => line.label === 'Example text')?.text).toContain('stalls');
+    expect(universe.lines.find((line) => line.label === 'Tags')?.items).toEqual([
+      'guided',
+      'fantasy',
+      'sky',
+    ]);
 
     const scenario = summarizeGuidedArtifact('scenario', {
       name: 'Market',
-      greetings: [{ title: 'A', text: 'Text A' }, { title: 'B', text: 'Text B' }],
+      note: 'Arrival at dawn',
+      instruction: 'Describe the market arrival.',
+      post_instruction: 'Keep the tone warm.',
+      image_style: 'watercolor',
     });
     expect(scenario.title).toBe('Market');
-    expect(scenario.lines.find((line) => line.label === 'Greetings')?.items?.length).toBe(2);
+    expect(scenario.subtitle).toBe('Arrival at dawn');
+    expect(scenario.lines.find((line) => line.label === 'Instruction')?.text).toBe(
+      'Describe the market arrival.',
+    );
+    expect(scenario.lines.find((line) => line.label === 'Post instruction')?.text).toBe(
+      'Keep the tone warm.',
+    );
+    expect(scenario.lines.find((line) => line.label === 'Image style')?.text).toBe('watercolor');
 
-    const greeting = summarizeGuidedArtifact('greeting', { title: 'Opening', text: 'Welcome.' });
-    expect(greeting.title).toBe('Opening');
-    expect(greeting.lines.find((line) => line.label === 'Text')?.text).toBe('Welcome.');
+    const greeting = summarizeGuidedArtifact('greeting', {
+      greetings: ['Welcome, {{user}}.', 'The bell rings.'],
+    });
+    expect(greeting.title).toBe('Greetings (2)');
+    expect(greeting.lines.find((line) => line.label === 'Greetings')?.items?.length).toBe(2);
 
     const character = summarizeGuidedArtifact('character', {
-      display_name: 'Mara',
-      description: 'Innkeeper',
+      name: 'Mara',
+      note: 'Innkeeper',
+      created_by: 'guided',
+      version: '1',
+      tags: ['fantasy', 'mentor', 'innkeeper'],
+      persona: false,
       personality: 'Plain spoken',
-      entries: [{ title: 'Background', text: 'Keeps keys.' }],
+      example: 'Mara: You look tired.',
+      description: { content: 'Keeps careful notes on every guest.' },
+      notes: { content: 'Wipes the bar when nervous.' },
     });
     expect(character.title).toBe('Mara');
-    expect(character.lines.find((line) => line.label === 'Lore entries')?.items?.length).toBe(1);
+    expect(character.subtitle).toBe('Innkeeper');
+    expect(character.lines.find((line) => line.label === 'Description')?.text).toContain(
+      'careful notes',
+    );
+    expect(character.lines.find((line) => line.label === 'Notes')?.text).toContain('bar');
+    expect(character.lines.find((line) => line.label === 'Personality')?.text).toBe('Plain spoken');
+    expect(character.lines.find((line) => line.label === 'Example')?.text).toContain('tired');
     expect(guidedKindLabel('greeting')).toBe('Greeting');
     expect(guidedKindLabel('lorebook')).toBe('lorebook');
   });
 
-  it('extracts D-144 diagnostics from error details', () => {
+  it('extracts canonical D-144 diagnostics (truncation_cause) and hints', () => {
     expect(extractGuidedDiagnostics(null)).toBeNull();
     expect(extractGuidedDiagnostics({ message: 'x', code: 'error' })).toBeNull();
     const error: UiError = {
@@ -271,22 +318,53 @@ describe('guided artifact previews and diagnostics', () => {
         raw_tail: '{"name": "M',
         finish_reason: 'length',
         response_id: 'resp-1',
+        truncated: true,
         truncation_cause: 'max_tokens',
         reason: 'json parse',
         validation_errors: [{ path: 'name', message: 'required' }],
       },
     };
-    expect(extractGuidedDiagnostics(error)).toEqual({
+    const diagnostics = extractGuidedDiagnostics(error);
+    expect(diagnostics).toEqual({
       rawTail: '{"name": "M',
       finishReason: 'length',
       responseId: 'resp-1',
       truncationCause: 'max_tokens',
+      truncated: true,
       validationErrors: [{ path: 'name', message: 'required' }],
       reason: 'json parse',
     });
+    expect(guidedDiagnosticHint(diagnostics)).toContain('cut off');
+    // Legacy/non-canonical raw/truncation keys are ignored.
     expect(
-      extractGuidedDiagnostics({ message: 'x', code: 'guided_invalid', details: { raw: 'tail' } })?.rawTail,
-    ).toBe('tail');
+      extractGuidedDiagnostics({
+        message: 'x',
+        code: 'guided_invalid',
+        details: { raw: 'tail', truncation: 'output_cap' },
+      }),
+    ).toBeNull();
+    expect(
+      guidedDiagnosticHint({
+        rawTail: '',
+        finishReason: 'length',
+        responseId: null,
+        truncationCause: 'output_cap',
+        truncated: true,
+        validationErrors: [],
+        reason: null,
+      }),
+    ).toContain('output cap');
+    expect(
+      guidedDiagnosticHint({
+        rawTail: '',
+        finishReason: 'stop',
+        responseId: null,
+        truncationCause: null,
+        truncated: false,
+        validationErrors: [{ path: 'name', message: 'required' }],
+        reason: 'validation_failed',
+      }),
+    ).toContain('schema');
   });
 
   it('extracts raw artifact JSON and latest data from {kind, artifact} rows', () => {
@@ -374,5 +452,314 @@ describe('guided request statuses and actions', () => {
       schema: '{"type":"object"}',
       context: 'host_surface: library:universes',
     });
+  });
+});
+
+function acceptedRequest(
+  kind: string,
+  data: Record<string, unknown>,
+  hostSnapshot = '',
+): GuidedRequest {
+  const base = createGuidedRequest({
+    id: `g:${kind}:${JSON.stringify(data).length}`,
+    body: freezeGuidedBody({ kind, brief: 'brief' }),
+    hostSnapshot,
+  });
+  let req = guidedRequestReducer(base, {
+    type: 'artifact',
+    artifact: { kind, artifact: data },
+  });
+  req = guidedRequestReducer(req, { type: 'done' });
+  return guidedRequestReducer(req, { type: 'accept' });
+}
+
+describe('guided stepper/chaining helpers', () => {
+  it('derives the host chain from catalog next_kinds and character hosts are single-step', () => {
+    const scopes = [
+      { kind: 'universe', label: 'Universe', next_kinds: ['scenario'] },
+      { kind: 'scenario', label: 'Scenario', next_kinds: ['greeting'] },
+      { kind: 'greeting', label: 'Greeting' },
+      { kind: 'character', label: 'Character' },
+    ];
+    const universeChain = guidedKindChain(
+      { surface: 'library:universes', entityKind: 'universes' },
+      scopes,
+    );
+    expect(universeChain.map((step) => step.kind)).toEqual(['universe', 'scenario', 'greeting']);
+    expect(universeChain[1]?.label).toBe('Scenario');
+
+    const characterChain = guidedKindChain(
+      { surface: 'library:characters', entityKind: 'characters' },
+      scopes,
+    );
+    expect(characterChain.map((step) => step.kind)).toEqual(['character']);
+
+    // Fallback rules when the catalog is unavailable.
+    expect(
+      guidedKindChain({ surface: 'library:universes', entityKind: 'universes' }, null).map(
+        (step) => step.kind,
+      ),
+    ).toEqual(['universe', 'scenario', 'greeting']);
+  });
+
+  it('gates Next on accepted results for the current step', () => {
+    const done = guidedRequestReducer(
+      guidedRequestReducer(makeRequest({ kind: 'universe' }), {
+        type: 'artifact',
+        artifact: { kind: 'universe', artifact: { name: 'U' } },
+      }),
+      { type: 'done' },
+    );
+    expect(stepHasAcceptedResult([done], 'universe')).toBe(false);
+    const accepted = guidedRequestReducer(done, { type: 'accept' });
+    expect(stepHasAcceptedResult([accepted], 'universe')).toBe(true);
+    expect(stepHasAcceptedResult([accepted], 'scenario')).toBe(false);
+    expect(stepHasAcceptedResult([guidedRequestReducer(accepted, { type: 'dismiss' })], 'universe')).toBe(
+      false,
+    );
+  });
+
+  it('lists scenario targets from accepted results and host draft', () => {
+    const accepted = acceptedRequest('scenario', { name: 'Tavern' });
+    const host: GuidedHostContext = {
+      surface: 'library:universes',
+      entityKind: 'universes',
+      entityId: 'u1',
+      draft: {
+        name: 'U',
+        data: {
+          scenarios: [
+            { name: 'Base', greetings: ['hi'] },
+            { name: 'Tavern', greetings: [] },
+            { name: '' },
+          ],
+        },
+      },
+    };
+    expect(guidedScenarioTargets(host, [accepted])).toEqual([
+      { value: 'Tavern', label: 'Tavern (accepted)', source: 'batch' },
+      { value: 'Base', label: 'Base (draft)', source: 'host' },
+    ]);
+    expect(guidedScenarioTargets(null, [])).toEqual([]);
+  });
+
+  it('reports explicit greeting target preflight errors', () => {
+    expect(guidedGenerateTargetError('universe', [], null)).toBeNull();
+    expect(guidedGenerateTargetError('greeting', [], null)).toContain('Add or accept a scenario');
+    expect(
+      guidedGenerateTargetError(
+        'greeting',
+        [{ value: 'Base', label: 'Base', source: 'host' }],
+        null,
+      ),
+    ).toBe('Select a target scenario for greetings');
+    expect(
+      guidedGenerateTargetError(
+        'greeting',
+        [{ value: 'Base', label: 'Base', source: 'host' }],
+        'Other',
+      ),
+    ).toBe('Select a target scenario for greetings');
+    expect(
+      guidedGenerateTargetError(
+        'greeting',
+        [{ value: 'Base', label: 'Base', source: 'host' }],
+        'Base',
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('guided validation preflight reasons', () => {
+  const base = {
+    kind: 'greeting' as const,
+    connectionId: 'conn1',
+    brief: 'hello',
+    schemaError: null,
+    preview: { loading: false, data: makePreview({ kind: 'greeting' }), error: null },
+  };
+
+  it('blocks unknown kinds, context errors, and missing targets with explicit reasons', () => {
+    expect(
+      generateDisabledReason({ ...base, allowedKinds: ['universe', 'scenario'] }),
+    ).toBe('Unknown guided kind "greeting"');
+    expect(generateDisabledReason({ ...base, contextError: 'context too large' })).toBe(
+      'context too large',
+    );
+    expect(
+      generateDisabledReason({ ...base, targetError: 'Select a target scenario for greetings' }),
+    ).toBe('Select a target scenario for greetings');
+    expect(generateDisabledReason({ ...base, allowedKinds: ['greeting'] })).toBeNull();
+  });
+});
+
+describe('guided host projection and finish guard', () => {
+  const host: GuidedHostContext = {
+    surface: 'library:universes',
+    entityKind: 'universes',
+    entityId: 'u1',
+    draft: {
+      name: 'Old',
+      tags: ['old'],
+      data: {
+        note: 'old note',
+        instructions: [{ name: 'base', instructions: 'base' }],
+        scenarios: [{ name: 'Base', greetings: ['hi'] }],
+      },
+    },
+  };
+
+  it('projects accepted results into the host draft for the next stepper request context', () => {
+    const universe = acceptedRequest('universe', {
+      name: 'Ember',
+      note: 'new note',
+      created_by: 'guided',
+      version: '1',
+      tags: ['fantasy', 'cozy', 'ash'],
+      instructions: [{ name: 'core', instructions: 'Core.' }],
+      post_instructions: [{ name: 'post', instructions: 'Post.' }],
+    });
+    const scenario = acceptedRequest('scenario', { name: 'Tavern', instruction: 'Warm.' });
+    const projected = projectGuidedHostContext(host, [universe, scenario], {
+      greetingTarget: 'Tavern',
+    });
+    expect(projected?.draft).toMatchObject({ name: 'Ember' });
+    const summary = summarizeGuidedHostContext(projected);
+    expect(summary).toContain('host_surface: library:universes');
+    expect(summary).toContain('"name": "Ember"');
+    expect(summary).toContain('"Tavern"');
+    // Original host untouched.
+    expect(host.draft?.name).toBe('Old');
+  });
+
+  it('disables Finish without accepted results, host, or matching host snapshot', () => {
+    expect(guidedFinishState({ requests: [], host }).reason).toContain('Accept at least one');
+    const universe = acceptedRequest('universe', {
+      name: 'Ember',
+      tags: ['a', 'b', 'c'],
+      instructions: [{ name: 'core', instructions: 'x' }],
+      post_instructions: [{ name: 'post', instructions: 'y' }],
+    });
+    expect(guidedFinishState({ requests: [universe], host: null }).reason).toContain(
+      'No host draft is attached',
+    );
+    const stale = guidedFinishState({
+      requests: [{ ...universe, hostSnapshot: 'host_surface: other' }],
+      host,
+    });
+    expect(stale.canFinish).toBe(false);
+    expect(stale.stale).toBe(true);
+    expect(stale.reason).toContain('Host draft changed');
+    const ok = guidedFinishState({
+      requests: [{ ...universe, hostSnapshot: summarizeGuidedHostContext(host) }],
+      host,
+      hostSummary: summarizeGuidedHostContext(host),
+    });
+    expect(ok.canFinish).toBe(true);
+    expect(ok.requiresConfirm).toBe(false);
+  });
+
+  it('requires confirmation when universe and accepted scenarios are both merged', () => {
+    const hostSnapshot = summarizeGuidedHostContext(host);
+    const universe = acceptedRequest(
+      'universe',
+      {
+        name: 'Ember',
+        tags: ['a', 'b', 'c'],
+        instructions: [{ name: 'core', instructions: 'x' }],
+        post_instructions: [{ name: 'post', instructions: 'y' }],
+      },
+      hostSnapshot,
+    );
+    const scenario = acceptedRequest(
+      'scenario',
+      { name: 'Tavern', instruction: 'Warm.' },
+      hostSnapshot,
+    );
+    const state = guidedFinishState({
+      requests: [universe, scenario],
+      host,
+      hostSummary: hostSnapshot,
+    });
+    expect(state.canFinish).toBe(true);
+    expect(state.requiresConfirm).toBe(true);
+    expect(state.confirmMessage).toContain('replaces the card shell');
+  });
+
+  it('validates duplicate scenario names and greeting target selection', () => {
+    const hostSnapshot = summarizeGuidedHostContext(host);
+    const dup = acceptedRequest('scenario', { name: 'Base', instruction: 'Warm.' }, hostSnapshot);
+    const dupState = guidedFinishState({
+      requests: [dup],
+      host,
+      hostSummary: hostSnapshot,
+    });
+    expect(dupState.canFinish).toBe(false);
+    expect(dupState.reason).toContain('already exists');
+
+    const greeting = acceptedRequest('greeting', { greetings: ['Welcome.'] }, hostSnapshot);
+    const missingTarget = guidedFinishState({
+      requests: [greeting],
+      host,
+      hostSummary: hostSnapshot,
+      options: { greetingMode: 'replace', greetingTarget: null },
+    });
+    expect(missingTarget.canFinish).toBe(false);
+    expect(missingTarget.reason).toBe('Select a target scenario for greetings');
+    const targeted = guidedFinishState({
+      requests: [greeting],
+      host,
+      hostSummary: hostSnapshot,
+      options: { greetingMode: 'replace', greetingTarget: 'Base' },
+    });
+    expect(targeted.canFinish).toBe(true);
+  });
+
+  it('validates character targets and cross-kind results', () => {
+    const characterHost: GuidedHostContext = {
+      surface: 'library:characters',
+      entityKind: 'characters',
+      entityId: null,
+      draft: { name: '', tags: [], persona: false, data: { description: { description: '' }, notes: { description: '' } } },
+    };
+    const hostSnapshot = summarizeGuidedHostContext(characterHost);
+    const character = acceptedRequest(
+      'character',
+      {
+        name: 'Mara',
+        tags: ['a', 'b', 'c'],
+        persona: false,
+        personality: 'Dry',
+        example: 'Line',
+        description: { content: 'New' },
+      },
+      hostSnapshot,
+    );
+    const ok = guidedFinishState({
+      requests: [character],
+      host: characterHost,
+      hostSummary: hostSnapshot,
+    });
+    expect(ok.canFinish).toBe(true);
+    const unnamed = acceptedRequest(
+      'character',
+      { name: ' ', description: { content: 'x' } },
+      hostSnapshot,
+    );
+    expect(
+      guidedFinishState({
+        requests: [unnamed],
+        host: characterHost,
+        hostSummary: hostSnapshot,
+      }).reason,
+    ).toContain('requires a name');
+    const scenarioInCharacter = acceptedRequest('scenario', { name: 'Tavern' }, hostSnapshot);
+    expect(
+      guidedFinishState({
+        requests: [character, scenarioInCharacter],
+        host: characterHost,
+        hostSummary: hostSnapshot,
+      }).reason,
+    ).toContain('Cannot merge scenario');
   });
 });
