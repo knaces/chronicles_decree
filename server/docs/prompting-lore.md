@@ -42,14 +42,14 @@
 
 - **Lore ceiling (soft pool):** `LORE_BUDGET = min(lore_tokens, lore_percent * MCW / 100)`; a `0` side is ignored, both `0` = uncapped. It is a trimming allocation, never subtracted directly from MCW.
 - **Actual usage:** `LB` = actual tokens of regular entries after trimming plus every `ignore_budget` entry. Scroll uses actual `LB` for `AT = MCW - INSTRUCT - CT - MRT - LB`; underuse is not charged.
-- `ignore_budget` entries are hard inserts in baked, transient, and append selection (pulled first, never trimmed); they are exempt from `LORE_BUDGET` and may push usage over it, but never over MCW.
+- `ignore_budget` ("force into context") entries are hard inserts in baked, transient, and append selection (pulled first, never trimmed); they are exempt from `LORE_BUDGET`, the append cap, and lore trimming, may push usage over the lore ceiling, and count in actual `LB`; they are never silently dropped and remain bounded by MCW (tight-context/rebuild/hard-error regimes).
 - **Regular soft split:** baked soft share = `LORE_BUDGET * (100 - lore_transient_percent) / 100`; baked fills up to its share first; transient then takes what remains (`LORE_BUDGET - baked - appends`, may exceed its soft share); any leftover goes back to baked. Soft split is trim order, not hard per-placement caps.
 - **Shared pool (trim mode):** regular baked + regular transient + living appends <= `LORE_BUDGET`; each side caps against what the others already hold, transient yields to appends when tight.
-- **Living appends:** separate always-finite append budget; default reserve is 10% of `LORE_BUDGET` (2.5% of MCW at the default 25% ceiling); with an uncapped ceiling the append percent applies to MCW. Append cap = `min(configured append sides, LORE_BUDGET - baked - transient - appends)`. Triggered lore between rebuilds heads to appends, not history capacity.
-- Over-cap appends are deferred per pull (skipped that turn, may trigger later) and never force a rebuild; `(Updated)` entries always append even over cap so edits are immediately visible.
-- Transient references are lore (`LB`), re-rendered every pull bounded by remaining global lore budget; transient growth and deferred appends shrink history at the next compose/rebuild, never exceed MCW.
+- **Living appends:** separate always-finite append budget; default reserve is 10% of `LORE_BUDGET` (2.5% of MCW at the default 25% ceiling); with an uncapped ceiling the append percent applies to MCW. Append cap = `min(configured append sides, LORE_BUDGET - regular baked - regular transient - regular appends)`; `ignore_budget` entries are excluded from cap accounting and always included. Triggered lore between rebuilds heads to appends, not history capacity; normal operation leaves enough append reserve for several turns of living appends between rebuilds (tight-context regime warns and rebuilds each turn per [prompting-scroll.md](prompting-scroll.md)).
+- Over-cap appends within MCW are deferred per pull (skipped that turn, may trigger later); `(Updated)` entries always append so edits are immediately visible. An append that would push the prompt over MCW triggers a rebuild instead of overage.
+- Transient references are lore (`LB`), re-rendered every pull bounded by remaining global lore budget; transient growth and deferred appends shrink history at the next compose/rebuild. Transient or lorebook entries that cannot be trimmed and would force MCW overage trigger a rebuild; never silently exceed MCW.
 - `allow_lore_overage` keeps regular entries above the allocation: excess is actual `LB` and shrinks `AT`; it relaxes the lore pool, never MCW, and with overage only configured append sides limit appends.
-- MCW trim order: non-`ignore_budget` regular lore trimmed first, then recent rounds down to `floor(N/2)`; remaining overflow is a hard error naming the components. `AT = 0` is a warning, not an error.
+- MCW trim order: non-`ignore_budget` regular lore trimmed first, then recent rounds down to the retention floor `floor(recent_rounds/2)`; if mandatory content (instructions + `CT` + `ignore_budget` lore + retention floor) still exceeds MCW, hard error naming the components. `AT = 0` is a warning, not an error.
 - Deleting/compressing baked entries or replacing a book forces rebuild; ordinary lore edits append/update without a full rebuild.
 
 ## Ownership
@@ -67,12 +67,12 @@
 - Explicit `enabled:false` never fires; OR semantics never become AND; a missing method never becomes always-on.
 - Probability rolls at most once per pull and never in recursion; transient rerolls per pull.
 - Tags are deduped across baked/appended/transient; trigger matching uses original text; rendering uses effective text.
-- Malformed entries skipped; lore never forces a rebuild except baked/compression/book-replacement changes; lore never writes chat rows.
+- Malformed entries skipped; lore never writes chat rows. Baked/compression/book-replacement changes and MCW-forcing append/transient/lorebook overage force a rebuild.
 - Rebuild and append evaluate the same corpus and agree.
 
 ## Failure modes
 
-- Over budget -> deferred living append or skip; ignore-budget still bounded by MCW.
+- Over budget within MCW -> deferred living append or skip; MCW overage -> rebuild; ignore-budget still bounded by MCW.
 - Corpus mismatch -> one corpus both paths; empty corpus is legal.
 - Stale baked text after edit -> update event appends or rebuilds per rule.
 - Invalid recursion config -> rejected at validation or skipped at runtime.
