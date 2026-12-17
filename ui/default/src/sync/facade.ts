@@ -919,6 +919,7 @@ export interface GuidedCardPayload {
   template?: string;
   schema?: string;
   connection_id?: string;
+  context?: string;
 }
 
 const libraryApi = {

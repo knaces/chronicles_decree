@@ -36,7 +36,7 @@
 | Profile config aggregate (`user.config`) | profile-config manager | single writer; domains mutate through it |
 | Profile lifecycle (seeding, materialization, backfills) | profile bootstrap manager | idempotent steps, transactional per step |
 | System config (`system_config`) | system-config manager | one owner for listen/auth/limits keys |
-| Backup/restore state machine | backup manager | snapshot, manifest, staged restore, apply-pending, validation, rollback |
+| Backup/restore state machine | backup manager | snapshot (closed DB snapshots checkpoint WAL into single-file databases; manifest v2 rejects sidecars), manifest, staged restore, apply-pending, validation, rollback |
 | Chat log positions | chat manager | single allocator for chat rows and image rows |
 | Card extension data | extension manager | definitions on cards; per-chat records validated/revisioned; branch/delete hooks |
 | Commands/actions | command/action manager | registry/parser; mutate only through owning managers |

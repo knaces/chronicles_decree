@@ -47,6 +47,7 @@ export interface GuidedFreezeInput {
   connectionId?: string | null;
   template?: string | null;
   schema?: string | null;
+  context?: string | null;
 }
 
 export type GuidedRequestAction =
@@ -76,6 +77,9 @@ export function freezeGuidedBody(input: GuidedFreezeInput): GuidedCardPayload {
   }
   if (input.schema !== undefined && input.schema !== null) {
     body.schema = input.schema;
+  }
+  if (typeof input.context === 'string' && input.context.trim().length > 0) {
+    body.context = input.context.trim();
   }
   return body;
 }

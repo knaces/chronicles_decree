@@ -210,29 +210,26 @@ func TestSnapshotChatClosedSpaceFallback(t *testing.T) {
 	}
 	verifySnapshotChat(t, dest, 1)
 
-	// Present regular sidecars are copied next to the destination.
+	// A closed chat database with committed WAL data snapshots as a
+	// self-contained single file (no sidecars) with the committed row present.
 	sideSrc := filepath.Join(space.ChatDir(dataDir, accountID), "Chat_side.db")
-	if err := os.WriteFile(sideSrc, []byte("main"), 0o644); err != nil {
-		t.Fatal(err)
+	sideDB, err := storage.Open(ctx, sideSrc, storage.Chat)
+	if err != nil {
+		t.Fatalf("open WAL chat: %v", err)
 	}
-	if err := os.WriteFile(sideSrc+"-wal", []byte("wal"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(sideSrc+"-shm", []byte("shm"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	insertChatProbe(t, sideDB, "probe-side-wal")
 	sideDest := filepath.Join(t.TempDir(), "side", "Chat_side.db")
 	if err := m.SnapshotChat(ctx, accountID, sideSrc, sideDest); err != nil {
-		t.Fatalf("SnapshotChat sidecars: %v", err)
+		_ = sideDB.Close()
+		t.Fatalf("SnapshotChat WAL sidecars: %v", err)
 	}
-	for path, want := range map[string]string{
-		sideDest:          "main",
-		sideDest + "-wal": "wal",
-		sideDest + "-shm": "shm",
-	} {
-		data, err := os.ReadFile(path)
-		if err != nil || string(data) != want {
-			t.Fatalf("sidecar copy %q = %q, %v; want %q", path, data, err, want)
+	if err := sideDB.Close(); err != nil {
+		t.Fatalf("close WAL chat: %v", err)
+	}
+	verifySnapshotChat(t, sideDest, 1)
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(sideDest + suffix); !os.IsNotExist(err) {
+			t.Fatalf("snapshot sidecar %s present: %v", suffix, err)
 		}
 	}
 

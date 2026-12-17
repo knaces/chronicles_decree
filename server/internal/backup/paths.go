@@ -138,18 +138,6 @@ func isSidecarPath(rel string) bool {
 	return strings.HasSuffix(base, "-wal") || strings.HasSuffix(base, "-shm")
 }
 
-// sidecarBase returns the database path a SQLite sidecar belongs to.
-func sidecarBase(rel string) (string, bool) {
-	switch {
-	case strings.HasSuffix(rel, "-wal"):
-		return strings.TrimSuffix(rel, "-wal"), true
-	case strings.HasSuffix(rel, "-shm"):
-		return strings.TrimSuffix(rel, "-shm"), true
-	default:
-		return "", false
-	}
-}
-
 func isDBFilename(rel string) bool {
 	return strings.HasSuffix(strings.ToLower(path.Base(rel)), ".db")
 }

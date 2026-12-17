@@ -952,6 +952,35 @@ func (m *Manager) BookLoreEntries(ctx context.Context, bookID string) ([]LoreEnt
 	return buildLoreViews(book, entries, 1), nil
 }
 
+// BookLoreEntriesByIds returns the entries of the attached user books in
+// attachment ref order with sequential view ids (G4). Missing books are
+// skipped so dangling chat attachment refs never break prompt assembly.
+func (m *Manager) BookLoreEntriesByIds(ctx context.Context, bookIDs []string) ([]LoreEntryView, error) {
+	out := []LoreEntryView{}
+	nextID := int64(1)
+	for _, rawID := range bookIDs {
+		bookID := strings.TrimSpace(rawID)
+		if bookID == "" {
+			continue
+		}
+		book, err := m.GetBook(ctx, bookID)
+		if err != nil {
+			if apperr.Is(err, apperr.CodeNotFound) {
+				continue
+			}
+			return nil, err
+		}
+		entries, err := m.ListEntries(ctx, book.ID)
+		if err != nil {
+			return nil, err
+		}
+		views := buildLoreViews(book, entries, nextID)
+		out = append(out, views...)
+		nextID += int64(len(views))
+	}
+	return out, nil
+}
+
 // LoreEntries returns all user lorebook entries across books (G4).
 func (m *Manager) LoreEntries(ctx context.Context) ([]LoreEntryView, error) {
 	books, err := m.ListBooks(ctx)

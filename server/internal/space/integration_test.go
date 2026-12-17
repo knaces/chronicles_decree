@@ -20,6 +20,7 @@ import (
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/quickreply"
+	"chronicles-decree/server/internal/seed"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/uistate"
@@ -201,10 +202,10 @@ func TestSpaceOpensManagersAndResetHooksRespectKeepFlags(t *testing.T) {
 		}
 	}
 
-	// Both keep flags false: providers, libraries, and ui-state clear.
+	// Default reset opts: providers, libraries, and ui-state clear.
 	seedSpaceFixtures(t, sp)
-	if err := sp.Seeds.ResetProfile(ctx, false, false); err != nil {
-		t.Fatalf("ResetProfile(false,false): %v", err)
+	if err := sp.Seeds.ResetProfile(ctx, seed.ResetOptions{DropConnections: true, DropSecrets: true}); err != nil {
+		t.Fatalf("ResetProfile(drop all): %v", err)
 	}
 	if secrets, err := sp.Secrets.List(ctx); err != nil || len(secrets) != 0 {
 		t.Fatalf("secrets after full reset = %v, err %v", secrets, err)
@@ -219,10 +220,11 @@ func TestSpaceOpensManagersAndResetHooksRespectKeepFlags(t *testing.T) {
 	assertUIStateCleared()
 	assertSeedResetApplied()
 
-	// Both flags true: providers survive; libraries and ui-state still clear.
+	// Zero-value reset options (the default): providers survive; libraries and
+	// ui-state still clear.
 	seedSpaceFixtures(t, sp)
-	if err := sp.Seeds.ResetProfile(ctx, true, true); err != nil {
-		t.Fatalf("ResetProfile(true,true): %v", err)
+	if err := sp.Seeds.ResetProfile(ctx, seed.ResetOptions{}); err != nil {
+		t.Fatalf("ResetProfile(default): %v", err)
 	}
 	if secrets, err := sp.Secrets.List(ctx); err != nil || len(secrets) != 1 {
 		t.Fatalf("secrets after keep reset = %v, err %v", secrets, err)
@@ -237,9 +239,9 @@ func TestSpaceOpensManagersAndResetHooksRespectKeepFlags(t *testing.T) {
 	assertUIStateCleared()
 	assertSeedResetApplied()
 
-	// Keep connections, drop secrets.
-	if err := sp.Seeds.ResetProfile(ctx, true, false); err != nil {
-		t.Fatalf("ResetProfile(true,false): %v", err)
+	// Explicitly drop secrets while keeping connections/APIs.
+	if err := sp.Seeds.ResetProfile(ctx, seed.ResetOptions{DropSecrets: true}); err != nil {
+		t.Fatalf("ResetProfile(drop secrets): %v", err)
 	}
 	if apis, err := sp.Providers.ListAPIs(ctx); err != nil || len(apis) != 1 {
 		t.Fatalf("apis after keep-connections reset = %v, err %v", apis, err)
@@ -251,12 +253,12 @@ func TestSpaceOpensManagersAndResetHooksRespectKeepFlags(t *testing.T) {
 		t.Fatalf("secrets after drop-secrets reset = %v, err %v", secrets, err)
 	}
 
-	// Drop connections, keep the secret.
+	// Explicitly drop connections while keeping the secret.
 	if _, err := sp.Secrets.Set(ctx, "secret1", "plaintext", ""); err != nil {
 		t.Fatalf("Secrets.Set (recreate): %v", err)
 	}
-	if err := sp.Seeds.ResetProfile(ctx, false, true); err != nil {
-		t.Fatalf("ResetProfile(false,true): %v", err)
+	if err := sp.Seeds.ResetProfile(ctx, seed.ResetOptions{DropConnections: true}); err != nil {
+		t.Fatalf("ResetProfile(drop connections): %v", err)
 	}
 	if apis, err := sp.Providers.ListAPIs(ctx); err != nil || len(apis) != 0 {
 		t.Fatalf("apis after drop-connections reset = %v, err %v", apis, err)

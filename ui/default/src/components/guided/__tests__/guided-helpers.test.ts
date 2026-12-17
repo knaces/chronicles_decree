@@ -21,6 +21,7 @@ import {
   requestCanRetry,
   requestLatestData,
   summarizeGuidedArtifact,
+  summarizeGuidedHostContext,
 } from '../guided-helpers';
 
 function makePreview(overrides: Partial<GuidedPreviewResponse> = {}): GuidedPreviewResponse {
@@ -91,8 +92,52 @@ describe('guided input parsing and request body builder', () => {
         brief: 'brief',
         template: '   ',
         schema: '  ',
+        context: '  ',
       }),
     ).toEqual({ kind: 'greeting', brief: 'brief' });
+
+    expect(
+      buildGuidedPreviewBody({
+        kind: 'scenario',
+        connectionId: 'conn1',
+        brief: 'brief',
+        context: '  host_surface: library:universes\nhost_draft:\n  {"name":"X"}  ',
+      }),
+    ).toEqual({
+      kind: 'scenario',
+      brief: 'brief',
+      connection_id: 'conn1',
+      context: 'host_surface: library:universes\nhost_draft:\n  {"name":"X"}',
+    });
+  });
+
+  it('builds a structured host-draft context summary and sends it identically to preview and card bodies', () => {
+    expect(summarizeGuidedHostContext(null)).toBe('');
+    const host = {
+      surface: 'library:universes',
+      entityKind: 'universes',
+      entityId: 'u1',
+      draft: { name: 'Sky Market', tags: ['guided'] },
+    };
+    const summary = summarizeGuidedHostContext(host);
+    expect(summary).toContain('host_surface: library:universes');
+    expect(summary).toContain('entity_kind: universes');
+    expect(summary).toContain('entity_id: u1');
+    expect(summary).toContain('"name": "Sky Market"');
+    const preview = buildGuidedPreviewBody({
+      kind: 'scenario',
+      connectionId: 'c1',
+      brief: 'add a market',
+      context: summary,
+    });
+    const card = freezeGuidedBody({
+      kind: 'scenario',
+      brief: 'add a market',
+      connectionId: 'c1',
+      context: summary,
+    });
+    expect(preview.context).toBe(card.context);
+    expect(preview.context).toBe(summary);
   });
 });
 
@@ -319,6 +364,7 @@ describe('guided request statuses and actions', () => {
         connectionId: 'c1',
         template: 'T',
         schema: '{"type":"object"}',
+        context: 'host_surface: library:universes',
       }),
     ).toEqual({
       kind: 'universe',
@@ -326,6 +372,7 @@ describe('guided request statuses and actions', () => {
       connection_id: 'c1',
       template: 'T',
       schema: '{"type":"object"}',
+      context: 'host_surface: library:universes',
     });
   });
 });

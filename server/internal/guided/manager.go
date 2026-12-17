@@ -100,6 +100,7 @@ type cardPayload struct {
 	Template     string `json:"template"`
 	Schema       string `json:"schema"`
 	ConnectionID string `json:"connection_id"`
+	Context      string `json:"context,omitempty"`
 }
 
 // Prepared is the resolved, rendered, and fit-checked prompt shared between
@@ -241,7 +242,7 @@ func (m *Manager) resolvePrompt(entry *kindEntry, values map[string]any, req Req
 		if err != nil {
 			return effectivePrompt{}, apperr.Validation("invalid guided template", "profile override: "+err.Error())
 		}
-		if err := tpl.validateAllowed(entry.allowed); err != nil {
+		if err := tpl.ValidateAllowed(entry.allowed); err != nil {
 			return effectivePrompt{}, apperr.Validation("invalid guided template", "profile override: "+err.Error())
 		}
 		out.template = value
@@ -254,7 +255,7 @@ func (m *Manager) resolvePrompt(entry *kindEntry, values map[string]any, req Req
 		if err != nil {
 			return effectivePrompt{}, apperr.Validation("invalid guided template", "request override: "+err.Error())
 		}
-		if err := tpl.validateAllowed(entry.allowed); err != nil {
+		if err := tpl.ValidateAllowed(entry.allowed); err != nil {
 			return effectivePrompt{}, apperr.Validation("invalid guided template", "request override: "+err.Error())
 		}
 		out.template = value
@@ -333,6 +334,15 @@ func (m *Manager) resolveConnection(ctx context.Context, requestID string, value
 	return snapshot, nil
 }
 
+// formatContext is the single server-side formatter for optional host-draft
+// context; preview and card generation both render through Prepare so the
+// identical formatted context feeds both paths.
+func formatContext(raw string) string {
+	normalized := strings.ReplaceAll(raw, "\r\n", "\n")
+	normalized = strings.ReplaceAll(normalized, "\r", "\n")
+	return strings.TrimSpace(normalized)
+}
+
 // Prepare resolves the effective template/schema/connection, renders the
 // prompt, and checks fit with the connection tokenizer and context limits.
 func (m *Manager) Prepare(ctx context.Context, req Request) (*Prepared, error) {
@@ -357,7 +367,7 @@ func (m *Manager) Prepare(ctx context.Context, req Request) (*Prepared, error) {
 	}
 	renderValues := map[string]string{
 		VarSchema:  eff.schemaText,
-		VarContext: strings.TrimSpace(req.Context),
+		VarContext: formatContext(req.Context),
 	}
 	for key, value := range req.Inputs {
 		name := strings.ToUpper(strings.TrimSpace(key))
@@ -593,6 +603,7 @@ func (m *Manager) preflightCardPayload(ctx context.Context, p cardPayload) error
 		Template:     p.Template,
 		Schema:       p.Schema,
 		ConnectionID: p.ConnectionID,
+		Context:      p.Context,
 	})
 	return err
 }
@@ -613,7 +624,7 @@ func (m *Manager) ValidateProfileOverrides(ctx context.Context, values map[strin
 			if err != nil {
 				return apperr.Validation("invalid profile config", templatePath+": "+err.Error())
 			}
-			if err := tpl.validateAllowed(entry.allowed); err != nil {
+			if err := tpl.ValidateAllowed(entry.allowed); err != nil {
 				return apperr.Validation("invalid profile config", templatePath+": "+err.Error())
 			}
 		}

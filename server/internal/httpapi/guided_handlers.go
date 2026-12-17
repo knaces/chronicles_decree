@@ -67,6 +67,7 @@ func (h *handlers) guidedPreview(c *Call, req GuidedPreviewRequest) (GuidedPrevi
 		Template:     req.Template,
 		Schema:       req.Schema,
 		ConnectionID: req.ConnectionID,
+		Context:      req.Context,
 	})
 	if err != nil {
 		return GuidedPreviewResponse{}, err

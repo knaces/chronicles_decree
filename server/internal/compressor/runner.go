@@ -219,10 +219,19 @@ func (r *Runner) Enqueue(accountID string) {
 type failoverProvider struct {
 	primary Provider
 	logf    func(string, ...any)
+
+	mu       sync.Mutex
+	fellBack bool
 }
 
 func (p *failoverProvider) Name() string {
 	if p == nil || p.primary == nil {
+		return "heuristic"
+	}
+	p.mu.Lock()
+	fellBack := p.fellBack
+	p.mu.Unlock()
+	if fellBack {
 		return "heuristic"
 	}
 	return p.primary.Name()
@@ -232,6 +241,9 @@ func (p *failoverProvider) Compress(ctx context.Context, text string, rate float
 	if p == nil || p.primary == nil {
 		return Heuristic{}.Compress(ctx, text, rate)
 	}
+	p.mu.Lock()
+	p.fellBack = false
+	p.mu.Unlock()
 	out, err := p.primary.Compress(ctx, text, rate)
 	if err == nil {
 		return out, nil
@@ -242,5 +254,8 @@ func (p *failoverProvider) Compress(ctx context.Context, text string, rate float
 	if p.logf != nil {
 		p.logf("compressor: provider %s failed: %v; using heuristic", p.primary.Name(), err)
 	}
+	p.mu.Lock()
+	p.fellBack = true
+	p.mu.Unlock()
 	return Heuristic{}.Compress(ctx, text, rate)
 }

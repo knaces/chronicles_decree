@@ -209,7 +209,9 @@ func ApplyPending(ctx context.Context, dataDir string) error {
 		}
 		_ = clearRestoreState(dataDir)
 		if safeOldName(state.Old) {
-			_ = os.RemoveAll(filepath.Join(dataDir, state.Old))
+			// Remove only an empty old directory: any remaining entry was not
+			// journaled and must never be deleted by crash recovery.
+			_ = os.Remove(filepath.Join(dataDir, state.Old))
 		}
 		return fmt.Errorf("restore: an interrupted swap was rolled back; restart to retry")
 	}
@@ -255,12 +257,14 @@ func ApplyPending(ctx context.Context, dataDir string) error {
 		if skipLiveEntry(name, state.Stage, state.Old) {
 			continue
 		}
-		if err := moveRestoreEntry(filepath.Join(dataDir, name), filepath.Join(oldDir, name)); err != nil {
-			return failRestore(dataDir, &state, fmt.Errorf("stage live %s: %w", name, err))
-		}
+		// Journal the move intent before renaming so a crash after the rename
+		// cannot leave an unjournaled live entry in the old directory.
 		state.MovedOld = append(state.MovedOld, name)
 		if err := writeRestoreState(dataDir, state); err != nil {
 			return failRestore(dataDir, &state, err)
+		}
+		if err := moveRestoreEntry(filepath.Join(dataDir, name), filepath.Join(oldDir, name)); err != nil {
+			return failRestore(dataDir, &state, fmt.Errorf("stage live %s: %w", name, err))
 		}
 	}
 
@@ -277,12 +281,13 @@ func ApplyPending(ctx context.Context, dataDir string) error {
 		if name == manifestName || skipLiveEntry(name, state.Stage, state.Old) {
 			continue
 		}
-		if err := moveRestoreEntry(filepath.Join(stage, name), filepath.Join(dataDir, name)); err != nil {
-			return failRestore(dataDir, &state, fmt.Errorf("apply restore %s: %w", name, err))
-		}
+		// Journal the move intent before renaming (see the moving_old loop).
 		state.MovedNew = append(state.MovedNew, name)
 		if err := writeRestoreState(dataDir, state); err != nil {
 			return failRestore(dataDir, &state, err)
+		}
+		if err := moveRestoreEntry(filepath.Join(stage, name), filepath.Join(dataDir, name)); err != nil {
+			return failRestore(dataDir, &state, fmt.Errorf("apply restore %s: %w", name, err))
 		}
 	}
 
@@ -360,7 +365,8 @@ func failRestore(dataDir string, state *RestoreState, cause error) error {
 	}
 	_ = clearRestoreState(dataDir)
 	if safeOldName(state.Old) {
-		_ = os.RemoveAll(filepath.Join(dataDir, state.Old))
+		// Remove only an empty old directory; never delete unjournaled data.
+		_ = os.Remove(filepath.Join(dataDir, state.Old))
 	}
 	return fmt.Errorf("restore failed and was rolled back: %v; restart to retry", cause)
 }
@@ -390,6 +396,10 @@ func rollbackRestore(dataDir string, state *RestoreState) error {
 	stage := filepath.Join(dataDir, filepath.Base(state.Stage))
 	old := filepath.Join(dataDir, filepath.Base(state.Old))
 	var failures []string
+
+	// Adopt any entry already moved into the old directory but absent from the
+	// journal (for example an older binary crash after rename before journal).
+	adoptOrphanedOld(dataDir, state)
 
 	remainingNew := make([]string, 0, len(state.MovedNew))
 	for i := len(state.MovedNew) - 1; i >= 0; i-- {
@@ -431,6 +441,29 @@ func rollbackRestore(dataDir string, state *RestoreState) error {
 		return errors.New(strings.Join(failures, "; "))
 	}
 	return nil
+}
+
+// adoptOrphanedOld appends safe entries present in the old directory but not
+// in MovedOld to the journal so rollback restores them instead of deleting
+// them. Entries already journaled keep their recorded reverse order.
+func adoptOrphanedOld(dataDir string, state *RestoreState) {
+	old := filepath.Join(dataDir, filepath.Base(state.Old))
+	entries, err := os.ReadDir(old)
+	if err != nil {
+		return
+	}
+	journaled := make(map[string]bool, len(state.MovedOld))
+	for _, name := range state.MovedOld {
+		journaled[name] = true
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if journaled[name] || !safeDirName(name) || skipLiveEntry(name, state.Stage, state.Old) {
+			continue
+		}
+		state.MovedOld = append(state.MovedOld, name)
+		journaled[name] = true
+	}
 }
 
 // moveRestoreEntry renames one entry and verifies both sides. A missing

@@ -45,6 +45,7 @@ func (e *Executor) Run(ctx context.Context, job *generation.JobHandle) (map[stri
 		Template:     payload.Template,
 		Schema:       payload.Schema,
 		ConnectionID: payload.ConnectionID,
+		Context:      payload.Context,
 	})
 	if err != nil {
 		return nil, err

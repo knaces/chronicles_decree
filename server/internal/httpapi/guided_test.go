@@ -220,6 +220,19 @@ func TestGuidedCatalogPreviewAndPreflightHTTP(t *testing.T) {
 	if len(preview.Blocks) != 2 || preview.Blocks[0].Tokens <= 0 {
 		t.Fatalf("preview blocks = %+v", preview.Blocks)
 	}
+	// Preview accepts host draft context and formats it into the prompt.
+	hostContext := "host_surface: library:universes\nhost_draft:\n{\n  \"name\": \"X\"\n}"
+	resp = f.h.jsonReq(t, f.client, http.MethodPost, "/guided/preview", map[string]any{
+		"kind":    "scenario",
+		"brief":   "A harbor chase",
+		"context": hostContext,
+	})
+	resp.expect(t, http.StatusOK)
+	var contextPreview httpapi.GuidedPreviewResponse
+	resp.decode(t, &contextPreview)
+	if !contextPreview.Fits || !strings.Contains(contextPreview.Prompt, hostContext) {
+		t.Fatalf("context preview missing formatted context: %+v", contextPreview)
+	}
 	if atomic.LoadInt32(f.hits) != 0 {
 		t.Fatalf("preview called provider %d times", atomic.LoadInt32(f.hits))
 	}
@@ -503,6 +516,27 @@ func TestGuidedCardActionStreamSuccessAndDiagnostics(t *testing.T) {
 	}
 
 	// Invalid model output -> terminal error guided_invalid with diagnostics.
+	// Context from the card payload reaches the provider through the same
+	// formatter as preview.
+	hostContext := "host_surface: library:universes\nhost_draft:\n{\n  \"name\": \"Context World\"\n}"
+	resp = f.h.jsonReq(t, f.client, http.MethodPost, "/guided/actions",
+		map[string]any{"type": "card", "payload": map[string]any{
+			"kind": "greeting", "brief": "Context opening", "context": hostContext,
+		}},
+		map[string]string{"Accept": "text/event-stream", "Idempotency-Key": "guided-card-context"})
+	resp.expect(t, http.StatusOK)
+	frames, err = scanActionSSEFrames(bytes.NewReader(resp.Body), nil)
+	if err != nil {
+		t.Fatalf("scan context frames: %v", err)
+	}
+	if frames[len(frames)-1].Event != "job_done" {
+		t.Fatalf("context action frames = %+v", frames)
+	}
+	if up.callCount() != 2 || !strings.Contains(up.lastBody, "Context World") ||
+		strings.Contains(up.lastBody, "{{CONTEXT}}") {
+		t.Fatalf("provider body missing formatted context: %s", up.lastBody)
+	}
+
 	up.setMode("invalid")
 	resp = f.h.jsonReq(t, f.client, http.MethodPost, "/guided/actions", body, map[string]string{
 		"Accept": "text/event-stream", "Idempotency-Key": "guided-card-invalid",

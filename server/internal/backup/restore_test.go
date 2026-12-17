@@ -155,7 +155,7 @@ func TestStageRestoreRejectsFormatVersionAndUnknownDB(t *testing.T) {
 		mutateManifest(t, backupDir, func(mm *Manifest) { mm.Format = Format })
 	})
 	t.Run("version", func(t *testing.T) {
-		mutateManifest(t, backupDir, func(mm *Manifest) { mm.Version = 2 })
+		mutateManifest(t, backupDir, func(mm *Manifest) { mm.Version = Version + 1 })
 		err := assertStageRejected(t, m, f.dataDir, created.Name)
 		if !apperr.Is(err, apperr.CodeValidation) {
 			t.Fatalf("error = %v, want validation", err)
@@ -224,16 +224,6 @@ func TestStageRestorePendingSidecarsAndApplyHappy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	backupDir := filepath.Join(m.Root(), created.Name)
-	// Sidecars in the backup source are tolerated and removed from staging.
-	userBackup := filepath.Join(backupDir, "users", "acct1")
-	if err := os.WriteFile(filepath.Join(userBackup, "profile.db-wal"), []byte("wal"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(userBackup, "profile.db-shm"), []byte("shm"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	pending, err := m.StageRestore(ctx, created.Name)
 	if err != nil {
 		t.Fatalf("StageRestore: %v", err)
@@ -253,10 +243,6 @@ func TestStageRestorePendingSidecarsAndApplyHappy(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(stageDir, "users", "acct1", "profile.db-shm")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("staged shm survived: %v", err)
 	}
-	// The source backup archive is never modified by staging.
-	if _, err := os.Stat(filepath.Join(userBackup, "profile.db-wal")); err != nil {
-		t.Fatalf("backup source sidecar removed: %v", err)
-	}
 
 	// Live data changes and extra files are replaced by the staged snapshot.
 	if err := os.WriteFile(filepath.Join(f.dataDir, "shared", "note.txt"), []byte("changed"), 0o644); err != nil {
@@ -274,10 +260,6 @@ func TestStageRestorePendingSidecarsAndApplyHappy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(staleOld, "keep.txt"), []byte("keep"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	// Put a sidecar into the stage after staging; ApplyPending must remove it.
-	if err := os.WriteFile(filepath.Join(stageDir, "users", "acct1", "profile.db-wal"), []byte("wal"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -746,6 +728,288 @@ func TestApplyPendingRejectsInvalidStage(t *testing.T) {
 			t.Fatalf("pending after rejection = %v, %v", ok, perr)
 		}
 	})
+}
+
+func TestStageRestoreRejectsSidecarFilesInBackup(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	m := newTestManager(f.dataDir, f.systemDB, nil, Options{})
+	created, err := m.Create(ctx)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	backupDir := filepath.Join(m.Root(), created.Name)
+	userBackup := filepath.Join(backupDir, "users", "acct1")
+	if err := os.WriteFile(filepath.Join(userBackup, "profile.db-wal"), []byte("wal"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err = assertStageRejected(t, m, f.dataDir, created.Name)
+	if !apperr.Is(err, apperr.CodeValidation) || !strings.Contains(err.Error(), "unexpected") {
+		t.Fatalf("sidecar backup error = %v, want unexpected file validation", err)
+	}
+}
+
+func TestApplyPendingRecoversUnjournaledOldEntryWithoutDeleting(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	oldDir := filepath.Join(dataDir, ".restore-old-1")
+	stageDir := filepath.Join(dataDir, stagingName)
+	if err := os.MkdirAll(filepath.Join(oldDir, "shared"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldDir, "shared", "note.txt"), []byte("live"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(stageDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeRestoreState(dataDir, RestoreState{
+		Stage: stagingName, Old: ".restore-old-1", Phase: restorePhaseMovingOld,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := ApplyPending(ctx, dataDir)
+	if err == nil || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("ApplyPending = %v, want rolled-back error", err)
+	}
+	if got := readFileString(t, filepath.Join(dataDir, "shared", "note.txt")); got != "live" {
+		t.Fatalf("unjournaled old entry not recovered: %q", got)
+	}
+	if _, statErr := os.Stat(oldDir); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("empty old dir survived rollback: %v", statErr)
+	}
+	if _, statErr := os.Stat(restoreFailedPath(dataDir)); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("failure marker written after clean rollback: %v", statErr)
+	}
+}
+
+func TestApplyPendingJournalIntentBeforeRenameCrashWindows(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("moving_old intent journaled after rename", func(t *testing.T) {
+		dataDir := t.TempDir()
+		oldDir := filepath.Join(dataDir, ".restore-old-1")
+		stageDir := filepath.Join(dataDir, stagingName)
+		if err := os.MkdirAll(filepath.Join(oldDir, "shared"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(oldDir, "shared", "note.txt"), []byte("live"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(stageDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeRestoreState(dataDir, RestoreState{
+			Stage: stagingName, Old: ".restore-old-1", Phase: restorePhaseMovingOld,
+			MovedOld: []string{"shared"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := ApplyPending(ctx, dataDir); err == nil || !strings.Contains(err.Error(), "rolled back") {
+			t.Fatalf("ApplyPending = %v, want rolled-back error", err)
+		}
+		if got := readFileString(t, filepath.Join(dataDir, "shared", "note.txt")); got != "live" {
+			t.Fatalf("live note after rollback = %q", got)
+		}
+	})
+
+	t.Run("moving_old intent journaled before rename", func(t *testing.T) {
+		dataDir := t.TempDir()
+		oldDir := filepath.Join(dataDir, ".restore-old-1")
+		stageDir := filepath.Join(dataDir, stagingName)
+		if err := os.MkdirAll(filepath.Join(dataDir, "shared"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dataDir, "shared", "note.txt"), []byte("live"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(oldDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(stageDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeRestoreState(dataDir, RestoreState{
+			Stage: stagingName, Old: ".restore-old-1", Phase: restorePhaseMovingOld,
+			MovedOld: []string{"shared"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := ApplyPending(ctx, dataDir); err == nil || !strings.Contains(err.Error(), "rolled back") {
+			t.Fatalf("ApplyPending = %v, want rolled-back error", err)
+		}
+		if got := readFileString(t, filepath.Join(dataDir, "shared", "note.txt")); got != "live" {
+			t.Fatalf("live note after pre-rename crash rollback = %q", got)
+		}
+	})
+
+	t.Run("moving_new intent journaled after rename", func(t *testing.T) {
+		dataDir := t.TempDir()
+		oldDir := filepath.Join(dataDir, ".restore-old-1")
+		stageDir := filepath.Join(dataDir, stagingName)
+		if err := os.MkdirAll(filepath.Join(dataDir, "users"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dataDir, "users", "new.txt"), []byte("new"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(oldDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(stageDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeRestoreState(dataDir, RestoreState{
+			Stage: stagingName, Old: ".restore-old-1", Phase: restorePhaseMovingNew,
+			MovedNew: []string{"users"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := ApplyPending(ctx, dataDir); err == nil || !strings.Contains(err.Error(), "rolled back") {
+			t.Fatalf("ApplyPending = %v, want rolled-back error", err)
+		}
+		if _, err := os.Stat(filepath.Join(dataDir, "users")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("new entry survived rollback: %v", err)
+		}
+		if got := readFileString(t, filepath.Join(stageDir, "users", "new.txt")); got != "new" {
+			t.Fatalf("staged new entry after rollback = %q", got)
+		}
+	})
+}
+
+func TestApplyPendingRollbackFailurePreservesUnjournaledOldEntry(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	oldDir := filepath.Join(dataDir, ".restore-old-1")
+	stageDir := filepath.Join(dataDir, stagingName)
+	if err := os.MkdirAll(filepath.Join(oldDir, "shared"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldDir, "shared", "old.txt"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dataDir, "shared"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "shared", "new.txt"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(stageDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeRestoreState(dataDir, RestoreState{
+		Stage: stagingName, Old: ".restore-old-1", Phase: restorePhaseMovingOld,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := ApplyPending(ctx, dataDir)
+	if err == nil || !strings.Contains(err.Error(), "could not be rolled back") {
+		t.Fatalf("ApplyPending = %v, want rollback failure", err)
+	}
+	if got := readFileString(t, filepath.Join(oldDir, "shared", "old.txt")); got != "old" {
+		t.Fatalf("unjournaled old entry deleted on failed rollback: %q", got)
+	}
+	if _, statErr := os.Stat(restoreFailedPath(dataDir)); statErr != nil {
+		t.Fatalf("failure marker missing: %v", statErr)
+	}
+}
+
+func copyFileForTest(t *testing.T, src, dst string) {
+	t.Helper()
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatalf("read %s: %v", src, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, data, 0o644); err != nil {
+		t.Fatalf("write %s: %v", dst, err)
+	}
+}
+
+func TestBackupRestoreRoundtripPreservesWALCommittedData(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	sys, err := storage.Open(ctx, filepath.Join(dataDir, systemFile), storage.System)
+	if err != nil {
+		t.Fatalf("open system: %v", err)
+	}
+	if err := sys.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx,
+			`INSERT INTO system_config (key, value_json, created_at, updated_at, revision) VALUES ('wal_test','"live"',1,1,1)`)
+		return err
+	}); err != nil {
+		t.Fatalf("write system: %v", err)
+	}
+
+	// Create a real WAL-mode profile database and copy its main + WAL/SHM
+	// files while the committed row is still only in the WAL, producing a
+	// closed-profile database with WAL-only committed data.
+	srcDir := t.TempDir()
+	openPath := filepath.Join(srcDir, "profile.db")
+	pdb, err := storage.Open(ctx, openPath, storage.Profile)
+	if err != nil {
+		t.Fatalf("open source profile: %v", err)
+	}
+	if err := pdb.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO seed_marker (catalog_hash, skipped_at) VALUES ('wal-committed', 1)`)
+		return err
+	}); err != nil {
+		_ = pdb.Close()
+		t.Fatalf("write source profile: %v", err)
+	}
+	walInfo, err := os.Stat(openPath + "-wal")
+	if err != nil || walInfo.Size() == 0 {
+		_ = pdb.Close()
+		t.Fatalf("source WAL missing/empty: info=%v err=%v", walInfo, err)
+	}
+	liveDir := filepath.Join(dataDir, "users", "acct1")
+	if err := os.MkdirAll(liveDir, 0o755); err != nil {
+		_ = pdb.Close()
+		t.Fatal(err)
+	}
+	copyFileForTest(t, openPath, filepath.Join(liveDir, "profile.db"))
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(openPath + suffix); err == nil {
+			copyFileForTest(t, openPath+suffix, filepath.Join(liveDir, "profile.db"+suffix))
+		}
+	}
+	if err := pdb.Close(); err != nil {
+		t.Fatalf("close source profile: %v", err)
+	}
+
+	m := newTestManager(dataDir, sys, nil, Options{})
+	created, err := m.Create(ctx)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	backupProfile := filepath.Join(m.Root(), created.Name, "users", "acct1", "profile.db")
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(backupProfile + suffix); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("backup contains sidecar %s: %v", suffix, err)
+		}
+	}
+	if !profileHasSeedMarker(t, backupProfile, "wal-committed") {
+		t.Fatal("backup profile lost WAL-committed marker")
+	}
+	if _, err := m.StageRestore(ctx, created.Name); err != nil {
+		t.Fatalf("StageRestore: %v", err)
+	}
+	if err := sys.Close(); err != nil {
+		t.Fatalf("close system: %v", err)
+	}
+	if err := ApplyPending(ctx, dataDir); err != nil {
+		t.Fatalf("ApplyPending: %v", err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(filepath.Join(liveDir, "profile.db"+suffix)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("restored profile sidecar %s present: %v", suffix, err)
+		}
+	}
+	if !profileHasSeedMarker(t, filepath.Join(liveDir, "profile.db"), "wal-committed") {
+		t.Fatal("restored profile lost WAL-committed marker")
+	}
 }
 
 func TestCheckCompatibleBehavior(t *testing.T) {

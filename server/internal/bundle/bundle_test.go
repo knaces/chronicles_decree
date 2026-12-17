@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -321,5 +322,67 @@ func TestJSONBundleRoundTrip(t *testing.T) {
 	}
 	if _, err := bundle.DecodeJSON([]byte(`{"format":"chronicles-decree","version":1,"kind":"universe","items":[]}`), ""); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("empty items decode = %v", err)
+	}
+	valid := `{"format":"chronicles-decree","version":1,"kind":"universe","items":[{}]}`
+	if _, err := bundle.DecodeJSON([]byte(valid+" \n\t"), bundle.KindUniverse); err != nil {
+		t.Fatalf("valid trailing whitespace rejected: %v", err)
+	}
+	for _, trailing := range []string{
+		valid + " trailing",
+		valid + "{}",
+		valid + "]",
+		valid + "{\"x\":",
+	} {
+		if _, err := bundle.DecodeJSON([]byte(trailing), bundle.KindUniverse); !apperr.Is(err, apperr.CodeValidation) {
+			t.Fatalf("malformed trailing %q err = %v, want validation", trailing[len(valid):], err)
+		}
+	}
+}
+
+func TestReadRejectsV2ManifestIntegrityAndCountsDirectoryEntries(t *testing.T) {
+	t.Parallel()
+	file := bundle.File{Path: "universe_CYOA/universe.json", Data: []byte(`{"name":"CYOA"}`)}
+	sum := sha256.Sum256(file.Data)
+	base := bundle.Manifest{
+		Version: 2, Kind: "universe", ExportedAt: "2026-01-01T00:00:00Z",
+		Files: []bundle.ManifestFile{{Path: file.Path, Size: int64(len(file.Data)), SHA256: hex.EncodeToString(sum[:])}},
+	}
+	// Valid v2 archive validates its manifest integrity.
+	raw := writeRawArchive(t, base, []bundle.File{file}, nil)
+	if _, got, err := bundle.Read(bytes.NewReader(raw), bundle.DefaultLimits()); err != nil || len(got) != 1 {
+		t.Fatalf("valid v2 read = %d, %v", len(got), err)
+	}
+	// v2 checksum mismatch is rejected.
+	badHash := base
+	badHash.Files = []bundle.ManifestFile{{Path: file.Path, Size: int64(len(file.Data)), SHA256: strings.Repeat("0", 64)}}
+	raw = writeRawArchive(t, badHash, []bundle.File{file}, nil)
+	if _, _, err := bundle.Read(bytes.NewReader(raw), bundle.DefaultLimits()); !errors.Is(err, bundle.ErrInvalidArchive) || !strings.Contains(err.Error(), "hash") {
+		t.Fatalf("v2 hash mismatch = %v", err)
+	}
+	// v2 size mismatch is rejected.
+	badSize := base
+	badSize.Files = []bundle.ManifestFile{{Path: file.Path, Size: int64(len(file.Data)) + 1, SHA256: hex.EncodeToString(sum[:])}}
+	raw = writeRawArchive(t, badSize, []bundle.File{file}, nil)
+	if _, _, err := bundle.Read(bytes.NewReader(raw), bundle.DefaultLimits()); !errors.Is(err, bundle.ErrInvalidArchive) || !strings.Contains(err.Error(), "size") {
+		t.Fatalf("v2 size mismatch = %v", err)
+	}
+	// Directory entries count toward MaxEntries along with manifest and files.
+	dirAndFile := []bundle.File{
+		{Path: "dir1", Data: nil},
+		{Path: file.Path, Data: file.Data},
+	}
+	raw = writeRawArchive(t, base, dirAndFile, func(h *tar.Header) {
+		h.Name = "dir1"
+		h.Typeflag = tar.TypeDir
+		h.Size = 0
+	})
+	limits := bundle.DefaultLimits()
+	limits.MaxEntries = 3
+	if _, _, err := bundle.Read(bytes.NewReader(raw), limits); err != nil {
+		t.Fatalf("archive with manifest+dir+file within MaxEntries=3 rejected: %v", err)
+	}
+	limits.MaxEntries = 2
+	if _, _, err := bundle.Read(bytes.NewReader(raw), limits); !errors.Is(err, bundle.ErrInvalidArchive) || !strings.Contains(err.Error(), "too many entries") {
+		t.Fatalf("directory entries not counted toward MaxEntries: %v", err)
 	}
 }

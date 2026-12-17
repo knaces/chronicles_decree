@@ -98,6 +98,7 @@ type ChatCreateRequest struct {
 	Scenario       string   `json:"scenario"`
 	ConnectionID   string   `json:"connection_id"`
 	PromptbookRefs []string `json:"promptbook_refs"`
+	LorebookRefs   []string `json:"lorebook_refs,omitempty"`
 	GreetingIndex  *int     `json:"greeting_index,omitempty"`
 }
 

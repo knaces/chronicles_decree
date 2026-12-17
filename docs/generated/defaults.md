@@ -4,14 +4,14 @@
 
 Shipped catalogs, seed units, define metadata, and the catalog hash. No profile overrides are applied.
 
-Catalog hash: `05bad8cac2e1fbe46ab1e4ec112576f770de5eff166ceb97320a1eacb5dc1793`
+Catalog hash: `2f89a81973295b8efbccee74a68e2a1bcd90e7debed3b71859fd2201ee2862f3`
 
 ## Catalogs
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
 | app | 3 | application | configs/app.jsonc |
-| profile | 4 | profile | configs/profile.jsonc |
+| profile | 5 | profile | configs/profile.jsonc |
 | scroll | 2 | profile | configs/scroll.jsonc |
 
 ## Catalog: app
@@ -113,7 +113,7 @@ Catalog hash: `05bad8cac2e1fbe46ab1e4ec112576f770de5eff166ceb97320a1eacb5dc1793`
 
 ## Catalog: profile
 
-- Version: 4
+- Version: 5
 - Scope: profile
 - Source: configs/profile.jsonc
 
@@ -193,6 +193,7 @@ Catalog hash: `05bad8cac2e1fbe46ab1e4ec112576f770de5eff166ceb97320a1eacb5dc1793`
 | prompting.image.style | string | yes | - |
 | prompting.image.textgen_post | string | yes | - |
 | prompting.image.textgen_pre | string | yes | - |
+| prompting.lorebook | array(string) | yes | - |
 | prompting.party | object | yes | additionalProperties: false |
 | prompting.party.example | string | yes | - |
 | prompting.party.group | string | yes | - |
@@ -208,8 +209,6 @@ Catalog hash: `05bad8cac2e1fbe46ab1e4ec112576f770de5eff166ceb97320a1eacb5dc1793`
 | prompting.regex.request | array(object) | yes | - |
 | prompting.regex.request[].boundary_begin | string | no | - |
 | prompting.regex.request[].boundary_end | string | no | - |
-| prompting.regex.request[].capture_hold_ms | integer | no | - |
-| prompting.regex.request[].capture_max_chars | integer | no | - |
 | prompting.regex.request[].capture_once | boolean | no | - |
 | prompting.regex.request[].command | string | no | - |
 | prompting.regex.request[].enabled | boolean | no | - |
@@ -228,8 +227,6 @@ Catalog hash: `05bad8cac2e1fbe46ab1e4ec112576f770de5eff166ceb97320a1eacb5dc1793`
 | prompting.regex.response | array(object) | yes | - |
 | prompting.regex.response[].boundary_begin | string | no | - |
 | prompting.regex.response[].boundary_end | string | no | - |
-| prompting.regex.response[].capture_hold_ms | integer | no | - |
-| prompting.regex.response[].capture_max_chars | integer | no | - |
 | prompting.regex.response[].capture_once | boolean | no | - |
 | prompting.regex.response[].command | string | no | - |
 | prompting.regex.response[].enabled | boolean | no | - |
@@ -322,6 +319,7 @@ Catalog hash: `05bad8cac2e1fbe46ab1e4ec112576f770de5eff166ceb97320a1eacb5dc1793`
 | prompting.image.style | "" |
 | prompting.image.textgen_post | "Return only the comma-separated description, without explanations or markdown." |
 | prompting.image.textgen_pre | "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography" |
+| prompting.lorebook | [] |
 | prompting.party.example | "" |
 | prompting.party.group | "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nA silent or offstage character may use an empty \u003cturn\u003e block. Keep your response concise and consistent with existing personalities." |
 | prompting.party.group_sticky | "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nAn onstage silent character may use an empty \u003cturn\u003e block. If a character is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"Name\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities." |
@@ -420,13 +418,13 @@ Catalog hash: `05bad8cac2e1fbe46ab1e4ec112576f770de5eff166ceb97320a1eacb5dc1793`
 
 | Unit | Version | Provenance paths |
 |---|---|---|
-| compression | 4 | compression.chunk_overlap, compression.chunk_size, compression.enabled, compression.keep_turns, compression.min_chars, compression.model, compression.profile, compression.quantize, compression.rate, compression.server_profile, compression.server_rate, compression.use_server |
-| generation | 4 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
-| guided | 4 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
-| history | 4 | history.main_images, history.main_turns, history.older_images, history.older_turns |
-| image | 4 | image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.width |
-| party | 4 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
-| prompting | 4 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
+| compression | 5 | compression.chunk_overlap, compression.chunk_size, compression.enabled, compression.keep_turns, compression.min_chars, compression.model, compression.profile, compression.quantize, compression.rate, compression.server_profile, compression.server_rate, compression.use_server |
+| generation | 5 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
+| guided | 5 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
+| history | 5 | history.main_images, history.main_turns, history.older_images, history.older_turns |
+| image | 5 | image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.width |
+| party | 5 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
+| prompting | 5 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | scroll | 2 | scroll.connection.budget.compression, scroll.connection.budget.current_turn_percent, scroll.connection.budget.current_turn_tokens, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.ramp_max, scroll.connection.budget.ramp_min, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.death_secs, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.turn_grouping |
 
 ## Defines

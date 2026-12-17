@@ -268,8 +268,6 @@ const RULE_OPTIONAL_KEYS = [
   'flags',
   'command',
   'capture_once',
-  'capture_hold_ms',
-  'capture_max_chars',
   'instruction',
   'lore',
   'scenario',

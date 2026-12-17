@@ -1230,6 +1230,7 @@ Type: `ChatCreateRequest`
 |---|---|---|---|---|
 | `connection_id` | ConnectionID | `string` | yes | - |
 | `greeting_index` | GreetingIndex | `*int` | no | - |
+| `lorebook_refs` | LorebookRefs | `[]string` | no | - |
 | `name` | Name | `string` | yes | - |
 | `promptbook_refs` | PromptbookRefs | `[]string` | yes | - |
 | `scenario` | Scenario | `string` | yes | - |
@@ -2373,6 +2374,7 @@ Type: `GuidedPreviewRequest`
 |---|---|---|---|---|
 | `brief` | Brief | `string` | yes | - |
 | `connection_id` | ConnectionID | `string` | no | - |
+| `context` | Context | `string` | no | - |
 | `kind` | Kind | `string` | yes | - |
 | `schema` | Schema | `string` | no | - |
 | `template` | Template | `string` | no | - |
@@ -2892,8 +2894,8 @@ Type: `ProfileResetRequest`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
-| `keep_connections` | KeepConnections | `bool` | yes | - |
-| `keep_secrets` | KeepSecrets | `bool` | yes | - |
+| `keep_connections` | KeepConnections | `*bool` | no | - |
+| `keep_secrets` | KeepSecrets | `*bool` | no | - |
 
 ### Response
 
@@ -4522,8 +4524,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `boundary_begin` | BoundaryBegin | `string` | no | - |
 | `boundary_end` | BoundaryEnd | `string` | no | - |
-| `capture_hold_ms` | CaptureHoldMS | `int64` | no | - |
-| `capture_max_chars` | CaptureMaxChars | `int` | no | - |
 | `capture_once` | CaptureOnce | `bool` | no | - |
 | `command` | Command | `string` | no | - |
 | `enabled` | Enabled | `*bool` | no | - |

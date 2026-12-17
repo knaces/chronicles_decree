@@ -131,11 +131,6 @@ type Rule struct {
 	// CaptureOnce applies Find to the first valid match only.
 	CaptureOnce bool `json:"capture_once,omitempty"`
 
-	// CaptureHoldMS and CaptureMaxChars override the stream gate's capture
-	// window for this rule. Zero uses the stream default.
-	CaptureHoldMS   int64 `json:"capture_hold_ms,omitempty"`
-	CaptureMaxChars int   `json:"capture_max_chars,omitempty"`
-
 	// Request-side block groups.
 	Instruction bool `json:"instruction,omitempty"`
 	Lore        bool `json:"lore,omitempty"`

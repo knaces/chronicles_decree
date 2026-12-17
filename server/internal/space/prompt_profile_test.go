@@ -45,6 +45,17 @@ func TestInternalPromptProfilePiecesAndLoreSources(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Lorebooks.CreateEntry: %v", err)
 	}
+	// Attach the user book via the profile default list; new chats materialize
+	// it into their lorebook.refs creation snapshot.
+	profileBefore, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("Profile.Get: %v", err)
+	}
+	if _, err := sp.Profile.Patch(ctx, profileBefore.Revision, map[string]any{
+		"prompting.lorebook": []any{book.ID},
+	}, nil); err != nil {
+		t.Fatalf("Profile.Patch prompting.lorebook: %v", err)
+	}
 	created, err := sp.Chat.Create(ctx, chat.CreateInput{
 		Name: "Profile Pieces Chat", UniverseID: card.ID, Scenario: "night", ConnectionID: conn.ID,
 	})
@@ -195,12 +206,20 @@ func TestInternalPromptResolverProfileLoreSkipsMalformed(t *testing.T) {
 			},
 		},
 	}
-	entries, err := r.profileLore(ctx, card, "Malformed World")
+	entries, err := r.profileLore(ctx, card, "Malformed World", []string{})
 	if err != nil {
 		t.Fatalf("profileLore: %v", err)
 	}
 	if len(entries) != 1 || entries[0].Name != "good" || entries[0].ID != "2" ||
 		entries[0].Self != "Malformed World" || entries[0].Home != lore.HomeUniverse {
 		t.Fatalf("profileLore malformed skip = %+v", entries)
+	}
+	// No attachment list means no G4 user lore entries.
+	views, err := sp.Lorebooks.LoreEntries(ctx)
+	if err != nil {
+		t.Fatalf("LoreEntries: %v", err)
+	}
+	if len(views) != 0 {
+		t.Fatalf("fixture unexpectedly has user entries: %+v", views)
 	}
 }

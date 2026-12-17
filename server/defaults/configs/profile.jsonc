@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "4",
+  "version": "5",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -145,6 +145,10 @@
             "type": "array",
             "items": { "type": "string" }
           },
+          "lorebook": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
           "regex": {
             "type": "object",
             "additionalProperties": false,
@@ -167,8 +171,6 @@
                     "flags": { "type": "string", "optional": true },
                     "command": { "type": "string", "optional": true },
                     "capture_once": { "type": "boolean", "optional": true },
-                    "capture_hold_ms": { "type": "integer", "optional": true },
-                    "capture_max_chars": { "type": "integer", "optional": true },
                     "instruction": { "type": "boolean", "optional": true },
                     "lore": { "type": "boolean", "optional": true },
                     "scenario": { "type": "boolean", "optional": true },
@@ -195,8 +197,6 @@
                     "flags": { "type": "string", "optional": true },
                     "command": { "type": "string", "optional": true },
                     "capture_once": { "type": "boolean", "optional": true },
-                    "capture_hold_ms": { "type": "integer", "optional": true },
-                    "capture_max_chars": { "type": "integer", "optional": true },
                     "instruction": { "type": "boolean", "optional": true },
                     "lore": { "type": "boolean", "optional": true },
                     "scenario": { "type": "boolean", "optional": true },
@@ -339,6 +339,7 @@
     },
     "prompting": {
       "promptbook": [],
+      "lorebook": [],
       "regex": {
         "request": [],
         "response": [

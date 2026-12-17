@@ -253,12 +253,12 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	uiState := uistate.New(db, bus, m.clock, uistate.Options{})
 
 	seeds.RegisterResetHook("providers", func(ctx context.Context, tx storage.Tx, opts seed.ResetOptions) error {
-		if !opts.KeepConnections {
+		if opts.DropConnections {
 			if err := prov.ResetTx(ctx, tx); err != nil {
 				return err
 			}
 		}
-		if !opts.KeepSecrets {
+		if opts.DropSecrets {
 			if err := sec.ResetTx(ctx, tx); err != nil {
 				return err
 			}
@@ -288,7 +288,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		IdleTTL: m.opts.IdleTTL,
 		Clock:   m.clock,
 	})
-	chatOpts := chatHooks(universes, prov, promptbookMgr, lorebooks)
+	chatOpts := chatHooks(universes, prov, promptbookMgr, lorebooks, profile, m.defs)
 	var partyMgr *party.Manager
 	chatOpts.InitChat = append(chatOpts.InitChat, func(ctx context.Context, tx storage.Tx) error {
 		return partyMgr.InitTx(ctx, tx)

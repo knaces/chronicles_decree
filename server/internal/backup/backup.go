@@ -21,8 +21,10 @@ import (
 const (
 	// Format identifies a Chronicles Decree backup manifest.
 	Format = "chronicles-decree-backup"
-	// Version is the current backup layout version.
-	Version = 1
+	// Version is the current backup layout version. Version 2 snapshots are
+	// self-contained single-file databases (closed DB snapshots fold WAL content
+	// into the main file) and contain no SQLite sidecar files.
+	Version = 2
 )
 
 const (

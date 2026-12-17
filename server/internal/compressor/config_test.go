@@ -10,6 +10,11 @@ import (
 
 func effectiveFixture() (map[string]any, map[string]any) {
 	app := map[string]any{
+		"companion": map[string]any{
+			"autolaunch": true,
+			"listen":     "127.0.0.1",
+			"port":       float64(8099),
+		},
 		"compression": map[string]any{
 			"server": map[string]any{
 				"enabled": true,
@@ -140,9 +145,34 @@ func TestConfigFromEffectiveValid(t *testing.T) {
 		t.Fatalf("ConfigFromEffective: %v", err)
 	}
 	if !cfg.Enabled || cfg.Rate != 0.65 || cfg.KeepTurns != 8 || cfg.MinChars != 80 || cfg.MaxPerScan != 4 ||
-		cfg.Provider != "auto" || cfg.Endpoint != "" || cfg.Model != "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank" ||
+		cfg.Provider != "auto" || cfg.Endpoint != "http://127.0.0.1:8099" || cfg.Model != "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank" ||
 		cfg.Quantize != "auto" || cfg.Timeout != 60*time.Second || !cfg.DropConsecutive || len(cfg.ForceTokens) != 10 {
 		t.Fatalf("config = %+v", cfg)
+	}
+	// Default auto provider selects the healthy companion at the derived
+	// endpoint and falls back to heuristic when unhealthy.
+	if p := SelectProvider(cfg, true); p.Name() != "llmlingua2" {
+		t.Fatalf("default auto healthy provider = %q, want llmlingua2", p.Name())
+	}
+	if p := SelectProvider(cfg, false); p.Name() != "heuristic" {
+		t.Fatalf("default auto unhealthy provider = %q, want heuristic", p.Name())
+	}
+	if !ProviderReady(cfg, false) || !ProviderReady(cfg, true) {
+		t.Fatalf("default auto ProviderReady should be true with heuristic fallback")
+	}
+	// Explicit endpoint overrides the companion-derived default; companion
+	// config is not required when an explicit endpoint is set.
+	appNoCompanion := map[string]any{"compression": app["compression"]}
+	serverSection(appNoCompanion)["endpoint"] = "http://127.0.0.1:7777"
+	cfgNoCompanion, err := ConfigFromEffective(appNoCompanion, profile)
+	if err != nil || cfgNoCompanion.Endpoint != "http://127.0.0.1:7777" {
+		t.Fatalf("explicit endpoint without companion cfg=%+v err=%v", cfgNoCompanion, err)
+	}
+	// Empty endpoint requires companion listen/port to derive the sidecar URL.
+	appMissingCompanion := map[string]any{"compression": app["compression"]}
+	serverSection(appMissingCompanion)["endpoint"] = ""
+	if _, err := ConfigFromEffective(appMissingCompanion, profile); !apperr.Is(err, apperr.CodeValidation) || !strings.Contains(err.Error(), "companion") {
+		t.Fatalf("missing companion err = %v", err)
 	}
 
 	app, profile = effectiveFixture()

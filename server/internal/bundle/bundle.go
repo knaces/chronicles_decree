@@ -177,6 +177,7 @@ func Read(r io.Reader, limits Limits) (Manifest, []File, error) {
 	var files []File
 	seen := map[string]bool{}
 	var total int64
+	entryCount := 0
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -184,6 +185,10 @@ func Read(r io.Reader, limits Limits) (Manifest, []File, error) {
 		}
 		if err != nil {
 			return Manifest{}, nil, invalidArchive("read tar: %v", err)
+		}
+		entryCount++
+		if entryCount > limits.MaxEntries {
+			return Manifest{}, nil, invalidArchive("too many entries")
 		}
 		if hdr.Typeflag == tar.TypeDir {
 			if err := ValidatePath(path.Clean(strings.ReplaceAll(hdr.Name, "\\", "/"))); err != nil {
@@ -205,9 +210,6 @@ func Read(r io.Reader, limits Limits) (Manifest, []File, error) {
 			return Manifest{}, nil, invalidArchive("duplicate entry %q", name)
 		}
 		seen[name] = true
-		if len(files)+1 > limits.MaxEntries {
-			return Manifest{}, nil, invalidArchive("too many entries")
-		}
 		if hdr.Size < 0 || hdr.Size > limits.MaxFileBytes {
 			return Manifest{}, nil, invalidArchive("entry %q is too large", name)
 		}
@@ -238,8 +240,7 @@ func Read(r io.Reader, limits Limits) (Manifest, []File, error) {
 		return Manifest{}, nil, invalidArchive("unsupported format %q", manifest.Format)
 	}
 	switch manifest.Version {
-	case 2:
-	case 3:
+	case 2, 3:
 		if err := validateManifestFiles(manifest, files, limits); err != nil {
 			return Manifest{}, nil, err
 		}

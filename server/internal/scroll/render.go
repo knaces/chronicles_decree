@@ -104,6 +104,17 @@ func WrapMemberPost(text, self, prefix, suffix string) string {
 	return b.String()
 }
 
+// CompileRules compiles the snapshot's scoped regex rule sets: card rules
+// expand {{self}} with the card/universe name and profile rules keep it
+// literal. It returns nil when both sections are empty.
+func CompileRules(snap Snapshot, user, universe string) *regex.Engine {
+	if snap.CardRules.Len() == 0 && snap.ProfileRules.Len() == 0 {
+		return nil
+	}
+	engine, _ := regex.CompileScoped(snap.CardRules, snap.ProfileRules, user, universe)
+	return engine
+}
+
 // RuntimeRenderRules resolves the snapshot's macro/regex context for payload
 // block preparation (macros + request regex run before trimming/token count).
 // Profile kind selects the request target: party/universe shapes use the party
@@ -128,10 +139,7 @@ func RuntimeRenderRules(snap Snapshot, profile ProfileKind) RenderRules {
 			hasUser = true
 		}
 	}
-	var engine *regex.Engine
-	if len(snap.Rules.Request) > 0 || len(snap.Rules.Response) > 0 {
-		engine, _ = regex.CompileSet(snap.Rules, user, universe)
-	}
+	engine := CompileRules(snap, user, universe)
 	target := regex.TargetUserMessage
 	switch profile.Normalized() {
 	case ProfilePartyPiggyback, ProfilePartyShort, ProfileUniverseParty, ProfileUniverseShort:

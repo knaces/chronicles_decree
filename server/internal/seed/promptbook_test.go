@@ -444,7 +444,7 @@ func TestResetProfilePromptbook(t *testing.T) {
 	e.m.RegisterResetHook("libraries", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
 		return pb.ResetTx(ctx, tx)
 	})
-	if err := e.m.ResetProfile(ctx, true, false); err != nil {
+	if err := e.m.ResetProfile(ctx, seed.ResetOptions{DropSecrets: true}); err != nil {
 		t.Fatalf("ResetProfile: %v", err)
 	}
 	entries := pbEntries(t, ctx, pb)

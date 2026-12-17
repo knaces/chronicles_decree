@@ -218,10 +218,12 @@ type SeedsReimportResponse struct {
 	CatalogHash string         `json:"catalog_hash"`
 }
 
-// ProfileResetRequest is POST /profile/reset.
+// ProfileResetRequest is POST /profile/reset. Omitted keep flags default to
+// preserving API configs/connections and secrets; pass false only to opt in
+// to deleting them.
 type ProfileResetRequest struct {
-	KeepConnections bool `json:"keep_connections"`
-	KeepSecrets     bool `json:"keep_secrets"`
+	KeepConnections *bool `json:"keep_connections,omitempty"`
+	KeepSecrets     *bool `json:"keep_secrets,omitempty"`
 }
 
 // ProfileResetResponse is the reset response.

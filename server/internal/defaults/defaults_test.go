@@ -266,7 +266,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "3", "profile": "4", "scroll": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "3", "profile": "5", "scroll": "2"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -390,6 +390,9 @@ func TestLoadShippedDefaults(t *testing.T) {
 	if book, ok := profile.Values["prompting"].(map[string]any)["promptbook"].([]any); !ok || len(book) != 0 {
 		t.Errorf("prompting.promptbook = %#v, want empty array", profile.Values["prompting"])
 	}
+	if books, ok := profile.Values["prompting"].(map[string]any)["lorebook"].([]any); !ok || len(books) != 0 {
+		t.Errorf("prompting.lorebook = %#v, want empty array", profile.Values["prompting"])
+	}
 	assertPathValue(t, profile.Values, "prompting.scene.final_role", "system")
 	assertPathValue(t, profile.Values, "prompting.scene.image_model", "")
 	assertPathValue(t, profile.Values, "prompting.party.example", "")
@@ -415,7 +418,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if u.ID != wantUnitIDs[i] {
 			t.Errorf("unit[%d] = %q, want %q", i, u.ID, wantUnitIDs[i])
 		}
-		wantVersion := "4"
+		wantVersion := "5"
 		if u.ID == "scroll" {
 			wantVersion = "2"
 		}
@@ -1180,6 +1183,30 @@ func TestGuidedDefineValidation(t *testing.T) {
 			content:  `{"kind":"universe","version":"1","template":"t","schema":{"type":"object"}}`,
 			wantSubs: []string{"defines/guided_.jsonc", "kind", "guided_"},
 		},
+		{
+			name:     "malformed template grammar",
+			rel:      "guided_universe.jsonc",
+			content:  `{"kind":"universe","version":"1","template":"missing split marker {{SCHEMA}}","schema":{"type":"object","properties":{"name":{"type":"string"}}}}`,
+			wantSubs: []string{"defines/guided_universe.jsonc", "template", "BRIEF"},
+		},
+		{
+			name:     "unterminated template tag",
+			rel:      "guided_universe.jsonc",
+			content:  `{"kind":"universe","version":"1","template":"{{IF CONTEXT}}oops {{BRIEF}}","schema":{"type":"object","properties":{"name":{"type":"string"}}}}`,
+			wantSubs: []string{"defines/guided_universe.jsonc", "template"},
+		},
+		{
+			name:     "invalid schema grammar",
+			rel:      "guided_universe.jsonc",
+			content:  `{"kind":"universe","version":"1","template":"Return only one JSON object. {{SCHEMA}} {{BRIEF}}","schema":{"type":"object","bad":1}}`,
+			wantSubs: []string{"defines/guided_universe.jsonc", "schema"},
+		},
+		{
+			name:     "unresolved template variable",
+			rel:      "guided_universe.jsonc",
+			content:  `{"kind":"universe","version":"1","template":"Return only one JSON object. {{NOPE}} {{BRIEF}}","schema":{"type":"object","properties":{"name":{"type":"string"}}}}`,
+			wantSubs: []string{"defines/guided_universe.jsonc", "template", "NOPE"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1340,6 +1367,31 @@ func TestPromptbookValidation(t *testing.T) {
 			name:     "entry not object",
 			content:  `{"version":"1","entries":["x"]}`,
 			wantSubs: []string{"defines/promptbook.jsonc", "entries[0]", "expected object"},
+		},
+		{
+			name:     "whitespace name",
+			content:  `{"version":"1","entries":[{"id":"a","name":"   ","text":"T","placement":"post"}]}`,
+			wantSubs: []string{"defines/promptbook.jsonc", "entries[0].name", "must not be empty"},
+		},
+		{
+			name:     "whitespace text",
+			content:  `{"version":"1","entries":[{"id":"a","name":"A","text":" \t ","placement":"post"}]}`,
+			wantSubs: []string{"defines/promptbook.jsonc", "entries[0].text", "must not be empty"},
+		},
+		{
+			name:     "invalid id characters",
+			content:  `{"version":"1","entries":[{"id":"bad/id","name":"A","text":"T","placement":"post"}]}`,
+			wantSubs: []string{"defines/promptbook.jsonc", "entries[0].id"},
+		},
+		{
+			name:     "invalid scope surface",
+			content:  `{"version":"1","entries":[{"id":"a","name":"A","text":"T","placement":"post","scope":["narrator"]}]}`,
+			wantSubs: []string{"defines/promptbook.jsonc", "entries[0].scope"},
+		},
+		{
+			name:     "invalid version",
+			content:  `{"version":"1","entries":[{"id":"a","name":"A","text":"T","placement":"post","version":"1.x"}]}`,
+			wantSubs: []string{"defines/promptbook.jsonc", "entries[0].version", "invalid version"},
 		},
 	}
 	for _, tc := range cases {

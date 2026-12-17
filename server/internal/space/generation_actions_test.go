@@ -13,6 +13,7 @@ import (
 	"chronicles-decree/server/internal/generation"
 	"chronicles-decree/server/internal/guided"
 	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/seed"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 )
@@ -261,7 +262,7 @@ func TestSpaceOwnerActionCleanupEntityDeleteAndProfileReset(t *testing.T) {
 	}
 
 	// Profile reset clears every owner_action row (guided remains here).
-	if err := sp.Seeds.ResetProfile(ctx, true, true); err != nil {
+	if err := sp.Seeds.ResetProfile(ctx, seed.ResetOptions{}); err != nil {
 		t.Fatalf("Seeds.ResetProfile: %v", err)
 	}
 	if n := countSpaceOwnerActions(t, sp, ``); n != 0 {

@@ -166,10 +166,6 @@ type ActionTag struct {
 	// Apply runs the side effect after streaming. nil makes the action
 	// strip-only.
 	Apply func(ctx context.Context, req ActionRequest, payload any) error
-	// CaptureHoldMS/CaptureMaxChars optionally override the stream-gate
-	// capture window for this tag.
-	CaptureHoldMS   int64
-	CaptureMaxChars int
 }
 
 // ActionBlock holds the non-empty bodies of one registered tag in reply order.

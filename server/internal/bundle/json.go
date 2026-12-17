@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 
 	"chronicles-decree/server/internal/apperr"
 )
@@ -65,7 +66,7 @@ func DecodeJSON(raw []byte, expectKind string) (JSONBundle, error) {
 		return JSONBundle{}, apperr.Validation("invalid JSON bundle", err.Error())
 	}
 	var trailing any
-	if err := dec.Decode(&trailing); err == nil {
+	if err := dec.Decode(&trailing); err != io.EOF {
 		return JSONBundle{}, apperr.Validation("invalid JSON bundle", "unexpected trailing data")
 	}
 	if err := Validate(b, expectKind); err != nil {

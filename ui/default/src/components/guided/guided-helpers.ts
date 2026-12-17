@@ -96,12 +96,39 @@ export interface GuidedInputSnapshot {
   brief: string;
   template?: string | null;
   schema?: string | null;
+  context?: string | null;
+}
+
+/**
+ * Build a deterministic structured summary of the host draft for the guided
+ * request `context` field. The same string feeds preview and card generation.
+ */
+export function summarizeGuidedHostContext(host: GuidedHostContext | null | undefined): string {
+  if (!host) return '';
+  const lines: string[] = [];
+  const surface = typeof host.surface === 'string' ? host.surface.trim() : '';
+  if (surface.length > 0) lines.push(`host_surface: ${surface}`);
+  if (typeof host.entityKind === 'string' && host.entityKind.trim().length > 0) {
+    lines.push(`entity_kind: ${host.entityKind.trim()}`);
+  }
+  if (typeof host.entityId === 'string' && host.entityId.trim().length > 0) {
+    lines.push(`entity_id: ${host.entityId.trim()}`);
+  }
+  if (host.draft !== undefined && host.draft !== null) {
+    try {
+      lines.push('host_draft:');
+      lines.push(JSON.stringify(host.draft, null, 2) ?? 'null');
+    } catch {
+      lines.push('host_draft: {}');
+    }
+  }
+  return lines.join('\n');
 }
 
 /**
  * Build the preview/card request body from current inputs. Real request shape:
- * `{kind, brief, connection_id?, template?, schema?}`; empty optional inputs
- * are omitted (connection_id is a string when present, never null).
+ * `{kind, brief, connection_id?, template?, schema?, context?}`; empty optional
+ * inputs are omitted (connection_id is a string when present, never null).
  */
 export function buildGuidedPreviewBody(input: GuidedInputSnapshot): GuidedPreviewRequestStrict {
   const body: GuidedPreviewRequestStrict = {
@@ -116,6 +143,9 @@ export function buildGuidedPreviewBody(input: GuidedInputSnapshot): GuidedPrevie
   }
   if (typeof input.schema === 'string' && input.schema.trim().length > 0) {
     body.schema = input.schema.trim();
+  }
+  if (typeof input.context === 'string' && input.context.trim().length > 0) {
+    body.context = input.context.trim();
   }
   return body;
 }

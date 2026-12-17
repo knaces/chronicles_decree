@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/seed"
 )
 
 func (h *handlers) profileEffective(c *Call, _ NoRequest) (ProfileEffectiveResponse, error) {
@@ -143,7 +144,11 @@ func (h *handlers) resetProfile(c *Call, req ProfileResetRequest) (ProfileResetR
 	if c.Space == nil || c.Space.Seeds == nil || c.Space.Profile == nil {
 		return ProfileResetResponse{}, apperr.Internal(errors.New("httpapi: space is not available"))
 	}
-	if err := c.Space.Seeds.ResetProfile(c.Context, req.KeepConnections, req.KeepSecrets); err != nil {
+	opts := seed.ResetOptions{
+		DropConnections: req.KeepConnections != nil && !*req.KeepConnections,
+		DropSecrets:     req.KeepSecrets != nil && !*req.KeepSecrets,
+	}
+	if err := c.Space.Seeds.ResetProfile(c.Context, opts); err != nil {
 		return ProfileResetResponse{}, err
 	}
 	if c.Space.UIState != nil {

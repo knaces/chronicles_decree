@@ -31,6 +31,7 @@ const (
 	SettingScenario            = "scenario"
 	SettingConnectionID        = "connection_id"
 	SettingPromptbookRefs      = "promptbook.refs"
+	SettingLorebookRefs        = "lorebook.refs"
 	SettingGreetings           = "greetings"
 	SettingGreetingIndex       = "greeting_index"
 	SettingMaxTokens           = "context.settings.max_tokens"
@@ -163,6 +164,7 @@ func builtinSettingParsers() map[string]SettingParser {
 		SettingScenario:            ParseStringSetting,
 		SettingConnectionID:        ParseStringSetting,
 		SettingPromptbookRefs:      ParseRefArraySetting,
+		SettingLorebookRefs:        ParseRefArraySetting,
 		SettingGreetings:           ParseStringArraySetting,
 		SettingGreetingIndex:       ParseIntSetting(0, "must be >= 0"),
 		SettingMaxTokens:           ParseIntSetting(1, "must be > 0"),
@@ -280,6 +282,8 @@ type typedSettings struct {
 	connectionID  string
 	hasRefs       bool
 	refs          []string
+	hasLoreRefs   bool
+	loreRefs      []string
 	hasGreetings  bool
 	greetings     []string
 	hasIndex      bool
@@ -307,6 +311,8 @@ func (m *Manager) typedSettingsFromValues(values map[string]any) (typedSettings,
 			ts.hasConnection, ts.connectionID = true, norm.(string)
 		case SettingPromptbookRefs:
 			ts.hasRefs, ts.refs = true, norm.([]string)
+		case SettingLorebookRefs:
+			ts.hasLoreRefs, ts.loreRefs = true, norm.([]string)
 		case SettingGreetings:
 			ts.hasGreetings, ts.greetings = true, norm.([]string)
 		case SettingGreetingIndex:
@@ -426,6 +432,17 @@ func (m *Manager) validateTypedSettings(ctx context.Context, ts typedSettings) (
 			}
 			if !ok {
 				return UniverseInfo{}, invalidSetting(SettingPromptbookRefs, "promptbook entry not found: "+ref)
+			}
+		}
+	}
+	if ts.hasLoreRefs {
+		for _, ref := range ts.loreRefs {
+			ok, err := m.lorebookExists(ctx, ref)
+			if err != nil {
+				return UniverseInfo{}, err
+			}
+			if !ok {
+				return UniverseInfo{}, invalidSetting(SettingLorebookRefs, "lorebook not found: "+ref)
 			}
 		}
 	}

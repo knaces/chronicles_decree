@@ -18,6 +18,7 @@ import {
   guidedKindLabel,
   guidedStatusLabel,
   parseJsonObjectInput,
+  summarizeGuidedHostContext,
 } from './guided-helpers';
 import type { GuidedInputSnapshot } from './guided-helpers';
 import GuidedRequestCard from './GuidedRequestCard.vue';
@@ -150,6 +151,7 @@ const snapshot = computed<GuidedInputSnapshot>(() => ({
   brief: brief.value,
   template: templateOverride.value,
   schema: schemaOverride.value,
+  context: summarizeGuidedHostContext(host.value),
 }));
 
 const previewLoading = computed(() => guided.preview.loading || previewPending.value);
@@ -222,6 +224,7 @@ const previewSource = computed(() =>
     brief: brief.value,
     template: templateOverride.value,
     schema: schemaOverride.value,
+    context: summarizeGuidedHostContext(host.value),
   }),
 );
 
@@ -261,6 +264,7 @@ async function onGenerate(): Promise<void> {
     if (connectionId.value) opts.connectionId = connectionId.value;
     if (templateOverride.value.trim().length > 0) opts.template = templateOverride.value;
     if (schemaOverride.value.trim().length > 0) opts.schema = schemaOverride.value.trim();
+    opts.context = snapshot.value.context ?? '';
     const result = await guided.generate(kind.value, brief.value.trim(), opts);
     if (!result.ok) {
       generateError.value = result.error?.message ?? result.reason ?? 'Failed to start guided generation';

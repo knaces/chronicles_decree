@@ -535,6 +535,49 @@ func TestProfileResetIntegrationFlow(t *testing.T) {
 	})
 	resp.expect(t, http.StatusOK)
 
+	// Seed API config, connection, and secret that reset must preserve by default.
+	resp = h.jsonReq(t, client, http.MethodPut, "/secrets/reset-key", map[string]any{
+		"value":   "sk-reset",
+		"account": "Default",
+	})
+	resp.expect(t, http.StatusOK)
+	resp = h.jsonReq(t, client, http.MethodPost, "/apis", map[string]any{
+		"protocol":        "openai",
+		"base_url":        "http://127.0.0.1:9999/v1",
+		"endpoint_mode":   "api",
+		"auth_mode":       "bearer",
+		"secret_name":     "reset-key",
+		"max_concurrency": 1,
+	})
+	resp.expect(t, http.StatusOK)
+	var apiResp struct {
+		API struct {
+			ID string `json:"id"`
+		} `json:"api"`
+	}
+	resp.decode(t, &apiResp)
+	if apiResp.API.ID == "" {
+		t.Fatal("api id missing before reset")
+	}
+	resp = h.jsonReq(t, client, http.MethodPost, "/connections", map[string]any{
+		"name":            "reset-conn",
+		"type":            "chat",
+		"api_id":          apiResp.API.ID,
+		"model":           "gpt-test",
+		"context_size":    8192,
+		"max_concurrency": 1,
+	})
+	resp.expect(t, http.StatusOK)
+	var connResp struct {
+		Connection struct {
+			ID string `json:"id"`
+		} `json:"connection"`
+	}
+	resp.decode(t, &connResp)
+	if connResp.Connection.ID == "" {
+		t.Fatal("connection id missing before reset")
+	}
+
 	resp = h.jsonReq(t, client, http.MethodPost, "/universes", map[string]any{
 		"name": "Reset World",
 		"data": map[string]any{},
@@ -550,10 +593,8 @@ func TestProfileResetIntegrationFlow(t *testing.T) {
 		t.Fatal("universe id missing before reset")
 	}
 
-	resp = h.jsonReq(t, client, http.MethodPost, "/profile/reset", map[string]any{
-		"keep_connections": false,
-		"keep_secrets":     false,
-	})
+	// Default reset request {} preserves API configs, connections, and secrets.
+	resp = h.jsonReq(t, client, http.MethodPost, "/profile/reset", map[string]any{})
 	resp.expect(t, http.StatusOK)
 	var reset struct {
 		Values      map[string]any `json:"values"`
@@ -601,6 +642,43 @@ func TestProfileResetIntegrationFlow(t *testing.T) {
 	for _, p := range defaults.Provenance {
 		if p.Status != "seeded" {
 			t.Fatalf("post-reset provenance %s/%s = %q", p.Unit, p.Path, p.Status)
+		}
+	}
+
+	// Credentials/connections survive the default reset unchanged.
+	for _, check := range []struct {
+		path string
+		want string
+	}{
+		{"/secrets", "reset-key"},
+		{"/apis", apiResp.API.ID},
+		{"/connections", connResp.Connection.ID},
+	} {
+		resp = h.jsonReq(t, client, http.MethodGet, check.path, nil)
+		resp.expect(t, http.StatusOK)
+		if !strings.Contains(string(resp.Body), check.want) {
+			t.Fatalf("%s after default reset missing %q: %s", check.path, check.want, string(resp.Body))
+		}
+	}
+
+	// Explicit opt-in deletion: keep flags false delete connections and secrets.
+	resp = h.jsonReq(t, client, http.MethodPost, "/profile/reset", map[string]any{
+		"keep_connections": false,
+		"keep_secrets":     false,
+	})
+	resp.expect(t, http.StatusOK)
+	for _, check := range []struct {
+		path string
+		want string
+	}{
+		{"/secrets", `"secrets":[]`},
+		{"/apis", `"apis":[]`},
+		{"/connections", `"connections":[]`},
+	} {
+		resp = h.jsonReq(t, client, http.MethodGet, check.path, nil)
+		resp.expect(t, http.StatusOK)
+		if !strings.Contains(string(resp.Body), check.want) {
+			t.Fatalf("%s after explicit drop missing %q: %s", check.path, check.want, string(resp.Body))
 		}
 	}
 }

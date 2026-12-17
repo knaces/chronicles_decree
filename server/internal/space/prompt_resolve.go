@@ -103,8 +103,9 @@ func (r *promptProfileResolver) resolve(
 
 	out := chat.PromptProfileData{}
 	out.Scroll = scrollSettingsFromEffective(effective)
-	profileRefs := vals.NormalizeRefs(stringSlicePath(effective, "prompting.promptbook"))
-	out.Scroll.Promptbook = append([]string{}, profileRefs...)
+	// Profile promptbook refs are materialized into the chat creation snapshot
+	// (promptbook.refs); resolution uses only chat snapshot refs so later
+	// profile edits never rewrite existing chats.
 
 	cardRegex := emptyRuleSet()
 	var card *universe.Card
@@ -146,13 +147,14 @@ func (r *promptProfileResolver) resolve(
 		return chat.PromptProfileData{}, err
 	}
 
-	out.ProfileLore, err = r.profileLore(ctx, card, cardName)
+	chatLoreRefs := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingLorebookRefs]))
+	out.ProfileLore, err = r.profileLore(ctx, card, cardName, chatLoreRefs)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
 
 	chatRefs := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingPromptbookRefs]))
-	resolved, err := r.promptbooks.Resolve(ctx, vals.MergeRefs(profileRefs, chatRefs))
+	resolved, err := r.promptbooks.Resolve(ctx, chatRefs)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -174,9 +176,11 @@ func (r *promptProfileResolver) resolve(
 		return chat.PromptProfileData{}, err
 	}
 	disabled := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingRegexDisabled]))
-	effectiveRules := regex.Merge(cardRegex, profileRegex).WithoutDisabled(disabled)
-	out.Rules = effectiveRules
-	out.RequestRuleRevision, err = requestRuleRevisionRules(effectiveRules)
+	cardRules := cardRegex.WithoutDisabled(disabled)
+	profileRules := profileRegex.WithoutDisabled(disabled)
+	out.CardRules = cardRules
+	out.ProfileRules = profileRules
+	out.RequestRuleRevision, err = requestRuleRevisionRules(cardRules, profileRules)
 	if err != nil {
 		return chat.PromptProfileData{}, err
 	}
@@ -275,9 +279,10 @@ func promptStringMapPath(values map[string]any, path string) map[string]string {
 
 // profileLore resolves profile-owned lore in G2 -> G4 order: active universe
 // card lore (home universe, self = card display name, sequential ids matching
-// card lore views) followed by all user lorebooks (home user, {{self}}
-// literal). Malformed stored entries are skipped, never break prompts.
-func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.Card, cardName string) ([]lore.Entry, error) {
+// card lore views) followed by the user lorebooks attached to the chat
+// (creation snapshot lorebook.refs, in attachment order, literal {{self}}).
+// Malformed stored entries are skipped, never break prompts.
+func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.Card, cardName string, attachedBooks []string) ([]lore.Entry, error) {
 	out := []lore.Entry{}
 	if card != nil && len(card.Data.Lorebook) > 0 {
 		rows := append([]universe.LoreEntry(nil), card.Data.Lorebook...)
@@ -306,7 +311,7 @@ func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.
 			out = append(out, entry)
 		}
 	}
-	views, err := r.lorebooks.LoreEntries(ctx)
+	views, err := r.lorebooks.BookLoreEntriesByIds(ctx, attachedBooks)
 	if err != nil {
 		return nil, err
 	}
@@ -646,21 +651,30 @@ func decodeRuleSetJSON(data []byte, source string) (regex.RuleSet, error) {
 }
 
 // requestRuleRevision returns a stable sha256 hex digest of the canonical JSON
-// of the effective request rules: card rules merged before profile rules with
-// the chat's disabled rule ids removed. Response rules do not affect the prompt
-// prefix and are excluded.
+// of the effective request rules: card rules and profile rules kept in separate
+// source buckets (so moving an identical rule between card and profile changes
+// the revision because {{self}} expansion differs) with chat disabled ids
+// removed. Response rules do not affect the prompt prefix and are excluded.
 func requestRuleRevision(cardSet, profileSet regex.RuleSet, disabled []string) (string, error) {
-	return requestRuleRevisionRules(regex.Merge(cardSet, profileSet).WithoutDisabled(disabled))
+	return requestRuleRevisionRules(cardSet.WithoutDisabled(disabled), profileSet.WithoutDisabled(disabled))
 }
 
-// requestRuleRevisionRules hashes an already-merged effective rule set so the
-// prompt resolver computes the merge once (Rules + RequestRuleRevision).
-func requestRuleRevisionRules(effective regex.RuleSet) (string, error) {
-	rules := effective.Request
-	if rules == nil {
-		rules = []regex.Rule{}
+// requestRuleRevisionRules hashes an already-disabled pair of request rule sets
+// so the prompt resolver computes the split once (CardRules/ProfileRules +
+// RequestRuleRevision).
+func requestRuleRevisionRules(cardRules, profileRules regex.RuleSet) (string, error) {
+	cardRequest := cardRules.Request
+	if cardRequest == nil {
+		cardRequest = []regex.Rule{}
 	}
-	canonical, err := json.Marshal(rules)
+	profileRequest := profileRules.Request
+	if profileRequest == nil {
+		profileRequest = []regex.Rule{}
+	}
+	canonical, err := json.Marshal(struct {
+		Card    []regex.Rule `json:"card"`
+		Profile []regex.Rule `json:"profile"`
+	}{Card: cardRequest, Profile: profileRequest})
 	if err != nil {
 		return "", apperr.Internal(fmt.Errorf("space: encode effective request rules: %w", err))
 	}

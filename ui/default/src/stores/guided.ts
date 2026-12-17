@@ -43,6 +43,7 @@ export interface GuidedGenerateOptions {
   connectionId?: string | null;
   template?: string | null;
   schema?: string | null;
+  context?: string | null;
 }
 
 /** Session-local input draft for the guided panel (survives dialog close/reopen). */
@@ -298,6 +299,7 @@ export const useGuidedStore = defineStore('guided', () => {
       connectionId: opts.connectionId,
       template: opts.template,
       schema: opts.schema,
+      context: opts.context,
     });
     const request = createGuidedRequest({ id: randomId('guided'), body });
     requests.value = [...requests.value, request];

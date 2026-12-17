@@ -29,9 +29,11 @@ type Provenance struct {
 }
 
 // ResetOptions are passed to registered reset hooks during ResetProfile.
+// Deletion of credentials/connections is explicit opt-in: the zero value
+// preserves API configs, connections, and secrets.
 type ResetOptions struct {
-	KeepConnections bool
-	KeepSecrets     bool
+	DropConnections bool
+	DropSecrets     bool
 }
 
 // ResetHook clears one owner's profile content inside the profile reset
@@ -733,10 +735,10 @@ func (m *Manager) Provenance(ctx context.Context) ([]Provenance, error) {
 // runs as transactional steps: one clear tx (including registered reset hooks)
 // followed by ApplyMissing's per-unit txs.
 //
-// keepConnections and keepSecrets are passed through ResetOptions to the
-// provider/secret reset hook.
-func (m *Manager) ResetProfile(ctx context.Context, keepConnections, keepSecrets bool) error {
-	opts := ResetOptions{KeepConnections: keepConnections, KeepSecrets: keepSecrets}
+// DropConnections/DropSecrets in opts explicitly opt in to clearing the
+// provider/secret rows; the zero value preserves credentials, connections,
+// and secrets.
+func (m *Manager) ResetProfile(ctx context.Context, opts ResetOptions) error {
 	err := m.db.Write(ctx, func(tx storage.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM profile_config`); err != nil {
 			return err

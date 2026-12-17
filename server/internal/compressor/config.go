@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/companion"
 	"chronicles-decree/server/internal/scroll"
 )
 
@@ -67,6 +68,42 @@ func SelectProvider(cfg Config, companionHealthy bool) Provider {
 	}
 }
 
+// ProviderReady reports whether the compression backend selected for cfg is
+// usable: the heuristic fallback is always ready, and a sidecar is selected
+// only when healthy. Status uses this with the same selection rules as the
+// worker so admin Ready never disagrees with the running provider.
+func ProviderReady(cfg Config, companionHealthy bool) bool {
+	p := SelectProvider(cfg, companionHealthy)
+	if p == nil {
+		return false
+	}
+	if p.Name() == "heuristic" {
+		return true
+	}
+	return companionHealthy
+}
+
+// CompanionEndpointFromApp derives the supervised companion sidecar endpoint
+// from the effective application config companion.listen/port values.
+func CompanionEndpointFromApp(appValues map[string]any) (string, error) {
+	section, err := nestedSection(appValues, "companion")
+	if err != nil {
+		return "", err
+	}
+	listen, err := reqString(section, "companion", "listen")
+	if err != nil {
+		return "", err
+	}
+	port, err := reqInt(section, "companion", "port")
+	if err != nil {
+		return "", err
+	}
+	if port < 1 || port > 65535 {
+		return "", validationErr("companion.port", "must be between 1 and 65535")
+	}
+	return companion.Endpoint(listen, port), nil
+}
+
 // ConfigFromEffective resolves the worker Config from effective application
 // values (compression.server.*) and profile values (compression.*). All keys
 // are required with strict types (no fallback copies of shipped defaults).
@@ -85,10 +122,10 @@ func ConfigFromEffective(appValues, profileValues map[string]any) (Config, error
 	if err != nil {
 		return Config{}, err
 	}
-	return configFromServerAndProfile(server, profileValues, enabled, sp)
+	return configFromServerAndProfile(server, profileValues, appValues, enabled, sp)
 }
 
-func configFromServerAndProfile(server map[string]any, profileValues map[string]any, enabled bool, sp string) (Config, error) {
+func configFromServerAndProfile(server, profileValues, appValues map[string]any, enabled bool, sp string) (Config, error) {
 	scope, err := reqObject(server, sp, "scope")
 	if err != nil {
 		return Config{}, err
@@ -172,6 +209,15 @@ func configFromServerAndProfile(server map[string]any, profileValues map[string]
 		return Config{}, err
 	}
 	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		// Empty endpoint means the supervised companion sidecar address
+		// (companion.listen/port), so default auto provider selection can use
+		// the autolaunched companion.
+		endpoint, err = CompanionEndpointFromApp(appValues)
+		if err != nil {
+			return Config{}, err
+		}
+	}
 	model, err := reqString(server, sp, "model")
 	if err != nil {
 		return Config{}, err

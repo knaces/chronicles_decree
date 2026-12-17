@@ -169,7 +169,7 @@ function blockGroupChecked(group: string): boolean {
   return Boolean(rule && (rule as Record<string, unknown>)[group] === true);
 }
 
-function setNullableInt(field: 'older_than' | 'capture_hold_ms' | 'capture_max_chars', text: string | undefined): void {
+function setNullableInt(field: 'older_than', text: string | undefined): void {
   const trimmed = (text ?? '').trim();
   if (trimmed.length === 0) {
     setRuleField(field, undefined);
@@ -690,30 +690,6 @@ onMounted(() => {
                         placeholder="/image $1 or /lastreply self $1"
                         style="width: 100%"
                         @update:model-value="(next: string | undefined) => setRuleField('command', (next ?? '').length > 0 ? next : undefined)"
-                      />
-                    </div>
-                    <div class="u-col u-gap-1">
-                      <label :for="`regex-capture-hold-${selectedRule.id}`">Capture hold (ms, optional)</label>
-                      <InputText
-                        :id="`regex-capture-hold-${selectedRule.id}`"
-                        type="number"
-                        min="0"
-                        step="1"
-                        :model-value="selectedRule.capture_hold_ms === undefined ? '' : String(selectedRule.capture_hold_ms)"
-                        style="width: 100%"
-                        @update:model-value="(next: string | undefined) => setNullableInt('capture_hold_ms', next)"
-                      />
-                    </div>
-                    <div class="u-col u-gap-1">
-                      <label :for="`regex-capture-max-${selectedRule.id}`">Capture max chars (optional)</label>
-                      <InputText
-                        :id="`regex-capture-max-${selectedRule.id}`"
-                        type="number"
-                        min="0"
-                        step="1"
-                        :model-value="selectedRule.capture_max_chars === undefined ? '' : String(selectedRule.capture_max_chars)"
-                        style="width: 100%"
-                        @update:model-value="(next: string | undefined) => setNullableInt('capture_max_chars', next)"
                       />
                     </div>
                   </div>

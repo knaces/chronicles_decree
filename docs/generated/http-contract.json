@@ -3886,6 +3886,13 @@
           "nested": []
         },
         {
+          "json": "lorebook_refs",
+          "go": "LorebookRefs",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "name",
           "go": "Name",
           "type": "string",
@@ -5633,6 +5640,13 @@
           "nested": []
         },
         {
+          "json": "context",
+          "go": "Context",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "kind",
           "go": "Kind",
           "type": "string",
@@ -6963,15 +6977,15 @@
         {
           "json": "keep_connections",
           "go": "KeepConnections",
-          "type": "bool",
-          "required": true,
+          "type": "*bool",
+          "required": false,
           "nested": []
         },
         {
           "json": "keep_secrets",
           "go": "KeepSecrets",
-          "type": "bool",
-          "required": true,
+          "type": "*bool",
+          "required": false,
           "nested": []
         }
       ]
@@ -10453,20 +10467,6 @@
           "json": "boundary_end",
           "go": "BoundaryEnd",
           "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "capture_hold_ms",
-          "go": "CaptureHoldMS",
-          "type": "int64",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "capture_max_chars",
-          "go": "CaptureMaxChars",
-          "type": "int",
           "required": false,
           "nested": []
         },

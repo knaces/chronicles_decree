@@ -30,6 +30,7 @@ type CreateInput struct {
 	Scenario       string
 	ConnectionID   string
 	PromptbookRefs []string
+	LorebookRefs   []string
 	GreetingIndex  *int
 }
 
@@ -99,6 +100,7 @@ type preparedCreate struct {
 	scenario     string
 	connectionID string
 	refs         []string
+	loreRefs     []string
 	greetings    []string
 	greetingIdx  int
 	displayName  string
@@ -114,7 +116,19 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 	universeID := strings.TrimSpace(in.UniverseID)
 	scenario := strings.TrimSpace(in.Scenario)
 	connID := strings.TrimSpace(in.ConnectionID)
-	refs := vals.NormalizeRefs(in.PromptbookRefs)
+	// Creation snapshots materialize effective profile defaults merged with
+	// caller refs (profile defaults first, deduped); later profile edits never
+	// rewrite an existing chat.
+	profilePB, err := m.promptbookDefaults(ctx)
+	if err != nil {
+		return preparedCreate{}, err
+	}
+	refs := vals.NormalizeRefs(append(append([]string{}, profilePB...), in.PromptbookRefs...))
+	profileLore, err := m.lorebookDefaults(ctx)
+	if err != nil {
+		return preparedCreate{}, err
+	}
+	loreRefs := vals.NormalizeRefs(append(append([]string{}, profileLore...), in.LorebookRefs...))
 
 	var info UniverseInfo
 	var resolved bool
@@ -163,6 +177,15 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 			return preparedCreate{}, apperr.Validation("invalid chat creation", "promptbook.refs: promptbook entry not found")
 		}
 	}
+	for _, ref := range loreRefs {
+		ok, err := m.lorebookExists(ctx, ref)
+		if err != nil {
+			return preparedCreate{}, err
+		}
+		if !ok {
+			return preparedCreate{}, apperr.Validation("invalid chat creation", "lorebook.refs: lorebook not found")
+		}
+	}
 	idx := 0
 	if in.GreetingIndex != nil {
 		idx = *in.GreetingIndex
@@ -183,6 +206,7 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 		scenario:     scenario,
 		connectionID: connID,
 		refs:         refs,
+		loreRefs:     loreRefs,
 		greetings:    greetings,
 		greetingIdx:  idx,
 		displayName:  info.DisplayName,
@@ -214,6 +238,7 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 			SettingScenario:       prepared.scenario,
 			SettingConnectionID:   prepared.connectionID,
 			SettingPromptbookRefs: prepared.refs,
+			SettingLorebookRefs:   prepared.loreRefs,
 			SettingGreetings:      prepared.greetings,
 			SettingGreetingIndex:  prepared.greetingIdx,
 		}

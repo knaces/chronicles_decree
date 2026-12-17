@@ -3,6 +3,8 @@ package seed_test
 import (
 	"context"
 	"testing"
+
+	"chronicles-decree/server/internal/seed"
 )
 
 func TestSeedWritesNotifyAfterCommit(t *testing.T) {
@@ -48,7 +50,7 @@ func TestSeedWritesNotifyAfterCommit(t *testing.T) {
 
 	// ResetProfile notifies after the clear and after each changed seed unit.
 	beforeReset := notified
-	if err := e.m.ResetProfile(ctx, false, false); err != nil {
+	if err := e.m.ResetProfile(ctx, seed.ResetOptions{DropConnections: true, DropSecrets: true}); err != nil {
 		t.Fatalf("ResetProfile: %v", err)
 	}
 	if notified <= beforeReset {

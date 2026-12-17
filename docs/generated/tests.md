@@ -6,7 +6,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## cmd/chronicles
 
-No test functions.
+- TestCompressionStatusFromUsesProviderSelection
 
 ## cmd/docsgen
 
@@ -80,9 +80,13 @@ No test functions.
 - TestApplyPendingDonePhaseCleanup
 - TestApplyPendingFailureMarkerStringTimestampAndCorrupt
 - TestApplyPendingInterruptedSwapRollback
+- TestApplyPendingJournalIntentBeforeRenameCrashWindows
 - TestApplyPendingMissingMarkerNoop
+- TestApplyPendingRecoversUnjournaledOldEntryWithoutDeleting
 - TestApplyPendingRejectsInvalidStage
+- TestApplyPendingRollbackFailurePreservesUnjournaledOldEntry
 - TestApplyPendingRollbackFailureWritesFailedMarker
+- TestBackupRestoreRoundtripPreservesWALCommittedData
 - TestCheckCompatibleBehavior
 - TestCreateCleansUpPartialOnFailure
 - TestCreateCorruptBackupSkipped
@@ -100,6 +104,7 @@ No test functions.
 - TestStageRestoreRejectsFormatVersionAndUnknownDB
 - TestStageRestoreRejectsMissingAndUnexpectedFiles
 - TestStageRestoreRejectsNewerSchema
+- TestStageRestoreRejectsSidecarFilesInBackup
 - TestStageRestoreRejectsUnsafeManifestPaths
 
 ## internal/bundle
@@ -109,6 +114,7 @@ No test functions.
 - TestReadLimits
 - TestReadRejectsDuplicateTraversalSymlink
 - TestReadRejectsGarbageMissingManifestAndChecksum
+- TestReadRejectsV2ManifestIntegrityAndCountsDirectoryEntries
 - TestRejectsUnsafePaths
 - TestRoundTrip
 - TestWriteRejectsDuplicateAndUnsafe
@@ -446,6 +452,10 @@ No test functions.
 - TestValidateActionRegistryBackedAndStrict
 - TestValidateProfileOverridesRegistryBacked
 
+## internal/guided/grammar
+
+No test functions.
+
 ## internal/httpapi
 
 - TestAccountSessionIntegrationFlow
@@ -754,9 +764,11 @@ No test functions.
 - TestApplySectionsAndOrder
 - TestCaptureOnceReplacesFirstMatchOnly
 - TestCommandsAndCaptureOnce
+- TestCompileScopedCardSelfVsProfileLiteral
 - TestCompileSetRejectsWrongListSection
 - TestDisabledRulesSkippedSilently
 - TestExplicitDefaultOlderThanAllowedWithoutHistory
+- TestFlagsAllowlistRejectsInjection
 - TestFlagsAndCaptures
 - TestFlagsMultilineDotall
 - TestInvalidRulesSkippedValidOrderKept
@@ -765,6 +777,7 @@ No test functions.
 - TestOlderThanDefault
 - TestRequestGroupsAndHistory
 - TestResponseBoundariesPartialAndGates
+- TestResponseBoundaryRestrictsFinalPassAndCommands
 - TestResponseCommandUsesPreReplaceText
 - TestResponseStreamPartialBoundary
 - TestRuleLabels
@@ -860,6 +873,7 @@ No test functions.
 - TestCompressionAdapterCancellationReturnsCtxErrorAndReleasesLease
 - TestCompressionAdapterContinuesAfterProviderErrors
 - TestCompressionAdapterEditRaceNoSessionHeldAcrossProvider
+- TestCompressionAdapterFailoverWritesHeuristicModel
 - TestCompressionAdapterRecordsHeuristicModel
 - TestCompressionAdapterScanWritesModelAndReleasesLeases
 - TestCompressionAdapterSkipsLeasedAndConflictingCandidates
@@ -879,11 +893,13 @@ No test functions.
 - TestIdleSweepSkipsBusySpace
 - TestIdleTTLDisabled
 - TestInsertionFoundationCharacterVariants
+- TestInternalChatCreationSnapshotsProfileDefaults
 - TestInternalExplicitZeroScrollSettingsResolution
 - TestInternalLibraryScrollChangeMapping
 - TestInternalProfileScrollConnectionOverridesAndFallback
 - TestInternalPromptPreviewPartyParity
 - TestInternalPromptProfilePiecesAndLoreSources
+- TestInternalPromptRegexSelfScopeSeparation
 - TestInternalPromptResolverMalformedRegexAndRuleRevision
 - TestInternalPromptResolverProfileLoreSkipsMalformed
 - TestInternalPromptSourceResolverPreviewAndPayload

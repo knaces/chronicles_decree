@@ -12,7 +12,6 @@ import (
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/provider"
-	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
 )
@@ -683,10 +682,7 @@ func imageRenderRules(snap scroll.Snapshot) scroll.RenderRules {
 		universe = strings.TrimSpace(snap.Card.Name)
 	}
 	roster, hasUser := imageRosterNames(snap.Party)
-	var engine *regex.Engine
-	if len(snap.Rules.Request) > 0 || len(snap.Rules.Response) > 0 {
-		engine, _ = regex.CompileSet(snap.Rules, user, universe)
-	}
+	engine := scroll.CompileRules(snap, user, universe)
 	return scroll.RenderRules{
 		User:       user,
 		Universe:   universe,

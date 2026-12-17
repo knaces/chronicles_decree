@@ -64,11 +64,8 @@ func (m *Manager) snapshotSpaces(ctx context.Context, outDir string) error {
 					return fmt.Errorf("snapshot profile %q: %w", accountID, err)
 				}
 			} else {
-				if err := copyRegularFile(liveProfile, dst); err != nil {
-					return err
-				}
-				if err := copySidecars(liveProfile, dst); err != nil {
-					return err
+				if err := storage.CopyClosedDB(ctx, liveProfile, dst); err != nil {
+					return fmt.Errorf("snapshot profile %q: %w", accountID, err)
 				}
 			}
 		case err != nil && !errors.Is(err, os.ErrNotExist):
@@ -116,11 +113,8 @@ func (m *Manager) snapshotChats(ctx context.Context, accountID, liveDir, outDir 
 			}
 			continue
 		}
-		if err := copyRegularFile(live, dst); err != nil {
-			return err
-		}
-		if err := copySidecars(live, dst); err != nil {
-			return err
+		if err := storage.CopyClosedDB(ctx, live, dst); err != nil {
+			return fmt.Errorf("snapshot chat %q for %q: %w", name, accountID, err)
 		}
 	}
 	return nil
@@ -183,26 +177,6 @@ func (m *Manager) copyDataTree(ctx context.Context, outDir string) error {
 		}
 		return copyRegularFile(p, target)
 	})
-}
-
-func copySidecars(src, dst string) error {
-	for _, suffix := range []string{"-wal", "-shm"} {
-		side := src + suffix
-		info, err := os.Lstat(side)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			return err
-		}
-		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
-			continue
-		}
-		if err := copyRegularFile(side, dst+suffix); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func copyRegularFile(src, dst string) error {
@@ -447,8 +421,9 @@ func validateManifest(manifest Manifest) error {
 }
 
 // validateStageFiles verifies the staged/backup tree: no symlinks or special
-// entries, no reserved top-level names, no unexpected files (database sidecars
-// of listed databases are tolerated), and exact manifest sizes and checksums.
+// entries, no reserved top-level names, no unexpected files (SQLite sidecars
+// are rejected: snapshots are self-contained single-file databases), and exact
+// manifest sizes and checksums.
 func validateStageFiles(stageDir string, manifest Manifest) error {
 	manifestSet := make(map[string]struct{}, len(manifest.Files))
 	for _, entry := range manifest.Files {
@@ -491,11 +466,6 @@ func validateStageFiles(stageDir string, manifest Manifest) error {
 		}
 		if _, ok := manifestSet[relSlash]; ok {
 			return nil
-		}
-		if base, ok := sidecarBase(relSlash); ok {
-			if _, listed := manifestSet[base]; listed {
-				return nil
-			}
 		}
 		return validationErr(fmt.Sprintf("restore contains unexpected file %q", relSlash), nil)
 	})

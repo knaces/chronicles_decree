@@ -839,6 +839,7 @@ export type ChatBranchRequestStrict = z.infer<typeof ChatBranchRequestStrictSche
 export const ChatCreateRequestSchema = z.looseObject({
   connection_id: z.string(),
   greeting_index: z.number().int().nullable().optional(),
+  lorebook_refs: z.array(z.string()).optional(),
   name: z.string(),
   promptbook_refs: z.array(z.string()),
   scenario: z.string(),
@@ -849,6 +850,7 @@ export type ChatCreateRequest = z.infer<typeof ChatCreateRequestSchema>;
 export const ChatCreateRequestStrictSchema = z.strictObject({
   connection_id: z.string(),
   greeting_index: z.number().int().nullable().optional(),
+  lorebook_refs: z.array(z.string()).optional(),
   name: z.string(),
   promptbook_refs: z.array(z.string()),
   scenario: z.string(),
@@ -1520,6 +1522,7 @@ export type GuidedPreviewBlockResponse = z.infer<typeof GuidedPreviewBlockRespon
 export const GuidedPreviewRequestSchema = z.looseObject({
   brief: z.string(),
   connection_id: z.string().optional(),
+  context: z.string().optional(),
   kind: z.string(),
   schema: z.string().optional(),
   template: z.string().optional(),
@@ -1529,6 +1532,7 @@ export type GuidedPreviewRequest = z.infer<typeof GuidedPreviewRequestSchema>;
 export const GuidedPreviewRequestStrictSchema = z.strictObject({
   brief: z.string(),
   connection_id: z.string().optional(),
+  context: z.string().optional(),
   kind: z.string(),
   schema: z.string().optional(),
   template: z.string().optional(),
@@ -1893,8 +1897,6 @@ export type ProfileEffectiveResponse = z.infer<typeof ProfileEffectiveResponseSc
 export const RuleSchema = z.looseObject({
   boundary_begin: z.string().optional(),
   boundary_end: z.string().optional(),
-  capture_hold_ms: z.number().int().optional(),
-  capture_max_chars: z.number().int().optional(),
   capture_once: z.boolean().optional(),
   command: z.string().optional(),
   enabled: z.boolean().nullable().optional(),
@@ -1916,8 +1918,6 @@ export type Rule = z.infer<typeof RuleSchema>;
 export const RuleStrictSchema = z.strictObject({
   boundary_begin: z.string().optional(),
   boundary_end: z.string().optional(),
-  capture_hold_ms: z.number().int().optional(),
-  capture_max_chars: z.number().int().optional(),
   capture_once: z.boolean().optional(),
   command: z.string().optional(),
   enabled: z.boolean().nullable().optional(),
@@ -1967,14 +1967,14 @@ export const ProfileRegexResponseSchema = z.looseObject({
 export type ProfileRegexResponse = z.infer<typeof ProfileRegexResponseSchema>;
 
 export const ProfileResetRequestSchema = z.looseObject({
-  keep_connections: z.boolean(),
-  keep_secrets: z.boolean(),
+  keep_connections: z.boolean().nullable().optional(),
+  keep_secrets: z.boolean().nullable().optional(),
 });
 export type ProfileResetRequest = z.infer<typeof ProfileResetRequestSchema>;
 
 export const ProfileResetRequestStrictSchema = z.strictObject({
-  keep_connections: z.boolean(),
-  keep_secrets: z.boolean(),
+  keep_connections: z.boolean().nullable().optional(),
+  keep_secrets: z.boolean().nullable().optional(),
 });
 export type ProfileResetRequestStrict = z.infer<typeof ProfileResetRequestStrictSchema>;
 

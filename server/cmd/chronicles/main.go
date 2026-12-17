@@ -24,6 +24,7 @@ import (
 	"chronicles-decree/server/internal/auth"
 	"chronicles-decree/server/internal/backup"
 	"chronicles-decree/server/internal/companion"
+	"chronicles-decree/server/internal/compressor"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/httpapi"
@@ -350,13 +351,15 @@ func compressionStatusFrom(values map[string]any, comp *companion.Manager) sysco
 		}
 	}
 	provider, _ := configString(values, "compression.server.provider")
+	endpoint, _ := configString(values, "compression.server.endpoint")
+	var endpointErr error
+	if endpoint == "" {
+		endpoint, endpointErr = compressor.CompanionEndpointFromApp(values)
+	}
+	healthy := comp != nil && comp.Healthy(context.Background())
 	ready := false
-	if enabled {
-		if provider == "heuristic" {
-			ready = true
-		} else if comp != nil {
-			ready = comp.Healthy(context.Background())
-		}
+	if enabled && endpointErr == nil {
+		ready = compressor.ProviderReady(compressor.Config{Provider: provider, Endpoint: endpoint}, healthy)
 	}
 	return syscontrol.CompressionStatus{Provider: provider, Enabled: enabled, Ready: ready}
 }

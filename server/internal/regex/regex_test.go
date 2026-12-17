@@ -310,8 +310,8 @@ func TestResponseBoundariesPartialAndGates(t *testing.T) {
 			Name: "tagged", Find: "secret", Replace: "hidden",
 			Targets:       []string{regex.TargetToUserResponse},
 			BoundaryBegin: "<x>", BoundaryEnd: "</x>",
-			CaptureOnce: true, CaptureHoldMS: 250, CaptureMaxChars: 64,
-			Command: "/gate $0",
+			CaptureOnce: true,
+			Command:     "/gate $0",
 		},
 		{
 			Name: "tagged-party", Find: "p", Replace: "q",
@@ -349,8 +349,7 @@ func TestResponseBoundariesPartialAndGates(t *testing.T) {
 		t.Fatalf("gates = %d, want 1", len(gates))
 	}
 	gate := gates[0]
-	if gate.Rule != "tagged" || gate.Replace != "hidden" || !gate.CaptureOnce ||
-		gate.CaptureHoldMS != 250 || gate.CaptureMaxChars != 64 {
+	if gate.Rule != "tagged" || gate.Replace != "hidden" || !gate.CaptureOnce {
 		t.Fatalf("gate = %+v", gate)
 	}
 	if gate.Begin == nil || gate.End == nil || gate.Find == nil {
@@ -521,6 +520,96 @@ func TestValidateRuleSet(t *testing.T) {
 	requireErrorSubstrings(t, errs, "wrong list section", `"wrong"`, `"bad"`)
 }
 
+// TestResponseBoundaryRestrictsFinalPassAndCommands pins that the final pass
+// applies boundary-bearing rules only inside complete captured spans: matches
+// outside boundaries are not rewritten and emit no commands.
+func TestResponseBoundaryRestrictsFinalPassAndCommands(t *testing.T) {
+	t.Parallel()
+	engine, errs := regex.Compile([]regex.Rule{{
+		Name: "tagged", Find: "secret", Replace: "hidden",
+		Targets:       []string{regex.TargetToUserResponse},
+		BoundaryBegin: `<x>`, BoundaryEnd: `</x>`,
+		Command: "/gate $0",
+	}})
+	if len(errs) != 0 {
+		t.Fatalf("errs = %v", errs)
+	}
+	// Matches outside, around, and after boundaries stay untouched; commands
+	// only come from complete captured spans.
+	input := "secret <x>secret</x> secret <x>unclosed secret"
+	text, commands := engine.ApplyResponse(input, regex.TargetToUserResponse)
+	if text != "secret <x>hidden</x> secret <x>unclosed secret" {
+		t.Fatalf("final boundary text = %q", text)
+	}
+	if len(commands) != 1 || commands[0].Text != "/gate secret" || commands[0].Match != "secret" {
+		t.Fatalf("final boundary commands = %+v", commands)
+	}
+	// Text with no captured span is never rewritten and yields no commands.
+	text, commands = engine.ApplyResponse("secret secret", regex.TargetToUserResponse)
+	if text != "secret secret" || len(commands) != 0 {
+		t.Fatalf("no-span result = %q %+v", text, commands)
+	}
+	// Streaming path agrees: complete spans transform, unclosed tails hide.
+	if got, hidden := engine.ResponseStream("secret <x>secret</x> secret <x>unclosed secret", regex.TargetToUserResponse); got != "secret <x>hidden</x> secret " || !hidden {
+		t.Fatalf("stream boundary = %q hidden=%v", got, hidden)
+	}
+}
+
+// TestFlagsAllowlistRejectsInjection pins the inline flag allowlist grammar
+// before interpolation into the (?...) prefix.
+func TestFlagsAllowlistRejectsInjection(t *testing.T) {
+	t.Parallel()
+	for _, flags := range []string{"i", "msU", "imsU"} {
+		engine, errs := regex.Compile([]regex.Rule{{
+			Name: "ok", Find: "a", Replace: "b", Flags: flags,
+			Targets: []string{regex.TargetToUserResponse},
+		}})
+		if len(errs) != 0 || engine.Len() != 1 {
+			t.Fatalf("flags %q rejected: %v", flags, errs)
+		}
+	}
+	for _, flags := range []string{"z", "i)", "i)foo(", "i m", "g", "-i", "i:"} {
+		engine, errs := regex.Compile([]regex.Rule{{
+			Name: "badFlags", Find: "a", Replace: "b", Flags: flags,
+			Targets: []string{regex.TargetToUserResponse},
+		}})
+		if len(errs) != 1 || engine.Len() != 0 || !strings.Contains(errs[0].Error(), "flags") {
+			t.Fatalf("flags %q accepted or wrong error: engine=%d errs=%v", flags, engine.Len(), errs)
+		}
+	}
+}
+
+// TestCompileScopedCardSelfVsProfileLiteral pins that card rules expand
+// {{self}} with the card display name while profile rules keep it literal.
+func TestCompileScopedCardSelfVsProfileLiteral(t *testing.T) {
+	t.Parallel()
+	card := regex.RuleSet{Response: []regex.Rule{{
+		Name: "card-self", Find: "{{self}}", Replace: "CARD",
+		Targets: []string{regex.TargetToUserResponse},
+	}}}
+	profile := regex.RuleSet{Response: []regex.Rule{{
+		Name: "profile-self", Find: "{{self}}", Replace: "PROFILE",
+		Targets: []string{regex.TargetToUserResponse},
+	}}}
+	engine, errs := regex.CompileScoped(card, profile, "Knace", "Tavern")
+	if len(errs) != 0 || engine.Len() != 2 {
+		t.Fatalf("CompileScoped errs=%v len=%d", errs, engine.Len())
+	}
+	got, _ := engine.ApplyResponse("Tavern {{self}}", regex.TargetToUserResponse)
+	if got != "CARD PROFILE" {
+		t.Fatalf("scoped apply = %q, want card self expanded and profile literal", got)
+	}
+	// Profile rules with literal {{self}} in Find match the literal token only.
+	profileOnly, errs := regex.CompileScoped(regex.RuleSet{}, profile, "Knace", "Tavern")
+	if len(errs) != 0 {
+		t.Fatalf("profile only errs = %v", errs)
+	}
+	got, _ = profileOnly.ApplyResponse("Tavern {{self}}", regex.TargetToUserResponse)
+	if got != "Tavern PROFILE" {
+		t.Fatalf("profile literal apply = %q", got)
+	}
+}
+
 // TestValidationCategories pins each invalid-rule category reported and
 // skipped with stable message substrings.
 func TestValidationCategories(t *testing.T) {
@@ -608,7 +697,12 @@ func TestValidationCategories(t *testing.T) {
 		{
 			name: "invalid flags",
 			rule: regex.Rule{Name: "badFlags", Find: "a", Replace: "b", Flags: "z", Targets: []string{regex.TargetToUserResponse}},
-			want: []string{`rule "badFlags"`},
+			want: []string{`rule "badFlags"`, "flags"},
+		},
+		{
+			name: "flag injection",
+			rule: regex.Rule{Name: "injectFlags", Find: "a", Replace: "b", Flags: "i)foo(", Targets: []string{regex.TargetToUserResponse}},
+			want: []string{`rule "injectFlags"`, "flags"},
 		},
 		{
 			name: "invalid boundary begin",

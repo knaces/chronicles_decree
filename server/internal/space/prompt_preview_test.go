@@ -161,8 +161,10 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 		snap.Scroll.Lore.AppendPercent != 10 || snap.Scroll.Lore.AllowOverage {
 		t.Fatalf("snap.Scroll = %+v", snap.Scroll)
 	}
-	if len(snap.Scroll.Promptbook) != 1 || snap.Scroll.Promptbook[0] != pbProfile.ID {
-		t.Fatalf("snap.Scroll.Promptbook = %v, want [%s]", snap.Scroll.Promptbook, pbProfile.ID)
+	// Profile promptbook defaults were materialized into the chat creation
+	// snapshot merged with caller refs (profile default first, deduped).
+	if len(snap.Scroll.Promptbook) != 0 {
+		t.Fatalf("snap.Scroll.Promptbook = %v, want empty (materialized snapshot)", snap.Scroll.Promptbook)
 	}
 	if len(snap.Promptbook) != 2 || snap.Promptbook[0].ID != pbProfile.ID ||
 		snap.Promptbook[1].ID != pbChat.ID || snap.Promptbook[0].Placement != "instruction" ||
@@ -172,8 +174,9 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	if !snap.Promptbook[0].Scope.Includes(promptscope.Party) {
 		t.Fatalf("promptbook scope not normalized to all surfaces: %+v", snap.Promptbook[0].Scope)
 	}
-	if len(snap.Settings.PromptbookRefs) != 1 || snap.Settings.PromptbookRefs[0] != pbChat.ID {
-		t.Fatalf("snap.Settings.PromptbookRefs = %v", snap.Settings.PromptbookRefs)
+	if len(snap.Settings.PromptbookRefs) != 2 ||
+		snap.Settings.PromptbookRefs[0] != pbProfile.ID || snap.Settings.PromptbookRefs[1] != pbChat.ID {
+		t.Fatalf("snap.Settings.PromptbookRefs = %v, want [%s %s]", snap.Settings.PromptbookRefs, pbProfile.ID, pbChat.ID)
 	}
 	if snap.Extensions == nil {
 		t.Fatal("snap.Extensions is nil; space always wires the extension snapshot")

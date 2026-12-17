@@ -14,6 +14,7 @@ import (
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/quickreply"
 	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/seed"
 	"chronicles-decree/server/internal/universe"
 )
 
@@ -342,7 +343,7 @@ func TestInternalSpaceResetProfileInvalidatesEntries(t *testing.T) {
 		t.Fatalf("initial Pull: %v", err)
 	}
 	recordAndVerifyResponse(t, sp, key, "resp-reset", win, connSnap)
-	if err := sp.Seeds.ResetProfile(ctx, true, true); err != nil {
+	if err := sp.Seeds.ResetProfile(ctx, seed.ResetOptions{}); err != nil {
 		t.Fatalf("ResetProfile: %v", err)
 	}
 	_ = waitForPull(t, sp, win, connSnap, func(p scroll.Payload) bool {

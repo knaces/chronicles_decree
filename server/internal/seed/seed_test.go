@@ -511,7 +511,7 @@ func TestResetProfile(t *testing.T) {
 		t.Fatalf("Skip: %v", err)
 	}
 
-	if err := e.m.ResetProfile(ctx, true, false); err != nil {
+	if err := e.m.ResetProfile(ctx, seed.ResetOptions{DropSecrets: true}); err != nil {
 		t.Fatalf("ResetProfile: %v", err)
 	}
 	after, err := e.pc.Get(ctx)
@@ -545,8 +545,8 @@ func TestResetProfile(t *testing.T) {
 	}
 
 	// Second reset with opposite keep flags is accepted and leaves seeded state.
-	if err := e.m.ResetProfile(ctx, false, true); err != nil {
-		t.Fatalf("ResetProfile keep secrets: %v", err)
+	if err := e.m.ResetProfile(ctx, seed.ResetOptions{DropConnections: true}); err != nil {
+		t.Fatalf("ResetProfile drop connections: %v", err)
 	}
 	after2, err := e.pc.Get(ctx)
 	if err != nil {

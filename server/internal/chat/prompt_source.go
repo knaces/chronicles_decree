@@ -34,7 +34,8 @@ type PromptProfileData struct {
 	PartyPrompts        scroll.PartyPrompts
 	UniversePrompts     scroll.UniversePrompts
 	ImagePrompts        scroll.ImagePrompts
-	Rules               regex.RuleSet
+	CardRules           regex.RuleSet
+	ProfileRules        regex.RuleSet
 	RequestRuleRevision string
 }
 
@@ -182,7 +183,8 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 			PartyPrompts:        profileData.PartyPrompts,
 			UniversePrompts:     profileData.UniversePrompts,
 			ImagePrompts:        profileData.ImagePrompts,
-			Rules:               profileData.Rules,
+			CardRules:           profileData.CardRules,
+			ProfileRules:        profileData.ProfileRules,
 			RequestRuleRevision: profileData.RequestRuleRevision,
 			LastCommittedRowID:  lastCommittedRowID,
 			// Phase I has no persisted commit sequence and the scroll engine

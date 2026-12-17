@@ -14,6 +14,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -132,7 +133,7 @@ func fingerprintEntry(in Input) (string, error) {
 	})
 }
 
-func (m *Manager) prepareFields(in Input) (Input, error) {
+func prepareInput(in Input, hooks Hooks) (Input, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" {
 		return Input{}, apperr.Validation("promptbook name is required", "name")
@@ -142,10 +143,10 @@ func (m *Manager) prepareFields(in Input) (Input, error) {
 		return Input{}, apperr.Validation("promptbook text is required", "text")
 	}
 	in.Placement = strings.TrimSpace(in.Placement)
-	if err := m.hooks.validatePlacement(in.Placement); err != nil {
+	if err := hooks.validatePlacement(in.Placement); err != nil {
 		return Input{}, err
 	}
-	scope, err := m.hooks.normalizeScope(in.Scope)
+	scope, err := hooks.normalizeScope(in.Scope)
 	if err != nil {
 		return Input{}, err
 	}
@@ -158,6 +159,46 @@ func (m *Manager) prepareFields(in Input) (Input, error) {
 	in.Version = version
 	in.Tags = library.CleanTags(in.Tags)
 	return in, nil
+}
+
+func (m *Manager) prepareFields(in Input) (Input, error) {
+	return prepareInput(in, m.hooks)
+}
+
+// ValidateSeedID validates one shipped promptbook seed id with the canonical
+// entry-id rules (non-empty slug up to 64 ASCII letters, digits, _ or -).
+func ValidateSeedID(id string) error {
+	return validateEntryID(strings.TrimSpace(id))
+}
+
+// PrepareSeedInput validates one shipped promptbook seed entry with the same
+// canonical semantics as stored entries: slug id, non-blank name/text,
+// instruction|post placement, promptscope surfaces, and dotted version.
+func PrepareSeedInput(id string, in Input) (Input, error) {
+	trimmedID := strings.TrimSpace(id)
+	if err := validateEntryID(trimmedID); err != nil {
+		return Input{}, err
+	}
+	hooks := Hooks{
+		NormalizeScope: func(raw []string) ([]string, error) {
+			set, err := promptscope.NormalizeStrings(raw)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]string, len(set))
+			for i, surface := range set {
+				out[i] = string(surface)
+			}
+			return out, nil
+		},
+		ValidatePlacement: func(placement string) error {
+			if placement != "instruction" && placement != "post" {
+				return apperr.Validation("invalid promptbook placement", "placement must be instruction or post")
+			}
+			return nil
+		},
+	}
+	return prepareInput(in, hooks)
 }
 
 // PrepareImport validates a promptbook input for import/export.

@@ -41,6 +41,7 @@ type GuidedPreviewRequest struct {
 	Template     string `json:"template,omitempty"`
 	Schema       string `json:"schema,omitempty"`
 	ConnectionID string `json:"connection_id,omitempty"`
+	Context      string `json:"context,omitempty"`
 }
 
 // GuidedPreviewBlockResponse is one rendered message block and token count.

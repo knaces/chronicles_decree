@@ -16,6 +16,10 @@ import (
 	"strings"
 	"unicode"
 
+	"chronicles-decree/server/internal/guided/grammar"
+	"chronicles-decree/server/internal/identity"
+	"chronicles-decree/server/internal/promptbook"
+	"chronicles-decree/server/internal/promptscope"
 	vals "chronicles-decree/server/internal/values"
 )
 
@@ -352,14 +356,13 @@ func validatePromptbookDefine(obj map[string]any, display string) (string, []Pro
 			if !exists {
 				return "", nil, fmt.Errorf("%s: %s: missing required promptbook entry key", display, joinPath(entryPath, key))
 			}
-			str, ok := raw.(string)
-			if !ok {
+			if str, ok := raw.(string); !ok {
 				return "", nil, fmt.Errorf("%s: %s: expected string, got %s", display, joinPath(entryPath, key), typeName(raw))
-			}
-			if str == "" {
+			} else if strings.TrimSpace(str) == "" {
 				return "", nil, fmt.Errorf("%s: %s: must not be empty", display, joinPath(entryPath, key))
+			} else {
+				values[key] = str
 			}
-			values[key] = str
 		}
 		id, name, text, placement := values["id"], values["name"], values["text"], values["placement"]
 		if strings.IndexFunc(id, unicode.IsSpace) >= 0 {
@@ -367,6 +370,9 @@ func validatePromptbookDefine(obj map[string]any, display string) (string, []Pro
 		}
 		if len(id) > promptbookMaxIDLen {
 			return "", nil, fmt.Errorf("%s: %s: exceeds %d characters", display, joinPath(entryPath, "id"), promptbookMaxIDLen)
+		}
+		if err := promptbook.ValidateSeedID(id); err != nil {
+			return "", nil, fmt.Errorf("%s: %s: %v", display, joinPath(entryPath, "id"), err)
 		}
 		if placement != "instruction" && placement != "post" {
 			return "", nil, fmt.Errorf("%s: %s: must be \"instruction\" or \"post\"", display, joinPath(entryPath, "placement"))
@@ -406,15 +412,37 @@ func validatePromptbookDefine(obj map[string]any, display string) (string, []Pro
 				scope = append(scope, str)
 			}
 		}
-		seeds = append(seeds, PromptbookSeed{
-			ID:        id,
+		if err := promptscope.Validate(scope); err != nil {
+			return "", nil, fmt.Errorf("%s: %s: %v", display, joinPath(entryPath, "scope"), err)
+		}
+		if rawVersion, exists := entry["version"]; exists {
+			if str, ok := rawVersion.(string); ok {
+				if _, err := identity.NormalizeVersion(str); err != nil {
+					return "", nil, fmt.Errorf("%s: %s: %v", display, joinPath(entryPath, "version"), err)
+				}
+			}
+		}
+		seedInput := promptbook.Input{
 			Name:      name,
-			Note:      optional["note"],
 			Text:      text,
 			Placement: placement,
+			Scope:     scope,
 			CreatedBy: optional["created_by"],
 			Version:   optional["version"],
-			Scope:     scope,
+		}
+		prepared, err := promptbook.PrepareSeedInput(id, seedInput)
+		if err != nil {
+			return "", nil, fmt.Errorf("%s: %s: %v", display, entryPath, err)
+		}
+		seeds = append(seeds, PromptbookSeed{
+			ID:        strings.TrimSpace(id),
+			Name:      prepared.Name,
+			Note:      optional["note"],
+			Text:      prepared.Text,
+			Placement: prepared.Placement,
+			CreatedBy: prepared.CreatedBy,
+			Version:   prepared.Version,
+			Scope:     prepared.Scope,
 		})
 	}
 	return version, seeds, nil
@@ -475,6 +503,14 @@ func validateGuidedDefine(obj map[string]any, display, rel string) (GuidedDefine
 	}
 	if len(schema) == 0 {
 		return GuidedDefine{}, fmt.Errorf("%s: schema: must not be empty", display)
+	}
+	if tpl, err := grammar.ParseTemplate(template); err != nil {
+		return GuidedDefine{}, fmt.Errorf("%s: template: %v", display, err)
+	} else if err := tpl.ValidateAllowed(map[string]bool{grammar.VarSchema: true, grammar.VarContext: true}); err != nil {
+		return GuidedDefine{}, fmt.Errorf("%s: template: %v", display, err)
+	}
+	if _, err := grammar.ParseSchema(schema); err != nil {
+		return GuidedDefine{}, fmt.Errorf("%s: schema: %v", display, err)
 	}
 	return GuidedDefine{
 		Kind:     kind,

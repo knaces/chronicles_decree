@@ -83,11 +83,10 @@ func cloneNames(in map[string]string) map[string]string {
 	return out
 }
 
-// compileRules compiles the snapshot's effective regex rule set with the
-// chat's user and universe names. Invalid rules are skipped by CompileSet.
+// compileRules compiles the snapshot's scoped card/profile regex rule sets
+// with the chat's user and card/universe self names. Invalid rules are skipped.
 func compileRules(snap scroll.Snapshot) *regex.Engine {
-	engine, _ := regex.CompileSet(snap.Rules, snapshotUser(snap), snapshotUniverse(snap))
-	return engine
+	return scroll.CompileRules(snap, snapshotUser(snap), snapshotUniverse(snap))
 }
 
 // buildRenderRules builds the single scroll.RenderRules context for one call.

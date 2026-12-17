@@ -478,24 +478,35 @@ func TestSnapshotClosedHandleCopiesFileSidecarsAndRejectsNonRegular(t *testing.T
 		t.Fatalf("close snapshot: %v", err)
 	}
 
-	// Present regular sidecars are copied alongside the main file.
-	if err := os.WriteFile(path+"-wal", []byte("wal-bytes"), 0o644); err != nil {
-		t.Fatal(err)
+	// A closed-handle snapshot with real WAL sidecars produces one
+	// self-contained file containing committed WAL rows and no sidecars.
+	walDB, err := storage.Open(ctx, path, storage.Chat)
+	if err != nil {
+		t.Fatalf("reopen chat db: %v", err)
 	}
-	if err := os.WriteFile(path+"-shm", []byte("shm-bytes"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	insertProbeRow(t, walDB, "probe-wal")
 	dest2 := filepath.Join(t.TempDir(), "out2", "Chat_closed-chat.db")
 	if err := s.Snapshot(ctx, "closed-chat", path, dest2); err != nil {
-		t.Fatalf("Snapshot with sidecars: %v", err)
+		_ = walDB.Close()
+		t.Fatalf("Snapshot with WAL: %v", err)
 	}
-	wal, err := os.ReadFile(dest2 + "-wal")
-	if err != nil || string(wal) != "wal-bytes" {
-		t.Fatalf("snapshot wal = %q, %v", wal, err)
+	if err := walDB.Close(); err != nil {
+		t.Fatalf("close WAL chat db: %v", err)
 	}
-	shm, err := os.ReadFile(dest2 + "-shm")
-	if err != nil || string(shm) != "shm-bytes" {
-		t.Fatalf("snapshot shm = %q, %v", shm, err)
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(dest2 + suffix); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("snapshot sidecar %s present: %v", suffix, err)
+		}
+	}
+	dest2DB, err := storage.Open(ctx, dest2, storage.Chat)
+	if err != nil {
+		t.Fatalf("open WAL snapshot: %v", err)
+	}
+	if got := countRows(t, dest2DB); got != 2 {
+		t.Fatalf("WAL snapshot rows = %d, want 2", got)
+	}
+	if err := dest2DB.Close(); err != nil {
+		t.Fatalf("close WAL snapshot: %v", err)
 	}
 
 	// Missing source returns nil.

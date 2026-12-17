@@ -20,6 +20,7 @@ import (
 	"chronicles-decree/server/internal/compressor"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/seed"
 	"chronicles-decree/server/internal/storage"
 	vals "chronicles-decree/server/internal/values"
 )
@@ -432,6 +433,38 @@ func TestCompressionAdapterRecordsHeuristicModel(t *testing.T) {
 	}
 	if lease, ok := compressionTestLease(t, sp, created.ID, row.ID); ok {
 		t.Fatalf("heuristic lease leaked: %+v", lease)
+	}
+}
+
+func TestCompressionAdapterFailoverWritesHeuristicModel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	f := newCompressionTestFixture(t, true, func(app map[string]any) {
+		mutateCompressionServer(app, func(server map[string]any) {
+			server["provider"] = "auto"
+			server["endpoint"] = srv.URL
+			server["timeout_secs"] = 5
+		})
+	})
+	f.setHealthy(true)
+	patchCompressionProfile(t, f.sp, map[string]any{"compression": map[string]any{"keep_turns": 0, "min_chars": 1}})
+	created := createCompressionTestChat(t, f.sp, "Failover")
+	row := appendCompressionTestRow(t, f.sp, created.ID, "assistant",
+		"The old wizard quietly reads the ancient scroll by candlelight while shadows dance across the stone walls of the tower.", 10)
+	waitCompressionTest(t, 3*time.Second, "failover row compressed", func() bool {
+		return compressionTestRowDone(f.sp, created.ID, row.ID)
+	})
+	st := compressionTestRowState(t, f.sp, created.ID, row.ID)
+	if st.CompressedText == "" {
+		t.Fatal("failover produced no compressed text")
+	}
+	if st.CompressedModel != "heuristic" {
+		t.Fatalf("compressed_model after failover = %q, want heuristic", st.CompressedModel)
+	}
+	if lease, ok := compressionTestLease(t, f.sp, created.ID, row.ID); ok {
+		t.Fatalf("failover lease leaked: %+v", lease)
 	}
 }
 
@@ -999,7 +1032,7 @@ func TestCompressionProfileResetKeepsStoredTextUntilExplicitClear(t *testing.T) 
 		t.Fatalf("ReleaseCompressionLease: %v", err)
 	}
 
-	if err := sp.Seeds.ResetProfile(ctx, true, true); err != nil {
+	if err := sp.Seeds.ResetProfile(ctx, seed.ResetOptions{}); err != nil {
 		t.Fatalf("ResetProfile: %v", err)
 	}
 	st := compressionTestRowState(t, sp, created.ID, row.ID)

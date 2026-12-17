@@ -46,11 +46,30 @@ func CompileMacros(rules []Rule, user, self string) (*Engine, []error) {
 // reported and skipped. Invalid rules are skipped; valid rules keep their
 // relative order. Disabled rules are skipped silently.
 func CompileSet(set RuleSet, user, self string) (*Engine, []error) {
-	e := &Engine{rules: make([]compiledRule, 0, set.Len())}
+	return compileRuleLists(
+		ExpandMacros(set.Request, user, self),
+		ExpandMacros(set.Response, user, self),
+	)
+}
+
+// CompileScoped compiles card rules and profile rules in effective merge order
+// (card before profile per section). Card rules expand {{self}} with cardSelf
+// (the card/universe display name); profile rules keep {{self}} literal.
+func CompileScoped(card, profile RuleSet, user, cardSelf string) (*Engine, []error) {
+	req := make([]Rule, 0, len(card.Request)+len(profile.Request))
+	req = append(req, ExpandMacros(card.Request, user, cardSelf)...)
+	req = append(req, ExpandMacros(profile.Request, user, "")...)
+	resp := make([]Rule, 0, len(card.Response)+len(profile.Response))
+	resp = append(resp, ExpandMacros(card.Response, user, cardSelf)...)
+	resp = append(resp, ExpandMacros(profile.Response, user, "")...)
+	return compileRuleLists(req, resp)
+}
+
+func compileRuleLists(requestRules, responseRules []Rule) (*Engine, []error) {
+	e := &Engine{rules: make([]compiledRule, 0, len(requestRules)+len(responseRules))}
 	var errs []error
 	compileList := func(rules []Rule, expected string, base int) {
-		expanded := ExpandMacros(rules, user, self)
-		for i, r := range expanded {
+		for i, r := range rules {
 			cr, err := compileRule(r, base+i, expected)
 			if err != nil {
 				errs = append(errs, err)
@@ -61,8 +80,8 @@ func CompileSet(set RuleSet, user, self string) (*Engine, []error) {
 			}
 		}
 	}
-	compileList(set.Request, SectionRequest, 0)
-	compileList(set.Response, SectionResponse, len(set.Request))
+	compileList(requestRules, SectionRequest, 0)
+	compileList(responseRules, SectionResponse, len(requestRules))
 	return e, errs
 }
 
@@ -150,6 +169,9 @@ func compileRule(r Rule, index int, expected string) (*compiledRule, error) {
 	}
 	pattern := r.Find
 	if flags := strings.TrimSpace(r.Flags); flags != "" {
+		if !validFlags(flags) {
+			return nil, fmt.Errorf("regex rule %q: flags %q must contain only i, m, s, U", label, flags)
+		}
 		pattern = "(?" + flags + ")" + pattern
 	}
 	re, err := regexp.Compile(pattern)
@@ -171,6 +193,19 @@ func compileRule(r Rule, index int, expected string) (*compiledRule, error) {
 		}
 	}
 	return &compiledRule{rule: r, label: label, section: section, re: re, begin: begin, end: end}, nil
+}
+
+// validFlags enforces the inline flag allowlist grammar: only Go/RE2 i, m, s,
+// U characters may be interpolated into the (?...) flag prefix.
+func validFlags(flags string) bool {
+	for _, r := range flags {
+		switch r {
+		case 'i', 'm', 's', 'U':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // ruleSection validates the target list and returns its shared section.
@@ -317,12 +352,50 @@ func (e *Engine) applyResponse(text, target string, partial bool) (string, []Com
 		if partial && cr.hasBoundary() {
 			continue
 		}
+		if cr.hasBoundary() {
+			var boundaryCommands []Command
+			text, boundaryCommands = cr.applyBoundaryResponse(text)
+			commands = append(commands, boundaryCommands...)
+			continue
+		}
 		if cr.rule.Command != "" {
 			commands = append(commands, cr.commands(text)...)
 		}
 		text = cr.replace(text)
 	}
 	return text, commands
+}
+
+// applyBoundaryResponse restricts a boundary-bearing response rule to each
+// complete begin..end captured span on the final pass, matching ResponseStream:
+// Find/replace and command collection only see captured spans; text outside
+// boundaries (and an unclosed begin tail) stays untouched.
+func (cr compiledRule) applyBoundaryResponse(text string) (string, []Command) {
+	var b strings.Builder
+	var commands []Command
+	rest := text
+	for {
+		loc := cr.begin.FindStringIndex(rest)
+		if loc == nil {
+			b.WriteString(rest)
+			break
+		}
+		b.WriteString(rest[:loc[0]])
+		afterBegin := rest[loc[1]:]
+		endLoc := cr.end.FindStringIndex(afterBegin)
+		if endLoc == nil {
+			b.WriteString(rest[loc[0]:])
+			break
+		}
+		spanEnd := loc[1] + endLoc[1]
+		span := rest[loc[0]:spanEnd]
+		if cr.rule.Command != "" {
+			commands = append(commands, cr.commands(span)...)
+		}
+		b.WriteString(cr.replace(span))
+		rest = rest[spanEnd:]
+	}
+	return b.String(), commands
 }
 
 func (cr compiledRule) hasBoundary() bool { return cr.begin != nil && cr.end != nil }
@@ -362,14 +435,12 @@ func (cr compiledRule) commands(text string) []Command {
 // Begin/End to capture a span and Find/Replace to render the visible
 // replacement; the final pass remains authoritative.
 type ResponseGate struct {
-	Rule            string
-	Begin           *regexp.Regexp
-	End             *regexp.Regexp
-	Find            *regexp.Regexp
-	Replace         string
-	CaptureOnce     bool
-	CaptureHoldMS   int64
-	CaptureMaxChars int
+	Rule        string
+	Begin       *regexp.Regexp
+	End         *regexp.Regexp
+	Find        *regexp.Regexp
+	Replace     string
+	CaptureOnce bool
 }
 
 // ResponseGates returns the boundary-bearing response rules for one target, in
@@ -387,14 +458,12 @@ func (e *Engine) ResponseGates(target string) []ResponseGate {
 			continue
 		}
 		out = append(out, ResponseGate{
-			Rule:            cr.label,
-			Begin:           cr.begin,
-			End:             cr.end,
-			Find:            cr.re,
-			Replace:         cr.rule.Replace,
-			CaptureOnce:     cr.rule.CaptureOnce,
-			CaptureHoldMS:   cr.rule.CaptureHoldMS,
-			CaptureMaxChars: cr.rule.CaptureMaxChars,
+			Rule:        cr.label,
+			Begin:       cr.begin,
+			End:         cr.end,
+			Find:        cr.re,
+			Replace:     cr.rule.Replace,
+			CaptureOnce: cr.rule.CaptureOnce,
 		})
 	}
 	return out

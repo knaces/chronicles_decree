@@ -72,6 +72,7 @@ func (h *handlers) createChat(c *Call, req ChatCreateRequest) (ChatResponse, err
 		Scenario:       req.Scenario,
 		ConnectionID:   req.ConnectionID,
 		PromptbookRefs: req.PromptbookRefs,
+		LorebookRefs:   req.LorebookRefs,
 		GreetingIndex:  req.GreetingIndex,
 	})
 	if err != nil {

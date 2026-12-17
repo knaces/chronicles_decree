@@ -101,8 +101,14 @@ func TestRunnerTickSelectsProviders(t *testing.T) {
 }
 
 func TestRunnerProviderFailoverToHeuristic(t *testing.T) {
+	var fail int32 = 1
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
+		if atomic.LoadInt32(&fail) == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"text":"sidecar compressed"}`))
 	}))
 	defer srv.Close()
 	logs := &runnerLog{}
@@ -111,6 +117,10 @@ func TestRunnerProviderFailoverToHeuristic(t *testing.T) {
 	text := "The Dragon sleeps in the 2042 cave, and Alice waits!"
 	var gotOut string
 	var gotErr error
+	var providerNameAfter string
+	var primaryOut string
+	var primaryErr error
+	var primaryNameAfter string
 	runner := NewRunner(
 		func(context.Context) (Config, error) { return cfg, nil },
 		func(context.Context) bool { return true },
@@ -119,6 +129,10 @@ func TestRunnerProviderFailoverToHeuristic(t *testing.T) {
 				t.Fatalf("provider name = %q", p.Name())
 			}
 			gotOut, gotErr = p.Compress(ctx, text, cfg.Rate)
+			providerNameAfter = p.Name()
+			atomic.StoreInt32(&fail, 0)
+			primaryOut, primaryErr = p.Compress(ctx, text, cfg.Rate)
+			primaryNameAfter = p.Name()
 			return nil
 		},
 		nil,
@@ -131,6 +145,15 @@ func TestRunnerProviderFailoverToHeuristic(t *testing.T) {
 	want, _ := (Heuristic{}).Compress(context.Background(), text, cfg.Rate)
 	if gotOut != want {
 		t.Fatalf("failover output = %q want %q", gotOut, want)
+	}
+	if providerNameAfter != "heuristic" {
+		t.Fatalf("provider name after fallback = %q, want heuristic", providerNameAfter)
+	}
+	if primaryErr != nil || primaryOut != "sidecar compressed" {
+		t.Fatalf("primary retry = %q, %v", primaryOut, primaryErr)
+	}
+	if primaryNameAfter != "llmlingua2" {
+		t.Fatalf("provider name after primary success = %q, want llmlingua2", primaryNameAfter)
 	}
 	if !strings.Contains(logs.text(), "llmlingua2 failed") || !strings.Contains(logs.text(), "using heuristic") {
 		t.Fatalf("logs = %s", logs.text())

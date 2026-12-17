@@ -346,9 +346,19 @@ func TestPreflightCard(t *testing.T) {
 	f := newGuidedFixture(t)
 	ctx := context.Background()
 	f.patch(map[string]any{"guided.connection_id": f.conn.ID}, nil)
-	valid := json.RawMessage(`{"kind":"universe","brief":"A heist"}`)
+	valid := json.RawMessage(`{"kind":"universe","brief":"A heist","context":"host draft facts"}`)
 	if err := f.mgr.PreflightCard(ctx, valid); err != nil {
 		t.Fatalf("valid preflight: %v", err)
+	}
+	// Context flows through preview and card payload validation identically.
+	previewWithContext, err := f.mgr.Preview(ctx, guided.Request{
+		Kind: "universe", Brief: "A heist", Context: "host draft facts",
+	})
+	if err != nil {
+		t.Fatalf("preview with context: %v", err)
+	}
+	if !strings.Contains(previewWithContext.Prompt, "A heist") {
+		t.Fatalf("context preview prompt = %q", previewWithContext.Prompt)
 	}
 	cases := []struct {
 		name string

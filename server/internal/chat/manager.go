@@ -69,6 +69,15 @@ type Hooks struct {
 	// PromptbookExists reports whether a profile promptbook entry exists. Nil
 	// makes every non-empty promptbook ref invalid.
 	PromptbookExists func(ctx context.Context, id string) (bool, error)
+	// LorebookExists reports whether a profile user lorebook exists. Nil makes
+	// every non-empty lorebook ref invalid.
+	LorebookExists func(ctx context.Context, id string) (bool, error)
+	// PromptbookDefaults returns the effective profile prompting.promptbook
+	// attachment ids materialized into new chats.
+	PromptbookDefaults func(ctx context.Context) ([]string, error)
+	// LorebookDefaults returns the effective profile prompting.lorebook
+	// attachment ids materialized into new chats.
+	LorebookDefaults func(ctx context.Context) ([]string, error)
 	// ResolveProfileLoreEntry resolves one profile lorebook entry for a
 	// profile-scope starred note. A missing entry returns found=false, nil.
 	ResolveProfileLoreEntry func(ctx context.Context, bookID, entryID string) (title, text string, found bool, err error)
@@ -291,6 +300,27 @@ func (m *Manager) promptbookExists(ctx context.Context, id string) (bool, error)
 		return false, nil
 	}
 	return m.hooks.PromptbookExists(ctx, id)
+}
+
+func (m *Manager) lorebookExists(ctx context.Context, id string) (bool, error) {
+	if m.hooks.LorebookExists == nil {
+		return false, nil
+	}
+	return m.hooks.LorebookExists(ctx, id)
+}
+
+func (m *Manager) promptbookDefaults(ctx context.Context) ([]string, error) {
+	if m.hooks.PromptbookDefaults == nil {
+		return nil, nil
+	}
+	return m.hooks.PromptbookDefaults(ctx)
+}
+
+func (m *Manager) lorebookDefaults(ctx context.Context) ([]string, error) {
+	if m.hooks.LorebookDefaults == nil {
+		return nil, nil
+	}
+	return m.hooks.LorebookDefaults(ctx)
 }
 
 func (m *Manager) resolveProfileLoreEntry(ctx context.Context, bookID, entryID string) (string, string, bool, error) {

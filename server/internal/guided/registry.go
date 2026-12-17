@@ -56,7 +56,7 @@ func NewRegistry() *Registry {
 // shipped schema must all be valid; duplicates fail.
 func (r *Registry) Register(spec KindSpec) error {
 	kind := strings.TrimSpace(spec.Kind)
-	if !isIdentifier(kind) || strings.ToLower(kind) != kind {
+	if !IsIdentifier(kind) || strings.ToLower(kind) != kind {
 		return fmt.Errorf("kind must be a non-empty lowercase identifier, got %q", spec.Kind)
 	}
 	if _, exists := r.entries[kind]; exists {
@@ -79,12 +79,12 @@ func (r *Registry) Register(spec KindSpec) error {
 	allowed := map[string]bool{VarSchema: true, VarContext: true}
 	for _, input := range spec.AllowedInputs {
 		name := strings.ToUpper(strings.TrimSpace(input))
-		if !isIdentifier(name) {
+		if !IsIdentifier(name) {
 			return fmt.Errorf("kind %q: invalid allowed input %q", kind, input)
 		}
 		allowed[name] = true
 	}
-	if err := tpl.validateAllowed(allowed); err != nil {
+	if err := tpl.ValidateAllowed(allowed); err != nil {
 		return fmt.Errorf("kind %q: invalid shipped template: %v", kind, err)
 	}
 	schemaText, err := CanonicalSchemaText(spec.ShippedSchema)
@@ -132,7 +132,7 @@ func ValidateTemplateOverride(text string, allowedInputs ...string) error {
 			allowed[name] = true
 		}
 	}
-	return tpl.validateAllowed(allowed)
+	return tpl.ValidateAllowed(allowed)
 }
 
 // ValidateSchemaOverride validates a non-empty strict JSON schema override

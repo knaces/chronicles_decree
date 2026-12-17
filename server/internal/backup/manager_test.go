@@ -675,8 +675,8 @@ func TestSnapshotManifestJSON(t *testing.T) {
 	if err := json.Unmarshal(raw, &manifest); err != nil {
 		t.Fatalf("unmarshal manifest: %v", err)
 	}
-	if manifest.Format != "chronicles-decree-backup" || manifest.Version != 1 {
-		t.Fatalf("manifest header = %q/%d", manifest.Format, manifest.Version)
+	if manifest.Format != "chronicles-decree-backup" || manifest.Version != Version {
+		t.Fatalf("manifest header = %q/%d, want %q/%d", manifest.Format, manifest.Version, Format, Version)
 	}
 	if manifest.Files[0].Path != "App_Core.db" {
 		t.Fatalf("first manifest entry = %q, want App_Core.db", manifest.Files[0].Path)

@@ -348,9 +348,12 @@ type Snapshot struct {
 	// PartyText is the selected party member display-name text expanded for
 	// {{party}} during block preparation (empty leaves the macro literal).
 	PartyText string `json:"party_text,omitempty"`
-	// Rules is the effective card + profile regex rule set (chat disabled ids
-	// removed) used by request rendering and response transforms.
-	Rules regex.RuleSet `json:"rules,omitempty"`
+	// CardRules and ProfileRules are the effective active-card and profile
+	// regex rule sets after chat disabled ids are removed. Compilation expands
+	// {{self}} in card rules (card display name) and leaves profile rules
+	// literal; Merge(CardRules, ProfileRules) is the effective rule set.
+	CardRules    regex.RuleSet `json:"card_rules,omitempty"`
+	ProfileRules regex.RuleSet `json:"profile_rules,omitempty"`
 	// RequestRuleRevision changes whenever the effective request rule set
 	// changes; it is part of the prefix hash input.
 	RequestRuleRevision string `json:"request_rule_revision,omitempty"`
