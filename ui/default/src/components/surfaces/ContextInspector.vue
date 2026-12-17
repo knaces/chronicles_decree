@@ -541,7 +541,7 @@ function blockPreview(text: string): string {
   margin: 0.3rem 0 0;
   padding: 0.4rem;
   border-radius: 5px;
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.08));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

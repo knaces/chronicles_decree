@@ -333,7 +333,7 @@ function onMoveInput(value: string | null | undefined): void {
 }
 .row-actions__error {
   margin: 0;
-  color: var(--p-red-600, #b91c1c);
+  color: var(--p-message-error-color, #b91c1c);
   font-size: 0.85rem;
 }
 .row-actions__dialog-footer {

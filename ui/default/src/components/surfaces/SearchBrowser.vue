@@ -418,7 +418,7 @@ onBeforeUnmount(() => {
   padding: 0.45rem 0.55rem;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.22));
   border-radius: 7px;
-  background: var(--p-content-background, var(--p-surface-0, transparent));
+  background: var(--p-content-background, transparent);
   color: inherit;
   cursor: pointer;
   font: inherit;

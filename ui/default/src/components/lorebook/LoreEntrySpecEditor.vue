@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import { Checkbox, Fieldset, InputText, Message, MultiSelect, Select, Tag, Textarea } from 'openvue';
 import {
   PROMPT_SCOPE_OPTIONS,
   asArray,
-  deepEqualJson,
   fieldDomId,
   isPlainObject,
 } from '../collections/collection-helpers';
@@ -23,6 +22,7 @@ import {
   specMatch,
   specScope,
 } from './lorebook-helpers';
+import { useSyncedTextList } from '../collections/useSyncedTextList';
 
 // Structured editor for one lore entry `spec` object (lore.Spec server shape):
 // description, placement/scope, triggers (match/keywords/on-turn/probability),
@@ -134,31 +134,17 @@ function setBoolAt(path: string[], next: unknown): void {
 
 // --- Keywords text (local typing state, resynced from the spec) -------------
 
-const keywordsText = ref(formatKeywords(specKeywords(spec.value)));
-let lastKeywords = specKeywords(spec.value);
-
-function syncKeywords(raw: unknown): void {
-  const next = specKeywords({ match: { keyword: { list: raw } } });
-  const typed = parseKeywords(keywordsText.value);
-  if (deepEqualJson(next, lastKeywords) && deepEqualJson(typed, lastKeywords)) return;
-  lastKeywords = next;
-  keywordsText.value = formatKeywords(next);
-}
-
-watch(
-  () => spec.value,
-  (next) => {
-    syncKeywords(specKeywordBlock(next).list);
-  },
-  { deep: true },
-);
-
-function onKeywordsInput(text: string | undefined): void {
-  keywordsText.value = text ?? '';
-  const next = parseKeywords(keywordsText.value);
-  lastKeywords = next;
-  setAtPath(['match', 'keyword', 'list'], next, false);
-}
+const {
+  text: keywordsText,
+  onInput: onKeywordsInput,
+} = useSyncedTextList({
+  initial: specKeywordBlock(spec.value).list,
+  read: () => specKeywordBlock(spec.value).list,
+  format: formatKeywords,
+  parse: (text) => parseKeywords(text),
+  normalize: (raw) => specKeywords({ match: { keyword: { list: raw } } }),
+  write: (next) => setAtPath(['match', 'keyword', 'list'], next, false),
+});
 
 const keywordTags = computed(() => parseKeywords(keywordsText.value).slice(0, 12));
 

@@ -1425,6 +1425,7 @@ onBeforeUnmount(() => {
 }
 .lb-row {
   height: 56px;
+  flex: 0 0 auto;
   align-items: center;
   padding: 0 0.25rem;
   border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.16));

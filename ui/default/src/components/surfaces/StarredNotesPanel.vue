@@ -1025,7 +1025,7 @@ function noteTextPreview(note: StarredNote): string {
   margin: 0;
   padding: 0.5rem;
   border-radius: 6px;
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.08));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
   font-size: 0.72rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

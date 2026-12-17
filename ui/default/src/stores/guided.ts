@@ -47,10 +47,28 @@ export interface GuidedGenerateOptions {
   schema?: string | null;
 }
 
+/** Session-local input draft for the guided panel (survives dialog close/reopen). */
+export interface GuidedPanelInputs {
+  kind: GuidedScopeKind;
+  connectionId: string | null;
+  connectionTouched: boolean;
+  brief: string;
+  template: string;
+  schema: string;
+}
+
 export const useGuidedStore = defineStore('guided', () => {
   const requests = ref<GuidedRequest[]>([]);
   const open = ref(false);
   const activeHost = ref<GuidedHostContext | null>(null);
+  const inputs = reactive<GuidedPanelInputs>({
+    kind: 'universe',
+    connectionId: null,
+    connectionTouched: false,
+    brief: '',
+    template: '',
+    schema: '',
+  });
   const preview = reactive<GuidedPreviewState>({ loading: false, data: null, error: null });
   const lastError = ref<UiError | null>(null);
   let previewSeq = 0;
@@ -366,9 +384,10 @@ export const useGuidedStore = defineStore('guided', () => {
     if (host !== undefined) activeHost.value = host;
   }
 
-  /** Close the dialog view; requests stay until Finish/Cancel. */
+  /** Close the dialog view; requests and input draft stay until Finish/Cancel. */
   function closeDialog(): void {
     open.value = false;
+    clearPreview();
   }
 
   /** Cancel/close forced: closes the dialog and drops all session requests. */
@@ -424,6 +443,7 @@ export const useGuidedStore = defineStore('guided', () => {
     requestsList,
     open,
     activeHost,
+    inputs,
     preview,
     lastError,
     catalog,

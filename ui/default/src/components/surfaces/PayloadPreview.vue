@@ -331,7 +331,7 @@ async function copyValue(value: string, label: string): Promise<void> {
   padding: 0.6rem;
   border-radius: 7px;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.05));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.05));
   font-size: 0.74rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

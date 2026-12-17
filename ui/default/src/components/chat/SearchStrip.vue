@@ -200,7 +200,7 @@ watch(
 .search-strip {
   padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.04));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.04));
   max-height: 40vh;
   overflow: hidden;
 }
@@ -225,7 +225,7 @@ watch(
   font-size: 0.8rem;
 }
 .search-strip__error {
-  color: var(--p-red-600, #b91c1c);
+  color: var(--p-message-error-color, #b91c1c);
   font-size: 0.85rem;
 }
 .search-strip__results {

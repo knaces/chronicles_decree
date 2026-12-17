@@ -373,6 +373,9 @@ function onKeydown(event: KeyboardEvent): void {
   overflow-y: auto;
   gap: 0.125rem;
 }
+.spotlight-list > * {
+  flex: 0 0 auto;
+}
 .spotlight-group {
   padding: 0.5rem 0.5rem 0.25rem;
   font-size: 0.75rem;

@@ -240,7 +240,7 @@ function onDismiss(): void {
   padding: 0.6rem 0.7rem;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
   border-radius: 8px;
-  background: var(--p-content-background, var(--p-surface-0, transparent));
+  background: var(--p-content-background, transparent);
   min-width: 0;
 }
 .job-card--compact {

@@ -11,19 +11,20 @@
  *   .app-rail-left / .app-rail-right               docked side rails
  *   .app-rail-collapsed                            hidden rail (keep data-rails in sync)
  *   .app-main                                      center column; container query host
- *   .drawer-backdrop + .app-rail--drawer           <900px overlay drawer rails
  *
  * Utilities: .u-flex .u-col .u-gap-1/2/3 .u-grow .u-scroll-y .u-muted
  *   .u-truncate .u-sr-only .skip-link .stream-caret .dirty-dot
  */
 
+html { color-scheme: light; }
+html.app-dark { color-scheme: dark; }
 html, body, #app {
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
 }
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; background: var(--p-surface-0, #fff); color: var(--p-text-color, inherit); }
+body { margin: 0; background: var(--p-content-background, #fff); color: var(--p-text-color, inherit); }
 
 /* Shell */
 
@@ -35,7 +36,7 @@ body { margin: 0; background: var(--p-surface-0, #fff); color: var(--p-text-colo
   height: 100vh;
   height: 100dvh;
   min-height: 0;
-  background: var(--p-surface-0, transparent);
+  background: var(--p-content-background, transparent);
   color: var(--p-text-color, inherit);
 }
 
@@ -67,7 +68,7 @@ body { margin: 0; background: var(--p-surface-0, #fff); color: var(--p-text-colo
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--p-surface-50, transparent);
+  background: var(--p-content-hover-background, transparent);
 }
 .app-rail-left { border-right: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25)); }
 .app-rail-right { border-left: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25)); }
@@ -83,21 +84,8 @@ body { margin: 0; background: var(--p-surface-0, #fff); color: var(--p-text-colo
   container-name: app-main;
 }
 
-.drawer-backdrop { position: fixed; inset: 0; z-index: 1090; background: rgba(0, 0, 0, 0.35); }
-
 @media (max-width: 900px) {
   .app-shell[data-rails] .app-body { grid-template-columns: minmax(0, 1fr); }
-  .app-rail--drawer {
-    position: fixed;
-    top: 0;
-    bottom: 0;
-    z-index: 1100;
-    width: min(20rem, 85vw);
-    background: var(--p-surface-0, #fff);
-    box-shadow: 0 0 1.5rem rgba(0, 0, 0, 0.25);
-  }
-  .app-rail-left.app-rail--drawer { left: 0; }
-  .app-rail-right.app-rail--drawer { right: 0; }
 }
 
 /* Utilities */
@@ -109,6 +97,9 @@ body { margin: 0; background: var(--p-surface-0, #fff); color: var(--p-text-colo
 .u-gap-3 { gap: 0.75rem; }
 .u-grow { flex: 1 1 auto; min-width: 0; min-height: 0; }
 .u-scroll-y { overflow-y: auto; overflow-x: hidden; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
+/* Scroll owners are usually flex columns; never let flex shrink their children
+   (textareas/list rows collapse to zero height under overflow). */
+.u-scroll-y > * { flex: 0 0 auto; }
 .u-muted { color: var(--p-text-muted-color, rgba(127, 127, 127, 0.9)); }
 .u-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
@@ -132,7 +123,7 @@ body { margin: 0; background: var(--p-surface-0, #fff); color: var(--p-text-colo
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
   border-radius: 6px;
-  background: var(--p-surface-0, #fff);
+  background: var(--p-content-background, #fff);
   color: var(--p-text-color, inherit);
 }
 .skip-link:focus { top: 0.5rem; }

@@ -683,4 +683,7 @@ watch(
   overflow-y: auto;
   font-size: 0.8rem;
 }
+.provenance-list > * {
+  flex: 0 0 auto;
+}
 </style>

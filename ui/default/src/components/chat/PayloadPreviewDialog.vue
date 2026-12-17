@@ -78,7 +78,7 @@ function confirm(): void {
   overflow: auto;
   border-radius: 6px;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.06));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.06));
   font-size: 0.8rem;
   white-space: pre-wrap;
   word-break: break-word;

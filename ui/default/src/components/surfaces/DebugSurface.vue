@@ -349,7 +349,7 @@ const dumpText = computed(() => prettyJson(stateDump.value));
   padding: 0.55rem;
   border-radius: 7px;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.05));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.05));
   font-size: 0.72rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

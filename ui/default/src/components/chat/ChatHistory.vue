@@ -439,8 +439,8 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   padding: 0.4rem 0.6rem;
   border-radius: 6px;
-  border: 1px solid var(--p-yellow-300, rgba(202, 138, 4, 0.45));
-  background: var(--p-yellow-50, rgba(234, 179, 8, 0.12));
+  border: 1px solid var(--p-message-warn-border-color, rgba(202, 138, 4, 0.45));
+  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
   font-size: 0.82rem;
 }
 .chat-history__empty {
@@ -468,7 +468,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   padding: 0.4rem 0.75rem;
   border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.05));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.05));
   font-size: 0.85rem;
 }
 .selection-bar__count {
@@ -507,7 +507,7 @@ onBeforeUnmount(() => {
   padding: 0.5rem 0.65rem;
   border-radius: 4px;
   overflow-x: auto;
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.1));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.1));
 }
 .chat-history :deep(.chat-md code) {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

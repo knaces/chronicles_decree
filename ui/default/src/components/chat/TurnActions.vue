@@ -471,8 +471,8 @@ async function branchTurn(): Promise<void> {
   margin: 0;
   padding: 0.4rem 0.5rem;
   border-radius: 4px;
-  border: 1px solid var(--p-yellow-300, rgba(202, 138, 4, 0.45));
-  background: var(--p-yellow-50, rgba(234, 179, 8, 0.12));
+  border: 1px solid var(--p-message-warn-border-color, rgba(202, 138, 4, 0.45));
+  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
   font-size: 0.82rem;
 }
 .turn-actions__footer {

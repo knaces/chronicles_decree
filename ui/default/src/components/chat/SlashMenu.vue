@@ -56,7 +56,7 @@ function hover(index: number): void {
   right: 0;
   margin-bottom: 0.25rem;
   z-index: 1200;
-  background: var(--p-surface-0, #fff);
+  background: var(--p-content-background, #fff);
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.3));
   border-radius: 6px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);

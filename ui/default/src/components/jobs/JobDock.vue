@@ -215,7 +215,7 @@ watch(
   padding: 0.3rem 0.6rem;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.3));
   border-radius: 999px;
-  background: var(--p-content-background, var(--p-surface-0, transparent));
+  background: var(--p-content-background, transparent);
   color: inherit;
   cursor: pointer;
   font: inherit;
@@ -229,7 +229,7 @@ watch(
   padding: 0.5rem;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
   border-radius: 10px;
-  background: var(--p-content-background, var(--p-surface-0, transparent));
+  background: var(--p-content-background, transparent);
   max-height: 60vh;
   overflow-y: auto;
   min-height: 0;

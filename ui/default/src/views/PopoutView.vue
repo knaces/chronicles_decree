@@ -197,7 +197,7 @@ onErrorCaptured((err) => {
   height: 100%;
   min-height: 0;
   min-width: 0;
-  background: var(--p-surface-0, transparent);
+  background: var(--p-content-background, transparent);
   color: var(--p-text-color, inherit);
 }
 .popout-chrome {
@@ -206,7 +206,7 @@ onErrorCaptured((err) => {
   min-height: 2.5rem;
   padding: 0.35rem 0.75rem;
   border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-surface-50, transparent);
+  background: var(--p-content-hover-background, transparent);
   font-size: 0.88rem;
 }
 .popout-back {

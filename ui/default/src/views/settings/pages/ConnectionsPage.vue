@@ -54,13 +54,13 @@ watch(
       wiring, and connections bind an API, model, explicit context size, and options. Lists cache per
       signed-in account.
     </p>
-    <div v-if="section === 'connections'" class="u-col u-gap-2">
+    <div v-show="section === 'connections'" class="u-col u-gap-2">
       <ConnectionsPanel />
     </div>
-    <div v-else-if="section === 'apis'" class="u-col u-gap-2">
+    <div v-show="section === 'apis'" class="u-col u-gap-2">
       <ApisPanel />
     </div>
-    <div v-else class="u-col u-gap-2">
+    <div v-show="section === 'secrets'" class="u-col u-gap-2">
       <SecretsPanel />
     </div>
   </div>

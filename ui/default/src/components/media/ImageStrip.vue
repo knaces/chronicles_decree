@@ -140,7 +140,7 @@ watch(
   padding: 0.2rem;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
   border-radius: 8px;
-  background: var(--p-content-background, var(--p-surface-0, transparent));
+  background: var(--p-content-background, transparent);
   color: inherit;
   cursor: pointer;
   min-height: 2.5rem;
@@ -154,7 +154,7 @@ watch(
   height: 2.25rem;
   overflow: hidden;
   border-radius: 5px;
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.12));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.12));
   display: inline-flex;
   align-items: center;
   justify-content: center;

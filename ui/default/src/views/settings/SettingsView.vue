@@ -100,6 +100,11 @@ const groups = computed(() => settingsGroupsFor(session.isAdmin));
 const mainEl = ref<HTMLElement | null>(null);
 const scrollByTab = new Map<SettingsTabSlug, number>();
 const pageErrors = ref<Partial<Record<SettingsTabSlug, string>>>({});
+const pageVersions = ref<Partial<Record<SettingsTabSlug, number>>>({});
+// Bound the KeepAlive cache: each tab keeps its own page instance (local
+// drafts/state survive tab switches), and retries use a fresh key so a failed
+// page is never reused while old cache entries stay bounded.
+const PAGE_CACHE_MAX = 8;
 
 function saveScroll(slug: SettingsTabSlug): void {
   const el = mainEl.value;
@@ -147,10 +152,14 @@ function buildPages(): Record<SettingsTabSlug, Component> {
 
 const pageComponents = shallowRef<Record<SettingsTabSlug, Component>>(buildPages());
 const pageComponent = computed<Component>(() => pageComponents.value[activeTab.value]);
+const pageKey = computed<string>(
+  () => `${activeTab.value}:${pageVersions.value[activeTab.value] ?? 0}`,
+);
 const pageError = computed<string | null>(() => pageErrors.value[activeTab.value] ?? null);
 
 function retryPage(slug: SettingsTabSlug): void {
   delete pageErrors.value[slug];
+  pageVersions.value = { ...pageVersions.value, [slug]: (pageVersions.value[slug] ?? 0) + 1 };
   pageComponents.value = { ...pageComponents.value, [slug]: createAsyncPage(slug) };
 }
 
@@ -242,8 +251,8 @@ watch(
             <Button label="Retry" size="small" @click="retryPage(activeTab)" />
           </div>
         </div>
-        <KeepAlive>
-          <component :is="pageComponent" v-if="!pageError" />
+        <KeepAlive :max="PAGE_CACHE_MAX">
+          <component :is="pageComponent" :key="pageKey" v-if="!pageError" />
         </KeepAlive>
       </template>
     </main>
@@ -271,6 +280,9 @@ watch(
   overflow-y: auto;
   padding-right: 0.5rem;
   border-right: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
+}
+.settings-nav > * {
+  flex: 0 0 auto;
 }
 .settings-group-title {
   margin: 0;

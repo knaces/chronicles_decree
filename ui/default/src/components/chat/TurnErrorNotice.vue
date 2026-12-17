@@ -171,21 +171,21 @@ function dismissActionError(): void {
   align-items: flex-start;
   padding: 0.5rem 0.75rem;
   border-radius: 6px;
-  border: 1px solid var(--p-red-300, rgba(220, 38, 38, 0.4));
-  background: var(--p-red-50, rgba(220, 38, 38, 0.08));
+  border: 1px solid var(--p-message-error-border-color, rgba(220, 38, 38, 0.4));
+  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
   font-size: 0.875rem;
 }
 .turn-error--busy {
-  border-color: var(--p-yellow-300, rgba(202, 138, 4, 0.45));
-  background: var(--p-yellow-50, rgba(234, 179, 8, 0.12));
+  border-color: var(--p-message-warn-border-color, rgba(202, 138, 4, 0.45));
+  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
 }
 .turn-error__icon {
   flex: none;
   margin-top: 0.15rem;
-  color: var(--p-red-600, #b91c1c);
+  color: var(--p-message-error-color, #b91c1c);
 }
 .turn-error--busy .turn-error__icon {
-  color: var(--p-yellow-600, #a16207);
+  color: var(--p-message-warn-color, #a16207);
 }
 .turn-error__detail {
   word-break: break-word;

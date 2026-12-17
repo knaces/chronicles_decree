@@ -251,7 +251,7 @@ function statusLabel(status: ImageRow['status']): string {
   border-radius: 4px;
   overflow: hidden;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.06));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.06));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -295,20 +295,20 @@ function statusLabel(status: ImageRow['status']): string {
   max-height: 16rem;
   object-fit: contain;
   border-radius: 4px;
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.06));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.06));
 }
 .turn-images__placeholder {
   align-items: center;
   justify-content: center;
   padding: 0.75rem;
   border-radius: 6px;
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.06));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.06));
   font-size: 0.85rem;
   text-align: center;
 }
 .turn-images__placeholder--error {
-  border: 1px solid var(--p-red-300, rgba(220, 38, 38, 0.4));
-  color: var(--p-red-700, #991b1b);
+  border: 1px solid var(--p-message-error-border-color, rgba(220, 38, 38, 0.4));
+  color: var(--p-message-error-color, #991b1b);
 }
 .turn-images__meta {
   font-size: 0.78rem;
@@ -317,7 +317,7 @@ function statusLabel(status: ImageRow['status']): string {
   white-space: nowrap;
 }
 .turn-images__error {
-  color: var(--p-red-600, #b91c1c);
+  color: var(--p-message-error-color, #b91c1c);
   font-size: 0.8rem;
 }
 </style>

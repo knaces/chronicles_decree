@@ -265,7 +265,7 @@ async function onCancel(): Promise<void> {
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
   border-radius: 8px;
-  background: var(--p-content-background, var(--p-surface-0, transparent));
+  background: var(--p-content-background, transparent);
   min-width: 0;
 }
 .guided-brief {
@@ -279,14 +279,14 @@ async function onCancel(): Promise<void> {
   overflow-wrap: anywhere;
   padding: 0.35rem 0.45rem;
   border-radius: 6px;
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.08));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
   max-height: 9rem;
   overflow-y: auto;
 }
 .guided-artifact {
   padding: 0.5rem;
   border-radius: 6px;
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.05));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.05));
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.18));
   min-width: 0;
 }
@@ -325,7 +325,7 @@ async function onCancel(): Promise<void> {
   margin: 0.3rem 0 0;
   padding: 0.45rem;
   border-radius: 6px;
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.08));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 12rem;
@@ -349,7 +349,7 @@ async function onCancel(): Promise<void> {
   margin: 0;
   padding: 0.35rem;
   border-radius: 5px;
-  background: rgba(0, 0, 0, 0.08);
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 8rem;

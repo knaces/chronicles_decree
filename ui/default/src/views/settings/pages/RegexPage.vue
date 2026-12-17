@@ -842,6 +842,9 @@ onMounted(() => {
   max-height: 32rem;
   overflow-y: auto;
 }
+.regex-list > * {
+  flex: 0 0 auto;
+}
 .regex-row {
   align-items: flex-start;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));

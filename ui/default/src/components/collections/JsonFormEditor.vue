@@ -55,12 +55,18 @@ watch(
     if (mode.value === 'form') {
       jsonText.value = formatJson(value);
       parseError.value = null;
+      lastEmitted = null;
       return;
     }
-    if (parseError.value) return;
-    if (lastEmitted && deepEqualJson(value, lastEmitted)) return;
-    if (currentParsedEquals(value)) return;
+    // Our own valid emit echoed back: keep the user's JSON text formatting.
+    // Once a parse error is shown the incoming model can only be external
+    // (invalid text never emits), so resync and clear the stale error.
+    if (!parseError.value && lastEmitted !== null && deepEqualJson(value, lastEmitted)) return;
+    // External model change (guided merge, reload, Form edits): always
+    // resync JSON text and clear any stale parse error.
+    if (!parseError.value && currentParsedEquals(value)) return;
     jsonText.value = formatJson(value);
+    parseError.value = null;
     lastEmitted = null;
   },
   { deep: true },

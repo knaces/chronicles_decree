@@ -248,12 +248,12 @@ watch(
   margin: 1rem auto;
   max-width: 34rem;
   border-radius: 8px;
-  border: 1px solid var(--p-red-300, rgba(220, 38, 38, 0.4));
-  background: var(--p-red-50, rgba(220, 38, 38, 0.08));
+  border: 1px solid var(--p-message-error-border-color, rgba(220, 38, 38, 0.4));
+  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
 }
 .chat-view__error-title {
   align-items: center;
-  color: var(--p-red-700, #991b1b);
+  color: var(--p-message-error-color, #991b1b);
 }
 .chat-view__error-message {
   margin: 0;

@@ -124,7 +124,7 @@ function sectionCaret(index: number, complete: boolean): boolean {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
   border-radius: 8px;
-  background: var(--p-surface-0, transparent);
+  background: var(--p-content-background, transparent);
 }
 .live-row__header {
   align-items: center;
@@ -159,9 +159,9 @@ function sectionCaret(index: number, complete: boolean): boolean {
 .live-row__error {
   padding: 0.4rem 0.5rem;
   border-radius: 4px;
-  border: 1px solid var(--p-red-300, rgba(220, 38, 38, 0.4));
-  background: var(--p-red-50, rgba(220, 38, 38, 0.08));
-  color: var(--p-red-700, #991b1b);
+  border: 1px solid var(--p-message-error-border-color, rgba(220, 38, 38, 0.4));
+  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
+  color: var(--p-message-error-color, #991b1b);
   font-size: 0.85rem;
 }
 </style>

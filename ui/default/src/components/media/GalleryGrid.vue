@@ -471,7 +471,7 @@ async function submitGenerate(): Promise<void> {
   aspect-ratio: 1 / 1;
   overflow: hidden;
   border-radius: 6px;
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.1));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.1));
   display: flex;
   align-items: center;
   justify-content: center;

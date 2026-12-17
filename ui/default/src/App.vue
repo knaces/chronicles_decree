@@ -5,7 +5,7 @@
 // <Toast />/<ConfirmDialog /> service mounts.
 import { computed, onMounted, watch } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
-import type { RouteLocationRaw } from 'vue-router';
+import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from 'vue-router';
 import { Button, Card, ConfirmDialog, Message, ProgressSpinner, Toast } from 'openvue';
 import { useTheme } from '@/design';
 import {
@@ -142,6 +142,18 @@ watch(
   { immediate: true },
 );
 
+// A chat switch must mount a fresh ChatView so local search/selection state
+// never leaks across chats; other routes keep one instance per route name so
+// tab/param navigation (settings tabs, library kinds) preserves local state.
+function viewKey(target: RouteLocationNormalizedLoaded): string {
+  if (target.name === 'chat') {
+    const raw = target.params.id;
+    const id = Array.isArray(raw) ? raw[0] ?? '' : (raw ?? '');
+    return `chat:${id}`;
+  }
+  return String(target.name ?? target.path);
+}
+
 // --- Layout selection -------------------------------------------------------
 
 const publicRoute = computed(() => route.meta.public === true);
@@ -202,7 +214,9 @@ const showShell = computed(
 
   <template v-else>
     <ShellLayout v-if="showShell">
-      <RouterView />
+      <RouterView v-slot="{ Component, route: viewRoute }">
+        <component :is="Component" :key="viewKey(viewRoute)" />
+      </RouterView>
     </ShellLayout>
     <div
       v-else-if="awaitingAuthRedirect"
@@ -213,7 +227,9 @@ const showShell = computed(
       <ProgressSpinner />
       <p class="u-muted" style="margin: 0">Redirecting to sign in...</p>
     </div>
-    <RouterView v-else />
+    <RouterView v-else v-slot="{ Component, route: viewRoute }">
+      <component :is="Component" :key="viewKey(viewRoute)" />
+    </RouterView>
   </template>
 
   <Toast position="top-right" />

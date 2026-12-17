@@ -275,7 +275,7 @@ async function regenerate(): Promise<void> {
   overflow: hidden;
   border-radius: 8px;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.08));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
   display: flex;
   align-items: center;
   justify-content: center;

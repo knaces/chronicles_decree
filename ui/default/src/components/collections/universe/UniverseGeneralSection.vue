@@ -13,7 +13,6 @@ import {
   PROMPT_SCOPE_OPTIONS,
   appendListItem,
   asArray,
-  deepEqualJson,
   fieldDomId,
   formatTagList,
   isPlainObject,
@@ -24,6 +23,7 @@ import {
   updateListItem,
 } from '../collection-helpers';
 import InstructionSetList from './InstructionSetList.vue';
+import { useSyncedTextList } from '../useSyncedTextList';
 
 // Universe General section (real universe.CardData shape): identity/tags on
 // the card, note/example/party_example and instruction sets under `data`,
@@ -49,30 +49,56 @@ function setField(path: string, next: unknown): void {
 
 // Tags text is local while typing; external changes (JSON mode/reload/guided)
 // resync into the text field.
-const tagsText = ref(formatTagList(value.value.tags));
-let lastTags: string[] = asArray<string>(value.value.tags);
+const {
+  text: tagsText,
+  onInput: onTagsInput,
+} = useSyncedTextList({
+  initial: value.value.tags,
+  read: () => value.value.tags,
+  format: formatTagList,
+  parse: (text) => parseTagList(text),
+  normalize: (raw) => asArray<unknown>(raw).filter((entry): entry is string => typeof entry === 'string'),
+  write: (next) => setField('tags', next),
+});
 
-function onTagsInput(text: string | undefined): void {
-  tagsText.value = text ?? '';
-  const next = parseTagList(tagsText.value);
-  lastTags = next;
-  setField('tags', next);
+// Scenarios have no server id, so keep stable local keys: expansion follows the
+// same scenario across reorder/remove instead of resetting by index.
+const expandedKey = ref<string | null>(null);
+const scenarioKeys = ref<string[]>([]);
+let nextScenarioKey = 0;
+
+function makeScenarioKey(): string {
+  nextScenarioKey += 1;
+  return `scenario-${nextScenarioKey}`;
 }
 
+function scenarioKey(index: number): string {
+  return scenarioKeys.value[index] ?? `scenario-index-${index}`;
+}
+
+function ensureScenarioKeys(count: number): void {
+  if (scenarioKeys.value.length === count) return;
+  if (scenarioKeys.value.length > count) {
+    const trimmed = scenarioKeys.value.slice(0, count);
+    scenarioKeys.value = trimmed;
+    if (expandedKey.value && !trimmed.includes(expandedKey.value)) expandedKey.value = null;
+    return;
+  }
+  const appended = [...scenarioKeys.value];
+  while (appended.length < count) appended.push(makeScenarioKey());
+  scenarioKeys.value = appended;
+}
+
+ensureScenarioKeys(scenarios.value.length);
+if (scenarios.value.length > 0) expandedKey.value = scenarioKey(0);
 watch(
-  () => value.value.tags,
-  (raw) => {
-    const next = asArray<unknown>(raw).filter((entry): entry is string => typeof entry === 'string');
-    if (deepEqualJson(next, lastTags) && deepEqualJson(parseTagList(tagsText.value), lastTags)) return;
-    lastTags = next;
-    tagsText.value = formatTagList(next);
-  },
+  () => scenarios.value.length,
+  (count) => ensureScenarioKeys(count),
 );
 
-const expanded = ref<number | null>(0);
-
 function toggleScenario(index: number): void {
-  expanded.value = expanded.value === index ? null : index;
+  const key = scenarioKey(index);
+  expandedKey.value = expandedKey.value === key ? null : key;
 }
 
 function setScenarios(next: Scenario[]): void {
@@ -90,8 +116,10 @@ function addScenario(): void {
     greetings: [],
   };
   const list = appendListItem(scenarios.value, next);
+  const key = makeScenarioKey();
+  scenarioKeys.value = [...scenarioKeys.value, key];
   setScenarios(list);
-  expanded.value = list.length - 1;
+  expandedKey.value = key;
 }
 
 function updateScenario(index: number, patch: Partial<Scenario>): void {
@@ -99,13 +127,22 @@ function updateScenario(index: number, patch: Partial<Scenario>): void {
 }
 
 function removeScenario(index: number): void {
+  const removedKey = scenarioKey(index);
+  scenarioKeys.value = scenarioKeys.value.filter((_, i) => i !== index);
   setScenarios(removeListItem(scenarios.value, index));
-  expanded.value = null;
+  if (expandedKey.value === removedKey) expandedKey.value = null;
 }
 
 function moveScenario(index: number, dir: -1 | 1): void {
+  const target = index + dir;
+  const keys = [...scenarioKeys.value];
+  if (index >= 0 && target >= 0 && index < keys.length && target < keys.length) {
+    const swap = keys[index] as string;
+    keys[index] = keys[target] as string;
+    keys[target] = swap;
+    scenarioKeys.value = keys;
+  }
   setScenarios(moveListItem(scenarios.value, index, dir));
-  expanded.value = null;
 }
 
 function scenarioScope(scenario: Scenario): string[] {
@@ -264,17 +301,17 @@ function openGuided(): void {
 
         <div
           v-for="(scenario, scenarioIndex) in scenarios"
-          :key="scenarioIndex"
+          :key="scenarioKey(scenarioIndex)"
           class="u-col u-gap-2"
           style="border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25)); border-radius: 8px; padding: 0.5rem"
         >
           <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
             <Button
-              :label="expanded === scenarioIndex ? 'Collapse' : 'Expand'"
+              :label="expandedKey === scenarioKey(scenarioIndex) ? 'Collapse' : 'Expand'"
               size="small"
               severity="secondary"
               text
-              :aria-expanded="expanded === scenarioIndex"
+              :aria-expanded="expandedKey === scenarioKey(scenarioIndex)"
               @click="toggleScenario(scenarioIndex)"
             />
             <strong class="u-truncate u-grow">{{ scenario.name || `Scenario ${scenarioIndex + 1}` }}</strong>
@@ -306,7 +343,7 @@ function openGuided(): void {
             />
           </div>
 
-          <div v-if="expanded === scenarioIndex" class="u-col u-gap-3">
+          <div v-if="expandedKey === scenarioKey(scenarioIndex)" class="u-col u-gap-3">
             <div class="u-col u-gap-1">
               <label :for="fieldDomId(`data.scenarios.${scenarioIndex}.name`)">Scenario name <span aria-hidden="true">*</span></label>
               <InputText

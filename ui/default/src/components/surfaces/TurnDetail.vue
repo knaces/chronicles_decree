@@ -341,7 +341,7 @@ function stageTextLength(text: string): number {
   margin: 0;
   padding: 0.4rem;
   border-radius: 5px;
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.08));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
   font-size: 0.74rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

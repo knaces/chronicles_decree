@@ -131,15 +131,29 @@ const newLabel = computed(() => props.createLabel || `New ${singular.value}`);
 const searchText = ref(ws.value.search);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
+function clearSearchTimer(): void {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
+}
+
 watch(
   () => ws.value.search,
   (value) => {
-    if (searchTimer) return;
-    if (value !== searchText.value) searchText.value = value;
+    if (value === searchText.value) {
+      clearSearchTimer();
+      return;
+    }
+    // External search changes replace any pending debounce so the stale
+    // local value never overwrites the incoming one.
+    clearSearchTimer();
+    searchText.value = value;
   },
 );
 watch(searchText, (value) => {
-  if (searchTimer) clearTimeout(searchTimer);
+  clearSearchTimer();
+  if (value === ws.value.search) return;
   searchTimer = setTimeout(() => {
     searchTimer = null;
     collections.setSearch(props.kind, value);
@@ -147,7 +161,7 @@ watch(searchText, (value) => {
 });
 
 onBeforeUnmount(() => {
-  if (searchTimer) clearTimeout(searchTimer);
+  clearSearchTimer();
 });
 
 const hasFilters = computed(
@@ -192,10 +206,7 @@ function setFilterValue(key: string, value: string | null): void {
 }
 
 function clearFilters(): void {
-  if (searchTimer) {
-    clearTimeout(searchTimer);
-    searchTimer = null;
-  }
+  clearSearchTimer();
   searchText.value = '';
   collections.setSearch(props.kind, '');
   for (const key of Object.keys(ws.value.filters)) collections.setFilter(props.kind, key, null);
@@ -831,6 +842,7 @@ function clearResult(): void {
 }
 .cw-row {
   height: 56px;
+  flex: 0 0 auto;
   align-items: center;
   padding: 0 0.25rem;
   border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.16));

@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import { Checkbox, Fieldset, InputText, Select, Tag, Textarea } from 'openvue';
 import { useCollectionsStore } from '@/stores';
 import type { CollectionKind } from '@/stores';
 import {
-  deepEqualJson,
   fieldDomId,
   formatTagList,
   getPathValue,
@@ -17,6 +16,7 @@ import {
   parseOptionalNumber,
 } from '../lorebook/lorebook-helpers';
 import JsonFieldEditor from './JsonFieldEditor.vue';
+import { useSyncedTextList } from './useSyncedTextList';
 
 // Editor for one character.Entry block (description or notes): `content` plus
 // the optional flat trigger fields (keywords, enabled, transient, priority,
@@ -92,29 +92,18 @@ function setTurnType(next: string | null | undefined): void {
   write({ turn_type: next || undefined });
 }
 
-// Keywords text while typing; external edits resync without clobbering
-// partially typed separators.
-const keywordsText = ref(formatTagList(entry.value.keywords));
-let lastKeywords = parseTagList(keywordsText.value);
-
-watch(
-  () => entry.value.keywords,
-  (raw) => {
-    const next = parseTagList(formatTagList(raw));
-    const typed = parseTagList(keywordsText.value);
-    if (deepEqualJson(next, lastKeywords) && deepEqualJson(typed, lastKeywords)) return;
-    lastKeywords = next;
-    keywordsText.value = formatTagList(next);
-  },
-  { deep: true },
-);
-
-function onKeywordsInput(text: string | undefined): void {
-  keywordsText.value = text ?? '';
-  const next = parseTagList(keywordsText.value, true);
-  lastKeywords = next;
-  write({ keywords: next });
-}
+// Keywords text while typing; external edits resync through the shared helper.
+const {
+  text: keywordsText,
+  onInput: onKeywordsInput,
+} = useSyncedTextList({
+  initial: entry.value.keywords,
+  read: () => entry.value.keywords,
+  format: formatTagList,
+  parse: (text) => parseTagList(text, true),
+  normalize: (raw) => parseTagList(formatTagList(raw)),
+  write: (next) => write({ keywords: next }),
+});
 
 const keywordTags = computed(() => parseTagList(keywordsText.value, true).slice(0, 12));
 

@@ -36,18 +36,44 @@ const emit = defineEmits<{
 const settings = useSettingsStore();
 const guided = useGuidedStore();
 
-const kind = ref<GuidedScopeKind>('universe');
-const connectionId = ref<string | null>(null);
-const brief = ref('');
-const templateOverride = ref('');
-const schemaOverride = ref('');
+// Inputs live in the guided store so closing the dialog (X/Escape) and
+// reopening keeps the in-progress brief, connection, kind, and overrides.
+const kind = computed<GuidedScopeKind>({
+  get: () => guided.inputs.kind,
+  set: (value) => {
+    guided.inputs.kind = value;
+  },
+});
+const connectionId = computed<string | null>({
+  get: () => guided.inputs.connectionId,
+  set: (value) => {
+    guided.inputs.connectionId = value;
+  },
+});
+const brief = computed<string>({
+  get: () => guided.inputs.brief,
+  set: (value) => {
+    guided.inputs.brief = value;
+  },
+});
+const templateOverride = computed<string>({
+  get: () => guided.inputs.template,
+  set: (value) => {
+    guided.inputs.template = value;
+  },
+});
+const schemaOverride = computed<string>({
+  get: () => guided.inputs.schema,
+  set: (value) => {
+    guided.inputs.schema = value;
+  },
+});
 
 const generating = ref(false);
 const generateError = ref<string | null>(null);
 const previewPending = ref(false);
 let previewTimer: ReturnType<typeof setTimeout> | null = null;
 let previewRequestSeq = 0;
-let connectionTouched = false;
 
 const kindOptions = computed(() => {
   const scopes = settings.guidedCatalog?.scopes ?? [];
@@ -91,7 +117,7 @@ function defaultConnectionId(): string | null {
 watch(
   () => [settings.loaded, settings.connections.map((c) => c.id).join(','), settings.connectionRoles],
   () => {
-    if (!connectionTouched) {
+    if (!guided.inputs.connectionTouched) {
       const preferred = defaultConnectionId();
       if (preferred) connectionId.value = preferred;
       return;
@@ -209,7 +235,7 @@ function onKindChange(value: unknown): void {
 }
 
 function onConnectionChange(value: unknown): void {
-  connectionTouched = true;
+  guided.inputs.connectionTouched = true;
   connectionId.value = typeof value === 'string' && value.length > 0 ? value : null;
 }
 
@@ -572,7 +598,7 @@ const briefDisplay = computed(() => truncateText(brief.value, 140));
   padding: 0.5rem;
   border-radius: 6px;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.05));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.05));
   min-width: 0;
 }
 .guided-raw-details {
@@ -586,7 +612,7 @@ const briefDisplay = computed(() => truncateText(brief.value, 140));
   margin: 0.3rem 0 0;
   padding: 0.4rem;
   border-radius: 5px;
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.08));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 10rem;

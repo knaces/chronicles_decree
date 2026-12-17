@@ -358,11 +358,13 @@ watch(
         hint="Edit sections in Form mode or the whole card in JSON mode"
         @update:model-value="replaceValue"
       >
-        <component
-          :is="sectionComponents[activeSection]"
-          v-if="sectionComponents[activeSection]"
-          :key="`${draft.entityId ?? 'new'}:${activeSection}`"
-        />
+        <KeepAlive :max="sections.length">
+          <component
+            :is="sectionComponents[activeSection]"
+            v-if="sectionComponents[activeSection]"
+            :key="`${draft.entityId ?? 'new'}:${activeSection}`"
+          />
+        </KeepAlive>
       </JsonFormEditor>
     </CollectionEditorShell>
 

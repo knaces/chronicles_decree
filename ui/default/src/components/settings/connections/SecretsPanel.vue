@@ -268,6 +268,9 @@ onMounted(() => {
   max-height: 26rem;
   overflow-y: auto;
 }
+.conn-items > * {
+  flex: 0 0 auto;
+}
 .conn-item {
   align-items: center;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));

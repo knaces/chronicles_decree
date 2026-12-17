@@ -221,7 +221,7 @@ watch(
           <li v-for="asset in assets" :key="asset.id" class="gallery-card u-col u-gap-1">
             <div
               class="u-flex"
-              style="height: 7rem; align-items: center; justify-content: center; overflow: hidden; background: var(--p-surface-100, rgba(127, 127, 127, 0.08)); border-radius: 6px"
+              style="height: 7rem; align-items: center; justify-content: center; overflow: hidden; background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08)); border-radius: 6px"
             >
               <img
                 v-if="assetUrl(asset) && !previewFailed[asset.id]"

@@ -361,7 +361,7 @@ const saving = computed(() => busy.value || media.inspector.saving);
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-surface-100, rgba(127, 127, 127, 0.08));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
 }
 .media-inspector-preview img {
   width: 100%;

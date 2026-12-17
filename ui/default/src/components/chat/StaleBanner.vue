@@ -74,13 +74,13 @@ function refresh(): void {
   align-items: center;
   padding: 0.4rem 0.75rem;
   border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-yellow-50, rgba(234, 179, 8, 0.12));
+  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
   color: var(--p-text-color, inherit);
   font-size: 0.875rem;
 }
 .stale-banner__icon {
   flex: none;
-  color: var(--p-yellow-600, #a16207);
+  color: var(--p-message-warn-color, #a16207);
 }
 .stale-banner__detail {
   font-size: 0.8rem;

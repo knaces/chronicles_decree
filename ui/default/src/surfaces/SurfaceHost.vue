@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // Lazy surface body host: resolves the registry definition, loads the body
-// component once (module cache), and renders Skeleton while loading with an
-// inline error + Retry fallback.
+// component once (module-level component cache; the earlier per-host map did
+// not share), and renders Skeleton while loading with an inline error + Retry
+// fallback. The child instance is keyed by surface + context values so the
+// same surface with a changed context never keeps stale state.
 import { computed, ref, shallowRef, watch } from 'vue';
 import type { Component } from 'vue';
 import { Button, Message, Skeleton } from 'openvue';
@@ -36,6 +38,23 @@ const resolvedContext = computed<SurfaceContext>(() => ({
   ...(props.context ?? {}),
   surfaceId: props.surfaceId,
 }));
+
+const instanceKey = computed<string>(() => {
+  const ctx = props.context;
+  if (!ctx) return props.surfaceId;
+  const extras = ctx.extra
+    ? JSON.stringify(Object.entries(ctx.extra).sort(([a], [b]) => a.localeCompare(b)))
+    : '';
+  return [
+    props.surfaceId,
+    ctx.chatId ?? '',
+    ctx.entityKind ?? '',
+    ctx.entityId ?? '',
+    ctx.tab ?? '',
+    ctx.turn ?? '',
+    extras,
+  ].join('|');
+});
 
 async function load(): Promise<void> {
   const seq = ++loadSeq;
@@ -105,6 +124,11 @@ watch(
         </div>
       </Message>
     </div>
-    <component :is="component" v-else-if="component" :context="resolvedContext" />
+    <component
+      :is="component"
+      v-else-if="component"
+      :key="instanceKey"
+      :context="resolvedContext"
+    />
   </div>
 </template>

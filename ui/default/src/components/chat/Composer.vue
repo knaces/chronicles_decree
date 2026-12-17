@@ -1261,7 +1261,7 @@ onMounted(() => {
   position: relative;
   padding: 0.5rem 0.75rem 0.65rem;
   border-top: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-surface-0, transparent);
+  background: var(--p-content-background, transparent);
 }
 .composer__input-wrap {
   position: relative;
@@ -1289,21 +1289,21 @@ onMounted(() => {
   align-items: flex-start;
   padding: 0.4rem 0.55rem;
   border-radius: 6px;
-  border: 1px solid var(--p-red-300, rgba(220, 38, 38, 0.4));
-  background: var(--p-red-50, rgba(220, 38, 38, 0.08));
-  color: var(--p-red-700, #991b1b);
+  border: 1px solid var(--p-message-error-border-color, rgba(220, 38, 38, 0.4));
+  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
+  color: var(--p-message-error-color, #991b1b);
   font-size: 0.85rem;
 }
 .composer__error-text {
   margin: 0;
-  color: var(--p-red-600, #b91c1c);
+  color: var(--p-message-error-color, #b91c1c);
   font-size: 0.85rem;
 }
 .composer__info {
   padding: 0.4rem 0.55rem;
   border-radius: 6px;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.05));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.05));
   font-size: 0.82rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1313,8 +1313,8 @@ onMounted(() => {
   flex-wrap: wrap;
   padding: 0.4rem 0.55rem;
   border-radius: 6px;
-  border: 1px solid var(--p-yellow-300, rgba(202, 138, 4, 0.45));
-  background: var(--p-yellow-50, rgba(234, 179, 8, 0.12));
+  border: 1px solid var(--p-message-warn-border-color, rgba(202, 138, 4, 0.45));
+  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
   font-size: 0.82rem;
 }
 .composer__link {
@@ -1339,8 +1339,8 @@ onMounted(() => {
   align-items: center;
   padding: 0.4rem 0.55rem;
   border-radius: 6px;
-  border: 1px solid var(--p-yellow-300, rgba(202, 138, 4, 0.45));
-  background: var(--p-yellow-50, rgba(234, 179, 8, 0.12));
+  border: 1px solid var(--p-message-warn-border-color, rgba(202, 138, 4, 0.45));
+  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
   font-size: 0.82rem;
   flex-wrap: wrap;
 }

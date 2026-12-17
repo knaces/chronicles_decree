@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import {
   Fieldset,
   InputText,
@@ -14,7 +14,6 @@ import type { CollectionEntity, UiError } from '@/stores';
 import {
   PROMPT_SCOPE_OPTIONS,
   asArray,
-  deepEqualJson,
   fieldDomId,
   formatJson,
   formatTagList,
@@ -26,6 +25,7 @@ import type { EditorCommandDef, RowBadge, ValidationIssue } from './collection-h
 import CollectionEditorShell from './CollectionEditorShell.vue';
 import ExportResultDialog from './ExportResultDialog.vue';
 import BundleImportExportDialog from './BundleImportExportDialog.vue';
+import { useSyncedTextList } from './useSyncedTextList';
 
 // Promptbook entry editor over the real promptbook.Entry shape: name,
 // placement (instruction|post), scope surfaces, tags, text, profile-reference
@@ -111,23 +111,17 @@ const scopeValues = computed<string[]>(() =>
   asArray<unknown>(value.value.scope).filter((entry): entry is string => typeof entry === 'string'),
 );
 
-const tagsText = ref(formatTagList(value.value.tags));
-let lastTags: string[] = asArray<string>(value.value.tags);
-function onTagsInput(text: string | undefined): void {
-  tagsText.value = text ?? '';
-  const next = parseTagList(tagsText.value);
-  lastTags = next;
-  setField('tags', next);
-}
-watch(
-  () => value.value.tags,
-  (raw) => {
-    const next = asArray<unknown>(raw).filter((entry): entry is string => typeof entry === 'string');
-    if (deepEqualJson(next, lastTags) && deepEqualJson(parseTagList(tagsText.value), lastTags)) return;
-    lastTags = next;
-    tagsText.value = formatTagList(next);
-  },
-);
+const {
+  text: tagsText,
+  onInput: onTagsInput,
+} = useSyncedTextList({
+  initial: value.value.tags,
+  read: () => value.value.tags,
+  format: formatTagList,
+  parse: (text) => parseTagList(text),
+  normalize: (raw) => asArray<unknown>(raw).filter((entry): entry is string => typeof entry === 'string'),
+  write: (next) => setField('tags', next),
+});
 
 const cleanPersisted = computed(
   () =>

@@ -216,10 +216,10 @@ function onEditKeydown(event: KeyboardEvent): void {
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
   border-radius: 8px;
-  background: var(--p-surface-0, transparent);
+  background: var(--p-content-background, transparent);
 }
 .message-card--user {
-  background: var(--p-surface-50, rgba(127, 127, 127, 0.04));
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.04));
 }
 .message-card--party {
   border-left: 3px solid var(--p-teal-400, #2dd4bf);
@@ -280,7 +280,7 @@ function onEditKeydown(event: KeyboardEvent): void {
 }
 .message-card__error {
   margin: 0;
-  color: var(--p-red-600, #b91c1c);
+  color: var(--p-message-error-color, #b91c1c);
   font-size: 0.82rem;
 }
 .message-card__select-hint {

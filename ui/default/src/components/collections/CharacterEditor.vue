@@ -12,7 +12,6 @@ import { useCollectionsStore, useGuidedStore } from '@/stores';
 import type { CollectionEntity, UiError } from '@/stores';
 import {
   asArray,
-  deepEqualJson,
   fieldDomId,
   formatJson,
   formatTagList,
@@ -34,6 +33,7 @@ import {
 } from '../lorebook/lorebook-helpers';
 import CollectionEditorShell from './CollectionEditorShell.vue';
 import JsonFieldEditor from './JsonFieldEditor.vue';
+import { useSyncedTextList } from './useSyncedTextList';
 import EntityGallery from './EntityGallery.vue';
 import ExportResultDialog from './ExportResultDialog.vue';
 import BundleImportExportDialog from './BundleImportExportDialog.vue';
@@ -143,24 +143,19 @@ function setField(path: string, next: unknown): void {
   collections.setField('characters', path, next);
 }
 
-// Tags text (General section) with local typing state.
-const tagsText = ref(formatTagList(value.value.tags));
-let lastTags: string[] = asArray<string>(value.value.tags);
-function onTagsInput(text: string | undefined): void {
-  tagsText.value = text ?? '';
-  const next = parseTagList(tagsText.value);
-  lastTags = next;
-  setField('tags', next);
-}
-watch(
-  () => value.value.tags,
-  (raw) => {
-    const next = asArray<unknown>(raw).filter((entry): entry is string => typeof entry === 'string');
-    if (deepEqualJson(next, lastTags) && deepEqualJson(parseTagList(tagsText.value), lastTags)) return;
-    lastTags = next;
-    tagsText.value = formatTagList(next);
-  },
-);
+// Tags text uses shared local-typing sync: our own draft write keeps raw text;
+// any external value change (JSON/reload/guided) resyncs the tags field.
+const {
+  text: tagsText,
+  onInput: onTagsInput,
+} = useSyncedTextList({
+  initial: value.value.tags,
+  read: () => value.value.tags,
+  format: formatTagList,
+  parse: (text) => parseTagList(text),
+  normalize: (raw) => asArray<unknown>(raw).filter((entry): entry is string => typeof entry === 'string'),
+  write: (next) => setField('tags', next),
+});
 
 function setConfig(next: unknown): void {
   setField('data.config', isPlainObject(next) ? next : {});
@@ -342,7 +337,7 @@ watch(
       @discard="handleDiscard"
       @close="handleClose"
     >
-      <div v-if="activeSection === 'general'" class="u-col u-gap-3">
+      <div v-show="activeSection === 'general'" class="u-col u-gap-3">
         <Fieldset legend="Identity">
           <div class="u-col u-gap-3">
             <div class="u-col u-gap-1">
@@ -392,7 +387,7 @@ watch(
         </Fieldset>
       </div>
 
-      <div v-else-if="activeSection === 'content'" class="u-col u-gap-3">
+      <div v-show="activeSection === 'content'" class="u-col u-gap-3">
         <Fieldset legend="Prose and party text">
           <div class="u-col u-gap-3">
             <div class="u-col u-gap-1">
@@ -439,7 +434,7 @@ watch(
         />
       </div>
 
-      <div v-else-if="activeSection === 'lore'" class="u-col u-gap-3">
+      <div v-show="activeSection === 'lore'" class="u-col u-gap-3">
         <EmbeddedLoreList
           kind="characters"
           path-prefix="data.entries"
@@ -450,7 +445,7 @@ watch(
         />
       </div>
 
-      <div v-else class="u-col u-gap-3">
+      <div v-show="activeSection === 'advanced'" class="u-col u-gap-3">
         <Fieldset legend="JSON config">
           <div class="u-col u-gap-1">
             <JsonFieldEditor
