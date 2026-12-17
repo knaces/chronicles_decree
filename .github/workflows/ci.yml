@@ -16,123 +16,74 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27"
-      - name: Vet
-        run: go vet ./...
-      - name: Format
-        run: test -z "$(gofmt -l .)"
-      - name: Lint
-        run: |
-          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
-          "$(go env GOPATH)/bin/golangci-lint" run ./...
-      - name: Build
-        run: go build ./...
-      - name: Test
-        run: go test -race -coverprofile=coverage.out ./...
-      - name: Coverage floors
-        run: go run ./cmd/covercheck -profile coverage.out
-      - name: Docs
-        run: go run ./cmd/docsgen -root .. -check
-      - name: Upload coverage
-        uses: actions/upload-artifact@v4
-        with:
-          name: go-coverage
-          path: server/coverage.out
+          cache-dependency-path: server/go.sum
+      - name: Verify (gofmt, vet, build, test, docsgen check)
+        run: bash scripts/verify.sh
 
-  webui:
+  ui-default:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: webui
+        working-directory: ui/default
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: webui/package-lock.json
+          cache-dependency-path: ui/default/package-lock.json
       - name: Install
         run: npm ci
-      - name: Build
-        run: npm run build
-      - name: Test
-        run: npm test
+      - name: Verify (typecheck, tests, boundary/allowlist/deps/contract checks)
+        run: npm run verify
 
-  e2e:
-    # Advisory browser smoke (landing, menus, settings, universe editor, and
-    # the reply path). Manual/tag-only and non-blocking until the runner
-    # image/browser is pinned (D-010).
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    continue-on-error: true
+  release-linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27"
+          cache-dependency-path: server/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: webui/package-lock.json
-      - name: Install webui deps
-        working-directory: webui
+          cache-dependency-path: ui/default/package-lock.json
+      - name: Install UI dependencies
+        working-directory: ui/default
         run: npm ci
-      - name: Build package
-        run: ./scripts/build.sh --target linux-amd64 --skip-tests
-      - name: Browser smoke
-        env:
-          CHRONICLES_BROWSER: google-chrome
-        run: ./scripts/e2e/run.sh --require-browser --reply
-
-  package:
-    # Release artifact: run on a version tag or manually from the Actions tab.
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        goarch: [amd64, arm64]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.27"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: webui/package-lock.json
-      - name: Install webui deps
-        working-directory: webui
-        run: npm ci
-      - name: Build package
-        run: ./scripts/build.sh --target linux-${{ matrix.goarch }} --skip-tests --tar
-      - name: Smoke test (amd64 only)
-        if: matrix.goarch == 'amd64'
+      - name: Build release bundle (linux-amd64)
+        run: bash scripts/build.sh --target linux-amd64
+      - name: Validate bundle (paths, VERSION/-version, installer check)
         run: |
           set -euo pipefail
-          ./builds/linux-amd64/chronicles-server -version
-          tmp="$(mktemp -d)"
-          CHRONICLES_DATA="$tmp/data" CHRONICLES_LISTEN=127.0.0.1:18080 \
-            ./builds/linux-amd64/chronicles-server &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true' EXIT
-          ok=0
-          for _ in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:18080/healthz >/dev/null 2>&1; then
-              ok=1
-              break
-            fi
-            sleep 0.5
+          for path in \
+            dist/linux-amd64/chronicles \
+            dist/linux-amd64/VERSION \
+            dist/linux-amd64/defaults \
+            dist/linux-amd64/themes/default \
+            dist/linux-amd64/companion \
+            dist/linux-amd64/install.sh \
+            dist/linux-amd64/chronicles.service; do
+            test -e "$path" || { echo "missing bundle path: $path" >&2; exit 1; }
           done
-          if [ "$ok" -ne 1 ]; then
-            echo "server did not answer /healthz" >&2
+          version="$(head -n 1 dist/linux-amd64/VERSION)"
+          actual="$(dist/linux-amd64/chronicles -version)"
+          if [ "$actual" != "$version" ]; then
+            echo "binary -version '$actual' does not match VERSION '$version'" >&2
             exit 1
           fi
-          kill "$pid"
-          wait "$pid" 2>/dev/null || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: chronicles-decree-linux-${{ matrix.goarch }}
-          path: builds/chronicles-decree-linux-${{ matrix.goarch }}.tar.gz
-          if-no-files-found: error
+          if [ -e dist/linux-amd64/defaults/AGENTS.md ]; then
+            echo "bundle defaults must not ship AGENTS.md" >&2
+            exit 1
+          fi
+          grep -Eq '(src|href)="/assets/' dist/linux-amd64/themes/default/index.html
+          bash dist/linux-amd64/install.sh --check
+          bash dist/linux-amd64/install.sh --dry-run >/dev/null
+      - name: Create release archive
+        run: |
+          set -euo pipefail
+          bash packaging/archive.sh --target linux-amd64
+          version="$(head -n 1 dist/linux-amd64/VERSION)"
+          test -f "dist/chronicles-$version-linux-amd64.tar.gz"

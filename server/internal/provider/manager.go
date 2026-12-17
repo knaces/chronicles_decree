@@ -1,0 +1,1086 @@
+package provider
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/secrets"
+	"chronicles-decree/server/internal/storage"
+	"chronicles-decree/server/internal/tokenizer"
+	vals "chronicles-decree/server/internal/values"
+)
+
+const apiColumns = `id, protocol, base_url, endpoint_mode, fixed_host, fixed_port,
+	auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency,
+	created_at, updated_at, revision`
+
+const connectionColumns = `id, name, type, api_id, model, tokenizer, context_size,
+	options_json, provider_config_json, extra_headers_json, max_concurrency,
+	scroll_json, cache_hints_json, party_json, created_at, updated_at, revision`
+
+// ConnectionReferenceChecker reports whether other domain data (chat settings
+// and party member connection ids) references a connection row. The provider
+// consults it on delete so referenced connections are never removed.
+type ConnectionReferenceChecker interface {
+	ConnectionReferenced(ctx context.Context, connectionID string) (bool, error)
+}
+
+// Manager owns the api_config and connection tables and runtime resolution.
+type Manager struct {
+	db                   *storage.DB
+	sec                  *secrets.Manager
+	reg                  *api.Registry
+	models               *modelinfo.Service
+	tok                  *tokenizer.Factory
+	clock                func() time.Time
+	client               *api.Client
+	ConnectionReferences ConnectionReferenceChecker
+	notifyChange         func(connectionID string)
+}
+
+// SetNotifier installs a nil-safe post-commit change callback fired after
+// committed connection or API writes that may change a resolved connection
+// identity. An empty connection id means every connection may be affected.
+func (m *Manager) SetNotifier(fn func(connectionID string)) { m.notifyChange = fn }
+
+func (m *Manager) publishChange(connectionID string) {
+	if m != nil && m.notifyChange != nil {
+		m.notifyChange(connectionID)
+	}
+}
+
+// New builds a provider manager. The clock drives created/updated timestamps.
+func New(db *storage.DB, sec *secrets.Manager, reg *api.Registry, models *modelinfo.Service, tok *tokenizer.Factory, clock func() time.Time) *Manager {
+	if clock == nil {
+		clock = time.Now
+	}
+	if reg == nil {
+		reg = api.DefaultRegistry()
+	}
+	if tok == nil {
+		tok = tokenizer.NewFactory()
+	}
+	return &Manager{
+		db:     db,
+		sec:    sec,
+		reg:    reg,
+		models: models,
+		tok:    tok,
+		clock:  clock,
+		client: api.NewClient(api.Options{}),
+	}
+}
+
+func (m *Manager) nowMillis() int64 {
+	return m.clock().UTC().UnixMilli()
+}
+
+func scanAPI(row storage.Row) (API, error) {
+	var out API
+	var headersJSON string
+	if err := row.Scan(
+		&out.ID, &out.Protocol, &out.BaseURL, &out.EndpointMode,
+		&out.FixedHost, &out.FixedPort, &out.AuthMode, &out.AuthHeader,
+		&out.SecretName, &headersJSON, &out.MaxConcurrency,
+		&out.CreatedAt, &out.UpdatedAt, &out.Revision,
+	); err != nil {
+		return API{}, err
+	}
+	headers, err := unmarshalStringMap(headersJSON)
+	if err != nil {
+		return API{}, fmt.Errorf("provider: decode api extra headers: %w", err)
+	}
+	out.ExtraHeaders = headers
+	return out, nil
+}
+
+func scanConnection(row storage.Row) (Connection, error) {
+	var out Connection
+	var optionsJSON, providerConfigJSON, headersJSON, scrollJSON, cacheHintsJSON, partyJSON string
+	if err := row.Scan(
+		&out.ID, &out.Name, &out.Type, &out.APIID, &out.Model, &out.Tokenizer,
+		&out.ContextSize, &optionsJSON, &providerConfigJSON, &headersJSON,
+		&out.MaxConcurrency, &scrollJSON, &cacheHintsJSON, &partyJSON,
+		&out.CreatedAt, &out.UpdatedAt, &out.Revision,
+	); err != nil {
+		return Connection{}, err
+	}
+	options, err := unmarshalObject(optionsJSON)
+	if err != nil {
+		return Connection{}, fmt.Errorf("provider: decode connection options: %w", err)
+	}
+	providerConfig, err := parseProviderConfig(json.RawMessage(providerConfigJSON))
+	if err != nil {
+		return Connection{}, fmt.Errorf("provider: decode connection provider_config: %w", err)
+	}
+	headers, err := unmarshalStringMap(headersJSON)
+	if err != nil {
+		return Connection{}, fmt.Errorf("provider: decode connection extra headers: %w", err)
+	}
+	scroll, err := unmarshalObject(scrollJSON)
+	if err != nil {
+		return Connection{}, fmt.Errorf("provider: decode connection scroll: %w", err)
+	}
+	cacheHints, err := parseCacheHints(json.RawMessage(cacheHintsJSON))
+	if err != nil {
+		return Connection{}, fmt.Errorf("provider: decode connection cache_hints: %w", err)
+	}
+	party, err := unmarshalObject(partyJSON)
+	if err != nil {
+		return Connection{}, fmt.Errorf("provider: decode connection party: %w", err)
+	}
+	out.Options = options
+	out.ProviderConfig = providerConfig
+	out.ExtraHeaders = headers
+	out.Scroll = scroll
+	out.CacheHints = cacheHints
+	out.Party = party
+	return out, nil
+}
+
+func validateHost(host string) error {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return errors.New("fixed_host is required")
+	}
+	if strings.ContainsAny(host, "/\\?#@ \t\r\n") {
+		return errors.New("fixed_host must be a host name or IP address")
+	}
+	if strings.Contains(host, ":") && !strings.Contains(host, "::") {
+		return errors.New("fixed_host must not include a port")
+	}
+	return nil
+}
+
+func validateAPIFields(ctx context.Context, m *Manager, a *API) error {
+	protocol, ok := m.reg.Get(a.Protocol)
+	if !ok {
+		return apperr.Validation("unknown protocol", a.Protocol)
+	}
+	a.Protocol = protocol.Name()
+	a.BaseURL = strings.TrimSpace(a.BaseURL)
+	a.EndpointMode = strings.ToLower(strings.TrimSpace(a.EndpointMode))
+	switch a.EndpointMode {
+	case "api":
+		u, err := url.Parse(a.BaseURL)
+		if err != nil || u.Scheme == "" || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			return apperr.Validation("base_url must be a valid http(s) URL", "base_url")
+		}
+	case "fixed":
+		a.FixedHost = strings.TrimSpace(a.FixedHost)
+		if err := validateHost(a.FixedHost); err != nil {
+			return apperr.Validation("invalid fixed endpoint", err.Error())
+		}
+		if a.FixedPort < 1 || a.FixedPort > 65535 {
+			return apperr.Validation("invalid fixed endpoint", "fixed_port must be in 1..65535")
+		}
+	case "client":
+		if !protocol.SupportsClientEndpoint() {
+			return apperr.Validation("endpoint mode not supported", "protocol does not support client endpoint mode")
+		}
+	default:
+		return apperr.Validation("invalid endpoint_mode", "endpoint_mode must be api, fixed, or client")
+	}
+	a.AuthMode = strings.ToLower(strings.TrimSpace(a.AuthMode))
+	switch a.AuthMode {
+	case "bearer", "x-api-key":
+		a.AuthHeader = ""
+	case "header":
+		a.AuthHeader = strings.TrimSpace(a.AuthHeader)
+		if a.AuthHeader == "" {
+			return apperr.Validation("auth_header is required when auth_mode is header", "auth_header")
+		}
+		if err := api.ValidateHeaders(map[string]string{a.AuthHeader: ""}); err != nil {
+			return apperr.Validation("invalid auth_header", err.Error())
+		}
+	default:
+		return apperr.Validation("invalid auth_mode", "auth_mode must be bearer, x-api-key, or header")
+	}
+	a.SecretName = strings.TrimSpace(a.SecretName)
+	if a.SecretName != "" {
+		if m.sec == nil {
+			return apperr.Internal(errors.New("provider: secrets manager is not configured"))
+		}
+		if _, err := m.sec.Get(ctx, a.SecretName); err != nil {
+			if apperr.Is(err, apperr.CodeNotFound) {
+				return apperr.Validation("secret not found", "secret_name")
+			}
+			return err
+		}
+	}
+	headers, err := validateExtraHeaders(a.ExtraHeaders)
+	if err != nil {
+		return err
+	}
+	a.ExtraHeaders = headers
+	if a.MaxConcurrency < 1 {
+		return apperr.Validation("max_concurrency must be >= 1", "max_concurrency")
+	}
+	return nil
+}
+
+func validateConnectionFields(ctx context.Context, m *Manager, c *Connection) error {
+	c.Type = strings.ToLower(strings.TrimSpace(c.Type))
+	if c.Type != "chat" && c.Type != "image" {
+		return apperr.Validation("invalid connection type", "type must be chat or image")
+	}
+	c.Name = strings.TrimSpace(c.Name)
+	c.APIID = strings.TrimSpace(c.APIID)
+	if c.APIID == "" {
+		return apperr.Validation("api_id is required", "api_id")
+	}
+	if _, err := m.GetAPI(ctx, c.APIID); err != nil {
+		if apperr.Is(err, apperr.CodeNotFound) {
+			return apperr.Validation("api not found", "api_id")
+		}
+		return err
+	}
+	c.Model = strings.TrimSpace(c.Model)
+	if c.Model == "" {
+		return apperr.Validation("model is required", "model")
+	}
+	tokenizerName, err := validateTokenizerName(c.Tokenizer)
+	if err != nil {
+		return err
+	}
+	c.Tokenizer = tokenizerName
+	if c.ContextSize <= 0 {
+		return apperr.Validation("context_size must be > 0", "context_size")
+	}
+	if c.MaxConcurrency < 1 {
+		return apperr.Validation("max_concurrency must be >= 1", "max_concurrency")
+	}
+	headers, err := validateExtraHeaders(c.ExtraHeaders)
+	if err != nil {
+		return err
+	}
+	c.ExtraHeaders = headers
+	if c.Scroll == nil {
+		c.Scroll = map[string]any{}
+	}
+	party, err := canonicalPartyMap(c.Party)
+	if err != nil {
+		return err
+	}
+	c.Party = party
+	return nil
+}
+
+// CreateAPI inserts one API row after strict validation.
+func (m *Manager) CreateAPI(ctx context.Context, in APIInput) (API, error) {
+	candidate := API{
+		ID:             uuid.NewString(),
+		Protocol:       in.Protocol,
+		BaseURL:        in.BaseURL,
+		EndpointMode:   in.EndpointMode,
+		FixedHost:      in.FixedHost,
+		FixedPort:      in.FixedPort,
+		AuthMode:       in.AuthMode,
+		AuthHeader:     in.AuthHeader,
+		SecretName:     in.SecretName,
+		ExtraHeaders:   vals.CloneMapNonNil(in.ExtraHeaders),
+		MaxConcurrency: in.MaxConcurrency,
+	}
+	if err := validateAPIFields(ctx, m, &candidate); err != nil {
+		return API{}, err
+	}
+	now := m.nowMillis()
+	candidate.CreatedAt = now
+	candidate.UpdatedAt = now
+	candidate.Revision = 1
+	headersJSON, err := marshalJSONObject(candidate.ExtraHeaders)
+	if err != nil {
+		return API{}, apperr.Internal(err)
+	}
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO api_config
+			(id, protocol, base_url, endpoint_mode, fixed_host, fixed_port,
+			 auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency,
+			 created_at, updated_at, revision)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			candidate.ID, candidate.Protocol, candidate.BaseURL, candidate.EndpointMode,
+			candidate.FixedHost, candidate.FixedPort, candidate.AuthMode, candidate.AuthHeader,
+			candidate.SecretName, headersJSON, candidate.MaxConcurrency,
+			candidate.CreatedAt, candidate.UpdatedAt, candidate.Revision)
+		return err
+	})
+	if err != nil {
+		return API{}, err
+	}
+	m.publishChange("")
+	return candidate, nil
+}
+
+// GetAPI returns one API row.
+func (m *Manager) GetAPI(ctx context.Context, id string) (API, error) {
+	var out API
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		row := tx.QueryRow(ctx, `SELECT `+apiColumns+` FROM api_config WHERE id = ?`, id)
+		apiRow, err := scanAPI(row)
+		if errors.Is(err, storage.ErrNoRows) {
+			return apperr.NotFound("api not found")
+		}
+		if err != nil {
+			return err
+		}
+		out = apiRow
+		return nil
+	})
+	if err != nil {
+		if _, ok := apperr.From(err); ok {
+			return API{}, err
+		}
+		if errors.Is(err, storage.ErrNoRows) {
+			return API{}, apperr.NotFound("api not found")
+		}
+		return API{}, apperr.Internal(err)
+	}
+	return out, nil
+}
+
+// ListAPIs returns all API rows ordered by creation.
+func (m *Manager) ListAPIs(ctx context.Context) ([]API, error) {
+	out := []API{}
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT `+apiColumns+` FROM api_config ORDER BY created_at, id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			apiRow, err := scanAPI(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, apiRow)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return out, nil
+}
+
+// UpdateAPI applies a partial patch with revision CAS.
+func (m *Manager) UpdateAPI(ctx context.Context, id string, expectedRevision int64, patch APIPatch) (API, error) {
+	current, err := m.GetAPI(ctx, id)
+	if err != nil {
+		return API{}, err
+	}
+	if expectedRevision != current.Revision {
+		return API{}, apperr.Conflict("api revision conflict", current)
+	}
+	candidate := current
+	candidate.ExtraHeaders = vals.CloneMapNonNil(current.ExtraHeaders)
+	if patch.Protocol != nil {
+		candidate.Protocol = *patch.Protocol
+	}
+	if patch.BaseURL != nil {
+		candidate.BaseURL = *patch.BaseURL
+	}
+	if patch.EndpointMode != nil {
+		candidate.EndpointMode = *patch.EndpointMode
+	}
+	if patch.FixedHost != nil {
+		candidate.FixedHost = *patch.FixedHost
+	}
+	if patch.FixedPort != nil {
+		candidate.FixedPort = *patch.FixedPort
+	}
+	if patch.AuthMode != nil {
+		candidate.AuthMode = *patch.AuthMode
+	}
+	if patch.AuthHeader != nil {
+		candidate.AuthHeader = *patch.AuthHeader
+	}
+	if patch.SecretName != nil {
+		candidate.SecretName = *patch.SecretName
+	}
+	if patch.ExtraHeaders != nil {
+		candidate.ExtraHeaders = vals.CloneMapNonNil(patch.ExtraHeaders)
+	}
+	if patch.MaxConcurrency != nil {
+		candidate.MaxConcurrency = *patch.MaxConcurrency
+	}
+	if err := validateAPIFields(ctx, m, &candidate); err != nil {
+		return API{}, err
+	}
+	headersJSON, err := marshalJSONObject(candidate.ExtraHeaders)
+	if err != nil {
+		return API{}, apperr.Internal(err)
+	}
+	now := m.nowMillis()
+	var updated API
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		matched, err := storage.ExecCAS(ctx, tx, `UPDATE api_config SET
+			protocol = ?, base_url = ?, endpoint_mode = ?, fixed_host = ?, fixed_port = ?,
+			auth_mode = ?, auth_header = ?, secret_name = ?, extra_headers_json = ?,
+			max_concurrency = ?, updated_at = ?, revision = revision + 1
+			WHERE id = ? AND revision = ?`,
+			candidate.Protocol, candidate.BaseURL, candidate.EndpointMode,
+			candidate.FixedHost, candidate.FixedPort, candidate.AuthMode, candidate.AuthHeader,
+			candidate.SecretName, headersJSON, candidate.MaxConcurrency, now,
+			id, expectedRevision)
+		if err != nil {
+			return err
+		}
+		if !matched {
+			row := tx.QueryRow(ctx, `SELECT `+apiColumns+` FROM api_config WHERE id = ?`, id)
+			latest, scanErr := scanAPI(row)
+			if errors.Is(scanErr, storage.ErrNoRows) {
+				return apperr.NotFound("api not found")
+			}
+			if scanErr != nil {
+				return scanErr
+			}
+			return apperr.Conflict("api revision conflict", latest)
+		}
+		row := tx.QueryRow(ctx, `SELECT `+apiColumns+` FROM api_config WHERE id = ?`, id)
+		latest, scanErr := scanAPI(row)
+		if scanErr != nil {
+			return scanErr
+		}
+		updated = latest
+		return nil
+	})
+	if err != nil {
+		if _, ok := apperr.From(err); ok {
+			return API{}, err
+		}
+		return API{}, apperr.Internal(err)
+	}
+	m.publishChange("")
+	return updated, nil
+}
+
+// DeleteAPI deletes an API row unless connections reference it.
+func (m *Manager) DeleteAPI(ctx context.Context, id string) error {
+	return m.deleteAPI(ctx, id, 0, false)
+}
+
+// DeleteAPIWithRevision deletes an API row with a revision precondition.
+func (m *Manager) DeleteAPIWithRevision(ctx context.Context, id string, expectedRevision int64) error {
+	return m.deleteAPI(ctx, id, expectedRevision, true)
+}
+
+func (m *Manager) deleteAPI(ctx context.Context, id string, expectedRevision int64, checkRevision bool) error {
+	err := m.db.Write(ctx, func(tx storage.Tx) error {
+		row := tx.QueryRow(ctx, `SELECT `+apiColumns+` FROM api_config WHERE id = ?`, id)
+		current, err := scanAPI(row)
+		if errors.Is(err, storage.ErrNoRows) {
+			return apperr.NotFound("api not found")
+		}
+		if err != nil {
+			return err
+		}
+		if checkRevision && current.Revision != expectedRevision {
+			return apperr.Conflict("api revision conflict", current)
+		}
+		var refs int64
+		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM connection WHERE api_id = ?`, id).Scan(&refs); err != nil {
+			return err
+		}
+		if refs > 0 {
+			return apperr.Conflict("api is referenced by connections", nil)
+		}
+		res, err := tx.Exec(ctx, `DELETE FROM api_config WHERE id = ?`, id)
+		if err != nil {
+			return err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return apperr.NotFound("api not found")
+		}
+		return nil
+	})
+	if err != nil {
+		if _, ok := apperr.From(err); ok {
+			return err
+		}
+		return apperr.Internal(err)
+	}
+	m.publishChange("")
+	return nil
+}
+
+// CreateConnection inserts one connection row after strict validation.
+func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Connection, error) {
+	candidate := Connection{
+		ID:             uuid.NewString(),
+		Name:           in.Name,
+		Type:           in.Type,
+		APIID:          in.APIID,
+		Model:          in.Model,
+		Tokenizer:      in.Tokenizer,
+		ContextSize:    in.ContextSize,
+		ExtraHeaders:   vals.CloneMapNonNil(in.ExtraHeaders),
+		MaxConcurrency: in.MaxConcurrency,
+	}
+	candidate.Type = strings.ToLower(strings.TrimSpace(candidate.Type))
+	if candidate.Type != "chat" && candidate.Type != "image" {
+		return Connection{}, apperr.Validation("invalid connection type", "type must be chat or image")
+	}
+	options, err := parseConnectionOptions(candidate.Type, in.Options)
+	if err != nil {
+		return Connection{}, err
+	}
+	providerConfig, err := parseProviderConfig(in.ProviderConfig)
+	if err != nil {
+		return Connection{}, err
+	}
+	scroll, scrollRaw, err := parseJSONObjectRaw(in.Scroll, "scroll")
+	if err != nil {
+		return Connection{}, err
+	}
+	cacheHints, err := parseCacheHints(in.CacheHints)
+	if err != nil {
+		return Connection{}, err
+	}
+	party, err := parsePartyMap(in.Party)
+	if err != nil {
+		return Connection{}, err
+	}
+	candidate.Options = options
+	candidate.ProviderConfig = providerConfig
+	candidate.Scroll = scroll
+	candidate.CacheHints = cacheHints
+	candidate.Party = party
+	if err := validateConnectionFields(ctx, m, &candidate); err != nil {
+		return Connection{}, err
+	}
+	now := m.nowMillis()
+	candidate.CreatedAt = now
+	candidate.UpdatedAt = now
+	candidate.Revision = 1
+
+	optionsJSON, err := marshalJSONObject(options)
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
+	}
+	providerConfigJSON, err := marshalJSONObject(providerConfig)
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
+	}
+	headersJSON, err := marshalJSONObject(candidate.ExtraHeaders)
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
+	}
+	cacheHintsJSON, err := marshalJSONObject(cacheHints)
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
+	}
+	partyRaw, err := marshalJSONObject(candidate.Party)
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
+	}
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO connection
+			(id, name, type, api_id, model, tokenizer, context_size,
+			 options_json, provider_config_json, extra_headers_json, max_concurrency,
+			 scroll_json, cache_hints_json, party_json, created_at, updated_at, revision)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			candidate.ID, candidate.Name, candidate.Type, candidate.APIID, candidate.Model,
+			candidate.Tokenizer, candidate.ContextSize, optionsJSON, providerConfigJSON,
+			headersJSON, candidate.MaxConcurrency, scrollRaw, cacheHintsJSON, partyRaw,
+			candidate.CreatedAt, candidate.UpdatedAt, candidate.Revision)
+		return err
+	})
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
+	}
+	m.publishChange(candidate.ID)
+	return candidate, nil
+}
+
+// GetConnection returns one connection row.
+func (m *Manager) GetConnection(ctx context.Context, id string) (Connection, error) {
+	var out Connection
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		row := tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM connection WHERE id = ?`, id)
+		conn, err := scanConnection(row)
+		if errors.Is(err, storage.ErrNoRows) {
+			return apperr.NotFound("connection not found")
+		}
+		if err != nil {
+			return err
+		}
+		out = conn
+		return nil
+	})
+	if err != nil {
+		if _, ok := apperr.From(err); ok {
+			return Connection{}, err
+		}
+		if errors.Is(err, storage.ErrNoRows) {
+			return Connection{}, apperr.NotFound("connection not found")
+		}
+		return Connection{}, apperr.Internal(err)
+	}
+	return out, nil
+}
+
+// ListConnections lists all connections or those for one API.
+func (m *Manager) ListConnections(ctx context.Context, apiID string) ([]Connection, error) {
+	apiID = strings.TrimSpace(apiID)
+	out := []Connection{}
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		var rows storage.Rows
+		var err error
+		if apiID == "" {
+			rows, err = tx.Query(ctx, `SELECT `+connectionColumns+` FROM connection ORDER BY created_at, id`)
+		} else {
+			rows, err = tx.Query(ctx, `SELECT `+connectionColumns+` FROM connection WHERE api_id = ? ORDER BY created_at, id`, apiID)
+		}
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			conn, err := scanConnection(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, conn)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return out, nil
+}
+
+// UpdateConnection applies a partial patch with revision CAS.
+func (m *Manager) UpdateConnection(ctx context.Context, id string, expectedRevision int64, patch ConnectionPatch) (Connection, error) {
+	current, err := m.GetConnection(ctx, id)
+	if err != nil {
+		return Connection{}, err
+	}
+	if expectedRevision != current.Revision {
+		return Connection{}, apperr.Conflict("connection revision conflict", current)
+	}
+	candidate := current
+	candidate.ExtraHeaders = vals.CloneMapNonNil(current.ExtraHeaders)
+	if patch.Name != nil {
+		candidate.Name = *patch.Name
+	}
+	if patch.Type != nil {
+		candidate.Type = *patch.Type
+	}
+	if patch.APIID != nil {
+		candidate.APIID = *patch.APIID
+	}
+	if patch.Model != nil {
+		candidate.Model = *patch.Model
+	}
+	if patch.Tokenizer != nil {
+		candidate.Tokenizer = *patch.Tokenizer
+	}
+	if patch.ContextSize != nil {
+		candidate.ContextSize = *patch.ContextSize
+	}
+	if patch.MaxConcurrency != nil {
+		candidate.MaxConcurrency = *patch.MaxConcurrency
+	}
+	if patch.ExtraHeaders != nil {
+		candidate.ExtraHeaders = vals.CloneMapNonNil(patch.ExtraHeaders)
+	}
+	candidateType := strings.ToLower(strings.TrimSpace(candidate.Type))
+	typeChanged := candidateType != strings.ToLower(strings.TrimSpace(current.Type))
+	optionsJSON := ""
+	if len(patch.Options) > 0 {
+		options, err := parseConnectionOptions(candidateType, patch.Options)
+		if err != nil {
+			return Connection{}, err
+		}
+		candidate.Options = options
+		optionsJSON, err = marshalJSONObject(options)
+		if err != nil {
+			return Connection{}, apperr.Internal(err)
+		}
+	} else if typeChanged {
+		rawExisting, err := marshalJSONObject(candidate.Options)
+		if err != nil {
+			return Connection{}, apperr.Internal(err)
+		}
+		options, err := parseConnectionOptions(candidateType, json.RawMessage(rawExisting))
+		if err != nil {
+			return Connection{}, err
+		}
+		candidate.Options = options
+		optionsJSON, err = marshalJSONObject(options)
+		if err != nil {
+			return Connection{}, apperr.Internal(err)
+		}
+	} else {
+		raw, err := marshalJSONObject(candidate.Options)
+		if err != nil {
+			return Connection{}, apperr.Internal(err)
+		}
+		optionsJSON = raw
+	}
+	if len(patch.ProviderConfig) > 0 {
+		cfg, err := parseProviderConfig(patch.ProviderConfig)
+		if err != nil {
+			return Connection{}, err
+		}
+		candidate.ProviderConfig = cfg
+	}
+	providerConfigJSON, err := marshalJSONObject(candidate.ProviderConfig)
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
+	}
+	scrollRaw := ""
+	if len(patch.Scroll) > 0 {
+		scroll, raw, err := parseJSONObjectRaw(patch.Scroll, "scroll")
+		if err != nil {
+			return Connection{}, err
+		}
+		candidate.Scroll = scroll
+		scrollRaw = raw
+	} else {
+		raw, err := marshalJSONObject(candidate.Scroll)
+		if err != nil {
+			return Connection{}, apperr.Internal(err)
+		}
+		scrollRaw = raw
+	}
+	if len(patch.CacheHints) > 0 {
+		hints, err := parseCacheHints(patch.CacheHints)
+		if err != nil {
+			return Connection{}, err
+		}
+		candidate.CacheHints = hints
+	}
+	cacheHintsJSON, err := marshalJSONObject(candidate.CacheHints)
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
+	}
+	if len(patch.Party) > 0 {
+		party, err := parsePartyMap(patch.Party)
+		if err != nil {
+			return Connection{}, err
+		}
+		candidate.Party = party
+	}
+	if err := validateConnectionFields(ctx, m, &candidate); err != nil {
+		return Connection{}, err
+	}
+	partyRaw, err := marshalJSONObject(candidate.Party)
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
+	}
+	headersJSON, err := marshalJSONObject(candidate.ExtraHeaders)
+	if err != nil {
+		return Connection{}, apperr.Internal(err)
+	}
+	now := m.nowMillis()
+	var updated Connection
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		matched, err := storage.ExecCAS(ctx, tx, `UPDATE connection SET
+			name = ?, type = ?, api_id = ?, model = ?, tokenizer = ?, context_size = ?,
+			options_json = ?, provider_config_json = ?, extra_headers_json = ?,
+			max_concurrency = ?, scroll_json = ?, cache_hints_json = ?, party_json = ?,
+			updated_at = ?, revision = revision + 1
+			WHERE id = ? AND revision = ?`,
+			candidate.Name, candidate.Type, candidate.APIID, candidate.Model, candidate.Tokenizer,
+			candidate.ContextSize, optionsJSON, providerConfigJSON, headersJSON,
+			candidate.MaxConcurrency, scrollRaw, cacheHintsJSON, partyRaw, now,
+			id, expectedRevision)
+		if err != nil {
+			return err
+		}
+		if !matched {
+			row := tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM connection WHERE id = ?`, id)
+			latest, scanErr := scanConnection(row)
+			if errors.Is(scanErr, storage.ErrNoRows) {
+				return apperr.NotFound("connection not found")
+			}
+			if scanErr != nil {
+				return scanErr
+			}
+			return apperr.Conflict("connection revision conflict", latest)
+		}
+		row := tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM connection WHERE id = ?`, id)
+		latest, scanErr := scanConnection(row)
+		if scanErr != nil {
+			return scanErr
+		}
+		updated = latest
+		return nil
+	})
+	if err != nil {
+		if _, ok := apperr.From(err); ok {
+			return Connection{}, err
+		}
+		return Connection{}, apperr.Internal(err)
+	}
+	m.publishChange(updated.ID)
+	return updated, nil
+}
+
+// ResetTx deletes all connections and API configurations owned by provider
+// inside tx.
+func (m *Manager) ResetTx(ctx context.Context, tx storage.Tx) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM connection`); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM api_config`)
+	return err
+}
+
+// DeleteConnection deletes a connection row unconditionally.
+func (m *Manager) DeleteConnection(ctx context.Context, id string) error {
+	return m.deleteConnection(ctx, id, 0, false)
+}
+
+// DeleteConnectionWithRevision deletes a connection with a revision
+// precondition.
+func (m *Manager) DeleteConnectionWithRevision(ctx context.Context, id string, expectedRevision int64) error {
+	return m.deleteConnection(ctx, id, expectedRevision, true)
+}
+
+func (m *Manager) deleteConnection(ctx context.Context, id string, expectedRevision int64, checkRevision bool) error {
+	current, err := m.GetConnection(ctx, id)
+	if err != nil {
+		return err
+	}
+	if checkRevision && current.Revision != expectedRevision {
+		return apperr.Conflict("connection revision conflict", current)
+	}
+	if m.ConnectionReferences != nil {
+		referenced, err := m.ConnectionReferences.ConnectionReferenced(ctx, id)
+		if err != nil {
+			if _, ok := apperr.From(err); ok {
+				return err
+			}
+			return apperr.Internal(err)
+		}
+		if referenced {
+			return apperr.Conflict("connection is referenced", nil)
+		}
+	}
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		matched, err := storage.ExecCAS(ctx, tx, `DELETE FROM connection WHERE id = ? AND revision = ?`, id, current.Revision)
+		if err != nil {
+			return err
+		}
+		if matched {
+			return nil
+		}
+		row := tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM connection WHERE id = ?`, id)
+		latest, scanErr := scanConnection(row)
+		if errors.Is(scanErr, storage.ErrNoRows) {
+			return apperr.NotFound("connection not found")
+		}
+		if scanErr != nil {
+			return scanErr
+		}
+		return apperr.Conflict("connection revision conflict", latest)
+	})
+	if err != nil {
+		if _, ok := apperr.From(err); ok {
+			return err
+		}
+		return apperr.Internal(err)
+	}
+	m.publishChange(id)
+	return nil
+}
+
+// SecretReferenced reports whether any API row references a secret name.
+func (m *Manager) SecretReferenced(ctx context.Context, name string) (bool, error) {
+	var count int64
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		return tx.QueryRow(ctx, `SELECT COUNT(*) FROM api_config WHERE secret_name = ?`, name).Scan(&count)
+	})
+	if err != nil {
+		return false, apperr.Internal(err)
+	}
+	return count > 0, nil
+}
+
+// EffectiveConcurrency returns min(api.MaxConcurrency, conn.MaxConcurrency).
+func (m *Manager) EffectiveConcurrency(api API, conn Connection) int {
+	if api.MaxConcurrency < conn.MaxConcurrency {
+		return api.MaxConcurrency
+	}
+	return conn.MaxConcurrency
+}
+
+// ProviderIdentityKey hashes the canonical provider identity: version tag,
+// protocol, normalized base URL, secret account label, model, and the
+// cache-affecting request shape (routing + reasoning/effort/thinking flags).
+func ProviderIdentityKey(api API, conn Connection, secretAccount string) string {
+	routing := conn.ProviderConfig.RoutingMap()
+	shape := map[string]any{}
+	if len(routing) > 0 {
+		shape["provider_routing"] = routing
+	}
+	options := connectionOptionsMap(conn.Options)
+	extra, _ := options["extra_params"].(map[string]any)
+	cacheKeys := []string{"reasoning", "reasoning_effort", "effort", "thinking", "include_reasoning", "verbosity"}
+	cacheFlags := map[string]any{}
+	for _, key := range cacheKeys {
+		if value, ok := options[key]; ok && !isEmptyCacheValue(value) {
+			cacheFlags[key] = value
+		}
+		if value, ok := extra[key]; ok && !isEmptyCacheValue(value) {
+			cacheFlags[key] = value
+		}
+	}
+	for key, value := range cacheFlags {
+		shape[key] = value
+	}
+	shapeJSON, err := json.Marshal(shape)
+	if err != nil {
+		shapeJSON = []byte("{}")
+	}
+
+	h := sha256.New()
+	line := func(value string) {
+		_, _ = h.Write([]byte(value))
+		_, _ = h.Write([]byte{'\n'})
+	}
+	line("cd-provider-v1")
+	line(strings.ToLower(strings.TrimSpace(api.Protocol)))
+	line(normalizedBase(api))
+	line(strings.TrimSpace(secretAccount))
+	line(strings.TrimSpace(conn.Model))
+	line(string(shapeJSON))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func normalizedBase(api API) string {
+	switch strings.ToLower(strings.TrimSpace(api.EndpointMode)) {
+	case "fixed":
+		return fmt.Sprintf("fixed:%s:%d", strings.TrimSpace(api.FixedHost), api.FixedPort)
+	case "client":
+		return "client"
+	default:
+		return strings.TrimRight(strings.TrimSpace(api.BaseURL), "/")
+	}
+}
+
+func isEmptyCacheValue(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(v) == ""
+	}
+	return false
+}
+
+func connectionOptionsMap(options any) map[string]any {
+	if options == nil {
+		return map[string]any{}
+	}
+	if m, ok := options.(map[string]any); ok {
+		if m == nil {
+			return map[string]any{}
+		}
+		return m
+	}
+	return map[string]any{}
+}
+
+// CounterForConnection returns the token counter for a connection, or the
+// default counter when connectionID is empty. It does not decrypt secrets.
+func (m *Manager) CounterForConnection(ctx context.Context, connectionID string) (tokenizer.Counter, error) {
+	id := strings.TrimSpace(connectionID)
+	if id == "" {
+		return m.tok.ForConnection("", ""), nil
+	}
+	conn, err := m.GetConnection(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return m.tok.ForConnection(conn.Tokenizer, conn.Model), nil
+}
+
+// ResolveConnection builds a runtime snapshot without decrypting secrets.
+func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionSnapshot, error) {
+	conn, err := m.GetConnection(ctx, id)
+	if err != nil {
+		return ConnectionSnapshot{}, err
+	}
+	apiRow, err := m.GetAPI(ctx, conn.APIID)
+	if err != nil {
+		return ConnectionSnapshot{}, err
+	}
+	account := ""
+	if apiRow.SecretName != "" {
+		if m.sec == nil {
+			return ConnectionSnapshot{}, apperr.Internal(errors.New("provider: secrets manager is not configured"))
+		}
+		info, err := m.sec.Get(ctx, apiRow.SecretName)
+		if err != nil {
+			if apperr.Is(err, apperr.CodeNotFound) {
+				return ConnectionSnapshot{}, apperr.NotConfigured(fmt.Sprintf("secret %q is not configured", apiRow.SecretName))
+			}
+			return ConnectionSnapshot{}, err
+		}
+		account = info.Account
+	}
+	options := connectionOptionsMap(conn.Options)
+	counter := m.tok.ForConnection(conn.Tokenizer, conn.Model)
+	extraHeaders := map[string]string{}
+	for k, v := range apiRow.ExtraHeaders {
+		extraHeaders[k] = v
+	}
+	for k, v := range conn.ExtraHeaders {
+		extraHeaders[k] = v
+	}
+	scroll := vals.CloneMap(conn.Scroll)
+	if scroll == nil {
+		scroll = map[string]any{}
+	}
+	party := vals.CloneMap(conn.Party)
+	if party == nil {
+		party = map[string]any{}
+	}
+	snap := ConnectionSnapshot{
+		ID:                  conn.ID,
+		Type:                conn.Type,
+		Model:               conn.Model,
+		ProviderIdentityKey: ProviderIdentityKey(apiRow, conn, account),
+		Protocol:            apiRow.Protocol,
+		APIID:               apiRow.ID,
+		Endpoint: api.Endpoint{
+			Mode:    apiRow.EndpointMode,
+			BaseURL: apiRow.BaseURL,
+			Host:    apiRow.FixedHost,
+			Port:    apiRow.FixedPort,
+		},
+		SecretName:     apiRow.SecretName,
+		SecretAccount:  account,
+		ContextSize:    conn.ContextSize,
+		TokenizerName:  counter.Encoding(),
+		Counter:        counter,
+		Options:        vals.CloneMap(options),
+		ProviderConfig: conn.ProviderConfig,
+		ExtraHeaders:   extraHeaders,
+		Scroll:         scroll,
+		CacheHints:     conn.CacheHints,
+		Party:          party,
+		MaxConcurrency: m.EffectiveConcurrency(apiRow, conn),
+	}
+	return snap, nil
+}

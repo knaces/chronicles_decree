@@ -1,0 +1,140 @@
+package compressor
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+const (
+	llmResponseLimit   = 8 << 20
+	llmErrorSnippet    = 512
+	compressPathSuffix = "/compress"
+)
+
+// LLMLinguaOptions carries the per-instance sidecar settings.
+type LLMLinguaOptions struct {
+	Model           string
+	Quantize        string
+	ForceTokens     []string
+	DropConsecutive bool
+	Timeout         time.Duration
+}
+
+// LLMLingua is the HTTP sidecar provider.
+type LLMLingua struct {
+	endpoint        string
+	model           string
+	quantize        string
+	forceTokens     []string
+	dropConsecutive bool
+	client          *http.Client
+}
+
+// NewLLMLingua builds a sidecar provider. endpoint may be either the sidecar
+// base URL or its full /compress URL. A missing endpoint makes Compress return
+// an error without touching caller text.
+func NewLLMLingua(endpoint string, opts LLMLinguaOptions) *LLMLingua {
+	tokens := make([]string, 0, len(opts.ForceTokens))
+	tokens = append(tokens, opts.ForceTokens...)
+	return &LLMLingua{
+		endpoint:        compressEndpoint(endpoint),
+		model:           opts.Model,
+		quantize:        strings.TrimSpace(opts.Quantize),
+		forceTokens:     tokens,
+		dropConsecutive: opts.DropConsecutive,
+		client:          &http.Client{Timeout: opts.Timeout},
+	}
+}
+
+func compressEndpoint(endpoint string) string {
+	ep := strings.TrimRight(strings.TrimSpace(endpoint), "/")
+	if ep == "" {
+		return ""
+	}
+	if strings.HasSuffix(ep, compressPathSuffix) {
+		return ep
+	}
+	return ep + compressPathSuffix
+}
+
+// Name implements Provider.
+func (l *LLMLingua) Name() string { return "llmlingua2" }
+
+type llmRequest struct {
+	Text            string   `json:"text"`
+	Rate            float64  `json:"rate"`
+	Model           string   `json:"model"`
+	Quantize        string   `json:"quantize,omitempty"`
+	ForceTokens     []string `json:"force_tokens"`
+	DropConsecutive bool     `json:"drop_consecutive"`
+}
+
+type llmResponse struct {
+	Text string `json:"text"`
+}
+
+// Compress implements Provider. Empty input is unchanged without a request.
+// Sidecar errors (transport, non-2xx, malformed/oversized body, empty text
+// response) return an error and leave the caller's text unchanged.
+func (l *LLMLingua) Compress(ctx context.Context, text string, rate float64) (string, error) {
+	if l == nil {
+		return text, errors.New("compressor: llmlingua provider is not configured")
+	}
+	if strings.TrimSpace(text) == "" {
+		return text, nil
+	}
+	if l.endpoint == "" {
+		return text, errors.New("compressor: sidecar endpoint is not configured")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	body, err := json.Marshal(llmRequest{
+		Text:            text,
+		Rate:            rate,
+		Model:           l.model,
+		Quantize:        l.quantize,
+		ForceTokens:     l.forceTokens,
+		DropConsecutive: l.dropConsecutive,
+	})
+	if err != nil {
+		return text, fmt.Errorf("compressor: encode request: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.endpoint, bytes.NewReader(body))
+	if err != nil {
+		return text, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	res, err := l.client.Do(req)
+	if err != nil {
+		return text, fmt.Errorf("compressor: sidecar request: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		snippet, _ := io.ReadAll(io.LimitReader(res.Body, llmErrorSnippet))
+		return text, fmt.Errorf("compressor: sidecar status %d: %s", res.StatusCode, strings.TrimSpace(string(snippet)))
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, llmResponseLimit+1))
+	if err != nil {
+		return text, fmt.Errorf("compressor: read sidecar response: %w", err)
+	}
+	if len(data) > llmResponseLimit {
+		return text, errors.New("compressor: sidecar response too large")
+	}
+	var out llmResponse
+	if err := json.Unmarshal(data, &out); err != nil {
+		return text, fmt.Errorf("compressor: decode sidecar response: %w", err)
+	}
+	if strings.TrimSpace(out.Text) == "" {
+		return text, errors.New("compressor: sidecar returned empty text")
+	}
+	return out.Text, nil
+}

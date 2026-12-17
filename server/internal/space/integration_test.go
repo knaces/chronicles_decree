@@ -1,0 +1,480 @@
+package space_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/catalog"
+	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/config"
+	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/promptbook"
+	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/quickreply"
+	"chronicles-decree/server/internal/space"
+	"chronicles-decree/server/internal/storage"
+	"chronicles-decree/server/internal/uistate"
+	"chronicles-decree/server/internal/universe"
+)
+
+type spaceFixtures struct {
+	apiID      string
+	connID     string
+	universeID string
+	uiKey      string
+}
+
+func seedSpaceFixtures(t *testing.T, sp *space.Space) spaceFixtures {
+	t.Helper()
+	ctx := context.Background()
+	var fx spaceFixtures
+
+	if _, err := sp.Secrets.Set(ctx, "secret1", "plaintext", ""); err != nil {
+		t.Fatalf("Secrets.Set: %v", err)
+	}
+	apiRow, err := sp.Providers.CreateAPI(ctx, provider.APIInput{
+		Protocol:       "openai",
+		BaseURL:        "http://127.0.0.1:9999/v1",
+		EndpointMode:   "api",
+		AuthMode:       "bearer",
+		SecretName:     "secret1",
+		MaxConcurrency: 1,
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	fx.apiID = apiRow.ID
+	conn, err := sp.Providers.CreateConnection(ctx, provider.ConnectionInput{
+		Name:           "conn1",
+		Type:           "chat",
+		APIID:          apiRow.ID,
+		Model:          "gpt-test",
+		ContextSize:    4096,
+		MaxConcurrency: 1,
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	fx.connID = conn.ID
+
+	card, err := sp.Universes.Create(ctx, universe.CardInput{
+		Name: "Reset World",
+		Data: universe.CardData{},
+	})
+	if err != nil {
+		t.Fatalf("Universes.Create: %v", err)
+	}
+	fx.universeID = card.ID
+	if _, err := sp.Characters.Create(ctx, character.SheetInput{
+		Name: "Reset Hero",
+		Data: character.SheetData{
+			Description: character.Entry{Content: "desc"},
+			Notes:       character.Entry{Content: "notes"},
+		},
+	}); err != nil {
+		t.Fatalf("Characters.Create: %v", err)
+	}
+	if _, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Reset Book"}); err != nil {
+		t.Fatalf("Lorebooks.CreateBook: %v", err)
+	}
+	if _, err := sp.Promptbook.Create(ctx, promptbook.Input{
+		Name:      "Reset Prompt",
+		Placement: "instruction",
+		Text:      "hello",
+	}); err != nil {
+		t.Fatalf("Promptbook.Create: %v", err)
+	}
+	if _, err := sp.QuickReplies.Create(ctx, quickreply.Input{Name: "Reset Reply", Text: "hi"}); err != nil {
+		t.Fatalf("QuickReplies.Create: %v", err)
+	}
+	fx.uiKey = "panel"
+	value := json.RawMessage(`{"open":true}`)
+	if _, err := sp.UIState.Put(ctx, "ui1", "layout", fx.uiKey, uistate.PutRequest{Revision: 0, Value: &value}); err != nil {
+		t.Fatalf("UIState.Put: %v", err)
+	}
+	return fx
+}
+
+func TestSpaceOpensManagersAndResetHooksRespectKeepFlags(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	clk := newTestClock()
+	m := space.NewManager(dataDir, loadShippedDefaults(t), clk.Now, space.Options{IdleTTL: time.Hour})
+	t.Cleanup(func() { _ = m.Close(ctx) })
+
+	const accountID = "acct-w2w6"
+	sp, release, err := m.BeginUse(ctx, accountID)
+	if err != nil {
+		t.Fatalf("BeginUse: %v", err)
+	}
+	defer release()
+
+	if sp.Secrets == nil || sp.Providers == nil || sp.Universes == nil || sp.Characters == nil ||
+		sp.Lorebooks == nil || sp.Promptbook == nil || sp.QuickReplies == nil || sp.Catalog == nil ||
+		sp.Sharing == nil || sp.UIState == nil {
+		t.Fatal("space did not populate W2/W6 managers")
+	}
+
+	// Shipped promptbook seeds are materialized on open and tracked in
+	// provenance under the promptbook unit.
+	seededEntries, err := sp.Promptbook.List(ctx)
+	if err != nil {
+		t.Fatalf("Promptbook.List: %v", err)
+	}
+	seededIDs := map[string]bool{}
+	for _, entry := range seededEntries {
+		seededIDs[entry.ID] = true
+	}
+	for _, id := range []string{"user_agency", "image_trigger"} {
+		if !seededIDs[id] {
+			t.Fatalf("shipped promptbook seed %q missing from %v", id, seededEntries)
+		}
+	}
+	prov, err := sp.Seeds.Provenance(ctx)
+	if err != nil {
+		t.Fatalf("Seeds.Provenance: %v", err)
+	}
+	seededPromptbookPaths := map[string]bool{}
+	for _, item := range prov {
+		if item.Unit == "promptbook" && item.Status == "seeded" {
+			seededPromptbookPaths[item.Path] = true
+		}
+	}
+	for _, path := range []string{"promptbook.user_agency", "promptbook.image_trigger"} {
+		if !seededPromptbookPaths[path] {
+			t.Fatalf("promptbook provenance seed %q missing: %+v", path, prov)
+		}
+	}
+
+	assertSeedResetApplied := func() {
+		t.Helper()
+		snap, err := sp.Profile.Get(ctx)
+		if err != nil {
+			t.Fatalf("Profile.Get: %v", err)
+		}
+		if _, ok := config.GetPath(snap.Values, "generation.api_slots"); !ok {
+			t.Fatalf("seeds not reapplied after reset: %v", snap.Values)
+		}
+	}
+	assertLibrariesCleared := func() {
+		t.Helper()
+		if cards, err := sp.Universes.List(ctx); err != nil || len(cards) != 0 {
+			t.Fatalf("universes after reset = %v, err %v", cards, err)
+		}
+		if sheets, err := sp.Characters.List(ctx); err != nil || len(sheets) != 0 {
+			t.Fatalf("characters after reset = %v, err %v", sheets, err)
+		}
+		if books, err := sp.Lorebooks.ListBooks(ctx); err != nil || len(books) != 0 {
+			t.Fatalf("lorebooks after reset = %v, err %v", books, err)
+		}
+		entries, err := sp.Promptbook.List(ctx)
+		if err != nil {
+			t.Fatalf("promptbook after reset: %v", err)
+		}
+		resetIDs := map[string]bool{}
+		for _, entry := range entries {
+			resetIDs[entry.ID] = true
+			if entry.Name == "Reset Prompt" {
+				t.Fatalf("user promptbook survived reset: %+v", entries)
+			}
+		}
+		if len(entries) != 2 || !resetIDs["user_agency"] || !resetIDs["image_trigger"] {
+			t.Fatalf("promptbook after reset = %v, want shipped seeds only", entries)
+		}
+		if replies, err := sp.QuickReplies.List(ctx); err != nil || len(replies) != 0 {
+			t.Fatalf("quick replies after reset = %v, err %v", replies, err)
+		}
+	}
+	assertUIStateCleared := func() {
+		t.Helper()
+		if _, err := sp.UIState.Get(ctx, "ui1", "layout", "panel", ""); !apperr.Is(err, apperr.CodeNotFound) {
+			t.Fatalf("ui-state after reset err = %v, want not_found", err)
+		}
+	}
+
+	// Both keep flags false: providers, libraries, and ui-state clear.
+	seedSpaceFixtures(t, sp)
+	if err := sp.Seeds.ResetProfile(ctx, false, false); err != nil {
+		t.Fatalf("ResetProfile(false,false): %v", err)
+	}
+	if secrets, err := sp.Secrets.List(ctx); err != nil || len(secrets) != 0 {
+		t.Fatalf("secrets after full reset = %v, err %v", secrets, err)
+	}
+	if apis, err := sp.Providers.ListAPIs(ctx); err != nil || len(apis) != 0 {
+		t.Fatalf("apis after full reset = %v, err %v", apis, err)
+	}
+	if conns, err := sp.Providers.ListConnections(ctx, ""); err != nil || len(conns) != 0 {
+		t.Fatalf("connections after full reset = %v, err %v", conns, err)
+	}
+	assertLibrariesCleared()
+	assertUIStateCleared()
+	assertSeedResetApplied()
+
+	// Both flags true: providers survive; libraries and ui-state still clear.
+	seedSpaceFixtures(t, sp)
+	if err := sp.Seeds.ResetProfile(ctx, true, true); err != nil {
+		t.Fatalf("ResetProfile(true,true): %v", err)
+	}
+	if secrets, err := sp.Secrets.List(ctx); err != nil || len(secrets) != 1 {
+		t.Fatalf("secrets after keep reset = %v, err %v", secrets, err)
+	}
+	if apis, err := sp.Providers.ListAPIs(ctx); err != nil || len(apis) != 1 {
+		t.Fatalf("apis after keep reset = %v, err %v", apis, err)
+	}
+	if conns, err := sp.Providers.ListConnections(ctx, ""); err != nil || len(conns) != 1 {
+		t.Fatalf("connections after keep reset = %v, err %v", conns, err)
+	}
+	assertLibrariesCleared()
+	assertUIStateCleared()
+	assertSeedResetApplied()
+
+	// Keep connections, drop secrets.
+	if err := sp.Seeds.ResetProfile(ctx, true, false); err != nil {
+		t.Fatalf("ResetProfile(true,false): %v", err)
+	}
+	if apis, err := sp.Providers.ListAPIs(ctx); err != nil || len(apis) != 1 {
+		t.Fatalf("apis after keep-connections reset = %v, err %v", apis, err)
+	}
+	if conns, err := sp.Providers.ListConnections(ctx, ""); err != nil || len(conns) != 1 {
+		t.Fatalf("connections after keep-connections reset = %v, err %v", conns, err)
+	}
+	if secrets, err := sp.Secrets.List(ctx); err != nil || len(secrets) != 0 {
+		t.Fatalf("secrets after drop-secrets reset = %v, err %v", secrets, err)
+	}
+
+	// Drop connections, keep the secret.
+	if _, err := sp.Secrets.Set(ctx, "secret1", "plaintext", ""); err != nil {
+		t.Fatalf("Secrets.Set (recreate): %v", err)
+	}
+	if err := sp.Seeds.ResetProfile(ctx, false, true); err != nil {
+		t.Fatalf("ResetProfile(false,true): %v", err)
+	}
+	if apis, err := sp.Providers.ListAPIs(ctx); err != nil || len(apis) != 0 {
+		t.Fatalf("apis after drop-connections reset = %v, err %v", apis, err)
+	}
+	if conns, err := sp.Providers.ListConnections(ctx, ""); err != nil || len(conns) != 0 {
+		t.Fatalf("connections after drop-connections reset = %v, err %v", conns, err)
+	}
+	if secrets, err := sp.Secrets.List(ctx); err != nil || len(secrets) != 1 {
+		t.Fatalf("secrets after drop-connections reset = %v, err %v", secrets, err)
+	}
+}
+
+func TestShippedTemplatesLoadAndImport(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	clk := newTestClock()
+	m := space.NewManager(dataDir, loadShippedDefaults(t), clk.Now, space.Options{IdleTTL: time.Hour})
+	t.Cleanup(func() { _ = m.Close(ctx) })
+
+	sp, release, err := m.BeginUse(ctx, "acct-templates")
+	if err != nil {
+		t.Fatalf("BeginUse: %v", err)
+	}
+	defer release()
+
+	list, err := sp.Catalog.ListTemplates(ctx)
+	if err != nil {
+		t.Fatalf("ListTemplates: %v", err)
+	}
+	hasUniverse := false
+	for _, item := range list.Universes {
+		if item.Name == "7L7_Direct Chat" {
+			hasUniverse = true
+		}
+	}
+	hasCharacter := false
+	for _, item := range list.Characters {
+		if item.Name == "7L7_Sherlock Holmes" {
+			hasCharacter = true
+		}
+	}
+	if !hasUniverse || !hasCharacter {
+		t.Fatalf("shipped templates missing: universes=%d characters=%d", len(list.Universes), len(list.Characters))
+	}
+
+	res, err := sp.Catalog.ImportTemplates(ctx, catalog.TemplateImportRequest{
+		Universes:  []string{"7L7_Direct Chat"},
+		Characters: []string{"7L7_Sherlock Holmes"},
+	})
+	if err != nil {
+		t.Fatalf("ImportTemplates: %v", err)
+	}
+	if res.Tally.Imported() != 2 {
+		t.Fatalf("ImportTemplates tally = %+v, want 2 imported", res.Tally)
+	}
+	card, err := sp.Universes.GetByName(ctx, "7L7_Direct Chat")
+	if err != nil {
+		t.Fatalf("imported universe: %v", err)
+	}
+	if len(card.Data.Scenarios) == 0 || len(card.Data.Scenarios[0].Greetings) == 0 || len(card.Data.Regex) == 0 {
+		t.Fatalf("converted universe lost scenarios/greetings/regex: %+v", card.Data)
+	}
+	if _, err := sp.Characters.GetByName(ctx, "7L7_Sherlock Holmes"); err != nil {
+		t.Fatalf("imported character: %v", err)
+	}
+}
+
+func TestSpaceWiresW3EntityHooks(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	clk := newTestClock()
+	m := space.NewManager(dataDir, loadShippedDefaults(t), clk.Now, space.Options{IdleTTL: time.Hour})
+	t.Cleanup(func() { _ = m.Close(ctx) })
+
+	sp, release, err := m.BeginUse(ctx, "acct-hooks")
+	if err != nil {
+		t.Fatalf("BeginUse: %v", err)
+	}
+	defer release()
+
+	card, err := sp.Universes.Create(ctx, universe.CardInput{
+		Name: "Hook World",
+		Data: universe.CardData{
+			Instructions: []universe.InstructionSet{{
+				Name: "core", Instructions: "text", Scope: []string{"universe", " user ", "universe"},
+			}},
+			Lorebook: []universe.LoreEntry{{
+				Key:  "ruin",
+				Spec: json.RawMessage(`{"description":"old ruin","surfaces":["universe","user","user"],"match":{"keyword":{"list":["ruin"]}}}`),
+			}},
+			Regex: json.RawMessage(`{"request":[]}`),
+		},
+	})
+	if err != nil {
+		t.Fatalf("Universes.Create valid: %v", err)
+	}
+	if got := card.Data.Instructions[0].Scope; len(got) != 2 || got[0] != "user" || got[1] != "universe" {
+		t.Fatalf("normalized card scope = %v", got)
+	}
+	if got := string(card.Data.Lorebook[0].Spec); !json.Valid([]byte(got)) || !strings.Contains(got, `"user","universe"`) {
+		t.Fatalf("normalized lore spec = %s", got)
+	}
+
+	badCards := []universe.CardInput{
+		{Name: "Bad Scope", Data: universe.CardData{
+			Instructions: []universe.InstructionSet{{Name: "i", Instructions: "x", Scope: []string{"narrator"}}},
+		}},
+		{Name: "Bad Regex", Data: universe.CardData{
+			Regex: json.RawMessage(`{"request":[{"name":"r","find":"a","replace":"b","targets":["bad"]}]}`),
+		}},
+		{Name: "Bad Lore", Data: universe.CardData{
+			Lorebook: []universe.LoreEntry{{Key: "k", Spec: json.RawMessage(`{"description":"x","bogus":1}`)}},
+		}},
+	}
+	for i, in := range badCards {
+		if _, err := sp.Universes.Create(ctx, in); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("bad card[%d] err = %v, want validation", i, err)
+		}
+	}
+
+	if _, err := sp.Characters.Create(ctx, character.SheetInput{
+		Name: "Valid Sheet",
+		Data: character.SheetData{Description: character.Entry{Content: "desc", Scope: json.RawMessage(`{"chat":true}`)}},
+	}); err != nil {
+		t.Fatalf("Characters.Create valid: %v", err)
+	}
+	if _, err := sp.Characters.Create(ctx, character.SheetInput{
+		Name: "Bad Sheet",
+		Data: character.SheetData{Description: character.Entry{Content: "desc", Scope: json.RawMessage(`{"bogus":true}`)}},
+	}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("character bad scope err = %v, want validation", err)
+	}
+
+	if _, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Hook Book"}); err != nil {
+		t.Fatalf("Lorebooks.CreateBook: %v", err)
+	}
+	book, err := sp.Lorebooks.GetBookByName(ctx, "Hook Book")
+	if err != nil {
+		t.Fatalf("Lorebooks.GetBookByName: %v", err)
+	}
+	if _, err := sp.Lorebooks.CreateEntry(ctx, book.ID, lorebook.EntryInput{
+		Key: "bad", Spec: json.RawMessage(`{"description":""}`),
+	}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("lorebook bad spec err = %v, want validation", err)
+	}
+
+	if _, err := sp.Promptbook.Create(ctx, promptbook.Input{Name: "Valid", Placement: "post", Text: "x", Scope: []string{"party"}}); err != nil {
+		t.Fatalf("Promptbook.Create valid: %v", err)
+	}
+	if _, err := sp.Promptbook.Create(ctx, promptbook.Input{Name: "Bad", Placement: "middle", Text: "x"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("promptbook bad placement err = %v, want validation", err)
+	}
+	if _, err := sp.QuickReplies.Create(ctx, quickreply.Input{Name: "Valid", Text: "hi", Shortcut: "/custom"}); err != nil {
+		t.Fatalf("QuickReplies.Create valid: %v", err)
+	}
+	if _, err := sp.QuickReplies.Create(ctx, quickreply.Input{Name: "Reserved", Text: "hi", Shortcut: "/db"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("quickreply reserved shortcut err = %v, want validation", err)
+	}
+}
+
+func TestSnapshotProfileOpenClosedAndMissing(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	clk := newTestClock()
+	m := space.NewManager(dataDir, loadShippedDefaults(t), clk.Now, space.Options{IdleTTL: time.Hour})
+	t.Cleanup(func() { _ = m.Close(ctx) })
+
+	const accountID = "acct-snap"
+	sp, release, err := m.BeginUse(ctx, accountID)
+	if err != nil {
+		t.Fatalf("BeginUse: %v", err)
+	}
+	card, err := sp.Universes.Create(ctx, universe.CardInput{Name: "Snapshot World", Data: universe.CardData{}})
+	if err != nil {
+		t.Fatalf("Universes.Create: %v", err)
+	}
+
+	verifySnapshot := func(path, wantUniverseID string) {
+		t.Helper()
+		if err := storage.CheckCompatible(ctx, path, storage.Profile); err != nil {
+			t.Fatalf("CheckCompatible(%s): %v", path, err)
+		}
+		db, err := storage.Open(ctx, path, storage.Profile)
+		if err != nil {
+			t.Fatalf("storage.Open snapshot %s: %v", path, err)
+		}
+		defer db.Close()
+		err = db.Read(ctx, func(tx storage.Tx) error {
+			var id string
+			return tx.QueryRow(ctx, `SELECT id FROM universe WHERE id = ?`, wantUniverseID).Scan(&id)
+		})
+		if err != nil {
+			t.Fatalf("read snapshot universe row: %v", err)
+		}
+	}
+
+	openSnap := filepath.Join(t.TempDir(), "open-snap", "profile.db")
+	if err := m.SnapshotProfile(ctx, accountID, openSnap); err != nil {
+		t.Fatalf("SnapshotProfile(open): %v", err)
+	}
+	verifySnapshot(openSnap, card.ID)
+	release()
+
+	if err := m.Close(ctx); err != nil {
+		t.Fatalf("Manager.Close: %v", err)
+	}
+	closedSnap := filepath.Join(t.TempDir(), "closed-snap", "profile.db")
+	if err := m.SnapshotProfile(ctx, accountID, closedSnap); err != nil {
+		t.Fatalf("SnapshotProfile(closed): %v", err)
+	}
+	verifySnapshot(closedSnap, card.ID)
+
+	missingSnap := filepath.Join(t.TempDir(), "missing-snap", "profile.db")
+	if err := m.SnapshotProfile(ctx, "never-opened", missingSnap); err != nil {
+		t.Fatalf("SnapshotProfile(missing) = %v, want nil", err)
+	}
+	if _, err := os.Stat(missingSnap); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing snapshot file stat = %v, want not exist", err)
+	}
+	if err := m.SnapshotProfile(ctx, "../bad", filepath.Join(t.TempDir(), "bad.db")); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("SnapshotProfile(invalid account) = %v, want validation", err)
+	}
+}

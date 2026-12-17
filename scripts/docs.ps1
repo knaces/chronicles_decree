@@ -1,38 +1,52 @@
-<#
-.SYNOPSIS
-Regenerates docs/generated or verifies it is current.
-
-.EXAMPLE
-scripts/docs.ps1
-scripts/docs.ps1 -Check
-#>
-[CmdletBinding()]
+#!/usr/bin/env pwsh
+# Root docs generation: run the server docsgen against the repo root.
+# Generate by default; pass -Check (or positional -check/--check/check) to fail on drift.
 param(
+    [Parameter(Position = 0)]
+    [string]$Mode = '',
     [switch]$Check
 )
-
+$ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$ErrorActionPreference = "Stop"
 
-$repo = Split-Path -Parent $PSScriptRoot
-$server = Join-Path $repo "server"
+$Root = Split-Path -Parent $PSScriptRoot
+$ServerDir = Join-Path $Root 'server'
+$DocsgenDir = Join-Path $ServerDir 'cmd\docsgen'
 
-function Resolve-Command {
-    param([string]$Name, [string]$Fallback = "")
-    $cmd = Get-Command $Name -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-    if ($Fallback -and (Test-Path $Fallback)) { return $Fallback }
-    throw "required command not found: $Name"
+if (Test-Path 'C:\Program Files\Go\bin') {
+    $env:PATH = "C:\Program Files\Go\bin;$env:PATH"
 }
 
-$go = Resolve-Command "go" "C:\Program Files\Go\bin\go.exe"
-$docArgs = @("run", "./cmd/docsgen", "-root", "..")
-if ($Check) { $docArgs += "-check" }
+if ($Mode -in @('check', '-check', '--check')) {
+    $Check = $true
+}
+elseif ($Mode -ne '') {
+    Write-Host "unknown argument: $Mode (use -Check)" -ForegroundColor Red
+    exit 2
+}
 
-Push-Location $server
+$docsgenGo = @(Get-ChildItem -LiteralPath $DocsgenDir -Filter '*.go' -File -ErrorAction SilentlyContinue)
+if ($docsgenGo.Count -eq 0) {
+    Write-Host "docsgen not found: $DocsgenDir has no Go files" -ForegroundColor Red
+    exit 1
+}
+
+$goArgs = @('run', './cmd/docsgen', '-root', '..')
+if ($Check) {
+    $goArgs += '-check'
+    Write-Host '==> docsgen (check)'
+}
+else {
+    Write-Host '==> docsgen'
+}
+
+Push-Location $ServerDir
 try {
-    & $go @docArgs
-    if ($LASTEXITCODE -ne 0) { throw "docsgen failed" }
+    & go @goArgs
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "docsgen failed (exit $LASTEXITCODE)" -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
 }
 finally {
     Pop-Location

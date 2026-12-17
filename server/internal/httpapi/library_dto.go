@@ -1,0 +1,168 @@
+package httpapi
+
+import (
+	"encoding/json"
+
+	"chronicles-decree/server/internal/bundle"
+	"chronicles-decree/server/internal/catalog"
+	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/promptbook"
+	"chronicles-decree/server/internal/quickreply"
+	"chronicles-decree/server/internal/sharing"
+	"chronicles-decree/server/internal/universe"
+)
+
+// TemplatesResponse is GET /library/templates.
+type TemplatesResponse struct {
+	Universes  []catalog.TemplateItem `json:"universes"`
+	Characters []catalog.TemplateItem `json:"characters"`
+	Warnings   []string               `json:"warnings"`
+}
+
+// TemplatesImportRequest is POST /library/templates/import.
+type TemplatesImportRequest struct {
+	Universes  []string `json:"universes"`
+	Characters []string `json:"characters"`
+	Mode       string   `json:"mode"`
+}
+
+// TemplatesImportResponse is the POST /library/templates/import response.
+type TemplatesImportResponse struct {
+	Tally      library.Tally `json:"tally"`
+	Unresolved []string      `json:"unresolved"`
+	Warnings   []string      `json:"warnings"`
+}
+
+// UniversesResponse is GET /universes.
+type UniversesResponse struct {
+	Universes []universe.Card `json:"universes"`
+}
+
+// UniverseResponse is POST /universes and GET/PUT /universes/{id}.
+type UniverseResponse struct {
+	Universe universe.Card `json:"universe"`
+}
+
+// UniverseUpdateRequest is PUT /universes/{id}.
+type UniverseUpdateRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+	universe.CardInput
+}
+
+// CharactersResponse is GET /characters.
+type CharactersResponse struct {
+	Characters []character.Sheet `json:"characters"`
+}
+
+// CharacterResponse is POST /characters and GET/PUT /characters/{id}.
+type CharacterResponse struct {
+	Character character.Sheet `json:"character"`
+}
+
+// CharacterUpdateRequest is PUT /characters/{id}.
+type CharacterUpdateRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+	character.SheetInput
+}
+
+// LibraryDeleteRequest is the DELETE body for entity routes.
+type LibraryDeleteRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+}
+
+// LorebooksResponse is GET /lorebooks.
+type LorebooksResponse struct {
+	Lorebooks []lorebook.Book `json:"lorebooks"`
+}
+
+// LorebookResponse is POST /lorebooks and PUT /lorebooks/{id}.
+type LorebookResponse struct {
+	Lorebook lorebook.Book `json:"lorebook"`
+}
+
+// LorebookDetailResponse is GET /lorebooks/{id}.
+type LorebookDetailResponse struct {
+	Lorebook lorebook.Book          `json:"lorebook"`
+	Entries  []lorebook.EntryRecord `json:"entries"`
+}
+
+// LorebookUpdateRequest is PUT /lorebooks/{id}.
+type LorebookUpdateRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+	lorebook.BookInput
+}
+
+// LorebookEntriesResponse is GET/POST /lorebooks/{id}/entries.
+type LorebookEntriesResponse struct {
+	Entries []lorebook.EntryRecord `json:"entries"`
+}
+
+// LorebookEntryResponse is POST /lorebooks/{id}/entries and PUT entry.
+type LorebookEntryResponse struct {
+	Entry lorebook.EntryRecord `json:"entry"`
+}
+
+// LorebookEntryUpdateRequest is PUT /lorebooks/{id}/entries/{entryId}.
+type LorebookEntryUpdateRequest struct {
+	ExpectedRevision int64           `json:"expected_revision"`
+	Key              *string         `json:"key,omitempty"`
+	Position         *int            `json:"position,omitempty"`
+	Spec             json.RawMessage `json:"spec,omitempty"`
+}
+
+// PromptbookEntriesResponse is GET /promptbook.
+type PromptbookEntriesResponse struct {
+	Entries []promptbook.Entry `json:"entries"`
+}
+
+// PromptbookEntryResponse is POST /promptbook and GET/PUT /promptbook/{id}.
+type PromptbookEntryResponse struct {
+	Entry promptbook.Entry `json:"entry"`
+}
+
+// PromptbookUpdateRequest is PUT /promptbook/{id}.
+type PromptbookUpdateRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+	promptbook.Input
+}
+
+// QuickRepliesResponse is GET /quick-replies and POST /quick-replies/reorder.
+type QuickRepliesResponse struct {
+	Entries []quickreply.QuickReply `json:"entries"`
+}
+
+// QuickReplyResponse is POST /quick-replies and PUT /quick-replies/{id}.
+type QuickReplyResponse struct {
+	Entry quickreply.QuickReply `json:"entry"`
+}
+
+// QuickReplyUpdateRequest is PUT /quick-replies/{id}.
+type QuickReplyUpdateRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+	quickreply.Input
+}
+
+// QuickReplyReorderRequest is POST /quick-replies/reorder.
+type QuickReplyReorderRequest struct {
+	IDs []string `json:"ids"`
+}
+
+// BundleImportRequest is POST /bundles/import.
+type BundleImportRequest struct {
+	Mode   string            `json:"mode"`
+	Bundle bundle.JSONBundle `json:"bundle"`
+}
+
+// BundleImportResponse is the JSON bundle/archive import response.
+type BundleImportResponse struct {
+	Tally      library.Tally    `json:"tally"`
+	Results    []catalog.Result `json:"results"`
+	Unresolved []string         `json:"unresolved"`
+}
+
+// SharedFilesResponse is GET /shared-files.
+type SharedFilesResponse struct {
+	Files []sharing.FileInfo `json:"files"`
+}

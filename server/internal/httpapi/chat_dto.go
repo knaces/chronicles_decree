@@ -1,0 +1,438 @@
+package httpapi
+
+import (
+	"encoding/json"
+
+	"chronicles-decree/server/internal/chat"
+)
+
+// Chat is the public chat registry view.
+type Chat struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+	Revision  int64  `json:"revision"`
+}
+
+// ChatRowMeta is the public committed-row metadata subset.
+type ChatRowMeta struct {
+	Phase string `json:"phase,omitempty"`
+	JobID string `json:"job_id,omitempty"`
+}
+
+// ChatRow is the public committed chat row view. Summary/compression columns
+// stay internal to the chat manager.
+type ChatRow struct {
+	ID          string      `json:"id"`
+	Position    int64       `json:"position"`
+	Parent      string      `json:"parent"`
+	Role        string      `json:"role"`
+	Author      string      `json:"author"`
+	MemberID    string      `json:"member_id"`
+	Text        string      `json:"text"`
+	Origin      string      `json:"origin"`
+	Meta        ChatRowMeta `json:"meta"`
+	TurnOrdinal int         `json:"turn_ordinal"`
+	CreatedAt   int64       `json:"created_at"`
+	UpdatedAt   int64       `json:"updated_at"`
+	Revision    int64       `json:"revision"`
+}
+
+// ChatSettings is the sparse chat settings aggregate view.
+type ChatSettings struct {
+	Values    map[string]any `json:"values"`
+	Revision  int64          `json:"revision"`
+	UpdatedAt int64          `json:"updated_at"`
+}
+
+// ChatSearchHit is one committed-row search hit with its owning chat id.
+type ChatSearchHit struct {
+	ChatID string  `json:"chat_id"`
+	Row    ChatRow `json:"row"`
+}
+
+// ChatLorebook is one chat-scope lorebook.
+type ChatLorebook struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+	Revision  int64  `json:"revision"`
+}
+
+// ChatLorebookEntry is one entry in a chat lorebook.
+type ChatLorebookEntry struct {
+	ID        string          `json:"id"`
+	BookID    string          `json:"book_id"`
+	Key       string          `json:"key"`
+	Position  int             `json:"position"`
+	Spec      json.RawMessage `json:"spec"`
+	CreatedAt int64           `json:"created_at"`
+	UpdatedAt int64           `json:"updated_at"`
+	Revision  int64           `json:"revision"`
+}
+
+// StarredNote is one starred note reference with derived entry title/text.
+type StarredNote struct {
+	ID         string `json:"id"`
+	EntryID    string `json:"entry_id"`
+	LorebookID string `json:"lorebook_id"`
+	BookScope  string `json:"book_scope"`
+	Position   int    `json:"position"`
+	Enabled    bool   `json:"enabled"`
+	Comment    string `json:"comment"`
+	Title      string `json:"title"`
+	Text       string `json:"text"`
+	CreatedAt  int64  `json:"created_at"`
+	UpdatedAt  int64  `json:"updated_at"`
+	Revision   int64  `json:"revision"`
+}
+
+// ChatCreateRequest is POST /chats.
+type ChatCreateRequest struct {
+	Name           string   `json:"name"`
+	UniverseID     string   `json:"universe_id"`
+	Scenario       string   `json:"scenario"`
+	ConnectionID   string   `json:"connection_id"`
+	PromptbookRefs []string `json:"promptbook_refs"`
+	GreetingIndex  *int     `json:"greeting_index,omitempty"`
+}
+
+// ChatUpdateRequest is PUT /chats/{id}.
+type ChatUpdateRequest struct {
+	ExpectedRevision int64  `json:"expected_revision"`
+	Name             string `json:"name"`
+}
+
+// ChatDeleteRequest is DELETE /chats/{id}.
+type ChatDeleteRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+}
+
+// ChatRowEditRequest is PUT /chats/{id}/rows/{rowID}.
+type ChatRowEditRequest struct {
+	ExpectedRevision int64  `json:"expected_revision"`
+	Text             string `json:"text"`
+}
+
+// ChatRowDeleteRequest is DELETE /chats/{id}/rows/{rowID}.
+type ChatRowDeleteRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+}
+
+// ChatRowDeleteRangeRequest is POST /chats/{id}/rows/delete-range.
+type ChatRowDeleteRangeRequest struct {
+	StartRowID string `json:"start_row_id"`
+	EndRowID   string `json:"end_row_id"`
+}
+
+// ChatRowMoveRequest is POST /chats/{id}/rows/{rowID}/move.
+type ChatRowMoveRequest struct {
+	BeforeRowID string `json:"before_row_id"`
+	AfterRowID  string `json:"after_row_id"`
+}
+
+// ChatBranchRequest is POST /chats/{id}/branch.
+type ChatBranchRequest struct {
+	ThroughRowID string `json:"through_row_id"`
+	Name         string `json:"name"`
+}
+
+// ChatSettingsPatchRequest is PATCH /chats/{id}/settings.
+type ChatSettingsPatchRequest struct {
+	ExpectedRevision int64          `json:"expected_revision"`
+	Patch            map[string]any `json:"patch,omitempty"`
+	Clear            []string       `json:"clear,omitempty"`
+}
+
+// ChatLorebookCreateRequest is POST /chats/{id}/lorebooks.
+type ChatLorebookCreateRequest struct {
+	Name string `json:"name"`
+}
+
+// ChatLorebookUpdateRequest is PUT /chats/{id}/lorebooks/{bookID}.
+type ChatLorebookUpdateRequest struct {
+	ExpectedRevision int64  `json:"expected_revision"`
+	Name             string `json:"name"`
+}
+
+// ChatLorebookDeleteRequest is DELETE /chats/{id}/lorebooks/{bookID}.
+type ChatLorebookDeleteRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+}
+
+// ChatLorebookEntryCreateRequest is POST /chats/{id}/lorebooks/{bookID}/entries.
+type ChatLorebookEntryCreateRequest struct {
+	Key      string          `json:"key"`
+	Position int             `json:"position"`
+	Spec     json.RawMessage `json:"spec"`
+}
+
+// ChatLorebookEntryUpdateRequest is PUT /chats/{id}/lorebooks/{bookID}/entries/{entryID}.
+type ChatLorebookEntryUpdateRequest struct {
+	ExpectedRevision int64           `json:"expected_revision"`
+	Key              string          `json:"key"`
+	Position         int             `json:"position"`
+	Spec             json.RawMessage `json:"spec"`
+}
+
+// ChatLorebookEntryDeleteRequest is DELETE /chats/{id}/lorebooks/{bookID}/entries/{entryID}.
+type ChatLorebookEntryDeleteRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+}
+
+// StarredCreateRequest is POST /chats/{id}/starred.
+type StarredCreateRequest struct {
+	EntryID    string `json:"entry_id"`
+	LorebookID string `json:"lorebook_id"`
+	BookScope  string `json:"book_scope"`
+	Title      string `json:"title"`
+	Text       string `json:"text"`
+	Comment    string `json:"comment"`
+	Position   *int   `json:"position,omitempty"`
+	Enabled    *bool  `json:"enabled,omitempty"`
+}
+
+// StarredPatchRequest is PATCH /chats/{id}/starred/{noteID}.
+type StarredPatchRequest struct {
+	ExpectedRevision int64   `json:"expected_revision"`
+	Title            *string `json:"title,omitempty"`
+	Text             *string `json:"text,omitempty"`
+	Comment          *string `json:"comment,omitempty"`
+	Position         *int    `json:"position,omitempty"`
+	Enabled          *bool   `json:"enabled,omitempty"`
+}
+
+// StarredDeleteRequest is DELETE /chats/{id}/starred/{noteID}.
+type StarredDeleteRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+}
+
+// StarredReorderRequest is POST /chats/{id}/starred/reorder.
+type StarredReorderRequest struct {
+	IDs []string `json:"ids"`
+}
+
+// ChatListResponse is GET /chats.
+type ChatListResponse struct {
+	Chats []Chat `json:"chats"`
+}
+
+// ChatResponse is POST /chats, GET /chats/{id}, PUT /chats/{id}, and POST /chats/{id}/branch.
+type ChatResponse struct {
+	Chat Chat `json:"chat"`
+}
+
+// ChatImageResponse is one chat image row projection in the chat state
+// snapshot. Images are populated by the W5 image owner.
+type ChatImageResponse struct {
+	ID           string  `json:"id"`
+	Position     int64   `json:"position"`
+	AnchorTurnID *string `json:"anchor_turn_id"`
+	VariantOf    string  `json:"variant_of"`
+	Status       string  `json:"status"`
+	Origin       string  `json:"origin"`
+	Prompt       string  `json:"prompt"`
+	Negative     string  `json:"negative"`
+	Focus        string  `json:"focus"`
+	Width        int     `json:"width"`
+	Height       int     `json:"height"`
+	Seed         int64   `json:"seed"`
+	Steps        int     `json:"steps"`
+	Cfg          float64 `json:"cfg"`
+	Provider     string  `json:"provider"`
+	Model        string  `json:"model"`
+	Mime         string  `json:"mime"`
+	Error        string  `json:"error"`
+	CreatedAt    int64   `json:"created_at"`
+	UpdatedAt    int64   `json:"updated_at"`
+	Revision     int64   `json:"revision"`
+}
+
+// ChatStateResponse is GET /chats/{id}/state.
+type ChatStateResponse struct {
+	Chat        Chat                `json:"chat"`
+	Settings    ChatSettings        `json:"settings"`
+	Rows        []ChatRow           `json:"rows"`
+	HasMoreRows bool                `json:"has_more_rows"`
+	Images      []ChatImageResponse `json:"images"`
+	Actions     []ActionResponse    `json:"actions"`
+	Jobs        []JobResponse       `json:"jobs"`
+}
+
+// ChatRowsResponse is GET /chats/{id}/rows.
+type ChatRowsResponse struct {
+	Rows    []ChatRow `json:"rows"`
+	HasMore bool      `json:"has_more"`
+}
+
+// ChatRowResponse is PUT /chats/{id}/rows/{rowID} and POST /chats/{id}/rows/{rowID}/move.
+type ChatRowResponse struct {
+	Row ChatRow `json:"row"`
+}
+
+// ChatSearchResponse is GET /chats/{id}/search and GET /search.
+type ChatSearchResponse struct {
+	Hits []ChatSearchHit `json:"hits"`
+}
+
+// ChatSettingsResponse is GET and PATCH /chats/{id}/settings.
+type ChatSettingsResponse struct {
+	Settings ChatSettings `json:"settings"`
+}
+
+// ChatLorebooksResponse is GET /chats/{id}/lorebooks.
+type ChatLorebooksResponse struct {
+	Books []ChatLorebook `json:"books"`
+}
+
+// ChatLorebookResponse is GET/POST/PUT chat lorebook routes; Entries is
+// populated by GET and omitted for book-only create/update responses.
+type ChatLorebookResponse struct {
+	Book    ChatLorebook        `json:"book"`
+	Entries []ChatLorebookEntry `json:"entries,omitempty"`
+}
+
+// ChatLorebookEntryResponse is POST/PUT chat lorebook entry routes.
+type ChatLorebookEntryResponse struct {
+	Entry ChatLorebookEntry `json:"entry"`
+}
+
+// StarredListResponse is GET /chats/{id}/starred and POST /chats/{id}/starred/reorder.
+type StarredListResponse struct {
+	Notes []StarredNote `json:"notes"`
+}
+
+// StarredResponse is POST/PATCH /chats/{id}/starred routes.
+type StarredResponse struct {
+	Note StarredNote `json:"note"`
+}
+
+func chatDTO(c chat.Chat) Chat {
+	return Chat{
+		ID:        c.ID,
+		Name:      c.Name,
+		CreatedAt: c.CreatedAt,
+		UpdatedAt: c.UpdatedAt,
+		Revision:  c.Revision,
+	}
+}
+
+func chatListDTO(list []chat.Chat) []Chat {
+	out := make([]Chat, 0, len(list))
+	for _, c := range list {
+		out = append(out, chatDTO(c))
+	}
+	return out
+}
+
+func chatRowDTO(r chat.Row) ChatRow {
+	return ChatRow{
+		ID:          r.ID,
+		Position:    r.Position,
+		Parent:      r.Parent,
+		Role:        r.Role,
+		Author:      r.Author,
+		MemberID:    r.MemberID,
+		Text:        r.Text,
+		Origin:      r.Origin,
+		Meta:        ChatRowMeta{Phase: r.Meta.Phase, JobID: r.Meta.JobID},
+		TurnOrdinal: r.TurnOrdinal,
+		CreatedAt:   r.CreatedAt,
+		UpdatedAt:   r.UpdatedAt,
+		Revision:    r.Revision,
+	}
+}
+
+func chatRowsDTO(rows []chat.Row) []ChatRow {
+	out := make([]ChatRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, chatRowDTO(r))
+	}
+	return out
+}
+
+func chatSettingsDTO(s chat.Settings) ChatSettings {
+	values := s.Values
+	if values == nil {
+		values = map[string]any{}
+	}
+	return ChatSettings{Values: values, Revision: s.Revision, UpdatedAt: s.UpdatedAt}
+}
+
+func chatSearchHitsDTO(hits []chat.SearchHit) []ChatSearchHit {
+	out := make([]ChatSearchHit, 0, len(hits))
+	for _, h := range hits {
+		out = append(out, ChatSearchHit{ChatID: h.ChatID, Row: chatRowDTO(h.Row)})
+	}
+	return out
+}
+
+func chatLorebookDTO(b chat.ChatLorebook) ChatLorebook {
+	return ChatLorebook{
+		ID:        b.ID,
+		Name:      b.Name,
+		CreatedAt: b.CreatedAt,
+		UpdatedAt: b.UpdatedAt,
+		Revision:  b.Revision,
+	}
+}
+
+func chatLorebooksDTO(books []chat.ChatLorebook) []ChatLorebook {
+	out := make([]ChatLorebook, 0, len(books))
+	for _, b := range books {
+		out = append(out, chatLorebookDTO(b))
+	}
+	return out
+}
+
+func chatLorebookEntryDTO(e chat.ChatLorebookEntry) ChatLorebookEntry {
+	spec := e.Spec
+	if spec != nil {
+		spec = append(json.RawMessage(nil), spec...)
+	}
+	return ChatLorebookEntry{
+		ID:        e.ID,
+		BookID:    e.BookID,
+		Key:       e.Key,
+		Position:  e.Position,
+		Spec:      spec,
+		CreatedAt: e.CreatedAt,
+		UpdatedAt: e.UpdatedAt,
+		Revision:  e.Revision,
+	}
+}
+
+func chatLorebookEntriesDTO(entries []chat.ChatLorebookEntry) []ChatLorebookEntry {
+	out := make([]ChatLorebookEntry, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, chatLorebookEntryDTO(e))
+	}
+	return out
+}
+
+func starredNoteDTO(n chat.StarredNote) StarredNote {
+	return StarredNote{
+		ID:         n.ID,
+		EntryID:    n.EntryID,
+		LorebookID: n.LorebookID,
+		BookScope:  n.BookScope,
+		Position:   n.Position,
+		Enabled:    n.Enabled,
+		Comment:    n.Comment,
+		Title:      n.Title,
+		Text:       n.Text,
+		CreatedAt:  n.CreatedAt,
+		UpdatedAt:  n.UpdatedAt,
+		Revision:   n.Revision,
+	}
+}
+
+func starredNotesDTO(notes []chat.StarredNote) []StarredNote {
+	out := make([]StarredNote, 0, len(notes))
+	for _, n := range notes {
+		out = append(out, starredNoteDTO(n))
+	}
+	return out
+}

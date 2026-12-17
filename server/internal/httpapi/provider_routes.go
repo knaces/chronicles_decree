@@ -1,0 +1,316 @@
+package httpapi
+
+import (
+	"errors"
+	"net/http"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/secrets"
+)
+
+// RegisterProviderRoutes registers the W2 provider/secrets/model-info routes.
+func RegisterProviderRoutes(reg *Registry, deps Deps) {
+	h := &handlers{deps: deps}
+
+	Register[NoRequest, SecretsResponse](reg, http.MethodGet, "/secrets",
+		"List stored secret metadata", AccessSession, h.listSecrets)
+	Register[PutSecretRequest, SecretResponse](reg, http.MethodPut, "/secrets/{name}",
+		"Store or rotate an encrypted secret", AccessSession, h.putSecret)
+	Register[Empty, Empty](reg, http.MethodDelete, "/secrets/{name}",
+		"Delete a secret when no API references it", AccessSession, h.deleteSecret)
+
+	Register[NoRequest, APIsResponse](reg, http.MethodGet, "/apis",
+		"List API configurations", AccessSession, h.listAPIs)
+	Register[APIInput, APIResponse](reg, http.MethodPost, "/apis",
+		"Create an API configuration", AccessSession, h.createAPI)
+	Register[NoRequest, APIResponse](reg, http.MethodGet, "/apis/{id}",
+		"Get an API configuration", AccessSession, h.getAPI)
+	Register[APIPatchRequest, APIResponse](reg, http.MethodPatch, "/apis/{id}",
+		"Patch an API configuration with revision CAS", AccessSession, h.patchAPI)
+	Register[DeleteRequest, Empty](reg, http.MethodDelete, "/apis/{id}",
+		"Delete an API configuration when no connection references it", AccessSession, h.deleteAPI)
+	Register[NoRequest, ConnectionsResponse](reg, http.MethodGet, "/apis/{id}/connections",
+		"List connections belonging to an API", AccessSession, h.listAPIConnections)
+	Register[NoRequest, ModelsResponse](reg, http.MethodGet, "/apis/{id}/models",
+		"List provider models enriched with model metadata", AccessSession, h.listAPIModels)
+	Register[NoRequest, ProvidersResponse](reg, http.MethodGet, "/apis/{id}/providers",
+		"List upstream providers for an aggregate router", AccessSession, h.listAPIProviders)
+
+	Register[NoRequest, ConnectionsResponse](reg, http.MethodGet, "/connections",
+		"List connections (optional api_id filter)", AccessSession, h.listConnections)
+	Register[ConnectionInput, ConnectionResponse](reg, http.MethodPost, "/connections",
+		"Create a connection", AccessSession, h.createConnection)
+	Register[NoRequest, ConnectionResponse](reg, http.MethodGet, "/connections/{id}",
+		"Get a connection", AccessSession, h.getConnection)
+	Register[ConnectionPatchRequest, ConnectionResponse](reg, http.MethodPatch, "/connections/{id}",
+		"Patch a connection with revision CAS", AccessSession, h.patchConnection)
+	Register[DeleteRequest, Empty](reg, http.MethodDelete, "/connections/{id}",
+		"Delete a connection", AccessSession, h.deleteConnection)
+	Register[Empty, TestConnectionResponse](reg, http.MethodPost, "/connections/{id}/test",
+		"Probe the API behind a connection", AccessSession, h.testConnection)
+
+	Register[NoRequest, LookupResponse](reg, http.MethodGet, "/models/lookup",
+		"Look up cached model metadata", AccessSession, h.lookupModel)
+}
+
+func requireSecretsSpace(c *Call) error {
+	if c.Space == nil || c.Space.Secrets == nil {
+		return apperr.Internal(errors.New("httpapi: secret manager is not available"))
+	}
+	return nil
+}
+
+func requireProvidersSpace(c *Call) error {
+	if c.Space == nil || c.Space.Providers == nil {
+		return apperr.Internal(errors.New("httpapi: provider manager is not available"))
+	}
+	return nil
+}
+
+func (h *handlers) listSecrets(c *Call, _ NoRequest) (SecretsResponse, error) {
+	if err := requireSecretsSpace(c); err != nil {
+		return SecretsResponse{}, err
+	}
+	infos, err := c.Space.Secrets.List(c.Context)
+	if err != nil {
+		return SecretsResponse{}, err
+	}
+	out := make([]SecretDTO, 0, len(infos))
+	for _, info := range infos {
+		out = append(out, secretDTOFrom(info))
+	}
+	return SecretsResponse{Secrets: out}, nil
+}
+
+func (h *handlers) putSecret(c *Call, req PutSecretRequest) (SecretResponse, error) {
+	if err := requireSecretsSpace(c); err != nil {
+		return SecretResponse{}, err
+	}
+	info, err := c.Space.Secrets.Set(c.Context, c.Params["name"], req.Value, req.Account)
+	if err != nil {
+		return SecretResponse{}, err
+	}
+	return SecretResponse{Secret: secretDTOFrom(info)}, nil
+}
+
+func (h *handlers) deleteSecret(c *Call, _ Empty) (Empty, error) {
+	if err := requireSecretsSpace(c); err != nil {
+		return Empty{}, err
+	}
+	var refs secrets.ReferenceChecker
+	if c.Space.Providers != nil {
+		refs = c.Space.Providers
+	}
+	if err := c.Space.Secrets.Delete(c.Context, c.Params["name"], refs); err != nil {
+		return Empty{}, err
+	}
+	return Empty{}, nil
+}
+
+func (h *handlers) listAPIs(c *Call, _ NoRequest) (APIsResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return APIsResponse{}, err
+	}
+	rows, err := c.Space.Providers.ListAPIs(c.Context)
+	if err != nil {
+		return APIsResponse{}, err
+	}
+	out := make([]APIDTO, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, apiDTOFrom(row))
+	}
+	return APIsResponse{APIs: out}, nil
+}
+
+func (h *handlers) createAPI(c *Call, req APIInput) (APIResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return APIResponse{}, err
+	}
+	row, err := c.Space.Providers.CreateAPI(c.Context, apiInputFromDTO(req))
+	if err != nil {
+		return APIResponse{}, err
+	}
+	return APIResponse{API: apiDTOFrom(row)}, nil
+}
+
+func (h *handlers) getAPI(c *Call, _ NoRequest) (APIResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return APIResponse{}, err
+	}
+	row, err := c.Space.Providers.GetAPI(c.Context, c.Params["id"])
+	if err != nil {
+		return APIResponse{}, err
+	}
+	return APIResponse{API: apiDTOFrom(row)}, nil
+}
+
+func (h *handlers) patchAPI(c *Call, req APIPatchRequest) (APIResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return APIResponse{}, err
+	}
+	row, err := c.Space.Providers.UpdateAPI(c.Context, c.Params["id"], req.ExpectedRevision, apiPatchFromDTO(req))
+	if err != nil {
+		return APIResponse{}, err
+	}
+	return APIResponse{API: apiDTOFrom(row)}, nil
+}
+
+func (h *handlers) deleteAPI(c *Call, req DeleteRequest) (Empty, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return Empty{}, err
+	}
+	if err := c.Space.Providers.DeleteAPIWithRevision(c.Context, c.Params["id"], req.ExpectedRevision); err != nil {
+		return Empty{}, err
+	}
+	return Empty{}, nil
+}
+
+func (h *handlers) listAPIConnections(c *Call, _ NoRequest) (ConnectionsResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ConnectionsResponse{}, err
+	}
+	apiID := c.Params["id"]
+	if _, err := c.Space.Providers.GetAPI(c.Context, apiID); err != nil {
+		return ConnectionsResponse{}, err
+	}
+	rows, err := c.Space.Providers.ListConnections(c.Context, apiID)
+	if err != nil {
+		return ConnectionsResponse{}, err
+	}
+	return connectionsResponseFrom(rows), nil
+}
+
+func (h *handlers) listAPIModels(c *Call, _ NoRequest) (ModelsResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ModelsResponse{}, err
+	}
+	result, err := c.Space.Providers.ListAPIModels(c.Context, c.Params["id"])
+	if err != nil {
+		return ModelsResponse{}, err
+	}
+	models := make([]ModelInfoDTO, 0, len(result.Models))
+	for _, model := range result.Models {
+		models = append(models, modelInfoDTOFrom(model))
+	}
+	warnings := result.Warnings
+	if warnings == nil {
+		warnings = []string{}
+	}
+	return ModelsResponse{Models: models, Warnings: warnings}, nil
+}
+
+func (h *handlers) listAPIProviders(c *Call, _ NoRequest) (ProvidersResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ProvidersResponse{}, err
+	}
+	rows, err := c.Space.Providers.ListAPIProviders(c.Context, c.Params["id"])
+	if err != nil {
+		return ProvidersResponse{}, err
+	}
+	out := make([]ProviderInfoDTO, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, providerInfoDTOFrom(row))
+	}
+	return ProvidersResponse{Providers: out}, nil
+}
+
+func (h *handlers) listConnections(c *Call, _ NoRequest) (ConnectionsResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ConnectionsResponse{}, err
+	}
+	apiID := ""
+	if c.Request != nil && c.Request.URL != nil {
+		apiID = c.Request.URL.Query().Get("api_id")
+	}
+	rows, err := c.Space.Providers.ListConnections(c.Context, apiID)
+	if err != nil {
+		return ConnectionsResponse{}, err
+	}
+	return connectionsResponseFrom(rows), nil
+}
+
+func connectionsResponseFrom(rows []provider.Connection) ConnectionsResponse {
+	out := make([]ConnectionDTO, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, connectionDTOFrom(row))
+	}
+	return ConnectionsResponse{Connections: out}
+}
+
+func (h *handlers) createConnection(c *Call, req ConnectionInput) (ConnectionResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ConnectionResponse{}, err
+	}
+	row, err := c.Space.Providers.CreateConnection(c.Context, connectionInputFromDTO(req))
+	if err != nil {
+		return ConnectionResponse{}, err
+	}
+	return ConnectionResponse{Connection: connectionDTOFrom(row)}, nil
+}
+
+func (h *handlers) getConnection(c *Call, _ NoRequest) (ConnectionResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ConnectionResponse{}, err
+	}
+	row, err := c.Space.Providers.GetConnection(c.Context, c.Params["id"])
+	if err != nil {
+		return ConnectionResponse{}, err
+	}
+	return ConnectionResponse{Connection: connectionDTOFrom(row)}, nil
+}
+
+func (h *handlers) patchConnection(c *Call, req ConnectionPatchRequest) (ConnectionResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return ConnectionResponse{}, err
+	}
+	row, err := c.Space.Providers.UpdateConnection(c.Context, c.Params["id"], req.ExpectedRevision, connectionPatchFromDTO(req))
+	if err != nil {
+		return ConnectionResponse{}, err
+	}
+	return ConnectionResponse{Connection: connectionDTOFrom(row)}, nil
+}
+
+func (h *handlers) deleteConnection(c *Call, req DeleteRequest) (Empty, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return Empty{}, err
+	}
+	if err := c.Space.Providers.DeleteConnectionWithRevision(c.Context, c.Params["id"], req.ExpectedRevision); err != nil {
+		return Empty{}, err
+	}
+	return Empty{}, nil
+}
+
+func (h *handlers) testConnection(c *Call, _ Empty) (TestConnectionResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return TestConnectionResponse{}, err
+	}
+	result, err := c.Space.Providers.TestConnection(c.Context, c.Params["id"])
+	if err != nil {
+		return TestConnectionResponse{}, err
+	}
+	return TestConnectionResponse{OK: result.OK, LatencyMS: result.LatencyMS, Error: result.Error}, nil
+}
+
+func (h *handlers) lookupModel(c *Call, _ NoRequest) (LookupResponse, error) {
+	if h.deps.ModelInfo == nil {
+		return LookupResponse{}, apperr.Internal(errors.New("httpapi: model info service is not configured"))
+	}
+	providerName := ""
+	model := ""
+	if c.Request != nil && c.Request.URL != nil {
+		query := c.Request.URL.Query()
+		providerName = query.Get("provider")
+		model = query.Get("model")
+	}
+	entry, found := h.deps.ModelInfo.Lookup(providerName, model)
+	resp := LookupResponse{Found: found, Warnings: []string{}}
+	if found {
+		dto := lookupEntryDTOFrom(entry)
+		resp.Entry = &dto
+	}
+	if status := h.deps.ModelInfo.Status(); status.Error != "" {
+		resp.Warnings = append(resp.Warnings, "model catalog: "+status.Error)
+	}
+	return resp, nil
+}

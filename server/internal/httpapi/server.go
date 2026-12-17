@@ -1,0 +1,653 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"net"
+	"net/http"
+	"net/url"
+	"runtime/debug"
+	"sort"
+	"strings"
+	"time"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/auth"
+	"chronicles-decree/server/internal/backup"
+	"chronicles-decree/server/internal/companion"
+	"chronicles-decree/server/internal/config"
+	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/space"
+	"chronicles-decree/server/internal/statichost"
+	"chronicles-decree/server/internal/syscontrol"
+)
+
+// APIVersion is the handshake API contract version.
+const APIVersion = "1"
+
+const (
+	cookieAccess  = "cd_access"
+	cookieRefresh = "cd_refresh"
+	cookieDevice  = "cd_device"
+	requestIDByte = 16
+	// stepUpPath is the only session route exempt from the step-up gate: a
+	// drifted but valid session must reach it to rebind signals.
+	stepUpPath = "/auth/step-up"
+)
+
+// ProxyTrust reports whether forwarded headers from the given remote peer IP
+// are trusted. Nil means forwarded headers are never trusted.
+type ProxyTrust func(remoteIP string) bool
+
+// Deps are the managers and configuration the HTTP edge serves. All fields are
+// optional only for metadata collection (RegisterRoutes with zero Deps);
+// serving requests requires the relevant managers to be wired.
+type Deps struct {
+	Auth         *auth.Manager
+	Spaces       *space.Manager
+	SystemConfig *config.SystemConfig
+	Resolver     *config.Resolver
+	Defaults     *defaults.Manager
+	Static       *statichost.Host
+	ModelInfo    *modelinfo.Service
+	Backup       *backup.Manager
+	SysControl   *syscontrol.Manager
+	Companion    *companion.Manager
+	Prompt       *PromptDeps
+	Version      string
+	Clock        func() time.Time
+	Logger       *slog.Logger
+	TrustedProxy ProxyTrust
+	// Modules are domain route registration functions appended after the W1
+	// routes. Nil selects DefaultRouteModules; an explicit empty slice
+	// registers only the W1 base routes.
+	Modules []RouteModule
+}
+
+// Server is the HTTP edge handler.
+type Server struct {
+	deps          Deps
+	registry      *Registry
+	handler       http.Handler
+	apiFirstSegs  map[string]bool
+	staticHandler http.Handler
+}
+
+// NewServer builds the edge: middleware -> origin check -> router -> static.
+func NewServer(deps Deps) *Server {
+	reg := NewRegistry()
+	RegisterRoutes(reg, deps)
+	s := &Server{
+		deps:         deps,
+		registry:     reg,
+		apiFirstSegs: map[string]bool{},
+	}
+	for _, rt := range reg.routes {
+		if seg := firstSegment(rt.Path); seg != "" {
+			s.apiFirstSegs[seg] = true
+		}
+	}
+	if deps.Static != nil {
+		s.staticHandler = deps.Static
+	}
+	s.handler = http.HandlerFunc(s.serve)
+	return s
+}
+
+// Handler returns the http.Handler for the edge.
+func (s *Server) Handler() http.Handler { return s.handler }
+
+// ServeHTTP implements http.Handler.
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.handler.ServeHTTP(w, r)
+}
+
+// Registry returns the route registry (for inspection/docs).
+func (s *Server) Registry() *Registry { return s.registry }
+
+// Routes returns the registered route metadata.
+func (s *Server) Routes() []Route { return s.registry.Routes() }
+
+func (s *Server) logger() *slog.Logger {
+	if s.deps.Logger != nil {
+		return s.deps.Logger
+	}
+	return slog.Default()
+}
+
+func (s *Server) now() time.Time {
+	if s.deps.Clock != nil {
+		return s.deps.Clock()
+	}
+	return time.Now()
+}
+
+// applicationValues resolves the effective application config.
+func (s *Server) applicationValues(ctx context.Context) (map[string]any, error) {
+	if s.deps.Resolver == nil {
+		return nil, apperr.Internal(errors.New("httpapi: resolver is not configured"))
+	}
+	return s.deps.Resolver.Application(ctx)
+}
+
+// Call carries the resolved request context for a handler.
+type Call struct {
+	Context        context.Context
+	Auth           auth.AuthContext
+	Authenticated  bool
+	Space          *space.Space
+	Client         auth.ClientInfo
+	RequestID      string
+	Params         map[string]string
+	ResponseWriter http.ResponseWriter
+	Request        *http.Request
+
+	srv *Server
+}
+
+// MaxBodyBytes resolves the effective http.max_body_bytes limit for raw-body
+// route exceptions (bundles, archives, uploads).
+func (c *Call) MaxBodyBytes() (int64, error) { return c.maxBodyBytes() }
+
+// maxBodyBytes resolves the effective http.max_body_bytes limit.
+func (c *Call) maxBodyBytes() (int64, error) {
+	srv := c.srv
+	if srv == nil {
+		return 0, apperr.Internal(errors.New("httpapi: call has no server"))
+	}
+	values, err := srv.applicationValues(c.Context)
+	if err != nil {
+		return 0, err
+	}
+	n, ok := configInt64(values, "http.max_body_bytes")
+	if !ok || n <= 0 {
+		return 0, apperr.Internal(errors.New("httpapi: http.max_body_bytes is not configured"))
+	}
+	return n, nil
+}
+
+// SetSessionCookies stores the session tokens and device id as HttpOnly
+// SameSite=Lax cookies (Secure when the client connection is secure).
+func (c *Call) SetSessionCookies(sess auth.Session) {
+	c.setCookie(cookieAccess, sess.AccessToken, sess.AccessExpiresAt.UnixMilli())
+	c.setCookie(cookieRefresh, sess.RefreshToken, sess.RefreshExpiresAt.UnixMilli())
+	c.setCookie(cookieDevice, sess.DeviceID, sess.RefreshExpiresAt.UnixMilli())
+}
+
+func (c *Call) setCookie(name, value string, expiresAtMs int64) {
+	cookie := &http.Cookie{
+		Name:     name,
+		Value:    value,
+		Path:     "/",
+		Expires:  time.UnixMilli(expiresAtMs).UTC(),
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   c.Client.Secure,
+	}
+	http.SetCookie(c.ResponseWriter, cookie)
+}
+
+// ClearSessionCookies expires all session cookies together.
+func (c *Call) ClearSessionCookies() {
+	for _, name := range []string{cookieAccess, cookieRefresh, cookieDevice} {
+		http.SetCookie(c.ResponseWriter, &http.Cookie{
+			Name:     name,
+			Value:    "",
+			Path:     "/",
+			MaxAge:   -1,
+			Expires:  time.Unix(0, 0).UTC(),
+			HttpOnly: true,
+			SameSite: http.SameSiteLaxMode,
+			Secure:   c.Client.Secure,
+		})
+	}
+}
+
+func cookieValue(r *http.Request, name string) string {
+	c, err := r.Cookie(name)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+// statusWriter records the response status and preserves streaming interfaces.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	wrote  bool
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.wrote {
+		return
+	}
+	w.status = code
+	w.wrote = true
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if !w.wrote {
+		w.status = http.StatusOK
+		w.wrote = true
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// Wrote reports whether response headers have been written.
+func (w *statusWriter) Wrote() bool { return w.wrote }
+
+// serve is the outer middleware: recover, request id, security headers,
+// access log, client info, origin check, then dispatch.
+func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	requestID := newRequestID()
+	w.Header().Set("X-Request-ID", requestID)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Frame-Options", "DENY")
+
+	sw := &statusWriter{ResponseWriter: w}
+	defer func() {
+		if rec := recover(); rec != nil {
+			s.logger().Error("http handler panic",
+				"request_id", requestID,
+				"method", r.Method,
+				"path", r.URL.Path,
+				"panic", fmt.Sprint(rec),
+				"stack", string(debug.Stack()),
+			)
+			if !sw.wrote {
+				s.writeError(sw, r, requestID, apperr.Internal(fmt.Errorf("panic: %v", rec)))
+			}
+		}
+		status := sw.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		s.logger().Info("http request",
+			"request_id", requestID,
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", status,
+			"duration", time.Since(start).String(),
+		)
+	}()
+
+	if err := s.checkOrigin(r); err != nil {
+		s.writeError(sw, r, requestID, err)
+		return
+	}
+	ci := s.clientInfo(r)
+	s.dispatch(sw, r, requestID, ci)
+}
+
+func newRequestID() string {
+	b := make([]byte, requestIDByte)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Sprintf("req-%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(b)
+}
+
+// checkOrigin rejects unsafe-method requests whose Origin or Referer header is
+// present and not same-origin with the request host.
+func (s *Server) checkOrigin(r *http.Request) error {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
+		return nil
+	}
+	origin := r.Header.Get("Origin")
+	referer := r.Header.Get("Referer")
+	if origin == "" && referer == "" {
+		return nil
+	}
+	scheme := s.requestScheme(r)
+	if origin != "" {
+		if !sameOrigin(origin, r.Host, scheme) {
+			return apperr.Forbidden("cross-origin request rejected")
+		}
+	}
+	if referer != "" {
+		if !sameOrigin(referer, r.Host, scheme) {
+			return apperr.Forbidden("cross-origin request rejected")
+		}
+	}
+	return nil
+}
+
+func (s *Server) requestScheme(r *http.Request) string {
+	if r.TLS != nil {
+		return "https"
+	}
+	if s.trustForwarded(r) {
+		if proto := strings.TrimSpace(firstHeaderToken(r.Header.Get("X-Forwarded-Proto"))); strings.EqualFold(proto, "https") {
+			return "https"
+		}
+	}
+	return "http"
+}
+
+func sameOrigin(raw, requestHost, expectedScheme string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != expectedScheme {
+		return false
+	}
+	wantHost := normalizeHost(requestHost, scheme)
+	gotHost := normalizeHost(u.Host, scheme)
+	return wantHost != "" && wantHost == gotHost
+}
+
+func normalizeHost(host, scheme string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" {
+		return ""
+	}
+	if h, port, err := net.SplitHostPort(host); err == nil {
+		if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+			host = h
+			if strings.Contains(h, ":") {
+				host = "[" + h + "]"
+			}
+		}
+	}
+	return host
+}
+
+func firstHeaderToken(v string) string {
+	if i := strings.IndexByte(v, ','); i >= 0 {
+		v = v[:i]
+	}
+	return strings.TrimSpace(v)
+}
+
+func hasForwardedHeaders(r *http.Request) bool {
+	return strings.TrimSpace(r.Header.Get("X-Forwarded-For")) != "" ||
+		strings.TrimSpace(r.Header.Get("X-Real-IP")) != "" ||
+		strings.TrimSpace(r.Header.Get("Forwarded")) != ""
+}
+
+func (s *Server) trustForwarded(r *http.Request) bool {
+	if s.deps.TrustedProxy == nil {
+		return false
+	}
+	remote := hostOnly(r.RemoteAddr)
+	return remote != "" && s.deps.TrustedProxy(remote)
+}
+
+// clientInfo captures the client IP, user agent, loopback and secure verdicts
+// used for throttling and signal binding.
+func (s *Server) clientInfo(r *http.Request) auth.ClientInfo {
+	remoteIP := hostOnly(r.RemoteAddr)
+	forwarded := hasForwardedHeaders(r)
+	trusted := s.trustForwarded(r)
+	ip := remoteIP
+	if trusted {
+		if xff := firstHeaderToken(r.Header.Get("X-Forwarded-For")); xff != "" {
+			ip = hostOnly(xff)
+		} else if real := strings.TrimSpace(r.Header.Get("X-Real-IP")); real != "" {
+			ip = hostOnly(real)
+		}
+	}
+	loopback := isLoopbackIP(ip)
+	if forwarded && !trusted {
+		// Untrusted forwarded headers mean the peer may be proxying an
+		// external client; never treat it as a loopback client.
+		loopback = false
+	}
+	secure := r.TLS != nil || (trusted && strings.EqualFold(strings.TrimSpace(firstHeaderToken(r.Header.Get("X-Forwarded-Proto"))), "https"))
+	return auth.ClientInfo{
+		IP:        ip,
+		UserAgent: r.UserAgent(),
+		Loopback:  loopback,
+		Secure:    secure,
+	}
+}
+
+func hostOnly(addr string) string {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return strings.Trim(host, "[]")
+	}
+	return strings.Trim(addr, "[]")
+}
+
+func isLoopbackIP(raw string) bool {
+	ip := net.ParseIP(raw)
+	if ip == nil {
+		return false
+	}
+	return ip.IsLoopback()
+}
+
+// dispatch routes the request to an API route or the static host.
+func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID string, ci auth.ClientInfo) {
+	match, allowed, knownPath := s.registry.lookup(r.Method, r.URL.Path)
+	if match == nil {
+		if knownPath {
+			sort.Strings(allowed)
+			w.Header().Set("Allow", strings.Join(allowed, ", "))
+			s.writeError(w, r, requestID, newStatusError(http.StatusMethodNotAllowed,
+				apperr.CodeValidation, "method not allowed", nil))
+			return
+		}
+		if s.apiFirstSegs[firstSegment(r.URL.Path)] {
+			s.writeError(w, r, requestID, apperr.NotFound("not found"))
+			return
+		}
+		if s.staticHandler != nil {
+			s.staticHandler.ServeHTTP(w, r)
+			return
+		}
+		s.writeError(w, r, requestID, apperr.NotFound("not found"))
+		return
+	}
+
+	rt := match.route
+	c := &Call{
+		Context:        r.Context(),
+		Client:         ci,
+		RequestID:      requestID,
+		Params:         match.params,
+		ResponseWriter: w,
+		Request:        r,
+		srv:            s,
+	}
+
+	switch rt.Access {
+	case AccessPublic:
+		s.tryAuthenticate(c)
+	case AccessSession:
+		if err := s.authenticate(c, rt.Path == stepUpPath); err != nil {
+			s.writeError(w, r, requestID, err)
+			return
+		}
+		sp, release, err := s.pinSpace(c)
+		if err != nil {
+			s.writeError(w, r, requestID, err)
+			return
+		}
+		defer release()
+		c.Space = sp
+	case AccessAdmin:
+		if err := s.authenticate(c, false); err != nil {
+			s.writeError(w, r, requestID, err)
+			return
+		}
+		if !c.Auth.Account.IsAdmin {
+			s.writeError(w, r, requestID, apperr.Forbidden("admin required"))
+			return
+		}
+	default:
+		s.writeError(w, r, requestID, apperr.Internal(fmt.Errorf("httpapi: unknown route access %q", rt.Access)))
+		return
+	}
+
+	if rt.Stream {
+		if err := rt.invokeStream(c); err != nil {
+			if c.wroteResponse() {
+				s.logger().Error("http stream handler failed after response started",
+					"request_id", requestID, "method", r.Method, "path", r.URL.Path, "error", err)
+				return
+			}
+			s.writeError(w, r, requestID, err)
+		}
+		return
+	}
+	res, err := rt.invoke(c)
+	if err != nil {
+		s.writeError(w, r, requestID, err)
+		return
+	}
+	if nc, ok := res.(interface{ NoContent() bool }); ok && nc.NoContent() {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeJSON(w, res)
+}
+
+// wroteResponse reports whether the status writer already sent headers.
+func (c *Call) wroteResponse() bool {
+	if w, ok := c.ResponseWriter.(interface{ Wrote() bool }); ok {
+		return w.Wrote()
+	}
+	return false
+}
+
+// Flush pushes any buffered bytes to the client for streaming handlers.
+func (c *Call) Flush() {
+	if f, ok := c.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// authenticate resolves the access + device cookies to an AuthContext. When
+// allowSignalDrift is set (step-up route) signal drift yields an identity
+// instead of 403 step_up_required; hard credential failures still reject.
+func (s *Server) authenticate(c *Call, allowSignalDrift bool) error {
+	if s.deps.Auth == nil {
+		return apperr.Internal(errors.New("httpapi: auth manager is not configured"))
+	}
+	access := cookieValue(c.Request, cookieAccess)
+	if access == "" {
+		return apperr.Unauthorized("authentication required")
+	}
+	device := cookieValue(c.Request, cookieDevice)
+	ac, stepUpRequired, err := s.deps.Auth.ResolveSession(c.Context, access, device, c.Client)
+	if err != nil {
+		return err
+	}
+	if stepUpRequired && !allowSignalDrift {
+		return apperr.StepUpRequired("session signals changed; password step-up required")
+	}
+	c.Auth = ac
+	c.Authenticated = true
+	return nil
+}
+
+// tryAuthenticate populates Call.Auth when cookies resolve, ignoring failures.
+func (s *Server) tryAuthenticate(c *Call) {
+	if s.deps.Auth == nil {
+		return
+	}
+	access := cookieValue(c.Request, cookieAccess)
+	if access == "" {
+		return
+	}
+	device := cookieValue(c.Request, cookieDevice)
+	ac, err := s.deps.Auth.Authenticate(c.Context, access, device, c.Client)
+	if err != nil {
+		return
+	}
+	c.Auth = ac
+	c.Authenticated = true
+}
+
+// pinSpace resolves and pins the caller's space, retrying once on a closing
+// space and mapping a persistent busy verdict to 503.
+func (s *Server) pinSpace(c *Call) (*space.Space, func(), error) {
+	if s.deps.Spaces == nil {
+		return nil, nil, apperr.Internal(errors.New("httpapi: space manager is not configured"))
+	}
+	var (
+		sp      *space.Space
+		release func()
+		err     error
+	)
+	for attempt := 0; attempt < 2; attempt++ {
+		sp, release, err = s.deps.Spaces.BeginUse(c.Context, c.Auth.Account.ID)
+		if err == nil {
+			return sp, release, nil
+		}
+		if !apperr.Is(err, apperr.CodeBusy) {
+			return nil, nil, err
+		}
+	}
+	if err != nil {
+		return nil, nil, &statusError{
+			status: http.StatusServiceUnavailable,
+			err:    apperr.Busy("space is closing; retry shortly"),
+		}
+	}
+	return sp, release, nil
+}
+
+// configString reads a string at a dotted path from resolved config values.
+func configString(values map[string]any, path string) (string, bool) {
+	v, ok := config.GetPath(values, path)
+	if !ok || v == nil {
+		return "", false
+	}
+	s, ok := v.(string)
+	return s, ok
+}
+
+// configInt64 reads an integer at a dotted path from resolved config values.
+func configInt64(values map[string]any, path string) (int64, bool) {
+	v, ok := config.GetPath(values, path)
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch n := v.(type) {
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || math.Trunc(n) != n {
+			return 0, false
+		}
+		return int64(n), true
+	case json.Number:
+		i, err := n.Int64()
+		if err != nil {
+			return 0, false
+		}
+		return i, true
+	default:
+		return 0, false
+	}
+}

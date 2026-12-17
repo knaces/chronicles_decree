@@ -1,0 +1,70 @@
+// Package companion supervises the optional Python LLMLingua-2 sidecar over
+// loopback HTTP, exposes the single health/status model, and provides the HTTP
+// client and environment setup helper.
+//
+// The server boots even when the companion is absent: interpreter resolution
+// and process launch happen asynchronously, liveness and readiness are distinct,
+// and external sidecars are never launched, killed, or shut down.
+package companion
+
+import "time"
+
+// Health is one sidecar /health payload. Liveness is carried by the success of
+// the probe (a 2xx answer); Ready is the sidecar's own readiness answer.
+type Health struct {
+	Status  string   `json:"status"`
+	Ready   bool     `json:"ready"`
+	Models  []string `json:"models"`
+	Default string   `json:"default"`
+	Error   string   `json:"error,omitempty"`
+}
+
+// Status states reported by Manager.Status.
+const (
+	StateDisabled = "disabled"
+	StateExternal = "external"
+	StateStarting = "starting"
+	StateRunning  = "running"
+	StateLoading  = "loading"
+	StateUnready  = "unready"
+	StateBackoff  = "backoff"
+	StateStopped  = "stopped"
+	StateError    = "error"
+)
+
+// Status is the single cached companion status model. All consumers (admin
+// routes, compressor worker, degraded banner) read this instead of keeping
+// their own health caches.
+type Status struct {
+	Enabled      bool     `json:"enabled"`
+	Managed      bool     `json:"managed"`
+	Running      bool     `json:"running"`
+	State        string   `json:"state"`
+	Liveness     bool     `json:"liveness"`
+	Ready        bool     `json:"ready"`
+	Endpoint     string   `json:"endpoint"`
+	Script       string   `json:"script"`
+	Python       string   `json:"python"`
+	PythonNote   string   `json:"python_note,omitempty"`
+	Model        string   `json:"model,omitempty"`
+	Models       []string `json:"models,omitempty"`
+	DefaultModel string   `json:"default_model,omitempty"`
+	Error        string   `json:"error,omitempty"`
+	LastProbeAt  int64    `json:"last_probe_at,omitempty"`
+	Restarts     int      `json:"restarts"`
+	BackoffUntil int64    `json:"backoff_until,omitempty"`
+}
+
+// Config is the companion supervision configuration (from app.companion.*).
+type Config struct {
+	Enabled       bool
+	Host          string
+	Port          int
+	Script        string
+	Python        string
+	VEnv          string
+	Interval      time.Duration
+	HealthTimeout time.Duration
+	StartupGrace  time.Duration
+	DataDir       string
+}

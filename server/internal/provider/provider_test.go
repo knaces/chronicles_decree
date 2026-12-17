@@ -1,0 +1,1240 @@
+package provider_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/secrets"
+	"chronicles-decree/server/internal/storage"
+	"chronicles-decree/server/internal/tokenizer"
+)
+
+type fakeClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func newFakeClock() *fakeClock {
+	return &fakeClock{now: time.Unix(1700000000, 0).UTC()}
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fakeClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+type testEnv struct {
+	db     *storage.DB
+	sec    *secrets.Manager
+	models *modelinfo.Service
+	m      *provider.Manager
+	clock  *fakeClock
+	dir    string
+}
+
+func newTestEnv(t *testing.T, modelCache map[string]map[string]any) *testEnv {
+	t.Helper()
+	ctx := context.Background()
+	dir := t.TempDir()
+	db, err := storage.Open(ctx, filepath.Join(dir, "profile.db"), storage.Profile)
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("db.Close: %v", err)
+		}
+	})
+	clock := newFakeClock()
+	sec, err := secrets.New(db, filepath.Join(dir, "secret.key"), clock.Now)
+	if err != nil {
+		t.Fatalf("secrets.New: %v", err)
+	}
+	if modelCache != nil {
+		cacheDir := filepath.Join(dir, "cache", "modelinfo")
+		if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		payload := map[string]any{
+			"version":    1,
+			"source":     "test",
+			"fetched_at": clock.Now().Unix(),
+			"models":     modelCache,
+		}
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cacheDir, "litellm.json"), raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	models := modelinfo.New(dir, &http.Client{Timeout: 5 * time.Second}, clock.Now)
+	tok := tokenizer.NewFactory()
+	m := provider.New(db, sec, api.DefaultRegistry(), models, tok, clock.Now)
+	return &testEnv{db: db, sec: sec, models: models, m: m, clock: clock, dir: dir}
+}
+
+func validAPIInput() provider.APIInput {
+	return provider.APIInput{
+		Protocol:       api.ProtocolOpenAI,
+		BaseURL:        "https://api.example.test/v1",
+		EndpointMode:   "api",
+		AuthMode:       "bearer",
+		MaxConcurrency: 2,
+	}
+}
+
+func validConnectionInput(apiID string) provider.ConnectionInput {
+	return provider.ConnectionInput{
+		Name:           "main",
+		Type:           "chat",
+		APIID:          apiID,
+		Model:          "gpt-4o",
+		Tokenizer:      "rune",
+		ContextSize:    8192,
+		MaxConcurrency: 1,
+	}
+}
+
+func TestAPIValidationAndClosedProtocol(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+
+	bad := []struct {
+		name string
+		in   provider.APIInput
+	}{
+		{"unknown protocol", func() provider.APIInput { a := validAPIInput(); a.Protocol = "bogus"; return a }()},
+		{"bad base url", func() provider.APIInput { a := validAPIInput(); a.BaseURL = "not-a-url"; return a }()},
+		{"fixed missing host", func() provider.APIInput {
+			a := validAPIInput()
+			a.EndpointMode = "fixed"
+			a.FixedPort = 1234
+			return a
+		}()},
+		{"fixed missing port", func() provider.APIInput {
+			a := validAPIInput()
+			a.EndpointMode = "fixed"
+			a.FixedHost = "127.0.0.1"
+			return a
+		}()},
+		{"unknown endpoint mode", func() provider.APIInput { a := validAPIInput(); a.EndpointMode = "bridge"; return a }()},
+		{"unknown auth mode", func() provider.APIInput { a := validAPIInput(); a.AuthMode = "none"; return a }()},
+		{"header auth missing header", func() provider.APIInput { a := validAPIInput(); a.AuthMode = "header"; return a }()},
+		{"header auth forbidden header", func() provider.APIInput {
+			a := validAPIInput()
+			a.AuthMode = "header"
+			a.AuthHeader = "Host"
+			return a
+		}()},
+		{"unknown secret", func() provider.APIInput { a := validAPIInput(); a.SecretName = "missing"; return a }()},
+		{"forbidden extra header", func() provider.APIInput {
+			a := validAPIInput()
+			a.ExtraHeaders = map[string]string{"Host": "evil"}
+			return a
+		}()},
+		{"invalid extra header value", func() provider.APIInput {
+			a := validAPIInput()
+			a.ExtraHeaders = map[string]string{"X-Test": "a\r\nb"}
+			return a
+		}()},
+		{"zero concurrency", func() provider.APIInput { a := validAPIInput(); a.MaxConcurrency = 0; return a }()},
+	}
+	for _, tc := range bad {
+		if _, err := env.m.CreateAPI(ctx, tc.in); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("%s: err = %v, want validation", tc.name, err)
+		}
+	}
+
+	fixed := validAPIInput()
+	fixed.EndpointMode = "fixed"
+	fixed.FixedHost = "127.0.0.1"
+	fixed.FixedPort = 5001
+	if _, err := env.m.CreateAPI(ctx, fixed); err != nil {
+		t.Fatalf("fixed api: %v", err)
+	}
+	client := validAPIInput()
+	client.EndpointMode = "client"
+	if _, err := env.m.CreateAPI(ctx, client); err != nil {
+		t.Fatalf("client api: %v", err)
+	}
+	header := validAPIInput()
+	header.AuthMode = "header"
+	header.AuthHeader = "X-Api-Key"
+	header.ExtraHeaders = map[string]string{"X-Trace": "1"}
+	created, err := env.m.CreateAPI(ctx, header)
+	if err != nil {
+		t.Fatalf("header api: %v", err)
+	}
+	if created.ID == "" || created.Revision != 1 || created.CreatedAt == 0 || created.CreatedAt != created.UpdatedAt {
+		t.Fatalf("created api = %+v", created)
+	}
+	if created.AuthHeader != "X-Api-Key" || created.ExtraHeaders["X-Trace"] != "1" {
+		t.Fatalf("created api fields = %+v", created)
+	}
+	// Unknown stored protocol never falls back on read paths.
+	if _, err := env.m.CreateAPI(ctx, provider.APIInput{
+		Protocol: "bogus", EndpointMode: "api", BaseURL: "https://api.example.test/v1",
+		AuthMode: "bearer", MaxConcurrency: 1,
+	}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("unknown protocol write err = %v", err)
+	}
+}
+
+func TestConnectionValidationOptionsAndMerge(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	apiRow, err := env.m.CreateAPI(ctx, validAPIInput())
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+
+	missingAPI := validConnectionInput("missing-api")
+	if _, err := env.m.CreateConnection(ctx, missingAPI); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("missing api err = %v", err)
+	}
+	badType := validConnectionInput(apiRow.ID)
+	badType.Type = "tts"
+	if _, err := env.m.CreateConnection(ctx, badType); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("bad type err = %v", err)
+	}
+	zeroContext := validConnectionInput(apiRow.ID)
+	zeroContext.ContextSize = 0
+	if _, err := env.m.CreateConnection(ctx, zeroContext); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("zero context err = %v", err)
+	}
+	emptyModel := validConnectionInput(apiRow.ID)
+	emptyModel.Model = "  "
+	if _, err := env.m.CreateConnection(ctx, emptyModel); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("empty model err = %v", err)
+	}
+	badTokenizer := validConnectionInput(apiRow.ID)
+	badTokenizer.Tokenizer = "bad tokenizer!"
+	if _, err := env.m.CreateConnection(ctx, badTokenizer); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("bad tokenizer err = %v", err)
+	}
+	badConcurrency := validConnectionInput(apiRow.ID)
+	badConcurrency.MaxConcurrency = 0
+	if _, err := env.m.CreateConnection(ctx, badConcurrency); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("zero concurrency err = %v", err)
+	}
+	badHeader := validConnectionInput(apiRow.ID)
+	badHeader.ExtraHeaders = map[string]string{"Connection": "close"}
+	if _, err := env.m.CreateConnection(ctx, badHeader); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("forbidden header err = %v", err)
+	}
+	badOptions := validConnectionInput(apiRow.ID)
+	badOptions.Options = json.RawMessage(`{"unknown_knob":1}`)
+	if _, err := env.m.CreateConnection(ctx, badOptions); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("unknown option err = %v", err)
+	}
+	badRange := validConnectionInput(apiRow.ID)
+	badRange.Options = json.RawMessage(`{"temperature":5}`)
+	if _, err := env.m.CreateConnection(ctx, badRange); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("temperature range err = %v", err)
+	}
+	badExtra := validConnectionInput(apiRow.ID)
+	badExtra.Options = json.RawMessage(`{"extra_params":[1,2]}`)
+	if _, err := env.m.CreateConnection(ctx, badExtra); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("extra_params array err = %v", err)
+	}
+	badProviderConfig := validConnectionInput(apiRow.ID)
+	badProviderConfig.ProviderConfig = json.RawMessage(`{"unknown":true}`)
+	if _, err := env.m.CreateConnection(ctx, badProviderConfig); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("provider config unknown err = %v", err)
+	}
+	badScroll := validConnectionInput(apiRow.ID)
+	badScroll.Scroll = json.RawMessage(`["not","object"]`)
+	if _, err := env.m.CreateConnection(ctx, badScroll); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("scroll array err = %v", err)
+	}
+	badParty := validConnectionInput(apiRow.ID)
+	badParty.Party = json.RawMessage(`"string"`)
+	if _, err := env.m.CreateConnection(ctx, badParty); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("party non-object err = %v", err)
+	}
+	badHints := validConnectionInput(apiRow.ID)
+	badHints.CacheHints = json.RawMessage(`{"previous_response_id":"sometimes"}`)
+	if _, err := env.m.CreateConnection(ctx, badHints); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("cache hints enum err = %v", err)
+	}
+	badHintsUnknown := validConnectionInput(apiRow.ID)
+	badHintsUnknown.CacheHints = json.RawMessage(`{"unknown_hint":true}`)
+	if _, err := env.m.CreateConnection(ctx, badHintsUnknown); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("cache hints unknown err = %v", err)
+	}
+
+	// max_tokens / max_completion_tokens merge to one canonical cap.
+	merged := validConnectionInput(apiRow.ID)
+	merged.Options = json.RawMessage(`{"max_tokens":100,"max_completion_tokens":250,"temperature":0.5,"reasoning_effort":"high"}`)
+	merged.ProviderConfig = json.RawMessage(`{"order":["novita"],"allow_fallbacks":false}`)
+	merged.Scroll = json.RawMessage(`{"budget":{"mode":"simple"}}`)
+	merged.CacheHints = json.RawMessage(`{"ttl_seconds":60,"previous_response_id":"on"}`)
+	merged.Party = json.RawMessage(`{"specialize":true,"max_window":4096}`)
+	merged.ExtraHeaders = map[string]string{"X-Conn": "yes"}
+	conn, err := env.m.CreateConnection(ctx, merged)
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	opts, ok := conn.Options.(map[string]any)
+	if !ok {
+		t.Fatalf("options type = %T", conn.Options)
+	}
+	if opts["max_tokens"] != 250 {
+		t.Fatalf("merged max_tokens = %v, want 250", opts["max_tokens"])
+	}
+	if _, exists := opts["max_completion_tokens"]; exists {
+		t.Fatalf("max_completion_tokens not cleared: %v", opts)
+	}
+	got, err := env.m.GetConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatalf("GetConnection: %v", err)
+	}
+	gotOpts, _ := got.Options.(map[string]any)
+	if gotOpts["max_tokens"] != float64(250) || gotOpts["temperature"] != 0.5 || gotOpts["reasoning_effort"] != "high" {
+		t.Fatalf("stored options = %v", gotOpts)
+	}
+	if len(got.ProviderConfig.Order) != 1 || got.ProviderConfig.Order[0] != "novita" ||
+		got.ProviderConfig.AllowFallbacks == nil || *got.ProviderConfig.AllowFallbacks {
+		t.Fatalf("stored provider config = %+v", got.ProviderConfig)
+	}
+	if got.Scroll["budget"] == nil {
+		t.Fatalf("scroll raw shape lost: %v", got.Scroll)
+	}
+	if got.CacheHints.TTLSeconds == nil || *got.CacheHints.TTLSeconds != 60 || got.CacheHints.PreviousResponseID != "on" {
+		t.Fatalf("cache hints = %+v", got.CacheHints)
+	}
+	if got.Party["specialize"] != true || got.Party["max_window"] != float64(4096) {
+		t.Fatalf("party shape lost: %v", got.Party)
+	}
+
+	// Update options replaces canonical options; CAS mismatch returns current.
+	onlyCompletion := validConnectionInput(apiRow.ID)
+	onlyCompletion.Options = json.RawMessage(`{"max_completion_tokens":128}`)
+	onlyConn, err := env.m.CreateConnection(ctx, onlyCompletion)
+	if err != nil {
+		t.Fatalf("CreateConnection only completion: %v", err)
+	}
+	onlyOpts, _ := onlyConn.Options.(map[string]any)
+	if onlyOpts["max_tokens"] != 128 {
+		t.Fatalf("only completion max_tokens = %v", onlyOpts["max_tokens"])
+	}
+	if _, exists := onlyOpts["max_completion_tokens"]; exists {
+		t.Fatalf("only completion duplicate kept: %v", onlyOpts)
+	}
+	_, err = env.m.UpdateConnection(ctx, conn.ID, conn.Revision+5, provider.ConnectionPatch{})
+	if !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("stale update err = %v, want conflict", err)
+	}
+	ae, _ := apperr.From(err)
+	current, ok := ae.Details["current"].(provider.Connection)
+	if !ok || current.ID != conn.ID || current.Revision != conn.Revision {
+		t.Fatalf("conflict current = %#v", ae.Details["current"])
+	}
+	newModel := "gpt-4o-mini"
+	updated, err := env.m.UpdateConnection(ctx, conn.ID, conn.Revision, provider.ConnectionPatch{
+		Model:   &newModel,
+		Options: json.RawMessage(`{"temperature":0.2,"max_tokens":64}`),
+		Scroll:  json.RawMessage(`{"budget":{"mode":"advanced"}}`),
+	})
+	if err != nil {
+		t.Fatalf("UpdateConnection: %v", err)
+	}
+	if updated.Revision != conn.Revision+1 || updated.Model != newModel {
+		t.Fatalf("updated = %+v", updated)
+	}
+	updatedOpts, _ := updated.Options.(map[string]any)
+	if updatedOpts["max_tokens"] != float64(64) || updatedOpts["temperature"] != 0.2 {
+		t.Fatalf("updated options = %v", updatedOpts)
+	}
+	// Clear scroll with null raw.
+	cleared, err := env.m.UpdateConnection(ctx, conn.ID, updated.Revision, provider.ConnectionPatch{
+		Scroll: json.RawMessage(`null`),
+	})
+	if err != nil {
+		t.Fatalf("clear scroll: %v", err)
+	}
+	if len(cleared.Scroll) != 0 {
+		t.Fatalf("scroll not cleared: %v", cleared.Scroll)
+	}
+	if err := env.m.DeleteConnection(ctx, conn.ID); err != nil {
+		t.Fatalf("DeleteConnection: %v", err)
+	}
+	if _, err := env.m.GetConnection(ctx, conn.ID); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("deleted connection get err = %v", err)
+	}
+}
+
+func TestApiCRUDCASDeleteGuardsAndSecrets(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	if _, err := env.sec.Set(ctx, "api-key", "sk-super-secret", "work"); err != nil {
+		t.Fatalf("secret Set: %v", err)
+	}
+	input := validAPIInput()
+	input.SecretName = "api-key"
+	input.ExtraHeaders = map[string]string{"X-Org": "acme"}
+	created, err := env.m.CreateAPI(ctx, input)
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	conn, err := env.m.CreateConnection(ctx, validConnectionInput(created.ID))
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+
+	// Secret reference guard through provider manager.
+	referenced, err := env.m.SecretReferenced(ctx, "api-key")
+	if err != nil || !referenced {
+		t.Fatalf("SecretReferenced = %v %v", referenced, err)
+	}
+	env.sec.References = env.m
+	if err := env.sec.Delete(ctx, "api-key", nil); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("referenced secret delete err = %v, want conflict", err)
+	}
+
+	// API list never contains secret plaintext.
+	apis, err := env.m.ListAPIs(ctx)
+	if err != nil || len(apis) != 1 {
+		t.Fatalf("ListAPIs = %+v %v", apis, err)
+	}
+	blob, _ := json.Marshal(apis)
+	if strings.Contains(string(blob), "sk-super-secret") {
+		t.Fatalf("secret plaintext leaked in API listing: %s", blob)
+	}
+	conns, err := env.m.ListConnections(ctx, created.ID)
+	if err != nil || len(conns) != 1 || conns[0].ID != conn.ID {
+		t.Fatalf("ListConnections = %+v %v", conns, err)
+	}
+
+	// API update stale CAS carries current row.
+	_, err = env.m.UpdateAPI(ctx, created.ID, created.Revision+3, provider.APIPatch{})
+	if !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("stale API update err = %v", err)
+	}
+	ae, _ := apperr.From(err)
+	current, ok := ae.Details["current"].(provider.API)
+	if !ok || current.ID != created.ID || current.Revision != created.Revision {
+		t.Fatalf("conflict current = %#v", ae.Details["current"])
+	}
+	newBase := "https://api.example.test/v2/"
+	updated, err := env.m.UpdateAPI(ctx, created.ID, created.Revision, provider.APIPatch{BaseURL: &newBase})
+	if err != nil {
+		t.Fatalf("UpdateAPI: %v", err)
+	}
+	if updated.Revision != created.Revision+1 || updated.BaseURL != newBase {
+		t.Fatalf("updated api = %+v", updated)
+	}
+
+	// API delete blocked while connection references it.
+	if err := env.m.DeleteAPI(ctx, created.ID); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("referenced API delete err = %v, want conflict", err)
+	}
+	if err := env.m.DeleteAPIWithRevision(ctx, created.ID, updated.Revision); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("referenced API delete with revision err = %v, want conflict", err)
+	}
+	// Unlink secret then delete secret succeeds.
+	empty := ""
+	unlinked, err := env.m.UpdateAPI(ctx, created.ID, updated.Revision, provider.APIPatch{SecretName: &empty})
+	if err != nil {
+		t.Fatalf("unlink secret: %v", err)
+	}
+	if unlinked.SecretName != "" {
+		t.Fatalf("secret name not cleared: %+v", unlinked)
+	}
+	if referenced, _ := env.m.SecretReferenced(ctx, "api-key"); referenced {
+		t.Fatal("secret still referenced after unlink")
+	}
+	if err := env.sec.Delete(ctx, "api-key", env.m); err != nil {
+		t.Fatalf("unreferenced secret delete: %v", err)
+	}
+
+	// Delete connection, then API delete with revision succeeds.
+	if err := env.m.DeleteConnectionWithRevision(ctx, conn.ID, conn.Revision); err != nil {
+		t.Fatalf("DeleteConnectionWithRevision: %v", err)
+	}
+	if err := env.m.DeleteAPIWithRevision(ctx, created.ID, unlinked.Revision); err != nil {
+		t.Fatalf("DeleteAPIWithRevision: %v", err)
+	}
+	if _, err := env.m.GetAPI(ctx, created.ID); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("deleted API get err = %v", err)
+	}
+	if err := env.m.DeleteAPI(ctx, created.ID); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("missing API delete err = %v", err)
+	}
+}
+
+func TestEffectiveConcurrencyAndIdentityKey(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	apiRow := provider.API{
+		ID: "a1", Protocol: api.ProtocolOpenRouter,
+		BaseURL: "https://openrouter.ai/api/v1/", EndpointMode: "api",
+		MaxConcurrency: 4, Revision: 1,
+	}
+	conn := provider.Connection{
+		ID: "c1", Name: "first", Type: "chat", APIID: "a1", Model: "openai/gpt-4o",
+		ContextSize: 8192, MaxConcurrency: 2,
+		Options: map[string]any{
+			"temperature": 0.7, "top_p": 0.9, "top_k": 40, "max_tokens": 1000,
+			"seed": 42, "stop": []string{"STOP"},
+			"reasoning_effort": "high",
+		},
+		ProviderConfig: provider.ProviderConfig{Order: []string{"novita"}, Sticky: true},
+	}
+	if got := env.m.EffectiveConcurrency(apiRow, conn); got != 2 {
+		t.Fatalf("EffectiveConcurrency = %d, want 2", got)
+	}
+	apiRow.MaxConcurrency = 1
+	if got := env.m.EffectiveConcurrency(apiRow, conn); got != 1 {
+		t.Fatalf("EffectiveConcurrency = %d, want 1", got)
+	}
+
+	base := provider.ProviderIdentityKey(apiRow, conn, "work")
+
+	// Sampling-only changes do not split; connection id/name do not split.
+	sampling := conn
+	sampling.ID = "c2"
+	sampling.Name = "renamed"
+	sampling.Options = map[string]any{
+		"temperature": 0.1, "top_p": 0.2, "top_k": 10, "max_tokens": 2048,
+		"frequency_penalty": 0.5, "presence_penalty": -0.5, "min_p": 0.05,
+		"seed": 7, "stop": []string{"END"},
+		"reasoning_effort": "high",
+	}
+	if key := provider.ProviderIdentityKey(apiRow, sampling, "work"); key != base {
+		t.Fatalf("sampling-only change split identity: %s vs %s", key, base)
+	}
+	// Trailing slash normalization: same base URL without slash.
+	apiNoSlash := apiRow
+	apiNoSlash.BaseURL = "https://openrouter.ai/api/v1"
+	if key := provider.ProviderIdentityKey(apiNoSlash, conn, "work"); key != base {
+		t.Fatalf("trailing slash split identity: %s vs %s", key, base)
+	}
+
+	// Reasoning/effort/thinking flags split.
+	reasoning := conn
+	reasoning.Options = map[string]any{"reasoning_effort": "low"}
+	if key := provider.ProviderIdentityKey(apiRow, reasoning, "work"); key == base {
+		t.Fatal("reasoning_effort change did not split identity")
+	}
+	thinking := conn
+	thinking.Options = map[string]any{"reasoning_effort": "high", "thinking": true}
+	if key := provider.ProviderIdentityKey(apiRow, thinking, "work"); key == base {
+		t.Fatal("thinking flag did not split identity")
+	}
+	extraEffort := conn
+	extraEffort.Options = map[string]any{
+		"reasoning_effort": "high",
+		"extra_params":     map[string]any{"verbosity": "low", "effort": "max"},
+	}
+	if key := provider.ProviderIdentityKey(apiRow, extraEffort, "work"); key == base {
+		t.Fatal("extra_params effort/verbosity did not split identity")
+	}
+
+	// Routing change splits; revert restores.
+	routed := conn
+	routed.ProviderConfig = provider.ProviderConfig{Order: []string{"together"}, Sticky: true}
+	if key := provider.ProviderIdentityKey(apiRow, routed, "work"); key == base {
+		t.Fatal("routing change did not split identity")
+	}
+	if key := provider.ProviderIdentityKey(apiRow, conn, "work"); key != base {
+		t.Fatal("identity did not restore after revert")
+	}
+	// Secret account, model, protocol, base URL split.
+	if key := provider.ProviderIdentityKey(apiRow, conn, "other"); key == base {
+		t.Fatal("secret account change did not split identity")
+	}
+	otherModel := conn
+	otherModel.Model = "openai/gpt-4o-mini"
+	if key := provider.ProviderIdentityKey(apiRow, otherModel, "work"); key == base {
+		t.Fatal("model change did not split identity")
+	}
+	// Fixed/client base forms.
+	fixed := apiRow
+	fixed.EndpointMode = "fixed"
+	fixed.FixedHost = "127.0.0.1"
+	fixed.FixedPort = 5001
+	fixedKey := provider.ProviderIdentityKey(fixed, conn, "work")
+	fixed.FixedHost = "other-host"
+	if key := provider.ProviderIdentityKey(fixed, conn, "work"); key == fixedKey {
+		t.Fatal("fixed identity changed unexpectedly")
+	}
+	clientAPI := apiRow
+	clientAPI.EndpointMode = "client"
+	if key := provider.ProviderIdentityKey(clientAPI, conn, "work"); key == base {
+		t.Fatal("client endpoint identity did not split")
+	}
+}
+
+func TestSnapshotExcludesSecretPlaintext(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	const plaintext = "sk-live-plaintext-secret"
+	if _, err := env.sec.Set(ctx, "main-key", plaintext, "workeu"); err != nil {
+		t.Fatalf("secret Set: %v", err)
+	}
+	input := validAPIInput()
+	input.SecretName = "main-key"
+	input.ExtraHeaders = map[string]string{"X-Api": "api"}
+	apiRow, err := env.m.CreateAPI(ctx, input)
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	connInput := validConnectionInput(apiRow.ID)
+	connInput.Tokenizer = "rune"
+	connInput.ExtraHeaders = map[string]string{"X-Conn": "conn", "X-Api": "override"}
+	connInput.Options = json.RawMessage(`{"temperature":0.4,"reasoning_effort":"medium"}`)
+	conn, err := env.m.CreateConnection(ctx, connInput)
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	snap, err := env.m.ResolveConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatalf("ResolveConnection: %v", err)
+	}
+	if snap.ID != conn.ID || snap.Type != "chat" || snap.Model != "gpt-4o" || snap.Protocol != api.ProtocolOpenAI ||
+		snap.APIID != apiRow.ID || snap.SecretAccount != "workeu" || snap.SecretName != "main-key" ||
+		snap.ContextSize != 8192 || snap.ProviderIdentityKey == "" {
+		t.Fatalf("snapshot = %+v", snap)
+	}
+	if snap.Endpoint.Mode != "api" || snap.Endpoint.BaseURL != apiRow.BaseURL {
+		t.Fatalf("snapshot endpoint = %+v", snap.Endpoint)
+	}
+	if snap.TokenizerName != tokenizer.RuneEncoding {
+		t.Fatalf("snapshot tokenizer = %q", snap.TokenizerName)
+	}
+	if snap.Counter == nil || snap.Counter.Encoding() != snap.TokenizerName {
+		t.Fatalf("snapshot counter = %v, want encoding %q", snap.Counter, snap.TokenizerName)
+	}
+	if snap.ExtraHeaders["X-Api"] != "override" || snap.ExtraHeaders["X-Conn"] != "conn" {
+		t.Fatalf("snapshot extra headers = %v", snap.ExtraHeaders)
+	}
+	if snap.Options["temperature"] != 0.4 || snap.Options["reasoning_effort"] != "medium" {
+		t.Fatalf("snapshot options = %v", snap.Options)
+	}
+	if snap.MaxConcurrency != 1 {
+		t.Fatalf("snapshot concurrency = %d", snap.MaxConcurrency)
+	}
+	if blob, _ := json.Marshal(snap); strings.Contains(string(blob), plaintext) {
+		t.Fatalf("snapshot leaked secret plaintext: %s", blob)
+	}
+	if formatted := fmt.Sprintf("%#v", snap); strings.Contains(formatted, plaintext) {
+		t.Fatalf("snapshot formatting leaked secret plaintext")
+	}
+
+	// Missing secret at resolve time is an explicit configuration error.
+	if _, err := env.sec.Set(ctx, "temp-key", "x", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.db.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE api_config SET secret_name = ? WHERE id = ?`, "gone", apiRow.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.m.ResolveConnection(ctx, conn.ID); !apperr.Is(err, apperr.CodeNotConfigured) {
+		t.Fatalf("missing secret resolve err = %v, want not_configured", err)
+	}
+}
+
+func TestListAPIModelsEnrichmentWarningsAndErrors(t *testing.T) {
+	t.Parallel()
+	modelCache := map[string]map[string]any{
+		"gpt-4o": {
+			"provider":       "openai",
+			"model":          "gpt-4o",
+			"context_window": 128000,
+			"max_output":     16384,
+			"capabilities":   []string{"chat", "vision", "reasoning"},
+			"raw":            map[string]any{"mode": "chat"},
+		},
+	}
+	env := newTestEnv(t, modelCache)
+	ctx := context.Background()
+	var seenKey string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenKey = r.Header.Get("X-Api-Key")
+		if strings.HasPrefix(r.URL.Path, "/unauthorized/models") {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"error":{"message":"bad key"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[{"id":"gpt-4o"},{"id":"unlisted-model"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := env.sec.Set(ctx, "key", "sk-provider", ""); err != nil {
+		t.Fatal(err)
+	}
+	input := validAPIInput()
+	input.BaseURL = srv.URL
+	input.AuthMode = "x-api-key"
+	input.SecretName = "key"
+	apiRow, err := env.m.CreateAPI(ctx, input)
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	result, err := env.m.ListAPIModels(ctx, apiRow.ID)
+	if err != nil {
+		t.Fatalf("ListAPIModels: %v", err)
+	}
+	if seenKey != "sk-provider" {
+		t.Fatalf("provider auth header = %q", seenKey)
+	}
+	if len(result.Models) != 2 {
+		t.Fatalf("models = %+v", result.Models)
+	}
+	var gpt, unlisted provider.ModelInfo
+	for _, model := range result.Models {
+		if model.ID == "gpt-4o" {
+			gpt = model
+		}
+		if model.ID == "unlisted-model" {
+			unlisted = model
+		}
+	}
+	if gpt.ContextWindow != 128000 || gpt.MaxOutputTokens != 16384 || !gpt.SupportsVision || !gpt.SupportsReasoning ||
+		gpt.Mode != "chat" || gpt.MetadataSource != "litellm" {
+		t.Fatalf("enriched model = %+v", gpt)
+	}
+	if unlisted.ID != "unlisted-model" || unlisted.ContextWindow != 0 {
+		t.Fatalf("unlisted model = %+v", unlisted)
+	}
+	foundWarning := false
+	for _, warning := range result.Warnings {
+		if strings.Contains(warning, "unlisted-model") {
+			foundWarning = true
+		}
+	}
+	if !foundWarning {
+		t.Fatalf("missing metadata warning: %v", result.Warnings)
+	}
+
+	// Upstream error maps to apperr upstream with status detail.
+	badInput := validAPIInput()
+	badInput.BaseURL = srv.URL + "/unauthorized"
+	badInput.AuthMode = "x-api-key"
+	badInput.SecretName = "key"
+	badAPI, err := env.m.CreateAPI(ctx, badInput)
+	if err != nil {
+		t.Fatalf("CreateAPI bad: %v", err)
+	}
+	_, err = env.m.ListAPIModels(ctx, badAPI.ID)
+	if !apperr.Is(err, apperr.CodeUpstream) {
+		t.Fatalf("upstream list models err = %v, want upstream", err)
+	}
+	ae, _ := apperr.From(err)
+	if ae.Details["upstream_status"] != http.StatusUnauthorized {
+		t.Fatalf("upstream details = %+v", ae.Details)
+	}
+}
+
+func newOpenChatConnection(t *testing.T, env *testEnv, ctx context.Context, baseURL string, options string, providerConfig string) provider.Connection {
+	t.Helper()
+	apiInput := validAPIInput()
+	apiInput.BaseURL = baseURL
+	apiRow, err := env.m.CreateAPI(ctx, apiInput)
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	connInput := validConnectionInput(apiRow.ID)
+	connInput.Tokenizer = "rune"
+	if options != "" {
+		connInput.Options = json.RawMessage(options)
+	}
+	if providerConfig != "" {
+		connInput.ProviderConfig = json.RawMessage(providerConfig)
+	}
+	conn, err := env.m.CreateConnection(ctx, connInput)
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	return conn
+}
+
+func TestOpenChatProviderStreamingAndBody(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	var requests int32
+	var gotPath string
+	var gotBody map[string]any
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&requests, 1)
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, ": ping\n\n")
+		_, _ = io.WriteString(w, "data: {\"id\":\"resp-prov-1\",\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n")
+		_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\n")
+		_, _ = io.WriteString(w, "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":3}}\n\n")
+		_, _ = io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+	conn := newOpenChatConnection(t, env, ctx, srv.URL,
+		`{"temperature":0.5,"max_tokens":64,"extra_params":{"max_tokens":99,"top_p":0.8}}`, "")
+
+	stream, err := env.m.OpenChat(ctx, provider.OpenChatRequest{
+		ConnectionID:       conn.ID,
+		Messages:           []api.Message{{Role: "user", Content: "hi"}},
+		Stream:             true,
+		PreviousResponseID: "prev-1",
+		PromptCacheKey:     "cache-1",
+	})
+	if err != nil {
+		t.Fatalf("OpenChat: %v", err)
+	}
+	var text strings.Builder
+	var sawDone bool
+	for {
+		ev, err := stream.Next(ctx)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("Next: %v", err)
+		}
+		switch ev.Kind {
+		case "text":
+			text.WriteString(ev.Text)
+		case "done":
+			sawDone = true
+			if ev.ResponseID != "resp-prov-1" {
+				t.Fatalf("done response id = %q", ev.ResponseID)
+			}
+		}
+		if ev.Kind == "done" {
+			if _, err := stream.Next(ctx); !errors.Is(err, io.EOF) {
+				t.Fatalf("Next after done = %v, want io.EOF", err)
+			}
+			break
+		}
+	}
+	if err := stream.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if text.String() != "Hello" || !sawDone {
+		t.Fatalf("text=%q sawDone=%v", text.String(), sawDone)
+	}
+	if stream.ResponseID != "resp-prov-1" || stream.FinalText != "Hello" {
+		t.Fatalf("metadata id=%q final=%q", stream.ResponseID, stream.FinalText)
+	}
+	if stream.Usage == nil || stream.Usage.PromptTokens != 11 || stream.Usage.CompletionTokens != 3 || stream.Usage.TotalTokens != 14 {
+		t.Fatalf("usage = %+v", stream.Usage)
+	}
+	if gotPath != "/chat/completions" {
+		t.Fatalf("path = %q", gotPath)
+	}
+	if atomic.LoadInt32(&requests) != 1 {
+		t.Fatalf("requests = %d, want 1", requests)
+	}
+	if gotAuth != "" {
+		t.Fatalf("auth = %q", gotAuth)
+	}
+	if gotBody["model"] != "gpt-4o" || gotBody["stream"] != true {
+		t.Fatalf("body base = %v", gotBody)
+	}
+	if gotBody["temperature"] != 0.5 || gotBody["top_p"] != 0.8 || gotBody["max_tokens"] != float64(99) {
+		t.Fatalf("body options = %v", gotBody)
+	}
+	if gotBody["previous_response_id"] != "prev-1" || gotBody["prompt_cache_key"] != "cache-1" {
+		t.Fatalf("body hints = %v", gotBody)
+	}
+	messages, ok := gotBody["messages"].([]any)
+	if !ok || len(messages) != 1 {
+		t.Fatalf("messages = %v", gotBody["messages"])
+	}
+	msg, _ := messages[0].(map[string]any)
+	if msg["role"] != "user" || msg["content"] != "hi" {
+		t.Fatalf("message = %v", msg)
+	}
+}
+
+func TestOpenChatProviderPreDeltaOpenBeforeDeltaAndNoRetry(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	t.Run("pre-delta 429 details and no retry", func(t *testing.T) {
+		env := newTestEnv(t, nil)
+		var requests int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			atomic.AddInt32(&requests, 1)
+			w.Header().Set("Retry-After", "3")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":{"message":"rate limited","type":"rate_limit"}}`)
+		}))
+		t.Cleanup(srv.Close)
+		conn := newOpenChatConnection(t, env, ctx, srv.URL, "", "")
+		stream, err := env.m.OpenChat(ctx, provider.OpenChatRequest{
+			ConnectionID: conn.ID,
+			Messages:     []api.Message{{Role: "user", Content: "hi"}},
+			Stream:       true,
+		})
+		if stream != nil {
+			_ = stream.Close()
+			t.Fatal("expected nil stream")
+		}
+		if !apperr.Is(err, apperr.CodeUpstream) {
+			t.Fatalf("err = %v, want upstream", err)
+		}
+		ae, _ := apperr.From(err)
+		if ae.Details["retryable"] != true || ae.Details["retry_after"] != 3 || ae.Details["upstream_status"] != http.StatusTooManyRequests {
+			t.Fatalf("details = %+v", ae.Details)
+		}
+		retryable, retryAfter := provider.ErrorRetry(err)
+		if !retryable || retryAfter != 3*time.Second {
+			t.Fatalf("ErrorRetry = %v %v", retryable, retryAfter)
+		}
+		if atomic.LoadInt32(&requests) != 1 {
+			t.Fatalf("provider retried: requests = %d", requests)
+		}
+	})
+
+	t.Run("non-sse fails pre-delta", func(t *testing.T) {
+		env := newTestEnv(t, nil)
+		var requests int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			atomic.AddInt32(&requests, 1)
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = io.WriteString(w, `<html>not a stream</html>`)
+		}))
+		t.Cleanup(srv.Close)
+		conn := newOpenChatConnection(t, env, ctx, srv.URL, "", "")
+		stream, err := env.m.OpenChat(ctx, provider.OpenChatRequest{
+			ConnectionID: conn.ID,
+			Messages:     []api.Message{{Role: "user", Content: "hi"}},
+			Stream:       true,
+		})
+		if stream != nil {
+			_ = stream.Close()
+			t.Fatal("expected nil stream")
+		}
+		if !apperr.Is(err, apperr.CodeUpstream) {
+			t.Fatalf("err = %v, want upstream", err)
+		}
+		ae, _ := apperr.From(err)
+		if ae.Details["retryable"] != true || ae.Details["upstream_type"] != "non_sse" {
+			t.Fatalf("details = %+v", ae.Details)
+		}
+		retryable, _ := provider.ErrorRetry(err)
+		if !retryable {
+			t.Fatal("non_sse not retryable")
+		}
+		if atomic.LoadInt32(&requests) != 1 {
+			t.Fatalf("requests = %d, want 1", requests)
+		}
+	})
+
+	t.Run("open blocks until delayed first chunk", func(t *testing.T) {
+		env := newTestEnv(t, nil)
+		headersWritten := make(chan struct{})
+		allowFirst := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			if flusher, ok := w.(http.Flusher); ok {
+				w.WriteHeader(http.StatusOK)
+				flusher.Flush()
+			}
+			close(headersWritten)
+			<-allowFirst
+			_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"late\"}}]}\n\n")
+			_, _ = io.WriteString(w, "data: [DONE]\n\n")
+		}))
+		t.Cleanup(srv.Close)
+		conn := newOpenChatConnection(t, env, ctx, srv.URL, "", "")
+		opened := make(chan struct {
+			stream *provider.ChatStream
+			err    error
+		}, 1)
+		go func() {
+			stream, err := env.m.OpenChat(ctx, provider.OpenChatRequest{
+				ConnectionID: conn.ID,
+				Messages:     []api.Message{{Role: "user", Content: "hi"}},
+				Stream:       true,
+			})
+			opened <- struct {
+				stream *provider.ChatStream
+				err    error
+			}{stream, err}
+		}()
+		<-headersWritten
+		select {
+		case out := <-opened:
+			close(allowFirst)
+			if out.stream != nil {
+				_ = out.stream.Close()
+			}
+			if out.err == nil {
+				t.Fatal("OpenChat returned before first event")
+			}
+			t.Fatalf("OpenChat errored early: %v", out.err)
+		case <-time.After(100 * time.Millisecond):
+		}
+		close(allowFirst)
+		out := <-opened
+		if out.err != nil {
+			t.Fatalf("OpenChat: %v", out.err)
+		}
+		ev, err := out.stream.Next(ctx)
+		if err != nil || ev.Kind != "text" || ev.Text != "late" {
+			t.Fatalf("first Next = %+v err=%v", ev, err)
+		}
+		_ = out.stream.Close()
+	})
+}
+
+func TestOpenChatProviderCancelAndResolutionErrors(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	t.Run("cancel maps context canceled", func(t *testing.T) {
+		env := newTestEnv(t, nil)
+		serverDone := make(chan struct{}, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			if flusher, ok := w.(http.Flusher); ok {
+				_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n")
+				flusher.Flush()
+			}
+			<-r.Context().Done()
+			serverDone <- struct{}{}
+		}))
+		t.Cleanup(srv.Close)
+		conn := newOpenChatConnection(t, env, ctx, srv.URL, "", "")
+		runCtx, cancel := context.WithCancel(ctx)
+		stream, err := env.m.OpenChat(runCtx, provider.OpenChatRequest{
+			ConnectionID: conn.ID,
+			Messages:     []api.Message{{Role: "user", Content: "hi"}},
+			Stream:       true,
+		})
+		if err != nil {
+			t.Fatalf("OpenChat: %v", err)
+		}
+		ev, err := stream.Next(ctx)
+		if err != nil || ev.Kind != "text" || ev.Text != "hi" {
+			t.Fatalf("first Next = %+v err=%v", ev, err)
+		}
+		cancel()
+		_, err = stream.Next(ctx)
+		if err == nil || !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled Next err = %v", err)
+		}
+		if !apperr.Is(err, apperr.CodeUpstream) {
+			t.Fatalf("canceled err = %v, want upstream apperr", err)
+		}
+		select {
+		case <-serverDone:
+		case <-time.After(3 * time.Second):
+			t.Fatal("server request context was not cancelled")
+		}
+		_ = stream.Close()
+	})
+
+	t.Run("resolution errors", func(t *testing.T) {
+		env := newTestEnv(t, nil)
+		if _, err := env.m.OpenChat(ctx, provider.OpenChatRequest{Messages: []api.Message{{Role: "user", Content: "hi"}}}); !apperr.Is(err, apperr.CodeValidation) {
+			t.Fatalf("empty connection err = %v, want validation", err)
+		}
+		if _, err := env.m.OpenChat(ctx, provider.OpenChatRequest{ConnectionID: "missing", Messages: []api.Message{{Role: "user", Content: "hi"}}}); !apperr.Is(err, apperr.CodeNotFound) {
+			t.Fatalf("missing connection err = %v, want not_found", err)
+		}
+	})
+}
+
+func TestConnectionPartySchemaValidation(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	apiRow, err := env.m.CreateAPI(ctx, validAPIInput())
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+
+	valid := validConnectionInput(apiRow.ID)
+	valid.Party = json.RawMessage(`{"specialize":true,"max_window":4096}`)
+	conn, err := env.m.CreateConnection(ctx, valid)
+	if err != nil {
+		t.Fatalf("CreateConnection valid party: %v", err)
+	}
+	if conn.Party["specialize"] != true || conn.Party["max_window"] != 4096 {
+		t.Fatalf("stored party = %v", conn.Party)
+	}
+	got, err := env.m.GetConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatalf("GetConnection: %v", err)
+	}
+	if got.Party["specialize"] != true || got.Party["max_window"] != float64(4096) {
+		t.Fatalf("reloaded party = %v", got.Party)
+	}
+	snap, err := env.m.ResolveConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatalf("ResolveConnection: %v", err)
+	}
+	if snap.Party["specialize"] != true || snap.Party["max_window"] != float64(4096) {
+		t.Fatalf("snapshot party = %v", snap.Party)
+	}
+
+	empty := validConnectionInput(apiRow.ID)
+	empty.Party = json.RawMessage(`null`)
+	emptyConn, err := env.m.CreateConnection(ctx, empty)
+	if err != nil {
+		t.Fatalf("CreateConnection null party: %v", err)
+	}
+	if len(emptyConn.Party) != 0 {
+		t.Fatalf("null party = %v, want empty", emptyConn.Party)
+	}
+
+	badCases := []struct {
+		name string
+		raw  string
+	}{
+		{"unknown key", `{"specialized":{"enabled":true}}`},
+		{"wrong bool type", `{"specialize":"yes"}`},
+		{"wrong int type", `{"max_window":"big"}`},
+		{"negative max_window", `{"max_window":-1}`},
+		{"non-object", `"string"`},
+	}
+	for _, tc := range badCases {
+		input := validConnectionInput(apiRow.ID)
+		input.Party = json.RawMessage(tc.raw)
+		_, err := env.m.CreateConnection(ctx, input)
+		if !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("create %s: err = %v, want validation", tc.name, err)
+			continue
+		}
+		if ae, _ := apperr.From(err); ae.Message != "invalid party" {
+			t.Errorf("create %s: message = %q, want %q", tc.name, ae.Message, "invalid party")
+		}
+		_, err = env.m.UpdateConnection(ctx, conn.ID, conn.Revision, provider.ConnectionPatch{Party: json.RawMessage(tc.raw)})
+		if !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("update %s: err = %v, want validation", tc.name, err)
+		}
+	}
+
+	updated, err := env.m.UpdateConnection(ctx, conn.ID, conn.Revision, provider.ConnectionPatch{
+		Party: json.RawMessage(`{"max_window":2048}`),
+	})
+	if err != nil {
+		t.Fatalf("UpdateConnection party: %v", err)
+	}
+	if updated.Party["specialize"] != nil || updated.Party["max_window"] != float64(2048) {
+		t.Fatalf("updated party = %v", updated.Party)
+	}
+	cleared, err := env.m.UpdateConnection(ctx, conn.ID, updated.Revision, provider.ConnectionPatch{
+		Party: json.RawMessage(`null`),
+	})
+	if err != nil {
+		t.Fatalf("clear party: %v", err)
+	}
+	if len(cleared.Party) != 0 {
+		t.Fatalf("cleared party = %v, want empty", cleared.Party)
+	}
+}
+
+func TestTestConnectionAndListProviders(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	var providerFetches int32
+	var failHealth int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/providers"):
+			atomic.AddInt32(&providerFetches, 1)
+			_, _ = io.WriteString(w, `{"data":[{"slug":"openai","name":"OpenAI"},{"slug":"anthropic","name":"Anthropic"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/models"):
+			if atomic.LoadInt32(&failHealth) == 1 {
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = io.WriteString(w, `{"error":"bad key"}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"data":[{"id":"a"},{"id":"b"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	input := validAPIInput()
+	input.Protocol = api.ProtocolOpenRouter
+	input.BaseURL = srv.URL + "/api/v1"
+	apiRow, err := env.m.CreateAPI(ctx, input)
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	conn, err := env.m.CreateConnection(ctx, validConnectionInput(apiRow.ID))
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	health, err := env.m.TestConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatalf("TestConnection: %v", err)
+	}
+	if !health.OK || !health.Reachable || health.Models != 2 || health.Error != "" || health.LatencyMS < 0 {
+		t.Fatalf("health = %+v", health)
+	}
+	atomic.StoreInt32(&failHealth, 1)
+	badHealth, err := env.m.TestConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatalf("TestConnection auth fail: %v", err)
+	}
+	if badHealth.OK || !badHealth.Reachable || !strings.Contains(badHealth.Error, "401") {
+		t.Fatalf("bad health = %+v", badHealth)
+	}
+
+	providers, err := env.m.ListAPIProviders(ctx, apiRow.ID)
+	if err != nil {
+		t.Fatalf("ListAPIProviders: %v", err)
+	}
+	if len(providers) != 2 || providers[0].ID != "openai" || providers[1].ID != "anthropic" {
+		// api returns order openai,anthropic; modelinfo sorts anthropic,openai
+		if len(providers) != 2 || providers[0].ID != "anthropic" || providers[1].ID != "openai" {
+			t.Fatalf("providers = %+v", providers)
+		}
+	}
+	firstFetches := atomic.LoadInt32(&providerFetches)
+	if firstFetches != 1 {
+		t.Fatalf("provider fetches = %d, want 1", firstFetches)
+	}
+	if _, err := env.m.ListAPIProviders(ctx, apiRow.ID); err != nil {
+		t.Fatalf("ListAPIProviders cached: %v", err)
+	}
+	if got := atomic.LoadInt32(&providerFetches); got != 1 {
+		t.Fatalf("provider fetches after cached call = %d, want 1", got)
+	}
+	// Missing API -> not_found.
+	if _, err := env.m.ListAPIProviders(ctx, "missing"); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("missing api providers err = %v", err)
+	}
+}

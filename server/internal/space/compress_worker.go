@@ -1,0 +1,358 @@
+package space
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/compress"
+	"chronicles-decree/server/internal/compressor"
+	"chronicles-decree/server/internal/scroll"
+)
+
+const (
+	compressionLeaseOwner     = "compressor"
+	compressionLeaseMaxTTL    = 5 * time.Minute
+	compressionLeaseMinTTL    = time.Second
+	compressionCleanupTimeout = 5 * time.Second
+)
+
+// compressionWorker is the per-space compression coordinator. It owns the
+// periodic runner, the coalesced wake subscriber over profile/chat commit
+// notifications, and the scan/write adapter over chat manager wrappers.
+type compressionWorker struct {
+	sp     *Space
+	runner *compressor.Runner
+	logf   func(string, ...any)
+
+	wakeStop func()
+	wakeDone <-chan struct{}
+
+	closeOnce sync.Once
+	closeErr  error
+}
+
+// startCompressionWorker builds and starts the per-space compression worker
+// when runtime dependencies are available. A nil AppValues disables the
+// worker; missing profile/chat dependencies also leave it disabled.
+func startCompressionWorker(sp *Space, opts Options) *compressionWorker {
+	if sp == nil || sp.Chat == nil || sp.Chats == nil || sp.Profile == nil || opts.AppValues == nil {
+		return nil
+	}
+	w := &compressionWorker{sp: sp}
+	resolve := func(ctx context.Context) (compressor.Config, error) {
+		appValues, err := opts.AppValues(ctx)
+		if err != nil {
+			return compressor.Config{}, err
+		}
+		snap, err := sp.Profile.Get(ctx)
+		if err != nil {
+			return compressor.Config{}, err
+		}
+		return compressor.ConfigFromEffective(appValues, snap.Values)
+	}
+	healthy := func(ctx context.Context) bool {
+		if opts.CompanionHealthy == nil {
+			return false
+		}
+		return opts.CompanionHealthy(ctx)
+	}
+	w.runner = compressor.NewRunner(resolve, healthy, w.ScanCompression, sp.clock, w.log)
+	w.wakeStop, w.wakeDone = startCompressionWake(sp.Notify, w.runner)
+	w.runner.Start()
+	return w
+}
+
+// EnqueueCompression wakes the per-space compression runner for a coalesced
+// scan. The wake is global and coalesced; chatID is accepted for the wake
+// contract and future selection. Nil-safe and never calls a provider.
+func (s *Space) EnqueueCompression(chatID string) {
+	if s == nil || s.compression == nil || s.compression.runner == nil {
+		return
+	}
+	s.compression.runner.Enqueue(chatID)
+}
+
+// ClearCompressionTurn clears one turn's compressed state and lease through
+// the chat manager owner wrapper. It works without a started compression
+// worker. Missing chats/data return typed NotFound; nil space returns
+// NotConfigured.
+func (s *Space) ClearCompressionTurn(ctx context.Context, chatID, turnID string) (bool, error) {
+	if s == nil || s.Chat == nil {
+		return false, apperr.NotConfigured("compression is not configured")
+	}
+	return s.Chat.ClearCompressed(ctx, chatID, turnID)
+}
+
+// ClearChatCompression clears stored compression state and leases for every
+// turn in a chat through the chat manager owner wrappers, returning the number
+// of turns whose state changed. It lists stored turns (never raw SQL), checks
+// ctx per turn, and never calls a provider. Missing chats/data return typed
+// NotFound; nil space returns NotConfigured.
+func (s *Space) ClearChatCompression(ctx context.Context, chatID string) (int, error) {
+	if s == nil || s.Chat == nil {
+		return 0, apperr.NotConfigured("compression is not configured")
+	}
+	turns, err := s.Chat.StoredCompressionTurns(ctx, chatID)
+	if err != nil {
+		return 0, err
+	}
+	changedCount := 0
+	for _, turnID := range turns {
+		if err := ctx.Err(); err != nil {
+			return changedCount, err
+		}
+		changed, err := s.Chat.ClearCompressed(ctx, chatID, turnID)
+		if err != nil {
+			return changedCount, err
+		}
+		if changed {
+			changedCount++
+		}
+	}
+	return changedCount, nil
+}
+
+// ScanCompression is the compressor.ScanFunc implementation: it scans each
+// registered chat with an existing database file (never creating or migrating
+// files), leases eligible candidates oldest-first, calls the provider with no
+// chat session held, CAS-writes compressed text with the model name, and
+// releases every acquired lease even on cancellation or error. Per-chat and
+// per-candidate failures are logged and skipped; parent context cancellation
+// returns ctx.Err().
+func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.Config, p compressor.Provider) error {
+	if w == nil || w.sp == nil || w.sp.Chat == nil || w.sp.Chats == nil {
+		return apperr.NotConfigured("compression is not configured")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if p == nil {
+		p = compressor.Heuristic{}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	chats, err := w.sp.Chat.List(ctx)
+	if err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return cerr
+		}
+		return err
+	}
+	for _, ch := range chats {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		chatID := ch.ID
+		path, perr := w.sp.Chats.Path(chatID)
+		if perr != nil {
+			w.log("compression: skip chat %s: %v", chatID, perr)
+			continue
+		}
+		info, serr := os.Stat(path)
+		if serr != nil {
+			if os.IsNotExist(serr) {
+				continue
+			}
+			w.log("compression: stat chat %s: %v", chatID, serr)
+			continue
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			w.log("compression: skip chat %s: %s is not a regular file", chatID, path)
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		cands, serr := w.sp.Chat.ScanCompressed(ctx, chatID, compress.ScanPolicy{
+			KeepTurns:  cfg.KeepTurns,
+			MinChars:   cfg.MinChars,
+			MaxPerScan: cfg.MaxPerScan,
+		})
+		if serr != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return cerr
+			}
+			w.log("compression: scan chat %s: %v", chatID, serr)
+			continue
+		}
+		selected := make([]compress.Candidate, 0, len(cands))
+		for _, cand := range cands {
+			if cand.CompressedText != "" || cand.Leased || strings.TrimSpace(cand.Text) == "" {
+				continue
+			}
+			selected = append(selected, cand)
+			if cfg.MaxPerScan > 0 && len(selected) >= cfg.MaxPerScan {
+				break
+			}
+		}
+		for _, cand := range selected {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := w.compressCandidate(ctx, chatID, cand, cfg, p); err != nil {
+				if cerr := ctx.Err(); cerr != nil {
+					return cerr
+				}
+				w.log("compression: chat %s turn %s: %v", chatID, cand.TurnID, err)
+			}
+		}
+	}
+	return nil
+}
+
+// compressCandidate leases one candidate, runs the provider without holding a
+// chat session, CAS-writes the result with its model name, and releases the
+// lease with an uncanceled cleanup context. Lease conflicts are a silent skip.
+func (w *compressionWorker) compressCandidate(
+	ctx context.Context,
+	chatID string,
+	cand compress.Candidate,
+	cfg compressor.Config,
+	p compressor.Provider,
+) error {
+	ttl := compressionLeaseTTL(cfg.Timeout)
+	lease, err := w.sp.Chat.AcquireCompressionLease(ctx, chatID, cand.TurnID, compressionLeaseOwner, ttl.Milliseconds())
+	if err != nil {
+		if apperr.Is(err, apperr.CodeConflict) {
+			return nil
+		}
+		return err
+	}
+	defer func() {
+		releaseCtx, cancel := context.WithTimeout(context.Background(), compressionCleanupTimeout)
+		defer cancel()
+		if rerr := w.sp.Chat.ReleaseCompressionLease(releaseCtx, chatID, cand.TurnID, lease.Token); rerr != nil {
+			w.log("compression: release lease chat %s turn %s: %v", chatID, cand.TurnID, rerr)
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// No chat session is held across the provider call: the lease wrappers
+	// release their sessions before returning.
+	compressed, err := p.Compress(ctx, cand.Text, cfg.Rate)
+	if err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return cerr
+		}
+		return fmt.Errorf("provider %s: %w", p.Name(), err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(compressed) == "" {
+		return fmt.Errorf("provider %s returned empty compressed text", p.Name())
+	}
+	modelName := cfg.Model
+	if p.Name() == "heuristic" {
+		modelName = "heuristic"
+	}
+	written, err := w.sp.Chat.WriteCompressed(ctx, chatID, cand.TurnID, cand.Text, compressed, lease.Token, modelName)
+	if err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return cerr
+		}
+		return err
+	}
+	if !written {
+		// Stale source or lost lease: CAS rejected the write; no publish.
+		return nil
+	}
+	return nil
+}
+
+// compressionLeaseTTL derives a bounded lease TTL from the provider timeout:
+// twice the timeout, clamped to [1s, 5m].
+func compressionLeaseTTL(timeout time.Duration) time.Duration {
+	ttl := 2 * timeout
+	if ttl <= 0 || ttl > compressionLeaseMaxTTL {
+		ttl = compressionLeaseMaxTTL
+	}
+	if ttl < compressionLeaseMinTTL {
+		ttl = compressionLeaseMinTTL
+	}
+	return ttl
+}
+
+// Close stops and joins the wake subscriber, then cancels and joins any
+// in-flight scan with a bounded cleanup timeout. It is idempotent and
+// nil-safe.
+func (w *compressionWorker) Close() error {
+	if w == nil {
+		return nil
+	}
+	w.closeOnce.Do(func() {
+		if w.wakeStop != nil {
+			w.wakeStop()
+		}
+		if w.wakeDone != nil {
+			timer := time.NewTimer(compressionCleanupTimeout)
+			select {
+			case <-w.wakeDone:
+			case <-timer.C:
+			}
+			timer.Stop()
+		}
+		if w.runner != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), compressionCleanupTimeout)
+			defer cancel()
+			if err := w.runner.Close(ctx); err != nil {
+				w.closeErr = fmt.Errorf("space: close compression worker: %w", err)
+			}
+		}
+	})
+	return w.closeErr
+}
+
+// log writes one worker diagnostic; nil logf defaults to the standard logger.
+func (w *compressionWorker) log(format string, args ...any) {
+	if w != nil && w.logf != nil {
+		w.logf(format, args...)
+		return
+	}
+	log.Printf(format, args...)
+}
+
+// startCompressionWake subscribes once per space to chat.TopicChanged and
+// wakes the compression runner for wake-worthy mutations: profile changes and
+// row append/edit/delete/reorder. ChangeCompression is ignored to avoid
+// self-wake churn. The subscriber is non-blocking (runner wake is coalesced)
+// and Close stops it by unsubscribing and waiting for the goroutine.
+func startCompressionWake(bus *NotifyBus, runner *compressor.Runner) (func(), <-chan struct{}) {
+	done := make(chan struct{})
+	if bus == nil || runner == nil {
+		close(done)
+		return func() {}, done
+	}
+	events, unsub := bus.Subscribe(chat.TopicChanged)
+	go func() {
+		defer close(done)
+		for ev := range events {
+			change, ok := ev.Payload.(scroll.Change)
+			if !ok {
+				continue
+			}
+			switch change.Kind {
+			case scroll.ChangeProfile,
+				scroll.ChangeAppended,
+				scroll.ChangeEdited,
+				scroll.ChangeDeleted,
+				scroll.ChangeReordered:
+				runner.Enqueue("")
+			}
+		}
+	}()
+	var once sync.Once
+	stop := func() {
+		once.Do(func() { unsub() })
+	}
+	return stop, done
+}

@@ -1,0 +1,296 @@
+package universe_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/storage"
+	"chronicles-decree/server/internal/universe"
+)
+
+var testNow = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+
+func openDB(t *testing.T) *storage.DB {
+	t.Helper()
+	db, err := storage.Open(context.Background(), filepath.Join(t.TempDir(), "profile.db"), storage.Profile)
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func newManager(t *testing.T, hooks universe.Hooks) *universe.Manager {
+	t.Helper()
+	m := universe.New(openDB(t), func() time.Time { return testNow }, hooks)
+	return m
+}
+
+func TestUniverseCRUDAndIdentity(t *testing.T) {
+	t.Parallel()
+	m := newManager(t, universe.Hooks{})
+	ctx := context.Background()
+
+	card, err := m.Create(ctx, universe.CardInput{
+		Name: "Mira", CreatedBy: "Alice", Version: "1.0", Tags: []string{"scout"},
+		Data: universe.CardData{
+			Note: "note",
+			Instructions: []universe.InstructionSet{
+				{Name: "base", Instructions: "Speak.", Scope: []string{"user"}},
+			},
+			Scenarios: []universe.Scenario{{Name: "night", Greetings: []string{"Hello"}}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if card.ID == "" || card.Name != "7L7_Mira" || card.DisplayName != "Mira" {
+		t.Fatalf("created = %+v", card)
+	}
+	if card.Fingerprint == "" || card.Revision != 1 || card.CreatedAt != testNow.UnixMilli() {
+		t.Fatalf("metadata = %+v", card)
+	}
+
+	// Same display on the same day allocates the next slot.
+	slot, err := m.Create(ctx, universe.CardInput{Name: "Mira"})
+	if err != nil {
+		t.Fatalf("second Create: %v", err)
+	}
+	if slot.Name != "7L70_Mira" || slot.Version != "1.0" || slot.Tags == nil {
+		t.Fatalf("slot = %+v", slot)
+	}
+
+	// Get / GetByName / List deterministic.
+	if got, err := m.Get(ctx, card.ID); err != nil || got.Name != card.Name {
+		t.Fatalf("Get = %+v, %v", got, err)
+	}
+	if got, err := m.GetByName(ctx, "7L7_Mira"); err != nil || got.ID != card.ID {
+		t.Fatalf("GetByName = %+v, %v", got, err)
+	}
+	if _, err := m.Get(ctx, "missing"); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("missing Get = %v", err)
+	}
+	list, err := m.List(ctx)
+	if err != nil || len(list) != 2 || list[0].Name != "7L70_Mira" || list[1].Name != "7L7_Mira" {
+		t.Fatalf("List = %+v, %v", list, err)
+	}
+
+	// Update rename keeps the stored code and bumps revision.
+	updated, err := m.Update(ctx, card.ID, 1, universe.CardInput{
+		Name: "Mira Two", CreatedBy: "Alice", Version: "1.1", Tags: []string{"scout", "lead"},
+		Data: universe.CardData{Note: "changed"},
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if updated.Name != "7L7_Mira Two" || updated.DisplayName != "Mira Two" || updated.Revision != 2 || updated.CreatedAt != card.CreatedAt {
+		t.Fatalf("updated = %+v", updated)
+	}
+	if updated.Fingerprint == card.Fingerprint {
+		t.Fatal("fingerprint did not change")
+	}
+
+	// Stale revision conflicts with the current entity.
+	_, err = m.Update(ctx, card.ID, 1, universe.CardInput{Name: "Nope"})
+	if !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("stale update = %v", err)
+	}
+	if ae, _ := apperr.From(err); ae == nil || ae.Details["current"] == nil {
+		t.Fatalf("conflict missing current: %v", err)
+	}
+
+	// Rename collision conflicts (an entity with the same creation code).
+	third, err := m.Create(ctx, universe.CardInput{Name: "Other"})
+	if err != nil {
+		t.Fatalf("third Create: %v", err)
+	}
+	if _, err := m.Update(ctx, third.ID, 1, universe.CardInput{Name: "Mira Two"}); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("rename collision = %v", err)
+	}
+
+	// Delete CAS.
+	if err := m.Delete(ctx, card.ID, 1); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("stale delete = %v", err)
+	}
+	if err := m.Delete(ctx, card.ID, 2); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if _, err := m.Get(ctx, card.ID); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("Get deleted = %v", err)
+	}
+}
+
+func TestUniverseValidationAndHooks(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	m := newManager(t, universe.Hooks{})
+
+	bad := []universe.CardInput{
+		{Name: ""},
+		{Name: "7L7_Bad"},
+		{Name: "Mira", Version: "draft"},
+		{Name: "Mira", Data: universe.CardData{Instructions: []universe.InstructionSet{{Name: "a", Instructions: " "}}}},
+		{Name: "Mira", Data: universe.CardData{
+			Instructions: []universe.InstructionSet{{Name: "a", Instructions: "x"}},
+			Scenarios:    []universe.Scenario{{Name: "a"}},
+		}},
+		{Name: "Mira", Data: universe.CardData{Lorebook: []universe.LoreEntry{{Key: "a", Spec: json.RawMessage(`[]`)}}}},
+		{Name: "Mira", Data: universe.CardData{Lorebook: []universe.LoreEntry{
+			{Key: "a", Spec: json.RawMessage(`{}`)}, {Key: "a", Spec: json.RawMessage(`{}`)},
+		}}},
+		{Name: "Mira", Data: universe.CardData{Regex: json.RawMessage(`[]`)}},
+		{Name: "Mira", Data: universe.CardData{Cast: []universe.CastRow{{Key: "a", Name: ""}}}},
+		{Name: "Mira", Data: universe.CardData{Cast: []universe.CastRow{
+			{Key: "a", Name: "A"}, {Key: "a", Name: "B"},
+		}}},
+		{Name: "Mira", Data: universe.CardData{Extensions: []universe.ExtensionDefinition{{UID: ""}}}},
+	}
+	for i, in := range bad {
+		if _, err := m.Create(ctx, in); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("bad[%d] = %v, want validation", i, err)
+		}
+	}
+
+	// Strict decode rejects unknown fields, including a forbidden promptbook ref.
+	var input universe.CardInput
+	err := library.DecodeStrictJSON([]byte(`{"name":"Mira","data":{"promptbook":["x"]}}`), &input)
+	if !apperr.Is(err, apperr.CodeValidation) || !strings.Contains(library.ErrorText(err), "promptbook") {
+		t.Fatalf("promptbook field err = %v", err)
+	}
+	var top universe.CardInput
+	err = library.DecodeStrictJSON([]byte(`{"name":"Mira","extra":1}`), &top)
+	if !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("unknown field err = %v", err)
+	}
+
+	// Hooks are called and their normalized values stored.
+	calledScope, calledRegex, calledLore := false, false, false
+	hooked := newManager(t, universe.Hooks{
+		NormalizeScope: func(raw []string) ([]string, error) {
+			calledScope = true
+			return []string{"user"}, nil
+		},
+		ValidateRegex: func(raw json.RawMessage) error {
+			calledRegex = true
+			return apperr.Validation("bad regex", "regex")
+		},
+		NormalizeLoreSpec: func(key string, raw json.RawMessage) (json.RawMessage, error) {
+			calledLore = true
+			return json.RawMessage(`{"description":"normalized"}`), nil
+		},
+	})
+	if _, err := hooked.Create(ctx, universe.CardInput{Name: "Reg", Data: universe.CardData{
+		Instructions: []universe.InstructionSet{{Name: "i", Instructions: "x", Scope: []string{"party"}}},
+		Lorebook:     []universe.LoreEntry{{Key: "k", Spec: json.RawMessage(`{"description":"raw"}`)}},
+	}}); err != nil {
+		t.Fatalf("hooked create: %v", err)
+	}
+	if !calledScope || !calledLore {
+		t.Fatalf("hooks not called: scope=%v lore=%v", calledScope, calledLore)
+	}
+	if _, err := hooked.Create(ctx, universe.CardInput{Name: "BadRegex", Data: universe.CardData{
+		Regex: json.RawMessage(`{"request":[]}`),
+	}}); !apperr.Is(err, apperr.CodeValidation) || !calledRegex {
+		t.Fatalf("regex hook err = %v called=%v", err, calledRegex)
+	}
+	list, err := hooked.List(ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("hooked list = %+v, %v", list, err)
+	}
+	if got := list[0].Data.Instructions[0].Scope; len(got) != 1 || got[0] != "user" {
+		t.Fatalf("normalized scope = %v", got)
+	}
+	if got := string(list[0].Data.Lorebook[0].Spec); got != `{"description":"normalized"}` {
+		t.Fatalf("normalized spec = %s", got)
+	}
+}
+
+func TestUniverseLoreEntriesHomes(t *testing.T) {
+	t.Parallel()
+	m := newManager(t, universe.Hooks{})
+	ctx := context.Background()
+	card, err := m.Create(ctx, universe.CardInput{Name: "Mira", Data: universe.CardData{
+		Lorebook: []universe.LoreEntry{
+			{Key: "b", Position: 1, Spec: json.RawMessage(`{"description":"B"}`)},
+			{Key: "a", Position: 1, Spec: json.RawMessage(`{"description":"A"}`)},
+			{Key: "c", Position: 0, Spec: json.RawMessage(`{"description":"C"}`)},
+		},
+	}})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	views, err := m.CardLoreEntries(ctx, card.ID)
+	if err != nil {
+		t.Fatalf("CardLoreEntries: %v", err)
+	}
+	if len(views) != 3 || views[0].Key != "c" || views[1].Key != "a" || views[2].Key != "b" {
+		t.Fatalf("order = %+v", views)
+	}
+	for i, view := range views {
+		if view.ID != int64(i+1) || view.Home != "universe" || view.BookID != card.ID || view.BookName != card.Name {
+			t.Fatalf("view[%d] = %+v", i, view)
+		}
+	}
+	all, err := m.LoreEntries(ctx)
+	if err != nil || len(all) != 3 || all[0].Home != "universe" {
+		t.Fatalf("LoreEntries = %+v, %v", all, err)
+	}
+	if _, err := m.CardLoreEntries(ctx, "missing"); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("missing CardLoreEntries = %v", err)
+	}
+}
+
+func TestUniverseNotifierAndAssetCleaner(t *testing.T) {
+	t.Parallel()
+	m := newManager(t, universe.Hooks{})
+	ctx := context.Background()
+	var changes []string
+	m.SetNotifier(func(kind, id string) { changes = append(changes, kind+":"+id) })
+	cleaned := ""
+	var cleanerTx storage.Tx
+	m.SetAssetCleaner(func(ctx context.Context, tx storage.Tx, kind, id string) error {
+		cleanerTx = tx
+		cleaned = kind + ":" + id
+		return nil
+	})
+	card, err := m.Create(ctx, universe.CardInput{Name: "Mira"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 || changes[0] != "universe:"+card.ID {
+		t.Fatalf("changes = %v", changes)
+	}
+	failCleaner := newManager(t, universe.Hooks{})
+	failCleaner.SetAssetCleaner(func(ctx context.Context, tx storage.Tx, kind, id string) error {
+		if tx == nil {
+			return errors.New("missing transaction")
+		}
+		return errors.New("asset cleanup failed")
+	})
+	if _, err := failCleaner.Create(ctx, universe.CardInput{Name: "Blocker"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := failCleaner.Delete(ctx, "", 1); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("missing delete = %v", err)
+	}
+	blocker, _ := failCleaner.GetByName(ctx, "7L7_Blocker")
+	if err := failCleaner.Delete(ctx, blocker.ID, 1); err == nil {
+		t.Fatal("expected asset cleanup failure")
+	}
+	if got, err := failCleaner.Get(ctx, blocker.ID); err != nil || got.ID != blocker.ID {
+		t.Fatalf("cleanup failure rolled back row: %+v, %v", got, err)
+	}
+	if err := m.Delete(ctx, card.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if cleaned != "universe:"+card.ID || cleanerTx == nil {
+		t.Fatalf("cleaned = %q tx=%v", cleaned, cleanerTx != nil)
+	}
+}

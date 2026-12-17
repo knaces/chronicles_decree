@@ -1,3 +1,6 @@
-# Past-scope docs are historical records; exclude from search by default.
-docs/archive/
-docs/changelog/
+# generated output and dependencies are excluded from search
+build/
+dist/
+.gotmp/
+node_modules/
+companion/.venv/

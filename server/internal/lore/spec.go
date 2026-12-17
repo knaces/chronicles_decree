@@ -1,0 +1,396 @@
+// Package lore owns the lorebook entry contract, trigger evaluation,
+// selection/rendering, and lore budget pool math. It is pure: no storage, no
+// provider I/O. W2 lorebook managers validate writes through ValidateSpec and
+// Normalize; scroll consumes normalized entries.
+package lore
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/promptscope"
+)
+
+// Homes (G groups).
+const (
+	HomeChat      = "chat"      // G1
+	HomeUniverse  = "universe"  // G2
+	HomeGlobal    = "global"    // G3 (reserved)
+	HomeUser      = "user"      // G4
+	HomeCharacter = "character" // G5 (character-sheet entries)
+)
+
+// Turn types.
+const (
+	TurnUser     = "user"
+	TurnUniverse = "universe"
+	TurnAny      = "any"
+)
+
+// Placement is where a triggered reference belongs in the payload.
+type Placement string
+
+const (
+	PlacementBaked     Placement = "baked"
+	PlacementTransient Placement = "transient"
+	PlacementAppend    Placement = "append"
+)
+
+// Defaults for optional fields.
+const (
+	DefaultPriority         = 1000
+	DefaultMatchTurns       = 4
+	DefaultMatchTokenWindow = 2000
+	DefaultRecursionMax     = 1
+)
+
+// ScopeSpec is the JSON shape; nil fields take the documented defaults.
+type ScopeSpec struct {
+	Chat          *bool `json:"chat,omitempty"`
+	Instructions  *bool `json:"instructions,omitempty"`
+	ActiveParty   *bool `json:"active_party,omitempty"`
+	Lorebooks     *bool `json:"lorebooks,omitempty"`
+	RecursionMax  *int  `json:"recursion_max,omitempty"`
+	RecursionOnly *int  `json:"recursion_only,omitempty"`
+}
+
+// Scope is the normalized engine view.
+type Scope struct {
+	Chat          bool
+	Instructions  bool
+	ActiveParty   bool
+	Lorebooks     bool
+	RecursionMax  int
+	RecursionOnly int
+}
+
+// Keyword is the keyword matcher block.
+type Keyword struct {
+	List  []string `json:"list"`
+	Fuzzy *bool    `json:"fuzzy,omitempty"`
+}
+
+// BM25Spec configures the BM25 matcher knobs.
+type BM25Spec struct {
+	K    *float64 `json:"k,omitempty"`
+	B    *float64 `json:"b,omitempty"`
+	TopK *int     `json:"tk,omitempty"`
+}
+
+// ScoreSpec configures the score matcher. Enabled gates the whole score block.
+type ScoreSpec struct {
+	Enabled *bool     `json:"enabled,omitempty"`
+	BM25    *BM25Spec `json:"BM25,omitempty"`
+}
+
+// MatchSpec groups the matching configuration. The match window only applies
+// when a keyword/score matcher scans text; an entry with no keyword method
+// never scans it.
+type MatchSpec struct {
+	MatchTurns       *int       `json:"match_turns,omitempty"`
+	MatchTokenWindow *int       `json:"match_token_window,omitempty"`
+	Keyword          *Keyword   `json:"keyword,omitempty"`
+	ScoreMatch       *ScoreSpec `json:"score_match,omitempty"`
+}
+
+// Score is the flat BM25 knob struct.
+type Score struct {
+	K    *float64
+	B    *float64
+	TopK *int
+}
+
+// Spec is the on-disk/HTTP shape. Nil fields take documented defaults.
+type Spec struct {
+	Enabled         *bool  `json:"enabled,omitempty"`
+	Description     string `json:"description"`
+	Compressed      string `json:"compressed,omitempty"`
+	CompressedAt    int64  `json:"compressed_at,omitempty"`
+	CompressedModel string `json:"compressed_model,omitempty"`
+	Transient       bool   `json:"transient,omitempty"`
+	Priority        *int   `json:"priority,omitempty"`
+	IgnoreBudget    bool   `json:"ignore_budget,omitempty"`
+	// Surfaces are the prompt surfaces the entry may be placed in. Omitted or
+	// empty means every surface; an explicit unknown value rejects the write.
+	Surfaces    []string   `json:"surfaces,omitempty"`
+	Scope       ScopeSpec  `json:"scope"`
+	TurnType    string     `json:"turn_type,omitempty"`
+	OnTurnCount *int       `json:"on_turn_count,omitempty"`
+	Probability *float64   `json:"probability,omitempty"` // 0..100
+	Match       *MatchSpec `json:"match,omitempty"`
+}
+
+// Entry is the normalized engine view of a Spec.
+type Entry struct {
+	Home string
+	ID   string
+	// Name is the entry name/display label; Self is the owning card or
+	// character name used to expand {{self}}; Character is the character
+	// prefix name for G5 entries (empty for other homes).
+	Name             string
+	Self             string
+	Character        string
+	Enabled          bool
+	Description      string
+	Compressed       string
+	CompressedAt     int64
+	CompressedModel  string
+	Transient        bool
+	Priority         int
+	IgnoreBudget     bool
+	Surfaces         promptscope.Set
+	Scope            Scope
+	TurnType         string
+	MatchTurns       int
+	MatchTokenWindow int
+	TurnCount        int
+	Keywords         []string
+	Fuzzy            bool
+	BM25             Score
+	BM25Enabled      bool
+	Probability      float64
+	ProbabilitySet   bool
+	UpdatedAtToken   string
+}
+
+// Turn is the minimal history view the engine needs.
+type Turn struct {
+	ID     string
+	Text   string
+	Role   string
+	Member string
+	Origin string
+	Tokens int
+}
+
+// Context is the scannable text around the chat.
+type Context struct {
+	Chat         []Turn
+	Instructions string
+	ActiveParty  string
+	// LoreCorpus is the reference text supplied identically by rebuild and
+	// append paths for Scope.Lorebooks entries.
+	LoreCorpus string
+	// CurrentTurn is the zero-based universe-main-response index used for
+	// cadence. The greeting is turn 0; a chat with no universe reply is also
+	// turn 0.
+	CurrentTurn int
+}
+
+// Match is one triggered reference and its placement.
+type Match struct {
+	Entry     Entry
+	Placement Placement
+}
+
+// GroupID maps a home to its short tag group.
+func GroupID(home string) string {
+	switch home {
+	case HomeUniverse:
+		return "G2"
+	case HomeGlobal:
+		return "G3"
+	case HomeUser:
+		return "G4"
+	case HomeCharacter:
+		return "G5"
+	default:
+		return "G1" // chat
+	}
+}
+
+// Tag renders the short LLM anchor for one entry: [G#,R#].
+func Tag(home, id string) string {
+	return fmt.Sprintf("[%s,R%s]", GroupID(home), id)
+}
+
+// Tag is the entry's anchor.
+func (e Entry) Tag() string { return Tag(e.Home, e.ID) }
+
+// EffectiveText is the text rendered into the prompt: the optional compressed
+// form when present, otherwise the original description. Trigger matching
+// always uses Description.
+func (e Entry) EffectiveText() string {
+	if s := strings.TrimSpace(e.Compressed); s != "" {
+		return s
+	}
+	return e.Description
+}
+
+func boolValue(p *bool, def bool) bool {
+	if p == nil {
+		return def
+	}
+	return *p
+}
+
+func intValue(p *int, def int) int {
+	if p == nil {
+		return def
+	}
+	return *p
+}
+
+func floatValue(p *float64, def float64) float64 {
+	if p == nil {
+		return def
+	}
+	return *p
+}
+
+// ValidateSpec validates the spec fields independently of the entry name. It
+// is the W2 write-validation seam.
+func ValidateSpec(spec Spec) error {
+	_, err := Normalize("entry", spec)
+	return err
+}
+
+// NormalizeSpecJSON strictly decodes raw as a lore entry spec, validates it
+// through Normalize using key as the entry name, canonicalizes the surfaces
+// set, and returns the canonical JSON. It is the shared W3/W4 write
+// normalizer used by profile card/lorebook/character managers and chat
+// lorebook entries.
+func NormalizeSpecJSON(key string, raw json.RawMessage) (json.RawMessage, error) {
+	var spec Spec
+	if err := library.DecodeStrictJSON(raw, &spec); err != nil {
+		return nil, apperr.Validation("invalid lore entry spec", key+": "+library.ErrorText(err))
+	}
+	if _, err := Normalize(key, spec); err != nil {
+		return nil, err
+	}
+	if len(spec.Surfaces) > 0 {
+		set, err := promptscope.NormalizeStrings(spec.Surfaces)
+		if err != nil {
+			return nil, err
+		}
+		spec.Surfaces = make([]string, len(set))
+		for i, surface := range set {
+			spec.Surfaces[i] = string(surface)
+		}
+	}
+	out, err := json.Marshal(spec)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return out, nil
+}
+
+// Normalize validates a Spec and applies defaults. name is the entry's name
+// (display label); it must be non-blank.
+func Normalize(name string, s Spec) (Entry, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Entry{}, apperr.Validation("lorebook name is required", "name")
+	}
+	if strings.TrimSpace(s.Description) == "" {
+		return Entry{}, apperr.Validation(fmt.Sprintf("lorebook %q: description is required", name), "description")
+	}
+	matchTurns, matchTokens := DefaultMatchTurns, DefaultMatchTokenWindow
+	keyword := &Keyword{}
+	var score *ScoreSpec
+	if s.Match != nil {
+		matchTurns = intValue(s.Match.MatchTurns, matchTurns)
+		matchTokens = intValue(s.Match.MatchTokenWindow, matchTokens)
+		if s.Match.Keyword != nil {
+			keyword = s.Match.Keyword
+		}
+		score = s.Match.ScoreMatch
+	}
+	turnType := strings.TrimSpace(s.TurnType)
+	if turnType == "" {
+		turnType = TurnUser
+	}
+	switch turnType {
+	case TurnUser, TurnUniverse, TurnAny:
+	default:
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: turn_type %q must be user|universe|any", name, turnType), "turn_type")
+	}
+	surfaces, err := promptscope.NormalizeStrings(s.Surfaces)
+	if err != nil {
+		return Entry{}, err
+	}
+	probability := floatValue(s.Probability, 0)
+	if probability < 0 || probability > 100 {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: probability must be 0..100", name), "probability")
+	}
+	scope := Scope{
+		Chat:          boolValue(s.Scope.Chat, true),
+		Instructions:  boolValue(s.Scope.Instructions, false),
+		ActiveParty:   boolValue(s.Scope.ActiveParty, true),
+		Lorebooks:     boolValue(s.Scope.Lorebooks, false),
+		RecursionMax:  intValue(s.Scope.RecursionMax, DefaultRecursionMax),
+		RecursionOnly: intValue(s.Scope.RecursionOnly, 0),
+	}
+	if scope.RecursionMax < 0 {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: recursion_max must be >= 0", name), "recursion_max")
+	}
+	if scope.RecursionOnly < 0 {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: recursion_only must be >= 0", name), "recursion_only")
+	}
+	if scope.RecursionOnly > scope.RecursionMax {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: recursion_only %d exceeds recursion_max %d",
+				name, scope.RecursionOnly, scope.RecursionMax), "recursion_only")
+	}
+	turnCount := intValue(s.OnTurnCount, 0)
+	if matchTurns < 0 || matchTokens < 0 || turnCount < 0 {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: match/turn values must be >= 0", name), "match")
+	}
+	keywords := make([]string, 0, len(keyword.List))
+	for _, kw := range keyword.List {
+		if kw = strings.TrimSpace(kw); kw != "" {
+			keywords = append(keywords, kw)
+		}
+	}
+	if scope.RecursionOnly > 0 && len(keywords) == 0 {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: recursion_only requires keywords", name), "recursion_only")
+	}
+	if scope.RecursionOnly > 0 && s.Probability != nil {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: recursion_only cannot be combined with probability", name), "recursion_only")
+	}
+	if scope.RecursionOnly > 0 && turnCount > 0 {
+		return Entry{}, apperr.Validation(
+			fmt.Sprintf("lorebook %q: recursion_only cannot be combined with on_turn_count", name), "recursion_only")
+	}
+	bm25 := Score{}
+	bm25Enabled := true
+	if score != nil {
+		if score.BM25 != nil {
+			bm25 = Score{K: score.BM25.K, B: score.BM25.B, TopK: score.BM25.TopK}
+		}
+		bm25Enabled = boolValue(score.Enabled, true)
+	}
+	return Entry{
+		Name:             name,
+		Enabled:          boolValue(s.Enabled, true),
+		Description:      strings.TrimSpace(s.Description),
+		Compressed:       strings.TrimSpace(s.Compressed),
+		CompressedAt:     s.CompressedAt,
+		CompressedModel:  strings.TrimSpace(s.CompressedModel),
+		Transient:        s.Transient,
+		Priority:         intValue(s.Priority, DefaultPriority),
+		IgnoreBudget:     s.IgnoreBudget,
+		Surfaces:         surfaces,
+		Scope:            scope,
+		TurnType:         turnType,
+		MatchTurns:       matchTurns,
+		MatchTokenWindow: matchTokens,
+		TurnCount:        turnCount,
+		Keywords:         keywords,
+		Fuzzy:            boolValue(keyword.Fuzzy, true),
+		BM25:             bm25,
+		BM25Enabled:      bm25Enabled,
+		Probability:      probability,
+		ProbabilitySet:   s.Probability != nil,
+	}, nil
+}

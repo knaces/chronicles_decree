@@ -1,0 +1,77 @@
+# Lore: entries, triggers, budgets, placement
+
+**Purpose.** Inject relevant lorebook entries into a prompt by trigger evaluation, placement, and budgets, without breaking on imperfect stored data. Lore evaluation is deterministic per pull and surface-aware from the start.
+
+## Entries and homes
+
+- Lore entries live in books owned by a home: `G1` chat, `G2` universe, `G4` user, `G5` character sheet (`G3` reserved). Chat resolution order: G1 snapshot chat lore -> G2 active card embedded lore -> G4 user books, then G5 character sheet entries.
+- Profile lore resolution (`space/prompt_resolve.go`): G2 comes from active card `data.lorebook` ordered position then key with sequential card ids and `Self` = card display name; G4 comes from all user books (`lorebook.Manager.LoreEntries`, book order then entry position/key) with ordinal view ids and literal `{{self}}`. Malformed stored entries are skipped.
+- Entry fields: description/text, keywords, trigger methods/scope, turn type (user|universe|any), probability, cadence, match depth/token window, recursion settings, transient flag, ignore-budget flag, priority, enabled, surfaces, compressed render text.
+- Field defaults: `description` required; `priority=1000`, `match_turns=4`, `match_token_window=2000`, `turn_type=user`, `transient=false`, `ignore_budget=false`; probability `0..100`; invalid values rejected at write.
+- Trigger `scope` selects where to scan/look (chat rows, active instructions, rendered party, lore corpus), bounded by `match_turns`/`match_token_window`; `surfaces` (D-161, a first-class field from day one) selects which prompt surfaces the entry may be placed in. They are independent; per-surface evaluation and budgets never share pending state.
+- Malformed stored entries are skipped, never break prompt assembly. Character sheets synthesize description/notes/extra entries into the same entry shape. Universe/character-authored text expands `{{self}}`; chat/user books leave it literal.
+- **Starred lorebook entries (author-note equivalent):** chat-scoped quick notes built on ordinary lorebook entries; the simplified note view edits a transient, ignore-budget entry (no trigger method -> always-on) attached to the chat. They render through the normal transient lore path (tag rules and MCW bound apply), can be reconfigured/changed quickly, and are not a separate prompt block.
+
+## Trigger evaluation
+
+- `enabled:false` never evaluates (absolute).
+- Methods combine with OR, evaluated in order: cadence -> keyword/score -> probability; first satisfied wins. Keyword and score share one method: keyword match (substring/fuzzy) fires first; on a keyword miss, BM25 (when `score_match.enabled`, default true) tries the same scoped text as fallback; entries without keywords never scan or score. BM25 runs in pass 0 only; recursion re-tests keywords only (no score).
+- No configured method (no turn count, no keywords, probability unset) means always-on. An explicit `probability:0` disables that method without falling back to always-on.
+- Cadence fires on the configured interval using the zero-based main-response index (greeting = 0).
+- Probability rolls at most once per pull, never during recursion; a hit makes the entry transient. Transient entries always stay transient and roll probability first (a failed roll falls through to keyword/score).
+- Recursion: keyword-only passes scan text activated by prior passes; `recursion_only` entries require keywords and cannot combine probability/cadence; later passes never re-test chosen entries or score; max recursion is bounded by config.
+- Scan scope is explicit: chat rows (bounded by match turns and token window, filtered by turn type/role), active instructions, rendered party, lore corpus. The lore corpus is supplied identically on rebuild and append.
+
+## Placement and rendering
+
+- Static/baked entries render once at rebuild (grouped references section, order group -> priority -> id); living entries append or update in scroll on later turns; transient entries render in the transient section every pull (order priority -> tag) and re-evaluate/reroll on regeneration.
+- Tags (`[G#,R#]`) identify entries; baked/appended entries never repeat in transient. Rendering uses effective text (compressed when present); trigger matching always uses the original description.
+- Surfaces: each entry declares which prompt surfaces it participates in (D-161); evaluation and budget state are per surface.
+
+## Budgets and selection
+
+- **Lore ceiling (soft pool):** `LORE_BUDGET = min(lore_tokens, lore_percent * MCW / 100)`; a `0` side is ignored, both `0` = uncapped. It is a trimming allocation, never subtracted directly from MCW.
+- **Actual usage:** `LB` = actual tokens of regular entries after trimming plus every `ignore_budget` entry. Scroll uses actual `LB` for `AT = MCW - INSTRUCT - CT - MRT - LB`; underuse is not charged.
+- `ignore_budget` entries are hard inserts in baked, transient, and append selection (pulled first, never trimmed); they are exempt from `LORE_BUDGET` and may push usage over it, but never over MCW.
+- **Regular soft split:** baked soft share = `LORE_BUDGET * (100 - lore_transient_percent) / 100`; baked fills up to its share first; transient then takes what remains (`LORE_BUDGET - baked - appends`, may exceed its soft share); any leftover goes back to baked. Soft split is trim order, not hard per-placement caps.
+- **Shared pool (trim mode):** regular baked + regular transient + living appends <= `LORE_BUDGET`; each side caps against what the others already hold, transient yields to appends when tight.
+- **Living appends:** separate always-finite append budget; default reserve is 10% of `LORE_BUDGET` (2.5% of MCW at the default 25% ceiling); with an uncapped ceiling the append percent applies to MCW. Append cap = `min(configured append sides, LORE_BUDGET - baked - transient - appends)`. Triggered lore between rebuilds heads to appends, not history capacity.
+- Over-cap appends are deferred per pull (skipped that turn, may trigger later) and never force a rebuild; `(Updated)` entries always append even over cap so edits are immediately visible.
+- Transient references are lore (`LB`), re-rendered every pull bounded by remaining global lore budget; transient growth and deferred appends shrink history at the next compose/rebuild, never exceed MCW.
+- `allow_lore_overage` keeps regular entries above the allocation: excess is actual `LB` and shrinks `AT`; it relaxes the lore pool, never MCW, and with overage only configured append sides limit appends.
+- MCW trim order: non-`ignore_budget` regular lore trimmed first, then recent rounds down to `floor(N/2)`; remaining overflow is a hard error naming the components. `AT = 0` is a warning, not an error.
+- Deleting/compressing baked entries or replacing a book forces rebuild; ordinary lore edits append/update without a full rebuild.
+
+## Ownership
+
+| Concern | Owner | Rule |
+|---|---|---|
+| Entry storage, homes, resolution | lorebook manager | books/entries; chat book lifecycle |
+| Trigger evaluation, selection, placement, budgets | prompting | read-only per pull |
+| Token accounting | scroll | ceiling derived from scroll budget |
+| Import/export/copy | lorebook manager + library | bundle/shared formats; chat-to-user copy (D-121) |
+
+## Invariants
+
+- Explicit `enabled:false` never fires; OR semantics never become AND; a missing method never becomes always-on.
+- Probability rolls at most once per pull and never in recursion; transient rerolls per pull.
+- Tags are deduped across baked/appended/transient; trigger matching uses original text; rendering uses effective text.
+- Malformed entries skipped; lore never forces a rebuild except baked/compression/book-replacement changes; lore never writes chat rows.
+- Rebuild and append evaluate the same corpus and agree.
+
+## Failure modes
+
+- Over budget -> deferred living append or skip; ignore-budget still bounded by MCW.
+- Corpus mismatch -> one corpus both paths; empty corpus is legal.
+- Stale baked text after edit -> update event appends or rebuilds per rule.
+- Invalid recursion config -> rejected at validation or skipped at runtime.
+
+## Future hooks
+
+- **D-161 lore surface scoping:** `surfaces` on entries from day one; filter matches per surface before selection; per-surface budgets and baked/prefix hashes; cadence, turn counts, recursion, transient rerolls per surface; `ignore_budget` per surface; no shared pending state across surfaces.
+- **D-124 transient cooldown:** last-trigger turn per entry/chat/surface with a suppression window; state behavior across rebuild, branch, and copy defined with the lore manager; starred quick notes remain explicit always-on notes (not subject to cooldown unless configured).
+- **D-121:** copy chat book to user (G1 -> G4 remap, id and attachment rules) and export; **D-119/D-031:** corpus source, top-N/threshold score semantics, vector index owner, websearch tool seam; **D-111:** prompt exposure of `/db ext` as an opt-in contributor, not a lore entry; **D-112:** view transform never changes lore evaluation.
+
+## Dropped legacy
+
+- Empty-corpus/append corpus mismatch; inert vector/score config; unused placement enum; flat matcher fallback; shared cross-surface pending state.

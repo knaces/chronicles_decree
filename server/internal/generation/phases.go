@@ -1,0 +1,1021 @@
+package generation
+
+// phases.go owns party/universe stage execution after the primary commit (or
+// for R3/R5 party actions without a new primary): selection trigger context,
+// presence, slot reservation/rollback, grouped/individual output policy,
+// universe reactions, and post-commit side effects.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/promptscope"
+	"chronicles-decree/server/internal/regex"
+	"chronicles-decree/server/internal/scroll"
+)
+
+// triggerContextForRows derives deterministic turn counters from committed
+// rows: Any and Round count boundary rows (turns); Universe counts primary
+// scene replies (assistant, normal origin, no member). Seed is fixed at 1 so
+// probability triggers are deterministic per call and Rand stays nil.
+func triggerContextForRows(rows []chat.Row, latestReply string) party.TriggerContext {
+	boundaries := 0
+	primaryReplies := 0
+	for _, row := range rows {
+		if chat.IsBoundary(row) {
+			boundaries++
+		}
+		if row.Role == "assistant" && row.Origin == "" && row.MemberID == "" && isPrimaryReplyRow(row) {
+			primaryReplies++
+		}
+	}
+	return party.TriggerContext{
+		Counts:      party.TurnCounts{Universe: primaryReplies, Round: boundaries, Any: boundaries},
+		LatestReply: latestReply,
+		Seed:        1,
+	}
+}
+
+func selectionHasUniverseCall(sel party.Selection) bool {
+	if len(sel.Reacting) == 0 {
+		return false
+	}
+	return sel.UniverseMode == party.UniverseReactionGrouped || sel.UniverseMode == party.UniverseReactionIndividual
+}
+
+func selectionSlotPositions(sel party.Selection, mainPosition int64) map[string]int64 {
+	positions := map[string]int64{}
+	partySlots := party.PartyStageSlots(mainPosition, sel.Members, sel.Grouped)
+	for _, slot := range partySlots {
+		positions[slot.Stage] = slot.Position
+	}
+	for _, slot := range party.UniverseStageSlots(mainPosition, len(partySlots), sel.UniverseMode, sel.Reacting) {
+		positions[slot.Stage] = slot.Position
+	}
+	return positions
+}
+
+func findMemberByID(members []party.Member, id string) party.Member {
+	for _, m := range members {
+		if m.ID == id {
+			return m
+		}
+	}
+	return party.Member{ID: id}
+}
+
+func memberIDs(members []party.Member) []string {
+	out := make([]string, 0, len(members))
+	for _, m := range members {
+		if id := strings.TrimSpace(m.ID); id != "" {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// phaseCall is one executable party/universe stage call.
+type phaseCall struct {
+	stage        string
+	kind         string // party | universe
+	callKind     CallKind
+	grouped      bool
+	members      []party.Member
+	sticky       bool
+	scopeID      string
+	position     int64
+	slotMemberID string
+	plan         chat.StagePlan
+}
+
+func (r *replyRun) buildPhaseCalls(sel party.Selection, mainPosition int64) []phaseCall {
+	partySlots := party.PartyStageSlots(mainPosition, sel.Members, sel.Grouped)
+	universeSlots := party.UniverseStageSlots(mainPosition, len(partySlots), sel.UniverseMode, sel.Reacting)
+	calls := make([]phaseCall, 0, len(partySlots)+len(universeSlots))
+	for _, slot := range partySlots {
+		if slot.Stage == promptscope.StagePartyGroup {
+			members := append([]party.Member(nil), sel.Members...)
+			sticky := false
+			for _, m := range members {
+				if m.TriggerMode == party.TriggerModeSticky {
+					sticky = true
+					break
+				}
+			}
+			plan := chat.StagePlan{
+				Stage: slot.Stage, Kind: "party", Role: "assistant", Origin: "party",
+				Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
+			}
+			calls = append(calls, phaseCall{
+				stage: slot.Stage, kind: "party", callKind: CallPartyGroup, grouped: true,
+				members: members, sticky: sticky, scopeID: promptscope.ScopePartyGroup, position: slot.Position,
+				plan: plan,
+			})
+			continue
+		}
+		member := findMemberByID(sel.Members, slot.MemberID)
+		plan := chat.StagePlan{
+			Stage: slot.Stage, Kind: "party", Role: "assistant", Author: member.Name,
+			MemberID: member.ID, Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
+		}
+		calls = append(calls, phaseCall{
+			stage: slot.Stage, kind: "party", callKind: CallPartyMember,
+			members: []party.Member{member}, sticky: member.TriggerMode == party.TriggerModeSticky,
+			scopeID: promptscope.PartyScope(member.ID), position: slot.Position,
+			slotMemberID: member.ID, plan: plan,
+		})
+	}
+	for _, slot := range universeSlots {
+		if sel.UniverseMode == party.UniverseReactionIndividual {
+			member := findMemberByID(sel.Reacting, slot.MemberID)
+			plan := chat.StagePlan{
+				Stage: slot.Stage, Kind: "universe", Role: "assistant", MemberID: member.ID,
+				Origin: "universe", Meta: chat.RowMeta{Phase: "universe", JobID: r.j.jobID()},
+			}
+			calls = append(calls, phaseCall{
+				stage: slot.Stage, kind: "universe", callKind: CallUniverseIndividual,
+				members: []party.Member{member}, scopeID: promptscope.UniversePartyScope(member.ID),
+				position: slot.Position, slotMemberID: member.ID, plan: plan,
+			})
+			continue
+		}
+		plan := chat.StagePlan{
+			Stage: slot.Stage, Kind: "universe", Role: "assistant", Origin: "universe",
+			Meta: chat.RowMeta{Phase: "universe", JobID: r.j.jobID()},
+		}
+		calls = append(calls, phaseCall{
+			stage: slot.Stage, kind: "universe", callKind: CallUniverseGrouped, grouped: true,
+			members: append([]party.Member(nil), sel.Reacting...), scopeID: promptscope.ScopeUniversePartyGroup,
+			position: slot.Position, plan: plan,
+		})
+	}
+	return calls
+}
+
+// stagePlansForSelection builds the ordered chat plan list for a selection
+// (same order/names as the reserved party/universe slots).
+func (r *replyRun) stagePlansForSelection(sel party.Selection, universeAuthor string) []chat.StagePlan {
+	calls := r.buildPhaseCalls(sel, 0)
+	plans := make([]chat.StagePlan, 0, len(calls))
+	for _, call := range calls {
+		plan := call.plan
+		if plan.Origin == "universe" && universeAuthor != "" {
+			plan.Author = universeAuthor
+		}
+		plans = append(plans, plan)
+	}
+	return plans
+}
+
+func nonMainPlans(stages []chat.StagePlan) []chat.StagePlan {
+	out := make([]chat.StagePlan, 0, len(stages))
+	for _, plan := range stages {
+		if plan.Stage != promptscope.StageMain {
+			out = append(out, plan)
+		}
+	}
+	return out
+}
+
+func mergeStagePlan(base, override chat.StagePlan) chat.StagePlan {
+	if override.Role != "" {
+		base.Role = override.Role
+	}
+	if override.Author != "" {
+		base.Author = override.Author
+	}
+	if override.MemberID != "" && base.MemberID == "" {
+		base.MemberID = override.MemberID
+	}
+	if override.Origin != "" {
+		base.Origin = override.Origin
+	}
+	if override.Meta.Phase != "" {
+		base.Meta.Phase = override.Meta.Phase
+	}
+	if override.Meta.JobID != "" {
+		base.Meta.JobID = override.Meta.JobID
+	}
+	return base
+}
+
+// filterCallsToRequest restricts calls to the requested non-main stage plans
+// (in request order) and merges plan metadata. A requested stage that does not
+// exist in the selection is recorded as an attempt error.
+func (r *replyRun) filterCallsToRequest(calls []phaseCall, stages []chat.StagePlan) []phaseCall {
+	planned := nonMainPlans(stages)
+	if len(planned) == 0 {
+		return calls
+	}
+	byStage := make(map[string]phaseCall, len(calls))
+	for _, call := range calls {
+		byStage[call.stage] = call
+	}
+	out := make([]phaseCall, 0, len(planned))
+	for _, plan := range planned {
+		call, ok := byStage[plan.Stage]
+		if !ok {
+			r.j.addAttemptError(plan.Stage, string(apperr.CodeValidation), "stage plan does not match party selection")
+			continue
+		}
+		call.plan = mergeStagePlan(call.plan, plan)
+		out = append(out, call)
+	}
+	return out
+}
+
+func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, mainPosition int64, hasMain bool) error {
+	if !party.PartyEnabled(r.st.settings.Values) {
+		return nil
+	}
+	pp := partyPlanFromCtx(r.ctx)
+	if r.m.party == nil {
+		if pp != nil {
+			return apperr.NotConfigured("party manager is not configured")
+		}
+		return nil
+	}
+	var (
+		sel   party.Selection
+		calls []phaseCall
+	)
+	if pp != nil {
+		sel = pp.selection
+		calls = r.buildPhaseCalls(sel, mainPosition)
+		calls = r.filterCallsToRequest(calls, req.Stages)
+	} else {
+		state, err := r.m.chat.State(r.ctx, r.chatID, 200)
+		if err != nil {
+			r.recordAttempt("party", err)
+			return nil
+		}
+		latestReply := ""
+		if hasMain && r.st.mainRowID != "" {
+			latestReply = r.st.mainRow.Text
+		} else {
+			latestReply = newestPrimaryReplyText(state.Rows)
+		}
+		selected, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(state.Rows, latestReply))
+		if err != nil {
+			r.recordAttempt("party", err)
+			return nil
+		}
+		sel = selected
+		calls = r.buildPhaseCalls(sel, mainPosition)
+		calls = r.filterCallsToRequest(calls, req.Stages)
+	}
+	r.st.deferredNotice = r.st.deferredNotice || sel.DeferredNotice
+	if len(calls) == 0 {
+		return nil
+	}
+	if err := r.m.party.ApplyPresence(r.ctx, r.chatID, sel); err != nil {
+		r.recordAttempt("party", err)
+	}
+	if err := r.reservePhaseSlots(calls); err != nil {
+		return err
+	}
+	defer r.discardReservedCalls(calls)
+
+	if !hasMain {
+		if req.BoundaryID != "" {
+			r.j.setTurnID(req.BoundaryID)
+		}
+		r.emitPhaseStart(req, calls)
+	}
+	for i := range calls {
+		if r.ctx.Err() != nil {
+			r.st.canceled = true
+			return context.Canceled
+		}
+		if err := r.executePhaseCall(calls[i], primaryRef); err != nil {
+			if errors.Is(err, context.Canceled) {
+				r.st.canceled = true
+				return context.Canceled
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *replyRun) emitPhaseStart(req chat.StageRunRequest, calls []phaseCall) {
+	stages := make([]StageSpec, 0, len(calls))
+	reserved := make([]ReservedTarget, 0, len(calls))
+	for _, call := range calls {
+		role := call.plan.Role
+		if role == "" {
+			role = "assistant"
+		}
+		stages = append(stages, StageSpec{
+			Stage:    call.stage,
+			Kind:     call.plan.Kind,
+			Role:     role,
+			Author:   call.plan.Author,
+			MemberID: call.plan.MemberID,
+			Origin:   call.plan.Origin,
+			Position: call.position,
+		})
+		reserved = append(reserved, ReservedTarget{
+			Stage:    call.stage,
+			Member:   call.plan.MemberID,
+			Position: call.position,
+		})
+	}
+	r.j.emit("start", StartPayload{
+		JobID:            r.j.jobID(),
+		ActionID:         r.j.actionID(),
+		ChatID:           r.chatID,
+		Operation:        req.Operation,
+		Stages:           stages,
+		Reserved:         reserved,
+		BoundaryID:       req.BoundaryID,
+		BoundaryPosition: req.BoundaryPosition,
+		PrimaryPosition:  req.PrimaryPosition,
+		KeepThroughRowID: req.KeepThroughRowID,
+		TailRowID:        req.TailRowID,
+	})
+}
+
+func (r *replyRun) reservePhaseSlots(calls []phaseCall) error {
+	partySlots := make([]party.StageSlot, 0, len(calls))
+	universeSlots := make([]party.StageSlot, 0, len(calls))
+	for _, call := range calls {
+		slot := party.StageSlot{
+			Stage:    call.stage,
+			Position: call.position,
+			MemberID: call.slotMemberID,
+			Kind:     call.kind,
+		}
+		if call.kind == "party" {
+			partySlots = append(partySlots, slot)
+		} else {
+			universeSlots = append(universeSlots, slot)
+		}
+	}
+	if len(partySlots) > 0 {
+		if _, err := party.ReserveStageSlots(r.ctx, r.m.chat, r.chatID, partySlots); err != nil {
+			return err
+		}
+	}
+	if len(universeSlots) > 0 {
+		if _, err := party.ReserveStageSlots(r.ctx, r.m.chat, r.chatID, universeSlots); err != nil {
+			for i := len(partySlots) - 1; i >= 0; i-- {
+				_ = r.m.chat.DropStage(r.settleCtx(), r.chatID, partySlots[i].Stage)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// discardReservedCalls is the idempotent cleanup fallback: unbound reserved
+// stages are removed, bound stages (committed rows) are left untouched.
+func (r *replyRun) discardReservedCalls(calls []phaseCall) {
+	for i := len(calls) - 1; i >= 0; i-- {
+		r.discardPlaceholder(calls[i].stage)
+	}
+}
+
+// --- one phase call ---
+
+func (r *replyRun) failPhase(stage string, err error) error {
+	if r.ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		r.st.canceled = true
+		r.discardPlaceholder(stage)
+		r.j.emitStageTerminal(stage, "remove", "", "")
+		return context.Canceled
+	}
+	code, msg := errorCodeMessage(err)
+	r.discardPlaceholder(stage)
+	r.j.emitStageTerminal(stage, "error", code, msg)
+	r.recordAttempt(stage, err)
+	return nil
+}
+
+func partyCallMain(primaryRef string) scroll.Main {
+	if strings.TrimSpace(primaryRef) == "" {
+		return scroll.Main{Kind: scroll.MainContinue}
+	}
+	return scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: []string{primaryRef}}
+}
+
+func (r *replyRun) executePhaseCall(call phaseCall, primaryRef string) error {
+	stage := call.stage
+	r.j.emitStageStart(stage)
+	if r.ctx.Err() != nil {
+		r.st.canceled = true
+		r.discardPlaceholder(stage)
+		r.j.emitStageTerminal(stage, "remove", "", "")
+		return context.Canceled
+	}
+	query := ConnectionQuery{ChatID: r.chatID, CallKind: call.callKind}
+	if (call.callKind == CallPartyMember || call.callKind == CallUniverseIndividual) && len(call.members) > 0 {
+		mem := call.members[0]
+		query.MemberOverrides = mem.Overrides
+		key := party.OverrideResponseConnectionID
+		if call.callKind == CallUniverseIndividual {
+			key = party.OverrideGenerationConnectionID
+		}
+		memberConn := stringOverride(mem.Overrides, key)
+		if memberConn == "" {
+			memberConn = strings.TrimSpace(mem.ConnectionID)
+		}
+		query.MemberConnectionID = memberConn
+	}
+	resolved, err := r.m.resolveConnection(r.ctx, query)
+	if err != nil {
+		return r.failPhase(stage, err)
+	}
+	snap, err := r.m.promptSource.Snapshot(r.ctx, r.chatID)
+	if err != nil {
+		return r.failPhase(stage, err)
+	}
+	profile := resolved.Profile
+	if profile == "" {
+		profile = fallbackPhaseProfile(call.callKind)
+	}
+	profile = profile.Normalized()
+	partyText := partyTextForMembers(snap, call.members)
+	if call.kind == "party" {
+		piggyback := profile == scroll.ProfilePartyPiggyback
+		snap.PartyPrompts = decoratePartyPrompts(snap, call.members, call.grouped, call.sticky, piggyback)
+	} else {
+		snap.PartyPrompts.MemberInfo = buildMemberInfo(snap, call.members, snap.PartyPrompts.MemberInfo)
+		snap.PartyPrompts.Example = buildExample(snap, call.members, snap.PartyPrompts.Example)
+	}
+	engine := compileRules(snap)
+	win := scroll.Window{
+		ChatID:   r.chatID,
+		ConnID:   resolved.ConnectionID,
+		Surface:  scroll.SurfaceForProfile(profile),
+		Grouping: resolved.Grouping,
+		Profile:  profile,
+		ScopeID:  call.scopeID,
+		Main:     partyCallMain(primaryRef),
+	}
+	payload, err := r.m.scroll.Pull(r.ctx, snapshotSource{snap: snap}, scroll.PullRequest{Window: win, Connection: resolved.Scroll})
+	if err != nil {
+		return r.failPhase(stage, err)
+	}
+	expand := commandMacroExpander(snap, partyText)
+	rules := buildRenderRules(snap, engine, partyText, regex.TargetPartyGenerationRequest)
+	responseTarget := phaseWrapperTarget(call.kind)
+	gate := newStreamGate(engine, r.m.actionTags, responseTarget, true, r.j, stage)
+	messages := providerMessages(payload, rules)
+	res := r.streamStageMessages(resolved, messages, payload, gate, nil)
+	return r.finishPhaseCall(call, snap, win, resolved, engine, responseTarget, expand, gate, res)
+}
+
+// phaseRowPlan is one committed row planned by a phase stage.
+type phaseRowPlan struct {
+	input    chat.StageCommitInput
+	bodyText string
+	out      commands.ResponseOutput
+	memberID string
+	reply    commands.ReplyContext
+}
+
+type phasePlanOut struct {
+	rows           []phaseRowPlan
+	offstage       []string
+	gateFinal      string
+	parseErr       error
+	unmatched      bool
+	unmatchedNames []string
+}
+
+func universeReplyContext(memberID string, targetMembers []string) commands.ReplyContext {
+	return commands.ReplyContext{
+		OwnerKind:     "universe",
+		OwnerMember:   memberID,
+		TargetKind:    "party",
+		TargetMembers: targetMembers,
+	}
+}
+
+func partyMemberReplyContext(memberID string) commands.ReplyContext {
+	return commands.ReplyContext{OwnerKind: "party", OwnerMember: memberID, TargetKind: "user"}
+}
+
+func partyGenericReplyContext() commands.ReplyContext {
+	return commands.ReplyContext{OwnerKind: "party", TargetKind: "user"}
+}
+
+func sectionMatchesMember(sectionName string, member party.Member, displayName string) bool {
+	target := strings.TrimSpace(sectionName)
+	if target == "" {
+		return false
+	}
+	if strings.EqualFold(target, strings.TrimSpace(member.Name)) {
+		return true
+	}
+	return displayName != "" && strings.EqualFold(target, strings.TrimSpace(displayName))
+}
+
+func (r *replyRun) planPhaseOutput(call phaseCall, snap scroll.Snapshot, raw string, engine *regex.Engine, target string, expand func(string) string) phasePlanOut {
+	if call.kind == "universe" {
+		body := stripPartyWrapperTags(raw)
+		if strings.TrimSpace(body) == "" {
+			return phasePlanOut{}
+		}
+		out := r.finalTransform(body, engine, target, expand, false)
+		visible := strings.TrimSpace(out.Text)
+		if visible == "" {
+			return phasePlanOut{}
+		}
+		memberID := ""
+		if call.callKind == CallUniverseIndividual && len(call.members) > 0 {
+			memberID = call.members[0].ID
+		}
+		row := phaseRowPlan{
+			input: chat.StageCommitInput{
+				Text: visible, Role: "assistant", Author: universeDisplayName(snap),
+				MemberID: memberID, Origin: "universe",
+				Meta: chat.RowMeta{Phase: "universe", JobID: r.j.jobID()},
+			},
+			bodyText: body, out: out, memberID: memberID,
+			reply: universeReplyContext(memberID, memberIDs(call.members)),
+		}
+		return phasePlanOut{rows: []phaseRowPlan{row}, gateFinal: visible}
+	}
+	if call.grouped {
+		return r.planGroupedPartyOutput(call, snap, raw, engine, target, expand)
+	}
+	return r.planSinglePartyOutput(call, snap, raw, engine, target, expand)
+}
+
+func (r *replyRun) planSinglePartyOutput(call phaseCall, snap scroll.Snapshot, raw string, engine *regex.Engine, target string, expand func(string) string) phasePlanOut {
+	if len(call.members) == 0 {
+		return phasePlanOut{}
+	}
+	member := call.members[0]
+	name := memberDisplayName(snap, member)
+	sections, outside := parseTurnSections(raw)
+	containsTurn := strings.Contains(strings.ToLower(raw), "<turn")
+	var body string
+	switch {
+	case len(sections) == 0:
+		if strings.TrimSpace(raw) == "" {
+			return phasePlanOut{}
+		}
+		if containsTurn {
+			body = stripPartyWrapperTags(raw)
+		} else {
+			body = raw
+		}
+	case len(sections) >= 1:
+		matched := make([]string, 0, len(sections))
+		for _, sec := range sections {
+			if sectionMatchesMember(sec.Name, member, name) {
+				matched = append(matched, sec.Text)
+			}
+		}
+		if len(matched) > 0 {
+			body = joinNonEmpty("\n\n", matched...)
+		} else if len(sections) == 1 {
+			body = sections[0].Text
+		} else {
+			return phasePlanOut{parseErr: apperr.Validation("unmatched party output", "turn sections did not match member "+name)}
+		}
+		if outside != "" {
+			body = joinNonEmpty("\n\n", body, outside)
+		}
+	}
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return phasePlanOut{}
+	}
+	if party.IsOffstageOutput(body) {
+		return phasePlanOut{offstage: []string{member.ID}}
+	}
+	out := r.finalTransform(body, engine, target, expand, false)
+	visible := strings.TrimSpace(out.Text)
+	if visible == "" {
+		return phasePlanOut{}
+	}
+	author := name
+	if author == "" {
+		author = member.Name
+	}
+	row := phaseRowPlan{
+		input: chat.StageCommitInput{
+			Text: visible, Role: "assistant", Author: author, MemberID: member.ID,
+			Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
+		},
+		bodyText: body, out: out, memberID: member.ID,
+		reply: partyMemberReplyContext(member.ID),
+	}
+	return phasePlanOut{rows: []phaseRowPlan{row}, gateFinal: visible}
+}
+
+func (r *replyRun) planGroupedPartyOutput(call phaseCall, snap scroll.Snapshot, raw string, engine *regex.Engine, target string, expand func(string) string) phasePlanOut {
+	sections, outside := parseTurnSections(raw)
+	containsTurn := strings.Contains(strings.ToLower(raw), "<turn")
+	if len(sections) == 0 {
+		if strings.TrimSpace(raw) == "" {
+			return phasePlanOut{}
+		}
+		body := raw
+		if containsTurn {
+			body = stripPartyWrapperTags(raw)
+		}
+		body = strings.TrimSpace(body)
+		if body == "" {
+			return phasePlanOut{}
+		}
+		return r.groupedUntaggedOutput(call, snap, body, engine, target, expand)
+	}
+	allSections := append([]party.GroupSection(nil), sections...)
+	if outside != "" {
+		allSections = append(allSections, party.GroupSection{Name: "", Text: outside})
+	}
+	allBlank := true
+	for _, sec := range allSections {
+		if strings.TrimSpace(sec.Text) != "" {
+			allBlank = false
+			break
+		}
+	}
+	if allBlank {
+		return phasePlanOut{}
+	}
+	matched, unmatched := party.MapGroupSections(call.members, allSections)
+	out := phasePlanOut{}
+	visibleTexts := make([]string, 0, len(matched)+1)
+	for _, ms := range matched {
+		member := findMemberByID(call.members, ms.MemberID)
+		if member.ID == "" {
+			member.ID = ms.MemberID
+		}
+		body := strings.TrimSpace(ms.Text)
+		if body == "" {
+			continue
+		}
+		if party.IsOffstageOutput(body) {
+			out.offstage = append(out.offstage, member.ID)
+			continue
+		}
+		transformed := r.finalTransform(body, engine, target, expand, false)
+		visible := strings.TrimSpace(transformed.Text)
+		if visible == "" {
+			continue
+		}
+		author := memberDisplayName(snap, member)
+		if author == "" {
+			author = ms.Name
+		}
+		row := phaseRowPlan{
+			input: chat.StageCommitInput{
+				Text: visible, Role: "assistant", Author: author, MemberID: member.ID,
+				Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
+			},
+			bodyText: body, out: transformed, memberID: member.ID,
+			reply: partyMemberReplyContext(member.ID),
+		}
+		out.rows = append(out.rows, row)
+		visibleTexts = append(visibleTexts, visible)
+	}
+	parts := make([]string, 0, len(unmatched))
+	names := make([]string, 0, len(unmatched))
+	for _, sec := range unmatched {
+		text := strings.TrimSpace(sec.Text)
+		if text == "" || party.IsOffstageOutput(text) {
+			continue
+		}
+		parts = append(parts, text)
+		if name := strings.TrimSpace(sec.Name); name != "" {
+			names = append(names, name)
+		}
+	}
+	if len(parts) > 0 {
+		body := strings.Join(parts, "\n\n")
+		transformed := r.finalTransform(body, engine, target, expand, false)
+		visible := strings.TrimSpace(transformed.Text)
+		if visible != "" {
+			row := phaseRowPlan{
+				input: chat.StageCommitInput{
+					Text: visible, Role: "assistant", Author: "", MemberID: "",
+					Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
+				},
+				bodyText: body, out: transformed, memberID: "",
+				reply: partyGenericReplyContext(),
+			}
+			out.rows = append(out.rows, row)
+			visibleTexts = append(visibleTexts, visible)
+		}
+		out.unmatched = true
+		out.unmatchedNames = names
+	}
+	out.gateFinal = strings.Join(visibleTexts, "\n\n")
+	return out
+}
+
+func (r *replyRun) groupedUntaggedOutput(call phaseCall, snap scroll.Snapshot, body string, engine *regex.Engine, target string, expand func(string) string) phasePlanOut {
+	if len(call.members) == 1 {
+		member := call.members[0]
+		if party.IsOffstageOutput(body) {
+			return phasePlanOut{offstage: []string{member.ID}}
+		}
+		out := r.finalTransform(body, engine, target, expand, false)
+		visible := strings.TrimSpace(out.Text)
+		if visible == "" {
+			return phasePlanOut{}
+		}
+		author := memberDisplayName(snap, member)
+		if author == "" {
+			author = member.Name
+		}
+		row := phaseRowPlan{
+			input: chat.StageCommitInput{
+				Text: visible, Role: "assistant", Author: author, MemberID: member.ID,
+				Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
+			},
+			bodyText: body, out: out, memberID: member.ID,
+			reply: partyMemberReplyContext(member.ID),
+		}
+		return phasePlanOut{rows: []phaseRowPlan{row}, gateFinal: visible}
+	}
+	// Multiple selected members with untagged output: never fabricate a
+	// speaker or drop silently; one generic party row plus attempt error.
+	planOut := phasePlanOut{unmatched: true}
+	out := r.finalTransform(body, engine, target, expand, false)
+	visible := strings.TrimSpace(out.Text)
+	if visible != "" {
+		row := phaseRowPlan{
+			input: chat.StageCommitInput{
+				Text: visible, Role: "assistant", Author: "", MemberID: "",
+				Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
+			},
+			bodyText: body, out: out, memberID: "",
+			reply: partyGenericReplyContext(),
+		}
+		planOut.rows = []phaseRowPlan{row}
+		planOut.gateFinal = visible
+	}
+	return planOut
+}
+
+type committedPhaseRow struct {
+	row  chat.Row
+	plan phaseRowPlan
+}
+
+// commitPhaseRows settles planned rows in order. The first committed row uses
+// the reserved stage slot; additional rows (grouped multiple members or the
+// unmatched generic row) reserve temporary stages at consecutive free
+// positions after the slot and drop those temporary overlay records after
+// settlement.
+func (r *replyRun) commitPhaseRows(call phaseCall, plans []phaseRowPlan) ([]committedPhaseRow, error) {
+	committed := make([]committedPhaseRow, 0, len(plans))
+	var firstErr error
+	for _, plan := range plans {
+		stageName := call.stage
+		tempName := ""
+		if len(committed) > 0 {
+			basePos := call.position + int64(len(committed))
+			reserved := false
+			for tries := 0; tries < 999; tries++ {
+				name := fmt.Sprintf("%s#%d", call.stage, len(committed)+tries)
+				if _, err := r.m.chat.ReserveStage(r.settleCtx(), r.chatID, name, basePos+int64(tries)); err != nil {
+					if apperr.Is(err, apperr.CodeConflict) {
+						continue
+					}
+					if firstErr == nil {
+						firstErr = err
+					}
+					break
+				}
+				tempName = name
+				reserved = true
+				break
+			}
+			if !reserved {
+				if firstErr != nil {
+					r.recordAttempt(call.stage, firstErr)
+				}
+				continue
+			}
+			stageName = tempName
+		}
+		row, _, err := r.m.chat.SettleStage(r.settleCtx(), r.chatID, stageName, plan.input)
+		if tempName != "" {
+			_ = r.m.chat.DropStage(r.settleCtx(), r.chatID, tempName)
+		}
+		if err != nil {
+			r.recordAttempt(call.stage, err)
+			if firstErr == nil {
+				firstErr = err
+			}
+			if tempName == "" {
+				break
+			}
+			continue
+		}
+		r.j.emitCommit(call.stage, []EventRow{RowToEventRow(row)})
+		committed = append(committed, committedPhaseRow{row: row, plan: plan})
+	}
+	return committed, firstErr
+}
+
+func (r *replyRun) applyOffstage(stage string, ids []string) {
+	if len(ids) == 0 || r.m.party == nil {
+		return
+	}
+	p, err := r.m.party.Get(r.ctx, r.chatID)
+	if err != nil {
+		r.recordAttempt(stage, err)
+		return
+	}
+	for _, id := range ids {
+		if _, ok := party.ApplyOffstage(p, id); !ok {
+			continue
+		}
+		if err := r.m.party.SetPresent(r.ctx, r.chatID, id, false); err != nil {
+			r.recordAttempt(stage, err)
+		}
+	}
+}
+
+func (r *replyRun) applyPhaseSideEffects(call phaseCall, out phasePlanOut, committed []committedPhaseRow) {
+	r.applyOffstage(call.stage, out.offstage)
+	if call.kind != "party" || r.m.party == nil {
+		return
+	}
+	for _, cr := range committed {
+		if strings.TrimSpace(cr.plan.memberID) == "" || cr.plan.input.Origin != "party" {
+			continue
+		}
+		if err := r.m.party.RecordLastSpoke(r.ctx, r.chatID, cr.plan.memberID, cr.row.TurnOrdinal); err != nil {
+			r.recordAttempt(call.stage, err)
+		}
+	}
+}
+
+func (r *replyRun) recordUnmatched(call phaseCall, out phasePlanOut) {
+	names := make([]string, 0, len(out.unmatchedNames))
+	for _, name := range out.unmatchedNames {
+		if n := strings.TrimSpace(name); n != "" {
+			names = append(names, n)
+		}
+	}
+	msg := "party output contained unmatched sections"
+	if len(names) > 0 {
+		msg += ": " + strings.Join(names, ", ")
+	}
+	r.j.addAttemptError(call.stage, string(apperr.CodeValidation), msg)
+}
+
+func (r *replyRun) postPhaseCommands(call phaseCall, committed []committedPhaseRow) {
+	for _, cr := range committed {
+		r.postCommit(call.stage, cr.plan.bodyText, cr.plan.out, cr.plan.memberID, false, cr.plan.reply)
+	}
+}
+
+func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scroll.Window, resolved ResolvedConnection, engine *regex.Engine, responseTarget string, expand func(string) string, gate *streamGate, res streamOutcome) error {
+	stage := call.stage
+	if res.canceled || r.ctx.Err() != nil {
+		r.st.canceled = true
+		if strings.TrimSpace(res.raw) != "" {
+			out := r.planPhaseOutput(call, snap, res.raw, engine, responseTarget, expand)
+			if out.parseErr == nil && len(out.rows) > 0 {
+				gate.FinalSync(out.gateFinal)
+				gate.Flush()
+				committed, _ := r.commitPhaseRows(call, out.rows)
+				if len(committed) > 0 {
+					r.j.emitStageTerminal(stage, "done", "", "")
+				} else {
+					r.discardPlaceholder(stage)
+					r.j.emitStageTerminal(stage, "remove", "", "")
+				}
+				if res.responseID != "" {
+					r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+				}
+				r.postPhaseCommands(call, committed)
+				return context.Canceled
+			}
+			gate.FinalSync("")
+			gate.Flush()
+			r.discardPlaceholder(stage)
+			r.j.emitStageTerminal(stage, "remove", "", "")
+		} else {
+			gate.FinalSync("")
+			gate.Flush()
+			r.discardPlaceholder(stage)
+			r.j.emitStageTerminal(stage, "remove", "", "")
+		}
+		if res.responseID != "" {
+			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+		}
+		return context.Canceled
+	}
+
+	if res.err != nil {
+		code, msg := errorCodeMessage(res.err)
+		if strings.TrimSpace(res.raw) != "" {
+			out := r.planPhaseOutput(call, snap, res.raw, engine, responseTarget, expand)
+			if out.parseErr == nil && len(out.rows) > 0 {
+				gate.FinalSync(out.gateFinal)
+				gate.Flush()
+				committed, firstErr := r.commitPhaseRows(call, out.rows)
+				if len(committed) > 0 {
+					r.applyPhaseSideEffects(call, out, committed)
+					if out.unmatched {
+						r.recordUnmatched(call, out)
+					}
+					if firstErr != nil {
+						r.recordAttempt(stage, firstErr)
+					}
+					r.j.emitStageTerminal(stage, "done", "", "")
+					if res.responseID != "" {
+						r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+					}
+					r.j.addAttemptError(stage, code, msg)
+					r.postPhaseCommands(call, committed)
+					return nil
+				}
+			}
+			gate.FinalSync("")
+			gate.Flush()
+			r.discardPlaceholder(stage)
+			r.j.emitStageTerminal(stage, "error", code, msg)
+			r.recordAttempt(stage, res.err)
+			if out.parseErr != nil {
+				r.recordAttempt(stage, out.parseErr)
+			}
+			if res.responseID != "" {
+				r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+			}
+			return nil
+		}
+		gate.FinalSync("")
+		gate.Flush()
+		r.discardPlaceholder(stage)
+		r.j.emitStageTerminal(stage, "error", code, msg)
+		r.recordAttempt(stage, res.err)
+		if res.responseID != "" {
+			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+		}
+		return nil
+	}
+
+	// Success.
+	out := r.planPhaseOutput(call, snap, res.raw, engine, responseTarget, expand)
+	if out.parseErr != nil {
+		gate.FinalSync("")
+		gate.Flush()
+		r.discardPlaceholder(stage)
+		pcode, pmsg := errorCodeMessage(out.parseErr)
+		r.j.emitStageTerminal(stage, "error", pcode, pmsg)
+		r.recordAttempt(stage, out.parseErr)
+		if res.responseID != "" {
+			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+		}
+		return nil
+	}
+	gate.FinalSync(out.gateFinal)
+	gate.Flush()
+	if len(out.rows) == 0 {
+		r.discardPlaceholder(stage)
+		r.applyOffstage(stage, out.offstage)
+		r.j.emitStageTerminal(stage, "remove", "", "")
+		if res.responseID != "" {
+			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+		}
+		return nil
+	}
+	committed, firstErr := r.commitPhaseRows(call, out.rows)
+	if len(committed) == 0 {
+		r.discardPlaceholder(stage)
+		code, msg := string(apperr.CodeInternal), "party stage commit failed"
+		if firstErr != nil {
+			code, msg = errorCodeMessage(firstErr)
+		}
+		r.j.emitStageTerminal(stage, "error", code, msg)
+		if firstErr != nil {
+			r.recordAttempt(stage, firstErr)
+		}
+		if res.responseID != "" {
+			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+		}
+		return nil
+	}
+	r.applyPhaseSideEffects(call, out, committed)
+	if out.unmatched {
+		r.recordUnmatched(call, out)
+	}
+	if firstErr != nil {
+		r.recordAttempt(stage, firstErr)
+	}
+	r.j.emitStageTerminal(stage, "done", "", "")
+	if res.responseID != "" {
+		r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+	}
+	r.postPhaseCommands(call, committed)
+	return nil
+}

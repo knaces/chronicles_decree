@@ -1,0 +1,364 @@
+package space
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"strings"
+
+	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/config"
+	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/images"
+	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/scroll"
+	vals "chronicles-decree/server/internal/values"
+)
+
+const (
+	imageSettingConnectionID = "image.connection_id"
+	imageSettingMaxTokens    = "image.max_tokens"
+	imageSettingMaxTurns     = "image.max_turns"
+	imageSettingWidth        = "image.width"
+	imageSettingHeight       = "image.height"
+	imageSettingSteps        = "image.steps"
+	imageSettingCfg          = "image.cfg"
+)
+
+// parsePositiveFloatSetting parses a JSON number greater than zero. JSON null,
+// non-numbers, malformed JSON, non-finite values, and values <= 0 reject.
+func parsePositiveFloatSetting(raw json.RawMessage) (any, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return nil, errors.New("must be a number")
+	}
+	var n float64
+	if err := json.Unmarshal(trimmed, &n); err != nil {
+		return nil, errors.New("must be a number")
+	}
+	if math.IsNaN(n) || math.IsInf(n, 0) || n <= 0 {
+		return nil, errors.New("must be > 0")
+	}
+	return n, nil
+}
+
+// imageSettingKeys returns the chat sparse setting keys owned by the image
+// defaults (flat dotted names mirroring the profile image.* schema).
+func imageSettingKeys() []chat.SettingKey {
+	return []chat.SettingKey{
+		{Key: imageSettingConnectionID, Parse: chat.ParseStringSetting, ConnectionRef: true},
+		{Key: imageSettingMaxTokens, Parse: chat.ParseIntSetting(1, "must be at least 1")},
+		{Key: imageSettingMaxTurns, Parse: chat.ParseIntSetting(1, "must be at least 1")},
+		{Key: imageSettingWidth, Parse: chat.ParseIntSetting(1, "must be at least 1")},
+		{Key: imageSettingHeight, Parse: chat.ParseIntSetting(1, "must be at least 1")},
+		{Key: imageSettingSteps, Parse: chat.ParseIntSetting(1, "must be at least 1")},
+		{Key: imageSettingCfg, Parse: parsePositiveFloatSetting},
+	}
+}
+
+// imageSettingsProvider resolves effective image settings and prompt pieces
+// from shipped defaults merged with stored profile config, overlaid by sparse
+// chat image.* and history.* values for a chat id. It performs read-only profile
+// and chat-settings reads and never writes state.
+type imageSettingsProvider struct {
+	profile *config.ProfileConfig
+	defs    *defaults.Manager
+	chat    *chat.Manager
+}
+
+func (p imageSettingsProvider) effectiveProfileValues(ctx context.Context) (map[string]any, error) {
+	return effectiveProfileValues(ctx, p.profile, p.defs)
+}
+
+func imageFloat64(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, false
+		}
+		return n, true
+	case float32:
+		f := float64(n)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return f, true
+	case int:
+		return float64(n), true
+	case int32:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case json.Number:
+		f, err := n.Float64()
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return f, true
+	default:
+		return 0, false
+	}
+}
+
+func imageProfileString(values map[string]any, path string) string {
+	raw, ok := config.GetPath(values, path)
+	if !ok || raw == nil {
+		return ""
+	}
+	s, _ := raw.(string)
+	return strings.TrimSpace(s)
+}
+
+func imageProfileInt(values map[string]any, path string, target *int) {
+	raw, ok := config.GetPath(values, path)
+	if !ok || raw == nil {
+		return
+	}
+	if n, ok := vals.IntValue(raw); ok && n >= 1 {
+		*target = n
+	}
+}
+
+func imageProfileFloat(values map[string]any, path string, target *float64) {
+	raw, ok := config.GetPath(values, path)
+	if !ok || raw == nil {
+		return
+	}
+	if f, ok := imageFloat64(raw); ok && f > 0 {
+		*target = f
+	}
+}
+
+func imageChatString(values map[string]any, key string, target *string) {
+	if values == nil {
+		return
+	}
+	raw, ok := values[key]
+	if !ok || raw == nil {
+		return
+	}
+	if s, ok := raw.(string); ok {
+		*target = strings.TrimSpace(s)
+	}
+}
+
+func imageChatInt(values map[string]any, key string, target *int) {
+	if values == nil {
+		return
+	}
+	raw, ok := values[key]
+	if !ok || raw == nil {
+		return
+	}
+	if n, ok := vals.IntValue(raw); ok && n >= 1 {
+		*target = n
+	}
+}
+
+func imageChatFloat(values map[string]any, key string, target *float64) {
+	if values == nil {
+		return
+	}
+	raw, ok := values[key]
+	if !ok || raw == nil {
+		return
+	}
+	if f, ok := imageFloat64(raw); ok && f > 0 {
+		*target = f
+	}
+}
+
+func (p imageSettingsProvider) EffectiveImageSettings(ctx context.Context, chatID string) (images.ImageSettings, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	effective, err := p.effectiveProfileValues(ctx)
+	if err != nil {
+		return images.ImageSettings{}, err
+	}
+	out := images.ImageSettings{
+		ConnectionID: imageProfileString(effective, imageSettingConnectionID),
+	}
+	imageProfileInt(effective, imageSettingMaxTokens, &out.MaxTokens)
+	imageProfileInt(effective, imageSettingMaxTurns, &out.MaxTurns)
+	imageProfileInt(effective, imageSettingWidth, &out.Width)
+	imageProfileInt(effective, imageSettingHeight, &out.Height)
+	imageProfileInt(effective, imageSettingSteps, &out.Steps)
+	imageProfileFloat(effective, imageSettingCfg, &out.Cfg)
+	if strings.TrimSpace(chatID) != "" && p.chat != nil {
+		settings, err := p.chat.GetSettings(ctx, chatID)
+		if err != nil {
+			return images.ImageSettings{}, err
+		}
+		imageChatString(settings.Values, imageSettingConnectionID, &out.ConnectionID)
+		imageChatInt(settings.Values, imageSettingMaxTokens, &out.MaxTokens)
+		imageChatInt(settings.Values, imageSettingMaxTurns, &out.MaxTurns)
+		imageChatInt(settings.Values, imageSettingWidth, &out.Width)
+		imageChatInt(settings.Values, imageSettingHeight, &out.Height)
+		imageChatInt(settings.Values, imageSettingSteps, &out.Steps)
+		imageChatFloat(settings.Values, imageSettingCfg, &out.Cfg)
+	}
+	return out, nil
+}
+
+func (p imageSettingsProvider) PromptPieces(ctx context.Context) (images.ImagePromptPieces, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	effective, err := p.effectiveProfileValues(ctx)
+	if err != nil {
+		return images.ImagePromptPieces{}, err
+	}
+	return images.ImagePromptPieces{
+		Style:       promptStringPath(effective, "prompting.image.style"),
+		TextgenPre:  promptStringPath(effective, "prompting.image.textgen_pre"),
+		TextgenPost: promptStringPath(effective, "prompting.image.textgen_post"),
+	}, nil
+}
+
+func (p imageSettingsProvider) ChatConnectionID(ctx context.Context, chatID string) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if p.chat == nil || strings.TrimSpace(chatID) == "" {
+		return "", nil
+	}
+	settings, err := p.chat.GetSettings(ctx, chatID)
+	if err != nil {
+		return "", err
+	}
+	raw, ok := settings.Values[chat.SettingConnectionID]
+	if !ok || raw == nil {
+		return "", nil
+	}
+	s, _ := raw.(string)
+	return strings.TrimSpace(s), nil
+}
+
+// --- images manager dependency closures ---
+
+func imageGenerateFunc(prov *provider.Manager) func(context.Context, provider.GenerateImageRequest) (provider.GenerateImageResult, error) {
+	return func(ctx context.Context, req provider.GenerateImageRequest) (provider.GenerateImageResult, error) {
+		if prov == nil {
+			return provider.GenerateImageResult{}, apperr.NotConfigured("provider manager is not configured")
+		}
+		return prov.GenerateImage(ctx, req)
+	}
+}
+
+func imageResolveConnectionFunc(prov *provider.Manager) func(context.Context, string) (provider.ConnectionSnapshot, error) {
+	return func(ctx context.Context, id string) (provider.ConnectionSnapshot, error) {
+		return resolveProviderConnection(ctx, prov, id)
+	}
+}
+
+func imageScrollConnectionFunc(prov *provider.Manager, fallback *scroll.ConnectionScroll) func(context.Context, string) (scroll.ConnectionSnapshot, error) {
+	return func(ctx context.Context, id string) (scroll.ConnectionSnapshot, error) {
+		return resolveScrollConnection(ctx, prov, fallback, id)
+	}
+}
+
+func imageGenerateTextFunc(prov *provider.Manager) func(context.Context, string, []api.Message) (string, string, error) {
+	return func(ctx context.Context, connectionID string, messages []api.Message) (string, string, error) {
+		if prov == nil {
+			return "", "", apperr.NotConfigured("provider manager is not configured")
+		}
+		stream, err := prov.OpenChat(ctx, provider.OpenChatRequest{
+			ConnectionID: connectionID,
+			Messages:     messages,
+			Stream:       false,
+		})
+		if err != nil {
+			return "", "", err
+		}
+		defer func() { _ = stream.Close() }()
+		var collected strings.Builder
+		for {
+			ev, nerr := stream.Next(ctx)
+			if errors.Is(nerr, io.EOF) {
+				break
+			}
+			if nerr != nil {
+				return "", "", nerr
+			}
+			if ev.Kind == "text" {
+				collected.WriteString(ev.Text)
+			}
+		}
+		text := stream.FinalText
+		if text == "" {
+			text = collected.String()
+		}
+		return text, stream.ResponseID, nil
+	}
+}
+
+// imageEntityInfo maps a character sheet to deterministic image prompt inputs.
+// Only characters are supported; missing characters map to not_found.
+func imageEntityInfo(characters *character.Manager) func(ctx context.Context, kind, id string) (images.EntityDetails, error) {
+	return func(ctx context.Context, kind, id string) (images.EntityDetails, error) {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if kind != "character" {
+			return images.EntityDetails{}, apperr.Validation("invalid entity kind", "kind must be character")
+		}
+		if characters == nil {
+			return images.EntityDetails{}, apperr.NotConfigured("character manager is not configured")
+		}
+		sheet, err := characters.Get(ctx, id)
+		if err != nil {
+			if apperr.Is(err, apperr.CodeNotFound) {
+				return images.EntityDetails{}, apperr.NotFound("character not found")
+			}
+			return images.EntityDetails{}, err
+		}
+		name := strings.TrimSpace(sheet.DisplayName)
+		if name == "" {
+			name = strings.TrimSpace(sheet.Name)
+		}
+		if name == "" {
+			name = strings.TrimSpace(sheet.ID)
+		}
+		return images.EntityDetails{
+			Name:        name,
+			Description: sheet.Data.Description.Content,
+			Note:        sheet.Data.Notes.Content,
+			Tags:        append([]string{}, sheet.Tags...),
+		}, nil
+	}
+}
+
+// imageChatHooks returns the chat branch/rollback/delete hooks delegating to
+// the images manager. The getter resolves the manager at call time because the
+// chat manager is constructed before the images manager in space composition.
+func imageChatHooks(getMgr func() *images.Manager) (
+	func(context.Context, chat.BranchHookTx) error,
+	func(context.Context, chat.BranchHookInfo),
+	func(context.Context, string) error,
+) {
+	branch := func(ctx context.Context, in chat.BranchHookTx) error {
+		if m := getMgr(); m != nil {
+			return m.BranchHookTx(ctx, in)
+		}
+		return nil
+	}
+	rollback := func(ctx context.Context, in chat.BranchHookInfo) {
+		if m := getMgr(); m != nil {
+			m.RollbackBranch(ctx, in)
+		}
+	}
+	del := func(ctx context.Context, chatID string) error {
+		if m := getMgr(); m != nil {
+			return m.DeleteChat(ctx, chatID)
+		}
+		return nil
+	}
+	return branch, rollback, del
+}

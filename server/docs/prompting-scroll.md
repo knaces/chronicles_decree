@@ -1,0 +1,74 @@
+# Prompt scroll: budgets, rebuild, compression
+
+**Purpose.** Fit the prompt into the connection's context window by allocating tokens across instructions, current turn, recent rounds, lore, and older history (verbatim, compressed, summary), while keeping a stable prefix for rebuilds and provider caching. Scroll is read-only context assembly.
+
+Cache identity, profiles, prefix hash, prompt cache key, and response-id chains are owned by [prompting-cache.md](prompting-cache.md); this page owns the windowing that feeds them.
+
+## Context window and budget
+
+- `MCW` = chat context setting or connection context size; it must resolve to a positive number. Blank/zero is rejected at the API or filled by explicit user action, never by a hidden constant.
+- Budget order is fixed: `INSTRUCT -> CT -> MRT -> LB`. Available `AT = MCW - INSTRUCT - CT - MRT - LB`. `LB` is actual lore usage (trimmed regular entries plus `ignore_budget` entries); the lore ceiling `LORE_BUDGET` is a soft allocation only (see [prompting-lore.md](prompting-lore.md)). If `INSTRUCT + CT > MCW`, hard error; instructions are never silently truncated. `AT = 0` or tiny `AT` is a warning (no history room; every turn rebuilds), not an error.
+- **Budget modes:** Simple (default, automatic calculation) uses ramp shares `s = clamp((MCW - ramp_min)/(ramp_max - ramp_min), 0, 1)` (default `ramp_min=8192`, `ramp_max=65536`), `R = (0.15 + 0.05s) * AT`, `V = (0.55 - 0.10s) * AT`, `C = (0.20 + 0.05s) * AT`, `S = AT - R - V - C` (residual; unused V/C capacity stays usable; max scroll block `MSB = AT - R = V + C + S`). Traditional (legacy-like preset) disables the compressed and summary buckets (`C=0`, `S=0`, `V=AT-R`) for a plain verbatim payload. Advanced manually configures all allocation variables (reserved/verbatim/compression shares and bucket parameters), requiring all three shares summing <= 100% or falling back to Simple with a warning.
+- **Compression settings are separate from scroll buckets:** scroll never reads compression enablement, worker, or server-policy settings; bucket selection comes only from scroll budget settings. A zero bucket is authoritative: stored `compressed_text`/`summary` is never sent when its bucket is 0. An enabled bucket with no compressed_text/summary falls back to original text.
+- Allocation fills V with the newest groups older than MRT (newest-first), then C with the next older groups preferring `compressed_text`, then S from the oldest remaining groups up to `AT - R - V_used - C_used`; triggered lore appended between rebuilds draws on the append budget, not history capacity. Overflow collapses the oldest V/C into summary. Hard safety trims non-`ignore_budget` lore first (re-render living lore), then recent rounds at most `floor(N/2)`; remaining overflow is a hard error naming components. `ignore_budget` lore is exempt from lore trimming, never from MCW.
+- Final trim protects the stable prefix and the newest main/user message; over-budget is reported, not hidden. `R` is headroom, not a hard cap: appends may consume unused V/C/S; rebuild fires on dirty/RBT/new session or `total_tokens + pending_append_tokens > MCW`, never merely on exceeding R.
+- `CT` is the explicit main (passed text, turn refs, or the continue tail) measured after that row and everything after it are stripped from history; a configured buffer is only a cache-build reserve when no main exists. `MRT` is `recent_rounds` groups, retaining at least `floor(N/2)` under pressure.
+
+## Rebuild and rolling append
+
+- Rebuild triggers: never built, dirty, TTL expiry, activity gap (>300s), turns-since-rebuild reached (RBT), or total+pending exceeding MCW. Otherwise rolling append reuses the entry's static+scroll prefix.
+- RBT = chat rebuild setting -> connection scroll setting -> auto function of MCW (`clamp((MCW+2000)/4000, 4, 32)`; `rebuild_turns: 0` means auto).
+- Rebuild recomputes all buckets, lore baking, and the entry's prefix hash; append evaluates triggers for new turns and appends living lore. Pending counts committed turns newer than the entry's last seen row; the new user row does not exist yet.
+- Cache TTL expiry rebuilds and drops the response id; death TTL resets the entry; chat reset/forget drops entries. `ttl_secs:0` disables idle chain reset; `death_secs:0` keeps entries until forgotten.
+
+## Cache invalidation
+
+- Invalidation: chat append is a no-op; profile lore edits pending/update; chat G1 lorebook edits rebuild dirty (snapshot lore ids are per-read ordinals, so the space subscriber normalizes the change RefID to empty); baked lore delete/disable or compression change forces rebuild; broader edits (settings/profile/promptbook/characters/connections) mark affected entries dirty after commit through the notify bus.
+- Connection scroll config is not part of provider identity and has a shipped fallback when absent. Provider cache modes `PromptCacheKey=off` / `PreviousResponseID=off` disable hints; hints fail closed.
+- Warnings are non-fatal and surfaced in the payload: `hard blocks exceed MCW` (no history room), lore trimmed by N tokens with dropped entries, deferred living appends.
+
+## Tokenizer
+
+- Connection tokenizer -> model-name encoding inference -> default BPE encoding -> rune-count fallback. Exact BPE for supported encodings; rune counts are conservative stand-ins. Counts are connection-specific.
+
+## Compression
+
+- Scroll bucket settings and compression settings are separate systems: scroll never reads compression enablement/worker/server settings and compression workers never set scroll buckets. Scroll uses compressed_text/summary only when the owning bucket is enabled and the text exists; an enabled bucket falls back to original text when compressed versions are absent; a zero bucket suppresses stored compressed/summary text entirely (Traditional preset zeroes C/S for a verbatim payload).
+- Two distinct concepts: chat `compressed_text` (middle bucket fallback and summary) and lore `Compressed` (rendering only; triggers use original text). Text edits clear compressed state. Compression ownership: `compress` owns the lease protocol and non-empty `compressed_text` CAS writer; the chat row owner clears compressed columns and revokes leases in the same row-edit/delete/selection transaction; W6 uses chat-manager session-held wrappers only (`ScanCompressed`, `StoredCompressionTurns`, `ClearCompressed`, `AcquireCompressionLease`, `ReleaseCompressionLease`, `WriteCompressed(ctx, chatID, turnID, source, text, leaseToken, model)`; model persists to `compressed_model`, empty allowed for `/db`). Leases require a committed `chat_row`.
+- Settings ownership: profile owns default chat client compression settings (browser worker knobs/rates) and whether to accept/use the server compression system plus allowed per-user options; admin/system config owns server compression policy and scope (limits/available options); the companion may take per-job settings where meaningful. A user may opt out of server compression within admin scope; a profile never sets server policy.
+- Backend: browser worker (profile defaults) or server fallback within admin policy through one per-space compression coordinator/adapter over the chat wrappers (W6 4.6): scans registered chats oldest-first, skips missing/locked/leased/source-empty/newest/short turns, acquires lease, calls provider outside any chat session (session released before provider call), writes with model + CAS, releases lease after write attempt, and collects per-chat errors to continue other chats/candidates; `heuristic` provider records model `heuristic`, else configured model. One lease protocol owner; browser and server workers never both win.
+- Clear path: `ClearChatCompression` lists stored compressed/lease turns via `chat.Manager.StoredCompressionTurns` (`compress.StoredTurns`) and clears each via `ClearCompressionTurn`/`chat.Manager.ClearCompressed` (lease revocation + change notification only when state changed; no provider call); disabling compression stops scanning but never auto-clears stored compressed text (scroll buckets remain authoritative; row edits clear on edit/delete). Rates (light/balanced/strong/custom) and heuristic fallback when the companion is unhealthy.
+
+## Ownership
+
+| Concern | Owner | Rule |
+|---|---|---|
+| Window, rebuild/append, trim, budgets, compression scheduling | scroll | read-only over rows; compressed_text/lease writes go through the compress API (chat row edits clear compression state and revoke the lease in the same chat transaction) |
+| Cache entries, prefix hash, prompt cache key, response chains | scroll | per [prompting-cache.md](prompting-cache.md) |
+| Tokenizer | tokenizer | per-connection counter |
+| Compression backend | compressor/companion + per-space adapter | lease + compare-and-swap; compress owns non-empty writes/lease protocol with model arg, chat row owner clears columns and leases in the same row tx; adapter never holds a chat session across provider calls |
+
+## Invariants
+
+- Budget order is fixed; over-budget is explicit; instructions are never silently truncated.
+- Same state and inputs -> same payload, prefix hash, and decision.
+- The prefix hash covers static + scroll blocks (including lore appends) + request-rule revision; transient lore, action writer, volatile turns, post instructions, and main are excluded.
+- Scroll never writes chat rows or provider state; `compress` is the sole non-empty `compressed_text` writer under lease + CAS and owns the lease protocol; chat row edits/deletes/selection flushes clear compressed columns and revoke leases in the same chat transaction.
+- Ignore-budget lore is exempt from the lore ceiling but never from MCW.
+
+## Failure modes
+
+- MCW unresolved -> typed configuration error at admission.
+- Budget arithmetic impossible -> hard validation error naming the overrun.
+- Rebuild thrash -> TTL/activity/RBT bounds rebuilds; append path otherwise.
+- Cache miss or response-id mismatch -> new provider request; never reuse across a stale prefix.
+- Compression race -> CAS rejects the stale write; source edit clears compression.
+
+## Future hooks
+
+- **D-119/D-031** retrieval scoring/vector/RRF supply candidate corpora for score triggers; **D-161** per-surface budgets and engine keys; **D-124** cooldown state; **D-162** context backfill resolves context size explicitly, never a hidden fallback.
+- **D-134** image textgen may reuse the chat prefix; **D-153** image stage hooks; **D-170** compression split (server policy system-owned, browser knobs profile-owned).
+
+## Dropped legacy
+
+- Legacy numeric context-size fallback; legacy compression aliases and config migrations; duplicate build-profile path; transient/post blocks hashed into prefix; unused placement enum; inert score/vector config without an engine.

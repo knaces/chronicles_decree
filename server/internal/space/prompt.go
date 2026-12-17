@@ -1,0 +1,314 @@
+package space
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/promptscope"
+	"chronicles-decree/server/internal/scroll"
+	vals "chronicles-decree/server/internal/values"
+)
+
+// PromptLoreActivation summarizes which lore entries were baked, transient,
+// appended, deferred, or dropped during one context preview pull, with the
+// effective lore budget, used tokens, and lore warnings.
+type PromptLoreActivation struct {
+	Baked     []string `json:"baked"`
+	Transient []string `json:"transient"`
+	Appends   []string `json:"appends"`
+	Deferred  []string `json:"deferred"`
+	Dropped   []string `json:"dropped"`
+	Budget    int      `json:"budget"`
+	Used      int      `json:"used"`
+	Warnings  []string `json:"warnings"`
+}
+
+// PromptContextPreview is the read-only effective prompt context for one chat:
+// the scene preview payload metadata plus per-scope party/universe previews.
+type PromptContextPreview struct {
+	ChatID             string                    `json:"chat_id"`
+	Blocks             []scroll.Block            `json:"blocks"`
+	Main               []scroll.Block            `json:"main"`
+	Budget             *scroll.BudgetReport      `json:"budget,omitempty"`
+	LoreActivation     *PromptLoreActivation     `json:"lore_activation,omitempty"`
+	PrefixHash         string                    `json:"prefix_hash"`
+	PromptCacheKey     string                    `json:"prompt_cache_key"`
+	PreviousResponseID string                    `json:"previous_response_id"`
+	TokenEstimate      int                       `json:"token_estimate"`
+	Warnings           []string                  `json:"warnings"`
+	PartyPrompts       map[string]scroll.Payload `json:"party_prompts"`
+}
+
+// PromptPayloadPreviewOptions selects one preview pull window. Zero values
+// inherit scroll/chat/profile behavior; a nil Main is continue-without-
+// directive (scroll.ResolveMain treats a zero Main as MainContinue).
+type PromptPayloadPreviewOptions struct {
+	Profile      scroll.ProfileKind  `json:"profile,omitempty"`
+	Surface      promptscope.Surface `json:"surface,omitempty"`
+	Grouping     scroll.Grouping     `json:"grouping,omitempty"`
+	ScopeID      string              `json:"scope_id,omitempty"`
+	ConnectionID string              `json:"connection_id,omitempty"`
+	Main         *scroll.Main        `json:"main,omitempty"`
+}
+
+// ScrollConnection resolves one profile connection and maps it to the scroll
+// connection snapshot using the shared snapshot/scroll connection helper and
+// the space's shipped scroll fallback. An empty connection id is not
+// configured.
+func (s *Space) ScrollConnection(ctx context.Context, connectionID string) (scroll.ConnectionSnapshot, error) {
+	if s == nil || s.Providers == nil {
+		return scroll.ConnectionSnapshot{}, apperr.Internal(errors.New("space: provider manager is not available"))
+	}
+	return resolveScrollConnection(ctx, s.Providers, s.scrollFallback, connectionID)
+}
+
+// PayloadPreview builds one read-only scroll payload preview. It resolves the
+// chat's connection_id when no connection override is supplied, never calls a
+// provider, and never mutates chat rows or scroll engine entry state.
+func (s *Space) PayloadPreview(ctx context.Context, chatID string, opts PromptPayloadPreviewOptions) (scroll.Payload, error) {
+	if s == nil || s.Scroll == nil || s.promptSource == nil || s.Chat == nil {
+		return scroll.Payload{}, apperr.NotConfigured("scroll preview is not configured")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	connID := strings.TrimSpace(opts.ConnectionID)
+	if connID == "" {
+		settings, err := s.Chat.GetSettings(ctx, chatID)
+		if err != nil {
+			return scroll.Payload{}, err
+		}
+		connID = strings.TrimSpace(stringValue(settings.Values[chat.SettingConnectionID]))
+	}
+	conn, err := s.ScrollConnection(ctx, connID)
+	if err != nil {
+		return scroll.Payload{}, err
+	}
+	var main scroll.Main
+	if opts.Main != nil {
+		main = scroll.Main{
+			Kind:    opts.Main.Kind,
+			Text:    opts.Main.Text,
+			TurnIDs: append([]string(nil), opts.Main.TurnIDs...),
+		}
+	}
+	req := scroll.PullRequest{
+		Window: scroll.Window{
+			ChatID:   chatID,
+			ConnID:   connID,
+			Profile:  opts.Profile,
+			Surface:  opts.Surface,
+			Grouping: opts.Grouping,
+			ScopeID:  opts.ScopeID,
+			Main:     main,
+		},
+		Connection: conn,
+		Preview:    true,
+	}
+	return s.Scroll.Preview(ctx, s.promptSource, req)
+}
+
+// ContextPreview returns the read-only scene context preview for one chat plus
+// bounded previews for active party and universe reaction scopes. It never
+// mutates chat rows, config, or scroll engine entries and never calls a
+// provider.
+func (s *Space) ContextPreview(ctx context.Context, chatID string) (PromptContextPreview, error) {
+	if s == nil || s.Scroll == nil || s.promptSource == nil || s.Chat == nil {
+		return PromptContextPreview{}, apperr.NotConfigured("prompt context preview is not configured")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	settings, err := s.Chat.GetSettings(ctx, chatID)
+	if err != nil {
+		return PromptContextPreview{}, err
+	}
+	connID := strings.TrimSpace(stringValue(settings.Values[chat.SettingConnectionID]))
+	conn, err := s.ScrollConnection(ctx, connID)
+	if err != nil {
+		return PromptContextPreview{}, err
+	}
+	payload, err := s.Scroll.Preview(ctx, s.promptSource, scroll.PullRequest{
+		Window: scroll.Window{
+			ChatID:  chatID,
+			ConnID:  connID,
+			Profile: scroll.ProfileScene,
+			Main:    scroll.Main{},
+		},
+		Connection: conn,
+		Preview:    true,
+	})
+	if err != nil {
+		return PromptContextPreview{}, err
+	}
+	out := PromptContextPreview{
+		ChatID:             chatID,
+		Blocks:             vals.CloneSliceNonNil(payload.Blocks),
+		Main:               vals.CloneSliceNonNil(payload.Main),
+		Budget:             payload.Budget,
+		LoreActivation:     promptLoreActivationFrom(payload.LoreActivation),
+		PrefixHash:         payload.PrefixHash,
+		PromptCacheKey:     payload.PromptCacheKey,
+		PreviousResponseID: payload.PreviousResponseID,
+		TokenEstimate:      payload.TotalTokens,
+		Warnings:           vals.CloneSliceNonNil(payload.Warnings),
+		PartyPrompts:       map[string]scroll.Payload{},
+	}
+	partyPrompts, perr := s.partyPrompts(ctx, chatID, connID, conn, settings.Values)
+	if perr != nil {
+		return PromptContextPreview{}, perr
+	}
+	out.PartyPrompts = partyPrompts
+	return out, nil
+}
+
+// partyPrompts builds bounded read-only previews for active party scopes and
+// universe reaction scopes through the same connection precedence resolver and
+// profile selection as execution (4.4): member/chat override, profile role
+// connection, then chat connection, selecting piggyback or short profiles.
+// The resolver is required and its typed errors propagate; previews never fall
+// back to the chat connection or a default profile on resolver failure. An
+// explicit party.enabled=false chat setting disables all party prompts; an
+// absent key inherits enabled for preview purposes. Missing party state yields
+// an empty map, while real read, resolver, or preview errors propagate.
+func (s *Space) partyPrompts(
+	ctx context.Context,
+	chatID, connID string,
+	conn scroll.ConnectionSnapshot,
+	settings map[string]any,
+) (map[string]scroll.Payload, error) {
+	out := map[string]scroll.Payload{}
+	if s.Party == nil {
+		return out, nil
+	}
+	if enabled, ok := settings[party.SettingEnabled].(bool); ok && !enabled {
+		return out, nil
+	}
+	state, err := s.Party.Get(ctx, chatID)
+	if err != nil {
+		if apperr.Is(err, apperr.CodeNotFound) {
+			return out, nil
+		}
+		return nil, err
+	}
+	members := make(map[string]party.Member, len(state.Members))
+	enabledMembers := make([]string, 0, len(state.Members))
+	for _, member := range state.Members {
+		if member.Enabled {
+			enabledMembers = append(enabledMembers, member.ID)
+			members[member.ID] = member
+		}
+	}
+	type previewScope struct {
+		key             string
+		scope           string
+		profile         scroll.ProfileKind
+		callKind        generation.CallKind
+		memberConnID    string
+		memberOverrides map[string]any
+	}
+	memberScope := func(scope, memberID string, callKind generation.CallKind, fallback scroll.ProfileKind) previewScope {
+		member := members[memberID]
+		return previewScope{
+			key: scope, scope: scope, profile: fallback, callKind: callKind,
+			memberConnID: member.ConnectionID, memberOverrides: member.Overrides,
+		}
+	}
+	targets := make([]previewScope, 0, len(enabledMembers)*2+2)
+	if len(enabledMembers) > 0 {
+		if strings.EqualFold(strings.TrimSpace(state.ResponseMode), party.ResponseGrouped) {
+			targets = append(targets, previewScope{
+				key: promptscope.ScopePartyGroup, scope: promptscope.ScopePartyGroup,
+				profile: scroll.ProfilePartyPiggyback, callKind: generation.CallPartyGroup,
+			})
+		} else {
+			for _, id := range enabledMembers {
+				scope := promptscope.PartyScope(id)
+				targets = append(targets, memberScope(scope, id, generation.CallPartyMember, scroll.ProfilePartyPiggyback))
+			}
+		}
+	}
+	reaction := strings.TrimSpace(state.UniverseReaction)
+	if reaction != "" && !strings.EqualFold(reaction, party.UniverseReactionOff) {
+		switch {
+		case strings.EqualFold(reaction, party.UniverseReactionUser):
+			targets = append(targets, previewScope{
+				key: promptscope.ScopeUniverseUser, scope: promptscope.ScopeUniverseUser,
+				profile: scroll.ProfileUniverseParty, callKind: generation.CallUniverseUser,
+			})
+		case strings.EqualFold(reaction, party.UniverseReactionGrouped):
+			if len(enabledMembers) > 0 {
+				targets = append(targets, previewScope{
+					key: promptscope.ScopeUniversePartyGroup, scope: promptscope.ScopeUniversePartyGroup,
+					profile: scroll.ProfileUniverseParty, callKind: generation.CallUniverseGrouped,
+				})
+			}
+		case strings.EqualFold(reaction, party.UniverseReactionIndividual):
+			for _, id := range enabledMembers {
+				scope := promptscope.UniversePartyScope(id)
+				targets = append(targets, memberScope(scope, id, generation.CallUniverseIndividual, scroll.ProfileUniverseParty))
+			}
+		}
+	}
+	seen := make(map[string]bool, len(targets))
+	for _, target := range targets {
+		if seen[target.key] {
+			continue
+		}
+		seen[target.key] = true
+		if s.connectionResolver == nil {
+			return nil, apperr.NotConfigured("connection resolver is not configured")
+		}
+		resolved, rerr := s.connectionResolver.resolve(ctx, generation.ConnectionQuery{
+			ChatID:             chatID,
+			CallKind:           target.callKind,
+			MemberConnectionID: target.memberConnID,
+			MemberOverrides:    target.memberOverrides,
+		})
+		if rerr != nil {
+			return nil, rerr
+		}
+		targetConnID := resolved.ConnectionID
+		if targetConnID == "" {
+			targetConnID = connID
+		}
+		payload, perr := s.Scroll.Preview(ctx, s.promptSource, scroll.PullRequest{
+			Window: scroll.Window{
+				ChatID:   chatID,
+				ConnID:   targetConnID,
+				Profile:  resolved.Profile,
+				Grouping: resolved.Grouping,
+				ScopeID:  target.scope,
+				Main:     scroll.Main{},
+			},
+			Connection: resolved.Scroll,
+			Preview:    true,
+		})
+		if perr != nil {
+			return nil, perr
+		}
+		out[target.key] = payload
+	}
+	return out, nil
+}
+
+func promptLoreActivationFrom(src *scroll.LoreActivation) *PromptLoreActivation {
+	if src == nil {
+		return nil
+	}
+	return &PromptLoreActivation{
+		Baked:     vals.CloneSliceNonNil(src.Baked),
+		Transient: vals.CloneSliceNonNil(src.Transient),
+		Appends:   vals.CloneSliceNonNil(src.Appends),
+		Deferred:  vals.CloneSliceNonNil(src.Deferred),
+		Dropped:   vals.CloneSliceNonNil(src.Dropped),
+		Budget:    src.Budget,
+		Used:      src.Used,
+		Warnings:  vals.CloneSliceNonNil(src.Warnings),
+	}
+}

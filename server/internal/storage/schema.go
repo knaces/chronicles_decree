@@ -1,0 +1,702 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Schema conventions:
+// - timestamps are INTEGER unix milliseconds UTC.
+// - durable domain tables carry created_at, updated_at, and revision (starts
+//   at 1, incremented in the same UPDATE that checks revision for CAS).
+// - internal tables carry only their own timestamps.
+
+const createSchemaMigration = `CREATE TABLE IF NOT EXISTS schema_migration (
+    version INTEGER PRIMARY KEY,
+    applied_at INTEGER NOT NULL
+)`
+
+const createSystemConfig = `CREATE TABLE system_config (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createAccount = `CREATE TABLE account (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    is_admin INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    password_hash TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createSessionFamily = `CREATE TABLE session_family (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+    device_id TEXT NOT NULL DEFAULT '',
+    signing_key_id TEXT NOT NULL,
+    refresh_hash TEXT NOT NULL DEFAULT '',
+    generation INTEGER NOT NULL DEFAULT 1,
+    issued_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    grace_until INTEGER NOT NULL DEFAULT 0,
+    stepup_at INTEGER NOT NULL DEFAULT 0,
+    bound_user_agent TEXT NOT NULL DEFAULT '',
+    bound_ip_prefix TEXT NOT NULL DEFAULT '',
+    revoked_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createSessionFamilyAccountIndex = `CREATE INDEX idx_session_family_account ON session_family(account_id)`
+
+const createSigningKey = `CREATE TABLE signing_key (
+    id TEXT PRIMARY KEY,
+    secret TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    retired_at INTEGER NOT NULL DEFAULT 0
+)`
+
+const createInvitation = `CREATE TABLE invitation (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at INTEGER NOT NULL,
+    accepted_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createInvitationAccountIndex = `CREATE INDEX idx_invitation_account ON invitation(account_id)`
+
+const createProfileConfig = `CREATE TABLE profile_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    data_json TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+)`
+
+const createSeedProvenance = `CREATE TABLE seed_provenance (
+    unit TEXT NOT NULL,
+    path TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('seeded', 'edited', 'missing')),
+    source_version TEXT NOT NULL,
+    leaf_hash TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (unit, path)
+)`
+
+const createSeedMarker = `CREATE TABLE seed_marker (
+    catalog_hash TEXT PRIMARY KEY,
+    skipped_at INTEGER NOT NULL
+)`
+
+// --- W2 provider and library tables (profile tier migration 2) ---
+
+const createSecret = `CREATE TABLE secret (
+    name TEXT PRIMARY KEY,
+    account TEXT NOT NULL DEFAULT '',
+    nonce BLOB NOT NULL,
+    ciphertext BLOB NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createAPIConfig = `CREATE TABLE api_config (
+    id TEXT PRIMARY KEY,
+    protocol TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    endpoint_mode TEXT NOT NULL CHECK (endpoint_mode IN ('api', 'fixed', 'client')),
+    fixed_host TEXT NOT NULL DEFAULT '',
+    fixed_port INTEGER NOT NULL DEFAULT 0,
+    auth_mode TEXT NOT NULL CHECK (auth_mode IN ('bearer', 'x-api-key', 'header')),
+    auth_header TEXT NOT NULL DEFAULT '',
+    secret_name TEXT NOT NULL DEFAULT '',
+    extra_headers_json TEXT NOT NULL DEFAULT '{}',
+    max_concurrency INTEGER NOT NULL DEFAULT 1 CHECK (max_concurrency >= 1),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createAPIConfigSecretIndex = `CREATE INDEX idx_api_config_secret ON api_config(secret_name)`
+
+const createConnection = `CREATE TABLE connection (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    type TEXT NOT NULL CHECK (type IN ('chat', 'image')),
+    api_id TEXT NOT NULL REFERENCES api_config(id) ON DELETE RESTRICT,
+    model TEXT NOT NULL,
+    tokenizer TEXT NOT NULL DEFAULT '',
+    context_size INTEGER NOT NULL CHECK (context_size > 0),
+    options_json TEXT NOT NULL DEFAULT '{}',
+    provider_config_json TEXT NOT NULL DEFAULT '{}',
+    extra_headers_json TEXT NOT NULL DEFAULT '{}',
+    max_concurrency INTEGER NOT NULL DEFAULT 1 CHECK (max_concurrency >= 1),
+    scroll_json TEXT NOT NULL DEFAULT '{}',
+    cache_hints_json TEXT NOT NULL DEFAULT '{}',
+    party_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createConnectionAPIIndex = `CREATE INDEX idx_connection_api ON connection(api_id)`
+
+const createUniverse = `CREATE TABLE universe (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL DEFAULT '1.0',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    data_json TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createCharacterSheet = `CREATE TABLE character_sheet (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    created_by TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL DEFAULT '1.0',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    persona INTEGER NOT NULL DEFAULT 0 CHECK (persona IN (0, 1)),
+    data_json TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createLorebook = `CREATE TABLE lorebook (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    home TEXT NOT NULL DEFAULT 'user' CHECK (home = 'user'),
+    created_by TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL DEFAULT '1.0',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createLorebookEntry = `CREATE TABLE lorebook_entry (
+    id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES lorebook(id) ON DELETE CASCADE,
+    entry_key TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    spec_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (book_id, entry_key)
+)`
+
+const createLorebookEntryBookIndex = `CREATE INDEX idx_lorebook_entry_book ON lorebook_entry(book_id, position)`
+
+const createPromptbookEntry = `CREATE TABLE promptbook_entry (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    placement TEXT NOT NULL,
+    text TEXT NOT NULL,
+    scope_json TEXT NOT NULL DEFAULT '[]',
+    created_by TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL DEFAULT '1.0',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    fingerprint TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createQuickReply = `CREATE TABLE quick_reply (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    shortcut TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT '',
+    position REAL NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createQuickReplyShortcutIndex = `CREATE UNIQUE INDEX idx_quick_reply_shortcut ON quick_reply(lower(shortcut)) WHERE shortcut <> ''`
+
+// --- W6 UI-state tables (profile tier migration 2) ---
+
+const createUIState = `CREATE TABLE ui_state (
+    ui TEXT NOT NULL,
+    namespace TEXT NOT NULL,
+    key TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    value_json TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 0,
+    bytes INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (ui, namespace, key, scope)
+)`
+
+const createUIStateScopeIndex = `CREATE INDEX idx_ui_state_scope ON ui_state(scope)`
+
+const createUIStateUIIndex = `CREATE INDEX idx_ui_state_ui ON ui_state(ui)`
+
+const createUIStateEvent = `CREATE TABLE ui_state_event (
+    seq INTEGER PRIMARY KEY,
+    op TEXT NOT NULL CHECK (op IN ('put', 'delete', 'scope_removed', 'reset')),
+    ui TEXT NOT NULL DEFAULT '',
+    namespace TEXT NOT NULL DEFAULT '',
+    key TEXT NOT NULL DEFAULT '',
+    scope TEXT NOT NULL DEFAULT '',
+    revision INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+)`
+
+const createUIStateFeed = `CREATE TABLE ui_state_feed (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    next_seq INTEGER NOT NULL
+)`
+
+// --- W6 auth audit table (system tier migration 2) ---
+
+const createAuthAudit = `CREATE TABLE auth_audit (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL DEFAULT '',
+    event TEXT NOT NULL,
+    detail_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL
+)`
+
+const createAuthAuditCreatedIndex = `CREATE INDEX idx_auth_audit_created ON auth_audit(created_at)`
+
+const createAuthAuditAccountIndex = `CREATE INDEX idx_auth_audit_account ON auth_audit(account_id, created_at)`
+
+// --- W4 chat tables (profile tier migration 3 + chat tier migration 2) ---
+
+const createChat = `CREATE TABLE chat (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createChatUpdatedIndex = `CREATE INDEX idx_chat_updated ON chat(updated_at DESC, id)`
+
+const createChatSettings = `CREATE TABLE chat_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    data_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createChatRow = `CREATE TABLE chat_row (
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+    text TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    compressed_text TEXT NOT NULL DEFAULT '',
+    compressed_at INTEGER NOT NULL DEFAULT 0,
+    compressed_model TEXT NOT NULL DEFAULT '',
+    origin TEXT NOT NULL DEFAULT '' CHECK (origin IN ('', 'greeting', 'party', 'universe')),
+    member_id TEXT NOT NULL DEFAULT '',
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createChatRowPositionIndex = `CREATE INDEX idx_chat_row_position ON chat_row(position, id)`
+
+const createChatRowFTS = `CREATE VIRTUAL TABLE chat_row_fts USING fts5(
+    row_id UNINDEXED,
+    text,
+    tokenize = 'unicode61'
+)`
+
+const createCompressionLease = `CREATE TABLE compression_lease (
+    turn_id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    token TEXT NOT NULL,
+    granted_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+)`
+
+const createChatLorebook = `CREATE TABLE chat_lorebook (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createChatLorebookEntry = `CREATE TABLE chat_lorebook_entry (
+    id TEXT PRIMARY KEY,
+    book_id TEXT NOT NULL REFERENCES chat_lorebook(id) ON DELETE CASCADE,
+    entry_key TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    spec_json TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (book_id, entry_key)
+)`
+
+const createChatLorebookEntryBookIndex = `CREATE INDEX idx_chat_lorebook_entry_book ON chat_lorebook_entry(book_id, position)`
+
+const createStarredNote = `CREATE TABLE starred_note (
+    id TEXT PRIMARY KEY,
+    entry_id TEXT NOT NULL,
+    book_id TEXT NOT NULL DEFAULT '',
+    book_scope TEXT NOT NULL DEFAULT 'chat' CHECK (book_scope IN ('chat', 'profile')),
+    position INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    comment TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (book_scope, book_id, entry_id)
+)`
+
+const createStarredNotePositionIndex = `CREATE INDEX idx_starred_note_position ON starred_note(position, id)`
+
+const createPartyState = `CREATE TABLE party_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    next_member_seq INTEGER NOT NULL DEFAULT 1 CHECK (next_member_seq >= 1),
+    order_mode TEXT NOT NULL DEFAULT 'roster' CHECK (order_mode IN ('roster', 'random')),
+    response_mode TEXT NOT NULL DEFAULT 'individual' CHECK (response_mode IN ('individual', 'individual-turn', 'grouped')),
+    universe_reaction TEXT NOT NULL DEFAULT 'off' CHECK (universe_reaction IN ('off', 'user', 'grouped', 'individual')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createPartyMember = `CREATE TABLE party_member (
+    member_id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL DEFAULT 0,
+    is_user INTEGER NOT NULL DEFAULT 0 CHECK (is_user IN (0, 1)),
+    name TEXT NOT NULL DEFAULT '',
+    character_id TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    present INTEGER NOT NULL DEFAULT 0 CHECK (present IN (0, 1)),
+    trigger_mode TEXT NOT NULL DEFAULT 'normal' CHECK (trigger_mode IN ('normal', 'sticky')),
+    triggers_json TEXT NOT NULL DEFAULT '[]',
+    toggles_json TEXT NOT NULL DEFAULT '{}',
+    toggle_state_json TEXT NOT NULL DEFAULT '{}',
+    last_spoke_turn INTEGER NOT NULL DEFAULT 0,
+    connection_id TEXT NOT NULL DEFAULT '',
+    overrides_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createPartyMemberPositionIndex = `CREATE INDEX idx_party_member_position ON party_member(position, member_id)`
+
+const createExtensionStore = `CREATE TABLE extension_store (
+    ext_uid TEXT NOT NULL,
+    namespace TEXT NOT NULL,
+    entry TEXT NOT NULL,
+    value_json TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (ext_uid, namespace, entry)
+)`
+
+// --- W5 action and media tables (profile tier migration 4 + chat tier migration 3) ---
+
+const createOwnerAction = `CREATE TABLE owner_action (
+    id TEXT PRIMARY KEY,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('character', 'universe', 'guided')),
+    owner_id TEXT NOT NULL DEFAULT '',
+    idempotency_key TEXT NOT NULL,
+    body_hash TEXT NOT NULL,
+    type TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'done', 'cancelled', 'error')),
+    seq INTEGER NOT NULL,
+    job_id TEXT NOT NULL DEFAULT '',
+    outcome_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    terminal_at INTEGER NOT NULL DEFAULT 0,
+    revision INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (owner_kind, owner_id, idempotency_key)
+)`
+
+const createOwnerActionStateIndex = `CREATE INDEX idx_owner_action_state ON owner_action(owner_kind, owner_id, state, seq)`
+
+const createEntityMedia = `CREATE TABLE entity_media (
+    id TEXT PRIMARY KEY,
+    entity_kind TEXT NOT NULL CHECK (entity_kind IN ('character', 'universe')),
+    entity_id TEXT NOT NULL,
+    storage_path TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    note TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createEntityMediaOwnerIndex = `CREATE INDEX idx_entity_media_owner ON entity_media(entity_kind, entity_id, created_at, id)`
+
+const createChatAction = `CREATE TABLE chat_action (
+    id TEXT PRIMARY KEY,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    body_hash TEXT NOT NULL,
+    type TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'done', 'cancelled', 'error')),
+    seq INTEGER NOT NULL,
+    job_id TEXT NOT NULL DEFAULT '',
+    outcome_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    terminal_at INTEGER NOT NULL DEFAULT 0,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createChatActionStateSeqIndex = `CREATE INDEX idx_chat_action_state_seq ON chat_action(state, seq)`
+
+const createChatImage = `CREATE TABLE chat_image (
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
+    anchor_turn_id TEXT,
+    variant_of TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK (status IN ('queued', 'generating', 'ready', 'error', 'cancelled')),
+    origin TEXT NOT NULL DEFAULT 'manual' CHECK (origin IN ('manual', 'raw', 'scene')),
+    prompt TEXT NOT NULL DEFAULT '',
+    negative TEXT NOT NULL DEFAULT '',
+    focus TEXT NOT NULL DEFAULT '',
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    seed INTEGER NOT NULL DEFAULT 0,
+    steps INTEGER NOT NULL DEFAULT 0,
+    cfg REAL NOT NULL DEFAULT 0,
+    provider TEXT NOT NULL DEFAULT '',
+    model TEXT NOT NULL DEFAULT '',
+    storage_path TEXT NOT NULL DEFAULT '',
+    mime TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1
+)`
+
+const createChatImagePositionIndex = `CREATE INDEX idx_chat_image_position ON chat_image(position, id)`
+
+const createChatImageVariantIndex = `CREATE INDEX idx_chat_image_variant ON chat_image(variant_of)`
+
+// migration is one ordered schema version. Every tier's baseline is version 1;
+// later versions are appended to the tier's slice and never edited in place.
+type migration struct {
+	version    int
+	statements []string
+}
+
+var tierMigrations = map[Tier][]migration{
+	System: {
+		{
+			version: 1,
+			statements: []string{
+				createSchemaMigration,
+				createSystemConfig,
+				createAccount,
+				createSessionFamily,
+				createSessionFamilyAccountIndex,
+				createSigningKey,
+				createInvitation,
+				createInvitationAccountIndex,
+			},
+		},
+		{
+			version: 2,
+			statements: []string{
+				createAuthAudit,
+				createAuthAuditCreatedIndex,
+				createAuthAuditAccountIndex,
+			},
+		},
+	},
+	Profile: {
+		{
+			version: 1,
+			statements: []string{
+				createSchemaMigration,
+				createProfileConfig,
+				createSeedProvenance,
+				createSeedMarker,
+			},
+		},
+		{
+			version: 2,
+			statements: []string{
+				createSecret,
+				createAPIConfig,
+				createAPIConfigSecretIndex,
+				createConnection,
+				createConnectionAPIIndex,
+				createUniverse,
+				createCharacterSheet,
+				createLorebook,
+				createLorebookEntry,
+				createLorebookEntryBookIndex,
+				createPromptbookEntry,
+				createQuickReply,
+				createQuickReplyShortcutIndex,
+				createUIState,
+				createUIStateScopeIndex,
+				createUIStateUIIndex,
+				createUIStateEvent,
+				createUIStateFeed,
+			},
+		},
+		{
+			version: 3,
+			statements: []string{
+				createChat,
+				createChatUpdatedIndex,
+			},
+		},
+		{
+			version: 4,
+			statements: []string{
+				createOwnerAction,
+				createOwnerActionStateIndex,
+				createEntityMedia,
+				createEntityMediaOwnerIndex,
+			},
+		},
+	},
+	Chat: {
+		{
+			version: 1,
+			statements: []string{
+				createSchemaMigration,
+			},
+		},
+		{
+			version: 2,
+			statements: []string{
+				createChatSettings,
+				createChatRow,
+				createChatRowPositionIndex,
+				createChatRowFTS,
+				createCompressionLease,
+				createChatLorebook,
+				createChatLorebookEntry,
+				createChatLorebookEntryBookIndex,
+				createStarredNote,
+				createStarredNotePositionIndex,
+				createPartyState,
+				createPartyMember,
+				createPartyMemberPositionIndex,
+				createExtensionStore,
+			},
+		},
+		{
+			version: 3,
+			statements: []string{
+				createChatAction,
+				createChatActionStateSeqIndex,
+				createChatImage,
+				createChatImagePositionIndex,
+				createChatImageVariantIndex,
+			},
+		},
+	},
+}
+
+// SchemaSQL returns the tier's ordered migration DDL as descriptive SQL; the
+// slice index is version-1. It is exported for docsgen and does not execute
+// anything.
+func SchemaSQL(tier Tier) []string {
+	migs, ok := tierMigrations[tier]
+	if !ok {
+		return nil
+	}
+	out := make([]string, len(migs))
+	for i, m := range migs {
+		parts := make([]string, len(m.statements))
+		for j, stmt := range m.statements {
+			s := strings.TrimSpace(stmt)
+			if !strings.HasSuffix(s, ";") {
+				s += ";"
+			}
+			parts[j] = s
+		}
+		out[i] = strings.Join(parts, "\n\n")
+	}
+	return out
+}
+
+// migrate ensures schema_migration exists, rejects databases newer than the
+// binary, and applies each missing migration in its own immediate transaction.
+func migrate(ctx context.Context, sqlDB *sql.DB, migs []migration) error {
+	maxVersion := len(migs)
+	for i, m := range migs {
+		if m.version != i+1 {
+			return fmt.Errorf("storage: migration order broken: index %d has version %d", i, m.version)
+		}
+	}
+
+	var current int
+	err := execImmediate(ctx, sqlDB, func(tx Tx) error {
+		if _, err := tx.Exec(ctx, createSchemaMigration); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migration`).Scan(&current)
+	})
+	if err != nil {
+		return err
+	}
+	if current > maxVersion {
+		return ErrSchemaTooNew
+	}
+
+	for _, m := range migs[current:] {
+		m := m
+		err := execImmediate(ctx, sqlDB, func(tx Tx) error {
+			for _, stmt := range m.statements {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return fmt.Errorf("storage: apply migration %d: %w", m.version, err)
+				}
+			}
+			if _, err := tx.Exec(ctx,
+				`INSERT INTO schema_migration (version, applied_at) VALUES (?, ?)`,
+				m.version, time.Now().UnixMilli(),
+			); err != nil {
+				return fmt.Errorf("storage: record migration %d: %w", m.version, err)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

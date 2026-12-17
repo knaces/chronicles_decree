@@ -1,0 +1,915 @@
+package media
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/bundle"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/storage"
+)
+
+// Gallery caps and normalization limits shared by CRUD and archive import.
+const (
+	MaxGalleryFileBytes = 8 << 20
+	MaxGalleryTags      = 32
+	MaxGalleryTagRunes  = 64
+	MaxGalleryNoteRunes = 500
+)
+
+// maxImportAssets bounds one entity archive import. It is intentionally
+// generous for gallery packs while preventing unbounded file writes.
+const maxImportAssets = 256
+
+const (
+	mediaArchivePrefix   = "media/"
+	mediaManifestName    = "manifest.json"
+	mediaManifestPath    = mediaArchivePrefix + mediaManifestName
+	mediaManifestVersion = 1
+)
+
+// Asset is one entity gallery row in the profile entity_media table.
+// StoragePath stays server-internal (never serialized into artifact events or
+// API DTOs) and is retained for Go-side bytes routes and media hooks.
+type Asset struct {
+	ID          string   `json:"id"`
+	EntityKind  string   `json:"entity_kind"`
+	EntityID    string   `json:"entity_id"`
+	StoragePath string   `json:"-"`
+	MIME        string   `json:"mime"`
+	SizeBytes   int64    `json:"size_bytes"`
+	Tags        []string `json:"tags"`
+	Note        string   `json:"note"`
+	CreatedAt   int64    `json:"created_at"`
+	UpdatedAt   int64    `json:"updated_at"`
+	Revision    int64    `json:"revision"`
+}
+
+// Hooks wires entity-existence verification for public gallery operations.
+// It must return apperr.NotFound when the entity is absent.
+type Hooks struct {
+	EntityExists func(ctx context.Context, kind, id string) error
+}
+
+// Manager is the sole writer of entity_media and the catalog asset port for
+// entity gallery archives. Public CRUD verifies entity existence through the
+// hook; transaction-aware methods only use the caller's tx.
+type Manager struct {
+	db    *storage.DB
+	store *Store
+	clock func() time.Time
+	hooks Hooks
+}
+
+// NewManager creates an entity gallery manager over db with bytes in store.
+func NewManager(db *storage.DB, store *Store, clock func() time.Time, hooks Hooks) *Manager {
+	if clock == nil {
+		clock = time.Now
+	}
+	return &Manager{db: db, store: store, clock: clock, hooks: hooks}
+}
+
+func (m *Manager) now() time.Time { return m.clock() }
+
+func validateEntityKind(kind string) error {
+	if kind != "character" && kind != "universe" {
+		return apperr.Validation("invalid entity kind", "kind must be character|universe")
+	}
+	return nil
+}
+
+func (m *Manager) requireStore() (*Store, error) {
+	if m == nil || m.store == nil {
+		return nil, apperr.Internal(errors.New("media: store is not configured"))
+	}
+	return m.store, nil
+}
+
+func (m *Manager) requireEntity(ctx context.Context, kind, id string) error {
+	if err := validateEntityKind(kind); err != nil {
+		return err
+	}
+	if err := validateSegment("entity id", id); err != nil {
+		return err
+	}
+	if m.hooks.EntityExists != nil {
+		if err := m.hooks.EntityExists(ctx, kind, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// registerTxCompensation attaches post-commit/post-rollback file compensation
+// to the caller's transaction. Owners that replace or delete asset rows must
+// mutate bytes only through these hooks (or restore inside the tx callback on
+// error) so rollback and commit failure never leave rows and files out of
+// sync.
+func registerTxCompensation(tx storage.Tx, onCommit, onRollback func()) error {
+	hooks, ok := tx.(storage.CommitHooks)
+	if !ok {
+		return apperr.Internal(errors.New("media: transaction does not support commit hooks"))
+	}
+	if onRollback != nil {
+		hooks.AfterRollback(onRollback)
+	}
+	if onCommit != nil {
+		hooks.AfterCommit(onCommit)
+	}
+	return nil
+}
+
+func truncateRunes(s string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max])
+}
+
+func normalizeGalleryTags(tags []string) []string {
+	out := make([]string, 0, len(tags))
+	seen := make(map[string]bool, len(tags))
+	for _, raw := range tags {
+		tag := strings.TrimSpace(raw)
+		if tag == "" {
+			continue
+		}
+		tag = strings.TrimSpace(truncateRunes(tag, MaxGalleryTagRunes))
+		if tag == "" || seen[tag] {
+			continue
+		}
+		seen[tag] = true
+		out = append(out, tag)
+		if len(out) == MaxGalleryTags {
+			break
+		}
+	}
+	return out
+}
+
+func normalizeGalleryNote(note string) string {
+	note = strings.TrimSpace(note)
+	note = truncateRunes(note, MaxGalleryNoteRunes)
+	return strings.TrimSpace(note)
+}
+
+// prepareGalleryImage validates gallery file size and closed MIME type.
+func prepareGalleryImage(data []byte) (string, string, error) {
+	if len(data) == 0 {
+		return "", "", apperr.Validation("image file is required", "file is empty")
+	}
+	if len(data) > MaxGalleryFileBytes {
+		return "", "", apperr.Validation("image file is too large",
+			fmt.Sprintf("%d bytes exceeds %d", len(data), MaxGalleryFileBytes))
+	}
+	mime, ok := DetectImageMIME(data)
+	if !ok {
+		return "", "", apperr.Validation("unsupported image type", "file must be png, jpeg, webp, or gif")
+	}
+	ext, ok := MIMEExt(mime)
+	if !ok {
+		return "", "", apperr.Validation("unsupported image type", mime)
+	}
+	return mime, ext, nil
+}
+
+const assetColumns = `SELECT id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, created_at, updated_at, revision`
+
+func scanAsset(row storage.Row) (Asset, error) {
+	var (
+		asset    Asset
+		tagsJSON string
+	)
+	if err := row.Scan(&asset.ID, &asset.EntityKind, &asset.EntityID, &asset.StoragePath,
+		&asset.MIME, &asset.SizeBytes, &tagsJSON, &asset.Note,
+		&asset.CreatedAt, &asset.UpdatedAt, &asset.Revision); err != nil {
+		return Asset{}, err
+	}
+	if strings.TrimSpace(tagsJSON) != "" {
+		if err := json.Unmarshal([]byte(tagsJSON), &asset.Tags); err != nil {
+			return Asset{}, apperr.Internal(fmt.Errorf("media tags: %w", err))
+		}
+	}
+	if asset.Tags == nil {
+		asset.Tags = []string{}
+	}
+	return asset, nil
+}
+
+func getAssetTx(ctx context.Context, tx storage.Tx, kind, entityID, assetID string) (Asset, error) {
+	row := tx.QueryRow(ctx, assetColumns+` FROM entity_media WHERE id = ? AND entity_kind = ? AND entity_id = ?`,
+		assetID, kind, entityID)
+	asset, err := scanAsset(row)
+	if errors.Is(err, storage.ErrNoRows) {
+		return Asset{}, apperr.NotFound("media asset not found")
+	}
+	if err != nil {
+		return Asset{}, err
+	}
+	return asset, nil
+}
+
+// List returns an entity's gallery assets ordered by creation time then id.
+func (m *Manager) List(ctx context.Context, kind, id string) ([]Asset, error) {
+	if err := m.requireEntity(ctx, kind, id); err != nil {
+		return nil, err
+	}
+	out := []Asset{}
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		rows, err := tx.Query(ctx, assetColumns+` FROM entity_media WHERE entity_kind = ? AND entity_id = ? ORDER BY created_at, id`, kind, id)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			asset, err := scanAsset(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, asset)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// Get returns one entity gallery asset.
+func (m *Manager) Get(ctx context.Context, kind, id, assetID string) (Asset, error) {
+	if err := m.requireEntity(ctx, kind, id); err != nil {
+		return Asset{}, err
+	}
+	if err := validateSegment("asset id", assetID); err != nil {
+		return Asset{}, err
+	}
+	var out Asset
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		var err error
+		out, err = getAssetTx(ctx, tx, kind, id, assetID)
+		return err
+	})
+	if err != nil {
+		return Asset{}, err
+	}
+	return out, nil
+}
+
+// Add validates and stores image bytes, then inserts the entity_media row.
+// The file is removed when the row insert fails.
+func (m *Manager) Add(ctx context.Context, kind, id string, data []byte, tags []string, note string) (Asset, error) {
+	store, err := m.requireStore()
+	if err != nil {
+		return Asset{}, err
+	}
+	if err := m.requireEntity(ctx, kind, id); err != nil {
+		return Asset{}, err
+	}
+	mime, ext, err := prepareGalleryImage(data)
+	if err != nil {
+		return Asset{}, err
+	}
+	assetID := library.NewID()
+	rel, err := GalleryAssetRelPath(kind, id, assetID, ext)
+	if err != nil {
+		return Asset{}, err
+	}
+	now := m.now().UnixMilli()
+	asset := Asset{
+		ID: assetID, EntityKind: kind, EntityID: id, StoragePath: rel, MIME: mime,
+		SizeBytes: int64(len(data)), Tags: normalizeGalleryTags(tags), Note: normalizeGalleryNote(note),
+		CreatedAt: now, UpdatedAt: now, Revision: 1,
+	}
+	tagsJSON, err := json.Marshal(asset.Tags)
+	if err != nil {
+		return Asset{}, apperr.Internal(err)
+	}
+	if err := store.Write(ctx, rel, data); err != nil {
+		return Asset{}, err
+	}
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO entity_media
+			(id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, created_at, updated_at, revision)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			asset.ID, asset.EntityKind, asset.EntityID, asset.StoragePath, asset.MIME, asset.SizeBytes,
+			string(tagsJSON), asset.Note, asset.CreatedAt, asset.UpdatedAt, asset.Revision)
+		if err != nil {
+			if errors.Is(err, storage.ErrConstraint) {
+				return apperr.Conflict("media asset already exists", nil)
+			}
+			return err
+		}
+		cleanupRel := rel
+		return registerTxCompensation(tx, nil, func() {
+			_ = store.Delete(context.WithoutCancel(ctx), cleanupRel)
+		})
+	})
+	if err != nil {
+		_ = store.Delete(context.WithoutCancel(ctx), rel)
+		return Asset{}, err
+	}
+	return asset, nil
+}
+
+// Update replaces asset tags/note metadata with CAS on expectedRevision.
+func (m *Manager) Update(ctx context.Context, kind, id, assetID string, expectedRevision int64, tags []string, note string) (Asset, error) {
+	if err := m.requireEntity(ctx, kind, id); err != nil {
+		return Asset{}, err
+	}
+	if err := validateSegment("asset id", assetID); err != nil {
+		return Asset{}, err
+	}
+	normalizedTags := normalizeGalleryTags(tags)
+	normalizedNote := normalizeGalleryNote(note)
+	tagsJSON, err := json.Marshal(normalizedTags)
+	if err != nil {
+		return Asset{}, apperr.Internal(err)
+	}
+	var out Asset
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		current, err := getAssetTx(ctx, tx, kind, id, assetID)
+		if err != nil {
+			return err
+		}
+		if current.Revision != expectedRevision {
+			return apperr.Conflict("media asset revision conflict", current)
+		}
+		now := m.now().UnixMilli()
+		updated := current
+		updated.Tags = normalizedTags
+		updated.Note = normalizedNote
+		updated.UpdatedAt = now
+		updated.Revision = current.Revision + 1
+		matched, err := storage.ExecCAS(ctx, tx, `UPDATE entity_media
+			SET tags_json = ?, note = ?, updated_at = ?, revision = ?
+			WHERE id = ? AND entity_kind = ? AND entity_id = ? AND revision = ?`,
+			string(tagsJSON), updated.Note, updated.UpdatedAt, updated.Revision,
+			updated.ID, kind, id, expectedRevision)
+		if err != nil {
+			return err
+		}
+		if !matched {
+			fresh, gerr := getAssetTx(ctx, tx, kind, id, assetID)
+			if gerr != nil {
+				return gerr
+			}
+			return apperr.Conflict("media asset revision conflict", fresh)
+		}
+		out = updated
+		return nil
+	})
+	if err != nil {
+		return Asset{}, err
+	}
+	return out, nil
+}
+
+// Delete removes the entity_media row with CAS on expectedRevision and removes
+// the stored bytes inside the same transaction. A byte deletion failure rolls
+// the row deletion back (row and bytes stay consistent); if the transaction
+// rolls back after byte deletion (commit failure), the original bytes are
+// restored by the rollback compensation hook.
+func (m *Manager) Delete(ctx context.Context, kind, id, assetID string, expectedRevision int64) error {
+	store, err := m.requireStore()
+	if err != nil {
+		return err
+	}
+	if err := m.requireEntity(ctx, kind, id); err != nil {
+		return err
+	}
+	if err := validateSegment("asset id", assetID); err != nil {
+		return err
+	}
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		current, err := getAssetTx(ctx, tx, kind, id, assetID)
+		if err != nil {
+			return err
+		}
+		if current.Revision != expectedRevision {
+			return apperr.Conflict("media asset revision conflict", current)
+		}
+		backup, rerr := store.Read(ctx, current.StoragePath)
+		hadBackup := rerr == nil
+		if rerr != nil && !apperr.Is(rerr, apperr.CodeNotFound) {
+			return rerr
+		}
+		matched, err := storage.ExecCAS(ctx, tx,
+			`DELETE FROM entity_media WHERE id = ? AND entity_kind = ? AND entity_id = ? AND revision = ?`,
+			assetID, kind, id, expectedRevision)
+		if err != nil {
+			return err
+		}
+		if !matched {
+			fresh, gerr := getAssetTx(ctx, tx, kind, id, assetID)
+			if gerr != nil {
+				return gerr
+			}
+			return apperr.Conflict("media asset revision conflict", fresh)
+		}
+		storagePath := current.StoragePath
+		if hadBackup {
+			backupBytes := backup
+			if herr := registerTxCompensation(tx, nil, func() {
+				_ = store.Write(context.WithoutCancel(ctx), storagePath, backupBytes)
+			}); herr != nil {
+				return herr
+			}
+		}
+		if derr := store.Delete(ctx, storagePath); derr != nil {
+			return derr
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+// OpenAsset returns an open file and the asset row for HTTP streaming. The
+// caller closes the returned file.
+func (m *Manager) OpenAsset(ctx context.Context, kind, id, assetID string) (*os.File, Asset, error) {
+	store, err := m.requireStore()
+	if err != nil {
+		return nil, Asset{}, err
+	}
+	if err := m.requireEntity(ctx, kind, id); err != nil {
+		return nil, Asset{}, err
+	}
+	if err := validateSegment("asset id", assetID); err != nil {
+		return nil, Asset{}, err
+	}
+	var asset Asset
+	err = m.db.Read(ctx, func(tx storage.Tx) error {
+		var err error
+		asset, err = getAssetTx(ctx, tx, kind, id, assetID)
+		return err
+	})
+	if err != nil {
+		return nil, Asset{}, err
+	}
+	f, _, err := store.Open(ctx, asset.StoragePath)
+	if err != nil {
+		return nil, Asset{}, err
+	}
+	return f, asset, nil
+}
+
+// --- catalog asset port and tx-aware owner operations ---
+
+type exportManifest struct {
+	Version int                   `json:"version"`
+	Assets  []exportManifestAsset `json:"assets"`
+}
+
+type exportManifestAsset struct {
+	ID   string   `json:"id"`
+	File string   `json:"file"`
+	MIME string   `json:"mime"`
+	Tags []string `json:"tags"`
+	Note string   `json:"note"`
+}
+
+// ExportAssets returns deterministic archive files for one entity's gallery:
+// media/<assetID><ext> bytes plus media/manifest.json. Entities without
+// assets export no files.
+func (m *Manager) ExportAssets(ctx context.Context, kind, id string) ([]bundle.File, error) {
+	store, err := m.requireStore()
+	if err != nil {
+		return nil, err
+	}
+	if err := validateEntityKind(kind); err != nil {
+		return nil, err
+	}
+	if err := validateSegment("entity id", id); err != nil {
+		return nil, err
+	}
+	assets := []Asset{}
+	err = m.db.Read(ctx, func(tx storage.Tx) error {
+		rows, err := tx.Query(ctx, assetColumns+` FROM entity_media WHERE entity_kind = ? AND entity_id = ? ORDER BY id`, kind, id)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			asset, err := scanAsset(rows)
+			if err != nil {
+				return err
+			}
+			assets = append(assets, asset)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(assets) == 0 {
+		return []bundle.File{}, nil
+	}
+	sort.Slice(assets, func(i, j int) bool { return assets[i].ID < assets[j].ID })
+	files := make([]bundle.File, 0, len(assets)+1)
+	manifest := exportManifest{Version: mediaManifestVersion, Assets: make([]exportManifestAsset, 0, len(assets))}
+	for _, asset := range assets {
+		ext, ok := MIMEExt(asset.MIME)
+		if !ok {
+			return nil, apperr.Internal(fmt.Errorf("media asset %s has unsupported mime %q", asset.ID, asset.MIME))
+		}
+		data, err := store.Read(ctx, asset.StoragePath)
+		if err != nil {
+			return nil, err
+		}
+		filePath := mediaArchivePrefix + asset.ID + "." + ext
+		tags := asset.Tags
+		if tags == nil {
+			tags = []string{}
+		}
+		manifest.Assets = append(manifest.Assets, exportManifestAsset{
+			ID: asset.ID, File: filePath, MIME: asset.MIME, Tags: tags, Note: asset.Note,
+		})
+		files = append(files, bundle.File{Path: filePath, Data: data, Mode: 0o644})
+	}
+	manifestJSON, err := json.Marshal(manifest)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	files = append(files, bundle.File{Path: mediaManifestPath, Data: manifestJSON, Mode: 0o644})
+	return files, nil
+}
+
+type plannedImportAsset struct {
+	id   string
+	mime string
+	ext  string
+	data []byte
+	tags []string
+	note string
+}
+
+// entityAssetPathsTx lists every stored path currently owned by one entity
+// inside the caller's transaction.
+func entityAssetPathsTx(ctx context.Context, tx storage.Tx, kind, id string) ([]string, error) {
+	rows, err := tx.Query(ctx, `SELECT storage_path FROM entity_media
+		WHERE entity_kind = ? AND entity_id = ? ORDER BY id ASC`, kind, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, err
+		}
+		out = append(out, path)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+type writtenImportFile struct {
+	rel       string
+	backup    []byte
+	hadBackup bool
+}
+
+// ImportAssetsTx replaces one entity's gallery inside the caller's tx. It
+// uses only tx for SQL (never db.Read/Write), writes bytes via the store,
+// inserts rows via tx, and registers compensation hooks: on rollback/commit
+// failure newly written files are removed and overwritten files restored; on
+// commit old asset files whose paths were replaced are removed. Any in-callback
+// error compensates immediately (restoring overwritten backups).
+func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) error {
+	store, err := m.requireStore()
+	if err != nil {
+		return err
+	}
+	if err := validateEntityKind(kind); err != nil {
+		return err
+	}
+	if err := validateSegment("entity id", id); err != nil {
+		return err
+	}
+	if tx == nil {
+		return apperr.Internal(errors.New("media: transaction is required"))
+	}
+	planned, err := planImportAssets(files)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	oldPaths, err := entityAssetPathsTx(ctx, tx, kind, id)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM entity_media WHERE entity_kind = ? AND entity_id = ?`, kind, id); err != nil {
+		return err
+	}
+	now := m.now().UnixMilli()
+	written := make([]writtenImportFile, 0, len(planned))
+	newPaths := make(map[string]bool, len(planned))
+	cleanupCtx := context.WithoutCancel(ctx)
+	restoreWritten := func(files []writtenImportFile) {
+		for i := len(files) - 1; i >= 0; i-- {
+			w := files[i]
+			if w.hadBackup {
+				_ = store.Write(cleanupCtx, w.rel, w.backup)
+			} else {
+				_ = store.Delete(cleanupCtx, w.rel)
+			}
+		}
+	}
+	rollbackLocal := func() { restoreWritten(written) }
+	for _, asset := range planned {
+		if err := ctx.Err(); err != nil {
+			rollbackLocal()
+			return err
+		}
+		rel, err := GalleryAssetRelPath(kind, id, asset.id, asset.ext)
+		if err != nil {
+			rollbackLocal()
+			return err
+		}
+		w := writtenImportFile{rel: rel}
+		if backup, rerr := store.Read(cleanupCtx, rel); rerr == nil {
+			w.backup = backup
+			w.hadBackup = true
+		} else if !apperr.Is(rerr, apperr.CodeNotFound) {
+			rollbackLocal()
+			return rerr
+		}
+		if err := store.Write(ctx, rel, asset.data); err != nil {
+			rollbackLocal()
+			return err
+		}
+		written = append(written, w)
+		newPaths[rel] = true
+	}
+	for _, asset := range planned {
+		rel, err := GalleryAssetRelPath(kind, id, asset.id, asset.ext)
+		if err != nil {
+			rollbackLocal()
+			return err
+		}
+		tagsJSON, err := json.Marshal(asset.tags)
+		if err != nil {
+			rollbackLocal()
+			return apperr.Internal(err)
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO entity_media
+			(id, entity_kind, entity_id, storage_path, mime, size_bytes, tags_json, note, created_at, updated_at, revision)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			asset.id, kind, id, rel, asset.mime, int64(len(asset.data)),
+			string(tagsJSON), asset.note, now, now, 1)
+		if err != nil {
+			rollbackLocal()
+			if errors.Is(err, storage.ErrConstraint) {
+				return apperr.Conflict("media asset already exists", nil)
+			}
+			return err
+		}
+	}
+	oldToDelete := make([]string, 0, len(oldPaths))
+	seenOld := make(map[string]bool, len(oldPaths))
+	for _, path := range oldPaths {
+		if newPaths[path] || seenOld[path] {
+			continue
+		}
+		seenOld[path] = true
+		oldToDelete = append(oldToDelete, path)
+	}
+	writtenSnapshot := append([]writtenImportFile(nil), written...)
+	onCommit := func() {
+		for _, rel := range oldToDelete {
+			_ = store.Delete(cleanupCtx, rel)
+		}
+	}
+	onRollback := func() { restoreWritten(writtenSnapshot) }
+	if err := registerTxCompensation(tx, onCommit, onRollback); err != nil {
+		rollbackLocal()
+		return err
+	}
+	return nil
+}
+
+func planImportAssets(files []bundle.File) ([]plannedImportAsset, error) {
+	type imageFile struct {
+		path string
+		mime string
+		ext  string
+		data []byte
+	}
+	images := map[string]imageFile{}
+	imageOrder := []string{}
+	seenPaths := map[string]bool{}
+	var manifestData []byte
+	hasManifest := false
+	for _, file := range files {
+		if err := bundle.ValidatePath(file.Path); err != nil {
+			return nil, err
+		}
+		if !strings.HasPrefix(file.Path, mediaArchivePrefix) {
+			return nil, apperr.Validation("invalid media asset path", file.Path)
+		}
+		rest := strings.TrimPrefix(file.Path, mediaArchivePrefix)
+		if rest == "" || strings.Contains(rest, "/") {
+			return nil, apperr.Validation("invalid media asset path", file.Path)
+		}
+		if err := validateSegment("media file name", rest); err != nil {
+			return nil, err
+		}
+		if seenPaths[file.Path] {
+			return nil, apperr.Validation("duplicate media asset path", file.Path)
+		}
+		seenPaths[file.Path] = true
+		if rest == mediaManifestName {
+			hasManifest = true
+			manifestData = file.Data
+			continue
+		}
+		mime, ext, err := prepareGalleryImage(file.Data)
+		if err != nil {
+			return nil, err
+		}
+		if len(imageOrder) >= maxImportAssets {
+			return nil, apperr.Validation("too many media assets", fmt.Sprintf("limit is %d", maxImportAssets))
+		}
+		images[file.Path] = imageFile{path: file.Path, mime: mime, ext: ext, data: file.Data}
+		imageOrder = append(imageOrder, file.Path)
+	}
+
+	planned := make([]plannedImportAsset, 0, len(imageOrder))
+	usedFiles := map[string]bool{}
+	usedIDs := map[string]bool{}
+	if hasManifest {
+		var manifest exportManifest
+		if err := library.DecodeStrictJSON(manifestData, &manifest); err != nil {
+			return nil, apperr.Validation("invalid media manifest", library.ErrorText(err))
+		}
+		if manifest.Version != mediaManifestVersion {
+			return nil, apperr.Validation("unsupported media manifest version", fmt.Sprintf("version must be %d", mediaManifestVersion))
+		}
+		if len(manifest.Assets) > maxImportAssets {
+			return nil, apperr.Validation("too many media assets", fmt.Sprintf("limit is %d", maxImportAssets))
+		}
+		for _, entry := range manifest.Assets {
+			if err := validateSegment("asset id", entry.ID); err != nil {
+				return nil, err
+			}
+			if usedIDs[entry.ID] {
+				return nil, apperr.Validation("duplicate media asset id", entry.ID)
+			}
+			filePath, err := manifestFilePath(entry.File)
+			if err != nil {
+				return nil, err
+			}
+			img, ok := images[filePath]
+			if !ok {
+				return nil, apperr.Validation("media manifest references a missing file", entry.File)
+			}
+			if usedFiles[filePath] {
+				return nil, apperr.Validation("duplicate media manifest file", entry.File)
+			}
+			if strings.TrimSpace(entry.MIME) != "" {
+				declared := strings.ToLower(strings.TrimSpace(entry.MIME))
+				if declared != img.mime {
+					return nil, apperr.Validation("media manifest mime mismatch", entry.File)
+				}
+			}
+			usedIDs[entry.ID] = true
+			usedFiles[filePath] = true
+			planned = append(planned, plannedImportAsset{
+				id: entry.ID, mime: img.mime, ext: img.ext, data: img.data,
+				tags: normalizeGalleryTags(entry.Tags), note: normalizeGalleryNote(entry.Note),
+			})
+		}
+	}
+	for _, filePath := range imageOrder {
+		if usedFiles[filePath] {
+			continue
+		}
+		img := images[filePath]
+		assetID := library.NewID()
+		for usedIDs[assetID] {
+			assetID = library.NewID()
+		}
+		usedIDs[assetID] = true
+		planned = append(planned, plannedImportAsset{
+			id: assetID, mime: img.mime, ext: img.ext, data: img.data,
+			tags: []string{}, note: "",
+		})
+	}
+	if len(planned) > maxImportAssets {
+		return nil, apperr.Validation("too many media assets", fmt.Sprintf("limit is %d", maxImportAssets))
+	}
+	return planned, nil
+}
+
+func manifestFilePath(raw string) (string, error) {
+	p := strings.TrimSpace(raw)
+	if p == "" {
+		return "", apperr.Validation("media manifest entry is missing a file", "")
+	}
+	if !strings.HasPrefix(p, mediaArchivePrefix) && !strings.Contains(p, "/") {
+		p = mediaArchivePrefix + p
+	}
+	if err := bundle.ValidatePath(p); err != nil {
+		return "", err
+	}
+	if !strings.HasPrefix(p, mediaArchivePrefix) {
+		return "", apperr.Validation("invalid media asset path", raw)
+	}
+	rest := strings.TrimPrefix(p, mediaArchivePrefix)
+	if rest == "" || strings.Contains(rest, "/") || rest == mediaManifestName {
+		return "", apperr.Validation("invalid media asset path", raw)
+	}
+	return p, nil
+}
+
+// AssetCleanerTx deletes an entity's entity_media rows via tx and registers
+// post-commit removal of its gallery owner directory. The directory is never
+// removed before commit, so a caller rollback leaves rows and files intact.
+// Any safe kind segment is accepted so the same hook can clean non-gallery
+// entity kinds without error.
+func (m *Manager) AssetCleanerTx(ctx context.Context, tx storage.Tx, kind, id string) error {
+	store, err := m.requireStore()
+	if err != nil {
+		return err
+	}
+	if err := validateSegment("entity kind", kind); err != nil {
+		return err
+	}
+	if err := validateSegment("entity id", id); err != nil {
+		return err
+	}
+	if tx == nil {
+		return apperr.Internal(errors.New("media: transaction is required"))
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM entity_media WHERE entity_kind = ? AND entity_id = ?`, kind, id); err != nil {
+		return err
+	}
+	cleanupCtx := context.WithoutCancel(ctx)
+	return registerTxCompensation(tx, func() {
+		_ = store.DeleteGalleryOwner(cleanupCtx, kind, id)
+	}, nil)
+}
+
+// ResetTx deletes every entity_media row via tx (profile reset hook "media")
+// and registers post-commit removal of the affected gallery owner directories.
+func (m *Manager) ResetTx(ctx context.Context, tx storage.Tx) error {
+	if tx == nil {
+		return apperr.Internal(errors.New("media: transaction is required"))
+	}
+	type owner struct {
+		kind string
+		id   string
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT entity_kind, entity_id FROM entity_media ORDER BY entity_kind, entity_id`)
+	if err != nil {
+		return err
+	}
+	owners := []owner{}
+	for rows.Next() {
+		var o owner
+		if err := rows.Scan(&o.kind, &o.id); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		owners = append(owners, o)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM entity_media`); err != nil {
+		return err
+	}
+	if len(owners) == 0 || m.store == nil {
+		return nil
+	}
+	store := m.store
+	cleanupCtx := context.WithoutCancel(ctx)
+	return registerTxCompensation(tx, func() {
+		for _, o := range owners {
+			_ = store.DeleteGalleryOwner(cleanupCtx, o.kind, o.id)
+		}
+	}, nil)
+}

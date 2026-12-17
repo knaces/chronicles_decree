@@ -1,0 +1,2034 @@
+#!/usr/bin/env node
+// Smoke test for the dev-only in-memory mock API (ui/default/scripts).
+// Exercises the real server contract: strict request decoding, response schema
+// validation, auth cookies, CRUD/CAS flows, streaming actions/jobs, UI-state
+// datastore + SSE feed, media, bundles, templates, and admin controls.
+
+import http from 'node:http';
+import { createMockHandler, resetMockState, registeredRouteIds } from './mock-api.mjs';
+import { routeTable, getSchema } from './mock-contract.mjs';
+
+const results = [];
+function check(name, condition, detail = '') {
+  if (!condition) throw new Error(`${name}${detail ? `: ${detail}` : ''}`);
+  results.push(name);
+  console.log(`ok - ${name}`);
+}
+
+function assertSchema(name, value, label = '') {
+  const schema = getSchema(name);
+  if (!schema) throw new Error(`unknown schema ${name}`);
+  const res = schema.safeParse(value);
+  if (!res.success) {
+    throw new Error(`schema ${name}${label ? ` (${label})` : ''} failed: ${JSON.stringify(res.error.issues)}`);
+  }
+  check(`schema ${name}${label ? ` ${label}` : ''}`, true);
+}
+
+function parseSseBlock(raw) {
+  const lines = raw.split(/\r?\n/);
+  let id;
+  let event;
+  const dataLines = [];
+  for (const line of lines) {
+    if (!line || line.startsWith(':')) continue;
+    const idx = line.indexOf(':');
+    const field = idx === -1 ? line : line.slice(0, idx);
+    const value = idx === -1 ? '' : line.slice(idx + 1).replace(/^ /, '');
+    if (field === 'id') id = value;
+    else if (field === 'event') event = value;
+    else if (field === 'data') dataLines.push(value);
+  }
+  if (id === undefined && event === undefined && dataLines.length === 0) return null;
+  let data = null;
+  if (dataLines.length > 0) {
+    const joined = dataLines.join('\n');
+    try {
+      data = JSON.parse(joined);
+    } catch {
+      data = joined;
+    }
+  }
+  return { id, event, data, raw };
+}
+
+function sseFrameReader(response) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const queue = [];
+  let done = false;
+  let streamError = null;
+  let waiters = [];
+  const notify = () => {
+    const pending = waiters;
+    waiters = [];
+    for (const wake of pending) wake();
+  };
+  (async () => {
+    try {
+      while (true) {
+        const { value, done: finished } = await reader.read();
+        if (finished) break;
+        buffer += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf('\n\n')) !== -1) {
+          const block = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+          const frame = parseSseBlock(block);
+          if (frame) queue.push(frame);
+        }
+        notify();
+      }
+    } catch (error) {
+      streamError = error;
+      if (!done) {
+        done = true;
+        notify();
+      }
+      return;
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      for (const block of buffer.split(/\n\n/)) {
+        const frame = parseSseBlock(block);
+        if (frame) queue.push(frame);
+      }
+    }
+    done = true;
+    notify();
+  })();
+
+  async function next(timeoutMs = 6000) {
+    const deadline = Date.now() + timeoutMs;
+    while (queue.length === 0) {
+      if (done) {
+        if (streamError) throw streamError;
+        return null;
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error('timeout waiting for SSE frame');
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('timeout waiting for SSE frame')), remaining);
+        waiters.push(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+    return queue.shift();
+  }
+
+  async function all(timeoutMs = 12000) {
+    const frames = [];
+    while (true) {
+      const frame = await next(timeoutMs);
+      if (!frame) break;
+      frames.push(frame);
+    }
+    return frames;
+  }
+
+  return {
+    next,
+    all,
+    cancel() {
+      try {
+        reader.cancel();
+      } catch {
+        // ignore
+      }
+    },
+  };
+}
+
+let base = '';
+const cookieJar = new Map();
+const defaultJar = cookieJar;
+
+function storeCookies(jar, headers) {
+  const list =
+    typeof headers.getSetCookie === 'function'
+      ? headers.getSetCookie()
+      : (headers.get('set-cookie') ?? '').split(/,(?=[^;,]+=)/);
+  for (const raw of list) {
+    if (!raw) continue;
+    const [pair, ...attrs] = raw.split(';');
+    const idx = pair.indexOf('=');
+    if (idx === -1) continue;
+    const name = pair.slice(0, idx).trim();
+    const value = pair.slice(idx + 1).trim();
+    let expired = value === '';
+    for (const attr of attrs) {
+      const lower = attr.trim().toLowerCase();
+      if (lower.startsWith('max-age=0')) expired = true;
+      if (lower.startsWith('expires=thu, 01 jan 1970')) expired = true;
+    }
+    if (expired) jar.delete(name);
+    else jar.set(name, decodeURIComponent(value));
+  }
+}
+
+function cookieHeader(jar) {
+  if (!jar || jar.size === 0) return '';
+  return [...jar.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+}
+
+async function request(method, path, { body, headers = {}, rawBody, contentType, jar = defaultJar, sendAuth = true } = {}) {
+  const init = { method, headers: { ...headers } };
+  if (sendAuth) {
+    const cookie = cookieHeader(jar);
+    if (cookie) init.headers.Cookie = cookie;
+  }
+  if (body !== undefined) {
+    if (!init.headers['Content-Type']) init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  } else if (rawBody !== undefined) {
+    init.body = rawBody;
+    if (contentType !== undefined) init.headers['Content-Type'] = contentType;
+  }
+  const response = await fetch(base + path, init);
+  storeCookies(jar, response.headers);
+  const text = await response.text();
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+  return { status: response.status, headers: response.headers, body: json, text, response };
+}
+
+function expectError(name, res, status, code) {
+  check(
+    name,
+    res.status === status && res.body && res.body.code === code && typeof res.body.error === 'string',
+    `status=${res.status} body=${res.text.slice(0, 200)}`,
+  );
+  assertSchema('ErrorEnvelopeSchema', res.body, name);
+}
+
+async function fetchSse(path, { method = 'GET', body, headers = {}, jar = defaultJar } = {}) {
+  const init = { method, headers: { Accept: 'text/event-stream', ...headers } };
+  const cookie = cookieHeader(jar);
+  if (cookie) init.headers.Cookie = cookie;
+  if (body !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  const response = await fetch(base + path, init);
+  storeCookies(jar, response.headers);
+  return { response, reader: response.status === 200 && String(response.headers.get('content-type') ?? '').startsWith('text/event-stream') ? sseFrameReader(response) : null };
+}
+
+function assertEventSequence(name, frames, { expectTerminal = true } = {}) {
+  check(`${name}: non-empty`, frames.length > 0, 'no frames');
+  let lastId = 0;
+  for (let i = 0; i < frames.length; i += 1) {
+    const frame = frames[i];
+    const numeric = Number.parseInt(frame.id, 10);
+    if (!Number.isFinite(numeric) || numeric < lastId) {
+      throw new Error(`${name}: non-monotonic frame id at ${i}: ${frame.id}`);
+    }
+    lastId = numeric;
+    if (!frame.event || typeof frame.data !== 'object' || frame.data === null) {
+      throw new Error(`${name}: frame ${i} missing event/data: ${JSON.stringify(frame)}`);
+    }
+    if (Object.prototype.hasOwnProperty.call(frame.data, 'event')) {
+      throw new Error(`${name}: frame ${i} payload contains event discriminator`);
+    }
+  }
+  if (expectTerminal) {
+    const terminalEvents = frames.filter((f) => ['job_done', 'cancelled', 'error'].includes(f.event));
+    if (terminalEvents.length !== 1) {
+      throw new Error(`${name}: expected exactly one terminal event, got ${terminalEvents.map((f) => f.event).join(',')}`);
+    }
+    const last = frames[frames.length - 1];
+    if (!['job_done', 'cancelled', 'error'].includes(last.event)) {
+      throw new Error(`${name}: terminal event is not last (${last.event})`);
+    }
+  }
+  check(`${name}: frame ids monotonic and payloads valid`, true);
+}
+
+async function waitForJob(jobId, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const res = await request('GET', `/jobs/${jobId}`);
+    if (res.status === 200 && res.body && ['done', 'cancelled', 'error'].includes(res.body.state)) {
+      return res.body;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`job ${jobId} did not settle`);
+}
+
+const server = http.createServer((req, res) => {
+  if (mockHandler(req, res)) return;
+  res.writeHead(404, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: 'not found', code: 'not_found' }));
+});
+const mockHandler = createMockHandler();
+
+async function main() {
+  resetMockState();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+  console.log(`mock-smoke: listening on ${base}`);
+
+  // 1. Contract coverage + public handshake ----------------------------------
+  const ids = registeredRouteIds();
+  const tableIds = new Set(routeTable.map((r) => r.id));
+  check(
+    'all route-table routes registered in mock',
+    ids.length === routeTable.length && ids.every((id) => tableIds.has(id)),
+    `registered=${ids.length} table=${routeTable.length}`,
+  );
+  const health = await request('GET', '/healthz');
+  check('GET /healthz ok', health.status === 200 && health.body.status === 'ok');
+  assertSchema('HealthResponseSchema', health.body);
+  const caps = await request('GET', '/capabilities');
+  check(
+    'GET /capabilities handshake',
+    caps.status === 200 && caps.body.api_version === '1' && caps.body.features.streaming === true && caps.body.features.ui_state === true,
+  );
+  assertSchema('CapabilitiesResponseSchema', caps.body);
+  const status0 = await request('GET', '/auth/status');
+  check(
+    'GET /auth/status public logged out',
+    status0.status === 200 &&
+      status0.body.mode === 'single' &&
+      status0.body.has_accounts === true &&
+      status0.body.setup_allowed === false &&
+      status0.body.authenticated === false &&
+      status0.body.account === undefined,
+  );
+  assertSchema('AuthStatusResponseSchema', status0.body);
+  const setupConflict = await request('POST', '/auth/setup', { body: { username: 'root', password: 'password123' } });
+  expectError('setup with accounts exists -> 409 conflict', setupConflict, 409, 'conflict');
+  const unauth = await request('GET', '/chats');
+  expectError('unauthenticated session route -> 401 unauthorized', unauth, 401, 'unauthorized');
+  const badLogin = await request('POST', '/auth/login', { body: { username: 'admin', password: 'wrong' } });
+  expectError('bad login -> 401 unauthorized', badLogin, 401, 'unauthorized');
+  const badCt = await request('POST', '/auth/login', {
+    body: { username: 'admin', password: 'admin' },
+    headers: { 'Content-Type': 'text/plain' },
+  });
+  expectError('wrong Content-Type -> 415 validation', badCt, 415, 'validation');
+  const unknownField = await request('POST', '/auth/login', { body: { username: 'admin', password: 'admin', extra: 1 } });
+  expectError('unknown request field -> 400 validation', unknownField, 400, 'validation');
+
+  const login = await request('POST', '/auth/login', { body: { username: 'admin', password: 'admin' } });
+  check(
+    'POST /auth/login sets session cookies + SessionResponse',
+    login.status === 200 &&
+      login.body.account.username === 'admin' &&
+      typeof login.body.access_expires_at === 'number' &&
+      cookieJar.has('cd_access') &&
+      cookieJar.has('cd_refresh') &&
+      cookieJar.has('cd_device'),
+  );
+  assertSchema('SessionResponseSchema', login.body);
+  const status1 = await request('GET', '/auth/status');
+  check('auth status authenticated after login', status1.status === 200 && status1.body.authenticated === true && status1.body.account.id === 'u1');
+  const account = await request('GET', '/account');
+  check('GET /account returns current account', account.status === 200 && account.body.account.username === 'admin');
+  assertSchema('AccountResponseSchema', account.body);
+  const sessions = await request('GET', '/account/sessions');
+  check(
+    'GET /account/sessions lists current family',
+    sessions.status === 200 && sessions.body.sessions.length >= 1 && typeof sessions.body.current_family_id === 'string',
+  );
+  assertSchema('AccountSessionsResponseSchema', sessions.body);
+
+  const stepBad = await request('POST', '/auth/step-up', { body: { password: 'nope' } });
+  expectError('step-up wrong password -> 401', stepBad, 401, 'unauthorized');
+  const stepOk = await request('POST', '/auth/step-up', { body: { password: 'admin' } });
+  check('POST /auth/step-up ok', stepOk.status === 200 && stepOk.body.step_up === true);
+  assertSchema('StepUpResponseSchema', stepOk.body);
+
+  const oldRefresh = cookieJar.get('cd_refresh');
+  const oldAccess = cookieJar.get('cd_access');
+  const refresh = await request('POST', '/auth/refresh', { body: {} });
+  check(
+    'POST /auth/refresh rotates cookies',
+    refresh.status === 200 &&
+      refresh.body.account.id === 'u1' &&
+      cookieJar.get('cd_refresh') !== oldRefresh &&
+      cookieJar.get('cd_access') !== oldAccess,
+  );
+  assertSchema('SessionResponseSchema', refresh.body, 'refresh');
+
+  // 2. Profile / defaults / regex / seeds / guided / tokens / shares --------
+  const defaults = await request('GET', '/defaults');
+  check(
+    'GET /defaults returns catalogs + provenance',
+    defaults.status === 200 &&
+      defaults.body.configs.length >= 1 &&
+      defaults.body.defines.length >= 1 &&
+      Array.isArray(defaults.body.provenance) &&
+      defaults.body.provenance.length > 0 &&
+      typeof defaults.body.catalog_hash === 'string' &&
+      defaults.body.skipped === false,
+  );
+  assertSchema('DefaultsResponseSchema', defaults.body);
+  const effective = await request('GET', '/profile/effective');
+  check(
+    'GET /profile/effective merges overrides',
+    effective.status === 200 &&
+      effective.body.values.generation.temperature === 0.75 &&
+      effective.body.values.image.connection_id === 'conn3',
+  );
+  assertSchema('ProfileEffectiveResponseSchema', effective.body);
+  const profile0 = await request('GET', '/profile/config');
+  check('GET /profile/config revision 1', profile0.status === 200 && profile0.body.revision === 1);
+  assertSchema('ProfileConfigResponseSchema', profile0.body);
+  const profileStale = await request('PATCH', '/profile/config', {
+    body: { expected_revision: 99, patch: { generation: { temperature: 0.5 } } },
+  });
+  expectError('profile config stale revision -> 409 with current', profileStale, 409, 'conflict');
+  check('profile conflict carries current snapshot', profileStale.body.current && profileStale.body.current.revision === 1);
+  const profilePatch = await request('PATCH', '/profile/config', {
+    body: { expected_revision: 1, patch: { generation: { temperature: 0.5 }, image: { width: 640 } }, clear: ['prompting.promptbook'] },
+  });
+  check(
+    'PATCH /profile/config merges + clears',
+    profilePatch.status === 200 &&
+      profilePatch.body.revision === 2 &&
+      profilePatch.body.values.generation.temperature === 0.5 &&
+      profilePatch.body.values.image.width === 640 &&
+      !('promptbook' in (profilePatch.body.values.prompting ?? {})),
+  );
+  assertSchema('ProfileConfigResponseSchema', profilePatch.body, 'patched');
+  const profileStale2 = await request('PATCH', '/profile/config', {
+    body: { expected_revision: 1, patch: { generation: { temperature: 0.7 } } },
+  });
+  expectError('profile config stale after patch -> 409', profileStale2, 409, 'conflict');
+
+  const regex0 = await request('GET', '/profile/regex');
+  check(
+    'GET /profile/regex returns rules + revision',
+    regex0.status === 200 &&
+      Array.isArray(regex0.body.rules.request) &&
+      Array.isArray(regex0.body.rules.response) &&
+      regex0.body.rules.response.length >= 1 &&
+      regex0.body.revision === 2,
+  );
+  assertSchema('ProfileRegexResponseSchema', regex0.body);
+  const regexConflict = await request('PUT', '/profile/regex', {
+    body: { expected_revision: 1, rules: { request: [], response: [] } },
+  });
+  expectError('PUT /profile/regex stale revision -> 409', regexConflict, 409, 'conflict');
+  const regexPut = await request('PUT', '/profile/regex', {
+    body: {
+      expected_revision: regex0.body.revision,
+      rules: {
+        request: [{ name: 'trim', find: 'foo', replace: 'bar', flags: 'g' }],
+        response: [{ name: 'tag', find: '<tag>(.*?)</tag>', replace: '$1' }],
+      },
+    },
+  });
+  check(
+    'PUT /profile/regex replaces rules',
+    regexPut.status === 200 &&
+      regexPut.body.revision === 3 &&
+      regexPut.body.rules.request.length === 1 &&
+      regexPut.body.rules.request[0].find === 'foo',
+  );
+  assertSchema('ProfileRegexResponseSchema', regexPut.body, 'put');
+  const regexBad = await request('PUT', '/profile/regex', {
+    body: { expected_revision: 3, rules: { request: [{ name: 'bad', find: '(', replace: '' }], response: [] } },
+  });
+  expectError('PUT /profile/regex invalid pattern -> 400', regexBad, 400, 'validation');
+
+  const seedsSkip = await request('POST', '/profile/seeds/skip', { body: {} });
+  check('POST /profile/seeds/skip marks skipped', seedsSkip.status === 200 && seedsSkip.body.skipped === true);
+  assertSchema('SeedsSkipResponseSchema', seedsSkip.body);
+  const defaultsSkipped = await request('GET', '/defaults');
+  check('defaults reflects skipped marker', defaultsSkipped.body.skipped === true);
+  const seedsApply = await request('POST', '/profile/seeds/apply', { body: {} });
+  check('POST /profile/seeds/apply ok', seedsApply.status === 200 && Array.isArray(seedsApply.body.applied));
+  assertSchema('SeedsApplyResponseSchema', seedsApply.body);
+  const seedsBad = await request('POST', '/profile/seeds/reimport', { body: { units: ['nope'] } });
+  expectError('POST /profile/seeds/reimport unknown unit -> 400', seedsBad, 400, 'validation');
+  const seedsReimport = await request('POST', '/profile/seeds/reimport', { body: { units: ['generation'] } });
+  check(
+    'POST /profile/seeds/reimport restores unit defaults',
+    seedsReimport.status === 200 &&
+      seedsReimport.body.values.generation.temperature === 0.8 &&
+      seedsReimport.body.applied.includes('generation.temperature') &&
+      Array.isArray(seedsReimport.body.applied),
+  );
+  assertSchema('SeedsReimportResponseSchema', seedsReimport.body);
+
+  const tokens = await request('POST', '/prompting/tokens', { body: { texts: ['hello world', ''], connection_id: 'conn1' } });
+  check(
+    'POST /prompting/tokens counts',
+    tokens.status === 200 &&
+      tokens.body.counts.length === 2 &&
+      tokens.body.counts[0] === Math.ceil('hello world'.length / 4) &&
+      tokens.body.counts[1] === 0 &&
+      typeof tokens.body.encoding === 'string',
+  );
+  assertSchema('PromptTokensResponseSchema', tokens.body);
+  const tokensBadConn = await request('POST', '/prompting/tokens', { body: { texts: ['x'], connection_id: 'missing' } });
+  expectError('POST /prompting/tokens unknown connection -> 404', tokensBadConn, 404, 'not_found');
+
+  const shares = await request('POST', '/scroll/shares', { body: { mcw: 8192 } });
+  check(
+    'POST /scroll/shares computes targets',
+    shares.status === 200 &&
+      shares.body.mcw === 8192 &&
+      shares.body.mode === 'simple' &&
+      shares.body.preset === 'balanced' &&
+      Number.isInteger(shares.body.targets.verbatim) &&
+      shares.body.targets.verbatim > 0,
+  );
+  assertSchema('ShareDraftResponseSchema', shares.body);
+  const sharesBad = await request('POST', '/scroll/shares', { body: { mcw: 0 } });
+  expectError('POST /scroll/shares mcw 0 -> 400', sharesBad, 400, 'validation');
+
+  const guided = await request('GET', '/guided');
+  check(
+    'GET /guided returns catalog',
+    guided.status === 200 &&
+      guided.body.scopes.length === 4 &&
+      guided.body.connection_id === 'conn2' &&
+      typeof guided.body.templates.universe === 'string' &&
+      typeof guided.body.schemas.universe === 'object' &&
+      guided.body.overrides.universe &&
+      guided.body.catalog_version.length > 0,
+  );
+  assertSchema('GuidedCatalogResponseSchema', guided.body);
+  const preview = await request('POST', '/guided/preview', { body: { kind: 'universe', brief: 'A floating market above the clouds' } });
+  check(
+    'POST /guided/preview fits with connection',
+    preview.status === 200 &&
+      preview.body.fits === true &&
+      preview.body.context_size === 32768 &&
+      preview.body.prompt_tokens > 0 &&
+      preview.body.blocks.length === 2 &&
+      preview.body.connection_id === 'conn2',
+  );
+  assertSchema('GuidedPreviewResponseSchema', preview.body);
+  const previewBad = await request('POST', '/guided/preview', { body: { kind: 'nope', brief: 'x' } });
+  expectError('POST /guided/preview unknown kind -> 400', previewBad, 400, 'validation');
+
+  // 3. Providers / secrets / APIs / connections / models --------------------
+  const secrets0 = await request('GET', '/secrets');
+  check('GET /secrets lists metadata only', secrets0.status === 200 && secrets0.body.secrets.length === 1 && secrets0.body.secrets[0].name === 'openai-key' && !('value' in secrets0.body.secrets[0]));
+  assertSchema('SecretsResponseSchema', secrets0.body);
+  const putSecret = await request('PUT', '/secrets/smoke-key', { body: { value: 'sk-smoke-1234', account: 'smoke' } });
+  check('PUT /secrets/{name} stores secret metadata', putSecret.status === 200 && putSecret.body.secret.name === 'smoke-key' && putSecret.body.secret.revision === 1);
+  assertSchema('SecretResponseSchema', putSecret.body);
+  const delRefSecret = await request('DELETE', '/secrets/openai-key', { body: {} });
+  expectError('DELETE referenced secret -> 409 conflict', delRefSecret, 409, 'conflict');
+
+  const apis0 = await request('GET', '/apis');
+  check('GET /apis lists API rows', apis0.status === 200 && apis0.body.apis.length === 1 && apis0.body.apis[0].id === 'api1');
+  assertSchema('APIsResponseSchema', apis0.body);
+  const apiCreate = await request('POST', '/apis', {
+    body: {
+      protocol: 'openai',
+      base_url: 'https://example.test/v1',
+      endpoint_mode: 'api',
+      auth_mode: 'bearer',
+      max_concurrency: 2,
+      secret_name: 'smoke-key',
+    },
+  });
+  check('POST /apis creates API row', apiCreate.status === 200 && apiCreate.body.api.id && apiCreate.body.api.base_url === 'https://example.test/v1');
+  assertSchema('APIResponseSchema', apiCreate.body);
+  const apiId = apiCreate.body.api.id;
+  const apiGet = await request('GET', `/apis/${apiId}`);
+  check('GET /apis/{id} returns API', apiGet.status === 200 && apiGet.body.api.id === apiId);
+  const apiPatchStale = await request('PATCH', `/apis/${apiId}`, { body: { expected_revision: 9, max_concurrency: 4 } });
+  expectError('PATCH /apis/{id} stale -> 409 conflict', apiPatchStale, 409, 'conflict');
+  const apiPatch = await request('PATCH', `/apis/${apiId}`, { body: { expected_revision: 1, max_concurrency: 4 } });
+  check('PATCH /apis/{id} updates revision', apiPatch.status === 200 && apiPatch.body.api.revision === 2 && apiPatch.body.api.max_concurrency === 4);
+  assertSchema('APIResponseSchema', apiPatch.body, 'patched');
+  const apiDelStale = await request('DELETE', `/apis/${apiId}`, { body: { expected_revision: 1 } });
+  expectError('DELETE /apis/{id} stale -> 409', apiDelStale, 409, 'conflict');
+  const apiDel = await request('DELETE', `/apis/${apiId}`, { body: { expected_revision: 2 } });
+  check('DELETE /apis/{id} ok', apiDel.status === 200 && apiDel.body && Object.keys(apiDel.body).length === 0);
+  const apiConns = await request('GET', '/apis/api1/connections');
+  check('GET /apis/{id}/connections', apiConns.status === 200 && apiConns.body.connections.length === 3);
+  assertSchema('ConnectionsResponseSchema', apiConns.body);
+  const apiModels = await request('GET', '/apis/api1/models');
+  check('GET /apis/{id}/models', apiModels.status === 200 && apiModels.body.models.length >= 1 && Array.isArray(apiModels.body.warnings));
+  assertSchema('ModelsResponseSchema', apiModels.body);
+  const apiProviders = await request('GET', '/apis/api1/providers');
+  check('GET /apis/{id}/providers', apiProviders.status === 200 && apiProviders.body.providers.length >= 1);
+  assertSchema('ProvidersResponseSchema', apiProviders.body);
+
+  const conns = await request('GET', '/connections');
+  check('GET /connections lists seeded connections', conns.status === 200 && conns.body.connections.length === 3);
+  assertSchema('ConnectionsResponseSchema', conns.body);
+  const connFiltered = await request('GET', '/connections?api_id=api1');
+  check('GET /connections?api_id filters', connFiltered.status === 200 && connFiltered.body.connections.every((c) => c.api_id === 'api1'));
+  const connGet = await request('GET', '/connections/conn1');
+  check('GET /connections/{id}', connGet.status === 200 && connGet.body.connection.id === 'conn1');
+  assertSchema('ConnectionResponseSchema', connGet.body);
+  const connCreate = await request('POST', '/connections', {
+    body: {
+      name: 'Smoke Connection',
+      type: 'chat',
+      api_id: 'api1',
+      model: 'gpt-4o-mini',
+      context_size: 4096,
+      max_concurrency: 1,
+      options: { temperature: 0.5 },
+    },
+  });
+  check('POST /connections creates connection', connCreate.status === 200 && connCreate.body.connection.id && connCreate.body.connection.context_size === 4096);
+  assertSchema('ConnectionResponseSchema', connCreate.body);
+  const connId = connCreate.body.connection.id;
+  const connPatchStale = await request('PATCH', `/connections/${connId}`, { body: { expected_revision: 9, context_size: 8192 } });
+  expectError('PATCH /connections/{id} stale -> 409', connPatchStale, 409, 'conflict');
+  const connPatch = await request('PATCH', `/connections/${connId}`, { body: { expected_revision: 1, context_size: 8192 } });
+  check('PATCH /connections/{id} updates revision', connPatch.status === 200 && connPatch.body.connection.revision === 2 && connPatch.body.connection.context_size === 8192);
+  const connDelStale = await request('DELETE', `/connections/${connId}`, { body: { expected_revision: 1 } });
+  expectError('DELETE /connections/{id} stale -> 409', connDelStale, 409, 'conflict');
+  const connDel = await request('DELETE', `/connections/${connId}`, { body: { expected_revision: 2 } });
+  check('DELETE /connections/{id} ok', connDel.status === 200);
+  const connDelRef = await request('DELETE', '/connections/conn1', { body: { expected_revision: 1 } });
+  expectError('DELETE referenced connection -> 409', connDelRef, 409, 'conflict');
+  const connTest = await request('POST', '/connections/conn1/test', { body: {} });
+  check('POST /connections/{id}/test returns ok + latency', connTest.status === 200 && connTest.body.ok === true && Number.isInteger(connTest.body.latency_ms));
+  assertSchema('TestConnectionResponseSchema', connTest.body);
+  const lookup = await request('GET', '/models/lookup?provider=openai&model=gpt-4o-mini');
+  check('GET /models/lookup found', lookup.status === 200 && lookup.body.found === true && lookup.body.entry.model === 'gpt-4o-mini');
+  assertSchema('LookupResponseSchema', lookup.body);
+  const lookupMiss = await request('GET', '/models/lookup?provider=openai&model=nope');
+  check('GET /models/lookup missing', lookupMiss.status === 200 && lookupMiss.body.found === false && lookupMiss.body.entry === undefined);
+  const delSecret = await request('DELETE', '/secrets/smoke-key', { body: {} });
+  check('DELETE unreferenced secret ok', delSecret.status === 200);
+
+  // 4. Universes / characters / lorebooks / promptbook / quick replies -------
+  const universes = await request('GET', '/universes');
+  check('GET /universes includes seeded cards', universes.status === 200 && universes.body.universes.length === 2 && universes.body.universes.some((u) => u.id === 'u1'));
+  assertSchema('UniversesResponseSchema', universes.body);
+  const universeGet = await request('GET', '/universes/u1');
+  check('GET /universes/u1', universeGet.status === 200 && universeGet.body.universe.id === 'u1');
+  const uCreate = await request('POST', '/universes', {
+    body: {
+      name: 'smoke-universe',
+      data: {
+        instructions: [{ name: 'Setting', instructions: 'A quiet harbor at dawn.', scope: ['user', 'party', 'universe'] }],
+        post_instructions: [],
+        scenarios: [{ name: 'Morning', instruction: 'Gulls cry above the pier.', greetings: ['The harbor wakes slowly.'] }],
+        cast: [
+          {
+            key: 'harbor-master',
+            name: 'The Harbor Master',
+            description: { content: 'A weathered man with a ledger.' },
+            notes: { content: 'Knows every ship that docks.' },
+          },
+        ],
+        lorebook: [{ key: 'The Pier', position: 0, spec: { description: 'Old timber pier stretching into the fog.' } }],
+      },
+      tags: ['smoke'],
+    },
+  });
+  check('POST /universes creates card', uCreate.status === 200 && uCreate.body.universe.name === 'smoke-universe' && uCreate.body.universe.revision === 1);
+  assertSchema('UniverseResponseSchema', uCreate.body);
+  const uId = uCreate.body.universe.id;
+  const uDup = await request('POST', '/universes', { body: uCreate.body ? { name: 'smoke-universe', data: { instructions: [] } } : {} });
+  expectError('POST /universes duplicate name -> 409', uDup, 409, 'conflict');
+  const uPatchStale = await request('PUT', `/universes/${uId}`, { body: { expected_revision: 9, name: 'smoke-universe', data: { instructions: [] } } });
+  expectError('PUT /universes/{id} stale -> 409', uPatchStale, 409, 'conflict');
+  const uUpdate = await request('PUT', `/universes/${uId}`, {
+    body: { expected_revision: 1, name: 'smoke-universe-2', data: { instructions: [{ name: 'Setting', instructions: 'A lively harbor at noon.' }] }, tags: ['smoke', 'updated'] },
+  });
+  check('PUT /universes/{id} updates card', uUpdate.status === 200 && uUpdate.body.universe.revision === 2 && uUpdate.body.universe.name === 'smoke-universe-2');
+  const uDelStale = await request('DELETE', `/universes/${uId}`, { body: { expected_revision: 1 } });
+  expectError('DELETE /universes/{id} stale -> 409', uDelStale, 409, 'conflict');
+  const uDel = await request('DELETE', `/universes/${uId}`, { body: { expected_revision: 2 } });
+  check('DELETE /universes/{id} ok', uDel.status === 200);
+
+  const characters = await request('GET', '/characters');
+  check('GET /characters includes seeded sheets', characters.status === 200 && characters.body.characters.length === 2);
+  assertSchema('CharactersResponseSchema', characters.body);
+  const charGet = await request('GET', '/characters/ch1');
+  check('GET /characters/ch1', charGet.status === 200 && charGet.body.character.id === 'ch1');
+  const chCreate = await request('POST', '/characters', {
+    body: {
+      name: 'Smoke Hero',
+      data: {
+        description: { content: 'A traveler looking for work.' },
+        notes: { content: 'Keeps a small knife.' },
+        entries: [{ key: 'Hero Lore', position: 0, spec: { description: 'Hero lore text.' } }],
+      },
+    },
+  });
+  check('POST /characters creates sheet', chCreate.status === 200 && chCreate.body.character.name === 'Smoke Hero');
+  assertSchema('CharacterResponseSchema', chCreate.body);
+  const chId = chCreate.body.character.id;
+  const chUpdStale = await request('PUT', `/characters/${chId}`, {
+    body: { expected_revision: 4, name: 'Smoke Hero', data: { description: { content: 'x' }, notes: { content: 'y' } } },
+  });
+  expectError('PUT /characters/{id} stale -> 409', chUpdStale, 409, 'conflict');
+  const chUpdate = await request('PUT', `/characters/${chId}`, {
+    body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { content: 'Updated description.' }, notes: { content: 'Updated notes.' } } },
+  });
+  check('PUT /characters/{id} updates sheet', chUpdate.status === 200 && chUpdate.body.character.revision === 2);
+  const chDelStale = await request('DELETE', `/characters/${chId}`, { body: { expected_revision: 1 } });
+  expectError('DELETE /characters/{id} stale -> 409', chDelStale, 409, 'conflict');
+  const chDel = await request('DELETE', `/characters/${chId}`, { body: { expected_revision: 2 } });
+  check('DELETE /characters/{id} ok', chDel.status === 200);
+
+  const lorebooks = await request('GET', '/lorebooks');
+  check('GET /lorebooks lists user books', lorebooks.status === 200 && lorebooks.body.lorebooks.length === 2);
+  assertSchema('LorebooksResponseSchema', lorebooks.body);
+  const lbDetail = await request('GET', '/lorebooks/lb1');
+  check('GET /lorebooks/lb1 includes entries', lbDetail.status === 200 && lbDetail.body.lorebook.id === 'lb1' && lbDetail.body.entries.length === 2);
+  assertSchema('LorebookDetailResponseSchema', lbDetail.body);
+  const lbCreate = await request('POST', '/lorebooks', { body: { name: 'smoke-lore', tags: ['smoke'] } });
+  check('POST /lorebooks creates book', lbCreate.status === 200 && lbCreate.body.lorebook.id);
+  assertSchema('LorebookResponseSchema', lbCreate.body);
+  const lbId = lbCreate.body.lorebook.id;
+  const lbEntryCreate = await request('POST', `/lorebooks/${lbId}/entries`, {
+    body: { key: 'Entry One', spec: { description: 'Smoke entry text.' } },
+  });
+  check('POST /lorebooks/{id}/entries creates entry', lbEntryCreate.status === 200 && lbEntryCreate.body.entry.key === 'Entry One');
+  assertSchema('LorebookEntryResponseSchema', lbEntryCreate.body);
+  const lbEntryId = lbEntryCreate.body.entry.id;
+  const lbEntries = await request('GET', `/lorebooks/${lbId}/entries`);
+  check('GET /lorebooks/{id}/entries lists entries', lbEntries.status === 200 && lbEntries.body.entries.length === 1);
+  assertSchema('LorebookEntriesResponseSchema', lbEntries.body);
+  const lbEntryUpd = await request('PUT', `/lorebooks/${lbId}/entries/${lbEntryId}`, {
+    body: { expected_revision: 1, key: 'Entry One', spec: { description: 'Updated smoke entry.' } },
+  });
+  check('PUT lorebook entry updates revision', lbEntryUpd.status === 200 && lbEntryUpd.body.entry.revision === 2);
+  const lbEntryDelStale = await request('DELETE', `/lorebooks/${lbId}/entries/${lbEntryId}`, { body: { expected_revision: 1 } });
+  expectError('DELETE lorebook entry stale -> 409', lbEntryDelStale, 409, 'conflict');
+  const lbEntryDel = await request('DELETE', `/lorebooks/${lbId}/entries/${lbEntryId}`, { body: { expected_revision: 2 } });
+  check('DELETE lorebook entry ok', lbEntryDel.status === 200);
+  const lbUpdate = await request('PUT', `/lorebooks/${lbId}`, { body: { expected_revision: 1, name: 'smoke-lore-2', tags: ['smoke'] } });
+  check('PUT /lorebooks/{id} updates', lbUpdate.status === 200 && lbUpdate.body.lorebook.revision === 2 && lbUpdate.body.lorebook.name === 'smoke-lore-2');
+  const lbDel = await request('DELETE', `/lorebooks/${lbId}`, { body: { expected_revision: 2 } });
+  check('DELETE /lorebooks/{id} ok', lbDel.status === 200);
+  const lbMissing = await request('GET', `/lorebooks/${lbId}`);
+  expectError('GET missing lorebook -> 404', lbMissing, 404, 'not_found');
+
+  const pbList = await request('GET', '/promptbook');
+  check('GET /promptbook lists entries', pbList.status === 200 && pbList.body.entries.length === 2);
+  assertSchema('PromptbookEntriesResponseSchema', pbList.body);
+  const pbCreate = await request('POST', '/promptbook', { body: { name: 'smoke-prompt', placement: 'instruction', text: 'Smoke prompt text.' } });
+  check('POST /promptbook creates entry', pbCreate.status === 200 && pbCreate.body.entry.name === 'smoke-prompt');
+  assertSchema('PromptbookEntryResponseSchema', pbCreate.body);
+  const pbId = pbCreate.body.entry.id;
+  const pbUpdStale = await request('PUT', `/promptbook/${pbId}`, { body: { expected_revision: 9, name: 'smoke-prompt', placement: 'post', text: 'x' } });
+  expectError('PUT /promptbook/{id} stale -> 409', pbUpdStale, 409, 'conflict');
+  const pbUpdate = await request('PUT', `/promptbook/${pbId}`, { body: { expected_revision: 1, name: 'smoke-prompt', placement: 'post', text: 'Updated prompt text.' } });
+  check('PUT /promptbook/{id} updates entry', pbUpdate.status === 200 && pbUpdate.body.entry.revision === 2 && pbUpdate.body.entry.placement === 'post');
+  const pbGet = await request('GET', `/promptbook/${pbId}`);
+  check('GET /promptbook/{id}', pbGet.status === 200 && pbGet.body.entry.id === pbId);
+  const pbDelStale = await request('DELETE', `/promptbook/${pbId}`, { body: { expected_revision: 1 } });
+  expectError('DELETE /promptbook/{id} stale -> 409', pbDelStale, 409, 'conflict');
+  const pbDel = await request('DELETE', `/promptbook/${pbId}`, { body: { expected_revision: 2 } });
+  check('DELETE /promptbook/{id} ok', pbDel.status === 200);
+
+  const qrList = await request('GET', '/quick-replies');
+  check('GET /quick-replies lists entries', qrList.status === 200 && qrList.body.entries.length === 4);
+  assertSchema('QuickRepliesResponseSchema', qrList.body);
+  const qrCreate = await request('POST', '/quick-replies', { body: { name: 'Smoke Reply', shortcut: 'smoke', text: 'Smoke reply text.' } });
+  check('POST /quick-replies creates entry', qrCreate.status === 200 && qrCreate.body.entry.shortcut === '/smoke');
+  assertSchema('QuickReplyResponseSchema', qrCreate.body);
+  const qrId = qrCreate.body.entry.id;
+  const qrDup = await request('POST', '/quick-replies', { body: { name: 'Other', shortcut: '/smoke', text: 'dup' } });
+  expectError('POST /quick-replies duplicate shortcut -> 409', qrDup, 409, 'conflict');
+  const qrReserved = await request('POST', '/quick-replies', { body: { name: 'Roll', shortcut: '/roll', text: 'nope' } });
+  expectError('POST /quick-replies reserved shortcut -> 400', qrReserved, 400, 'validation');
+  const qrReorder = await request('POST', '/quick-replies/reorder', { body: { ids: [qrId] } });
+  check('POST /quick-replies/reorder reorders', qrReorder.status === 200 && qrReorder.body.entries[0].id === qrId && qrReorder.body.entries[0].position === 0);
+  assertSchema('QuickRepliesResponseSchema', qrReorder.body, 'reorder');
+  const qrUpdate = await request('PUT', `/quick-replies/${qrId}`, {
+    body: { expected_revision: 2, name: 'Smoke Reply', shortcut: '/smoke2', text: 'Updated smoke reply.', category: 'smoke' },
+  });
+  check('PUT /quick-replies/{id} updates', qrUpdate.status === 200 && qrUpdate.body.entry.shortcut === '/smoke2' && qrUpdate.body.entry.revision === 3);
+  const qrDel = await request('DELETE', `/quick-replies/${qrId}`, { body: { expected_revision: 3 } });
+  check('DELETE /quick-replies/{id} ok', qrDel.status === 200);
+
+  // 5. Shared files / templates / bundles ------------------------------------
+  const shared = await request('GET', '/shared-files');
+  check('GET /shared-files public lists file', shared.status === 200 && shared.body.files.length === 1 && shared.body.files[0].name === 'starter-universe.json' && shared.body.files[0].size > 0);
+  assertSchema('SharedFilesResponseSchema', shared.body);
+  const sharedProfile = await request('GET', '/shared-files?root=profile');
+  check('GET /shared-files?root=profile lists file', sharedProfile.status === 200 && sharedProfile.body.files.some((f) => f.name === 'my-quick-replies.json'));
+  const sharedDl = await request('GET', '/shared-files/starter-universe.json');
+  check('GET /shared-files/{name} returns bytes', sharedDl.status === 200 && String(sharedDl.headers.get('content-type') ?? '').includes('application/json') && sharedDl.text.startsWith('{'));
+  const sharedBadRoot = await request('GET', '/shared-files?root=secret');
+  expectError('GET /shared-files invalid root -> 400', sharedBadRoot, 400, 'validation');
+  const sharedBadName = await request('GET', '/shared-files/bad.exe');
+  expectError('GET /shared-files disallowed extension -> 400', sharedBadName, 400, 'validation');
+
+  const templates = await request('GET', '/library/templates');
+  check(
+    'GET /library/templates lists templates',
+    templates.status === 200 &&
+      templates.body.universes.length >= 2 &&
+      templates.body.characters.length >= 2 &&
+      templates.body.warnings.length === 0,
+  );
+  assertSchema('TemplatesResponseSchema', templates.body);
+  const templatesImport = await request('POST', '/library/templates/import', {
+    body: { universes: ['starter-isle'], characters: ['Tavern Keeper'], mode: 'copy' },
+  });
+  check(
+    'POST /library/templates/import imports selected',
+    templatesImport.status === 200 &&
+      templatesImport.body.tally.added >= 2 &&
+      Array.isArray(templatesImport.body.unresolved),
+  );
+  assertSchema('TemplatesImportResponseSchema', templatesImport.body);
+  const templatesAfter = await request('GET', '/library/templates');
+  check('template list reflects imported state', templatesAfter.body.universes.some((u) => u.name === 'starter-isle' && u.imported === true));
+  const templatesBad = await request('POST', '/library/templates/import', { body: { universes: ['missing'], characters: [], mode: 'skip' } });
+  expectError('POST /library/templates/import unknown template -> 400', templatesBad, 400, 'validation');
+
+  const bundle = await request('GET', '/bundles/export/universe/u1');
+  check(
+    'GET /bundles/export returns JSON bundle',
+    bundle.status === 200 &&
+      bundle.body.format === 'chronicles-decree' &&
+      bundle.body.version === 1 &&
+      bundle.body.kind === 'universe' &&
+      bundle.body.items.length === 1,
+  );
+  assertSchema('JSONBundleSchema', bundle.body);
+  const bundleItem = { ...bundle.body.items[0], name: 'ember-tavern-copy' };
+  const importCopy = await request('POST', '/bundles/import', {
+    body: { mode: 'copy', bundle: { format: 'chronicles-decree', version: 1, kind: 'universe', items: [bundleItem] } },
+  });
+  check(
+    'POST /bundles/import adds new entity',
+    importCopy.status === 200 &&
+      importCopy.body.tally.added === 1 &&
+      importCopy.body.results.length === 1 &&
+      importCopy.body.results[0].action === 'added' &&
+      typeof importCopy.body.results[0].id === 'string',
+  );
+  assertSchema('BundleImportResponseSchema', importCopy.body);
+  const importDup = await request('POST', '/bundles/import', {
+    body: { mode: 'skip', bundle: { format: 'chronicles-decree', version: 1, kind: 'universe', items: [bundleItem] } },
+  });
+  check(
+    'POST /bundles/import duplicate detection',
+    importDup.status === 200 && importDup.body.tally.duplicate === 1 && importDup.body.results[0].action === 'duplicate',
+  );
+  const archive = await request('GET', '/bundles/archive/universe/u1');
+  check(
+    'GET /bundles/archive returns binary archive headers',
+    archive.status === 200 &&
+      String(archive.headers.get('content-type') ?? '').includes('zstd') &&
+      String(archive.headers.get('content-disposition') ?? '').includes('attachment'),
+  );
+  const archiveRes = await fetch(`${base}/bundles/archive/universe/u1`, { headers: { Cookie: cookieHeader(cookieJar) } });
+  const archiveBytes = Buffer.from(await archiveRes.arrayBuffer());
+  check('archive bytes are non-empty', archiveBytes.length > 0);
+  const importArchive = await request('POST', '/bundles/import-archive?mode=copy', {
+    rawBody: archiveBytes,
+    contentType: 'application/zstd',
+  });
+  check(
+    'POST /bundles/import-archive imports archive',
+    importArchive.status === 200 && importArchive.body.results.length === 1 && importArchive.body.tally.renamed >= 1,
+  );
+  assertSchema('BundleImportResponseSchema', importArchive.body, 'archive');
+  const importArchiveBadCt = await request('POST', '/bundles/import-archive', {
+    rawBody: archiveBytes,
+    contentType: 'text/plain',
+  });
+  expectError('POST /bundles/import-archive wrong content-type -> 415', importArchiveBadCt, 415, 'validation');
+  const importArchiveBad = await request('POST', '/bundles/import-archive', {
+    rawBody: Buffer.from('not-an-archive'),
+    contentType: 'application/octet-stream',
+  });
+  expectError('POST /bundles/import-archive invalid archive -> 400', importArchiveBad, 400, 'validation');
+
+  // 6. Chats CRUD / state / search / settings / party / extensions / media ---
+  const chats0 = await request('GET', '/chats');
+  check('GET /chats lists seeded chats', chats0.status === 200 && chats0.body.chats.length === 2 && chats0.body.chats.some((c) => c.id === 'c1'));
+  assertSchema('ChatListResponseSchema', chats0.body);
+  const c1 = await request('GET', '/chats/c1');
+  check('GET /chats/c1', c1.status === 200 && c1.body.chat.name === 'The Tavern Meeting');
+  assertSchema('ChatResponseSchema', c1.body);
+  const c1State = await request('GET', '/chats/c1/state');
+  check(
+    'GET /chats/c1/state snapshot',
+    c1State.status === 200 &&
+      c1State.body.chat.id === 'c1' &&
+      c1State.body.rows.length === 8 &&
+      c1State.body.images.length === 1 &&
+      c1State.body.actions.length === 0 &&
+      c1State.body.jobs.length === 0 &&
+      c1State.body.has_more_rows === false &&
+      c1State.body.rows.some((r) => r.id === 'r4' && r.origin === 'party' && r.member_id === 'pm1') &&
+      c1State.body.rows.some((r) => r.id === 'r7' && r.origin === 'universe') &&
+      c1State.body.settings.values.universe_id === 'u1',
+  );
+  assertSchema('ChatStateResponseSchema', c1State.body);
+  const c1Rows = await request('GET', '/chats/c1/rows?limit=3');
+  check(
+    'GET /chats/c1/rows pages newest ascending',
+    c1Rows.status === 200 &&
+      c1Rows.body.rows.length === 3 &&
+      c1Rows.body.has_more === true &&
+      c1Rows.body.rows.map((r) => r.id).join(',') === 'r6,r7,r8',
+  );
+  assertSchema('ChatRowsResponseSchema', c1Rows.body);
+  const c1RowsBefore = await request('GET', '/chats/c1/rows?before_position=5000&limit=2');
+  check(
+    'GET /chats/c1/rows before_position',
+    c1RowsBefore.status === 200 && c1RowsBefore.body.rows.map((r) => r.id).join(',') === 'r4,r5' && c1RowsBefore.body.has_more === true,
+  );
+  const c1Images = await request('GET', '/chats/c1/images');
+  check(
+    'GET /chats/c1/images lists image row',
+    c1Images.status === 200 && c1Images.body.images.length === 1 && c1Images.body.images[0].id === 'img1' && c1Images.body.has_more === false,
+  );
+  assertSchema('ChatImagesResponseSchema', c1Images.body);
+  const c1ImgBytes = await request('GET', '/chats/c1/images/img1/bytes');
+  check(
+    'GET /chats/c1/images/img1/bytes serves private PNG',
+    c1ImgBytes.status === 200 &&
+      String(c1ImgBytes.headers.get('content-type') ?? '').startsWith('image/png') &&
+      String(c1ImgBytes.headers.get('cache-control') ?? '').includes('private') &&
+      c1ImgBytes.text.length >= 8,
+  );
+  const contextRes = await request('GET', '/chats/c1/context');
+  check(
+    'GET /chats/c1/context returns effective prompt preview',
+    contextRes.status === 200 &&
+      contextRes.body.chat_id === 'c1' &&
+      contextRes.body.blocks.length > 0 &&
+      Array.isArray(contextRes.body.main) &&
+      contextRes.body.token_estimate > 0 &&
+      typeof contextRes.body.prefix_hash === 'string' &&
+      typeof contextRes.body.prompt_cache_key === 'string' &&
+      contextRes.body.party_prompts &&
+      typeof contextRes.body.party_prompts === 'object',
+  );
+  assertSchema('PromptContextResponseSchema', contextRes.body);
+  const payloadRes = await request('POST', '/chats/c1/payload', {
+    body: {
+      profile: 'scene',
+      surface: 'user',
+      grouping: 'full_round',
+      scope_id: 'main',
+      conn_id: 'conn2',
+      main: { kind: 'text', text: 'What happens next?' },
+    },
+  });
+  check(
+    'POST /chats/c1/payload returns prompt payload preview',
+    payloadRes.status === 200 &&
+      payloadRes.body.chat_id === 'c1' &&
+      payloadRes.body.profile === 'scene' &&
+      payloadRes.body.surface === 'user' &&
+      payloadRes.body.grouping === 'full_round' &&
+      payloadRes.body.scope_id === 'main' &&
+      payloadRes.body.max_window === 32768 &&
+      payloadRes.body.blocks.length > 0 &&
+      payloadRes.body.main.length === 1 &&
+      payloadRes.body.main[0].text === 'What happens next?' &&
+      payloadRes.body.cached === false,
+  );
+  assertSchema('PromptPayloadResponseSchema', payloadRes.body);
+  const payloadBadSurface = await request('POST', '/chats/c1/payload', { body: { surface: 'narrator' } });
+  expectError('POST /chats/c1/payload invalid surface -> 400', payloadBadSurface, 400, 'validation');
+  const chatSearch = await request('GET', '/chats/c1/search?q=silver%20key');
+  check(
+    'GET /chats/c1/search finds committed rows',
+    chatSearch.status === 200 && chatSearch.body.hits.length > 0 && chatSearch.body.hits[0].chat_id === 'c1' && chatSearch.body.hits[0].row.id,
+  );
+  assertSchema('ChatSearchResponseSchema', chatSearch.body);
+  const globalSearch = await request('GET', '/search?q=tavern');
+  check('GET /search returns hits', globalSearch.status === 200 && globalSearch.body.hits.length > 0);
+  const searchEmpty = await request('GET', '/chats/c1/search?q=');
+  expectError('GET chat search empty q -> 400', searchEmpty, 400, 'validation');
+
+  const chatCreate = await request('POST', '/chats', {
+    body: {
+      name: 'Smoke Chat',
+      universe_id: 'u1',
+      scenario: 'A Rainy Evening',
+      connection_id: 'conn1',
+      promptbook_refs: ['pb1'],
+      greeting_index: 0,
+    },
+  });
+  check(
+    'POST /chats creates chat with snapshot settings + greeting row',
+    chatCreate.status === 200 &&
+      chatCreate.body.chat.name === 'Smoke Chat' &&
+      chatCreate.body.chat.revision === 1,
+  );
+  assertSchema('ChatResponseSchema', chatCreate.body);
+  const smokeChatId = chatCreate.body.chat.id;
+  const smokeChatState = await request('GET', `/chats/${smokeChatId}/state`);
+  check(
+    'created chat has greeting snapshot row',
+    smokeChatState.status === 200 &&
+      smokeChatState.body.rows.length === 1 &&
+      smokeChatState.body.rows[0].origin === 'greeting' &&
+      smokeChatState.body.settings.values.scenario === 'A Rainy Evening' &&
+      smokeChatState.body.settings.values['promptbook.refs'][0] === 'pb1',
+  );
+  const chatRename = await request('PUT', `/chats/${smokeChatId}`, { body: { expected_revision: 1, name: 'Smoke Chat Renamed' } });
+  check('PUT /chats/{id} renames chat', chatRename.status === 200 && chatRename.body.chat.revision === 2 && chatRename.body.chat.name === 'Smoke Chat Renamed');
+  const chatRenameStale = await request('PUT', `/chats/${smokeChatId}`, { body: { expected_revision: 1, name: 'Stale' } });
+  expectError('PUT /chats/{id} stale -> 409', chatRenameStale, 409, 'conflict');
+
+  const settings0 = await request('GET', '/chats/c1/settings');
+  check('GET /chats/c1/settings', settings0.status === 200 && settings0.body.settings.revision === 1);
+  assertSchema('ChatSettingsResponseSchema', settings0.body);
+  const settingsPatch = await request('PATCH', '/chats/c1/settings', {
+    body: {
+      expected_revision: 1,
+      patch: { 'context.settings.max_tokens': 1024, 'toggles.promptbook': { pb2: true } },
+    },
+  });
+  check(
+    'PATCH /chats/c1/settings updates values',
+    settingsPatch.status === 200 &&
+      settingsPatch.body.settings.revision === 2 &&
+      settingsPatch.body.settings.values['context.settings.max_tokens'] === 1024 &&
+      settingsPatch.body.settings.values['toggles.promptbook'].pb2 === true,
+  );
+  const settingsStale = await request('PATCH', '/chats/c1/settings', {
+    body: { expected_revision: 1, patch: { 'context.settings.max_tokens': 2048 } },
+  });
+  expectError('PATCH chat settings stale -> 409', settingsStale, 409, 'conflict');
+  const settingsClear = await request('PATCH', '/chats/c1/settings', {
+    body: { expected_revision: 2, clear: ['toggles.promptbook'] },
+  });
+  check(
+    'PATCH chat settings clear removes key',
+    settingsClear.status === 200 && settingsClear.body.settings.revision === 3 && !('toggles.promptbook' in settingsClear.body.settings.values),
+  );
+  const settingsBadKey = await request('PATCH', '/chats/c1/settings', {
+    body: { expected_revision: 3, patch: { 'bogus.key': true } },
+  });
+  expectError('PATCH chat settings unknown key -> 400', settingsBadKey, 400, 'validation');
+
+  const party0 = await request('GET', '/chats/c1/party');
+  check('GET /chats/c1/party lists roster', party0.status === 200 && party0.body.party.members.length === 2 && party0.body.party.user.name === 'The Traveller');
+  assertSchema('PartyResponseSchema', party0.body);
+  const partyInput = {
+    expected_revision: party0.body.party.revision,
+    user: party0.body.party.user,
+    members: party0.body.party.members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      character_id: m.character_id,
+      enabled: m.enabled,
+      present: m.present,
+      trigger_mode: m.trigger_mode,
+      triggers: m.triggers,
+      toggles: m.toggles,
+      toggle_state: m.toggle_state,
+      last_spoke_turn: m.last_spoke_turn,
+      connection_id: m.connection_id,
+      overrides: m.overrides,
+    })),
+    order: party0.body.party.order,
+    response_mode: party0.body.party.response_mode,
+    universe_reaction: 'off',
+  };
+  const partyPut = await request('PUT', '/chats/c1/party', { body: partyInput });
+  check('PUT /chats/c1/party replaces roster', partyPut.status === 200 && partyPut.body.party.revision === 2 && partyPut.body.party.universe_reaction === 'off');
+  assertSchema('PartyResponseSchema', partyPut.body, 'put');
+  const partyStale = await request('PUT', '/chats/c1/party', { body: { ...partyInput, expected_revision: 1 } });
+  expectError('PUT chat party stale -> 409', partyStale, 409, 'conflict');
+
+  const extList = await request('GET', '/chats/c1/extensions');
+  check(
+    'GET /chats/c1/extensions returns definitions + records',
+    extList.status === 200 &&
+      extList.body.definitions.length === 1 &&
+      extList.body.definitions[0].ext_uid === 'demo.stats' &&
+      extList.body.records.length === 1 &&
+      extList.body.records[0].value.hp === 12,
+  );
+  assertSchema('ChatExtensionsResponseSchema', extList.body);
+
+  // Entity media reads + uploads
+  const uMedia = await request('GET', '/universes/u1/media');
+  check('GET /universes/u1/media lists assets', uMedia.status === 200 && uMedia.body.assets.length === 1 && uMedia.body.assets[0].id === 'ga1');
+  assertSchema('EntityMediaListResponseSchema', uMedia.body);
+  const uMediaBytes = await request('GET', '/universes/u1/media/ga1/bytes');
+  check(
+    'GET entity media bytes private PNG',
+    uMediaBytes.status === 200 &&
+      String(uMediaBytes.headers.get('content-type') ?? '').startsWith('image/png') &&
+      String(uMediaBytes.headers.get('cache-control') ?? '').includes('private'),
+  );
+  const pngBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  );
+  const boundary = `----smoke${Date.now()}`;
+  const multipart = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="tags"\r\n\r\nsmoke,hero\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="note"\r\n\r\nSmoke note\r\n`),
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="smoke.png"\r\nContent-Type: image/png\r\n\r\n`,
+    ),
+    pngBytes,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const mediaUpload = await request('POST', '/characters/ch1/media', {
+    rawBody: multipart,
+    contentType: `multipart/form-data; boundary=${boundary}`,
+  });
+  check(
+    'POST /characters/ch1/media multipart upload',
+    mediaUpload.status === 200 &&
+      mediaUpload.body.id &&
+      mediaUpload.body.mime === 'image/png' &&
+      mediaUpload.body.size_bytes === pngBytes.length &&
+      mediaUpload.body.tags.join(',') === 'smoke,hero' &&
+      mediaUpload.body.note === 'Smoke note',
+  );
+  assertSchema('EntityMediaAssetResponseSchema', mediaUpload.body);
+  const mediaId = mediaUpload.body.id;
+  const mediaUpdStale = await request('PUT', `/characters/ch1/media/${mediaId}`, {
+    body: { expected_revision: 9, tags: ['updated'], note: 'Updated note' },
+  });
+  expectError('PUT entity media stale -> 409', mediaUpdStale, 409, 'conflict');
+  const mediaUpdate = await request('PUT', `/characters/ch1/media/${mediaId}`, {
+    body: { expected_revision: 1, tags: ['updated'], note: 'Updated note' },
+  });
+  check('PUT entity media updates revision', mediaUpdate.status === 200 && mediaUpdate.body.revision === 2 && mediaUpdate.body.tags[0] === 'updated');
+  assertSchema('EntityMediaAssetResponseSchema', mediaUpdate.body, 'update');
+  const mediaRaw = await request('POST', '/universes/u1/media?tags=raw,test&note=Raw+note', {
+    rawBody: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]),
+    contentType: 'image/jpeg',
+  });
+  check(
+    'POST /universes/u1/media raw upload',
+    mediaRaw.status === 200 &&
+      mediaRaw.body.mime === 'image/jpeg' &&
+      mediaRaw.body.tags.join(',') === 'raw,test' &&
+      mediaRaw.body.note === 'Raw note',
+  );
+  assertSchema('EntityMediaAssetResponseSchema', mediaRaw.body, 'raw');
+  const mediaBadCt = await request('POST', '/universes/u1/media', {
+    rawBody: pngBytes,
+    contentType: 'text/plain',
+  });
+  expectError('POST entity media unsupported content-type -> 415', mediaBadCt, 415, 'validation');
+  const mediaBadBytes = await request('POST', '/universes/u1/media', {
+    rawBody: Buffer.from('not an image'),
+    contentType: 'image/png',
+  });
+  expectError('POST entity media invalid image -> 400', mediaBadBytes, 400, 'validation');
+  const mediaDelStale = await request('DELETE', `/characters/ch1/media/${mediaId}`, { body: { expected_revision: 1 } });
+  expectError('DELETE entity media stale -> 409', mediaDelStale, 409, 'conflict');
+  const mediaDel = await request('DELETE', `/characters/ch1/media/${mediaId}`, { body: { expected_revision: 2 } });
+  check('DELETE entity media ok', mediaDel.status === 200);
+  const mediaAfter = await request('GET', '/characters/ch1/media');
+  check('entity media delete removes asset', mediaAfter.status === 200 && !mediaAfter.body.assets.some((a) => a.id === mediaId));
+
+  // 7. Chat lorebooks / starred on c2 ----------------------------------------
+  const cbCreate = await request('POST', '/chats/c2/lorebooks', { body: { name: 'Smoke Notes' } });
+  check('POST chat lorebook creates book', cbCreate.status === 200 && cbCreate.body.book.id);
+  assertSchema('ChatLorebookResponseSchema', cbCreate.body);
+  const cbId = cbCreate.body.book.id;
+  const cbEntryCreate = await request('POST', `/chats/c2/lorebooks/${cbId}/entries`, {
+    body: { key: 'Alpha', position: 0, spec: { description: 'Alpha text.', enabled: true } },
+  });
+  check('POST chat lorebook entry creates entry', cbEntryCreate.status === 200 && cbEntryCreate.body.entry.key === 'Alpha');
+  assertSchema('ChatLorebookEntryResponseSchema', cbEntryCreate.body);
+  const cbEntryId = cbEntryCreate.body.entry.id;
+  const cbEntryDup = await request('POST', `/chats/c2/lorebooks/${cbId}/entries`, {
+    body: { key: 'Alpha', position: 1, spec: { description: 'Dup.' } },
+  });
+  expectError('POST chat lorebook duplicate key -> 409', cbEntryDup, 409, 'conflict');
+  const cbEntryUpdate = await request('PUT', `/chats/c2/lorebooks/${cbId}/entries/${cbEntryId}`, {
+    body: { expected_revision: 1, key: 'Alpha 2', position: 0, spec: { description: 'Alpha updated.' } },
+  });
+  check(
+    'PUT chat lorebook entry updates',
+    cbEntryUpdate.status === 200 && cbEntryUpdate.body.entry.revision === 2 && cbEntryUpdate.body.entry.key === 'Alpha 2',
+  );
+  const cbList = await request('GET', '/chats/c2/lorebooks');
+  check('GET chat lorebooks lists book', cbList.status === 200 && cbList.body.books.some((b) => b.id === cbId));
+  assertSchema('ChatLorebooksResponseSchema', cbList.body);
+  const cbGet = await request('GET', `/chats/c2/lorebooks/${cbId}`);
+  check('GET chat lorebook returns entries', cbGet.status === 200 && cbGet.body.book.id === cbId && cbGet.body.entries.length === 1);
+  const cbUpdate = await request('PUT', `/chats/c2/lorebooks/${cbId}`, { body: { expected_revision: 1, name: 'Smoke Notes 2' } });
+  check('PUT chat lorebook renames', cbUpdate.status === 200 && cbUpdate.body.book.name === 'Smoke Notes 2');
+  const cbEntryDel = await request('DELETE', `/chats/c2/lorebooks/${cbId}/entries/${cbEntryId}`, { body: { expected_revision: 2 } });
+  check('DELETE chat lorebook entry ok', cbEntryDel.status === 200);
+  const cbDel = await request('DELETE', `/chats/c2/lorebooks/${cbId}`, { body: { expected_revision: 2 } });
+  check('DELETE chat lorebook ok', cbDel.status === 200);
+
+  const star0 = await request('GET', '/chats/c2/starred');
+  check('GET chat starred initially empty', star0.status === 200 && star0.body.notes.length === 0);
+  assertSchema('StarredListResponseSchema', star0.body);
+  const starCreate = await request('POST', '/chats/c2/starred', {
+    body: {
+      book_scope: 'chat',
+      entry_id: '',
+      lorebook_id: '',
+      title: 'Quick Note',
+      text: 'Remember the lantern.',
+      comment: 'note comment',
+      enabled: true,
+    },
+  });
+  check(
+    'POST chat starred quick note',
+    starCreate.status === 200 &&
+      starCreate.body.note.book_scope === 'chat' &&
+      starCreate.body.note.title === 'Quick Note' &&
+      starCreate.body.note.text === 'Remember the lantern.',
+  );
+  assertSchema('StarredResponseSchema', starCreate.body);
+  const starNoteId = starCreate.body.note.id;
+  const starRef = await request('POST', '/chats/c2/starred', {
+    body: {
+      book_scope: 'profile',
+      entry_id: 'le1',
+      lorebook_id: 'lb1',
+      title: '',
+      text: '',
+      comment: 'profile ref',
+    },
+  });
+  check(
+    'POST chat starred profile reference derives title/text',
+    starRef.status === 200 && starRef.body.note.title === 'The Ember Tavern' && starRef.body.note.book_scope === 'profile',
+  );
+  const starRefId = starRef.body.note.id;
+  const starRefDup = await request('POST', '/chats/c2/starred', {
+    body: { book_scope: 'profile', entry_id: 'le1', lorebook_id: 'lb1', title: '', text: '', comment: '' },
+  });
+  expectError('POST chat starred duplicate ref -> 409', starRefDup, 409, 'conflict');
+  const starPatchProfileTitle = await request('PATCH', `/chats/c2/starred/${starRefId}`, {
+    body: { expected_revision: 1, title: 'Nope' },
+  });
+  expectError('PATCH profile starred title -> 400', starPatchProfileTitle, 400, 'validation');
+  const starPatch = await request('PATCH', `/chats/c2/starred/${starNoteId}`, {
+    body: { expected_revision: 1, comment: 'updated comment', position: 5 },
+  });
+  check('PATCH chat starred updates comment/position', starPatch.status === 200 && starPatch.body.note.revision === 2 && starPatch.body.note.position === 5);
+  const starPatchStale = await request('PATCH', `/chats/c2/starred/${starNoteId}`, {
+    body: { expected_revision: 1, comment: 'stale' },
+  });
+  expectError('PATCH chat starred stale -> 409', starPatchStale, 409, 'conflict');
+  const starReorder = await request('POST', '/chats/c2/starred/reorder', { body: { ids: [starNoteId, starRefId] } });
+  check('POST chat starred reorder', starReorder.status === 200 && starReorder.body.notes[0].id === starNoteId && starReorder.body.notes[0].position === 0);
+  assertSchema('StarredListResponseSchema', starReorder.body, 'reorder');
+  const starDelStale = await request('DELETE', `/chats/c2/starred/${starRefId}`, { body: { expected_revision: 99 } });
+  expectError('DELETE chat starred stale -> 409', starDelStale, 409, 'conflict');
+  const starDel = await request('DELETE', `/chats/c2/starred/${starRefId}`, { body: { expected_revision: 1 } });
+  check('DELETE chat starred ok', starDel.status === 200);
+
+  // 8. Commands + compression lease/write ------------------------------------
+  const storeGet = await request('POST', '/chats/c1/commands', { body: { text: '/store demo.stats stats hero get' } });
+  check(
+    '/store get returns seeded record',
+    storeGet.status === 200 && storeGet.body.kind === 'toast' && storeGet.body.data.ext_uid === 'demo.stats' && storeGet.body.data.value.hp === 12,
+  );
+  assertSchema('CommandsResultSchema', storeGet.body);
+  const storeSet = await request('POST', '/chats/c1/commands', { body: { text: '/store demo.stats stats hero set {"hp":9,"mood":"calm"}' } });
+  check('/store set writes revision 2', storeSet.status === 200 && storeSet.body.kind === 'toast' && storeSet.body.data.revision === 2 && storeSet.body.data.value.hp === 9);
+  const storeBad = await request('POST', '/chats/c1/commands', { body: { text: '/store demo.stats stats hero set {"hp":"bad"}' } });
+  expectError('/store invalid schema -> 400 validation', storeBad, 400, 'validation');
+  const dbSummary = await request('POST', '/chats/c1/commands', { body: { text: '/db chat turn r2 summary Updated summary text' } });
+  check(
+    '/db summary writes committed row summary',
+    dbSummary.status === 200 && dbSummary.body.kind === 'summary_write' && dbSummary.body.data.row_id === 'r2' && dbSummary.body.data.field === 'summary',
+  );
+  const dbNoField = await request('POST', '/chats/c1/commands', { body: { text: '/db chat turn r2 hello' } });
+  expectError('/db missing field -> 400 validation', dbNoField, 400, 'validation');
+  const cmdUnknown = await request('POST', '/chats/c1/commands', { body: { text: '/nope' } });
+  expectError('unknown command -> 400 validation', cmdUnknown, 400, 'validation');
+  const cmdNot = await request('POST', '/chats/c1/commands', { body: { text: 'hello' } });
+  expectError('non-command text -> 400 validation', cmdNot, 400, 'validation');
+  const cmdUi = await request('POST', '/chats/c1/commands', { body: { text: '/search tavern' } });
+  check('/search command is ui_only', cmdUi.status === 200 && cmdUi.body.kind === 'ui_only');
+  const cmdLastreply = await request('POST', '/chats/c1/commands', { body: { text: '/lastreply universe text' } });
+  expectError('/lastreply composer -> 403 forbidden', cmdLastreply, 403, 'forbidden');
+
+  const c1Now = await request('GET', '/chats/c1/state');
+  const r2Text = c1Now.body.rows.find((r) => r.id === 'r2').text;
+  const lease = await request('POST', '/chats/c1/turns/r2/compression-lease', { body: { owner: 'worker-a', ttl_ms: 60000 } });
+  check('POST compression-lease grants token', lease.status === 200 && typeof lease.body.token === 'string' && lease.body.expires_at > Date.now());
+  assertSchema('PromptCompressionLeaseResponseSchema', lease.body);
+  const leaseConflict = await request('POST', '/chats/c1/turns/r2/compression-lease', { body: { owner: 'worker-b', ttl_ms: 60000 } });
+  expectError('POST compression-lease other owner -> 409', leaseConflict, 409, 'conflict');
+  const leaseRefresh = await request('POST', '/chats/c1/turns/r2/compression-lease', { body: { owner: 'worker-a', ttl_ms: 60000 } });
+  check('POST compression-lease same owner refreshes token', leaseRefresh.status === 200 && leaseRefresh.body.token !== lease.body.token);
+  const compressedWrong = await request('PUT', '/chats/c1/turns/r2/compressed', {
+    body: { source: r2Text, text: 'Compressed text', lease_token: 'wrong' },
+  });
+  check('PUT compressed wrong lease -> 204 no-op', compressedWrong.status === 204 && compressedWrong.text === '');
+  const compressed = await request('PUT', '/chats/c1/turns/r2/compressed', {
+    body: { source: r2Text, text: 'Compressed text', lease_token: leaseRefresh.body.token, model: 'mock' },
+  });
+  check('PUT compressed valid lease -> 204', compressed.status === 204 && compressed.text === '');
+  const compressCmd = await request('POST', '/chats/c1/commands', { body: { text: '/compress r2 Another compressed' } });
+  check('compress command on compressed row is toast not written', compressCmd.status === 200 && compressCmd.body.kind === 'toast' && compressCmd.body.data.written === false);
+  const release = await request('DELETE', '/chats/c1/turns/r2/compression-lease', { body: { token: leaseRefresh.body.token } });
+  check('DELETE compression-lease releases', release.status === 200 && release.body && Object.keys(release.body).length === 0);
+
+  // 9. Actions / jobs / SSE --------------------------------------------------
+  const missingKey = await request('POST', '/chats/c1/actions', { body: { type: 'send', payload: { text: 'no key' } } });
+  expectError('POST action missing Idempotency-Key -> 400', missingKey, 400, 'validation');
+  const badPayload = await request('POST', '/chats/c1/actions', {
+    headers: { 'Idempotency-Key': 'smoke-bad-payload' },
+    body: { type: 'send', payload: { text: 'hi', bogus: 1 } },
+  });
+  expectError('POST action unknown payload field -> 400', badPayload, 400, 'validation');
+  const cancelPayloadBad = await request('POST', '/chats/c1/actions', {
+    headers: { 'Idempotency-Key': 'smoke-bad-cancel' },
+    body: { type: 'cancel', payload: { extra: true } },
+  });
+  expectError('POST action cancel payload extra field -> 400', cancelPayloadBad, 400, 'validation');
+
+  const sendText = 'Smoke test: tell me about the silver key.';
+  const sendKey = 'smoke-send-1';
+  const sendBody = { type: 'send', payload: { text: sendText } };
+  const sendStart = await fetchSse('/chats/c1/actions', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': sendKey },
+    body: sendBody,
+  });
+  check(
+    'POST /chats/c1/actions SSE headers',
+    sendStart.response.status === 200 &&
+      String(sendStart.response.headers.get('content-type') ?? '').startsWith('text/event-stream') &&
+      sendStart.response.headers.get('cache-control') === 'no-cache' &&
+      sendStart.response.headers.get('x-accel-buffering') === 'no' &&
+      Boolean(sendStart.response.headers.get('x-request-id')) &&
+      sendStart.reader,
+  );
+  const sendFrames = await sendStart.reader.all(12000);
+  assertEventSequence('send stream', sendFrames);
+  const startFrame = sendFrames[0];
+  check(
+    'send start event payload',
+    startFrame.event === 'start' &&
+      startFrame.data.operation === 'send' &&
+      startFrame.data.chat_id === 'c1' &&
+      startFrame.data.stages.length === 1 &&
+      startFrame.data.stages[0].stage === 'main' &&
+      startFrame.data.stages[0].kind === 'primary' &&
+      startFrame.data.stages[0].role === 'assistant' &&
+      typeof startFrame.data.primary_position === 'number' &&
+      startFrame.data.boundary_id === sendFrames[1].data.rows[0].id &&
+      startFrame.data.boundary_position === sendFrames[1].data.rows[0].position &&
+      startFrame.data.tail_row_id === sendFrames[1].data.rows[0].id &&
+      startFrame.data.reserved.length === 1 &&
+      startFrame.data.reserved[0].stage === 'main',
+  );
+  const sendJobId = startFrame.data.job_id;
+  const sendActionId = startFrame.data.action_id;
+  check('send frames ordering start -> commit user -> stage start -> deltas -> commit assistant -> stage done -> job_done',
+    sendFrames[1].event === 'commit' &&
+      sendFrames[1].data.rows[0].role === 'user' &&
+      sendFrames[1].data.rows[0].text === sendText &&
+      sendFrames[2].event === 'stage' &&
+      sendFrames[2].data.state === 'start' &&
+      sendFrames[3].event === 'delta' &&
+      sendFrames[3].data.sequence === 1 &&
+      sendFrames[sendFrames.length - 1].event === 'job_done',
+  );
+  const userCommit = sendFrames[1].data.rows[0];
+  const assistantCommitFrames = sendFrames.filter((f) => f.event === 'commit' && f.data.rows.some((r) => r.role === 'assistant'));
+  check(
+    'send commits assistant row after user row',
+    assistantCommitFrames.length === 1 &&
+      assistantCommitFrames[0].data.stage === 'main' &&
+      assistantCommitFrames[0].data.rows[0].position === userCommit.position + 1000 &&
+      assistantCommitFrames[0].data.rows[0].meta.phase === 'reply' &&
+      assistantCommitFrames[0].data.rows[0].meta.job_id === sendJobId,
+  );
+  const deltaFrames = sendFrames.filter((f) => f.event === 'delta');
+  check(
+    'send deltas are ordered and carry no event discriminator',
+    deltaFrames.length > 0 &&
+      deltaFrames.every((f, i) => f.data.stage === 'main' && f.data.sequence === i + 1 && typeof f.data.text === 'string' && !('event' in f.data)),
+  );
+  const stageDone = sendFrames.filter((f) => f.event === 'stage' && f.data.state === 'done');
+  check('send emits stage done', stageDone.length === 1 && stageDone[0].data.stage === 'main');
+  check(
+    'send terminal job_done has outcome',
+    sendFrames[sendFrames.length - 1].data.job_id === sendJobId &&
+      sendFrames[sendFrames.length - 1].data.outcome.row_id === assistantCommitFrames[0].data.rows[0].id,
+  );
+  const jobGet = await request('GET', `/jobs/${sendJobId}`);
+  check(
+    'GET /jobs/{id} returns JobResponse',
+    jobGet.status === 200 &&
+      jobGet.body.id === sendJobId &&
+      jobGet.body.kind === 'reply' &&
+      jobGet.body.state === 'done' &&
+      jobGet.body.action_id === sendActionId &&
+      jobGet.body.chat_id === 'c1' &&
+      jobGet.body.owner.kind === 'chat',
+  );
+  assertSchema('JobResponseSchema', jobGet.body);
+
+  // Duplicate idempotency key replay (same body) -> snapshot + terminal
+  const dupSend = await fetchSse('/chats/c1/actions', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': sendKey },
+    body: sendBody,
+  });
+  check('duplicate send stream status 200', dupSend.response.status === 200 && dupSend.reader);
+  const dupFrames = await dupSend.reader.all(8000);
+  check(
+    'duplicate send replays terminal snapshot + job_done',
+    dupFrames.length === 2 &&
+      dupFrames[0].event === 'snapshot' &&
+      dupFrames[0].data.state === 'done' &&
+      dupFrames[0].data.committed_rows.length === 2 &&
+      dupFrames[1].event === 'job_done' &&
+      dupFrames[1].data.job_id === sendJobId &&
+      dupFrames[0].id === dupFrames[1].id,
+  );
+  const dupJson = await request('POST', '/chats/c1/actions', {
+    headers: { 'Idempotency-Key': sendKey },
+    body: sendBody,
+  });
+  check(
+    'duplicate send JSON replays same action',
+    dupJson.status === 202 && dupJson.body.id === sendActionId && dupJson.body.state === 'done' && dupJson.body.job_id === sendJobId,
+  );
+  assertSchema('ActionResponseSchema', dupJson.body, 'duplicate json');
+  const idemConflict = await request('POST', '/chats/c1/actions', {
+    headers: { 'Idempotency-Key': sendKey },
+    body: { type: 'send', payload: { text: 'Different body same key' } },
+  });
+  expectError('same key different body -> 409 idempotency_conflict', idemConflict, 409, 'idempotency_conflict');
+  check('idempotency conflict names existing action', idemConflict.body.action_id === sendActionId);
+  const stateAfterDup = await request('GET', '/chats/c1/state');
+  check(
+    'duplicate send created no second user row',
+    stateAfterDup.body.rows.filter((r) => r.role === 'user' && r.text === sendText).length === 1,
+  );
+
+  // Busy guard while a streamed send is running
+  const busyStart = await fetchSse('/chats/c1/actions', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'smoke-send-2' },
+    body: { type: 'send', payload: { text: 'Busy probe message.' } },
+  });
+  const busyFirst = await busyStart.reader.next(5000);
+  check('busy probe stream starts with start event', busyFirst && busyFirst.event === 'start');
+  const busyReject = await request('POST', '/chats/c1/actions', {
+    headers: { 'Idempotency-Key': 'smoke-send-3' },
+    body: { type: 'send', payload: { text: 'Should be rejected while busy.' } },
+  });
+  expectError('second generation action while live -> 409 conflict', busyReject, 409, 'conflict');
+  check(
+    'busy conflict names live action/job',
+    busyReject.body.action_id === busyFirst.data.action_id &&
+      busyReject.body.job_id === busyFirst.data.job_id &&
+      busyReject.body.kind === 'send',
+  );
+  const queuedImageStart = await fetchSse('/chats/c1/actions', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'smoke-queued-image' },
+    body: { type: 'image', payload: { mode: 'raw', prompt: 'Queued lantern', width: 128, height: 128 } },
+  });
+  check('queued image action SSE opens stream while owner busy', queuedImageStart.response.status === 200 && queuedImageStart.reader);
+  const queuedJson = await request('POST', '/chats/c1/actions', {
+    headers: { 'Idempotency-Key': 'smoke-send-4' },
+    body: { type: 'send', payload: { text: 'Should be rejected while busy.' } },
+  });
+  expectError('text send still refused while busy job runs', queuedJson, 409, 'conflict');
+  const busyRest = await busyStart.reader.all(12000);
+  check('busy probe job finishes with job_done', busyRest.length > 0 && busyRest[busyRest.length - 1].event === 'job_done');
+  const queuedImageFrames = await queuedImageStart.reader.all(12000);
+  check(
+    'queued image action runs after active job settles',
+    queuedImageFrames.length > 0 &&
+      queuedImageFrames[0].event === 'start' &&
+      queuedImageFrames[0].data.operation === 'image' &&
+      queuedImageFrames[queuedImageFrames.length - 1].event === 'job_done',
+  );
+
+  // Cancel while streaming
+  const cancelText = 'Cancel probe message: the reply should be cut short.';
+  const cancelStart = await fetchSse('/chats/c1/actions', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'smoke-cancel-send-1' },
+    body: { type: 'send', payload: { text: cancelText } },
+  });
+  const cancelRead = [];
+  let cancelFirstDelta = null;
+  while (!cancelFirstDelta) {
+    const frame = await cancelStart.reader.next(6000);
+    if (!frame) throw new Error('cancel probe stream ended before first delta');
+    cancelRead.push(frame);
+    if (frame.event === 'delta' && frame.data.text.length > 0) cancelFirstDelta = frame;
+  }
+  const cancelStartFrame = cancelRead.find((f) => f.event === 'start');
+  const cancelJobId = cancelStartFrame.data.job_id;
+  const cancelActionId = cancelStartFrame.data.action_id;
+  const cancelRes = await request('POST', '/chats/c1/actions', {
+    headers: { 'Idempotency-Key': 'smoke-cancel-action-1' },
+    body: { type: 'cancel', payload: {} },
+  });
+  check(
+    'cancel action returns 202 bare ActionResponse done',
+    cancelRes.status === 202 &&
+      cancelRes.body.id &&
+      cancelRes.body.type === 'cancel' &&
+      cancelRes.body.state === 'done' &&
+      cancelRes.body.job_id === '' &&
+      cancelRes.body.owner.kind === 'chat' &&
+      cancelRes.body.outcome.action_id === cancelActionId &&
+      cancelRes.body.outcome.job_id === cancelJobId &&
+      cancelRes.body.outcome.cancel_requested === true,
+  );
+  assertSchema('ActionResponseSchema', cancelRes.body, 'cancel');
+  const cancelTail = await cancelStart.reader.all(8000);
+  const allCancelFrames = [...cancelRead, ...cancelTail];
+  check(
+    'cancel stream ends with cancelled terminal',
+    allCancelFrames.length > 0 &&
+      allCancelFrames[allCancelFrames.length - 1].event === 'cancelled' &&
+      allCancelFrames[allCancelFrames.length - 1].data.job_id === cancelJobId &&
+      !allCancelFrames.some((f) => f.event === 'job_done'),
+  );
+  const partialCommit = allCancelFrames.find(
+    (f) => f.event === 'commit' && f.data.rows.some((r) => r.role === 'assistant' && r.meta.job_id === cancelJobId),
+  );
+  check(
+    'cancel commits partial assistant text and stage done',
+    Boolean(partialCommit) &&
+      allCancelFrames.some((f) => f.event === 'stage' && f.data.stage === 'main' && f.data.state === 'done'),
+  );
+  const cancelledJob = await request('GET', `/jobs/${cancelJobId}`);
+  check('cancelled job view state cancelled', cancelledJob.status === 200 && cancelledJob.body.state === 'cancelled');
+  const stateAfterCancel = await request('GET', '/chats/c1/state');
+  const cancelUserRow = stateAfterCancel.body.rows.find((r) => r.role === 'user' && r.text === cancelText);
+  const cancelAssistantRow = stateAfterCancel.body.rows.find((r) => r.role === 'assistant' && r.meta.job_id === cancelJobId);
+  check(
+    'cancel keeps committed user row and partial assistant row',
+    Boolean(cancelUserRow) &&
+      Boolean(cancelAssistantRow) &&
+      cancelAssistantRow.position === cancelUserRow.position + 1000,
+  );
+  const cancelNoop = await request('POST', '/chats/c1/actions', {
+    headers: { 'Idempotency-Key': 'smoke-cancel-noop' },
+    body: { type: 'cancel', payload: {} },
+  });
+  check('cancel with no live action is no-op success', cancelNoop.status === 202 && cancelNoop.body.state === 'done' && cancelNoop.body.outcome.noop === true);
+  assertSchema('ActionResponseSchema', cancelNoop.body, 'cancel noop');
+
+  // Job events terminal replay + lost jobs
+  const jobEvents = await fetchSse(`/jobs/${sendJobId}/events`, { headers: { 'Last-Event-ID': '3' } });
+  check('GET /jobs/{id}/events SSE headers', jobEvents.response.status === 200 && jobEvents.reader);
+  const jobEventFrames = await jobEvents.reader.all(6000);
+  check(
+    'terminal job events replay snapshot + terminal at terminal seq',
+    jobEventFrames.length === 2 &&
+      jobEventFrames[0].event === 'snapshot' &&
+      jobEventFrames[0].data.state === 'done' &&
+      jobEventFrames[0].data.committed_rows.length === 2 &&
+      jobEventFrames[1].event === 'job_done' &&
+      jobEventFrames[0].id === jobEventFrames[1].id,
+  );
+  const jobEventsBadCursor = await fetchSse(`/jobs/${sendJobId}/events`, { headers: { 'Last-Event-ID': 'abc' } });
+  check('invalid Last-Event-ID -> 400 JSON', jobEventsBadCursor.response.status === 400);
+  const jobEventsBadCursorBody = await jobEventsBadCursor.response.json();
+  check('invalid Last-Event-ID validation envelope', jobEventsBadCursorBody.code === 'validation');
+  const lostJob = await request('GET', '/jobs/does-not-exist');
+  expectError('GET unknown job -> 410 job_lost', lostJob, 410, 'job_lost');
+  const lostEvents = await fetchSse('/jobs/does-not-exist/events');
+  check('GET unknown job events -> 410 JSON before headers', lostEvents.response.status === 410 && !(String(lostEvents.response.headers.get('content-type') ?? '').includes('text/event-stream')));
+  const lostEventsBody = await lostEvents.response.json();
+  check('job lost events JSON code job_lost', lostEventsBody.code === 'job_lost');
+
+  // Error job (continue on boundary-ended c2)
+  const errStart = await fetchSse('/chats/c2/actions', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'smoke-error-continue' },
+    body: { type: 'continue', payload: {} },
+  });
+  check('continue error action SSE status 200', errStart.response.status === 200 && errStart.reader);
+  const errFrames = await errStart.reader.all(6000);
+  check(
+    'continue on boundary-ended chat emits terminal error',
+    errFrames.length >= 1 &&
+      errFrames[errFrames.length - 1].event === 'error' &&
+      errFrames[errFrames.length - 1].data.code === 'generate_required' &&
+      typeof errFrames[errFrames.length - 1].data.error === 'string',
+  );
+
+  // Guided card action SSE
+  const guidedStart = await fetchSse('/guided/actions', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'smoke-guided-1' },
+    body: { type: 'card', payload: { kind: 'character', brief: 'A wandering cartographer' } },
+  });
+  check('POST /guided/actions SSE status 200', guidedStart.response.status === 200 && guidedStart.reader);
+  const guidedFrames = await guidedStart.reader.all(8000);
+  assertEventSequence('guided stream', guidedFrames);
+  check(
+    'guided stream start -> artifact -> job_done',
+    guidedFrames[0].event === 'start' &&
+      guidedFrames[0].data.operation === 'guided' &&
+      guidedFrames.some((f) => f.event === 'artifact' && f.data.kind === 'guided' && f.data.row.kind === 'character') &&
+      guidedFrames[guidedFrames.length - 1].event === 'job_done',
+  );
+  const guidedJob = await request('GET', `/jobs/${guidedFrames[0].data.job_id}`);
+  check('guided job view done kind guided', guidedJob.status === 200 && guidedJob.body.kind === 'guided' && guidedJob.body.state === 'done');
+
+  // Chat image action SSE + image bytes
+  const imageStart = await fetchSse('/chats/c1/actions', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'smoke-image-1' },
+    body: {
+      type: 'image',
+      payload: { mode: 'raw', prompt: 'A lantern in the rain', width: 256, height: 256, seed: 7, steps: 4, cfg: 5 },
+    },
+  });
+  const imageFrames = await imageStart.reader.all(10000);
+  assertEventSequence('image stream', imageFrames);
+  const imageArtifacts = imageFrames.filter((f) => f.event === 'artifact' && f.data.kind === 'image');
+  check(
+    'image stream emits artifacts queued/generating/ready',
+    imageFrames[0].event === 'start' &&
+      imageFrames[0].data.operation === 'image' &&
+      imageArtifacts.length >= 3 &&
+      imageArtifacts[imageArtifacts.length - 1].data.row.status === 'ready',
+  );
+  const newImageId = imageFrames[imageFrames.length - 1].data.outcome.image_id;
+  check('image job outcome carries image_id', typeof newImageId === 'string' && imageArtifacts.some((f) => f.data.row.id === newImageId));
+  const newImageBytes = await request('GET', `/chats/c1/images/${newImageId}/bytes`);
+  check('new chat image bytes ready', newImageBytes.status === 200 && String(newImageBytes.headers.get('content-type') ?? '').startsWith('image/png'));
+  const imageBad = await request('POST', '/chats/c1/actions', {
+    headers: { 'Idempotency-Key': 'smoke-image-bad' },
+    body: { type: 'image', payload: { mode: 'raw' } },
+  });
+  expectError('image raw mode missing prompt -> 400', imageBad, 400, 'validation');
+
+  const charImageStart = await fetchSse('/characters/ch1/actions', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'smoke-char-image-1' },
+    body: { type: 'image.generate', payload: { prompt: 'A portrait of Mara Vell', width: 128, height: 128 } },
+  });
+  check('POST /characters/ch1/actions SSE status 200', charImageStart.response.status === 200 && charImageStart.reader);
+  const charImageFrames = await charImageStart.reader.all(8000);
+  assertEventSequence('character image stream', charImageFrames);
+  const charArtifact = charImageFrames.find((f) => f.event === 'artifact' && f.data.kind === 'entity_image');
+  check(
+    'character image stream emits entity_image artifact + job_done',
+    charImageFrames[0].event === 'start' &&
+      charImageFrames[0].data.operation === 'entity_image' &&
+      Boolean(charArtifact) &&
+      charArtifact.data.row.mime === 'image/png' &&
+      charImageFrames[charImageFrames.length - 1].event === 'job_done' &&
+      typeof charImageFrames[charImageFrames.length - 1].data.outcome.asset_id === 'string',
+  );
+  const charMediaAfter = await request('GET', '/characters/ch1/media');
+  check(
+    'entity image job adds character media asset',
+    charMediaAfter.status === 200 && charMediaAfter.body.assets.some((a) => a.id === charImageFrames[charImageFrames.length - 1].data.outcome.asset_id),
+  );
+
+  // JSON 202 action submission + branching + row ops + chat delete
+  const rowChat = await request('POST', '/chats', {
+    body: {
+      name: 'Row Ops Chat',
+      universe_id: 'u1',
+      scenario: 'A Rainy Evening',
+      connection_id: 'conn1',
+      promptbook_refs: [],
+      greeting_index: 0,
+    },
+  });
+  const rowChatId = rowChat.body.chat.id;
+  const rowSend = await request('POST', `/chats/${rowChatId}/actions`, {
+    headers: { 'Idempotency-Key': 'smoke-rows-send' },
+    body: { type: 'send', payload: { text: 'Row ops baseline message.' } },
+  });
+  check('JSON action submit -> 202 bare ActionResponse', rowSend.status === 202 && rowSend.body.id && rowSend.body.owner.kind === 'chat' && rowSend.body.chat_id === undefined);
+  assertSchema('ActionResponseSchema', rowSend.body, 'json 202');
+  check('202 new action has job_id and state running/queued', typeof rowSend.body.job_id === 'string' && rowSend.body.job_id.length > 0 && ['queued', 'running'].includes(rowSend.body.state));
+  const rowJob = await waitForJob(rowSend.body.job_id);
+  check('JSON submitted job settles done', rowJob.state === 'done');
+  const rowState = await request('GET', `/chats/${rowChatId}/state`);
+  const rows = rowState.body.rows;
+  check('row ops chat has greeting + user + assistant rows', rows.length === 3 && rows[0].origin === 'greeting' && rows[1].role === 'user' && rows[2].role === 'assistant');
+  const greetingRow = rows[0];
+  const userRow = rows[1];
+  const assistantRow = rows[2];
+  const rowEdit = await request('PUT', `/chats/${rowChatId}/rows/${userRow.id}`, {
+    body: { expected_revision: userRow.revision, text: 'Row ops edited message.' },
+  });
+  check('PUT chat row edits text + revision', rowEdit.status === 200 && rowEdit.body.row.text === 'Row ops edited message.' && rowEdit.body.row.revision === userRow.revision + 1);
+  assertSchema('ChatRowResponseSchema', rowEdit.body);
+  const rowEditStale = await request('DELETE', `/chats/${rowChatId}/rows/${userRow.id}`, { body: { expected_revision: userRow.revision } });
+  expectError('DELETE chat row stale -> 409', rowEditStale, 409, 'conflict');
+  const rowMove = await request('POST', `/chats/${rowChatId}/rows/${userRow.id}/move`, {
+    body: { before_row_id: greetingRow.id, after_row_id: assistantRow.id },
+  });
+  check('POST chat row move ok', rowMove.status === 200 && rowMove.body.row.id === userRow.id && rowMove.body.row.revision === userRow.revision + 2);
+  assertSchema('ChatRowResponseSchema', rowMove.body, 'move');
+  const rowMoveBad = await request('POST', `/chats/${rowChatId}/rows/${userRow.id}/move`, {
+    body: { before_row_id: '', after_row_id: '' },
+  });
+  expectError('POST chat row move missing neighbors -> 400', rowMoveBad, 400, 'validation');
+  const rowRange = await request('POST', `/chats/${rowChatId}/rows/delete-range`, {
+    body: { start_row_id: userRow.id, end_row_id: assistantRow.id },
+  });
+  check('POST chat row delete-range deletes turn', rowRange.status === 200);
+  const rowState2 = await request('GET', `/chats/${rowChatId}/state`);
+  check('row delete-range removed user+assistant rows', rowState2.body.rows.length === 1 && rowState2.body.rows[0].id === greetingRow.id);
+  const rowDel = await request('DELETE', `/chats/${rowChatId}/rows/${greetingRow.id}`, {
+    body: { expected_revision: rowState2.body.rows[0].revision },
+  });
+  check('DELETE chat row removes greeting boundary turn', rowDel.status === 200);
+  const rowState3 = await request('GET', `/chats/${rowChatId}/state`);
+  check('row delete left empty row list', rowState3.body.rows.length === 0);
+
+  const branch = await request('POST', '/chats/c1/branch', { body: { through_row_id: 'r5', name: 'Smoke Branch' } });
+  check('POST /chats/c1/branch creates branch chat', branch.status === 200 && branch.body.chat.id && branch.body.chat.name === 'Smoke Branch' && branch.body.chat.revision === 1);
+  assertSchema('ChatResponseSchema', branch.body);
+  const branchState = await request('GET', `/chats/${branch.body.chat.id}/state`);
+  const branchRowIds = branchState.body.rows.map((r) => r.id);
+  check('branch copies prefix rows through row', branchState.status === 200 && branchRowIds.join(',') === 'r1,r2,r3,r4,r5');
+  const branchDel = await request('DELETE', `/chats/${branch.body.chat.id}`, { body: { expected_revision: 1 } });
+  check('DELETE branch chat ok', branchDel.status === 200);
+  const rowChatDelStale = await request('DELETE', `/chats/${rowChatId}`, { body: { expected_revision: 99 } });
+  expectError('DELETE chat stale -> 409', rowChatDelStale, 409, 'conflict');
+  const rowChatDel = await request('DELETE', `/chats/${rowChatId}`, { body: { expected_revision: 1 } });
+  check('DELETE chat ok', rowChatDel.status === 200);
+  const deletedChatGet = await request('GET', `/chats/${rowChatId}`);
+  expectError('GET deleted chat -> 404', deletedChatGet, 404, 'not_found');
+
+  // 10. UI-state datastore + feed ------------------------------------------
+  const feed = await fetchSse('/ui-state/events?after=0');
+  check(
+    'ui-state feed SSE headers',
+    feed.response.status === 200 &&
+      String(feed.response.headers.get('content-type') ?? '').startsWith('text/event-stream') &&
+      feed.response.headers.get('cache-control') === 'no-cache' &&
+      feed.response.headers.get('x-accel-buffering') === 'no' &&
+      feed.reader,
+  );
+  const uiBase = '/ui-state/default/ui.prefs/theme?scope=ui';
+  const putCreate = await request('PUT', uiBase, { body: { revision: 0, schema_version: 1, value: { mode: 'dark' } } });
+  check(
+    'PUT ui-state create rev 1',
+    putCreate.status === 200 &&
+      putCreate.body.namespace === 'ui.prefs' &&
+      putCreate.body.key === 'theme' &&
+      putCreate.body.scope === 'ui' &&
+      putCreate.body.revision === 1 &&
+      putCreate.body.schema_version === 1 &&
+      putCreate.body.value.mode === 'dark' &&
+      putCreate.body.ui === undefined,
+  );
+  assertSchema('UIStateRowSchema', putCreate.body);
+  const getRow = await request('GET', uiBase);
+  check('GET ui-state row', getRow.status === 200 && getRow.body.revision === 1 && getRow.body.value.mode === 'dark');
+  const createConflict = await request('PUT', uiBase, { body: { revision: 0, schema_version: 1, value: { mode: 'light' } } });
+  expectError('PUT ui-state create conflict -> 409 ui_state_conflict', createConflict, 409, 'ui_state_conflict');
+  check('ui-state conflict carries current row', createConflict.body.current && createConflict.body.current.revision === 1 && createConflict.body.current.value.mode === 'dark');
+  const patchRow = await request('PUT', uiBase, { body: { revision: 1, schema_version: 1, patch: { layout: 'wide' } } });
+  check(
+    'PUT ui-state patch merges RFC 7396',
+    patchRow.status === 200 && patchRow.body.revision === 2 && patchRow.body.value.mode === 'dark' && patchRow.body.value.layout === 'wide',
+  );
+  const stalePatch = await request('PUT', uiBase, { body: { revision: 1, schema_version: 1, patch: { layout: 'narrow' } } });
+  expectError('PUT ui-state stale revision -> 409', stalePatch, 409, 'ui_state_conflict');
+  check('stale ui-state conflict current rev 2', stalePatch.body.current.revision === 2);
+  const invalidWrite = await request('PUT', uiBase, { body: { revision: 2, value: 1, patch: {}, schema_version: 1 } });
+  expectError('PUT ui-state both value and patch -> 400', invalidWrite, 400, 'validation');
+  const overwriteRow = await request('PUT', uiBase, { body: { revision: 0, overwrite: true, value: { mode: 'fresh' }, schema_version: 1 } });
+  check('PUT ui-state overwrite bypasses revision compare', overwriteRow.status === 200 && overwriteRow.body.revision === 3 && overwriteRow.body.value.mode === 'fresh');
+  const hugeValue = 'x'.repeat(1024 * 1024 + 50);
+  const tooLarge = await request('PUT', '/ui-state/default/ui.prefs/huge?scope=ui', {
+    body: { revision: 0, schema_version: 1, value: hugeValue },
+  });
+  expectError('PUT ui-state oversized row -> 413 ui_state_too_large', tooLarge, 413, 'ui_state_too_large');
+  check('ui-state too large carries bytes + cap', typeof tooLarge.body.bytes === 'number' && typeof tooLarge.body.cap === 'number' && tooLarge.body.bytes > tooLarge.body.cap);
+
+  const feedFrames = [];
+  for (let i = 0; i < 3; i += 1) {
+    const frame = await feed.reader.next(4000);
+    feedFrames.push(frame);
+  }
+  check(
+    'ui-state feed emits data-only put frames without value',
+    feedFrames.every((frame, index) =>
+      frame &&
+      frame.event === undefined &&
+      frame.data.op === 'put' &&
+      frame.data.ui === 'default' &&
+      frame.data.namespace === 'ui.prefs' &&
+      frame.data.key === 'theme' &&
+      frame.data.scope === 'ui' &&
+      frame.data.seq === index + 1 &&
+      frame.data.revision === index + 1 &&
+      !('value' in frame.data),
+    ),
+  );
+  for (const frame of feedFrames) assertSchema('UIStateEventResponseSchema', frame.data, 'feed put');
+  feed.reader.cancel();
+
+  const readBatch = await request('POST', '/ui-state/read', {
+    body: { ui: 'default', scopes: ['ui'], select: { 'ui.prefs': ['theme'] } },
+  });
+  check(
+    'POST ui-state/read returns rows + limits',
+    readBatch.status === 200 &&
+      readBatch.body.ui === 'default' &&
+      readBatch.body.rows.length === 1 &&
+      readBatch.body.rows[0].key === 'theme' &&
+      readBatch.body.rows[0].revision === 3 &&
+      readBatch.body.limits.rows_per_ui === 65536 &&
+      readBatch.body.limits.bytes_per_ui === 8388608 &&
+      readBatch.body.limits.bytes_per_profile === 67108864 &&
+      readBatch.body.limits.row_bytes === 1048576,
+  );
+  assertSchema('UIStateReadResponseSchema', readBatch.body);
+  const readEmptySelect = await request('POST', '/ui-state/read', { body: { ui: 'default', select: {} } });
+  expectError('POST ui-state/read empty select -> 400', readEmptySelect, 400, 'validation');
+  const resetFeed = await fetchSse('/ui-state/events?after=99999');
+  const resetFrame = await resetFeed.reader.next(3000);
+  check(
+    'ui-state feed stale cursor emits data-only reset',
+    resetFrame &&
+      resetFrame.event === undefined &&
+      resetFrame.data.op === 'reset' &&
+      resetFrame.data.ui === '' &&
+      resetFrame.data.revision === 0,
+  );
+  assertSchema('UIStateEventResponseSchema', resetFrame.data, 'reset');
+  resetFeed.reader.cancel();
+  const missingRow = await request('GET', '/ui-state/default/ui.prefs/missing?scope=ui');
+  expectError('GET missing ui-state row -> 404', missingRow, 404, 'not_found');
+  const deleteRow = await request('DELETE', uiBase, { body: {} });
+  check('DELETE ui-state row ok', deleteRow.status === 200 && deleteRow.body && Object.keys(deleteRow.body).length === 0);
+  await request('PUT', '/ui-state/default/ui.prefs/second?scope=ui', { body: { revision: 0, value: { a: 1 } } });
+  const deleteNs = await request('DELETE', '/ui-state/default/ui.prefs?scope=ui', { body: {} });
+  check('DELETE ui-state namespace returns deleted count', deleteNs.status === 200 && deleteNs.body.deleted === 1);
+  assertSchema('UIStateDeleteNamespaceResponseSchema', deleteNs.body);
+  const invalidNs = await request('PUT', '/ui-state/default/Bad.Name/key?scope=ui', { body: { revision: 0, value: 1 } });
+  expectError('ui-state invalid namespace -> 400', invalidNs, 400, 'validation');
+
+  // 11. Admin ----------------------------------------------------------------
+  const adminAccounts = await request('GET', '/admin/accounts');
+  check('GET /admin/accounts lists accounts', adminAccounts.status === 200 && adminAccounts.body.accounts.length === 1);
+  assertSchema('AccountsResponseSchema', adminAccounts.body);
+  const accCreate = await request('POST', '/admin/accounts', { body: { username: 'smoke-user', is_admin: false } });
+  check(
+    'POST /admin/accounts creates passwordless account',
+    accCreate.status === 200 &&
+      accCreate.body.account.username === 'smoke-user' &&
+      accCreate.body.account.has_password === false &&
+      accCreate.body.account.revision === 1,
+  );
+  assertSchema('AccountResponseSchema', accCreate.body);
+  const newAccId = accCreate.body.account.id;
+  const accPatchStale = await request('PATCH', `/admin/accounts/${newAccId}`, { body: { expected_revision: 9, active: true } });
+  expectError('PATCH /admin/accounts stale -> 409 conflict', accPatchStale, 409, 'conflict');
+  const accPatch = await request('PATCH', `/admin/accounts/${newAccId}`, { body: { expected_revision: 1, username: 'smoke-user-2' } });
+  check('PATCH /admin/accounts updates username', accPatch.status === 200 && accPatch.body.account.username === 'smoke-user-2' && accPatch.body.account.revision === 2);
+  const invite = await request('POST', `/admin/accounts/${newAccId}/invitations`, { body: {} });
+  check('POST admin invitations creates token', invite.status === 200 && typeof invite.body.token === 'string' && invite.body.expires_at > Date.now());
+  assertSchema('InvitationResponseSchema', invite.body);
+  const inviteJar = new Map();
+  const accept = await request('POST', '/invitations/accept', {
+    jar: inviteJar,
+    body: { token: invite.body.token, password: 'smokenpass123' },
+  });
+  check('POST /invitations/accept opens session', accept.status === 200 && accept.body.account.username === 'smoke-user-2' && inviteJar.has('cd_access'));
+  assertSchema('SessionResponseSchema', accept.body, 'invite');
+  const accDelStale = await request('DELETE', `/admin/accounts/${newAccId}`, { body: { expected_revision: 2 } });
+  expectError('DELETE admin account stale -> 409', accDelStale, 409, 'conflict');
+  const accDel = await request('DELETE', `/admin/accounts/${newAccId}`, { body: { expected_revision: 3 } });
+  check('DELETE admin account ok', accDel.status === 200);
+  const audit = await request('GET', '/admin/audit?limit=5');
+  check('GET /admin/audit newest first limited', audit.status === 200 && audit.body.events.length > 0 && audit.body.events.length <= 5);
+  assertSchema('AdminAuditResponseSchema', audit.body);
+  const auditBad = await request('GET', '/admin/audit?limit=-1');
+  expectError('GET /admin/audit invalid limit -> 400', auditBad, 400, 'validation');
+
+  const sysCfg = await request('GET', '/admin/system-config');
+  check('GET /admin/system-config', sysCfg.status === 200 && sysCfg.body.revision === 0 && typeof sysCfg.body.values === 'object');
+  assertSchema('SystemConfigResponseSchema', sysCfg.body);
+  const sysPatchStale = await request('PATCH', '/admin/system-config', {
+    body: { expected_revision: 99, patch: { server: { listen: '127.0.0.1:8788' } } },
+  });
+  expectError('PATCH /admin/system-config stale -> 409', sysPatchStale, 409, 'conflict');
+  const sysPatch = await request('PATCH', '/admin/system-config', {
+    body: { expected_revision: 0, patch: { server: { listen: '127.0.0.1:8788' } } },
+  });
+  check(
+    'PATCH /admin/system-config updates overrides + restart_required',
+    sysPatch.status === 200 &&
+      sysPatch.body.revision === 1 &&
+      sysPatch.body.values.server.listen === '127.0.0.1:8788' &&
+      sysPatch.body.restart_required === true,
+  );
+  assertSchema('SystemConfigPatchResponseSchema', sysPatch.body);
+  const status = await request('GET', '/admin/status');
+  check(
+    'GET /admin/status runtime snapshot',
+    status.status === 200 &&
+      typeof status.body.started_at === 'number' &&
+      typeof status.body.version === 'string' &&
+      typeof status.body.listen === 'string' &&
+      Array.isArray(status.body.restart_reasons) &&
+      typeof status.body.restart_required === 'boolean' &&
+      status.body.companion.state === 'stopped' &&
+      typeof status.body.compression.enabled === 'boolean',
+  );
+  assertSchema('SyscontrolStatusSchema', status.body);
+  const restart = await request('POST', '/admin/restart', { body: {} });
+  check('POST /admin/restart accepted', restart.status === 200 && restart.body.accepted === true);
+  assertSchema('AdminOpsAcceptedResponseSchema', restart.body);
+  const relisten = await request('POST', '/admin/relisten', { body: {} });
+  check('POST /admin/relisten accepted', relisten.status === 200 && relisten.body.accepted === true);
+  const companionStart = await request('POST', '/admin/companion/start', { body: {} });
+  check('POST /admin/companion/start', companionStart.status === 200 && companionStart.body.status.running === true && companionStart.body.status.ready === true);
+  assertSchema('CompanionActionResponseSchema', companionStart.body);
+  const companionStop = await request('POST', '/admin/companion/stop', { body: {} });
+  check('POST /admin/companion/stop', companionStop.status === 200 && companionStop.body.status.running === false);
+  const companionBad = await request('POST', '/admin/companion/explode', { body: {} });
+  expectError('POST /admin/companion invalid action -> 400', companionBad, 400, 'validation');
+
+  const backups = await request('GET', '/admin/backups');
+  check('GET /admin/backups lists summaries', backups.status === 200 && backups.body.backups.length === 1 && backups.body.backups[0].name && !('manifest' in backups.body.backups[0]));
+  assertSchema('BackupsResponseSchema', backups.body);
+  const backupGet = await request('GET', `/admin/backups/${backups.body.backups[0].name}`);
+  check('GET /admin/backups/{name} returns manifest', backupGet.status === 200 && backupGet.body.manifest.format === 'chronicles-backup' && backupGet.body.manifest.files.length >= 1);
+  assertSchema('BackupDetailResponseSchema', backupGet.body);
+  const backupCreate = await request('POST', '/admin/backups', { body: {} });
+  check('POST /admin/backups creates backup', backupCreate.status === 200 && backupCreate.body.backup.name && backupCreate.body.backup.bytes > 0);
+  assertSchema('BackupResponseSchema', backupCreate.body);
+  const pending0 = await request('GET', '/admin/backups/pending');
+  check('GET /admin/backups/pending empty', pending0.status === 200 && pending0.body.pending === false);
+  assertSchema('PendingBackupResponseSchema', pending0.body);
+  const backupName = backupCreate.body.backup.name;
+  const restore = await request('POST', `/admin/backups/${backupName}/restore`, { body: {} });
+  check(
+    'POST /admin/backups/{name}/restore stages pending restore',
+    restore.status === 200 && restore.body.restart_required === true && restore.body.pending.source === backupName && typeof restore.body.pending.staged === 'string',
+  );
+  assertSchema('RestoreStagedResponseSchema', restore.body);
+  const pending1 = await request('GET', '/admin/backups/pending');
+  check('pending restore visible', pending1.status === 200 && pending1.body.pending === true && pending1.body.restore.source === backupName);
+  const statusAfterRestore = await request('GET', '/admin/status');
+  check('admin status reports pending restore', statusAfterRestore.body.pending_restore && statusAfterRestore.body.pending_restore.source === backupName);
+  const backupDelete = await request('DELETE', `/admin/backups/${backupName}`, { body: {} });
+  check('DELETE admin backup ok', backupDelete.status === 200);
+  const backupDeletedGet = await request('GET', `/admin/backups/${backupName}`);
+  expectError('GET deleted backup -> 404', backupDeletedGet, 404, 'not_found');
+
+  const rotate = await request('POST', '/admin/keys/rotate', { body: {} });
+  check('POST /admin/keys/rotate returns new key', rotate.status === 200 && rotate.body.key.id && rotate.body.key.retired_at === 0);
+  assertSchema('RotateSigningKeyResponseSchema', rotate.body);
+
+  // 12. Sessions revoke, profile reset, logout, kick-all, password change ---
+  const jar2 = new Map();
+  const login2 = await request('POST', '/auth/login', { jar: jar2, body: { username: 'admin', password: 'admin' } });
+  check('second login session ok', login2.status === 200 && jar2.has('cd_access'));
+  const jar3 = new Map();
+  await request('POST', '/auth/login', { jar: jar3, body: { username: 'admin', password: 'admin' } });
+  const sessions2 = await request('GET', '/account/sessions');
+  check('multiple sessions listed', sessions2.status === 200 && sessions2.body.sessions.length >= 3);
+  const otherSession = sessions2.body.sessions.find((s) => !s.current);
+  const revokeOther = await request('DELETE', `/account/sessions/${otherSession.id}`, { body: {} });
+  check('DELETE /account/sessions/{id} revokes family', revokeOther.status === 200 && revokeOther.body.revoked.id === otherSession.id && revokeOther.body.revoked.revoked_at > 0);
+  assertSchema('RevokeSessionResponseSchema', revokeOther.body);
+  const revokeOthers = await request('POST', '/account/sessions/revoke-others', { body: {} });
+  check('POST /account/sessions/revoke-others', revokeOthers.status === 200 && Number.isInteger(revokeOthers.body.revoked));
+  assertSchema('RevokeOtherSessionsResponseSchema', revokeOthers.body);
+  const jar2Check = await request('GET', '/account', { jar: jar2 });
+  expectError('revoked session rejected -> 401', jar2Check, 401, 'unauthorized');
+
+  // UI-state row before reset
+  await request('PUT', '/ui-state/default/ui.prefs/preReset?scope=ui', { body: { revision: 0, value: { keep: false } } });
+  const profileBeforeReset = await request('GET', '/profile/config');
+  const reset = await request('POST', '/profile/reset', { body: { keep_connections: true, keep_secrets: true } });
+  check(
+    'POST /profile/reset restores defaults and clears ui-state',
+    reset.status === 200 &&
+      reset.body.revision > profileBeforeReset.body.revision &&
+      reset.body.values.generation.temperature === 0.8 &&
+      typeof reset.body.catalog_hash === 'string',
+  );
+  assertSchema('ProfileResetResponseSchema', reset.body);
+  const afterResetRow = await request('GET', '/ui-state/default/ui.prefs/preReset?scope=ui');
+  expectError('profile reset clears ui-state rows -> 404', afterResetRow, 404, 'not_found');
+  const connsAfterReset = await request('GET', '/connections');
+  check('profile reset keep_connections retains connections', connsAfterReset.status === 200 && connsAfterReset.body.connections.length === 3);
+
+  // Logout / login flow
+  const logout = await request('POST', '/auth/logout', { body: {} });
+  check('POST /auth/logout ok + clears cookies', logout.status === 200 && cookieJar.size === 0);
+  const afterLogout = await request('GET', '/chats');
+  expectError('logged out session route -> 401', afterLogout, 401, 'unauthorized');
+  const statusOut = await request('GET', '/auth/status');
+  check('auth status unauthenticated after logout', statusOut.status === 200 && statusOut.body.authenticated === false);
+  const loginBack = await request('POST', '/auth/login', { body: { username: 'admin', password: 'admin' } });
+  check('login after logout works', loginBack.status === 200 && loginBack.body.account.id === 'u1');
+
+  // Admin kick-all sessions
+  const kickAll = await request('POST', '/admin/sessions/kick-all', { body: {} });
+  check('POST /admin/sessions/kick-all revokes sessions', kickAll.status === 200 && kickAll.body.revoked >= 1);
+  assertSchema('KickAllSessionsResponseSchema', kickAll.body);
+  const afterKick = await request('GET', '/account');
+  expectError('kicked session rejected -> 401', afterKick, 401, 'unauthorized');
+
+  // Account password change
+  const pwJar = new Map();
+  const pwLogin = await request('POST', '/auth/login', { jar: pwJar, body: { username: 'admin', password: 'admin' } });
+  check('login before password change', pwLogin.status === 200);
+  const pwBad = await request('POST', '/account/password', {
+    jar: pwJar,
+    body: { current_password: 'wrong', new_password: 'newadminpass' },
+  });
+  expectError('POST /account/password wrong current -> 401', pwBad, 401, 'unauthorized');
+  const pwChange = await request('POST', '/account/password', {
+    jar: pwJar,
+    body: { current_password: 'admin', new_password: 'newadminpass' },
+  });
+  check('POST /account/password changes password', pwChange.status === 200 && pwJar.size === 0);
+  const pwOldLogin = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'admin', password: 'admin' } });
+  expectError('login with old password rejected', pwOldLogin, 401, 'unauthorized');
+  const pwNewLogin = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'admin', password: 'newadminpass' } });
+  check('login with new password works', pwNewLogin.status === 200 && pwNewLogin.body.account.id === 'u1');
+
+  // Unknown route / method envelopes
+  const unknownRoute = await request('GET', '/chats/c1/not-a-route');
+  expectError('unknown API path -> 404 JSON envelope', unknownRoute, 404, 'not_found');
+  const wrongMethod = await request('DELETE', '/capabilities', { body: {} });
+  check('known path wrong method -> 405 with Allow', wrongMethod.status === 405 && String(wrongMethod.headers.get('allow') ?? '').includes('GET'), `status=${wrongMethod.status} allow=${wrongMethod.headers.get('allow')}`);
+  assertSchema('ErrorEnvelopeSchema', wrongMethod.body, '405');
+
+  console.log(`mock-smoke: ${results.length} checks passed`);
+}
+
+let exitCode = 0;
+try {
+  await main();
+} catch (error) {
+  console.error(`mock-smoke: FAILED - ${error instanceof Error ? error.message : String(error)}`);
+  if (error instanceof Error && error.stack) console.error(error.stack);
+  exitCode = 1;
+} finally {
+  try {
+    server.closeAllConnections?.();
+  } catch {
+    // ignore
+  }
+  await new Promise((resolve) => server.close(() => resolve()));
+  resetMockState();
+}
+process.exit(exitCode);

@@ -1,0 +1,59 @@
+# Defaults and seeding
+
+**Purpose.** Ship the content the server runs on (prompt definitions, guided templates/schemas, runtime config defaults, template catalogs) and materialize it into profile config with provenance, so updates never clobber user edits and every value has an origin.
+
+## Shipped content
+
+- Layout under `server/defaults/` (copied next to the binary as `defaults/` in packaged builds): prompt definitions (`defines/`: `guided_{universe,scenario,greeting,character}.jsonc` strict `{kind,version,template,schema}` and `promptbook.jsonc` strict `{version, entries:[...]}`), runtime config catalogs (`configs/`: app, profile catalog v4, scroll), and import/template catalogs (universes, characters); adapted legacy response regex seeds (`image_tag`, `preplan_summary`) ship inside the profile catalog values; legacy raw card/config shapes are never loaded at runtime.
+- JSONC syntax is lenient (comments, trailing commas, text blocks); schema validation is strict: unknown keys, wrong types, empty schema/invalid guided or promptbook define shapes fail startup naming file and dotted key. No built-in Go fallback copy; a missing defaults directory is an error.
+- Guided define template contract: single-pass `{{NAME}}`, at most one `{{IF NAME}}...{{END}}`, exactly one `{{BRIEF}}`, runtime macros pass through literally; profile overrides `guided.<kind>.template`/`.schema` override shipped define; unresolved tags fail typed at render/preview.
+- Deployment overrides merge after shipped configs and are restricted to declared namespaces; prompt/define files are shipped-only.
+
+## Seeding
+
+- One seed manager owns all seed units: profile domains (party, image, history, generation, guided, compression, prompting), scroll, and the `promptbook` preset unit (shipped entries seeded into profile `promptbook_entry` with stable ids `user_agency`, `image_trigger`, through the promptbook manager within seed transactions; shipped `prompting.promptbook` stays `[]`; legacy `default_ref` dropped; no auto-attach).
+- `ApplyMissing` writes only leaves absent from profile config and only absent seeded promptbook ids; reruns are idempotent and never overwrite edited config leaves or edited promptbook entries.
+- Provenance per leaf (including `promptbook.<id>` entries): status (`seeded|edited|missing`), source version, leaf hash/fingerprint (normalizing line endings/trailing spaces). Catalog version = hash of unit ids and versions (including promptbook define version). Reimport/reset can restore selected units including `promptbook`; profile reset clears promptbook entries via libraries reset hook then re-applies missing seeds.
+- Skip: a catalog-hash marker suppresses update prompts for that version; only the explicit skip action writes it.
+- Reimport/reset: reimport validates selected unit/leaf ids and resets only those leaves (object subtrees delete profile-only keys via null); profile reset clears content, provenance, and UI-state rows, re-applies missing seeds, and keeps/clears connections and secrets only by explicit flag.
+- Prompt updates never silently overwrite edited leaves; outdated units are listed until the user updates or resets them.
+
+## Reads
+
+- `GET /defaults`: shipped view with sources/provenance; never profile overrides.
+- `GET /profile/effective`: effective profile values (config resolver).
+- Seed/reset operations are explicit routes; startup applies missing seeds idempotently through the profile bootstrap manager.
+
+## Ownership
+
+| Concern | Owner | Rule |
+|---|---|---|
+| Load and validate shipped content | defaults manager | strict, source-labeled |
+| Apply, diff, reset, skip seeds | seed manager | only writer of seed markers and provenance |
+| Profile config values | profile-config manager | seed manager requests patches through it |
+| Guided template/schema defaults | defaults (guided) | shipped strict define files loaded/validated by defaults; resolved by guided manager with profile overrides |
+| Promptbook preset entries | defaults define + seed manager (writer promptbook manager) | stable seeded ids; missing-only apply + provenance; edits never overwritten |
+
+## Invariants
+
+- Shipped content is validated at startup; malformed content prevents boot with the exact file/key.
+- ApplyMissing never overwrites edited values; reimport touches only selected leaves.
+- One seed mechanism and one provenance store; no hidden marker keys in user config.
+- Defaults reads are pure; seed and reset operations are explicit and auditable.
+
+## Failure modes
+
+- Missing/invalid defaults or template -> startup failure with file/key.
+- Partial write during seed -> per-step transactions; the next open re-applies missing leaves.
+- Unknown unit/leaf id in reimport -> 400 with nothing changed.
+- Reset failure -> error reported; state remains consistent with its transaction boundary.
+
+## Future hooks
+
+- **D-170:** server compression policy moves to system config/seed; profile seed carries browser knobs only; profile server fields rejected.
+- New domains register seed units and provenance without new marker keys.
+- **D-106** template catalogs and **D-121/D-038** bundles use library formats.
+
+## Dropped legacy
+
+- Second seed path (space-open preset markers for regex/promptbook); marker keys (`defaults_imported`, `defaults_seeded`, ...); legacy lenient single-file defaults and snapshot conversions; legacy compression/scroll migrations; `templates/` naming drift; Go fallback prompt copies.

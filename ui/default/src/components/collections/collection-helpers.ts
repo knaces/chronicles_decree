@@ -1,0 +1,714 @@
+import type { JsonObject } from '@/contracts/common';
+import type { JSONBundle, Tally } from '@/contracts/wire.generated';
+import type { CollectionDraft, CollectionKind } from '@/stores';
+
+// Pure helpers for the reusable collection workspace, editor shell, JSON/form
+// editors, import/export tally formatting, guided merge, and selection/
+// virtualization. No Vue/sync imports so they can be unit tested in Node.
+
+export interface ValidationIssue {
+  path: string;
+  message: string;
+}
+
+export interface FilterChipOption {
+  label: string;
+  value: string;
+}
+
+export interface FilterChipDef {
+  key: string;
+  label: string;
+  options: FilterChipOption[];
+}
+
+export interface SortOptionDef {
+  label: string;
+  key: string;
+  dir: 'asc' | 'desc';
+}
+
+export interface RowBadge {
+  label: string;
+  severity?: 'secondary' | 'success' | 'info' | 'warn' | 'danger' | 'contrast';
+}
+
+export interface EditorSectionDef {
+  id: string;
+  label: string;
+}
+
+export interface EditorCommandDef {
+  id: string;
+  label: string;
+  disabled?: boolean;
+  reason?: string;
+  onClick: () => void | Promise<void>;
+}
+
+export interface RowMenuItem {
+  label: string;
+  command?: () => void;
+  disabled?: boolean;
+  separator?: boolean;
+}
+
+export interface BulkActionDef {
+  id: string;
+  label: string;
+  severity?: 'secondary' | 'success' | 'warn' | 'danger';
+  /** Return confirm text (naming count) when the action needs confirmation. */
+  confirm?: (count: number) => string;
+}
+
+export interface WindowRange {
+  start: number;
+  end: number;
+  offset: number;
+}
+
+/** Virtualization threshold: above this many rows, window the fixed-height list. */
+export const VIRTUALIZE_ABOVE = 50;
+export const ROW_HEIGHT_PX = 56;
+/** Duration the footer shows the transient "Saved" state after a save echo. */
+export const SAVED_FLASH_MS = 2000;
+
+/** Prompt surfaces accepted by the server promptscope vocabulary. */
+export type PromptScope = 'user' | 'party' | 'universe';
+
+/** Prompt surface options shared by cards, lore, scenarios, and promptbook. */
+export const PROMPT_SCOPE_OPTIONS: Array<{ label: string; value: PromptScope }> = [
+  { label: 'User', value: 'user' },
+  { label: 'Party', value: 'party' },
+  { label: 'Universe', value: 'universe' },
+];
+
+export function scopeSummary(scopes: unknown): string {
+  if (!Array.isArray(scopes) || scopes.length === 0) return 'All surfaces';
+  return scopes.filter((entry): entry is string => typeof entry === 'string').join(', ');
+}
+
+// --- JSON helpers -----------------------------------------------------------
+
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export type JsonParseResult =
+  | { ok: true; value: unknown }
+  | { ok: false; error: string };
+
+/** Parse arbitrary JSON text with a human-readable parse error. */
+export function parseJsonText(text: string): JsonParseResult {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return { ok: false, error: 'JSON is empty' };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON' };
+  }
+  if (parsed === undefined) return { ok: false, error: 'JSON value is empty' };
+  return { ok: true, value: parsed };
+}
+
+export type JsonObjectParseResult =
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; error: string };
+
+/** Parse JSON text and require a plain object ({ ... }). */
+export function parseJsonObject(text: string): JsonObjectParseResult {
+  const parsed = parseJsonText(text);
+  if (!parsed.ok) return parsed;
+  if (!isPlainObject(parsed.value)) {
+    return { ok: false, error: 'Expected a JSON object ({ ... })' };
+  }
+  return { ok: true, value: parsed.value };
+}
+
+export function formatJson(value: unknown): string {
+  return JSON.stringify(value === undefined ? {} : value, null, 2);
+}
+
+/** Structural equality for JSON-like values (used to sync JSON editor text). */
+export function deepEqualJson(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      if (!deepEqualJson(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const aKeys = Object.keys(a).filter((key) => a[key] !== undefined);
+    const bKeys = Object.keys(b).filter((key) => b[key] !== undefined);
+    if (aKeys.length !== bKeys.length) return false;
+    for (const key of aKeys) {
+      if (!(key in b)) return false;
+      if (!deepEqualJson(a[key], b[key])) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** Convert any JSON-ish draft value into a JSON-safe object (drops undefined). */
+export function toJsonSafeObject(value: unknown): JsonObject {
+  if (!isPlainObject(value)) return {};
+  try {
+    const cloned = JSON.parse(JSON.stringify(value)) as unknown;
+    return isPlainObject(cloned) ? (cloned as JsonObject) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Read a dotted path from a nested JSON-like value. */
+export function getPathValue(value: unknown, path: string): unknown {
+  if (!path) return value;
+  let cursor: unknown = value;
+  for (const part of path.split('.')) {
+    if (Array.isArray(cursor)) {
+      const index = Number(part);
+      if (!Number.isInteger(index)) return undefined;
+      cursor = cursor[index];
+    } else if (isPlainObject(cursor)) {
+      cursor = cursor[part];
+    } else {
+      return undefined;
+    }
+  }
+  return cursor;
+}
+
+// --- Tag / keyword lists ----------------------------------------------------
+
+/** Split comma or newline separated text into trimmed non-empty entries. */
+export function parseTagList(text: string, dedupe = false): string[] {
+  const parts = text
+    .split(/[,\n]/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  if (!dedupe) return parts;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of parts) {
+    if (seen.has(part)) continue;
+    seen.add(part);
+    out.push(part);
+  }
+  return out;
+}
+
+export function formatTagList(value: unknown): string {
+  if (!Array.isArray(value)) return '';
+  return value.filter((entry): entry is string => typeof entry === 'string').join(', ');
+}
+
+// --- Immutable list helpers -------------------------------------------------
+
+export function asArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+export function updateListItem<T>(list: readonly T[], index: number, patch: Partial<T>): T[] {
+  if (index < 0 || index >= list.length) return [...list];
+  const next = [...list];
+  next[index] = { ...(list[index] as T), ...patch };
+  return next;
+}
+
+export function replaceListItem<T>(list: readonly T[], index: number, item: T): T[] {
+  if (index < 0 || index >= list.length) return [...list];
+  const next = [...list];
+  next[index] = item;
+  return next;
+}
+
+export function removeListItem<T>(list: readonly T[], index: number): T[] {
+  if (index < 0 || index >= list.length) return [...list];
+  return list.filter((_, i) => i !== index);
+}
+
+export function appendListItem<T>(list: readonly T[], item: T): T[] {
+  return [...list, item];
+}
+
+/** Move one list item up (-1) or down (+1); returns a new list. */
+export function moveListItem<T>(list: readonly T[], index: number, dir: -1 | 1): T[] {
+  const target = index + dir;
+  if (index < 0 || index >= list.length || target < 0 || target >= list.length) return [...list];
+  const next = [...list];
+  const item = next[index] as T;
+  next[index] = next[target] as T;
+  next[target] = item;
+  return next;
+}
+
+export function uniqueStrings(list: readonly string[]): string[] {
+  return [...new Set(list)];
+}
+
+// --- Selection --------------------------------------------------------------
+
+export interface SelectionSummary {
+  selected: number;
+  hidden: number;
+}
+
+/** Selection totals with the hidden (filtered-out) count kept selected. */
+export function selectionSummary(
+  selection: readonly string[],
+  visible: readonly { id: string }[],
+): SelectionSummary {
+  const visibleIds = new Set(visible.map((entity) => entity.id));
+  const hidden = selection.filter((id) => !visibleIds.has(id)).length;
+  return { selected: selection.length, hidden };
+}
+
+/** Unload guard applies only to dirty editor drafts (never composer drafts). */
+export function shouldWarnBeforeUnload(dirtyDraftCount: number): boolean {
+  return dirtyDraftCount > 0;
+}
+
+// --- Virtualization ---------------------------------------------------------
+
+/** Compute the visible slice for a fixed-row-height windowed list. */
+export function windowRange(
+  total: number,
+  scrollTop: number,
+  rowHeight: number,
+  viewportHeight: number,
+  overscan = 4,
+): WindowRange {
+  if (total <= 0 || rowHeight <= 0) return { start: 0, end: 0, offset: 0 };
+  const safeTop = Math.max(0, scrollTop);
+  const start = Math.max(0, Math.floor(safeTop / rowHeight) - overscan);
+  const visibleRows = Math.ceil(Math.max(viewportHeight, rowHeight) / rowHeight);
+  const end = Math.min(total, start + visibleRows + overscan * 2);
+  return { start, end, offset: start * rowHeight };
+}
+
+// --- Save status ------------------------------------------------------------
+
+export type SaveState = 'clean' | 'dirty' | 'saving' | 'saved' | 'error';
+
+export interface SaveStatusVM {
+  state: SaveState;
+  label: string;
+}
+
+export function isRecentlySaved(
+  savedAt: number | null | undefined,
+  now: number,
+  windowMs = SAVED_FLASH_MS,
+): boolean {
+  return typeof savedAt === 'number' && savedAt > 0 && now - savedAt >= 0 && now - savedAt < windowMs;
+}
+
+/** Derive the footer save indicator from the store draft (server echo aware). */
+export function saveStatusFor(
+  draft: Pick<CollectionDraft, 'dirty' | 'saving' | 'savedAt' | 'error'>,
+  now: number,
+): SaveStatusVM {
+  if (draft.saving) return { state: 'saving', label: 'Saving...' };
+  if (draft.error) return { state: 'error', label: 'Save failed' };
+  if (draft.dirty) return { state: 'dirty', label: 'Unsaved changes' };
+  if (isRecentlySaved(draft.savedAt, now)) return { state: 'saved', label: 'Saved' };
+  return { state: 'clean', label: 'Saved' };
+}
+
+// --- Validation / focus -----------------------------------------------------
+
+export interface RequiredFieldSpec {
+  path: string;
+  label: string;
+}
+
+/** Required-field issues over dotted paths; whitespace-only strings are empty. */
+export function requiredFieldIssues(
+  value: Record<string, unknown>,
+  fields: readonly RequiredFieldSpec[],
+): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  for (const field of fields) {
+    const current = getPathValue(value, field.path);
+    const empty =
+      current === undefined ||
+      current === null ||
+      (typeof current === 'string' && current.trim().length === 0);
+    if (empty) issues.push({ path: field.path, message: `${field.label} is required` });
+  }
+  return issues;
+}
+
+/** Stable DOM id for a field path (focus-first-invalid lookup target). */
+export function fieldDomId(path: string): string {
+  return `field-${path.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+}
+
+/**
+ * Focus the first invalid field control. Editors set `:id="fieldDomId(path)"`
+ * on the control (or wrapper); the first focusable descendant is focused.
+ */
+export function focusFirstInvalid(
+  issues: readonly ValidationIssue[],
+  root?: { getElementById?: (id: string) => unknown } | null,
+): boolean {
+  const first = issues[0];
+  if (!first) return false;
+  const host = root ?? (typeof document !== 'undefined' ? document : null);
+  if (!host || typeof host.getElementById !== 'function') return false;
+  const element = host.getElementById(fieldDomId(first.path)) as
+    | { focus?: () => void; querySelector?: (selector: string) => unknown; scrollIntoView?: (opts?: unknown) => void }
+    | null;
+  if (!element) return false;
+  try {
+    element.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  } catch {
+    // scrollIntoView is optional/environment-dependent; focus still applies.
+  }
+  const focusable = element.querySelector?.(
+    'input, textarea, select, button, [tabindex]:not([tabindex="-1"])',
+  ) as { focus?: () => void } | null | undefined;
+  if (focusable && typeof focusable.focus === 'function') {
+    focusable.focus();
+    return true;
+  }
+  if (typeof element.focus === 'function') {
+    element.focus();
+    return true;
+  }
+  return false;
+}
+
+// --- Import / export helpers ------------------------------------------------
+
+export type BundleParseResult =
+  | { ok: true; bundle: JSONBundle }
+  | { ok: false; error: string };
+
+/** Parse and structurally validate a server JSON bundle (`{format, version, kind, items}`). */
+export function parseBundleText(text: string, expectedKind?: string): BundleParseResult {
+  const parsed = parseJsonText(text);
+  if (!parsed.ok) return parsed;
+  if (!isPlainObject(parsed.value)) {
+    return { ok: false, error: 'Expected a JSON bundle object' };
+  }
+  const raw = parsed.value;
+  if (typeof raw.format !== 'string' || raw.format.length === 0) {
+    return { ok: false, error: 'Bundle "format" is required' };
+  }
+  if (typeof raw.version !== 'number' || !Number.isInteger(raw.version)) {
+    return { ok: false, error: 'Bundle "version" must be an integer' };
+  }
+  if (typeof raw.kind !== 'string' || raw.kind.length === 0) {
+    return { ok: false, error: 'Bundle "kind" is required' };
+  }
+  if (expectedKind && raw.kind !== expectedKind) {
+    return { ok: false, error: `Bundle kind "${raw.kind}" does not match "${expectedKind}"` };
+  }
+  if (!Array.isArray(raw.items)) {
+    return { ok: false, error: 'Bundle "items" must be an array' };
+  }
+  return {
+    ok: true,
+    bundle: {
+      format: raw.format,
+      version: raw.version,
+      kind: raw.kind,
+      items: raw.items,
+    },
+  };
+}
+
+const TALLY_LABELS: Array<[keyof Tally, string]> = [
+  ['added', 'added'],
+  ['updated', 'updated'],
+  ['overwritten', 'overwritten'],
+  ['renamed', 'renamed'],
+  ['duplicate', 'duplicate'],
+  ['skipped', 'skipped'],
+];
+
+/** Format a server `library.Tally` as one compact line (only non-zero buckets). */
+export function formatImportTally(tally: Tally | null | undefined): string {
+  if (!tally) return 'No import result';
+  const parts: string[] = [];
+  let total = 0;
+  for (const [key, label] of TALLY_LABELS) {
+    const count = tally[key];
+    if (typeof count === 'number' && count > 0) {
+      parts.push(`${label} ${count}`);
+      total += count;
+    }
+  }
+  if (parts.length === 0) return 'No item changes';
+  return `Total ${total}: ${parts.join(', ')}`;
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  added: 'Added',
+  updated: 'Updated',
+  overwritten: 'Overwritten',
+  renamed: 'Renamed',
+  skipped: 'Skipped',
+  duplicate: 'Duplicate',
+  error: 'Failed',
+};
+
+export function importActionLabel(action: string): string {
+  return ACTION_LABELS[action] ?? action;
+}
+
+/** Back-compat alias used by shared-file import views. */
+export function decisionActionLabel(action: string): string {
+  return importActionLabel(action);
+}
+
+export function importActionSeverity(
+  action: string,
+): 'success' | 'info' | 'warn' | 'danger' | 'secondary' {
+  switch (action) {
+    case 'error':
+      return 'danger';
+    case 'skipped':
+    case 'duplicate':
+      return 'secondary';
+    case 'renamed':
+      return 'warn';
+    case 'updated':
+    case 'overwritten':
+      return 'info';
+    default:
+      return 'success';
+  }
+}
+
+/** Collection kinds with server bundle import/export adapters. */
+export const BUNDLE_KINDS: readonly CollectionKind[] = [
+  'universes',
+  'characters',
+  'lorebooks',
+  'promptbook',
+];
+
+/** Collection kinds with tar.zst archive export adapters. */
+export const ARCHIVE_KINDS: readonly CollectionKind[] = ['universes', 'characters'];
+
+export function supportsBundle(kind: CollectionKind): boolean {
+  return BUNDLE_KINDS.includes(kind);
+}
+
+export function supportsArchive(kind: CollectionKind): boolean {
+  return ARCHIVE_KINDS.includes(kind);
+}
+
+// --- Guided merge (artifacts -> draft values, pure) -------------------------
+
+export interface GuidedArtifactLike {
+  kind: string;
+  artifact: unknown;
+}
+
+export interface GuidedMergeOutcome {
+  value: Record<string, unknown>;
+  applied: string[];
+  ignored: string[];
+}
+
+function cloneJsonRecord(value: Record<string, unknown>): Record<string, unknown> {
+  try {
+    const cloned = JSON.parse(JSON.stringify(value)) as unknown;
+    if (isPlainObject(cloned)) return cloned;
+  } catch {
+    // fall through to shallow clone
+  }
+  return { ...value };
+}
+
+function asStringArray(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  if (!value.every((entry) => typeof entry === 'string')) return null;
+  return [...(value as string[])];
+}
+
+function nestedRecord(parent: Record<string, unknown>, key: string): Record<string, unknown> {
+  const current = parent[key];
+  if (isPlainObject(current)) return current;
+  const created: Record<string, unknown> = {};
+  parent[key] = created;
+  return created;
+}
+
+/**
+ * Merge accepted guided artifacts (universe | scenario | greeting) into a
+ * universe card draft value (real `data` shape). Returns the next value plus
+ * applied/ignored kinds, or null when there are no artifacts.
+ */
+export function mergeGuidedIntoUniverse(
+  card: Record<string, unknown>,
+  artifacts: readonly GuidedArtifactLike[],
+): GuidedMergeOutcome | null {
+  if (artifacts.length === 0) return null;
+  const next = cloneJsonRecord(card);
+  const data = nestedRecord(next, 'data');
+  const applied: string[] = [];
+  const ignored: string[] = [];
+
+  for (const item of artifacts) {
+    const artifact = isPlainObject(item.artifact) ? item.artifact : null;
+    if (!artifact) {
+      ignored.push(item.kind);
+      continue;
+    }
+    if (item.kind === 'universe') {
+      if (typeof artifact.name === 'string' && artifact.name.trim().length > 0) {
+        next.name = artifact.name.trim();
+      }
+      const tags = asStringArray(artifact.tags);
+      if (tags) next.tags = tags;
+      for (const key of ['note', 'example', 'party_example'] as const) {
+        if (typeof artifact[key] === 'string') data[key] = artifact[key];
+      }
+      for (const key of ['instructions', 'post_instructions'] as const) {
+        if (Array.isArray(artifact[key])) data[key] = artifact[key];
+      }
+      applied.push('universe');
+    } else if (item.kind === 'scenario') {
+      if (typeof artifact.name !== 'string' || artifact.name.trim().length === 0) {
+        ignored.push('scenario');
+        continue;
+      }
+      const scenarios = Array.isArray(data.scenarios) ? [...data.scenarios] : [];
+      scenarios.push(artifact);
+      data.scenarios = scenarios;
+      applied.push('scenario');
+    } else if (item.kind === 'greeting') {
+      const greetings = asStringArray(artifact.greetings);
+      if (!greetings) {
+        ignored.push('greeting');
+        continue;
+      }
+      const scenarios: unknown[] = Array.isArray(data.scenarios) ? [...data.scenarios] : [];
+      if (scenarios.length === 0) {
+        scenarios.push({ name: 'Guided scenario', greetings });
+      } else {
+        const rawFirst = scenarios[0];
+        const first: Record<string, unknown> = isPlainObject(rawFirst)
+          ? { ...rawFirst }
+          : { name: 'Scenario' };
+        const existing = asStringArray(first.greetings) ?? [];
+        first.greetings = [...existing, ...greetings];
+        scenarios[0] = first;
+      }
+      data.scenarios = scenarios;
+      applied.push('greeting');
+    } else {
+      ignored.push(item.kind);
+    }
+  }
+  return { value: next, applied, ignored };
+}
+
+/**
+ * Merge accepted guided artifacts (character) into a character sheet draft
+ * value (real `data` shape). Returns null when there are no artifacts.
+ */
+export function mergeGuidedIntoCharacter(
+  sheet: Record<string, unknown>,
+  artifacts: readonly GuidedArtifactLike[],
+): GuidedMergeOutcome | null {
+  if (artifacts.length === 0) return null;
+  const next = cloneJsonRecord(sheet);
+  const data = nestedRecord(next, 'data');
+  const applied: string[] = [];
+  const ignored: string[] = [];
+
+  for (const item of artifacts) {
+    const artifact = isPlainObject(item.artifact) ? item.artifact : null;
+    if (!artifact || item.kind !== 'character') {
+      ignored.push(item.kind);
+      continue;
+    }
+    if (typeof artifact.name === 'string' && artifact.name.trim().length > 0) {
+      next.name = artifact.name.trim();
+    }
+    const tags = asStringArray(artifact.tags);
+    if (tags) next.tags = tags;
+    if (typeof artifact.persona === 'boolean') next.persona = artifact.persona;
+    if (typeof artifact.personality === 'string') data.personality = artifact.personality;
+    if (typeof artifact.example === 'string') data.example = artifact.example;
+    for (const key of ['description', 'notes'] as const) {
+      const block = artifact[key];
+      if (isPlainObject(block) && typeof block.content === 'string') {
+        const existing = isPlainObject(data[key]) ? (data[key] as Record<string, unknown>) : {};
+        data[key] = { ...existing, content: block.content };
+      }
+    }
+    applied.push('character');
+  }
+  return { value: next, applied, ignored };
+}
+
+// --- Library sections -------------------------------------------------------
+
+/** Map a library route segment to its collections store kind. */
+export type LibrarySection = 'universes' | 'characters' | 'lorebook' | 'promptbook';
+export const LIBRARY_SECTIONS: readonly LibrarySection[] = [
+  'universes',
+  'characters',
+  'lorebook',
+  'promptbook',
+];
+
+export const LIBRARY_SECTION_TITLES: Record<LibrarySection, string> = {
+  universes: 'Universes',
+  characters: 'Characters',
+  lorebook: 'Lorebooks',
+  promptbook: 'Promptbook',
+};
+
+export function isLibrarySection(value: string): value is LibrarySection {
+  return (LIBRARY_SECTIONS as readonly string[]).includes(value);
+}
+
+// --- Misc -------------------------------------------------------------------
+
+/** Create a client-side id for locally tracked items. */
+export function newLocalId(prefix: string): string {
+  const cryptoObj = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  const raw = cryptoObj?.randomUUID
+    ? cryptoObj.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}:${raw}`;
+}
+
+/** Copy arbitrary text to the clipboard; resolves false when unavailable. */
+export async function copyToClipboard(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Clipboard permission/availability errors fall through to false.
+  }
+  return false;
+}
+
+/** Compact human byte size for media asset metadata. */
+export function formatByteSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const rounded = Number.isInteger(value) ? String(value) : value >= 10 ? value.toFixed(0) : value.toFixed(1);
+  return `${rounded} ${units[unit]}`;
+}

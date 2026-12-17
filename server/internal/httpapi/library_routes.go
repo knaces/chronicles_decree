@@ -1,0 +1,466 @@
+package httpapi
+
+import (
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/bundle"
+	"chronicles-decree/server/internal/catalog"
+	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/promptbook"
+	"chronicles-decree/server/internal/quickreply"
+	"chronicles-decree/server/internal/sharing"
+	"chronicles-decree/server/internal/universe"
+)
+
+// RegisterLibraryRoutes registers the W2 content-library routes.
+func RegisterLibraryRoutes(reg *Registry, deps Deps) {
+	h := &handlers{deps: deps}
+
+	// Templates.
+	Register[NoRequest, TemplatesResponse](reg, http.MethodGet, "/library/templates",
+		"List shipped template catalog with imported state", AccessSession, h.listTemplates)
+	Register[TemplatesImportRequest, TemplatesImportResponse](reg, http.MethodPost, "/library/templates/import",
+		"Import selected templates using the shared decision contract", AccessSession, h.importTemplates)
+
+	// Universes.
+	Register[NoRequest, UniversesResponse](reg, http.MethodGet, "/universes",
+		"List universe cards", AccessSession, h.listUniverses)
+	Register[universe.CardInput, UniverseResponse](reg, http.MethodPost, "/universes",
+		"Create a universe card", AccessSession, h.createUniverse)
+	Register[NoRequest, UniverseResponse](reg, http.MethodGet, "/universes/{id}",
+		"Get a universe card by id", AccessSession, h.getUniverse)
+	Register[UniverseUpdateRequest, UniverseResponse](reg, http.MethodPut, "/universes/{id}",
+		"Update a universe card with revision CAS", AccessSession, h.updateUniverse)
+	Register[LibraryDeleteRequest, Empty](reg, http.MethodDelete, "/universes/{id}",
+		"Delete a universe card with revision CAS", AccessSession, h.deleteUniverse)
+
+	// Characters.
+	Register[NoRequest, CharactersResponse](reg, http.MethodGet, "/characters",
+		"List character sheets", AccessSession, h.listCharacters)
+	Register[character.SheetInput, CharacterResponse](reg, http.MethodPost, "/characters",
+		"Create a character sheet", AccessSession, h.createCharacter)
+	Register[NoRequest, CharacterResponse](reg, http.MethodGet, "/characters/{id}",
+		"Get a character sheet by id", AccessSession, h.getCharacter)
+	Register[CharacterUpdateRequest, CharacterResponse](reg, http.MethodPut, "/characters/{id}",
+		"Update a character sheet with revision CAS", AccessSession, h.updateCharacter)
+	Register[LibraryDeleteRequest, Empty](reg, http.MethodDelete, "/characters/{id}",
+		"Delete a character sheet with revision CAS", AccessSession, h.deleteCharacter)
+
+	// Lorebooks and entries.
+	Register[NoRequest, LorebooksResponse](reg, http.MethodGet, "/lorebooks",
+		"List user lorebooks", AccessSession, h.listLorebooks)
+	Register[lorebook.BookInput, LorebookResponse](reg, http.MethodPost, "/lorebooks",
+		"Create a user lorebook", AccessSession, h.createLorebook)
+	Register[NoRequest, LorebookDetailResponse](reg, http.MethodGet, "/lorebooks/{id}",
+		"Get a lorebook with its entries", AccessSession, h.getLorebook)
+	Register[LorebookUpdateRequest, LorebookResponse](reg, http.MethodPut, "/lorebooks/{id}",
+		"Update lorebook metadata with revision CAS", AccessSession, h.updateLorebook)
+	Register[LibraryDeleteRequest, Empty](reg, http.MethodDelete, "/lorebooks/{id}",
+		"Delete a lorebook and its entries with revision CAS", AccessSession, h.deleteLorebook)
+	Register[NoRequest, LorebookEntriesResponse](reg, http.MethodGet, "/lorebooks/{id}/entries",
+		"List a lorebook's entries", AccessSession, h.listLorebookEntries)
+	Register[lorebook.EntryInput, LorebookEntryResponse](reg, http.MethodPost, "/lorebooks/{id}/entries",
+		"Create a lorebook entry", AccessSession, h.createLorebookEntry)
+	Register[LorebookEntryUpdateRequest, LorebookEntryResponse](reg, http.MethodPut, "/lorebooks/{id}/entries/{entryId}",
+		"Update a lorebook entry with revision CAS", AccessSession, h.updateLorebookEntry)
+	Register[LibraryDeleteRequest, Empty](reg, http.MethodDelete, "/lorebooks/{id}/entries/{entryId}",
+		"Delete a lorebook entry with revision CAS", AccessSession, h.deleteLorebookEntry)
+
+	// Promptbook.
+	Register[NoRequest, PromptbookEntriesResponse](reg, http.MethodGet, "/promptbook",
+		"List promptbook entries", AccessSession, h.listPromptbook)
+	Register[promptbook.Input, PromptbookEntryResponse](reg, http.MethodPost, "/promptbook",
+		"Create a promptbook entry", AccessSession, h.createPromptbook)
+	Register[NoRequest, PromptbookEntryResponse](reg, http.MethodGet, "/promptbook/{id}",
+		"Get a promptbook entry by id", AccessSession, h.getPromptbook)
+	Register[PromptbookUpdateRequest, PromptbookEntryResponse](reg, http.MethodPut, "/promptbook/{id}",
+		"Update a promptbook entry with revision CAS", AccessSession, h.updatePromptbook)
+	Register[LibraryDeleteRequest, Empty](reg, http.MethodDelete, "/promptbook/{id}",
+		"Delete a promptbook entry with revision CAS", AccessSession, h.deletePromptbook)
+
+	// Quick replies.
+	Register[NoRequest, QuickRepliesResponse](reg, http.MethodGet, "/quick-replies",
+		"List quick replies", AccessSession, h.listQuickReplies)
+	Register[quickreply.Input, QuickReplyResponse](reg, http.MethodPost, "/quick-replies",
+		"Create a quick reply", AccessSession, h.createQuickReply)
+	Register[QuickReplyUpdateRequest, QuickReplyResponse](reg, http.MethodPut, "/quick-replies/{id}",
+		"Update a quick reply with revision CAS", AccessSession, h.updateQuickReply)
+	Register[LibraryDeleteRequest, Empty](reg, http.MethodDelete, "/quick-replies/{id}",
+		"Delete a quick reply with revision CAS", AccessSession, h.deleteQuickReply)
+	Register[QuickReplyReorderRequest, QuickRepliesResponse](reg, http.MethodPost, "/quick-replies/reorder",
+		"Reorder quick replies (listed first, unlisted keep relative order)", AccessSession, h.reorderQuickReplies)
+
+	// Bundles and archives.
+	Register[NoRequest, bundle.JSONBundle](reg, http.MethodGet, "/bundles/export/{kind}/{id}",
+		"Export one entity as a JSON bundle", AccessSession, h.exportBundle)
+	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/bundles/archive/{kind}/{id}",
+		"Export one universe or character as a tar.zst archive", AccessSession, h.exportArchive)
+	Register[BundleImportRequest, BundleImportResponse](reg, http.MethodPost, "/bundles/import",
+		"Import a JSON bundle atomically", AccessSession, h.importBundle)
+	RegisterStream[NoRequest, BundleImportResponse](reg, http.MethodPost, "/bundles/import-archive",
+		"Import a tar.zst archive atomically (?mode=)", AccessSession, h.importArchive)
+
+	// Shared drop folders.
+	Register[NoRequest, SharedFilesResponse](reg, http.MethodGet, "/shared-files",
+		"List shared drop-folder files (?root=public|profile)", AccessSession, h.listSharedFiles)
+	RegisterStream[NoRequest, []byte](reg, http.MethodGet, "/shared-files/{name}",
+		"Read a shared drop-folder file (?root=public|profile)", AccessSession, h.readSharedFile)
+}
+
+func (h *handlers) listTemplates(c *Call, _ NoRequest) (TemplatesResponse, error) {
+	list, err := c.Space.Catalog.ListTemplates(c.Context)
+	if err != nil {
+		return TemplatesResponse{}, err
+	}
+	return TemplatesResponse{Universes: list.Universes, Characters: list.Characters, Warnings: list.Warnings}, nil
+}
+
+func (h *handlers) importTemplates(c *Call, req TemplatesImportRequest) (TemplatesImportResponse, error) {
+	mode, err := library.ParseMode(req.Mode)
+	if err != nil {
+		return TemplatesImportResponse{}, err
+	}
+	res, err := c.Space.Catalog.ImportTemplates(c.Context, catalog.TemplateImportRequest{
+		Universes: req.Universes, Characters: req.Characters, Mode: mode,
+	})
+	if err != nil {
+		return TemplatesImportResponse{}, err
+	}
+	return TemplatesImportResponse{Tally: res.Tally, Unresolved: res.Unresolved, Warnings: res.Warnings}, nil
+}
+
+func (h *handlers) listUniverses(c *Call, _ NoRequest) (UniversesResponse, error) {
+	cards, err := c.Space.Universes.List(c.Context)
+	if err != nil {
+		return UniversesResponse{}, err
+	}
+	return UniversesResponse{Universes: cards}, nil
+}
+
+func (h *handlers) createUniverse(c *Call, req universe.CardInput) (UniverseResponse, error) {
+	card, err := c.Space.Universes.Create(c.Context, req)
+	if err != nil {
+		return UniverseResponse{}, err
+	}
+	return UniverseResponse{Universe: card}, nil
+}
+
+func (h *handlers) getUniverse(c *Call, _ NoRequest) (UniverseResponse, error) {
+	card, err := c.Space.Universes.Get(c.Context, c.Params["id"])
+	if err != nil {
+		return UniverseResponse{}, err
+	}
+	return UniverseResponse{Universe: card}, nil
+}
+
+func (h *handlers) updateUniverse(c *Call, req UniverseUpdateRequest) (UniverseResponse, error) {
+	card, err := c.Space.Universes.Update(c.Context, c.Params["id"], req.ExpectedRevision, req.CardInput)
+	if err != nil {
+		return UniverseResponse{}, err
+	}
+	return UniverseResponse{Universe: card}, nil
+}
+
+func (h *handlers) deleteUniverse(c *Call, req LibraryDeleteRequest) (Empty, error) {
+	if err := c.Space.Universes.Delete(c.Context, c.Params["id"], req.ExpectedRevision); err != nil {
+		return Empty{}, err
+	}
+	return Empty{}, nil
+}
+
+func (h *handlers) listCharacters(c *Call, _ NoRequest) (CharactersResponse, error) {
+	sheets, err := c.Space.Characters.List(c.Context)
+	if err != nil {
+		return CharactersResponse{}, err
+	}
+	return CharactersResponse{Characters: sheets}, nil
+}
+
+func (h *handlers) createCharacter(c *Call, req character.SheetInput) (CharacterResponse, error) {
+	sheet, err := c.Space.Characters.Create(c.Context, req)
+	if err != nil {
+		return CharacterResponse{}, err
+	}
+	return CharacterResponse{Character: sheet}, nil
+}
+
+func (h *handlers) getCharacter(c *Call, _ NoRequest) (CharacterResponse, error) {
+	sheet, err := c.Space.Characters.Get(c.Context, c.Params["id"])
+	if err != nil {
+		return CharacterResponse{}, err
+	}
+	return CharacterResponse{Character: sheet}, nil
+}
+
+func (h *handlers) updateCharacter(c *Call, req CharacterUpdateRequest) (CharacterResponse, error) {
+	sheet, err := c.Space.Characters.Update(c.Context, c.Params["id"], req.ExpectedRevision, req.SheetInput)
+	if err != nil {
+		return CharacterResponse{}, err
+	}
+	return CharacterResponse{Character: sheet}, nil
+}
+
+func (h *handlers) deleteCharacter(c *Call, req LibraryDeleteRequest) (Empty, error) {
+	if err := c.Space.Characters.Delete(c.Context, c.Params["id"], req.ExpectedRevision); err != nil {
+		return Empty{}, err
+	}
+	return Empty{}, nil
+}
+
+func (h *handlers) listLorebooks(c *Call, _ NoRequest) (LorebooksResponse, error) {
+	books, err := c.Space.Lorebooks.ListBooks(c.Context)
+	if err != nil {
+		return LorebooksResponse{}, err
+	}
+	return LorebooksResponse{Lorebooks: books}, nil
+}
+
+func (h *handlers) createLorebook(c *Call, req lorebook.BookInput) (LorebookResponse, error) {
+	book, err := c.Space.Lorebooks.CreateBook(c.Context, req)
+	if err != nil {
+		return LorebookResponse{}, err
+	}
+	return LorebookResponse{Lorebook: book}, nil
+}
+
+func (h *handlers) getLorebook(c *Call, _ NoRequest) (LorebookDetailResponse, error) {
+	book, err := c.Space.Lorebooks.GetBook(c.Context, c.Params["id"])
+	if err != nil {
+		return LorebookDetailResponse{}, err
+	}
+	entries, err := c.Space.Lorebooks.ListEntries(c.Context, book.ID)
+	if err != nil {
+		return LorebookDetailResponse{}, err
+	}
+	return LorebookDetailResponse{Lorebook: book, Entries: entries}, nil
+}
+
+func (h *handlers) updateLorebook(c *Call, req LorebookUpdateRequest) (LorebookResponse, error) {
+	book, err := c.Space.Lorebooks.UpdateBook(c.Context, c.Params["id"], req.ExpectedRevision, req.BookInput)
+	if err != nil {
+		return LorebookResponse{}, err
+	}
+	return LorebookResponse{Lorebook: book}, nil
+}
+
+func (h *handlers) deleteLorebook(c *Call, req LibraryDeleteRequest) (Empty, error) {
+	if err := c.Space.Lorebooks.DeleteBook(c.Context, c.Params["id"], req.ExpectedRevision); err != nil {
+		return Empty{}, err
+	}
+	return Empty{}, nil
+}
+
+func (h *handlers) listLorebookEntries(c *Call, _ NoRequest) (LorebookEntriesResponse, error) {
+	entries, err := c.Space.Lorebooks.ListEntries(c.Context, c.Params["id"])
+	if err != nil {
+		return LorebookEntriesResponse{}, err
+	}
+	return LorebookEntriesResponse{Entries: entries}, nil
+}
+
+func (h *handlers) createLorebookEntry(c *Call, req lorebook.EntryInput) (LorebookEntryResponse, error) {
+	entry, err := c.Space.Lorebooks.CreateEntry(c.Context, c.Params["id"], req)
+	if err != nil {
+		return LorebookEntryResponse{}, err
+	}
+	return LorebookEntryResponse{Entry: entry}, nil
+}
+
+func (h *handlers) updateLorebookEntry(c *Call, req LorebookEntryUpdateRequest) (LorebookEntryResponse, error) {
+	entry, err := c.Space.Lorebooks.UpdateEntry(c.Context, c.Params["id"], c.Params["entryId"], req.ExpectedRevision,
+		lorebook.EntryUpdate{Key: req.Key, Position: req.Position, Spec: req.Spec})
+	if err != nil {
+		return LorebookEntryResponse{}, err
+	}
+	return LorebookEntryResponse{Entry: entry}, nil
+}
+
+func (h *handlers) deleteLorebookEntry(c *Call, req LibraryDeleteRequest) (Empty, error) {
+	if err := c.Space.Lorebooks.DeleteEntry(c.Context, c.Params["id"], c.Params["entryId"], req.ExpectedRevision); err != nil {
+		return Empty{}, err
+	}
+	return Empty{}, nil
+}
+
+func (h *handlers) listPromptbook(c *Call, _ NoRequest) (PromptbookEntriesResponse, error) {
+	entries, err := c.Space.Promptbook.List(c.Context)
+	if err != nil {
+		return PromptbookEntriesResponse{}, err
+	}
+	return PromptbookEntriesResponse{Entries: entries}, nil
+}
+
+func (h *handlers) createPromptbook(c *Call, req promptbook.Input) (PromptbookEntryResponse, error) {
+	entry, err := c.Space.Promptbook.Create(c.Context, req)
+	if err != nil {
+		return PromptbookEntryResponse{}, err
+	}
+	return PromptbookEntryResponse{Entry: entry}, nil
+}
+
+func (h *handlers) getPromptbook(c *Call, _ NoRequest) (PromptbookEntryResponse, error) {
+	entry, err := c.Space.Promptbook.Get(c.Context, c.Params["id"])
+	if err != nil {
+		return PromptbookEntryResponse{}, err
+	}
+	return PromptbookEntryResponse{Entry: entry}, nil
+}
+
+func (h *handlers) updatePromptbook(c *Call, req PromptbookUpdateRequest) (PromptbookEntryResponse, error) {
+	entry, err := c.Space.Promptbook.Update(c.Context, c.Params["id"], req.ExpectedRevision, req.Input)
+	if err != nil {
+		return PromptbookEntryResponse{}, err
+	}
+	return PromptbookEntryResponse{Entry: entry}, nil
+}
+
+func (h *handlers) deletePromptbook(c *Call, req LibraryDeleteRequest) (Empty, error) {
+	if err := c.Space.Promptbook.Delete(c.Context, c.Params["id"], req.ExpectedRevision); err != nil {
+		return Empty{}, err
+	}
+	return Empty{}, nil
+}
+
+func (h *handlers) listQuickReplies(c *Call, _ NoRequest) (QuickRepliesResponse, error) {
+	entries, err := c.Space.QuickReplies.List(c.Context)
+	if err != nil {
+		return QuickRepliesResponse{}, err
+	}
+	return QuickRepliesResponse{Entries: entries}, nil
+}
+
+func (h *handlers) createQuickReply(c *Call, req quickreply.Input) (QuickReplyResponse, error) {
+	entry, err := c.Space.QuickReplies.Create(c.Context, req)
+	if err != nil {
+		return QuickReplyResponse{}, err
+	}
+	return QuickReplyResponse{Entry: entry}, nil
+}
+
+func (h *handlers) updateQuickReply(c *Call, req QuickReplyUpdateRequest) (QuickReplyResponse, error) {
+	entry, err := c.Space.QuickReplies.Update(c.Context, c.Params["id"], req.ExpectedRevision, req.Input)
+	if err != nil {
+		return QuickReplyResponse{}, err
+	}
+	return QuickReplyResponse{Entry: entry}, nil
+}
+
+func (h *handlers) deleteQuickReply(c *Call, req LibraryDeleteRequest) (Empty, error) {
+	if err := c.Space.QuickReplies.Delete(c.Context, c.Params["id"], req.ExpectedRevision); err != nil {
+		return Empty{}, err
+	}
+	return Empty{}, nil
+}
+
+func (h *handlers) reorderQuickReplies(c *Call, req QuickReplyReorderRequest) (QuickRepliesResponse, error) {
+	entries, err := c.Space.QuickReplies.Reorder(c.Context, req.IDs)
+	if err != nil {
+		return QuickRepliesResponse{}, err
+	}
+	return QuickRepliesResponse{Entries: entries}, nil
+}
+
+func (h *handlers) exportBundle(c *Call, _ NoRequest) (bundle.JSONBundle, error) {
+	return c.Space.Catalog.ExportJSON(c.Context, c.Params["kind"], c.Params["id"])
+}
+
+func (h *handlers) exportArchive(c *Call, _ NoRequest) error {
+	kind := c.Params["kind"]
+	id := c.Params["id"]
+	data, err := c.Space.Catalog.ExportArchive(c.Context, kind, id, h.deps.Version)
+	if err != nil {
+		return err
+	}
+	filename := kind + "_" + library.Slug(id, "entity") + ".tar.zst"
+	w := c.ResponseWriter
+	w.Header().Set("Content-Type", catalog.ArchiveContentType)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+	w.WriteHeader(http.StatusOK)
+	_, err = w.Write(data)
+	return err
+}
+
+func (h *handlers) importBundle(c *Call, req BundleImportRequest) (BundleImportResponse, error) {
+	mode, err := library.ParseMode(req.Mode)
+	if err != nil {
+		return BundleImportResponse{}, err
+	}
+	res, err := c.Space.Catalog.ImportBundle(c.Context, req.Bundle, mode)
+	if err != nil {
+		return BundleImportResponse{}, err
+	}
+	return BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved}, nil
+}
+
+func (h *handlers) importArchive(c *Call, _ NoRequest) error {
+	mode, err := library.ParseMode(c.Request.URL.Query().Get("mode"))
+	if err != nil {
+		return err
+	}
+	mediaType, _, err := rawBodyContentType(c)
+	if err != nil {
+		return err
+	}
+	switch mediaType {
+	case "", "application/zstd", "application/x-zstd", "application/octet-stream":
+	default:
+		return newStatusError(http.StatusUnsupportedMediaType, apperr.CodeValidation,
+			"Content-Type must be application/zstd or application/octet-stream", nil)
+	}
+	raw, err := readRawBody(c, 0)
+	if err != nil {
+		return err
+	}
+	res, err := c.Space.Catalog.ImportArchive(c.Context, raw, mode)
+	if err != nil {
+		return err
+	}
+	writeJSON(c.ResponseWriter, BundleImportResponse{Tally: res.Tally, Results: res.Results, Unresolved: res.Unresolved})
+	return nil
+}
+
+func sharedRoot(c *Call) string {
+	root := strings.TrimSpace(c.Request.URL.Query().Get("root"))
+	if root == "" {
+		return sharing.RootPublic
+	}
+	return root
+}
+
+func (h *handlers) listSharedFiles(c *Call, _ NoRequest) (SharedFilesResponse, error) {
+	files, err := c.Space.Sharing.List(c.Context, sharedRoot(c))
+	if err != nil {
+		return SharedFilesResponse{}, err
+	}
+	return SharedFilesResponse{Files: files}, nil
+}
+
+func (h *handlers) readSharedFile(c *Call, _ NoRequest) error {
+	name := c.Params["name"]
+	data, err := c.Space.Sharing.Read(c.Context, sharedRoot(c), name)
+	if err != nil {
+		return err
+	}
+	w := c.ResponseWriter
+	contentType := "application/octet-stream"
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".json":
+		contentType = "application/json"
+	case ".md", ".txt":
+		contentType = "text/plain; charset=utf-8"
+	case ".zst":
+		contentType = catalog.ArchiveContentType
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.WriteHeader(http.StatusOK)
+	_, err = w.Write(data)
+	return err
+}

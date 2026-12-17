@@ -1,0 +1,301 @@
+package provider
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/apperr"
+)
+
+func (m *Manager) protocolFor(apiRow API) (api.Protocol, error) {
+	p, ok := m.reg.Get(apiRow.Protocol)
+	if !ok {
+		return nil, apperr.NotConfigured(fmt.Sprintf("protocol %q is not registered", apiRow.Protocol))
+	}
+	return p, nil
+}
+
+func endpointFor(apiRow API) api.Endpoint {
+	return api.Endpoint{
+		Mode:    apiRow.EndpointMode,
+		BaseURL: apiRow.BaseURL,
+		Host:    apiRow.FixedHost,
+		Port:    apiRow.FixedPort,
+	}
+}
+
+func mergedHeaders(apiRow API, conn *Connection) map[string]string {
+	out := map[string]string{}
+	for k, v := range apiRow.ExtraHeaders {
+		out[k] = v
+	}
+	if conn != nil {
+		for k, v := range conn.ExtraHeaders {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+func (m *Manager) decryptSecret(ctx context.Context, apiRow API) (string, error) {
+	if apiRow.SecretName == "" {
+		return "", nil
+	}
+	if m.sec == nil {
+		return "", apperr.NotConfigured("secrets manager is not configured")
+	}
+	plaintext, _, err := m.sec.Decrypt(ctx, apiRow.SecretName)
+	if err != nil {
+		if apperr.Is(err, apperr.CodeNotFound) {
+			return "", apperr.NotConfigured(fmt.Sprintf("secret %q is not configured", apiRow.SecretName))
+		}
+		return "", err
+	}
+	return plaintext, nil
+}
+
+func authFor(apiRow API, secretValue string) api.Auth {
+	return api.Auth{Mode: apiRow.AuthMode, Header: apiRow.AuthHeader, Value: secretValue}
+}
+
+func upstreamAppError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if _, ok := apperr.From(err); ok {
+		return err
+	}
+	var ue *api.UpstreamError
+	if errors.As(err, &ue) {
+		msg := strings.TrimSpace(ue.Message)
+		if msg == "" {
+			msg = ue.Error()
+		}
+		details := map[string]any{"retryable": ue.Retryable()}
+		if ue.Status > 0 {
+			details["upstream_status"] = ue.Status
+		}
+		if ue.Code != "" {
+			details["upstream_code"] = ue.Code
+		}
+		if ue.Type != "" {
+			details["upstream_type"] = ue.Type
+		}
+		if ue.RetryAfter > 0 {
+			seconds := int(math.Ceil(ue.RetryAfter.Seconds()))
+			if seconds < 1 {
+				seconds = 1
+			}
+			details["retry_after"] = seconds
+		}
+		return &apperr.Error{Code: apperr.CodeUpstream, Message: msg, Details: details, Cause: ue}
+	}
+	return apperr.Internal(err)
+}
+
+// ErrorRetry reports the retry classification and retry-after delay carried by
+// an upstream failure (direct *api.UpstreamError or *apperr.Error details).
+func ErrorRetry(err error) (retryable bool, retryAfter time.Duration) {
+	if err == nil {
+		return false, 0
+	}
+	if ae, ok := apperr.From(err); ok && ae.Details != nil {
+		if value, has := ae.Details["retryable"]; has {
+			retryable, _ = value.(bool)
+			return retryable, retryAfterFromDetails(ae.Details)
+		}
+	}
+	var ue *api.UpstreamError
+	if errors.As(err, &ue) {
+		return ue.Retryable(), ue.RetryAfter
+	}
+	if ae, ok := apperr.From(err); ok && ae.Details != nil {
+		return false, retryAfterFromDetails(ae.Details)
+	}
+	return false, 0
+}
+
+func retryAfterFromDetails(details map[string]any) time.Duration {
+	switch value := details["retry_after"].(type) {
+	case int:
+		if value > 0 {
+			return time.Duration(value) * time.Second
+		}
+	case int64:
+		if value > 0 {
+			return time.Duration(value) * time.Second
+		}
+	case float64:
+		if value > 0 {
+			return time.Duration(value * float64(time.Second))
+		}
+	}
+	return 0
+}
+
+// ListAPIModels lists the API's provider models, enriches them from modelinfo,
+// and collects warnings for unrecognized metadata.
+func (m *Manager) ListAPIModels(ctx context.Context, apiID string) (ModelsResult, error) {
+	apiRow, err := m.GetAPI(ctx, apiID)
+	if err != nil {
+		return ModelsResult{}, err
+	}
+	protocol, err := m.protocolFor(apiRow)
+	if err != nil {
+		return ModelsResult{}, err
+	}
+	secretValue, err := m.decryptSecret(ctx, apiRow)
+	if err != nil {
+		return ModelsResult{}, err
+	}
+	models, err := m.client.ListModels(ctx, protocol, endpointFor(apiRow), authFor(apiRow, secretValue), apiRow.ExtraHeaders)
+	if err != nil {
+		return ModelsResult{}, upstreamAppError(err)
+	}
+	result := ModelsResult{Models: make([]ModelInfo, 0, len(models)), Warnings: []string{}}
+	if m.models == nil {
+		result.Warnings = append(result.Warnings, "model catalog unavailable")
+	} else if statusErr := m.models.Status().Error; statusErr != "" {
+		result.Warnings = append(result.Warnings, "model catalog: "+statusErr)
+	}
+	for _, model := range models {
+		if m.models == nil {
+			result.Models = append(result.Models, model)
+			continue
+		}
+		entry, ok := m.models.Lookup(apiRow.Protocol, model.ID)
+		if !ok {
+			result.Warnings = append(result.Warnings, "model metadata unavailable: "+model.ID)
+			result.Models = append(result.Models, model)
+			continue
+		}
+		enriched := false
+		if model.ContextWindow <= 0 && entry.ContextWindow > 0 {
+			model.ContextWindow = entry.ContextWindow
+			enriched = true
+		}
+		if model.MaxOutputTokens <= 0 && entry.MaxOutput > 0 {
+			model.MaxOutputTokens = entry.MaxOutput
+			enriched = true
+		}
+		for _, capability := range entry.Capabilities {
+			switch strings.ToLower(strings.TrimSpace(capability)) {
+			case "vision":
+				if !model.SupportsVision {
+					model.SupportsVision = true
+					enriched = true
+				}
+			case "reasoning":
+				if !model.SupportsReasoning {
+					model.SupportsReasoning = true
+					enriched = true
+				}
+			}
+		}
+		if model.Mode == "" {
+			if mode, ok := entry.Raw["mode"].(string); ok && strings.TrimSpace(mode) != "" {
+				model.Mode = strings.ToLower(strings.TrimSpace(mode))
+				enriched = true
+			}
+		}
+		if enriched {
+			if model.MetadataSource == "" {
+				model.MetadataSource = "litellm"
+			} else if model.MetadataSource != "litellm" {
+				model.MetadataSource += "+litellm"
+			}
+		}
+		result.Models = append(result.Models, model)
+	}
+	return result, nil
+}
+
+// TestConnection probes the API behind one connection.
+func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, error) {
+	conn, err := m.GetConnection(ctx, id)
+	if err != nil {
+		return HealthResult{}, err
+	}
+	apiRow, err := m.GetAPI(ctx, conn.APIID)
+	if err != nil {
+		return HealthResult{}, err
+	}
+	protocol, err := m.protocolFor(apiRow)
+	if err != nil {
+		return HealthResult{OK: false, Error: err.Error()}, nil
+	}
+	secretValue, err := m.decryptSecret(ctx, apiRow)
+	if err != nil {
+		return HealthResult{OK: false, Error: err.Error()}, nil
+	}
+	result := m.client.CheckHealth(ctx, protocol, endpointFor(apiRow), authFor(apiRow, secretValue), mergedHeaders(apiRow, &conn))
+	return result, nil
+}
+
+// ListAPIProviders returns the cached upstream provider catalog for an API.
+// Unsupported protocols and unavailable catalogs yield an empty list.
+func (m *Manager) ListAPIProviders(ctx context.Context, apiID string) ([]api.ProviderInfo, error) {
+	apiRow, err := m.GetAPI(ctx, apiID)
+	if err != nil {
+		return nil, err
+	}
+	protocol, err := m.protocolFor(apiRow)
+	if err != nil {
+		return nil, err
+	}
+	model := ""
+	if strings.EqualFold(apiRow.Protocol, api.ProtocolNanoGPT) {
+		connections, err := m.ListConnections(ctx, apiRow.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, conn := range connections {
+			if strings.TrimSpace(conn.Model) != "" {
+				model = conn.Model
+				break
+			}
+		}
+	}
+	fetch := func(ctx context.Context) ([]string, error) {
+		secretValue, err := m.decryptSecret(ctx, apiRow)
+		if err != nil {
+			return nil, err
+		}
+		infos, err := m.client.ListProviders(ctx, protocol, endpointFor(apiRow), authFor(apiRow, secretValue), mergedHeaders(apiRow, nil), model)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, 0, len(infos))
+		for _, info := range infos {
+			if id := strings.TrimSpace(info.ID); id != "" {
+				ids = append(ids, id)
+			}
+		}
+		return ids, nil
+	}
+	var ids []string
+	if m.models != nil {
+		ids, err = m.models.UpstreamCatalog(ctx, apiRow.ID, fetch)
+		if err != nil && len(ids) == 0 {
+			return []api.ProviderInfo{}, nil
+		}
+	} else {
+		ids, err = fetch(ctx)
+		if err != nil {
+			return []api.ProviderInfo{}, nil
+		}
+	}
+	out := make([]api.ProviderInfo, 0, len(ids))
+	for _, id := range ids {
+		if strings.TrimSpace(id) == "" {
+			continue
+		}
+		out = append(out, api.ProviderInfo{ID: id})
+	}
+	return out, nil
+}

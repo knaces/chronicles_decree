@@ -1,0 +1,2665 @@
+// Generated file; do not edit.
+// Source: docs/generated/http-contract.json (emitted by server docsgen).
+// Regenerate: run server docsgen, then `npm run contracts:gen` in ui/default.
+import { z } from 'zod';
+
+export const APIDTOSchema = z.looseObject({
+  auth_header: z.string(),
+  auth_mode: z.string(),
+  base_url: z.string(),
+  created_at: z.number().int(),
+  endpoint_mode: z.string(),
+  extra_headers: z.record(z.string(), z.string()),
+  fixed_host: z.string(),
+  fixed_port: z.number().int(),
+  id: z.string(),
+  max_concurrency: z.number().int(),
+  protocol: z.string(),
+  revision: z.number().int(),
+  secret_name: z.string(),
+  updated_at: z.number().int(),
+});
+export type APIDTO = z.infer<typeof APIDTOSchema>;
+
+export const APIInputSchema = z.looseObject({
+  auth_header: z.string().optional(),
+  auth_mode: z.string(),
+  base_url: z.string(),
+  endpoint_mode: z.string(),
+  extra_headers: z.record(z.string(), z.string()).optional(),
+  fixed_host: z.string().optional(),
+  fixed_port: z.number().int().optional(),
+  max_concurrency: z.number().int(),
+  protocol: z.string(),
+  secret_name: z.string().optional(),
+});
+export type APIInput = z.infer<typeof APIInputSchema>;
+
+export const APIInputStrictSchema = z.strictObject({
+  auth_header: z.string().optional(),
+  auth_mode: z.string(),
+  base_url: z.string(),
+  endpoint_mode: z.string(),
+  extra_headers: z.record(z.string(), z.string()).optional(),
+  fixed_host: z.string().optional(),
+  fixed_port: z.number().int().optional(),
+  max_concurrency: z.number().int(),
+  protocol: z.string(),
+  secret_name: z.string().optional(),
+});
+export type APIInputStrict = z.infer<typeof APIInputStrictSchema>;
+
+export const APIPatchRequestSchema = z.looseObject({
+  auth_header: z.string().nullable().optional(),
+  auth_mode: z.string().nullable().optional(),
+  base_url: z.string().nullable().optional(),
+  endpoint_mode: z.string().nullable().optional(),
+  expected_revision: z.number().int(),
+  extra_headers: z.record(z.string(), z.string()).optional(),
+  fixed_host: z.string().nullable().optional(),
+  fixed_port: z.number().int().nullable().optional(),
+  max_concurrency: z.number().int().nullable().optional(),
+  protocol: z.string().nullable().optional(),
+  secret_name: z.string().nullable().optional(),
+});
+export type APIPatchRequest = z.infer<typeof APIPatchRequestSchema>;
+
+export const APIPatchRequestStrictSchema = z.strictObject({
+  auth_header: z.string().nullable().optional(),
+  auth_mode: z.string().nullable().optional(),
+  base_url: z.string().nullable().optional(),
+  endpoint_mode: z.string().nullable().optional(),
+  expected_revision: z.number().int(),
+  extra_headers: z.record(z.string(), z.string()).optional(),
+  fixed_host: z.string().nullable().optional(),
+  fixed_port: z.number().int().nullable().optional(),
+  max_concurrency: z.number().int().nullable().optional(),
+  protocol: z.string().nullable().optional(),
+  secret_name: z.string().nullable().optional(),
+});
+export type APIPatchRequestStrict = z.infer<typeof APIPatchRequestStrictSchema>;
+
+export const APIResponseSchema = z.looseObject({
+  api: APIDTOSchema,
+});
+export type APIResponse = z.infer<typeof APIResponseSchema>;
+
+export const APIsResponseSchema = z.looseObject({
+  apis: z.array(APIDTOSchema),
+});
+export type APIsResponse = z.infer<typeof APIsResponseSchema>;
+
+export const AcceptInvitationRequestSchema = z.looseObject({
+  password: z.string(),
+  token: z.string(),
+});
+export type AcceptInvitationRequest = z.infer<typeof AcceptInvitationRequestSchema>;
+
+export const AcceptInvitationRequestStrictSchema = z.strictObject({
+  password: z.string(),
+  token: z.string(),
+});
+export type AcceptInvitationRequestStrict = z.infer<typeof AcceptInvitationRequestStrictSchema>;
+
+export const AccountSchema = z.looseObject({
+  active: z.boolean(),
+  created_at: z.number().int(),
+  has_password: z.boolean(),
+  id: z.string(),
+  is_admin: z.boolean(),
+  revision: z.number().int(),
+  updated_at: z.number().int(),
+  username: z.string(),
+});
+export type Account = z.infer<typeof AccountSchema>;
+
+export const AccountResponseSchema = z.looseObject({
+  account: AccountSchema,
+});
+export type AccountResponse = z.infer<typeof AccountResponseSchema>;
+
+export const SessionInfoSchema = z.looseObject({
+  bound_ip_prefix: z.string(),
+  bound_user_agent_hash: z.string(),
+  created_at: z.number().int(),
+  current: z.boolean(),
+  device_id: z.string(),
+  expires_at: z.number().int(),
+  generation: z.number().int(),
+  grace_until: z.number().int(),
+  id: z.string(),
+  issued_at: z.number().int(),
+  revision: z.number().int(),
+  revoked_at: z.number().int(),
+  signing_key_id: z.string(),
+  step_up_at: z.number().int(),
+  updated_at: z.number().int(),
+});
+export type SessionInfo = z.infer<typeof SessionInfoSchema>;
+
+export const AccountSessionsResponseSchema = z.looseObject({
+  current_family_id: z.string(),
+  sessions: z.array(SessionInfoSchema),
+});
+export type AccountSessionsResponse = z.infer<typeof AccountSessionsResponseSchema>;
+
+export const AccountsResponseSchema = z.looseObject({
+  accounts: z.array(AccountSchema),
+});
+export type AccountsResponse = z.infer<typeof AccountsResponseSchema>;
+
+export const ActionOwnerSchema = z.looseObject({
+  id: z.string(),
+  kind: z.string(),
+});
+export type ActionOwner = z.infer<typeof ActionOwnerSchema>;
+
+export const ActionRequestSchema = z.looseObject({
+  payload: z.unknown(),
+  type: z.string(),
+});
+export type ActionRequest = z.infer<typeof ActionRequestSchema>;
+
+export const ActionRequestStrictSchema = z.strictObject({
+  payload: z.unknown(),
+  type: z.string(),
+});
+export type ActionRequestStrict = z.infer<typeof ActionRequestStrictSchema>;
+
+export const ActionResponseSchema = z.looseObject({
+  body_hash: z.string().optional(),
+  created_at: z.number().int(),
+  id: z.string(),
+  idempotency_key: z.string().optional(),
+  job_id: z.string(),
+  outcome: z.record(z.string(), z.unknown()).optional(),
+  owner: ActionOwnerSchema,
+  payload: z.unknown(),
+  revision: z.number().int(),
+  seq: z.number().int(),
+  state: z.string(),
+  terminal_at: z.number().int().optional(),
+  type: z.string(),
+  updated_at: z.number().int(),
+});
+export type ActionResponse = z.infer<typeof ActionResponseSchema>;
+
+export const AdminAuditEventSchema = z.looseObject({
+  account_id: z.string(),
+  created_at: z.number().int(),
+  detail: z.record(z.string(), z.unknown()),
+  event: z.string(),
+  id: z.string(),
+});
+export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>;
+
+export const AdminAuditResponseSchema = z.looseObject({
+  events: z.array(AdminAuditEventSchema),
+});
+export type AdminAuditResponse = z.infer<typeof AdminAuditResponseSchema>;
+
+export const AdminOpsAcceptedResponseSchema = z.looseObject({
+  accepted: z.boolean(),
+});
+export type AdminOpsAcceptedResponse = z.infer<typeof AdminOpsAcceptedResponseSchema>;
+
+export const AdminSigningKeySchema = z.looseObject({
+  created_at: z.number().int(),
+  id: z.string(),
+  retired_at: z.number().int(),
+});
+export type AdminSigningKey = z.infer<typeof AdminSigningKeySchema>;
+
+export const AttemptErrorResponseSchema = z.looseObject({
+  code: z.string().optional(),
+  message: z.string().optional(),
+  stage: z.string(),
+});
+export type AttemptErrorResponse = z.infer<typeof AttemptErrorResponseSchema>;
+
+export const AuthStatusResponseSchema = z.looseObject({
+  account: AccountSchema.nullable().optional(),
+  authenticated: z.boolean(),
+  has_accounts: z.boolean(),
+  mode: z.string(),
+  setup_allowed: z.boolean(),
+});
+export type AuthStatusResponse = z.infer<typeof AuthStatusResponseSchema>;
+
+export const BackupSchema = z.looseObject({
+  bytes: z.number().int(),
+  created_at: z.number().int(),
+  files: z.number().int(),
+  name: z.string(),
+});
+export type Backup = z.infer<typeof BackupSchema>;
+
+export const FileEntrySchema = z.looseObject({
+  path: z.string(),
+  sha256: z.string(),
+  size: z.number().int(),
+});
+export type FileEntry = z.infer<typeof FileEntrySchema>;
+
+export const ManifestSchema = z.looseObject({
+  app_version: z.string().optional(),
+  created_at: z.number().int(),
+  files: z.array(FileEntrySchema),
+  format: z.string(),
+  version: z.number().int(),
+});
+export type Manifest = z.infer<typeof ManifestSchema>;
+
+export const BackupDetailResponseSchema = z.looseObject({
+  backup: BackupSchema,
+  manifest: ManifestSchema,
+});
+export type BackupDetailResponse = z.infer<typeof BackupDetailResponseSchema>;
+
+export const BackupResponseSchema = z.looseObject({
+  backup: BackupSchema,
+});
+export type BackupResponse = z.infer<typeof BackupResponseSchema>;
+
+export const BackupsResponseSchema = z.looseObject({
+  backups: z.array(BackupSchema),
+});
+export type BackupsResponse = z.infer<typeof BackupsResponseSchema>;
+
+export const BlockSchema = z.looseObject({
+  compressed: z.boolean().optional(),
+  member: z.string().optional(),
+  name: z.string().optional(),
+  role: z.string().optional(),
+  scope: z.array(z.string()).optional(),
+  section: z.string(),
+  source: z.string(),
+  text: z.string(),
+  tokens: z.number().int(),
+  turn_id: z.string().optional(),
+});
+export type Block = z.infer<typeof BlockSchema>;
+
+export const BookSchema = z.looseObject({
+  created_at: z.number().int(),
+  created_by: z.string(),
+  home: z.string(),
+  id: z.string(),
+  name: z.string(),
+  revision: z.number().int(),
+  tags: z.array(z.string()),
+  updated_at: z.number().int(),
+  version: z.string(),
+});
+export type Book = z.infer<typeof BookSchema>;
+
+export const BookInputSchema = z.looseObject({
+  created_by: z.string().optional(),
+  name: z.string(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type BookInput = z.infer<typeof BookInputSchema>;
+
+export const BookInputStrictSchema = z.strictObject({
+  created_by: z.string().optional(),
+  name: z.string(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type BookInputStrict = z.infer<typeof BookInputStrictSchema>;
+
+export const BudgetHardSchema = z.looseObject({
+  current_turn: z.number().int(),
+  instructions: z.number().int(),
+  lore: z.number().int(),
+  recent_rounds: z.number().int(),
+});
+export type BudgetHard = z.infer<typeof BudgetHardSchema>;
+
+export const BudgetTargetsSchema = z.looseObject({
+  compression: z.number().int(),
+  reserved: z.number().int(),
+  summary: z.number().int(),
+  verbatim: z.number().int(),
+});
+export type BudgetTargets = z.infer<typeof BudgetTargetsSchema>;
+
+export const BudgetUsedSchema = z.looseObject({
+  compression: z.number().int(),
+  lore: z.number().int(),
+  summary: z.number().int(),
+  verbatim: z.number().int(),
+});
+export type BudgetUsed = z.infer<typeof BudgetUsedSchema>;
+
+export const BudgetReportSchema = z.looseObject({
+  at: z.number().int().optional(),
+  available: z.number().int(),
+  compression: z.string().optional(),
+  hard: BudgetHardSchema,
+  hard_error: z.string().optional(),
+  lore_ceiling: z.number().int().optional(),
+  lore_dropped: z.array(z.string()).optional(),
+  mcw: z.number().int(),
+  mode: z.string(),
+  preset: z.string(),
+  scale: z.number().optional(),
+  summary_on: z.boolean().optional(),
+  targets: BudgetTargetsSchema,
+  used: BudgetUsedSchema,
+  warnings: z.array(z.string()).optional(),
+});
+export type BudgetReport = z.infer<typeof BudgetReportSchema>;
+
+export const BudgetSharesSchema = z.looseObject({
+  compression: z.number().nullable().optional(),
+  reserved: z.number().nullable().optional(),
+  verbatim: z.number().nullable().optional(),
+});
+export type BudgetShares = z.infer<typeof BudgetSharesSchema>;
+
+export const BudgetSharesStrictSchema = z.strictObject({
+  compression: z.number().nullable().optional(),
+  reserved: z.number().nullable().optional(),
+  verbatim: z.number().nullable().optional(),
+});
+export type BudgetSharesStrict = z.infer<typeof BudgetSharesStrictSchema>;
+
+export const JSONBundleSchema = z.looseObject({
+  format: z.string(),
+  items: z.array(z.unknown()),
+  kind: z.string(),
+  version: z.number().int(),
+});
+export type JSONBundle = z.infer<typeof JSONBundleSchema>;
+
+export const JSONBundleStrictSchema = z.strictObject({
+  format: z.string(),
+  items: z.array(z.unknown()),
+  kind: z.string(),
+  version: z.number().int(),
+});
+export type JSONBundleStrict = z.infer<typeof JSONBundleStrictSchema>;
+
+export const BundleImportRequestSchema = z.looseObject({
+  bundle: JSONBundleSchema,
+  mode: z.string(),
+});
+export type BundleImportRequest = z.infer<typeof BundleImportRequestSchema>;
+
+export const BundleImportRequestStrictSchema = z.strictObject({
+  bundle: JSONBundleStrictSchema,
+  mode: z.string(),
+});
+export type BundleImportRequestStrict = z.infer<typeof BundleImportRequestStrictSchema>;
+
+export const CatalogResultSchema = z.looseObject({
+  action: z.string(),
+  error: z.string().optional(),
+  id: z.string().optional(),
+  index: z.number().int(),
+  name: z.string(),
+});
+export type CatalogResult = z.infer<typeof CatalogResultSchema>;
+
+export const TallySchema = z.looseObject({
+  added: z.number().int(),
+  duplicate: z.number().int(),
+  overwritten: z.number().int(),
+  renamed: z.number().int(),
+  skipped: z.number().int(),
+  updated: z.number().int(),
+});
+export type Tally = z.infer<typeof TallySchema>;
+
+export const BundleImportResponseSchema = z.looseObject({
+  results: z.array(CatalogResultSchema),
+  tally: TallySchema,
+  unresolved: z.array(z.string()),
+});
+export type BundleImportResponse = z.infer<typeof BundleImportResponseSchema>;
+
+export const CacheHintsDTOSchema = z.looseObject({
+  death_seconds: z.number().int().nullable().optional(),
+  previous_response_id: z.string().optional(),
+  prompt_cache_key: z.string().optional(),
+  ttl_seconds: z.number().int().nullable().optional(),
+});
+export type CacheHintsDTO = z.infer<typeof CacheHintsDTOSchema>;
+
+export const CapabilitiesResponseSchema = z.looseObject({
+  api_version: z.string(),
+  build_version: z.string(),
+  features: z.record(z.string(), z.boolean()),
+});
+export type CapabilitiesResponse = z.infer<typeof CapabilitiesResponseSchema>;
+
+export const CharacterEntrySchema = z.looseObject({
+  content: z.string(),
+  enabled: z.boolean().nullable().optional(),
+  ignore_budget: z.boolean().optional(),
+  keywords: z.array(z.string()).optional(),
+  match_token_window: z.number().int().nullable().optional(),
+  match_turns: z.number().int().nullable().optional(),
+  on_turn_count: z.number().int().nullable().optional(),
+  priority: z.number().int().nullable().optional(),
+  probability: z.number().nullable().optional(),
+  scope: z.unknown().optional(),
+  transient: z.boolean().nullable().optional(),
+  turn_type: z.string().optional(),
+});
+export type CharacterEntry = z.infer<typeof CharacterEntrySchema>;
+
+export const CharacterEntryStrictSchema = z.strictObject({
+  content: z.string(),
+  enabled: z.boolean().nullable().optional(),
+  ignore_budget: z.boolean().optional(),
+  keywords: z.array(z.string()).optional(),
+  match_token_window: z.number().int().nullable().optional(),
+  match_turns: z.number().int().nullable().optional(),
+  on_turn_count: z.number().int().nullable().optional(),
+  priority: z.number().int().nullable().optional(),
+  probability: z.number().nullable().optional(),
+  scope: z.unknown().optional(),
+  transient: z.boolean().nullable().optional(),
+  turn_type: z.string().optional(),
+});
+export type CharacterEntryStrict = z.infer<typeof CharacterEntryStrictSchema>;
+
+export const UniverseLoreEntrySchema = z.looseObject({
+  key: z.string(),
+  position: z.number().int(),
+  spec: z.unknown(),
+});
+export type UniverseLoreEntry = z.infer<typeof UniverseLoreEntrySchema>;
+
+export const UniverseLoreEntryStrictSchema = z.strictObject({
+  key: z.string(),
+  position: z.number().int(),
+  spec: z.unknown(),
+});
+export type UniverseLoreEntryStrict = z.infer<typeof UniverseLoreEntryStrictSchema>;
+
+export const CastRowSchema = z.looseObject({
+  config: z.record(z.string(), z.unknown()).optional(),
+  created_by: z.string().optional(),
+  description: CharacterEntrySchema,
+  entries: z.array(UniverseLoreEntrySchema).optional(),
+  example: z.string().optional(),
+  key: z.string(),
+  name: z.string(),
+  note: z.string().optional(),
+  notes: CharacterEntrySchema,
+  personality: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type CastRow = z.infer<typeof CastRowSchema>;
+
+export const CastRowStrictSchema = z.strictObject({
+  config: z.record(z.string(), z.unknown()).optional(),
+  created_by: z.string().optional(),
+  description: CharacterEntryStrictSchema,
+  entries: z.array(UniverseLoreEntryStrictSchema).optional(),
+  example: z.string().optional(),
+  key: z.string(),
+  name: z.string(),
+  note: z.string().optional(),
+  notes: CharacterEntryStrictSchema,
+  personality: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type CastRowStrict = z.infer<typeof CastRowStrictSchema>;
+
+export const ExtensionDefinitionSchema = z.looseObject({ ext_uid: z.string().optional() });
+export type ExtensionDefinition = z.infer<typeof ExtensionDefinitionSchema>;
+
+export const ExtensionDefinitionStrictSchema = z.looseObject({ ext_uid: z.string() });
+export type ExtensionDefinitionStrict = z.infer<typeof ExtensionDefinitionStrictSchema>;
+
+export const InstructionSetSchema = z.looseObject({
+  default_toggle: z.boolean().optional(),
+  instructions: z.string(),
+  name: z.string(),
+  note: z.string().optional(),
+  required: z.boolean().optional(),
+  scope: z.array(z.string()).optional(),
+});
+export type InstructionSet = z.infer<typeof InstructionSetSchema>;
+
+export const InstructionSetStrictSchema = z.strictObject({
+  default_toggle: z.boolean().optional(),
+  instructions: z.string(),
+  name: z.string(),
+  note: z.string().optional(),
+  required: z.boolean().optional(),
+  scope: z.array(z.string()).optional(),
+});
+export type InstructionSetStrict = z.infer<typeof InstructionSetStrictSchema>;
+
+export const ScenarioSchema = z.looseObject({
+  greetings: z.array(z.string()).optional(),
+  image_style: z.string().optional(),
+  instruction: z.string().optional(),
+  name: z.string(),
+  note: z.string().optional(),
+  post_instruction: z.string().optional(),
+  scope: z.array(z.string()).optional(),
+});
+export type Scenario = z.infer<typeof ScenarioSchema>;
+
+export const ScenarioStrictSchema = z.strictObject({
+  greetings: z.array(z.string()).optional(),
+  image_style: z.string().optional(),
+  instruction: z.string().optional(),
+  name: z.string(),
+  note: z.string().optional(),
+  post_instruction: z.string().optional(),
+  scope: z.array(z.string()).optional(),
+});
+export type ScenarioStrict = z.infer<typeof ScenarioStrictSchema>;
+
+export const CardDataSchema = z.looseObject({
+  cast: z.array(CastRowSchema).optional(),
+  example: z.string().optional(),
+  extensions: z.array(ExtensionDefinitionSchema).optional(),
+  instructions: z.array(InstructionSetSchema).optional(),
+  lorebook: z.array(UniverseLoreEntrySchema).optional(),
+  note: z.string().optional(),
+  party_example: z.string().optional(),
+  post_instructions: z.array(InstructionSetSchema).optional(),
+  regex: z.unknown().optional(),
+  scenarios: z.array(ScenarioSchema).optional(),
+});
+export type CardData = z.infer<typeof CardDataSchema>;
+
+export const CardDataStrictSchema = z.strictObject({
+  cast: z.array(CastRowStrictSchema).optional(),
+  example: z.string().optional(),
+  extensions: z.array(ExtensionDefinitionStrictSchema).optional(),
+  instructions: z.array(InstructionSetStrictSchema).optional(),
+  lorebook: z.array(UniverseLoreEntryStrictSchema).optional(),
+  note: z.string().optional(),
+  party_example: z.string().optional(),
+  post_instructions: z.array(InstructionSetStrictSchema).optional(),
+  regex: z.unknown().optional(),
+  scenarios: z.array(ScenarioStrictSchema).optional(),
+});
+export type CardDataStrict = z.infer<typeof CardDataStrictSchema>;
+
+export const CardSchema = z.looseObject({
+  created_at: z.number().int(),
+  created_by: z.string(),
+  data: CardDataSchema,
+  display_name: z.string(),
+  fingerprint: z.string(),
+  id: z.string(),
+  name: z.string(),
+  revision: z.number().int(),
+  tags: z.array(z.string()),
+  updated_at: z.number().int(),
+  version: z.string(),
+});
+export type Card = z.infer<typeof CardSchema>;
+
+export const CardInputSchema = z.looseObject({
+  created_by: z.string().optional(),
+  data: CardDataSchema,
+  name: z.string(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type CardInput = z.infer<typeof CardInputSchema>;
+
+export const CardInputStrictSchema = z.strictObject({
+  created_by: z.string().optional(),
+  data: CardDataStrictSchema,
+  name: z.string(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type CardInputStrict = z.infer<typeof CardInputStrictSchema>;
+
+export const SchemaSchema = z.looseObject({
+  type: z.string(),
+  properties: z.record(z.string(), z.lazy((): z.ZodType => SchemaSchema)).optional(),
+  additionalProperties: z.boolean().optional(),
+  items: z.lazy((): z.ZodType => SchemaSchema).optional(),
+  enum: z.array(z.unknown()).optional(),
+  minimum: z.number().optional(),
+  maximum: z.number().optional(),
+  exclusiveMinimum: z.number().optional(),
+  optional: z.boolean().optional(),
+});
+export type Schema = z.infer<typeof SchemaSchema>;
+
+export const CatalogSchema = z.looseObject({
+  id: z.string(),
+  schema: SchemaSchema,
+  scope: z.string(),
+  source: z.string(),
+  values: z.record(z.string(), z.unknown()),
+  version: z.string(),
+});
+export type Catalog = z.infer<typeof CatalogSchema>;
+
+export const ChangePasswordRequestSchema = z.looseObject({
+  current_password: z.string(),
+  new_password: z.string(),
+});
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
+
+export const ChangePasswordRequestStrictSchema = z.strictObject({
+  current_password: z.string(),
+  new_password: z.string(),
+});
+export type ChangePasswordRequestStrict = z.infer<typeof ChangePasswordRequestStrictSchema>;
+
+export const CharacterLoreEntrySchema = z.looseObject({
+  key: z.string(),
+  position: z.number().int(),
+  spec: z.unknown(),
+});
+export type CharacterLoreEntry = z.infer<typeof CharacterLoreEntrySchema>;
+
+export const CharacterLoreEntryStrictSchema = z.strictObject({
+  key: z.string(),
+  position: z.number().int(),
+  spec: z.unknown(),
+});
+export type CharacterLoreEntryStrict = z.infer<typeof CharacterLoreEntryStrictSchema>;
+
+export const SheetDataSchema = z.looseObject({
+  config: z.record(z.string(), z.unknown()).optional(),
+  description: CharacterEntrySchema,
+  entries: z.array(CharacterLoreEntrySchema).optional(),
+  example: z.string().optional(),
+  notes: CharacterEntrySchema,
+  personality: z.string().optional(),
+});
+export type SheetData = z.infer<typeof SheetDataSchema>;
+
+export const SheetDataStrictSchema = z.strictObject({
+  config: z.record(z.string(), z.unknown()).optional(),
+  description: CharacterEntryStrictSchema,
+  entries: z.array(CharacterLoreEntryStrictSchema).optional(),
+  example: z.string().optional(),
+  notes: CharacterEntryStrictSchema,
+  personality: z.string().optional(),
+});
+export type SheetDataStrict = z.infer<typeof SheetDataStrictSchema>;
+
+export const SheetSchema = z.looseObject({
+  created_at: z.number().int(),
+  created_by: z.string(),
+  data: SheetDataSchema,
+  display_name: z.string(),
+  fingerprint: z.string(),
+  id: z.string(),
+  name: z.string(),
+  persona: z.boolean(),
+  revision: z.number().int(),
+  tags: z.array(z.string()),
+  updated_at: z.number().int(),
+  version: z.string(),
+});
+export type Sheet = z.infer<typeof SheetSchema>;
+
+export const CharacterResponseSchema = z.looseObject({
+  character: SheetSchema,
+});
+export type CharacterResponse = z.infer<typeof CharacterResponseSchema>;
+
+export const CharacterUpdateRequestSchema = z.looseObject({
+  created_by: z.string().optional(),
+  data: SheetDataSchema,
+  expected_revision: z.number().int(),
+  name: z.string(),
+  persona: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type CharacterUpdateRequest = z.infer<typeof CharacterUpdateRequestSchema>;
+
+export const CharacterUpdateRequestStrictSchema = z.strictObject({
+  created_by: z.string().optional(),
+  data: SheetDataStrictSchema,
+  expected_revision: z.number().int(),
+  name: z.string(),
+  persona: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type CharacterUpdateRequestStrict = z.infer<typeof CharacterUpdateRequestStrictSchema>;
+
+export const CharactersResponseSchema = z.looseObject({
+  characters: z.array(SheetSchema),
+});
+export type CharactersResponse = z.infer<typeof CharactersResponseSchema>;
+
+export const ChatSchema = z.looseObject({
+  created_at: z.number().int(),
+  id: z.string(),
+  name: z.string(),
+  revision: z.number().int(),
+  updated_at: z.number().int(),
+});
+export type Chat = z.infer<typeof ChatSchema>;
+
+export const ChatBranchRequestSchema = z.looseObject({
+  name: z.string(),
+  through_row_id: z.string(),
+});
+export type ChatBranchRequest = z.infer<typeof ChatBranchRequestSchema>;
+
+export const ChatBranchRequestStrictSchema = z.strictObject({
+  name: z.string(),
+  through_row_id: z.string(),
+});
+export type ChatBranchRequestStrict = z.infer<typeof ChatBranchRequestStrictSchema>;
+
+export const ChatCreateRequestSchema = z.looseObject({
+  connection_id: z.string(),
+  greeting_index: z.number().int().nullable().optional(),
+  name: z.string(),
+  promptbook_refs: z.array(z.string()),
+  scenario: z.string(),
+  universe_id: z.string(),
+});
+export type ChatCreateRequest = z.infer<typeof ChatCreateRequestSchema>;
+
+export const ChatCreateRequestStrictSchema = z.strictObject({
+  connection_id: z.string(),
+  greeting_index: z.number().int().nullable().optional(),
+  name: z.string(),
+  promptbook_refs: z.array(z.string()),
+  scenario: z.string(),
+  universe_id: z.string(),
+});
+export type ChatCreateRequestStrict = z.infer<typeof ChatCreateRequestStrictSchema>;
+
+export const ChatDeleteRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+});
+export type ChatDeleteRequest = z.infer<typeof ChatDeleteRequestSchema>;
+
+export const ChatDeleteRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+});
+export type ChatDeleteRequestStrict = z.infer<typeof ChatDeleteRequestStrictSchema>;
+
+export const ExtensionRecordViewSchema = z.looseObject({
+  created_at: z.number().int(),
+  entry: z.string(),
+  ext_uid: z.string(),
+  namespace: z.string(),
+  revision: z.number().int(),
+  updated_at: z.number().int(),
+  value: z.unknown(),
+});
+export type ExtensionRecordView = z.infer<typeof ExtensionRecordViewSchema>;
+
+export const ChatExtensionsResponseSchema = z.looseObject({
+  definitions: z.array(z.unknown()),
+  records: z.array(ExtensionRecordViewSchema),
+});
+export type ChatExtensionsResponse = z.infer<typeof ChatExtensionsResponseSchema>;
+
+export const ChatImageResponseSchema = z.looseObject({
+  anchor_turn_id: z.string().nullable(),
+  cfg: z.number(),
+  created_at: z.number().int(),
+  error: z.string(),
+  focus: z.string(),
+  height: z.number().int(),
+  id: z.string(),
+  mime: z.string(),
+  model: z.string(),
+  negative: z.string(),
+  origin: z.string(),
+  position: z.number().int(),
+  prompt: z.string(),
+  provider: z.string(),
+  revision: z.number().int(),
+  seed: z.number().int(),
+  status: z.string(),
+  steps: z.number().int(),
+  updated_at: z.number().int(),
+  variant_of: z.string(),
+  width: z.number().int(),
+});
+export type ChatImageResponse = z.infer<typeof ChatImageResponseSchema>;
+
+export const ChatImagesResponseSchema = z.looseObject({
+  has_more: z.boolean(),
+  images: z.array(ChatImageResponseSchema),
+  next_before_position: z.number().int().optional(),
+});
+export type ChatImagesResponse = z.infer<typeof ChatImagesResponseSchema>;
+
+export const ChatListResponseSchema = z.looseObject({
+  chats: z.array(ChatSchema),
+});
+export type ChatListResponse = z.infer<typeof ChatListResponseSchema>;
+
+export const ChatLorebookSchema = z.looseObject({
+  created_at: z.number().int(),
+  id: z.string(),
+  name: z.string(),
+  revision: z.number().int(),
+  updated_at: z.number().int(),
+});
+export type ChatLorebook = z.infer<typeof ChatLorebookSchema>;
+
+export const ChatLorebookCreateRequestSchema = z.looseObject({
+  name: z.string(),
+});
+export type ChatLorebookCreateRequest = z.infer<typeof ChatLorebookCreateRequestSchema>;
+
+export const ChatLorebookCreateRequestStrictSchema = z.strictObject({
+  name: z.string(),
+});
+export type ChatLorebookCreateRequestStrict = z.infer<typeof ChatLorebookCreateRequestStrictSchema>;
+
+export const ChatLorebookDeleteRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+});
+export type ChatLorebookDeleteRequest = z.infer<typeof ChatLorebookDeleteRequestSchema>;
+
+export const ChatLorebookDeleteRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+});
+export type ChatLorebookDeleteRequestStrict = z.infer<typeof ChatLorebookDeleteRequestStrictSchema>;
+
+export const ChatLorebookEntrySchema = z.looseObject({
+  book_id: z.string(),
+  created_at: z.number().int(),
+  id: z.string(),
+  key: z.string(),
+  position: z.number().int(),
+  revision: z.number().int(),
+  spec: z.unknown(),
+  updated_at: z.number().int(),
+});
+export type ChatLorebookEntry = z.infer<typeof ChatLorebookEntrySchema>;
+
+export const ChatLorebookEntryCreateRequestSchema = z.looseObject({
+  key: z.string(),
+  position: z.number().int(),
+  spec: z.unknown(),
+});
+export type ChatLorebookEntryCreateRequest = z.infer<typeof ChatLorebookEntryCreateRequestSchema>;
+
+export const ChatLorebookEntryCreateRequestStrictSchema = z.strictObject({
+  key: z.string(),
+  position: z.number().int(),
+  spec: z.unknown(),
+});
+export type ChatLorebookEntryCreateRequestStrict = z.infer<typeof ChatLorebookEntryCreateRequestStrictSchema>;
+
+export const ChatLorebookEntryDeleteRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+});
+export type ChatLorebookEntryDeleteRequest = z.infer<typeof ChatLorebookEntryDeleteRequestSchema>;
+
+export const ChatLorebookEntryDeleteRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+});
+export type ChatLorebookEntryDeleteRequestStrict = z.infer<typeof ChatLorebookEntryDeleteRequestStrictSchema>;
+
+export const ChatLorebookEntryResponseSchema = z.looseObject({
+  entry: ChatLorebookEntrySchema,
+});
+export type ChatLorebookEntryResponse = z.infer<typeof ChatLorebookEntryResponseSchema>;
+
+export const ChatLorebookEntryUpdateRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  key: z.string(),
+  position: z.number().int(),
+  spec: z.unknown(),
+});
+export type ChatLorebookEntryUpdateRequest = z.infer<typeof ChatLorebookEntryUpdateRequestSchema>;
+
+export const ChatLorebookEntryUpdateRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  key: z.string(),
+  position: z.number().int(),
+  spec: z.unknown(),
+});
+export type ChatLorebookEntryUpdateRequestStrict = z.infer<typeof ChatLorebookEntryUpdateRequestStrictSchema>;
+
+export const ChatLorebookResponseSchema = z.looseObject({
+  book: ChatLorebookSchema,
+  entries: z.array(ChatLorebookEntrySchema).optional(),
+});
+export type ChatLorebookResponse = z.infer<typeof ChatLorebookResponseSchema>;
+
+export const ChatLorebookUpdateRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  name: z.string(),
+});
+export type ChatLorebookUpdateRequest = z.infer<typeof ChatLorebookUpdateRequestSchema>;
+
+export const ChatLorebookUpdateRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  name: z.string(),
+});
+export type ChatLorebookUpdateRequestStrict = z.infer<typeof ChatLorebookUpdateRequestStrictSchema>;
+
+export const ChatLorebooksResponseSchema = z.looseObject({
+  books: z.array(ChatLorebookSchema),
+});
+export type ChatLorebooksResponse = z.infer<typeof ChatLorebooksResponseSchema>;
+
+export const ChatResponseSchema = z.looseObject({
+  chat: ChatSchema,
+});
+export type ChatResponse = z.infer<typeof ChatResponseSchema>;
+
+export const ChatRowMetaSchema = z.looseObject({
+  job_id: z.string().optional(),
+  phase: z.string().optional(),
+});
+export type ChatRowMeta = z.infer<typeof ChatRowMetaSchema>;
+
+export const ChatRowSchema = z.looseObject({
+  author: z.string(),
+  created_at: z.number().int(),
+  id: z.string(),
+  member_id: z.string(),
+  meta: ChatRowMetaSchema,
+  origin: z.string(),
+  parent: z.string(),
+  position: z.number().int(),
+  revision: z.number().int(),
+  role: z.string(),
+  text: z.string(),
+  turn_ordinal: z.number().int(),
+  updated_at: z.number().int(),
+});
+export type ChatRow = z.infer<typeof ChatRowSchema>;
+
+export const ChatRowDeleteRangeRequestSchema = z.looseObject({
+  end_row_id: z.string(),
+  start_row_id: z.string(),
+});
+export type ChatRowDeleteRangeRequest = z.infer<typeof ChatRowDeleteRangeRequestSchema>;
+
+export const ChatRowDeleteRangeRequestStrictSchema = z.strictObject({
+  end_row_id: z.string(),
+  start_row_id: z.string(),
+});
+export type ChatRowDeleteRangeRequestStrict = z.infer<typeof ChatRowDeleteRangeRequestStrictSchema>;
+
+export const ChatRowDeleteRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+});
+export type ChatRowDeleteRequest = z.infer<typeof ChatRowDeleteRequestSchema>;
+
+export const ChatRowDeleteRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+});
+export type ChatRowDeleteRequestStrict = z.infer<typeof ChatRowDeleteRequestStrictSchema>;
+
+export const ChatRowEditRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  text: z.string(),
+});
+export type ChatRowEditRequest = z.infer<typeof ChatRowEditRequestSchema>;
+
+export const ChatRowEditRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  text: z.string(),
+});
+export type ChatRowEditRequestStrict = z.infer<typeof ChatRowEditRequestStrictSchema>;
+
+export const ChatRowMoveRequestSchema = z.looseObject({
+  after_row_id: z.string(),
+  before_row_id: z.string(),
+});
+export type ChatRowMoveRequest = z.infer<typeof ChatRowMoveRequestSchema>;
+
+export const ChatRowMoveRequestStrictSchema = z.strictObject({
+  after_row_id: z.string(),
+  before_row_id: z.string(),
+});
+export type ChatRowMoveRequestStrict = z.infer<typeof ChatRowMoveRequestStrictSchema>;
+
+export const ChatRowResponseSchema = z.looseObject({
+  row: ChatRowSchema,
+});
+export type ChatRowResponse = z.infer<typeof ChatRowResponseSchema>;
+
+export const ChatRowsResponseSchema = z.looseObject({
+  has_more: z.boolean(),
+  rows: z.array(ChatRowSchema),
+});
+export type ChatRowsResponse = z.infer<typeof ChatRowsResponseSchema>;
+
+export const ChatSearchHitSchema = z.looseObject({
+  chat_id: z.string(),
+  row: ChatRowSchema,
+});
+export type ChatSearchHit = z.infer<typeof ChatSearchHitSchema>;
+
+export const ChatSearchResponseSchema = z.looseObject({
+  hits: z.array(ChatSearchHitSchema),
+});
+export type ChatSearchResponse = z.infer<typeof ChatSearchResponseSchema>;
+
+export const ChatSettingsSchema = z.looseObject({
+  revision: z.number().int(),
+  updated_at: z.number().int(),
+  values: z.record(z.string(), z.unknown()),
+});
+export type ChatSettings = z.infer<typeof ChatSettingsSchema>;
+
+export const ChatSettingsPatchRequestSchema = z.looseObject({
+  clear: z.array(z.string()).optional(),
+  expected_revision: z.number().int(),
+  patch: z.record(z.string(), z.unknown()).optional(),
+});
+export type ChatSettingsPatchRequest = z.infer<typeof ChatSettingsPatchRequestSchema>;
+
+export const ChatSettingsPatchRequestStrictSchema = z.strictObject({
+  clear: z.array(z.string()).optional(),
+  expected_revision: z.number().int(),
+  patch: z.record(z.string(), z.unknown()).optional(),
+});
+export type ChatSettingsPatchRequestStrict = z.infer<typeof ChatSettingsPatchRequestStrictSchema>;
+
+export const ChatSettingsResponseSchema = z.looseObject({
+  settings: ChatSettingsSchema,
+});
+export type ChatSettingsResponse = z.infer<typeof ChatSettingsResponseSchema>;
+
+export const JobTargetLockResponseSchema = z.looseObject({
+  chat_id: z.string().optional(),
+  member: z.string().optional(),
+  turn: z.string().optional(),
+  type: z.string().optional(),
+});
+export type JobTargetLockResponse = z.infer<typeof JobTargetLockResponseSchema>;
+
+export const JobResponseSchema = z.looseObject({
+  action_id: z.string(),
+  attempt_errors: z.array(AttemptErrorResponseSchema).optional(),
+  chat_id: z.string().optional(),
+  code: z.string().optional(),
+  created_at: z.number().int(),
+  error: z.string().optional(),
+  finished_at: z.number().int().optional(),
+  id: z.string(),
+  image_id: z.string().optional(),
+  kind: z.string(),
+  owner: ActionOwnerSchema,
+  phase: z.string().optional(),
+  priority: z.number().int(),
+  request_id: z.string().optional(),
+  retry_after: z.number().int().optional(),
+  retry_attempt: z.number().int().optional(),
+  started_at: z.number().int().optional(),
+  state: z.string(),
+  target_lock: JobTargetLockResponseSchema.nullable().optional(),
+  turn_id: z.string().optional(),
+  updated_at: z.number().int(),
+});
+export type JobResponse = z.infer<typeof JobResponseSchema>;
+
+export const ChatStateResponseSchema = z.looseObject({
+  actions: z.array(ActionResponseSchema),
+  chat: ChatSchema,
+  has_more_rows: z.boolean(),
+  images: z.array(ChatImageResponseSchema),
+  jobs: z.array(JobResponseSchema),
+  rows: z.array(ChatRowSchema),
+  settings: ChatSettingsSchema,
+});
+export type ChatStateResponse = z.infer<typeof ChatStateResponseSchema>;
+
+export const ChatUpdateRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  name: z.string(),
+});
+export type ChatUpdateRequest = z.infer<typeof ChatUpdateRequestSchema>;
+
+export const ChatUpdateRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  name: z.string(),
+});
+export type ChatUpdateRequestStrict = z.infer<typeof ChatUpdateRequestStrictSchema>;
+
+export const CommandsResultSchema = z.looseObject({
+  data: z.record(z.string(), z.unknown()).optional(),
+  kind: z.string(),
+  message: z.string().optional(),
+});
+export type CommandsResult = z.infer<typeof CommandsResultSchema>;
+
+export const CompanionStatusSchema = z.looseObject({
+  backoff_until: z.number().int().optional(),
+  default_model: z.string().optional(),
+  enabled: z.boolean(),
+  endpoint: z.string(),
+  error: z.string().optional(),
+  last_probe_at: z.number().int().optional(),
+  liveness: z.boolean(),
+  managed: z.boolean(),
+  model: z.string().optional(),
+  models: z.array(z.string()).optional(),
+  python: z.string(),
+  python_note: z.string().optional(),
+  ready: z.boolean(),
+  restarts: z.number().int(),
+  running: z.boolean(),
+  script: z.string(),
+  state: z.string(),
+});
+export type CompanionStatus = z.infer<typeof CompanionStatusSchema>;
+
+export const CompanionActionResponseSchema = z.looseObject({
+  status: CompanionStatusSchema,
+});
+export type CompanionActionResponse = z.infer<typeof CompanionActionResponseSchema>;
+
+export const CompressionStatusSchema = z.looseObject({
+  enabled: z.boolean(),
+  provider: z.string(),
+  ready: z.boolean(),
+});
+export type CompressionStatus = z.infer<typeof CompressionStatusSchema>;
+
+export const ProviderConfigDTOSchema = z.looseObject({
+  allow: z.array(z.string()).optional(),
+  allow_fallbacks: z.boolean().nullable().optional(),
+  fallback: z.array(z.string()).optional(),
+  order: z.array(z.string()).optional(),
+  sticky: z.boolean().optional(),
+});
+export type ProviderConfigDTO = z.infer<typeof ProviderConfigDTOSchema>;
+
+export const ConnectionDTOSchema = z.looseObject({
+  api_id: z.string(),
+  cache_hints: CacheHintsDTOSchema,
+  context_size: z.number().int(),
+  created_at: z.number().int(),
+  extra_headers: z.record(z.string(), z.string()),
+  id: z.string(),
+  max_concurrency: z.number().int(),
+  model: z.string(),
+  name: z.string(),
+  options: z.record(z.string(), z.unknown()),
+  party: z.record(z.string(), z.unknown()),
+  provider_config: ProviderConfigDTOSchema,
+  revision: z.number().int(),
+  scroll: z.record(z.string(), z.unknown()),
+  tokenizer: z.string(),
+  type: z.string(),
+  updated_at: z.number().int(),
+});
+export type ConnectionDTO = z.infer<typeof ConnectionDTOSchema>;
+
+export const ConnectionInputSchema = z.looseObject({
+  api_id: z.string(),
+  cache_hints: z.unknown().optional(),
+  context_size: z.number().int(),
+  extra_headers: z.record(z.string(), z.string()).optional(),
+  max_concurrency: z.number().int(),
+  model: z.string(),
+  name: z.string().optional(),
+  options: z.unknown().optional(),
+  party: z.unknown().optional(),
+  provider_config: z.unknown().optional(),
+  scroll: z.unknown().optional(),
+  tokenizer: z.string().optional(),
+  type: z.string(),
+});
+export type ConnectionInput = z.infer<typeof ConnectionInputSchema>;
+
+export const ConnectionInputStrictSchema = z.strictObject({
+  api_id: z.string(),
+  cache_hints: z.unknown().optional(),
+  context_size: z.number().int(),
+  extra_headers: z.record(z.string(), z.string()).optional(),
+  max_concurrency: z.number().int(),
+  model: z.string(),
+  name: z.string().optional(),
+  options: z.unknown().optional(),
+  party: z.unknown().optional(),
+  provider_config: z.unknown().optional(),
+  scroll: z.unknown().optional(),
+  tokenizer: z.string().optional(),
+  type: z.string(),
+});
+export type ConnectionInputStrict = z.infer<typeof ConnectionInputStrictSchema>;
+
+export const ConnectionPatchRequestSchema = z.looseObject({
+  api_id: z.string().nullable().optional(),
+  cache_hints: z.unknown().optional(),
+  context_size: z.number().int().nullable().optional(),
+  expected_revision: z.number().int(),
+  extra_headers: z.record(z.string(), z.string()).optional(),
+  max_concurrency: z.number().int().nullable().optional(),
+  model: z.string().nullable().optional(),
+  name: z.string().nullable().optional(),
+  options: z.unknown().optional(),
+  party: z.unknown().optional(),
+  provider_config: z.unknown().optional(),
+  scroll: z.unknown().optional(),
+  tokenizer: z.string().nullable().optional(),
+  type: z.string().nullable().optional(),
+});
+export type ConnectionPatchRequest = z.infer<typeof ConnectionPatchRequestSchema>;
+
+export const ConnectionPatchRequestStrictSchema = z.strictObject({
+  api_id: z.string().nullable().optional(),
+  cache_hints: z.unknown().optional(),
+  context_size: z.number().int().nullable().optional(),
+  expected_revision: z.number().int(),
+  extra_headers: z.record(z.string(), z.string()).optional(),
+  max_concurrency: z.number().int().nullable().optional(),
+  model: z.string().nullable().optional(),
+  name: z.string().nullable().optional(),
+  options: z.unknown().optional(),
+  party: z.unknown().optional(),
+  provider_config: z.unknown().optional(),
+  scroll: z.unknown().optional(),
+  tokenizer: z.string().nullable().optional(),
+  type: z.string().nullable().optional(),
+});
+export type ConnectionPatchRequestStrict = z.infer<typeof ConnectionPatchRequestStrictSchema>;
+
+export const ConnectionResponseSchema = z.looseObject({
+  connection: ConnectionDTOSchema,
+});
+export type ConnectionResponse = z.infer<typeof ConnectionResponseSchema>;
+
+export const ConnectionsResponseSchema = z.looseObject({
+  connections: z.array(ConnectionDTOSchema),
+});
+export type ConnectionsResponse = z.infer<typeof ConnectionsResponseSchema>;
+
+export const CreateAccountRequestSchema = z.looseObject({
+  is_admin: z.boolean(),
+  username: z.string(),
+});
+export type CreateAccountRequest = z.infer<typeof CreateAccountRequestSchema>;
+
+export const CreateAccountRequestStrictSchema = z.strictObject({
+  is_admin: z.boolean(),
+  username: z.string(),
+});
+export type CreateAccountRequestStrict = z.infer<typeof CreateAccountRequestStrictSchema>;
+
+export const DefaultsDefineSchema = z.looseObject({
+  format: z.string(),
+  path: z.string(),
+});
+export type DefaultsDefine = z.infer<typeof DefaultsDefineSchema>;
+
+export const ProvenanceSchema = z.looseObject({
+  leaf_hash: z.string(),
+  path: z.string(),
+  source_version: z.string(),
+  status: z.string(),
+  unit: z.string(),
+  updated_at: z.number().int(),
+});
+export type Provenance = z.infer<typeof ProvenanceSchema>;
+
+export const DefaultsResponseSchema = z.looseObject({
+  catalog_hash: z.string(),
+  configs: z.array(CatalogSchema),
+  defines: z.array(DefaultsDefineSchema),
+  provenance: z.array(ProvenanceSchema),
+  skipped: z.boolean(),
+});
+export type DefaultsResponse = z.infer<typeof DefaultsResponseSchema>;
+
+export const DeleteAccountRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+});
+export type DeleteAccountRequest = z.infer<typeof DeleteAccountRequestSchema>;
+
+export const DeleteAccountRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+});
+export type DeleteAccountRequestStrict = z.infer<typeof DeleteAccountRequestStrictSchema>;
+
+export const DeleteRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+});
+export type DeleteRequest = z.infer<typeof DeleteRequestSchema>;
+
+export const DeleteRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+});
+export type DeleteRequestStrict = z.infer<typeof DeleteRequestStrictSchema>;
+
+export const EntityMediaAssetResponseSchema = z.looseObject({
+  created_at: z.number().int(),
+  id: z.string(),
+  mime: z.string(),
+  note: z.string(),
+  revision: z.number().int(),
+  size_bytes: z.number().int(),
+  tags: z.array(z.string()),
+  updated_at: z.number().int(),
+});
+export type EntityMediaAssetResponse = z.infer<typeof EntityMediaAssetResponseSchema>;
+
+export const EntityMediaListResponseSchema = z.looseObject({
+  assets: z.array(EntityMediaAssetResponseSchema),
+});
+export type EntityMediaListResponse = z.infer<typeof EntityMediaListResponseSchema>;
+
+export const EntityMediaUpdateRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  note: z.string(),
+  tags: z.array(z.string()),
+});
+export type EntityMediaUpdateRequest = z.infer<typeof EntityMediaUpdateRequestSchema>;
+
+export const EntityMediaUpdateRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  note: z.string(),
+  tags: z.array(z.string()),
+});
+export type EntityMediaUpdateRequestStrict = z.infer<typeof EntityMediaUpdateRequestStrictSchema>;
+
+export const EntryInputSchema = z.looseObject({
+  key: z.string(),
+  position: z.number().int().nullable().optional(),
+  spec: z.unknown(),
+});
+export type EntryInput = z.infer<typeof EntryInputSchema>;
+
+export const EntryInputStrictSchema = z.strictObject({
+  key: z.string(),
+  position: z.number().int().nullable().optional(),
+  spec: z.unknown(),
+});
+export type EntryInputStrict = z.infer<typeof EntryInputStrictSchema>;
+
+export const EntryRecordSchema = z.looseObject({
+  book_id: z.string(),
+  created_at: z.number().int(),
+  id: z.string(),
+  key: z.string(),
+  position: z.number().int(),
+  revision: z.number().int(),
+  spec: z.unknown(),
+  updated_at: z.number().int(),
+});
+export type EntryRecord = z.infer<typeof EntryRecordSchema>;
+
+export const FileInfoSchema = z.looseObject({
+  modified_at: z.number().int(),
+  name: z.string(),
+  size: z.number().int(),
+});
+export type FileInfo = z.infer<typeof FileInfoSchema>;
+
+export const GuidedOverrideStateResponseSchema = z.looseObject({
+  schema: z.boolean(),
+  template: z.boolean(),
+});
+export type GuidedOverrideStateResponse = z.infer<typeof GuidedOverrideStateResponseSchema>;
+
+export const GuidedScopeResponseSchema = z.looseObject({
+  connection_required: z.boolean(),
+  description: z.string().optional(),
+  kind: z.string(),
+  label: z.string(),
+  next_kinds: z.array(z.string()).optional(),
+  profile_schema_override: z.boolean(),
+  profile_template_override: z.boolean(),
+  request_overrides: z.boolean(),
+  schema_source: z.string(),
+  shipped_version: z.string().optional(),
+  template_source: z.string(),
+});
+export type GuidedScopeResponse = z.infer<typeof GuidedScopeResponseSchema>;
+
+export const GuidedCatalogResponseSchema = z.looseObject({
+  catalog_version: z.string(),
+  connection_id: z.string().optional(),
+  overrides: z.record(z.string(), GuidedOverrideStateResponseSchema),
+  schemas: z.record(z.string(), z.record(z.string(), z.unknown())),
+  scopes: z.array(GuidedScopeResponseSchema),
+  templates: z.record(z.string(), z.string()),
+});
+export type GuidedCatalogResponse = z.infer<typeof GuidedCatalogResponseSchema>;
+
+export const GuidedPreviewBlockResponseSchema = z.looseObject({
+  name: z.string(),
+  role: z.string(),
+  text: z.string(),
+  tokens: z.number().int(),
+});
+export type GuidedPreviewBlockResponse = z.infer<typeof GuidedPreviewBlockResponseSchema>;
+
+export const GuidedPreviewRequestSchema = z.looseObject({
+  brief: z.string(),
+  connection_id: z.string().optional(),
+  kind: z.string(),
+  schema: z.string().optional(),
+  template: z.string().optional(),
+});
+export type GuidedPreviewRequest = z.infer<typeof GuidedPreviewRequestSchema>;
+
+export const GuidedPreviewRequestStrictSchema = z.strictObject({
+  brief: z.string(),
+  connection_id: z.string().optional(),
+  kind: z.string(),
+  schema: z.string().optional(),
+  template: z.string().optional(),
+});
+export type GuidedPreviewRequestStrict = z.infer<typeof GuidedPreviewRequestStrictSchema>;
+
+export const GuidedPreviewResponseSchema = z.looseObject({
+  blocks: z.array(GuidedPreviewBlockResponseSchema),
+  connection_id: z.string(),
+  context_size: z.number().int(),
+  fits: z.boolean(),
+  kind: z.string(),
+  output_cap: z.number().int(),
+  prompt: z.string(),
+  prompt_tokens: z.number().int(),
+  reason: z.string().optional(),
+  schema_source: z.string(),
+  template_source: z.string(),
+});
+export type GuidedPreviewResponse = z.infer<typeof GuidedPreviewResponseSchema>;
+
+export const HealthResponseSchema = z.looseObject({
+  status: z.string(),
+});
+export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+
+export const InvitationResponseSchema = z.looseObject({
+  expires_at: z.number().int(),
+  token: z.string(),
+});
+export type InvitationResponse = z.infer<typeof InvitationResponseSchema>;
+
+export const JobEventResponseSchema = z.looseObject({
+  data: z.unknown(),
+  event: z.string(),
+  seq: z.number().int(),
+});
+export type JobEventResponse = z.infer<typeof JobEventResponseSchema>;
+
+export const KickAllSessionsResponseSchema = z.looseObject({
+  revoked: z.number().int(),
+});
+export type KickAllSessionsResponse = z.infer<typeof KickAllSessionsResponseSchema>;
+
+export const LibraryDeleteRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+});
+export type LibraryDeleteRequest = z.infer<typeof LibraryDeleteRequestSchema>;
+
+export const LibraryDeleteRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+});
+export type LibraryDeleteRequestStrict = z.infer<typeof LibraryDeleteRequestStrictSchema>;
+
+export const LoginRequestSchema = z.looseObject({
+  password: z.string(),
+  username: z.string(),
+});
+export type LoginRequest = z.infer<typeof LoginRequestSchema>;
+
+export const LoginRequestStrictSchema = z.strictObject({
+  password: z.string(),
+  username: z.string(),
+});
+export type LoginRequestStrict = z.infer<typeof LoginRequestStrictSchema>;
+
+export const LookupEntryDTOSchema = z.looseObject({
+  capabilities: z.array(z.string()).optional(),
+  context_window: z.number().int().optional(),
+  max_output: z.number().int().optional(),
+  model: z.string().optional(),
+  provider: z.string().optional(),
+  raw: z.record(z.string(), z.unknown()).optional(),
+});
+export type LookupEntryDTO = z.infer<typeof LookupEntryDTOSchema>;
+
+export const LookupResponseSchema = z.looseObject({
+  entry: LookupEntryDTOSchema.nullable().optional(),
+  found: z.boolean(),
+  warnings: z.array(z.string()),
+});
+export type LookupResponse = z.infer<typeof LookupResponseSchema>;
+
+export const LoreActivationSchema = z.looseObject({
+  appends: z.array(z.string()),
+  baked: z.array(z.string()),
+  budget: z.number().int(),
+  deferred: z.array(z.string()),
+  dropped: z.array(z.string()),
+  transient: z.array(z.string()),
+  used: z.number().int(),
+  warnings: z.array(z.string()),
+});
+export type LoreActivation = z.infer<typeof LoreActivationSchema>;
+
+export const LorebookDetailResponseSchema = z.looseObject({
+  entries: z.array(EntryRecordSchema),
+  lorebook: BookSchema,
+});
+export type LorebookDetailResponse = z.infer<typeof LorebookDetailResponseSchema>;
+
+export const LorebookEntriesResponseSchema = z.looseObject({
+  entries: z.array(EntryRecordSchema),
+});
+export type LorebookEntriesResponse = z.infer<typeof LorebookEntriesResponseSchema>;
+
+export const LorebookEntryResponseSchema = z.looseObject({
+  entry: EntryRecordSchema,
+});
+export type LorebookEntryResponse = z.infer<typeof LorebookEntryResponseSchema>;
+
+export const LorebookEntryUpdateRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  key: z.string().nullable().optional(),
+  position: z.number().int().nullable().optional(),
+  spec: z.unknown().optional(),
+});
+export type LorebookEntryUpdateRequest = z.infer<typeof LorebookEntryUpdateRequestSchema>;
+
+export const LorebookEntryUpdateRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  key: z.string().nullable().optional(),
+  position: z.number().int().nullable().optional(),
+  spec: z.unknown().optional(),
+});
+export type LorebookEntryUpdateRequestStrict = z.infer<typeof LorebookEntryUpdateRequestStrictSchema>;
+
+export const LorebookResponseSchema = z.looseObject({
+  lorebook: BookSchema,
+});
+export type LorebookResponse = z.infer<typeof LorebookResponseSchema>;
+
+export const LorebookUpdateRequestSchema = z.looseObject({
+  created_by: z.string().optional(),
+  expected_revision: z.number().int(),
+  name: z.string(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type LorebookUpdateRequest = z.infer<typeof LorebookUpdateRequestSchema>;
+
+export const LorebookUpdateRequestStrictSchema = z.strictObject({
+  created_by: z.string().optional(),
+  expected_revision: z.number().int(),
+  name: z.string(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type LorebookUpdateRequestStrict = z.infer<typeof LorebookUpdateRequestStrictSchema>;
+
+export const LorebooksResponseSchema = z.looseObject({
+  lorebooks: z.array(BookSchema),
+});
+export type LorebooksResponse = z.infer<typeof LorebooksResponseSchema>;
+
+export const MainSchema = z.looseObject({
+  kind: z.string().optional(),
+  text: z.string().optional(),
+  turn_ids: z.array(z.string()).optional(),
+});
+export type Main = z.infer<typeof MainSchema>;
+
+export const MainStrictSchema = z.strictObject({
+  kind: z.string().optional(),
+  text: z.string().optional(),
+  turn_ids: z.array(z.string()).optional(),
+});
+export type MainStrict = z.infer<typeof MainStrictSchema>;
+
+export const ModelInfoDTOSchema = z.looseObject({
+  context_window: z.number().int().optional(),
+  id: z.string(),
+  input_cost_per_million: z.number().optional(),
+  max_output_tokens: z.number().int().optional(),
+  metadata_source: z.string().optional(),
+  mode: z.string().optional(),
+  output_cost_per_million: z.number().optional(),
+  owned_by: z.string().optional(),
+  supports_reasoning: z.boolean().optional(),
+  supports_vision: z.boolean().optional(),
+});
+export type ModelInfoDTO = z.infer<typeof ModelInfoDTOSchema>;
+
+export const ModelsResponseSchema = z.looseObject({
+  models: z.array(ModelInfoDTOSchema),
+  warnings: z.array(z.string()),
+});
+export type ModelsResponse = z.infer<typeof ModelsResponseSchema>;
+
+export const PartyMemberSchema = z.looseObject({
+  character_id: z.string(),
+  connection_id: z.string(),
+  created_at: z.number().int(),
+  enabled: z.boolean(),
+  id: z.string(),
+  last_spoke_turn: z.number().int(),
+  name: z.string(),
+  overrides: z.record(z.string(), z.unknown()),
+  present: z.boolean(),
+  revision: z.number().int(),
+  toggle_state: z.record(z.string(), z.unknown()),
+  toggles: z.record(z.string(), z.boolean()),
+  trigger_mode: z.string(),
+  triggers: z.array(z.string()),
+  updated_at: z.number().int(),
+});
+export type PartyMember = z.infer<typeof PartyMemberSchema>;
+
+export const PartyUserSchema = z.looseObject({
+  character_id: z.string(),
+  name: z.string(),
+});
+export type PartyUser = z.infer<typeof PartyUserSchema>;
+
+export const PartySchema = z.looseObject({
+  created_at: z.number().int(),
+  members: z.array(PartyMemberSchema),
+  order: z.string(),
+  response_mode: z.string(),
+  revision: z.number().int(),
+  universe_reaction: z.string(),
+  updated_at: z.number().int(),
+  user: PartyUserSchema,
+});
+export type Party = z.infer<typeof PartySchema>;
+
+export const PartyMemberInputSchema = z.looseObject({
+  character_id: z.string(),
+  connection_id: z.string(),
+  enabled: z.boolean().nullable().optional(),
+  id: z.string(),
+  last_spoke_turn: z.number().int().nullable().optional(),
+  name: z.string(),
+  overrides: z.record(z.string(), z.unknown()),
+  present: z.boolean().nullable().optional(),
+  toggle_state: z.record(z.string(), z.unknown()),
+  toggles: z.record(z.string(), z.boolean()),
+  trigger_mode: z.string(),
+  triggers: z.array(z.string()),
+});
+export type PartyMemberInput = z.infer<typeof PartyMemberInputSchema>;
+
+export const PartyMemberInputStrictSchema = z.strictObject({
+  character_id: z.string(),
+  connection_id: z.string(),
+  enabled: z.boolean().nullable().optional(),
+  id: z.string(),
+  last_spoke_turn: z.number().int().nullable().optional(),
+  name: z.string(),
+  overrides: z.record(z.string(), z.unknown()),
+  present: z.boolean().nullable().optional(),
+  toggle_state: z.record(z.string(), z.unknown()),
+  toggles: z.record(z.string(), z.boolean()),
+  trigger_mode: z.string(),
+  triggers: z.array(z.string()),
+});
+export type PartyMemberInputStrict = z.infer<typeof PartyMemberInputStrictSchema>;
+
+export const PartyUserInputSchema = z.looseObject({
+  character_id: z.string(),
+  name: z.string(),
+});
+export type PartyUserInput = z.infer<typeof PartyUserInputSchema>;
+
+export const PartyUserInputStrictSchema = z.strictObject({
+  character_id: z.string(),
+  name: z.string(),
+});
+export type PartyUserInputStrict = z.infer<typeof PartyUserInputStrictSchema>;
+
+export const PartyPutRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  members: z.array(PartyMemberInputSchema),
+  order: z.string(),
+  response_mode: z.string(),
+  universe_reaction: z.string(),
+  user: PartyUserInputSchema,
+});
+export type PartyPutRequest = z.infer<typeof PartyPutRequestSchema>;
+
+export const PartyPutRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  members: z.array(PartyMemberInputStrictSchema),
+  order: z.string(),
+  response_mode: z.string(),
+  universe_reaction: z.string(),
+  user: PartyUserInputStrictSchema,
+});
+export type PartyPutRequestStrict = z.infer<typeof PartyPutRequestStrictSchema>;
+
+export const PartyResponseSchema = z.looseObject({
+  party: PartySchema,
+});
+export type PartyResponse = z.infer<typeof PartyResponseSchema>;
+
+export const PayloadSchema = z.looseObject({
+  blocks: z.array(BlockSchema),
+  budget: BudgetReportSchema.nullable().optional(),
+  cached: z.boolean().optional(),
+  chat_id: z.string().optional(),
+  grouping: z.string().optional(),
+  lore_activation: LoreActivationSchema.nullable().optional(),
+  lore_baked_tokens: z.number().int().optional(),
+  lore_budget: z.number().int().optional(),
+  lore_dropped: z.array(z.string()).optional(),
+  lore_warning: z.string().optional(),
+  main: z.array(BlockSchema).optional(),
+  main_key: z.string().optional(),
+  max_window: z.number().int(),
+  prefix_hash: z.string().optional(),
+  previous_response_id: z.string().optional(),
+  profile: z.string().optional(),
+  prompt_cache_key: z.string().optional(),
+  rebuild_turns: z.number().int(),
+  rebuilt: z.boolean().optional(),
+  scope_id: z.string().optional(),
+  surface: z.string().optional(),
+  total_tokens: z.number().int(),
+  turns_since_rebuild: z.number().int(),
+  warnings: z.array(z.string()).optional(),
+});
+export type Payload = z.infer<typeof PayloadSchema>;
+
+export const PendingRestoreSchema = z.looseObject({
+  created_at: z.number().int(),
+  source: z.string(),
+  staged: z.string(),
+});
+export type PendingRestore = z.infer<typeof PendingRestoreSchema>;
+
+export const PendingBackupResponseSchema = z.looseObject({
+  pending: z.boolean(),
+  restore: PendingRestoreSchema.nullable().optional(),
+});
+export type PendingBackupResponse = z.infer<typeof PendingBackupResponseSchema>;
+
+export const ProfileConfigPatchRequestSchema = z.looseObject({
+  clear: z.array(z.string()).optional(),
+  expected_revision: z.number().int(),
+  patch: z.record(z.string(), z.unknown()).optional(),
+});
+export type ProfileConfigPatchRequest = z.infer<typeof ProfileConfigPatchRequestSchema>;
+
+export const ProfileConfigPatchRequestStrictSchema = z.strictObject({
+  clear: z.array(z.string()).optional(),
+  expected_revision: z.number().int(),
+  patch: z.record(z.string(), z.unknown()).optional(),
+});
+export type ProfileConfigPatchRequestStrict = z.infer<typeof ProfileConfigPatchRequestStrictSchema>;
+
+export const ProfileConfigResponseSchema = z.looseObject({
+  revision: z.number().int(),
+  values: z.record(z.string(), z.unknown()),
+});
+export type ProfileConfigResponse = z.infer<typeof ProfileConfigResponseSchema>;
+
+export const ProfileEffectiveResponseSchema = z.looseObject({
+  values: z.record(z.string(), z.unknown()),
+});
+export type ProfileEffectiveResponse = z.infer<typeof ProfileEffectiveResponseSchema>;
+
+export const RuleSchema = z.looseObject({
+  boundary_begin: z.string().optional(),
+  boundary_end: z.string().optional(),
+  capture_hold_ms: z.number().int().optional(),
+  capture_max_chars: z.number().int().optional(),
+  capture_once: z.boolean().optional(),
+  command: z.string().optional(),
+  enabled: z.boolean().nullable().optional(),
+  find: z.string(),
+  flags: z.string().optional(),
+  history: z.boolean().optional(),
+  id: z.string().optional(),
+  instruction: z.boolean().optional(),
+  lore: z.boolean().optional(),
+  name: z.string(),
+  note: z.string().optional(),
+  older_than: z.number().int().nullable().optional(),
+  replace: z.string(),
+  scenario: z.boolean().optional(),
+  targets: z.array(z.string()).optional(),
+});
+export type Rule = z.infer<typeof RuleSchema>;
+
+export const RuleStrictSchema = z.strictObject({
+  boundary_begin: z.string().optional(),
+  boundary_end: z.string().optional(),
+  capture_hold_ms: z.number().int().optional(),
+  capture_max_chars: z.number().int().optional(),
+  capture_once: z.boolean().optional(),
+  command: z.string().optional(),
+  enabled: z.boolean().nullable().optional(),
+  find: z.string(),
+  flags: z.string().optional(),
+  history: z.boolean().optional(),
+  id: z.string().optional(),
+  instruction: z.boolean().optional(),
+  lore: z.boolean().optional(),
+  name: z.string(),
+  note: z.string().optional(),
+  older_than: z.number().int().nullable().optional(),
+  replace: z.string(),
+  scenario: z.boolean().optional(),
+  targets: z.array(z.string()).optional(),
+});
+export type RuleStrict = z.infer<typeof RuleStrictSchema>;
+
+export const RuleSetSchema = z.looseObject({
+  request: z.array(RuleSchema).optional(),
+  response: z.array(RuleSchema).optional(),
+});
+export type RuleSet = z.infer<typeof RuleSetSchema>;
+
+export const RuleSetStrictSchema = z.strictObject({
+  request: z.array(RuleStrictSchema).optional(),
+  response: z.array(RuleStrictSchema).optional(),
+});
+export type RuleSetStrict = z.infer<typeof RuleSetStrictSchema>;
+
+export const ProfileRegexPutRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  rules: RuleSetSchema,
+});
+export type ProfileRegexPutRequest = z.infer<typeof ProfileRegexPutRequestSchema>;
+
+export const ProfileRegexPutRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  rules: RuleSetStrictSchema,
+});
+export type ProfileRegexPutRequestStrict = z.infer<typeof ProfileRegexPutRequestStrictSchema>;
+
+export const ProfileRegexResponseSchema = z.looseObject({
+  revision: z.number().int(),
+  rules: RuleSetSchema,
+});
+export type ProfileRegexResponse = z.infer<typeof ProfileRegexResponseSchema>;
+
+export const ProfileResetRequestSchema = z.looseObject({
+  keep_connections: z.boolean(),
+  keep_secrets: z.boolean(),
+});
+export type ProfileResetRequest = z.infer<typeof ProfileResetRequestSchema>;
+
+export const ProfileResetRequestStrictSchema = z.strictObject({
+  keep_connections: z.boolean(),
+  keep_secrets: z.boolean(),
+});
+export type ProfileResetRequestStrict = z.infer<typeof ProfileResetRequestStrictSchema>;
+
+export const ProfileResetResponseSchema = z.looseObject({
+  catalog_hash: z.string(),
+  revision: z.number().int(),
+  values: z.record(z.string(), z.unknown()),
+});
+export type ProfileResetResponse = z.infer<typeof ProfileResetResponseSchema>;
+
+export const PromptCommandsRequestSchema = z.looseObject({
+  text: z.string(),
+});
+export type PromptCommandsRequest = z.infer<typeof PromptCommandsRequestSchema>;
+
+export const PromptCommandsRequestStrictSchema = z.strictObject({
+  text: z.string(),
+});
+export type PromptCommandsRequestStrict = z.infer<typeof PromptCommandsRequestStrictSchema>;
+
+export const PromptCompressedWriteRequestSchema = z.looseObject({
+  lease_token: z.string().optional(),
+  model: z.string().optional(),
+  source: z.string(),
+  text: z.string(),
+});
+export type PromptCompressedWriteRequest = z.infer<typeof PromptCompressedWriteRequestSchema>;
+
+export const PromptCompressedWriteRequestStrictSchema = z.strictObject({
+  lease_token: z.string().optional(),
+  model: z.string().optional(),
+  source: z.string(),
+  text: z.string(),
+});
+export type PromptCompressedWriteRequestStrict = z.infer<typeof PromptCompressedWriteRequestStrictSchema>;
+
+export const PromptCompressionLeaseRequestSchema = z.looseObject({
+  owner: z.string(),
+  ttl_ms: z.number().int(),
+});
+export type PromptCompressionLeaseRequest = z.infer<typeof PromptCompressionLeaseRequestSchema>;
+
+export const PromptCompressionLeaseRequestStrictSchema = z.strictObject({
+  owner: z.string(),
+  ttl_ms: z.number().int(),
+});
+export type PromptCompressionLeaseRequestStrict = z.infer<typeof PromptCompressionLeaseRequestStrictSchema>;
+
+export const PromptCompressionLeaseResponseSchema = z.looseObject({
+  expires_at: z.number().int(),
+  token: z.string(),
+});
+export type PromptCompressionLeaseResponse = z.infer<typeof PromptCompressionLeaseResponseSchema>;
+
+export const PromptCompressionReleaseRequestSchema = z.looseObject({
+  token: z.string(),
+});
+export type PromptCompressionReleaseRequest = z.infer<typeof PromptCompressionReleaseRequestSchema>;
+
+export const PromptCompressionReleaseRequestStrictSchema = z.strictObject({
+  token: z.string(),
+});
+export type PromptCompressionReleaseRequestStrict = z.infer<typeof PromptCompressionReleaseRequestStrictSchema>;
+
+export const PromptLoreActivationSchema = z.looseObject({
+  appends: z.array(z.string()),
+  baked: z.array(z.string()),
+  budget: z.number().int(),
+  deferred: z.array(z.string()),
+  dropped: z.array(z.string()),
+  transient: z.array(z.string()),
+  used: z.number().int(),
+  warnings: z.array(z.string()),
+});
+export type PromptLoreActivation = z.infer<typeof PromptLoreActivationSchema>;
+
+export const PromptContextResponseSchema = z.looseObject({
+  blocks: z.array(BlockSchema),
+  budget: BudgetReportSchema.nullable().optional(),
+  chat_id: z.string(),
+  lore_activation: PromptLoreActivationSchema.nullable().optional(),
+  main: z.array(BlockSchema),
+  party_prompts: z.record(z.string(), PayloadSchema),
+  prefix_hash: z.string(),
+  previous_response_id: z.string(),
+  prompt_cache_key: z.string(),
+  token_estimate: z.number().int(),
+  warnings: z.array(z.string()),
+});
+export type PromptContextResponse = z.infer<typeof PromptContextResponseSchema>;
+
+export const PromptPayloadRequestSchema = z.looseObject({
+  conn_id: z.string().optional(),
+  grouping: z.string().optional(),
+  main: MainSchema.nullable().optional(),
+  profile: z.string().optional(),
+  scope_id: z.string().optional(),
+  surface: z.string().optional(),
+});
+export type PromptPayloadRequest = z.infer<typeof PromptPayloadRequestSchema>;
+
+export const PromptPayloadRequestStrictSchema = z.strictObject({
+  conn_id: z.string().optional(),
+  grouping: z.string().optional(),
+  main: MainStrictSchema.nullable().optional(),
+  profile: z.string().optional(),
+  scope_id: z.string().optional(),
+  surface: z.string().optional(),
+});
+export type PromptPayloadRequestStrict = z.infer<typeof PromptPayloadRequestStrictSchema>;
+
+export const PromptPayloadResponseSchema = z.looseObject({
+  blocks: z.array(BlockSchema),
+  budget: BudgetReportSchema.nullable().optional(),
+  cached: z.boolean(),
+  chat_id: z.string(),
+  grouping: z.string(),
+  main: z.array(BlockSchema),
+  max_window: z.number().int(),
+  prefix_hash: z.string(),
+  profile: z.string(),
+  prompt_cache_key: z.string(),
+  rebuilt: z.boolean(),
+  scope_id: z.string(),
+  surface: z.string(),
+  token_estimate: z.number().int(),
+  total_tokens: z.number().int(),
+  warnings: z.array(z.string()),
+});
+export type PromptPayloadResponse = z.infer<typeof PromptPayloadResponseSchema>;
+
+export const PromptTokensRequestSchema = z.looseObject({
+  connection_id: z.string().optional(),
+  texts: z.array(z.string()),
+});
+export type PromptTokensRequest = z.infer<typeof PromptTokensRequestSchema>;
+
+export const PromptTokensRequestStrictSchema = z.strictObject({
+  connection_id: z.string().optional(),
+  texts: z.array(z.string()),
+});
+export type PromptTokensRequestStrict = z.infer<typeof PromptTokensRequestStrictSchema>;
+
+export const PromptTokensResponseSchema = z.looseObject({
+  counts: z.array(z.number().int()),
+  encoding: z.string(),
+});
+export type PromptTokensResponse = z.infer<typeof PromptTokensResponseSchema>;
+
+export const PromptbookEntrySchema = z.looseObject({
+  created_at: z.number().int(),
+  created_by: z.string(),
+  fingerprint: z.string(),
+  id: z.string(),
+  name: z.string(),
+  placement: z.string(),
+  revision: z.number().int(),
+  scope: z.array(z.string()),
+  tags: z.array(z.string()),
+  text: z.string(),
+  updated_at: z.number().int(),
+  version: z.string(),
+});
+export type PromptbookEntry = z.infer<typeof PromptbookEntrySchema>;
+
+export const PromptbookEntriesResponseSchema = z.looseObject({
+  entries: z.array(PromptbookEntrySchema),
+});
+export type PromptbookEntriesResponse = z.infer<typeof PromptbookEntriesResponseSchema>;
+
+export const PromptbookEntryResponseSchema = z.looseObject({
+  entry: PromptbookEntrySchema,
+});
+export type PromptbookEntryResponse = z.infer<typeof PromptbookEntryResponseSchema>;
+
+export const PromptbookInputSchema = z.looseObject({
+  created_by: z.string().optional(),
+  name: z.string(),
+  placement: z.string(),
+  scope: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
+  text: z.string(),
+  version: z.string().optional(),
+});
+export type PromptbookInput = z.infer<typeof PromptbookInputSchema>;
+
+export const PromptbookInputStrictSchema = z.strictObject({
+  created_by: z.string().optional(),
+  name: z.string(),
+  placement: z.string(),
+  scope: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
+  text: z.string(),
+  version: z.string().optional(),
+});
+export type PromptbookInputStrict = z.infer<typeof PromptbookInputStrictSchema>;
+
+export const PromptbookUpdateRequestSchema = z.looseObject({
+  created_by: z.string().optional(),
+  expected_revision: z.number().int(),
+  name: z.string(),
+  placement: z.string(),
+  scope: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
+  text: z.string(),
+  version: z.string().optional(),
+});
+export type PromptbookUpdateRequest = z.infer<typeof PromptbookUpdateRequestSchema>;
+
+export const PromptbookUpdateRequestStrictSchema = z.strictObject({
+  created_by: z.string().optional(),
+  expected_revision: z.number().int(),
+  name: z.string(),
+  placement: z.string(),
+  scope: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
+  text: z.string(),
+  version: z.string().optional(),
+});
+export type PromptbookUpdateRequestStrict = z.infer<typeof PromptbookUpdateRequestStrictSchema>;
+
+export const ProviderInfoDTOSchema = z.looseObject({
+  description: z.string().optional(),
+  id: z.string(),
+  name: z.string().optional(),
+});
+export type ProviderInfoDTO = z.infer<typeof ProviderInfoDTOSchema>;
+
+export const ProvidersResponseSchema = z.looseObject({
+  providers: z.array(ProviderInfoDTOSchema),
+});
+export type ProvidersResponse = z.infer<typeof ProvidersResponseSchema>;
+
+export const PutSecretRequestSchema = z.looseObject({
+  account: z.string().optional(),
+  value: z.string(),
+});
+export type PutSecretRequest = z.infer<typeof PutSecretRequestSchema>;
+
+export const PutSecretRequestStrictSchema = z.strictObject({
+  account: z.string().optional(),
+  value: z.string(),
+});
+export type PutSecretRequestStrict = z.infer<typeof PutSecretRequestStrictSchema>;
+
+export const QuickReplySchema = z.looseObject({
+  category: z.string(),
+  created_at: z.number().int(),
+  id: z.string(),
+  name: z.string(),
+  position: z.number(),
+  revision: z.number().int(),
+  shortcut: z.string(),
+  text: z.string(),
+  updated_at: z.number().int(),
+});
+export type QuickReply = z.infer<typeof QuickReplySchema>;
+
+export const QuickRepliesResponseSchema = z.looseObject({
+  entries: z.array(QuickReplySchema),
+});
+export type QuickRepliesResponse = z.infer<typeof QuickRepliesResponseSchema>;
+
+export const QuickReplyReorderRequestSchema = z.looseObject({
+  ids: z.array(z.string()),
+});
+export type QuickReplyReorderRequest = z.infer<typeof QuickReplyReorderRequestSchema>;
+
+export const QuickReplyReorderRequestStrictSchema = z.strictObject({
+  ids: z.array(z.string()),
+});
+export type QuickReplyReorderRequestStrict = z.infer<typeof QuickReplyReorderRequestStrictSchema>;
+
+export const QuickReplyResponseSchema = z.looseObject({
+  entry: QuickReplySchema,
+});
+export type QuickReplyResponse = z.infer<typeof QuickReplyResponseSchema>;
+
+export const QuickReplyUpdateRequestSchema = z.looseObject({
+  category: z.string().optional(),
+  expected_revision: z.number().int(),
+  name: z.string(),
+  shortcut: z.string().optional(),
+  text: z.string(),
+});
+export type QuickReplyUpdateRequest = z.infer<typeof QuickReplyUpdateRequestSchema>;
+
+export const QuickReplyUpdateRequestStrictSchema = z.strictObject({
+  category: z.string().optional(),
+  expected_revision: z.number().int(),
+  name: z.string(),
+  shortcut: z.string().optional(),
+  text: z.string(),
+});
+export type QuickReplyUpdateRequestStrict = z.infer<typeof QuickReplyUpdateRequestStrictSchema>;
+
+export const QuickreplyInputSchema = z.looseObject({
+  category: z.string().optional(),
+  name: z.string(),
+  shortcut: z.string().optional(),
+  text: z.string(),
+});
+export type QuickreplyInput = z.infer<typeof QuickreplyInputSchema>;
+
+export const QuickreplyInputStrictSchema = z.strictObject({
+  category: z.string().optional(),
+  name: z.string(),
+  shortcut: z.string().optional(),
+  text: z.string(),
+});
+export type QuickreplyInputStrict = z.infer<typeof QuickreplyInputStrictSchema>;
+
+export const RestoreStagedResponseSchema = z.looseObject({
+  pending: PendingRestoreSchema,
+  restart_required: z.boolean(),
+});
+export type RestoreStagedResponse = z.infer<typeof RestoreStagedResponseSchema>;
+
+export const RevokeOtherSessionsResponseSchema = z.looseObject({
+  revoked: z.number().int(),
+});
+export type RevokeOtherSessionsResponse = z.infer<typeof RevokeOtherSessionsResponseSchema>;
+
+export const RevokeSessionResponseSchema = z.looseObject({
+  revoked: SessionInfoSchema,
+});
+export type RevokeSessionResponse = z.infer<typeof RevokeSessionResponseSchema>;
+
+export const RotateSigningKeyResponseSchema = z.looseObject({
+  key: AdminSigningKeySchema,
+});
+export type RotateSigningKeyResponse = z.infer<typeof RotateSigningKeyResponseSchema>;
+
+export const SecretDTOSchema = z.looseObject({
+  account: z.string(),
+  created_at: z.number().int(),
+  name: z.string(),
+  revision: z.number().int(),
+  updated_at: z.number().int(),
+});
+export type SecretDTO = z.infer<typeof SecretDTOSchema>;
+
+export const SecretResponseSchema = z.looseObject({
+  secret: SecretDTOSchema,
+});
+export type SecretResponse = z.infer<typeof SecretResponseSchema>;
+
+export const SecretsResponseSchema = z.looseObject({
+  secrets: z.array(SecretDTOSchema),
+});
+export type SecretsResponse = z.infer<typeof SecretsResponseSchema>;
+
+export const SeedsApplyResponseSchema = z.looseObject({
+  applied: z.array(z.string()),
+  catalog_hash: z.string(),
+});
+export type SeedsApplyResponse = z.infer<typeof SeedsApplyResponseSchema>;
+
+export const SeedsReimportRequestSchema = z.looseObject({
+  leaves: z.array(z.string()).optional(),
+  units: z.array(z.string()).optional(),
+});
+export type SeedsReimportRequest = z.infer<typeof SeedsReimportRequestSchema>;
+
+export const SeedsReimportRequestStrictSchema = z.strictObject({
+  leaves: z.array(z.string()).optional(),
+  units: z.array(z.string()).optional(),
+});
+export type SeedsReimportRequestStrict = z.infer<typeof SeedsReimportRequestStrictSchema>;
+
+export const SeedsReimportResponseSchema = z.looseObject({
+  applied: z.array(z.string()),
+  catalog_hash: z.string(),
+  revision: z.number().int(),
+  values: z.record(z.string(), z.unknown()),
+});
+export type SeedsReimportResponse = z.infer<typeof SeedsReimportResponseSchema>;
+
+export const SeedsSkipResponseSchema = z.looseObject({
+  catalog_hash: z.string(),
+  skipped: z.boolean(),
+});
+export type SeedsSkipResponse = z.infer<typeof SeedsSkipResponseSchema>;
+
+export const SessionResponseSchema = z.looseObject({
+  access_expires_at: z.number().int(),
+  account: AccountSchema,
+  refresh_expires_at: z.number().int(),
+});
+export type SessionResponse = z.infer<typeof SessionResponseSchema>;
+
+export const SetupRequestSchema = z.looseObject({
+  password: z.string(),
+  username: z.string(),
+});
+export type SetupRequest = z.infer<typeof SetupRequestSchema>;
+
+export const SetupRequestStrictSchema = z.strictObject({
+  password: z.string(),
+  username: z.string(),
+});
+export type SetupRequestStrict = z.infer<typeof SetupRequestStrictSchema>;
+
+export const ShareDraftRequestSchema = z.looseObject({
+  compression_profile: z.string().optional(),
+  mcw: z.number().int(),
+  mode: z.string().optional(),
+  preset: z.string().optional(),
+  shares: BudgetSharesSchema.optional(),
+});
+export type ShareDraftRequest = z.infer<typeof ShareDraftRequestSchema>;
+
+export const ShareDraftRequestStrictSchema = z.strictObject({
+  compression_profile: z.string().optional(),
+  mcw: z.number().int(),
+  mode: z.string().optional(),
+  preset: z.string().optional(),
+  shares: BudgetSharesStrictSchema.optional(),
+});
+export type ShareDraftRequestStrict = z.infer<typeof ShareDraftRequestStrictSchema>;
+
+export const ShareDraftResponseSchema = z.looseObject({
+  mcw: z.number().int(),
+  mode: z.string(),
+  preset: z.string(),
+  targets: BudgetTargetsSchema,
+  warnings: z.array(z.string()).optional(),
+});
+export type ShareDraftResponse = z.infer<typeof ShareDraftResponseSchema>;
+
+export const SharedFilesResponseSchema = z.looseObject({
+  files: z.array(FileInfoSchema),
+});
+export type SharedFilesResponse = z.infer<typeof SharedFilesResponseSchema>;
+
+export const SheetInputSchema = z.looseObject({
+  created_by: z.string().optional(),
+  data: SheetDataSchema,
+  name: z.string(),
+  persona: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type SheetInput = z.infer<typeof SheetInputSchema>;
+
+export const SheetInputStrictSchema = z.strictObject({
+  created_by: z.string().optional(),
+  data: SheetDataStrictSchema,
+  name: z.string(),
+  persona: z.boolean().optional(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type SheetInputStrict = z.infer<typeof SheetInputStrictSchema>;
+
+export const StarredCreateRequestSchema = z.looseObject({
+  book_scope: z.string(),
+  comment: z.string(),
+  enabled: z.boolean().nullable().optional(),
+  entry_id: z.string(),
+  lorebook_id: z.string(),
+  position: z.number().int().nullable().optional(),
+  text: z.string(),
+  title: z.string(),
+});
+export type StarredCreateRequest = z.infer<typeof StarredCreateRequestSchema>;
+
+export const StarredCreateRequestStrictSchema = z.strictObject({
+  book_scope: z.string(),
+  comment: z.string(),
+  enabled: z.boolean().nullable().optional(),
+  entry_id: z.string(),
+  lorebook_id: z.string(),
+  position: z.number().int().nullable().optional(),
+  text: z.string(),
+  title: z.string(),
+});
+export type StarredCreateRequestStrict = z.infer<typeof StarredCreateRequestStrictSchema>;
+
+export const StarredDeleteRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+});
+export type StarredDeleteRequest = z.infer<typeof StarredDeleteRequestSchema>;
+
+export const StarredDeleteRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+});
+export type StarredDeleteRequestStrict = z.infer<typeof StarredDeleteRequestStrictSchema>;
+
+export const StarredNoteSchema = z.looseObject({
+  book_scope: z.string(),
+  comment: z.string(),
+  created_at: z.number().int(),
+  enabled: z.boolean(),
+  entry_id: z.string(),
+  id: z.string(),
+  lorebook_id: z.string(),
+  position: z.number().int(),
+  revision: z.number().int(),
+  text: z.string(),
+  title: z.string(),
+  updated_at: z.number().int(),
+});
+export type StarredNote = z.infer<typeof StarredNoteSchema>;
+
+export const StarredListResponseSchema = z.looseObject({
+  notes: z.array(StarredNoteSchema),
+});
+export type StarredListResponse = z.infer<typeof StarredListResponseSchema>;
+
+export const StarredPatchRequestSchema = z.looseObject({
+  comment: z.string().nullable().optional(),
+  enabled: z.boolean().nullable().optional(),
+  expected_revision: z.number().int(),
+  position: z.number().int().nullable().optional(),
+  text: z.string().nullable().optional(),
+  title: z.string().nullable().optional(),
+});
+export type StarredPatchRequest = z.infer<typeof StarredPatchRequestSchema>;
+
+export const StarredPatchRequestStrictSchema = z.strictObject({
+  comment: z.string().nullable().optional(),
+  enabled: z.boolean().nullable().optional(),
+  expected_revision: z.number().int(),
+  position: z.number().int().nullable().optional(),
+  text: z.string().nullable().optional(),
+  title: z.string().nullable().optional(),
+});
+export type StarredPatchRequestStrict = z.infer<typeof StarredPatchRequestStrictSchema>;
+
+export const StarredReorderRequestSchema = z.looseObject({
+  ids: z.array(z.string()),
+});
+export type StarredReorderRequest = z.infer<typeof StarredReorderRequestSchema>;
+
+export const StarredReorderRequestStrictSchema = z.strictObject({
+  ids: z.array(z.string()),
+});
+export type StarredReorderRequestStrict = z.infer<typeof StarredReorderRequestStrictSchema>;
+
+export const StarredResponseSchema = z.looseObject({
+  note: StarredNoteSchema,
+});
+export type StarredResponse = z.infer<typeof StarredResponseSchema>;
+
+export const StepUpRequestSchema = z.looseObject({
+  password: z.string(),
+});
+export type StepUpRequest = z.infer<typeof StepUpRequestSchema>;
+
+export const StepUpRequestStrictSchema = z.strictObject({
+  password: z.string(),
+});
+export type StepUpRequestStrict = z.infer<typeof StepUpRequestStrictSchema>;
+
+export const StepUpResponseSchema = z.looseObject({
+  step_up: z.boolean(),
+});
+export type StepUpResponse = z.infer<typeof StepUpResponseSchema>;
+
+export const SyscontrolStatusSchema = z.looseObject({
+  companion: CompanionStatusSchema,
+  compression: CompressionStatusSchema,
+  listen: z.string(),
+  pending_restore: z.unknown().optional(),
+  restart_reasons: z.array(z.string()),
+  restart_required: z.boolean(),
+  started_at: z.number().int(),
+  version: z.string(),
+});
+export type SyscontrolStatus = z.infer<typeof SyscontrolStatusSchema>;
+
+export const SystemConfigPatchRequestSchema = z.looseObject({
+  clear: z.array(z.string()).optional(),
+  expected_revision: z.number().int(),
+  patch: z.record(z.string(), z.unknown()).optional(),
+});
+export type SystemConfigPatchRequest = z.infer<typeof SystemConfigPatchRequestSchema>;
+
+export const SystemConfigPatchRequestStrictSchema = z.strictObject({
+  clear: z.array(z.string()).optional(),
+  expected_revision: z.number().int(),
+  patch: z.record(z.string(), z.unknown()).optional(),
+});
+export type SystemConfigPatchRequestStrict = z.infer<typeof SystemConfigPatchRequestStrictSchema>;
+
+export const SystemConfigPatchResponseSchema = z.looseObject({
+  restart_required: z.boolean(),
+  revision: z.number().int(),
+  values: z.record(z.string(), z.unknown()),
+});
+export type SystemConfigPatchResponse = z.infer<typeof SystemConfigPatchResponseSchema>;
+
+export const SystemConfigResponseSchema = z.looseObject({
+  revision: z.number().int(),
+  values: z.record(z.string(), z.unknown()),
+});
+export type SystemConfigResponse = z.infer<typeof SystemConfigResponseSchema>;
+
+export const TemplateItemSchema = z.looseObject({
+  display_name: z.string(),
+  imported: z.boolean(),
+  name: z.string(),
+});
+export type TemplateItem = z.infer<typeof TemplateItemSchema>;
+
+export const TemplatesImportRequestSchema = z.looseObject({
+  characters: z.array(z.string()),
+  mode: z.string(),
+  universes: z.array(z.string()),
+});
+export type TemplatesImportRequest = z.infer<typeof TemplatesImportRequestSchema>;
+
+export const TemplatesImportRequestStrictSchema = z.strictObject({
+  characters: z.array(z.string()),
+  mode: z.string(),
+  universes: z.array(z.string()),
+});
+export type TemplatesImportRequestStrict = z.infer<typeof TemplatesImportRequestStrictSchema>;
+
+export const TemplatesImportResponseSchema = z.looseObject({
+  tally: TallySchema,
+  unresolved: z.array(z.string()),
+  warnings: z.array(z.string()),
+});
+export type TemplatesImportResponse = z.infer<typeof TemplatesImportResponseSchema>;
+
+export const TemplatesResponseSchema = z.looseObject({
+  characters: z.array(TemplateItemSchema),
+  universes: z.array(TemplateItemSchema),
+  warnings: z.array(z.string()),
+});
+export type TemplatesResponse = z.infer<typeof TemplatesResponseSchema>;
+
+export const TestConnectionResponseSchema = z.looseObject({
+  error: z.string().optional(),
+  latency_ms: z.number().int(),
+  ok: z.boolean(),
+});
+export type TestConnectionResponse = z.infer<typeof TestConnectionResponseSchema>;
+
+export const UIStateDeleteNamespaceResponseSchema = z.looseObject({
+  deleted: z.number().int(),
+});
+export type UIStateDeleteNamespaceResponse = z.infer<typeof UIStateDeleteNamespaceResponseSchema>;
+
+export const UIStateEventResponseSchema = z.looseObject({
+  created_at: z.number().int(),
+  key: z.string(),
+  namespace: z.string(),
+  op: z.string(),
+  revision: z.number().int(),
+  scope: z.string(),
+  seq: z.number().int(),
+  ui: z.string(),
+});
+export type UIStateEventResponse = z.infer<typeof UIStateEventResponseSchema>;
+
+export const UIStateLimitsSchema = z.looseObject({
+  bytes_per_profile: z.number().int(),
+  bytes_per_ui: z.number().int(),
+  row_bytes: z.number().int(),
+  rows_per_ui: z.number().int(),
+});
+export type UIStateLimits = z.infer<typeof UIStateLimitsSchema>;
+
+export const UIStatePutRequestSchema = z.looseObject({
+  overwrite: z.boolean().optional(),
+  patch: z.unknown().optional(),
+  revision: z.number().int(),
+  schema_version: z.number().int().optional(),
+  value: z.unknown().optional(),
+});
+export type UIStatePutRequest = z.infer<typeof UIStatePutRequestSchema>;
+
+export const UIStatePutRequestStrictSchema = z.strictObject({
+  overwrite: z.boolean().optional(),
+  patch: z.unknown().optional(),
+  revision: z.number().int(),
+  schema_version: z.number().int().optional(),
+  value: z.unknown().optional(),
+});
+export type UIStatePutRequestStrict = z.infer<typeof UIStatePutRequestStrictSchema>;
+
+export const UIStateReadRequestSchema = z.looseObject({
+  scopes: z.array(z.string()).optional(),
+  select: z.record(z.string(), z.array(z.string())),
+  ui: z.string(),
+});
+export type UIStateReadRequest = z.infer<typeof UIStateReadRequestSchema>;
+
+export const UIStateReadRequestStrictSchema = z.strictObject({
+  scopes: z.array(z.string()).optional(),
+  select: z.record(z.string(), z.array(z.string())),
+  ui: z.string(),
+});
+export type UIStateReadRequestStrict = z.infer<typeof UIStateReadRequestStrictSchema>;
+
+export const UIStateRowSchema = z.looseObject({
+  bytes: z.number().int(),
+  key: z.string(),
+  namespace: z.string(),
+  revision: z.number().int(),
+  schema_version: z.number().int(),
+  scope: z.string(),
+  updated_at: z.number().int(),
+  value: z.unknown(),
+});
+export type UIStateRow = z.infer<typeof UIStateRowSchema>;
+
+export const UIStateReadResponseSchema = z.looseObject({
+  limits: UIStateLimitsSchema,
+  rows: z.array(UIStateRowSchema),
+  ui: z.string(),
+});
+export type UIStateReadResponse = z.infer<typeof UIStateReadResponseSchema>;
+
+export const UniverseResponseSchema = z.looseObject({
+  universe: CardSchema,
+});
+export type UniverseResponse = z.infer<typeof UniverseResponseSchema>;
+
+export const UniverseUpdateRequestSchema = z.looseObject({
+  created_by: z.string().optional(),
+  data: CardDataSchema,
+  expected_revision: z.number().int(),
+  name: z.string(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type UniverseUpdateRequest = z.infer<typeof UniverseUpdateRequestSchema>;
+
+export const UniverseUpdateRequestStrictSchema = z.strictObject({
+  created_by: z.string().optional(),
+  data: CardDataStrictSchema,
+  expected_revision: z.number().int(),
+  name: z.string(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type UniverseUpdateRequestStrict = z.infer<typeof UniverseUpdateRequestStrictSchema>;
+
+export const UniversesResponseSchema = z.looseObject({
+  universes: z.array(CardSchema),
+});
+export type UniversesResponse = z.infer<typeof UniversesResponseSchema>;
+
+export const UpdateAccountRequestSchema = z.looseObject({
+  active: z.boolean().nullable().optional(),
+  expected_revision: z.number().int(),
+  is_admin: z.boolean().nullable().optional(),
+  password: z.string().nullable().optional(),
+  username: z.string().nullable().optional(),
+});
+export type UpdateAccountRequest = z.infer<typeof UpdateAccountRequestSchema>;
+
+export const UpdateAccountRequestStrictSchema = z.strictObject({
+  active: z.boolean().nullable().optional(),
+  expected_revision: z.number().int(),
+  is_admin: z.boolean().nullable().optional(),
+  password: z.string().nullable().optional(),
+  username: z.string().nullable().optional(),
+});
+export type UpdateAccountRequestStrict = z.infer<typeof UpdateAccountRequestStrictSchema>;

@@ -1,0 +1,653 @@
+package space
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/config"
+	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/extensions"
+	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/promptbook"
+	"chronicles-decree/server/internal/promptscope"
+	"chronicles-decree/server/internal/regex"
+	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/storage"
+	"chronicles-decree/server/internal/universe"
+	vals "chronicles-decree/server/internal/values"
+)
+
+// promptProfileResolver reads profile-owned prompt inputs for chat.PromptSource
+// inside the caller's chat read transaction. It performs only profile reads
+// (profile config, universe cards, character sheets, promptbook entries) and
+// writes nothing; chat remains the single writer of chat-tier state.
+type promptProfileResolver struct {
+	profile     *config.ProfileConfig
+	defaults    *defaults.Manager
+	universes   *universe.Manager
+	characters  *character.Manager
+	lorebooks   *lorebook.Manager
+	promptbooks *promptbook.Manager
+}
+
+func newPromptProfileResolver(
+	profile *config.ProfileConfig,
+	defs *defaults.Manager,
+	universes *universe.Manager,
+	characters *character.Manager,
+	lorebooks *lorebook.Manager,
+	promptbooks *promptbook.Manager,
+) *promptProfileResolver {
+	return &promptProfileResolver{
+		profile: profile, defaults: defs, universes: universes,
+		characters: characters, lorebooks: lorebooks, promptbooks: promptbooks,
+	}
+}
+
+// promptSourceDeps builds the chat.PromptSource cross-domain dependencies for
+// one open space. PartyRoster and ExtensionSnapshot run inside the chat read
+// transaction; ExtensionSnapshot always returns a snapshot when the extension
+// manager is wired (space always wires it).
+func promptSourceDeps(
+	resolver *promptProfileResolver,
+	partyMgr *party.Manager,
+	extMgr *extensions.Manager,
+	universes *universe.Manager,
+) chat.PromptSourceDeps {
+	deps := chat.PromptSourceDeps{ResolveProfile: resolver.resolve}
+	if partyMgr != nil {
+		deps.PartyRoster = partyMgr.PromptRoster
+	}
+	deps.ExtensionSnapshot = func(ctx context.Context, tx storage.Tx, _ map[string]any) (*scroll.ExtensionSnapshot, error) {
+		if extMgr == nil {
+			return nil, nil
+		}
+		defs, err := ActiveExtensionDefinitionsTx(ctx, tx, universes, extMgr)
+		if err != nil {
+			return nil, err
+		}
+		return extMgr.ReadSnapshot(ctx, tx, defs)
+	}
+	return deps
+}
+
+// resolve maps the chat settings snapshot, roster, effective profile config,
+// active card/scenario, roster character sheets, resolved promptbook entries,
+// and effective regex rule revision into chat.PromptProfileData.
+func (r *promptProfileResolver) resolve(
+	ctx context.Context,
+	settings map[string]any,
+	roster scroll.PartyRoster,
+) (chat.PromptProfileData, error) {
+	if r == nil || r.profile == nil || r.defaults == nil ||
+		r.universes == nil || r.characters == nil || r.lorebooks == nil || r.promptbooks == nil {
+		return chat.PromptProfileData{}, apperr.Internal(errors.New("space: prompt profile resolver is not fully wired"))
+	}
+	effective, err := effectiveProfileValues(ctx, r.profile, r.defaults)
+	if err != nil {
+		return chat.PromptProfileData{}, err
+	}
+
+	out := chat.PromptProfileData{}
+	out.Scroll = scrollSettingsFromEffective(effective)
+	profileRefs := vals.NormalizeRefs(stringSlicePath(effective, "prompting.promptbook"))
+	out.Scroll.Promptbook = append([]string{}, profileRefs...)
+
+	cardRegex := emptyRuleSet()
+	var card *universe.Card
+	cardName := ""
+	universeID := strings.TrimSpace(stringValue(settings[chat.SettingUniverseID]))
+	scenarioName := strings.TrimSpace(stringValue(settings[chat.SettingScenario]))
+	if universeID != "" {
+		fetched, gerr := r.universes.Get(ctx, universeID)
+		if gerr != nil {
+			if !apperr.Is(gerr, apperr.CodeNotFound) {
+				return chat.PromptProfileData{}, gerr
+			}
+		} else {
+			card = &fetched
+			cardName = strings.TrimSpace(card.DisplayName)
+			if cardName == "" {
+				cardName = strings.TrimSpace(card.Name)
+			}
+			cardRegex, err = decodeCardRegex(card.Data.Regex)
+			if err != nil {
+				return chat.PromptProfileData{}, err
+			}
+			mappedCard, merr := mapCard(fetched, cardRegex)
+			if merr != nil {
+				return chat.PromptProfileData{}, merr
+			}
+			out.Card = mappedCard
+			if scenarioName != "" {
+				out.Scenario, merr = mapScenario(card.Data.Scenarios, scenarioName)
+				if merr != nil {
+					return chat.PromptProfileData{}, merr
+				}
+			}
+		}
+	}
+
+	out.Characters, err = r.characterSheets(ctx, roster)
+	if err != nil {
+		return chat.PromptProfileData{}, err
+	}
+
+	out.ProfileLore, err = r.profileLore(ctx, card, cardName)
+	if err != nil {
+		return chat.PromptProfileData{}, err
+	}
+
+	chatRefs := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingPromptbookRefs]))
+	resolved, err := r.promptbooks.Resolve(ctx, vals.MergeRefs(profileRefs, chatRefs))
+	if err != nil {
+		return chat.PromptProfileData{}, err
+	}
+	entries := make([]scroll.PromptbookEntry, 0, len(resolved))
+	for _, entry := range resolved {
+		scope, serr := normalizedScope(entry.Scope)
+		if serr != nil {
+			return chat.PromptProfileData{}, serr
+		}
+		entries = append(entries, scroll.PromptbookEntry{
+			ID: entry.ID, Name: entry.Name, Placement: entry.Placement,
+			Text: entry.Text, Scope: scope,
+		})
+	}
+	out.Promptbook = entries
+
+	profileRegex, err := decodeProfileRegex(effective)
+	if err != nil {
+		return chat.PromptProfileData{}, err
+	}
+	disabled := vals.NormalizeRefs(stringSliceValue(settings[chat.SettingRegexDisabled]))
+	effectiveRules := regex.Merge(cardRegex, profileRegex).WithoutDisabled(disabled)
+	out.Rules = effectiveRules
+	out.RequestRuleRevision, err = requestRuleRevisionRules(effectiveRules)
+	if err != nil {
+		return chat.PromptProfileData{}, err
+	}
+	applyPromptProfilePieces(effective, &out)
+	return out, nil
+}
+
+// applyPromptProfilePieces maps the effective prompting.* profile config keys
+// into the scroll snapshot prompt pieces. Stored config is schema-validated;
+// the typed lookups still fail safe to empty/default values on missing or
+// unexpected shapes.
+func applyPromptProfilePieces(effective map[string]any, out *chat.PromptProfileData) {
+	out.ActionWriter = promptStringPath(effective, "prompting.scene.action_writer")
+	out.ImageModel = promptStringPath(effective, "prompting.scene.image_model")
+	out.FinalInstruction = promptStringPath(effective, "prompting.scene.final_instruction")
+	out.FinalRole = promptStringPath(effective, "prompting.scene.final_role")
+
+	single := promptStringPath(effective, "prompting.party.single")
+	out.PartyPrompts = scroll.PartyPrompts{
+		Pre:               single,
+		Example:           promptStringPath(effective, "prompting.party.example"),
+		MemberInfo:        promptStringPath(effective, "prompting.party.member_info"),
+		Post:              promptStringPath(effective, "prompting.party.post"),
+		Single:            single,
+		SingleSticky:      promptStringPath(effective, "prompting.party.single_sticky"),
+		Group:             promptStringPath(effective, "prompting.party.group"),
+		GroupSticky:       promptStringPath(effective, "prompting.party.group_sticky"),
+		PostPiggyback:     promptStringPath(effective, "prompting.party.post_piggyback"),
+		InstructionAppend: promptStringPath(effective, "prompting.party.instruction_append"),
+	}
+
+	pacing := stringSlicePath(effective, "prompting.universe.party_pacing")
+	pacingLine := ""
+	if len(pacing) > 0 {
+		index, ok := pathInt(effective, "prompting.universe.party_pacing_index")
+		if !ok || index < 0 || index >= len(pacing) {
+			index = 0
+		}
+		pacingLine = pacing[index]
+	}
+	out.UniversePrompts = scroll.UniversePrompts{
+		Reactions:      promptStringPath(effective, "prompting.universe.reactions"),
+		ReactionHeader: promptStringPath(effective, "prompting.universe.party_header"),
+		ReactionFooter: promptStringPath(effective, "prompting.universe.party_footer"),
+		Pacing:         pacingLine,
+		Post:           promptStringPath(effective, "prompting.universe.party_post"),
+		PostName:       promptStringPath(effective, "prompting.universe.party_post_name"),
+		Final:          promptStringPath(effective, "prompting.universe.party_final"),
+		FinalName:      promptStringPath(effective, "prompting.universe.party_final_name"),
+	}
+
+	focus := promptStringPath(effective, "prompting.image.focus")
+	focusInstructions := promptStringMapPath(effective, "prompting.image.focus_instructions")
+	scenarioInstruction := ""
+	if out.Scenario != nil {
+		scenarioInstruction = out.Scenario.Instruction
+	}
+	out.ImagePrompts = scroll.ImagePrompts{
+		Pre:      promptStringPath(effective, "prompting.image.textgen_pre"),
+		Style:    promptStringPath(effective, "prompting.image.style"),
+		Scenario: scenarioInstruction,
+		Focus:    focusInstructions[focus],
+		Post:     promptStringPath(effective, "prompting.image.textgen_post"),
+	}
+}
+
+func promptStringPath(values map[string]any, path string) string {
+	raw, ok := config.GetPath(values, path)
+	if !ok {
+		return ""
+	}
+	s, _ := raw.(string)
+	return s
+}
+
+func promptStringMapPath(values map[string]any, path string) map[string]string {
+	raw, ok := config.GetPath(values, path)
+	if !ok {
+		return nil
+	}
+	switch m := raw.(type) {
+	case map[string]any:
+		out := make(map[string]string, len(m))
+		for k, v := range m {
+			if s, ok := v.(string); ok {
+				out[k] = s
+			}
+		}
+		return out
+	case map[string]string:
+		return m
+	default:
+		return nil
+	}
+}
+
+// profileLore resolves profile-owned lore in G2 -> G4 order: active universe
+// card lore (home universe, self = card display name, sequential ids matching
+// card lore views) followed by all user lorebooks (home user, {{self}}
+// literal). Malformed stored entries are skipped, never break prompts.
+func (r *promptProfileResolver) profileLore(ctx context.Context, card *universe.Card, cardName string) ([]lore.Entry, error) {
+	out := []lore.Entry{}
+	if card != nil && len(card.Data.Lorebook) > 0 {
+		rows := append([]universe.LoreEntry(nil), card.Data.Lorebook...)
+		sort.SliceStable(rows, func(i, j int) bool {
+			if rows[i].Position != rows[j].Position {
+				return rows[i].Position < rows[j].Position
+			}
+			return rows[i].Key < rows[j].Key
+		})
+		for i, row := range rows {
+			key := strings.TrimSpace(row.Key)
+			if key == "" {
+				continue
+			}
+			var spec lore.Spec
+			if err := json.Unmarshal(row.Spec, &spec); err != nil {
+				continue
+			}
+			entry, err := lore.Normalize(key, spec)
+			if err != nil {
+				continue
+			}
+			entry.Home = lore.HomeUniverse
+			entry.ID = strconv.FormatInt(int64(i+1), 10)
+			entry.Self = cardName
+			out = append(out, entry)
+		}
+	}
+	views, err := r.lorebooks.LoreEntries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, view := range views {
+		key := strings.TrimSpace(view.Key)
+		if key == "" {
+			continue
+		}
+		var spec lore.Spec
+		if err := json.Unmarshal(view.Spec, &spec); err != nil {
+			continue
+		}
+		entry, err := lore.Normalize(key, spec)
+		if err != nil {
+			continue
+		}
+		entry.Home = lore.HomeUser
+		entry.ID = strconv.FormatInt(view.ID, 10)
+		entry.Self = ""
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+func (r *promptProfileResolver) characterSheets(ctx context.Context, roster scroll.PartyRoster) (map[string]scroll.CharacterSheet, error) {
+	out := map[string]scroll.CharacterSheet{}
+	seen := map[string]bool{}
+	for _, member := range roster.Members {
+		id := strings.TrimSpace(member.CharacterID)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		sheet, err := r.characters.Get(ctx, id)
+		if err != nil {
+			if apperr.Is(err, apperr.CodeNotFound) {
+				continue
+			}
+			return nil, err
+		}
+		mapped, merr := mapCharacterSheet(sheet, id)
+		if merr != nil {
+			return nil, merr
+		}
+		out[id] = mapped
+	}
+	return out, nil
+}
+
+func mapCharacterSheet(sheet character.Sheet, fallbackID string) (scroll.CharacterSheet, error) {
+	id := strings.TrimSpace(sheet.ID)
+	if id == "" {
+		id = fallbackID
+	}
+	name := strings.TrimSpace(sheet.DisplayName)
+	if name == "" {
+		name = strings.TrimSpace(sheet.Name)
+	}
+	if name == "" {
+		name = id
+	}
+	out := scroll.CharacterSheet{
+		ID:          id,
+		Name:        name,
+		Description: sheet.Data.Description.Content,
+	}
+	if notes := sheet.Data.Notes.Content; strings.TrimSpace(notes) != "" {
+		out.Notes = []string{notes}
+	}
+	if len(sheet.Data.Entries) > 0 {
+		extra := make([]lore.Entry, 0, len(sheet.Data.Entries))
+		for _, row := range sheet.Data.Entries {
+			key := strings.TrimSpace(row.Key)
+			if key == "" {
+				continue
+			}
+			var spec lore.Spec
+			if err := json.Unmarshal(row.Spec, &spec); err != nil {
+				// Malformed stored extra entries are skipped, never break prompts.
+				continue
+			}
+			entry, err := lore.Normalize(key, spec)
+			if err != nil {
+				continue
+			}
+			entry.Home = lore.HomeCharacter
+			entry.ID = key
+			entry.Self = name
+			entry.Character = name
+			extra = append(extra, entry)
+		}
+		if len(extra) > 0 {
+			out.ExtraLore = extra
+		}
+	}
+	return out, nil
+}
+
+func mapCard(card universe.Card, cardRegex regex.RuleSet) (*scroll.Card, error) {
+	name := strings.TrimSpace(card.DisplayName)
+	if name == "" {
+		name = strings.TrimSpace(card.Name)
+	}
+	instructions, err := mapInstructionSets(card.Data.Instructions)
+	if err != nil {
+		return nil, err
+	}
+	postInstructions, err := mapInstructionSets(card.Data.PostInstructions)
+	if err != nil {
+		return nil, err
+	}
+	return &scroll.Card{
+		ID:               card.ID,
+		Name:             name,
+		Instructions:     instructions,
+		PostInstructions: postInstructions,
+		Example:          card.Data.Example,
+		Regex:            cardRegex,
+	}, nil
+}
+
+func mapInstructionSets(sets []universe.InstructionSet) ([]scroll.Instruction, error) {
+	out := make([]scroll.Instruction, 0, len(sets))
+	for _, set := range sets {
+		scope, err := normalizedScope(set.Scope)
+		if err != nil {
+			return nil, err
+		}
+		// Card instruction sets carry one identity (name); mirror it into ID so
+		// scroll's toggle lookup (ID then Name) matches either spelling.
+		name := strings.TrimSpace(set.Name)
+		out = append(out, scroll.Instruction{
+			ID:            name,
+			Name:          name,
+			Text:          set.Instructions,
+			Scope:         scope,
+			DefaultToggle: set.DefaultToggle,
+			Required:      set.Required,
+		})
+	}
+	return out, nil
+}
+
+func mapScenario(scenarios []universe.Scenario, name string) (*scroll.Scenario, error) {
+	for _, sc := range scenarios {
+		if strings.TrimSpace(sc.Name) != name {
+			continue
+		}
+		scope, err := normalizedScope(sc.Scope)
+		if err != nil {
+			return nil, err
+		}
+		return &scroll.Scenario{
+			Name:            sc.Name,
+			Instruction:     sc.Instruction,
+			PostInstruction: sc.PostInstruction,
+			Scope:           scope,
+			Greetings:       append([]string{}, sc.Greetings...),
+		}, nil
+	}
+	return nil, nil
+}
+
+func normalizedScope(raw []string) (promptscope.Set, error) {
+	names, err := normalizeScope(raw)
+	if err != nil {
+		return nil, err
+	}
+	set := make(promptscope.Set, len(names))
+	for i, name := range names {
+		set[i] = promptscope.Surface(name)
+	}
+	return set, nil
+}
+
+func scrollSettingsFromEffective(values map[string]any) scroll.ScrollSettings {
+	out := scroll.ScrollSettings{
+		TurnGrouping:      groupingFromPath(values, "scroll.turn_grouping"),
+		PartyTurnGrouping: groupingFromPath(values, "scroll.party_turn_grouping"),
+	}
+	if v, ok := pathInt(values, "scroll.lore.tokens"); ok {
+		out.Lore.Tokens = v
+	}
+	if v, ok := pathInt(values, "scroll.lore.percent"); ok {
+		out.Lore.Percent = v
+	}
+	if v, ok := pathInt(values, "scroll.lore.transient_percent"); ok {
+		out.Lore.TransientPercent = v
+	}
+	if v, ok := pathInt(values, "scroll.lore.append_tokens"); ok {
+		out.Lore.AppendTokens = v
+	}
+	if v, ok := pathInt(values, "scroll.lore.append_percent"); ok {
+		out.Lore.AppendPercent = v
+	}
+	if v, ok := pathBool(values, "scroll.lore.allow_overage"); ok {
+		out.Lore.AllowOverage = v
+	}
+	return out
+}
+
+func groupingFromPath(values map[string]any, path string) scroll.Grouping {
+	raw, ok := config.GetPath(values, path)
+	if !ok {
+		return ""
+	}
+	s, ok := raw.(string)
+	if !ok {
+		return ""
+	}
+	switch strings.TrimSpace(s) {
+	case string(scroll.GroupingFullRound):
+		return scroll.GroupingFullRound
+	case string(scroll.GroupingPartyRows):
+		return scroll.GroupingPartyRows
+	default:
+		return ""
+	}
+}
+
+// stringSliceValue reads a config string slice. Invalid or unexpected shapes
+// yield an empty slice (strict all-string conversion via values.StringSliceValue).
+func stringSliceValue(v any) []string {
+	if list := vals.StringSliceValue(v); list != nil {
+		return list
+	}
+	return []string{}
+}
+
+func stringSlicePath(values map[string]any, path string) []string {
+	raw, ok := config.GetPath(values, path)
+	if !ok {
+		return []string{}
+	}
+	return stringSliceValue(raw)
+}
+
+func stringValue(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+func pathInt(values map[string]any, path string) (int, bool) {
+	raw, ok := config.GetPath(values, path)
+	if !ok || raw == nil {
+		return 0, false
+	}
+	return vals.IntValue(raw)
+}
+
+func pathBool(values map[string]any, path string) (bool, bool) {
+	raw, ok := config.GetPath(values, path)
+	if !ok {
+		return false, false
+	}
+	b, ok := raw.(bool)
+	return b, ok
+}
+
+func emptyRuleSet() regex.RuleSet {
+	return regex.RuleSet{Request: []regex.Rule{}, Response: []regex.Rule{}}
+}
+
+func decodeCardRegex(raw json.RawMessage) (regex.RuleSet, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return emptyRuleSet(), nil
+	}
+	return decodeRuleSetJSON(trimmed, "universe card")
+}
+
+func decodeProfileRegex(values map[string]any) (regex.RuleSet, error) {
+	raw, ok := config.GetPath(values, "prompting.regex")
+	if !ok || raw == nil {
+		return emptyRuleSet(), nil
+	}
+	data, err := json.Marshal(raw)
+	if err != nil {
+		return regex.RuleSet{}, apperr.Internal(fmt.Errorf("space: encode profile regex: %w", err))
+	}
+	return decodeRuleSetJSON(data, "profile")
+}
+
+func decodeRuleSetJSON(data []byte, source string) (regex.RuleSet, error) {
+	var set regex.RuleSet
+	if err := json.Unmarshal(data, &set); err != nil {
+		return regex.RuleSet{}, apperr.Internal(fmt.Errorf("space: decode %s regex: %w", source, err))
+	}
+	if set.Request == nil {
+		set.Request = []regex.Rule{}
+	}
+	if set.Response == nil {
+		set.Response = []regex.Rule{}
+	}
+	return set, nil
+}
+
+// requestRuleRevision returns a stable sha256 hex digest of the canonical JSON
+// of the effective request rules: card rules merged before profile rules with
+// the chat's disabled rule ids removed. Response rules do not affect the prompt
+// prefix and are excluded.
+func requestRuleRevision(cardSet, profileSet regex.RuleSet, disabled []string) (string, error) {
+	return requestRuleRevisionRules(regex.Merge(cardSet, profileSet).WithoutDisabled(disabled))
+}
+
+// requestRuleRevisionRules hashes an already-merged effective rule set so the
+// prompt resolver computes the merge once (Rules + RequestRuleRevision).
+func requestRuleRevisionRules(effective regex.RuleSet) (string, error) {
+	rules := effective.Request
+	if rules == nil {
+		rules = []regex.Rule{}
+	}
+	canonical, err := json.Marshal(rules)
+	if err != nil {
+		return "", apperr.Internal(fmt.Errorf("space: encode effective request rules: %w", err))
+	}
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// decodeScrollFallback decodes the shipped scroll.connection.budget/cache
+// catalog values into the scroll connection fallback block via a JSON
+// roundtrip. A missing block yields nil.
+func decodeScrollFallback(values map[string]any) (*scroll.ConnectionScroll, error) {
+	payload := map[string]any{}
+	if v, ok := config.GetPath(values, "scroll.connection.budget"); ok && v != nil {
+		payload["budget"] = v
+	}
+	if v, ok := config.GetPath(values, "scroll.connection.cache"); ok && v != nil {
+		payload["cache"] = v
+	}
+	if len(payload) == 0 {
+		return nil, nil
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return nil, apperr.Internal(fmt.Errorf("space: encode shipped scroll fallback: %w", err))
+	}
+	var out scroll.ConnectionScroll
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, apperr.Internal(fmt.Errorf("space: decode shipped scroll fallback: %w", err))
+	}
+	return &out, nil
+}

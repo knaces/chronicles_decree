@@ -1,0 +1,206 @@
+package provider
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/apperr"
+)
+
+// OpenChatRequest is one provider chat execution request resolved by the
+// caller (connection id, rendered messages, stream flag, and optional cache
+// hints). The provider layer performs no prompt logic and no retries.
+type OpenChatRequest struct {
+	ConnectionID       string
+	Messages           []api.Message
+	Stream             bool
+	PreviousResponseID string
+	PromptCacheKey     string
+}
+
+// StreamEvent is one normalized provider stream event.
+type StreamEvent = api.StreamEvent
+
+// ChatStream is an open provider chat stream. OpenChat returns only after
+// upstream status/stream validation and the first deliverable event are known,
+// so every error returned from OpenChat is pre-delta. Terminal metadata
+// (ResponseID, Usage, FinalText) is available after done.
+type ChatStream struct {
+	ResponseID   string
+	FinishReason string
+	Usage        *api.Usage
+	FinalText    string
+
+	stream *api.ChatStream
+}
+
+// OpenChat opens one provider chat request for a resolved connection. Errors
+// are mapped to typed application errors (upstream classification included via
+// ErrorRetry); the provider never retries internally.
+func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStream, error) {
+	target, err := m.resolveUpstreamTarget(ctx, req.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	apiReq, err := buildChatRequest(target.connection, req)
+	if err != nil {
+		return nil, err
+	}
+	stream, err := m.client.OpenChat(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
+	if err != nil {
+		return nil, upstreamAppError(err)
+	}
+	return &ChatStream{stream: stream}, nil
+}
+
+// connectionRequestBase is the shared connection/API/protocol resolution for
+// provider request paths before secret and transport assembly.
+type connectionRequestBase struct {
+	connection Connection
+	apiRow     API
+	protocol   api.Protocol
+}
+
+// upstreamTarget is the fully resolved provider call target shared by chat and
+// image execution: connection, API, protocol, secret auth, endpoint, and
+// merged headers.
+type upstreamTarget struct {
+	connectionRequestBase
+	endpoint api.Endpoint
+	auth     api.Auth
+	headers  map[string]string
+}
+
+func (m *Manager) resolveConnectionRequestBase(ctx context.Context, connectionID string) (connectionRequestBase, error) {
+	id := strings.TrimSpace(connectionID)
+	if id == "" {
+		return connectionRequestBase{}, apperr.Validation("invalid connection", "connection_id is required")
+	}
+	conn, err := m.GetConnection(ctx, id)
+	if err != nil {
+		return connectionRequestBase{}, err
+	}
+	apiRow, err := m.GetAPI(ctx, conn.APIID)
+	if err != nil {
+		return connectionRequestBase{}, err
+	}
+	protocol, err := m.protocolFor(apiRow)
+	if err != nil {
+		return connectionRequestBase{}, err
+	}
+	return connectionRequestBase{connection: conn, apiRow: apiRow, protocol: protocol}, nil
+}
+
+// finishUpstreamTarget decrypts the API secret and assembles the endpoint,
+// auth header, and merged headers from the shared base resolution.
+func (m *Manager) finishUpstreamTarget(ctx context.Context, base connectionRequestBase) (upstreamTarget, error) {
+	secretValue, err := m.decryptSecret(ctx, base.apiRow)
+	if err != nil {
+		return upstreamTarget{}, err
+	}
+	return upstreamTarget{
+		connectionRequestBase: base,
+		endpoint:              endpointFor(base.apiRow),
+		auth:                  authFor(base.apiRow, secretValue),
+		headers:               mergedHeaders(base.apiRow, &base.connection),
+	}, nil
+}
+
+// resolveUpstreamTarget resolves connection, API, protocol, secret, endpoint,
+// auth, and headers through the single shared provider resolution helper.
+func (m *Manager) resolveUpstreamTarget(ctx context.Context, connectionID string) (upstreamTarget, error) {
+	base, err := m.resolveConnectionRequestBase(ctx, connectionID)
+	if err != nil {
+		return upstreamTarget{}, err
+	}
+	return m.finishUpstreamTarget(ctx, base)
+}
+
+// buildChatRequest maps stored connection options and request hints to the
+// canonical api.Request. All stored option keys except extra_params go into
+// Typed; extra_params entries go into Params (which merge after typed fields).
+func buildChatRequest(conn Connection, req OpenChatRequest) (*api.Request, error) {
+	options := connectionOptionsMap(conn.Options)
+	typed := map[string]any{}
+	params := map[string]any{}
+	for key, value := range options {
+		if key == "extra_params" {
+			if value == nil {
+				continue
+			}
+			extra, ok := value.(map[string]any)
+			if !ok {
+				return nil, apperr.Internal(fmt.Errorf("provider: connection extra_params is not an object"))
+			}
+			for extraKey, extraValue := range extra {
+				params[extraKey] = extraValue
+			}
+			continue
+		}
+		typed[key] = value
+	}
+	if value := strings.TrimSpace(req.PreviousResponseID); value != "" {
+		typed["previous_response_id"] = value
+	}
+	if value := strings.TrimSpace(req.PromptCacheKey); value != "" {
+		typed["prompt_cache_key"] = value
+	}
+	if len(typed) == 0 {
+		typed = nil
+	}
+	if len(params) == 0 {
+		params = nil
+	}
+	return &api.Request{
+		Kind:            "chat",
+		Stream:          req.Stream,
+		Model:           conn.Model,
+		Messages:        req.Messages,
+		Typed:           typed,
+		Params:          params,
+		ProviderRouting: conn.ProviderConfig.RoutingMap(),
+	}, nil
+}
+
+// Next delivers the next event from the underlying stream and mirrors terminal
+// metadata. Inner errors map through upstreamAppError; done is followed by
+// io.EOF.
+func (s *ChatStream) Next(ctx context.Context) (api.StreamEvent, error) {
+	if s == nil || s.stream == nil {
+		return api.StreamEvent{}, io.EOF
+	}
+	ev, err := s.stream.Next(ctx)
+	if err != nil {
+		if errors.Is(err, io.EOF) {
+			return api.StreamEvent{}, io.EOF
+		}
+		return api.StreamEvent{}, upstreamAppError(err)
+	}
+	s.FinalText = s.stream.FinalText
+	s.Usage = s.stream.Usage
+	if s.stream.ResponseID != "" {
+		s.ResponseID = s.stream.ResponseID
+	}
+	if s.stream.FinishReason != "" {
+		s.FinishReason = s.stream.FinishReason
+	}
+	if ev.Kind == "done" && ev.ResponseID == "" && s.ResponseID != "" {
+		ev.ResponseID = s.ResponseID
+	}
+	if ev.Kind == "done" && ev.FinishReason == "" && s.FinishReason != "" {
+		ev.FinishReason = s.FinishReason
+	}
+	return ev, nil
+}
+
+// Close releases the underlying stream and upstream body; idempotent.
+func (s *ChatStream) Close() error {
+	if s == nil || s.stream == nil {
+		return nil
+	}
+	return s.stream.Close()
+}

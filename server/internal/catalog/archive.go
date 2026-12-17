@@ -1,0 +1,150 @@
+package catalog
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"time"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/bundle"
+	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/universe"
+)
+
+func archiveKind(kind string) error {
+	if kind != kindUniverse && kind != kindCharacter {
+		return apperr.Validation("invalid archive kind", "kind must be universe|character")
+	}
+	return nil
+}
+
+// ExportArchive builds a deterministic tar.zst archive for one universe or
+// character. Without an asset port the archive is JSON-only; with a port,
+// its exported files are included under the entity root.
+func (s *Service) ExportArchive(ctx context.Context, kind, id, appVersion string) ([]byte, error) {
+	if err := archiveKind(kind); err != nil {
+		return nil, err
+	}
+	item, name, err := s.exportEntityItem(ctx, kind, id)
+	if err != nil {
+		return nil, err
+	}
+	itemJSON, err := marshalImportItem(item)
+	if err != nil {
+		return nil, err
+	}
+	root := kind + "_" + library.Slug(name, kind)
+	entityPath := root + "/" + kind + ".json"
+	files := []bundle.File{{Path: entityPath, Data: itemJSON, Mode: 0o644}}
+	if s.assets != nil {
+		assets, err := s.assets.ExportAssets(ctx, kind, id)
+		if err != nil {
+			return nil, err
+		}
+		seen := map[string]bool{entityPath: true}
+		for _, asset := range assets {
+			if err := bundle.ValidatePath(asset.Path); err != nil {
+				return nil, err
+			}
+			fullPath := root + "/" + asset.Path
+			if err := bundle.ValidatePath(fullPath); err != nil {
+				return nil, err
+			}
+			if seen[fullPath] {
+				return nil, apperr.Validation("duplicate archive asset path", fullPath)
+			}
+			seen[fullPath] = true
+			mode := asset.Mode
+			if mode == 0 {
+				mode = 0o644
+			}
+			files = append(files, bundle.File{Path: fullPath, Data: asset.Data, Mode: mode})
+		}
+	}
+	manifest := bundle.Manifest{
+		Kind:       kind,
+		Name:       name,
+		ExportedAt: s.now().UTC().Format(time.RFC3339),
+		AppVersion: appVersion,
+	}
+	return bundle.Buffer(manifest, files)
+}
+
+// ImportArchive reads and validates a tar.zst archive (manifest, limits,
+// paths, checksums) before writing its entity through the shared import
+// decision contract. Asset-bearing archives require an asset port.
+func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mode) (ImportResult, error) {
+	manifest, files, err := bundle.Read(bytes.NewReader(raw), bundle.DefaultLimits())
+	if err != nil {
+		return ImportResult{}, err
+	}
+	if err := archiveKind(manifest.Kind); err != nil {
+		return ImportResult{}, err
+	}
+	mode, err = library.ParseMode(string(mode))
+	if err != nil {
+		return ImportResult{}, err
+	}
+	root := ""
+	entityData := []byte(nil)
+	entityFound := false
+	var assetFiles []bundle.File
+	for _, file := range files {
+		parts := strings.SplitN(file.Path, "/", 2)
+		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			return ImportResult{}, apperr.Validation("invalid archive layout", file.Path)
+		}
+		if root == "" {
+			root = parts[0]
+		} else if parts[0] != root {
+			return ImportResult{}, apperr.Validation("archive must contain one root folder", file.Path)
+		}
+		if parts[1] == manifest.Kind+".json" {
+			if entityFound {
+				return ImportResult{}, apperr.Validation("duplicate entity file", file.Path)
+			}
+			entityFound = true
+			entityData = file.Data
+			continue
+		}
+		if err := bundle.ValidatePath(parts[1]); err != nil {
+			return ImportResult{}, err
+		}
+		assetFiles = append(assetFiles, bundle.File{Path: parts[1], Data: file.Data, Mode: file.Mode})
+	}
+	if !entityFound {
+		return ImportResult{}, apperr.Validation("archive is missing the entity file", manifest.Kind+".json")
+	}
+	if len(assetFiles) > 0 && s.assets == nil {
+		return ImportResult{}, apperr.NotConfigured("asset-bearing archives require an entity media manager")
+	}
+	item := preparedItem{kind: manifest.Kind, index: 0, assets: assetFiles}
+	switch manifest.Kind {
+	case kindUniverse:
+		var in universe.CardInput
+		if err := library.DecodeStrictJSON(entityData, &in); err != nil {
+			return ImportResult{}, importItemError(0, err)
+		}
+		prepared, err := s.universes.PrepareImport(in)
+		if err != nil {
+			return ImportResult{}, importItemError(0, err)
+		}
+		item.universe = &prepared
+	case kindCharacter:
+		var in character.SheetInput
+		if err := library.DecodeStrictJSON(entityData, &in); err != nil {
+			return ImportResult{}, importItemError(0, err)
+		}
+		prepared, err := s.characters.PrepareImport(in)
+		if err != nil {
+			return ImportResult{}, importItemError(0, err)
+		}
+		item.character = &prepared
+	}
+	return s.runImport(ctx, []preparedItem{item}, mode)
+}
+
+// ArchiveContentType is the media type served for tar.zst archives.
+const ArchiveContentType = "application/zstd"

@@ -1,4 +1,0 @@
-# runtime fixture copies, auth storageState, and test artefacts (ui-cutover 7.2)
-.fixtures/
-.auth/
-.artifacts/

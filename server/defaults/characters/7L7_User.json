@@ -1,0 +1,32 @@
+{
+  "created_by": "knace",
+  "data": {
+    "description": {
+      "content": "",
+      "enabled": true,
+      "keywords": [],
+      "on_turn_count": 1,
+      "scope": {
+        "active_party": true,
+        "chat": true
+      }
+    },
+    "notes": {
+      "content": "",
+      "enabled": false,
+      "keywords": [],
+      "scope": {
+        "active_party": false,
+        "chat": true
+      },
+      "transient": true
+    }
+  },
+  "name": "7L7_User",
+  "persona": true,
+  "tags": [
+    "generic",
+    "user"
+  ],
+  "version": "1.0.0"
+}

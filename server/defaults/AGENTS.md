@@ -1,0 +1,7 @@
+# Defaults
+
+Shipped JSON/JSONC content owned by the server: prompt templates, system defaults, seed universes/scenarios/characters/lorebooks, settings catalogs. Layout: `configs/` (strict catalogs), `defines/` (optional prompt/guided definitions), `universes/` and `characters/` (strict template catalogs).
+
+- Strict content: unknown keys or broken templates fail startup; no silent fallbacks.
+- Schema, catalog, and seed flow: [../docs/defaults-seed.md](../docs/defaults-seed.md)
+- Runtime layout: packaged next to the server binary as `defaults/` and resolved via `-defaults` / `CHRONICLES_DEFAULTS`.

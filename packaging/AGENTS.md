@@ -1,0 +1,7 @@
+# Packaging
+
+Installer, container, and release assets. Consumes `dist/<os>-<arch>/` bundles assembled by root `scripts/build.*`; packaging defines no product rules (server/UI docs own behavior).
+
+- `linux/` overlay (`install.sh`, `chronicles.service`) is copied into `dist/linux-amd64/`; `container/` holds Dockerfile + entrypoint; `archive.{ps1,sh}` wrap bundles into `dist/` archives.
+- `VERSION` and `-version` output must match; installer, entrypoint, and archive checks fail loud on mismatch or missing bundle inputs.
+- Commands, inputs/outputs, env/flags precedence: [README.md](README.md). Design contract: [../server/docs/tooling.md](../server/docs/tooling.md).

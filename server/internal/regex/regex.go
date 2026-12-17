@@ -1,0 +1,423 @@
+package regex
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"chronicles-decree/server/internal/macros"
+)
+
+// compiledRule is a validated rule with its compiled patterns.
+type compiledRule struct {
+	rule    Rule
+	label   string
+	section string
+	re      *regexp.Regexp
+	begin   *regexp.Regexp
+	end     *regexp.Regexp
+}
+
+// Engine is an ordered, compiled rule set.
+type Engine struct {
+	rules []compiledRule
+}
+
+// Compile builds an engine with an empty macro context; macro tokens in
+// find/replace/command stay literal.
+func Compile(rules []Rule) (*Engine, []error) {
+	return CompileMacros(rules, "", "")
+}
+
+// CompileUser expands {{user}} in find/replace/command before compiling.
+func CompileUser(rules []Rule, user string) (*Engine, []error) {
+	return CompileMacros(rules, user, "")
+}
+
+// CompileMacros expands {{user}} and {{self}} before compiling. Card rules
+// use {{self}} for the card's display name; profile rules leave it empty.
+func CompileMacros(rules []Rule, user, self string) (*Engine, []error) {
+	return compileExpanded(ExpandMacros(rules, user, self))
+}
+
+// CompileSet compiles both sections of a rule set in order (request first).
+// A rule in Request must target request-section messages and a rule in
+// Response must target response-section messages; misplaced rules are
+// reported and skipped. Invalid rules are skipped; valid rules keep their
+// relative order. Disabled rules are skipped silently.
+func CompileSet(set RuleSet, user, self string) (*Engine, []error) {
+	e := &Engine{rules: make([]compiledRule, 0, set.Len())}
+	var errs []error
+	compileList := func(rules []Rule, expected string, base int) {
+		expanded := ExpandMacros(rules, user, self)
+		for i, r := range expanded {
+			cr, err := compileRule(r, base+i, expected)
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			if cr != nil {
+				e.rules = append(e.rules, *cr)
+			}
+		}
+	}
+	compileList(set.Request, SectionRequest, 0)
+	compileList(set.Response, SectionResponse, len(set.Request))
+	return e, errs
+}
+
+// ExpandUser returns copies of the rules with {{user}} expanded.
+func ExpandUser(rules []Rule, user string) []Rule {
+	return ExpandMacros(rules, user, "")
+}
+
+// ExpandMacros returns copies of the rules with {{user}} and {{self}}
+// expanded in Find, Replace, and Command. Expansion is one pass: values that
+// contain another token stay literal. Empty context leaves the token literal.
+func ExpandMacros(rules []Rule, user, self string) []Rule {
+	replacer := strings.NewReplacer(
+		"{{user}}", macros.ExpandUser("{{user}}", user),
+		"{{self}}", macros.ExpandSelf("{{self}}", self),
+	)
+	out := make([]Rule, len(rules))
+	for i, r := range rules {
+		r.Find = replacer.Replace(r.Find)
+		r.Replace = replacer.Replace(r.Replace)
+		r.Command = replacer.Replace(r.Command)
+		out[i] = r
+	}
+	return out
+}
+
+func compileExpanded(rules []Rule) (*Engine, []error) {
+	e := &Engine{rules: make([]compiledRule, 0, len(rules))}
+	var errs []error
+	for i, r := range rules {
+		cr, err := compileRule(r, i, "")
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if cr != nil {
+			e.rules = append(e.rules, *cr)
+		}
+	}
+	return e, errs
+}
+
+// compileRule validates and compiles one rule. It returns (nil, nil) for a
+// disabled rule, (nil, err) for an invalid rule, and a compiledRule otherwise.
+// expected is "" to accept either section or SectionRequest/SectionResponse to
+// require a section placement.
+func compileRule(r Rule, index int, expected string) (*compiledRule, error) {
+	if !r.IsEnabled() {
+		return nil, nil
+	}
+	label := RuleLabel(r, index)
+	if strings.TrimSpace(r.Find) == "" {
+		return nil, fmt.Errorf("regex rule %q: find is required", label)
+	}
+	section, err := ruleSection(r, label)
+	if err != nil {
+		return nil, err
+	}
+	if expected != "" && section != expected {
+		return nil, fmt.Errorf("regex rule %q: wrong list section: %s rule in %s list", label, section, expected)
+	}
+	if section == SectionRequest {
+		if strings.TrimSpace(r.BoundaryBegin) != "" || strings.TrimSpace(r.BoundaryEnd) != "" {
+			return nil, fmt.Errorf("regex rule %q: boundaries are request/response only", label)
+		}
+		if !r.Instruction && !r.Lore && !r.Scenario && !r.History {
+			return nil, fmt.Errorf("regex rule %q: choose at least one block group", label)
+		}
+		if r.OlderThanValue() < DefaultOlderThan {
+			return nil, fmt.Errorf("regex rule %q: older_than must be -1 or greater", label)
+		}
+		if r.OlderThanValue() != DefaultOlderThan && !r.History {
+			return nil, fmt.Errorf("regex rule %q: older_than requires the history group", label)
+		}
+	} else {
+		if r.Instruction || r.Lore || r.Scenario || r.History {
+			return nil, fmt.Errorf("regex rule %q: block groups are request-only", label)
+		}
+		if r.OlderThanValue() != DefaultOlderThan {
+			return nil, fmt.Errorf("regex rule %q: older_than applies to request history rules only", label)
+		}
+		if (strings.TrimSpace(r.BoundaryBegin) == "") != (strings.TrimSpace(r.BoundaryEnd) == "") {
+			return nil, fmt.Errorf("regex rule %q: boundary_begin and boundary_end must be set together", label)
+		}
+	}
+	pattern := r.Find
+	if flags := strings.TrimSpace(r.Flags); flags != "" {
+		pattern = "(?" + flags + ")" + pattern
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, fmt.Errorf("regex rule %q: %w", label, err)
+	}
+	var begin, end *regexp.Regexp
+	if section == SectionResponse && strings.TrimSpace(r.BoundaryBegin) != "" {
+		begin, err = regexp.Compile(r.BoundaryBegin)
+		if err != nil {
+			return nil, fmt.Errorf("regex rule %q: boundary_begin: %w", label, err)
+		}
+		end, err = regexp.Compile(r.BoundaryEnd)
+		if err != nil {
+			return nil, fmt.Errorf("regex rule %q: boundary_end: %w", label, err)
+		}
+		if begin.MatchString("") {
+			return nil, fmt.Errorf("regex rule %q: boundary_begin must not match an empty string", label)
+		}
+	}
+	return &compiledRule{rule: r, label: label, section: section, re: re, begin: begin, end: end}, nil
+}
+
+// ruleSection validates the target list and returns its shared section.
+func ruleSection(r Rule, label string) (string, error) {
+	if len(r.Targets) == 0 {
+		return "", fmt.Errorf("regex rule %q: at least one target is required", label)
+	}
+	section := ""
+	for _, target := range r.Targets {
+		target = strings.TrimSpace(target)
+		current := TargetSection(target)
+		if current == "" {
+			return "", fmt.Errorf("regex rule %q: unknown target %q", label, target)
+		}
+		if section == "" {
+			section = current
+			continue
+		}
+		if current != section {
+			return "", fmt.Errorf("regex rule %q: targets mix request and response sections", label)
+		}
+	}
+	return section, nil
+}
+
+// Command is one rule match whose rule carried a command. Text is the command
+// with $1..$n expanded from the match; Match is the matched text. Rule is the
+// rule's diagnostic label (name, id, or #index).
+type Command struct {
+	Rule  string
+	Text  string
+	Match string
+}
+
+// ApplyRequest applies matching request-side rules to one prompt block in rule
+// order. group is one of GroupInstruction/GroupLore/GroupScenario/GroupHistory;
+// age is the history age (newest-first, 0 = last reply) and is ignored for
+// non-history groups.
+func (e *Engine) ApplyRequest(text, target, group string, age int) string {
+	if e == nil || len(e.rules) == 0 || text == "" {
+		return text
+	}
+	for _, cr := range e.rules {
+		if cr.section != SectionRequest {
+			continue
+		}
+		if !cr.rule.MatchesTarget(target) || !cr.rule.MatchesGroup(group, age) {
+			continue
+		}
+		text = cr.replace(text)
+	}
+	return text
+}
+
+// CommandsRequest collects command matches from matching request-side rules
+// without changing the text.
+func (e *Engine) CommandsRequest(text, target, group string, age int) []Command {
+	if e == nil || len(e.rules) == 0 || text == "" {
+		return nil
+	}
+	var commands []Command
+	for _, cr := range e.rules {
+		if cr.section != SectionRequest || cr.rule.Command == "" {
+			continue
+		}
+		if !cr.rule.MatchesTarget(target) || !cr.rule.MatchesGroup(group, age) {
+			continue
+		}
+		commands = append(commands, cr.commands(text)...)
+	}
+	return commands
+}
+
+// ApplyResponse applies matching response-side rules to generated text in rule
+// order and returns the commands carried by matching rules. Commands are
+// expanded against the text at that rule's step, before its replacement.
+func (e *Engine) ApplyResponse(text, target string) (string, []Command) {
+	return e.applyResponse(text, target, false)
+}
+
+// ApplyResponsePartial is ApplyResponse while streaming: boundary-bearing
+// rules are skipped until the finished reply runs the full pass.
+func (e *Engine) ApplyResponsePartial(text, target string) (string, []Command) {
+	return e.applyResponse(text, target, true)
+}
+
+// ResponseStream renders the approximate visible prefix of a partially
+// streamed response for target. Non-boundary response rules run in rule order
+// without collecting commands. Boundary-bearing rules render each complete
+// begin..end span with find/replace; when a begin marker has no matching end
+// yet the text from that begin marker to the end is withheld and hidden is
+// true. The returned text is not trimmed; the finished reply's full pass is
+// authoritative.
+func (e *Engine) ResponseStream(text, target string) (visible string, hidden bool) {
+	if e == nil || len(e.rules) == 0 || text == "" {
+		return text, false
+	}
+	for _, cr := range e.rules {
+		if cr.section != SectionResponse || !cr.rule.MatchesTarget(target) {
+			continue
+		}
+		if !cr.hasBoundary() {
+			text = cr.replace(text)
+			continue
+		}
+		var b strings.Builder
+		rest := text
+		cut := false
+		for {
+			loc := cr.begin.FindStringIndex(rest)
+			if loc == nil {
+				b.WriteString(rest)
+				break
+			}
+			b.WriteString(rest[:loc[0]])
+			afterBegin := rest[loc[1]:]
+			endLoc := cr.end.FindStringIndex(afterBegin)
+			if endLoc == nil {
+				cut = true
+				hidden = true
+				break
+			}
+			spanEnd := loc[1] + endLoc[1]
+			b.WriteString(cr.replace(rest[loc[0]:spanEnd]))
+			rest = rest[spanEnd:]
+		}
+		text = b.String()
+		if cut {
+			continue
+		}
+	}
+	return text, hidden
+}
+
+func (e *Engine) applyResponse(text, target string, partial bool) (string, []Command) {
+	if e == nil || len(e.rules) == 0 || text == "" {
+		return text, nil
+	}
+	var commands []Command
+	for _, cr := range e.rules {
+		if cr.section != SectionResponse || !cr.rule.MatchesTarget(target) {
+			continue
+		}
+		if partial && cr.hasBoundary() {
+			continue
+		}
+		if cr.rule.Command != "" {
+			commands = append(commands, cr.commands(text)...)
+		}
+		text = cr.replace(text)
+	}
+	return text, commands
+}
+
+func (cr compiledRule) hasBoundary() bool { return cr.begin != nil && cr.end != nil }
+
+// replace applies the rule's replacement (first match only with CaptureOnce).
+func (cr compiledRule) replace(text string) string {
+	if cr.rule.CaptureOnce {
+		loc := cr.re.FindStringSubmatchIndex(text)
+		if loc == nil {
+			return text
+		}
+		repl := cr.re.ExpandString(nil, cr.rule.Replace, text, loc)
+		return text[:loc[0]] + string(repl) + text[loc[1]:]
+	}
+	return cr.re.ReplaceAllString(text, cr.rule.Replace)
+}
+
+// commands expands one rule's command for each match (first only with
+// CaptureOnce).
+func (cr compiledRule) commands(text string) []Command {
+	matches := cr.re.FindAllStringSubmatchIndex(text, -1)
+	if cr.rule.CaptureOnce && len(matches) > 1 {
+		matches = matches[:1]
+	}
+	out := make([]Command, 0, len(matches))
+	for _, match := range matches {
+		out = append(out, Command{
+			Rule:  cr.label,
+			Text:  string(cr.re.ExpandString(nil, cr.rule.Command, text, match)),
+			Match: text[match[0]:match[1]],
+		})
+	}
+	return out
+}
+
+// ResponseGate is one response rule with a stream boundary. The gate uses
+// Begin/End to capture a span and Find/Replace to render the visible
+// replacement; the final pass remains authoritative.
+type ResponseGate struct {
+	Rule            string
+	Begin           *regexp.Regexp
+	End             *regexp.Regexp
+	Find            *regexp.Regexp
+	Replace         string
+	CaptureOnce     bool
+	CaptureHoldMS   int64
+	CaptureMaxChars int
+}
+
+// ResponseGates returns the boundary-bearing response rules for one target, in
+// rule order (nil when none).
+func (e *Engine) ResponseGates(target string) []ResponseGate {
+	if e == nil {
+		return nil
+	}
+	var out []ResponseGate
+	for _, cr := range e.rules {
+		if cr.section != SectionResponse || !cr.hasBoundary() {
+			continue
+		}
+		if !cr.rule.MatchesTarget(target) {
+			continue
+		}
+		out = append(out, ResponseGate{
+			Rule:            cr.label,
+			Begin:           cr.begin,
+			End:             cr.end,
+			Find:            cr.re,
+			Replace:         cr.rule.Replace,
+			CaptureOnce:     cr.rule.CaptureOnce,
+			CaptureHoldMS:   cr.rule.CaptureHoldMS,
+			CaptureMaxChars: cr.rule.CaptureMaxChars,
+		})
+	}
+	return out
+}
+
+// ReplaceSpan applies the gate's find/replace to a captured span. It returns
+// the rendered span and whether find matched (false = leave the span as-is).
+func (g ResponseGate) ReplaceSpan(span string) (string, bool) {
+	loc := g.Find.FindStringSubmatchIndex(span)
+	if loc == nil {
+		return span, false
+	}
+	if g.CaptureOnce {
+		repl := g.Find.ExpandString(nil, g.Replace, span, loc)
+		return span[:loc[0]] + string(repl) + span[loc[1]:], true
+	}
+	return g.Find.ReplaceAllString(span, g.Replace), true
+}
+
+// Len reports the number of active compiled rules.
+func (e *Engine) Len() int {
+	if e == nil {
+		return 0
+	}
+	return len(e.rules)
+}

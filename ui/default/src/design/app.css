@@ -1,0 +1,160 @@
+/*
+ * app.css -- local layout/utility rules only (imported once in main.ts).
+ *
+ * OpenVue (Aura) owns component styling and tokens via runtime injection; do not
+ * restyle vendor components or add a design system here. Token reads use
+ * var(--p-*) with fallbacks for pre-theme render.
+ *
+ * Shell contract (src/App.vue + shell components):
+ *   .app-shell[data-rails="none|left|right|both"]  header + body grid
+ *   .app-header / .app-body                        top bar + rail/main columns
+ *   .app-rail-left / .app-rail-right               docked side rails
+ *   .app-rail-collapsed                            hidden rail (keep data-rails in sync)
+ *   .app-main                                      center column; container query host
+ *   .drawer-backdrop + .app-rail--drawer           <900px overlay drawer rails
+ *
+ * Utilities: .u-flex .u-col .u-gap-1/2/3 .u-grow .u-scroll-y .u-muted
+ *   .u-truncate .u-sr-only .skip-link .stream-caret .dirty-dot
+ */
+
+html, body, #app {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--p-surface-0, #fff); color: var(--p-text-color, inherit); }
+
+/* Shell */
+
+.app-shell {
+  --app-rail-width: 16rem;
+  --app-header-height: 3rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  background: var(--p-surface-0, transparent);
+  color: var(--p-text-color, inherit);
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: var(--app-header-height);
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
+}
+
+.app-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.app-shell[data-rails='left'] .app-body { grid-template-columns: var(--app-rail-width) minmax(0, 1fr); }
+.app-shell[data-rails='right'] .app-body { grid-template-columns: minmax(0, 1fr) var(--app-rail-width); }
+.app-shell[data-rails='both'] .app-body { grid-template-columns: var(--app-rail-width) minmax(0, 1fr) var(--app-rail-width); }
+
+.app-rail-left,
+.app-rail-right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--p-surface-50, transparent);
+}
+.app-rail-left { border-right: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25)); }
+.app-rail-right { border-left: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25)); }
+.app-rail-collapsed { display: none; }
+
+.app-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  container-name: app-main;
+}
+
+.drawer-backdrop { position: fixed; inset: 0; z-index: 1090; background: rgba(0, 0, 0, 0.35); }
+
+@media (max-width: 900px) {
+  .app-shell[data-rails] .app-body { grid-template-columns: minmax(0, 1fr); }
+  .app-rail--drawer {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    z-index: 1100;
+    width: min(20rem, 85vw);
+    background: var(--p-surface-0, #fff);
+    box-shadow: 0 0 1.5rem rgba(0, 0, 0, 0.25);
+  }
+  .app-rail-left.app-rail--drawer { left: 0; }
+  .app-rail-right.app-rail--drawer { right: 0; }
+}
+
+/* Utilities */
+
+.u-flex { display: flex; min-width: 0; }
+.u-col { display: flex; flex-direction: column; min-width: 0; }
+.u-gap-1 { gap: 0.25rem; }
+.u-gap-2 { gap: 0.5rem; }
+.u-gap-3 { gap: 0.75rem; }
+.u-grow { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.u-scroll-y { overflow-y: auto; overflow-x: hidden; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.u-muted { color: var(--p-text-muted-color, rgba(127, 127, 127, 0.9)); }
+.u-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+.u-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  top: -100%;
+  left: 0.5rem;
+  z-index: 2000;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
+  border-radius: 6px;
+  background: var(--p-surface-0, #fff);
+  color: var(--p-text-color, inherit);
+}
+.skip-link:focus { top: 0.5rem; }
+
+/* Live streaming caret (add .stream-caret to the live text tail). */
+.stream-caret::after {
+  content: '';
+  display: inline-block;
+  width: 0.5ch;
+  height: 1em;
+  margin-left: 0.1em;
+  vertical-align: text-bottom;
+  background: var(--p-primary-color, currentColor);
+  animation: stream-caret-blink 1s steps(1, end) infinite;
+}
+@keyframes stream-caret-blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stream-caret::after { animation: none; opacity: 0.75; }
+}
+
+/* Unsaved-change marker for editor headers/badges. */
+.dirty-dot { display: inline-block; flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--p-primary-color, currentColor); }

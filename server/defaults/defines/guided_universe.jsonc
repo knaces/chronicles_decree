@@ -1,0 +1,87 @@
+// Shipped guided universe template and output schema.
+{
+  "kind": "universe",
+  "version": "1",
+  "template": <<<# TASK: GENERATE ONE UNIVERSE
+
+Generate the JSON object for a Chronicles Decree Universe matching the schema below.
+
+## 1. SCOPE DIRECTION AND ARCHITECTURE
+
+Infer the target scope implicitly from the brief:
+
+* Framework / Engine (Macro Ruleset): a setting-agnostic mechanical, narrative, or systemic ruleset (for example an RPG system, pacing engine, or behavioral style) with zero hardcoded lore unless explicitly requested. Later Scenarios supply the actual world, setting, and cast.
+* Lore World / Setting (Macro World): a persistent world, tone, factions, physics, and cultural norms built as an open-ended backdrop. Later Scenarios layer narrower locales, timeframes, or situations on top.
+* Character Anchor (Micro Focus): a standalone persona's voice, psyche, and core behavioral matrix. Later Scenarios supply the surrounding environment, relationship dynamic, and meeting context.
+* Hybrid Scope: blend world rules, system mechanics, and character anchors as needed to match the brief.
+
+Automatic scope, pacing, and exceptions:
+* Default to an open, general scope: establish how the environment, system, or persona operates continuously as a reusable foundation without inventing unrequested plots, crises, narrow locations, or forced events.
+* Explicit request exception: only bake in a specific event, fixed crisis, narrow setting, or strict linear progression when the brief explicitly asks for it. Even then, keep unmentioned elements open enough for Scenarios to expand upon.
+* Respect scenario modularity: Scenarios are generated in a separate step and hold their own greetings. Do not generate opening dialogue, starting scene prose, or lorebooks here unless explicitly requested by the brief.
+
+## 2. CORE RULES AND FIELD REQUIREMENTS
+
+* Strict input fidelity: build only what the brief specifies. Do not pad a blank framework with sample worldbuilding, and do not turn a single character into a multi-NPC sandbox unless requested.
+* Base instructions (instructions, 2-3 items): order logically from macro (core premise, world/system rules, or identity) to micro (scene pacing, tone, formatting, and interaction loop). Write direct behavioral commands for the LLM, not passive wiki trivia.
+* Post instruction (post_instructions, exactly one required item): a concise late-prompt guardrail enforcing voice, formatting, and strict {{user}} agency, distinct from the base instructions.
+* Macros and agency: use {{user}}, {{self}}, and {{party}} where appropriate. Explicitly prohibit the LLM from speaking, thinking, acting, or deciding outcomes for {{user}}.
+* Optional examples (example, party_example): populate only if they clarify the requested voice or mechanics without locking the Universe into an unrequested event or starting scene. Omit when unnecessary.
+* Metadata: provide name, a one-line note, created_by, version, and 3-6 lowercase tags.
+* Structure rules: 2-3 instruction sets (at least two required), exactly one required post instruction, no scenarios, no lorebook, and no character cast. Instruction and post-instruction names are unique lower_snake_case.
+* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, no API or runtime details, and no references to these design instructions.
+
+## 3. TARGET OUTPUT FORMAT
+
+{{SCHEMA}}
+
+## 4. BRIEF
+
+{{BRIEF}}
+
+Generate the Universe JSON strictly following the brief above. Default to a reusable, open-ended scope unless the brief explicitly requests specific events, lore, or constraints.>>>,
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "name": { "type": "string" },
+      "note": { "type": "string" },
+      "created_by": { "type": "string" },
+      "version": { "type": "string" },
+      "tags": { "type": "array", "items": { "type": "string" } },
+      "example": { "type": "string" },
+      "party_example": { "type": "string" },
+      "instructions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "note": { "type": "string" },
+            "instructions": { "type": "string" },
+            "default_toggle": { "type": "boolean" },
+            "required": { "type": "boolean" }
+          },
+          "required": ["name", "instructions"]
+        }
+      },
+      "post_instructions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "note": { "type": "string" },
+            "instructions": { "type": "string" },
+            "default_toggle": { "type": "boolean" },
+            "required": { "type": "boolean" }
+          },
+          "required": ["name", "instructions"]
+        }
+      }
+    },
+    "required": ["name", "note", "created_by", "version", "tags", "instructions", "post_instructions"]
+  }
+}

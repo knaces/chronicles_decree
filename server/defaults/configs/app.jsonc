@@ -1,0 +1,168 @@
+// Application-scope defaults: server, HTTP limits, auth policy, the
+// server-owned compression policy, and companion sidecar supervision.
+// Runtime overrides live in system_config and flags/env, never in this file.
+{
+  "id": "app",
+  "version": "3",
+  "scope": "application",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "server": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "listen": { "type": "string" }
+        }
+      },
+      "http": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "max_body_bytes": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "auth": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mode": { "type": "string", "enum": ["single", "multi"] },
+          "access_ttl_seconds": { "type": "integer", "minimum": 1 },
+          "refresh_ttl_seconds": { "type": "integer", "minimum": 1 },
+          "refresh_grace_seconds": { "type": "integer", "minimum": 0 },
+          "invite_ttl_seconds": { "type": "integer", "minimum": 1 },
+          "password_min_length": { "type": "integer", "minimum": 1 },
+          "throttle": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "max_attempts": { "type": "integer", "minimum": 1 },
+              "window_seconds": { "type": "integer", "minimum": 1 },
+              "lockout_seconds": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      },
+      "compression": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "server": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" },
+              "scope": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "allow_opt_out": { "type": "boolean" },
+                  "allowed_profiles": {
+                    "type": "array",
+                    "items": { "type": "string", "enum": ["off", "light", "balanced", "strong", "custom"] }
+                  },
+                  "custom_rate_min": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "custom_rate_max": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              },
+              "limits": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "max_keep_turns": { "type": "integer", "minimum": 0 },
+                  "max_min_chars": { "type": "integer", "minimum": 0 },
+                  "max_chunk_size": { "type": "integer", "minimum": 1 },
+                  "max_chunk_overlap": { "type": "integer", "minimum": 0, "maximum": 100 }
+                }
+              },
+              "provider": { "type": "string", "enum": ["auto", "heuristic", "llmlingua2"] },
+              "endpoint": { "type": "string" },
+              "model": { "type": "string" },
+              "quantize": { "type": "string", "enum": ["auto", "int8", "fp16"] },
+              "timeout_secs": { "type": "integer", "minimum": 1 },
+              "max_per_scan": { "type": "integer", "minimum": 1 },
+              "force_tokens": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "drop_consecutive": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "companion": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "autolaunch": { "type": "boolean" },
+          "listen": { "type": "string" },
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+          "python": { "type": "string" },
+          "venv": { "type": "string" },
+          "interval_seconds": { "type": "integer", "minimum": 1 },
+          "health_timeout_seconds": { "type": "integer", "minimum": 1 },
+          "startup_grace_seconds": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  },
+  "values": {
+    "server": {
+      "listen": "127.0.0.1:8080"
+    },
+    "http": {
+      "max_body_bytes": 67108864
+    },
+    "auth": {
+      // single (default) or multi
+      "mode": "single",
+      // access 15m, refresh 30d, refresh replay grace 30s, invitation 72h
+      "access_ttl_seconds": 900,
+      "refresh_ttl_seconds": 2592000,
+      "refresh_grace_seconds": 30,
+      "invite_ttl_seconds": 259200,
+      "password_min_length": 8,
+      "throttle": {
+        "max_attempts": 5,
+        "window_seconds": 300,
+        "lockout_seconds": 900
+      }
+    },
+    "compression": {
+      "server": {
+        "enabled": true,
+        "scope": {
+          "allow_opt_out": true,
+          "allowed_profiles": ["light", "balanced", "strong", "custom"],
+          "custom_rate_min": 0.1,
+          "custom_rate_max": 1
+        },
+        "limits": {
+          "max_keep_turns": 64,
+          "max_min_chars": 4000,
+          "max_chunk_size": 512,
+          "max_chunk_overlap": 30
+        },
+        "provider": "auto",
+        "endpoint": "",
+        "model": "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
+        "quantize": "auto",
+        "timeout_secs": 60,
+        "max_per_scan": 4,
+        "force_tokens": ["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they"],
+        "drop_consecutive": true
+      }
+    },
+    "companion": {
+      "autolaunch": true,
+      "listen": "127.0.0.1",
+      "port": 8099,
+      "python": "",
+      "venv": "",
+      "interval_seconds": 15,
+      "health_timeout_seconds": 5,
+      "startup_grace_seconds": 120
+    }
+  }
+}

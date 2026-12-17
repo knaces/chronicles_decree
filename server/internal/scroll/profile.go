@@ -1,0 +1,428 @@
+package scroll
+
+import (
+	"strings"
+
+	"chronicles-decree/server/internal/promptscope"
+)
+
+// ProfilePlan describes one request shape. Callers fill semantic pieces;
+// Blocks owns the exact order.
+type ProfilePlan struct {
+	Kind     ProfileKind
+	Surface  promptscope.Surface
+	Grouping Grouping
+	ConnID   string
+
+	BasePrefixHash string
+	TrimPrefix     int
+	HashPrefix     int
+	MaxWindow      int
+
+	Prefix           []Block
+	ActiveInfo       *Block
+	Transient        []Block
+	ActionWriter     []Block
+	Extension        []Block
+	WrappedTurns     []Block
+	Turns            []Block
+	Lore             []Block
+	Profile          []Block
+	MemberInfo       *Block
+	Example          *Block
+	PostInstructions []Block
+	PromptbookPost   []Block
+
+	Notice     string
+	PartyPost  string
+	Pre        string
+	Style      string
+	Scenario   string
+	Focus      string
+	ImagePost  string
+	ImageModel string
+
+	Main    []Block
+	MainRef Main
+
+	Reactions      string
+	ReactionHeader string
+	ReactionFooter string
+	Pacing         string
+	Post           string
+	PostName       string
+	Final          string
+	FinalName      string
+
+	RequestRuleRevision string
+}
+
+// Blocks returns the plan's blocks in the profile's exact order.
+func (p ProfilePlan) Blocks() []Block {
+	switch p.Kind.Normalized() {
+	case ProfileScene:
+		blocks := append([]Block{}, p.Prefix...)
+		blocks = appendOptionalBlock(blocks, p.ActiveInfo)
+		blocks = append(blocks, p.Transient...)
+		blocks = append(blocks, p.ActionWriter...)
+		blocks = append(blocks, p.WrappedTurns...)
+		blocks = append(blocks, p.Extension...)
+		if strings.TrimSpace(p.Notice) != "" {
+			blocks = append(blocks, profileSystemBlock(SourceDeferredParty, "deferred-party", p.Notice))
+			if strings.TrimSpace(p.PartyPost) != "" {
+				blocks = append(blocks, profileUniverseUserBlock("party-post", p.PartyPost))
+			}
+		}
+		blocks = append(blocks, p.PostInstructions...)
+		blocks = append(blocks, p.PromptbookPost...)
+		blocks = appendProfileFinal(blocks, p.Final, p.FinalName)
+		blocks = appendMainBlocks(blocks, p.Main)
+		return blocks
+	case ProfilePartyPiggyback:
+		blocks := append([]Block{}, p.Prefix...)
+		blocks = appendOptionalBlock(blocks, p.ActiveInfo)
+		blocks = append(blocks, p.Profile...)
+		blocks = append(blocks, p.Transient...)
+		blocks = append(blocks, p.ActionWriter...)
+		blocks = append(blocks, p.Turns...)
+		blocks = append(blocks, p.Extension...)
+		blocks = appendProfilePartyPre(blocks, p.Pre)
+		blocks = appendOptionalBlock(blocks, p.Example)
+		blocks = appendOptionalBlock(blocks, p.MemberInfo)
+		blocks = append(blocks, p.PostInstructions...)
+		blocks = append(blocks, p.PromptbookPost...)
+		blocks = appendProfilePartyPost(blocks, p.Post)
+		blocks = appendMainBlocks(blocks, p.Main)
+		return blocks
+	case ProfilePartyShort:
+		blocks := appendProfilePartyPre(nil, p.Pre)
+		blocks = appendOptionalBlock(blocks, p.Example)
+		blocks = append(blocks, p.Lore...)
+		blocks = append(blocks, p.Profile...)
+		blocks = appendOptionalBlock(blocks, p.MemberInfo)
+		blocks = append(blocks, p.Transient...)
+		blocks = append(blocks, p.ActionWriter...)
+		blocks = append(blocks, p.Turns...)
+		blocks = append(blocks, p.Extension...)
+		blocks = append(blocks, p.PostInstructions...)
+		blocks = append(blocks, p.PromptbookPost...)
+		blocks = appendProfilePartyPost(blocks, p.Post)
+		blocks = appendMainBlocks(blocks, p.Main)
+		return blocks
+	case ProfileUniverseParty:
+		blocks := append([]Block{}, p.Prefix...)
+		blocks = appendOptionalBlock(blocks, p.MemberInfo)
+		blocks = append(blocks, p.Transient...)
+		blocks = append(blocks, p.ActionWriter...)
+		blocks = append(blocks, p.Turns...)
+		blocks = append(blocks, p.Extension...)
+		blocks = appendProfileReactions(blocks, p)
+		blocks = appendProfilePacing(blocks, p.Pacing)
+		if strings.TrimSpace(p.Post) != "" {
+			blocks = append(blocks, profileUniverseUserBlock(defaultName(p.PostName, "party"), p.Post))
+		}
+		blocks = append(blocks, p.PostInstructions...)
+		blocks = append(blocks, p.PromptbookPost...)
+		blocks = appendProfileFinal(blocks, p.Final, p.FinalName)
+		blocks = appendMainBlocks(blocks, p.Main)
+		return blocks
+	case ProfileUniverseShort:
+		blocks := append([]Block{}, p.Lore...)
+		blocks = appendOptionalBlock(blocks, p.MemberInfo)
+		blocks = append(blocks, p.Transient...)
+		blocks = append(blocks, p.ActionWriter...)
+		blocks = append(blocks, p.Turns...)
+		blocks = append(blocks, p.Extension...)
+		blocks = appendProfileReactions(blocks, p)
+		blocks = appendProfilePacing(blocks, p.Pacing)
+		if strings.TrimSpace(p.Post) != "" {
+			blocks = append(blocks, profileUniverseUserBlock(defaultName(p.PostName, "party"), p.Post))
+		}
+		blocks = append(blocks, p.PostInstructions...)
+		blocks = append(blocks, p.PromptbookPost...)
+		blocks = appendProfileFinal(blocks, p.Final, p.FinalName)
+		blocks = appendMainBlocks(blocks, p.Main)
+		return blocks
+	case ProfileImageTextgen:
+		blocks := make([]Block, 0, len(p.Turns)+len(p.Extension)+6)
+		blocks = appendProfileImageBlock(blocks, "image-pre", p.Pre)
+		blocks = appendProfileImageBlock(blocks, "image-style", p.Style)
+		blocks = appendProfileImageBlock(blocks, "image-scenario", p.Scenario)
+		blocks = append(blocks, p.Turns...)
+		blocks = append(blocks, p.Extension...)
+		blocks = appendProfileImageTailBlock(blocks, "image-focus", p.Focus)
+		blocks = appendProfileImageTailBlock(blocks, "image-post", p.ImagePost)
+		return blocks
+	default:
+		return append([]Block{}, p.Prefix...)
+	}
+}
+
+func appendOptionalBlock(blocks []Block, block *Block) []Block {
+	if block == nil || strings.TrimSpace(block.Text) == "" {
+		return blocks
+	}
+	b := *block
+	b.Text = strings.TrimSpace(b.Text)
+	return append(blocks, b)
+}
+
+func defaultName(name, fallback string) string {
+	if strings.TrimSpace(name) == "" {
+		return fallback
+	}
+	return name
+}
+
+func profileSystemBlock(source Source, name, text string) Block {
+	return Block{
+		Section: SectionVolatile, Source: source,
+		Name: name, Role: "system", Text: strings.TrimSpace(text),
+	}
+}
+
+func profileUniverseUserBlock(name, text string) Block {
+	return Block{
+		Section: SectionVolatile, Source: SourceUniversePrompt,
+		Name: name, Role: "user", Text: strings.TrimSpace(text),
+	}
+}
+
+func appendMainBlocks(blocks []Block, main []Block) []Block {
+	for _, block := range main {
+		text := strings.TrimSpace(block.Text)
+		if text == "" {
+			continue
+		}
+		block.Section = SectionVolatile
+		block.Source = SourceTransientTurn
+		block.Text = text
+		if block.Name == "" {
+			block.Name = "main"
+		}
+		blocks = append(blocks, block)
+	}
+	return blocks
+}
+
+func appendProfileReactions(blocks []Block, p ProfilePlan) []Block {
+	if strings.TrimSpace(p.Reactions) == "" {
+		return blocks
+	}
+	return append(blocks, profileSystemBlock(SourcePartyReaction, "party",
+		wrapProfileText(p.Reactions, p.ReactionHeader, p.ReactionFooter)))
+}
+
+func appendProfilePacing(blocks []Block, pacing string) []Block {
+	if strings.TrimSpace(pacing) == "" {
+		return blocks
+	}
+	return append(blocks, profileSystemBlock(SourceUniversePrompt, "party-pacing", pacing))
+}
+
+func appendProfileFinal(blocks []Block, final, name string) []Block {
+	if strings.TrimSpace(final) == "" {
+		return blocks
+	}
+	if strings.TrimSpace(name) == "" {
+		name = "final"
+	}
+	return append(blocks, profileSystemBlock(SourceFinalInstruction, name, final))
+}
+
+func appendProfilePartyPre(blocks []Block, pre string) []Block {
+	if strings.TrimSpace(pre) == "" {
+		return blocks
+	}
+	return append(blocks, profilePartyBlock("party-pre", "system", pre))
+}
+
+func appendProfilePartyPost(blocks []Block, post string) []Block {
+	if strings.TrimSpace(post) == "" {
+		return blocks
+	}
+	return append(blocks, profilePartyBlock("party-post", "user", post))
+}
+
+func profilePartyBlock(name, role, text string) Block {
+	return Block{
+		Section: SectionVolatile, Source: SourcePartyPrompt,
+		Name: name, Role: role, Text: strings.TrimSpace(text),
+	}
+}
+
+func appendProfileImageBlock(blocks []Block, name, text string) []Block {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return blocks
+	}
+	return append(blocks, Block{
+		Section: SectionStatic, Source: SourceImagePrompt,
+		Name: name, Role: "system", Text: text,
+	})
+}
+
+func appendProfileImageTailBlock(blocks []Block, name, text string) []Block {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return blocks
+	}
+	return append(blocks, Block{
+		Section: SectionVolatile, Source: SourceImagePrompt,
+		Name: name, Role: "user", Text: text,
+	})
+}
+
+func wrapProfileText(text, header, footer string) string {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return ""
+	}
+	parts := make([]string, 0, 3)
+	if header = strings.TrimSpace(header); header != "" {
+		parts = append(parts, header)
+	}
+	parts = append(parts, text)
+	if footer = strings.TrimSpace(footer); footer != "" {
+		parts = append(parts, footer)
+	}
+	return strings.Join(parts, "\n")
+}
+
+// ProfileOptions carries request-scoped inputs for BuildProfile.
+type ProfileOptions struct {
+	ChatID           string
+	Identity         string
+	Count            func(string) int
+	Cache            ScrollCacheConfig
+	StoredPrefixHash string
+	StoredResponseID string
+	StoredMainKey    string
+}
+
+// BuildProfile assembles, trims, token-counts, and hashes one profile.
+func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
+	count := opt.Count
+	if count == nil {
+		count = func(s string) int { return len([]rune(s)) }
+	}
+	blocks := plan.Blocks()
+	for i := range blocks {
+		if blocks[i].Tokens <= 0 && strings.TrimSpace(blocks[i].Text) != "" {
+			blocks[i].Tokens = count(blocks[i].Text)
+		}
+	}
+	trimmed, _ := TrimBlocks(blocks, plan.TrimPrefix, plan.MaxWindow, count)
+	total := 0
+	for _, b := range trimmed {
+		total += b.Tokens
+	}
+
+	prefixHash := plan.BasePrefixHash
+	if plan.HashPrefix > 0 {
+		end := plan.HashPrefix
+		if end > len(trimmed) {
+			end = len(trimmed)
+		}
+		prefixHash = hashBlockSequence(trimmed[:end], plan.RequestRuleRevision)
+	}
+
+	promptCacheKey := ""
+	if hintModeEnabled(normalizeHintMode(opt.Cache.PromptCacheKey)) && prefixHash != "" {
+		promptCacheKey = PromptCacheKey(opt.ChatID, opt.Identity, prefixHash)
+	}
+	mainKey := plan.MainRef.Key()
+	previousResponseID := ""
+	if hintModeEnabled(normalizeHintMode(opt.Cache.PreviousResponseID)) &&
+		opt.StoredResponseID != "" && opt.StoredPrefixHash != "" &&
+		opt.StoredPrefixHash == prefixHash && opt.StoredMainKey == mainKey {
+		previousResponseID = opt.StoredResponseID
+	}
+
+	return Payload{
+		Profile:            plan.Kind.Normalized(),
+		Surface:            NormalizeSurface(plan.Surface, plan.Kind),
+		Grouping:           plan.Grouping,
+		Blocks:             trimmed,
+		TotalTokens:        total,
+		MaxWindow:          plan.MaxWindow,
+		PrefixHash:         prefixHash,
+		PromptCacheKey:     promptCacheKey,
+		PreviousResponseID: previousResponseID,
+		MainKey:            mainKey,
+	}
+}
+
+// TrimInfo reports one trim outcome for the debug view.
+type TrimInfo struct {
+	TailTokens int
+	Total      int
+	Trimmed    int
+	Over       bool
+}
+
+// TrimBlocks fits blocks into maxWindow by dropping the oldest volatile turn
+// blocks first, then the oldest summary-head blocks. The protected prefix
+// (prefixLen blocks) and instruction/tail blocks are kept. maxWindow <= 0
+// disables trimming.
+func TrimBlocks(blocks []Block, prefixLen, maxWindow int, count func(string) int) ([]Block, TrimInfo) {
+	info := TrimInfo{}
+	if len(blocks) == 0 {
+		return blocks, info
+	}
+	if prefixLen < 0 || prefixLen > len(blocks) {
+		prefixLen = len(blocks)
+	}
+	estimate := func(b Block) int {
+		if b.Tokens > 0 {
+			return b.Tokens
+		}
+		if count == nil {
+			return len([]rune(b.Text))
+		}
+		return count(b.Text)
+	}
+	size := make([]int, len(blocks))
+	total := 0
+	for i, b := range blocks {
+		size[i] = estimate(b)
+		total += size[i]
+	}
+	dropped := make([]bool, len(blocks))
+	trimmed := 0
+	newestTurn := -1
+	for i, b := range blocks {
+		if b.Source == SourceChatTurn {
+			newestTurn = i
+		}
+	}
+	if maxWindow > 0 && total > maxWindow {
+		for _, source := range []Source{SourceChatTurn, SourceSummaryHead} {
+			for i := prefixLen; i < len(blocks) && total > maxWindow; i++ {
+				if dropped[i] || blocks[i].Source != source || i == newestTurn {
+					continue
+				}
+				dropped[i] = true
+				total -= size[i]
+				trimmed++
+			}
+			if total <= maxWindow {
+				break
+			}
+		}
+	}
+	kept := make([]Block, 0, len(blocks)-trimmed)
+	for i, b := range blocks {
+		if !dropped[i] {
+			kept = append(kept, b)
+		}
+	}
+	tail := 0
+	for i := prefixLen; i < len(blocks); i++ {
+		if !dropped[i] {
+			tail += size[i]
+		}
+	}
+	info = TrimInfo{TailTokens: tail, Total: total, Trimmed: trimmed, Over: total > maxWindow && maxWindow > 0}
+	return kept, info
+}

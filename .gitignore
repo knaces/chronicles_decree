@@ -1,7 +1,12 @@
-# build outputs
-/builds/
+# generated build output (project-local intermediates + root release packages)
+/server/build/
+/dist/
+ui/*/build/
+ui/*/dist/
+
+# scratch/temp
 /.gotmp/
-/builds/**/*.exe
+*.log
 
 # runtime data
 /data/
@@ -10,12 +15,11 @@
 *.db-shm
 secret.key
 
-# webui
-/webui/node_modules/
-/webui/default/
-/webui/react/
-/webui/.serve/
-/webui/coverage/
+# dependencies
+node_modules/
+/companion/.venv/
+__pycache__/
+*.pyc
 
 # editor / OS
 .vscode/
@@ -23,14 +27,6 @@ secret.key
 Thumbs.db
 .DS_Store
 
-# logs
-*.log
-
-# coverage profiles
-/server/coverage.out
-/coverage.out
-
-# python companion
-/companion/.venv/
-__pycache__/
-*.pyc
+# coverage
+coverage.out
+coverage/

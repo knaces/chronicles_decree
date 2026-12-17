@@ -1,181 +1,214 @@
 #!/usr/bin/env bash
-# Builds the server binary and packages a runtime folder.
-#
-# Usage:
-#   scripts/build.sh                          # host target
-#   scripts/build.sh --target linux-amd64     # native or cross Linux package
-#   scripts/build.sh --target linux-amd64 --tar
-#   scripts/build.sh --target linux-amd64 --clean
-#   scripts/build.sh --version 1.2.3 --debug
-#
-# Every target packages into builds/<target>/ (including the Windows host).
-# --clean removes the target package (and the built webui/default) first so
-# deleted files cannot linger.
+# Root W9 build: default UI build + server cross-build per target, dist/<os>-<arch>/ assembly.
+# Intermediates are project-local: ui/default/dist/ (UI build) and server/build/<os>-<arch>/ (Go cross-build).
+# Completed release bundles live in dist/ (all generated output is gitignored). No network access.
 set -euo pipefail
 
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-builds="$repo/builds"
-target=""
-version=""
-make_tar=0
-debug=0
-skip_tests=0
-skip_webui=0
-clean=0
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SERVER_DIR="$ROOT/server"
+UI_DIR="$ROOT/ui/default"
+COMPANION_DIR="$ROOT/companion"
+PACKAGING_DIR="$ROOT/packaging"
+SERVER_BUILD_ROOT="$SERVER_DIR/build"
+DIST_ROOT="$ROOT/dist"
+TARGET=""
+VERSION=""
 
 usage() {
-  cat <<'EOF'
-usage: scripts/build.sh [options]
+  echo "usage: build.sh [--target <os>-<arch>] [--version <v>]"
+}
 
-  --target <os-arch>   linux-amd64 | linux-arm64 | windows-amd64 | darwin-arm64
-                       (default: host)
-  --version <string>   build version (default: git describe --tags --always --dirty)
-  --tar                write builds/chronicles-decree-<target>.tar.gz
-  --clean              remove the target package and built webui/default first
-  --debug              keep symbols (skip -s -w)
-  --skip-tests         skip go test
-  --skip-webui         reuse the existing webui/default build
-EOF
+copy_contents() {
+  local src="$1" dst="$2"
+  mkdir -p "$dst"
+  cp -R "$src/." "$dst/"
+}
+
+fail_missing() {
+  echo "missing required input: $1" >&2
+  exit 1
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --target)
-      target="${2:-}"
+      if [ $# -lt 2 ]; then echo "--target requires a value" >&2; exit 2; fi
+      TARGET="$2"
       shift 2
+      ;;
+    --target=*)
+      TARGET="${1#*=}"
+      shift
       ;;
     --version)
-      version="${2:-}"
+      if [ $# -lt 2 ]; then echo "--version requires a value" >&2; exit 2; fi
+      VERSION="$2"
       shift 2
       ;;
-    --tar) make_tar=1; shift ;;
-    --clean) clean=1; shift ;;
-    --debug) debug=1; shift ;;
-    --skip-tests) skip_tests=1; shift ;;
-    --skip-webui) skip_webui=1; shift ;;
-    -h|--help) usage; exit 0 ;;
+    --version=*)
+      VERSION="${1#*=}"
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
     *)
-      echo "unknown option: $1" >&2
+      echo "unknown argument: $1" >&2
       usage >&2
       exit 2
       ;;
   esac
 done
 
-host_os=linux
-case "$(uname -s)" in
-  Linux) host_os=linux ;;
-  Darwin) host_os=darwin ;;
-  MINGW*|MSYS*|CYGWIN*) host_os=windows ;;
-esac
-host_arch=amd64
-case "$(uname -m)" in
-  x86_64|amd64) host_arch=amd64 ;;
-  aarch64|arm64) host_arch=arm64 ;;
-  armv7l) host_arch=arm ;;
-esac
-host="$host_os-$host_arch"
-[ -n "$target" ] || target="$host"
-
-goos="${target%%-*}"
-goarch="${target#*-}"
-case "$goos" in
-  linux|windows|darwin) ;;
-  *)
-    echo "unsupported target os: $goos" >&2
-    exit 2
-    ;;
-esac
-case "$goarch" in
-  amd64|arm64|arm) ;;
-  *)
-    echo "unsupported target arch: $goarch" >&2
-    exit 2
-    ;;
-esac
-
-out="$builds/$target"
-bin="chronicles-server"
-dbtool="chronicles-dbtool"
-if [ "$goos" = "windows" ]; then
-  bin="$bin.exe"
-  dbtool="$dbtool.exe"
+if [ -n "$TARGET" ] && ! [[ "$TARGET" =~ ^[a-z0-9]+-[a-z0-9]+$ ]]; then
+  echo "invalid --target '$TARGET' (expected <os>-<arch>, e.g. linux-amd64)" >&2
+  exit 2
+fi
+if [ -n "$TARGET" ]; then
+  TARGETS=("$TARGET")
+else
+  TARGETS=("linux-amd64" "windows-amd64")
 fi
 
-if [ -z "$version" ]; then
-  version="$(git -C "$repo" describe --tags --always --dirty 2>/dev/null || echo dev)"
-fi
-
-if [ "$skip_webui" -eq 1 ] && [ ! -d "$repo/webui/default" ]; then
-  echo "webui/default is missing; rerun without --skip-webui" >&2
-  exit 1
-fi
-
-if [ "$clean" -eq 1 ]; then
-  echo "==> clean $out"
-  rm -rf "$out"
-  rm -f "$builds/chronicles-decree-$target.tar.gz"
-  if [ "$skip_webui" -eq 0 ]; then
-    # Force a fresh UI build so deleted assets cannot linger.
-    rm -rf "$repo/webui/default"
-  fi
-fi
-
-mkdir -p "$out"
-
-echo "==> go build ($target, $version)"
-ldflags="-X main.buildVersion=$version"
-if [ "$debug" -eq 0 ]; then
-  ldflags="-s -w $ldflags"
-fi
-(
-  cd "$repo/server"
-  env CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-    go build -trimpath -buildvcs=false -ldflags "$ldflags" -o "$out/$bin" ./src
-  env CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-    go build -trimpath -buildvcs=false -ldflags "$ldflags" -o "$out/$dbtool" ./cmd/dbtool
-)
-
-if [ "$skip_tests" -eq 0 ]; then
-  if [ "$target" != "$host" ]; then
-    echo "==> go test skipped (cross target $target)"
+if [ -z "$VERSION" ]; then
+  if VERSION="$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null)"; then
+    :
   else
-    echo "==> go test"
-    (cd "$repo/server" && go test ./...)
+    VERSION="dev"
+  fi
+  if [ -z "$VERSION" ]; then
+    VERSION="dev"
   fi
 fi
-
-if [ "$skip_webui" -eq 0 ]; then
-  echo "==> webui build"
-  (cd "$repo/webui" && npm run build)
+if [ -z "$VERSION" ] || [[ "$VERSION" =~ [[:space:][:cntrl:]] ]]; then
+  echo "invalid version '$VERSION' (expected non-empty single token without whitespace or control characters)" >&2
+  exit 2
 fi
 
-echo "==> package ($out)"
-if [ ! -f "$repo/companion/compressor_server.py" ]; then
-  echo "companion/compressor_server.py is missing; cannot package autolaunch" >&2
+# Early required-input validation before any UI or server build.
+[ -d "$ROOT/server/defaults" ] || fail_missing "$ROOT/server/defaults"
+for req in \
+  "$ROOT/server/go.mod" \
+  "$ROOT/ui/default/package.json" \
+  "$COMPANION_DIR/compressor_server.py" \
+  "$COMPANION_DIR/requirements.txt" \
+  "$COMPANION_DIR/setup.sh" \
+  "$COMPANION_DIR/setup-windows.ps1"; do
+  [ -f "$req" ] || fail_missing "$req"
+done
+
+if ! command -v go >/dev/null 2>&1; then
+  echo "go not found on PATH" >&2
   exit 1
 fi
-rm -rf "$out/defaults" "$out/templates" "$out/webui" "$out/packaging" "$out/companion"
-# The retired flat layout must not shadow the target package.
-if [ "$out" != "$builds" ]; then
-  rm -rf "$builds/defaults" "$builds/templates" "$builds/webui"
-fi
-cp -R "$repo/defaults" "$out/defaults"
-mkdir -p "$out/webui"
-cp -R "$repo/webui/default" "$out/webui/default"
-mkdir -p "$out/companion"
-cp "$repo/companion/compressor_server.py" "$repo/companion/requirements.txt" \
-  "$repo/companion/README.md" "$repo/companion/setup-windows.ps1" "$repo/companion/setup.sh" "$out/companion/"
-chmod +x "$out/companion/setup.sh"
-printf '%s\n' "$version" > "$out/VERSION"
-if [ "$goos" = "linux" ]; then
-  cp -R "$repo/packaging" "$out/packaging"
-  chmod +x "$out/packaging/install.sh" "$out/packaging/uninstall.sh"
+if ! command -v npm >/dev/null 2>&1; then
+  echo "npm not found on PATH" >&2
+  exit 1
 fi
 
-if [ "$make_tar" -eq 1 ]; then
-  tar -C "$builds" -czf "$builds/chronicles-decree-$target.tar.gz" "$target"
-  echo "packaged $builds/chronicles-decree-$target.tar.gz"
+# UI build is target-independent: one npm run build with an explicit root base.
+build_ui() {
+  local old_set=0 old="" old_excl_set=0 old_excl=""
+  if [ "${UI_BASE+x}" = "x" ]; then old_set=1; old="$UI_BASE"; fi
+  if [ "${MSYS2_ENV_CONV_EXCL+x}" = "x" ]; then old_excl_set=1; old_excl="$MSYS2_ENV_CONV_EXCL"; fi
+  export UI_BASE="/"
+  # Git Bash (MSYS2) rewrites the value of UI_BASE=/ to the Git install root; keep it literal.
+  if [ -n "$old_excl" ]; then export MSYS2_ENV_CONV_EXCL="$old_excl:UI_BASE"; else export MSYS2_ENV_CONV_EXCL="UI_BASE"; fi
+  local status=0
+  echo "==> ui (npm run build, UI_BASE=/)"
+  if ( cd "$UI_DIR" && npm run build ); then
+    status=0
+  else
+    status=$?
+  fi
+  if [ "$old_set" = "1" ]; then export UI_BASE="$old"; else unset UI_BASE; fi
+  if [ "$old_excl_set" = "1" ]; then export MSYS2_ENV_CONV_EXCL="$old_excl"; else unset MSYS2_ENV_CONV_EXCL; fi
+  if [ "$status" -ne 0 ]; then
+    echo "ui build failed (exit $status)" >&2
+    exit "$status"
+  fi
+}
+build_ui
+
+UI_DIST="$UI_DIR/dist"
+[ -f "$UI_DIST/index.html" ] || fail_missing "$UI_DIST/index.html"
+if ! grep -Eq '(src|href)="/assets/' "$UI_DIST/index.html"; then
+  echo "UI build base mismatch: $UI_DIST/index.html must reference /assets/ (check UI_BASE and MSYS path conversion)" >&2
+  exit 1
 fi
 
-echo "built $out/$bin ($version)"
+HOST_OS="$(go env GOHOSTOS)"
+HOST_ARCH="$(go env GOHOSTARCH)"
+
+for CURRENT_TARGET in "${TARGETS[@]}"; do
+  GOOS_TARGET="${CURRENT_TARGET%%-*}"
+  GOARCH_TARGET="${CURRENT_TARGET#*-}"
+  TARGET_BUILD="$SERVER_BUILD_ROOT/$CURRENT_TARGET"
+  TARGET_DIST="$DIST_ROOT/$CURRENT_TARGET"
+  EXE="chronicles"
+  if [ "$GOOS_TARGET" = "windows" ]; then EXE="chronicles.exe"; fi
+  BIN="$TARGET_BUILD/$EXE"
+
+  rm -rf "$TARGET_BUILD" "$TARGET_DIST"
+  mkdir -p "$TARGET_BUILD" "$TARGET_DIST"
+
+  echo "==> build chronicles ($VERSION, $CURRENT_TARGET)"
+  ( cd "$SERVER_DIR" && CGO_ENABLED=0 GOOS="$GOOS_TARGET" GOARCH="$GOARCH_TARGET" \
+    go build -ldflags "-X main.version=$VERSION" -o "$BIN" ./cmd/chronicles )
+
+  if [ "$GOOS_TARGET" = "$HOST_OS" ] && [ "$GOARCH_TARGET" = "$HOST_ARCH" ]; then
+    STATUS=0
+    if ACTUAL="$("$BIN" -version)"; then STATUS=0; else STATUS=$?; fi
+    ACTUAL="$(printf '%s' "$ACTUAL" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+    if [ "$STATUS" -ne 0 ] || [ "$ACTUAL" != "$VERSION" ]; then
+      echo "version mismatch for $BIN (exit $STATUS): expected '$VERSION', actual '$ACTUAL'" >&2
+      exit 1
+    fi
+  else
+    ABOUT=""
+    ABOUT_STATUS=0
+    if ABOUT="$(go version -m "$BIN" 2>&1)"; then ABOUT_STATUS=0; else ABOUT_STATUS=$?; fi
+    EXPECTED_QUOTE="-X main.version=$VERSION\""
+    EXPECTED_SPACE="-X main.version=$VERSION "
+    MATCHED=0
+    if [ "$ABOUT_STATUS" -eq 0 ]; then
+      while IFS= read -r line; do
+        [[ "$line" == *"-ldflags="* ]] || continue
+        if [[ "$line" == *"$EXPECTED_QUOTE"* || "$line" == *"$EXPECTED_SPACE"* ]]; then
+          MATCHED=1
+          break
+        fi
+      done <<< "$ABOUT"
+    fi
+    if [ "$MATCHED" -ne 1 ]; then
+      echo "version mismatch for $BIN: expected ldflags containing '-X main.version=$VERSION\"', binary about:" >&2
+      echo "$ABOUT" >&2
+      exit 1
+    fi
+  fi
+
+  echo "==> assemble dist/$CURRENT_TARGET"
+  cp "$BIN" "$TARGET_DIST/$EXE"
+  printf '%s\n' "$VERSION" > "$TARGET_DIST/VERSION"
+  copy_contents "$SERVER_DIR/defaults" "$TARGET_DIST/defaults"
+  find "$TARGET_DIST/defaults" -name AGENTS.md -type f -delete
+  if [ -n "$(find "$TARGET_DIST/defaults" -name AGENTS.md -type f -print -quit)" ]; then
+    echo "bundle defaults must not ship AGENTS.md: $TARGET_DIST/defaults" >&2
+    exit 1
+  fi
+  copy_contents "$UI_DIST" "$TARGET_DIST/themes/default"
+  mkdir -p "$TARGET_DIST/companion"
+  for name in compressor_server.py requirements.txt setup.sh setup-windows.ps1; do
+    cp "$COMPANION_DIR/$name" "$TARGET_DIST/companion/$name"
+  done
+  OVERLAY_DIR="$PACKAGING_DIR/$GOOS_TARGET"
+  if [ -d "$OVERLAY_DIR" ]; then
+    copy_contents "$OVERLAY_DIR" "$TARGET_DIST"
+  fi
+  # Ensure bundle executables keep their exec bits regardless of checkout/builder umask.
+  chmod 0755 "$TARGET_DIST/$EXE"
+  [ -f "$TARGET_DIST/install.sh" ] && chmod 0755 "$TARGET_DIST/install.sh"
+  [ -f "$TARGET_DIST/companion/setup.sh" ] && chmod 0755 "$TARGET_DIST/companion/setup.sh"
+  echo "built $TARGET_DIST"
+done

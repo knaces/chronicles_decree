@@ -1,0 +1,176 @@
+package images
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/storage"
+)
+
+func (m *Manager) effectiveSettings(ctx context.Context, chatID string) (ImageSettings, error) {
+	if m == nil || m.deps.Settings == nil {
+		return ImageSettings{}, apperr.NotConfigured("image settings provider is not configured")
+	}
+	return m.deps.Settings.EffectiveImageSettings(ctx, chatID)
+}
+
+func (m *Manager) resolveImageConnection(ctx context.Context, connectionID string) (provider.ConnectionSnapshot, error) {
+	id := strings.TrimSpace(connectionID)
+	if id == "" {
+		return provider.ConnectionSnapshot{}, apperr.NotConfigured("image connection is not configured")
+	}
+	if m == nil || m.deps.ResolveConnection == nil {
+		return provider.ConnectionSnapshot{}, apperr.NotConfigured("image connection resolver is not configured")
+	}
+	snap, err := m.deps.ResolveConnection(ctx, id)
+	if err != nil {
+		return provider.ConnectionSnapshot{}, err
+	}
+	if _, err := provider.ImageBackendFor(snap); err != nil {
+		return provider.ConnectionSnapshot{}, err
+	}
+	return snap, nil
+}
+
+func effectiveConnectionID(actionID, settingID string) string {
+	if id := strings.TrimSpace(actionID); id != "" {
+		return id
+	}
+	return strings.TrimSpace(settingID)
+}
+
+// ValidateAction implements generation.Options.ValidateAction for chat and
+// entity image actions. It performs quick read-only validation: payload
+// strictness/ranges, target existence (anchor row, variant source, image
+// source), raw prompt requirement, and connection/backend selection. Non-image
+// action types are ignored.
+func (m *Manager) ValidateAction(ctx context.Context, owner generation.Owner, typ string, payload map[string]any) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if m == nil {
+		return apperr.Internal(errors.New("images: manager is nil"))
+	}
+	switch owner.Kind {
+	case generation.OwnerChat:
+		switch typ {
+		case "image":
+			p, err := generation.DecodeImagePayload(payload)
+			if err != nil {
+				return err
+			}
+			return m.validateChatImageAction(ctx, owner.ID, p)
+		case "image.regenerate":
+			rp, ov, err := generation.DecodeImageRegeneratePayload(payload)
+			if err != nil {
+				return err
+			}
+			return m.validateChatRegenerateAction(ctx, owner.ID, rp.ImageID, ov)
+		default:
+			return nil
+		}
+	case generation.OwnerCharacter:
+		if typ != "image.generate" {
+			return nil
+		}
+		p, err := generation.DecodeImagePayload(payload)
+		if err != nil {
+			return err
+		}
+		return m.validateEntityImageAction(ctx, owner.ID, p)
+	default:
+		return nil
+	}
+}
+
+func (m *Manager) validateChatImageAction(ctx context.Context, chatID string, p generation.ImagePayload) error {
+	settings, err := m.effectiveSettings(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	if _, err := m.resolveImageConnection(ctx, effectiveConnectionID(p.ConnectionID, settings.ConnectionID)); err != nil {
+		return err
+	}
+	if err := requireChat(m); err != nil {
+		return err
+	}
+	anchor := strings.TrimSpace(p.AnchorTurnID)
+	variant := strings.TrimSpace(p.VariantOf)
+	if anchor == "" && variant == "" {
+		return nil
+	}
+	return m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
+		if anchor != "" {
+			if _, err := m.validateAnchorRowTx(ctx, tx, anchor); err != nil {
+				return err
+			}
+		}
+		if variant != "" {
+			if _, err := variantRootTx(ctx, tx, variant); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (m *Manager) validateChatRegenerateAction(ctx context.Context, chatID, imageID string, ov generation.ImageOverrides) error {
+	settings, err := m.effectiveSettings(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	overrideConn := ""
+	if ov.ConnectionID != nil {
+		overrideConn = *ov.ConnectionID
+	}
+	if _, err := m.resolveImageConnection(ctx, effectiveConnectionID(overrideConn, settings.ConnectionID)); err != nil {
+		return err
+	}
+	if err := requireChat(m); err != nil {
+		return err
+	}
+	return m.deps.Chat.ReadTx(ctx, chatID, func(tx storage.Tx) error {
+		source, err := getImageTx(ctx, tx, imageID)
+		if err != nil {
+			return err
+		}
+		mode, err := effectiveModeForRegenerate(source, ov)
+		if err != nil {
+			return err
+		}
+		prompt := source.Prompt
+		if ov.Prompt != nil {
+			prompt = *ov.Prompt
+		}
+		if mode == "raw" && strings.TrimSpace(prompt) == "" {
+			return apperr.Validation("invalid action payload", "raw mode requires a prompt")
+		}
+		if _, err := m.resolveRegenerateAnchorTx(ctx, tx, source, ov); err != nil {
+			return err
+		}
+		return nil
+	})
+}
+
+func (m *Manager) validateEntityImageAction(ctx context.Context, ownerID string, p generation.ImagePayload) error {
+	settings, err := m.effectiveSettings(ctx, "")
+	if err != nil {
+		return err
+	}
+	if _, err := m.resolveImageConnection(ctx, effectiveConnectionID(p.ConnectionID, settings.ConnectionID)); err != nil {
+		return err
+	}
+	if strings.TrimSpace(ownerID) == "" {
+		return apperr.Validation("invalid owner", "owner id is required")
+	}
+	if m.deps.EntityInfo != nil {
+		if _, err := m.deps.EntityInfo(ctx, "character", ownerID); err != nil {
+			return err
+		}
+	}
+	return nil
+}

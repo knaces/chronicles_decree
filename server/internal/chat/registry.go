@@ -1,0 +1,416 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/storage"
+	vals "chronicles-decree/server/internal/values"
+)
+
+// Chat is one profile-tier chat registry row.
+type Chat struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+	Revision  int64  `json:"revision"`
+}
+
+// CreateInput is the chat creation surface. Creation-snapshot settings values
+// are materialized from this input.
+type CreateInput struct {
+	Name           string
+	UniverseID     string
+	Scenario       string
+	ConnectionID   string
+	PromptbookRefs []string
+	GreetingIndex  *int
+}
+
+const chatColumns = `SELECT id, name, created_at, updated_at, revision FROM chat`
+
+func scanChat(row storage.Row) (Chat, error) {
+	var c Chat
+	if err := row.Scan(&c.ID, &c.Name, &c.CreatedAt, &c.UpdatedAt, &c.Revision); err != nil {
+		return Chat{}, err
+	}
+	return c, nil
+}
+
+func (m *Manager) getChatTx(ctx context.Context, tx storage.Tx, id string) (Chat, error) {
+	c, err := scanChat(tx.QueryRow(ctx, chatColumns+` WHERE id = ?`, strings.TrimSpace(id)))
+	if errors.Is(err, storage.ErrNoRows) {
+		return Chat{}, apperr.NotFound("chat not found")
+	}
+	if err != nil {
+		return Chat{}, err
+	}
+	return c, nil
+}
+
+// Get returns one chat registry row.
+func (m *Manager) Get(ctx context.Context, id string) (Chat, error) {
+	var out Chat
+	err := m.profileDB.Read(ctx, func(tx storage.Tx) error {
+		var err error
+		out, err = m.getChatTx(ctx, tx, id)
+		return err
+	})
+	return out, err
+}
+
+func (m *Manager) getChat(ctx context.Context, id string) (Chat, error) {
+	return m.Get(ctx, id)
+}
+
+// List returns all registered chats ordered by updated_at descending, id.
+func (m *Manager) List(ctx context.Context) ([]Chat, error) {
+	out := []Chat{}
+	err := m.profileDB.Read(ctx, func(tx storage.Tx) error {
+		rows, err := tx.Query(ctx, chatColumns+` ORDER BY updated_at DESC, id ASC`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			c, err := scanChat(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, c)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+type preparedCreate struct {
+	name         string
+	universeID   string
+	scenario     string
+	connectionID string
+	refs         []string
+	greetings    []string
+	greetingIdx  int
+	displayName  string
+}
+
+// prepareCreate validates all creation references before any chat storage is
+// touched.
+func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCreate, error) {
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		return preparedCreate{}, apperr.Validation("chat name is required", "name")
+	}
+	universeID := strings.TrimSpace(in.UniverseID)
+	scenario := strings.TrimSpace(in.Scenario)
+	connID := strings.TrimSpace(in.ConnectionID)
+	refs := vals.NormalizeRefs(in.PromptbookRefs)
+
+	var info UniverseInfo
+	var resolved bool
+	if universeID != "" {
+		var err error
+		info, resolved, err = m.resolveUniverse(ctx, universeID)
+		if err != nil {
+			return preparedCreate{}, err
+		}
+		if !resolved {
+			return preparedCreate{}, apperr.Validation("invalid chat creation", "universe_id: universe not found")
+		}
+	}
+	greetings := []string{}
+	if scenario != "" {
+		if universeID == "" {
+			return preparedCreate{}, apperr.Validation("invalid chat creation", "scenario requires universe_id")
+		}
+		found := false
+		for _, sc := range info.Scenarios {
+			if sc.Name == scenario {
+				greetings = append([]string{}, sc.Greetings...)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return preparedCreate{}, apperr.Validation("invalid chat creation", "scenario: scenario not found in universe card")
+		}
+	}
+	if connID != "" {
+		ok, err := m.connectionExists(ctx, connID)
+		if err != nil {
+			return preparedCreate{}, err
+		}
+		if !ok {
+			return preparedCreate{}, apperr.Validation("invalid chat creation", "connection_id: connection not found")
+		}
+	}
+	for _, ref := range refs {
+		ok, err := m.promptbookExists(ctx, ref)
+		if err != nil {
+			return preparedCreate{}, err
+		}
+		if !ok {
+			return preparedCreate{}, apperr.Validation("invalid chat creation", "promptbook.refs: promptbook entry not found")
+		}
+	}
+	idx := 0
+	if in.GreetingIndex != nil {
+		idx = *in.GreetingIndex
+	}
+	if idx < 0 {
+		return preparedCreate{}, apperr.Validation("invalid chat creation", "greeting_index must be >= 0")
+	}
+	if len(greetings) == 0 {
+		if idx != 0 {
+			return preparedCreate{}, apperr.Validation("invalid chat creation", "greeting_index out of range")
+		}
+	} else if idx >= len(greetings) {
+		return preparedCreate{}, apperr.Validation("invalid chat creation", "greeting_index out of range")
+	}
+	return preparedCreate{
+		name:         name,
+		universeID:   universeID,
+		scenario:     scenario,
+		connectionID: connID,
+		refs:         refs,
+		greetings:    greetings,
+		greetingIdx:  idx,
+		displayName:  info.DisplayName,
+	}, nil
+}
+
+// Create validates all references, creates the chat database with its
+// creation-snapshot settings and initial greeting row (when the selected
+// scenario has greetings), runs InitChat hooks in the same transaction, and
+// inserts the profile chat registry row. A failure after the chat files are
+// created removes them; brand-new chat creation publishes no change because no
+// cache state exists yet.
+func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
+	prepared, err := m.prepareCreate(ctx, in)
+	if err != nil {
+		return Chat{}, err
+	}
+	now := m.nowMs()
+	chatID := newOpaqueChatID()
+	chat := Chat{ID: chatID, Name: prepared.name, CreatedAt: now, UpdatedAt: now, Revision: 1}
+
+	sess, err := m.store.Acquire(ctx, chatID)
+	if err != nil {
+		return Chat{}, err
+	}
+	writeErr := sess.DB.Write(ctx, func(tx storage.Tx) error {
+		values := map[string]any{
+			SettingUniverseID:     prepared.universeID,
+			SettingScenario:       prepared.scenario,
+			SettingConnectionID:   prepared.connectionID,
+			SettingPromptbookRefs: prepared.refs,
+			SettingGreetings:      prepared.greetings,
+			SettingGreetingIndex:  prepared.greetingIdx,
+		}
+		if err := insertSettingsRowTx(ctx, tx, values, now); err != nil {
+			return err
+		}
+		if len(prepared.greetings) > 0 {
+			pos, err := m.alloc.Next(ctx, tx, nil)
+			if err != nil {
+				return err
+			}
+			greeting := Row{
+				ID:        library.NewID(),
+				Position:  pos,
+				Role:      "assistant",
+				Author:    prepared.displayName,
+				Text:      prepared.greetings[prepared.greetingIdx],
+				Origin:    "greeting",
+				Meta:      RowMeta{Phase: "greeting"},
+				CreatedAt: now,
+				UpdatedAt: now,
+				Revision:  1,
+			}
+			if err := m.insertRowTx(ctx, tx, greeting); err != nil {
+				return err
+			}
+		}
+		for _, hook := range m.hooks.InitChat {
+			if hook == nil {
+				continue
+			}
+			if err := hook(ctx, tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	sess.Release()
+	if writeErr != nil {
+		cleanupErr := m.store.Delete(context.WithoutCancel(ctx), chatID)
+		if cleanupErr != nil {
+			return Chat{}, errors.Join(writeErr, fmt.Errorf("chat: cleanup failed create %q: %w", chatID, cleanupErr))
+		}
+		return Chat{}, writeErr
+	}
+
+	insertErr := m.profileDB.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx,
+			`INSERT INTO chat (id, name, created_at, updated_at, revision) VALUES (?, ?, ?, ?, ?)`,
+			chat.ID, chat.Name, chat.CreatedAt, chat.UpdatedAt, chat.Revision)
+		return err
+	})
+	if insertErr != nil {
+		if errors.Is(insertErr, storage.ErrConstraint) {
+			insertErr = apperr.Conflict("chat id conflict", nil)
+		}
+		cleanupErr := m.store.Delete(context.WithoutCancel(ctx), chatID)
+		if cleanupErr != nil {
+			return Chat{}, errors.Join(insertErr, fmt.Errorf("chat: cleanup failed create %q: %w", chatID, cleanupErr))
+		}
+		return Chat{}, insertErr
+	}
+	return chat, nil
+}
+
+// Update renames a chat with revision CAS on the profile registry row.
+func (m *Manager) Update(ctx context.Context, id string, expectedRevision int64, name string) (Chat, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Chat{}, apperr.Validation("chat name is required", "name")
+	}
+	if _, err := m.store.Path(id); err != nil {
+		return Chat{}, err
+	}
+	m.registryMu.Lock()
+	defer m.registryMu.Unlock()
+	var out Chat
+	err := m.profileDB.Write(ctx, func(tx storage.Tx) error {
+		current, err := m.getChatTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if current.Revision != expectedRevision {
+			return apperr.Conflict("chat revision conflict", current)
+		}
+		now := m.nowMs()
+		matched, err := storage.ExecCAS(ctx, tx,
+			`UPDATE chat SET name = ?, updated_at = ?, revision = ? WHERE id = ? AND revision = ?`,
+			name, now, current.Revision+1, current.ID, expectedRevision)
+		if err != nil {
+			return err
+		}
+		if !matched {
+			fresh, gerr := m.getChatTx(ctx, tx, current.ID)
+			if gerr != nil {
+				return gerr
+			}
+			return apperr.Conflict("chat revision conflict", fresh)
+		}
+		updated := current
+		updated.Name = name
+		updated.UpdatedAt = now
+		updated.Revision = current.Revision + 1
+		out = updated
+		return nil
+	})
+	if err != nil {
+		return Chat{}, err
+	}
+	return out, nil
+}
+
+// Delete removes a chat. Profile registry Update/Delete mutations serialize on
+// the manager registry mutex so a concurrent rename cannot invalidate the
+// profile CAS after files are removed. Delete requires the registry row and
+// matching revision, refuses while a live action is registered on the chat
+// (409 naming the live action/job), flushes pending selections under the chat
+// session, deletes the chat database files (idempotent when absent), then
+// CAS-deletes the profile registry row. DeleteChat hooks run after the files
+// are deleted and before the registry CAS, in registration order; a hook error
+// returns immediately and leaves the registry row retryable (the missing-files
+// retry path still reaches the hooks because Store.Delete is idempotent). A
+// profile CAS failure after file deletion returns a typed conflict, leaves the
+// registry row retryable (the missing-files retry path deletes it), and
+// publishes nothing. Overlay state drops only after the profile delete
+// completes; then ChangeDeleted publishes with empty OldestTouched/RefID.
+func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64) error {
+	if _, err := m.store.Path(id); err != nil {
+		return err
+	}
+	m.registryMu.Lock()
+	defer m.registryMu.Unlock()
+
+	current, err := m.getChat(ctx, id)
+	if err != nil {
+		return err
+	}
+	if current.Revision != expectedRevision {
+		return apperr.Conflict("chat revision conflict", current)
+	}
+
+	sess, aerr := AcquireExisting(ctx, m.store, id)
+	if aerr == nil {
+		if err := m.checkLiveAction(ctx, id); err != nil {
+			sess.Release()
+			return err
+		}
+		pending, flushErr := m.flushDirtyWithSession(ctx, sess, id)
+		m.releaseAndPublish(sess, &pending)
+		if flushErr != nil {
+			return flushErr
+		}
+	} else if apperr.Is(aerr, apperr.CodeNotFound) {
+		// Retry path: registry row exists but data files are already absent.
+		if err := m.checkLiveAction(ctx, id); err != nil {
+			return err
+		}
+	} else {
+		return aerr
+	}
+
+	if err := m.store.Delete(ctx, id); err != nil {
+		return err
+	}
+	for _, hook := range m.hooks.DeleteChat {
+		if hook == nil {
+			continue
+		}
+		if err := hook(ctx, id); err != nil {
+			return err
+		}
+	}
+	err = m.profileDB.Write(ctx, func(tx storage.Tx) error {
+		fresh, err := m.getChatTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if fresh.Revision != expectedRevision {
+			return apperr.Conflict("chat revision conflict", fresh)
+		}
+		matched, err := storage.ExecCAS(ctx, tx, `DELETE FROM chat WHERE id = ? AND revision = ?`, id, expectedRevision)
+		if err != nil {
+			return err
+		}
+		if !matched {
+			again, gerr := m.getChatTx(ctx, tx, id)
+			if gerr != nil {
+				return gerr
+			}
+			return apperr.Conflict("chat revision conflict", again)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	m.dropChatOverlay(id)
+	m.publish(scroll.Change{ChatID: id, Kind: scroll.ChangeDeleted})
+	return nil
+}

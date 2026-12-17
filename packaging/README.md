@@ -1,96 +1,84 @@
-# Chronicles Decree — Linux deployment
+# Packaging
 
-This folder ships with the Linux package produced by `scripts/build.sh`
-(or `scripts/build.ps1 -Target linux-amd64`). It contains a static binary, the
-web UI, templates, a systemd unit, and install/uninstall scripts.
+Installer, container, and release archive assets. Consumes the release bundle assembled by root `scripts/build.*` into `dist/<os>-<arch>/`; packaging defines no product rules (see [../server/docs/tooling.md](../server/docs/tooling.md)).
 
-## CachyOS / Arch quick start
+## Inputs and outputs
 
-Build on the mini PC (or copy a package built elsewhere):
+Input: `dist/<os>-<arch>/` containing `chronicles` (`chronicles.exe` on Windows), `VERSION` (single line), `defaults/`, `themes/default/`, `companion/`, plus platform overlay files from `packaging/<os>/` (`install.sh`, `chronicles.service` on Linux).
 
-```bash
-sudo pacman -S --needed go nodejs npm   # build dependencies only
-git clone <repo> && cd chronicles_decree
-./scripts/build.sh --target linux-amd64 --tar
-tar -xzf builds/chronicles-decree-linux-amd64.tar.gz -C /tmp
-sudo bash /tmp/linux-amd64/packaging/install.sh
-```
+Outputs:
+- `dist/chronicles-<version>-<os>-<arch>.tar.gz` for `linux-*` bundles, `.zip` for `windows-*` bundles.
+- Installed Linux service: files in `/opt/chronicles`, private data in `/var/lib/chronicles`, unit at `/etc/systemd/system/chronicles.service`.
+- Container image built from `packaging/container/Dockerfile`.
 
-A cross-built tarball from Windows stores mode 0666; the installer sets the
-binary modes itself. Add `chmod +x` only if you want to run the binary directly
-from the extracted folder.
+## Layout
 
-Cross-build from Windows instead (no Linux toolchain needed):
-
-```powershell
-.\scripts\build.ps1 -Target linux-amd64 -Tar
-# copy builds\chronicles-decree-linux-amd64.tar.gz to the mini PC
-```
-
-The binary is pure Go (`CGO_ENABLED=0`), so the target needs no Go, Node, or
-SQLite libraries at runtime.
-
-## What the installer does
-
-- creates the `chronicles` system user
-- installs to `/opt/chronicles-decree` (binary, `templates/`, `webui/`)
-- creates `/var/lib/chronicles-decree` (mode 0700, owned by the service user)
-- writes `/etc/chronicles-decree.env` (`CHRONICLES_DATA`, `CHRONICLES_LISTEN`)
-- installs and enables `chronicles-decree.service`, then starts it
-- waits for `GET /healthz`
-
-Options: `--prefix`, `--data`, `--user`, `--listen`, `--no-start`.
-Uninstall with `sudo bash packaging/uninstall.sh` (`--purge` also deletes data).
-
-## First-run setup
-
-Setup is **loopback-only**. From your workstation:
-
-```bash
-ssh -L 8080:127.0.0.1:8080 <you>@<mini-pc>
-# open http://127.0.0.1:8080
-```
-
-After setup, LAN access works through `CHRONICLES_LISTEN=0.0.0.0:8080` (the
-default). Open the port in your firewall if needed. For internet exposure put a
-TLS reverse proxy in front of `127.0.0.1:8080` and set
-`CHRONICLES_LISTEN=127.0.0.1:8080`.
-
-## Operations
-
-```bash
-systemctl status chronicles-decree
-journalctl -u chronicles-decree -f
-systemctl restart chronicles-decree
-```
-
-Upgrade: stop the service, unpack the new package over `/opt/chronicles-decree`,
-keep `/var/lib/chronicles-decree`, then start it again. Schema migrations run on
-boot.
-
-Backups (no Go required; `chronicles-dbtool` ships in the package):
-
-```bash
-sudo -u chronicles /opt/chronicles-decree/chronicles-dbtool \
-  -data /var/lib/chronicles-decree -out /var/backups/chronicles/$(date +%F)
-```
-
-Restore: stop the service, replace the data directory from the backup, start the
-service.
-
-## Configuration
-
-| Variable | Meaning |
+| Path | Purpose |
 |---|---|
-| `CHRONICLES_DATA` | data directory |
-| `CHRONICLES_LISTEN` | HTTP listen address (`host:port`) |
-| `CHRONICLES_PORT` | port when `CHRONICLES_LISTEN` is unset |
-| `CHRONICLES_WEBUI_ROOT` | built web UI root (default `<exe dir>/webui`) |
-| `CHRONICLES_UNIVERSE_ROOT` | universe template root (default `<exe dir>/defaults/universe`) |
-| `CHRONICLES_DEFAULTS` | defaults directory with `defines/` + `configs/` (default `<exe dir>/defaults`) |
+| `linux/install.sh` | Linux installer; overlay file copied into `dist/linux-amd64/` |
+| `linux/chronicles.service` | systemd unit template (`@USER@`, `@GROUP@`, `@DATA_DIR@`, `@INSTALL_DIR@`, `@ENV_FILE@`) rendered by `install.sh` |
+| `container/Dockerfile`, `container/entrypoint.sh` | non-root image consuming `dist/linux-amd64/` |
+| `container/Dockerfile.dockerignore` | narrows the repo-root build context to the bundle + entrypoint |
+| `archive.ps1`, `archive.sh` | wrap `dist/<os>-<arch>/` bundles into archives under `dist/` |
 
-Flags win over environment variables; environment variables win over the stored
-system settings.
+## Package and archive
 
-`/opt/chronicles-decree/chronicles-server -version` prints the packaged build
-version.
+1. Build bundles: root `scripts/build.ps1` (Windows) or `scripts/build.sh` (Linux/macOS) into `dist/<target>/`.
+2. Create archives: `packaging/archive.ps1` or `packaging/archive.sh`.
+
+Archive flags: `--dist DIR` / `-Dist DIR` (default `<repo>/dist`), `--target <os>-<arch>` / `-Target` (repeatable; default every `linux-*`/`windows-*` directory under `dist/`). Each archive has one top-level folder `chronicles-<version>-<target>/`; `VERSION` is preserved unchanged and missing bundle inputs fail early. Linux tarballs carry explicit modes: the server binary, `install.sh`, and `companion/setup.sh` are `0755` on Linux hosts and when `archive.ps1` runs on Windows (native .NET tar writer, no external `tar` needed); `archive.sh` needs `zip` for `windows-*` targets.
+
+VERSION check: every asset requires `VERSION` to be a single non-empty line; `install.sh` and the container entrypoint fail when binary `-version` differs from `VERSION`; `archive.ps1`/`archive.sh` verify the archived entry `chronicles-<version>-<target>/VERSION` exists.
+
+## Linux install (systemd)
+
+Extract `chronicles-<version>-linux-amd64.tar.gz` and run from the extracted folder:
+
+```
+sudo ./install.sh
+./install.sh --check      # validate bundle + VERSION/-version, no changes
+./install.sh --dry-run    # validate, print planned actions and rendered unit
+```
+
+Installer flags: `--bundle DIR` (default: script directory), `--install-dir DIR` (`/opt/chronicles`), `--data-dir DIR` (`/var/lib/chronicles`), `--user NAME` (`chronicles`), `--group NAME` (same as user), `--env-file PATH` (`/etc/chronicles/chronicles.env`), `--unit-dir DIR` (`/etc/systemd/system`), `--no-start`, `--dry-run`, `--check`.
+
+Install actions:
+- create system group/user `chronicles` with a nologin shell when missing;
+- install the bundle to `/opt/chronicles` (root-owned read-only; existing `companion/.venv` is preserved on upgrade);
+- create the private data directory `/var/lib/chronicles` (`chmod 0700`, owned by the service user);
+- render `chronicles.service` with `Restart=on-failure`, `RestartSec=5`, `TimeoutStopSec=15`, `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=true`, `UMask=0077`;
+- enable and restart the unit unless `--no-start`.
+
+Manage the service: `systemctl status chronicles`, `journalctl -u chronicles -f`, `systemctl stop chronicles`.
+
+Optional companion (Python 3.10-3.12): run `sudo /opt/chronicles/chronicles -companion-setup` once (creates `/opt/chronicles/companion/.venv`), then `sudo systemctl restart chronicles`. Without it the server degrades to the heuristic compression provider; boot and chat never block.
+
+## Container
+
+After `dist/linux-amd64/` exists, run from the repository root:
+
+```
+docker build -f packaging/container/Dockerfile -t chronicles:<version> .
+docker run -d --name chronicles -p 8080:8080 -v chronicles-data:/var/lib/chronicles chronicles:<version>
+```
+
+- Image runs as uid/gid `10001` (`chronicles`); bundle is installed under `/opt/chronicles`; `/var/lib/chronicles` is a named volume.
+- Bind mount: make the host directory writable by uid `10001`.
+- Args after the image name are passed to the server and override env: `docker run ... chronicles:<version> -listen 0.0.0.0:9090 -static-fallback=false`.
+- `container/entrypoint.sh` verifies binary `-version` equals `VERSION`, checks the effective data directory is writable, then execs the server.
+- The image bundles companion sources without a Python runtime; without a configured sidecar the server uses its heuristic compression provider.
+
+## Env and flags precedence
+
+Binary (`server/cmd/chronicles/main.go`): CLI flags > environment (`CHRONICLES_*`) > built-in/exe-relative defaults. Flags: `-data`, `-listen`, `-defaults`, `-themes`, `-default-theme`, `-static-fallback`, `-version`, plus companion setup flags (`-companion-setup`, `-companion-setup-check`, `-companion-uv`, `-companion-cuda`, `-companion-force`). Env: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`. `server.listen` resolves shipped app defaults <- `system_config` (admin) <- flag/env; details in [../server/docs/configuration.md](../server/docs/configuration.md).
+
+| Deployment | Base env | Overrides |
+|---|---|---|
+| systemd unit | `CHRONICLES_DATA`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES` from unit `Environment=` | `/etc/chronicles/chronicles.env` (`EnvironmentFile=-`) overrides unit env; CLI flags added in a systemd drop-in override env |
+| container | `CHRONICLES_DATA=/var/lib/chronicles`, `CHRONICLES_DEFAULTS=/opt/chronicles/defaults`, `CHRONICLES_THEMES=/opt/chronicles/themes`, `CHRONICLES_LISTEN=0.0.0.0:8080` | `docker run -e ...` overrides image env; args after the image name override env |
+
+The unit's `ProtectHome=true` and `ProtectSystem=full` require the data directory to stay on a service-writable system path (default `/var/lib/chronicles`).
+
+## Verification
+
+Local checks without a full release build: build bundles with `scripts/build.*`, then run `linux/install.sh --bundle <bundle> --check`, `--dry-run`, `archive.ps1 -Dist <fixture-dist>`, `bash -n` on shell assets, and `docker build` when a Docker daemon is available. Release checks: both target bundles assembled from one UI build with base `/assets/`, no `AGENTS.md` under `defaults/`, `VERSION` equals binary `-version`, archives created under `dist/`.

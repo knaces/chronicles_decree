@@ -1,0 +1,823 @@
+package api
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+type openAIKind struct {
+	name            string
+	chatPath        string
+	imagesPath      string
+	modelsPath      string
+	supportsClient  bool
+	providerCatalog string // "" | openrouter | nanogpt
+}
+
+var (
+	openAIOpenAI = openAIKind{
+		name:           ProtocolOpenAI,
+		chatPath:       "/chat/completions",
+		imagesPath:     "/images/generations",
+		modelsPath:     "/models",
+		supportsClient: true,
+	}
+	openAIOpenRouter = openAIKind{
+		name:            ProtocolOpenRouter,
+		chatPath:        "/chat/completions",
+		imagesPath:      "/images/generations",
+		modelsPath:      "/models",
+		supportsClient:  true,
+		providerCatalog: ProtocolOpenRouter,
+	}
+	openAINanoGPT = openAIKind{
+		name:            ProtocolNanoGPT,
+		chatPath:        "/api/v1/chat/completions",
+		imagesPath:      "/api/v1/images/generations",
+		modelsPath:      "/api/v1/models?detailed=true",
+		supportsClient:  true,
+		providerCatalog: ProtocolNanoGPT,
+	}
+)
+
+type openAIProtocol struct {
+	kind openAIKind
+}
+
+func (p *openAIProtocol) Name() string { return p.kind.name }
+
+func (p *openAIProtocol) SupportsClientEndpoint() bool { return p.kind.supportsClient }
+
+func (p *openAIProtocol) ChatPath(req *Request) (string, error) {
+	return p.kind.chatPath, nil
+}
+
+// ImagePath returns the OpenAI-style images generation endpoint path.
+func (p *openAIProtocol) ImagePath(req *Request) (string, error) {
+	return p.kind.imagesPath, nil
+}
+
+func (p *openAIProtocol) Frame(req *Request) (map[string]any, error) {
+	if req != nil && strings.EqualFold(strings.TrimSpace(req.Kind), "images") {
+		return map[string]any{"model": req.Model}, nil
+	}
+	messages := req.Messages
+	if messages == nil {
+		messages = []Message{}
+	}
+	body := map[string]any{
+		"model":    req.Model,
+		"messages": messages,
+		"stream":   req.Stream,
+	}
+	if req.Stream {
+		body["stream_options"] = map[string]any{"include_usage": true}
+	}
+	return body, nil
+}
+
+func (p *openAIProtocol) MapTyped(typed map[string]any) map[string]any {
+	out := make(map[string]any, len(typed))
+	for k, v := range typed {
+		out[k] = v
+	}
+	return out
+}
+
+func (p *openAIProtocol) MapRouting(routing map[string]any) (string, any, bool) {
+	if p.kind.providerCatalog == "" || len(routing) == 0 {
+		return "", nil, false
+	}
+	out := make(map[string]any, len(routing))
+	sticky := false
+	for key, value := range routing {
+		switch key {
+		case "sticky":
+			if flag, ok := value.(bool); ok {
+				sticky = flag
+			}
+		case "allow":
+			out["only"] = value
+		default:
+			out[key] = value
+		}
+	}
+	if sticky {
+		if _, exists := out["allow_fallbacks"]; !exists {
+			out["allow_fallbacks"] = false
+		}
+	}
+	if len(out) == 0 {
+		return "", nil, false
+	}
+	return "provider", out, true
+}
+
+func (p *openAIProtocol) ModelsPath() string { return p.kind.modelsPath }
+
+func (p *openAIProtocol) HealthPath() string { return p.kind.modelsPath }
+
+func (p *openAIProtocol) HealthOK(status int, body []byte) (bool, int, string) {
+	if status < 200 || status >= 300 {
+		return false, 0, ""
+	}
+	models, err := p.ParseModels(body)
+	if err != nil {
+		return true, 0, ""
+	}
+	return true, len(models), ""
+}
+
+func (p *openAIProtocol) ParseChat(stream bool, r io.Reader, emit func(StreamEvent) error) error {
+	if stream {
+		return p.parseStream(r, emit)
+	}
+	return p.parseNonStream(r, emit)
+}
+
+func (p *openAIProtocol) parseNonStream(r io.Reader, emit func(StreamEvent) error) error {
+	var out struct {
+		ID         string `json:"id"`
+		ResponseID string `json:"response_id"`
+		Response   *struct {
+			ID string `json:"id"`
+		} `json:"response"`
+		Error   json.RawMessage `json:"error"`
+		Choices []struct {
+			Message struct {
+				Content          string `json:"content"`
+				ReasoningContent string `json:"reasoning_content"`
+				Reasoning        string `json:"reasoning"`
+				Thinking         string `json:"thinking"`
+			} `json:"message"`
+			FinishReason string `json:"finish_reason"`
+		} `json:"choices"`
+		Usage *usageWire `json:"usage"`
+	}
+	dec := json.NewDecoder(r)
+	if err := dec.Decode(&out); err != nil {
+		ue := &UpstreamError{Status: 200, Message: fmt.Sprintf("api: decode response: %v", err), Type: "parse", cause: err}
+		return emitError(emit, ue)
+	}
+	if len(out.Error) > 0 && string(out.Error) != "null" {
+		ue := upstreamErrorFromRaw(out.Error)
+		ue.Status = 0
+		return emitError(emit, ue)
+	}
+	if usage := out.Usage.usage(); usage != nil {
+		if err := emit(StreamEvent{Kind: "usage", Usage: usage}); err != nil {
+			return err
+		}
+	}
+	finishReason := ""
+	if len(out.Choices) > 0 {
+		finishReason = strings.TrimSpace(out.Choices[0].FinishReason)
+		msg := out.Choices[0].Message
+		if reasoning := firstNonEmpty(msg.ReasoningContent, msg.Reasoning, msg.Thinking); reasoning != "" {
+			if err := emit(StreamEvent{Kind: "reasoning", Text: reasoning}); err != nil {
+				return err
+			}
+		}
+		if msg.Content != "" {
+			if err := emit(StreamEvent{Kind: "text", Text: msg.Content}); err != nil {
+				return err
+			}
+		}
+	}
+	responseID := responseIDFrom(out.ID, out.ResponseID, out.Response)
+	if emit != nil {
+		if err := emit(StreamEvent{Kind: "done", ResponseID: responseID, FinishReason: finishReason}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func responseIDFrom(id, responseID string, nested *struct {
+	ID string `json:"id"`
+}) string {
+	nestedID := ""
+	if nested != nil {
+		nestedID = nested.ID
+	}
+	return strings.TrimSpace(firstNonEmpty(id, responseID, nestedID))
+}
+
+func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) error {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	var frame strings.Builder
+	var probe strings.Builder
+	sawData := false
+	done := false
+	responseID := ""
+	finishReason := ""
+
+	dispatch := func(payload string) error {
+		payload = strings.TrimSpace(payload)
+		if payload == "" {
+			return nil
+		}
+		if payload == "[DONE]" {
+			done = true
+			return nil
+		}
+		var chunk struct {
+			ID         string `json:"id"`
+			ResponseID string `json:"response_id"`
+			Response   *struct {
+				ID string `json:"id"`
+			} `json:"response"`
+			Error   json.RawMessage `json:"error"`
+			Choices []struct {
+				Delta struct {
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					Reasoning        string `json:"reasoning"`
+					Thinking         string `json:"thinking"`
+				} `json:"delta"`
+				FinishReason string `json:"finish_reason"`
+			} `json:"choices"`
+			Usage *usageWire `json:"usage"`
+		}
+		if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
+			ue := &UpstreamError{
+				Status:  200,
+				Type:    "parse",
+				Message: fmt.Sprintf("api: invalid SSE frame: %v", err),
+				Body:    payload,
+				cause:   err,
+			}
+			return emitError(emit, ue)
+		}
+		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
+			wire := &streamErrorWire{}
+			if err := json.Unmarshal(chunk.Error, wire); err != nil {
+				var str string
+				if err2 := json.Unmarshal(chunk.Error, &str); err2 == nil {
+					wire.Message = str
+				} else {
+					wire.Message = strings.TrimSpace(string(chunk.Error))
+				}
+			}
+			ue := wire.upstreamError()
+			return emitError(emit, ue)
+		}
+		if responseID == "" {
+			responseID = responseIDFrom(chunk.ID, chunk.ResponseID, chunk.Response)
+		}
+		if usage := chunk.Usage.usage(); usage != nil {
+			if err := emit(StreamEvent{Kind: "usage", Usage: usage}); err != nil {
+				return err
+			}
+		}
+		if len(chunk.Choices) == 0 {
+			return nil
+		}
+		if reason := strings.TrimSpace(chunk.Choices[0].FinishReason); reason != "" {
+			finishReason = reason
+		}
+		delta := chunk.Choices[0].Delta
+		if reasoning := firstNonEmpty(delta.ReasoningContent, delta.Reasoning, delta.Thinking); reasoning != "" {
+			if err := emit(StreamEvent{Kind: "reasoning", Text: reasoning}); err != nil {
+				return err
+			}
+		}
+		if delta.Content != "" {
+			if err := emit(StreamEvent{Kind: "text", Text: delta.Content}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	flush := func() error {
+		if frame.Len() == 0 {
+			return nil
+		}
+		payload := frame.String()
+		frame.Reset()
+		return dispatch(payload)
+	}
+
+	for scanner.Scan() {
+		raw := scanner.Text()
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			if err := flush(); err != nil {
+				return err
+			}
+			if done {
+				break
+			}
+			continue
+		}
+		if strings.HasPrefix(line, ":") {
+			// SSE comment / keepalive.
+			continue
+		}
+		if strings.HasPrefix(line, "event:") || strings.HasPrefix(line, "id:") || strings.HasPrefix(line, "retry:") {
+			continue
+		}
+		if strings.HasPrefix(line, "data:") {
+			sawData = true
+			value := strings.TrimPrefix(line, "data:")
+			value = strings.TrimPrefix(value, " ")
+			if frame.Len() > 0 {
+				frame.WriteByte('\n')
+			}
+			frame.WriteString(value)
+			joined := strings.TrimSpace(frame.String())
+			if joined == "[DONE]" || json.Valid([]byte(joined)) {
+				if err := flush(); err != nil {
+					return err
+				}
+				if done {
+					break
+				}
+			}
+			continue
+		}
+		// Non-SSE content: keep a bounded probe for the error message.
+		if probe.Len() < 2048 {
+			probe.WriteString(line)
+			probe.WriteString(" ")
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		ue := &UpstreamError{Status: 200, Message: fmt.Sprintf("api: stream read: %v", err), Type: "read", cause: err}
+		return emitError(emit, ue)
+	}
+	if !done && frame.Len() > 0 {
+		if err := flush(); err != nil {
+			return err
+		}
+	}
+	if !sawData {
+		detail := nonSSEDetail(probe.String())
+		ue := &UpstreamError{
+			Status:  200,
+			Type:    "non_sse",
+			Code:    "non_sse",
+			Message: "api: non-SSE response" + detail,
+			Body:    strings.TrimSpace(probe.String()),
+		}
+		return emitError(emit, ue)
+	}
+	if emit != nil {
+		if err := emit(StreamEvent{Kind: "done", ResponseID: responseID, FinishReason: finishReason}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func nonSSEDetail(body string) string {
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return ""
+	}
+	if parsed, ok := parseErrorPayload(body); ok && strings.TrimSpace(parsed.Message) != "" {
+		return ": " + strings.TrimSpace(parsed.Message)
+	}
+	const limit = 200
+	if len(body) > limit {
+		body = body[:limit] + "..."
+	}
+	return ": " + body
+}
+
+// ParseModels accepts the OpenAI envelope {"data":[...]} and a bare array.
+func (p *openAIProtocol) ParseModels(body []byte) ([]Model, error) {
+	var envelope struct {
+		Data []providerModel `json:"data"`
+	}
+	if err := json.Unmarshal(body, &envelope); err == nil {
+		return sortedModels(modelsFromProvider(envelope.Data)), nil
+	}
+	var bare []providerModel
+	if err := json.Unmarshal(body, &bare); err != nil {
+		return nil, fmt.Errorf("api: decode models: %w", err)
+	}
+	return sortedModels(modelsFromProvider(bare)), nil
+}
+
+func (p *openAIProtocol) UpstreamProvidersPath(baseURL, model string) (string, bool) {
+	switch p.kind.providerCatalog {
+	case ProtocolOpenRouter:
+		return openRouterProvidersPath(baseURL), true
+	case ProtocolNanoGPT:
+		model = strings.TrimSpace(model)
+		if model == "" {
+			return "", true
+		}
+		path := "/api/models/" + url.PathEscape(model) + "/providers"
+		if u, err := url.Parse(strings.TrimSpace(baseURL)); err == nil && u.Scheme != "" && u.Host != "" {
+			return u.Scheme + "://" + u.Host + path, true
+		}
+		return path, true
+	default:
+		return "", false
+	}
+}
+
+func (p *openAIProtocol) ParseProviders(body []byte) ([]ProviderInfo, error) {
+	switch p.kind.providerCatalog {
+	case ProtocolOpenRouter:
+		var envelope struct {
+			Data []struct {
+				Slug string `json:"slug"`
+				Name string `json:"name"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(body, &envelope); err != nil {
+			return nil, fmt.Errorf("api: decode providers: %w", err)
+		}
+		out := make([]ProviderInfo, 0, len(envelope.Data))
+		for _, row := range envelope.Data {
+			id := strings.TrimSpace(row.Slug)
+			if id == "" {
+				continue
+			}
+			out = append(out, ProviderInfo{ID: id, Name: strings.TrimSpace(row.Name)})
+		}
+		return out, nil
+	case ProtocolNanoGPT:
+		var envelope struct {
+			SupportsProviderSelection *bool `json:"supportsProviderSelection"`
+			Providers                 []struct {
+				Provider  string `json:"provider"`
+				Available *bool  `json:"available"`
+			} `json:"providers"`
+		}
+		if err := json.Unmarshal(body, &envelope); err != nil {
+			return nil, fmt.Errorf("api: decode providers: %w", err)
+		}
+		if envelope.SupportsProviderSelection != nil && !*envelope.SupportsProviderSelection {
+			return []ProviderInfo{}, nil
+		}
+		out := make([]ProviderInfo, 0, len(envelope.Providers))
+		for _, row := range envelope.Providers {
+			id := strings.TrimSpace(row.Provider)
+			if id == "" {
+				continue
+			}
+			out = append(out, ProviderInfo{ID: id, Name: id, Available: row.Available})
+		}
+		return out, nil
+	default:
+		return []ProviderInfo{}, nil
+	}
+}
+
+// upstreamErrorFromRaw parses an in-band JSON error value into a typed upstream
+// error.
+func upstreamErrorFromRaw(raw json.RawMessage) *UpstreamError {
+	wire := &streamErrorWire{}
+	if err := json.Unmarshal(raw, wire); err != nil {
+		var str string
+		if err2 := json.Unmarshal(raw, &str); err2 == nil {
+			wire.Message = str
+		} else {
+			wire.Message = strings.TrimSpace(string(raw))
+		}
+	}
+	return wire.upstreamError()
+}
+
+type imageDataWire struct {
+	B64JSON       string `json:"b64_json"`
+	URL           string `json:"url"`
+	MimeType      string `json:"mime_type"`
+	MediaType     string `json:"media_type"`
+	RevisedPrompt string `json:"revised_prompt"`
+}
+
+func (w imageDataWire) empty() bool {
+	return strings.TrimSpace(w.B64JSON) == "" && strings.TrimSpace(w.URL) == ""
+}
+
+func (w imageDataWire) imageData() ImageData {
+	return ImageData{
+		B64JSON:       strings.TrimSpace(w.B64JSON),
+		URL:           strings.TrimSpace(w.URL),
+		MimeType:      strings.TrimSpace(firstNonEmpty(w.MimeType, w.MediaType)),
+		RevisedPrompt: strings.TrimSpace(w.RevisedPrompt),
+	}
+}
+
+func emptyImagesError(body []byte) *UpstreamError {
+	return &UpstreamError{
+		Status:  200,
+		Type:    "parse",
+		Message: "api: provider returned no images",
+		Body:    strings.TrimSpace(string(body)),
+	}
+}
+
+// ParseImages parses an OpenAI-style images response envelope
+// {"data":[{"b64_json","url","revised_prompt"}]}.
+func (p *openAIProtocol) ParseImages(body []byte) (*ImageResult, error) {
+	var envelope struct {
+		ID         string `json:"id"`
+		ResponseID string `json:"response_id"`
+		Response   *struct {
+			ID string `json:"id"`
+		} `json:"response"`
+		Error json.RawMessage `json:"error"`
+		Data  []imageDataWire `json:"data"`
+		Usage *usageWire      `json:"usage"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return nil, &UpstreamError{
+			Status:  200,
+			Type:    "parse",
+			Message: fmt.Sprintf("api: decode image response: %v", err),
+			Body:    strings.TrimSpace(string(body)),
+			cause:   err,
+		}
+	}
+	if len(envelope.Error) > 0 && string(envelope.Error) != "null" {
+		ue := upstreamErrorFromRaw(envelope.Error)
+		ue.Status = 0
+		return nil, ue
+	}
+	result := &ImageResult{
+		Images:     make([]ImageData, 0, len(envelope.Data)),
+		Usage:      envelope.Usage.usage(),
+		ResponseID: responseIDFrom(envelope.ID, envelope.ResponseID, envelope.Response),
+	}
+	for _, wire := range envelope.Data {
+		if wire.empty() {
+			continue
+		}
+		result.Images = append(result.Images, wire.imageData())
+	}
+	if len(result.Images) == 0 {
+		return nil, emptyImagesError(body)
+	}
+	return result, nil
+}
+
+type chatImageWire struct {
+	ImageURL struct {
+		URL string `json:"url"`
+	} `json:"image_url"`
+	URL           string `json:"url"`
+	B64JSON       string `json:"b64_json"`
+	MimeType      string `json:"mime_type"`
+	RevisedPrompt string `json:"revised_prompt"`
+}
+
+func (w chatImageWire) imageData() (ImageData, bool) {
+	mime := strings.TrimSpace(w.MimeType)
+	revised := strings.TrimSpace(w.RevisedPrompt)
+	if url := strings.TrimSpace(firstNonEmpty(w.ImageURL.URL, w.URL)); url != "" {
+		return ImageData{URL: url, MimeType: mime, RevisedPrompt: revised}, true
+	}
+	if b64 := strings.TrimSpace(w.B64JSON); b64 != "" {
+		return ImageData{B64JSON: b64, MimeType: mime, RevisedPrompt: revised}, true
+	}
+	return ImageData{}, false
+}
+
+type chatImagePart struct {
+	Type     string `json:"type"`
+	Text     string `json:"text"`
+	ImageURL struct {
+		URL string `json:"url"`
+	} `json:"image_url"`
+	InlineData struct {
+		MIMEType string `json:"mime_type"`
+		Data     string `json:"data"`
+	} `json:"inline_data"`
+}
+
+func chatImagesFromContent(raw json.RawMessage) []ImageData {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return nil
+	}
+	var text string
+	if err := json.Unmarshal(trimmed, &text); err == nil {
+		text = strings.TrimSpace(text)
+		if strings.HasPrefix(strings.ToLower(text), "data:image/") {
+			return []ImageData{{URL: text}}
+		}
+		return nil
+	}
+	var parts []chatImagePart
+	if err := json.Unmarshal(trimmed, &parts); err != nil {
+		return nil
+	}
+	out := make([]ImageData, 0, len(parts))
+	for _, part := range parts {
+		if url := strings.TrimSpace(part.ImageURL.URL); url != "" {
+			out = append(out, ImageData{URL: url})
+			continue
+		}
+		if data := strings.TrimSpace(part.InlineData.Data); data != "" {
+			out = append(out, ImageData{
+				B64JSON:  data,
+				MimeType: strings.TrimSpace(part.InlineData.MIMEType),
+			})
+		}
+	}
+	return out
+}
+
+// ParseChatImages parses image payloads from a native chat-completions
+// response: message images, content image parts/inline data, a bare data URL
+// string content, and the legacy data[] b64_json/url fallback.
+func (p *openAIProtocol) ParseChatImages(body []byte) (*ImageResult, error) {
+	var envelope struct {
+		ID         string `json:"id"`
+		ResponseID string `json:"response_id"`
+		Response   *struct {
+			ID string `json:"id"`
+		} `json:"response"`
+		Error   json.RawMessage `json:"error"`
+		Choices []struct {
+			Message struct {
+				Content json.RawMessage `json:"content"`
+				Images  []chatImageWire `json:"images"`
+			} `json:"message"`
+		} `json:"choices"`
+		Data  []imageDataWire `json:"data"`
+		Usage *usageWire      `json:"usage"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return nil, &UpstreamError{
+			Status:  200,
+			Type:    "parse",
+			Message: fmt.Sprintf("api: decode chat image response: %v", err),
+			Body:    strings.TrimSpace(string(body)),
+			cause:   err,
+		}
+	}
+	if len(envelope.Error) > 0 && string(envelope.Error) != "null" {
+		ue := upstreamErrorFromRaw(envelope.Error)
+		ue.Status = 0
+		return nil, ue
+	}
+	result := &ImageResult{
+		Usage:      envelope.Usage.usage(),
+		ResponseID: responseIDFrom(envelope.ID, envelope.ResponseID, envelope.Response),
+	}
+	if len(envelope.Choices) > 0 {
+		message := envelope.Choices[0].Message
+		for _, wire := range message.Images {
+			if data, ok := wire.imageData(); ok {
+				result.Images = append(result.Images, data)
+			}
+		}
+		result.Images = append(result.Images, chatImagesFromContent(message.Content)...)
+	}
+	if len(result.Images) == 0 {
+		for _, wire := range envelope.Data {
+			if wire.empty() {
+				continue
+			}
+			result.Images = append(result.Images, wire.imageData())
+		}
+	}
+	if len(result.Images) == 0 {
+		return nil, emptyImagesError(body)
+	}
+	return result, nil
+}
+
+func openRouterProvidersPath(base string) string {
+	u, err := url.Parse(strings.TrimSpace(base))
+	if err != nil || strings.TrimSpace(u.Path) == "" || u.Path == "/" {
+		return "/api/v1/providers"
+	}
+	return "/providers"
+}
+
+// providerModel is the superset of OpenAI-compatible model rows.
+type providerModel struct {
+	ID              string  `json:"id"`
+	OwnedBy         string  `json:"owned_by"`
+	ContextLength   flexInt `json:"context_length"`
+	MaxOutputTokens flexInt `json:"max_output_tokens"`
+	TopProvider     struct {
+		MaxCompletionTokens flexInt `json:"max_completion_tokens"`
+	} `json:"top_provider"`
+	Pricing struct {
+		Prompt     flexFloat `json:"prompt"`
+		Completion flexFloat `json:"completion"`
+		Unit       string    `json:"unit"`
+	} `json:"pricing"`
+	Capabilities struct {
+		Vision    bool `json:"vision"`
+		Reasoning bool `json:"reasoning"`
+	} `json:"capabilities"`
+	Architecture struct {
+		OutputModalities []string `json:"output_modalities"`
+	} `json:"architecture"`
+	Category string `json:"category"`
+}
+
+func modelsFromProvider(rows []providerModel) []Model {
+	out := make([]Model, 0, len(rows))
+	for _, row := range rows {
+		model := Model{
+			ID:                strings.TrimSpace(row.ID),
+			OwnedBy:           strings.TrimSpace(row.OwnedBy),
+			ContextWindow:     int64(row.ContextLength),
+			MaxOutputTokens:   int64(row.MaxOutputTokens),
+			SupportsVision:    row.Capabilities.Vision,
+			SupportsReasoning: row.Capabilities.Reasoning,
+		}
+		if model.MaxOutputTokens == 0 {
+			model.MaxOutputTokens = int64(row.TopProvider.MaxCompletionTokens)
+		}
+		scale := 1.0
+		if !strings.EqualFold(strings.TrimSpace(row.Pricing.Unit), "per_million_tokens") {
+			scale = 1_000_000
+		}
+		model.InputCostPerMillion = float64(row.Pricing.Prompt) * scale
+		model.OutputCostPerMillion = float64(row.Pricing.Completion) * scale
+		model.Mode = providerModelMode(row.Category, row.Architecture.OutputModalities)
+		if model.ContextWindow > 0 || model.MaxOutputTokens > 0 ||
+			model.InputCostPerMillion > 0 || model.OutputCostPerMillion > 0 ||
+			model.Mode != "" || model.SupportsVision || model.SupportsReasoning {
+			model.MetadataSource = "provider"
+		}
+		out = append(out, model)
+	}
+	return out
+}
+
+func providerModelMode(category string, outputs []string) string {
+	hasImage, hasText := false, false
+	for _, modality := range outputs {
+		switch strings.ToLower(strings.TrimSpace(modality)) {
+		case "image":
+			hasImage = true
+		case "text":
+			hasText = true
+		}
+	}
+	switch {
+	case strings.EqualFold(strings.TrimSpace(category), "image"):
+		return "image_generation"
+	case hasImage && !hasText:
+		return "image_generation"
+	case hasText:
+		return "chat"
+	}
+	return strings.TrimSpace(category)
+}
+
+func sortedModels(models []Model) []Model {
+	out := make([]Model, 0, len(models))
+	for _, m := range models {
+		if strings.TrimSpace(m.ID) == "" {
+			continue
+		}
+		out = append(out, m)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// flexInt accepts JSON numbers or numeric strings and ignores non-numeric
+// values.
+type flexInt int64
+
+func (v *flexInt) UnmarshalJSON(raw []byte) error {
+	text := strings.Trim(strings.TrimSpace(string(raw)), `"`)
+	if text == "" || text == "null" {
+		return nil
+	}
+	if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+		*v = flexInt(n)
+		return nil
+	}
+	if f, err := strconv.ParseFloat(text, 64); err == nil {
+		*v = flexInt(int64(f))
+	}
+	return nil
+}
+
+type flexFloat float64
+
+func (v *flexFloat) UnmarshalJSON(raw []byte) error {
+	text := strings.Trim(strings.TrimSpace(string(raw)), `"`)
+	if text == "" || text == "null" {
+		return nil
+	}
+	if f, err := strconv.ParseFloat(text, 64); err == nil {
+		*v = flexFloat(f)
+	}
+	return nil
+}

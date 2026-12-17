@@ -1,0 +1,549 @@
+package chat
+
+import (
+	"context"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/promptscope"
+	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/storage"
+)
+
+// StagePlan names one stage an operation requests the StageRunner to execute.
+// Role/Origin/Meta default the row metadata the stage commits.
+type StagePlan struct {
+	Stage    string  `json:"stage"`
+	Kind     string  `json:"kind,omitempty"`
+	Role     string  `json:"role,omitempty"`
+	Author   string  `json:"author,omitempty"`
+	MemberID string  `json:"member_id,omitempty"`
+	Origin   string  `json:"origin,omitempty"`
+	Meta     RowMeta `json:"meta,omitempty"`
+}
+
+// StageRunRequest is the contract passed to a StageRunner after the owning
+// operation's guarded deletion transaction. Stage keys/positions: primary
+// slots sit at BoundaryPosition + PositionGap; party/universe slots are
+// computed by the runner (W5/party slot math) from PrimaryPosition, and a
+// plan named "main" is pre-reserved at PrimaryPosition. KeepThroughRowID is the
+// row kept (deletion target); TailRowID is the newest remaining row; BoundaryID
+// is the turn boundary row (may be a greeting boundary for R5/continue).
+type StageRunRequest struct {
+	ChatID           string      `json:"chat_id"`
+	Operation        string      `json:"operation"` // "send" | "regenerate" | "continue"
+	KeepThroughRowID string      `json:"keep_through_row_id"`
+	BoundaryID       string      `json:"boundary_id,omitempty"`
+	BoundaryPosition int64       `json:"boundary_position"`
+	PrimaryPosition  int64       `json:"primary_position"`
+	TailRowID        string      `json:"tail_row_id"`
+	Stages           []StagePlan `json:"stages"`
+}
+
+// StageRunner executes generation stages for a chat operation. Provider calls
+// occur outside any chat session lock; the runner commits rows through the
+// chat manager's stage primitives (ReserveStage/CommitStage/SettleStage/
+// DropStage). Nil makes operations that need stages fail with
+// apperr.NotConfigured before mutating storage.
+type StageRunner interface {
+	RunStages(ctx context.Context, req StageRunRequest) error
+}
+
+// StageRunnerFunc adapts a function to StageRunner (used by tests and W5).
+type StageRunnerFunc func(ctx context.Context, req StageRunRequest) error
+
+// RunStages implements StageRunner.
+func (f StageRunnerFunc) RunStages(ctx context.Context, req StageRunRequest) error {
+	return f(ctx, req)
+}
+
+// SendStart is the result of BeginSend: the committed user boundary row and
+// the StageRunRequest the pipeline hands to the StageRunner after dispatch.
+type SendStart struct {
+	Boundary Row
+	Request  StageRunRequest
+}
+
+// BeginSend is the send owner operation. Under one chat session with the live
+// action guard and a pending-selection flush, it allocates the boundary
+// position through the shared allocator (respecting overlay reservations and
+// registered sources), appends one user row (role user, empty origin/meta
+// phase/author/member), computes PrimaryPosition = MainPositionAfter(boundary),
+// and reserves the main stage at PrimaryPosition atomically in the same write
+// operation. Any validation, conflict, or busy failure writes nothing and
+// leaves overlay state unchanged. ChangeAppended publishes after the chat
+// session is released. BeginSend never invokes the StageRunner.
+func (m *Manager) BeginSend(ctx context.Context, chatID, text string) (SendStart, error) {
+	if strings.TrimSpace(text) == "" {
+		return SendStart{}, apperr.Validation("send text is required", "text")
+	}
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return SendStart{}, err
+	}
+	var pending []scroll.Change
+	defer m.releaseAndPublish(sess, &pending)
+	if err := m.checkLiveAction(ctx, chatID); err != nil {
+		return SendStart{}, err
+	}
+	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
+	if ferr != nil {
+		return SendStart{}, ferr
+	}
+	pending = flushed
+
+	now := m.nowMs()
+	var (
+		boundary   Row
+		primaryPos int64
+		restore    func()
+	)
+	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
+		pos, err := m.alloc.Next(ctx, tx, m.reservedPositions(chatID))
+		if err != nil {
+			return err
+		}
+		primary := MainPositionAfter(pos)
+		if err := validateStageSlot(promptscope.StageMain, primary); err != nil {
+			return err
+		}
+		if err := m.ensureStagePositionFreeTx(ctx, tx, primary); err != nil {
+			return err
+		}
+		row := Row{
+			ID:        library.NewID(),
+			Position:  pos,
+			Role:      "user",
+			Text:      text,
+			CreatedAt: now,
+			UpdatedAt: now,
+			Revision:  1,
+		}
+		if err := m.insertRowTx(ctx, tx, row); err != nil {
+			return err
+		}
+		derived, err := m.deriveRowTx(ctx, tx, row.ID)
+		if err != nil {
+			return err
+		}
+		_, revert, err := m.reserveStageOverlay(chatID, promptscope.StageMain, primary)
+		if err != nil {
+			return err
+		}
+		restore = revert
+		boundary = derived
+		primaryPos = primary
+		return nil
+	})
+	if err != nil {
+		if restore != nil {
+			restore()
+		}
+		return SendStart{}, err
+	}
+	sess.Release()
+	m.publishChanges(pending)
+	pending = nil
+	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeAppended, RefID: boundary.ID})
+	req := StageRunRequest{
+		ChatID:           chatID,
+		Operation:        "send",
+		BoundaryID:       boundary.ID,
+		BoundaryPosition: boundary.Position,
+		PrimaryPosition:  primaryPos,
+		Stages:           []StagePlan{defaultMainPlan("primary", "reply")},
+	}
+	return SendStart{Boundary: boundary, Request: req}, nil
+}
+
+func generateRequired(msg string) error {
+	return apperr.New(apperr.CodeGenerateRequired, msg, nil)
+}
+
+func defaultMainPlan(kind, phase string) StagePlan {
+	return StagePlan{
+		Stage:  promptscope.StageMain,
+		Kind:   kind,
+		Role:   "assistant",
+		Origin: "",
+		Meta:   RowMeta{Phase: phase},
+	}
+}
+
+func normalizeStagePlans(plans []StagePlan) ([]StagePlan, error) {
+	if len(plans) == 0 {
+		return nil, apperr.Validation("invalid operation stages", "at least one stage is required")
+	}
+	out := make([]StagePlan, len(plans))
+	for i, p := range plans {
+		p.Stage = strings.TrimSpace(p.Stage)
+		if p.Stage == "" {
+			return nil, apperr.Validation("invalid operation stages", "stage name is required")
+		}
+		p.Kind = strings.TrimSpace(p.Kind)
+		if p.Role == "" {
+			p.Role = "assistant"
+		}
+		if err := validateRowFields(p.Role, p.Origin, p.Meta); err != nil {
+			return nil, err
+		}
+		out[i] = p
+	}
+	return out, nil
+}
+
+// dropUncommittedStage removes one planned stage when it never bound to a
+// committed row, regardless of candidates. Stages bound to committed rows are
+// kept (committed rows are never deleted by runner cleanup).
+func (m *Manager) dropUncommittedStage(chatID, stage string) {
+	m.dropUncommittedStages(chatID, []string{stage})
+}
+
+// dropUncommittedStages removes every named stage still unbound (rowID empty).
+// Candidate-bearing uncommitted stages are dropped too; stages bound to
+// committed rows are kept.
+func (m *Manager) dropUncommittedStages(chatID string, stages []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ov := m.overlays[chatID]
+	if ov == nil {
+		return
+	}
+	for _, stage := range stages {
+		stage = strings.TrimSpace(stage)
+		st := ov.stages[stage]
+		if st == nil || st.rowID != "" {
+			continue
+		}
+		delete(ov.stages, stage)
+	}
+	if !ov.hasDirty() && ov.timer != nil {
+		ov.timer.Stop()
+		ov.timer = nil
+	}
+	if len(ov.stages) == 0 && ov.timer == nil {
+		delete(m.overlays, chatID)
+	}
+}
+
+func (m *Manager) dropPlannedUncommittedStages(chatID string, plans []StagePlan) {
+	stages := make([]string, 0, len(plans))
+	for _, plan := range plans {
+		stages = append(stages, plan.Stage)
+	}
+	m.dropUncommittedStages(chatID, stages)
+}
+
+// SelectCandidate is the R1 entry point (alias of SelectStageCandidate):
+// non-destructive candidate selection with debounced flush.
+func (m *Manager) SelectCandidate(ctx context.Context, chatID, stage string, index int) (Stage, error) {
+	return m.SelectStageCandidate(ctx, chatID, stage, index)
+}
+
+// RemoveCandidate is the R6 candidate-removal entry point (alias of
+// RemoveStageCandidate); deleting a response row is DeleteResponse.
+func (m *Manager) RemoveCandidate(ctx context.Context, chatID, stage string, index int) (Stage, error) {
+	return m.RemoveStageCandidate(ctx, chatID, stage, index)
+}
+
+// RegeneratePrimary is R2: regenerate the primary response from a user
+// boundary, deleting every row after the boundary and running the primary
+// stage at boundary.Position + PositionGap. Greeting boundaries are rejected.
+func (m *Manager) RegeneratePrimary(ctx context.Context, chatID, boundaryRowID string) error {
+	return m.runRegenerate(ctx, chatID, "boundary", boundaryRowID, []StagePlan{defaultMainPlan("primary", "reply")})
+}
+
+// RegenerateParty is R3: regenerate the party block after a kept primary
+// response row, deleting every row after that response and running the
+// supplied party stages. Boundary/greeting targets are rejected.
+func (m *Manager) RegenerateParty(ctx context.Context, chatID, primaryRowID string, stages []StagePlan) error {
+	if len(stages) == 0 {
+		return apperr.Validation("invalid operation stages", "at least one party stage is required")
+	}
+	return m.runRegenerate(ctx, chatID, "response", primaryRowID, stages)
+}
+
+// RegenerateTurn is R4: regenerate the whole turn from a user boundary,
+// deleting every row after the boundary and running the supplied stages
+// (defaults to the primary stage when omitted). Greeting boundaries are
+// rejected.
+func (m *Manager) RegenerateTurn(ctx context.Context, chatID, boundaryRowID string, stages []StagePlan) error {
+	if len(stages) == 0 {
+		stages = []StagePlan{defaultMainPlan("primary", "reply")}
+	}
+	return m.runRegenerate(ctx, chatID, "boundary", boundaryRowID, stages)
+}
+
+// GenerateResponses is R5: generate responses for an empty tail (the newest
+// row must be a turn boundary) without deleting any rows.
+func (m *Manager) GenerateResponses(ctx context.Context, chatID string, stages []StagePlan) error {
+	if len(stages) == 0 {
+		stages = []StagePlan{defaultMainPlan("primary", "reply")}
+	}
+	return m.runRegenerate(ctx, chatID, "empty_tail", "", stages)
+}
+
+// runRegenerate is the single guarded regenerate primitive: it validates the
+// target, deletes rows after keepThrough (except empty_tail R5) in one writer
+// transaction, pre-reserves a main stage when planned, publishes
+// ChangeDeleted for removed rows, then invokes the StageRunner outside the
+// chat session lock. Greeting rows are never regenerate targets.
+func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThroughRowID string, stages []StagePlan) error {
+	plans, err := normalizeStagePlans(stages)
+	if err != nil {
+		return err
+	}
+	runner := m.stageRunner()
+	if runner == nil {
+		return apperr.NotConfigured("stage runner is not configured")
+	}
+	if targetKind != "empty_tail" && strings.TrimSpace(keepThroughRowID) == "" {
+		return apperr.Validation("invalid operation target", "target row id is required")
+	}
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	var pending []scroll.Change
+	defer m.releaseAndPublish(sess, &pending)
+	if err := m.checkLiveAction(ctx, chatID); err != nil {
+		return err
+	}
+	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
+	if ferr != nil {
+		return ferr
+	}
+	pending = flushed
+
+	var (
+		boundaryID  string
+		boundaryPos int64
+		keepThrough string
+		tailRowID   string
+		deletedIDs  []string
+		primaryPos  int64
+	)
+	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
+		rows, err := m.listAllRowsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		deriveRows(rows)
+		idx := -1
+		switch targetKind {
+		case "boundary":
+			for i := range rows {
+				if rows[i].ID == keepThroughRowID {
+					idx = i
+					break
+				}
+			}
+			if idx < 0 {
+				return apperr.NotFound("chat row not found")
+			}
+			target := rows[idx]
+			if target.Origin == "greeting" {
+				return apperr.Validation("invalid regenerate target", "greeting rows cannot be regenerated")
+			}
+			if !isBoundaryRow(target) {
+				return apperr.Validation("invalid regenerate target", "target row is not a turn boundary")
+			}
+			boundaryID = target.ID
+			boundaryPos = target.Position
+			keepThrough = target.ID
+			tailRowID = target.ID
+		case "response":
+			for i := range rows {
+				if rows[i].ID == keepThroughRowID {
+					idx = i
+					break
+				}
+			}
+			if idx < 0 {
+				return apperr.NotFound("chat row not found")
+			}
+			target := rows[idx]
+			if target.Origin == "greeting" || isBoundaryRow(target) {
+				return apperr.Validation("invalid regenerate target", "target row is not a response row")
+			}
+			boundaryID = target.Parent
+			if boundaryID != "" {
+				for i := range rows {
+					if rows[i].ID == boundaryID {
+						boundaryPos = rows[i].Position
+						break
+					}
+				}
+			}
+			keepThrough = target.ID
+			tailRowID = target.ID
+		case "empty_tail":
+			lastBoundary := -1
+			for i := range rows {
+				if isBoundaryRow(rows[i]) {
+					lastBoundary = i
+				}
+			}
+			if lastBoundary < 0 {
+				return apperr.Validation("invalid regenerate target", "no turn boundary exists")
+			}
+			if lastBoundary != len(rows)-1 {
+				return apperr.Validation("invalid regenerate target", "tail is not empty")
+			}
+			boundaryID = rows[lastBoundary].ID
+			boundaryPos = rows[lastBoundary].Position
+			keepThrough = boundaryID
+			tailRowID = boundaryID
+		default:
+			return apperr.Validation("invalid regenerate target", "unknown target kind")
+		}
+		if targetKind != "empty_tail" {
+			for _, r := range rows[idx+1:] {
+				if err := m.deleteRowRawTx(ctx, tx, r.ID); err != nil {
+					return err
+				}
+				deletedIDs = append(deletedIDs, r.ID)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(deletedIDs) > 0 {
+		m.dropStagesForRows(chatID, deletedIDs)
+	}
+	primaryPos = MainPositionAfter(boundaryPos)
+	req := StageRunRequest{
+		ChatID:           chatID,
+		Operation:        "regenerate",
+		KeepThroughRowID: keepThrough,
+		BoundaryID:       boundaryID,
+		BoundaryPosition: boundaryPos,
+		PrimaryPosition:  primaryPos,
+		TailRowID:        tailRowID,
+		Stages:           plans,
+	}
+	var mainPlan *StagePlan
+	for i := range plans {
+		if plans[i].Stage == promptscope.StageMain {
+			mainPlan = &plans[i]
+			break
+		}
+	}
+	var reserveErr error
+	if mainPlan != nil {
+		if _, reserveErr = m.reserveStageHeld(ctx, sess, chatID, mainPlan.Stage, primaryPos); reserveErr != nil {
+			// Release the session before publishing; the delete transaction
+			// already committed so ChangeDeleted must not be lost.
+		}
+	}
+	// Provider execution must not run under the chat session lock.
+	sess.Release()
+	m.publishChanges(pending)
+	pending = nil
+	if len(deletedIDs) > 0 {
+		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedIDs[0], RefID: deletedIDs[0]})
+	}
+	if reserveErr != nil {
+		return reserveErr
+	}
+	if err := runner.RunStages(ctx, req); err != nil {
+		m.dropPlannedUncommittedStages(chatID, plans)
+		return err
+	}
+	return nil
+}
+
+// Continue appends a new assistant row after a non-empty completed tail
+// (meta.phase=continue, origin empty). Empty chats, boundary-ended chats
+// (user-ended or greeting-only tails) are refused with apperr.CodeGenerateRequired.
+// It reserves the main stage at the next allocator position (excluding overlay
+// reservations) and invokes the StageRunner outside the chat session lock; the
+// runner commits via CommitStage/SettleStage. No rows are deleted.
+func (m *Manager) Continue(ctx context.Context, chatID string) error {
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	var pending []scroll.Change
+	defer m.releaseAndPublish(sess, &pending)
+	runner := m.stageRunner()
+	if runner == nil {
+		return apperr.NotConfigured("stage runner is not configured")
+	}
+	if err := m.checkLiveAction(ctx, chatID); err != nil {
+		return err
+	}
+	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
+	if ferr != nil {
+		return ferr
+	}
+	pending = flushed
+	var (
+		boundaryID  string
+		boundaryPos int64
+		tailRowID   string
+		primaryPos  int64
+	)
+	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
+		rows, err := m.listAllRowsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return generateRequired("nothing to continue")
+		}
+		lastBoundary := -1
+		for i := range rows {
+			if isBoundaryRow(rows[i]) {
+				lastBoundary = i
+			}
+		}
+		if lastBoundary == len(rows)-1 {
+			return generateRequired("tail is empty or user-ended")
+		}
+		if lastBoundary >= 0 {
+			boundaryID = rows[lastBoundary].ID
+			boundaryPos = rows[lastBoundary].Position
+		}
+		lastRow := rows[len(rows)-1]
+		if lastRow.Role == "user" {
+			return generateRequired("tail is user-ended")
+		}
+		tailRowID = lastRow.ID
+		pos, err := m.alloc.Next(ctx, tx, m.reservedPositions(chatID))
+		if err != nil {
+			return err
+		}
+		primaryPos = pos
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	plan := defaultMainPlan("continue", "continue")
+	plans := []StagePlan{plan}
+	if _, err := m.reserveStageHeld(ctx, sess, chatID, plan.Stage, primaryPos); err != nil {
+		return err
+	}
+	sess.Release()
+	m.publishChanges(pending)
+	pending = nil
+	req := StageRunRequest{
+		ChatID:           chatID,
+		Operation:        "continue",
+		KeepThroughRowID: tailRowID,
+		BoundaryID:       boundaryID,
+		BoundaryPosition: boundaryPos,
+		PrimaryPosition:  primaryPos,
+		TailRowID:        tailRowID,
+		Stages:           plans,
+	}
+	if err := runner.RunStages(ctx, req); err != nil {
+		m.dropPlannedUncommittedStages(chatID, plans)
+		return err
+	}
+	return nil
+}

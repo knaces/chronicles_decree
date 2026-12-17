@@ -1,0 +1,528 @@
+// Command chronicles runs the Chronicles Decree API server: flags/env/system
+// config precedence, wiring, HTTP listen, graceful shutdown, and clean soft
+// restart (rebuilding the stack from the current system config).
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"math"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"chronicles-decree/server/internal/auth"
+	"chronicles-decree/server/internal/backup"
+	"chronicles-decree/server/internal/companion"
+	"chronicles-decree/server/internal/config"
+	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/httpapi"
+	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/space"
+	"chronicles-decree/server/internal/statichost"
+	"chronicles-decree/server/internal/storage"
+	"chronicles-decree/server/internal/syscontrol"
+	"chronicles-decree/server/internal/tokenizer"
+)
+
+// version is stamped via -ldflags "-X main.version=...".
+var version = "dev"
+
+const (
+	envData           = "CHRONICLES_DATA"
+	envListen         = "CHRONICLES_LISTEN"
+	envDefaults       = "CHRONICLES_DEFAULTS"
+	envThemes         = "CHRONICLES_THEMES"
+	envDefaultTheme   = "CHRONICLES_DEFAULT_THEME"
+	envStaticFallback = "CHRONICLES_STATIC_FALLBACK"
+	shutdownTimeout   = 10 * time.Second
+	// defaultSpaceIdleTTL is the production idle space sweep threshold.
+	// space.Options{} with a zero IdleTTL disables sweeping (tests rely on it).
+	defaultSpaceIdleTTL = 30 * time.Minute
+)
+
+type options struct {
+	dataDir             string
+	listen              string
+	listenSet           bool
+	defaultsDir         string
+	themesDir           string
+	defaultTheme        string
+	staticFallback      bool
+	showVersion         bool
+	companionSetup      bool
+	companionSetupCheck bool
+	companionUseUV      bool
+	companionCUDA       bool
+	companionForce      bool
+}
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "chronicles:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	opts, err := parseOptions(args)
+	if err != nil {
+		return err
+	}
+	if opts.showVersion {
+		fmt.Println(version)
+		return nil
+	}
+	if opts.companionSetup || opts.companionSetupCheck || opts.companionUseUV || opts.companionCUDA || opts.companionForce {
+		script := companion.ResolveScript(opts.dataDir)
+		setupOpts := companion.SetupOptions{
+			CUDA:  opts.companionCUDA,
+			UseUV: opts.companionUseUV,
+			Force: opts.companionForce,
+			Check: opts.companionSetupCheck,
+		}
+		if err := companion.RunSetup(context.Background(), script, setupOpts, os.Stdout); err != nil {
+			return fmt.Errorf("companion setup: %w", err)
+		}
+		return nil
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	for {
+		restart, err := runOnce(ctx, opts, version)
+		if err != nil {
+			return err
+		}
+		if !restart {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+	}
+}
+
+// runOnce builds and serves one server stack. It returns restart=true after a
+// clean soft restart (the caller rebuilds from the current system config) and
+// false after an external signal; every exit path closes the opened resources.
+func runOnce(ctx context.Context, opts options, version string) (restart bool, retErr error) {
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	clock := time.Now
+
+	// 1. Shipped defaults load first and fail loud.
+	defs, err := defaults.Load(opts.defaultsDir)
+	if err != nil {
+		return false, err
+	}
+	appCatalog, ok := defs.Catalog("app")
+	if !ok {
+		return false, errors.New("defaults: app catalog missing")
+	}
+
+	// 2. Data directory and pending restore: ApplyPending must run before any
+	// storage handle opens.
+	if err := os.MkdirAll(opts.dataDir, 0o755); err != nil {
+		return false, fmt.Errorf("create data directory %q: %w", opts.dataDir, err)
+	}
+	if err := backup.ApplyPending(ctx, opts.dataDir); err != nil {
+		return false, fmt.Errorf("apply pending restore: %w", err)
+	}
+
+	var (
+		sysDB     *storage.DB
+		modelInfo *modelinfo.Service
+		compMgr   *companion.Manager
+		spaceMgr  *space.Manager
+	)
+	var cleanupOnce sync.Once
+	var cleanupErr error
+	cleanup := func(cctx context.Context) error {
+		cleanupOnce.Do(func() {
+			var errs []error
+			if spaceMgr != nil {
+				if err := spaceMgr.Close(cctx); err != nil {
+					errs = append(errs, fmt.Errorf("close spaces: %w", err))
+				}
+			}
+			if compMgr != nil {
+				if err := compMgr.Close(cctx); err != nil {
+					errs = append(errs, fmt.Errorf("close companion: %w", err))
+				}
+			}
+			if modelInfo != nil {
+				modelInfo.Close()
+			}
+			if sysDB != nil {
+				if err := sysDB.Close(); err != nil {
+					errs = append(errs, fmt.Errorf("close system database: %w", err))
+				}
+			}
+			cleanupErr = errors.Join(errs...)
+		})
+		return cleanupErr
+	}
+	defer func() {
+		cctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if cerr := cleanup(cctx); cerr != nil {
+			retErr = errors.Join(retErr, cerr)
+		}
+	}()
+
+	// 3. System database.
+	sysDB, err = storage.Open(ctx, filepath.Join(opts.dataDir, "App_Core.db"), storage.System)
+	if err != nil {
+		return false, fmt.Errorf("open system database: %w", err)
+	}
+
+	// 4. System config, resolver (application = defaults <- system <- flags/env).
+	sysCfg := config.NewSystemConfig(sysDB, clock, appCatalog.Schema)
+	var overrides map[string]any
+	if opts.listenSet {
+		overrides = map[string]any{"server.listen": opts.listen}
+	}
+	resolver := config.NewResolver(defs, sysCfg, overrides)
+	appValues, err := resolver.Application(ctx)
+	if err != nil {
+		return false, fmt.Errorf("resolve application config: %w", err)
+	}
+	listenAddr, ok := configString(appValues, "server.listen")
+	if !ok || strings.TrimSpace(listenAddr) == "" {
+		return false, errors.New("application config: server.listen is not configured")
+	}
+
+	// 5. Auth manager with policy from resolved application config.
+	authMgr, err := auth.Open(sysDB, policyFromApp(appValues), clock)
+	if err != nil {
+		return false, fmt.Errorf("open auth manager: %w", err)
+	}
+
+	// 6. Shared model info/tokenizer services, space manager, companion,
+	// backup, and runtime status/control.
+	modelInfo = modelinfo.New(opts.dataDir, http.DefaultClient, clock)
+	modelInfo.Start()
+	tokFactory := tokenizer.NewFactory()
+	spaceMgr = space.NewManager(opts.dataDir, defs, clock, space.Options{
+		IdleTTL:   defaultSpaceIdleTTL,
+		ModelInfo: modelInfo,
+		Tokenizer: tokFactory,
+		AppValues: func(ctx context.Context) (map[string]any, error) {
+			return resolver.Application(ctx)
+		},
+		CompanionHealthy: func(ctx context.Context) bool {
+			return compMgr != nil && compMgr.Healthy(ctx)
+		},
+	})
+
+	compCfg, err := companion.ConfigFromValues(appValues, opts.dataDir)
+	if err != nil {
+		return false, fmt.Errorf("companion config: %w", err)
+	}
+	compMgr = companion.New(compCfg, clock, func(format string, args ...any) {
+		logger.Info(fmt.Sprintf(format, args...))
+	})
+	compMgr.Start()
+
+	backupMgr := backup.New(opts.dataDir, sysDB, spaceMgr, backup.Options{
+		AppVersion:   version,
+		Clock:        clock,
+		ChatSnapshot: spaceMgr.SnapshotChat,
+	})
+	sys := syscontrol.New(version, listenAddr, clock)
+	sys.SetCompanionStatus(compMgr.Status)
+	sys.SetCompressionStatus(func() syscontrol.CompressionStatus {
+		values, err := resolver.Application(context.Background())
+		if err != nil {
+			return syscontrol.CompressionStatus{}
+		}
+		return compressionStatusFrom(values, compMgr)
+	})
+	sys.SetPendingRestore(func() (any, bool, error) {
+		p, ok, err := backupMgr.Pending()
+		if err != nil || !ok {
+			return nil, false, err
+		}
+		return p, true, nil
+	})
+	if _, pending, err := backupMgr.Pending(); err != nil {
+		return false, fmt.Errorf("read pending restore: %w", err)
+	} else if pending {
+		sys.MarkRestartRequired("restore_pending")
+	}
+
+	// 7. Static host and HTTP edge.
+	staticHost := statichost.New(statichost.Config{
+		Root:     opts.themesDir,
+		Default:  opts.defaultTheme,
+		Fallback: opts.staticFallback,
+	})
+	edge := httpapi.NewServer(httpapi.Deps{
+		Auth:         authMgr,
+		Spaces:       spaceMgr,
+		SystemConfig: sysCfg,
+		Resolver:     resolver,
+		Defaults:     defs,
+		Static:       staticHost,
+		ModelInfo:    modelInfo,
+		Backup:       backupMgr,
+		SysControl:   sys,
+		Companion:    compMgr,
+		Prompt:       httpapi.DefaultPromptDeps(),
+		Version:      version,
+		Clock:        clock,
+		Logger:       logger,
+	})
+
+	// 8. Listen and serve.
+	ln, err := net.Listen("tcp", listenAddr)
+	if err != nil {
+		return false, fmt.Errorf("listen %s: %w", listenAddr, err)
+	}
+	sys.SetListen(ln.Addr().String())
+	httpSrv := &http.Server{
+		Handler:           edge.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	serveErrCh := make(chan error, 1)
+	go func() {
+		serveErrCh <- httpSrv.Serve(ln)
+	}()
+	logger.Info("chronicles server listening",
+		"addr", ln.Addr().String(),
+		"data", opts.dataDir,
+		"defaults", opts.defaultsDir,
+		"themes", opts.themesDir,
+		"version", version,
+	)
+
+	var (
+		serveErr   error
+		restarting bool
+	)
+	select {
+	case <-ctx.Done():
+	case <-sys.RestartRequested():
+		restarting = true
+	case err := <-serveErrCh:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serveErr = err
+		}
+	}
+
+	// 9. Graceful shutdown: stop accepting, drain requests, then cleanup closes
+	// spaces (which stop compression workers first), companion, model info, and
+	// the checkpointed system database.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	var shutdownErrs []error
+	if serveErr != nil {
+		shutdownErrs = append(shutdownErrs, fmt.Errorf("serve: %w", serveErr))
+	}
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		shutdownErrs = append(shutdownErrs, fmt.Errorf("shutdown http server: %w", err))
+	}
+	if restarting {
+		logger.Info("chronicles server restart requested")
+	} else {
+		logger.Info("chronicles server shutting down")
+	}
+	return restarting, errors.Join(shutdownErrs...)
+}
+
+func compressionStatusFrom(values map[string]any, comp *companion.Manager) syscontrol.CompressionStatus {
+	enabled := false
+	if v, ok := config.GetPath(values, "compression.server.enabled"); ok {
+		if b, ok := v.(bool); ok {
+			enabled = b
+		}
+	}
+	provider, _ := configString(values, "compression.server.provider")
+	ready := false
+	if enabled {
+		if provider == "heuristic" {
+			ready = true
+		} else if comp != nil {
+			ready = comp.Healthy(context.Background())
+		}
+	}
+	return syscontrol.CompressionStatus{Provider: provider, Enabled: enabled, Ready: ready}
+}
+
+// parseOptions resolves flags over env over built-in defaults.
+func parseOptions(args []string) (options, error) {
+	fs := flag.NewFlagSet("chronicles", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+
+	dataFlag := fs.String("data", "", "data directory")
+	listenFlag := fs.String("listen", "", "listen address (host:port)")
+	defaultsFlag := fs.String("defaults", "", "shipped defaults directory")
+	themesFlag := fs.String("themes", "", "themes root directory")
+	defaultThemeFlag := fs.String("default-theme", "", "default theme id")
+	staticFallbackFlag := fs.Bool("static-fallback", true, "serve index.html for extensionless HTML navigation")
+	versionFlag := fs.Bool("version", false, "print version and exit")
+	companionSetupFlag := fs.Bool("companion-setup", false, "install the companion compression environment and exit")
+	companionSetupCheckFlag := fs.Bool("companion-setup-check", false, "report companion environment readiness and exit")
+	companionUVFlag := fs.Bool("companion-uv", false, "use uv-managed Python for companion setup")
+	companionCUDAFlag := fs.Bool("companion-cuda", false, "install CUDA torch wheels for companion setup")
+	companionForceFlag := fs.Bool("companion-force", false, "recreate the companion virtual environment")
+
+	if err := fs.Parse(args); err != nil {
+		return options{}, err
+	}
+	visited := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { visited[f.Name] = true })
+
+	var opts options
+	opts.showVersion = *versionFlag
+	opts.companionSetup = *companionSetupFlag
+	opts.companionSetupCheck = *companionSetupCheckFlag
+	opts.companionUseUV = *companionUVFlag
+	opts.companionCUDA = *companionCUDAFlag
+	opts.companionForce = *companionForceFlag
+
+	opts.dataDir = resolveString("data", visited, *dataFlag, envData, defaultDataDir())
+	opts.defaultsDir = resolveString("defaults", visited, *defaultsFlag, envDefaults, defaultDir("defaults"))
+	opts.themesDir = resolveString("themes", visited, *themesFlag, envThemes, defaultDir("themes"))
+	opts.defaultTheme = resolveString("default-theme", visited, *defaultThemeFlag, envDefaultTheme, "default")
+
+	listenVal := resolveString("listen", visited, *listenFlag, envListen, "")
+	if strings.TrimSpace(listenVal) != "" {
+		opts.listen = listenVal
+		opts.listenSet = true
+	}
+
+	fallback, err := resolveBool("static-fallback", visited, *staticFallbackFlag, envStaticFallback, true)
+	if err != nil {
+		return options{}, err
+	}
+	opts.staticFallback = fallback
+	return opts, nil
+}
+
+func resolveString(flagName string, visited map[string]bool, flagVal, envName, fallback string) string {
+	if visited[flagName] {
+		return flagVal
+	}
+	if v, ok := os.LookupEnv(envName); ok && strings.TrimSpace(v) != "" {
+		return v
+	}
+	return fallback
+}
+
+func resolveBool(flagName string, visited map[string]bool, flagVal bool, envName string, fallback bool) (bool, error) {
+	if visited[flagName] {
+		return flagVal, nil
+	}
+	if v, ok := os.LookupEnv(envName); ok && strings.TrimSpace(v) != "" {
+		b, err := strconv.ParseBool(strings.TrimSpace(v))
+		if err != nil {
+			return false, fmt.Errorf("invalid %s value %q: %w", envName, v, err)
+		}
+		return b, nil
+	}
+	return fallback, nil
+}
+
+func executableDir() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	return filepath.Dir(exe)
+}
+
+// defaultDataDir prefers <exe dir>/data and falls back to ./data.
+func defaultDataDir() string {
+	if dir := executableDir(); dir != "" {
+		return filepath.Join(dir, "data")
+	}
+	return filepath.Join(".", "data")
+}
+
+// defaultDir prefers <exe dir>/<name> when that directory exists, else
+// ./<name> (development runs from the server module root, where defaults/
+// lives beside the Go module).
+func defaultDir(name string) string {
+	if dir := executableDir(); dir != "" {
+		candidate := filepath.Join(dir, name)
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return filepath.Join(".", name)
+}
+
+func policyFromApp(values map[string]any) auth.Policy {
+	var p auth.Policy
+	if n, ok := configInt(values, "auth.access_ttl_seconds"); ok && n > 0 {
+		p.AccessTTL = time.Duration(n) * time.Second
+	}
+	if n, ok := configInt(values, "auth.refresh_ttl_seconds"); ok && n > 0 {
+		p.RefreshTTL = time.Duration(n) * time.Second
+	}
+	if n, ok := configInt(values, "auth.refresh_grace_seconds"); ok && n >= 0 {
+		p.Grace = time.Duration(n) * time.Second
+	}
+	if n, ok := configInt(values, "auth.invite_ttl_seconds"); ok && n > 0 {
+		p.InviteTTL = time.Duration(n) * time.Second
+	}
+	if n, ok := configInt(values, "auth.password_min_length"); ok && n > 0 {
+		p.PasswordMinLength = int(n)
+	}
+	if n, ok := configInt(values, "auth.throttle.max_attempts"); ok && n > 0 {
+		p.Throttle.MaxAttempts = int(n)
+	}
+	if n, ok := configInt(values, "auth.throttle.window_seconds"); ok && n > 0 {
+		p.Throttle.Window = time.Duration(n) * time.Second
+	}
+	if n, ok := configInt(values, "auth.throttle.lockout_seconds"); ok && n > 0 {
+		p.Throttle.Lockout = time.Duration(n) * time.Second
+	}
+	// PBKDF2Iterations stays zero so auth.Open applies its production default.
+	return p
+}
+
+func configString(values map[string]any, path string) (string, bool) {
+	v, ok := config.GetPath(values, path)
+	if !ok || v == nil {
+		return "", false
+	}
+	s, ok := v.(string)
+	return s, ok
+}
+
+func configInt(values map[string]any, path string) (int64, bool) {
+	v, ok := config.GetPath(values, path)
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch n := v.(type) {
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || math.Trunc(n) != n {
+			return 0, false
+		}
+		return int64(n), true
+	default:
+		return 0, false
+	}
+}

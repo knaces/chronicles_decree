@@ -1,0 +1,248 @@
+package generation
+
+import (
+	"fmt"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/library"
+)
+
+const maxActionTextBytes = 1 << 20 // 1 MiB send text guard
+
+type actionSpecInfo struct {
+	Kind       JobKind
+	Priority   int
+	TextAction bool
+	IsCancel   bool
+	TargetLock TargetLock
+}
+
+func priorityForKind(kind JobKind) int {
+	switch kind {
+	case KindReply, KindContinue, KindRegenerate:
+		return 0
+	case KindTTS, KindGuided:
+		return 1
+	case KindImage, KindEntityImage:
+		return 2
+	default:
+		return 2
+	}
+}
+
+func validateOwnerShape(owner Owner) error {
+	switch owner.Kind {
+	case OwnerChat, OwnerCharacter, OwnerUniverse:
+		if strings.TrimSpace(owner.ID) == "" {
+			return apperr.Validation("invalid owner", "owner id is required")
+		}
+	case OwnerGuided:
+		if owner.ID != "" {
+			return apperr.Validation("invalid owner", "guided owner id must be empty")
+		}
+	default:
+		return apperr.Validation("invalid owner", fmt.Sprintf("owner kind %q is not allowed", owner.Kind))
+	}
+	return nil
+}
+
+func decodeStrict(data []byte, out any) error {
+	if err := library.DecodeStrictJSON(data, out); err != nil {
+		detail := err.Error()
+		if ae, ok := apperr.From(err); ok {
+			if d, ok := ae.Details["detail"].(string); ok && d != "" {
+				detail = d
+			} else if ae.Message != "" {
+				detail = ae.Message
+			}
+		}
+		return apperr.Validation("invalid action payload", detail)
+	}
+	return nil
+}
+
+// --- typed payloads ---
+
+type sendPayload struct {
+	Text string `json:"text"`
+}
+
+type stageMetaPayload struct {
+	Phase string `json:"phase"`
+	JobID string `json:"job_id"`
+}
+
+type stagePlanPayload struct {
+	Stage    string            `json:"stage"`
+	Kind     string            `json:"kind"`
+	Role     string            `json:"role"`
+	Author   string            `json:"author"`
+	MemberID string            `json:"member_id"`
+	Origin   string            `json:"origin"`
+	Meta     *stageMetaPayload `json:"meta"`
+}
+
+type regeneratePayload struct {
+	KeepThrough string             `json:"keepThrough"`
+	Stages      []stagePlanPayload `json:"stages"`
+}
+
+type emptyPayload struct{}
+
+var (
+	validStageRoles   = map[string]bool{"user": true, "assistant": true, "system": true}
+	validStageOrigins = map[string]bool{"": true, "greeting": true, "party": true, "universe": true}
+	validStagePhases  = map[string]bool{"": true, "reply": true, "party": true, "universe": true, "continue": true, "greeting": true}
+)
+
+func validateStagePlans(stages []stagePlanPayload) error {
+	for i, st := range stages {
+		if strings.TrimSpace(st.Stage) == "" {
+			return apperr.Validation("invalid action payload", fmt.Sprintf("stages[%d].stage is required", i))
+		}
+		if st.Role != "" && !validStageRoles[st.Role] {
+			return apperr.Validation("invalid action payload", fmt.Sprintf("stages[%d].role is not allowed", i))
+		}
+		if !validStageOrigins[st.Origin] {
+			return apperr.Validation("invalid action payload", fmt.Sprintf("stages[%d].origin is not allowed", i))
+		}
+		if st.Meta != nil && !validStagePhases[st.Meta.Phase] {
+			return apperr.Validation("invalid action payload", fmt.Sprintf("stages[%d].meta.phase is not allowed", i))
+		}
+	}
+	return nil
+}
+
+// analyzeAction validates the action type/payload for owner and returns its
+// job mapping and target lock. canonical is the canonical payload JSON.
+func analyzeAction(owner Owner, typ string, canonical []byte) (actionSpecInfo, error) {
+	if typ == "" {
+		return actionSpecInfo{}, apperr.Validation("invalid action type", "type is required")
+	}
+	switch owner.Kind {
+	case OwnerChat:
+		return analyzeChatAction(owner, typ, canonical)
+	case OwnerCharacter:
+		return analyzeCharacterAction(owner, typ, canonical)
+	case OwnerGuided:
+		return analyzeGuidedAction(typ, canonical)
+	case OwnerUniverse:
+		if typ == "cancel" {
+			return analyzeCancelPayload(canonical)
+		}
+		return actionSpecInfo{}, apperr.Validation("unknown action type", fmt.Sprintf("action type %q is not allowed for owner %q", typ, owner.Kind))
+	default:
+		return actionSpecInfo{}, apperr.Validation("invalid owner", fmt.Sprintf("owner kind %q is not allowed", owner.Kind))
+	}
+}
+
+func analyzeCancelPayload(canonical []byte) (actionSpecInfo, error) {
+	var p emptyPayload
+	if err := decodeStrict(canonical, &p); err != nil {
+		return actionSpecInfo{}, err
+	}
+	return actionSpecInfo{IsCancel: true}, nil
+}
+
+func analyzeChatAction(owner Owner, typ string, canonical []byte) (actionSpecInfo, error) {
+	switch typ {
+	case "send":
+		var p sendPayload
+		if err := decodeStrict(canonical, &p); err != nil {
+			return actionSpecInfo{}, err
+		}
+		if strings.TrimSpace(p.Text) == "" {
+			return actionSpecInfo{}, apperr.Validation("invalid action payload", "text is required")
+		}
+		if len(p.Text) > maxActionTextBytes {
+			return actionSpecInfo{}, apperr.Validation("invalid action payload", "text is too long")
+		}
+		return actionSpecInfo{
+			Kind: KindReply, Priority: priorityForKind(KindReply), TextAction: true,
+			TargetLock: TargetLock{ChatID: owner.ID, Type: "text"},
+		}, nil
+	case "regenerate":
+		var p regeneratePayload
+		if err := decodeStrict(canonical, &p); err != nil {
+			return actionSpecInfo{}, err
+		}
+		if err := validateStagePlans(p.Stages); err != nil {
+			return actionSpecInfo{}, err
+		}
+		return actionSpecInfo{
+			Kind: KindRegenerate, Priority: priorityForKind(KindRegenerate), TextAction: true,
+			TargetLock: TargetLock{ChatID: owner.ID, Type: "text"},
+		}, nil
+	case "continue":
+		var p emptyPayload
+		if err := decodeStrict(canonical, &p); err != nil {
+			return actionSpecInfo{}, err
+		}
+		return actionSpecInfo{
+			Kind: KindContinue, Priority: priorityForKind(KindContinue), TextAction: true,
+			TargetLock: TargetLock{ChatID: owner.ID, Type: "text"},
+		}, nil
+	case "party":
+		var p emptyPayload
+		if err := decodeStrict(canonical, &p); err != nil {
+			return actionSpecInfo{}, err
+		}
+		return actionSpecInfo{
+			Kind: KindRegenerate, Priority: priorityForKind(KindRegenerate), TextAction: true,
+			TargetLock: TargetLock{ChatID: owner.ID, Type: "text"},
+		}, nil
+	case "image":
+		if _, err := DecodeImagePayloadJSON(canonical); err != nil {
+			return actionSpecInfo{}, err
+		}
+		return actionSpecInfo{
+			Kind: KindImage, Priority: priorityForKind(KindImage),
+		}, nil
+	case "image.regenerate":
+		if _, _, err := DecodeImageRegeneratePayloadJSON(canonical); err != nil {
+			return actionSpecInfo{}, err
+		}
+		return actionSpecInfo{
+			Kind: KindImage, Priority: priorityForKind(KindImage),
+		}, nil
+	case "cancel":
+		return analyzeCancelPayload(canonical)
+	default:
+		return actionSpecInfo{}, apperr.Validation("unknown action type", fmt.Sprintf("action type %q is not allowed for owner %q", typ, owner.Kind))
+	}
+}
+
+func analyzeCharacterAction(owner Owner, typ string, canonical []byte) (actionSpecInfo, error) {
+	switch typ {
+	case "image.generate":
+		if _, err := DecodeImagePayloadJSON(canonical); err != nil {
+			return actionSpecInfo{}, err
+		}
+		return actionSpecInfo{
+			Kind: KindEntityImage, Priority: priorityForKind(KindEntityImage),
+		}, nil
+	case "cancel":
+		return analyzeCancelPayload(canonical)
+	default:
+		return actionSpecInfo{}, apperr.Validation("unknown action type", fmt.Sprintf("action type %q is not allowed for owner %q", typ, owner.Kind))
+	}
+}
+
+func analyzeGuidedAction(typ string, canonical []byte) (actionSpecInfo, error) {
+	switch typ {
+	case "card":
+		// Transport-level check only: canonicalizePayload guarantees an object
+		// payload; full card payload strict decode, kind registry membership,
+		// and preflight validation are owned by the guided package through the
+		// space-composed ValidateAction hook.
+		return actionSpecInfo{
+			Kind: KindGuided, Priority: priorityForKind(KindGuided),
+			TargetLock: TargetLock{Type: "guided"},
+		}, nil
+	case "cancel":
+		return analyzeCancelPayload(canonical)
+	default:
+		return actionSpecInfo{}, apperr.Validation("unknown action type", fmt.Sprintf("action type %q is not allowed for owner %q", typ, OwnerGuided))
+	}
+}

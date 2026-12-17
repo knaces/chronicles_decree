@@ -1,0 +1,680 @@
+// Package api owns the closed provider protocol registry and the single
+// outbound HTTP transport path: endpoint resolution, auth, header handling,
+// request body merge order, tolerant SSE parsing, and typed upstream errors.
+//
+// It depends only on the standard library and apperr. No storage or prompting
+// package is imported here.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Protocol keys of the closed provider registry.
+const (
+	ProtocolOpenAI     = "openai"
+	ProtocolOpenRouter = "openrouter"
+	ProtocolNanoGPT    = "nanogpt"
+	ProtocolKoboldCpp  = "koboldcpp"
+)
+
+// Message is one provider chat message.
+type Message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// Endpoint is the resolved dial target of an API row.
+type Endpoint struct {
+	Mode       string // api | fixed | client
+	BaseURL    string
+	Host       string
+	Port       int
+	ClientIP   string
+	ClientPort int
+}
+
+// Auth is the resolved auth instruction for one outbound call. Value is the
+// plaintext secret supplied by the caller at call time.
+type Auth struct {
+	Mode   string // bearer | x-api-key | header
+	Header string
+	Value  string
+}
+
+// Request is one protocol request. Kind selects chat, images, models, health,
+// or providers. Typed holds normalized typed options, Params the explicit
+// passthrough extension, ProviderRouting the protocol-owned routing object,
+// and RawRequest the final raw JSON body fragment.
+type Request struct {
+	Kind            string // chat | images | models | health | providers
+	Stream          bool
+	Model           string
+	Messages        []Message
+	Typed           map[string]any
+	Params          map[string]any
+	ProviderRouting map[string]any
+	RawRequest      json.RawMessage
+}
+
+// ImageData is one image payload returned by a provider: inline base64
+// (b64_json), a URL or data URL, an optional declared MIME type, and an
+// optional revised prompt.
+type ImageData struct {
+	B64JSON       string `json:"b64_json,omitempty"`
+	URL           string `json:"url,omitempty"`
+	MimeType      string `json:"mime_type,omitempty"`
+	RevisedPrompt string `json:"revised_prompt,omitempty"`
+}
+
+// ImageResult is the normalized result of one image generation request.
+type ImageResult struct {
+	Images     []ImageData
+	Usage      *Usage
+	ResponseID string
+}
+
+// StreamEvent is one normalized stream event: text, reasoning, usage, error,
+// or done. Done events may carry the provider response id and finish reason.
+type StreamEvent struct {
+	Kind         string
+	Text         string
+	Usage        any
+	Err          *UpstreamError
+	ResponseID   string `json:"response_id,omitempty"`
+	FinishReason string `json:"finish_reason,omitempty"`
+}
+
+// UpstreamError is a typed provider failure: non-2xx status, transport failure,
+// timeout, parse failure, non-SSE chat body, or in-band error payload.
+type UpstreamError struct {
+	Status     int
+	Code       string
+	Message    string
+	Type       string
+	Body       string
+	RetryAfter time.Duration
+
+	cause error
+}
+
+// Error implements error.
+func (e *UpstreamError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	msg := strings.TrimSpace(e.Message)
+	if msg == "" {
+		msg = strings.TrimSpace(e.Body)
+	}
+	if e.Status >= 400 {
+		if msg != "" {
+			return fmt.Sprintf("api: provider status %d: %s", e.Status, msg)
+		}
+		return fmt.Sprintf("api: provider status %d", e.Status)
+	}
+	if msg != "" {
+		return "api: upstream error: " + msg
+	}
+	return "api: upstream error"
+}
+
+// Unwrap exposes the underlying transport/cancellation cause.
+func (e *UpstreamError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.cause
+}
+
+// Retryable reports whether the failure may succeed on a new attempt. HTTP 429
+// and 5xx, transport network/timeout failures, non-SSE chat bodies, and read
+// failures are retryable; validation, auth, 404, cancellation, and parse
+// failures are not. Status-0/200 in-band errors classify by a numeric 429/5xx
+// code.
+func (e *UpstreamError) Retryable() bool {
+	if e == nil {
+		return false
+	}
+	if e.Status == http.StatusTooManyRequests || (e.Status >= 500 && e.Status <= 599) {
+		return true
+	}
+	if e.Status >= 400 && e.Status <= 499 {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(e.Type)) {
+	case "network", "timeout", "non_sse", "read":
+		return true
+	case "validation", "auth", "canceled", "parse":
+		return false
+	}
+	if e.Status == 0 || e.Status == http.StatusOK {
+		if code, err := strconv.Atoi(strings.TrimSpace(e.Code)); err == nil {
+			if code == http.StatusTooManyRequests || (code >= 500 && code <= 599) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Usage is normalized provider token accounting.
+type Usage struct {
+	PromptTokens        int `json:"prompt_tokens"`
+	CompletionTokens    int `json:"completion_tokens"`
+	TotalTokens         int `json:"total_tokens"`
+	CacheReadTokens     int `json:"cache_read_tokens,omitempty"`
+	CacheCreationTokens int `json:"cache_creation_tokens,omitempty"`
+}
+
+// Model is one provider-advertised model with optional wire metadata.
+type Model struct {
+	ID                   string  `json:"id"`
+	OwnedBy              string  `json:"owned_by,omitempty"`
+	ContextWindow        int64   `json:"context_window,omitempty"`
+	MaxOutputTokens      int64   `json:"max_output_tokens,omitempty"`
+	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
+	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
+	Mode                 string  `json:"mode,omitempty"`
+	SupportsVision       bool    `json:"supports_vision,omitempty"`
+	SupportsReasoning    bool    `json:"supports_reasoning,omitempty"`
+	MetadataSource       string  `json:"metadata_source,omitempty"`
+}
+
+// ProviderInfo is one selectable upstream provider of an aggregate router.
+type ProviderInfo struct {
+	ID          string `json:"id"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Available   *bool  `json:"available,omitempty"`
+}
+
+// HealthResult classifies a provider probe.
+type HealthResult struct {
+	OK        bool   `json:"ok"`
+	Reachable bool   `json:"reachable"`
+	Status    int    `json:"status,omitempty"`
+	LatencyMS int64  `json:"latency_ms"`
+	Models    int    `json:"models,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// Protocol is one provider wire dialect. The transport owns HTTP, URL/auth,
+// header handling, merge order, and timeout mechanics; a protocol owns only
+// framing and response parsing.
+type Protocol interface {
+	Name() string
+	SupportsClientEndpoint() bool
+	// ChatPath returns the chat request path for req.
+	ChatPath(req *Request) (string, error)
+	// Frame returns protocol base fields (model/messages/prompt/stream).
+	Frame(req *Request) (map[string]any, error)
+	// MapTyped translates canonical typed option keys to wire fields.
+	MapTyped(typed map[string]any) map[string]any
+	// MapRouting translates the canonical routing object into a wire field.
+	MapRouting(routing map[string]any) (key string, value any, ok bool)
+	// ParseChat parses a chat response (SSE when stream, JSON otherwise) and
+	// emits normalized events.
+	ParseChat(stream bool, r io.Reader, emit func(StreamEvent) error) error
+	// ModelsPath is the model listing path relative to the base URL.
+	ModelsPath() string
+	ParseModels(body []byte) ([]Model, error)
+	// HealthPath is the health probe path relative to the base URL.
+	HealthPath() string
+	// HealthOK interprets a 2xx health response.
+	HealthOK(status int, body []byte) (ok bool, models int, message string)
+	// UpstreamProvidersPath returns the provider catalog path. ok is false for
+	// protocols without upstream provider selection; an empty path with ok true
+	// means the request is not applicable (for example a model-scoped catalog
+	// with no model).
+	UpstreamProvidersPath(baseURL, model string) (path string, ok bool)
+	ParseProviders(body []byte) ([]ProviderInfo, error)
+}
+
+// ImageProtocol is the optional protocol capability for image generation:
+// the images endpoint path plus response parsing for both the OpenAI-style
+// images envelope and native chat-completions image responses. Protocols
+// without it fail image generation with a typed unsupported error.
+type ImageProtocol interface {
+	ImagePath(req *Request) (string, error)
+	ParseImages(body []byte) (*ImageResult, error)
+	ParseChatImages(body []byte) (*ImageResult, error)
+}
+
+// SupportsImageGeneration reports whether p implements the image generation
+// capability.
+func SupportsImageGeneration(p Protocol) bool {
+	if p == nil {
+		return false
+	}
+	_, ok := p.(ImageProtocol)
+	return ok
+}
+
+// Registry is the closed protocol registry.
+type Registry struct {
+	protocols map[string]Protocol
+}
+
+// NewRegistry creates an empty protocol registry.
+func NewRegistry() *Registry {
+	return &Registry{protocols: make(map[string]Protocol)}
+}
+
+// Register adds one protocol under its normalized name. Empty names, nil
+// implementations, and duplicates are rejected.
+func (r *Registry) Register(p Protocol) error {
+	if p == nil {
+		return errors.New("api: protocol is nil")
+	}
+	name := normalizeProtocol(p.Name())
+	if name == "" {
+		return errors.New("api: protocol name is required")
+	}
+	if r.protocols == nil {
+		r.protocols = make(map[string]Protocol)
+	}
+	if _, exists := r.protocols[name]; exists {
+		return fmt.Errorf("api: duplicate protocol %q", name)
+	}
+	r.protocols[name] = p
+	return nil
+}
+
+// Get resolves a protocol by name (case-insensitive, trimmed).
+func (r *Registry) Get(name string) (Protocol, bool) {
+	if r == nil {
+		return nil, false
+	}
+	p, ok := r.protocols[normalizeProtocol(name)]
+	return p, ok
+}
+
+// DefaultRegistry builds the closed default registry: exactly openai,
+// openrouter, nanogpt, and koboldcpp.
+func DefaultRegistry() *Registry {
+	r := NewRegistry()
+	for _, p := range []Protocol{
+		&openAIProtocol{kind: openAIOpenAI},
+		&openAIProtocol{kind: openAIOpenRouter},
+		&openAIProtocol{kind: openAINanoGPT},
+		&koboldProtocol{},
+	} {
+		if err := r.Register(p); err != nil {
+			panic(err)
+		}
+	}
+	return r
+}
+
+func normalizeProtocol(name string) string {
+	return strings.ToLower(strings.TrimSpace(name))
+}
+
+// validateHeaderName checks an HTTP header field-name token.
+func validateHeaderName(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return errors.New("header name is required")
+	}
+	if name != strings.TrimSpace(name) {
+		return fmt.Errorf("header name %q has surrounding whitespace", name)
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') &&
+			!(c >= '0' && c <= '9') && !strings.ContainsRune("!#$%&'*+-.^_`|~", rune(c)) {
+			return fmt.Errorf("header name %q contains invalid character", name)
+		}
+	}
+	return nil
+}
+
+// forbiddenHeaders are never accepted from configuration or auth headers.
+var forbiddenHeaders = map[string]bool{
+	"host":                true,
+	"content-length":      true,
+	"connection":          true,
+	"keep-alive":          true,
+	"proxy-connection":    true,
+	"proxy-authenticate":  true,
+	"proxy-authorization": true,
+	"te":                  true,
+	"trailer":             true,
+	"transfer-encoding":   true,
+	"upgrade":             true,
+}
+
+// ValidateHeaders validates configured extra headers: names must be HTTP
+// tokens, values must not contain CR/LF or control bytes, and forbidden
+// (Host, Content-Length, hop-by-hop) headers are rejected.
+func ValidateHeaders(headers map[string]string) error {
+	for name, value := range headers {
+		if err := validateHeaderName(name); err != nil {
+			return err
+		}
+		if forbiddenHeaders[strings.ToLower(strings.TrimSpace(name))] {
+			return fmt.Errorf("header %q is not allowed", name)
+		}
+		for i := 0; i < len(value); i++ {
+			c := value[i]
+			if c == '\r' || c == '\n' || c == 0 || c == 0x7f || (c < 0x20 && c != '\t') {
+				return fmt.Errorf("header %q contains an invalid character", name)
+			}
+		}
+	}
+	return nil
+}
+
+// endpointBase resolves an endpoint mode to a base URL string.
+func endpointBase(ep Endpoint) (string, error) {
+	mode := strings.TrimSpace(ep.Mode)
+	switch mode {
+	case "api":
+		base := strings.TrimSpace(ep.BaseURL)
+		if base == "" {
+			return "", errors.New("api: endpoint base URL is required")
+		}
+		return base, nil
+	case "fixed":
+		host := strings.TrimSpace(ep.Host)
+		if host == "" {
+			return "", errors.New("api: fixed endpoint host is required")
+		}
+		if ep.Port < 1 || ep.Port > 65535 {
+			return "", fmt.Errorf("api: fixed endpoint port %d is invalid", ep.Port)
+		}
+		return "http://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(ep.Port)), nil
+	case "client":
+		ip := strings.TrimSpace(ep.ClientIP)
+		if ip == "" {
+			return "", errors.New("api: client endpoint address is required")
+		}
+		if ep.ClientPort < 1 || ep.ClientPort > 65535 {
+			return "", fmt.Errorf("api: client endpoint port %d is invalid", ep.ClientPort)
+		}
+		return "http://" + net.JoinHostPort(strings.Trim(ip, "[]"), strconv.Itoa(ep.ClientPort)), nil
+	default:
+		return "", fmt.Errorf("api: unknown endpoint mode %q", ep.Mode)
+	}
+}
+
+// joinURL joins a base URL with a protocol path, preserving escaped path
+// segments (for example NanoGPT's percent-encoded model slug) and query
+// strings.
+func joinURL(base, path string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		path = "/"
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	pathOnly, pathQuery, _ := strings.Cut(path, "?")
+	u, err := url.Parse(base)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "", fmt.Errorf("api: invalid base URL %q", base)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", fmt.Errorf("api: unsupported URL scheme %q", u.Scheme)
+	}
+	baseEsc := strings.TrimRight(u.EscapedPath(), "/")
+	decoded, err := url.PathUnescape(pathOnly)
+	if err != nil {
+		return "", fmt.Errorf("api: invalid request path: %w", err)
+	}
+	u.Path = strings.TrimRight(u.Path, "/") + decoded
+	u.RawPath = baseEsc + pathOnly
+	if pathQuery != "" {
+		if u.RawQuery != "" {
+			u.RawQuery += "&" + pathQuery
+		} else {
+			u.RawQuery = pathQuery
+		}
+	}
+	return u.String(), nil
+}
+
+// buildBody applies the frozen merge order: protocol framing, typed option
+// fields, explicit params extension, provider routing object, raw request
+// JSON.
+func buildBody(p Protocol, req *Request) (map[string]any, error) {
+	body, err := p.Frame(req)
+	if err != nil {
+		return nil, err
+	}
+	if body == nil {
+		body = map[string]any{}
+	}
+	if len(req.Typed) > 0 {
+		for k, v := range p.MapTyped(req.Typed) {
+			body[k] = v
+		}
+	}
+	for k, v := range req.Params {
+		body[k] = v
+	}
+	if len(req.ProviderRouting) > 0 {
+		if key, value, ok := p.MapRouting(req.ProviderRouting); ok && key != "" {
+			body[key] = value
+		}
+	}
+	trimmedRaw := strings.TrimSpace(string(req.RawRequest))
+	if trimmedRaw != "" && trimmedRaw != "null" {
+		var raw map[string]any
+		dec := json.NewDecoder(strings.NewReader(trimmedRaw))
+		dec.UseNumber()
+		if err := dec.Decode(&raw); err != nil {
+			return nil, fmt.Errorf("api: raw request must be a JSON object: %w", err)
+		}
+		if raw == nil {
+			return nil, errors.New("api: raw request must be a JSON object")
+		}
+		for k, v := range raw {
+			body[k] = v
+		}
+	}
+	return body, nil
+}
+
+// upstreamStatusError parses a non-2xx response into a typed upstream error.
+func upstreamStatusError(status int, body string) *UpstreamError {
+	return upstreamStatusErrorWithHeader(status, body, nil)
+}
+
+// upstreamStatusErrorWithHeader parses a non-2xx response and records any
+// Retry-After delay from response headers (header wins over body payload).
+func upstreamStatusErrorWithHeader(status int, body string, header http.Header) *UpstreamError {
+	ue := &UpstreamError{Status: status, Body: body}
+	trimmed := strings.TrimSpace(body)
+	if trimmed != "" {
+		if parsed, ok := parseErrorPayload(trimmed); ok {
+			ue.Code = parsed.Code
+			ue.Message = parsed.Message
+			ue.Type = parsed.Type
+			ue.RetryAfter = parsed.RetryAfter
+		}
+	}
+	if header != nil {
+		if delay := parseRetryAfterHeader(header.Get("Retry-After")); delay > 0 {
+			ue.RetryAfter = delay
+		}
+	}
+	if ue.Message == "" {
+		limit := 300
+		if len(trimmed) > limit {
+			trimmed = trimmed[:limit] + "..."
+		}
+		ue.Message = trimmed
+	}
+	if ue.Message == "" {
+		ue.Message = http.StatusText(status)
+	}
+	return ue
+}
+
+// parseRetryAfterHeader parses an HTTP Retry-After value: delay-seconds (a
+// non-negative integer) or an HTTP-date.
+func parseRetryAfterHeader(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds > 0 {
+			return time.Duration(seconds) * time.Second
+		}
+		return 0
+	}
+	if when, err := http.ParseTime(value); err == nil {
+		if delay := time.Until(when); delay > 0 {
+			return delay
+		}
+	}
+	return 0
+}
+
+// wireRetryAfter converts an optional retry_after JSON value (numeric seconds
+// or numeric string) into a duration.
+func wireRetryAfter(value any) time.Duration {
+	switch v := value.(type) {
+	case float64:
+		if v > 0 {
+			return time.Duration(v * float64(time.Second))
+		}
+	case int:
+		if v > 0 {
+			return time.Duration(v) * time.Second
+		}
+	case int64:
+		if v > 0 {
+			return time.Duration(v) * time.Second
+		}
+	case json.Number:
+		if f, err := v.Float64(); err == nil && f > 0 {
+			return time.Duration(f * float64(time.Second))
+		}
+	case string:
+		trimmed := strings.TrimSpace(v)
+		if f, err := strconv.ParseFloat(trimmed, 64); err == nil && f > 0 {
+			return time.Duration(f * float64(time.Second))
+		}
+		if delay := parseRetryAfterHeader(trimmed); delay > 0 {
+			return delay
+		}
+	}
+	return 0
+}
+
+type errorPayload struct {
+	Code       string
+	Message    string
+	Type       string
+	RetryAfter time.Duration
+}
+
+// parseErrorPayload extracts common error shapes: {"error":{"message",...}},
+// {"error":"text"}, and flat {"message","type","code"}.
+func parseErrorPayload(body string) (errorPayload, bool) {
+	var envelope struct {
+		Error       json.RawMessage `json:"error"`
+		Message     string          `json:"message"`
+		Type        string          `json:"type"`
+		Code        any             `json:"code"`
+		Detail      string          `json:"detail"`
+		Description string          `json:"description"`
+		RetryAfter  any             `json:"retry_after"`
+	}
+	if err := json.Unmarshal([]byte(body), &envelope); err != nil {
+		return errorPayload{}, false
+	}
+	text := func(v any) string {
+		if v == nil {
+			return ""
+		}
+		if s, ok := v.(string); ok {
+			return strings.TrimSpace(s)
+		}
+		return strings.TrimSpace(fmt.Sprint(v))
+	}
+	if len(envelope.Error) > 0 && string(envelope.Error) != "null" {
+		raw := strings.TrimSpace(string(envelope.Error))
+		if strings.HasPrefix(raw, "{") {
+			var obj struct {
+				Message    string `json:"message"`
+				Type       string `json:"type"`
+				Code       any    `json:"code"`
+				Detail     string `json:"detail"`
+				RetryAfter any    `json:"retry_after"`
+			}
+			if err := json.Unmarshal(envelope.Error, &obj); err == nil {
+				msg := firstNonEmpty(obj.Message, obj.Detail, obj.Type, text(obj.Code))
+				retry := wireRetryAfter(obj.RetryAfter)
+				if retry == 0 {
+					retry = wireRetryAfter(envelope.RetryAfter)
+				}
+				return errorPayload{
+					Code:       text(obj.Code),
+					Message:    strings.TrimSpace(msg),
+					Type:       strings.TrimSpace(obj.Type),
+					RetryAfter: retry,
+				}, msg != "" || obj.Type != "" || obj.Code != nil
+			}
+		}
+		var str string
+		if err := json.Unmarshal(envelope.Error, &str); err == nil {
+			return errorPayload{Message: strings.TrimSpace(str), Code: "error"}, true
+		}
+	}
+	msg := firstNonEmpty(envelope.Message, envelope.Detail, envelope.Description)
+	if msg != "" || envelope.Type != "" || envelope.Code != nil || envelope.Error != nil {
+		return errorPayload{
+			Code:       text(envelope.Code),
+			Message:    strings.TrimSpace(msg),
+			Type:       strings.TrimSpace(envelope.Type),
+			RetryAfter: wireRetryAfter(envelope.RetryAfter),
+		}, true
+	}
+	return errorPayload{}, false
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// timeoutError wraps a transport/cancellation error as a typed upstream error
+// while preserving errors.Is for context deadlines and cancellation.
+func timeoutError(ctx context.Context, err error) *UpstreamError {
+	typ := "network"
+	msg := err.Error()
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		typ = "timeout"
+		if errors.Is(err, context.DeadlineExceeded) {
+			msg = "provider request timed out: " + err.Error()
+		}
+	} else if errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+		typ = "canceled"
+	}
+	return &UpstreamError{Message: msg, Type: typ, cause: err}
+}
+
+// durationOrDefault returns value when positive, else def.
+func durationOrDefault(value, def time.Duration) time.Duration {
+	if value > 0 {
+		return value
+	}
+	return def
+}

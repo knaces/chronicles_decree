@@ -1,0 +1,1533 @@
+package scroll
+
+import (
+	"context"
+	"fmt"
+	mathrand "math/rand/v2"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/macros"
+	"chronicles-decree/server/internal/promptscope"
+	vals "chronicles-decree/server/internal/values"
+)
+
+// EngineOptions injects the engine clock and probability source (tests use
+// deterministic implementations; nil uses the wall clock / math/rand).
+type EngineOptions struct {
+	Clock func() time.Time
+	Rand  func() float64
+}
+
+type entryState struct {
+	key EntryKey
+
+	built bool
+	dirty bool
+
+	staticBlocks  []Block // instructions..party cast + baked lore last
+	scrollHistory []Block // summary head, compressed middle, verbatim turns
+	loreAppends   []Block // living lore append/update blocks (scroll section)
+
+	loreBakedEntries     []lore.Entry
+	loreBakedTags        map[string]bool
+	loreTagByID          map[string]string
+	loreBakedTokens      int
+	loreBudget           int
+	loreDropped          []string
+	loreWarnings         []string
+	lorePending          map[string]bool
+	loreDeferred         []string
+	loreAppendWarning    string
+	loreAppendNames      []string
+	loreTransientNames   []string
+	loreTransientDropped []string
+	transientBlocks      []Block
+	transientWarnings    []string
+
+	budget             ScrollBudgetConfig
+	loreSettings       LoreSettings
+	maxWindow          int
+	rebuildTurns       int
+	report             BudgetReport
+	lastSeenRowID      string
+	rowsAtRebuild      int
+	volatileStartIndex int
+	volatileStartRowID string
+	groupsAtRebuild    int
+	turnsSinceRebuild  int
+	lastActivity       int64
+
+	mainRef    Main
+	mainKey    string
+	mainBlocks []Block
+
+	cacheActivity  int64
+	createdAt      int64
+	deathAt        int64
+	deathSecs      int
+	prefixHash     string
+	promptCacheKey string
+	response       ResponseChain
+	totalTokens    int
+}
+
+// ScrollEngine is the per-space engine implementation. Entries live in memory
+// and are rebuilt from PromptSource snapshots; the engine never writes chat
+// rows or provider state.
+type ScrollEngine struct {
+	mu      sync.Mutex
+	entries map[EntryKey]*entryState
+	clock   func() time.Time
+	rand    func() float64
+}
+
+var _ Engine = (*ScrollEngine)(nil)
+
+// NewEngine builds a scroll engine with optional clock/random injection.
+func NewEngine(opts EngineOptions) *ScrollEngine {
+	clock := opts.Clock
+	if clock == nil {
+		clock = time.Now
+	}
+	randFn := opts.Rand
+	if randFn == nil {
+		randFn = mathrand.Float64
+	}
+	return &ScrollEngine{
+		entries: make(map[EntryKey]*entryState),
+		clock:   clock,
+		rand:    randFn,
+	}
+}
+
+func (e *ScrollEngine) nowMs() int64 { return e.clock().UnixMilli() }
+
+func tokenizerCount(conn ConnectionSnapshot) func(string) int {
+	if conn.Tokenizer != nil {
+		count := conn.Tokenizer.Count
+		return func(s string) int { return count(s) }
+	}
+	return func(s string) int { return len([]rune(s)) }
+}
+
+func connectionBudgetConfig(conn ConnectionSnapshot) ScrollBudgetConfig {
+	if conn.Scroll == nil {
+		return ScrollBudgetConfig{}
+	}
+	return conn.Scroll.Budget
+}
+
+func newestRowID(rows []Row) string {
+	for i := len(rows) - 1; i >= 0; i-- {
+		if rows[i].ID != "" {
+			return rows[i].ID
+		}
+	}
+	return ""
+}
+
+func rowIndexByID(rows []Row, id string) int {
+	if id == "" {
+		return -1
+	}
+	for i, row := range rows {
+		if row.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func rowsAfter(rows []Row, lastID string, count func(string) int) (newRows []Row, pending int, ok bool) {
+	if lastID == "" {
+		for _, row := range rows {
+			pending += countText(count, row.Text)
+		}
+		return rows, pending, true
+	}
+	idx := rowIndexByID(rows, lastID)
+	if idx < 0 {
+		return nil, 0, false
+	}
+	newRows = rows[idx+1:]
+	for _, row := range newRows {
+		pending += countText(count, row.Text)
+	}
+	return newRows, pending, true
+}
+
+func cloneEntry(src *entryState) *entryState {
+	if src == nil {
+		return nil
+	}
+	dst := *src
+	dst.staticBlocks = append([]Block(nil), src.staticBlocks...)
+	dst.scrollHistory = append([]Block(nil), src.scrollHistory...)
+	dst.loreAppends = append([]Block(nil), src.loreAppends...)
+	dst.loreBakedEntries = append([]lore.Entry(nil), src.loreBakedEntries...)
+	dst.loreDropped = append([]string(nil), src.loreDropped...)
+	dst.loreWarnings = append([]string(nil), src.loreWarnings...)
+	dst.loreDeferred = append([]string(nil), src.loreDeferred...)
+	dst.loreAppendNames = append([]string(nil), src.loreAppendNames...)
+	dst.loreTransientNames = append([]string(nil), src.loreTransientNames...)
+	dst.loreTransientDropped = append([]string(nil), src.loreTransientDropped...)
+	dst.transientBlocks = append([]Block(nil), src.transientBlocks...)
+	dst.transientWarnings = append([]string(nil), src.transientWarnings...)
+	dst.mainBlocks = append([]Block(nil), src.mainBlocks...)
+	dst.loreBakedTags = vals.CloneMap(src.loreBakedTags)
+	dst.lorePending = vals.CloneMap(src.lorePending)
+	dst.loreTagByID = vals.CloneMap(src.loreTagByID)
+	dst.report = src.report
+	dst.report.Warnings = append([]string(nil), src.report.Warnings...)
+	dst.report.LoreDropped = append([]string(nil), src.report.LoreDropped...)
+	return &dst
+}
+
+func resetEntry(e *entryState) {
+	key := e.key
+	*e = entryState{key: key, dirty: true}
+}
+
+func refreshLifecycle(e *entryState, cacheCfg resolvedCache, now int64) {
+	if e.cacheActivity > 0 {
+		if cacheCfg.DeathSecs > 0 && now-e.cacheActivity > int64(cacheCfg.DeathSecs)*1000 {
+			resetEntry(e)
+		} else if cacheCfg.TTLSecs > 0 && now-e.cacheActivity > int64(cacheCfg.TTLSecs)*1000 {
+			e.built = false
+			e.dirty = true
+			e.prefixHash = ""
+			e.promptCacheKey = ""
+			e.response = ResponseChain{}
+		}
+	}
+	e.cacheActivity = now
+	if e.createdAt == 0 {
+		e.createdAt = now
+	}
+	e.deathSecs = cacheCfg.DeathSecs
+	if cacheCfg.DeathSecs > 0 {
+		e.deathAt = now + int64(cacheCfg.DeathSecs)*1000
+	} else {
+		e.deathAt = 0
+	}
+}
+
+func (e *ScrollEngine) pruneDeadLocked(now int64) {
+	for key, entry := range e.entries {
+		if entry.deathAt > 0 && now > entry.deathAt {
+			delete(e.entries, key)
+		}
+	}
+}
+
+func mergeWarnings(lists ...[]string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, list := range lists {
+		for _, w := range list {
+			w = strings.TrimSpace(w)
+			if w == "" || seen[w] {
+				continue
+			}
+			seen[w] = true
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// ---------------------------------------------------------------------------
+// Public engine methods
+
+// Pull returns the stitched payload for one window, rebuilding or rolling the
+// entry's append path as the lifecycle/budget predicate decides.
+func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRequest) (Payload, error) {
+	if source == nil {
+		return Payload{}, apperr.Validation("prompt source is required", "source")
+	}
+	snap, err := source.Snapshot(ctx, req.Window.ChatID)
+	if err != nil {
+		return Payload{}, err
+	}
+	snap.Rows = orderedRows(snap.Rows)
+	profile := req.Window.Profile.Normalized()
+	surface := NormalizeSurface(req.Window.Surface, profile)
+	grouping, err := ResolveGrouping(req.Window, snap.Settings, snap.Scroll, profile)
+	if err != nil {
+		return Payload{}, err
+	}
+	mcw, err := ResolveMCW(snap.Settings, req.Connection)
+	if err != nil {
+		return Payload{}, err
+	}
+	key, err := ResolveEntryKey(req.Window, snap, req.Connection)
+	if err != nil {
+		return Payload{}, err
+	}
+	count := tokenizerCount(req.Connection)
+	cacheCfg := resolveCacheConfig(req.Connection)
+	now := e.nowMs()
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.pruneDeadLocked(now)
+	entry, exists := e.entries[key]
+	if !exists {
+		entry = &entryState{key: key, dirty: true}
+		e.entries[key] = entry
+	}
+	refreshLifecycle(entry, cacheCfg, now)
+	payload, err := e.pullEntry(entry, snap, req, key, profile, surface, grouping, mcw, count, cacheCfg, now, false)
+	if err != nil {
+		if !exists && !entry.built {
+			delete(e.entries, key)
+		}
+		return Payload{}, err
+	}
+	return payload, nil
+}
+
+// Preview computes a read-only preview payload. It never mutates stored entry
+// chains, rebuild state, TTL/death clocks, or the entry map.
+func (e *ScrollEngine) Preview(ctx context.Context, source PromptSource, req PullRequest) (Payload, error) {
+	if source == nil {
+		return Payload{}, apperr.Validation("prompt source is required", "source")
+	}
+	snap, err := source.Snapshot(ctx, req.Window.ChatID)
+	if err != nil {
+		return Payload{}, err
+	}
+	snap.Rows = orderedRows(snap.Rows)
+	profile := req.Window.Profile.Normalized()
+	surface := NormalizeSurface(req.Window.Surface, profile)
+	grouping, err := ResolveGrouping(req.Window, snap.Settings, snap.Scroll, profile)
+	if err != nil {
+		return Payload{}, err
+	}
+	mcw, err := ResolveMCW(snap.Settings, req.Connection)
+	if err != nil {
+		return Payload{}, err
+	}
+	key, err := ResolveEntryKey(req.Window, snap, req.Connection)
+	if err != nil {
+		return Payload{}, err
+	}
+	count := tokenizerCount(req.Connection)
+	cacheCfg := resolveCacheConfig(req.Connection)
+	now := e.nowMs()
+
+	e.mu.Lock()
+	var clone *entryState
+	if existing, ok := e.entries[key]; ok {
+		clone = cloneEntry(existing)
+	}
+	e.mu.Unlock()
+	if clone == nil {
+		clone = &entryState{key: key, dirty: true}
+	}
+	refreshLifecycle(clone, cacheCfg, now)
+	return e.pullEntry(clone, snap, req, key, profile, surface, grouping, mcw, count, cacheCfg, now, true)
+}
+
+// RecordResponse stores a provider response id on the exact entry that
+// produced it, stamped with that entry's current prefix hash and main key.
+func (e *ScrollEngine) RecordResponse(key EntryKey, responseID string) {
+	responseID = strings.TrimSpace(responseID)
+	if responseID == "" {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	targetKey, ok := e.entries[key]
+	if !ok {
+		// Tolerate an un-normalized caller key (empty profile/surface/group/
+		// scope) by resolving the stable defaults and only updating a unique
+		// matching entry. Different profiles or scope IDs never collide.
+		profile := key.Profile.Normalized()
+		surface := key.Surface
+		if surface == "" {
+			surface = SurfaceForProfile(profile)
+		}
+		grouping := key.Grouping
+		if grouping == "" {
+			grouping = NormalizedGrouping(grouping)
+		}
+		scope := key.ScopeID
+		if scope == "" {
+			scope = DefaultScopeID(profile)
+		}
+		normalized := key
+		normalized.Profile = profile
+		normalized.Surface = surface
+		normalized.Grouping = grouping
+		normalized.ScopeID = scope
+		if entry, exists := e.entries[normalized]; exists {
+			targetKey = entry
+			ok = true
+		} else {
+			var matched []*entryState
+			for k, entry := range e.entries {
+				if k.ChatID != key.ChatID || k.ProviderIdentity != key.ProviderIdentity {
+					continue
+				}
+				if k.Profile != profile || k.ScopeID != scope {
+					continue
+				}
+				if key.Surface != "" && k.Surface != key.Surface {
+					continue
+				}
+				if key.Grouping != "" && k.Grouping != key.Grouping {
+					continue
+				}
+				matched = append(matched, entry)
+			}
+			if len(matched) == 1 {
+				targetKey = matched[0]
+				ok = true
+			}
+		}
+	}
+	if !ok {
+		return
+	}
+	targetKey.response = ResponseChain{
+		ResponseID: responseID,
+		PrefixHash: targetKey.prefixHash,
+		MainKey:    targetKey.mainKey,
+	}
+}
+
+// ApplyChange maps a post-commit notification to entry invalidation.
+func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	targetAll := strings.TrimSpace(change.ChatID) == ""
+	targets := func(entry *entryState) bool {
+		return targetAll || entry.key.ChatID == change.ChatID
+	}
+	switch change.Kind {
+	case ChangeAppended:
+		return
+	case ChangeExtension:
+		// Extension state renders in the volatile tail from the live snapshot
+		// each pull; it never invalidates prefix, response chain, or rebuild.
+		return
+	case ChangeLorebook:
+		if change.Action == LorebookReplaced {
+			for _, entry := range e.entries {
+				markDirty(entry)
+			}
+			return
+		}
+		loreAppendable := change.Action == LorebookAdded ||
+			change.Action == LorebookUpdated || change.Action == LorebookDeleted
+		if !loreAppendable || targetAll || strings.TrimSpace(change.RefID) == "" {
+			for _, entry := range e.entries {
+				if targets(entry) {
+					markDirty(entry)
+				}
+			}
+			return
+		}
+		for _, entry := range e.entries {
+			if !targets(entry) {
+				continue
+			}
+			if entry.lorePending == nil {
+				entry.lorePending = map[string]bool{}
+			}
+			entry.lorePending[change.RefID] = true
+			entry.response.ResponseID = ""
+		}
+		return
+	default:
+		for _, entry := range e.entries {
+			if targets(entry) {
+				markDirty(entry)
+			}
+		}
+	}
+}
+
+func markDirty(entry *entryState) {
+	entry.dirty = true
+	entry.response.ResponseID = ""
+}
+
+// ForgetChat drops every entry for a chat.
+func (e *ScrollEngine) ForgetChat(chatID string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for key := range e.entries {
+		if key.ChatID == chatID {
+			delete(e.entries, key)
+		}
+	}
+}
+
+// EntryCount reports the number of live cache entries.
+func (e *ScrollEngine) EntryCount() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.entries)
+}
+
+// Stale marks a chat's entries stale (rebuild + fresh response chain).
+func (e *ScrollEngine) Stale(chatID string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for key, entry := range e.entries {
+		if key.ChatID != chatID {
+			continue
+		}
+		entry.built = false
+		entry.dirty = true
+		entry.response = ResponseChain{}
+		entry.prefixHash = ""
+		entry.promptCacheKey = ""
+	}
+}
+
+// RefreshActivity advances the cache clocks without a rebuild (chat keepalive).
+func (e *ScrollEngine) RefreshActivity(chatID string, activityAt int64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.nowMs()
+	for key, entry := range e.entries {
+		if key.ChatID != chatID {
+			continue
+		}
+		if activityAt > 0 {
+			entry.lastActivity = activityAt
+		}
+		entry.cacheActivity = now
+		if entry.deathSecs > 0 {
+			entry.deathAt = now + int64(entry.deathSecs)*1000
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Pull core
+
+func (e *ScrollEngine) pullEntry(
+	entry *entryState,
+	snap Snapshot,
+	req PullRequest,
+	key EntryKey,
+	profile ProfileKind,
+	surface promptscope.Surface,
+	grouping Grouping,
+	mcw int,
+	count func(string) int,
+	cacheCfg resolvedCache,
+	now int64,
+	preview bool,
+) (Payload, error) {
+	budgetCfg := connectionBudgetConfig(req.Connection)
+	rbt := ResolveRebuildTurns(snap.Settings, budgetCfg, mcw)
+	planMain := ResolveMain(req.Window.Main, snap.Rows, grouping, count)
+	activity := snap.LastActivityAt
+	if activity <= 0 {
+		activity = now
+	}
+	_ = preview
+
+	needRebuild := false
+	rowsChanged := false
+	pendingTokens := 0
+	if !entry.built {
+		needRebuild = true
+	} else {
+		if entry.dirty {
+			needRebuild = true
+		}
+		// MainTurnRefs frontier reset.
+		curMain := req.Window.Main
+		if (normalizeMainKind(curMain.Kind) == MainTurnRefs ||
+			normalizeMainKind(entry.mainRef.Kind) == MainTurnRefs) &&
+			!sameMainRefs(curMain, entry.mainRef) {
+			needRebuild = true
+		}
+		// Row list sanity and pending tokens.
+		if len(snap.Rows) < entry.rowsAtRebuild {
+			rowsChanged = true
+			needRebuild = true
+		}
+		if entry.volatileStartRowID != "" {
+			idx := entry.volatileStartIndex
+			if idx < 0 || idx >= len(snap.Rows) || snap.Rows[idx].ID != entry.volatileStartRowID {
+				rowsChanged = true
+				needRebuild = true
+			}
+		}
+		if entry.lastSeenRowID != "" {
+			if _, _, ok := rowsAfter(snap.Rows, entry.lastSeenRowID, count); !ok {
+				rowsChanged = true
+				needRebuild = true
+			}
+		}
+		if !rowsChanged {
+			_, pendingTokens, _ = rowsAfter(snap.Rows, entry.lastSeenRowID, count)
+		}
+		// Activity gap (>300s) forces rebuild.
+		if entry.lastActivity > 0 && activity > 0 && activity-entry.lastActivity > SessionGapSeconds*1000 {
+			needRebuild = true
+		}
+		// Turn cadence RBT.
+		currentGroups := len(GroupRows(snap.Rows, grouping))
+		entry.turnsSinceRebuild = currentGroups - entry.groupsAtRebuild
+		if entry.turnsSinceRebuild < 0 {
+			entry.turnsSinceRebuild = 0
+		}
+		if rbt > 0 && entry.turnsSinceRebuild >= rbt {
+			needRebuild = true
+		}
+		// Overflow: total + pending committed turns exceed MCW.
+		if entry.totalTokens+pendingTokens > mcw {
+			needRebuild = true
+		}
+	}
+
+	rebuilt := false
+	if needRebuild {
+		if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count, activity); err != nil {
+			return Payload{}, err
+		}
+		rebuilt = true
+	} else {
+		needRebuildAfterAppend, err := e.rollAppendEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count, activity)
+		if err != nil {
+			return Payload{}, err
+		}
+		if needRebuildAfterAppend {
+			if err := e.rebuildEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count, activity); err != nil {
+				return Payload{}, err
+			}
+			rebuilt = true
+		} else {
+			newHash := computeEntryPrefixHash(entry, snap, profile, count)
+			if newHash != entry.prefixHash {
+				entry.prefixHash = newHash
+				entry.response = ResponseChain{}
+			}
+			entry.mainRef = req.Window.Main
+			entry.mainKey = req.Window.Main.Key()
+			entry.mainBlocks = append([]Block(nil), planMain.Blocks...)
+			entry.lastActivity = activity
+			currentGroups := len(GroupRows(snap.Rows, grouping))
+			entry.turnsSinceRebuild = currentGroups - entry.groupsAtRebuild
+			if entry.turnsSinceRebuild < 0 {
+				entry.turnsSinceRebuild = 0
+			}
+			entry.built = true
+			entry.dirty = false
+		}
+	}
+
+	payload := e.buildPayload(entry, snap, req, key, profile, surface, grouping, planMain, count, cacheCfg, rebuilt)
+	entry.totalTokens = payload.TotalTokens
+	entry.promptCacheKey = payload.PromptCacheKey
+	return payload, nil
+}
+
+func (e *ScrollEngine) rebuildEntry(
+	entry *entryState,
+	snap Snapshot,
+	req PullRequest,
+	profile ProfileKind,
+	surface promptscope.Surface,
+	grouping Grouping,
+	mcw int,
+	rbt int,
+	planMain ResolvedMain,
+	count func(string) int,
+	activity int64,
+) error {
+	budgetCfg := connectionBudgetConfig(req.Connection)
+	staticBefore := buildStaticBeforeLore(snap, surface, count)
+	cardPost, scenarioPost, promptbookPost := buildPostBlocks(snap, surface, count)
+	postAll := make([]Block, 0, len(cardPost)+len(scenarioPost)+len(promptbookPost))
+	postAll = append(postAll, cardPost...)
+	postAll = append(postAll, scenarioPost...)
+	postAll = append(postAll, promptbookPost...)
+	actionBlocks := buildActionWriter(snap, count)
+	hardWithoutExt := tokensOfBlocks(staticBefore) + tokensOfBlocks(postAll) + tokensOfBlocks(actionBlocks)
+
+	eval := evaluateLoreRebuild(snap, surface, snap.Rows, count, e.rand, mcw)
+	sel := eval.selection
+	bakedBlock := bakedLoreBlock(lore.RenderBaked(sel.Baked), count)
+	transientBlock := transientLoreBlock(lore.RenderTransient(sel.Transient), count)
+	loreTokens := sel.BakedTokens + sel.TransientTokens
+
+	ext := buildExtensionBlocks(snap, surface, count)
+	extTrimmed := ext
+	var extDropped []string
+	allocateWith := func(cfg ScrollBudgetConfig, extBlocks []Block) historyAllocation {
+		instruct := hardWithoutExt + tokensOfBlocks(extBlocks)
+		overage := 0
+		if sel.Ceiling > 0 && loreTokens > sel.Ceiling {
+			overage = loreTokens - sel.Ceiling
+		}
+		return allocateHistory(planMain, count, mcw, cfg, instruct, loreTokens, sel.Ceiling, overage)
+	}
+
+	var alloc historyAllocation
+	for iter := 0; ; iter++ {
+		alloc = allocateWith(budgetCfg, extTrimmed.Blocks)
+		over := alloc.Report.HardError != "" || hardBlocksTotal(alloc.Report.Hard) > mcw
+		if !over || len(extTrimmed.Blocks) == 0 || iter > len(ext.Blocks) {
+			break
+		}
+		kept, dropped := trimExtensionForBudget(extTrimmed, hardWithoutExt,
+			alloc.Report.Hard.CurrentTurn, alloc.Report.Hard.RecentRounds,
+			alloc.Report.Hard.Lore, mcw)
+		if len(dropped) == 0 {
+			break
+		}
+		extDropped = append(extDropped, dropped...)
+		extTrimmed = kept
+	}
+	_ = extDropped // warning is regenerated by buildPayload from the live snapshot
+
+	var extraWarnings []string
+	// MRT deficit: trim non-ignore-budget lore first.
+	if alloc.Report.HardError != "" || hardBlocksTotal(alloc.Report.Hard) > mcw {
+		available := mcw - alloc.Report.Hard.Instructions - alloc.Report.Hard.CurrentTurn - alloc.Report.Hard.RecentRounds
+		if available < 0 {
+			available = 0
+		}
+		if loreTokens > available {
+			sel = reselectLore(eval, count, mcw, available)
+			bakedBlock = bakedLoreBlock(lore.RenderBaked(sel.Baked), count)
+			transientBlock = transientLoreBlock(lore.RenderTransient(sel.Transient), count)
+			loreTokens = sel.BakedTokens + sel.TransientTokens
+			extraWarnings = append(extraWarnings, fmt.Sprintf(
+				"lore trimmed to fit the window: %d of %d tokens available", loreTokens, available))
+			alloc = allocateWith(budgetCfg, extTrimmed.Blocks)
+		}
+	}
+	// Then drop the oldest recent rounds, at most floor(N/2) groups.
+	resolvedBudget := resolveBudgetConfig(budgetCfg)
+	configuredRounds := resolvedBudget.RecentRounds
+	keepMin := configuredRounds - configuredRounds/2
+	crossed := configuredRounds
+	cfgLoop := budgetCfg
+	cfgLoop.RecentRounds = configuredRounds
+	for hardBlocksTotal(alloc.Report.Hard) > mcw && alloc.Report.HardError == "" &&
+		alloc.Report.Hard.RecentRounds > 0 && crossed > keepMin {
+		crossed--
+		cfgLoop.RecentRounds = crossed
+		alloc = allocateWith(cfgLoop, extTrimmed.Blocks)
+	}
+	if crossed < configuredRounds {
+		extraWarnings = append(extraWarnings, fmt.Sprintf(
+			"recent rounds trimmed from %d to %d to fit the window", configuredRounds, crossed))
+	}
+	if alloc.Report.HardError != "" {
+		return apperr.Validation(alloc.Report.HardError, "mcw")
+	}
+	if hardBlocksTotal(alloc.Report.Hard) > mcw {
+		h := alloc.Report.Hard
+		return apperr.Validation(fmt.Sprintf(
+			"prompt cannot fit: instructions %d + current turn %d + recent rounds %d + lore %d = %d of %d tokens; raise the window, shorten instructions or the current turn, or shrink ignore_budget lore",
+			h.Instructions, h.CurrentTurn, h.RecentRounds, h.Lore,
+			hardBlocksTotal(h), mcw), "mcw")
+	}
+
+	staticBlocks := make([]Block, 0, len(staticBefore)+1)
+	staticBlocks = append(staticBlocks, staticBefore...)
+	if bakedBlock != nil {
+		staticBlocks = append(staticBlocks, *bakedBlock)
+	}
+
+	report := alloc.Report
+	report.HardError = ""
+	report.Warnings = mergeWarnings(report.Warnings, extraWarnings)
+	report.Hard.Lore = loreTokens
+	report.Used.Lore = loreTokens
+	report.LoreCeiling = sel.Ceiling
+	report.LoreDropped = append([]string(nil), sel.Dropped...)
+
+	entry.staticBlocks = staticBlocks
+	entry.scrollHistory = alloc.ScrollBlocks
+	entry.loreAppends = nil
+	entry.loreAppendNames = nil
+	entry.loreBakedEntries = append([]lore.Entry(nil), sel.Baked...)
+	entry.loreTransientNames = loreEntryNames(sel.Transient)
+	entry.loreTransientDropped = nil
+	entry.loreBakedTags = tagsOfLore(sel.Baked)
+	entry.loreBakedTokens = sel.BakedTokens
+	entry.loreBudget = sel.Ceiling
+	entry.loreDropped = append([]string(nil), sel.Dropped...)
+	entry.loreWarnings = append([]string(nil), sel.Warnings...)
+	entry.lorePending = nil
+	entry.loreDeferred = nil
+	entry.loreAppendWarning = ""
+	entry.transientBlocks = nil
+	if transientBlock != nil {
+		entry.transientBlocks = []Block{*transientBlock}
+	}
+	entry.transientWarnings = nil
+	entry.budget = budgetCfg
+	entry.loreSettings = ResolveLoreSettings(snap.Scroll.Lore)
+	entry.maxWindow = mcw
+	entry.rebuildTurns = rbt
+	entry.report = report
+	entry.lastSeenRowID = newestRowID(snap.Rows)
+	if entry.lastSeenRowID == "" {
+		entry.lastSeenRowID = snap.LastCommittedRowID
+	}
+	entry.rowsAtRebuild = len(snap.Rows)
+	entry.volatileStartIndex = alloc.VolatileStartIndex
+	entry.volatileStartRowID = alloc.VolatileStartRowID
+	entry.groupsAtRebuild = len(GroupRows(snap.Rows, grouping))
+	entry.turnsSinceRebuild = 0
+	entry.lastActivity = activity
+	entry.mainRef = req.Window.Main
+	entry.mainKey = req.Window.Main.Key()
+	entry.mainBlocks = append([]Block(nil), planMain.Blocks...)
+	entry.prefixHash = computeEntryPrefixHash(entry, snap, profile, count)
+	entry.response = ResponseChain{}
+	entry.built = true
+	entry.dirty = false
+	entry.loreTagByID = map[string]string{}
+	for _, en := range eval.entries {
+		if strings.TrimSpace(en.ID) != "" {
+			entry.loreTagByID[en.ID] = en.Tag()
+		}
+	}
+	entry.budget = budgetCfg
+	return nil
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// loreEntryName returns the diagnostic name for one lore entry: its Name,
+// falling back to ID and tag for synthesized entries with a blank name.
+func loreEntryName(e lore.Entry) string {
+	if name := strings.TrimSpace(e.Name); name != "" {
+		return name
+	}
+	if id := strings.TrimSpace(e.ID); id != "" {
+		return id
+	}
+	return e.Tag()
+}
+
+func loreEntryNames(entries []lore.Entry) []string {
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, loreEntryName(e))
+	}
+	return out
+}
+
+func uniqueStrings(in []string) []string {
+	out := make([]string, 0, len(in))
+	seen := make(map[string]bool, len(in))
+	for _, s := range in {
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	return out
+}
+
+func tagsOfLore(entries []lore.Entry) map[string]bool {
+	out := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		out[e.Tag()] = true
+	}
+	return out
+}
+
+func (e *entryState) hasLoreAppendTag(tag string) bool {
+	for _, b := range e.loreAppends {
+		if b.Name == tag {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *entryState) addLoreAppend(block Block, name string) {
+	e.loreAppends = append(e.loreAppends, block)
+	e.loreAppendNames = append(e.loreAppendNames, name)
+}
+
+func (e *entryState) removeLoreAppendTag(tag string) {
+	if len(e.loreAppends) == 0 {
+		return
+	}
+	outBlocks := e.loreAppends[:0]
+	outNames := e.loreAppendNames[:0]
+	for i, b := range e.loreAppends {
+		if b.Name == tag {
+			continue
+		}
+		outBlocks = append(outBlocks, b)
+		if i < len(e.loreAppendNames) {
+			outNames = append(outNames, e.loreAppendNames[i])
+		}
+	}
+	e.loreAppends = outBlocks
+	e.loreAppendNames = outNames
+}
+
+func sortRefIDs(ids []string) {
+	sort.SliceStable(ids, func(i, j int) bool {
+		a, aok := strconv.ParseInt(ids[i], 10, 64)
+		b, bok := strconv.ParseInt(ids[j], 10, 64)
+		if aok == nil && bok == nil {
+			if a != b {
+				return a < b
+			}
+			return ids[i] < ids[j]
+		}
+		return ids[i] < ids[j]
+	})
+}
+
+func appendCapFor(entry *entryState, settings LoreSettings, mcw int) int {
+	l := ResolveLoreSettings(settings)
+	total := entry.loreBudget
+	if total <= 0 {
+		total = lore.LoreBudgetFor(mcw, l.Tokens, l.Percent)
+	}
+	cap := -1
+	if tokens := clampInt(l.AppendTokens, 0, 64000); tokens > 0 {
+		cap = tokens
+	}
+	if percent := clampInt(l.AppendPercent, 0, 100); percent > 0 {
+		base := total
+		if base <= 0 {
+			base = mcw
+		}
+		pct := base * percent / 100
+		if cap < 0 || pct < cap {
+			cap = pct
+		}
+	}
+	if cap < 0 {
+		cap = 0
+	}
+	if !l.AllowOverage && total > 0 {
+		remaining := total - entry.loreBakedTokens - tokensOfBlocks(entry.transientBlocks)
+		if remaining < 0 {
+			remaining = 0
+		}
+		if cap > remaining {
+			cap = remaining
+		}
+	}
+	return cap
+}
+
+func makeAppendBlock(entry lore.Entry, text string, count func(string) int) Block {
+	return Block{
+		Section: SectionScroll, Source: SourceLorebookAppend, Name: entry.Tag(),
+		Role: "system", Text: text, Tokens: countText(count, text),
+	}
+}
+
+func (e *entryState) deferLoreAppend(name string) {
+	for _, existing := range e.loreDeferred {
+		if existing == name {
+			return
+		}
+	}
+	e.loreDeferred = append(e.loreDeferred, name)
+	n := len(e.loreDeferred)
+	plural := "entries"
+	if n == 1 {
+		plural = "entry"
+	}
+	e.loreAppendWarning = fmt.Sprintf("living lore append budget deferred %d %s: %s",
+		n, plural, strings.Join(e.loreDeferred, ", "))
+}
+
+func (e *ScrollEngine) rollAppendEntry(
+	entry *entryState,
+	snap Snapshot,
+	req PullRequest,
+	profile ProfileKind,
+	surface promptscope.Surface,
+	grouping Grouping,
+	mcw int,
+	rbt int,
+	planMain ResolvedMain,
+	count func(string) int,
+	activity int64,
+) (bool, error) {
+	_ = req
+	_ = profile
+	_ = grouping
+	_ = rbt
+	_ = planMain
+	entry.loreDeferred = nil
+	entry.loreAppendWarning = ""
+
+	entries := collectLoreEntries(snap)
+	if entry.loreTagByID == nil {
+		entry.loreTagByID = map[string]string{}
+	}
+	byID := make(map[string]lore.Entry, len(entries))
+	byTag := make(map[string]lore.Entry, len(entries))
+	for _, en := range entries {
+		if strings.TrimSpace(en.ID) != "" {
+			byID[en.ID] = en
+			entry.loreTagByID[en.ID] = en.Tag()
+		}
+		byTag[en.Tag()] = en
+	}
+	ctx := buildLoreContext(snap, surface, snap.Rows, count)
+	settings := ResolveLoreSettings(snap.Scroll.Lore)
+	entry.loreSettings = settings
+
+	// Pending chat lorebook edits.
+	if len(entry.lorePending) > 0 {
+		ids := make([]string, 0, len(entry.lorePending))
+		for id := range entry.lorePending {
+			ids = append(ids, id)
+		}
+		sortRefIDs(ids)
+		appendCap := appendCapFor(entry, settings, mcw)
+		used := tokensOfBlocks(entry.loreAppends)
+		for _, refID := range ids {
+			cur, ok := byID[refID]
+			if !ok {
+				cur, ok = byTag[refID]
+			}
+			tag := entry.loreTagByID[refID]
+			if ok {
+				tag = cur.Tag()
+				if strings.TrimSpace(cur.ID) != "" {
+					entry.loreTagByID[cur.ID] = tag
+				}
+			}
+			if tag == "" && strings.HasPrefix(refID, "[") {
+				tag = refID
+			}
+			if !ok || !cur.Enabled {
+				if tag != "" && entry.loreBakedTags[tag] {
+					entry.lorePending = nil
+					return true, nil
+				}
+				if tag != "" {
+					entry.removeLoreAppendTag(tag)
+				}
+				continue
+			}
+			if cur.Transient {
+				continue
+			}
+			if entry.loreBakedTags[tag] || entry.hasLoreAppendTag(tag) {
+				block := makeAppendBlock(cur, lore.RenderUpdate(cur), count)
+				entry.addLoreAppend(block, loreEntryName(cur))
+				if !cur.IgnoreBudget {
+					used += block.Tokens
+				}
+				continue
+			}
+			if cur.Triggered(ctx) {
+				block := makeAppendBlock(cur, lore.RenderAppendEntry(cur), count)
+				if appendCap >= 0 && !cur.IgnoreBudget && used+block.Tokens > appendCap {
+					entry.deferLoreAppend(loreEntryName(cur))
+					continue
+				}
+				entry.addLoreAppend(block, loreEntryName(cur))
+				if !cur.IgnoreBudget {
+					used += block.Tokens
+				}
+			}
+		}
+		entry.lorePending = nil
+	}
+
+	// Triggers for newly committed turns.
+	newRows, _, okRows := rowsAfter(snap.Rows, entry.lastSeenRowID, count)
+	if okRows && len(newRows) > 0 {
+		ordered := make([]lore.Entry, 0, len(entries))
+		for _, en := range entries {
+			if en.Transient {
+				continue
+			}
+			ordered = append(ordered, en)
+		}
+		sort.SliceStable(ordered, func(i, j int) bool {
+			a, b := ordered[i], ordered[j]
+			if a.IgnoreBudget != b.IgnoreBudget {
+				return a.IgnoreBudget
+			}
+			if a.Priority != b.Priority {
+				return a.Priority < b.Priority
+			}
+			return a.Tag() < b.Tag()
+		})
+		appendCap := appendCapFor(entry, settings, mcw)
+		used := tokensOfBlocks(entry.loreAppends)
+		for _, en := range ordered {
+			tag := en.Tag()
+			if entry.loreBakedTags[tag] || entry.hasLoreAppendTag(tag) {
+				continue
+			}
+			if !en.Triggered(ctx) {
+				continue
+			}
+			block := makeAppendBlock(en, lore.RenderAppendEntry(en), count)
+			if appendCap >= 0 && !en.IgnoreBudget && used+block.Tokens > appendCap {
+				entry.deferLoreAppend(loreEntryName(en))
+				continue
+			}
+			entry.addLoreAppend(block, loreEntryName(en))
+			if !en.IgnoreBudget {
+				used += block.Tokens
+			}
+		}
+		if latest := newestRowID(snap.Rows); latest != "" {
+			entry.lastSeenRowID = latest
+		} else if snap.LastCommittedRowID != "" {
+			entry.lastSeenRowID = snap.LastCommittedRowID
+		}
+	}
+
+	// Transient lore re-evaluates and re-rolls on every pull.
+	e.refreshTransient(entry, snap, surface, entries, ctx, settings, mcw, count)
+	entry.lastActivity = activity
+	return false, nil
+}
+
+func (e *ScrollEngine) refreshTransient(
+	entry *entryState,
+	snap Snapshot,
+	surface promptscope.Surface,
+	entries []lore.Entry,
+	ctx lore.Context,
+	settings LoreSettings,
+	mcw int,
+	count func(string) int,
+) {
+	matches := lore.EvaluateSurface(entries, surface, ctx, e.rand)
+	var candidates []lore.Entry
+	for _, match := range matches {
+		if match.Placement != lore.PlacementTransient {
+			continue
+		}
+		tag := match.Entry.Tag()
+		if entry.loreBakedTags[tag] || entry.hasLoreAppendTag(tag) {
+			continue
+		}
+		candidates = append(candidates, match.Entry)
+	}
+	ceiling := entry.loreBudget
+	if ceiling <= 0 && !(settings.Tokens == 0 && settings.Percent == 0) {
+		ceiling = lore.LoreBudgetFor(mcw, settings.Tokens, settings.Percent)
+	}
+	unbounded := settings.AllowOverage || (settings.Tokens == 0 && settings.Percent == 0)
+	targetCap := 0
+	if !unbounded {
+		targetCap = ceiling - entry.loreBakedTokens - tokensOfBlocks(entry.loreAppends)
+		if targetCap < 0 {
+			targetCap = 0
+		}
+	}
+	sel := selectTransientCandidates(candidates, count, mcw, targetCap, unbounded)
+	entry.loreTransientNames = loreEntryNames(sel.Transient)
+	if len(sel.Dropped) > 0 {
+		entry.loreTransientDropped = append([]string(nil), sel.Dropped...)
+	} else {
+		entry.loreTransientDropped = nil
+	}
+	entry.transientBlocks = nil
+	if text := lore.RenderTransient(sel.Transient); strings.TrimSpace(text) != "" {
+		if block := transientLoreBlock(text, count); block != nil {
+			entry.transientBlocks = []Block{*block}
+		}
+	}
+	warnings := append([]string(nil), sel.Warnings...)
+	if len(sel.Dropped) > 0 {
+		warnings = append(warnings, "transient reference budget dropped: "+strings.Join(sel.Dropped, ", "))
+	}
+	entry.transientWarnings = warnings
+	_ = snap
+}
+
+// ---------------------------------------------------------------------------
+// Payload assembly
+
+func (e *entryState) prefixBlocks() []Block {
+	out := make([]Block, 0, len(e.staticBlocks)+len(e.scrollHistory)+len(e.loreAppends))
+	out = append(out, e.staticBlocks...)
+	out = append(out, e.scrollHistory...)
+	out = append(out, e.loreAppends...)
+	return out
+}
+
+func (e *entryState) loreBlocksForShort() []Block {
+	var out []Block
+	for _, b := range e.staticBlocks {
+		if b.Source == SourceLorebookBaked {
+			out = append(out, b)
+		}
+	}
+	out = append(out, e.loreAppends...)
+	return out
+}
+
+func (e *entryState) shortHistoryBlocks(volatileTurns []Block) []Block {
+	out := make([]Block, 0, len(e.scrollHistory)+len(volatileTurns))
+	for _, b := range e.scrollHistory {
+		if b.Source == SourceSummaryHead || b.Source == SourceChatTurn {
+			out = append(out, b)
+		}
+	}
+	for _, b := range volatileTurns {
+		if b.Source == SourceSummaryHead || b.Source == SourceChatTurn {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, count func(string) int) []Block {
+	history := planMain.History
+	start := entry.volatileStartIndex
+	if start < 0 || start > len(history) {
+		start = len(history)
+	}
+	rows := history[start:]
+	out := make([]Block, 0, len(rows))
+	for _, row := range rows {
+		tok := countText(count, row.Text)
+		out = append(out, Block{
+			Section: SectionVolatile, Source: SourceChatTurn,
+			Role: row.Role, TurnID: row.ID, Member: row.Member,
+			Text: row.Text, Tokens: tok,
+		})
+	}
+	return out
+}
+
+func minimalLeadingPlan(profile ProfileKind, entry *entryState, snap Snapshot, count func(string) int) ProfilePlan {
+	switch profile.Normalized() {
+	case ProfilePartyShort:
+		ppPre, ppExample, ppProfile, ppMember, _ := partyPromptBlocks(snap, count)
+		_ = ppPre
+		return ProfilePlan{
+			Kind: ProfilePartyShort, Surface: promptscope.Party,
+			Pre: snap.PartyPrompts.Pre, Example: ppExample,
+			Lore: entry.loreBlocksForShort(), Profile: ppProfile, MemberInfo: ppMember,
+		}
+	case ProfileUniverseShort:
+		_, _, _, ppMember, _ := partyPromptBlocks(snap, count)
+		return ProfilePlan{
+			Kind: ProfileUniverseShort, Surface: promptscope.Universe,
+			Lore: entry.loreBlocksForShort(), MemberInfo: ppMember,
+		}
+	case ProfileImageTextgen:
+		return ProfilePlan{
+			Kind: ProfileImageTextgen, Surface: promptscope.User,
+			Pre:      expandImageModel(snap.ImagePrompts.Pre, snap.ImageModel),
+			Style:    expandImageModel(snap.ImagePrompts.Style, snap.ImageModel),
+			Scenario: expandImageModel(snap.ImagePrompts.Scenario, snap.ImageModel),
+		}
+	default:
+		return ProfilePlan{Kind: profile}
+	}
+}
+
+func expandImageModel(text, model string) string {
+	return macros.ExpandImageModel(text, model)
+}
+
+func profileLeadingBlocks(profile ProfileKind, entry *entryState, snap Snapshot, count func(string) int) []Block {
+	plan := minimalLeadingPlan(profile, entry, snap, count)
+	return plan.Blocks()
+}
+
+func computeEntryPrefixHash(entry *entryState, snap Snapshot, profile ProfileKind, count func(string) int) string {
+	rev := snap.RequestRuleRevision
+	switch profile.Normalized() {
+	case ProfilePartyShort, ProfileUniverseShort, ProfileImageTextgen:
+		leading := profileLeadingBlocks(profile, entry, snap, count)
+		if len(leading) == 0 {
+			return ""
+		}
+		return hashBlockSequence(leading, rev)
+	default:
+		return hashBlockSequence(entry.prefixBlocks(), rev)
+	}
+}
+
+func (e *ScrollEngine) buildPayload(
+	entry *entryState,
+	snap Snapshot,
+	req PullRequest,
+	key EntryKey,
+	profile ProfileKind,
+	surface promptscope.Surface,
+	grouping Grouping,
+	planMain ResolvedMain,
+	count func(string) int,
+	cacheCfg resolvedCache,
+	rebuilt bool,
+) Payload {
+	prefix := entry.prefixBlocks()
+	volatileTurns := buildVolatileTurnBlocks(entry, planMain, count)
+	transient := append([]Block(nil), entry.transientBlocks...)
+	action := buildActionWriter(snap, count)
+	cardPost, scenPost, pbPost := buildPostBlocks(snap, surface, count)
+	postInstructions := make([]Block, 0, len(cardPost)+len(scenPost))
+	postInstructions = append(postInstructions, cardPost...)
+	postInstructions = append(postInstructions, scenPost...)
+	promptbookPost := pbPost
+
+	hardWithoutExt := tokensOfBlocks(entry.staticBlocks) - entry.loreBakedTokens +
+		tokensOfBlocks(postAllBlocks(cardPost, scenPost, promptbookPost)) +
+		tokensOfBlocks(action)
+	ext := buildExtensionBlocks(snap, surface, count)
+	keptExt, extDropped := trimExtensionForBudget(ext, hardWithoutExt,
+		entry.report.Hard.CurrentTurn, entry.report.Hard.RecentRounds,
+		entry.report.Hard.Lore, entry.maxWindow)
+	extensionWarning := ""
+	if len(extDropped) > 0 {
+		extensionWarning = "extension state trimmed to fit: dropped " + strings.Join(extDropped, ", ")
+	}
+
+	plan := ProfilePlan{
+		Kind: profile, Surface: surface, Grouping: grouping,
+		MaxWindow: entry.maxWindow, MainRef: req.Window.Main,
+		RequestRuleRevision: snap.RequestRuleRevision,
+	}
+	ppPre, ppExample, ppProfile, ppMember, ppPost := partyPromptBlocks(snap, count)
+	reactions, rHeader, rFooter, pacing, upPost, upPostName, final, finalName :=
+		universeProfileBlocks(snap, surface, count)
+	_ = ppPre
+
+	switch profile.Normalized() {
+	case ProfileScene:
+		plan.Prefix = prefix
+		plan.Transient = transient
+		plan.ActionWriter = action
+		plan.WrappedTurns = volatileTurns
+		plan.Extension = keptExt.Blocks
+		plan.PostInstructions = postInstructions
+		plan.PromptbookPost = promptbookPost
+		plan.Final = strings.TrimSpace(snap.FinalInstruction)
+		plan.BasePrefixHash = entry.prefixHash
+		plan.TrimPrefix = len(prefix)
+	case ProfilePartyPiggyback:
+		plan.Prefix = prefix
+		plan.Profile = ppProfile
+		plan.Transient = transient
+		plan.ActionWriter = action
+		plan.Turns = volatileTurns
+		plan.Extension = keptExt.Blocks
+		plan.Pre = snap.PartyPrompts.Pre
+		plan.Example = ppExample
+		plan.MemberInfo = ppMember
+		plan.PostInstructions = postInstructions
+		plan.PromptbookPost = promptbookPost
+		plan.Post = ppPost
+		plan.BasePrefixHash = entry.prefixHash
+		plan.TrimPrefix = len(prefix) + len(ppProfile)
+	case ProfilePartyShort:
+		leading := profileLeadingBlocks(profile, entry, snap, count)
+		plan.Pre = snap.PartyPrompts.Pre
+		plan.Example = ppExample
+		plan.Lore = entry.loreBlocksForShort()
+		plan.Profile = ppProfile
+		plan.MemberInfo = ppMember
+		plan.Transient = transient
+		plan.ActionWriter = action
+		plan.Turns = entry.shortHistoryBlocks(volatileTurns)
+		plan.Extension = keptExt.Blocks
+		plan.PostInstructions = postInstructions
+		plan.PromptbookPost = promptbookPost
+		plan.Post = ppPost
+		plan.TrimPrefix = len(leading)
+		plan.HashPrefix = len(leading)
+		plan.BasePrefixHash = ""
+	case ProfileUniverseParty:
+		plan.Prefix = prefix
+		plan.MemberInfo = ppMember
+		plan.Transient = transient
+		plan.ActionWriter = action
+		plan.Turns = volatileTurns
+		plan.Extension = keptExt.Blocks
+		plan.Reactions = reactions
+		plan.ReactionHeader = rHeader
+		plan.ReactionFooter = rFooter
+		plan.Pacing = pacing
+		plan.Post = upPost
+		plan.PostName = upPostName
+		plan.Final = final
+		plan.FinalName = finalName
+		plan.PostInstructions = postInstructions
+		plan.PromptbookPost = promptbookPost
+		plan.BasePrefixHash = entry.prefixHash
+		plan.TrimPrefix = len(prefix)
+	case ProfileUniverseShort:
+		leading := profileLeadingBlocks(profile, entry, snap, count)
+		plan.Lore = entry.loreBlocksForShort()
+		plan.MemberInfo = ppMember
+		plan.Transient = transient
+		plan.ActionWriter = action
+		plan.Turns = entry.shortHistoryBlocks(volatileTurns)
+		plan.Extension = keptExt.Blocks
+		plan.Reactions = reactions
+		plan.ReactionHeader = rHeader
+		plan.ReactionFooter = rFooter
+		plan.Pacing = pacing
+		plan.Post = upPost
+		plan.PostName = upPostName
+		plan.Final = final
+		plan.FinalName = finalName
+		plan.PostInstructions = postInstructions
+		plan.PromptbookPost = promptbookPost
+		plan.TrimPrefix = len(leading)
+		plan.HashPrefix = len(leading)
+		plan.BasePrefixHash = ""
+	case ProfileImageTextgen:
+		leading := profileLeadingBlocks(profile, entry, snap, count)
+		plan.Pre = expandImageModel(snap.ImagePrompts.Pre, snap.ImageModel)
+		plan.Style = expandImageModel(snap.ImagePrompts.Style, snap.ImageModel)
+		plan.Scenario = expandImageModel(snap.ImagePrompts.Scenario, snap.ImageModel)
+		plan.Focus = expandImageModel(snap.ImagePrompts.Focus, snap.ImageModel)
+		plan.ImagePost = expandImageModel(snap.ImagePrompts.Post, snap.ImageModel)
+		plan.ImageModel = snap.ImageModel
+		plan.Turns = entry.shortHistoryBlocks(volatileTurns)
+		plan.Extension = keptExt.Blocks
+		plan.TrimPrefix = len(leading)
+		plan.HashPrefix = len(leading)
+		plan.BasePrefixHash = ""
+	default:
+		plan.Prefix = prefix
+		plan.Transient = transient
+		plan.ActionWriter = action
+		plan.Turns = volatileTurns
+		plan.Extension = keptExt.Blocks
+		plan.PostInstructions = postInstructions
+		plan.PromptbookPost = promptbookPost
+		plan.BasePrefixHash = entry.prefixHash
+		plan.TrimPrefix = len(prefix)
+	}
+
+	payload := BuildProfile(plan, ProfileOptions{
+		ChatID: key.ChatID, Identity: key.ProviderIdentity, Count: count,
+	})
+	payload.ChatID = key.ChatID
+	payload.Profile = profile
+	payload.Surface = surface
+	payload.Grouping = grouping
+	payload.ScopeID = key.ScopeID
+	payload.Main = append([]Block(nil), planMain.Blocks...)
+	payload.PrefixHash = entry.prefixHash
+	currentMainKey := req.Window.Main.Key()
+	payload.MainKey = currentMainKey
+	// Hints: prefix-derived cache key; response id only when the same entry's
+	// stored chain matches both current prefix and main key.
+	if hintModeEnabled(cacheCfg.PromptCacheKey) && identityResolved(req.Connection) && entry.prefixHash != "" {
+		payload.PromptCacheKey = PromptCacheKey(key.ChatID, key.ProviderIdentity, entry.prefixHash)
+	} else {
+		payload.PromptCacheKey = ""
+	}
+	payload.PreviousResponseID = reusableResponseID(entry, cacheCfg, req.Connection, currentMainKey)
+	payload.MaxWindow = entry.maxWindow
+	payload.TotalTokens = tokensOfBlocks(payload.Blocks) + tokensOfBlocks(payload.Main)
+	payload.LoreBakedTokens = entry.loreBakedTokens
+	payload.LoreBudget = entry.loreBudget
+	payload.LoreDropped = append([]string(nil), entry.loreDropped...)
+	loreWarn := strings.Join(mergeWarnings(entry.loreWarnings), "; ")
+	if loreWarn == "" && len(entry.loreDropped) > 0 {
+		plural := "entries"
+		if len(entry.loreDropped) == 1 {
+			plural = "entry"
+		}
+		loreWarn = fmt.Sprintf("baked reference budget dropped %d %s: %s",
+			len(entry.loreDropped), plural, strings.Join(entry.loreDropped, ", "))
+	}
+	payload.LoreWarning = loreWarn
+
+	var appendWarning []string
+	if entry.loreAppendWarning != "" {
+		appendWarning = []string{entry.loreAppendWarning}
+	}
+	var extWarn []string
+	if extensionWarning != "" {
+		extWarn = []string{extensionWarning}
+	}
+	allWarnings := mergeWarnings(entry.report.Warnings, entry.loreWarnings,
+		entry.transientWarnings, appendWarning, extWarn)
+	budgetCopy := entry.report
+	budgetCopy.Warnings = allWarnings
+	budgetCopy.HardError = ""
+	budgetCopy.LoreCeiling = entry.loreBudget
+	budgetCopy.LoreDropped = append([]string(nil), entry.loreDropped...)
+	budgetCopy.Hard.Instructions = hardWithoutExt + tokensOfBlocks(keptExt.Blocks)
+	budgetCopy.Hard.Lore = entry.loreBakedTokens + tokensOfBlocks(entry.transientBlocks) + tokensOfBlocks(entry.loreAppends)
+	budgetCopy.Used.Lore = budgetCopy.Hard.Lore
+	payload.Budget = &budgetCopy
+	activationWarnings := mergeWarnings(entry.loreWarnings, entry.transientWarnings, appendWarning)
+	payload.LoreActivation = &LoreActivation{
+		Baked:     loreEntryNames(entry.loreBakedEntries),
+		Transient: vals.CloneSliceNonNil(entry.loreTransientNames),
+		Appends:   vals.CloneSliceNonNil(entry.loreAppendNames),
+		Deferred:  vals.CloneSliceNonNil(entry.loreDeferred),
+		Dropped:   uniqueStrings(append(append([]string{}, entry.loreDropped...), entry.loreTransientDropped...)),
+		Budget:    entry.loreBudget,
+		Used:      budgetCopy.Used.Lore,
+		Warnings:  vals.CloneSliceNonNil(activationWarnings),
+	}
+	payload.Warnings = allWarnings
+	payload.RebuildTurns = entry.rebuildTurns
+	payload.TurnsSinceRebuild = entry.turnsSinceRebuild
+	payload.Rebuilt = rebuilt
+	payload.Cached = !rebuilt && entry.built
+	return payload
+}
+
+func postAllBlocks(cardPost, scenarioPost, promptbookPost []Block) []Block {
+	out := make([]Block, 0, len(cardPost)+len(scenarioPost)+len(promptbookPost))
+	out = append(out, cardPost...)
+	out = append(out, scenarioPost...)
+	out = append(out, promptbookPost...)
+	return out
+}
+
+func reusableResponseID(entry *entryState, cacheCfg resolvedCache, conn ConnectionSnapshot, currentMainKey string) string {
+	if !hintModeEnabled(cacheCfg.PreviousResponseID) {
+		return ""
+	}
+	if !identityResolved(conn) {
+		return ""
+	}
+	if strings.TrimSpace(entry.response.ResponseID) == "" ||
+		strings.TrimSpace(entry.response.PrefixHash) == "" {
+		return ""
+	}
+	if strings.TrimSpace(entry.prefixHash) == "" {
+		return ""
+	}
+	if entry.response.PrefixHash != entry.prefixHash {
+		return ""
+	}
+	if entry.response.MainKey != currentMainKey {
+		return ""
+	}
+	return entry.response.ResponseID
+}

@@ -1,0 +1,5774 @@
+// Dev-only in-memory mock of the real Chronicles Decree HTTP API for ui/default.
+// Tooling only: never imported by src/. Wired into Vite dev/preview via
+// mockApiPlugin() and into scripts/mock-server.mjs via createMockHandler().
+// Requests/responses are decoded/validated against the generated contract.
+
+import { createHash } from 'node:crypto';
+import { state, tick, allocId, resetMockState } from './mock-state.mjs';
+import {
+  HttpError,
+  isPlainObject,
+  cloneJson,
+  writeJson,
+  sendError,
+  sendBytes,
+  readRawBody,
+  parseMultipart,
+  mergeSparse,
+  applyClear,
+  deepMerge,
+  getPath,
+  parseCookies,
+  appendSetCookie,
+  clearCookie,
+  randomHex,
+  countTokens,
+  detectImageMime,
+  makePngBuffer,
+  stableStringify,
+  slugify,
+} from './mock-util.mjs';
+import {
+  routeTable,
+  schemaExportCount,
+  compiledRoutes,
+  apiFirstSegments,
+  matchRoute,
+  firstSegment,
+  decodeJsonRequest,
+  validateResponse,
+  getSchema,
+} from './mock-contract.mjs';
+import {
+  uiStateRead,
+  uiStateGet,
+  uiStatePut,
+  uiStateDelete,
+  uiStateDeleteNamespace,
+  uiStateFeed,
+  resetUiState,
+} from './mock-uistate.mjs';
+import {
+  chatDto,
+  chatRowDto,
+  chatSettingsDto,
+  partyDto,
+  partyMemberDto,
+  chatImageDto,
+  chatLorebookDto,
+  chatLorebookEntryDto,
+  extensionRecordDto,
+  entityMediaAssetDto,
+  deriveChatRows,
+  sortedRows,
+  sortedImages,
+  isBoundaryRow,
+  nextFreePosition,
+  getChat,
+  requireChat,
+  addChatRow,
+  touchChat,
+  findRow,
+  searchChat,
+  searchProfile,
+  chatCommandResult,
+  submitOwnerAction,
+  jobEventsSse,
+  getJobView,
+  activeActionsForOwner,
+  runningJobsForOwner,
+  hasLiveTextAction,
+  activeActionConflictDetails,
+} from './mock-chat.mjs';
+
+const MAX_BODY = 64 * 1024 * 1024;
+const MAX_GALLERY_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_GALLERY_TAGS = 32;
+const MAX_GALLERY_TAG_RUNES = 64;
+const MAX_GALLERY_NOTE_RUNES = 500;
+const RESERVED_SHORTCUTS = new Set([
+  'search',
+  'roll',
+  'image',
+  'img',
+  'party',
+  'db',
+  'compress',
+  'summary',
+  'lastreply',
+  'store',
+]);
+
+// --- Error + response helpers -----------------------------------------------
+
+function bad(message, detail) {
+  return new HttpError(400, 'validation', message, detail ? { detail } : {});
+}
+
+function notFound(message = 'not found') {
+  return new HttpError(404, 'not_found', message);
+}
+
+function conflict(message, current) {
+  return new HttpError(409, 'conflict', message, current === undefined ? {} : { current });
+}
+
+function forbidden(message) {
+  return new HttpError(403, 'forbidden', message);
+}
+
+function ok(body, status = 200) {
+  return { status, body };
+}
+
+function empty() {
+  return { status: 200, body: {} };
+}
+
+function noContent() {
+  return { __noContent: true };
+}
+
+function parseQueryInt(query, name, { min = 0, def = null } = {}) {
+  const raw = query.get(name);
+  if (raw === null || raw === undefined || String(raw).trim() === '') return def;
+  const text = String(raw).trim();
+  if (!/^-?\d+$/.test(text)) {
+    throw bad(`invalid ${name}`, `${name} must be an integer`);
+  }
+  const value = Number.parseInt(text, 10);
+  if (value < min) {
+    throw bad(`invalid ${name}`, `${name} must be >= ${min}`);
+  }
+  return value;
+}
+
+function chatParam(ctx, name, label) {
+  const value = ctx.params[name];
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw bad(`invalid ${label}`, `${name} is required`);
+  }
+  return value;
+}
+
+function isLoopbackRequest(req) {
+  const addr = req.socket?.remoteAddress ?? '';
+  if (!addr) return true;
+  const clean = addr.replace(/^::ffff:/, '');
+  return clean === '127.0.0.1' || clean === '::1' || clean === 'localhost';
+}
+
+function simpleFingerprint(value) {
+  return `fp-${createHash('sha256').update(stableStringify(value)).digest('hex').slice(0, 16)}`;
+}
+
+function humanDisplayName(name) {
+  const text = String(name ?? '').trim();
+  if (!text) return '';
+  return text
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function cleanTags(tags) {
+  if (!Array.isArray(tags)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of tags) {
+    if (typeof raw !== 'string') continue;
+    const tag = raw.trim();
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    out.push(tag);
+  }
+  return out;
+}
+
+function assertExpectedRevision(expected, current, currentBody) {
+  if (expected !== current) {
+    throw conflict('revision conflict', currentBody);
+  }
+}
+
+// --- Auth / session / cookie helpers ----------------------------------------
+
+const PUBLIC_ROUTES = new Set([
+  'health.get',
+  'capabilities.get',
+  'auth.status',
+  'auth.setup',
+  'auth.login',
+  'auth.refresh',
+  'auth.logout',
+  'invitations.accept',
+]);
+
+function routeAccess(route) {
+  if (PUBLIC_ROUTES.has(route.id)) return 'public';
+  if (route.id.startsWith('admin.')) return 'admin';
+  return 'session';
+}
+
+function accountDto(account) {
+  return {
+    id: account.id,
+    username: account.username,
+    is_admin: account.is_admin === true,
+    active: account.active !== false,
+    has_password: account.has_password === true,
+    created_at: account.created_at,
+    updated_at: account.updated_at,
+    revision: account.revision,
+  };
+}
+
+function sessionInfoDto(session, currentFamilyId) {
+  return {
+    id: session.id,
+    device_id: session.device_id,
+    signing_key_id: session.signing_key_id,
+    current: Boolean(currentFamilyId) && session.id === currentFamilyId,
+    generation: session.generation,
+    bound_user_agent_hash: session.bound_user_agent_hash,
+    bound_ip_prefix: session.bound_ip_prefix,
+    issued_at: session.issued_at,
+    expires_at: session.expires_at,
+    grace_until: session.grace_until ?? 0,
+    step_up_at: session.step_up_at ?? 0,
+    revoked_at: session.revoked_at ?? 0,
+    created_at: session.created_at,
+    updated_at: session.updated_at,
+    revision: session.revision,
+  };
+}
+
+function sessionResponseDto(session, account) {
+  return {
+    account: accountDto(account),
+    access_expires_at: session.access_expires_at,
+    refresh_expires_at: session.refresh_expires_at,
+  };
+}
+
+function setSessionCookies(ctx, session) {
+  appendSetCookie(ctx.res, 'cd_access', session.access_token, session.access_expires_at);
+  appendSetCookie(ctx.res, 'cd_refresh', session.refresh_token, session.refresh_expires_at);
+  appendSetCookie(ctx.res, 'cd_device', session.device_id, session.refresh_expires_at);
+}
+
+function clearSessionCookies(ctx) {
+  clearCookie(ctx.res, 'cd_access');
+  clearCookie(ctx.res, 'cd_refresh');
+  clearCookie(ctx.res, 'cd_device');
+}
+
+function createSessionFamily(account, ctx) {
+  const now = tick();
+  const deviceId = randomHex(12);
+  const uaHash = createHash('sha256').update(String(ctx.req.headers['user-agent'] ?? 'mock-agent')).digest('hex');
+  const session = {
+    id: allocId('s'),
+    account_id: account.id,
+    device_id: deviceId,
+    signing_key_id: state.activeSigningKeyId,
+    generation: 1,
+    access_token: randomHex(20),
+    refresh_token: randomHex(24),
+    prev_refresh_token: '',
+    bound_user_agent_hash: uaHash,
+    bound_ip_prefix: '127.0.0.0/24',
+    issued_at: now,
+    access_expires_at: now + 15 * 60 * 1000,
+    refresh_expires_at: now + 30 * 86400 * 1000,
+    expires_at: now + 30 * 86400 * 1000,
+    grace_until: 0,
+    step_up_at: 0,
+    revoked_at: 0,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  state.sessions.push(session);
+  return session;
+}
+
+function resolveSession(ctx, { allowInvalid = false } = {}) {
+  const access = ctx.cookies.cd_access;
+  if (!access) return null;
+  const session = state.sessions.find((s) => s.access_token === access);
+  if (!session || session.revoked_at !== 0) {
+    if (allowInvalid) return null;
+    throw new HttpError(401, 'unauthorized', 'invalid or expired access token');
+  }
+  if (Date.now() > session.access_expires_at) {
+    if (allowInvalid) return null;
+    throw new HttpError(401, 'unauthorized', 'invalid or expired access token');
+  }
+  const account = state.accounts.find((a) => a.id === session.account_id);
+  if (!account) {
+    if (allowInvalid) return null;
+    throw new HttpError(401, 'unauthorized', 'invalid session');
+  }
+  const device = ctx.cookies.cd_device ?? '';
+  if (device !== session.device_id) {
+    if (allowInvalid) return null;
+    throw forbidden('device mismatch');
+  }
+  if (!account.active) {
+    if (allowInvalid) return null;
+    throw forbidden('account is inactive');
+  }
+  return { session, account };
+}
+
+function revokeSessionFamily(session) {
+  if (session.revoked_at === 0) {
+    session.revoked_at = tick();
+    session.updated_at = session.revoked_at;
+    session.revision += 1;
+  }
+}
+
+function revokeAllAccountSessions(accountId) {
+  let count = 0;
+  for (const session of state.sessions) {
+    if (session.account_id === accountId && session.revoked_at === 0) {
+      revokeSessionFamily(session);
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function addAudit(accountId, event, detail = {}) {
+  const entry = {
+    id: allocId('aud'),
+    account_id: accountId ?? '',
+    event,
+    detail: cloneJson(detail ?? {}),
+    created_at: tick(),
+  };
+  state.audit.push(entry);
+  return entry;
+}
+
+function validateUsername(raw) {
+  const username = String(raw ?? '').trim().toLowerCase();
+  if (!username) throw bad('invalid username', 'username is required');
+  if (username.length > 64) throw bad('invalid username', 'username is too long');
+  if (!/^[a-z0-9][a-z0-9._-]*$/.test(username)) {
+    throw bad('invalid username', 'username contains invalid characters');
+  }
+  return username;
+}
+
+function validatePassword(raw) {
+  const password = String(raw ?? '');
+  if (password.length < 8) {
+    throw bad('invalid password', 'password must be at least 8 characters');
+  }
+  return password;
+}
+
+function findAccountByUsername(username) {
+  const lower = String(username ?? '').trim().toLowerCase();
+  return state.accounts.find((a) => a.username.toLowerCase() === lower) ?? null;
+}
+
+// --- Admin / system config helpers ------------------------------------------
+
+function appDefaultListen() {
+  const app = state.defaults.configs.find((c) => c.id === 'app');
+  return (app && getPath(app.values ?? {}, 'server.listen')) || '127.0.0.1:8787';
+}
+
+function effectiveSystemListen() {
+  const override = getPath(state.systemConfig.values ?? {}, 'server.listen');
+  if (typeof override === 'string' && override.trim() !== '') return override.trim();
+  return appDefaultListen();
+}
+
+function markRestartReason(reason, on) {
+  const set = new Set(state.syscontrol.restart_reasons ?? []);
+  if (on) set.add(reason);
+  else set.delete(reason);
+  state.syscontrol.restart_reasons = [...set].sort();
+  state.syscontrol.restart_required = state.syscontrol.restart_reasons.length > 0;
+}
+
+function backupSummary(backup) {
+  return {
+    name: backup.name,
+    bytes: backup.bytes,
+    files: backup.files,
+    created_at: backup.created_at,
+  };
+}
+
+function companionStatusDto() {
+  const c = state.syscontrol.companion;
+  return {
+    enabled: c.enabled !== false,
+    endpoint: c.endpoint ?? '',
+    liveness: c.liveness === true,
+    managed: c.managed === true,
+    python: c.python ?? '',
+    ready: c.ready === true,
+    restarts: c.restarts ?? 0,
+    running: c.running === true,
+    script: c.script ?? '',
+    state: c.state ?? 'stopped',
+  };
+}
+
+function syscontrolStatusDto() {
+  const sc = state.syscontrol;
+  const out = {
+    started_at: sc.started_at,
+    version: sc.version,
+    listen: sc.listen,
+    restart_reasons: [...(sc.restart_reasons ?? [])],
+    restart_required: sc.restart_required === true,
+    companion: companionStatusDto(),
+    compression: {
+      enabled: sc.compression?.enabled === true,
+      provider: sc.compression?.provider ?? '',
+      ready: sc.compression?.ready === true,
+    },
+  };
+  if (state.pendingRestore) out.pending_restore = cloneJson(state.pendingRestore);
+  return out;
+}
+
+// --- Provider helpers ---------------------------------------------------------
+
+const KNOWN_PROTOCOLS = new Set(['openai', 'openrouter', 'nanogpt', 'koboldcpp']);
+
+function apiDto(api) {
+  return {
+    id: api.id,
+    protocol: api.protocol,
+    base_url: api.base_url,
+    endpoint_mode: api.endpoint_mode,
+    fixed_host: api.fixed_host ?? '',
+    fixed_port: api.fixed_port ?? 0,
+    auth_mode: api.auth_mode,
+    auth_header: api.auth_header ?? '',
+    secret_name: api.secret_name ?? '',
+    extra_headers: cloneJson(api.extra_headers ?? {}),
+    max_concurrency: api.max_concurrency,
+    created_at: api.created_at,
+    updated_at: api.updated_at,
+    revision: api.revision,
+  };
+}
+
+function connectionDto(conn) {
+  return {
+    id: conn.id,
+    name: conn.name ?? '',
+    type: conn.type,
+    api_id: conn.api_id,
+    model: conn.model,
+    tokenizer: conn.tokenizer ?? '',
+    context_size: conn.context_size,
+    options: cloneJson(conn.options ?? {}),
+    provider_config: cloneJson(conn.provider_config ?? {}),
+    extra_headers: cloneJson(conn.extra_headers ?? {}),
+    max_concurrency: conn.max_concurrency,
+    scroll: cloneJson(conn.scroll ?? {}),
+    cache_hints: cloneJson(conn.cache_hints ?? {}),
+    party: cloneJson(conn.party ?? {}),
+    created_at: conn.created_at,
+    updated_at: conn.updated_at,
+    revision: conn.revision,
+  };
+}
+
+function secretDto(secret) {
+  return {
+    name: secret.name,
+    account: secret.account ?? '',
+    created_at: secret.created_at,
+    updated_at: secret.updated_at,
+    revision: secret.revision,
+  };
+}
+
+function normalizeHeaderMap(raw, field) {
+  if (raw === undefined || raw === null) return {};
+  if (!isPlainObject(raw)) throw bad(`invalid ${field}`, `${field} must be a JSON object`);
+  const out = {};
+  for (const [name, value] of Object.entries(raw)) {
+    if (typeof value !== 'string') throw bad(`invalid ${field}`, 'header values must be strings');
+    if (!/^[A-Za-z0-9-]+$/.test(name)) throw bad(`invalid ${field}`, `invalid header name "${name}"`);
+    out[name] = value;
+  }
+  return out;
+}
+
+function normalizeProviderConfig(raw) {
+  if (raw === undefined || raw === null) return {};
+  if (!isPlainObject(raw)) throw bad('invalid provider_config', 'provider_config must be a JSON object');
+  const allowed = ['allow', 'order', 'fallback', 'allow_fallbacks', 'sticky'];
+  for (const key of Object.keys(raw)) {
+    if (!allowed.includes(key)) throw bad('invalid provider_config', `unknown field "${key}"`);
+  }
+  const out = {};
+  for (const key of ['allow', 'order', 'fallback']) {
+    if (raw[key] !== undefined) {
+      if (!Array.isArray(raw[key]) || raw[key].some((v) => typeof v !== 'string' || !v.trim())) {
+        throw bad(`invalid provider_config.${key}`, 'entries must be non-empty');
+      }
+      out[key] = raw[key].map((v) => v.trim());
+    }
+  }
+  if (raw.allow_fallbacks !== undefined && typeof raw.allow_fallbacks !== 'boolean') {
+    throw bad('invalid provider_config', 'allow_fallbacks must be a boolean');
+  }
+  if (raw.allow_fallbacks !== undefined) out.allow_fallbacks = raw.allow_fallbacks;
+  if (raw.sticky !== undefined) {
+    if (typeof raw.sticky !== 'boolean') throw bad('invalid provider_config', 'sticky must be a boolean');
+    out.sticky = raw.sticky;
+  }
+  return out;
+}
+
+function normalizeCacheHints(raw) {
+  if (raw === undefined || raw === null) return {};
+  if (!isPlainObject(raw)) throw bad('invalid cache_hints', 'cache_hints must be a JSON object');
+  const allowed = ['ttl_seconds', 'death_seconds', 'previous_response_id', 'prompt_cache_key'];
+  for (const key of Object.keys(raw)) {
+    if (!allowed.includes(key)) throw bad('invalid cache_hints', `unknown field "${key}"`);
+  }
+  const out = {};
+  for (const key of ['ttl_seconds', 'death_seconds']) {
+    if (raw[key] !== undefined && raw[key] !== null) {
+      if (!Number.isInteger(raw[key]) || raw[key] < 0) {
+        throw bad('invalid cache_hints', `${key} must be >= 0`);
+      }
+      out[key] = raw[key];
+    }
+  }
+  for (const key of ['previous_response_id', 'prompt_cache_key']) {
+    if (raw[key] !== undefined && raw[key] !== null) {
+      if (typeof raw[key] !== 'string') throw bad('invalid cache_hints', `${key} must be a string`);
+      const value = raw[key].trim().toLowerCase();
+      if (!['', 'auto', 'on', 'off'].includes(value)) {
+        throw bad('invalid cache_hints', `${key} must be auto|on|off`);
+      }
+      if (value) out[key] = value;
+    }
+  }
+  return out;
+}
+
+function normalizeOptions(type, raw) {
+  if (raw === undefined || raw === null) return {};
+  if (!isPlainObject(raw)) throw bad('invalid options', 'options must be a JSON object');
+  if (type === 'chat') {
+    const allowed = [
+      'temperature',
+      'top_p',
+      'top_k',
+      'max_tokens',
+      'max_completion_tokens',
+      'frequency_penalty',
+      'presence_penalty',
+      'stop',
+      'reasoning_effort',
+      'extra_params',
+    ];
+    for (const key of Object.keys(raw)) {
+      if (!allowed.includes(key)) throw bad('invalid options', `unknown field "${key}"`);
+    }
+    const out = {};
+    if (raw.temperature !== undefined) {
+      if (typeof raw.temperature !== 'number' || raw.temperature < 0 || raw.temperature > 2) {
+        throw bad('invalid options', 'temperature must be in 0..2');
+      }
+      out.temperature = raw.temperature;
+    }
+    if (raw.top_p !== undefined) {
+      if (typeof raw.top_p !== 'number' || raw.top_p < 0 || raw.top_p > 1) {
+        throw bad('invalid options', 'top_p must be in 0..1');
+      }
+      out.top_p = raw.top_p;
+    }
+    if (raw.top_k !== undefined) {
+      if (!Number.isInteger(raw.top_k) || raw.top_k < 0) throw bad('invalid options', 'top_k must be >= 0');
+      out.top_k = raw.top_k;
+    }
+    for (const key of ['max_tokens', 'max_completion_tokens']) {
+      if (raw[key] !== undefined) {
+        if (!Number.isInteger(raw[key]) || raw[key] <= 0) {
+          throw bad('invalid options', `${key} must be > 0`);
+        }
+        out[key] = raw[key];
+      }
+    }
+    for (const key of ['frequency_penalty', 'presence_penalty']) {
+      if (raw[key] !== undefined) {
+        if (typeof raw[key] !== 'number' || raw[key] < -2 || raw[key] > 2) {
+          throw bad('invalid options', `${key} must be in -2..2`);
+        }
+        out[key] = raw[key];
+      }
+    }
+    if (raw.stop !== undefined) {
+      if (!Array.isArray(raw.stop) || raw.stop.some((s) => typeof s !== 'string' || s === '')) {
+        throw bad('invalid options', 'stop entries must be non-empty');
+      }
+      out.stop = [...raw.stop];
+    }
+    if (raw.reasoning_effort !== undefined) {
+      if (
+        typeof raw.reasoning_effort !== 'string' ||
+        !['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(
+          raw.reasoning_effort.toLowerCase(),
+        )
+      ) {
+        throw bad('invalid options', 'reasoning_effort must be none|minimal|low|medium|high|xhigh|max');
+      }
+      out.reasoning_effort = raw.reasoning_effort.toLowerCase();
+    }
+    if (raw.extra_params !== undefined) {
+      if (!isPlainObject(raw.extra_params)) throw bad('invalid options', 'extra_params must be an object');
+      out.extra_params = cloneJson(raw.extra_params);
+    }
+    return out;
+  }
+  // image connection options
+  const allowed = ['width', 'height', 'steps', 'cfg', 'n', 'extra_params'];
+  for (const key of Object.keys(raw)) {
+    if (!allowed.includes(key)) throw bad('invalid options', `unknown field "${key}"`);
+  }
+  const out = {};
+  for (const key of ['width', 'height', 'steps']) {
+    if (raw[key] !== undefined) {
+      if (!Number.isInteger(raw[key]) || raw[key] <= 0) throw bad('invalid options', `${key} must be > 0`);
+      out[key] = raw[key];
+    }
+  }
+  if (raw.cfg !== undefined) {
+    if (typeof raw.cfg !== 'number' || raw.cfg < 0) throw bad('invalid options', 'cfg must be >= 0');
+    out.cfg = raw.cfg;
+  }
+  if (raw.n !== undefined) {
+    if (!Number.isInteger(raw.n) || raw.n < 1) throw bad('invalid options', 'n must be >= 1');
+    out.n = raw.n;
+  }
+  if (raw.extra_params !== undefined) {
+    if (!isPlainObject(raw.extra_params)) throw bad('invalid options', 'extra_params must be an object');
+    out.extra_params = cloneJson(raw.extra_params);
+  }
+  return out;
+}
+
+function normalizeScrollConfig(raw) {
+  if (raw === undefined || raw === null) return {};
+  if (!isPlainObject(raw)) throw bad('invalid scroll', 'scroll must be a JSON object');
+  return cloneJson(raw);
+}
+
+function normalizePartyConfig(raw) {
+  if (raw === undefined || raw === null) return {};
+  if (!isPlainObject(raw)) throw bad('invalid party', 'party must be a JSON object');
+  return cloneJson(raw);
+}
+
+function validateApiFields(api) {
+  if (!KNOWN_PROTOCOLS.has(api.protocol)) {
+    throw bad('unknown protocol', api.protocol);
+  }
+  api.endpoint_mode = String(api.endpoint_mode ?? '').trim().toLowerCase();
+  if (api.endpoint_mode === 'api') {
+    let u = null;
+    try {
+      u = new URL(api.base_url);
+    } catch {
+      u = null;
+    }
+    if (!u || !['http:', 'https:'].includes(u.protocol) || !u.host) {
+      throw bad('base_url must be a valid http(s) URL', 'base_url');
+    }
+  } else if (api.endpoint_mode === 'fixed') {
+    const host = String(api.fixed_host ?? '').trim();
+    if (!host) throw bad('invalid fixed endpoint', 'fixed_host is required');
+    if (/[/\\?#@ \t\r\n]/.test(host)) throw bad('invalid fixed endpoint', 'fixed_host must be a host name or IP address');
+    api.fixed_host = host;
+    if (!Number.isInteger(api.fixed_port) || api.fixed_port < 1 || api.fixed_port > 65535) {
+      throw bad('invalid fixed endpoint', 'fixed_port must be in 1..65535');
+    }
+  } else if (api.endpoint_mode === 'client') {
+    // Built-in protocols support client endpoint mode.
+  } else {
+    throw bad('invalid endpoint_mode', 'endpoint_mode must be api, fixed, or client');
+  }
+  api.auth_mode = String(api.auth_mode ?? '').trim().toLowerCase();
+  if (api.auth_mode === 'bearer' || api.auth_mode === 'x-api-key') {
+    api.auth_header = '';
+  } else if (api.auth_mode === 'header') {
+    api.auth_header = String(api.auth_header ?? '').trim();
+    if (!api.auth_header) throw bad('auth_header is required when auth_mode is header', 'auth_header');
+    if (!/^[A-Za-z0-9-]+$/.test(api.auth_header)) throw bad('invalid auth_header', 'invalid header name');
+  } else {
+    throw bad('invalid auth_mode', 'auth_mode must be bearer, x-api-key, or header');
+  }
+  api.secret_name = String(api.secret_name ?? '').trim();
+  if (api.secret_name && !state.secrets.some((s) => s.name === api.secret_name)) {
+    throw bad('secret not found', 'secret_name');
+  }
+  api.extra_headers = normalizeHeaderMap(api.extra_headers, 'extra_headers');
+  if (!Number.isInteger(api.max_concurrency) || api.max_concurrency < 1) {
+    throw bad('max_concurrency must be >= 1', 'max_concurrency');
+  }
+}
+
+function validateConnectionFields(conn) {
+  conn.type = String(conn.type ?? '').trim().toLowerCase();
+  if (conn.type !== 'chat' && conn.type !== 'image') {
+    throw bad('invalid connection type', 'type must be chat or image');
+  }
+  conn.name = String(conn.name ?? '').trim();
+  conn.api_id = String(conn.api_id ?? '').trim();
+  if (!conn.api_id) throw bad('api_id is required', 'api_id');
+  if (!state.apis.some((a) => a.id === conn.api_id)) {
+    throw bad('api not found', 'api_id');
+  }
+  conn.model = String(conn.model ?? '').trim();
+  if (!conn.model) throw bad('model is required', 'model');
+  conn.tokenizer = String(conn.tokenizer ?? '').trim();
+  if (conn.tokenizer.length > 64 || !/^[A-Za-z0-9_.-]*$/.test(conn.tokenizer)) {
+    throw bad('invalid tokenizer', 'tokenizer name contains invalid characters');
+  }
+  if (!Number.isInteger(conn.context_size) || conn.context_size <= 0) {
+    throw bad('context_size must be > 0', 'context_size');
+  }
+  if (!Number.isInteger(conn.max_concurrency) || conn.max_concurrency < 1) {
+    throw bad('max_concurrency must be >= 1', 'max_concurrency');
+  }
+  conn.extra_headers = normalizeHeaderMap(conn.extra_headers, 'extra_headers');
+}
+
+function connectionReferenced(id) {
+  const values = effectiveProfileValues();
+  const candidates = [
+    ['image.connection_id', values?.image?.connection_id],
+    ['guided.connection_id', values?.guided?.connection_id],
+    ['party.role.response_connection_id', values?.party?.role?.response_connection_id],
+    ['party.role.generation_connection_id', values?.party?.role?.generation_connection_id],
+  ];
+  for (const [, value] of candidates) {
+    if (typeof value === 'string' && value.trim() === id) return true;
+  }
+  for (const chat of Object.values(state.chats)) {
+    const settings = chat.settings?.values ?? {};
+    for (const key of ['connection_id', 'image.connection_id', 'party.connection_id']) {
+      if (typeof settings[key] === 'string' && settings[key].trim() === id) return true;
+    }
+    for (const member of chat.party?.members ?? []) {
+      if (member.connection_id === id) return true;
+    }
+  }
+  return false;
+}
+
+// --- Profile / defaults helpers ----------------------------------------------
+
+function effectiveProfileValues() {
+  return mergeSparse(cloneJson(state.defaultsValues ?? {}), state.profile?.values ?? {});
+}
+
+function profileSnapshotDto() {
+  return {
+    values: cloneJson(state.profile.values ?? {}),
+    revision: state.profile.revision,
+    updated_at: state.profile.updated_at,
+  };
+}
+
+function flattenLeaves(value, prefix, out) {
+  if (isPlainObject(value)) {
+    const keys = Object.keys(value);
+    if (keys.length === 0 && prefix) {
+      out.push([prefix, {}]);
+      return out;
+    }
+    for (const key of keys) flattenLeaves(value[key], prefix ? `${prefix}.${key}` : key, out);
+  } else {
+    out.push([prefix, value]);
+  }
+  return out;
+}
+
+function setPathMutable(obj, path, value) {
+  const parts = path.split('.');
+  let cur = obj;
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    if (!isPlainObject(cur[parts[i]])) cur[parts[i]] = {};
+    cur = cur[parts[i]];
+  }
+  cur[parts[parts.length - 1]] = cloneJson(value);
+}
+
+function buildDefaultsProvenance() {
+  const out = [];
+  const now = tick();
+  for (const [path, value] of flattenLeaves(state.defaultsValues ?? {}, '', [])) {
+    const unit = path.split('.')[0];
+    const current = getPath(state.profile?.values ?? {}, path);
+    let status = 'seeded';
+    if (current === undefined) status = 'missing';
+    else if (stableStringify(current) !== stableStringify(value)) status = 'edited';
+    out.push({
+      unit,
+      path,
+      status,
+      source_version: '1.0',
+      leaf_hash: simpleFingerprint(value),
+      updated_at: now,
+    });
+  }
+  out.sort((a, b) => (a.unit < b.unit ? -1 : a.unit > b.unit ? 1 : a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return out;
+}
+
+function historySettings() {
+  const values = effectiveProfileValues();
+  const h = values.history ?? {};
+  return {
+    main_turns: Number.isInteger(h.main_turns) ? h.main_turns : 200,
+    older_turns: Number.isInteger(h.older_turns) ? h.older_turns : 100,
+    main_images: Number.isInteger(h.main_images) ? h.main_images : 50,
+    older_images: Number.isInteger(h.older_images) ? h.older_images : 50,
+  };
+}
+
+function applyProfilePatch(ctx, expectedRevision, patch, clear) {
+  if (expectedRevision !== state.profile.revision) {
+    throw conflict('profile config revision conflict', profileSnapshotDto());
+  }
+  if (patch !== undefined && patch !== null && !isPlainObject(patch)) {
+    throw bad('invalid profile config patch', 'patch must be a JSON object');
+  }
+  if (clear !== undefined && clear !== null && (!Array.isArray(clear) || clear.some((p) => typeof p !== 'string'))) {
+    throw bad('invalid profile config patch', 'clear must be an array of strings');
+  }
+  const merged = applyClear(mergeSparse(state.profile.values, patch ?? {}), clear ?? []);
+  const now = tick();
+  state.profile.values = merged;
+  state.profile.revision = expectedRevision + 1;
+  state.profile.updated_at = now;
+  return { values: cloneJson(state.profile.values), revision: state.profile.revision };
+}
+
+function normalizeRule(rule) {
+  if (!isPlainObject(rule)) throw bad('invalid regex rules', 'rule must be an object');
+  if (typeof rule.name !== 'string' || typeof rule.find !== 'string' || typeof rule.replace !== 'string') {
+    throw bad('invalid regex rules', 'rule requires name, find, and replace strings');
+  }
+  const flags = typeof rule.flags === 'string' ? rule.flags : '';
+  const allowedFlags = /^[gimsuy]*$/;
+  if (!allowedFlags.test(flags.replace(/(.)\1+/g, '$1'))) {
+    throw bad('invalid regex rules', `invalid regex flags "${flags}"`);
+  }
+  try {
+    new RegExp(rule.find, flags);
+  } catch (error) {
+    throw bad('invalid regex rules', error instanceof Error ? error.message : String(error));
+  }
+  const out = { ...cloneJson(rule), name: rule.name, find: rule.find, replace: rule.replace };
+  return out;
+}
+
+function readProfileRegex() {
+  const raw = getPath(state.profile.values ?? {}, 'prompting.regex');
+  const request = Array.isArray(raw?.request) ? raw.request : [];
+  const response = Array.isArray(raw?.response) ? raw.response : [];
+  return { request, response };
+}
+
+// --- Guided helpers -----------------------------------------------------------
+
+function guidedCatalogView() {
+  const values = effectiveProfileValues();
+  const profileGuided = isPlainObject(values.guided) ? values.guided : {};
+  const connectionId =
+    typeof profileGuided.connection_id === 'string' && profileGuided.connection_id.trim()
+      ? profileGuided.connection_id.trim()
+      : '';
+  const templates = {};
+  const schemas = {};
+  const overrides = {};
+  const scopes = [];
+  for (const scope of state.guided.scopes) {
+    const kind = scope.kind;
+    const profileTemplate =
+      isPlainObject(profileGuided[kind]) &&
+      typeof profileGuided[kind].template === 'string' &&
+      profileGuided[kind].template.trim() !== ''
+        ? profileGuided[kind].template
+        : '';
+    const profileSchema =
+      isPlainObject(profileGuided[kind]) &&
+      typeof profileGuided[kind].schema === 'string' &&
+      profileGuided[kind].schema.trim() !== ''
+        ? profileGuided[kind].schema
+        : '';
+    let template = state.guided.templates[kind] ?? '';
+    let templateSource = 'shipped';
+    if (profileTemplate) {
+      template = profileTemplate;
+      templateSource = 'profile';
+    }
+    let schema = state.guided.schemas[kind] ?? { type: 'object' };
+    let schemaSource = 'shipped';
+    if (profileSchema) {
+      try {
+        schema = JSON.parse(profileSchema);
+        schemaSource = 'profile';
+      } catch {
+        // malformed stored override falls back to shipped (writes validate)
+      }
+    }
+    templates[kind] = template;
+    schemas[kind] = schema;
+    overrides[kind] = { template: Boolean(profileTemplate), schema: Boolean(profileSchema) };
+    const item = {
+      kind,
+      label: scope.label,
+      template_source: templateSource,
+      schema_source: schemaSource,
+      request_overrides: true,
+      connection_required: connectionId === '',
+      profile_template_override: Boolean(profileTemplate),
+      profile_schema_override: Boolean(profileSchema),
+      shipped_version: state.guided.catalog_version,
+    };
+    if (scope.description) item.description = scope.description;
+    if (Array.isArray(scope.next_kinds) && scope.next_kinds.length > 0) item.next_kinds = [...scope.next_kinds];
+    scopes.push(item);
+  }
+  const out = {
+    scopes,
+    templates,
+    schemas,
+    overrides,
+    catalog_version: state.guided.catalog_version,
+  };
+  if (connectionId) out.connection_id = connectionId;
+  return out;
+}
+
+function renderGuidedPreview(body) {
+  const kind = body.kind;
+  const scope = state.guided.scopes.find((s) => s.kind === kind);
+  if (!scope) {
+    throw bad('invalid guided kind', `kind must be one of: ${state.guided.scopes.map((s) => s.kind).join(', ')}`);
+  }
+  if (typeof body.brief !== 'string' || body.brief.trim() === '') {
+    throw bad('brief is required', 'brief');
+  }
+  const values = effectiveProfileValues();
+  const profileGuided = isPlainObject(values.guided) ? values.guided : {};
+  const connId =
+    (typeof body.connection_id === 'string' && body.connection_id.trim()) ||
+    (typeof profileGuided.connection_id === 'string' ? profileGuided.connection_id.trim() : '');
+  if (!connId) throw new HttpError(400, 'not_configured', 'guided connection is not configured');
+  const conn = state.connections.find((c) => c.id === connId);
+  if (!conn) throw bad('invalid guided connection', 'connection not found');
+  if (conn.type !== 'chat') throw bad('invalid guided connection', 'must reference a chat connection');
+  const contextSize = Number.isInteger(conn.context_size) ? conn.context_size : 0;
+  if (contextSize <= 0) throw new HttpError(400, 'not_configured', 'guided connection context size is not configured');
+  const profileKind = isPlainObject(profileGuided[kind]) ? profileGuided[kind] : {};
+  let template = state.guided.templates[kind] ?? '';
+  let templateSource = 'shipped';
+  if (typeof profileKind.template === 'string' && profileKind.template.trim()) {
+    template = profileKind.template;
+    templateSource = 'profile';
+  }
+  if (typeof body.template === 'string' && body.template.trim()) {
+    if (!/\{\{\s*BRIEF\s*\}\}/.test(body.template)) {
+      throw bad('invalid guided template', 'request override: template requires {{BRIEF}}');
+    }
+    template = body.template;
+    templateSource = 'request';
+  }
+  let schemaSource = typeof profileKind.schema === 'string' && profileKind.schema.trim() ? 'profile' : 'shipped';
+  if (typeof body.schema === 'string' && body.schema.trim()) {
+    try {
+      const parsed = JSON.parse(body.schema);
+      if (!isPlainObject(parsed)) throw new Error('schema must be an object');
+    } catch (error) {
+      throw bad('invalid guided schema', `request override: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    schemaSource = 'request';
+  }
+  const prompt = template
+    .replace(/\{\{\s*BRIEF\s*\}\}/g, body.brief)
+    .replace(/\{\{\s*CONTEXT\s*\}\}/g, '');
+  const promptTokens = countTokens(prompt);
+  const outputCap = Math.min(2048, Math.max(0, contextSize - promptTokens - 64));
+  const blocks = [
+    { name: 'template', role: 'system', text: template, tokens: countTokens(template) },
+    { name: 'brief', role: 'user', text: body.brief, tokens: countTokens(body.brief) },
+  ];
+  return {
+    kind,
+    prompt,
+    prompt_tokens: promptTokens,
+    context_size: contextSize,
+    output_cap: outputCap,
+    fits: true,
+    blocks,
+    template_source: templateSource,
+    schema_source: schemaSource,
+    connection_id: conn.id,
+  };
+}
+
+function extensionDefinitionsForChat(chat) {
+  const universeId = chat.settings?.values?.universe_id;
+  const card = state.universes.find((u) => u.id === universeId);
+  const defs = Array.isArray(card?.data?.extensions) ? card.data.extensions : [];
+  return defs.filter((d) => isPlainObject(d) && typeof d.ext_uid === 'string');
+}
+
+// --- Handlers: health, capabilities, auth, account, admin ------------------
+
+const handlers = {};
+
+handlers['health.get'] = () => ok({ status: 'ok' });
+
+handlers['capabilities.get'] = () =>
+  ok({
+    api_version: '1',
+    build_version: '0.1.0-mock',
+    features: { streaming: true, ui_state: true, backups: true, companion: true },
+  });
+
+handlers['auth.status'] = (ctx) => {
+  const hasAccounts = state.accounts.length > 0;
+  const out = {
+    mode: state.authMode,
+    has_accounts: hasAccounts,
+    setup_allowed: isLoopbackRequest(ctx.req) && !hasAccounts,
+    authenticated: Boolean(ctx.auth),
+  };
+  if (ctx.auth) out.account = accountDto(ctx.auth.account);
+  return ok(out);
+};
+
+handlers['auth.setup'] = (ctx) => {
+  if (!isLoopbackRequest(ctx.req)) throw forbidden('setup is only allowed from loopback');
+  if (state.accounts.length > 0) throw conflict('setup has already been completed');
+  const username = validateUsername(ctx.body.username);
+  const password = validatePassword(ctx.body.password);
+  if (findAccountByUsername(username)) throw conflict('username already exists');
+  const now = tick();
+  const account = {
+    id: allocId('acc'),
+    username,
+    password,
+    is_admin: true,
+    active: true,
+    has_password: true,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  state.accounts.push(account);
+  const session = createSessionFamily(account, ctx);
+  addAudit(account.id, 'setup', { username: account.username, family_id: session.id });
+  setSessionCookies(ctx, session);
+  return ok(sessionResponseDto(session, account));
+};
+
+handlers['auth.login'] = (ctx) => {
+  const username = String(ctx.body.username ?? '').trim().toLowerCase();
+  const account = findAccountByUsername(username);
+  if (!account || !account.active || !account.has_password || account.password !== ctx.body.password) {
+    addAudit('', 'login_failed', { username });
+    throw new HttpError(401, 'unauthorized', 'invalid username or password');
+  }
+  const session = createSessionFamily(account, ctx);
+  addAudit(account.id, 'login', { family_id: session.id });
+  setSessionCookies(ctx, session);
+  return ok(sessionResponseDto(session, account));
+};
+
+handlers['auth.refresh'] = (ctx) => {
+  const refreshToken = ctx.cookies.cd_refresh ?? '';
+  const deviceId = ctx.cookies.cd_device ?? '';
+  if (!refreshToken) {
+    clearSessionCookies(ctx);
+    throw new HttpError(401, 'unauthorized', 'refresh token is required');
+  }
+  const session =
+    state.sessions.find((s) => s.refresh_token === refreshToken) ??
+    state.sessions.find((s) => s.prev_refresh_token && s.prev_refresh_token === refreshToken);
+  if (!session) {
+    clearSessionCookies(ctx);
+    throw new HttpError(401, 'unauthorized', 'invalid or expired refresh token');
+  }
+  if (session.revoked_at !== 0) {
+    clearSessionCookies(ctx);
+    throw new HttpError(401, 'unauthorized', 'session has been revoked');
+  }
+  const account = state.accounts.find((a) => a.id === session.account_id);
+  if (!account) {
+    revokeSessionFamily(session);
+    clearSessionCookies(ctx);
+    throw new HttpError(401, 'unauthorized', 'invalid session');
+  }
+  if (deviceId !== session.device_id) {
+    revokeSessionFamily(session);
+    clearSessionCookies(ctx);
+    throw new HttpError(403, 'forbidden', 'device mismatch');
+  }
+  if (!account.active) {
+    revokeSessionFamily(session);
+    clearSessionCookies(ctx);
+    throw new HttpError(403, 'forbidden', 'account is inactive');
+  }
+  const now = Date.now();
+  if (session.refresh_token === refreshToken) {
+    session.prev_refresh_token = session.refresh_token;
+    session.generation += 1;
+    session.access_token = randomHex(20);
+    session.refresh_token = randomHex(24);
+    session.issued_at = now;
+    session.access_expires_at = now + 15 * 60 * 1000;
+    session.refresh_expires_at = now + 30 * 86400 * 1000;
+    session.expires_at = session.refresh_expires_at;
+    session.grace_until = now + 30000;
+    session.updated_at = tick();
+    session.revision += 1;
+    setSessionCookies(ctx, session);
+    return ok(sessionResponseDto(session, account));
+  }
+  if (session.prev_refresh_token === refreshToken && now < session.grace_until) {
+    setSessionCookies(ctx, session);
+    return ok(sessionResponseDto(session, account));
+  }
+  revokeSessionFamily(session);
+  clearSessionCookies(ctx);
+  throw new HttpError(401, 'unauthorized', 'refresh token is no longer valid');
+};
+
+handlers['auth.logout'] = (ctx) => {
+  const refreshToken = ctx.cookies.cd_refresh ?? '';
+  if (refreshToken) {
+    const session = state.sessions.find(
+      (s) => s.refresh_token === refreshToken || s.prev_refresh_token === refreshToken,
+    );
+    if (session && session.revoked_at === 0) {
+      revokeSessionFamily(session);
+      addAudit(session.account_id, 'logout', { family_id: session.id });
+    }
+  }
+  clearSessionCookies(ctx);
+  return empty();
+};
+
+handlers['invitations.accept'] = (ctx) => {
+  const token = String(ctx.body.token ?? '').trim();
+  const invitation = token ? state.invitations.find((i) => i.token === token) : null;
+  if (!invitation) throw new HttpError(401, 'unauthorized', 'invitation is invalid or expired');
+  if (invitation.accepted_at !== 0) throw new HttpError(401, 'unauthorized', 'invitation has already been used');
+  if (Date.now() >= invitation.expires_at) throw new HttpError(401, 'unauthorized', 'invitation has expired');
+  const password = validatePassword(ctx.body.password);
+  const account = state.accounts.find((a) => a.id === invitation.account_id);
+  if (!account) throw new HttpError(401, 'unauthorized', 'invitation is invalid or expired');
+  const now = tick();
+  account.password = password;
+  account.has_password = true;
+  account.updated_at = now;
+  account.revision += 1;
+  invitation.accepted_at = now;
+  invitation.updated_at = now;
+  invitation.revision = (invitation.revision ?? 0) + 1;
+  const session = createSessionFamily(account, ctx);
+  addAudit(account.id, 'invitation_accepted', { invitation_id: invitation.id, family_id: session.id });
+  setSessionCookies(ctx, session);
+  return ok(sessionResponseDto(session, account));
+};
+
+handlers['auth.stepUp'] = (ctx) => {
+  const { session, account } = ctx.auth;
+  if (account.password !== ctx.body.password) {
+    throw new HttpError(401, 'unauthorized', 'invalid password');
+  }
+  session.step_up_at = tick();
+  session.updated_at = session.step_up_at;
+  session.revision += 1;
+  addAudit(account.id, 'step_up', { family_id: session.id });
+  return ok({ step_up: true });
+};
+
+handlers['account.get'] = (ctx) => ok({ account: accountDto(ctx.auth.account) });
+
+handlers['account.password.change'] = (ctx) => {
+  const { account } = ctx.auth;
+  if (account.password !== ctx.body.current_password) {
+    throw new HttpError(401, 'unauthorized', 'current password is incorrect');
+  }
+  const next = validatePassword(ctx.body.new_password);
+  account.password = next;
+  account.has_password = true;
+  account.updated_at = tick();
+  account.revision += 1;
+  revokeAllAccountSessions(account.id);
+  addAudit(account.id, 'password_changed', {});
+  clearSessionCookies(ctx);
+  return empty();
+};
+
+handlers['account.sessions.list'] = (ctx) => {
+  const { account, session } = ctx.auth;
+  const sessions = state.sessions
+    .filter((s) => s.account_id === account.id)
+    .sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((s) => sessionInfoDto(s, session.id));
+  return ok({ sessions, current_family_id: session.id });
+};
+
+handlers['account.sessions.revoke'] = (ctx) => {
+  const { account, session } = ctx.auth;
+  const id = ctx.params.id;
+  const target = state.sessions.find((s) => s.id === id && s.account_id === account.id);
+  if (!target) throw notFound('session not found');
+  if (target.revoked_at === 0) {
+    revokeSessionFamily(target);
+    addAudit(account.id, 'session_revoked', { family_id: target.id, current: target.id === session.id });
+  }
+  if (target.id === session.id) clearSessionCookies(ctx);
+  return ok({ revoked: sessionInfoDto(target, session.id) });
+};
+
+handlers['account.sessions.revokeOthers'] = (ctx) => {
+  const { account, session } = ctx.auth;
+  let revoked = 0;
+  for (const s of state.sessions) {
+    if (s.account_id === account.id && s.id !== session.id && s.revoked_at === 0) {
+      revokeSessionFamily(s);
+      revoked += 1;
+    }
+  }
+  addAudit(account.id, 'sessions_revoked', {
+    count: revoked,
+    current_family_id: session.id,
+    reason: 'revoke_others',
+  });
+  return ok({ revoked });
+};
+
+handlers['admin.accounts.list'] = () =>
+  ok({
+    accounts: [...state.accounts]
+      .sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(accountDto),
+  });
+
+handlers['admin.accounts.create'] = (ctx) => {
+  const username = validateUsername(ctx.body.username);
+  if (findAccountByUsername(username)) throw conflict('username already exists');
+  const now = tick();
+  const account = {
+    id: allocId('acc'),
+    username,
+    password: '',
+    is_admin: ctx.body.is_admin === true,
+    active: true,
+    has_password: false,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  state.accounts.push(account);
+  addAudit(ctx.auth.account.id, 'account_created', {
+    target_id: account.id,
+    username: account.username,
+    is_admin: account.is_admin,
+  });
+  return ok({ account: accountDto(account) });
+};
+
+handlers['admin.accounts.update'] = (ctx) => {
+  const target = state.accounts.find((a) => a.id === ctx.params.id);
+  if (!target) throw notFound('account not found');
+  const expected = ctx.body.expected_revision;
+  if (target.revision !== expected) {
+    throw conflict('account was modified', accountDto(target));
+  }
+  const patch = ctx.body;
+  let username = target.username;
+  if (patch.username !== undefined && patch.username !== null) {
+    username = validateUsername(patch.username);
+    const other = state.accounts.find((a) => a.id !== target.id && a.username.toLowerCase() === username);
+    if (other) throw conflict('username already exists');
+  }
+  let password = target.password;
+  const passwordChanged = patch.password !== undefined && patch.password !== null;
+  if (passwordChanged) password = validatePassword(patch.password);
+  const nextAdmin = patch.is_admin !== undefined && patch.is_admin !== null ? patch.is_admin : target.is_admin;
+  const nextActive = patch.active !== undefined && patch.active !== null ? patch.active : target.active;
+  if (target.active && target.is_admin && (!nextAdmin || !nextActive)) {
+    const another = state.accounts.some((a) => a.id !== target.id && a.active && a.is_admin);
+    if (!another) throw conflict('cannot remove the last active admin', accountDto(target));
+  }
+  const wasActive = target.active;
+  const now = tick();
+  target.username = username;
+  target.password = password;
+  target.is_admin = nextAdmin;
+  target.active = nextActive;
+  target.has_password = Boolean(password);
+  target.updated_at = now;
+  target.revision += 1;
+  if (passwordChanged || (wasActive && !nextActive)) {
+    revokeAllAccountSessions(target.id);
+  }
+  if (passwordChanged) {
+    state.invitations = state.invitations.filter((inv) => inv.account_id !== target.id || inv.accepted_at !== 0);
+  }
+  addAudit(ctx.auth.account.id, 'account_updated', {
+    target_id: target.id,
+    username: target.username,
+    is_admin: target.is_admin,
+    active: target.active,
+    password_changed: passwordChanged,
+  });
+  return ok({ account: accountDto(target) });
+};
+
+handlers['admin.accounts.delete'] = (ctx) => {
+  const target = state.accounts.find((a) => a.id === ctx.params.id);
+  if (!target) throw notFound('account not found');
+  if (target.revision !== ctx.body.expected_revision) {
+    throw conflict('account was modified', accountDto(target));
+  }
+  if (target.active && target.is_admin) {
+    const another = state.accounts.some((a) => a.id !== target.id && a.active && a.is_admin);
+    if (!another) throw conflict('cannot delete the last active admin', accountDto(target));
+  }
+  state.accounts = state.accounts.filter((a) => a.id !== target.id);
+  state.sessions = state.sessions.filter((s) => s.account_id !== target.id);
+  state.invitations = state.invitations.filter((inv) => inv.account_id !== target.id);
+  addAudit(ctx.auth.account.id, 'account_deleted', { target_id: target.id });
+  return empty();
+};
+
+handlers['admin.accounts.invitations.create'] = (ctx) => {
+  const target = state.accounts.find((a) => a.id === ctx.params.id);
+  if (!target) throw notFound('account not found');
+  if (target.has_password) throw conflict('account already has a password');
+  const now = tick();
+  state.invitations = state.invitations.filter(
+    (inv) => !(inv.account_id === target.id && inv.accepted_at === 0),
+  );
+  const invitation = {
+    id: allocId('inv'),
+    account_id: target.id,
+    token: randomHex(16),
+    expires_at: now + 72 * 3600 * 1000,
+    accepted_at: 0,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  state.invitations.push(invitation);
+  addAudit(ctx.auth.account.id, 'invitation_created', {
+    invitation_id: invitation.id,
+    target_id: target.id,
+  });
+  return ok({ token: invitation.token, expires_at: invitation.expires_at });
+};
+
+handlers['admin.audit.list'] = (ctx) => {
+  const accountId = ctx.query.get('account_id') ?? '';
+  const limitRaw = ctx.query.get('limit');
+  let limit = 0;
+  if (limitRaw !== null && String(limitRaw).trim() !== '') {
+    if (!/^\d+$/.test(String(limitRaw).trim())) {
+      throw bad('invalid limit', 'limit must be a non-negative integer');
+    }
+    limit = Number.parseInt(String(limitRaw).trim(), 10);
+  }
+  let events = state.audit
+    .filter((ev) => !accountId || ev.account_id === accountId)
+    .sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+  if (limit > 0) events = events.slice(0, limit);
+  return ok({
+    events: events.map((ev) => ({
+      id: ev.id,
+      account_id: ev.account_id,
+      event: ev.event,
+      detail: cloneJson(ev.detail ?? {}),
+      created_at: ev.created_at,
+    })),
+  });
+};
+
+handlers['admin.systemConfig.get'] = () =>
+  ok({ values: cloneJson(state.systemConfig.values ?? {}), revision: state.systemConfig.revision });
+
+handlers['admin.systemConfig.update'] = (ctx) => {
+  const expected = ctx.body.expected_revision;
+  if (state.systemConfig.revision !== expected) {
+    throw conflict('system config revision conflict', {
+      values: cloneJson(state.systemConfig.values ?? {}),
+      revision: state.systemConfig.revision,
+      updated_at: state.systemConfig.updated_at,
+    });
+  }
+  const beforeListen = effectiveSystemListen();
+  const patch = ctx.body.patch;
+  const clear = ctx.body.clear;
+  if (patch !== undefined && patch !== null && !isPlainObject(patch)) {
+    throw bad('invalid system config patch', 'patch must be a JSON object');
+  }
+  if (clear !== undefined && clear !== null && (!Array.isArray(clear) || clear.some((p) => typeof p !== 'string'))) {
+    throw bad('invalid system config patch', 'clear must be an array of strings');
+  }
+  state.systemConfig.values = applyClear(
+    mergeSparse(state.systemConfig.values ?? {}, patch ?? {}),
+    clear ?? [],
+  );
+  state.systemConfig.revision = expected + 1;
+  state.systemConfig.updated_at = tick();
+  const afterListen = effectiveSystemListen();
+  const restartRequired = afterListen !== beforeListen;
+  if (restartRequired) markRestartReason('listen', true);
+  else markRestartReason('listen', false);
+  return ok({
+    values: cloneJson(state.systemConfig.values),
+    revision: state.systemConfig.revision,
+    restart_required: restartRequired,
+  });
+};
+
+handlers['admin.status.get'] = () => ok(syscontrolStatusDto());
+
+handlers['admin.restart'] = () => {
+  markRestartReason('requested', true);
+  return ok({ accepted: true });
+};
+
+handlers['admin.relisten'] = () => {
+  markRestartReason('relisten', true);
+  return ok({ accepted: true });
+};
+
+handlers['admin.companion.control'] = (ctx) => {
+  const action = ctx.params.action;
+  if (!['start', 'stop', 'restart'].includes(action)) {
+    throw bad('invalid companion action', 'action must be start|stop|restart');
+  }
+  const c = state.syscontrol.companion;
+  if (action === 'start' || action === 'restart') {
+    if (action === 'restart') c.restarts = (c.restarts ?? 0) + 1;
+    c.running = true;
+    c.ready = true;
+    c.liveness = true;
+    c.state = 'running';
+  } else {
+    c.running = false;
+    c.ready = false;
+    c.liveness = false;
+    c.state = 'stopped';
+  }
+  return ok({ status: companionStatusDto() });
+};
+
+handlers['admin.sessions.kickAll'] = (ctx) => {
+  let revoked = 0;
+  for (const s of state.sessions) {
+    if (s.revoked_at === 0) {
+      revokeSessionFamily(s);
+      revoked += 1;
+    }
+  }
+  addAudit(ctx.auth.account.id, 'sessions_kicked', { count: revoked });
+  return ok({ revoked });
+};
+
+handlers['admin.keys.rotate'] = (ctx) => {
+  const now = tick();
+  const current = state.signingKeys.find((k) => k.id === state.activeSigningKeyId);
+  if (current && current.retired_at === 0) current.retired_at = now;
+  const next = { id: allocId('key'), created_at: now, retired_at: 0 };
+  state.signingKeys.push(next);
+  state.activeSigningKeyId = next.id;
+  addAudit(ctx.auth.account.id, 'signing_key_rotated', { key_id: next.id });
+  return ok({ key: cloneJson(next) });
+};
+
+handlers['admin.backups.list'] = () =>
+  ok({
+    backups: [...state.backups]
+      .sort((a, b) => b.created_at - a.created_at || (a.name < b.name ? 1 : a.name > b.name ? -1 : 0))
+      .map(backupSummary),
+  });
+
+handlers['admin.backups.create'] = () => {
+  const now = tick();
+  let name = `backup-${new Date(now).toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}`;
+  let suffix = 1;
+  while (state.backups.some((b) => b.name === name)) {
+    suffix += 1;
+    name = `backup-${new Date(now).toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}-${suffix}`;
+  }
+  const manifest = {
+    format: 'chronicles-backup',
+    version: 1,
+    created_at: now,
+    files: [
+      { path: 'system.db', size: 40960, sha256: 'c'.repeat(64) },
+      { path: 'profile.db', size: 143360, sha256: 'd'.repeat(64) },
+    ],
+  };
+  const backup = {
+    name,
+    bytes: 184320,
+    files: manifest.files.length,
+    created_at: now,
+    manifest,
+  };
+  state.backups.push(backup);
+  return ok({ backup: backupSummary(backup) });
+};
+
+handlers['admin.backups.get'] = (ctx) => {
+  const backup = state.backups.find((b) => b.name === ctx.params.name);
+  if (!backup) throw notFound('backup not found');
+  return ok({ backup: backupSummary(backup), manifest: cloneJson(backup.manifest) });
+};
+
+handlers['admin.backups.delete'] = (ctx) => {
+  const name = ctx.params.name;
+  const index = state.backups.findIndex((b) => b.name === name);
+  if (index === -1) throw notFound('backup not found');
+  state.backups.splice(index, 1);
+  return empty();
+};
+
+handlers['admin.backups.pending.get'] = () => {
+  if (!state.pendingRestore) return ok({ pending: false });
+  return ok({ pending: true, restore: cloneJson(state.pendingRestore) });
+};
+
+handlers['admin.backups.restore'] = (ctx) => {
+  const name = ctx.params.name;
+  const backup = state.backups.find((b) => b.name === name);
+  if (!backup) throw notFound('backup not found');
+  const now = tick();
+  state.pendingRestore = {
+    created_at: now,
+    source: backup.name,
+    staged: `restore-${backup.name}`,
+  };
+  if (state.syscontrol) markRestartReason('restore_pending', true);
+  return ok({ pending: cloneJson(state.pendingRestore), restart_required: true });
+};
+
+// --- Handlers: providers, secrets, models, profile, defaults, guided --------
+
+handlers['secrets.list'] = () =>
+  ok({
+    secrets: [...state.secrets]
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .map(secretDto),
+  });
+
+handlers['secrets.put'] = (ctx) => {
+  const name = ctx.params.name;
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(name)) {
+    throw bad('invalid secret name', name);
+  }
+  if (typeof ctx.body.value !== 'string') throw bad('invalid secret', 'value must be a string');
+  const account = typeof ctx.body.account === 'string' ? ctx.body.account.trim() : undefined;
+  const now = tick();
+  let secret = state.secrets.find((s) => s.name === name);
+  if (secret) {
+    secret.value = ctx.body.value;
+    if (account !== undefined) secret.account = account;
+    secret.updated_at = now;
+    secret.revision += 1;
+  } else {
+    secret = {
+      name,
+      account: account ?? '',
+      value: ctx.body.value,
+      created_at: now,
+      updated_at: now,
+      revision: 1,
+    };
+    state.secrets.push(secret);
+  }
+  return ok({ secret: secretDto(secret) });
+};
+
+handlers['secrets.delete'] = (ctx) => {
+  const name = ctx.params.name;
+  const index = state.secrets.findIndex((s) => s.name === name);
+  if (index === -1) throw notFound('secret not found');
+  if (state.apis.some((api) => api.secret_name === name)) {
+    throw conflict('secret is referenced by an api');
+  }
+  state.secrets.splice(index, 1);
+  return empty();
+};
+
+handlers['apis.list'] = () =>
+  ok({
+    apis: [...state.apis]
+      .sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(apiDto),
+  });
+
+handlers['apis.create'] = (ctx) => {
+  const b = ctx.body;
+  const candidate = {
+    id: allocId('api'),
+    protocol: String(b.protocol ?? '').trim().toLowerCase(),
+    base_url: String(b.base_url ?? '').trim(),
+    endpoint_mode: b.endpoint_mode,
+    fixed_host: b.fixed_host ?? '',
+    fixed_port: b.fixed_port ?? 0,
+    auth_mode: b.auth_mode,
+    auth_header: b.auth_header ?? '',
+    secret_name: b.secret_name ?? '',
+    extra_headers: normalizeHeaderMap(b.extra_headers, 'extra_headers'),
+    max_concurrency: b.max_concurrency,
+  };
+  validateApiFields(candidate);
+  const now = tick();
+  candidate.created_at = now;
+  candidate.updated_at = now;
+  candidate.revision = 1;
+  state.apis.push(candidate);
+  return ok({ api: apiDto(candidate) });
+};
+
+handlers['apis.get'] = (ctx) => {
+  const api = state.apis.find((a) => a.id === ctx.params.id);
+  if (!api) throw notFound('api not found');
+  return ok({ api: apiDto(api) });
+};
+
+handlers['apis.update'] = (ctx) => {
+  const current = state.apis.find((a) => a.id === ctx.params.id);
+  if (!current) throw notFound('api not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('api revision conflict', apiDto(current));
+  }
+  const b = ctx.body;
+  const next = {
+    ...cloneJson(current),
+    fixed_host: current.fixed_host ?? '',
+    fixed_port: current.fixed_port ?? 0,
+    auth_header: current.auth_header ?? '',
+    secret_name: current.secret_name ?? '',
+    extra_headers: cloneJson(current.extra_headers ?? {}),
+  };
+  for (const key of [
+    'protocol',
+    'base_url',
+    'endpoint_mode',
+    'fixed_host',
+    'auth_mode',
+    'auth_header',
+    'secret_name',
+  ]) {
+    if (b[key] !== undefined && b[key] !== null) next[key] = String(b[key]);
+  }
+  for (const key of ['fixed_port', 'max_concurrency']) {
+    if (b[key] !== undefined && b[key] !== null) next[key] = b[key];
+  }
+  if (b.extra_headers !== undefined) {
+    next.extra_headers = normalizeHeaderMap(b.extra_headers, 'extra_headers');
+  }
+  next.protocol = next.protocol.trim().toLowerCase();
+  next.base_url = next.base_url.trim();
+  validateApiFields(next);
+  next.updated_at = tick();
+  next.revision = current.revision + 1;
+  Object.assign(current, next);
+  return ok({ api: apiDto(current) });
+};
+
+handlers['apis.delete'] = (ctx) => {
+  const current = state.apis.find((a) => a.id === ctx.params.id);
+  if (!current) throw notFound('api not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('api revision conflict', apiDto(current));
+  }
+  if (state.connections.some((c) => c.api_id === current.id)) {
+    throw conflict('api is referenced by connections');
+  }
+  state.apis = state.apis.filter((a) => a.id !== current.id);
+  return empty();
+};
+
+handlers['apis.connections.list'] = (ctx) => {
+  const api = state.apis.find((a) => a.id === ctx.params.id);
+  if (!api) throw notFound('api not found');
+  return ok({
+    connections: state.connections.filter((c) => c.api_id === api.id).map(connectionDto),
+  });
+};
+
+handlers['apis.models.list'] = (ctx) => {
+  const api = state.apis.find((a) => a.id === ctx.params.id);
+  if (!api) throw notFound('api not found');
+  const models = state.models
+    .filter((m) => m.provider === api.protocol)
+    .map((m) => ({
+      id: m.model,
+      owned_by: m.provider,
+      context_window: m.context_window,
+      max_output_tokens: m.max_output_tokens,
+      mode: 'chat',
+      supports_vision: m.capabilities.includes('vision'),
+      supports_reasoning: m.capabilities.includes('reasoning'),
+      metadata_source: 'catalog',
+    }));
+  return ok({ models, warnings: [] });
+};
+
+handlers['apis.providers.list'] = (ctx) => {
+  const api = state.apis.find((a) => a.id === ctx.params.id);
+  if (!api) throw notFound('api not found');
+  const names = {
+    openai: 'OpenAI',
+    openrouter: 'OpenRouter',
+    nanogpt: 'NanoGPT',
+    koboldcpp: 'KoboldCpp',
+  };
+  return ok({
+    providers: [
+      {
+        id: api.protocol,
+        name: names[api.protocol] ?? api.protocol,
+        description: `Mock ${api.protocol} provider`,
+      },
+    ],
+  });
+};
+
+handlers['connections.list'] = (ctx) => {
+  const apiId = ctx.query.get('api_id') ?? '';
+  const rows = state.connections
+    .filter((c) => !apiId || c.api_id === apiId)
+    .sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return ok({ connections: rows.map(connectionDto) });
+};
+
+handlers['connections.create'] = (ctx) => {
+  const b = ctx.body;
+  const type = String(b.type ?? '').trim().toLowerCase();
+  const options = normalizeOptions(type === 'chat' || type === 'image' ? type : 'chat', b.options);
+  const candidate = {
+    id: allocId('conn'),
+    name: b.name ?? '',
+    type,
+    api_id: b.api_id,
+    model: b.model,
+    tokenizer: b.tokenizer ?? '',
+    context_size: b.context_size,
+    options,
+    provider_config: normalizeProviderConfig(b.provider_config),
+    extra_headers: normalizeHeaderMap(b.extra_headers, 'extra_headers'),
+    max_concurrency: b.max_concurrency,
+    scroll: normalizeScrollConfig(b.scroll),
+    cache_hints: normalizeCacheHints(b.cache_hints),
+    party: normalizePartyConfig(b.party),
+  };
+  validateConnectionFields(candidate);
+  const now = tick();
+  candidate.created_at = now;
+  candidate.updated_at = now;
+  candidate.revision = 1;
+  state.connections.push(candidate);
+  return ok({ connection: connectionDto(candidate) });
+};
+
+handlers['connections.get'] = (ctx) => {
+  const conn = state.connections.find((c) => c.id === ctx.params.id);
+  if (!conn) throw notFound('connection not found');
+  return ok({ connection: connectionDto(conn) });
+};
+
+handlers['connections.update'] = (ctx) => {
+  const current = state.connections.find((c) => c.id === ctx.params.id);
+  if (!current) throw notFound('connection not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('connection revision conflict', connectionDto(current));
+  }
+  const b = ctx.body;
+  const next = cloneJson(current);
+  for (const key of ['name', 'type', 'api_id', 'model', 'tokenizer']) {
+    if (b[key] !== undefined && b[key] !== null) next[key] = b[key];
+  }
+  if (b.context_size !== undefined && b.context_size !== null) next.context_size = b.context_size;
+  if (b.max_concurrency !== undefined && b.max_concurrency !== null) next.max_concurrency = b.max_concurrency;
+  if (b.extra_headers !== undefined) next.extra_headers = normalizeHeaderMap(b.extra_headers, 'extra_headers');
+  if (b.options !== undefined && b.options !== null) {
+    next.options = normalizeOptions(String(next.type ?? '').trim().toLowerCase(), b.options);
+  }
+  if (b.provider_config !== undefined) next.provider_config = normalizeProviderConfig(b.provider_config);
+  if (b.scroll !== undefined) next.scroll = normalizeScrollConfig(b.scroll);
+  if (b.cache_hints !== undefined) next.cache_hints = normalizeCacheHints(b.cache_hints);
+  if (b.party !== undefined) next.party = normalizePartyConfig(b.party);
+  validateConnectionFields(next);
+  next.updated_at = tick();
+  next.revision = current.revision + 1;
+  Object.assign(current, next);
+  return ok({ connection: connectionDto(current) });
+};
+
+handlers['connections.delete'] = (ctx) => {
+  const current = state.connections.find((c) => c.id === ctx.params.id);
+  if (!current) throw notFound('connection not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('connection revision conflict', connectionDto(current));
+  }
+  if (connectionReferenced(current.id)) {
+    throw conflict('connection is referenced');
+  }
+  state.connections = state.connections.filter((c) => c.id !== current.id);
+  return empty();
+};
+
+handlers['connections.test'] = (ctx) => {
+  const conn = state.connections.find((c) => c.id === ctx.params.id);
+  if (!conn) throw notFound('connection not found');
+  const api = state.apis.find((a) => a.id === conn.api_id);
+  if (!api) return ok({ ok: false, latency_ms: 0, error: 'api not found' });
+  if (api.secret_name && !state.secrets.some((s) => s.name === api.secret_name)) {
+    return ok({ ok: false, latency_ms: 0, error: 'secret not found' });
+  }
+  return ok({ ok: true, latency_ms: 12 });
+};
+
+handlers['models.lookup'] = (ctx) => {
+  const provider = (ctx.query.get('provider') ?? '').trim();
+  const model = (ctx.query.get('model') ?? '').trim();
+  const entry =
+    state.models.find(
+      (m) =>
+        (m.model === model || m.id === model) &&
+        (!provider || m.provider === provider || m.id === model),
+    ) ?? null;
+  if (!entry) return ok({ found: false, warnings: [] });
+  return ok({
+    found: true,
+    entry: {
+      provider: entry.provider,
+      model: entry.model,
+      context_window: entry.context_window,
+      max_output: entry.max_output_tokens,
+      capabilities: [...entry.capabilities],
+      raw: { id: entry.id, owned_by: entry.provider, context_window: entry.context_window },
+    },
+    warnings: [],
+  });
+};
+
+handlers['profile.config.get'] = () =>
+  ok({ values: cloneJson(state.profile.values ?? {}), revision: state.profile.revision });
+
+handlers['profile.config.patch'] = (ctx) => {
+  const out = applyProfilePatch(ctx, ctx.body.expected_revision, ctx.body.patch, ctx.body.clear);
+  return ok({ values: out.values, revision: out.revision });
+};
+
+handlers['profile.effective.get'] = () => ok({ values: effectiveProfileValues() });
+
+handlers['defaults.get'] = () =>
+  ok({
+    configs: cloneJson(state.defaults.configs),
+    defines: cloneJson(state.defaults.defines),
+    catalog_hash: state.defaults.catalog_version,
+    skipped: state.defaults.skipped === true,
+    provenance: buildDefaultsProvenance(),
+  });
+
+handlers['profile.seeds.apply'] = () => {
+  const applied = [];
+  for (const [path, value] of flattenLeaves(state.defaultsValues ?? {}, '', [])) {
+    if (getPath(state.profile.values ?? {}, path) === undefined) {
+      setPathMutable(state.profile.values, path, value);
+      applied.push(path);
+    }
+  }
+  if (applied.length > 0) {
+    state.profile.revision += 1;
+    state.profile.updated_at = tick();
+  }
+  applied.sort();
+  return ok({ applied, catalog_hash: state.defaults.catalog_version });
+};
+
+handlers['profile.seeds.skip'] = () => {
+  state.defaults.skipped = true;
+  state.defaults.skippedAt = tick();
+  return ok({ skipped: true, catalog_hash: state.defaults.catalog_version });
+};
+
+handlers['profile.seeds.reimport'] = (ctx) => {
+  const units = Array.isArray(ctx.body.units) ? ctx.body.units : [];
+  const leaves = Array.isArray(ctx.body.leaves) ? ctx.body.leaves : [];
+  const unitByID = new Map(Object.entries(state.defaultsValues ?? {}));
+  const leafByPath = new Map(flattenLeaves(state.defaultsValues ?? {}, '', []));
+  for (const raw of units) {
+    const id = String(raw ?? '').trim();
+    if (!unitByID.has(id)) throw bad('unknown seed unit', id);
+  }
+  for (const raw of leaves) {
+    const path = String(raw ?? '').trim();
+    if (!leafByPath.has(path)) throw bad('unknown seed leaf', path);
+  }
+  const applied = [];
+  for (const raw of units) {
+    const id = String(raw ?? '').trim();
+    const value = unitByID.get(id);
+    state.profile.values[id] = cloneJson(value);
+    for (const [path] of flattenLeaves(value ?? {}, id, [])) applied.push(path);
+  }
+  for (const raw of leaves) {
+    const path = String(raw ?? '').trim();
+    setPathMutable(state.profile.values, path, leafByPath.get(path));
+    applied.push(path);
+  }
+  const uniqueApplied = [...new Set(applied)].sort();
+  if (uniqueApplied.length > 0) {
+    state.profile.revision += 1;
+    state.profile.updated_at = tick();
+  }
+  return ok({
+    applied: uniqueApplied,
+    values: cloneJson(state.profile.values),
+    revision: state.profile.revision,
+    catalog_hash: state.defaults.catalog_version,
+  });
+};
+
+handlers['profile.reset'] = (ctx) => {
+  state.profile.values = cloneJson(state.defaultsValues);
+  state.profile.revision += 1;
+  state.profile.updated_at = tick();
+  state.defaults.skipped = false;
+  state.defaults.skippedAt = 0;
+  if (ctx.body.keep_connections === false) state.connections = [];
+  if (ctx.body.keep_secrets === false) state.secrets = [];
+  resetUiState();
+  return ok({
+    values: cloneJson(state.profile.values),
+    revision: state.profile.revision,
+    catalog_hash: state.defaults.catalog_version,
+  });
+};
+
+handlers['profile.regex.get'] = () =>
+  ok({ rules: cloneJson(readProfileRegex()), revision: state.profile.revision });
+
+handlers['profile.regex.put'] = (ctx) => {
+  const request = (ctx.body.rules?.request ?? []).map(normalizeRule);
+  const response = (ctx.body.rules?.response ?? []).map(normalizeRule);
+  const out = applyProfilePatch(
+    ctx,
+    ctx.body.expected_revision,
+    { prompting: { regex: { request, response } } },
+    undefined,
+  );
+  const stored = readProfileRegex();
+  return ok({ rules: { request: stored.request, response: stored.response }, revision: out.revision });
+};
+
+handlers['prompting.tokens'] = (ctx) => {
+  if (ctx.body.texts.length > 1024) {
+    throw bad('too many texts', 'at most 1024 texts per request');
+  }
+  if (ctx.body.connection_id) {
+    if (!state.connections.some((c) => c.id === ctx.body.connection_id)) {
+      throw notFound('connection not found');
+    }
+  }
+  return ok({
+    counts: ctx.body.texts.map((text) => countTokens(text)),
+    encoding: 'mock-cl100k',
+  });
+};
+
+handlers['scroll.shares'] = (ctx) => {
+  const b = ctx.body;
+  if (!Number.isInteger(b.mcw) || b.mcw <= 0) {
+    throw bad('invalid scroll shares', `context window (MCW) must be positive: got ${b.mcw}`);
+  }
+  const mode = typeof b.mode === 'string' && b.mode.trim() ? b.mode.trim() : 'simple';
+  const preset = typeof b.preset === 'string' && b.preset.trim() ? b.preset.trim() : 'balanced';
+  if (!['simple', 'advanced'].includes(mode)) throw bad('invalid scroll shares', 'mode must be simple or advanced');
+  const shares = isPlainObject(b.shares) ? b.shares : {};
+  const pct = (key, fallback) =>
+    typeof shares[key] === 'number' && Number.isFinite(shares[key]) ? shares[key] : fallback;
+  const verbatim = Math.max(0, Math.floor(b.mcw * pct('verbatim', 0.72)));
+  const compression = Math.max(0, Math.floor(b.mcw * pct('compression', 0.18)));
+  const reserved = Math.max(0, Math.floor(b.mcw * pct('reserved', 0.05)));
+  const summary = Math.max(0, Math.floor(b.mcw * pct('summary', 0.05)));
+  const targets = {
+    verbatim: verbatim + Math.max(0, b.mcw - (verbatim + compression + reserved + summary)),
+    compression,
+    reserved,
+    summary,
+  };
+  return ok({ mcw: b.mcw, mode, preset, targets, warnings: [] });
+};
+
+handlers['guided.get'] = () => ok(guidedCatalogView());
+
+handlers['guided.preview'] = (ctx) => ok(renderGuidedPreview(ctx.body));
+
+// --- Handlers: universes, characters, lorebooks, promptbook, quick replies,
+
+function validateLoreSpec(key, rawSpec) {
+  if (!isPlainObject(rawSpec)) {
+    throw bad('invalid lore entry spec', `${key}: spec must be a JSON object`);
+  }
+  const allowed = [
+    'enabled',
+    'description',
+    'compressed',
+    'compressed_at',
+    'compressed_model',
+    'transient',
+    'priority',
+    'ignore_budget',
+    'surfaces',
+    'scope',
+    'turn_type',
+    'on_turn_count',
+    'probability',
+    'match',
+  ];
+  for (const name of Object.keys(rawSpec)) {
+    if (!allowed.includes(name)) throw bad('invalid lore entry spec', `${key}: unknown field "${name}"`);
+  }
+  if (typeof rawSpec.description !== 'string' || rawSpec.description.trim() === '') {
+    throw bad('invalid lore entry spec', `${key}: description is required`);
+  }
+  if (rawSpec.enabled !== undefined && rawSpec.enabled !== null && typeof rawSpec.enabled !== 'boolean') {
+    throw bad('invalid lore entry spec', `${key}: enabled must be a boolean`);
+  }
+  if (rawSpec.transient !== undefined && typeof rawSpec.transient !== 'boolean') {
+    throw bad('invalid lore entry spec', `${key}: transient must be a boolean`);
+  }
+  if (rawSpec.ignore_budget !== undefined && typeof rawSpec.ignore_budget !== 'boolean') {
+    throw bad('invalid lore entry spec', `${key}: ignore_budget must be a boolean`);
+  }
+  if (rawSpec.priority !== undefined && rawSpec.priority !== null && !Number.isInteger(rawSpec.priority)) {
+    throw bad('invalid lore entry spec', `${key}: priority must be an integer`);
+  }
+  if (rawSpec.probability !== undefined && rawSpec.probability !== null) {
+    if (typeof rawSpec.probability !== 'number' || rawSpec.probability < 0 || rawSpec.probability > 100) {
+      throw bad('invalid lore entry spec', `${key}: probability must be 0..100`);
+    }
+  }
+  if (rawSpec.turn_type !== undefined && rawSpec.turn_type !== null) {
+    if (!['user', 'universe', 'any'].includes(rawSpec.turn_type)) {
+      throw bad('invalid lore entry spec', `${key}: turn_type must be user|universe|any`);
+    }
+  }
+  if (rawSpec.surfaces !== undefined && rawSpec.surfaces !== null) {
+    if (!Array.isArray(rawSpec.surfaces) || rawSpec.surfaces.some((s) => !['user', 'party', 'universe'].includes(s))) {
+      throw bad('invalid lore entry spec', `${key}: invalid surfaces`);
+    }
+  }
+  if (rawSpec.scope !== undefined && rawSpec.scope !== null && !isPlainObject(rawSpec.scope)) {
+    throw bad('invalid lore entry spec', `${key}: scope must be a JSON object`);
+  }
+  if (rawSpec.match !== undefined && rawSpec.match !== null && !isPlainObject(rawSpec.match)) {
+    throw bad('invalid lore entry spec', `${key}: match must be a JSON object`);
+  }
+  return cloneJson(rawSpec);
+}
+
+function validateScopeArray(scope) {
+  if (scope === undefined || scope === null) return [];
+  if (!Array.isArray(scope)) throw bad('invalid scope', 'scope must be an array of surfaces');
+  const out = [];
+  for (const raw of scope) {
+    if (!['user', 'party', 'universe'].includes(raw)) {
+      throw bad('invalid scope', `invalid surface "${raw}"`);
+    }
+    if (!out.includes(raw)) out.push(raw);
+  }
+  return out;
+}
+
+function validateCardData(data) {
+  if (!isPlainObject(data)) throw bad('invalid universe data', 'data must be a JSON object');
+  const out = cloneJson(data);
+  const checkInstructions = (list, label) => {
+    if (list === undefined) return;
+    if (!Array.isArray(list)) throw bad('invalid universe data', `${label} must be an array`);
+    const seen = new Set();
+    list.forEach((set, i) => {
+      if (!isPlainObject(set)) throw bad('invalid universe data', `${label}[${i}] must be an object`);
+      const name = typeof set.name === 'string' ? set.name.trim() : '';
+      if (!name) throw bad('instruction set name is required', `data.${label}[${i}].name`);
+      if (seen.has(name)) throw bad('duplicate card section name', name);
+      seen.add(name);
+      if (typeof set.instructions !== 'string' || set.instructions.trim() === '') {
+        throw bad('instruction text is required', `data.${label}[${i}].instructions`);
+      }
+      set.name = name;
+      if (set.scope !== undefined) set.scope = validateScopeArray(set.scope);
+    });
+  };
+  checkInstructions(out.instructions, 'instructions');
+  checkInstructions(out.post_instructions, 'post_instructions');
+  if (out.scenarios !== undefined) {
+    if (!Array.isArray(out.scenarios)) throw bad('invalid universe data', 'scenarios must be an array');
+    const seen = new Set();
+    out.scenarios.forEach((sc, i) => {
+      if (!isPlainObject(sc)) throw bad('invalid universe data', `scenarios[${i}] must be an object`);
+      const name = typeof sc.name === 'string' ? sc.name.trim() : '';
+      if (!name) throw bad('scenario name is required', `data.scenarios[${i}].name`);
+      if (seen.has(name)) throw bad('duplicate card section name', name);
+      seen.add(name);
+      sc.name = name;
+      if (sc.greetings !== undefined) {
+        if (!Array.isArray(sc.greetings) || sc.greetings.some((g) => typeof g !== 'string')) {
+          throw bad('invalid universe data', `scenarios[${i}].greetings must be an array of strings`);
+        }
+      }
+      if (sc.scope !== undefined) sc.scope = validateScopeArray(sc.scope);
+      if (sc.instruction !== undefined && typeof sc.instruction !== 'string') {
+        throw bad('invalid universe data', `scenarios[${i}].instruction must be a string`);
+      }
+    });
+  }
+  if (out.lorebook !== undefined) {
+    if (!Array.isArray(out.lorebook)) throw bad('invalid universe data', 'lorebook must be an array');
+    const seen = new Set();
+    out.lorebook.forEach((entry, i) => {
+      if (!isPlainObject(entry)) throw bad('invalid universe data', `lorebook[${i}] must be an object`);
+      const key = typeof entry.key === 'string' ? entry.key.trim() : '';
+      if (!key) throw bad('lore entry key is required', `data.lorebook[${i}].key`);
+      if (seen.has(key)) throw bad('duplicate lore entry key', key);
+      seen.add(key);
+      entry.key = key;
+      if (!Number.isInteger(entry.position)) entry.position = i;
+      entry.spec = validateLoreSpec(key, entry.spec);
+    });
+  }
+  if (out.cast !== undefined) {
+    if (!Array.isArray(out.cast)) throw bad('invalid universe data', 'cast must be an array');
+    const seen = new Set();
+    out.cast.forEach((row, i) => {
+      if (!isPlainObject(row)) throw bad('invalid universe data', `cast[${i}] must be an object`);
+      const key = typeof row.key === 'string' ? row.key.trim() : '';
+      if (!key) throw bad('cast key is required', `data.cast[${i}].key`);
+      if (seen.has(key)) throw bad('duplicate cast key', key);
+      seen.add(key);
+      row.key = key;
+      if (typeof row.name !== 'string' || row.name.trim() === '') {
+        throw bad('cast name is required', `data.cast[${i}].name`);
+      }
+      row.name = row.name.trim();
+      if (!isPlainObject(row.description) || typeof row.description.content !== 'string') {
+        throw bad('invalid universe data', `data.cast[${i}].description must be an object with content`);
+      }
+      if (!isPlainObject(row.notes) || typeof row.notes.content !== 'string') {
+        throw bad('invalid universe data', `data.cast[${i}].notes must be an object with content`);
+      }
+    });
+  }
+  if (out.extensions !== undefined) {
+    if (!Array.isArray(out.extensions)) throw bad('invalid universe data', 'extensions must be an array');
+    const seen = new Set();
+    out.extensions.forEach((def, i) => {
+      if (!isPlainObject(def)) throw bad('invalid extension definition', `data.extensions[${i}] must be an object`);
+      const uid = typeof def.ext_uid === 'string' ? def.ext_uid.trim() : '';
+      if (!uid) throw bad('extension definition ext_uid is required', `data.extensions[${i}].ext_uid`);
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(uid)) {
+        throw bad('invalid extension definition', `extension.ext_uid "${uid}" is invalid`);
+      }
+      if (seen.has(uid)) throw bad('duplicate extension definition ext_uid', uid);
+      seen.add(uid);
+      def.ext_uid = uid;
+    });
+  }
+  return out;
+}
+
+function validateSheetData(data) {
+  if (!isPlainObject(data)) throw bad('invalid character data', 'data must be a JSON object');
+  const out = cloneJson(data);
+  for (const field of ['description', 'notes']) {
+    const entry = out[field];
+    if (!isPlainObject(entry) || typeof entry.content !== 'string') {
+      throw bad('invalid character data', `${field} must be an object with content`);
+    }
+  }
+  if (out.entries !== undefined) {
+    if (!Array.isArray(out.entries)) throw bad('invalid character data', 'entries must be an array');
+    const seen = new Set();
+    out.entries.forEach((entry, i) => {
+      if (!isPlainObject(entry)) throw bad('invalid character data', `entries[${i}] must be an object`);
+      const key = typeof entry.key === 'string' ? entry.key.trim() : '';
+      if (!key) throw bad('lore entry key is required', `data.entries[${i}].key`);
+      if (seen.has(key)) throw bad('duplicate lore entry key', key);
+      seen.add(key);
+      entry.key = key;
+      if (!Number.isInteger(entry.position)) entry.position = i;
+      entry.spec = validateLoreSpec(key, entry.spec);
+    });
+  }
+  return out;
+}
+
+function cardDto(card) {
+  return {
+    id: card.id,
+    name: card.name,
+    display_name: card.display_name,
+    created_by: card.created_by ?? '',
+    version: card.version ?? '1.0',
+    tags: cleanTags(card.tags),
+    data: cloneJson(card.data ?? {}),
+    fingerprint: card.fingerprint,
+    created_at: card.created_at,
+    updated_at: card.updated_at,
+    revision: card.revision,
+  };
+}
+
+function sheetDto(sheet) {
+  return {
+    id: sheet.id,
+    name: sheet.name,
+    display_name: sheet.display_name,
+    created_by: sheet.created_by ?? '',
+    version: sheet.version ?? '1.0',
+    tags: cleanTags(sheet.tags),
+    persona: sheet.persona === true,
+    data: cloneJson(sheet.data ?? {}),
+    fingerprint: sheet.fingerprint,
+    created_at: sheet.created_at,
+    updated_at: sheet.updated_at,
+    revision: sheet.revision,
+  };
+}
+
+function bookDto(book) {
+  return {
+    id: book.id,
+    name: book.name,
+    home: book.home ?? 'user',
+    created_by: book.created_by ?? '',
+    version: book.version ?? '1.0',
+    tags: cleanTags(book.tags),
+    created_at: book.created_at,
+    updated_at: book.updated_at,
+    revision: book.revision,
+  };
+}
+
+function entryRecordDto(entry) {
+  return {
+    id: entry.id,
+    book_id: entry.book_id,
+    key: entry.key,
+    position: entry.position,
+    spec: cloneJson(entry.spec),
+    created_at: entry.created_at,
+    updated_at: entry.updated_at,
+    revision: entry.revision,
+  };
+}
+
+function promptbookDto(entry) {
+  return {
+    id: entry.id,
+    name: entry.name,
+    placement: entry.placement,
+    text: entry.text,
+    scope: Array.isArray(entry.scope) ? [...entry.scope] : [],
+    created_by: entry.created_by ?? '',
+    version: entry.version ?? '1.0',
+    tags: cleanTags(entry.tags),
+    fingerprint: entry.fingerprint,
+    created_at: entry.created_at,
+    updated_at: entry.updated_at,
+    revision: entry.revision,
+  };
+}
+
+function quickReplyDto(entry) {
+  return {
+    id: entry.id,
+    name: entry.name,
+    shortcut: entry.shortcut ?? '',
+    text: entry.text,
+    category: entry.category ?? '',
+    position: typeof entry.position === 'number' ? entry.position : 0,
+    created_at: entry.created_at,
+    updated_at: entry.updated_at,
+    revision: entry.revision,
+  };
+}
+
+function findUniverse(id) {
+  return state.universes.find((u) => u.id === id) ?? null;
+}
+
+function findCharacter(id) {
+  return state.characters.find((c) => c.id === id) ?? null;
+}
+
+function findBook(id) {
+  return state.lorebooks.find((b) => b.id === id) ?? null;
+}
+
+function validateCardInputForWrite(ctx, body) {
+  const name = String(body.name ?? '').trim();
+  if (!name) throw bad('universe name is required', 'name');
+  const data = validateCardData(body.data);
+  return {
+    name,
+    display_name: humanDisplayName(name),
+    created_by: String(body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin',
+    version: String(body.version ?? '1.0').trim() || '1.0',
+    tags: cleanTags(body.tags),
+    data,
+  };
+}
+
+function validateSheetInputForWrite(ctx, body) {
+  const name = String(body.name ?? '').trim();
+  if (!name) throw bad('character name is required', 'name');
+  const data = validateSheetData(body.data);
+  return {
+    name,
+    display_name: humanDisplayName(name),
+    created_by: String(body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin',
+    version: String(body.version ?? '1.0').trim() || '1.0',
+    tags: cleanTags(body.tags),
+    persona: body.persona === true,
+    data,
+  };
+}
+
+handlers['universes.list'] = () =>
+  ok({
+    universes: [...state.universes]
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .map(cardDto),
+  });
+
+handlers['universes.create'] = (ctx) => {
+  const prepared = validateCardInputForWrite(ctx, ctx.body);
+  const existing = state.universes.find((u) => u.name === prepared.name);
+  if (existing) throw conflict(`universe "${prepared.name}" already exists`, cardDto(existing));
+  const now = tick();
+  const card = {
+    id: allocId('u'),
+    ...prepared,
+    fingerprint: simpleFingerprint({ ...prepared }),
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  state.universes.push(card);
+  return ok({ universe: cardDto(card) });
+};
+
+handlers['universes.get'] = (ctx) => {
+  const card = findUniverse(ctx.params.id);
+  if (!card) throw notFound('universe not found');
+  return ok({ universe: cardDto(card) });
+};
+
+handlers['universes.update'] = (ctx) => {
+  const current = findUniverse(ctx.params.id);
+  if (!current) throw notFound('universe not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('universe revision conflict', cardDto(current));
+  }
+  const prepared = validateCardInputForWrite(ctx, ctx.body);
+  const other = state.universes.find((u) => u.id !== current.id && u.name === prepared.name);
+  if (other) throw conflict(`universe "${prepared.name}" already exists`, cardDto(other));
+  Object.assign(current, prepared, {
+    fingerprint: simpleFingerprint({ ...prepared }),
+    updated_at: tick(),
+    revision: current.revision + 1,
+  });
+  return ok({ universe: cardDto(current) });
+};
+
+handlers['universes.delete'] = (ctx) => {
+  const current = findUniverse(ctx.params.id);
+  if (!current) throw notFound('universe not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('universe revision conflict', cardDto(current));
+  }
+  state.universes = state.universes.filter((u) => u.id !== current.id);
+  if (state.media.universe[current.id]) delete state.media.universe[current.id];
+  return empty();
+};
+
+handlers['characters.list'] = () =>
+  ok({
+    characters: [...state.characters]
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .map(sheetDto),
+  });
+
+handlers['characters.create'] = (ctx) => {
+  const prepared = validateSheetInputForWrite(ctx, ctx.body);
+  const existing = state.characters.find((c) => c.name === prepared.name);
+  if (existing) throw conflict(`character "${prepared.name}" already exists`, sheetDto(existing));
+  const now = tick();
+  const sheet = {
+    id: allocId('ch'),
+    ...prepared,
+    fingerprint: simpleFingerprint({ ...prepared }),
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  state.characters.push(sheet);
+  return ok({ character: sheetDto(sheet) });
+};
+
+handlers['characters.get'] = (ctx) => {
+  const sheet = findCharacter(ctx.params.id);
+  if (!sheet) throw notFound('character not found');
+  return ok({ character: sheetDto(sheet) });
+};
+
+handlers['characters.update'] = (ctx) => {
+  const current = findCharacter(ctx.params.id);
+  if (!current) throw notFound('character not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('character revision conflict', sheetDto(current));
+  }
+  const prepared = validateSheetInputForWrite(ctx, ctx.body);
+  const other = state.characters.find((c) => c.id !== current.id && c.name === prepared.name);
+  if (other) throw conflict(`character "${prepared.name}" already exists`, sheetDto(other));
+  Object.assign(current, prepared, {
+    fingerprint: simpleFingerprint({ ...prepared }),
+    updated_at: tick(),
+    revision: current.revision + 1,
+  });
+  return ok({ character: sheetDto(current) });
+};
+
+handlers['characters.delete'] = (ctx) => {
+  const current = findCharacter(ctx.params.id);
+  if (!current) throw notFound('character not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('character revision conflict', sheetDto(current));
+  }
+  state.characters = state.characters.filter((c) => c.id !== current.id);
+  if (state.media.character[current.id]) delete state.media.character[current.id];
+  return empty();
+};
+
+// --- Lorebooks ---------------------------------------------------------------
+
+handlers['lorebooks.list'] = () =>
+  ok({
+    lorebooks: [...state.lorebooks]
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .map(bookDto),
+  });
+
+handlers['lorebooks.create'] = (ctx) => {
+  const name = String(ctx.body.name ?? '').trim();
+  if (!name) throw bad('lorebook name is required', 'name');
+  const existing = state.lorebooks.find((b) => b.name === name);
+  if (existing) throw conflict(`lorebook "${name}" already exists`, bookDto(existing));
+  const now = tick();
+  const book = {
+    id: allocId('lb'),
+    name,
+    home: 'user',
+    created_by: String(ctx.body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin',
+    version: String(ctx.body.version ?? '1.0').trim() || '1.0',
+    tags: cleanTags(ctx.body.tags),
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  state.lorebooks.push(book);
+  state.lorebookEntries[book.id] = [];
+  return ok({ lorebook: bookDto(book) });
+};
+
+handlers['lorebooks.get'] = (ctx) => {
+  const book = findBook(ctx.params.id);
+  if (!book) throw notFound('lorebook not found');
+  const entries = (state.lorebookEntries[book.id] ?? [])
+    .slice()
+    .sort((a, b) => a.position - b.position || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) || (a.id < b.id ? -1 : 1));
+  return ok({ lorebook: bookDto(book), entries: entries.map(entryRecordDto) });
+};
+
+handlers['lorebooks.update'] = (ctx) => {
+  const current = findBook(ctx.params.id);
+  if (!current) throw notFound('lorebook not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('lorebook revision conflict', bookDto(current));
+  }
+  const name = String(ctx.body.name ?? '').trim();
+  if (!name) throw bad('lorebook name is required', 'name');
+  const other = state.lorebooks.find((b) => b.id !== current.id && b.name === name);
+  if (other) throw conflict(`lorebook "${name}" already exists`, bookDto(other));
+  current.name = name;
+  if (ctx.body.created_by !== undefined) current.created_by = String(ctx.body.created_by ?? '').trim();
+  if (ctx.body.version !== undefined) current.version = String(ctx.body.version ?? '1.0').trim() || '1.0';
+  if (ctx.body.tags !== undefined) current.tags = cleanTags(ctx.body.tags);
+  current.updated_at = tick();
+  current.revision += 1;
+  return ok({ lorebook: bookDto(current) });
+};
+
+handlers['lorebooks.delete'] = (ctx) => {
+  const current = findBook(ctx.params.id);
+  if (!current) throw notFound('lorebook not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('lorebook revision conflict', bookDto(current));
+  }
+  state.lorebooks = state.lorebooks.filter((b) => b.id !== current.id);
+  delete state.lorebookEntries[current.id];
+  return empty();
+};
+
+handlers['lorebooks.entries.list'] = (ctx) => {
+  const book = findBook(ctx.params.id);
+  if (!book) throw notFound('lorebook not found');
+  const entries = (state.lorebookEntries[book.id] ?? [])
+    .slice()
+    .sort((a, b) => a.position - b.position || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) || (a.id < b.id ? -1 : 1));
+  return ok({ entries: entries.map(entryRecordDto) });
+};
+
+handlers['lorebooks.entries.create'] = (ctx) => {
+  const book = findBook(ctx.params.id);
+  if (!book) throw notFound('lorebook not found');
+  const key = String(ctx.body.key ?? '').trim();
+  if (!key) throw bad('lore entry key is required', 'key');
+  const spec = validateLoreSpec(key, ctx.body.spec);
+  const entries = (state.lorebookEntries[book.id] ??= []);
+  if (entries.some((e) => e.key === key)) {
+    throw conflict(`lore entry "${key}" already exists`, entryRecordDto(entries.find((e) => e.key === key)));
+  }
+  const position = typeof ctx.body.position === 'number' ? ctx.body.position : 0;
+  const now = tick();
+  const entry = {
+    id: allocId('le'),
+    book_id: book.id,
+    key,
+    position,
+    spec,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  entries.push(entry);
+  return ok({ entry: entryRecordDto(entry) });
+};
+
+handlers['lorebooks.entries.update'] = (ctx) => {
+  const book = findBook(ctx.params.id);
+  if (!book) throw notFound('lorebook not found');
+  const entries = state.lorebookEntries[book.id] ?? [];
+  const current = entries.find((e) => e.id === ctx.params.entryId);
+  if (!current) throw notFound('lore entry not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('lore entry revision conflict', entryRecordDto(current));
+  }
+  const patch = ctx.body;
+  let key = current.key;
+  if (patch.key !== undefined && patch.key !== null) {
+    key = String(patch.key).trim();
+    if (!key) throw bad('lore entry key is required', 'key');
+    const other = entries.find((e) => e.id !== current.id && e.key === key);
+    if (other) throw conflict(`lore entry "${key}" already exists`, entryRecordDto(other));
+  }
+  let spec = current.spec;
+  if (patch.spec !== undefined) spec = validateLoreSpec(key, patch.spec);
+  const position = patch.position !== undefined && patch.position !== null ? patch.position : current.position;
+  current.key = key;
+  current.spec = spec;
+  current.position = position;
+  current.updated_at = tick();
+  current.revision += 1;
+  return ok({ entry: entryRecordDto(current) });
+};
+
+handlers['lorebooks.entries.delete'] = (ctx) => {
+  const book = findBook(ctx.params.id);
+  if (!book) throw notFound('lorebook not found');
+  const entries = state.lorebookEntries[book.id] ?? [];
+  const current = entries.find((e) => e.id === ctx.params.entryId);
+  if (!current) throw notFound('lore entry not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('lore entry revision conflict', entryRecordDto(current));
+  }
+  state.lorebookEntries[book.id] = entries.filter((e) => e.id !== current.id);
+  return empty();
+};
+
+// --- Promptbook ---------------------------------------------------------------
+
+function validatePromptbookInput(ctx, body) {
+  const name = String(body.name ?? '').trim();
+  if (!name) throw bad('promptbook name is required', 'name');
+  const text = String(body.text ?? '').trim();
+  if (!text) throw bad('promptbook text is required', 'text');
+  const placement = String(body.placement ?? '').trim();
+  if (!['instruction', 'post'].includes(placement)) {
+    throw bad('invalid promptbook placement', 'placement must be instruction|post');
+  }
+  const scope = validateScopeArray(body.scope);
+  const createdBy = String(body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin';
+  const version = String(body.version ?? '1.0').trim() || '1.0';
+  const tags = cleanTags(body.tags);
+  return { name, placement, text, scope, created_by: createdBy, version, tags };
+}
+
+handlers['promptbook.list'] = () =>
+  ok({
+    entries: [...state.promptbook]
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .map(promptbookDto),
+  });
+
+handlers['promptbook.create'] = (ctx) => {
+  const prepared = validatePromptbookInput(ctx, ctx.body);
+  const existing = state.promptbook.find((e) => e.name === prepared.name);
+  if (existing) throw conflict(`promptbook entry "${prepared.name}" already exists`, promptbookDto(existing));
+  const now = tick();
+  const entry = {
+    id: allocId('pb'),
+    ...prepared,
+    fingerprint: simpleFingerprint(prepared),
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  state.promptbook.push(entry);
+  return ok({ entry: promptbookDto(entry) });
+};
+
+handlers['promptbook.get'] = (ctx) => {
+  const entry = state.promptbook.find((e) => e.id === ctx.params.id);
+  if (!entry) throw notFound('promptbook entry not found');
+  return ok({ entry: promptbookDto(entry) });
+};
+
+handlers['promptbook.update'] = (ctx) => {
+  const current = state.promptbook.find((e) => e.id === ctx.params.id);
+  if (!current) throw notFound('promptbook entry not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('promptbook revision conflict', promptbookDto(current));
+  }
+  const prepared = validatePromptbookInput(ctx, ctx.body);
+  const other = state.promptbook.find((e) => e.id !== current.id && e.name === prepared.name);
+  if (other) throw conflict(`promptbook entry "${prepared.name}" already exists`, promptbookDto(other));
+  Object.assign(current, prepared, {
+    fingerprint: simpleFingerprint(prepared),
+    updated_at: tick(),
+    revision: current.revision + 1,
+  });
+  return ok({ entry: promptbookDto(current) });
+};
+
+handlers['promptbook.delete'] = (ctx) => {
+  const current = state.promptbook.find((e) => e.id === ctx.params.id);
+  if (!current) throw notFound('promptbook entry not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('promptbook revision conflict', promptbookDto(current));
+  }
+  state.promptbook = state.promptbook.filter((e) => e.id !== current.id);
+  return empty();
+};
+
+// --- Quick replies ------------------------------------------------------------
+
+function normalizeShortcutInput(raw) {
+  let shortcut = String(raw ?? '').trim();
+  if (!shortcut) return '';
+  if (!shortcut.startsWith('/')) shortcut = `/${shortcut}`;
+  shortcut = shortcut.toLowerCase();
+  if (shortcut.length < 2 || !/^\/[a-z0-9_-]+$/.test(shortcut)) {
+    throw bad('invalid quick-reply shortcut', 'shortcut may contain only letters, digits, _ and -');
+  }
+  if (RESERVED_SHORTCUTS.has(shortcut.slice(1))) {
+    throw bad('invalid quick-reply shortcut', 'shortcut is a reserved command name');
+  }
+  return shortcut;
+}
+
+function nextQuickReplyPosition() {
+  return state.quickReplies.reduce((max, q) => Math.max(max, q.position ?? 0), -1) + 1;
+}
+
+function validateQuickReplyInput(body, { requireShortcut = false } = {}) {
+  const name = String(body.name ?? '').trim();
+  if (!name) throw bad('quick reply name is required', 'name');
+  const text = String(body.text ?? '').trim();
+  if (!text) throw bad('quick reply text is required', 'text');
+  const category = String(body.category ?? '').trim();
+  const shortcut = normalizeShortcutInput(body.shortcut);
+  if (requireShortcut && !shortcut) throw bad('quick reply shortcut is required', 'shortcut');
+  return { name, text, category, shortcut };
+}
+
+handlers['quickReplies.list'] = () =>
+  ok({
+    entries: [...state.quickReplies]
+      .sort((a, b) => a.position - b.position || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.id < b.id ? -1 : 1))
+      .map(quickReplyDto),
+  });
+
+handlers['quickReplies.create'] = (ctx) => {
+  const prepared = validateQuickReplyInput(ctx.body);
+  const dupName = state.quickReplies.find((q) => q.name === prepared.name);
+  if (dupName) throw conflict(`quick reply "${prepared.name}" already exists`, quickReplyDto(dupName));
+  if (prepared.shortcut) {
+    const dupShortcut = state.quickReplies.find((q) => q.shortcut.toLowerCase() === prepared.shortcut);
+    if (dupShortcut) {
+      throw conflict(`quick reply shortcut "${prepared.shortcut}" is already in use`, quickReplyDto(dupShortcut));
+    }
+  }
+  const now = tick();
+  const entry = {
+    id: allocId('qr'),
+    ...prepared,
+    position: nextQuickReplyPosition(),
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  state.quickReplies.push(entry);
+  return ok({ entry: quickReplyDto(entry) });
+};
+
+handlers['quickReplies.update'] = (ctx) => {
+  const current = state.quickReplies.find((q) => q.id === ctx.params.id);
+  if (!current) throw notFound('quick reply not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('quick reply revision conflict', quickReplyDto(current));
+  }
+  const prepared = validateQuickReplyInput({
+    ...ctx.body,
+    category: ctx.body.category ?? current.category,
+    shortcut: ctx.body.shortcut ?? current.shortcut,
+  });
+  const dupName = state.quickReplies.find((q) => q.id !== current.id && q.name === prepared.name);
+  if (dupName) throw conflict(`quick reply "${prepared.name}" already exists`, quickReplyDto(dupName));
+  if (prepared.shortcut) {
+    const dupShortcut = state.quickReplies.find(
+      (q) => q.id !== current.id && q.shortcut.toLowerCase() === prepared.shortcut,
+    );
+    if (dupShortcut) {
+      throw conflict(`quick reply shortcut "${prepared.shortcut}" is already in use`, quickReplyDto(dupShortcut));
+    }
+  }
+  current.name = prepared.name;
+  current.text = prepared.text;
+  current.category = prepared.category;
+  current.shortcut = prepared.shortcut;
+  current.updated_at = tick();
+  current.revision += 1;
+  return ok({ entry: quickReplyDto(current) });
+};
+
+handlers['quickReplies.delete'] = (ctx) => {
+  const current = state.quickReplies.find((q) => q.id === ctx.params.id);
+  if (!current) throw notFound('quick reply not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('quick reply revision conflict', quickReplyDto(current));
+  }
+  state.quickReplies = state.quickReplies.filter((q) => q.id !== current.id);
+  return empty();
+};
+
+handlers['quickReplies.reorder'] = (ctx) => {
+  const list = [...state.quickReplies].sort(
+    (a, b) => a.position - b.position || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.id < b.id ? -1 : 1),
+  );
+  const byID = new Map(list.map((q) => [q.id, q]));
+  const ordered = [];
+  const seen = new Set();
+  for (const id of ctx.body.ids) {
+    const trimmed = String(id ?? '').trim();
+    if (!byID.has(trimmed) || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    ordered.push(byID.get(trimmed));
+  }
+  for (const q of list) if (!seen.has(q.id)) ordered.push(q);
+  ordered.forEach((q, index) => {
+    if (q.position !== index) {
+      q.position = index;
+      q.updated_at = tick();
+      q.revision += 1;
+    }
+  });
+  ordered.sort((a, b) => a.position - b.position || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.id < b.id ? -1 : 1));
+  return ok({ entries: ordered.map(quickReplyDto) });
+};
+
+// --- Entity media -------------------------------------------------------------
+
+function entityExists(kind, id) {
+  return kind === 'character' ? Boolean(findCharacter(id)) : Boolean(findUniverse(id));
+}
+
+function entityNotFound(kind) {
+  return notFound(kind === 'character' ? 'character not found' : 'universe not found');
+}
+
+function splitTags(values) {
+  const out = [];
+  for (const raw of values) {
+    const text = String(raw ?? '').replace(/\r\n?/g, '\n');
+    for (const piece of text.split(/[,\n]/)) {
+      const tag = piece.trim();
+      if (tag) out.push(tag);
+    }
+  }
+  return out;
+}
+
+function normalizeGalleryTags(values) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of values) {
+    let tag = String(raw ?? '').trim();
+    if (!tag) continue;
+    tag = [...tag].slice(0, MAX_GALLERY_TAG_RUNES).join('').trim();
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    out.push(tag);
+    if (out.length >= MAX_GALLERY_TAGS) break;
+  }
+  return out;
+}
+
+function normalizeGalleryNote(note) {
+  const text = String(note ?? '').trim();
+  return [...text].slice(0, MAX_GALLERY_NOTE_RUNES).join('').trim();
+}
+
+function parseEntityMediaUpload(ctx) {
+  const ct = String(ctx.contentType ?? '').trim();
+  let mediaType = '';
+  const params = {};
+  if (ct) {
+    const parts = ct.split(';');
+    mediaType = parts[0].trim().toLowerCase();
+    for (const part of parts.slice(1)) {
+      const idx = part.indexOf('=');
+      if (idx === -1) continue;
+      const key = part.slice(0, idx).trim().toLowerCase();
+      let value = part.slice(idx + 1).trim();
+      if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
+      params[key] = value;
+    }
+  }
+  if (mediaType === 'multipart/form-data') {
+    const boundary = params.boundary ?? '';
+    if (!boundary) {
+      throw new HttpError(415, 'validation', 'multipart/form-data boundary is required');
+    }
+    const limit = MAX_GALLERY_FILE_BYTES + 64 * 1024;
+    if (ctx.rawBody.length > limit) {
+      throw new HttpError(413, 'validation', 'request body is too large', { limit });
+    }
+    const parsed = parseMultipart(ctx.rawBody, ct);
+    const file = parsed.files.find((f) => f.field === 'file' || f.field === 'image') ?? parsed.files[0] ?? null;
+    const tags = splitTags([parsed.fields.tags ?? '']);
+    const note = parsed.fields.note ?? '';
+    return { data: file ? file.data : Buffer.alloc(0), tags, note };
+  }
+  if (mediaType === 'image/png' || mediaType === 'image/jpeg' || mediaType === 'image/webp' || mediaType === 'image/gif' || mediaType === '') {
+    if (ctx.rawBody.length > MAX_GALLERY_FILE_BYTES) {
+      throw new HttpError(413, 'validation', 'request body is too large', { limit: MAX_GALLERY_FILE_BYTES });
+    }
+    const tags = splitTags(ctx.query.getAll('tags'));
+    return { data: ctx.rawBody, tags, note: ctx.query.get('note') ?? '' };
+  }
+  throw new HttpError(
+    415,
+    'validation',
+    'Content-Type must be multipart/form-data or image/png|jpeg|webp|gif',
+  );
+}
+
+function prepareGalleryImage(data) {
+  if (!data || data.length === 0) {
+    throw bad('image file is required', 'file is empty');
+  }
+  if (data.length > MAX_GALLERY_FILE_BYTES) {
+    throw bad('image file is too large', `${data.length} bytes exceeds ${MAX_GALLERY_FILE_BYTES}`);
+  }
+  const mime = detectImageMime(data);
+  if (!mime) {
+    throw bad('unsupported image type', 'file must be png, jpeg, webp, or gif');
+  }
+  return mime;
+}
+
+function listEntityMedia(ctx, kind) {
+  const id = ctx.params.id;
+  if (!entityExists(kind, id)) throw entityNotFound(kind);
+  const assets = state.media[kind][id] ?? [];
+  const sorted = [...assets].sort(
+    (a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  return ok({ assets: sorted.map(entityMediaAssetDto) });
+}
+
+function uploadEntityMedia(ctx, kind) {
+  const id = ctx.params.id;
+  if (!entityExists(kind, id)) throw entityNotFound(kind);
+  const upload = parseEntityMediaUpload(ctx);
+  const mime = prepareGalleryImage(upload.data);
+  const tags = normalizeGalleryTags(upload.tags);
+  const note = normalizeGalleryNote(upload.note);
+  const now = tick();
+  const asset = {
+    id: allocId('ga'),
+    mime,
+    size_bytes: upload.data.length,
+    tags,
+    note,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+    _bytes: Buffer.from(upload.data),
+  };
+  (state.media[kind][id] ??= []).push(asset);
+  return ok(entityMediaAssetDto(asset));
+}
+
+function updateEntityMedia(ctx, kind) {
+  const id = ctx.params.id;
+  if (!entityExists(kind, id)) throw entityNotFound(kind);
+  const assets = state.media[kind][id] ?? [];
+  const current = assets.find((a) => a.id === ctx.params.assetID);
+  if (!current) throw notFound('media asset not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('media asset revision conflict', entityMediaAssetDto(current));
+  }
+  current.tags = normalizeGalleryTags(ctx.body.tags);
+  current.note = normalizeGalleryNote(ctx.body.note);
+  current.updated_at = tick();
+  current.revision += 1;
+  return ok(entityMediaAssetDto(current));
+}
+
+function deleteEntityMedia(ctx, kind) {
+  const id = ctx.params.id;
+  if (!entityExists(kind, id)) throw entityNotFound(kind);
+  const assets = state.media[kind][id] ?? [];
+  const current = assets.find((a) => a.id === ctx.params.assetID);
+  if (!current) throw notFound('media asset not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('media asset revision conflict', entityMediaAssetDto(current));
+  }
+  state.media[kind][id] = assets.filter((a) => a.id !== current.id);
+  return empty();
+}
+
+function entityMediaBytes(ctx, kind) {
+  const id = ctx.params.id;
+  if (!entityExists(kind, id)) throw entityNotFound(kind);
+  const assets = state.media[kind][id] ?? [];
+  const asset = assets.find((a) => a.id === ctx.params.assetID);
+  if (!asset) throw notFound('media asset not found');
+  const bytes = asset._bytes ?? Buffer.alloc(0);
+  sendBytes(ctx.res, 200, ctx.reqId, bytes, asset.mime, {
+    'Cache-Control': 'private, max-age=3600',
+  });
+  return undefined;
+}
+
+for (const [kind, prefix] of [
+  ['character', 'characters'],
+  ['universe', 'universes'],
+]) {
+  handlers[`${prefix}.media.list`] = (ctx) => listEntityMedia(ctx, kind);
+  handlers[`${prefix}.media.upload`] = (ctx) => uploadEntityMedia(ctx, kind);
+  handlers[`${prefix}.media.update`] = (ctx) => updateEntityMedia(ctx, kind);
+  handlers[`${prefix}.media.delete`] = (ctx) => deleteEntityMedia(ctx, kind);
+  handlers[`${prefix}.media.bytes`] = (ctx) => entityMediaBytes(ctx, kind);
+}
+
+// --- Shared files, library templates, bundles ---------------------------------
+
+function sharedRoot(ctx) {
+  const root = String(ctx.query.get('root') ?? '').trim();
+  return root === '' ? 'public' : root;
+}
+
+handlers['shared.files.list'] = (ctx) => {
+  const root = sharedRoot(ctx);
+  if (root !== 'public' && root !== 'profile') {
+    throw bad('invalid shared root', 'root must be public or profile');
+  }
+  const entries = state.sharing[root] ?? new Map();
+  const files = [...entries.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([name, info]) => ({
+      name,
+      size: info.content.length,
+      modified_at: info.modified_at,
+    }));
+  return ok({ files });
+};
+
+handlers['shared.files.download'] = (ctx) => {
+  const root = sharedRoot(ctx);
+  if (root !== 'public' && root !== 'profile') {
+    throw bad('invalid shared root', 'root must be public or profile');
+  }
+  const name = ctx.params.name;
+  if (
+    !name ||
+    name.includes('/') ||
+    name.includes('\\') ||
+    name === '.' ||
+    name === '..' ||
+    name.startsWith('.') ||
+    name.endsWith('.')
+  ) {
+    throw bad('invalid shared file name', name);
+  }
+  const ext = name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : '';
+  if (!['.json', '.md', '.txt', '.zst'].includes(ext)) {
+    throw bad('shared file type is not allowed', ext);
+  }
+  const info = (state.sharing[root] ?? new Map()).get(name);
+  if (!info) throw notFound('shared file not found');
+  const contentType =
+    ext === '.json'
+      ? 'application/json'
+      : ext === '.md' || ext === '.txt'
+        ? 'text/plain; charset=utf-8'
+        : 'application/zstd';
+  sendBytes(ctx.res, 200, ctx.reqId, info.content, contentType);
+  return undefined;
+};
+
+function templateItemFor(kind, name) {
+  const list = kind === 'universe' ? state.templates.universes : state.templates.characters;
+  const tpl = list.find((t) => t.name === name);
+  if (!tpl) {
+    throw bad(kind === 'universe' ? 'unknown universe template' : 'unknown character template', name);
+  }
+  if (kind === 'universe') {
+    return {
+      name: tpl.name,
+      created_by: 'system',
+      version: '1.0',
+      tags: ['template'],
+      data: {
+        instructions: [
+          {
+            name: 'Setting',
+            instructions: `${tpl.display_name} template instructions: keep the scene grounded and responsive.`,
+            scope: ['user', 'party', 'universe'],
+          },
+        ],
+      },
+    };
+  }
+  return {
+    name: tpl.name,
+    created_by: 'system',
+    version: '1.0',
+    tags: ['template'],
+    persona: false,
+    data: {
+      description: { content: `${tpl.display_name} template description.` },
+      notes: { content: `${tpl.display_name} template notes.` },
+    },
+  };
+}
+
+function importMode(raw) {
+  const mode = String(raw ?? '').trim().toLowerCase();
+  if (mode === '' || mode === 'skip') return 'skip';
+  if (mode === 'overwrite' || mode === 'copy') return mode;
+  throw bad('invalid import mode', `mode "${raw}" must be skip, overwrite, or copy`);
+}
+
+handlers['library.templates.list'] = () => {
+  const universes = state.templates.universes.map((t) => ({
+    name: t.name,
+    display_name: t.display_name,
+    imported: state.universes.some((u) => u.name === t.name),
+  }));
+  const characters = state.templates.characters.map((t) => ({
+    name: t.name,
+    display_name: t.display_name,
+    imported: state.characters.some((c) => c.name === t.name),
+  }));
+  return ok({ universes, characters, warnings: [] });
+};
+
+handlers['library.templates.import'] = (ctx) => {
+  const mode = importMode(ctx.body.mode);
+  const universeItems = [];
+  const characterItems = [];
+  for (const raw of ctx.body.universes ?? []) {
+    const name = String(raw ?? '').trim();
+    universeItems.push(templateItemFor('universe', name));
+  }
+  for (const raw of ctx.body.characters ?? []) {
+    const name = String(raw ?? '').trim();
+    characterItems.push(templateItemFor('character', name));
+  }
+  const items = [
+    ...universeItems.map((item) => ['universe', item]),
+    ...characterItems.map((item) => ['character', item]),
+  ];
+  const normalized = items.map(([kind, item]) =>
+    kind === 'universe'
+      ? ['universe', normalizeBundleItem('universe', item)]
+      : ['character', normalizeBundleItem('character', item)],
+  );
+  const tally = emptyTally();
+  let index = 0;
+  for (const [kind, item] of normalized) {
+    const result = applyImportItem(kind, item, mode, index);
+    addTally(tally, result.action);
+    index += 1;
+  }
+  return ok({ tally, unresolved: [], warnings: [] });
+};
+
+function emptyTally() {
+  return {
+    added: 0,
+    updated: 0,
+    overwritten: 0,
+    renamed: 0,
+    skipped: 0,
+    duplicate: 0,
+  };
+}
+
+function addTally(tally, action) {
+  if (action === 'added') tally.added += 1;
+  else if (action === 'updated') tally.updated += 1;
+  else if (action === 'overwritten') tally.overwritten += 1;
+  else if (action === 'renamed') tally.renamed += 1;
+  else if (action === 'skipped') tally.skipped += 1;
+  else if (action === 'duplicate') tally.duplicate += 1;
+}
+
+function compareVersions(a, b) {
+  const parse = (v) =>
+    String(v ?? '1.0')
+      .split('.')
+      .map((part) => Number.parseInt(part.replace(/[^0-9]/g, '') || '0', 10));
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const na = pa[i] ?? 0;
+    const nb = pb[i] ?? 0;
+    if (na !== nb) return na > nb ? 1 : -1;
+  }
+  return 0;
+}
+
+function normalizeBundleItem(kind, raw) {
+  if (!isPlainObject(raw)) throw bad('invalid bundle item', 'item must be a JSON object');
+  if (kind === 'universe') {
+    const allowed = ['name', 'created_by', 'version', 'tags', 'data', 'display_name'];
+    for (const key of Object.keys(raw)) {
+      if (!allowed.includes(key)) throw bad('invalid bundle item', `universe item: unknown field "${key}"`);
+    }
+    const prepared = validateCardInputForWrite({ auth: null }, raw);
+    const data = validateCardData(raw.data);
+    return { ...prepared, data };
+  }
+  if (kind === 'character') {
+    const allowed = ['name', 'created_by', 'version', 'tags', 'persona', 'data', 'display_name'];
+    for (const key of Object.keys(raw)) {
+      if (!allowed.includes(key)) throw bad('invalid bundle item', `character item: unknown field "${key}"`);
+    }
+    return validateSheetInputForWrite({ auth: null }, raw);
+  }
+  if (kind === 'lorebook') {
+    const allowed = ['name', 'created_by', 'version', 'tags', 'entries'];
+    for (const key of Object.keys(raw)) {
+      if (!allowed.includes(key)) throw bad('invalid bundle item', `lorebook item: unknown field "${key}"`);
+    }
+    const name = String(raw.name ?? '').trim();
+    if (!name) throw bad('lorebook name is required', 'name');
+    const entries = [];
+    const seen = new Set();
+    if (raw.entries !== undefined) {
+      if (!Array.isArray(raw.entries)) throw bad('invalid bundle item', 'entries must be an array');
+      raw.entries.forEach((entry, i) => {
+        if (!isPlainObject(entry)) throw bad('invalid bundle item', `entries[${i}] must be an object`);
+        const key = String(entry.key ?? '').trim();
+        if (!key) throw bad('lore entry key is required', `entries[${i}].key`);
+        if (seen.has(key)) throw bad('duplicate lore entry key', key);
+        seen.add(key);
+        const spec = validateLoreSpec(key, entry.spec);
+        entries.push({
+          key,
+          position: typeof entry.position === 'number' ? entry.position : null,
+          spec,
+        });
+      });
+    }
+    return {
+      name,
+      created_by: String(raw.created_by ?? 'admin').trim() || 'admin',
+      version: String(raw.version ?? '1.0').trim() || '1.0',
+      tags: cleanTags(raw.tags),
+      entries,
+    };
+  }
+  if (kind === 'promptbook') {
+    const allowed = ['name', 'created_by', 'version', 'tags', 'placement', 'text', 'scope'];
+    for (const key of Object.keys(raw)) {
+      if (!allowed.includes(key)) throw bad('invalid bundle item', `promptbook item: unknown field "${key}"`);
+    }
+    return validatePromptbookInput({ auth: null }, raw);
+  }
+  throw bad('invalid bundle kind', `kind "${kind}" must be universe|character|promptbook|lorebook`);
+}
+
+function findImportTarget(kind, name) {
+  if (kind === 'universe') {
+    const card = state.universes.find((u) => u.name === name);
+    return card ? { entity: card, id: card.id, name: card.name, fingerprint: card.fingerprint } : null;
+  }
+  if (kind === 'character') {
+    const sheet = state.characters.find((c) => c.name === name);
+    return sheet ? { entity: sheet, id: sheet.id, name: sheet.name, fingerprint: sheet.fingerprint } : null;
+  }
+  if (kind === 'lorebook') {
+    const book = state.lorebooks.find((b) => b.name === name);
+    if (!book) return null;
+    const entries = state.lorebookEntries[book.id] ?? [];
+    const fp = simpleFingerprint({
+      name: book.name,
+      created_by: book.created_by,
+      version: book.version,
+      tags: book.tags,
+      entries,
+    });
+    return { entity: book, id: book.id, name: book.name, fingerprint: fp };
+  }
+  if (kind === 'promptbook') {
+    const entry = state.promptbook.find((e) => e.name === name);
+    return entry ? { entity: entry, id: entry.id, name: entry.name, fingerprint: entry.fingerprint } : null;
+  }
+  return null;
+}
+
+function itemFingerprint(kind, item) {
+  if (kind === 'lorebook') {
+    return simpleFingerprint({
+      name: item.name,
+      created_by: item.created_by,
+      version: item.version,
+      tags: item.tags,
+      entries: item.entries.map((e) => ({ key: e.key, position: e.position, spec: e.spec })),
+    });
+  }
+  return simpleFingerprint(item);
+}
+
+function uniqueImportName(kind, base) {
+  const taken = (name) => Boolean(findImportTarget(kind, name));
+  if (!taken(base)) return base;
+  let candidate = `${base} (copy)`;
+  if (!taken(candidate)) return candidate;
+  for (let n = 2; n < 1000; n += 1) {
+    candidate = `${base} (${n})`;
+    if (!taken(candidate)) return candidate;
+  }
+  return `${base} (copy)`;
+}
+
+function applyImportItem(kind, item, mode, index) {
+  const existing = findImportTarget(kind, item.name);
+  const fp = itemFingerprint(kind, item);
+  let action;
+  let targetName = item.name;
+  if (!existing) {
+    action = 'added';
+  } else if (existing.fingerprint === fp) {
+    action = 'duplicate';
+  } else {
+    const upgrade =
+      String(item.created_by || '') !== '' &&
+      item.created_by === existing.entity.created_by &&
+      compareVersions(item.version, existing.entity.version) > 0;
+    if (upgrade) action = 'updated';
+    else if (mode === 'skip') action = 'skipped';
+    else if (mode === 'overwrite') action = 'overwritten';
+    else if (mode === 'copy') {
+      action = 'renamed';
+      targetName = uniqueImportName(kind, item.name);
+    } else action = 'skipped';
+  }
+  const now = tick();
+  if (action === 'skipped' || action === 'duplicate') {
+    return { index, action, name: existing.name, id: existing.id };
+  }
+  if (action === 'added' || action === 'renamed') {
+    if (kind === 'universe') {
+      const card = {
+        id: allocId('u'),
+        name: targetName,
+        display_name: humanDisplayName(targetName),
+        created_by: item.created_by || 'admin',
+        version: item.version || '1.0',
+        tags: item.tags,
+        data: validateCardData(item.data),
+        fingerprint: fp,
+        created_at: now,
+        updated_at: now,
+        revision: 1,
+      };
+      state.universes.push(card);
+      return { index, action, name: card.name, id: card.id };
+    }
+    if (kind === 'character') {
+      const sheet = {
+        id: allocId('ch'),
+        name: targetName,
+        display_name: humanDisplayName(targetName),
+        created_by: item.created_by || 'admin',
+        version: item.version || '1.0',
+        tags: item.tags,
+        persona: item.persona === true,
+        data: validateSheetData(item.data),
+        fingerprint: fp,
+        created_at: now,
+        updated_at: now,
+        revision: 1,
+      };
+      state.characters.push(sheet);
+      return { index, action, name: sheet.name, id: sheet.id };
+    }
+    if (kind === 'lorebook') {
+      const book = {
+        id: allocId('lb'),
+        name: targetName,
+        home: 'user',
+        created_by: item.created_by || 'admin',
+        version: item.version || '1.0',
+        tags: item.tags,
+        created_at: now,
+        updated_at: now,
+        revision: 1,
+      };
+      state.lorebooks.push(book);
+      state.lorebookEntries[book.id] = (item.entries ?? []).map((entry, i) => ({
+        id: allocId('le'),
+        book_id: book.id,
+        key: entry.key,
+        position: entry.position === null ? i : entry.position,
+        spec: validateLoreSpec(entry.key, entry.spec),
+        created_at: now,
+        updated_at: now,
+        revision: 1,
+      }));
+      return { index, action, name: book.name, id: book.id };
+    }
+    if (kind === 'promptbook') {
+      const entry = {
+        id: allocId('pb'),
+        name: targetName,
+        placement: item.placement,
+        text: item.text,
+        scope: item.scope,
+        created_by: item.created_by || 'admin',
+        version: item.version || '1.0',
+        tags: item.tags,
+        fingerprint: fp,
+        created_at: now,
+        updated_at: now,
+        revision: 1,
+      };
+      state.promptbook.push(entry);
+      return { index, action, name: entry.name, id: entry.id };
+    }
+  }
+  // updated / overwritten existing entity
+  const target = existing.entity;
+  if (kind === 'universe') {
+    target.created_by = item.created_by || target.created_by;
+    target.version = item.version || target.version;
+    target.tags = item.tags;
+    target.data = validateCardData(item.data);
+    target.fingerprint = fp;
+    target.updated_at = now;
+    target.revision += 1;
+    return { index, action, name: target.name, id: target.id };
+  }
+  if (kind === 'character') {
+    target.created_by = item.created_by || target.created_by;
+    target.version = item.version || target.version;
+    target.tags = item.tags;
+    target.persona = item.persona === true;
+    target.data = validateSheetData(item.data);
+    target.fingerprint = fp;
+    target.updated_at = now;
+    target.revision += 1;
+    return { index, action, name: target.name, id: target.id };
+  }
+  if (kind === 'lorebook') {
+    target.created_by = item.created_by || target.created_by;
+    target.version = item.version || target.version;
+    target.tags = item.tags;
+    target.updated_at = now;
+    target.revision += 1;
+    state.lorebookEntries[target.id] = (item.entries ?? []).map((entry, i) => ({
+      id: allocId('le'),
+      book_id: target.id,
+      key: entry.key,
+      position: entry.position === null ? i : entry.position,
+      spec: validateLoreSpec(entry.key, entry.spec),
+      created_at: now,
+      updated_at: now,
+      revision: 1,
+    }));
+    return { index, action, name: target.name, id: target.id };
+  }
+  if (kind === 'promptbook') {
+    target.placement = item.placement;
+    target.text = item.text;
+    target.scope = item.scope;
+    target.created_by = item.created_by || target.created_by;
+    target.version = item.version || target.version;
+    target.tags = item.tags;
+    target.fingerprint = fp;
+    target.updated_at = now;
+    target.revision += 1;
+    return { index, action, name: target.name, id: target.id };
+  }
+  return { index, action, name: targetName, id: existing.id };
+}
+
+function exportItemFor(kind, id) {
+  if (kind === 'universe') {
+    const card = findUniverse(id);
+    if (!card) throw notFound('universe not found');
+    return {
+      name: card.name,
+      created_by: card.created_by ?? '',
+      version: card.version ?? '1.0',
+      tags: cleanTags(card.tags),
+      data: cloneJson(card.data ?? {}),
+    };
+  }
+  if (kind === 'character') {
+    const sheet = findCharacter(id);
+    if (!sheet) throw notFound('character not found');
+    return {
+      name: sheet.name,
+      created_by: sheet.created_by ?? '',
+      version: sheet.version ?? '1.0',
+      tags: cleanTags(sheet.tags),
+      persona: sheet.persona === true,
+      data: cloneJson(sheet.data ?? {}),
+    };
+  }
+  if (kind === 'lorebook') {
+    const book = findBook(id);
+    if (!book) throw notFound('lorebook not found');
+    return {
+      name: book.name,
+      created_by: book.created_by ?? '',
+      version: book.version ?? '1.0',
+      tags: cleanTags(book.tags),
+      entries: (state.lorebookEntries[book.id] ?? []).map((e) => ({
+        key: e.key,
+        position: e.position,
+        spec: cloneJson(e.spec),
+      })),
+    };
+  }
+  if (kind === 'promptbook') {
+    const entry = state.promptbook.find((e) => e.id === id);
+    if (!entry) throw notFound('promptbook entry not found');
+    return {
+      name: entry.name,
+      placement: entry.placement,
+      text: entry.text,
+      scope: [...(entry.scope ?? [])],
+      created_by: entry.created_by ?? '',
+      version: entry.version ?? '1.0',
+      tags: cleanTags(entry.tags),
+    };
+  }
+  throw bad('invalid bundle kind', `kind "${kind}" must be universe|character|promptbook|lorebook`);
+}
+
+function buildJSONBundle(kind, id) {
+  if (!['universe', 'character', 'promptbook', 'lorebook'].includes(kind)) {
+    throw bad('invalid bundle kind', `kind "${kind}" must be universe|character|promptbook|lorebook`);
+  }
+  return {
+    format: 'chronicles-decree',
+    version: 1,
+    kind,
+    items: [exportItemFor(kind, id)],
+  };
+}
+
+function importJSONBundle(bundle, mode) {
+  if (!isPlainObject(bundle)) throw bad('invalid JSON bundle', 'bundle must be a JSON object');
+  if (bundle.format !== 'chronicles-decree') {
+    throw bad('invalid JSON bundle', 'format must be "chronicles-decree"');
+  }
+  if (bundle.version !== 1) {
+    throw bad('invalid JSON bundle', `unsupported version ${bundle.version}`);
+  }
+  if (!['universe', 'character', 'promptbook', 'lorebook'].includes(bundle.kind)) {
+    throw bad('invalid bundle kind', `kind "${bundle.kind}" must be universe|character|promptbook|lorebook`);
+  }
+  if (!Array.isArray(bundle.items) || bundle.items.length === 0) {
+    throw bad('bundle has no items', 'items');
+  }
+  const normalized = bundle.items.map((raw, i) => {
+    try {
+      return normalizeBundleItem(bundle.kind, raw);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        throw new HttpError(error.status, error.code, error.message, {
+          ...error.extras,
+          detail: `items[${i}]: ${error.extras?.detail ?? error.message}`,
+        });
+      }
+      throw error;
+    }
+  });
+  const tally = emptyTally();
+  const results = normalized.map((item, index) => {
+    const result = applyImportItem(bundle.kind, item, mode, index);
+    addTally(tally, result.action);
+    return result;
+  });
+  return { tally, results, unresolved: [] };
+}
+
+handlers['bundles.export'] = (ctx) =>
+  ok(buildJSONBundle(ctx.params.kind, ctx.params.id));
+
+handlers['bundles.import'] = (ctx) => {
+  const mode = importMode(ctx.body.mode);
+  const result = importJSONBundle(ctx.body.bundle, mode);
+  return ok(result);
+};
+
+handlers['bundles.archive.export'] = (ctx) => {
+  const kind = ctx.params.kind;
+  const id = ctx.params.id;
+  if (kind !== 'universe' && kind !== 'character') {
+    throw bad('invalid bundle kind', `kind "${kind}" must be universe|character`);
+  }
+  const bundle = buildJSONBundle(kind, id);
+  const bytes = Buffer.from(`mock-archive\n${JSON.stringify(bundle)}`, 'utf8');
+  const filename = `${kind}_${slugify(id, 'entity')}.tar.zst`;
+  sendBytes(ctx.res, 200, ctx.reqId, bytes, 'application/zstd', {
+    'Content-Disposition': `attachment; filename="${filename}"`,
+  });
+  return undefined;
+};
+
+handlers['bundles.importArchive'] = (ctx) => {
+  const mode = importMode(ctx.query.get('mode') ?? '');
+  const ct = String(ctx.contentType ?? '').trim();
+  if (ct) {
+    const mediaType = ct.split(';')[0].trim().toLowerCase();
+    if (!['application/zstd', 'application/x-zstd', 'application/octet-stream'].includes(mediaType)) {
+      throw new HttpError(
+        415,
+        'validation',
+        'Content-Type must be application/zstd or application/octet-stream',
+      );
+    }
+  }
+  if (ctx.rawBody.length > MAX_BODY) {
+    throw new HttpError(413, 'validation', 'request body is too large', { limit: MAX_BODY });
+  }
+  const text = ctx.rawBody.toString('utf8');
+  const prefix = 'mock-archive\n';
+  if (!text.startsWith(prefix)) {
+    throw bad('invalid archive', 'unrecognized archive format');
+  }
+  let bundle;
+  try {
+    bundle = JSON.parse(text.slice(prefix.length));
+  } catch (error) {
+    throw bad('invalid archive', error instanceof Error ? error.message : String(error));
+  }
+  return ok(importJSONBundle(bundle, mode));
+};
+
+// --- Chat helpers -------------------------------------------------------------
+
+function throwLiveActionConflict(chatId) {
+  const details = activeActionConflictDetails(chatId);
+  if (!details) return;
+  throw new HttpError(
+    409,
+    'conflict',
+    `chat has a live action "${details.action_id}"`,
+    details,
+  );
+}
+
+function pageRows(chat, beforePosition, limit) {
+  let rows = sortedRows(chat);
+  if (beforePosition !== null && beforePosition !== undefined) {
+    rows = rows.filter((row) => row.position < beforePosition);
+  }
+  const hasMore = rows.length > limit;
+  if (hasMore) rows = rows.slice(rows.length - limit);
+  return { rows, hasMore };
+}
+
+function pageImages(chat, beforePosition, limit) {
+  let images = sortedImages(chat);
+  if (beforePosition !== null && beforePosition !== undefined) {
+    images = images.filter((img) => img.position < beforePosition);
+  }
+  const hasMore = images.length > limit;
+  if (hasMore) images = images.slice(images.length - limit);
+  const nextBefore = images.length > 0 ? images[0].position : 0;
+  return { images, hasMore, nextBefore };
+}
+
+function limitQuery(ctx, def, max = 200) {
+  const raw = ctx.query.get('limit');
+  if (raw === null || raw === undefined || String(raw).trim() === '') return Math.min(Math.max(1, def), max);
+  if (!/^\d+$/.test(String(raw).trim())) {
+    throw bad('invalid limit', 'limit must be a non-negative integer');
+  }
+  const n = Number.parseInt(String(raw).trim(), 10);
+  if (n < 0) throw bad('invalid limit', 'limit must be a non-negative integer');
+  if (n === 0) return 1;
+  return Math.min(n, max);
+}
+
+function beforePositionQuery(ctx) {
+  const raw = ctx.query.get('before_position');
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const text = String(raw).trim();
+  if (!/^-?\d+$/.test(text)) {
+    throw bad('invalid before_position', 'before_position must be a non-negative integer');
+  }
+  const n = Number.parseInt(text, 10);
+  if (n < 0) throw bad('invalid before_position', 'before_position must be a non-negative integer');
+  return n;
+}
+
+function chatStateView(chat, limitRaw) {
+  const history = historySettings();
+  let limit = history.main_turns;
+  if (limitRaw !== null && limitRaw !== undefined && String(limitRaw).trim() !== '') {
+    if (!/^\d+$/.test(String(limitRaw).trim())) {
+      throw bad('invalid limit', 'limit must be a non-negative integer');
+    }
+    limit = Number.parseInt(String(limitRaw).trim(), 10);
+  }
+  if (!Number.isFinite(limit) || limit < 1) limit = 1;
+  if (limit > 200) limit = 200;
+  const page = pageRows(chat, null, limit);
+  const imgLimit = Math.min(200, Math.max(1, history.main_images));
+  const images = pageImages(chat, null, imgLimit).images;
+  const owner = { kind: 'chat', id: chat.id };
+  return {
+    chat: chatDto(chat),
+    settings: chatSettingsDto(chat),
+    rows: page.rows.map(chatRowDto),
+    has_more_rows: page.hasMore,
+    images: images.map(chatImageDto),
+    actions: activeActionsForOwner(owner),
+    jobs: runningJobsForOwner(owner),
+  };
+}
+
+function settingsValidationError(key, reason) {
+  return bad('invalid chat settings', `${key}: ${reason}`);
+}
+
+function parseBoolMap(value, key) {
+  if (!isPlainObject(value)) throw settingsValidationError(key, 'must be an object of booleans');
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (typeof v !== 'boolean') throw settingsValidationError(key, 'must be an object of booleans');
+    out[k] = v;
+  }
+  return out;
+}
+
+function parseStringArray(value, key) {
+  if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
+    throw settingsValidationError(key, 'must be a string array');
+  }
+  return [...value];
+}
+
+function parseRefArray(value, key) {
+  if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
+    throw settingsValidationError(key, 'must be a string array');
+  }
+  const out = [];
+  const seen = new Set();
+  for (const raw of value) {
+    const ref = raw.trim();
+    if (!ref || seen.has(ref)) continue;
+    seen.add(ref);
+    out.push(ref);
+  }
+  return out;
+}
+
+function parseChatSettingValue(key, value) {
+  if (value === null || value === undefined) {
+    throw settingsValidationError(key, 'null is not allowed; use clear');
+  }
+  const stringKeys = ['universe_id', 'scenario', 'connection_id', 'image.connection_id'];
+  if (stringKeys.includes(key)) {
+    if (typeof value !== 'string') throw settingsValidationError(key, 'must be a string');
+    return value.trim();
+  }
+  const refArrayKeys = ['promptbook.refs'];
+  if (refArrayKeys.includes(key)) return parseRefArray(value, key);
+  const stringArrayKeys = ['greetings', 'regex.disabled'];
+  if (stringArrayKeys.includes(key)) return parseStringArray(value, key);
+  const intRules = {
+    greeting_index: 0,
+    'context.settings.max_tokens': 1,
+    'context.settings.rebuild_turns': 0,
+    'image.max_tokens': 1,
+    'image.max_turns': 1,
+    'image.width': 1,
+    'image.height': 1,
+    'image.steps': 1,
+    'history.main_turns': 1,
+    'history.older_turns': 1,
+    'history.main_images': 1,
+    'history.older_images': 1,
+  };
+  if (Object.prototype.hasOwnProperty.call(intRules, key)) {
+    if (!Number.isInteger(value)) throw settingsValidationError(key, 'must be an integer');
+    if (value < intRules[key]) {
+      throw settingsValidationError(
+        key,
+        intRules[key] === 0 ? 'must be >= 0' : 'must be > 0',
+      );
+    }
+    return value;
+  }
+  if (key === 'image.cfg') {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+      throw settingsValidationError(key, 'must be > 0');
+    }
+    return value;
+  }
+  if (key === 'toggles.instructions' || key === 'toggles.promptbook') {
+    return parseBoolMap(value, key);
+  }
+  if (key === 'actions.toggles.db' || key === 'party.enabled') {
+    if (typeof value !== 'boolean') throw settingsValidationError(key, 'must be a boolean');
+    return value;
+  }
+  if (key.startsWith('party.')) {
+    if (['party.response_connection_id', 'party.generation_connection_id', 'party.user_character_id'].includes(key)) {
+      if (typeof value !== 'string') throw settingsValidationError(key, 'must be a string');
+      return value.trim();
+    }
+    return cloneJson(value);
+  }
+  throw settingsValidationError(key, 'unknown key');
+}
+
+const KNOWN_CHAT_SETTING_KEYS = new Set([
+  'universe_id',
+  'scenario',
+  'connection_id',
+  'promptbook.refs',
+  'greetings',
+  'greeting_index',
+  'context.settings.max_tokens',
+  'context.settings.rebuild_turns',
+  'toggles.instructions',
+  'toggles.promptbook',
+  'regex.disabled',
+  'actions.toggles.db',
+  'image.connection_id',
+  'image.max_tokens',
+  'image.max_turns',
+  'image.width',
+  'image.height',
+  'image.steps',
+  'image.cfg',
+  'history.main_turns',
+  'history.older_turns',
+  'history.main_images',
+  'history.older_images',
+  'party.enabled',
+]);
+
+function validateChatSettingsResult(values) {
+  const universeId = typeof values.universe_id === 'string' ? values.universe_id.trim() : '';
+  const universe = universeId ? state.universes.find((u) => u.id === universeId) : null;
+  if (universeId && !universe) throw settingsValidationError('universe_id', 'universe not found');
+  const scenario = typeof values.scenario === 'string' ? values.scenario.trim() : '';
+  if (scenario) {
+    if (!universeId) throw settingsValidationError('scenario', 'scenario requires universe_id');
+    const scenarios = universe?.data?.scenarios ?? [];
+    if (!scenarios.some((sc) => sc.name === scenario)) {
+      throw settingsValidationError('scenario', 'scenario not found in universe card');
+    }
+  }
+  for (const key of ['connection_id', 'image.connection_id']) {
+    const connId = typeof values[key] === 'string' ? values[key].trim() : '';
+    if (connId && !state.connections.some((c) => c.id === connId)) {
+      throw settingsValidationError(key, 'connection not found');
+    }
+  }
+  if (Array.isArray(values['promptbook.refs'])) {
+    for (const ref of values['promptbook.refs']) {
+      if (!state.promptbook.some((e) => e.id === ref)) {
+        throw settingsValidationError('promptbook.refs', `promptbook entry not found: ${ref}`);
+      }
+    }
+  }
+  const greetings = Array.isArray(values.greetings) ? values.greetings : [];
+  const idx = Number.isInteger(values.greeting_index) ? values.greeting_index : 0;
+  if (greetings.length === 0) {
+    if (idx !== 0) throw settingsValidationError('greeting_index', 'must be 0 when greetings is empty');
+  } else if (idx < 0 || idx >= greetings.length) {
+    throw settingsValidationError('greeting_index', 'out of range for greetings');
+  }
+}
+
+function deriveStarred(chat, note) {
+  let title = '';
+  let text = '';
+  if (note.book_scope === 'chat') {
+    const entry = (chat.entries?.[note.lorebook_id] ?? []).find((e) => e.id === note.entry_id);
+    if (entry) {
+      title = entry.key;
+      text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
+    }
+  } else if (note.book_scope === 'profile') {
+    const entry = (state.lorebookEntries[note.lorebook_id] ?? []).find((e) => e.id === note.entry_id);
+    if (entry) {
+      title = entry.key;
+      text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
+    }
+  }
+  return {
+    id: note.id,
+    entry_id: note.entry_id,
+    lorebook_id: note.lorebook_id,
+    book_scope: note.book_scope,
+    position: note.position,
+    enabled: note.enabled !== false,
+    comment: note.comment ?? '',
+    title,
+    text,
+    created_at: note.created_at,
+    updated_at: note.updated_at,
+    revision: note.revision ?? 1,
+  };
+}
+
+function starredNoteDto(note) {
+  return {
+    id: note.id,
+    entry_id: note.entry_id,
+    lorebook_id: note.lorebook_id,
+    book_scope: note.book_scope,
+    position: note.position,
+    enabled: note.enabled !== false,
+    comment: note.comment ?? '',
+    title: note.title ?? '',
+    text: note.text ?? '',
+    created_at: note.created_at,
+    updated_at: note.updated_at,
+    revision: note.revision ?? 1,
+  };
+}
+
+function sortedStarred(chat) {
+  return [...(chat.starred ?? [])].sort(
+    (a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+}
+
+function nextStarredPosition(chat) {
+  return (chat.starred ?? []).reduce((max, n) => Math.max(max, n.position), -1) + 1;
+}
+
+function nextChatEntryPosition(chat, bookId) {
+  return (chat.entries?.[bookId] ?? []).reduce((max, e) => Math.max(max, e.position), -1) + 1;
+}
+
+// --- Chat handlers ------------------------------------------------------------
+
+handlers['chats.list'] = () =>
+  ok({
+    chats: Object.values(state.chats)
+      .sort((a, b) => b.updated_at - a.updated_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(chatDto),
+  });
+
+handlers['chats.create'] = (ctx) => {
+  const b = ctx.body;
+  const name = String(b.name ?? '').trim();
+  if (!name) throw bad('chat name is required', 'name');
+  const universeId = String(b.universe_id ?? '').trim();
+  const scenario = String(b.scenario ?? '').trim();
+  const connectionId = String(b.connection_id ?? '').trim();
+  const promptbookRefs = Array.isArray(b.promptbook_refs)
+    ? b.promptbook_refs.map((r) => String(r).trim()).filter(Boolean)
+    : [];
+  const universe = universeId ? findUniverse(universeId) : null;
+  if (universeId && !universe) {
+    throw bad('invalid chat creation', 'universe_id: universe not found');
+  }
+  let greetings = [];
+  if (scenario) {
+    if (!universeId) throw bad('invalid chat creation', 'scenario requires universe_id');
+    const sc = (universe?.data?.scenarios ?? []).find((s) => s.name === scenario);
+    if (!sc) throw bad('invalid chat creation', 'scenario: scenario not found in universe card');
+    greetings = Array.isArray(sc.greetings) ? [...sc.greetings] : [];
+  }
+  if (connectionId && !state.connections.some((c) => c.id === connectionId)) {
+    throw bad('invalid chat creation', 'connection_id: connection not found');
+  }
+  const uniqueRefs = [];
+  for (const ref of promptbookRefs) {
+    if (!uniqueRefs.includes(ref)) uniqueRefs.push(ref);
+  }
+  for (const ref of uniqueRefs) {
+    if (!state.promptbook.some((e) => e.id === ref)) {
+      throw bad('invalid chat creation', 'promptbook.refs: promptbook entry not found');
+    }
+  }
+  let greetingIndex = 0;
+  if (b.greeting_index !== undefined && b.greeting_index !== null) greetingIndex = b.greeting_index;
+  if (greetingIndex < 0 || !Number.isInteger(greetingIndex)) {
+    throw bad('invalid chat creation', 'greeting_index must be >= 0');
+  }
+  if (greetings.length === 0) {
+    if (greetingIndex !== 0) throw bad('invalid chat creation', 'greeting_index out of range');
+  } else if (greetingIndex >= greetings.length) {
+    throw bad('invalid chat creation', 'greeting_index out of range');
+  }
+  const now = tick();
+  const chatId = allocId('c');
+  const chat = {
+    id: chatId,
+    name,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+    settings: {
+      values: {
+        universe_id: universeId,
+        scenario,
+        connection_id: connectionId,
+        'promptbook.refs': uniqueRefs,
+        greetings,
+        greeting_index: greetingIndex,
+      },
+      revision: 1,
+      updated_at: now,
+    },
+    rows: [],
+    images: [],
+    party: {
+      user: { name: 'The Traveller', character_id: '' },
+      members: [],
+      order: 'roster',
+      response_mode: 'individual',
+      universe_reaction: 'off',
+      created_at: now,
+      updated_at: now,
+      revision: 1,
+    },
+    starred: [],
+    lorebooks: [],
+    entries: {},
+    extensionRecords: [],
+  };
+  if (greetings.length > 0) {
+    addChatRow(chat, {
+      position: 0,
+      role: 'assistant',
+      author: universe?.display_name || universe?.name || 'Assistant',
+      text: greetings[greetingIndex],
+      origin: 'greeting',
+      meta: { phase: 'greeting' },
+    });
+  }
+  state.chats[chatId] = chat;
+  return ok({ chat: chatDto(chat) });
+};
+
+handlers['chats.get'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  return ok({ chat: chatDto(chat) });
+};
+
+handlers['chats.update'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  if (ctx.body.expected_revision !== chat.revision) {
+    throw conflict('chat revision conflict', chatDto(chat));
+  }
+  const name = String(ctx.body.name ?? '').trim();
+  if (!name) throw bad('chat name is required', 'name');
+  chat.name = name;
+  chat.updated_at = tick();
+  chat.revision += 1;
+  return ok({ chat: chatDto(chat) });
+};
+
+handlers['chats.delete'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  if (ctx.body.expected_revision !== chat.revision) {
+    throw conflict('chat revision conflict', chatDto(chat));
+  }
+  throwLiveActionConflict(chat.id);
+  delete state.chats[chat.id];
+  return empty();
+};
+
+handlers['chats.state'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  return ok(chatStateView(chat, ctx.query.get('limit')));
+};
+
+handlers['chats.rows.list'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const before = beforePositionQuery(ctx);
+  const limit = limitQuery(ctx, historySettings().older_turns);
+  const page = pageRows(chat, before, limit);
+  return ok({ rows: page.rows.map(chatRowDto), has_more: page.hasMore });
+};
+
+handlers['chats.rows.update'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const row = findRow(chat, chatParamsRow(ctx));
+  if (!row) throw notFound('chat row not found');
+  throwLiveActionConflict(chat.id);
+  if (ctx.body.expected_revision !== row.revision) {
+    throw conflict('chat row revision conflict', chatRowDto(row));
+  }
+  row.text = ctx.body.text;
+  row._summary = '';
+  row._compressed_text = '';
+  row._compressed_at = 0;
+  row._compressed_model = '';
+  row._lease = null;
+  delete state.leases[row.id];
+  row.updated_at = tick();
+  row.revision += 1;
+  touchChat(chat);
+  deriveChatRows(chat);
+  return ok({ row: chatRowDto(row) });
+};
+
+function chatParamsRow(ctx) {
+  return chatParam(ctx, 'rowID', 'row id');
+}
+
+handlers['chats.rows.delete'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const rowId = chatParamsRow(ctx);
+  const sorted = deriveChatRows(chat);
+  const idx = sorted.findIndex((r) => r.id === rowId);
+  if (idx === -1) throw notFound('chat row not found');
+  const row = sorted[idx];
+  throwLiveActionConflict(chat.id);
+  if (ctx.body.expected_revision !== row.revision) {
+    throw conflict('chat row revision conflict', chatRowDto(row));
+  }
+  let end = idx + 1;
+  if (isBoundaryRow(row)) {
+    while (end < sorted.length && !isBoundaryRow(sorted[end])) end += 1;
+  }
+  const deletedIds = new Set(sorted.slice(idx, end).map((r) => r.id));
+  for (const id of deletedIds) delete state.leases[id];
+  chat.rows = chat.rows.filter((r) => !deletedIds.has(r.id));
+  deriveChatRows(chat);
+  touchChat(chat);
+  return empty();
+};
+
+handlers['chats.rows.deleteRange'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const startId = String(ctx.body.start_row_id ?? '').trim();
+  const endId = String(ctx.body.end_row_id ?? '').trim();
+  if (!startId || !endId) {
+    throw bad('invalid delete range', 'start_row_id and end_row_id are required');
+  }
+  throwLiveActionConflict(chat.id);
+  const sorted = deriveChatRows(chat);
+  const startIdx = sorted.findIndex((r) => r.id === startId);
+  const endIdx = sorted.findIndex((r) => r.id === endId);
+  if (startIdx === -1 || endIdx === -1) throw notFound('chat row not found');
+  if (startIdx > endIdx) throw bad('invalid delete range', 'start row follows end row');
+  const startRow = sorted[startIdx];
+  const endRow = sorted[endIdx];
+  let delStart = startIdx;
+  let delEnd = endIdx + 1;
+  if (isBoundaryRow(startRow)) {
+    if (endRow.turn_ordinal !== startRow.turn_ordinal) {
+      throw bad('invalid delete range', 'range spans multiple turns');
+    }
+    delEnd = startIdx + 1;
+    while (delEnd < sorted.length && !isBoundaryRow(sorted[delEnd])) delEnd += 1;
+  } else {
+    if (isBoundaryRow(endRow)) {
+      throw bad('invalid delete range', 'range must not end on a boundary row');
+    }
+    if (endRow.turn_ordinal !== startRow.turn_ordinal) {
+      throw bad('invalid delete range', 'range spans multiple turns');
+    }
+  }
+  const deletedIds = new Set(sorted.slice(delStart, delEnd).map((r) => r.id));
+  for (const id of deletedIds) delete state.leases[id];
+  chat.rows = chat.rows.filter((r) => !deletedIds.has(r.id));
+  deriveChatRows(chat);
+  touchChat(chat);
+  return empty();
+};
+
+handlers['chats.rows.move'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const rowId = chatParamsRow(ctx).trim();
+  const beforeId = String(ctx.body.before_row_id ?? '').trim();
+  const afterId = String(ctx.body.after_row_id ?? '').trim();
+  if (!rowId) throw bad('invalid row move', 'row id is required');
+  if (!beforeId && !afterId) throw bad('invalid row move', 'before_row_id or after_row_id is required');
+  if (beforeId === rowId || afterId === rowId) {
+    throw bad('invalid row move', 'neighbors must differ from the moved row');
+  }
+  if (beforeId && beforeId === afterId) {
+    throw bad('invalid row move', 'before and after neighbors must differ');
+  }
+  throwLiveActionConflict(chat.id);
+  const moved = findRow(chat, rowId);
+  if (!moved) throw notFound('chat row not found');
+  let before = null;
+  let after = null;
+  if (beforeId) {
+    before = findRow(chat, beforeId);
+    if (!before) throw notFound('chat row not found');
+  }
+  if (afterId) {
+    after = findRow(chat, afterId);
+    if (!after) throw notFound('chat row not found');
+  }
+  let newPos;
+  if (!before) {
+    newPos = after.position - 1000;
+  } else if (!after) {
+    newPos = before.position + 1000;
+  } else {
+    const beforeLess =
+      before.position < after.position ||
+      (before.position === after.position && before.id < after.id);
+    if (!beforeLess) throw bad('invalid row move', 'before neighbor must precede after neighbor');
+    const gap = after.position - before.position;
+    if (gap <= 1) throw bad('invalid row move', 'no position gap between neighbors');
+    newPos = before.position + Math.floor(gap / 2);
+    if (newPos <= before.position || newPos >= after.position) {
+      throw bad('invalid row move', 'no position gap between neighbors');
+    }
+  }
+  if (newPos < 0) throw bad('invalid row move', 'computed position must be >= 0');
+  const rowConflict = chat.rows.find((r) => r.id !== moved.id && r.position === newPos);
+  if (rowConflict) {
+    throw new HttpError(409, 'conflict', 'position is occupied', { existing_row: rowConflict.id });
+  }
+  const imageConflict = (chat.images ?? []).find((img) => img.position === newPos);
+  if (imageConflict) {
+    throw new HttpError(409, 'conflict', 'position is occupied', { existing_source: 'chat_image' });
+  }
+  moved.position = newPos;
+  moved.updated_at = tick();
+  moved.revision += 1;
+  touchChat(chat);
+  deriveChatRows(chat);
+  return ok({ row: chatRowDto(moved) });
+};
+
+handlers['chats.branch'] = (ctx) => {
+  const source = requireChat(ctx.params.id);
+  const name = String(ctx.body.name ?? '').trim();
+  if (!name) throw bad('chat name is required', 'name');
+  const throughId = String(ctx.body.through_row_id ?? '').trim();
+  if (!throughId) throw bad('invalid branch', 'through_row_id is required');
+  throwLiveActionConflict(source.id);
+  const sorted = deriveChatRows(source);
+  const through = sorted.find((r) => r.id === throughId);
+  if (!through) throw notFound('chat row not found');
+  const now = tick();
+  const newId = allocId('c');
+  const prefixRows = sorted
+    .filter(
+      (r) =>
+        r.position < through.position ||
+        (r.position === through.position && r.id <= through.id),
+    )
+    .map((r) => cloneJson({ ...chatRowDto(r), _summary: r._summary ?? '', _compressed_text: r._compressed_text ?? '', _compressed_at: r._compressed_at ?? 0, _compressed_model: r._compressed_model ?? '', _lease: null }));
+  const entriesClone = {};
+  for (const [bookId, list] of Object.entries(source.entries ?? {})) {
+    entriesClone[bookId] = cloneJson(list);
+  }
+  const branched = {
+    id: newId,
+    name,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+    settings: {
+      values: cloneJson(source.settings.values),
+      revision: 1,
+      updated_at: now,
+    },
+    rows: prefixRows,
+    images: [],
+    party: cloneJson(source.party),
+    starred: cloneJson(source.starred ?? []),
+    lorebooks: cloneJson(source.lorebooks ?? []),
+    entries: entriesClone,
+    extensionRecords: cloneJson(source.extensionRecords ?? []),
+  };
+  derivChatRowsOn(branched);
+  state.chats[newId] = branched;
+  return ok({ chat: chatDto(branched) });
+};
+
+function derivChatRowsOn(chat) {
+  deriveChatRows(chat);
+}
+
+handlers['chats.search'] = (ctx) =>
+  ok(searchChat(ctx.params.id, ctx.query.get('q'), ctx.query.get('limit')));
+
+handlers['search.global'] = (ctx) =>
+  ok(searchProfile(ctx.query.get('q'), ctx.query.get('limit')));
+
+handlers['chats.settings.get'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  return ok({ settings: chatSettingsDto(chat) });
+};
+
+handlers['chats.settings.update'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const b = ctx.body;
+  if (b.expected_revision !== chat.settings.revision) {
+    throw conflict('chat settings revision conflict', chatSettingsDto(chat));
+  }
+  const patch = b.patch ?? {};
+  const clear = b.clear ?? [];
+  if (!isPlainObject(patch)) throw bad('invalid chat settings', 'patch must be a JSON object');
+  if (!Array.isArray(clear)) throw bad('invalid chat settings', 'clear must be an array of strings');
+  const normalizedPatch = {};
+  for (const [rawKey, value] of Object.entries(patch)) {
+    const key = String(rawKey).trim();
+    if (!KNOWN_CHAT_SETTING_KEYS.has(key) && !key.startsWith('party.')) {
+      throw settingsValidationError(key, 'unknown key');
+    }
+    normalizedPatch[key] = parseChatSettingValue(key, value);
+  }
+  const clearSet = new Set();
+  for (const rawKey of clear) {
+    const key = String(rawKey ?? '').trim();
+    if (!KNOWN_CHAT_SETTING_KEYS.has(key) && !key.startsWith('party.')) {
+      throw settingsValidationError(key, 'unknown key');
+    }
+    clearSet.add(key);
+  }
+  const next = { ...cloneJson(chat.settings.values) };
+  for (const [key, value] of Object.entries(normalizedPatch)) {
+    if (clearSet.has(key)) continue;
+    next[key] = value;
+  }
+  for (const key of clearSet) delete next[key];
+  validateChatSettingsResult(next);
+  chat.settings.values = next;
+  chat.settings.revision += 1;
+  chat.settings.updated_at = tick();
+  touchChat(chat);
+  return ok({ settings: chatSettingsDto(chat) });
+};
+
+// --- Chat lorebooks -----------------------------------------------------------
+
+handlers['chats.lorebooks.list'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  return ok({
+    books: [...(chat.lorebooks ?? [])]
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) || (a.id < b.id ? -1 : 1))
+      .map(chatLorebookDto),
+  });
+};
+
+handlers['chats.lorebooks.create'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const name = String(ctx.body.name ?? '').trim();
+  if (!name) throw bad('chat lorebook name is required', 'name');
+  const existing = (chat.lorebooks ?? []).find((b) => b.name === name);
+  if (existing) throw conflict(`chat lorebook "${name}" already exists`, chatLorebookDto(existing));
+  const now = tick();
+  const book = { id: allocId('cb'), name, created_at: now, updated_at: now, revision: 1 };
+  (chat.lorebooks ??= []).push(book);
+  (chat.entries ??= {})[book.id] = [];
+  return ok({ book: chatLorebookDto(book) });
+};
+
+handlers['chats.lorebooks.get'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
+  if (!book) throw notFound('chat lorebook not found');
+  const entries = [...(chat.entries?.[book.id] ?? [])].sort(
+    (a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
+  return ok({ book: chatLorebookDto(book), entries: entries.map(chatLorebookEntryDto) });
+};
+
+handlers['chats.lorebooks.update'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
+  if (!book) throw notFound('chat lorebook not found');
+  if (ctx.body.expected_revision !== book.revision) {
+    throw conflict('chat lorebook revision conflict', chatLorebookDto(book));
+  }
+  const name = String(ctx.body.name ?? '').trim();
+  if (!name) throw bad('chat lorebook name is required', 'name');
+  const other = (chat.lorebooks ?? []).find((b) => b.id !== book.id && b.name === name);
+  if (other) throw conflict(`chat lorebook "${name}" already exists`, chatLorebookDto(other));
+  book.name = name;
+  book.updated_at = tick();
+  book.revision += 1;
+  return ok({ book: chatLorebookDto(book) });
+};
+
+handlers['chats.lorebooks.delete'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
+  if (!book) throw notFound('chat lorebook not found');
+  if (ctx.body.expected_revision !== book.revision) {
+    throw conflict('chat lorebook revision conflict', chatLorebookDto(book));
+  }
+  chat.lorebooks = chat.lorebooks.filter((b) => b.id !== book.id);
+  if (chat.entries) delete chat.entries[book.id];
+  return empty();
+};
+
+handlers['chats.lorebooks.entries.create'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
+  if (!book) throw notFound('chat lorebook not found');
+  const key = String(ctx.body.key ?? '').trim();
+  if (!key) throw bad('chat lorebook entry key is required', 'key');
+  const spec = validateLoreSpec(key, ctx.body.spec);
+  const entries = (chat.entries[book.id] ??= []);
+  const existing = entries.find((e) => e.key === key);
+  if (existing) {
+    throw conflict(`chat lorebook entry "${key}" already exists`, chatLorebookEntryDto(existing));
+  }
+  const now = tick();
+  const entry = {
+    id: allocId('cen'),
+    book_id: book.id,
+    key,
+    position: ctx.body.position,
+    spec,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  entries.push(entry);
+  return ok({ entry: chatLorebookEntryDto(entry) });
+};
+
+handlers['chats.lorebooks.entries.update'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
+  if (!book) throw notFound('chat lorebook not found');
+  const entries = chat.entries?.[book.id] ?? [];
+  const current = entries.find((e) => e.id === ctx.params.entryID);
+  if (!current) throw notFound('chat lorebook entry not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('chat lorebook entry revision conflict', chatLorebookEntryDto(current));
+  }
+  const key = String(ctx.body.key ?? '').trim();
+  if (!key) throw bad('chat lorebook entry key is required', 'key');
+  const other = entries.find((e) => e.id !== current.id && e.key === key);
+  if (other) throw conflict(`chat lorebook entry "${key}" already exists`, chatLorebookEntryDto(other));
+  const spec = validateLoreSpec(key, ctx.body.spec);
+  current.key = key;
+  current.position = ctx.body.position;
+  current.spec = spec;
+  current.updated_at = tick();
+  current.revision += 1;
+  // keep chat-scope starred notes enabled in sync with the entry spec
+  const enabled = spec.enabled !== false;
+  for (const note of chat.starred ?? []) {
+    if (note.book_scope === 'chat' && note.lorebook_id === book.id && note.entry_id === current.id) {
+      note.enabled = enabled;
+      note.updated_at = current.updated_at;
+      note.revision += 1;
+    }
+  }
+  return ok({ entry: chatLorebookEntryDto(current) });
+};
+
+handlers['chats.lorebooks.entries.delete'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const book = (chat.lorebooks ?? []).find((b) => b.id === ctx.params.bookID);
+  if (!book) throw notFound('chat lorebook not found');
+  const entries = chat.entries?.[book.id] ?? [];
+  const current = entries.find((e) => e.id === ctx.params.entryID);
+  if (!current) throw notFound('chat lorebook entry not found');
+  if (ctx.body.expected_revision !== current.revision) {
+    throw conflict('chat lorebook entry revision conflict', chatLorebookEntryDto(current));
+  }
+  chat.entries[book.id] = entries.filter((e) => e.id !== current.id);
+  return empty();
+};
+
+// --- Starred notes ------------------------------------------------------------
+
+handlers['chats.starred.list'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  return ok({ notes: sortedStarred(chat).map((n) => deriveStarred(chat, n)) });
+};
+
+handlers['chats.starred.create'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const b = ctx.body;
+  if (b.position !== undefined && b.position !== null && b.position < 0) {
+    throw bad('invalid starred note', 'position must be >= 0');
+  }
+  const enabled =
+    b.enabled !== undefined && b.enabled !== null ? b.enabled : true;
+  const entryId = String(b.entry_id ?? '').trim();
+  const bookId = String(b.lorebook_id ?? '').trim();
+  const scope = String(b.book_scope ?? '').trim();
+  if (entryId === '') {
+    const title = String(b.title ?? '').trim();
+    if (!title) throw bad('invalid quick note', 'title is required');
+    const text = String(b.text ?? '').trim();
+    if (!text) throw bad('invalid quick note', 'text is required');
+    let notesBook = (chat.lorebooks ?? []).find((book) => book.name === 'Notes');
+    const now = tick();
+    if (!notesBook) {
+      notesBook = { id: allocId('cb'), name: 'Notes', created_at: now, updated_at: now, revision: 1 };
+      (chat.lorebooks ??= []).push(notesBook);
+      (chat.entries ??= {})[notesBook.id] = [];
+    }
+    const entries = (chat.entries[notesBook.id] ??= []);
+    if (entries.some((e) => e.key === title)) {
+      const existing = entries.find((e) => e.key === title);
+      throw conflict(`chat lorebook entry "${title}" already exists`, chatLorebookEntryDto(existing));
+    }
+    const entry = {
+      id: allocId('cen'),
+      book_id: notesBook.id,
+      key: title,
+      position: nextChatEntryPosition(chat, notesBook.id),
+      spec: { enabled, description: text, transient: true, ignore_budget: true },
+      created_at: now,
+      updated_at: now,
+      revision: 1,
+    };
+    entries.push(entry);
+    const note = {
+      id: allocId('sn'),
+      entry_id: entry.id,
+      lorebook_id: notesBook.id,
+      book_scope: 'chat',
+      position: b.position !== undefined && b.position !== null ? b.position : nextStarredPosition(chat),
+      enabled,
+      comment: b.comment ?? '',
+      title,
+      text,
+      created_at: now,
+      updated_at: now,
+      revision: 1,
+    };
+    if (!Array.isArray(chat.starred)) chat.starred = [];
+    chat.starred.push(note);
+    return ok({ note: deriveStarred(chat, note) });
+  }
+  if (scope !== 'chat' && scope !== 'profile') {
+    throw bad('invalid starred note', 'book_scope must be chat or profile');
+  }
+  if (!bookId) throw bad('invalid starred note', 'lorebook_id is required');
+  let title = '';
+  let text = '';
+  if (scope === 'chat') {
+    const entry = (chat.entries?.[bookId] ?? []).find((e) => e.id === entryId);
+    if (!entry) throw bad('invalid starred note', 'entry not found');
+    title = entry.key;
+    text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
+  } else {
+    const entry = (state.lorebookEntries[bookId] ?? []).find((e) => e.id === entryId);
+    if (!entry) throw bad('invalid starred note', 'entry not found');
+    title = entry.key;
+    text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
+  }
+  const dup = (chat.starred ?? []).find(
+    (n) => n.book_scope === scope && n.lorebook_id === bookId && n.entry_id === entryId,
+  );
+  if (dup) throw conflict('starred note already exists', deriveStarred(chat, dup));
+  const now = tick();
+  const note = {
+    id: allocId('sn'),
+    entry_id: entryId,
+    lorebook_id: bookId,
+    book_scope: scope,
+    position: b.position !== undefined && b.position !== null ? b.position : nextStarredPosition(chat),
+    enabled,
+    comment: b.comment ?? '',
+    title,
+    text,
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+  };
+  (chat.starred ??= []).push(note);
+  return ok({ note: deriveStarred(chat, note) });
+};
+
+handlers['chats.starred.update'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const note = (chat.starred ?? []).find((n) => n.id === ctx.params.noteID);
+  if (!note) throw notFound('starred note not found');
+  const derivedCurrent = deriveStarred(chat, note);
+  if (ctx.body.expected_revision !== note.revision) {
+    throw conflict('starred note revision conflict', derivedCurrent);
+  }
+  const b = ctx.body;
+  if (b.position !== undefined && b.position !== null && b.position < 0) {
+    throw bad('invalid starred note', 'position must be >= 0');
+  }
+  const titlePatch = b.title !== undefined && b.title !== null ? b.title : null;
+  const textPatch = b.text !== undefined && b.text !== null ? b.text : null;
+  if ((titlePatch !== null || textPatch !== null) && note.book_scope !== 'chat') {
+    throw bad('invalid starred note', 'title/text can only be patched for chat-scope notes');
+  }
+  const now = tick();
+  if (note.book_scope === 'chat') {
+    const entry = (chat.entries?.[note.lorebook_id] ?? []).find((e) => e.id === note.entry_id);
+    if (!entry) throw notFound('chat lorebook entry not found');
+    let entryChanged = false;
+    if (titlePatch !== null) {
+      const newTitle = titlePatch.trim();
+      if (!newTitle) throw bad('invalid starred note', 'title must not be blank');
+      if (newTitle !== entry.key) {
+        const dup = (chat.entries[note.lorebook_id] ?? []).find(
+          (e) => e.id !== entry.id && e.key === newTitle,
+        );
+        if (dup) throw conflict(`chat lorebook entry "${newTitle}" already exists`, chatLorebookEntryDto(dup));
+        entry.key = newTitle;
+        entryChanged = true;
+      }
+    }
+    if (textPatch !== null) {
+      const newText = textPatch.trim();
+      if (!newText) throw bad('invalid starred note', 'text must not be blank');
+      const spec = cloneJson(entry.spec);
+      spec.description = newText;
+      entry.spec = validateLoreSpec(entry.key, spec);
+      entryChanged = true;
+    }
+    if (b.enabled !== undefined && b.enabled !== null) {
+      const spec = cloneJson(entry.spec);
+      spec.enabled = b.enabled;
+      entry.spec = validateLoreSpec(entry.key, spec);
+      entryChanged = true;
+    }
+    if (entryChanged) {
+      entry.updated_at = now;
+      entry.revision += 1;
+    }
+  }
+  if (b.comment !== undefined && b.comment !== null) note.comment = String(b.comment);
+  if (b.position !== undefined && b.position !== null) note.position = b.position;
+  if (b.enabled !== undefined && b.enabled !== null) note.enabled = b.enabled;
+  note.updated_at = now;
+  note.revision += 1;
+  return ok({ note: deriveStarred(chat, note) });
+};
+
+handlers['chats.starred.delete'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const note = (chat.starred ?? []).find((n) => n.id === ctx.params.noteID);
+  if (!note) throw notFound('starred note not found');
+  if (ctx.body.expected_revision !== note.revision) {
+    throw conflict('starred note revision conflict', deriveStarred(chat, note));
+  }
+  chat.starred = chat.starred.filter((n) => n.id !== note.id);
+  return empty();
+};
+
+handlers['chats.starred.reorder'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const ids = ctx.body.ids ?? [];
+  const seen = new Set();
+  for (const raw of ids) {
+    const id = String(raw ?? '').trim();
+    if (!id) throw bad('invalid starred reorder', 'note id must not be blank');
+    if (seen.has(id)) throw bad('invalid starred reorder', `duplicate note id: ${id}`);
+    seen.add(id);
+  }
+  const notes = sortedStarred(chat);
+  const byId = new Map(notes.map((n) => [n.id, n]));
+  for (const id of seen) {
+    if (!byId.has(id)) throw bad('invalid starred reorder', `unknown note id: ${id}`);
+  }
+  const ordered = [];
+  const placed = new Set();
+  for (const raw of ids) {
+    const id = String(raw).trim();
+    ordered.push(byId.get(id));
+    placed.add(id);
+  }
+  for (const note of notes) if (!placed.has(note.id)) ordered.push(note);
+  const now = tick();
+  ordered.forEach((note, index) => {
+    if (note.position !== index) {
+      note.position = index;
+      note.updated_at = now;
+      note.revision += 1;
+    }
+  });
+  ordered.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return ok({ notes: ordered.map((n) => deriveStarred(chat, n)) });
+};
+
+// --- Chat party / extensions / images ----------------------------------------
+
+handlers['chats.party.get'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  return ok({ party: partyDto(chat) });
+};
+
+handlers['chats.party.put'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  if (ctx.body.expected_revision !== chat.party.revision) {
+    throw conflict('party revision conflict', partyDto(chat));
+  }
+  const b = ctx.body;
+  const now = tick();
+  const existingById = new Map((chat.party.members ?? []).map((m) => [m.id, m]));
+  const members = b.members.map((m) => {
+    const prev = existingById.get(m.id);
+    if (m.connection_id && !state.connections.some((c) => c.id === m.connection_id)) {
+      throw bad('invalid party member', `connection "${m.connection_id}" not found`);
+    }
+    return {
+      id: m.id,
+      name: m.name,
+      character_id: m.character_id ?? '',
+      enabled: m.enabled !== undefined && m.enabled !== null ? m.enabled : prev?.enabled ?? true,
+      present: m.present !== undefined && m.present !== null ? m.present : prev?.present ?? true,
+      trigger_mode: m.trigger_mode ?? 'normal',
+      triggers: Array.isArray(m.triggers) ? [...m.triggers] : [],
+      toggles: cloneJson(m.toggles ?? {}),
+      toggle_state: cloneJson(m.toggle_state ?? {}),
+      last_spoke_turn: m.last_spoke_turn !== undefined && m.last_spoke_turn !== null ? m.last_spoke_turn : prev?.last_spoke_turn ?? 0,
+      connection_id: m.connection_id ?? '',
+      overrides: cloneJson(m.overrides ?? {}),
+      created_at: prev?.created_at ?? now,
+      updated_at: now,
+      revision: prev ? (prev.revision ?? 1) + 1 : 1,
+    };
+  });
+  chat.party = {
+    user: { name: b.user?.name ?? '', character_id: b.user?.character_id ?? '' },
+    members,
+    order: b.order ?? 'roster',
+    response_mode: b.response_mode ?? 'individual',
+    universe_reaction: b.universe_reaction ?? 'off',
+    created_at: chat.party.created_at ?? now,
+    updated_at: now,
+    revision: chat.party.revision + 1,
+  };
+  touchChat(chat);
+  return ok({ party: partyDto(chat) });
+};
+
+handlers['chats.extensions.list'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const definitions = extensionDefinitionsForChat(chat);
+  const records = [...(chat.extensionRecords ?? [])]
+    .sort(
+      (a, b) =>
+        (a.ext_uid < b.ext_uid ? -1 : a.ext_uid > b.ext_uid ? 1 : 0) ||
+        (a.namespace < b.namespace ? -1 : a.namespace > b.namespace ? 1 : 0) ||
+        (a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0),
+    )
+    .map(extensionRecordDto);
+  return ok({ definitions: cloneJson(definitions), records });
+};
+
+handlers['chats.images.list'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const before = beforePositionQuery(ctx);
+  const limitRaw = limitQueryOrNull(ctx, historySettings().older_images);
+  const page = pageImages(chat, before, limitRaw);
+  const out = { images: page.images.map(chatImageDto), has_more: page.hasMore };
+  if (page.nextBefore > 0) out.next_before_position = page.nextBefore;
+  return ok(out);
+};
+
+function limitQueryOrNull(ctx, def) {
+  const raw = ctx.query.get('limit');
+  if (raw === null || raw === undefined || String(raw).trim() === '') return Math.min(200, Math.max(1, def));
+  if (!/^\d+$/.test(String(raw).trim())) {
+    throw bad('invalid limit', 'limit must be a non-negative integer');
+  }
+  const n = Number.parseInt(String(raw).trim(), 10);
+  if (n <= 0) return Math.min(200, Math.max(1, def));
+  return Math.min(n, 200);
+}
+
+handlers['chats.images.bytes'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const image = (chat.images ?? []).find((img) => img.id === ctx.params.imageID);
+  if (!image) throw notFound('image not found');
+  if (image.status !== 'ready' || !image._bytes) {
+    throw conflict('image bytes are not ready');
+  }
+  sendBytes(ctx.res, 200, ctx.reqId, image._bytes, image.mime || 'image/png', {
+    'Cache-Control': 'private, max-age=3600',
+  });
+  return undefined;
+};
+
+// --- Prompt context / payload / commands / compression -----------------------
+
+function promptBlock(section, source, name, role, text, extra = {}) {
+  const out = { section, source };
+  if (name) out.name = name;
+  if (role) out.role = role;
+  if (extra.turn_id) out.turn_id = extra.turn_id;
+  if (extra.member) out.member = extra.member;
+  if (extra.compressed === true) out.compressed = true;
+  out.tokens = countTokens(text);
+  out.text = text;
+  return out;
+}
+
+function buildContextBlocks(chat, mainText) {
+  const blocks = [];
+  const values = chat.settings.values ?? {};
+  const universe = state.universes.find((u) => u.id === values.universe_id);
+  if (universe) {
+    for (const set of universe.data?.instructions ?? []) {
+      if (set.enabled === false) continue;
+      blocks.push(promptBlock('static', 'card-instruction', set.name, 'system', set.instructions ?? ''));
+    }
+    const scenarioName = values.scenario;
+    const scenario = (universe.data?.scenarios ?? []).find((sc) => sc.name === scenarioName);
+    if (scenario) {
+      if (scenario.instruction) {
+        blocks.push(promptBlock('static', 'scenario-instruction', scenario.name, 'system', scenario.instruction));
+      }
+      if (scenario.post_instruction) {
+        blocks.push(promptBlock('static', 'scenario-post-instruction', scenario.name, 'system', scenario.post_instruction));
+      }
+    }
+  }
+  for (const ref of values['promptbook.refs'] ?? []) {
+    const entry = state.promptbook.find((e) => e.id === ref);
+    if (!entry) continue;
+    blocks.push(
+      promptBlock(
+        'static',
+        entry.placement === 'post' ? 'user-post-supplement' : 'user-supplement',
+        entry.name,
+        'system',
+        entry.text,
+      ),
+    );
+  }
+  for (const [, entries] of Object.entries(chat.entries ?? {})) {
+    for (const entry of entries) {
+      const text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
+      if (!text) continue;
+      blocks.push(promptBlock('scroll', 'lorebook-baked', entry.key, 'system', text));
+    }
+  }
+  const rows = deriveChatRows(chat).filter((row) => row.role !== 'system').slice(-50);
+  let lastBlock = null;
+  for (const row of rows) {
+    const compressed = typeof row._compressed_text === 'string' && row._compressed_text !== '';
+    const text = compressed ? row._compressed_text : row.text;
+    const block = promptBlock('scroll', 'chat-turn', row.id, row.role, text, {
+      turn_id: row.id,
+      member: row.member_id || undefined,
+      compressed,
+    });
+    blocks.push(block);
+    lastBlock = block;
+  }
+  let main = [];
+  if (typeof mainText === 'string' && mainText !== '') {
+    const block = promptBlock('scroll', 'chat-turn', 'main', 'user', mainText);
+    blocks.push(block);
+    main = [block];
+  } else if (lastBlock) {
+    main = [cloneJson(lastBlock)];
+  }
+  const total = blocks.reduce((sum, block) => sum + block.tokens, 0);
+  return { blocks, main, total };
+}
+
+function budgetReportFor(total, mcw) {
+  return {
+    mcw,
+    mode: 'simple',
+    preset: 'balanced',
+    hard: { current_turn: 0, instructions: 0, lore: 0, recent_rounds: 0 },
+    available: Math.max(0, mcw - total),
+    targets: { compression: 0, reserved: 0, summary: 0, verbatim: mcw },
+    used: { compression: 0, lore: 0, summary: 0, verbatim: total },
+  };
+}
+
+function loreActivationFor() {
+  return {
+    appends: [],
+    baked: [],
+    budget: 1200,
+    deferred: [],
+    dropped: [],
+    transient: [],
+    used: 0,
+    warnings: [],
+  };
+}
+
+handlers['chats.context.get'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const connId = String(chat.settings.values?.connection_id ?? '').trim();
+  const conn = state.connections.find((c) => c.id === connId) ?? null;
+  const mcw = conn?.context_size || 8192;
+  const { blocks, main, total } = buildContextBlocks(chat, null);
+  return ok({
+    chat_id: chat.id,
+    blocks,
+    main,
+    budget: budgetReportFor(total, mcw),
+    lore_activation: loreActivationFor(),
+    prefix_hash: `mock-prefix-${simpleFingerprint(blocks.map((b) => b.text))}`,
+    prompt_cache_key: `mock-cache-${chat.id}`,
+    previous_response_id: '',
+    token_estimate: total,
+    warnings: [],
+    party_prompts: {},
+  });
+};
+
+handlers['chats.payload.preview'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const b = ctx.body;
+  if (b.surface !== undefined && b.surface !== null && b.surface !== '') {
+    if (!['user', 'party', 'universe'].includes(b.surface)) {
+      throw bad('invalid surface', 'surface must be user, party, or universe');
+    }
+  }
+  if (b.grouping !== undefined && b.grouping !== null && b.grouping !== '') {
+    if (!['full_round', 'party_rows'].includes(b.grouping)) {
+      throw bad('invalid grouping', 'grouping must be full_round or party_rows');
+    }
+  }
+  if (b.profile !== undefined && b.profile !== null && typeof b.profile !== 'string') {
+    throw bad('invalid profile', 'profile must be a string');
+  }
+  let mainText = null;
+  if (b.main !== undefined && b.main !== null) {
+    if (!isPlainObject(b.main)) throw bad('invalid main', 'main must be an object');
+    if (b.main.kind !== undefined && !['continue', 'text', 'turn_refs'].includes(b.main.kind)) {
+      throw bad('invalid main', 'kind must be continue, text, or turn_refs');
+    }
+    if (b.main.text !== undefined && b.main.text !== null) {
+      if (typeof b.main.text !== 'string') throw bad('invalid main', 'text must be a string');
+      mainText = b.main.text;
+    }
+    if (b.main.turn_ids !== undefined && b.main.turn_ids !== null) {
+      if (!Array.isArray(b.main.turn_ids) || b.main.turn_ids.some((t) => typeof t !== 'string')) {
+        throw bad('invalid main', 'turn_ids must be an array of strings');
+      }
+      const ref = b.main.turn_ids[b.main.turn_ids.length - 1];
+      const row = ref ? findRow(chat, ref) : null;
+      if (!row) throw notFound('turn not found');
+      mainText = row._compressed_text || row.text;
+    }
+  }
+  const connOverride = typeof b.conn_id === 'string' && b.conn_id.trim() ? b.conn_id.trim() : '';
+  if (connOverride && !state.connections.some((c) => c.id === connOverride)) {
+    throw notFound('connection not found');
+  }
+  const connId = connOverride || String(chat.settings.values?.connection_id ?? '').trim() || '';
+  const conn = state.connections.find((c) => c.id === connId) ?? null;
+  if (!conn) throw notFound('connection not found');
+  const profile = typeof b.profile === 'string' && b.profile.trim() ? b.profile.trim() : 'scene';
+  const surface = typeof b.surface === 'string' && b.surface.trim() ? b.surface.trim() : 'user';
+  const grouping = typeof b.grouping === 'string' && b.grouping.trim() ? b.grouping.trim() : 'full_round';
+  const scopeId = typeof b.scope_id === 'string' && b.scope_id.trim() ? b.scope_id.trim() : 'main';
+  const maxWindow = conn.context_size || 8192;
+  const { blocks, main, total } = buildContextBlocks(chat, mainText);
+  const prefixHash = `mock-prefix-${simpleFingerprint(blocks.map((block) => block.text))}`;
+  return ok({
+    chat_id: chat.id,
+    profile,
+    surface,
+    grouping,
+    scope_id: scopeId,
+    blocks,
+    main,
+    budget: budgetReportFor(total, maxWindow),
+    prefix_hash: prefixHash,
+    prompt_cache_key: `mock-cache-${chat.id}`,
+    token_estimate: total,
+    total_tokens: total,
+    max_window: maxWindow,
+    warnings: [],
+    cached: false,
+    rebuilt: false,
+  });
+};
+
+// --- Chat commands ------------------------------------------------------------
+
+function collapseWhitespace(text) {
+  return String(text ?? '').trim().split(/\s+/).filter(Boolean).join(' ');
+}
+
+function parseCommandText(text) {
+  const trimmed = String(text ?? '').trim();
+  if (!trimmed.startsWith('/')) {
+    throw bad('not a command', 'input does not start with /');
+  }
+  const rest = trimmed.slice(1);
+  const match = /^(\S*)(?:\s+([\s\S]*))?$/.exec(rest);
+  const rawName = match?.[1] ?? '';
+  if (!rawName) throw bad('invalid command', 'command name is required');
+  const argText = match?.[2] ?? '';
+  return {
+    rawName,
+    name: rawName.toLowerCase(),
+    argText,
+    args: argText ? argText.split(/\s+/).filter(Boolean) : [],
+  };
+}
+
+function parseRowSelector(entry) {
+  const sel = { turn_id: '', back: null, role: '', origin: '', owner: '', newest_reply: false };
+  const seen = new Set();
+  const mark = (key) => {
+    if (seen.has(key)) throw bad('invalid row selector', `duplicate ${key} selector`);
+    seen.add(key);
+  };
+  for (const raw of String(entry ?? '').split(',')) {
+    const token = raw.trim();
+    if (!token) throw bad('invalid row selector', 'selector token cannot be empty');
+    const eq = token.indexOf('=');
+    if (eq === -1) {
+      const lower = token.toLowerCase();
+      if (['universe', 'user', 'party'].includes(lower)) {
+        mark('owner');
+        sel.owner = lower;
+      } else {
+        mark('turn');
+        sel.turn_id = token;
+      }
+      continue;
+    }
+    const key = token.slice(0, eq).trim().toLowerCase();
+    const value = token.slice(eq + 1).trim();
+    if (!key) throw bad('invalid row selector', `selector "${token}" is missing a key`);
+    if (!value) throw bad('invalid row selector', `selector "${key}" needs a value`);
+    switch (key) {
+      case 'turn':
+        mark('turn');
+        sel.turn_id = value;
+        break;
+      case 'back': {
+        mark('back');
+        if (!/^\d+$/.test(value)) throw bad('invalid row selector', 'back must be a non-negative integer');
+        sel.back = Number.parseInt(value, 10);
+        break;
+      }
+      case 'role': {
+        mark('role');
+        const role = value.toLowerCase();
+        if (!['user', 'assistant', 'system'].includes(role)) {
+          throw bad('invalid row selector', 'role must be user, assistant, or system');
+        }
+        sel.role = role;
+        break;
+      }
+      case 'origin': {
+        mark('origin');
+        const origin = value.toLowerCase();
+        if (!['normal', 'party', 'universe'].includes(origin)) {
+          throw bad('invalid row selector', 'origin must be normal, party, or universe');
+        }
+        sel.origin = origin;
+        break;
+      }
+      case 'owner': {
+        mark('owner');
+        const lower = value.toLowerCase();
+        sel.owner = ['universe', 'user', 'party'].includes(lower) ? lower : value;
+        break;
+      }
+      case 'lastreply': {
+        mark('lastreply');
+        const flag = value.toLowerCase();
+        if (flag !== 'true' && flag !== 'false') {
+          throw bad('invalid row selector', 'lastreply must be true or false');
+        }
+        sel.newest_reply = flag === 'true';
+        break;
+      }
+      default:
+        throw bad('invalid row selector', `unknown selector key "${key}"`);
+    }
+  }
+  return sel;
+}
+
+function parseDataCommand(args) {
+  if (args.length < 3) {
+    throw bad('invalid /db command', 'usage: /db <scope> <target> <entry> [field] <value...>');
+  }
+  const scope = args[0].toLowerCase();
+  if (!['app', 'user', 'chat'].includes(scope)) {
+    throw bad('invalid /db scope', `scope must be app, user, or chat, got "${args[0]}"`);
+  }
+  const target = args[1].toLowerCase().trim();
+  if (!target) throw bad('invalid /db target', 'target is required');
+  const entry = args[2].trim();
+  if (!entry) throw bad('invalid /db entry', 'entry is required');
+  const cmd = { scope, target, entry, field: '', has_field: false, value: '', selector: null };
+  if (target === 'turn') cmd.selector = parseRowSelector(entry);
+  const valueTokens = args.slice(3);
+  if (valueTokens.length === 0) throw bad('invalid /db command', 'value is required');
+  let rawValue;
+  if (valueTokens.length === 1) {
+    rawValue = valueTokens[0];
+  } else {
+    const field = valueTokens[0].toLowerCase().trim();
+    if (!field) throw bad('invalid /db command', 'field is required');
+    cmd.field = field;
+    cmd.has_field = true;
+    rawValue = valueTokens.slice(1).join(' ');
+  }
+  const value = collapseWhitespace(rawValue);
+  if (!value) throw bad('invalid /db command', 'value is required');
+  cmd.value = value;
+  return cmd;
+}
+
+function ownerMatches(row, identity) {
+  if (identity === 'universe') {
+    if (row.origin === 'universe') return true;
+    return row.role === 'assistant' && row.origin === '' && (row.member_id ?? '') === '';
+  }
+  if (identity === 'party') return row.origin === 'party';
+  if (identity === 'user') return row.role === 'user';
+  return (row.member_id ?? '') === identity;
+}
+
+function rowMatchesFilters(row, sel) {
+  if (sel.role && row.role !== sel.role) return false;
+  if (sel.origin) {
+    if (sel.origin === 'normal') {
+      if (row.origin !== '') return false;
+    } else if (row.origin !== sel.origin) return false;
+  }
+  if (sel.owner && !ownerMatches(row, sel.owner)) return false;
+  return true;
+}
+
+function selectCommittedRow(chat, cmd) {
+  const sel = cmd.selector;
+  const rows = deriveChatRows(chat);
+  if (sel.turn_id) {
+    const row = rows.find((r) => r.id === sel.turn_id);
+    if (!row || !rowMatchesFilters(row, sel)) throw notFound('turn not found');
+    return row;
+  }
+  if (sel.newest_reply) {
+    const owner = sel.owner || cmd.entry;
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      const row = rows[i];
+      if (row.role !== 'assistant' || row.origin === 'greeting') continue;
+      if (sel.role && row.role !== sel.role) continue;
+      if (sel.origin) {
+        if (sel.origin === 'normal' ? row.origin !== '' : row.origin !== sel.origin) continue;
+      }
+      if (!ownerMatches(row, owner)) continue;
+      return row;
+    }
+    throw notFound('turn not found');
+  }
+  let remaining = sel.back ?? 0;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i];
+    if (!rowMatchesFilters(row, sel)) continue;
+    if (remaining === 0) return row;
+    remaining -= 1;
+  }
+  throw notFound('turn not found');
+}
+
+function writeCompressedRow(chat, row, source, text, leaseToken, model) {
+  const nowMs = Date.now();
+  const lease = state.leases[row.id];
+  const active = lease && lease.expires_at > nowMs;
+  if (active) {
+    if (!leaseToken || leaseToken !== lease.token) return false;
+  } else if (leaseToken) {
+    return false;
+  }
+  if (row.text !== source || row._compressed_text !== '') return false;
+  row._compressed_text = text;
+  row._compressed_at = nowMs;
+  row._compressed_model = model ?? '';
+  row.updated_at = tick();
+  row.revision += 1;
+  touchChat(chat);
+  return true;
+}
+
+function executeDataCommand(chat, cmd) {
+  if (cmd.scope !== 'chat') {
+    throw bad('unsupported data command', 'scope must be chat');
+  }
+  if (cmd.target !== 'turn') {
+    throw bad('unsupported data command', 'target must be turn');
+  }
+  if (!cmd.has_field) throw bad('invalid data command', 'field is required');
+  const field = cmd.field;
+  if (field !== 'summary' && field !== 'compressed_text') {
+    throw bad('unsupported data field', 'field must be summary or compressed_text');
+  }
+  const row = selectCommittedRow(chat, cmd);
+  if (field === 'summary') {
+    row._summary = cmd.value;
+    row.updated_at = tick();
+    row.revision += 1;
+    touchChat(chat);
+    return chatCommandResult('summary_write', 'row summary updated', {
+      row_id: row.id,
+      field: 'summary',
+    });
+  }
+  const written = writeCompressedRow(chat, row, row.text, cmd.value, '', '');
+  if (written) {
+    return chatCommandResult('row_change', 'row compressed text updated', {
+      row_id: row.id,
+      field: 'compressed_text',
+      written: true,
+    });
+  }
+  return chatCommandResult(
+    'toast',
+    'compressed text not written (stale, already compressed, or leased)',
+    { row_id: row.id, field: 'compressed_text', written: false },
+  );
+}
+
+function parseStoreCommand(argText) {
+  let rest = String(argText ?? '').trim();
+  const nextToken = () => {
+    rest = rest.replace(/^[ \t\r\n]+/, '');
+    if (!rest) return null;
+    const m = /^(\S+)/.exec(rest);
+    rest = rest.slice(m[1].length);
+    return m[1];
+  };
+  const extUID = nextToken();
+  const namespace = nextToken();
+  const entry = nextToken();
+  const rawAction = nextToken();
+  if (!extUID || !namespace || !entry || !rawAction) {
+    throw bad('invalid /store command', 'usage: /store <ext_uid> <namespace> <entry> get|delete | set [--rev <n>] <json>');
+  }
+  const action = rawAction.toLowerCase();
+  let expectedRevision = -1;
+  let value;
+  const parseRev = (token) => {
+    if (!/^-?\d+$/.test(String(token ?? ''))) {
+      throw bad('invalid /store --rev', `revision "${token}" must be an integer`);
+    }
+    return Number.parseInt(token, 10);
+  };
+  if (action === 'get') {
+    if (rest.trim() !== '') throw bad('invalid /store command', 'unexpected arguments after get');
+  } else if (action === 'delete') {
+    rest = rest.replace(/^[ \t\r\n]+/, '');
+    if (rest !== '') {
+      const token = nextToken();
+      if (token !== '--rev') throw bad('invalid /store command', 'unexpected arguments after delete');
+      const revToken = nextToken();
+      if (!revToken) throw bad('invalid /store --rev', '--rev requires an integer');
+      expectedRevision = parseRev(revToken);
+      if (rest.trim() !== '') throw bad('invalid /store command', 'unexpected arguments after --rev');
+    }
+  } else if (action === 'set') {
+    rest = rest.replace(/^[ \t\r\n]+/, '');
+    const saved = rest;
+    const m = /^(\S+)/.exec(rest);
+    if (m && m[1] === '--rev') {
+      rest = rest.slice(m[1].length);
+      rest = rest.replace(/^[ \t\r\n]+/, '');
+      const m2 = /^(\S+)/.exec(rest);
+      if (!m2) throw bad('invalid /store --rev', '--rev requires an integer');
+      expectedRevision = parseRev(m2[1]);
+      rest = rest.slice(m2[1].length);
+    } else {
+      rest = saved;
+    }
+    const valueText = rest.trim();
+    if (!valueText) throw bad('invalid /store command', 'set requires a JSON value');
+    try {
+      value = JSON.parse(valueText);
+    } catch (error) {
+      throw bad('invalid /store value', error instanceof Error ? error.message : String(error));
+    }
+  } else {
+    throw bad('invalid /store command', `action must be get, set, or delete, got "${rawAction}"`);
+  }
+  return {
+    ext_uid: extUID.trim(),
+    namespace: namespace.trim(),
+    entry: entry.trim(),
+    action,
+    expected_revision: expectedRevision,
+    value,
+  };
+}
+
+function validateSchemaValue(schema, value, path) {
+  if (!isPlainObject(schema)) return;
+  const type = schema.type;
+  if (type === 'object') {
+    if (!isPlainObject(value)) throw bad('invalid extension value', `${path}: must be an object`);
+    for (const key of schema.required ?? []) {
+      if (!(key in value)) throw bad('invalid extension value', `${path}.${key}: is required`);
+    }
+    for (const [key, propSchema] of Object.entries(schema.properties ?? {})) {
+      if (key in value) validateSchemaValue(propSchema, value[key], `${path}.${key}`);
+    }
+    if (schema.additionalProperties === false) {
+      for (const key of Object.keys(value)) {
+        if (!(key in (schema.properties ?? {}))) {
+          throw bad('invalid extension value', `${path}.${key}: unknown field`);
+        }
+      }
+    }
+    return;
+  }
+  if (type === 'array') {
+    if (!Array.isArray(value)) throw bad('invalid extension value', `${path}: must be an array`);
+    if (schema.items) value.forEach((item, i) => validateSchemaValue(schema.items, item, `${path}.${i}`));
+    return;
+  }
+  if (type === 'string' && typeof value !== 'string') {
+    throw bad('invalid extension value', `${path}: must be a string`);
+  }
+  if (type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) {
+    throw bad('invalid extension value', `${path}: must be a number`);
+  }
+  if (type === 'integer' && !Number.isInteger(value)) {
+    throw bad('invalid extension value', `${path}: must be an integer`);
+  }
+  if (type === 'boolean' && typeof value !== 'boolean') {
+    throw bad('invalid extension value', `${path}: must be a boolean`);
+  }
+  if (type === 'null' && value !== null) throw bad('invalid extension value', `${path}: must be null`);
+}
+
+function extensionStoreResult(verb, rec) {
+  return chatCommandResult(
+    'toast',
+    `${verb} ${rec.ext_uid}/${rec.namespace}/${rec.entry} revision ${rec.revision}`,
+    {
+      ext_uid: rec.ext_uid,
+      namespace: rec.namespace,
+      entry: rec.entry,
+      value: cloneJson(rec.value),
+      revision: rec.revision,
+      created_at: rec.created_at,
+      updated_at: rec.updated_at,
+    },
+  );
+}
+
+function executeStoreCommand(chat, cmd) {
+  const defs = extensionDefinitionsForChat(chat);
+  const validateTarget = () => {
+    if (!cmd.ext_uid || !cmd.namespace || !cmd.entry) {
+      throw bad('invalid /store target', 'ext_uid, namespace, and entry are required');
+    }
+    const def = defs.find((d) => d.ext_uid === cmd.ext_uid);
+    if (!def) throw notFound('extension definition not found');
+    const ns = (def.namespaces ?? []).find((n) => n && n.name === cmd.namespace);
+    if (!ns) throw notFound('extension namespace not found');
+    return { def, ns };
+  };
+  const records = (chat.extensionRecords ??= []);
+  const findRec = () =>
+    records.find(
+      (r) => r.ext_uid === cmd.ext_uid && r.namespace === cmd.namespace && r.entry === cmd.entry,
+    ) ?? null;
+  if (cmd.action === 'get') {
+    validateTarget();
+    const rec = findRec();
+    if (!rec) throw notFound('extension record not found');
+    return extensionStoreResult('retrieved', rec);
+  }
+  if (cmd.action === 'set') {
+    const { ns } = validateTarget();
+    validateSchemaValue(ns.schema, cmd.value, 'value');
+    const existing = findRec();
+    if (cmd.expected_revision > 0) {
+      if (!existing) throw notFound('extension record not found');
+      if (existing.revision !== cmd.expected_revision) {
+        throw conflict('extension record revision conflict', extensionRecordDto(existing));
+      }
+    } else if (cmd.expected_revision === 0) {
+      if (existing) throw conflict('extension record revision conflict', extensionRecordDto(existing));
+    }
+    const now = tick();
+    if (existing) {
+      existing.value = cloneJson(cmd.value);
+      existing.revision += 1;
+      existing.updated_at = now;
+      return extensionStoreResult('stored', existing);
+    }
+    const rec = {
+      ext_uid: cmd.ext_uid,
+      namespace: cmd.namespace,
+      entry: cmd.entry,
+      value: cloneJson(cmd.value),
+      revision: 1,
+      created_at: now,
+      updated_at: now,
+    };
+    records.push(rec);
+    return extensionStoreResult('stored', rec);
+  }
+  if (cmd.action === 'delete') {
+    validateTarget();
+    const existing = findRec();
+    if (!existing) throw notFound('extension record not found');
+    if (cmd.expected_revision > 0 && existing.revision !== cmd.expected_revision) {
+      throw conflict('extension record revision conflict', extensionRecordDto(existing));
+    }
+    chat.extensionRecords = records.filter((r) => r !== existing);
+    return extensionStoreResult('deleted', existing);
+  }
+  throw bad('invalid /store command', 'unknown store action');
+}
+
+function submitCommandAction(chatId, type, payload) {
+  const dummyCtx = {
+    req: {
+      headers: { 'idempotency-key': `cmd-${randomHex(10)}` },
+      on() {},
+    },
+    res: null,
+    reqId: `cmd-${randomHex(8)}`,
+  };
+  const result = submitOwnerAction(dummyCtx, { kind: 'chat', id: chatId }, { type, payload });
+  if (!result || !result.body) {
+    throw new HttpError(500, 'internal', 'command action submission did not return an action');
+  }
+  const action = result.body;
+  return chatCommandResult('job_start', undefined, {
+    action_id: action.id,
+    job_id: action.job_id,
+    type: action.type,
+    state: action.state,
+  });
+}
+
+function parseTurnTextCommand(args, fieldLabel) {
+  if (args.length < 2) {
+    throw bad('missing command argument', 'usage: <turnID> <text>');
+  }
+  const turnID = args[0].trim();
+  if (!turnID) throw bad('invalid command argument', 'turn id is required');
+  if (/[\s,]/.test(turnID)) throw bad('invalid command argument', `turn id "${turnID}" is invalid`);
+  const value = collapseWhitespace(args.slice(1).join(' '));
+  if (!value) throw bad('invalid command argument', 'text cannot be empty');
+  return {
+    scope: 'chat',
+    target: 'turn',
+    entry: turnID,
+    field: fieldLabel,
+    has_field: true,
+    value,
+    selector: { turn_id: turnID, back: null, role: '', origin: '', owner: '', newest_reply: false },
+  };
+}
+
+handlers['chats.commands.run'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const cmd = parseCommandText(ctx.body.text);
+  switch (cmd.name) {
+    case 'search':
+      return ok(chatCommandResult('ui_only', 'search is handled in the UI'));
+    case 'roll':
+      return ok(chatCommandResult('ui_only', 'roll resolves to text in the UI before send'));
+    case 'lastreply':
+      throw forbidden('/lastreply is not available in context "composer"');
+    case 'image':
+    case 'img': {
+      let mode = 'scene';
+      let rest = [...cmd.args];
+      if (rest.length > 0 && ['scene', 'focus', 'raw', 'edit'].includes(rest[0].toLowerCase())) {
+        mode = rest[0].toLowerCase();
+        rest = rest.slice(1);
+      }
+      const prompt = rest.join(' ').trim();
+      const payload = { mode };
+      if (prompt) payload.prompt = prompt;
+      return ok(submitCommandAction(chat.id, 'image', payload));
+    }
+    case 'party':
+      return ok(submitCommandAction(chat.id, 'party', {}));
+    case 'db':
+      return ok(executeDataCommand(chat, parseDataCommand(cmd.args)));
+    case 'compress':
+      return ok(executeDataCommand(chat, parseTurnTextCommand(cmd.args, 'compressed_text')));
+    case 'summary':
+      return ok(executeDataCommand(chat, parseTurnTextCommand(cmd.args, 'summary')));
+    case 'store':
+      return ok(executeStoreCommand(chat, parseStoreCommand(cmd.argText)));
+    default:
+      throw bad('unknown command', `/${cmd.rawName} is not a registered command`);
+  }
+};
+
+// --- Compression lease / compressed write ------------------------------------
+
+handlers['chats.turns.compressionLease.acquire'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const turnId = String(ctx.params.turnID ?? '').trim();
+  if (!turnId) throw bad('invalid turn id', 'turnID is required');
+  const owner = String(ctx.body.owner ?? '').trim();
+  if (!owner) throw bad('lease owner is required', 'owner');
+  if (!Number.isInteger(ctx.body.ttl_ms) || ctx.body.ttl_ms <= 0) {
+    throw bad('lease ttl_ms must be positive', 'ttl_ms');
+  }
+  if (!findRow(chat, turnId)) throw notFound('turn not found');
+  const now = Date.now();
+  const existing = state.leases[turnId];
+  if (existing && existing.expires_at > now && existing.owner !== owner) {
+    throw conflict('turn is leased', cloneJson(existing));
+  }
+  const grantedAt = tick();
+  const token = randomHex(16);
+  const lease = {
+    turn_id: turnId,
+    owner,
+    token,
+    granted_at: grantedAt,
+    expires_at: grantedAt + ctx.body.ttl_ms,
+  };
+  state.leases[turnId] = lease;
+  return ok({ token, expires_at: lease.expires_at });
+};
+
+handlers['chats.turns.compressionLease.release'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const turnId = String(ctx.params.turnID ?? '').trim();
+  if (!turnId) throw bad('invalid turn id', 'turnID is required');
+  const token = String(ctx.body.token ?? '').trim();
+  if (!token) throw bad('lease token is required', 'token');
+  const lease = state.leases[turnId];
+  if (lease && lease.token === token) delete state.leases[turnId];
+  return empty();
+};
+
+handlers['chats.turns.compressed.write'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const turnId = String(ctx.params.turnID ?? '').trim();
+  if (!turnId) throw bad('invalid turn id', 'turnID is required');
+  if (!String(ctx.body.text ?? '').trim()) throw bad('compressed text is required', 'text');
+  const row = findRow(chat, turnId);
+  if (!row) throw notFound('turn not found');
+  writeCompressedRow(
+    chat,
+    row,
+    String(ctx.body.source ?? ''),
+    ctx.body.text,
+    ctx.body.lease_token ?? '',
+    ctx.body.model ?? '',
+  );
+  return noContent();
+};
+
+// --- Chat state / actions / jobs / ui-state / boot ---------------------------
+
+handlers['chats.actions.submit'] = (ctx) =>
+  submitOwnerAction(ctx, { kind: 'chat', id: chatParam(ctx, 'id', 'chat id') }, ctx.body);
+
+handlers['characters.actions.submit'] = (ctx) =>
+  submitOwnerAction(ctx, { kind: 'character', id: chatParam(ctx, 'id', 'character id') }, ctx.body);
+
+handlers['guided.actions.submit'] = (ctx) =>
+  submitOwnerAction(ctx, { kind: 'guided', id: '' }, ctx.body);
+
+handlers['jobs.get'] = (ctx) => ok(getJobView(ctx.params.jobID));
+
+handlers['jobs.events'] = (ctx) => jobEventsSse(ctx);
+
+handlers['uiState.events'] = (ctx) => {
+  uiStateFeed(ctx);
+  return undefined;
+};
+
+handlers['uiState.read'] = (ctx) => ok(uiStateRead(ctx.body));
+
+handlers['uiState.rowGet'] = (ctx) =>
+  ok(uiStateGet(ctx.params.ui, ctx.params.namespace, ctx.params.key, ctx.query.get('scope')));
+
+handlers['uiState.rowPut'] = (ctx) =>
+  ok(uiStatePut(ctx.params.ui, ctx.params.namespace, ctx.params.key, ctx.query.get('scope'), ctx.body));
+
+handlers['uiState.rowDelete'] = (ctx) => {
+  uiStateDelete(ctx.params.ui, ctx.params.namespace, ctx.params.key, ctx.query.get('scope'));
+  return empty();
+};
+
+handlers['uiState.namespaceDelete'] = (ctx) =>
+  ok(uiStateDeleteNamespace(ctx.params.ui, ctx.params.namespace, ctx.query.get('scope')));
+
+// --- Coverage check -----------------------------------------------------------
+
+{
+  const routeIds = new Set(routeTable.map((entry) => entry.id));
+  const missing = [...routeIds].filter((id) => typeof handlers[id] !== 'function');
+  if (missing.length > 0) {
+    throw new Error(`mock-api: missing handlers for routes: ${missing.join(', ')}`);
+  }
+  const extra = Object.keys(handlers).filter((id) => !routeIds.has(id));
+  if (extra.length > 0) {
+    throw new Error(`mock-api: handlers without routes: ${extra.join(', ')}`);
+  }
+}
+
+export function registeredRouteIds() {
+  return Object.keys(handlers);
+}
+
+// --- Dispatcher ---------------------------------------------------------------
+
+function checkOrigin(req) {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return;
+  for (const raw of [req.headers.origin, req.headers.referer]) {
+    if (raw === undefined || raw === null || String(raw).trim() === '') continue;
+    let u;
+    try {
+      u = new URL(String(raw));
+    } catch {
+      throw forbidden('cross-origin request rejected');
+    }
+    const host = String(req.headers.host ?? '').toLowerCase();
+    if (u.host.toLowerCase() !== host) {
+      throw forbidden('cross-origin request rejected');
+    }
+  }
+}
+
+function updateSubscriptionCleanup(job, sub, req) {
+  // handled in mock-chat attach
+}
+
+export function createMockHandler() {
+  return function handleMockApi(req, res) {
+    let url;
+    try {
+      url = new URL(req.url ?? '/', 'http://mock.local');
+    } catch {
+      return false;
+    }
+    let pathname = url.pathname || '/';
+    if (pathname.length > 1) pathname = pathname.replace(/\/+$/, '') || '/';
+    const first = firstSegment(pathname);
+    if (!apiFirstSegments.has(first)) {
+      // Not an API prefix: let the caller serve static assets.
+      return false;
+    }
+    const reqId = randomHex(16);
+    res.setHeader('X-Request-ID', reqId);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Frame-Options', 'DENY');
+
+    (async () => {
+      try {
+        const match = matchRoute(req.method, pathname);
+        if (!match.route) {
+          if (match.knownPath) {
+            const allow = match.allowed.join(', ');
+            if (allow) res.setHeader('Allow', allow);
+            sendError(res, 405, reqId, 'method not allowed', 'validation', {}, allow ? { Allow: allow } : {});
+            return;
+          }
+          sendError(res, 404, reqId, 'not found', 'not_found');
+          return;
+        }
+        const route = match.route;
+        checkOrigin(req);
+
+        const cookies = parseCookies(req);
+        let rawBody = Buffer.alloc(0);
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          rawBody = await readRawBody(req, MAX_BODY);
+        }
+        const contentType = req.headers['content-type'];
+        const ctx = {
+          req,
+          res,
+          reqId,
+          route,
+          params: match.params ?? {},
+          query: url.searchParams,
+          cookies,
+          rawBody,
+          contentType: contentType === undefined ? '' : String(contentType),
+          body: undefined,
+          auth: null,
+        };
+
+        const access = routeAccess(route);
+        if (access === 'public') {
+          try {
+            ctx.auth = resolveSession(ctx, { allowInvalid: true });
+          } catch {
+            ctx.auth = null;
+          }
+        } else {
+          const resolved = resolveSession(ctx);
+          if (!resolved) {
+            throw new HttpError(401, 'unauthorized', 'authentication required');
+          }
+          ctx.auth = resolved;
+          if (access === 'admin' && resolved.account.is_admin !== true) {
+            throw forbidden('admin required');
+          }
+        }
+
+        ctx.body = decodeJsonRequest(route, rawBody, ctx.contentType);
+
+        const handler = handlers[route.id];
+        const result = await handler(ctx);
+        if (result === undefined) {
+          if (!res.writableEnded && !res.headersSent) {
+            sendError(res, 500, reqId, 'internal error', 'internal');
+          }
+          return;
+        }
+        if (result && result.__noContent === true) {
+          if (!res.writableEnded) {
+            res.writeHead(204);
+            res.end();
+          }
+          return;
+        }
+        const status = result && typeof result.status === 'number' ? result.status : 200;
+        const body = result ? result.body : undefined;
+        const violation = validateResponse(route, body);
+        if (violation) {
+          console.error(`[mock-api] response contract violation for ${route.id}: ${violation}`);
+          sendError(res, 500, reqId, 'invalid mock response', 'internal', { detail: violation });
+          return;
+        }
+        writeJson(res, status, body, reqId);
+      } catch (error) {
+        if (res.headersSent) {
+          try {
+            if (!res.writableEnded && !res.destroyed) res.end();
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        if (error instanceof HttpError) {
+          let headers = { ...(error.headers ?? {}) };
+          if (error.status === 429 && error.extras?.retry_after) {
+            headers['Retry-After'] = String(error.extras.retry_after);
+          }
+          sendError(res, error.status, reqId, error.message, error.code, error.extras, headers);
+          return;
+        }
+        console.error('[mock-api] internal error:', error);
+        sendError(res, 500, reqId, 'internal error', 'internal');
+      }
+    })();
+
+    return true;
+  };
+}
+
+export function mockApiPlugin() {
+  let handler = null;
+  const ensure = () => {
+    if (!handler) handler = createMockHandler();
+    return handler;
+  };
+  return {
+    name: 'chronicles-mock-api',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (ensure()(req, res)) return;
+        next();
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (ensure()(req, res)) return;
+        next();
+      });
+    },
+  };
+}
+
+export { resetMockState, schemaExportCount };
+

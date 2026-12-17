@@ -1,0 +1,414 @@
+package httpapi
+
+import (
+	"encoding/json"
+
+	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/secrets"
+	vals "chronicles-decree/server/internal/values"
+)
+
+// SecretDTO is the metadata-only secret view. Plaintext is never serialized.
+type SecretDTO struct {
+	Name      string `json:"name"`
+	Account   string `json:"account"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+	Revision  int64  `json:"revision"`
+}
+
+// SecretsResponse is GET /secrets.
+type SecretsResponse struct {
+	Secrets []SecretDTO `json:"secrets"`
+}
+
+// SecretResponse is PUT /secrets/{name}.
+type SecretResponse struct {
+	Secret SecretDTO `json:"secret"`
+}
+
+// PutSecretRequest is PUT /secrets/{name}.
+type PutSecretRequest struct {
+	Value   string `json:"value"`
+	Account string `json:"account,omitempty"`
+}
+
+func secretDTOFrom(info secrets.SecretInfo) SecretDTO {
+	return SecretDTO{
+		Name:      info.Name,
+		Account:   info.Account,
+		CreatedAt: info.CreatedAt,
+		UpdatedAt: info.UpdatedAt,
+		Revision:  info.Revision,
+	}
+}
+
+// APIDTO is the api_config response shape.
+type APIDTO struct {
+	ID             string            `json:"id"`
+	Protocol       string            `json:"protocol"`
+	BaseURL        string            `json:"base_url"`
+	EndpointMode   string            `json:"endpoint_mode"`
+	FixedHost      string            `json:"fixed_host"`
+	FixedPort      int               `json:"fixed_port"`
+	AuthMode       string            `json:"auth_mode"`
+	AuthHeader     string            `json:"auth_header"`
+	SecretName     string            `json:"secret_name"`
+	ExtraHeaders   map[string]string `json:"extra_headers"`
+	MaxConcurrency int               `json:"max_concurrency"`
+	CreatedAt      int64             `json:"created_at"`
+	UpdatedAt      int64             `json:"updated_at"`
+	Revision       int64             `json:"revision"`
+}
+
+// APIInput is POST /apis.
+type APIInput struct {
+	Protocol       string            `json:"protocol"`
+	BaseURL        string            `json:"base_url"`
+	EndpointMode   string            `json:"endpoint_mode"`
+	FixedHost      string            `json:"fixed_host,omitempty"`
+	FixedPort      int               `json:"fixed_port,omitempty"`
+	AuthMode       string            `json:"auth_mode"`
+	AuthHeader     string            `json:"auth_header,omitempty"`
+	SecretName     string            `json:"secret_name,omitempty"`
+	ExtraHeaders   map[string]string `json:"extra_headers,omitempty"`
+	MaxConcurrency int               `json:"max_concurrency"`
+}
+
+// APIPatchRequest is PATCH /apis/{id}.
+type APIPatchRequest struct {
+	ExpectedRevision int64             `json:"expected_revision"`
+	Protocol         *string           `json:"protocol,omitempty"`
+	BaseURL          *string           `json:"base_url,omitempty"`
+	EndpointMode     *string           `json:"endpoint_mode,omitempty"`
+	FixedHost        *string           `json:"fixed_host,omitempty"`
+	FixedPort        *int              `json:"fixed_port,omitempty"`
+	AuthMode         *string           `json:"auth_mode,omitempty"`
+	AuthHeader       *string           `json:"auth_header,omitempty"`
+	SecretName       *string           `json:"secret_name,omitempty"`
+	ExtraHeaders     map[string]string `json:"extra_headers,omitempty"`
+	MaxConcurrency   *int              `json:"max_concurrency,omitempty"`
+}
+
+// APIsResponse is GET /apis.
+type APIsResponse struct {
+	APIs []APIDTO `json:"apis"`
+}
+
+// APIResponse is POST /apis, GET /apis/{id}, PATCH /apis/{id}.
+type APIResponse struct {
+	API APIDTO `json:"api"`
+}
+
+// DeleteRequest is DELETE /apis/{id} and DELETE /connections/{id}.
+type DeleteRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+}
+
+// ProviderConfigDTO is the connection provider_config JSON shape.
+type ProviderConfigDTO struct {
+	Allow          []string `json:"allow,omitempty"`
+	Order          []string `json:"order,omitempty"`
+	Fallback       []string `json:"fallback,omitempty"`
+	AllowFallbacks *bool    `json:"allow_fallbacks,omitempty"`
+	Sticky         bool     `json:"sticky,omitempty"`
+}
+
+// CacheHintsDTO is the connection cache_hints JSON shape.
+type CacheHintsDTO struct {
+	TTLSeconds         *int64 `json:"ttl_seconds,omitempty"`
+	DeathSeconds       *int64 `json:"death_seconds,omitempty"`
+	PreviousResponseID string `json:"previous_response_id,omitempty"`
+	PromptCacheKey     string `json:"prompt_cache_key,omitempty"`
+}
+
+// ConnectionDTO is the connection response shape.
+type ConnectionDTO struct {
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Type           string            `json:"type"`
+	APIID          string            `json:"api_id"`
+	Model          string            `json:"model"`
+	Tokenizer      string            `json:"tokenizer"`
+	ContextSize    int               `json:"context_size"`
+	Options        map[string]any    `json:"options"`
+	ProviderConfig ProviderConfigDTO `json:"provider_config"`
+	ExtraHeaders   map[string]string `json:"extra_headers"`
+	MaxConcurrency int               `json:"max_concurrency"`
+	Scroll         map[string]any    `json:"scroll"`
+	CacheHints     CacheHintsDTO     `json:"cache_hints"`
+	Party          map[string]any    `json:"party"`
+	CreatedAt      int64             `json:"created_at"`
+	UpdatedAt      int64             `json:"updated_at"`
+	Revision       int64             `json:"revision"`
+}
+
+// ConnectionInput is POST /connections. Raw JSON fields are validated by the
+// provider manager with strict envelope decoding.
+type ConnectionInput struct {
+	Name           string            `json:"name,omitempty"`
+	Type           string            `json:"type"`
+	APIID          string            `json:"api_id"`
+	Model          string            `json:"model"`
+	Tokenizer      string            `json:"tokenizer,omitempty"`
+	ContextSize    int               `json:"context_size"`
+	Options        json.RawMessage   `json:"options,omitempty"`
+	ProviderConfig json.RawMessage   `json:"provider_config,omitempty"`
+	ExtraHeaders   map[string]string `json:"extra_headers,omitempty"`
+	MaxConcurrency int               `json:"max_concurrency"`
+	Scroll         json.RawMessage   `json:"scroll,omitempty"`
+	CacheHints     json.RawMessage   `json:"cache_hints,omitempty"`
+	Party          json.RawMessage   `json:"party,omitempty"`
+}
+
+// ConnectionPatchRequest is PATCH /connections/{id}.
+type ConnectionPatchRequest struct {
+	ExpectedRevision int64             `json:"expected_revision"`
+	Name             *string           `json:"name,omitempty"`
+	Type             *string           `json:"type,omitempty"`
+	APIID            *string           `json:"api_id,omitempty"`
+	Model            *string           `json:"model,omitempty"`
+	Tokenizer        *string           `json:"tokenizer,omitempty"`
+	ContextSize      *int              `json:"context_size,omitempty"`
+	Options          json.RawMessage   `json:"options,omitempty"`
+	ProviderConfig   json.RawMessage   `json:"provider_config,omitempty"`
+	ExtraHeaders     map[string]string `json:"extra_headers,omitempty"`
+	MaxConcurrency   *int              `json:"max_concurrency,omitempty"`
+	Scroll           json.RawMessage   `json:"scroll,omitempty"`
+	CacheHints       json.RawMessage   `json:"cache_hints,omitempty"`
+	Party            json.RawMessage   `json:"party,omitempty"`
+}
+
+// ConnectionsResponse is GET /connections and GET /apis/{id}/connections.
+type ConnectionsResponse struct {
+	Connections []ConnectionDTO `json:"connections"`
+}
+
+// ConnectionResponse is POST /connections, GET/PATCH /connections/{id}.
+type ConnectionResponse struct {
+	Connection ConnectionDTO `json:"connection"`
+}
+
+// ModelInfoDTO is one enriched model row.
+type ModelInfoDTO struct {
+	ID                   string  `json:"id"`
+	OwnedBy              string  `json:"owned_by,omitempty"`
+	ContextWindow        int64   `json:"context_window,omitempty"`
+	MaxOutputTokens      int64   `json:"max_output_tokens,omitempty"`
+	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
+	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
+	Mode                 string  `json:"mode,omitempty"`
+	SupportsVision       bool    `json:"supports_vision,omitempty"`
+	SupportsReasoning    bool    `json:"supports_reasoning,omitempty"`
+	MetadataSource       string  `json:"metadata_source,omitempty"`
+}
+
+// ModelsResponse is GET /apis/{id}/models.
+type ModelsResponse struct {
+	Models   []ModelInfoDTO `json:"models"`
+	Warnings []string       `json:"warnings"`
+}
+
+// ProviderInfoDTO is one upstream provider row.
+type ProviderInfoDTO struct {
+	ID          string `json:"id"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// ProvidersResponse is GET /apis/{id}/providers.
+type ProvidersResponse struct {
+	Providers []ProviderInfoDTO `json:"providers"`
+}
+
+// TestConnectionResponse is POST /connections/{id}/test.
+type TestConnectionResponse struct {
+	OK        bool   `json:"ok"`
+	LatencyMS int64  `json:"latency_ms"`
+	Error     string `json:"error,omitempty"`
+}
+
+// LookupEntryDTO is the modelinfo entry returned by GET /models/lookup.
+type LookupEntryDTO struct {
+	Provider      string         `json:"provider,omitempty"`
+	Model         string         `json:"model,omitempty"`
+	ContextWindow int64          `json:"context_window,omitempty"`
+	MaxOutput     int64          `json:"max_output,omitempty"`
+	Capabilities  []string       `json:"capabilities,omitempty"`
+	Raw           map[string]any `json:"raw,omitempty"`
+}
+
+// LookupResponse is GET /models/lookup.
+type LookupResponse struct {
+	Found    bool            `json:"found"`
+	Entry    *LookupEntryDTO `json:"entry,omitempty"`
+	Warnings []string        `json:"warnings"`
+}
+
+func apiDTOFrom(row provider.API) APIDTO {
+	return APIDTO{
+		ID:             row.ID,
+		Protocol:       row.Protocol,
+		BaseURL:        row.BaseURL,
+		EndpointMode:   row.EndpointMode,
+		FixedHost:      row.FixedHost,
+		FixedPort:      row.FixedPort,
+		AuthMode:       row.AuthMode,
+		AuthHeader:     row.AuthHeader,
+		SecretName:     row.SecretName,
+		ExtraHeaders:   vals.CloneMapNonNil(row.ExtraHeaders),
+		MaxConcurrency: row.MaxConcurrency,
+		CreatedAt:      row.CreatedAt,
+		UpdatedAt:      row.UpdatedAt,
+		Revision:       row.Revision,
+	}
+}
+
+func apiInputFromDTO(req APIInput) provider.APIInput {
+	return provider.APIInput{
+		Protocol:       req.Protocol,
+		BaseURL:        req.BaseURL,
+		EndpointMode:   req.EndpointMode,
+		FixedHost:      req.FixedHost,
+		FixedPort:      req.FixedPort,
+		AuthMode:       req.AuthMode,
+		AuthHeader:     req.AuthHeader,
+		SecretName:     req.SecretName,
+		ExtraHeaders:   req.ExtraHeaders,
+		MaxConcurrency: req.MaxConcurrency,
+	}
+}
+
+func apiPatchFromDTO(req APIPatchRequest) provider.APIPatch {
+	return provider.APIPatch{
+		Protocol:       req.Protocol,
+		BaseURL:        req.BaseURL,
+		EndpointMode:   req.EndpointMode,
+		FixedHost:      req.FixedHost,
+		FixedPort:      req.FixedPort,
+		AuthMode:       req.AuthMode,
+		AuthHeader:     req.AuthHeader,
+		SecretName:     req.SecretName,
+		ExtraHeaders:   req.ExtraHeaders,
+		MaxConcurrency: req.MaxConcurrency,
+	}
+}
+
+func providerConfigDTOFrom(cfg provider.ProviderConfig) ProviderConfigDTO {
+	return ProviderConfigDTO{
+		Allow:          append([]string(nil), cfg.Allow...),
+		Order:          append([]string(nil), cfg.Order...),
+		Fallback:       append([]string(nil), cfg.Fallback...),
+		AllowFallbacks: cfg.AllowFallbacks,
+		Sticky:         cfg.Sticky,
+	}
+}
+
+func cacheHintsDTOFrom(hints provider.CacheHints) CacheHintsDTO {
+	return CacheHintsDTO{
+		TTLSeconds:         hints.TTLSeconds,
+		DeathSeconds:       hints.DeathSeconds,
+		PreviousResponseID: hints.PreviousResponseID,
+		PromptCacheKey:     hints.PromptCacheKey,
+	}
+}
+
+func connectionDTOFrom(row provider.Connection) ConnectionDTO {
+	var options map[string]any
+	if m, ok := row.Options.(map[string]any); ok {
+		options = vals.CloneMapNonNil(m)
+	} else {
+		options = map[string]any{}
+	}
+	return ConnectionDTO{
+		ID:             row.ID,
+		Name:           row.Name,
+		Type:           row.Type,
+		APIID:          row.APIID,
+		Model:          row.Model,
+		Tokenizer:      row.Tokenizer,
+		ContextSize:    row.ContextSize,
+		Options:        options,
+		ProviderConfig: providerConfigDTOFrom(row.ProviderConfig),
+		ExtraHeaders:   vals.CloneMapNonNil(row.ExtraHeaders),
+		MaxConcurrency: row.MaxConcurrency,
+		Scroll:         vals.CloneMapNonNil(row.Scroll),
+		CacheHints:     cacheHintsDTOFrom(row.CacheHints),
+		Party:          vals.CloneMapNonNil(row.Party),
+		CreatedAt:      row.CreatedAt,
+		UpdatedAt:      row.UpdatedAt,
+		Revision:       row.Revision,
+	}
+}
+
+func connectionInputFromDTO(req ConnectionInput) provider.ConnectionInput {
+	return provider.ConnectionInput{
+		Name:           req.Name,
+		Type:           req.Type,
+		APIID:          req.APIID,
+		Model:          req.Model,
+		Tokenizer:      req.Tokenizer,
+		ContextSize:    req.ContextSize,
+		Options:        req.Options,
+		ProviderConfig: req.ProviderConfig,
+		ExtraHeaders:   req.ExtraHeaders,
+		MaxConcurrency: req.MaxConcurrency,
+		Scroll:         req.Scroll,
+		CacheHints:     req.CacheHints,
+		Party:          req.Party,
+	}
+}
+
+func connectionPatchFromDTO(req ConnectionPatchRequest) provider.ConnectionPatch {
+	return provider.ConnectionPatch{
+		Name:           req.Name,
+		Type:           req.Type,
+		APIID:          req.APIID,
+		Model:          req.Model,
+		Tokenizer:      req.Tokenizer,
+		ContextSize:    req.ContextSize,
+		Options:        req.Options,
+		ProviderConfig: req.ProviderConfig,
+		ExtraHeaders:   req.ExtraHeaders,
+		MaxConcurrency: req.MaxConcurrency,
+		Scroll:         req.Scroll,
+		CacheHints:     req.CacheHints,
+		Party:          req.Party,
+	}
+}
+
+func modelInfoDTOFrom(m provider.ModelInfo) ModelInfoDTO {
+	return ModelInfoDTO{
+		ID:                   m.ID,
+		OwnedBy:              m.OwnedBy,
+		ContextWindow:        m.ContextWindow,
+		MaxOutputTokens:      m.MaxOutputTokens,
+		InputCostPerMillion:  m.InputCostPerMillion,
+		OutputCostPerMillion: m.OutputCostPerMillion,
+		Mode:                 m.Mode,
+		SupportsVision:       m.SupportsVision,
+		SupportsReasoning:    m.SupportsReasoning,
+		MetadataSource:       m.MetadataSource,
+	}
+}
+
+func providerInfoDTOFrom(info api.ProviderInfo) ProviderInfoDTO {
+	return ProviderInfoDTO{
+		ID:          info.ID,
+		Name:        info.Name,
+		Description: info.Description,
+	}
+}
+
+func lookupEntryDTOFrom(entry modelinfo.Entry) LookupEntryDTO {
+	return LookupEntryDTO{
+		Provider:      entry.Provider,
+		Model:         entry.Model,
+		ContextWindow: entry.ContextWindow,
+		MaxOutput:     entry.MaxOutput,
+		Capabilities:  append([]string(nil), entry.Capabilities...),
+		Raw:           entry.Raw,
+	}
+}

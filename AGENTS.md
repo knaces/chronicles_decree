@@ -1,43 +1,41 @@
-# AGENTS.md — Chronicles Decree
-**Chronicles Decree** (*ScrollCache Engine*) is a long-form narrative scenario chat system built as a Go backend serving a Lit WebUI over SQLite (supporting single- and multi-user modes). Its core primitive is a scope-agnostic `universe` card acting as a composable instruction anchor with selectable `scenario` overlays (each containing its own `greetings` array) and optional lorebooks and character cast—scaling from macro world-simulations down to micro single-NPC or single-event setups.
+# Chronicles Decree (ScrollCache Engine)
 
-This file contains build commands, environment conventions, verification rules, and documentation pointers only.
+Long-form narrative scenario chat platform: a local-first LLM roleplay/chat program akin to Sillytavern (Go API server + static UI host, optional Python compression sidecar, browser UI) with a flexible multi-window UI.
 
-## Key Documentation
-- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md):** Authoritative system architecture, invariants, and subsystem specs. **Always read when planning or before modifying code.**
-- **[readme.md](readme.md):** User-facing conceptual overview (may lag behind implementation). Do not change unless there are conceptual changes or important user facing instructions/notes.
+**Purpose:** long-form LLM chat built on better cards and a first-class prompt prefix: a scope-agnostic `universe` card (composable instruction anchor, micro to macro) with selectable `scenario` overlays (each carrying its own `greetings`), scoped lorebook/prompt/regex/commands, a secondary party cast, and one shared sync layer for multi-window use. Deliberate collapses: structural prompt order instead of loose anchor tables; model/behavior settings live with the connection/profile alongside the model; one scoping vocabulary across cards, promptbook, regex, lore, and surfaces.
 
-## Project Conventions
-- **Pre-Release Breaking Changes:** The project is unreleased; breaking schema/API changes are permitted. Replace, migrate, or delete legacy shapes in the same change—do not leave dead compatibility shims unless explicitly required.
-- **PowerShell & Windows Environment:**
-  - Prefer the `edit` tool over `.Replace()` or PowerShell here-strings (CRLF line endings break string matching).
-  - Run `npm` via `cmd /c npm <command>` or `& "C:\Program Files\nodejs\npm.cmd" <command>` (PowerShell execution policy blocks `npm.ps1`).
-  - Go is installed at `C:\Program Files\Go\bin` and is missing from non-interactive PATHs; prepend it when running shell commands:
-    `$env:Path = "C:\Program Files\Go\bin;" + $env:Path`
-- **Binary Root Resolution:** `DefaultRoot()` resolves relative to the executable, so `go run ./src` cannot locate `defaults/`. Either pass explicit flags:
-  `go run ./src -universe-root <repo>/defaults/universe -character-root <repo>/defaults/character -defaults <repo>/defaults`
-  or run the packaged binary from `builds/<target>/`.
+This folder is the clean-room rebuild. Design pages define purpose, ownership, and invariants; code follows the design, never the reverse.
 
-## Verification & E2E (hard rules)
-- **Climb the ladder; never start at E2E:** static types/vet -> unit/component/API tests -> targeted browser spec -> full E2E. E2E is the slowest, noisiest oracle; use it only for end-to-end wiring, minimal smoke, or explicitly required parity/cutover/visual/perf/a11y gates.
-- **Use the right tool:** `tsc`/`go vet`/linters for contracts and missing fields; Vitest/`go test` for logic, state reducers, parsers, and edge cases; HTTP/API integration tests for Go endpoints, DB queries, and payload schemas; Testing Library/DOM tests for component state, clicks, and conditional rendering; E2E only for the minimal happy-path smoke suite (3-5 tests, CI) plus repo-named parity/cutover specs.
-- **No E2E as a feedback loop:** the orchestrator/main session MUST NOT run full E2E, baseline updates, or large test logs. Delegate verification to a subagent/CI and require a <=20-line receipt (exit codes, counts, failing `file:line`, first error line, changed files). Redirect raw logs to `%TEMP%` and print only summaries; never paste server logs, HTML reports, or `error-context.md` into context.
-- **Smallest failing scope first:** debug one spec file or `--grep` test; rerun full E2E once at slice exit, not after every edit. Keep slices small enough for one verifier pass.
-- **Harness correctness before product diagnosis:** worker pools MUST key ports/data dirs by stable slot (`workerInfo.parallelIndex`, never raw `workerIndex`, which changes on worker restart) so one failure cannot cascade into fixture setup failures; `webServer.stdout` stays ignored unless `E2E_SERVER_LOG=1`; local reporter stays concise. Treat fixture/seed/cascade failures as harness defects, not product defects.
-- **Expected-fail discipline:** `test.fail(true, "DEFECT: ...")` only for recorded defects; keep contract assertions unchanged; un-annotate only when the owning spec passes; never hide a real assertion failure behind a green run.
-- **Commands:** E2E lives under `webui/e2e/`; run from `webui/`: `cmd /c npm run e2e -- <spec files or --grep>`; use `E2E_FIXTURE=base|states|bulk|cutover` when fixture-gated; `--update-snapshots` only in a dedicated reviewed run on the pinned image when required.
+## Core product aspects (keep these true)
 
-## Server Commands (run from `server/`)
-- **Build & Verify:** `go build ./...`, `go vet ./...`
-- **Test:** `go test ./...` or `go test -race ./...` (use `-run TestName -v` for targeted runs).
-- **Coverage:** Run with an absolute path on `./src/...`, then verify floors:
-  ```powershell
-  go test ./src/... -coverprofile=C:\abs\path\to\cov.txt
-  go run ./cmd/covercheck -profile C:\abs\path\to\cov.txt   # add -list to print all floors
-  ```
+- **Universe cards, micro to macro:** one universe card defines a single NPC/event or a full world simulation through instruction sets/post instructions, scenarios/greetings, cast, lorebook, regex, and gallery; character sheets are reusable cast/persona entities.
+- **Card extensions (extension store):** cards declare tracked-data definitions; commands/regex extraction updates chat-scoped records keyed `(ext_uid, namespace, entry)` with timestamps/revisions; current state re-injects as a volatile tail block (never history or cached prefix) and displays via a generic table or trusted UI renderers; the store is a low-criticality sandbox that cannot touch core data.
+- **Scoped prompting and first-class prefix cache:** blocks filter by surface (`user`, `party`, `universe`) with promptbook/regex/lore scopes and planned lore `surfaces`; ordering is structural (fixed contributors + scoped blocks, no loose anchors); the scroll engine owns profiles, scope IDs, budgets, prefix/prompt-cache keys, and per-entry response chains (party members get distinct scope IDs while sharing the prefix).
+- **Secondary party:** chat roster that speaks as stages beside the primary and triggers universe reactions; never opens or advances a turn.
+- **LLM chat loop:** committed rows + derived turns; queued actions per owner (one active generation action at a time; UI outbox mirrors the server action queue; cancel is an action type); streaming is provisional until commit; stop keeps written text without a marker; variants/regenerate/continue/branch/edit/delete/move are guarded operations; resync from rows.
+- **Fire-and-forget commands:** slash commands, quick replies, response regex/action tags, and generated commands are deterministic and immediate; provider tool calling is a later optional adapter, not the mechanism.
+- **Flexible multi-window UI:** every surface has one definition and can run in a rail/panel, overlay, page, or its own real browser window for multi-monitor use; windows are peers over one sync layer (shared client DB + outbox queue, liveQuery reactivity); views can always rebuild from REST snapshots and deltas are materialized once in that layer as documents (rows, live turn, jobs; events are mutation notifications, not a view log); complexity is hidden by default but every configuration stays reachable.
 
-## Versioning
-- The build is pre-1.0 while the system is undeployed: `main.buildVersion` is stamped from `git describe --tags --always --dirty` (or `--version`), and the packaged `VERSION`/`-version` must match the tag.
-- Schema tiers (system/profile/chat) version independently and use append-only migrations. Bundle formats carry their own `format`/`version`; entity `created_by`/`version` is content revision, not the app version.
-- Compatibility starts at 1.0: pre-1.0 dev schemas may be rebuilt, but the version still bumps so stale data fails loudly. At 1.0, migrations, previous-format imports, and operator backup/restore are release gates. HTTP routes stay unversioned until an external API client exists.
-- Policy and the bump checklist: version policy in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (P2).
+## Map
+
+| Path | What lives here | Read first |
+|---|---|---|
+| `server/` | Go API server: REST, LLM streaming, generic UI datastore, static UI host; shipped defaults in `server/defaults/` | [server/AGENTS.md](server/AGENTS.md) |
+| `ui/` | UI projects container (independent projects like companion); default project `ui/default/` (Vue 3 + OpenVue + Pinia/Dexie sync); each builds a theme folder | [ui/AGENTS.md](ui/AGENTS.md) |
+| `companion/` | Optional Python compression sidecar | [companion/AGENTS.md](companion/AGENTS.md) |
+| `scripts/` | Root orchestration/release scripts (project builds live inside each project) | [scripts/AGENTS.md](scripts/AGENTS.md) |
+| `packaging/` | Installer/container/release assets | [packaging/AGENTS.md](packaging/AGENTS.md) |
+| `docs/` | Cross-cutting architecture, design rules, glossary, roadmap | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+
+`ui/` is a container of independent UI projects (default project `ui/default/`), separate projects like `companion/`: the server is UI-agnostic (REST + streaming + generic UI-state datastore + generic static host for theme folders). Additional UI projects (e.g. refactors, mobile, legacy, alternate designs) live as `ui/<theme>/` siblings and share only the API contract; the default project is served at `/`, others at `/<theme>/` by config. `build/` and `dist/` are generated output folders (gitignored).
+
+## Rules that apply everywhere
+
+- **Purpose before code:** each design page states what the aspect is for, who owns each concern, what is guaranteed, and how it fails. If code and design disagree, reconcile the design page first.
+- **One owner per concern:** one module writes each aggregate; no second writer, no seam emulation, no copied helper. Extend or fix the owner.
+- **Complexity stays local:** shared mechanics live in a base/manager layer; variants stay thin.
+- **Project ownership:** each project/folder owns its docs, dependencies/lockfile, build/test scripts, and internal tooling; root `scripts/`, root docs, and release/packaging only orchestrate and assemble. Load project docs/build instructions only when working in that project.
+- **Pre-1.0:** no compatibility shims or legacy paths. Change the shape and bump the version to fail loud.
+- **Future plans are inputs:** each aspect page lists the planned features its seams must accept without redesign; see [docs/plans/](docs/plans/).
+- **Verification ladder:** types/vet -> scoped unit/API tests -> minimal browser smoke. Broad E2E/parity/baseline suites are not part of the loop; see [docs/verification.md](docs/verification.md).
+- **Docs:** present tense, ASCII, concise, linked not duplicated; standards in [docs/AGENTS.md](docs/AGENTS.md). Folder rules live in each folder's `AGENTS.md`.

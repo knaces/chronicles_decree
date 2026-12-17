@@ -1,0 +1,623 @@
+// Package scroll owns prompt order, contributors, profiles, composition, the
+// block renderer, budgets/trimming, cache identity and prefix hashing, main
+// resolution/grouping, rebuild/append decisions, TTL/invalidation, and the
+// read-only preview payloads. It is read-only over PromptSource and never
+// writes chat rows or performs provider I/O.
+package scroll
+
+import (
+	"context"
+
+	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/promptscope"
+	"chronicles-decree/server/internal/regex"
+)
+
+// ProfileKind names one engine-built payload shape.
+type ProfileKind string
+
+const (
+	ProfileScene          ProfileKind = "scene"
+	ProfilePartyPiggyback ProfileKind = "party-piggyback"
+	ProfilePartyShort     ProfileKind = "party-short"
+	ProfileUniverseParty  ProfileKind = "universe-party"
+	ProfileUniverseShort  ProfileKind = "universe-short"
+	ProfileImageTextgen   ProfileKind = "image-textgen"
+)
+
+// Normalized treats an empty kind as the scene shape.
+func (k ProfileKind) Normalized() ProfileKind {
+	if k == "" {
+		return ProfileScene
+	}
+	return k
+}
+
+// SurfaceForProfile maps a profile to its audience surface.
+func SurfaceForProfile(k ProfileKind) promptscope.Surface {
+	switch k.Normalized() {
+	case ProfilePartyPiggyback, ProfilePartyShort:
+		return promptscope.Party
+	case ProfileUniverseParty, ProfileUniverseShort:
+		return promptscope.Universe
+	default:
+		return promptscope.User
+	}
+}
+
+// Grouping is the history allocator mode.
+type Grouping string
+
+const (
+	GroupingFullRound Grouping = "full_round"
+	GroupingPartyRows Grouping = "party_rows"
+)
+
+// NormalizedGrouping maps empty/unknown to the default full_round.
+func NormalizedGrouping(g Grouping) Grouping {
+	if g == GroupingPartyRows {
+		return GroupingPartyRows
+	}
+	return GroupingFullRound
+}
+
+// Section names a payload block group. Static -> scroll -> transient ->
+// volatile order in the block array is the prompt order.
+type Section string
+
+const (
+	SectionStatic    Section = "static"
+	SectionScroll    Section = "scroll"
+	SectionTransient Section = "transient"
+	SectionVolatile  Section = "volatile"
+)
+
+// Source names where a block came from.
+type Source string
+
+const (
+	SourceCardInstruction         Source = "card-instruction"
+	SourceCardExample             Source = "card-example"
+	SourceScenarioInstruction     Source = "scenario-instruction"
+	SourceChatTurn                Source = "chat-turn"
+	SourceCardPostInstruction     Source = "card-post-instruction"
+	SourceScenarioPostInstruction Source = "scenario-post-instruction"
+	SourceChatDefine              Source = "chat-define"
+	SourceUserSupplement          Source = "user-supplement"
+	SourceUserPostSupplement      Source = "user-post-supplement"
+	SourceLorebookBaked           Source = "lorebook-baked"
+	SourceLorebookAppend          Source = "lorebook-append"
+	SourceLorebookTransient       Source = "lorebook-transient"
+	SourcePartyCast               Source = "party-cast"
+	SourceSummaryHead             Source = "summary-head"
+	SourceCompressedMiddle        Source = "compressed-middle"
+	SourceActionWriter            Source = "action-writer"
+	SourceExtensionState          Source = "extension-state"
+	SourceFinalInstruction        Source = "final-instruction"
+	SourcePartyReaction           Source = "party-reaction"
+	SourceUniversePrompt          Source = "universe-prompt"
+	SourceCharacterInfo           Source = "character-info"
+	SourceDeferredParty           Source = "deferred-party"
+	SourceTransientTurn           Source = "transient-turn"
+	SourcePartyPrompt             Source = "party-prompt"
+	SourceImagePrompt             Source = "image-prompt"
+)
+
+// Block is one structured payload unit.
+type Block struct {
+	Section    Section         `json:"section"`
+	Source     Source          `json:"source"`
+	Name       string          `json:"name,omitempty"`
+	Role       string          `json:"role,omitempty"`
+	TurnID     string          `json:"turn_id,omitempty"`
+	Member     string          `json:"member,omitempty"`
+	Tokens     int             `json:"tokens"`
+	Compressed bool            `json:"compressed,omitempty"`
+	Scope      promptscope.Set `json:"scope,omitempty"`
+	Text       string          `json:"text"`
+}
+
+// Row is one committed chat row read through PromptSource.
+type Row struct {
+	ID              string `json:"id"`
+	Position        int    `json:"position"`
+	Role            string `json:"role"` // system | user | assistant
+	Text            string `json:"text"`
+	Member          string `json:"member,omitempty"`
+	Origin          string `json:"origin,omitempty"` // normal | party | universe | greeting
+	Summary         string `json:"summary,omitempty"`
+	CompressedText  string `json:"compressed_text,omitempty"`
+	CompressedAt    int64  `json:"compressed_at,omitempty"`
+	CompressedModel string `json:"compressed_model,omitempty"`
+}
+
+// ChatSettings is the sparse chat-settings view (absent = inherit).
+type ChatSettings struct {
+	MaxTokens           *int            `json:"max_tokens,omitempty"`
+	RebuildTurns        *int            `json:"rebuild_turns,omitempty"`
+	InstructionToggles  map[string]bool `json:"instruction_toggles,omitempty"`
+	PromptbookToggles   map[string]bool `json:"promptbook_toggles,omitempty"`
+	PromptbookRefs      []string        `json:"promptbook_refs,omitempty"`
+	RegexDisabled       []string        `json:"regex_disabled,omitempty"`
+	ActionsDBEnabled    bool            `json:"actions_db_enabled,omitempty"`
+	Grouping            Grouping        `json:"grouping,omitempty"`
+	ConnectionID        string          `json:"connection_id,omitempty"`
+	UserDisplayName     string          `json:"user_display_name,omitempty"`
+	UniverseDisplayName string          `json:"universe_display_name,omitempty"`
+}
+
+// Instruction is one card/scenario instruction or post instruction.
+type Instruction struct {
+	ID            string          `json:"id"`
+	Name          string          `json:"name"`
+	Text          string          `json:"text"`
+	Scope         promptscope.Set `json:"scope,omitempty"`
+	DefaultToggle bool            `json:"default_toggle,omitempty"`
+	Required      bool            `json:"required,omitempty"`
+}
+
+// Card is the active universe card content read through PromptSource.
+type Card struct {
+	ID               string        `json:"id"`
+	Name             string        `json:"name"`
+	Instructions     []Instruction `json:"instructions,omitempty"`
+	PostInstructions []Instruction `json:"post_instructions,omitempty"`
+	Example          string        `json:"example,omitempty"`
+	Regex            regex.RuleSet `json:"regex,omitempty"`
+}
+
+// Scenario is the active scenario overlay.
+type Scenario struct {
+	ID              string          `json:"id"`
+	Name            string          `json:"name"`
+	Instruction     string          `json:"instruction,omitempty"`
+	PostInstruction string          `json:"post_instruction,omitempty"`
+	Scope           promptscope.Set `json:"scope,omitempty"`
+	Regex           regex.RuleSet   `json:"regex,omitempty"`
+	Greetings       []string        `json:"greetings,omitempty"`
+}
+
+// PromptbookEntry is one resolved promptbook entry.
+type PromptbookEntry struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name,omitempty"`
+	Placement string          `json:"placement"` // instruction | post
+	Text      string          `json:"text"`
+	Scope     promptscope.Set `json:"scope,omitempty"`
+}
+
+// CharacterSheet is one reusable character sheet.
+type CharacterSheet struct {
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Description string       `json:"description,omitempty"`
+	Personality string       `json:"personality,omitempty"`
+	Example     string       `json:"example,omitempty"`
+	Notes       []string     `json:"notes,omitempty"`
+	ExtraLore   []lore.Entry `json:"extra_lore,omitempty"`
+}
+
+// PartyMember is one roster row. ID 0/user row is represented with IsUser.
+type PartyMember struct {
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	CharacterID  string         `json:"character_id,omitempty"`
+	Enabled      bool           `json:"enabled"`
+	Present      bool           `json:"present"`
+	IsUser       bool           `json:"is_user,omitempty"`
+	Persona      string         `json:"persona,omitempty"`
+	ConnectionID string         `json:"connection_id,omitempty"`
+	Overrides    map[string]any `json:"overrides,omitempty"`
+}
+
+// PartyRoster is the ordered chat roster (user row may be first).
+type PartyRoster struct {
+	Members []PartyMember     `json:"members,omitempty"`
+	Names   map[string]string `json:"names,omitempty"`
+}
+
+// ExtensionNamespace describes one card extension namespace for display.
+type ExtensionNamespace struct {
+	Namespace string   `json:"namespace"`
+	Label     string   `json:"label,omitempty"`
+	Fields    []string `json:"fields,omitempty"`
+}
+
+// ExtensionDefinition is one card extension definition.
+type ExtensionDefinition struct {
+	ExtUID         string               `json:"ext_uid"`
+	Name           string               `json:"name,omitempty"`
+	Namespaces     []ExtensionNamespace `json:"namespaces,omitempty"`
+	SectionLabels  map[string]string    `json:"section_labels,omitempty"`
+	Surfaces       promptscope.Set      `json:"surfaces,omitempty"`
+	Scope          string               `json:"scope,omitempty"`
+	BudgetPriority int                  `json:"budget_priority,omitempty"`
+	Enabled        bool                 `json:"enabled"`
+}
+
+// ExtensionRecord is one current extension store record.
+type ExtensionRecord struct {
+	ExtUID    string `json:"ext_uid"`
+	Namespace string `json:"namespace"`
+	Entry     string `json:"entry"`
+	ValueJSON string `json:"value_json"`
+	Revision  int64  `json:"revision"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+// ExtensionSnapshot is the current extension state. A nil pointer in Snapshot
+// means the extension provider is absent and the contributor is omitted.
+type ExtensionSnapshot struct {
+	Definitions []ExtensionDefinition `json:"definitions,omitempty"`
+	Records     []ExtensionRecord     `json:"records,omitempty"`
+}
+
+// LoreSettings is the profile-level lore budget configuration.
+type LoreSettings struct {
+	Tokens           int  `json:"tokens"`
+	Percent          int  `json:"percent"`
+	TransientPercent int  `json:"transient_percent"`
+	AppendTokens     int  `json:"append_tokens"`
+	AppendPercent    int  `json:"append_percent"`
+	AllowOverage     bool `json:"allow_overage"`
+}
+
+// ScrollSettings is the profile-level scroll configuration.
+type ScrollSettings struct {
+	TurnGrouping      Grouping     `json:"turn_grouping"`
+	PartyTurnGrouping Grouping     `json:"party_turn_grouping"`
+	Lore              LoreSettings `json:"lore"`
+	Promptbook        []string     `json:"promptbook,omitempty"`
+}
+
+// PartyPrompts carries profile-supplied party prompt pieces for the party
+// profiles. Text is already resolved by the caller/profile.
+type PartyPrompts struct {
+	Pre               string  `json:"pre,omitempty"`
+	Example           string  `json:"example,omitempty"`
+	Profile           []Block `json:"profile,omitempty"`
+	MemberInfo        string  `json:"member_info,omitempty"`
+	Post              string  `json:"post,omitempty"`
+	Single            string  `json:"single,omitempty"`
+	SingleSticky      string  `json:"single_sticky,omitempty"`
+	Group             string  `json:"group,omitempty"`
+	GroupSticky       string  `json:"group_sticky,omitempty"`
+	PostPiggyback     string  `json:"post_piggyback,omitempty"`
+	InstructionAppend string  `json:"instruction_append,omitempty"`
+}
+
+// UniversePrompts carries universe reaction prompt pieces.
+type UniversePrompts struct {
+	Reactions      string `json:"reactions,omitempty"`
+	ReactionHeader string `json:"reaction_header,omitempty"`
+	ReactionFooter string `json:"reaction_footer,omitempty"`
+	Pacing         string `json:"pacing,omitempty"`
+	Post           string `json:"post,omitempty"`
+	PostName       string `json:"post_name,omitempty"`
+	Final          string `json:"final,omitempty"`
+	FinalName      string `json:"final_name,omitempty"`
+}
+
+// ImagePrompts carries image-textgen profile pieces.
+type ImagePrompts struct {
+	Pre      string `json:"pre,omitempty"`
+	Style    string `json:"style,omitempty"`
+	Scenario string `json:"scenario,omitempty"`
+	Focus    string `json:"focus,omitempty"`
+	Post     string `json:"post,omitempty"`
+}
+
+// Snapshot is the read-only chat/entity input for one prompt build. W4
+// implements PromptSource over chat DB + settings; W3 tests use fixtures.
+type Snapshot struct {
+	Rows       []Row                     `json:"rows,omitempty"`
+	Settings   ChatSettings              `json:"settings"`
+	ChatLore   []lore.Entry              `json:"chat_lore,omitempty"`
+	Party      PartyRoster               `json:"party,omitempty"`
+	Card       *Card                     `json:"card,omitempty"`
+	Scenario   *Scenario                 `json:"scenario,omitempty"`
+	Characters map[string]CharacterSheet `json:"characters,omitempty"`
+	Promptbook []PromptbookEntry         `json:"promptbook,omitempty"`
+	Extensions *ExtensionSnapshot        `json:"extensions,omitempty"`
+	Scroll     ScrollSettings            `json:"scroll"`
+	// ActionWriter is the profile-controlled db-writer instruction; empty
+	// omits the block.
+	ActionWriter string `json:"action_writer,omitempty"`
+	// ImageModel expands {{image_model}} in image-textgen.
+	ImageModel string `json:"image_model,omitempty"`
+	// FinalInstruction/FinalRole are the profile final anchor (scene profile).
+	FinalInstruction string `json:"final_instruction,omitempty"`
+	FinalRole        string `json:"final_role,omitempty"`
+	// PartyPrompts/UniversePrompts/ImagePrompts supply profile surface pieces.
+	PartyPrompts    PartyPrompts    `json:"party_prompts,omitempty"`
+	UniversePrompts UniversePrompts `json:"universe_prompts,omitempty"`
+	ImagePrompts    ImagePrompts    `json:"image_prompts,omitempty"`
+	// Rules is the effective card + profile regex rule set (chat disabled ids
+	// removed) used by request rendering and response transforms.
+	Rules regex.RuleSet `json:"rules,omitempty"`
+	// RequestRuleRevision changes whenever the effective request rule set
+	// changes; it is part of the prefix hash input.
+	RequestRuleRevision string `json:"request_rule_revision,omitempty"`
+	// Commit metadata: newest committed row id/sequence for pending detection.
+	LastCommittedRowID string `json:"last_committed_row_id,omitempty"`
+	CommitSeq          int64  `json:"commit_seq,omitempty"`
+	// LastActivityAt is the newest chat activity timestamp in unix
+	// milliseconds (W4 fills it). Zero falls back to the engine clock. A gap
+	// over 300s since the entry last saw activity forces a rebuild.
+	LastActivityAt int64 `json:"last_activity_at,omitempty"`
+}
+
+// PromptSource provides a read-only snapshot for one chat.
+type PromptSource interface {
+	Snapshot(ctx context.Context, chatID string) (Snapshot, error)
+}
+
+// Tokenizer is the connection text counter seam (W2 tokenizer consumes).
+type Tokenizer interface {
+	Count(text string) int
+	Encoding() string
+}
+
+// BudgetShares are Advanced explicit allocation shares (percent of AT).
+// A nil pointer means the share was not configured; an explicit 0 disables
+// the bucket.
+type BudgetShares struct {
+	Reserved    *float64 `json:"reserved,omitempty"`
+	Verbatim    *float64 `json:"verbatim,omitempty"`
+	Compression *float64 `json:"compression,omitempty"`
+}
+
+// ScrollBudgetConfig is the connection-scroll budget block (shipped fallback
+// scroll.connection.budget when the connection carries no override).
+type ScrollBudgetConfig struct {
+	Mode               string       `json:"mode,omitempty"`        // simple | advanced
+	Preset             string       `json:"preset,omitempty"`      // balanced | traditional
+	Compression        string       `json:"compression,omitempty"` // off | light | balanced | strong | custom
+	RebuildTurns       int          `json:"rebuild_turns,omitempty"`
+	CurrentTurnTokens  int          `json:"current_turn_tokens,omitempty"`
+	CurrentTurnPercent int          `json:"current_turn_percent,omitempty"`
+	RecentRounds       int          `json:"recent_rounds,omitempty"`
+	Shares             BudgetShares `json:"shares,omitempty"`
+	RampMin            int          `json:"ramp_min,omitempty"`
+	RampMax            int          `json:"ramp_max,omitempty"`
+}
+
+// ScrollCacheConfig is the connection-scroll lifecycle/cache block.
+type ScrollCacheConfig struct {
+	TTLSeconds         int    `json:"ttl_secs,omitempty"`
+	DeathSeconds       int    `json:"death_secs,omitempty"`
+	PreviousResponseID string `json:"previous_response_id,omitempty"` // auto|on|off
+	PromptCacheKey     string `json:"prompt_cache_key,omitempty"`     // auto|on|off
+}
+
+// ConnectionSnapshot is the resolved W2 connection snapshot consumed by scroll.
+type ConnectionSnapshot struct {
+	ID               string
+	ProviderIdentity string // base URL + secret account + model + cache-affecting option variant
+	IdentityResolved bool
+	ContextSize      int
+	Tokenizer        Tokenizer
+	Scroll           *ConnectionScroll
+}
+
+// ConnectionScroll is the connection's scroll override block (nil = shipped
+// fallback from the scroll catalog).
+type ConnectionScroll struct {
+	Budget ScrollBudgetConfig
+	Cache  ScrollCacheConfig
+}
+
+// MainKind selects how a pull treats the newest message.
+type MainKind string
+
+const (
+	MainContinue MainKind = "continue"
+	MainText     MainKind = "text"
+	MainTurnRefs MainKind = "turn_refs"
+)
+
+// Main is a pull's newest message: text that is not a row yet, a reference to
+// committed rows, or a continuation directive.
+type Main struct {
+	Kind    MainKind `json:"kind,omitempty"`
+	Text    string   `json:"text,omitempty"`
+	TurnIDs []string `json:"turn_ids,omitempty"`
+}
+
+// Window selects one Scroll payload.
+type Window struct {
+	ChatID   string              `json:"chat_id"`
+	ConnID   string              `json:"conn_id,omitempty"`
+	Surface  promptscope.Surface `json:"surface,omitempty"`
+	Grouping Grouping            `json:"grouping,omitempty"`
+	Profile  ProfileKind         `json:"profile,omitempty"`
+	ScopeID  string              `json:"scope_id,omitempty"`
+	Main     Main                `json:"main,omitempty"`
+}
+
+// EntryKey is the cache entry identity. Provider identity replaces the
+// connection row id; connection scroll config is not part of identity.
+type EntryKey struct {
+	ChatID           string
+	ProviderIdentity string
+	Surface          promptscope.Surface
+	Grouping         Grouping
+	Profile          ProfileKind
+	ScopeID          string
+}
+
+// ResponseChain is one entry's stored response-id gate state.
+type ResponseChain struct {
+	ResponseID string
+	PrefixHash string
+	MainKey    string
+}
+
+// BudgetTargets are the planned allocation targets in tokens.
+type BudgetTargets struct {
+	Reserved    int `json:"reserved"`
+	Verbatim    int `json:"verbatim"`
+	Compression int `json:"compression"`
+	Summary     int `json:"summary"`
+}
+
+// BudgetHard are the fixed subtractive components.
+type BudgetHard struct {
+	Instructions int `json:"instructions"`
+	CurrentTurn  int `json:"current_turn"`
+	RecentRounds int `json:"recent_rounds"`
+	Lore         int `json:"lore"`
+}
+
+// BudgetUsed are the actual tokens used per bucket.
+type BudgetUsed struct {
+	Verbatim    int `json:"verbatim"`
+	Compression int `json:"compression"`
+	Summary     int `json:"summary"`
+	Lore        int `json:"lore"`
+}
+
+// BudgetReport is the planner snapshot shown in previews and payload metadata.
+type BudgetReport struct {
+	MCW         int           `json:"mcw"`
+	Mode        string        `json:"mode"`
+	Preset      string        `json:"preset"`
+	Hard        BudgetHard    `json:"hard"`
+	Available   int           `json:"available"`
+	Targets     BudgetTargets `json:"targets"`
+	Used        BudgetUsed    `json:"used"`
+	Warnings    []string      `json:"warnings,omitempty"`
+	LoreCeiling int           `json:"lore_ceiling,omitempty"`
+	LoreDropped []string      `json:"lore_dropped,omitempty"`
+	// Additional planner metadata.
+	Scale       float64 `json:"scale,omitempty"`
+	Compression string  `json:"compression,omitempty"`
+	SummaryOn   bool    `json:"summary_on,omitempty"`
+	AT          int     `json:"at,omitempty"`
+	HardError   string  `json:"hard_error,omitempty"`
+}
+
+// LoreActivation summarizes which lore entries were baked, transient,
+// appended, deferred, or dropped during one payload pull, with the effective
+// lore budget, used tokens, and lore warnings. It is read-only diagnostics
+// derived from the entry state used to build the payload.
+type LoreActivation struct {
+	Baked     []string `json:"baked"`
+	Transient []string `json:"transient"`
+	Appends   []string `json:"appends"`
+	Deferred  []string `json:"deferred"`
+	Dropped   []string `json:"dropped"`
+	Budget    int      `json:"budget"`
+	Used      int      `json:"used"`
+	Warnings  []string `json:"warnings"`
+}
+
+// Payload is one stitched prompt payload plus cache/budget metadata.
+type Payload struct {
+	ChatID             string              `json:"chat_id,omitempty"`
+	Profile            ProfileKind         `json:"profile,omitempty"`
+	Surface            promptscope.Surface `json:"surface,omitempty"`
+	Grouping           Grouping            `json:"grouping,omitempty"`
+	ScopeID            string              `json:"scope_id,omitempty"`
+	Blocks             []Block             `json:"blocks"`
+	Main               []Block             `json:"main,omitempty"`
+	PrefixHash         string              `json:"prefix_hash,omitempty"`
+	PromptCacheKey     string              `json:"prompt_cache_key,omitempty"`
+	PreviousResponseID string              `json:"previous_response_id,omitempty"`
+	MainKey            string              `json:"main_key,omitempty"`
+	TotalTokens        int                 `json:"total_tokens"`
+	MaxWindow          int                 `json:"max_window"`
+	Budget             *BudgetReport       `json:"budget,omitempty"`
+	LoreActivation     *LoreActivation     `json:"lore_activation,omitempty"`
+	Warnings           []string            `json:"warnings,omitempty"`
+	LoreBakedTokens    int                 `json:"lore_baked_tokens,omitempty"`
+	LoreBudget         int                 `json:"lore_budget,omitempty"`
+	LoreDropped        []string            `json:"lore_dropped,omitempty"`
+	LoreWarning        string              `json:"lore_warning,omitempty"`
+	RebuildTurns       int                 `json:"rebuild_turns"`
+	TurnsSinceRebuild  int                 `json:"turns_since_rebuild"`
+	Cached             bool                `json:"cached,omitempty"`
+	Rebuilt            bool                `json:"rebuilt,omitempty"`
+}
+
+// ChangeKind describes a committed mutation that may affect scroll entries.
+type ChangeKind string
+
+const (
+	ChangeAppended    ChangeKind = "appended"
+	ChangeEdited      ChangeKind = "edited"
+	ChangeDeleted     ChangeKind = "deleted"
+	ChangeReordered   ChangeKind = "reordered"
+	ChangeLorebook    ChangeKind = "lorebook"
+	ChangeSettings    ChangeKind = "settings"
+	ChangeParty       ChangeKind = "party"
+	ChangePromptbook  ChangeKind = "promptbook"
+	ChangeCharacter   ChangeKind = "character"
+	ChangeProfile     ChangeKind = "profile"
+	ChangeCard        ChangeKind = "card"
+	ChangeScenario    ChangeKind = "scenario"
+	ChangeConnection  ChangeKind = "connection"
+	ChangeCompression ChangeKind = "compression"
+	ChangeExtension   ChangeKind = "extension"
+)
+
+// ChangeAction describes a lorebook mutation (ChangeLorebook only).
+type ChangeAction string
+
+const (
+	LorebookAdded      ChangeAction = "added"
+	LorebookUpdated    ChangeAction = "updated"
+	LorebookDeleted    ChangeAction = "deleted"
+	LorebookCompressed ChangeAction = "compressed"
+	LorebookReplaced   ChangeAction = "replaced"
+)
+
+// Change is a post-commit update notification mapped to scroll invalidation.
+type Change struct {
+	ChatID        string       `json:"chat_id,omitempty"`
+	OldestTouched string       `json:"oldest_touched,omitempty"`
+	Kind          ChangeKind   `json:"kind"`
+	RefID         string       `json:"ref_id,omitempty"`
+	Action        ChangeAction `json:"action,omitempty"`
+}
+
+// PullRequest is one pull against the scroll engine.
+type PullRequest struct {
+	Window     Window
+	Connection ConnectionSnapshot
+	// Preview marks a read-only preview pull that never mutates the entry's
+	// response-id chain or rebuild metadata.
+	Preview bool
+}
+
+// Engine is the per-space scroll engine contract consumed by W4/W5/previews.
+type Engine interface {
+	Pull(ctx context.Context, source PromptSource, req PullRequest) (Payload, error)
+	Preview(ctx context.Context, source PromptSource, req PullRequest) (Payload, error)
+	ApplyChange(ctx context.Context, change Change)
+	ForgetChat(chatID string)
+	EntryCount() int
+	RecordResponse(key EntryKey, responseID string)
+}
+
+// ShareDraftRequest is POST /scroll/shares.
+type ShareDraftRequest struct {
+	MCW                int          `json:"mcw"`
+	Mode               string       `json:"mode,omitempty"`
+	Preset             string       `json:"preset,omitempty"`
+	Shares             BudgetShares `json:"shares,omitempty"`
+	CompressionProfile string       `json:"compression_profile,omitempty"`
+}
+
+// ShareDraftResponse is the stateless share calculation result.
+type ShareDraftResponse struct {
+	MCW      int           `json:"mcw"`
+	Mode     string        `json:"mode"`
+	Preset   string        `json:"preset"`
+	Targets  BudgetTargets `json:"targets"`
+	Warnings []string      `json:"warnings,omitempty"`
+}
+
+// PlanBudget computes the token budget targets from MCW and scroll config.
+// It is the single budget-planning entry point shared by engine and previews.
+// The implementation lives in budget.go (P2).

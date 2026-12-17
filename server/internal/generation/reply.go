@@ -1,0 +1,956 @@
+package generation
+
+// reply.go owns the reply pipeline entry point (runReplyJob), the chat
+// StageRunner (RunStages), and the send/continue/regenerate/party dispatch.
+// Stage settlement, commands, response-id recording, and cancel/failure
+// outcomes all flow through the single executeMainStage path.
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/promptscope"
+	"chronicles-decree/server/internal/regex"
+	"chronicles-decree/server/internal/scroll"
+)
+
+type runStateKey struct{}
+type partyPlanKey struct{}
+
+// partyPlan carries the precomputed selection and stage plans for R3/R5 party
+// actions through the chat operation into RunStages.
+type partyPlan struct {
+	selection party.Selection
+	plans     []chat.StagePlan
+}
+
+func withPartyPlan(ctx context.Context, plan *partyPlan) context.Context {
+	return context.WithValue(ctx, partyPlanKey{}, plan)
+}
+
+func partyPlanFromCtx(ctx context.Context) *partyPlan {
+	if ctx == nil {
+		return nil
+	}
+	if plan, ok := ctx.Value(partyPlanKey{}).(*partyPlan); ok {
+		return plan
+	}
+	return nil
+}
+
+// runState is the shared per-job reply pipeline state read by RunStages after
+// the chat operation returns.
+type runState struct {
+	settings       chat.Settings
+	mainStarted    bool
+	mainCommitted  bool
+	mainRow        chat.Row
+	mainRowID      string
+	mainErr        error
+	canceled       bool
+	deferredNotice bool
+}
+
+func withReplyState(ctx context.Context, st *runState) context.Context {
+	return context.WithValue(ctx, runStateKey{}, st)
+}
+
+func replyStateFrom(ctx context.Context) *runState {
+	if ctx == nil {
+		return nil
+	}
+	if st, ok := ctx.Value(runStateKey{}).(*runState); ok {
+		return st
+	}
+	return nil
+}
+
+type replyRun struct {
+	m      *Manager
+	j      *job
+	ctx    context.Context
+	chatID string
+	st     *runState
+}
+
+// runReplyJob is the reply pipeline entry point invoked for chat text actions
+// (send/regenerate/continue/party) when Options.TextRun is nil. The core
+// executeJob/finishJob pair owns the terminal job event, durable action
+// terminal state, live-action release guard, and scheduler wake.
+func (m *Manager) runReplyJob(j *job, rec actionRecord) jobResult {
+	if m.chat == nil || m.scroll == nil || m.promptSource == nil || m.providers == nil {
+		return jobResult{Err: apperr.NotConfigured("reply pipeline is not configured")}
+	}
+	ctx := j.context()
+	chatID := j.chatID()
+	if chatID == "" {
+		chatID = rec.Owner.ID
+	}
+	if strings.TrimSpace(chatID) == "" {
+		return jobResult{Err: apperr.NotConfigured("reply pipeline is not configured")}
+	}
+	settings, err := m.chat.GetSettings(ctx, chatID)
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	ownerCtx := chat.WithActionOwner(ctx, rec.ID)
+	if err := m.chat.BeginLiveAction(ownerCtx, chatID, chat.LiveAction{
+		ID:    rec.ID,
+		JobID: j.id,
+		Kind:  string(j.kindValue),
+	}); err != nil {
+		return jobResult{Err: err}
+	}
+	st := &runState{settings: settings}
+	actxCtx := withJob(withReplyState(ownerCtx, st), j)
+	r := &replyRun{m: m, j: j, ctx: actxCtx, chatID: chatID, st: st}
+	res := r.dispatch(rec)
+	m.chat.ReleaseLiveAction(chatID, rec.ID)
+	return res
+}
+
+func (r *replyRun) dispatch(rec actionRecord) jobResult {
+	switch rec.Type {
+	case "send":
+		return r.runSend(rec)
+	case "continue":
+		return r.runContinue(rec)
+	case "regenerate":
+		return r.runRegenerate(rec)
+	case "party":
+		return r.runParty(rec)
+	default:
+		return jobResult{Err: apperr.NotConfigured("unsupported reply action type " + rec.Type)}
+	}
+}
+
+func (r *replyRun) finalizeResult(opErr error) jobResult {
+	st := r.st
+	outcome := map[string]any{}
+	if st.mainRowID != "" {
+		outcome["row_id"] = st.mainRowID
+		outcome["turn_id"] = st.mainRowID
+	}
+	if st.deferredNotice {
+		outcome["deferred_notice"] = true
+	}
+	jctxErr := r.j.context().Err()
+	canceled := st.canceled || errors.Is(opErr, context.Canceled) || jctxErr != nil
+	if canceled {
+		return jobResult{Canceled: true, Outcome: outcome}
+	}
+	if opErr != nil {
+		// A main-stage failure that still committed partial visible text is
+		// not a terminal job error: the attempt error is recorded on the job.
+		if st.mainErr != nil && st.mainCommitted {
+			return jobResult{Outcome: outcome}
+		}
+		return jobResult{Err: opErr, Outcome: outcome}
+	}
+	return jobResult{Outcome: outcome}
+}
+
+func (m *Manager) resolveConnection(ctx context.Context, q ConnectionQuery) (ResolvedConnection, error) {
+	if m.opts.ConnectionResolver == nil {
+		return ResolvedConnection{}, apperr.NotConfigured("connection resolver is not configured")
+	}
+	return m.opts.ConnectionResolver(ctx, q)
+}
+
+func allowDBFor(settings chat.Settings, operation string) bool {
+	if operation == "party" {
+		return false
+	}
+	v, ok := settings.Values[chat.SettingActionsDB].(bool)
+	if !ok {
+		return true
+	}
+	return v
+}
+
+func (r *replyRun) settleCtx() context.Context {
+	return context.WithoutCancel(r.ctx)
+}
+
+// discardPlaceholder settles an empty stage result: unbound reservations are
+// removed; a stage bound to a committed row is left untouched.
+func (r *replyRun) discardPlaceholder(stage string) {
+	_, _, _ = r.m.chat.SettleStage(r.settleCtx(), r.chatID, stage, chat.StageCommitInput{Role: "assistant"})
+}
+
+func (r *replyRun) recordAttempt(stage string, err error) {
+	code, msg := errorCodeMessage(err)
+	r.j.addAttemptError(stage, code, msg)
+}
+
+func (r *replyRun) recordResponse(win scroll.Window, snap scroll.Snapshot, conn scroll.ConnectionSnapshot, responseID string) {
+	responseID = strings.TrimSpace(responseID)
+	if responseID == "" {
+		return
+	}
+	key, err := scroll.ResolveEntryKey(win, snap, conn)
+	if err != nil {
+		return
+	}
+	r.m.scroll.RecordResponse(key, responseID)
+}
+
+func allowBlockFilter(allowDB bool) func(string) bool {
+	if allowDB {
+		return nil
+	}
+	return func(tag string) bool { return tag != "db" }
+}
+
+func (r *replyRun) finalTransform(text string, engine *regex.Engine, target string, expand func(string) string, allowDB bool) commands.ResponseOutput {
+	return commands.TransformResponse(commands.ResponseTransform{
+		Regex:   engine,
+		Actions: r.m.actionTags,
+	}, commands.ResponseInput{
+		Text:                text,
+		Target:              target,
+		Final:               true,
+		ExpandCommandMacros: expand,
+		AllowBlockCommands:  allowBlockFilter(allowDB),
+	})
+}
+
+func mainReplyContext() commands.ReplyContext {
+	return commands.ReplyContext{OwnerKind: "universe", TargetKind: "user"}
+}
+
+// postCommit executes collected generated commands and dispatches action-tag
+// handlers once after commit. Failures are recorded as attempt errors and
+// never fail the reply. On cancel/failure settlement the action owner context
+// is detached from cancellation so post-commit settlement still runs once.
+func (r *replyRun) postCommit(stage, bodyText string, out commands.ResponseOutput, memberID string, main bool, reply commands.ReplyContext) {
+	execCtx := r.ctx
+	if execCtx.Err() != nil {
+		execCtx = context.WithoutCancel(r.ctx)
+	}
+	meta := commands.RequestMeta{ChatID: r.chatID, Context: commands.ContextGenerated, Reply: reply}
+	if r.m.commands != nil {
+		for _, cmdText := range out.Commands {
+			cmdText = strings.TrimSpace(cmdText)
+			if cmdText == "" {
+				continue
+			}
+			if _, err := r.m.commands.Execute(execCtx, cmdText, meta); err != nil {
+				r.recordAttempt(stage, err)
+			}
+		}
+	}
+	if r.m.actionTags != nil {
+		res := r.m.actionTags.Process(execCtx, bodyText, commands.ActionRequest{
+			ChatID: r.chatID,
+			Member: memberID,
+			Main:   main,
+			Reply:  reply,
+		})
+		for _, err := range res.Errors {
+			r.recordAttempt(stage, err)
+		}
+	}
+}
+
+// --- send ---
+
+func (r *replyRun) runSend(rec actionRecord) jobResult {
+	var p sendPayload
+	if err := decodePayloadMap(r.j.payloadMap(), &p); err != nil {
+		return jobResult{Err: err}
+	}
+	text := p.Text
+	resolved, err := r.m.resolveConnection(r.ctx, ConnectionQuery{ChatID: r.chatID, CallKind: CallScene})
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	if r.ctx.Err() != nil {
+		return jobResult{Canceled: true}
+	}
+	snap, err := r.m.promptSource.Snapshot(r.ctx, r.chatID)
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	engine := compileRules(snap)
+	profile := resolved.Profile.Normalized()
+	win := scroll.Window{
+		ChatID:   r.chatID,
+		ConnID:   resolved.ConnectionID,
+		Surface:  scroll.SurfaceForProfile(profile),
+		Grouping: resolved.Grouping,
+		Profile:  profile,
+		ScopeID:  promptscope.ScopeMain,
+		Main:     scroll.Main{Kind: scroll.MainText, Text: text},
+	}
+	payload, err := r.m.scroll.Pull(r.ctx, snapshotSource{snap: snap}, scroll.PullRequest{Window: win, Connection: resolved.Scroll})
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	expand := commandMacroExpander(snap, "")
+	rules := buildRenderRules(snap, engine, "", regex.TargetUserMessage)
+	plan := chat.StagePlan{
+		Stage:  promptscope.StageMain,
+		Kind:   "primary",
+		Role:   "assistant",
+		Origin: "",
+		Meta:   chat.RowMeta{Phase: "reply", JobID: r.j.jobID()},
+	}
+	var start chat.SendStart
+	onOpen := func() error {
+		var berr error
+		start, berr = r.m.chat.BeginSend(r.ctx, r.chatID, text)
+		if berr != nil {
+			return berr
+		}
+		r.j.setTurnID(start.Boundary.ID)
+		r.emitSendStart(start)
+		r.j.emitCommit("", []EventRow{RowToEventRow(start.Boundary)})
+		r.j.emitStageStart(promptscope.StageMain)
+		r.st.mainStarted = true
+		return nil
+	}
+	err = r.executeMainStage(mainStageOpts{
+		plan:                plan,
+		operation:           "send",
+		win:                 win,
+		resolved:            resolved,
+		snap:                snap,
+		payload:             payload,
+		engine:              engine,
+		rules:               rules,
+		responseTarget:      regex.TargetToUserResponse,
+		allowDB:             allowDBFor(r.st.settings, "send"),
+		expand:              expand,
+		onOpen:              onOpen,
+		dropReservedOnAbort: false,
+	})
+	if err != nil {
+		return r.finalizeResult(err)
+	}
+	if !r.st.canceled && r.st.mainCommitted && r.st.mainRowID != "" {
+		if perr := r.runPhaseStages(start.Request, r.st.mainRowID, start.Request.PrimaryPosition, true); perr != nil {
+			return r.finalizeResult(perr)
+		}
+	}
+	return r.finalizeResult(nil)
+}
+
+// --- continue ---
+
+func (r *replyRun) runContinue(_ actionRecord) jobResult {
+	opErr := r.m.chat.Continue(r.ctx, r.chatID)
+	return r.finalizeResult(opErr)
+}
+
+// --- regenerate ---
+
+func rowIndexByID(rows []chat.Row, id string) int {
+	for i := range rows {
+		if rows[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
+	var p regeneratePayload
+	if err := decodePayloadMap(r.j.payloadMap(), &p); err != nil {
+		return jobResult{Err: err}
+	}
+	stages := make([]chat.StagePlan, 0, len(p.Stages))
+	for _, sp := range p.Stages {
+		stages = append(stages, stagePlanFromPayload(sp))
+	}
+	hasMain := false
+	for _, s := range stages {
+		if s.Stage == promptscope.StageMain {
+			hasMain = true
+			break
+		}
+	}
+	keepThrough := strings.TrimSpace(p.KeepThrough)
+	state, err := r.m.chat.State(r.ctx, r.chatID, 200)
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	rows := state.Rows
+	var opErr error
+
+	if keepThrough == "" {
+		if len(rows) == 0 {
+			return jobResult{Err: apperr.Validation("invalid regenerate target", "no turn boundary exists")}
+		}
+		newest := rows[len(rows)-1]
+		if chat.IsBoundary(newest) {
+			// R5: empty tail after the newest boundary.
+			opErr = r.m.chat.GenerateResponses(r.ctx, r.chatID, stages)
+		} else if len(stages) > 0 && !hasMain {
+			// R3: party-only stages target the newest primary reply.
+			idx := -1
+			for i := len(rows) - 1; i >= 0; i-- {
+				if isPrimaryReplyRow(rows[i]) {
+					idx = i
+					break
+				}
+			}
+			if idx < 0 {
+				return jobResult{Err: apperr.Validation("invalid regenerate target", "no primary reply row exists")}
+			}
+			if !party.PartyEnabled(r.st.settings.Values) {
+				return jobResult{Err: apperr.Validation("party is disabled for this chat", "party")}
+			}
+			ctx, serr := r.contextForExplicitParty(rows[:idx+1], rows[idx].Text, stages)
+			if serr != nil {
+				return jobResult{Err: serr}
+			}
+			opErr = r.m.chat.RegenerateParty(ctx, r.chatID, rows[idx].ID, stages)
+		} else {
+			lastBoundary := -1
+			for i := range rows {
+				if chat.IsBoundary(rows[i]) {
+					lastBoundary = i
+				}
+			}
+			if lastBoundary < 0 {
+				return jobResult{Err: apperr.Validation("invalid regenerate target", "no turn boundary exists")}
+			}
+			boundaryID := rows[lastBoundary].ID
+			switch {
+			case len(stages) == 0:
+				opErr = r.m.chat.RegeneratePrimary(r.ctx, r.chatID, boundaryID)
+			default:
+				opErr = r.m.chat.RegenerateTurn(r.ctx, r.chatID, boundaryID, stages)
+			}
+		}
+		return r.finalizeResult(opErr)
+	}
+
+	idx := rowIndexByID(rows, keepThrough)
+	if idx < 0 {
+		return jobResult{Err: apperr.NotFound("chat row not found")}
+	}
+	row := rows[idx]
+	if chat.IsBoundary(row) {
+		opErr = r.m.chat.RegenerateTurn(r.ctx, r.chatID, row.ID, stages)
+		return r.finalizeResult(opErr)
+	}
+	// R3 response-row target.
+	if hasMain {
+		return jobResult{Err: apperr.Validation("invalid regenerate target", "response target cannot regenerate the primary stage")}
+	}
+	if len(stages) == 0 {
+		if !party.PartyEnabled(r.st.settings.Values) {
+			return jobResult{Err: apperr.Validation("party is disabled for this chat", "party")}
+		}
+		plans, sel, serr := r.buildPartyPlan(rows[:idx+1], row.Text)
+		if serr != nil {
+			return jobResult{Err: serr}
+		}
+		if len(plans) == 0 {
+			out := map[string]any{"stages": 0}
+			if sel.DeferredNotice {
+				out["deferred_notice"] = true
+				r.st.deferredNotice = true
+			}
+			return jobResult{Outcome: out}
+		}
+		r.st.deferredNotice = sel.DeferredNotice
+		ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
+		opErr = r.m.chat.RegenerateParty(ctx, r.chatID, row.ID, plans)
+		return r.finalizeResult(opErr)
+	}
+	ctx, serr := r.contextForExplicitParty(rows[:idx+1], row.Text, stages)
+	if serr != nil {
+		return jobResult{Err: serr}
+	}
+	opErr = r.m.chat.RegenerateParty(ctx, r.chatID, row.ID, stages)
+	return r.finalizeResult(opErr)
+}
+
+// contextForExplicitParty computes the party selection for explicit party
+// stages on a response target; when party is disabled no selection is attached
+// (phases are skipped by the enabled gate).
+func (r *replyRun) contextForExplicitParty(rows []chat.Row, latestReply string, stages []chat.StagePlan) (context.Context, error) {
+	if !party.PartyEnabled(r.st.settings.Values) {
+		return r.ctx, nil
+	}
+	if r.m.party == nil {
+		return nil, apperr.NotConfigured("party manager is not configured")
+	}
+	sel, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(rows, latestReply))
+	if err != nil {
+		return nil, err
+	}
+	return withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: stages}), nil
+}
+
+// --- party action ---
+
+func (r *replyRun) runParty(_ actionRecord) jobResult {
+	if !party.PartyEnabled(r.st.settings.Values) {
+		return jobResult{Err: apperr.Validation("party is disabled for this chat", "party")}
+	}
+	if r.m.party == nil {
+		return jobResult{Err: apperr.NotConfigured("party manager is not configured")}
+	}
+	state, err := r.m.chat.State(r.ctx, r.chatID, 200)
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	rows := state.Rows
+	if len(rows) == 0 {
+		return jobResult{Err: apperr.New(apperr.CodeGenerateRequired, "nothing to generate party after", nil)}
+	}
+	lastBoundary := -1
+	for i := range rows {
+		if chat.IsBoundary(rows[i]) {
+			lastBoundary = i
+		}
+	}
+	var targetPrimary *chat.Row
+	if lastBoundary != len(rows)-1 {
+		for i := len(rows) - 1; i > lastBoundary; i-- {
+			if isPrimaryReplyRow(rows[i]) {
+				row := rows[i]
+				targetPrimary = &row
+				break
+			}
+		}
+		if targetPrimary == nil {
+			return jobResult{Err: apperr.New(apperr.CodeGenerateRequired, "no reply row to regenerate party after", nil)}
+		}
+	}
+	var (
+		selRows     []chat.Row
+		latestReply string
+	)
+	if targetPrimary != nil {
+		idx := rowIndexByID(rows, targetPrimary.ID)
+		selRows = rows[:idx+1]
+		latestReply = targetPrimary.Text
+	} else {
+		selRows = rows
+	}
+	plans, sel, err := r.buildPartyPlan(selRows, latestReply)
+	if err != nil {
+		return jobResult{Err: err}
+	}
+	if len(plans) == 0 {
+		out := map[string]any{"stages": 0}
+		if sel.DeferredNotice {
+			out["deferred_notice"] = true
+			r.st.deferredNotice = true
+		}
+		return jobResult{Outcome: out}
+	}
+	r.st.deferredNotice = sel.DeferredNotice
+	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
+	var opErr error
+	if targetPrimary != nil {
+		opErr = r.m.chat.RegenerateParty(ctx, r.chatID, targetPrimary.ID, plans)
+	} else {
+		opErr = r.m.chat.GenerateResponses(ctx, r.chatID, plans)
+	}
+	return r.finalizeResult(opErr)
+}
+
+// buildPartyPlan runs party selection over rows for a party action or an
+// empty-stages response-target regenerate and builds the ordered stage plans.
+func (r *replyRun) buildPartyPlan(rows []chat.Row, latestReply string) ([]chat.StagePlan, party.Selection, error) {
+	if r.m.party == nil {
+		return nil, party.Selection{}, apperr.NotConfigured("party manager is not configured")
+	}
+	sel, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(rows, latestReply))
+	if err != nil {
+		return nil, party.Selection{}, err
+	}
+	universeAuthor := ""
+	if selectionHasUniverseCall(sel) {
+		snap, serr := r.m.promptSource.Snapshot(r.ctx, r.chatID)
+		if serr != nil {
+			return nil, party.Selection{}, serr
+		}
+		universeAuthor = universeDisplayName(snap)
+	}
+	plans := r.stagePlansForSelection(sel, universeAuthor)
+	return plans, sel, nil
+}
+
+// --- StageRunner (RunStages) ---
+
+// RunStages implements chat.StageRunner for generation jobs. The job context
+// created by runReplyJob carries the job pointer and shared run state; chat
+// operations pass it through unchanged after releasing their session.
+func (m *Manager) RunStages(ctx context.Context, req chat.StageRunRequest) error {
+	if m.chat == nil || m.scroll == nil || m.promptSource == nil || m.providers == nil {
+		return apperr.NotConfigured("reply pipeline is not configured")
+	}
+	j := jobFromContext(ctx)
+	if j == nil {
+		return apperr.NotConfigured("reply stage runner requires a generation job context")
+	}
+	st := replyStateFrom(ctx)
+	if st == nil {
+		settings, err := m.chat.GetSettings(ctx, req.ChatID)
+		if err != nil {
+			return err
+		}
+		st = &runState{settings: settings}
+	}
+	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st}
+	return r.runStageRequest(req)
+}
+
+func (r *replyRun) runStageRequest(req chat.StageRunRequest) error {
+	var mainPlan *chat.StagePlan
+	for i := range req.Stages {
+		if req.Stages[i].Stage == promptscope.StageMain {
+			p := req.Stages[i]
+			mainPlan = &p
+			break
+		}
+	}
+	if mainPlan != nil {
+		if err := r.runPrimaryStage(req, *mainPlan); err != nil {
+			return err
+		}
+		if r.st.canceled || r.ctx.Err() != nil {
+			r.st.canceled = true
+			return context.Canceled
+		}
+		if r.st.mainCommitted && r.st.mainRowID != "" {
+			return r.runPhaseStages(req, r.st.mainRowID, req.PrimaryPosition, true)
+		}
+		return nil
+	}
+	primaryRef := firstNonEmptyString(req.KeepThroughRowID, req.TailRowID, req.BoundaryID)
+	return r.runPhaseStages(req, primaryRef, req.PrimaryPosition, false)
+}
+
+func (r *replyRun) runPrimaryStage(req chat.StageRunRequest, plan chat.StagePlan) error {
+	resolved, err := r.m.resolveConnection(r.ctx, ConnectionQuery{ChatID: r.chatID, CallKind: CallScene})
+	if err != nil {
+		r.discardPlaceholder(promptscope.StageMain)
+		return err
+	}
+	if r.ctx.Err() != nil {
+		r.discardPlaceholder(promptscope.StageMain)
+		r.st.canceled = true
+		return context.Canceled
+	}
+	snap, err := r.m.promptSource.Snapshot(r.ctx, r.chatID)
+	if err != nil {
+		r.discardPlaceholder(promptscope.StageMain)
+		return err
+	}
+	engine := compileRules(snap)
+	profile := resolved.Profile.Normalized()
+	win := scroll.Window{
+		ChatID:   r.chatID,
+		ConnID:   resolved.ConnectionID,
+		Surface:  scroll.SurfaceForProfile(profile),
+		Grouping: resolved.Grouping,
+		Profile:  profile,
+		ScopeID:  promptscope.ScopeMain,
+	}
+	if req.Operation == "continue" {
+		win.Main = scroll.Main{Kind: scroll.MainContinue}
+	} else {
+		refID := firstNonEmptyString(req.BoundaryID, req.KeepThroughRowID, req.TailRowID)
+		if refID == "" {
+			win.Main = scroll.Main{Kind: scroll.MainContinue}
+		} else {
+			win.Main = scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: []string{refID}}
+		}
+	}
+	payload, err := r.m.scroll.Pull(r.ctx, snapshotSource{snap: snap}, scroll.PullRequest{Window: win, Connection: resolved.Scroll})
+	if err != nil {
+		r.discardPlaceholder(promptscope.StageMain)
+		return err
+	}
+	expand := commandMacroExpander(snap, "")
+	rules := buildRenderRules(snap, engine, "", regex.TargetUserMessage)
+	onOpen := func() error {
+		if req.BoundaryID != "" {
+			r.j.setTurnID(req.BoundaryID)
+		}
+		positions := r.startPositions(req)
+		reserved := []ReservedTarget{{
+			Stage:    promptscope.StageMain,
+			Member:   plan.MemberID,
+			Position: req.PrimaryPosition,
+		}}
+		r.emitStart(req, positions, reserved)
+		r.j.emitStageStart(promptscope.StageMain)
+		r.st.mainStarted = true
+		return nil
+	}
+	return r.executeMainStage(mainStageOpts{
+		plan:                plan,
+		operation:           req.Operation,
+		win:                 win,
+		resolved:            resolved,
+		snap:                snap,
+		payload:             payload,
+		engine:              engine,
+		rules:               rules,
+		responseTarget:      regex.TargetToUserResponse,
+		allowDB:             allowDBFor(r.st.settings, req.Operation),
+		expand:              expand,
+		onOpen:              onOpen,
+		dropReservedOnAbort: true,
+	})
+}
+
+// startPositions maps known stage names to their reserved positions for the
+// start event. Non-main plans carry concrete positions only when a selection
+// was precomputed; automatic phase slots are reserved later.
+func (r *replyRun) startPositions(req chat.StageRunRequest) map[string]int64 {
+	positions := map[string]int64{}
+	for _, plan := range req.Stages {
+		if plan.Stage == promptscope.StageMain {
+			positions[plan.Stage] = req.PrimaryPosition
+		}
+	}
+	if pp := partyPlanFromCtx(r.ctx); pp != nil {
+		for stage, pos := range selectionSlotPositions(pp.selection, req.PrimaryPosition) {
+			positions[stage] = pos
+		}
+	}
+	return positions
+}
+
+func (r *replyRun) emitStart(req chat.StageRunRequest, positions map[string]int64, reserved []ReservedTarget) {
+	stages := make([]StageSpec, 0, len(req.Stages))
+	for _, plan := range req.Stages {
+		role := plan.Role
+		if role == "" {
+			role = "assistant"
+		}
+		stages = append(stages, StageSpec{
+			Stage:    plan.Stage,
+			Kind:     plan.Kind,
+			Role:     role,
+			Author:   plan.Author,
+			MemberID: plan.MemberID,
+			Origin:   plan.Origin,
+			Position: positions[plan.Stage],
+		})
+	}
+	r.j.emit("start", StartPayload{
+		JobID:            r.j.jobID(),
+		ActionID:         r.j.actionID(),
+		ChatID:           r.chatID,
+		Operation:        req.Operation,
+		Stages:           stages,
+		Reserved:         reserved,
+		BoundaryID:       req.BoundaryID,
+		BoundaryPosition: req.BoundaryPosition,
+		PrimaryPosition:  req.PrimaryPosition,
+		KeepThroughRowID: req.KeepThroughRowID,
+		TailRowID:        req.TailRowID,
+	})
+}
+
+func (r *replyRun) emitSendStart(start chat.SendStart) {
+	positions := map[string]int64{promptscope.StageMain: start.Request.PrimaryPosition}
+	reserved := []ReservedTarget{{
+		Stage:    promptscope.StageMain,
+		Position: start.Request.PrimaryPosition,
+	}}
+	r.emitStart(start.Request, positions, reserved)
+}
+
+// --- main stage execution ---
+
+type mainStageOpts struct {
+	plan                chat.StagePlan
+	operation           string
+	win                 scroll.Window
+	resolved            ResolvedConnection
+	snap                scroll.Snapshot
+	payload             scroll.Payload
+	engine              *regex.Engine
+	rules               scroll.RenderRules
+	responseTarget      string
+	allowDB             bool
+	expand              func(string) string
+	onOpen              func() error
+	dropReservedOnAbort bool
+}
+
+func (r *replyRun) commitMainRow(o mainStageOpts, text string) (chat.Row, error) {
+	plan := o.plan
+	role := strings.TrimSpace(plan.Role)
+	if role == "" {
+		role = "assistant"
+	}
+	phase := plan.Meta.Phase
+	if phase == "" {
+		if o.operation == "continue" {
+			phase = "continue"
+		} else {
+			phase = "reply"
+		}
+	}
+	row, _, err := r.m.chat.SettleStage(r.settleCtx(), r.chatID, promptscope.StageMain, chat.StageCommitInput{
+		Text:     text,
+		Role:     role,
+		Author:   plan.Author,
+		MemberID: plan.MemberID,
+		Origin:   plan.Origin,
+		Meta:     chat.RowMeta{Phase: phase, JobID: r.j.jobID()},
+	})
+	if err != nil {
+		return chat.Row{}, err
+	}
+	r.j.emitCommit(promptscope.StageMain, []EventRow{RowToEventRow(row)})
+	return row, nil
+}
+
+func (r *replyRun) executeMainStage(o mainStageOpts) error {
+	stage := promptscope.StageMain
+	gate := newStreamGate(o.engine, r.m.actionTags, o.responseTarget, false, r.j, stage)
+	messages := providerMessages(o.payload, o.rules)
+	res := r.streamStageMessages(o.resolved, messages, o.payload, gate, o.onOpen)
+	mainReq := func(body string, out commands.ResponseOutput) {
+		r.postCommit(stage, body, out, "", true, mainReplyContext())
+	}
+
+	if res.canceled {
+		r.st.canceled = true
+		if strings.TrimSpace(res.raw) != "" {
+			out := r.finalTransform(res.raw, o.engine, o.responseTarget, o.expand, o.allowDB)
+			gate.FinalSync(out.Text)
+			gate.Flush()
+			if strings.TrimSpace(out.Text) != "" {
+				if row, err := r.commitMainRow(o, out.Text); err == nil {
+					r.st.mainCommitted = true
+					r.st.mainRow = row
+					r.st.mainRowID = row.ID
+					if r.st.mainStarted {
+						r.j.emitStageTerminal(stage, "done", "", "")
+					}
+				}
+			} else if r.st.mainStarted {
+				r.discardPlaceholder(stage)
+				r.j.emitStageTerminal(stage, "remove", "", "")
+			}
+			if r.st.mainStarted && res.responseID != "" {
+				r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
+			}
+			mainReq(res.raw, out)
+			return context.Canceled
+		} else if r.st.mainStarted {
+			gate.FinalSync("")
+			gate.Flush()
+			r.discardPlaceholder(stage)
+			r.j.emitStageTerminal(stage, "remove", "", "")
+		} else if o.dropReservedOnAbort {
+			r.discardPlaceholder(stage)
+		}
+		if r.st.mainStarted && res.responseID != "" {
+			r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
+		}
+		return context.Canceled
+	}
+
+	if res.err != nil {
+		err := res.err
+		r.st.mainErr = err
+		code, msg := errorCodeMessage(err)
+		if strings.TrimSpace(res.raw) != "" {
+			out := r.finalTransform(res.raw, o.engine, o.responseTarget, o.expand, o.allowDB)
+			gate.FinalSync(out.Text)
+			gate.Flush()
+			if strings.TrimSpace(out.Text) != "" {
+				row, cerr := r.commitMainRow(o, out.Text)
+				if cerr != nil {
+					r.recordAttempt(stage, err)
+					r.recordAttempt(stage, cerr)
+					ccode, cmsg := errorCodeMessage(cerr)
+					if r.st.mainStarted {
+						r.discardPlaceholder(stage)
+						r.j.emitStageTerminal(stage, "error", ccode, cmsg)
+					}
+					r.st.mainErr = cerr
+					return cerr
+				}
+				r.st.mainCommitted = true
+				r.st.mainRow = row
+				r.st.mainRowID = row.ID
+				if r.st.mainStarted {
+					r.j.emitStageTerminal(stage, "done", "", "")
+				}
+				if res.responseID != "" && r.st.mainStarted {
+					r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
+				}
+				r.j.addAttemptError(stage, code, msg)
+				mainReq(res.raw, out)
+				return err
+			}
+		}
+		if r.st.mainStarted {
+			gate.FinalSync("")
+			gate.Flush()
+			r.discardPlaceholder(stage)
+			r.j.emitStageTerminal(stage, "error", code, msg)
+		} else if o.dropReservedOnAbort {
+			r.discardPlaceholder(stage)
+		}
+		r.j.addAttemptError(stage, code, msg)
+		if r.st.mainStarted && res.responseID != "" {
+			r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
+		}
+		return err
+	}
+
+	// Success.
+	out := r.finalTransform(res.raw, o.engine, o.responseTarget, o.expand, o.allowDB)
+	gate.FinalSync(out.Text)
+	gate.Flush()
+	if strings.TrimSpace(out.Text) == "" {
+		if r.st.mainStarted {
+			r.discardPlaceholder(stage)
+			r.j.emitStageTerminal(stage, "remove", "", "")
+		} else if o.dropReservedOnAbort {
+			r.discardPlaceholder(stage)
+		}
+		if res.responseID != "" && r.st.mainStarted {
+			r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
+		}
+		mainReq(res.raw, out)
+		return nil
+	}
+	row, err := r.commitMainRow(o, out.Text)
+	if err != nil {
+		code, msg := errorCodeMessage(err)
+		r.recordAttempt(stage, err)
+		if r.st.mainStarted {
+			r.discardPlaceholder(stage)
+			r.j.emitStageTerminal(stage, "error", code, msg)
+		} else if o.dropReservedOnAbort {
+			r.discardPlaceholder(stage)
+		}
+		r.st.mainErr = err
+		return err
+	}
+	r.st.mainCommitted = true
+	r.st.mainRow = row
+	r.st.mainRowID = row.ID
+	if r.st.mainStarted {
+		r.j.emitStageTerminal(stage, "done", "", "")
+	}
+	if res.responseID != "" && r.st.mainStarted {
+		r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
+	}
+	mainReq(res.raw, out)
+	return nil
+}

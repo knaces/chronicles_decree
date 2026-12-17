@@ -1,0 +1,467 @@
+// Profile-scope defaults. Each top-level section is one seed unit
+// (provenance paths are dotted under the section id in user.config).
+{
+  "id": "profile",
+  "version": "4",
+  "scope": "profile",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "generation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Job admission capacity defaults (generation.md).
+          "api_slots": { "type": "integer", "minimum": 1 },
+          "connection_slots": { "type": "integer", "minimum": 1 },
+          "max_global_jobs": { "type": "integer", "minimum": 1 },
+          "max_chat_jobs": { "type": "integer", "minimum": 1 },
+          // Adaptive pool and pre-delta retry knobs (generation.md).
+          "adaptive": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" },
+              "min_concurrency": { "type": "integer", "minimum": 1 },
+              "pool_max": { "type": "integer", "minimum": 1 },
+              "increment_timer_secs": { "type": "integer", "minimum": 1 },
+              "initial_cooldown_secs": { "type": "integer", "minimum": 0 },
+              "max_cooldown_secs": { "type": "integer", "minimum": 0 },
+              "max_retry_wait_secs": { "type": "integer", "minimum": 0 },
+              "max_attempts": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      },
+      "party": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Profile persona character sheet used for the user row on chat create.
+          "user_character_id": { "type": "string" },
+          // Profile role connection defaults (party.md).
+          "role": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "response_connection_id": { "type": "string" },
+              "generation_connection_id": { "type": "string" }
+            }
+          }
+        }
+      },
+      "image": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Profile image defaults (images-media.md).
+          "connection_id": { "type": "string" },
+          "max_tokens": { "type": "integer", "minimum": 1 },
+          "max_turns": { "type": "integer", "minimum": 1 },
+          "width": { "type": "integer", "minimum": 1 },
+          "height": { "type": "integer", "minimum": 1 },
+          "steps": { "type": "integer", "minimum": 1 },
+          "cfg": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      },
+      "history": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // History page defaults (chat.md).
+          "main_turns": { "type": "integer", "minimum": 1 },
+          "older_turns": { "type": "integer", "minimum": 1 },
+          "main_images": { "type": "integer", "minimum": 1 },
+          "older_images": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "guided": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Guided generation defaults (guided.md); empty strings use shipped defines.
+          "connection_id": { "type": "string" },
+          "universe": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "template": { "type": "string" },
+              "schema": { "type": "string" }
+            }
+          },
+          "scenario": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "template": { "type": "string" },
+              "schema": { "type": "string" }
+            }
+          },
+          "greeting": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "template": { "type": "string" },
+              "schema": { "type": "string" }
+            }
+          },
+          "character": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "template": { "type": "string" },
+              "schema": { "type": "string" }
+            }
+          }
+        }
+      },
+      "compression": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          // Browser worker knobs (profile-owned).
+          "enabled": { "type": "boolean" },
+          "profile": { "type": "string", "enum": ["off", "light", "balanced", "strong", "custom"] },
+          "rate": { "type": "number", "minimum": 0, "maximum": 1 },
+          "keep_turns": { "type": "integer", "minimum": 0 },
+          "min_chars": { "type": "integer", "minimum": 0 },
+          "chunk_size": { "type": "integer", "minimum": 1 },
+          "chunk_overlap": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "model": { "type": "string" },
+          "quantize": { "type": "string" },
+          // Server-compression opt-in and allowed per-user server options
+          // (within the admin-set application scope).
+          "use_server": { "type": "boolean" },
+          "server_profile": { "type": "string", "enum": ["off", "light", "balanced", "strong", "custom"] },
+          "server_rate": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      },
+      "prompting": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "promptbook": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "regex": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              // Strict regex rule objects matching regex.Rule JSON fields.
+              "request": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "type": "string", "optional": true },
+                    "name": { "type": "string" },
+                    "note": { "type": "string", "optional": true },
+                    "targets": { "type": "array", "items": { "type": "string" }, "optional": true },
+                    "boundary_begin": { "type": "string", "optional": true },
+                    "boundary_end": { "type": "string", "optional": true },
+                    "find": { "type": "string" },
+                    "replace": { "type": "string", "optional": true },
+                    "flags": { "type": "string", "optional": true },
+                    "command": { "type": "string", "optional": true },
+                    "capture_once": { "type": "boolean", "optional": true },
+                    "capture_hold_ms": { "type": "integer", "optional": true },
+                    "capture_max_chars": { "type": "integer", "optional": true },
+                    "instruction": { "type": "boolean", "optional": true },
+                    "lore": { "type": "boolean", "optional": true },
+                    "scenario": { "type": "boolean", "optional": true },
+                    "history": { "type": "boolean", "optional": true },
+                    "older_than": { "type": "integer", "optional": true },
+                    "enabled": { "type": "boolean", "optional": true }
+                  }
+                }
+              },
+              "response": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "type": "string", "optional": true },
+                    "name": { "type": "string" },
+                    "note": { "type": "string", "optional": true },
+                    "targets": { "type": "array", "items": { "type": "string" }, "optional": true },
+                    "boundary_begin": { "type": "string", "optional": true },
+                    "boundary_end": { "type": "string", "optional": true },
+                    "find": { "type": "string" },
+                    "replace": { "type": "string", "optional": true },
+                    "flags": { "type": "string", "optional": true },
+                    "command": { "type": "string", "optional": true },
+                    "capture_once": { "type": "boolean", "optional": true },
+                    "capture_hold_ms": { "type": "integer", "optional": true },
+                    "capture_max_chars": { "type": "integer", "optional": true },
+                    "instruction": { "type": "boolean", "optional": true },
+                    "lore": { "type": "boolean", "optional": true },
+                    "scenario": { "type": "boolean", "optional": true },
+                    "history": { "type": "boolean", "optional": true },
+                    "older_than": { "type": "integer", "optional": true },
+                    "enabled": { "type": "boolean", "optional": true }
+                  }
+                }
+              }
+            }
+          },
+          "scene": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "action_writer": { "type": "string" },
+              "image_model": { "type": "string" },
+              "final_instruction": { "type": "string" },
+              "final_role": { "type": "string", "enum": ["system", "user", "assistant"] }
+            }
+          },
+          "party": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "single": { "type": "string" },
+              "single_sticky": { "type": "string" },
+              "group": { "type": "string" },
+              "group_sticky": { "type": "string" },
+              "post": { "type": "string" },
+              "post_piggyback": { "type": "string" },
+              "example": { "type": "string" },
+              "member_info": { "type": "string" },
+              "instruction_append": { "type": "string" }
+            }
+          },
+          "universe": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "reactions": { "type": "string" },
+              "party_header": { "type": "string" },
+              "party_footer": { "type": "string" },
+              "party_post": { "type": "string" },
+              "party_post_name": { "type": "string" },
+              "party_final": { "type": "string" },
+              "party_final_name": { "type": "string" },
+              "party_pacing": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "party_pacing_index": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "image": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "textgen_pre": { "type": "string" },
+              "style": { "type": "string" },
+              "textgen_post": { "type": "string" },
+              "focus": { "type": "string", "enum": ["free", "blank", "env", "user", "npc", "active"] },
+              "focus_instructions": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "free": { "type": "string" },
+                  "blank": { "type": "string" },
+                  "env": { "type": "string" },
+                  "user": { "type": "string" },
+                  "npc": { "type": "string" },
+                  "active": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "values": {
+    "generation": {
+      "api_slots": 2,
+      "connection_slots": 1,
+      "max_global_jobs": 32,
+      "max_chat_jobs": 32,
+      "adaptive": {
+        "enabled": true,
+        "min_concurrency": 1,
+        "pool_max": 32,
+        "increment_timer_secs": 60,
+        "initial_cooldown_secs": 5,
+        "max_cooldown_secs": 60,
+        "max_retry_wait_secs": 60,
+        "max_attempts": 5
+      }
+    },
+    "party": {
+      "user_character_id": "",
+      "role": {
+        "response_connection_id": "",
+        "generation_connection_id": ""
+      }
+    },
+    "image": {
+      "connection_id": "",
+      "max_tokens": 4000,
+      "max_turns": 8,
+      "width": 1024,
+      "height": 1024,
+      "steps": 28,
+      "cfg": 6.5
+    },
+    "history": {
+      "main_turns": 200,
+      "older_turns": 100,
+      "main_images": 50,
+      "older_images": 50
+    },
+    "guided": {
+      "connection_id": "",
+      "universe": { "template": "", "schema": "" },
+      "scenario": { "template": "", "schema": "" },
+      "greeting": { "template": "", "schema": "" },
+      "character": { "template": "", "schema": "" }
+    },
+    "compression": {
+      "enabled": true,
+      "profile": "balanced",
+      "rate": 0.65,
+      "keep_turns": 8,
+      "min_chars": 80,
+      "chunk_size": 256,
+      "chunk_overlap": 20,
+      "model": "Xenova/distilroberta-base",
+      "quantize": "auto",
+      "use_server": true,
+      "server_profile": "balanced",
+      "server_rate": 0.65
+    },
+    "prompting": {
+      "promptbook": [],
+      "regex": {
+        "request": [],
+        "response": [
+          {
+            "id": "image_tag",
+            "name": "image_tag",
+            "note": "Queue an image from the <image> tag and hide the block from the saved reply.",
+            "targets": ["to_user_response"],
+            "boundary_begin": "<image[^>]*>",
+            "boundary_end": "</image>",
+            "find": "<image[^>]*>(.*?)</image>",
+            "replace": "",
+            "flags": "s",
+            "command": "/image $1",
+            "capture_once": true,
+            "enabled": true
+          },
+          {
+            "id": "preplan_summary",
+            "name": "preplan_summary",
+            "note": "Extract the <preplan> COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",
+            "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+            "boundary_begin": "<preplan>",
+            "boundary_end": "</preplan>",
+            "find": "<preplan>([\\s\\S]*?)</preplan>",
+            "replace": "",
+            "flags": "",
+            "command": "/lastreply self $1",
+            "capture_once": true,
+            "enabled": true
+          }
+        ]
+      },
+      "scene": {
+        "action_writer": <<<You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:
+
+<db>
+/db chat turn lastreply=true,owner=universe summary <one-line summary of the reply>
+</db>
+
+Commands: /db chat turn <selector> summary <text> where selector is a comma-separated list of turn=<id>, back=<n>, owner=universe|user|party|<memberId>, target=universe|user|party|<memberId>, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary <turnID> <text> writes a turn summary; /lastreply <identity> <text> writes the summary of the newest committed reply for universe|party|<memberId> or self; /compress <turnID> <text> writes compressed text. Text must be last; whitespace is normalized.>>>,
+        "image_model": "",
+        "final_instruction": <<<Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.
+
+Use this exact format:
+<preplan>
+LOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer
+</preplan>
+CRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.
+>>>,
+        "final_role": "system"
+      },
+      "party": {
+        "single": <<<It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a <turn> block using their exact name:
+
+<turn character="{{party}}">
+*Physical actions or expressions* "Spoken dialogue."
+</turn>
+
+If {{party}} is silent or offstage, output an empty <turn> block: <turn character="{{party}}"></turn>. Keep your response concise and consistent with existing personalities.>>>,
+        "single_sticky": <<<It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a <turn> block using their exact name:
+
+<turn character="{{party}}">
+*Physical actions or expressions* "Spoken dialogue."
+</turn>
+
+If {{party}} is onstage and silent, output an empty <turn> block: <turn character="{{party}}"></turn>. If {{party}} is offstage, output `OFFSTAGE` inside their <turn> block: <turn character="{{party}}">OFFSTAGE</turn>. Keep your response concise and consistent with existing personalities.>>>,
+        "group": <<<It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:
+
+<turn character="Name">
+*Physical actions or expressions* "Spoken dialogue."
+</turn>
+<turn character="Second Name">
+*Physical actions* "Spoken dialogue."
+</turn>
+
+A silent or offstage character may use an empty <turn> block. Keep your response concise and consistent with existing personalities.>>>,
+        "group_sticky": <<<It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:
+
+<turn character="Name">
+*Physical actions or expressions* "Spoken dialogue."
+</turn>
+<turn character="Second Name">
+*Physical actions* "Spoken dialogue."
+</turn>
+
+An onstage silent character may use an empty <turn> block. If a character is offstage, output `OFFSTAGE` inside their <turn> block: <turn character="Name">OFFSTAGE</turn>. Keep your response concise and consistent with existing personalities.>>>,
+        "post": "Generate a turn for ( {{party}} ) without blurring characters into one voice.",
+        "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>",
+        "example": "",
+        "member_info": "",
+        "instruction_append": ""
+      },
+      "universe": {
+        "reactions": "",
+        "party_header": "<party_turn>",
+        "party_footer": "</party_turn>",
+        "party_post": "Respond to all actions/dialog of {{party}} as {{universe}}.",
+        "party_post_name": "party",
+        "party_final": "Before generating the universe response, open a <preplan> block summarizing {{party}}'s present-tense actions and dialogue in telegraphic shorthand. Use this exact format:\n<preplan>\nACTORS: Name, Name | ACTION: what they are doing | DIALOGUE: key line or intent | CHANGES: +Item, -Item\n</preplan>\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 30 words, close the tag, then write the response.",
+        "party_final_name": "final",
+        "party_pacing": [
+          "Never advance the scene while responding.",
+          "Allowed to advance the scene in a microbeat.",
+          "Allowed to advance the scene in a beat.",
+          "Allowed to advance the scene as a full turn."
+        ],
+        "party_pacing_index": 0
+      },
+      "image": {
+        "textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography",
+        "style": "",
+        "textgen_post": "Return only the comma-separated description, without explanations or markdown.",
+        "focus": "free",
+        "focus_instructions": {
+          "free": "the most visually compelling subject in the current scene or the request",
+          "blank": "",
+          "env": "the location and atmosphere, as an establishing shot; keep people small or secondary",
+          "user": "{{user}}, showing appearance, pose, and expression in the current scene",
+          "npc": "the active NPC or party member, showing appearance, pose, and expression",
+          "active": "the most recent person or object interacting with {{user}}"
+        }
+      }
+    }
+  }
+}

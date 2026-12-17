@@ -1,0 +1,311 @@
+import { requestRoute } from './transport';
+import type {
+  Chat,
+  ChatImageResponse,
+  ChatImagesResponse,
+  ChatRow,
+  ChatRowsResponse,
+  ChatSettings,
+  ChatStateResponse,
+  JobResponse,
+} from '../contracts/wire.generated';
+import {
+  META_ACCOUNT,
+  META_AUTH_STATUS,
+  META_CAPABILITIES,
+  META_SYNC_STATUS,
+  META_UI_STATE_CURSOR,
+  db,
+  isLiveJobState,
+  jobChatKey,
+  jobCursorKey,
+} from './db';
+import type { ChatDoc, ImageDoc, JobDoc, RowDoc } from './db';
+import { chatScopePrefix } from './records';
+
+// Snapshot-first reconciliation: GET /chats/{id}/state replaces the canonical
+// chat window in one Dexie transaction; older history/images page via REST
+// upserts only (never deletes rows outside the paged response).
+
+export async function fetchChatState(
+  chatId: string,
+  limit?: number,
+): Promise<ChatStateResponse> {
+  return requestRoute<ChatStateResponse>('chats.state', {
+    params: { id: chatId },
+    query: limit !== undefined ? { limit } : undefined,
+  });
+}
+
+export function emptyChatSettings(now = Date.now()): ChatSettings {
+  return { values: {}, revision: 0, updated_at: now };
+}
+
+function toChatDoc(state: ChatStateResponse, existing: ChatDoc | undefined, now: number): ChatDoc {
+  return {
+    ...state.chat,
+    settings: state.settings,
+    has_more_rows: state.has_more_rows,
+    has_more_images: existing?.has_more_images ?? false,
+    synced_at: now,
+  };
+}
+
+function toRowDoc(chatId: string, row: ChatRow): RowDoc {
+  return { ...row, chatId };
+}
+
+function toImageDoc(chatId: string, image: ChatImageResponse): ImageDoc {
+  return {
+    ...image,
+    chatId,
+    anchorTurnId: image.anchor_turn_id ?? undefined,
+  };
+}
+
+function toJobDoc(
+  job: JobResponse,
+  chatId: string | null,
+  now: number,
+  existing?: JobDoc,
+): JobDoc {
+  return {
+    ...job,
+    chatId: job.chat_id ?? existing?.chatId ?? chatId,
+    localUpdatedAt: now,
+    artifacts: existing?.artifacts,
+  };
+}
+
+/**
+ * Authoritative snapshot replace: chat summary/settings, newest rows page,
+ * newest images page, grouped actions record, running job views; drops
+ * rows/images for the chat not in the snapshot and stale live docs for
+ * inactive jobs.
+ */
+export async function replaceChatFromSnapshot(state: ChatStateResponse): Promise<void> {
+  const now = Date.now();
+  const chatId = state.chat.id;
+  const existingChat = await db.chats.get(chatId);
+  const chatDoc = toChatDoc(state, existingChat, now);
+  const rowDocs = state.rows.map((row) => toRowDoc(chatId, row));
+  const rowIds = new Set(state.rows.map((row) => row.id));
+  const imageDocs = state.images.map((image) => toImageDoc(chatId, image));
+  const imageIds = new Set(state.images.map((image) => image.id));
+  const activeIds = new Set(state.jobs.map((job) => job.id));
+
+  await db.transaction(
+    'rw',
+    [db.chats, db.rows, db.images, db.jobs, db.live, db.meta, db.records],
+    async () => {
+      await db.chats.put(chatDoc);
+
+      const existingRows = await db.rows.filter((row) => row.chatId === chatId).toArray();
+      const staleRowKeys = existingRows
+        .filter((row) => !rowIds.has(row.id))
+        .map((row) => [chatId, row.id] as [string, string]);
+      if (staleRowKeys.length > 0) await db.rows.bulkDelete(staleRowKeys);
+      if (rowDocs.length > 0) await db.rows.bulkPut(rowDocs);
+
+      const existingImages = await db.images.filter((image) => image.chatId === chatId).toArray();
+      const staleImageKeys = existingImages
+        .filter((image) => !imageIds.has(image.id))
+        .map((image) => [chatId, image.id] as [string, string]);
+      if (staleImageKeys.length > 0) await db.images.bulkDelete(staleImageKeys);
+      if (imageDocs.length > 0) await db.images.bulkPut(imageDocs);
+
+      const existingJobs = await db.jobs.where('chatId').equals(chatId).toArray();
+      const existingById = new Map(existingJobs.map((job) => [job.id, job]));
+      for (const job of state.jobs) {
+        const existing = existingById.get(job.id);
+        await db.jobs.put(toJobDoc(job, chatId, now, existing));
+      }
+      const staleActiveJobIds = existingJobs
+        .filter((job) => isLiveJobState(job.state) && !activeIds.has(job.id))
+        .map((job) => job.id);
+      if (staleActiveJobIds.length > 0) await db.jobs.bulkDelete(staleActiveJobIds);
+
+      const liveDocs = await db.live.filter((doc) => doc.chatId === chatId).toArray();
+      const staleLiveIds = liveDocs
+        .filter((doc) => !activeIds.has(doc.jobId))
+        .map((doc) => doc.jobId);
+      if (staleLiveIds.length > 0) await db.live.bulkDelete(staleLiveIds);
+      const staleJobIds = new Set([...staleActiveJobIds, ...staleLiveIds]);
+      for (const staleJobId of staleJobIds) {
+        await db.meta.delete(jobCursorKey(staleJobId));
+        await db.meta.delete(jobChatKey(staleJobId));
+      }
+
+      // Actions are part of the snapshot (queued/active owner actions).
+      await db.records.put({
+        kind: 'chat_actions',
+        id: chatId,
+        data: state.actions,
+        updatedAt: now,
+      });
+    },
+  );
+}
+
+export async function resyncChat(chatId: string, limit?: number): Promise<ChatStateResponse> {
+  const state = await fetchChatState(chatId, limit);
+  await replaceChatFromSnapshot(state);
+  return state;
+}
+
+/** Page older rows; upserts into `rows` only (never deletes). */
+export async function loadOlderRows(
+  chatId: string,
+  beforePosition?: number,
+  limit = 40,
+): Promise<ChatRowsResponse> {
+  const query: Record<string, string | number> = { limit };
+  if (beforePosition !== undefined) query.before_position = beforePosition;
+  const response = await requestRoute<ChatRowsResponse>('chats.rows.list', {
+    params: { id: chatId },
+    query,
+  });
+  const rowDocs = response.rows.map((row) => toRowDoc(chatId, row));
+  await db.transaction('rw', [db.rows, db.chats], async () => {
+    if (rowDocs.length > 0) await db.rows.bulkPut(rowDocs);
+    const chat = await db.chats.get(chatId);
+    if (chat) await db.chats.put({ ...chat, has_more_rows: response.has_more });
+  });
+  return response;
+}
+
+/** Page older images; upserts into `images` only (never deletes). */
+export async function loadOlderImages(
+  chatId: string,
+  beforePosition?: number,
+  limit = 40,
+): Promise<ChatImagesResponse> {
+  const query: Record<string, string | number> = { limit };
+  if (beforePosition !== undefined) query.before_position = beforePosition;
+  const response = await requestRoute<ChatImagesResponse>('chats.images.list', {
+    params: { id: chatId },
+    query,
+  });
+  const imageDocs = response.images.map((image) => toImageDoc(chatId, image));
+  await db.transaction('rw', [db.images, db.chats], async () => {
+    if (imageDocs.length > 0) await db.images.bulkPut(imageDocs);
+    const chat = await db.chats.get(chatId);
+    if (chat) await db.chats.put({ ...chat, has_more_images: response.has_more });
+  });
+  return response;
+}
+
+/** Remove every local mirror row associated with a deleted chat. */
+export async function removeChatLocal(chatId: string): Promise<void> {
+  await db.transaction(
+    'rw',
+    [db.chats, db.rows, db.images, db.jobs, db.live, db.drafts, db.extensions, db.records],
+    async () => {
+      await db.chats.delete(chatId);
+      await db.rows.filter((row) => row.chatId === chatId).delete();
+      await db.images.filter((image) => image.chatId === chatId).delete();
+      await db.jobs.where('chatId').equals(chatId).delete();
+      await db.live.filter((doc) => doc.chatId === chatId).delete();
+      await db.drafts.delete(`chat:${chatId}`);
+      await db.extensions.filter((doc) => doc.chatId === chatId).delete();
+      for (const kind of ['chat_actions', 'chat_extensions', 'party', 'starred']) {
+        await db.records.delete([kind, chatId]);
+      }
+      // Chat lorebooks/entries are keyed by encoded chat scope, not [kind, chatId].
+      const chatScope = chatScopePrefix(chatId);
+      const scopedLorebookDocs = await db.records
+        .filter(
+          (doc) =>
+            (doc.kind === 'chat_lorebook' || doc.kind === 'chat_lorebook_entry') &&
+            doc.id.startsWith(chatScope),
+        )
+        .toArray();
+      if (scopedLorebookDocs.length > 0) {
+        await db.records.bulkDelete(
+          scopedLorebookDocs.map((doc) => [doc.kind, doc.id] as [string, string]),
+        );
+      }
+    },
+  );
+}
+
+/** Upsert one chat info row (from list/create/update/branch responses). */
+export async function upsertChatInfo(chat: Chat): Promise<void> {
+  const existing = await db.chats.get(chat.id);
+  const now = Date.now();
+  const next: ChatDoc = {
+    ...chat,
+    settings: existing?.settings ?? emptyChatSettings(now),
+    has_more_rows: existing?.has_more_rows ?? false,
+    has_more_images: existing?.has_more_images ?? false,
+    synced_at: existing?.synced_at ?? now,
+  };
+  await db.chats.put(next);
+}
+
+/** Replace chat list summaries while preserving open chat settings snapshots. */
+export async function applyChatList(chats: Chat[]): Promise<void> {
+  const now = Date.now();
+  await db.transaction('rw', db.chats, async () => {
+    const existing = await db.chats.toArray();
+    const existingById = new Map(existing.map((chat) => [chat.id, chat]));
+    const keepIds = new Set(chats.map((chat) => chat.id));
+    const staleIds = existing.filter((chat) => !keepIds.has(chat.id)).map((chat) => chat.id);
+    if (staleIds.length > 0) await db.chats.bulkDelete(staleIds);
+    const docs: ChatDoc[] = chats.map((chat) => {
+      const prior = existingById.get(chat.id);
+      return {
+        ...chat,
+        settings: prior?.settings ?? emptyChatSettings(now),
+        has_more_rows: prior?.has_more_rows ?? false,
+        has_more_images: prior?.has_more_images ?? false,
+        synced_at: prior?.synced_at ?? now,
+      };
+    });
+    if (docs.length > 0) await db.chats.bulkPut(docs);
+  });
+}
+
+/** Clear user-data caches after a profile reset (keeps meta settings/status). */
+export async function clearProfileCaches(): Promise<void> {
+  await db.transaction(
+    'rw',
+    [
+      db.meta,
+      db.chats,
+      db.rows,
+      db.images,
+      db.jobs,
+      db.live,
+      db.drafts,
+      db.uiState,
+      db.outbox,
+      db.records,
+      db.extensions,
+    ],
+    async () => {
+      await Promise.all([
+        db.chats.clear(),
+        db.rows.clear(),
+        db.images.clear(),
+        db.jobs.clear(),
+        db.live.clear(),
+        db.drafts.clear(),
+        db.uiState.clear(),
+        db.outbox.clear(),
+        db.records.clear(),
+        db.extensions.clear(),
+      ]);
+      const preserved = new Set([
+        META_CAPABILITIES,
+        META_AUTH_STATUS,
+        META_ACCOUNT,
+        META_SYNC_STATUS,
+        META_UI_STATE_CURSOR,
+      ]);
+      const metaRows = await db.meta.toArray();
+      const staleKeys = metaRows.map((row) => row.key).filter((key) => !preserved.has(key));
+      if (staleKeys.length > 0) await db.meta.bulkDelete(staleKeys);
+    },
+  );
+}

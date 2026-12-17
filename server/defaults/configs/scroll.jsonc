@@ -1,0 +1,109 @@
+// Scroll catalog: one seed unit, "scroll", with provenance paths under scroll.*.
+// Profile-wide grouping/lore settings live at scroll.*; connection scroll
+// fallbacks live under scroll.connection.* (a connection snapshot overrides
+// them with its own scroll block).
+{
+  "id": "scroll",
+  "version": "2",
+  "scope": "profile",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "scroll": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "turn_grouping": { "type": "string", "enum": ["full_round", "party_rows"] },
+          "party_turn_grouping": { "type": "string", "enum": ["full_round", "party_rows"] },
+          "lore": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "tokens": { "type": "integer", "minimum": 0, "maximum": 64000 },
+              "percent": { "type": "integer", "minimum": 0, "maximum": 80 },
+              "transient_percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+              "append_tokens": { "type": "integer", "minimum": 0, "maximum": 64000 },
+              "append_percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+              "allow_overage": { "type": "boolean" }
+            }
+          },
+          "connection": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "budget": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "mode": { "type": "string", "enum": ["simple", "advanced"] },
+                  "preset": { "type": "string", "enum": ["balanced", "traditional"] },
+                  "compression": { "type": "string", "enum": ["off", "light", "balanced", "strong", "custom"] },
+                  "rebuild_turns": { "type": "integer", "minimum": 0 },
+                  "current_turn_tokens": { "type": "integer", "minimum": 0 },
+                  "current_turn_percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+                  "recent_rounds": { "type": "integer", "minimum": 0 },
+                  "shares": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "reserved": { "type": "number", "minimum": 0, "maximum": 100, "optional": true },
+                      "verbatim": { "type": "number", "minimum": 0, "maximum": 100, "optional": true },
+                      "compression": { "type": "number", "minimum": 0, "maximum": 100, "optional": true }
+                    }
+                  },
+                  "ramp_min": { "type": "integer", "minimum": 0 },
+                  "ramp_max": { "type": "integer", "minimum": 1 }
+                }
+              },
+              "cache": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "ttl_secs": { "type": "integer", "minimum": 0 },
+                  "death_secs": { "type": "integer", "minimum": 0 },
+                  "previous_response_id": { "type": "string", "enum": ["auto", "on", "off"] },
+                  "prompt_cache_key": { "type": "string", "enum": ["auto", "on", "off"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "values": {
+    "scroll": {
+      "turn_grouping": "full_round",
+      "party_turn_grouping": "party_rows",
+      "lore": {
+        "tokens": 0,
+        "percent": 25,
+        "transient_percent": 40,
+        "append_tokens": 0,
+        "append_percent": 10,
+        "allow_overage": false
+      },
+      "connection": {
+        "budget": {
+          "mode": "simple",
+          "preset": "balanced",
+          "compression": "balanced",
+          "rebuild_turns": 0,
+          "current_turn_tokens": 0,
+          "current_turn_percent": 5,
+          "recent_rounds": 4,
+          "shares": {},
+          "ramp_min": 8192,
+          "ramp_max": 65536
+        },
+        "cache": {
+          "ttl_secs": 86400,
+          "death_secs": 604800,
+          "previous_response_id": "auto",
+          "prompt_cache_key": "auto"
+        }
+      }
+    }
+  }
+}

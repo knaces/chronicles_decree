@@ -1,203 +1,246 @@
-# Builds the server binary and packages a runtime folder.
-#
-# Usage:
-#   scripts/build.ps1                              # host target (builds/windows-amd64)
-#   scripts/build.ps1 -Target linux-amd64          # cross-build a Linux package
-#   scripts/build.ps1 -Target linux-amd64 -Tar     # ... plus a .tar.gz
-#   scripts/build.ps1 -Clean                       # wipe the target + built UI first
-#   scripts/build.ps1 -Version 1.2.3 -KeepSymbols
-[CmdletBinding()]
+#!/usr/bin/env pwsh
+# Root W9 build: default UI build + server cross-build per target, dist/<os>-<arch>/ assembly.
+# Intermediates are project-local: ui/default/dist/ (UI build) and server/build/<os>-<arch>/ (Go cross-build).
+# Completed release bundles live in dist/ (all generated output is gitignored). No network access.
 param(
-    [string]$Target = "",
-    [string]$Version = "",
-    [switch]$Tar,
-    [switch]$Clean,
-    [switch]$KeepSymbols,
-    [switch]$SkipTests,
-    [switch]$SkipWebUI
+    [Parameter(Position = 0)]
+    [string]$Target = '',
+    [string]$Version = ''
 )
-
+$ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$ErrorActionPreference = "Stop"
 
-$repo = Split-Path -Parent $PSScriptRoot
-$server = Join-Path $repo "server"
-$webui = Join-Path $repo "webui"
-$builds = Join-Path $repo "builds"
+$Root = Split-Path -Parent $PSScriptRoot
+$ServerDir = Join-Path $Root 'server'
+$UiDir = Join-Path $Root 'ui/default'
+$CompanionDir = Join-Path $Root 'companion'
+$PackagingDir = Join-Path $Root 'packaging'
+$ServerBuildRoot = Join-Path $ServerDir 'build'
+$DistRoot = Join-Path $Root 'dist'
 
-function Resolve-Command {
-    param([string]$Name, [string]$Fallback = "")
-    $cmd = Get-Command $Name -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-    if ($Fallback -and (Test-Path $Fallback)) { return $Fallback }
-    throw "required command not found: $Name"
-}
-
-# Go and Node are not always on PATH in non-interactive shells.
-$go = Resolve-Command "go" "C:\Program Files\Go\bin\go.exe"
-$npm = Resolve-Command "npm.cmd" "C:\Program Files\nodejs\npm.cmd"
-# npm.cmd shells out to `node`, which must be on PATH too.
-$nodeDir = Split-Path -Parent $npm
-if ($env:Path -notlike "*$nodeDir*") { $env:Path = "$nodeDir;$env:Path" }
-
-$hostTarget = "windows-amd64"
-if (-not $Target) { $Target = $hostTarget }
-$goos, $goarch = $Target -split "-", 2
-if ($goos -notin @("linux", "windows", "darwin")) {
-    throw "unsupported target os: $goos"
-}
-if ($goarch -notin @("amd64", "arm64", "arm")) {
-    throw "unsupported target arch: $goarch"
-}
-
-if (-not $Version) {
-    try {
-        $Version = (& git -C $repo describe --tags --always --dirty 2>$null | Select-Object -First 1)
-    } catch {
-        $Version = ""
-    }
-    if (-not $Version) { $Version = "dev" }
-}
-
-$out = Join-Path $builds $Target
-$bin = "chronicles-server"
-$dbtool = "chronicles-dbtool"
-if ($goos -eq "windows") {
-    $bin = "$bin.exe"
-    $dbtool = "$dbtool.exe"
-}
-
-if ($SkipWebUI -and -not (Test-Path (Join-Path $webui "default"))) {
-    throw "webui/default is missing; rerun without -SkipWebUI"
-}
-
-if ($Clean) {
-    Write-Host "==> clean $Target"
-    if (Test-Path $out) {
-        Remove-Item -Recurse -Force -Path $out -ErrorAction Stop
-    }
-    $oldTar = Join-Path $builds "chronicles-decree-$Target.tar.gz"
-    if (Test-Path $oldTar) {
-        Remove-Item -Force -Path $oldTar -ErrorAction Stop
-    }
-    if (-not $SkipWebUI) {
-        # Force a fresh UI build so deleted assets cannot linger.
-        $ui = Join-Path $webui "default"
-        if (Test-Path $ui) {
-            Remove-Item -Recurse -Force -Path $ui -ErrorAction Stop
+function Copy-Tree {
+    param([string]$SourceDir, [string]$DestDir, [string[]]$Exclude = @())
+    New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
+    Get-ChildItem -LiteralPath $SourceDir -Force | ForEach-Object {
+        if ($Exclude -contains $_.Name) { return }
+        $dest = Join-Path $DestDir $_.Name
+        if ($_.PSIsContainer) {
+            Copy-Tree -SourceDir $_.FullName -DestDir $dest -Exclude $Exclude
+        }
+        else {
+            Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
         }
     }
 }
 
-New-Item -ItemType Directory -Force -Path $out | Out-Null
-
-Write-Host "==> go build ($Target, $Version)"
-$ldflags = "-X main.buildVersion=$Version"
-if (-not $KeepSymbols) { $ldflags = "-s -w $ldflags" }
-
-$previous = @{
-    CGO_ENABLED = $env:CGO_ENABLED
-    GOOS        = $env:GOOS
-    GOARCH      = $env:GOARCH
+if (Test-Path 'C:\Program Files\Go\bin') {
+    $env:PATH = "C:\Program Files\Go\bin;$env:PATH"
 }
-$env:CGO_ENABLED = "0"
-$env:GOOS = $goos
-$env:GOARCH = $goarch
-try {
-    Push-Location $server
-    try {
-        & $go build -trimpath -buildvcs=false -ldflags $ldflags -o (Join-Path $out $bin) ./src
-        if ($LASTEXITCODE -ne 0) { throw "go build failed" }
-        & $go build -trimpath -buildvcs=false -ldflags $ldflags -o (Join-Path $out $dbtool) ./cmd/dbtool
-        if ($LASTEXITCODE -ne 0) { throw "dbtool build failed" }
 
-        if (-not $SkipTests) {
-            if ($Target -ne $hostTarget) {
-                Write-Host "==> go test skipped (cross target $Target)"
-            } else {
-                Write-Host "==> go test"
-                & $go test ./...
-                if ($LASTEXITCODE -ne 0) { throw "go test failed" }
+if ($Target -ne '' -and $Target -notmatch '^[a-z0-9]+-[a-z0-9]+$') {
+    Write-Host "invalid -Target '$Target' (expected <os>-<arch>, e.g. linux-amd64)" -ForegroundColor Red
+    exit 2
+}
+if ($Target -ne '') {
+    $targets = @($Target)
+}
+else {
+    $targets = @('linux-amd64', 'windows-amd64')
+}
+
+if ($Version -eq '') {
+    try {
+        $described = & git -C $Root describe --tags --always --dirty 2>$null
+        if ($LASTEXITCODE -eq 0 -and $described) {
+            $Version = ($described | Out-String).Trim()
+        }
+    }
+    catch {
+    }
+    if (-not $Version) {
+        $Version = 'dev'
+    }
+}
+if ($Version -eq '' -or $Version -match '[\s\x00-\x1F\x7F]') {
+    Write-Host "invalid version '$Version' (expected non-empty single token without whitespace or control characters)" -ForegroundColor Red
+    exit 2
+}
+
+$requiredDirs = @(
+    (Join-Path $Root 'server/defaults')
+)
+$requiredFiles = @(
+    (Join-Path $Root 'server/go.mod'),
+    (Join-Path $Root 'ui/default/package.json'),
+    (Join-Path $CompanionDir 'compressor_server.py'),
+    (Join-Path $CompanionDir 'requirements.txt'),
+    (Join-Path $CompanionDir 'setup.sh'),
+    (Join-Path $CompanionDir 'setup-windows.ps1')
+)
+foreach ($dir in $requiredDirs) {
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+        Write-Host "missing required input: $dir" -ForegroundColor Red
+        exit 1
+    }
+}
+foreach ($file in $requiredFiles) {
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        Write-Host "missing required input: $file" -ForegroundColor Red
+        exit 1
+    }
+}
+
+$goCmd = Get-Command go -ErrorAction SilentlyContinue
+if (-not $goCmd) {
+    Write-Host 'go not found on PATH' -ForegroundColor Red
+    exit 1
+}
+$npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
+if (-not $npm) {
+    $npm = Get-Command npm -ErrorAction SilentlyContinue
+}
+if (-not $npm) {
+    Write-Host 'npm not found on PATH' -ForegroundColor Red
+    exit 1
+}
+
+# UI build is target-independent: one npm run build with an explicit root base.
+$oldUiBase = $env:UI_BASE
+try {
+    $env:UI_BASE = '/'
+    Push-Location $UiDir
+    try {
+        Write-Host '==> ui (npm run build, UI_BASE=/)'
+        & $npm.Source run build
+        $uiExit = $LASTEXITCODE
+        if ($uiExit -ne 0) {
+            Write-Host "ui build failed (exit $uiExit)" -ForegroundColor Red
+            exit $uiExit
+        }
+    }
+    finally {
+        Pop-Location
+    }
+}
+finally {
+    if ($null -eq $oldUiBase) { Remove-Item Env:UI_BASE -ErrorAction SilentlyContinue } else { $env:UI_BASE = $oldUiBase }
+}
+
+$uiDist = Join-Path $UiDir 'dist'
+$uiIndex = Join-Path $uiDist 'index.html'
+if (-not (Test-Path -LiteralPath $uiIndex -PathType Leaf)) {
+    Write-Host "missing UI build output: $uiIndex" -ForegroundColor Red
+    exit 1
+}
+$uiIndexHtml = Get-Content -LiteralPath $uiIndex -Raw
+if ($uiIndexHtml -notmatch '(?:src|href)="/assets/') {
+    Write-Host "UI build base mismatch: $uiIndex must reference /assets/ (check UI_BASE and MSYS path conversion)" -ForegroundColor Red
+    exit 1
+}
+
+$hostGoos = (& $goCmd.Source env GOHOSTOS | Out-String).Trim()
+$hostGoarch = (& $goCmd.Source env GOHOSTARCH | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or $hostGoos -eq '' -or $hostGoarch -eq '') {
+    Write-Host 'failed to query go env GOHOSTOS/GOHOSTARCH' -ForegroundColor Red
+    exit 1
+}
+
+$companionFiles = @('compressor_server.py', 'requirements.txt', 'setup.sh', 'setup-windows.ps1')
+
+foreach ($currentTarget in $targets) {
+    $parts = $currentTarget.Split('-')
+    $goos = $parts[0]
+    $goarch = $parts[1]
+    $targetBuild = Join-Path $ServerBuildRoot $currentTarget
+    $targetDist = Join-Path $DistRoot $currentTarget
+    $exeName = 'chronicles'
+    if ($goos -eq 'windows') {
+        $exeName = 'chronicles.exe'
+    }
+    $binary = Join-Path $targetBuild $exeName
+
+    if (Test-Path -LiteralPath $targetBuild) {
+        Remove-Item -LiteralPath $targetBuild -Recurse -Force
+    }
+    if (Test-Path -LiteralPath $targetDist) {
+        Remove-Item -LiteralPath $targetDist -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force -Path $targetBuild | Out-Null
+    New-Item -ItemType Directory -Force -Path $targetDist | Out-Null
+
+    $oldCgo = $env:CGO_ENABLED
+    $oldGoos = $env:GOOS
+    $oldGoarch = $env:GOARCH
+    Push-Location $ServerDir
+    try {
+        $env:CGO_ENABLED = '0'
+        $env:GOOS = $goos
+        $env:GOARCH = $goarch
+        Write-Host "==> build chronicles ($Version, $currentTarget)"
+        & $goCmd.Source build -ldflags "-X main.version=$Version" -o $binary ./cmd/chronicles
+        $buildExit = $LASTEXITCODE
+        if ($buildExit -ne 0) {
+            Write-Host "go build failed for $currentTarget (exit $buildExit)" -ForegroundColor Red
+            exit $buildExit
+        }
+    }
+    finally {
+        Pop-Location
+        if ($null -eq $oldCgo) { Remove-Item Env:CGO_ENABLED -ErrorAction SilentlyContinue } else { $env:CGO_ENABLED = $oldCgo }
+        if ($null -eq $oldGoos) { Remove-Item Env:GOOS -ErrorAction SilentlyContinue } else { $env:GOOS = $oldGoos }
+        if ($null -eq $oldGoarch) { Remove-Item Env:GOARCH -ErrorAction SilentlyContinue } else { $env:GOARCH = $oldGoarch }
+    }
+
+    if ($goos -eq $hostGoos -and $goarch -eq $hostGoarch) {
+        $actualLines = & $binary '-version'
+        $versionExit = $LASTEXITCODE
+        $actual = ($actualLines | Out-String).Trim()
+        if ($versionExit -ne 0 -or $actual -cne $Version) {
+            Write-Host "version mismatch for $binary (exit $versionExit): expected '$Version', actual '$actual'" -ForegroundColor Red
+            exit 1
+        }
+    }
+    else {
+        $aboutLines = & $goCmd.Source version -m $binary
+        $aboutExit = $LASTEXITCODE
+        $about = ($aboutLines | Out-String).Trim()
+        $expectedQuote = "-X main.version=$Version`""
+        $expectedSpace = "-X main.version=$Version "
+        $matched = $false
+        if ($aboutExit -eq 0) {
+            foreach ($line in $aboutLines) {
+                if ($line -isnot [string]) { continue }
+                if (-not $line.Contains('-ldflags=')) { continue }
+                if ($line.Contains($expectedQuote) -or $line.Contains($expectedSpace)) {
+                    $matched = $true
+                    break
+                }
             }
         }
-    } finally {
-        Pop-Location
+        if (-not $matched) {
+            Write-Host "version mismatch for ${binary}: expected ldflags containing '-X main.version=$Version`"', binary about:`n$about" -ForegroundColor Red
+            exit 1
+        }
     }
-} finally {
-    $env:CGO_ENABLED = $previous.CGO_ENABLED
-    $env:GOOS = $previous.GOOS
-    $env:GOARCH = $previous.GOARCH
-}
 
-if (-not $SkipWebUI) {
-    Write-Host "==> webui build"
-    Push-Location $webui
-    try {
-        & $npm run build
-        if ($LASTEXITCODE -ne 0) { throw "webui build failed" }
-    } finally {
-        Pop-Location
+    Write-Host "==> assemble dist/$currentTarget"
+    Copy-Item -LiteralPath $binary -Destination (Join-Path $targetDist $exeName) -Force
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText((Join-Path $targetDist 'VERSION'), "$Version`n", $utf8NoBom)
+    Copy-Tree -SourceDir (Join-Path $ServerDir 'defaults') -DestDir (Join-Path $targetDist 'defaults') -Exclude @('AGENTS.md')
+    if (Test-Path -LiteralPath (Join-Path $targetDist 'defaults/AGENTS.md')) {
+        Write-Host "bundle defaults must not ship AGENTS.md: $targetDist/defaults" -ForegroundColor Red
+        exit 1
     }
-}
-
-Write-Host "==> package ($out)"
-$companionSrc = Join-Path $repo "companion"
-if (-not (Test-Path (Join-Path $companionSrc "compressor_server.py"))) {
-    throw "companion/compressor_server.py is missing; the build cannot package autolaunch"
-}
-foreach ($path in @(
-        (Join-Path $out "defaults"),
-        # Renamed from templates/ (2026-11-20); stale copies must not linger.
-        (Join-Path $out "templates"),
-        (Join-Path $out "webui"),
-        (Join-Path $out "packaging"),
-        (Join-Path $out "companion"),
-        # The retired flat layout must not shadow the target package.
-        (Join-Path $builds "defaults"),
-        (Join-Path $builds "templates"),
-        (Join-Path $builds "webui")
-    )) {
-    if (Test-Path $path) {
-        Remove-Item -Recurse -Force -Path $path -ErrorAction Stop
+    Copy-Tree -SourceDir $uiDist -DestDir (Join-Path $targetDist 'themes/default')
+    $distCompanion = Join-Path $targetDist 'companion'
+    New-Item -ItemType Directory -Force -Path $distCompanion | Out-Null
+    foreach ($name in $companionFiles) {
+        Copy-Item -LiteralPath (Join-Path $CompanionDir $name) -Destination (Join-Path $distCompanion $name) -Force
     }
+    $overlayDir = Join-Path $PackagingDir $goos
+    if (Test-Path -LiteralPath $overlayDir -PathType Container) {
+        Copy-Tree -SourceDir $overlayDir -DestDir $targetDist
+    }
+    Write-Host "built $targetDist"
 }
-Copy-Item -Recurse -Force (Join-Path $repo "defaults") (Join-Path $out "defaults")
-New-Item -ItemType Directory -Force -Path (Join-Path $out "webui") | Out-Null
-Copy-Item -Recurse -Force (Join-Path $webui "default") (Join-Path $out "webui\default")
-New-Item -ItemType Directory -Force -Path (Join-Path $out "companion") | Out-Null
-foreach ($name in @("compressor_server.py", "requirements.txt", "README.md", "setup-windows.ps1", "setup.sh")) {
-    Copy-Item -Force (Join-Path $repo "companion\$name") (Join-Path $out "companion")
-}
-if ($goos -eq "windows") {
-    # Double-clickable wrapper: the setup logic lives in the binary, so this
-    # works under the default PowerShell execution policy (no bypass flag).
-    $setupCmd = @'
-@echo off
-setlocal
-rem Chronicles Decree compression companion setup.
-rem Installs/repairs the companion venv via the server binary.
-rem Pass flags through, e.g.: setup-companion.cmd -companion-uv
-"%~dp0chronicles-server.exe" -companion-setup %*
-set code=%errorlevel%
-if not "%code%"=="0" (
-  echo.
-  echo Companion setup reported a problem; the output above explains why.
-)
-if "%~1"=="" pause
-exit /b %code%
-'@
-    Set-Content -Path (Join-Path $out "setup-companion.cmd") -Value $setupCmd -Encoding Ascii
-}
-Set-Content -Path (Join-Path $out "VERSION") -Value $Version
-if ($goos -eq "linux") {
-    Copy-Item -Recurse -Force (Join-Path $repo "packaging") (Join-Path $out "packaging")
-}
-
-if ($Tar) {
-    $tarPath = Join-Path $builds "chronicles-decree-$Target.tar.gz"
-    & tar -C $builds -czf $tarPath $Target
-    if ($LASTEXITCODE -ne 0) { throw "tar failed" }
-    Write-Host "packaged $tarPath"
-}
-
-Write-Host "built $(Join-Path $out $bin) ($Version)"

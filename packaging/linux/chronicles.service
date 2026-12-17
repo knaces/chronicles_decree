@@ -1,0 +1,27 @@
+[Unit]
+Description=Chronicles Decree server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@DATA_DIR@
+Environment=CHRONICLES_DATA=@DATA_DIR@
+Environment=CHRONICLES_DEFAULTS=@INSTALL_DIR@/defaults
+Environment=CHRONICLES_THEMES=@INSTALL_DIR@/themes
+EnvironmentFile=-@ENV_FILE@
+ExecStart=@INSTALL_DIR@/chronicles
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077

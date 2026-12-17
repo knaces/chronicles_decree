@@ -1,0 +1,80 @@
+# Configuration
+
+**Purpose.** Resolve runtime values from four scopes with one precedence chain and one owner per key, materialize shipped defaults into profile config with provenance, and validate shipped content strictly. Configuration exists so no feature invents its own fallback or writes another domain's settings.
+
+## Scope chain
+
+`application -> profile -> profile domain (selected connection / card / scenario) -> local (chat / request)`
+
+- Broad to narrow; a missing narrow value inherits; an explicit clear/null restores inheritance; request scope is one-shot.
+- `application`: flags/env, `system_config`, shipped `server/defaults/configs`. `profile`: `user.config`. `local`: chat settings and per-chat overrides.
+- **Standard ownership boundary:** the server (application scope) owns server-operation settings (listen, auth policy, HTTP transport limits, process controls, server compression policy) plus shipped server defaults; the profile owns user settings and user-facing defaults, including user-owned LLM connections/API accounts (their concurrency/capacity limits such as generation slots/caps), never server operations; the chat owns chat-specific settings (sparse overrides + creation snapshots). A key in the wrong tier is rejected, not silently honored.
+- **One owner per key:** every key has one resolving owner and one reader path. Adding a key means adding its reader and an owner-matrix entry; a key without both is not added.
+- Domain snapshots (connection image/scroll fields, card overrides) are stored values, not live reads of shipped defaults; editing a default never silently changes an existing snapshot.
+- **Model behavior lives with the model:** the connection carries model, options, tokenizer, context size, and scroll/party behavior (`party.specialize`, `party.max_window`; see [providers.md](providers.md)), with profile defaults alongside it and explicit chat/request overrides that clear back to inheritance. Prompt text/content comes from cards/scenarios/lore/promptbook, never from loose anchors attached to a chat.
+- **Chat settings: inherit vs creation snapshot:** chat settings are sparse overrides over effective profile/connection values. Keys marked creation-snapshot in the owner matrix (e.g. universe/scenario/connection selection, promptbook refs, greetings) are materialized into chat settings at chat creation from the effective values and then act as normal chat values; later profile changes do not silently rewrite them. Other keys keep inheriting live; clear returns to inheritance. Image and history keys are live overrides (no creation materialization); entities such as universe/connection remain references.
+
+## Ownership
+
+| Concern | Owner | Rule |
+|---|---|---|
+| Load, merge, validate shipped defaults | defaults manager | strict schema; provenance per leaf |
+| Profile config aggregate + patch/clear | profile-config manager | single writer for `user.config`; sparse merge |
+| Chat settings overrides | chat settings manager | typed sparse patch over profile values; unknown/clear keys rejected |
+| Chat built-in settings keys | chat settings manager | creation snapshots `universe_id`, `scenario`, `connection_id`, `promptbook.refs`, `greetings`; live overrides `greeting_index`, `context.settings.max_tokens`, `context.settings.rebuild_turns`, `toggles.instructions`, `toggles.promptbook`, `regex.disabled`, `actions.toggles.db` |
+| Chat party keys | party manager keys registered in chat settings registry | `party.enabled` sparse bool (absent = enabled, explicit false disables, no creation snapshot); `party.response_connection_id`/`party.generation_connection_id` validated against profile connections; provider delete guard scans all registered chat `ConnectionRef` keys plus profile refs (`image.connection_id`, `party.role.*`, `guided.connection_id`) and party member ids/overrides |
+| Chat image/history sparse overrides | image/history owners registered in chat settings registry | live overrides (no creation snapshot): `image.connection_id` (`ConnectionRef`), `image.max_tokens`/`max_turns`/`width`/`height`/`steps` int>=1, `image.cfg` float>0, `history.main_turns`/`older_turns`/`main_images`/`older_images` int>=1; clear inherits profile |
+| Profile connection refs + patch validation | profile-config manager + space validator hook | non-empty `image.connection_id` (image connection), `party.role.response_connection_id`/`generation_connection_id`, `guided.connection_id` (chat connections) validated on patch; delete guard refuses referenced connections 409 |
+| System config (`system_config`) | system-config manager | listen/auth/limits keys; one writer |
+| Effective profile read (`/profile/effective`) | config resolver | single inherited-value read for editors |
+| Seeds and reimport | seed manager | one mechanism: missing leaves, provenance, reset |
+
+Every write to `user.config` goes through the profile-config manager (seed, promptbook refs, compression settings, guided overrides, reset). Domain managers request a patch; they never assemble the aggregate themselves.
+
+## Merge semantics
+
+- Sparse patch: objects merge recursively; `null` deletes; arrays/scalars replace; dotted clear paths allowed; clear wins over value.
+- Chat overrides are a typed flat form: only known keys accepted; `0` is a meaningful value distinct from absent; clear removes the override.
+- Shipped defaults use lenient JSONC syntax (comments, trailing commas, text blocks) with **strict schema validation**: unknown keys or wrong types fail startup naming file and dotted key. No built-in Go fallback copy; missing defaults are an error. Deployment overrides are restricted to declared namespaces.
+
+## Seeds and provenance
+
+- Units: profile domains (party, image, history, generation, guided, compression, prompting), scroll, and the `promptbook` preset unit (stable seeded ids `user_agency`, `image_trigger` from `defines/promptbook.jsonc`; missing-leaf/provenance semantics). One seed manager owns all of them; no separate marker-based preset seeding.
+- Apply missing: writes only absent leaves; idempotent; reruns never overwrite an edited leaf.
+- Provenance per leaf: status (`seeded|edited|missing`) plus source version/hash; catalog version is a hash of unit ids and versions.
+- Skip marker: writing a skip marker suppresses prompt-update prompts for that catalog version.
+- Reimport: selected leaves/subtrees reset to shipped values; object subtree reset uses null deletions to drop profile-only keys.
+- Profile reset clears profile content, seed provenance, and generic UI-state rows, re-applies missing seeds, and keeps or clears connections and secrets only by explicit flag.
+
+## Profile prompt and default keys (catalog v4)
+
+- `party.user_character_id`: persona character id; chat create initializes the party user row from it (empty -> empty user row; unknown id fails create). `party.role.response_connection_id`/`generation_connection_id`: role connection defaults (empty) for the party call-kind precedence table in [party.md](party.md).
+- `prompting.scene.*`: `action_writer`, `image_model`, `final_instruction`, `final_role` (system|user|assistant). `prompting.party.*`, `prompting.universe.*`, `prompting.image.*` as in [prompting.md](prompting.md); `prompting.regex.request`/`response` are arrays of strict rule objects (same fields as `regex.Rule`); shipped `response` seeds are `image_tag` (`<image>` -> `/image $1`) and `preplan_summary` (`<preplan>` -> `/lastreply self $1`). `prompting.promptbook` stays `[]` (shipped presets are library entries, not auto-attached refs).
+- `image.*`: `connection_id` (image connection ref, empty; chat sparse/action override may select a chat-type connection for the native chat backend), `max_tokens` (4000), `max_turns` (8), `width`/`height` (1024), `steps` (28), `cfg` (>0, 6.5); image admission resolves effective profile -> chat sparse overrides -> action/row overrides once per job; chat image textgen uses the chat `connection_id` snapshot, entity images use deterministic metadata prompts. `history.*`: `main_turns` (200), `older_turns` (100), `main_images` (50), `older_images` (50); chat state/paging defaults clamp main page sizes (images state page and explicit older image page use `main_images`/`older_images`).
+- `generation.*`: `api_slots` (2), `connection_slots` (1), `max_global_jobs` (32), `max_chat_jobs` (32) plus `generation.adaptive.*` (`enabled:true`, `min_concurrency:1`, `pool_max:32`, `increment_timer_secs:60`, `initial_cooldown_secs:5`, `max_cooldown_secs:60`, `max_retry_wait_secs:60`, `max_attempts:5`); scheduler reads effective values per admission.
+- `guided.*`: `connection_id` (chat connection ref, empty) and `guided.<kind>.template`/`.schema` strings for `universe|scenario|greeting|character` (empty = shipped define under `defaults/defines/guided_<kind>.jsonc`); effective precedence shipped -> profile -> per-request, never persisted per request; profile patch validates refs and template/schema parse.
+- `compression.*`: profile-owned default chat compression settings (`enabled`, `profile`, `rate`, `keep_turns`, `min_chars`, `chunk_size`, `chunk_overlap`, `model`, `quantize`) plus opt-in server compression options within profile scope (`use_server`, `server_profile`, `server_rate`); server compression policy itself stays in app/system config (D-170); shipped values in [defaults.md](../../docs/generated/defaults.md).
+- Resolver mapping to scroll snapshot pieces: `space/prompt_resolve.go`; prompt composition: [prompting.md](prompting.md).
+
+## Change notifications
+
+- ProfileConfig notifier fires after a committed `Patch`; seed manager invokes it after committed ApplyMissing/Reimport/ResetProfile; space publishes `ChangeProfile` (all entries dirty).
+- Provider manager notifier fires after committed connection/API create/update/delete; space publishes `ChangeConnection` with connection id (empty for all/API-wide); callbacks run after DB commit outside write locks.
+- Library managers publish `library.changed` kind/id; space scroll subscriber maps universe/character/promptbook/lorebook to `card`/`character`/`promptbook`/`lorebook` profile-wide changes and ignores `quick_reply`; `chat.changed` stays chat-origin.
+
+## Reads
+
+- `GET /defaults`: shipped defaults plus sources/provenance view; never profile overrides.
+- `GET /profile/effective`: effective (inherited) profile values for editors.
+- Unknown keys never silently pass through either read.
+
+## Future hooks
+
+- **D-170 compression split:** admin/system config owns server compression policy and its scope; the profile owns default chat client compression settings (browser worker) and whether to accept/use server compression plus options within that scope (may opt out entirely); profile writes of server policy fields are rejected at the API; compression settings stay separate from scroll buckets (scroll reads only its own budget mode/preset/shares; a zero bucket suppresses stored compressed/summary text even if compression data exists).
+- **D-162** model metadata and context-size requirements live with providers/config: an explicit default or error, never a silent number.
+- New domains register an owner and a seed unit; reset and listing derive from the registry.
+- Future plans (lore surfaces, actions, image stages) add keys by owner + reader entries, not ad hoc reads.
+
+## Dropped legacy
+
+- Multiple writers of `user.config` (seed service, space open, promptbook migration, HTTP routes); marker keys (`defaults_imported`, `defaults_seeded`, ...); legacy lenient single-file defaults and snapshot conversions; legacy compression/scroll migration helpers; legacy `user.config.ui`/`layout`; profile-owned server compression fields; ad hoc seed keys mixed into user config.

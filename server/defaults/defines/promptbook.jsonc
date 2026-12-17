@@ -1,0 +1,27 @@
+// Shipped promptbook preset seeds. Each entry is a library preset; chats
+// attach presets explicitly (the profile prompting.promptbook default is []).
+{
+  "version": "1",
+  "entries": [
+    {
+      "id": "user_agency",
+      "name": "User agency",
+      "note": "Early instruction establishing {{user}} as the point of view and the owner of their own actions.",
+      "text": "# {{user}}: POV | User's presence and Agency\n\n{{user}} is present in the scene and controls their own words, thoughts, and actions. Never decide, narrate, or write {{user}}'s actions for them.",
+      "placement": "post",
+      "scope": ["user"],
+      "created_by": "System",
+      "version": "1.0.0"
+    },
+    {
+      "id": "image_trigger",
+      "name": "Image trigger",
+      "note": "Optional image instruction for the image_tag regex rule. Attach it to a chat to invite the model to emit <image> prompts.",
+      "text": "When a visual scene adds value, include ONE <image> tag with 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: <image>young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography</image>",
+      "placement": "post",
+      "scope": ["user"],
+      "created_by": "System",
+      "version": "1.0.0"
+    }
+  ]
+}

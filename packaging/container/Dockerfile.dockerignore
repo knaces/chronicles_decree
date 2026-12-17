@@ -1,0 +1,8 @@
+# Narrow the repo-root build context to the Linux bundle and entrypoint.
+*
+!dist/
+!dist/linux-amd64/
+!dist/linux-amd64/**
+!packaging/
+!packaging/container/
+!packaging/container/entrypoint.sh

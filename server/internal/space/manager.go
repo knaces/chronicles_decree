@@ -1,0 +1,523 @@
+package space
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/catalog"
+	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/config"
+	"chronicles-decree/server/internal/defaults"
+	"chronicles-decree/server/internal/extensions"
+	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/guided"
+	"chronicles-decree/server/internal/images"
+	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/media"
+	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/promptbook"
+	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/quickreply"
+	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/secrets"
+	"chronicles-decree/server/internal/seed"
+	"chronicles-decree/server/internal/sharing"
+	"chronicles-decree/server/internal/storage"
+	"chronicles-decree/server/internal/tokenizer"
+	"chronicles-decree/server/internal/uistate"
+	"chronicles-decree/server/internal/universe"
+)
+
+// Options configures the space manager. IdleTTL <= 0 disables idle sweeping.
+// ModelInfo and Tokenizer are shared app-wide services; nil creates defaults.
+// AppValues resolves effective application config values for the per-space
+// compression worker (nil disables it). CompanionHealthy reports companion
+// readiness for compression provider selection (nil = unhealthy, heuristic).
+type Options struct {
+	IdleTTL          time.Duration
+	ModelInfo        *modelinfo.Service
+	Tokenizer        *tokenizer.Factory
+	AppValues        func(ctx context.Context) (map[string]any, error)
+	CompanionHealthy func(ctx context.Context) bool
+}
+
+type spaceEntry struct {
+	space    *Space
+	busy     int
+	lastUsed time.Time
+}
+
+// Manager owns the open profile spaces of all accounts. State transitions
+// (lazy open, sweep/close, delete) are serialized under one mutex, so a space
+// is never observably in a half-closed state: BeginUse either reuses an open
+// space or opens a fresh one after a close completes. Delete refuses pinned
+// spaces with apperr.Busy; an absent space deletes idempotently.
+type Manager struct {
+	dataDir    string
+	defs       *defaults.Manager
+	clock      func() time.Time
+	opts       Options
+	modelInfo  *modelinfo.Service
+	tokenizers *tokenizer.Factory
+
+	mu     sync.Mutex
+	spaces map[string]*spaceEntry
+}
+
+// NewManager builds a space manager rooted at dataDir. The clock is used for
+// idle TTL accounting and is passed to the per-space profile config and seed
+// managers.
+func NewManager(dataDir string, defs *defaults.Manager, clock func() time.Time, opts Options) *Manager {
+	if clock == nil {
+		clock = time.Now
+	}
+	modelInfo := opts.ModelInfo
+	if modelInfo == nil {
+		modelInfo = modelinfo.New(dataDir, http.DefaultClient, clock)
+	}
+	opts.ModelInfo = modelInfo
+	tokenizers := opts.Tokenizer
+	if tokenizers == nil {
+		tokenizers = tokenizer.NewFactory()
+	}
+	opts.Tokenizer = tokenizers
+	return &Manager{
+		dataDir:    dataDir,
+		defs:       defs,
+		clock:      clock,
+		opts:       opts,
+		modelInfo:  modelInfo,
+		tokenizers: tokenizers,
+		spaces:     make(map[string]*spaceEntry),
+	}
+}
+
+// BeginUse pins the account's space for the duration of a request or job and
+// returns the pinned space plus an idempotent release function. The space is
+// opened lazily on first use: <dataDir>/users/<id>/profile.db is opened and
+// migrated, the manager stack is built, and ApplyMissing seeds the profile
+// before the space is returned. Each call sweeps idle unpinned spaces.
+func (m *Manager) BeginUse(ctx context.Context, accountID string) (*Space, func(), error) {
+	if err := validateAccountID(accountID); err != nil {
+		return nil, nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	now := m.clock()
+	if err := m.sweepLocked(now); err != nil {
+		return nil, nil, err
+	}
+
+	if entry, ok := m.spaces[accountID]; ok {
+		entry.busy++
+		entry.lastUsed = now
+		return entry.space, m.releaseFunc(entry), nil
+	}
+
+	sp, err := m.openLocked(ctx, accountID)
+	if err != nil {
+		return nil, nil, err
+	}
+	entry := &spaceEntry{space: sp, busy: 1, lastUsed: now}
+	m.spaces[accountID] = entry
+	return sp, m.releaseFunc(entry), nil
+}
+
+// releaseFunc returns an idempotent release closure bound to one entry. The
+// entry cannot be closed while busy > 0, so a release normally touches the
+// live entry; after Manager.Close it only updates the detached entry.
+func (m *Manager) releaseFunc(entry *spaceEntry) func() {
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			if entry.busy > 0 {
+				entry.busy--
+			}
+			entry.lastUsed = m.clock()
+		})
+	}
+}
+
+func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, error) {
+	db, err := storage.Open(ctx, ProfileDBPath(m.dataDir, accountID), storage.Profile)
+	if err != nil {
+		return nil, fmt.Errorf("space: open profile db for %q: %w", accountID, err)
+	}
+	profile := config.NewProfileConfig(db, m.clock, m.defs.ProfileSchema())
+	seeds := seed.New(db, profile, m.defs, m.clock)
+	promptbookMgr := promptbook.New(db, m.clock, promptbookHooks())
+	seeds.SetPromptbook(promptbookMgr)
+	if _, err := seeds.ApplyMissing(ctx); err != nil {
+		if cerr := db.Close(); cerr != nil {
+			err = errors.Join(err, cerr)
+		}
+		return nil, fmt.Errorf("space: bootstrap profile for %q: %w", accountID, err)
+	}
+	bus := NewNotifyBus()
+	var (
+		chats       *chat.Store
+		chatManager *chat.Manager
+		genManager  *generation.Manager
+		guidedMgr   *guided.Manager
+		imagesMgr   *images.Manager
+	)
+	fail := func(err error) (*Space, error) {
+		if genManager != nil {
+			if cerr := genManager.Close(); cerr != nil {
+				err = errors.Join(err, fmt.Errorf("space: close generation manager for %q: %w", accountID, cerr))
+			}
+		}
+		if chatManager != nil {
+			if cerr := chatManager.Close(); cerr != nil {
+				err = errors.Join(err, fmt.Errorf("space: close chat manager for %q: %w", accountID, cerr))
+			}
+		}
+		bus.Close()
+		if chats != nil {
+			if cerr := chats.Close(); cerr != nil {
+				err = errors.Join(err, fmt.Errorf("space: close chat store for %q: %w", accountID, cerr))
+			}
+		}
+		if cerr := db.Close(); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("space: close profile db for %q: %w", accountID, cerr))
+		}
+		return nil, err
+	}
+	profile.SetNotifier(func() {
+		chat.PublishChange(bus, scroll.Change{ChatID: "", Kind: scroll.ChangeProfile})
+	})
+
+	sec, err := secrets.New(db, SecretKeyPath(m.dataDir, accountID), m.clock)
+	if err != nil {
+		return fail(fmt.Errorf("space: open secret manager for %q: %w", accountID, err))
+	}
+	prov := provider.New(db, sec, api.DefaultRegistry(), m.modelInfo, m.tokenizers, m.clock)
+	sec.References = prov
+	prov.SetNotifier(func(connectionID string) {
+		chat.PublishChange(bus, scroll.Change{ChatID: "", Kind: scroll.ChangeConnection, RefID: connectionID})
+	})
+	profile.AddValidator(profileConnectionRefValidator(prov))
+
+	extMgr := extensions.NewManager(m.clock)
+	universes := universe.New(db, m.clock, universeHooks(extMgr))
+	characters := character.New(db, m.clock, characterHooks())
+	lorebooks := lorebook.New(db, m.clock, lorebookHooks())
+	commandRegistry := commands.NewRegistry()
+	actionTags := commands.NewActionRegistry()
+	if err := actionTags.Register(commands.ActionTag{Tag: "db", Commands: true}); err != nil {
+		return fail(fmt.Errorf("space: register action tags for %q: %w", accountID, err))
+	}
+	quickReplies := quickreply.New(db, m.clock, quickreplyHooks(commandRegistry))
+	mediaStore := media.NewStore(MediaDir(m.dataDir, accountID))
+	mediaMgr := media.NewManager(db, mediaStore, m.clock, mediaHooks(characters, universes))
+	wireMediaHooks(seeds, characters, universes, mediaMgr)
+
+	notifyChange := func(kind, id string) {
+		bus.Publish(topicLibraryChanged, map[string]string{"kind": kind, "id": id})
+	}
+	universes.SetNotifier(notifyChange)
+	characters.SetNotifier(notifyChange)
+	lorebooks.SetNotifier(notifyChange)
+	promptbookMgr.SetNotifier(notifyChange)
+	quickReplies.SetNotifier(notifyChange)
+
+	catalogSvc, err := catalog.New(catalog.Deps{
+		DB:           db,
+		Universes:    universes,
+		Characters:   characters,
+		Lorebooks:    lorebooks,
+		Promptbook:   promptbookMgr,
+		Assets:       mediaAssetPort(mediaMgr),
+		Clock:        m.clock,
+		DefaultsRoot: m.defs.Dirs(),
+	})
+	if err != nil {
+		return fail(fmt.Errorf("space: build catalog service for %q: %w", accountID, err))
+	}
+
+	sharingMgr := sharing.New(m.dataDir, accountID)
+	uiState := uistate.New(db, bus, m.clock, uistate.Options{})
+
+	seeds.RegisterResetHook("providers", func(ctx context.Context, tx storage.Tx, opts seed.ResetOptions) error {
+		if !opts.KeepConnections {
+			if err := prov.ResetTx(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if !opts.KeepSecrets {
+			if err := sec.ResetTx(ctx, tx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	seeds.RegisterResetHook("libraries", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
+		var errs []error
+		for _, reset := range []func(context.Context, storage.Tx) error{
+			lorebooks.ResetTx,
+			universes.ResetTx,
+			characters.ResetTx,
+			promptbookMgr.ResetTx,
+			quickReplies.ResetTx,
+		} {
+			if err := reset(ctx, tx); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		return errors.Join(errs...)
+	})
+	seeds.RegisterResetHook("uistate", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
+		return uiState.ResetTx(ctx, tx)
+	})
+
+	chats = chat.NewStore(ChatDir(m.dataDir, accountID), chat.StoreOptions{
+		IdleTTL: m.opts.IdleTTL,
+		Clock:   m.clock,
+	})
+	chatOpts := chatHooks(universes, prov, promptbookMgr, lorebooks)
+	var partyMgr *party.Manager
+	chatOpts.InitChat = append(chatOpts.InitChat, func(ctx context.Context, tx storage.Tx) error {
+		return partyMgr.InitTx(ctx, tx)
+	})
+	chatOpts.CloneChat = append(chatOpts.CloneChat, func(ctx context.Context, srcTx, dstTx storage.Tx) error {
+		return partyMgr.Clone(ctx, srcTx, dstTx)
+	})
+	extInit, extClone := extensionChatHooks(extMgr, universes)
+	chatOpts.InitChat = append(chatOpts.InitChat, extInit)
+	chatOpts.CloneChat = append(chatOpts.CloneChat, extClone)
+	imgBranchHook, imgRollbackHook, imgDeleteHook := imageChatHooks(func() *images.Manager { return imagesMgr })
+	chatOpts.BranchChat = append(chatOpts.BranchChat, imgBranchHook)
+	chatOpts.RollbackBranch = append(chatOpts.RollbackBranch, imgRollbackHook)
+	chatOpts.DeleteChat = append(chatOpts.DeleteChat, imgDeleteHook)
+	chatManager = chat.NewManager(db, chats, bus, m.clock, chat.Options{
+		Hooks: chatOpts,
+	})
+	if err := chatManager.RegisterSettingKeys(party.SettingKeys()...); err != nil {
+		return fail(fmt.Errorf("space: register party chat settings for %q: %w", accountID, err))
+	}
+	if err := chatManager.RegisterSettingKeys(historySettingKeys()...); err != nil {
+		return fail(fmt.Errorf("space: register history chat settings for %q: %w", accountID, err))
+	}
+	if err := chatManager.RegisterSettingKeys(imageSettingKeys()...); err != nil {
+		return fail(fmt.Errorf("space: register image chat settings for %q: %w", accountID, err))
+	}
+	partyMgr = party.NewManager(chats, bus, m.clock, partyHooks(chatManager, prov, characters, profile, m.defs))
+	extMgr.SetStoreHooks(extensionStoreHooks(universes, chatManager, extMgr))
+
+	scrollFallback, err := decodeScrollFallback(m.defs.ProfileValues())
+	if err != nil {
+		return fail(fmt.Errorf("space: decode scroll fallback for %q: %w", accountID, err))
+	}
+	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock})
+	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr)
+	promptSource := chat.NewPromptSource(chatManager, promptSourceDeps(resolver, partyMgr, extMgr, universes))
+	connResolver := newConnectionResolver(prov, chatManager, partyMgr, profile, m.defs, scrollFallback)
+	imageSettings := imageSettingsProvider{profile: profile, defs: m.defs, chat: chatManager}
+	imagesMgr, err = images.NewManager(images.Deps{
+		DB:                db,
+		Chat:              chatManager,
+		Chats:             chats,
+		Store:             mediaStore,
+		Media:             mediaMgr,
+		GenerateImage:     imageGenerateFunc(prov),
+		GenerateText:      imageGenerateTextFunc(prov),
+		ResolveConnection: imageResolveConnectionFunc(prov),
+		ScrollConnection:  imageScrollConnectionFunc(prov, scrollFallback),
+		Scroll:            scrollEngine,
+		PromptSource:      promptSource,
+		Settings:          imageSettings,
+		EntityInfo:        imageEntityInfo(characters),
+		Clock:             m.clock,
+	})
+	if err != nil {
+		return fail(fmt.Errorf("space: build images manager for %q: %w", accountID, err))
+	}
+	commandRegistry.SetDataExecutor(chatManager)
+	commandRegistry.SetStoreExecutor(extMgr)
+	genManager, err = generation.New(generation.Options{
+		Clock:              m.clock,
+		DB:                 db,
+		Chats:              chats,
+		Chat:               chatManager,
+		Party:              partyMgr,
+		Scroll:             scrollEngine,
+		PromptSource:       promptSource,
+		Commands:           commandRegistry,
+		ActionTags:         actionTags,
+		Providers:          prov,
+		ProfileSettings:    generationProfileSettings(profile, m.defs),
+		ConnectionResolver: connResolver.resolve,
+		AdmissionHint:      composeAdmissionHint(prov, imageSettings, func() *guided.Manager { return guidedMgr }),
+		OwnerExists:        generationOwnerExists(chatManager, characters),
+		ValidateAction:     composeValidateAction(imagesMgr, func() *guided.Manager { return guidedMgr }),
+		TargetLockResolver: imagesMgr.ResolveTargetLock,
+	})
+	if err != nil {
+		return fail(fmt.Errorf("space: build generation manager for %q: %w", accountID, err))
+	}
+	chatManager.SetStageRunner(genManager)
+	chatManager.RegisterPositionSource(images.PositionSource{})
+	commandRegistry.SetActionQueue(genManager)
+	guidedMgr, err = newGuidedManager(profile, m.defs, prov, genManager)
+	if err != nil {
+		return fail(fmt.Errorf("space: build guided manager for %q: %w", accountID, err))
+	}
+	profile.AddValidator(guidedProfileValidator(func() *guided.Manager { return guidedMgr }))
+	wireOwnerActionHooks(seeds, characters, universes, mediaMgr, genManager)
+	if err := genManager.RegisterExecutor(generation.KindGuided, guidedMgr.Executor()); err != nil {
+		return fail(fmt.Errorf("space: register guided executor for %q: %w", accountID, err))
+	}
+	if err := genManager.RegisterExecutor(generation.KindImage, imagesMgr); err != nil {
+		return fail(fmt.Errorf("space: register image executor for %q: %w", accountID, err))
+	}
+	if err := genManager.RegisterExecutor(generation.KindEntityImage, imagesMgr); err != nil {
+		return fail(fmt.Errorf("space: register entity image executor for %q: %w", accountID, err))
+	}
+	if err := imagesMgr.Recover(ctx); err != nil {
+		return fail(fmt.Errorf("space: recover images for %q: %w", accountID, err))
+	}
+	prov.ConnectionReferences = newConnectionReferenceChecker(chatManager, partyMgr, profile)
+	extMgr.SetNotifier(func(chatID string, change scroll.Change) {
+		if change.ChatID == "" {
+			change.ChatID = chatID
+		}
+		chat.PublishChange(bus, change)
+	})
+	notifyStop, notifyDone := startChangeSubscriber(bus, scrollEngine)
+
+	sp := &Space{
+		AccountID:    accountID,
+		DB:           db,
+		Profile:      profile,
+		Seeds:        seeds,
+		Notify:       bus,
+		Secrets:      sec,
+		Providers:    prov,
+		Universes:    universes,
+		Characters:   characters,
+		Lorebooks:    lorebooks,
+		Promptbook:   promptbookMgr,
+		QuickReplies: quickReplies,
+		Media:        mediaMgr,
+		Images:       imagesMgr,
+		Catalog:      catalogSvc,
+		Sharing:      sharingMgr,
+		UIState:      uiState,
+		Chat:         chatManager,
+		Chats:        chats,
+		Extensions:   extMgr,
+		Party:        partyMgr,
+		Scroll:       scrollEngine,
+		Commands:     commandRegistry,
+		Generation:   genManager,
+		Guided:       guidedMgr,
+		ActionTags:   actionTags,
+		promptSource: promptSource, scrollFallback: scrollFallback, defs: m.defs,
+		connectionResolver: connResolver, clock: m.clock,
+		notifyStop: notifyStop, notifyDone: notifyDone,
+	}
+	sp.compression = startCompressionWorker(sp, m.opts)
+	return sp, nil
+}
+
+// sweepLocked closes every unpinned space idle for at least IdleTTL. Closing
+// happens under the manager lock so no concurrent BeginUse can observe a
+// closing handle.
+func (m *Manager) sweepLocked(now time.Time) error {
+	if m.opts.IdleTTL <= 0 {
+		return nil
+	}
+	var errs []error
+	for id, entry := range m.spaces {
+		if entry.busy > 0 {
+			continue
+		}
+		if now.Sub(entry.lastUsed) < m.opts.IdleTTL {
+			continue
+		}
+		delete(m.spaces, id)
+		if err := entry.space.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("space: close idle space %q: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Delete removes an account's profile space. It refuses pinned spaces with
+// apperr.Busy, closes the DB handle before removing <dataDir>/users/<id>, and
+// is idempotent when the space does not exist.
+func (m *Manager) Delete(ctx context.Context, accountID string) error {
+	if err := validateAccountID(accountID); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var errs []error
+	if entry, ok := m.spaces[accountID]; ok {
+		if entry.busy > 0 {
+			return apperr.Busy("space is in use")
+		}
+		delete(m.spaces, accountID)
+		if err := entry.space.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("space: close %q: %w", accountID, err))
+		}
+	}
+	if err := os.RemoveAll(ProfileDir(m.dataDir, accountID)); err != nil {
+		errs = append(errs, fmt.Errorf("space: remove space directory for %q: %w", accountID, err))
+	}
+	return errors.Join(errs...)
+}
+
+// Close closes and forgets every open space (including pinned ones) and joins
+// any close errors. It is intended for shutdown.
+func (m *Manager) Close(ctx context.Context) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var errs []error
+	for id, entry := range m.spaces {
+		delete(m.spaces, id)
+		if err := entry.space.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("space: close %q: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// validateAccountID accepts only a single safe path segment. Account ids come
+// from auth and are opaque; empty ids, path separators, and traversal forms
+// are rejected with apperr.Validation.
+func validateAccountID(id string) error {
+	if id == "" || id == "." || id == ".." {
+		return apperr.Validation("invalid account id", "account id must be a safe path segment")
+	}
+	if strings.HasPrefix(id, ".") || strings.HasSuffix(id, ".") {
+		return apperr.Validation("invalid account id", "account id must be a safe path segment")
+	}
+	for _, r := range id {
+		switch {
+		case r >= 'a' && r <= 'z':
+		case r >= 'A' && r <= 'Z':
+		case r >= '0' && r <= '9':
+		case r == '-' || r == '_' || r == '.':
+		default:
+			return apperr.Validation("invalid account id", "account id must be a safe path segment")
+		}
+	}
+	return nil
+}

@@ -1,0 +1,617 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"chronicles-decree/server/internal/apperr"
+)
+
+// Default timeout bounds.
+const (
+	DefaultHeaderTimeout = 120 * time.Second
+	DefaultIdleTimeout   = 180 * time.Second
+)
+
+// Options configures outbound transport timeouts and the HTTP client.
+type Options struct {
+	HTTP           *http.Client
+	HeaderTimeout  time.Duration
+	IdleTimeout    time.Duration
+	OverallTimeout time.Duration
+}
+
+// Client is the single outbound provider transport. Protocols share it.
+type Client struct {
+	HTTP           *http.Client
+	HeaderTimeout  time.Duration
+	IdleTimeout    time.Duration
+	OverallTimeout time.Duration
+}
+
+// NewClient builds a transport with bounded header/idle/overall timeouts.
+func NewClient(opts Options) *Client {
+	header := durationOrDefault(opts.HeaderTimeout, DefaultHeaderTimeout)
+	idle := durationOrDefault(opts.IdleTimeout, DefaultIdleTimeout)
+	httpClient := opts.HTTP
+	if httpClient == nil {
+		httpClient = &http.Client{
+			Transport: &http.Transport{
+				Proxy: http.ProxyFromEnvironment,
+				DialContext: (&net.Dialer{
+					Timeout:   30 * time.Second,
+					KeepAlive: 30 * time.Second,
+				}).DialContext,
+				ForceAttemptHTTP2:     true,
+				MaxIdleConns:          100,
+				MaxIdleConnsPerHost:   10,
+				IdleConnTimeout:       90 * time.Second,
+				TLSHandshakeTimeout:   10 * time.Second,
+				ExpectContinueTimeout: 1 * time.Second,
+				ResponseHeaderTimeout: header,
+			},
+		}
+	}
+	return &Client{
+		HTTP:           httpClient,
+		HeaderTimeout:  header,
+		IdleTimeout:    idle,
+		OverallTimeout: opts.OverallTimeout,
+	}
+}
+
+func (c *Client) httpClient() *http.Client {
+	if c != nil && c.HTTP != nil {
+		return c.HTTP
+	}
+	return http.DefaultClient
+}
+
+func (c *Client) idleTimeout() time.Duration {
+	if c != nil && c.IdleTimeout > 0 {
+		return c.IdleTimeout
+	}
+	return DefaultIdleTimeout
+}
+
+// Chat performs one chat request. Emitted events carry text, reasoning, usage,
+// or error; the accumulated visible text is returned alongside any error.
+func (c *Client) Chat(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, req *Request, emit func(StreamEvent) error) (string, error) {
+	if protocol == nil {
+		return "", &UpstreamError{Message: "protocol is not registered"}
+	}
+	if req == nil {
+		req = &Request{}
+	}
+	body, err := buildBody(protocol, req)
+	if err != nil {
+		return "", err
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return "", fmt.Errorf("api: encode request: %w", err)
+	}
+	path, err := protocol.ChatPath(req)
+	if err != nil {
+		return "", err
+	}
+	reqCtx, cancel := c.requestContext(ctx)
+	defer cancel()
+
+	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodPost, path, payload, "text/event-stream, application/json")
+	if err != nil {
+		return "", err
+	}
+	respBody := res.Body
+	if req.Stream {
+		respBody = newIdleReader(res.Body, c.idleTimeout())
+	}
+	defer func() { _ = respBody.Close() }()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		bodyText := readSnippet(respBody, 4096)
+		ue := upstreamStatusErrorWithHeader(res.StatusCode, bodyText, res.Header)
+		emitError(emit, ue)
+		return "", ue
+	}
+
+	var accumulated strings.Builder
+	sawDone := false
+	wrappedEmit := func(ev StreamEvent) error {
+		if ev.Kind == "text" {
+			accumulated.WriteString(ev.Text)
+		}
+		if ev.Kind == "done" {
+			sawDone = true
+		}
+		if emit != nil {
+			return emit(ev)
+		}
+		return nil
+	}
+	if err := protocol.ParseChat(req.Stream, respBody, wrappedEmit); err != nil {
+		if ue, ok := err.(*UpstreamError); ok {
+			return accumulated.String(), ue
+		}
+		// Read/decode failures are upstream failures unless the consumer
+		// callback cancelled the call.
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			ue := timeoutError(reqCtx, err)
+			emitError(emit, ue)
+			return accumulated.String(), ue
+		}
+		var ue *UpstreamError
+		if errors.As(err, &ue) {
+			return accumulated.String(), ue
+		}
+		return accumulated.String(), err
+	}
+	if emit != nil && !sawDone {
+		if err := emit(StreamEvent{Kind: "done"}); err != nil {
+			return accumulated.String(), err
+		}
+	}
+	return accumulated.String(), nil
+}
+
+// ListModels fetches and parses the provider model list.
+func (c *Client) ListModels(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string) ([]Model, error) {
+	if protocol == nil {
+		return nil, &UpstreamError{Message: "protocol is not registered"}
+	}
+	reqCtx, cancel := c.requestContext(ctx)
+	defer cancel()
+	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodGet, protocol.ModelsPath(), nil, "application/json")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, readErr := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if readErr != nil {
+		return nil, timeoutError(reqCtx, readErr)
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return nil, upstreamStatusErrorWithHeader(res.StatusCode, string(body), res.Header)
+	}
+	models, parseErr := protocol.ParseModels(body)
+	if parseErr != nil {
+		if ue, ok := parseErr.(*UpstreamError); ok {
+			return nil, ue
+		}
+		return nil, &UpstreamError{Message: parseErr.Error(), Type: "parse", Body: string(body)}
+	}
+	if models == nil {
+		models = []Model{}
+	}
+	return models, nil
+}
+
+// GenerateImage performs one non-streaming image generation request. Kind
+// "images" posts to the protocol images endpoint and parses the OpenAI-style
+// images envelope; Kind "chat" posts the normal chat body (with native image
+// modality fields in typed params) and parses image payloads from the chat
+// response. Protocols without the image capability return a typed unsupported
+// error.
+func (c *Client) GenerateImage(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, req *Request) (*ImageResult, error) {
+	if protocol == nil {
+		return nil, &UpstreamError{Message: "protocol is not registered"}
+	}
+	imageProtocol, ok := protocol.(ImageProtocol)
+	if !ok {
+		return nil, apperr.NotConfigured(fmt.Sprintf("protocol %q does not support image generation", protocol.Name()))
+	}
+	if req == nil {
+		req = &Request{}
+	}
+	kind := strings.ToLower(strings.TrimSpace(req.Kind))
+	if kind == "" {
+		kind = "images"
+	}
+	if kind != "images" && kind != "chat" {
+		return nil, &UpstreamError{
+			Message: fmt.Sprintf("api: unsupported image request kind %q", req.Kind),
+			Type:    "validation",
+		}
+	}
+	body, err := buildBody(protocol, req)
+	if err != nil {
+		return nil, err
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("api: encode request: %w", err)
+	}
+	var path string
+	if kind == "images" {
+		path, err = imageProtocol.ImagePath(req)
+	} else {
+		path, err = protocol.ChatPath(req)
+	}
+	if err != nil {
+		return nil, err
+	}
+	reqCtx, cancel := c.requestContext(ctx)
+	defer cancel()
+	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodPost, path, payload, "application/json")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	responseBody, readErr := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+	if readErr != nil {
+		return nil, timeoutError(reqCtx, readErr)
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return nil, upstreamStatusErrorWithHeader(res.StatusCode, string(responseBody), res.Header)
+	}
+	var result *ImageResult
+	var parseErr error
+	if kind == "images" {
+		result, parseErr = imageProtocol.ParseImages(responseBody)
+	} else {
+		result, parseErr = imageProtocol.ParseChatImages(responseBody)
+	}
+	if parseErr != nil {
+		if ue, ok := parseErr.(*UpstreamError); ok {
+			return nil, ue
+		}
+		if _, ok := apperr.From(parseErr); ok {
+			return nil, parseErr
+		}
+		return nil, &UpstreamError{Message: parseErr.Error(), Type: "parse", Body: string(responseBody)}
+	}
+	if result == nil || len(result.Images) == 0 {
+		return nil, emptyImagesError(responseBody)
+	}
+	if result.Images == nil {
+		result.Images = []ImageData{}
+	}
+	return result, nil
+}
+
+// CheckHealth probes the provider and returns a classified health result.
+func (c *Client) CheckHealth(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string) HealthResult {
+	start := time.Now()
+	result := HealthResult{}
+	if protocol == nil {
+		result.Error = "protocol is not registered"
+		return result
+	}
+	reqCtx, cancel := c.requestContext(ctx)
+	defer cancel()
+	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodGet, protocol.HealthPath(), nil, "application/json")
+	result.LatencyMS = time.Since(start).Milliseconds()
+	if err != nil {
+		if ue, ok := err.(*UpstreamError); ok {
+			result.Error = ue.Error()
+		} else {
+			result.Error = err.Error()
+		}
+		return result
+	}
+	defer func() { _ = res.Body.Close() }()
+	result.Reachable = true
+	result.Status = res.StatusCode
+	body, readErr := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if readErr != nil {
+		result.Error = readErr.Error()
+		return result
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		ue := upstreamStatusErrorWithHeader(res.StatusCode, string(body), res.Header)
+		result.Error = ue.Error()
+		return result
+	}
+	ok, models, msg := protocol.HealthOK(res.StatusCode, body)
+	result.OK = ok
+	result.Models = models
+	result.Error = msg
+	return result
+}
+
+// ListProviders fetches the upstream provider catalog for protocols that
+// support provider routing. Unsupported protocols return an empty slice.
+func (c *Client) ListProviders(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, headers map[string]string, model string) ([]ProviderInfo, error) {
+	if protocol == nil {
+		return nil, &UpstreamError{Message: "protocol is not registered"}
+	}
+	base, err := endpointBase(ep)
+	if err != nil {
+		return nil, err
+	}
+	path, ok := protocol.UpstreamProvidersPath(base, model)
+	if !ok || strings.TrimSpace(path) == "" {
+		return []ProviderInfo{}, nil
+	}
+	reqCtx, cancel := c.requestContext(ctx)
+	defer cancel()
+	res, err := c.do(reqCtx, protocol, ep, auth, headers, http.MethodGet, path, nil, "application/json")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, readErr := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if readErr != nil {
+		return nil, timeoutError(reqCtx, readErr)
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return nil, upstreamStatusErrorWithHeader(res.StatusCode, string(body), res.Header)
+	}
+	providers, parseErr := protocol.ParseProviders(body)
+	if parseErr != nil {
+		if ue, ok := parseErr.(*UpstreamError); ok {
+			return nil, ue
+		}
+		return nil, &UpstreamError{Message: parseErr.Error(), Type: "parse", Body: string(body)}
+	}
+	if providers == nil {
+		providers = []ProviderInfo{}
+	}
+	return providers, nil
+}
+
+func (c *Client) requestContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if c != nil && c.OverallTimeout > 0 {
+		return context.WithTimeout(ctx, c.OverallTimeout)
+	}
+	return context.WithCancel(ctx)
+}
+
+// do builds and executes one provider HTTP request, applying endpoint URL
+// resolution, headers, and auth.
+func (c *Client) do(ctx context.Context, protocol Protocol, ep Endpoint, auth Auth, extraHeaders map[string]string, method, path string, payload []byte, accept string) (*http.Response, error) {
+	target := ""
+	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
+		target = path
+	} else {
+		base, err := endpointBase(ep)
+		if err != nil {
+			return nil, &UpstreamError{Message: err.Error(), Type: "validation"}
+		}
+		target, err = joinURL(base, path)
+		if err != nil {
+			return nil, &UpstreamError{Message: err.Error(), Type: "validation"}
+		}
+	}
+	if err := ValidateHeaders(extraHeaders); err != nil {
+		return nil, &UpstreamError{Message: err.Error(), Type: "validation"}
+	}
+	var body io.Reader
+	if payload != nil {
+		body = bytes.NewReader(payload)
+	}
+	hreq, err := http.NewRequestWithContext(ctx, method, target, body)
+	if err != nil {
+		return nil, &UpstreamError{Message: fmt.Sprintf("build request: %v", err), Type: "validation"}
+	}
+	if payload != nil {
+		hreq.Header.Set("Content-Type", "application/json")
+	}
+	if accept != "" {
+		hreq.Header.Set("Accept", accept)
+	}
+	for name, value := range extraHeaders {
+		hreq.Header.Set(name, value)
+	}
+	if err := applyAuth(hreq, auth); err != nil {
+		return nil, &UpstreamError{Message: err.Error(), Type: "validation"}
+	}
+	res, err := c.httpClient().Do(hreq)
+	if err != nil {
+		return nil, timeoutError(ctx, err)
+	}
+	return res, nil
+}
+
+// applyAuth attaches the secret per the configured auth mode.
+func applyAuth(req *http.Request, auth Auth) error {
+	mode := strings.ToLower(strings.TrimSpace(auth.Mode))
+	switch mode {
+	case "", "bearer":
+		if auth.Value != "" && req.Header.Get("Authorization") == "" {
+			req.Header.Set("Authorization", "Bearer "+auth.Value)
+		}
+	case "x-api-key":
+		if auth.Value != "" {
+			req.Header.Set("X-Api-Key", auth.Value)
+		}
+	case "header":
+		name := strings.TrimSpace(auth.Header)
+		if err := validateHeaderName(name); err != nil {
+			return err
+		}
+		if forbiddenHeaders[strings.ToLower(name)] {
+			return fmt.Errorf("auth header %q is not allowed", name)
+		}
+		if auth.Value != "" {
+			for i := 0; i < len(auth.Value); i++ {
+				ch := auth.Value[i]
+				if ch == '\r' || ch == '\n' || ch == 0 || ch == 0x7f {
+					return fmt.Errorf("auth header %q value contains an invalid character", name)
+				}
+			}
+			req.Header.Set(name, auth.Value)
+		}
+	default:
+		return fmt.Errorf("unknown auth mode %q", auth.Mode)
+	}
+	return nil
+}
+
+func readSnippet(r io.Reader, limit int64) string {
+	if r == nil {
+		return ""
+	}
+	data, _ := io.ReadAll(io.LimitReader(r, limit))
+	return strings.TrimSpace(string(data))
+}
+
+// emitError emits an error event and returns the typed upstream error.
+func emitError(emit func(StreamEvent) error, ue *UpstreamError) error {
+	if emit != nil {
+		if err := emit(StreamEvent{Kind: "error", Err: ue}); err != nil {
+			return err
+		}
+	}
+	return ue
+}
+
+// idleReader closes a response body that stays silent longer than the bound.
+type idleReader struct {
+	body      io.ReadCloser
+	timeout   time.Duration
+	timer     *time.Timer
+	stalled   atomic.Bool
+	err       atomic.Value // error
+	closeOnce sync.Once
+}
+
+func newIdleReader(body io.ReadCloser, timeout time.Duration) *idleReader {
+	if timeout <= 0 {
+		timeout = DefaultIdleTimeout
+	}
+	r := &idleReader{body: body, timeout: timeout}
+	r.timer = time.AfterFunc(timeout, r.expire)
+	return r
+}
+
+func (r *idleReader) expire() {
+	r.err.Store(fmt.Errorf("api: provider stream idle for %s: %w", r.timeout, context.DeadlineExceeded))
+	r.stalled.Store(true)
+	r.closeBody()
+}
+
+func (r *idleReader) Read(p []byte) (int, error) {
+	r.timer.Reset(r.timeout)
+	n, err := r.body.Read(p)
+	if r.stalled.Load() && n == 0 {
+		if v, ok := r.err.Load().(error); ok {
+			return 0, v
+		}
+		return 0, fmt.Errorf("api: provider stream idle: %w", context.DeadlineExceeded)
+	}
+	return n, err
+}
+
+func (r *idleReader) Close() error {
+	r.timer.Stop()
+	r.closeBody()
+	return nil
+}
+
+func (r *idleReader) closeBody() {
+	r.closeOnce.Do(func() { _ = r.body.Close() })
+}
+
+// usageWire accepts provider usage variants in one shape. Pointer fields keep
+// absent distinct from explicit zero.
+type usageWire struct {
+	PromptTokens        *int `json:"prompt_tokens"`
+	CompletionTokens    *int `json:"completion_tokens"`
+	TotalTokens         *int `json:"total_tokens"`
+	InputTokens         *int `json:"input_tokens"`
+	OutputTokens        *int `json:"output_tokens"`
+	PromptTokensDetails *struct {
+		CachedTokens *int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+	CachedTokens             *int `json:"cached_tokens"`
+	CacheReadInputTokens     *int `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens *int `json:"cache_creation_input_tokens"`
+	PromptCacheHitTokens     *int `json:"prompt_cache_hit_tokens"`
+	PromptCacheMissTokens    *int `json:"prompt_cache_miss_tokens"`
+}
+
+func (w *usageWire) usage() *Usage {
+	if w == nil {
+		return nil
+	}
+	pick := func(values ...*int) int {
+		for _, value := range values {
+			if value != nil {
+				return *value
+			}
+		}
+		return 0
+	}
+	var detailsCached *int
+	if w.PromptTokensDetails != nil {
+		detailsCached = w.PromptTokensDetails.CachedTokens
+	}
+	u := Usage{
+		PromptTokens:     pick(w.PromptTokens, w.InputTokens),
+		CompletionTokens: pick(w.CompletionTokens, w.OutputTokens),
+		TotalTokens:      pick(w.TotalTokens),
+		CacheReadTokens: pick(
+			w.CacheReadInputTokens, w.PromptCacheHitTokens, w.CachedTokens, detailsCached,
+		),
+		CacheCreationTokens: pick(w.CacheCreationInputTokens, w.PromptCacheMissTokens),
+	}
+	if u.TotalTokens == 0 {
+		u.TotalTokens = u.PromptTokens + u.CompletionTokens
+	}
+	if u.PromptTokens == 0 && u.CompletionTokens == 0 && u.TotalTokens == 0 &&
+		u.CacheReadTokens == 0 && u.CacheCreationTokens == 0 {
+		return nil
+	}
+	return &u
+}
+
+type streamErrorWire struct {
+	Message    string `json:"message"`
+	Type       string `json:"type"`
+	Code       any    `json:"code"`
+	Detail     string `json:"detail"`
+	RetryAfter any    `json:"retry_after"`
+}
+
+func (e *streamErrorWire) text() string {
+	if e == nil {
+		return ""
+	}
+	if v := strings.TrimSpace(e.Message); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(e.Detail); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(e.Type); v != "" {
+		return v
+	}
+	if e.Code != nil {
+		if v := strings.TrimSpace(fmt.Sprint(e.Code)); v != "" {
+			return v
+		}
+	}
+	return "unspecified"
+}
+
+func (e *streamErrorWire) upstreamError() *UpstreamError {
+	ue := &UpstreamError{Status: 200}
+	if e != nil {
+		ue.Message = e.text()
+		ue.Type = strings.TrimSpace(e.Type)
+		if e.Code != nil {
+			ue.Code = strings.TrimSpace(fmt.Sprint(e.Code))
+		}
+		ue.RetryAfter = wireRetryAfter(e.RetryAfter)
+	} else {
+		ue.Message = "unspecified"
+	}
+	return ue
+}
+
+func (e *streamErrorWire) codeString() string {
+	if e == nil || e.Code == nil {
+		return ""
+	}
+	return strings.TrimSpace(fmt.Sprint(e.Code))
+}

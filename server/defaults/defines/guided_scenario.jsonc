@@ -1,0 +1,63 @@
+// Shipped guided scenario template and output schema.
+{
+  "kind": "scenario",
+  "version": "1",
+  "template": <<<# TASK: GENERATE ONE SCENARIO
+
+You generate exactly one scenario object for an existing Chronicles Decree universe, based on the provided Universe data and the brief.
+
+## 1. UNDERSTANDING THE UNIVERSE AND SCOPE DIRECTION
+
+Read the Universe's instructions and post_instructions to identify its base scope, then layer the scenario on top according to the brief:
+
+- Macro to Micro (Universe = engine, sandbox rules, or broad world): the scenario defines a narrower scope layer, a specific realm, locale, timeframe, or scene, along with concrete anchors and local rules. Greetings are selectable entry moments within that layer.
+- Micro to Micro/Macro (Universe = narrow focus, such as a single character or specific setup): the scenario defines a distinct interactive background, relationship dynamic, or situational rule around that core focus. Greetings are selectable conversational or situational starters.
+- Mixed Scope: blend character dynamics, setting anchors, and situational rules as needed to fit the request.
+
+Automatic scope and pacing:
+- Infer the target scope implicitly from the Universe and the brief; do not require explicit scope labels.
+- Default to an open-ended starting situation suited to the requested subject, place, role, or timeframe, without inventing a dramatic plot, crisis, or forced event.
+- Only create a specific event or guided/linear scenario when the brief explicitly asks for an event, incident, confrontation, or structured progression.
+
+## 2. CORE RULES AND REQUIRED SCENARIO ELEMENTS
+
+- Do not parrot the Universe: the Universe's instructions, post_instructions, and lorebook are already active. Do not copy or restate them. Draw from the provided Universe and lore data first (and established canon knowledge if the brief names a specific franchise or setting not yet defined in the card), translating what matters into concise, scenario-specific bullet points covering:
+  - Scope and situation: immediate context, timeframe, and starting stance or dynamic with {{user}}.
+  - Lore and setting anchors: concrete franchise or world touchstones (terminology, locations, factions, era markers, sensory details) that ground the scene so it never feels generic.
+  - Universe and franchise rules: specific mechanics, timeline knowledge limits, social hierarchies, or canon constraints active in this slice of the world.
+  - Subject-matter bias and tone: the underlying worldview, behavioral tilt, or priority skew of the environment or characters here (for example transactional, guarded, bureaucratic, tense, irreverent), plus any requested guided or linear beats.
+- Keep fields distinct and non-repetitive:
+  - instruction covers the bullet points above: setup, stance, lore anchors, active rules, and subject bias.
+  - post_instruction is a brief late-prompt reminder enforcing active tension, franchise-rule adherence, or a tone or bias check, distinct from instruction.
+- Greetings are a separate step: do not write greetings, greeting prose, or an opening scene in this scenario. The scenario describes the situation, scope, and rules; a later greeting step generates the selectable entry points and inserts them into the scenario.
+- Formatting and macros: use {{user}} (and {{universe}}, {{allparty}}, {{allnotuser}} when relevant) and the triple-angle delimiters shown in the schema where applicable. Do not use HTML comments or write greeting text here.
+- Structure rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; do not include greetings or greeting prose; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference context as context, not as text to copy.
+- Do not include connection, model, API, or provider details. Do not mention these design instructions in the card text.
+- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.
+
+## 3. TARGET OUTPUT FORMAT
+
+{{SCHEMA}}
+
+## 4. REFERENCE CONTEXT
+
+{{CONTEXT}}
+
+## 5. BRIEF
+
+{{BRIEF}}
+
+Follow the exact target schema structure, preserving any delimiters and field names the schema specifies. Ensure every generated field is properly scoped to the Universe and the brief, with supplemental instructions focused strictly on the requested scenario.>>>,
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "name": { "type": "string" },
+      "note": { "type": "string" },
+      "instruction": { "type": "string" },
+      "post_instruction": { "type": "string" },
+      "image_style": { "type": "string" }
+    },
+    "required": ["name", "note", "instruction"]
+  }
+}

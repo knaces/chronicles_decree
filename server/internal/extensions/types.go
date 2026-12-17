@@ -1,0 +1,176 @@
+// Package extensions owns card extension definitions validation, the
+// chat-scoped extension_store writer (schema validation, revision CAS, caps,
+// init/clone), the extension reader for scroll, and the /store command
+// executor.
+package extensions
+
+import (
+	"encoding/json"
+	"time"
+
+	"chronicles-decree/server/internal/promptscope"
+	"chronicles-decree/server/internal/scroll"
+)
+
+// Caps are the frozen extension store limits per row, per extension, and per
+// chat. All are checked inside the write transaction before SQL mutations.
+type Caps struct {
+	RowBytes  int // 65536
+	ExtRows   int // 512
+	ExtBytes  int // 1048576
+	ChatRows  int // 4096
+	ChatBytes int // 4194304
+}
+
+// DefaultCaps returns the frozen W4 extension store caps.
+func DefaultCaps() Caps {
+	return Caps{
+		RowBytes:  65536,
+		ExtRows:   512,
+		ExtBytes:  1048576,
+		ChatRows:  4096,
+		ChatBytes: 4194304,
+	}
+}
+
+// Record is one stored extension record keyed (ext_uid, namespace, entry).
+type Record struct {
+	ExtUID    string `json:"ext_uid"`
+	Namespace string `json:"namespace"`
+	Entry     string `json:"entry"`
+	ValueJSON string `json:"value_json"`
+	Revision  int64  `json:"revision"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+// Field is one declarative namespace field hint.
+type Field struct {
+	Name        string          `json:"name"`
+	Type        string          `json:"type,omitempty"`
+	Label       string          `json:"label,omitempty"`
+	Description string          `json:"description,omitempty"`
+	Default     json.RawMessage `json:"default,omitempty"`
+}
+
+// Namespace is one record namespace declared by a card extension definition.
+type Namespace struct {
+	Name        string          `json:"name"`
+	Label       string          `json:"label,omitempty"`
+	Description string          `json:"description,omitempty"`
+	Section     string          `json:"section,omitempty"`
+	Fields      []Field         `json:"fields,omitempty"`
+	Columns     []string        `json:"columns,omitempty"`
+	Display     json.RawMessage `json:"display,omitempty"`
+	Schema      json.RawMessage `json:"schema,omitempty"`
+
+	schema *schemaNode
+}
+
+// Command is one declarative command hint declared by an extension definition.
+type Command struct {
+	Name        string          `json:"name"`
+	Target      string          `json:"target,omitempty"`
+	Description string          `json:"description,omitempty"`
+	ArgsSchema  json.RawMessage `json:"args_schema,omitempty"`
+}
+
+// PromptConfig is the extension prompt contributor configuration.
+type PromptConfig struct {
+	Enabled *bool  `json:"enabled,omitempty"`
+	Order   int    `json:"order,omitempty"`
+	Section string `json:"section,omitempty"`
+}
+
+// Definition is one validated card extension definition envelope.
+type Definition struct {
+	ExtUID      string                                `json:"ext_uid"`
+	Name        string                                `json:"name,omitempty"`
+	Title       string                                `json:"title,omitempty"`
+	Description string                                `json:"description,omitempty"`
+	Namespaces  []Namespace                           `json:"namespaces,omitempty"`
+	Commands    []Command                             `json:"commands,omitempty"`
+	Init        map[string]map[string]json.RawMessage `json:"init,omitempty"`
+	Display     json.RawMessage                       `json:"display,omitempty"`
+	Surfaces    promptscope.Set                       `json:"surfaces,omitempty"`
+	Prompt      PromptConfig                          `json:"prompt,omitempty"`
+	Enabled     bool                                  `json:"enabled"`
+	Raw         json.RawMessage                       `json:"raw,omitempty"`
+}
+
+func (d Definition) namespace(name string) (*Namespace, bool) {
+	for i := range d.Namespaces {
+		if d.Namespaces[i].Name == name {
+			return &d.Namespaces[i], true
+		}
+	}
+	return nil, false
+}
+
+func (d Definition) displayName() string {
+	if name := d.Name; name != "" {
+		return name
+	}
+	if title := d.Title; title != "" {
+		return title
+	}
+	return d.ExtUID
+}
+
+// toScrollDefinition maps one validated definition to the scroll contributor
+// input: ordered namespaces, non-empty section labels, normalized surfaces,
+// empty scope, prompt order priority, and resolved enabled state.
+func (d Definition) toScrollDefinition() scroll.ExtensionDefinition {
+	out := scroll.ExtensionDefinition{
+		ExtUID:         d.ExtUID,
+		Name:           d.displayName(),
+		Surfaces:       append(promptscope.Set(nil), d.Surfaces...),
+		Scope:          "",
+		BudgetPriority: d.Prompt.Order,
+		Enabled:        d.Enabled,
+	}
+	if len(out.Surfaces) == 0 {
+		out.Surfaces = promptscope.All()
+	}
+	if len(d.Namespaces) > 0 {
+		out.Namespaces = make([]scroll.ExtensionNamespace, 0, len(d.Namespaces))
+		labels := make(map[string]string)
+		for _, ns := range d.Namespaces {
+			fields := make([]string, 0, len(ns.Fields))
+			for _, field := range ns.Fields {
+				fields = append(fields, field.Name)
+			}
+			out.Namespaces = append(out.Namespaces, scroll.ExtensionNamespace{
+				Namespace: ns.Name,
+				Label:     ns.Label,
+				Fields:    fields,
+			})
+			if ns.Label != "" {
+				labels[ns.Name] = ns.Label
+			} else {
+				labels[ns.Name] = ns.Name
+			}
+		}
+		if len(labels) > 0 {
+			out.SectionLabels = labels
+		}
+	}
+	return out
+}
+
+func definitionByUID(defs []Definition, extUID string) (*Definition, bool) {
+	for i := range defs {
+		if defs[i].ExtUID == extUID {
+			return &defs[i], true
+		}
+	}
+	return nil, false
+}
+
+// NewManager builds an extension manager with the frozen default caps.
+func NewManager(clock func() time.Time) *Manager {
+	if clock == nil {
+		clock = time.Now
+	}
+	return &Manager{clock: clock, caps: DefaultCaps(), hooks: StoreHooks{}}
+}

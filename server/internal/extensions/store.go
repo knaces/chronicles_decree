@@ -1,0 +1,155 @@
+package extensions
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/storage"
+)
+
+// StoreHooks provide the chat transaction access and active card definition
+// resolution the /store command executor needs. Space wiring supplies these;
+// nil hooks make /store return apperr.NotConfigured without mutating state.
+type StoreHooks struct {
+	ReadChat    func(ctx context.Context, chatID string, fn func(tx storage.Tx) error) error
+	WriteChat   func(ctx context.Context, chatID string, fn func(tx storage.Tx) error) error
+	Definitions func(ctx context.Context, tx storage.Tx) ([]Definition, error)
+}
+
+// SetStoreHooks wires chat access and active card definition resolution for
+// the /store command executor.
+func (m *Manager) SetStoreHooks(hooks StoreHooks) {
+	m.mu.Lock()
+	m.hooks = hooks
+	m.mu.Unlock()
+}
+
+func (m *Manager) storeHooks() StoreHooks {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.hooks
+}
+
+func validateStoreTarget(defs []Definition, extUID, namespace, entry string) error {
+	extUID = strings.TrimSpace(extUID)
+	namespace = strings.TrimSpace(namespace)
+	entry = strings.TrimSpace(entry)
+	if extUID == "" || namespace == "" || entry == "" {
+		return apperr.Validation("invalid /store target", "ext_uid, namespace, and entry are required")
+	}
+	def, ok := definitionByUID(defs, extUID)
+	if !ok {
+		return apperr.NotFound("extension definition not found")
+	}
+	if _, ok := def.namespace(namespace); !ok {
+		return apperr.NotFound("extension namespace not found")
+	}
+	return nil
+}
+
+func storeResult(verb string, rec Record) commands.Result {
+	data := map[string]any{
+		"ext_uid":    rec.ExtUID,
+		"namespace":  rec.Namespace,
+		"entry":      rec.Entry,
+		"value":      json.RawMessage(rec.ValueJSON),
+		"revision":   rec.Revision,
+		"created_at": rec.CreatedAt,
+		"updated_at": rec.UpdatedAt,
+	}
+	return commands.Result{
+		Kind:    commands.ResultToast,
+		Message: fmt.Sprintf("%s %s/%s/%s revision %d", verb, rec.ExtUID, rec.Namespace, rec.Entry, rec.Revision),
+		Data:    data,
+	}
+}
+
+// ExecuteStore implements commands.StoreExecutor over the chat transaction
+// supplied by StoreHooks, consuming the command parsed once by the command
+// registry: get reads in a chat read transaction, set/delete mutate in one
+// write transaction after resolving active card definitions. Committed
+// set/delete mutations notify the optional ChangeNotifier after WriteChat
+// returns nil; get and failed operations never notify. Direct Set/Delete
+// callers own their own post-commit notification, and init/clone for a new
+// chat id publish nothing.
+func (m *Manager) ExecuteStore(ctx context.Context, cmd commands.StoreCommand, inv commands.Invocation) (commands.Result, error) {
+	chatID := strings.TrimSpace(inv.Meta.ChatID)
+	if chatID == "" {
+		return commands.Result{}, apperr.Validation("invalid /store command", "chat_id is required")
+	}
+	hooks := m.storeHooks()
+	switch cmd.Action {
+	case commands.StoreActionGet:
+		if hooks.ReadChat == nil || hooks.Definitions == nil {
+			return commands.Result{}, apperr.NotConfigured("/store requires chat read access")
+		}
+		var rec Record
+		err := hooks.ReadChat(ctx, chatID, func(tx storage.Tx) error {
+			defs, err := hooks.Definitions(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if err := validateStoreTarget(defs, cmd.ExtUID, cmd.Namespace, cmd.Entry); err != nil {
+				return err
+			}
+			rec, err = m.Get(ctx, tx, cmd.ExtUID, cmd.Namespace, cmd.Entry)
+			return err
+		})
+		if err != nil {
+			return commands.Result{}, err
+		}
+		return storeResult("retrieved", rec), nil
+	case commands.StoreActionSet:
+		if hooks.WriteChat == nil || hooks.Definitions == nil {
+			return commands.Result{}, apperr.NotConfigured("/store requires chat write access")
+		}
+		var rec Record
+		err := hooks.WriteChat(ctx, chatID, func(tx storage.Tx) error {
+			defs, err := hooks.Definitions(ctx, tx)
+			if err != nil {
+				return err
+			}
+			rec, err = m.Set(ctx, tx, defs, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.Value, cmd.ExpectedRevision)
+			return err
+		})
+		if err != nil {
+			return commands.Result{}, err
+		}
+		m.notifyChange(chatID, scroll.Change{
+			ChatID: chatID, Kind: scroll.ChangeExtension,
+			RefID: cmd.ExtUID + "/" + cmd.Namespace + "/" + cmd.Entry,
+		})
+		return storeResult("stored", rec), nil
+	case commands.StoreActionDelete:
+		if hooks.WriteChat == nil || hooks.Definitions == nil {
+			return commands.Result{}, apperr.NotConfigured("/store requires chat write access")
+		}
+		var rec Record
+		err := hooks.WriteChat(ctx, chatID, func(tx storage.Tx) error {
+			defs, err := hooks.Definitions(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if err := validateStoreTarget(defs, cmd.ExtUID, cmd.Namespace, cmd.Entry); err != nil {
+				return err
+			}
+			rec, err = m.Delete(ctx, tx, cmd.ExtUID, cmd.Namespace, cmd.Entry, cmd.ExpectedRevision)
+			return err
+		})
+		if err != nil {
+			return commands.Result{}, err
+		}
+		m.notifyChange(chatID, scroll.Change{
+			ChatID: chatID, Kind: scroll.ChangeExtension,
+			RefID: cmd.ExtUID + "/" + cmd.Namespace + "/" + cmd.Entry,
+		})
+		return storeResult("deleted", rec), nil
+	default:
+		return commands.Result{}, apperr.Validation("invalid /store command", "unknown store action")
+	}
+}

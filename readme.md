@@ -1,10 +1,10 @@
 # Chronicles Decree
 
-Chronicles Decree is an LLM chat system engineered with focus for long-form interactive narratives and world-building. It pairs a Go backend and SQLite storage with a browser-based interface, supporting both single-user local setups and multi-user deployments.
+Chronicles Decree (the "ScrollCache Engine") is a local-first LLM chat platform built for long-form interactive narrative and world-building. It pairs a Go API server and three SQLite storage tiers with a browser interface, a server-owned prompt pipeline that keeps provider prefix caches reusable across turns, and an optional Python compression sidecar.
 
-**Scope:** Conceptual user overview and architectural guide. Current technical contracts live in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/subsystems/](docs/subsystems/); machine-generated facts (routes, schemas, defaults, components) live in [docs/generated/](docs/generated/).
+**Scope:** Conceptual user overview and architectural guide. Current technical contracts live in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the server aspect pages indexed in [server/docs/index.md](server/docs/index.md); machine-generated reference (routes, request shapes, database schema, defaults, packages, tests) lives in [docs/generated/](docs/generated/). Project layout is in [docs/layout.md](docs/layout.md), terminology in [docs/glossary.md](docs/glossary.md).
 
-> **Status Note:** Chronicles Decree is in active early development. Core systems are usable, though some workflows and UI edges are still being polished.
+> **Status Note:** Chronicles Decree is a pre-1.0 clean-room rebuild. Server domains for prompting, chat, party, card extensions, reply generation/streaming, images, guided generation, storage, providers, backups, and UI state are implemented and audited; the default UI is aligned to the generated server contract and verified against the development mock API plus one happy-path browser smoke; release bundles, Linux installer/systemd, container, and archives are assembled by the root build and `packaging/` assets. Data formats are not compatibility contracts yet: stale data fails loudly instead of migrating.
 
 ---
 
@@ -12,206 +12,163 @@ Chronicles Decree is an LLM chat system engineered with focus for long-form inte
 
 ### Why Chronicles Decree?
 
-Chronicles Decree avoids fragmented plugin ecosystems in favor of a unified foundation—engineered to keep long-form narratives fast, affordable, and coherent without sacrificing flexibility where it matters.
+Chronicles Decree avoids fragmented plugin ecosystems in favor of a unified foundation, engineered to keep long-form narratives fast, affordable, and coherent without giving up flexibility.
 
-- **One Flexible, Scope-Agnostic Card:** A single, modular Universe Card structure adapts to a 1-on-1 character chat, a focused scene, or a sprawling world simulation. Traditional character cards are generalized into a unified hierarchy: **Base Instructions** (the core anchor—whether a single character, a scene, or an entire world) → **Selectable Scenarios** (modular overlays that shift setting, rules, or scale) → **Greeting Variants** (curated openings), bundled with lorebooks and an optional cast. One shape supports 1-on-1 chats and sprawling multi-character simulations alike.
-- **Built-In Cache Stability (ScrollCache):** Standard sliding-window frontends cache fine until the context limit hits—at which point every new turn shifts the window and invalidates the entire prefix, while dynamic lore injections break caching mid-stream and bolted-on chunking extensions act as clunky patches. ScrollCache designs the prompt layout around prefix stability from the ground up, appending new turns and triggered lore into an open margin and rolling up history in deliberate batches so cache hits stay high, keeping costs and response latency low even in long sessions.
-- **Two-Tier Memory That Prevents Context Bloat:** Instead of dumping raw history into the prompt until the LLM loses the plot, Chronicles Decree actively shapes older context by distance:
-  - **Mid-Range Compression:** Tightens recent-but-aging turns to trim filler tokens while keeping dialogue, names, and formatting intact.
-  - **CoT Summaries for Older History:** Condenses distant turns into structured state snapshots so the model retains long-term continuity without getting lost in text bloat.
-- **Decoupled Multi-Connection Routing:** Main universe narration, individual party members, and image generation run asynchronously on independent connection profiles—letting you mix and match providers, models, and parameters per task without blocking chat flow unless there is narrative flow needs.
-- **Cohesive Story Tools Built In:** Lorebooks, regex triggers, a per-chat party roster, background image generation, timeline branching, history search, sharing bundles, and a payload inspector all share one unified data model instead of fragile third-party extensions.
-- **Local-First & Multi-User Ready:** Keeps all stories, cards, and media stored locally on your server while scaling cleanly from a private single-user setup to multi-user spaces with accounts, invitations, and admin controls.
+- **One Flexible, Scope-Agnostic Card:** A single Universe Card shape covers a 1-on-1 character chat, a focused scene, or a full world simulation. A card carries instructions and post-instructions, selectable **scenarios** (each with its own instructions, greetings, image style, and post text), optional lorebook/regex/tags, a cast of reusable character sheets, a gallery, and declarative card extensions. Traditional character cards generalize into this hierarchy instead of a separate card type; a character sheet is also reusable as the user's persona.
+- **Built-In Cache Stability (ScrollCache):** Most frontends cache well until a sliding window shifts or a dynamic lore injection changes the middle of the prompt, invalidating the whole prefix. ScrollCache structures every payload as a **cached prefix** (static blocks + scroll blocks + request-rule revision) plus a **volatile tail** that is rebuilt per request and never hashed. Prefix reuse is shared only when the prefix hash matches, so dynamic state (transient lore, extension values, current message, post instructions) never busts the cache. New turns and triggered lore roll into the prefix by append between deliberate rebuilds, and compressed/summary buckets keep long sessions inside the connection's context window.
+- **Two-Tier Memory That Prevents Context Bloat:** Recent rounds stay verbatim in the prompt; older rounds are compressed; the oldest residual occupies a summary head. Compression and summaries are separate from scroll bucket settings: a bucket set to zero never sends stored compressed or summary text. Stored summaries are written by model/command output (the shipped `<preplan>` rule or direct `/summary`/`/lastreply` commands), while overflow at rebuild collapses the oldest verbatim/compressed capacity into the summary bucket.
+- **Decoupled Multi-Connection Routing:** Main narration, each party member, grouped party turns, universe follow-ups, image prompt-writing, and guided generation can each resolve a different connection. Connections bind a model, options, tokenizer, context size, and scroll/party behavior; APIs carry endpoint, protocol, auth, and concurrency. Shared provider identity lets party and follow-up calls reuse the chat prefix, while specialized profiles get their own cache entries instead of overwriting the scene chain.
+- **Cohesive Story Tools Built In:** Lorebooks, request/response regex, promptbook supplements, quick replies, a per-chat party roster, a card extension store, background image generation with variants and entity galleries, chat branching, full-text history search, portable sharing bundles, guided artifact generation, and payload previews all share one data model and one server instead of third-party extensions.
+- **Local-First & Multi-User Ready:** Stories, cards, media, and databases stay in a local data directory. One installation can run in single-user mode (default) or multi-user mode with accounts, invitations, isolated profile spaces, step-up authentication, and admin controls.
 
 ### System Topology
 
 ```text
-Browser (Lit SPA + Optional Local ONNX Compression)
-  │  REST + SSE
-  ▼
-Go Server ───► Provider APIs (Chat, Images, Models)
-  │        └─► Optional Python Companion Sidecar (LLMLingua-2)
-  ▼
-SQLite (WAL Mode): System DB + Profile DB per Account + Chat DB per Session
+Browser UI (Vue 3 + OpenVue; Pinia; one SharedWorker sync host -> Dexie mirror + outbox)
+  |  REST + HTTP streaming (POST text/event-stream; seq ids; Last-Event-ID; idempotency keys)
+  v
+Go server (chronicles) ---> provider HTTP APIs (chat, images, models)
+  |                      \-> optional Python companion (loopback LLMLingua-2)
+  v
+SQLite tiers: App_Core.db + users/<id>/profile.db + users/<id>/chats/Chat_<id>.db
 ```
 
-- **Server:** Go backend serving static assets, REST/SSE endpoints, and SQLite3 databases (`WAL` mode) with zero browser-side database duplication. Multi-user mode adds accounts, sessions, invitations, profile spaces, and admin controls.
-- **Interface:** Vite + Lit single-page application featuring a workspace-dockable layout and client-side `@huggingface/transformers` ONNX execution.
-- **Companion Server (Optional):** Python sidecar running `LLMLingua-2` for server-side background compression when browser execution is unavailable or offloaded.
+- **Server:** Go API server owning REST resources, resumable LLM streams, the three SQLite tiers, backup/restore, the generic namespaced UI-state datastore, and a generic static host for UI theme folders. It is UI-agnostic: the default UI is a separate project, and alternative UIs share only the HTTP contract (starting with `GET /capabilities`).
+- **Interface:** the default UI project (`ui/default/`) is built with Vue 3.5, strict TypeScript, Vite, Vue Router, Pinia, Dexie 4, RxJS/VueUse, Zod, and OpenVue 1.2 with the Aura theme preset (light/dark only). One SharedWorker per origin owns transport, outbox drain, SSE stream consumption, Zod validation, and Dexie writes; tabs and popout windows are identical peers reading shared documents through `liveQuery`. Views can always rebuild from REST/state snapshots; stream deltas are materialized once in the shared client DB as documents (rows, live turn, jobs). See [ui/default/docs/functional-spec.md](ui/default/docs/functional-spec.md) and [ui/default/docs/blueprint.md](ui/default/docs/blueprint.md).
+- **Companion (Optional):** Python sidecar serving LLMLingua-2 prompt compression over a loopback HTTP API. The server supervises it asynchronously and falls back to a pure-Go heuristic when it is absent or not ready; missing Python never blocks server boot. See [companion/README.md](companion/README.md) and [server/docs/companion.md](server/docs/companion.md).
+- **Storage:** three isolated SQLite tiers with one owning manager and one handle per file (WAL mode, foreign keys, busy timeout, immediate write transactions): system `App_Core.db` (accounts, sessions, invitations, system config), profile `users/<id>/profile.db` (profile config, libraries, entities, card extension definitions, secrets, media index, UI state), and per-chat `users/<id>/chats/Chat_<id>.db` (settings, rows/log, chat lorebook, party roster, images, favorites/starred, search index, extension store data). Each tier versions its own schema and fails loudly on a newer schema. See [server/docs/storage.md](server/docs/storage.md).
+- **Streaming & actions:** LLM work is submitted as queued actions to per-owner FIFO queues (`POST /chats/{id}/actions`, `POST /characters/{id}/actions`, `POST /guided/actions`) with required `Idempotency-Key` headers. Each job exposes one ordered, resumable SSE log with monotonic `id:` sequence numbers, `Last-Event-ID` resume, a `snapshot` event on gaps, and exactly one terminal event. Cancel is a queued action; a dropped connection never cancels work. See [server/docs/streaming.md](server/docs/streaming.md) and [server/docs/http-api.md](server/docs/http-api.md).
 
 ### Recommendations & Notes
-- **Context Window:** Requires an **8K** minimum context window, performs well at **16K+**, and hits its sweet spot in the **32K–48K** range.
-- **Central Thread Model:** Built around a single primary narrative stream (the Universe/Main thread). Party companions participate natively inside that flow rather than acting as isolated peer-to-peer chat channels.
-- Take advantage of the connections profile but it can break cache if changing models or reasoning level. Highly recommend naming things like `GLM 5.3T Normal` and `GLM 5.3T Creative` when they share base settings but different preset config
+
+- **Set Context Size Explicitly:** Every connection must have a positive context size (or the chat must set one); there is no hidden fallback constant. The resolved max context window drives scroll budgets, trimming, and token counting. Model metadata is informational only.
+- **Central Thread Model:** A chat is built around one primary narrative stream (the scene/primary assistant). Party members and universe follow-ups are extra stages inside the same operation; they never open or advance a turn.
+- **Connections and Caching:** Cache identity is base URL + secret account + model + cache-affecting option variant, not the connection row id. When two connections differ only in cache-affecting options or model, name them distinctly (for example `Model Normal` and `Model Creative`). Switching connection identity selects a new cache entry; a rebuild drops the stored response-id chain.
 
 ---
 
 ## Installation & Security
 
-### Download & Run
-1. Download the release build archive for **Linux** or **Windows**.
-2. Extract the archive and launch the Chronicles Decree server binary.
-3. Open the local web interface URL printed in the terminal. *(Detailed installation and CLI flag guides will be added as builds stabilize.)*
+### Build, Package & Run
+
+Release bundles, archives, Linux installer/systemd units, and the container asset are assembled by root `scripts/` + `packaging/`; see [packaging/README.md](packaging/README.md) for installer flags, container usage, and env/flags precedence, and [server/docs/tooling.md](server/docs/tooling.md) for the build contract.
+
+1. **Build release bundles:** from the repository root, run `scripts/build.ps1` (or `scripts/build.sh`). It builds the default UI (`ui/default/`, base `/`), cross-builds `chronicles` for `linux-amd64` and `windows-amd64` with version `git describe --tags --always --dirty` (or `-Version`/`--version`), verifies the stamped binary version, and assembles `dist/<os>-<arch>/` containing the binary, `VERSION`, `defaults/` (copy of `server/defaults/`), `themes/default/`, `companion/` sources/setup scripts, and platform overlay files from `packaging/<os>/` (`install.sh`, `chronicles.service` on Linux). Pass `-Target <os>-<arch>` / `--target` to build one target.
+2. **Create archives:** run `packaging/archive.ps1` or `packaging/archive.sh` to wrap each bundle into `dist/chronicles-<version>-<os>-<arch>.tar.gz` (Linux) or `.zip` (Windows) with one top-level `chronicles-<version>-<os>-<arch>/` folder.
+3. **Run a bundle:** from `dist/<os>-<arch>/`, run `./chronicles` (`./chronicles.exe` on Windows); unset paths resolve next to the executable (`data/`, `defaults/`, `themes/`). Flags: `-data`, `-listen`, `-defaults`, `-themes`, `-default-theme` (default `default`), `-static-fallback` (default true), `-version`, plus companion setup flags `-companion-setup`, `-companion-setup-check`, `-companion-uv`, `-companion-cuda`, `-companion-force`. Environment equivalents: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`; flags override env. The default listen address comes from shipped app defaults (`127.0.0.1:8080`).
+4. **Linux install (systemd):** extract `chronicles-<version>-linux-amd64.tar.gz` and run `sudo ./install.sh`; `--check` validates the bundle and `VERSION`/`-version` without changes, `--dry-run` prints planned actions and the rendered unit. It creates the `chronicles` service user, installs to `/opt/chronicles`, prepares `/var/lib/chronicles` (`0700`), and installs/enables `chronicles.service`.
+5. **Container:** after `dist/linux-amd64/` exists, `docker build -f packaging/container/Dockerfile -t chronicles:<version> .`; the image runs as uid/gid `10001` with `/var/lib/chronicles` as a volume and verifies `VERSION` before exec.
+6. **Optional companion:** run `chronicles -companion-setup` (or `companion/setup.sh` / `companion/setup-windows.ps1`), then restart the server; see [companion/docs/setup.md](companion/docs/setup.md) and [companion/README.md](companion/README.md). Without Python, the server still compresses with its heuristic provider.
+7. **Verify, docs, browser smoke:** root `scripts/verify.ps1` (or `.sh`) runs server and UI verification (gofmt/vet/build/test, docsgen `-check`, UI typecheck/tests/contract checks); `scripts/docs.ps1` regenerates `docs/generated/` (never hand-edit it); `cd ui/default && npm run smoke:browser` runs the single Playwright happy-path smoke against the dev mock (one-time `npx playwright install chromium`; not part of `verify`/CI).
+
+Open the listen URL printed in the log. The first-account setup flow is available only from loopback when no account exists.
 
 ### Privacy & Remote Access
-- **Local-First Privacy:** All chats, cards, media, and databases stay locally on your server. Data is sent only to the LLM and image provider APIs you explicitly configure.
-- **Remote Connections:** Basic authentication and session controls are built in. When accessing your server remotely across devices, route traffic over a private mesh VPN or tunnel such as **Tailscale** or **NetBird**.
+
+- **Local-First Data:** Chats, cards, media, and databases stay in the configured data directory. Story content is sent only to the LLM/image provider APIs you configure. Model metadata is cached locally from a periodic snapshot refresh (24h TTL; failed refreshes keep the prior cache).
+- **Accounts & Sessions:** single-user mode is the default; multi-user mode adds accounts, hashed invitations, and admin controls. Passwords use PBKDF2-SHA256 with per-password salt; sessions use short-lived HttpOnly SameSite cookies with rotating refresh tokens (replay outside a grace window revokes the session family); sensitive actions can require password step-up; verification attempts are throttled.
+- **Secrets at Rest:** provider credentials are write-only and encrypted per profile with AES-256-GCM using a per-profile key file. Secret listings expose only metadata, and deleting a secret or API row is refused while referenced. Backups include the session signing key and profile secret keys, so store backups privately.
+- **Remote Access:** the server listens on `127.0.0.1:8080` by default. Static UI files load without a session, while every API call authenticates. When exposing the server beyond localhost, place it behind a private mesh VPN or tunnel such as Tailscale or NetBird (or a TLS-terminating reverse proxy). See [server/docs/security.md](server/docs/security.md).
 
 ---
 
 ## ScrollCache & Memory Pipeline
 
 ### How ScrollCache Works
-- **Compacted Scroll Base:** Freezes your static instructions, active scenario, baked lore, CoT summaries, and older history into an immutable prompt prefix to maximize provider prefix-cache hits.
-- **Living Append Margin:** On normal turns, newly aged verbatim turns and newly triggered static lore append cleanly to the bottom of the cached prefix without invalidating earlier tokens.
-- **Rebuilt Volatile Tail:** Single-turn probability rolls, user volatiles, recent verbatim turns (`MRT`), your current message, and post-instructions attach dynamically at the very end on every request.
-- **Smart Rebuild Triggers:** A full prefix re-bake occurs only when static lore is edited, the provider cache TTL expires (e.g., idle gap > 5 minutes), turns since last rebuild hit the threshold (`RBT`), or the payload approaches the max context window (`MCW`).
 
-#### Normal Turn Flow (Cache Hit + Margin Append)
+- **Structural Prompt Order:** Prompt blocks come from fixed contributors and scoped blocks filtered by surface (`user`, `party`, `universe`); there is no loose anchor/preset table. The `scene` profile order is: instructions, example, promptbook, scenario, chat define, party cast, baked lore (static), then scroll blocks (summary head, compressed middle, verbatim history, lore appends), then transient lore, action writer, volatile history turns, extension state, post instructions, and the main slot. Profiles are `scene`, `party-piggyback`, `party-short`, `universe-party`, `universe-short`, and `image-textgen`, each owning exact block order, trim/hash boundaries, grouping, and cache hints. See [server/docs/prompting.md](server/docs/prompting.md) and [server/docs/prompting-cache.md](server/docs/prompting-cache.md).
+- **Cached Prefix, Shared Key:** The prefix hash covers static blocks + scroll blocks + request-rule revision. It never covers transient lore, action writer, volatile history turns, extension state, post instructions, or the main slot. The prompt cache key is derived from `(chat, provider identity, prefix hash)` and is shared only when prefixes are identical. A separate main key gates response-id reuse on the per-entry chain keyed by `(chat, provider identity, surface, grouping, profile, scope ID)`, so party members, groups, universe follow-ups, and image prompt-writing never share or overwrite the scene chain. Cache hints fail closed.
+- **Rolling Append vs. Rebuild:** A rolling append keeps the entry's static + scroll prefix and evaluates triggers for committed turns that are new since the entry was last built, appending living lore within the append budget. A full rebuild recomputes all buckets, lore baking, and the prefix hash. Rebuild triggers are: never built, dirty invalidation, cache TTL expiry, activity gap over 300 seconds, turns since rebuild, or total + pending tokens exceeding the max context window. Defaults: cache TTL 24h, entry death TTL 7d, activity gap 5 minutes, turns-since-rebuild auto-scaled between 4 and 32 by context size (`rebuild_turns: 0` = auto).
+- **Budgets:** Allocation order is instructions -> current turn -> recent rounds -> lore, with the remainder split into recent headroom (`R`), verbatim (`V`), compressed (`C`), and summary residual (`S`). Simple mode (default) scales shares by context window size (`ramp_min=8192`, `ramp_max=65536`); the Traditional preset zeroes compressed/summary buckets for a plain verbatim payload; Advanced mode takes manual shares summing to at most 100%. If instructions + current turn exceed the window it is a hard error naming the tokens; instructions are never silently truncated. Overflow trims non-`ignore_budget` lore first, then recent rounds down to half, then reports a hard error. `ignore_budget` lore is exempt from the lore ceiling but never from the context window.
+- **Tokenization:** connection tokenizer choice -> model-name encoding inference -> default BPE encoding -> conservative rune-count fallback. Counts are connection-specific. See [server/docs/prompting-scroll.md](server/docs/prompting-scroll.md).
+
 ```mermaid
 flowchart LR
-    subgraph TurnInput ["Turn Start (Cache Valid)"]
+    subgraph Prefix["Cached prefix (hashed -> prompt cache key)"]
         direction TB
-        PREV(["Previous LLM Response"])
-        PROMOTE["1. Push response to MRT<br/>2. Promote aged MRT turn & new static lore to Append Margin"]
-        PREV --> PROMOTE
+        S["Static blocks: instructions, example, promptbook, scenario, chat define, party cast, baked lore"]
+        H["Scroll blocks: summary head, compressed middle, verbatim history, lore appends"]
+        S --> H
     end
-
-    subgraph CachedPrefix ["CACHED PREFIX (Base Locked, Margin Appended)"]
+    subgraph Tail["Volatile tail (rebuilt every request, never hashed)"]
         direction TB
-        subgraph Static ["1. Static Anchor (Cache Hit)"]
-            S1["Instructions & Card -> Scenario -> Party & Baked Lore"]
-        end
-        subgraph Scroll ["2. Scroll Context Window (AT Budget)"]
-            direction TB
-            SC1["Summary Head (S) -> Compressed Middle (C) -> Verbatim Base (V)"]
-            SC2["Living Append Margin (R Headroom)<br/><i>+ Promoted turns & newly triggered lore</i>"]
-            SC1 --> SC2
-        end
-        Static --> Scroll
+        T["Transient lore -> action writer -> volatile history turns -> extension state -> post instructions -> main slot"]
     end
-
-    subgraph RebuiltTail ["REBUILT EVERY TURN (Detached & Re-attached)"]
-        direction TB
-        subgraph Transient ["3. Transient Data"]
-            TR1["Probability Rolls & Single-Turn Refs"]
-        end
-        subgraph Volatile ["4. Volatile Tail"]
-            V1["User Volatiles -> Recent Verbatim Turns (MRT) -> Current Turn -> Post-Instructions"]
-        end
-        Transient --> Volatile
-    end
-
-    PROMOTE --->|"Append to Margin"| SC2
-    CachedPrefix --->|"Attach Tail"| RebuiltTail
-    RebuiltTail -->|"Emit Payload (<= MCW)"| LLM(["LLM Provider API"])
-    RebuiltTail -.->|"Overflow (> MCW)"| REBUILD(["Trigger Rebuild Flow"])
-```
-
-#### Rebuild Flow (Prefix Regeneration)
-```mermaid
-flowchart LR
-    subgraph Triggers ["Rebuild Triggers (Bake Checkpoint)"]
-        direction TB
-        T1["New / Dirty Static Lore"]
-        T2["Idle Gap > 5m (Cache TTL)"]
-        T3["turnsSinceRebuild >= RBT"]
-        T4["Payload + Pending > MCW"]
-    end
-
-    subgraph CachedPrefix ["RE-BAKED PREFIX (Full Prefix Regeneration)"]
-        direction TB
-        subgraph Static ["1. Static Anchor (Re-baked)"]
-            S1["Instructions & Card -> Scenario -> Party & Baked Lore"]
-        end
-        subgraph Scroll ["2. Scroll Context Window (Windows Slid)"]
-            direction TB
-            SC1["Summary Head (S) -> Compressed Middle (C) -> Verbatim Base (V)<br/><i>(Folded prior margin & slid to AT budget)</i>"]
-            SC2["Living Append Margin (R Headroom)<br/><i>Reset / Empty Headroom</i>"]
-            SC1 --> SC2
-        end
-        Static --> Scroll
-    end
-
-    subgraph RebuiltTail ["REBUILT EVERY TURN (Attached to Fresh Prefix)"]
-        direction TB
-        subgraph Transient ["3. Transient Data"]
-            TR1["Probability Rolls & Single-Turn Refs"]
-        end
-        subgraph Volatile ["4. Volatile Tail"]
-            V1["User Volatiles -> Recent Verbatim Turns (MRT) -> Current Turn -> Post-Instructions"]
-        end
-        Transient --> Volatile
-    end
-
-    Triggers --->|"Compact, Slide Windows & Bake"| CachedPrefix
-    CachedPrefix --->|"Attach Tail"| RebuiltTail
-    RebuiltTail -->|"Emit Fresh Payload (<= MCW)"| LLM(["LLM Provider API"])
-    RebuiltTail -->|"If > MCW: Error if trim/compact hits limit"| CachedPrefix
+    Prefix -->|"Attach tail"| Tail -->|"Send payload"| LLM["LLM provider API"]
 ```
 
 ### Two-Tier Memory Compression & State Tracking
-- **Background Narrative Compression (LLMLingua-2):** Older messages are tightened asynchronously in the background—removing filler tokens while preserving formatting, dialogue quotes, and proper names. Compression runs locally in your browser via ONNX by default (with automatic server sidecar fallback) and falls back seamlessly to verbatim text if a rebuild occurs before compression completes.
-- **Inline Scene Tracking (`<preplan>`):** At the beginning of each reply, the model logs a concise telegraphic snapshot of locations, active characters, inventory shifts, and timers. This block is hidden from the chat transcript and stored as a durable summary so long stories retain continuity after raw turns scroll out of context.
-- **Ranked History Search:** Built-in ranked search lets you query past story events across long sessions without manually scrolling through hundreds of turns.
+
+- **Compressed Middle and Summary Head:** Older turns outside recent rounds are eligible for compressed text and summaries. Scroll uses stored `compressed_text` and `summary` only when the owning bucket is enabled and the text exists; otherwise it falls back to the original text. Text edits, deletes, and selection flushes clear compressed/summary state.
+- **Background Compression:** A per-space server-side compression worker scans registered chats oldest-first, skips locked, leased, empty-source, newest, and short turns, acquires a lease, calls the compression provider outside the chat session, and writes with compare-and-swap. The provider is the LLMLingua-2 companion when healthy, otherwise the pure-Go heuristic. One lease protocol is shared with the optional browser worker so two writers never win the same row; stale writes are rejected. Server compression policy is system/admin-owned (enabled, allowed profiles/rates, limits, opt-out), while profile settings hold the default client compression knobs and whether to use server compression. Disabling compression never auto-clears stored compressed text. See [server/docs/companion.md](server/docs/companion.md).
+- **Inline Scene Tracking (`<preplan>`):** Shipped profile defaults include a final instruction asking the model to open with a compact telegraphic `<preplan>` block (location, actors, changes, clock) plus a response regex rule `preplan_summary` that hides the block from the visible reply and writes it as the newest reply's summary (`/lastreply self $1`). The block is a profile default, not a hard-coded parser: disable or edit the rule to keep the block visible or omit the summary, and Scroll falls back to compressed or original text. See [server/docs/defaults-seed.md](server/docs/defaults-seed.md) and [server/docs/actions.md](server/docs/actions.md).
+- **Full-Text History Search:** Committed rows are indexed in the same transaction as row writes and searchable per chat or across a profile; search reads never alter chat state or enter prompts.
 
 ---
 
 ## Key Features
 
-### Providers, Connections & Async Request Pooling
-- **Two-Layer Configuration (No Duplicated Keys):**
-  - **APIs** define provider credentials (protocol, base URL, auth, headers, and master concurrency caps).
-  - **Connections** bind specific capabilities on top of an API (chat, image, compression, guided generation), including model ID, tokenizer, generation parameters, and per-profile concurrency. One API can back multiple chat and image connections simultaneously.
-- **Provider Presets & Metadata Enrichment:** Includes presets for OpenAI-compatible endpoints, KoboldCpp native, OpenRouter, and NanoGPT. Model catalogs are enriched daily from a cached LiteLLM metadata snapshot (with offline fallback) to surface context limits, output caps, pricing, vision flags, and reasoning support.
-- **Token Counting:** Uses exact BPE tokenizers (`cl100k_base` / `o200k_base`) per connection, falling back to rune counting for unknown encodings.
-- **Adaptive Concurrency & Async Execution:** Long-running tasks like image generation never block chat streaming. Traffic is isolated into adaptive pools per `(base URL, account, model, provider)` tuple—enforcing strict 1-in-flight limits per entity, backing off automatically on HTTP 429 rate limits, and probing upward to recover throughput.
+### Providers, Connections & Async Request Pools
+
+- **APIs and Connections (No Duplicated Keys):** An API row holds protocol, base URL, endpoint mode (`api` stored URL, `fixed` host/port, `client` requesting client IP/port), auth header mode, extra headers, and max concurrency. A connection binds protocol-capable model settings on top: type, model, tokenizer, typed options, routing, multimodal/image fields, context size, scroll/party fields, and max concurrency. Effective concurrency is the minimum of API and connection limits. One API can back multiple connections.
+- **Closed Protocol Registry:** `openai`, `openrouter`, `nanogpt`, and `koboldcpp` each own request framing, tolerant SSE parsing, model listing, and health checks. Unknown protocols are rejected on write; there is no silent fallback to another protocol. Regex transforms are not transport concerns: request rules run in the prompt renderer and response rules in the reply pipeline.
+- **Model Catalog & Tokenizers:** One model-info owner caches a periodic model metadata snapshot (24h TTL, background refresh, prior cache kept on failure); upstream provider model lists are cached similarly. Lookup precedence is exact `provider/model`, then `model`, then base before suffix. See [server/docs/providers.md](server/docs/providers.md).
+- **Jobs, Queues & Adaptive Pools:** One scheduler per profile runs jobs by priority (text > future TTS > image, FIFO by creation). Job admission checks a target lock, API slots, connection slots, and adaptive pool capacity; defaults are 2 API slots, 1 connection slot, caps of 32 global and 32 per chat. Pools key by provider identity (base URL, secret account, provider routing, model), track concurrency and cooldown, and probe upward. Retries happen only before the first delta, bounded by `generation.adaptive.max_attempts`, with `throttled` events carrying attempt, retry-after, and network flag. Queue saturation returns 429 `queue_full`; conflicting live targets return 409 naming the live action/job. See [server/docs/generation.md](server/docs/generation.md).
 
 ### Universe Cards & Data Scopes
-- **Modular Instruction Blocks:** Cards support toggleable instruction and post-instruction blocks with preset defaults, plus **Required** blocks that remain locked on across sessions.
-- **Scenario Switching:** Selecting a scenario applies custom scene instructions, visual `image_style` biases, and curated greeting variants without duplicating the base card.
-- **Bundled Assets & Regex:** Cards package their own default character cast, image galleries, and per-chat toggleable regex text-processing rules.
-- **Four-Tier Configuration Hierarchy:**
-  1. **Application:** Global bootstrap settings and base prompt definitions (`defaults/configs`, `defaults/defines`).
-  2. **Static:** Shared universe/character templates, universe lorebooks, and reusable Promptbook supplements (`instruction` static or `post` volatile tail scoped to `user`, `party`, or `universe`).
-  3. **User:** Personal default settings and reusable User Lorebooks. Resetting your profile (*Settings -> Profile*) restores starter content while preserving your API credentials.
-  4. **Chat:** Session-specific overrides, chat lorebooks, and active party rosters.
+
+- **Modular Card Content:** Cards carry toggleable instruction and post-instruction sets (`default_toggle` and `required`; required sets cannot be chat-disabled; each set has a surface scope), an example block, selectable scenarios with instructions, greetings, image style, and post text, a cast list of character sheets, a gallery, optional lorebook/regex/tags, and card extension definitions. Greeting variants live in chat settings; only the current scenario's newest greeting is variant-selectable, and greetings are never regenerated. Cards never embed promptbook references.
+- **Configuration Scope Chain:** `application -> profile -> profile domain (selected connection/card/scenario) -> local (chat/request)`. A missing narrow value inherits; explicit clear/null restores inheritance; request scope is one-shot. Server operations (listen, auth policy, transport limits, server compression policy) belong to the application scope; user settings and LLM connections/API accounts belong to the profile; chat settings are typed sparse overrides, with selected keys (universe, scenario, connection, promptbook refs, greetings) materialized as creation snapshots. Unknown keys and wrong-tier keys are rejected. See [server/docs/configuration.md](server/docs/configuration.md).
+- **Shipped Defaults & Provenance:** `server/defaults/` ships runtime config catalogs (`configs/app.jsonc`, `configs/profile.jsonc`, `configs/scroll.jsonc`), strict defines (`defines/guided_*.jsonc`, `defines/promptbook.jsonc`), and template catalogs (seed universes and characters). One seed manager materializes missing leaves into profile config with per-leaf provenance (`seeded`, `edited`, `missing`, source version/hash); reruns never overwrite edited leaves; reimport resets selected leaves/subtrees; profile reset clears content and UI state while keeping or clearing connections/secrets only by explicit flag. Shipped defaults are strictly schema-validated at startup; missing or unknown keys fail boot. See [server/docs/defaults-seed.md](server/docs/defaults-seed.md).
+- **Promptbook, Quick Replies & Regex:** Promptbook entries are named profile-owned supplements (placement `instruction` or `post`, scope set) referenced from profile/chat settings and merged profile-first then chat, with per-chat toggles/mutes. Quick replies are profile snippets with a unique `/shortcut`, optional category and order; the command registry reserves names and aliases. Regex has one request section and one response section with per-side target sets; card rules merge before profile rules and chats disable rules by id. Request rules run per block after macros and before trimming; response rules rewrite raw generated text before storage, collect commands, and are mirrored by the stream gate (final provider text is authoritative).
 
 ### Lorebooks & Starred Entries
-- **Rule-Based Entries:** Only a `description` is required. Entries without trigger conditions act as **Always-On** context; adding keywords, turn cadences, BM25/semantic matching, or probability rolls makes them conditional.
-- **Three Active Scopes:** **Chat** (session-specific), **Universe** (tied to the active card), and **User** (reusable books attached via `lorebook_refs`), plus an aggregate `/lorebooks` view.
-- **Cache-Safe Placement & Recursion:** Static and matched entries append cleanly to the ScrollCache margin without breaking cached prefixes, while probability and transient entries sit in the late transient block ordered by priority. Matched entries can recursively trigger connected lore up to `recursion_max` with loop protection.
-- **Starred Lore Shortlist:** Pin up to 24 important lore entries per chat via the **Starred** overlay (`+ new note` creates an immediate every-turn transient note). Starring static entries warns before pinning, as edits inject an update directive into the volatile tail.
+
+- **Entry Model:** A lorebook is a named collection of entries grouped by home: `G1` chat, `G2` universe, `G4` user, `G5` character sheet (`G3` reserved). Chat resolution order is G1 snapshot, G2 active card embedded lore, then G4 user books and G5 character entries. Character sheets synthesize description, notes, and extra entries into entries. Only `description` is required.
+- **Triggering:** Explicit `enabled:false` never fires. Methods combine with OR in order: cadence -> keyword/score -> probability; the first satisfied wins. Keyword matching fires first, with BM25 score fallback over the same scoped text when enabled; entries without keywords never scan. No configured method means always-on (an explicit `probability:0` disables that method without falling back). Probability rolls at most once per pull and never during recursion; a probability hit makes the entry transient. Recursion is keyword-only, bounded by config, with loop protection. Entries declare prompt `surfaces` (`user`, `party`, `universe`) independently of trigger scan scope. See [server/docs/prompting-lore.md](server/docs/prompting-lore.md).
+- **Placement & Budgets:** Static/baked entries render once at rebuild; living entries append or update in scroll on later turns within an append budget; transient entries render in the transient section every pull and re-roll on regeneration. Tags `[G#,R#]` identify and dedupe entries; trigger matching uses original text while rendering uses effective (possibly compressed) text. The lore ceiling is `min(lore_tokens, lore_percent * context / 100)` as a soft trimming pool; actual usage is charged to the window. `ignore_budget` entries are hard inserts exempt from the ceiling but never from the context window. Over-cap living appends are deferred per pull rather than forcing a rebuild; `(Updated)` entries always append so edits are visible. Malformed stored entries are skipped, never breaking assembly.
+- **Starred Lorebook Notes:** Chat-scoped quick notes are a simplified view over ordinary lorebook entries (typically transient, `ignore_budget`, always-on). They render through the normal transient lore path, not a separate prompt block; attaching an existing entry is reference-only while creating a new note adds a `G1` chat entry.
 
 ### LLM Party (Multi-Character Companions)
-- **Per-Chat Roster:** Build a custom party for any session (`Member 0` is always the user) from Universe card casts, personal characters, or shared imports.
-- **Generation Modes:** Run active party members sequentially, in parallel, or in a **Consolidated Group Turn** that generates all companion responses in a single API call to save tokens and preserve cross-character cohesion.
-- **Normal vs. Sticky Scene Mode:** In *Normal* mode, companion triggers evaluate independently each turn. In *Sticky* mode, characters track whether they are actively "onstage"—entering via name mentions or toggles, chiming in via turn cadence or probability rolls while present, and stepping offstage when dismissed.
-- **Flexible Universe Reactions:** Configure the main Universe narrator to react to party members immediately (individually or batched) or alongside your next message. Companions can share the Universe's model to maximize prompt caching or use dedicated connections.
 
-### Image Generation & Prompt Commands
-- **Non-Blocking Direct & Two-Stage Generation:** Supports direct text-to-image (`/image <prompt>`), multimodal context-to-image, and two-stage context-to-prompt-to-image (`/img <focus|text>`, where focus supports `free`, `blank`, `env`, `user`, `npc`, `active`, or custom instructions).
-- **Prompt Macros & Metadata Commands:** Built-in commands (`/party`, `/db get|set`, `/lastreply`) and macros (`{{user}}`, `{{universe}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{self}}`, `{{image_model}}`). An optional `<db>` action toggle lets the model read or update committed reply summaries directly.
-- **Style Precedence:** `Built-in defaults` → `user.config.image` → `active scenario image_style` → `image target connection` → `chat override`.
-- **Image Lab:** *Debug -> Images* provides a sandbox for testing direct and two-step prompts and inspecting job queues.
+- **Per-Chat Roster:** A chat hosts party members referencing character sheets. Row 0 is the user/persona (selected via profile `party.user_character_id` or a selected persona). Each member carries enabled state, sheet, connection id, typed overrides (`response_connection_id`, `generation_connection_id`, `instruction_append`), triggers/toggles, and flow state (`present`, `last_spoke`). NPC ids come from a non-recycling roster counter. `party.enabled` is sparse: absent means enabled (opt-out), only explicit false disables. See [server/docs/party.md](server/docs/party.md).
+- **Response Modes & Presence:** Party response modes are `individual` (one call per selected member), `individual-turn` (one member per turn), and `grouped` (one call parsed into `<turn character="Name">...</turn>` sections, one row per member). Universe follow-ups can be `user` (no call; notice when members were selected), `grouped`, or `individual`. In `sticky` trigger mode a present member stays onstage until an `OFFSTAGE` output or removal; `normal` members fire solely through triggers. Trigger grammar covers `always`, `keyword:<csv>`, `turn:<scope>:<every>`, `probability:<0..1>`, `toggle:<name>`, and active-label fallback; no triggers and no toggles fires every turn.
+- **Stages, Cache & Connection Precedence:** Party and universe follow-up stages run as later stages of the owning text operation (no separate jobs), reserve positions before calls, and never open or advance a turn. Each member, group, and universe follow-up has its own scope ID and cache entry. Party calls use the `party` surface: `party-piggyback` reuses the chat prefix when the call shares the chat's provider identity and connection `party.specialize` is false, otherwise `party-short` uses its own leading prefix and window cap. Connection resolution for party call kinds (first non-empty wins): member override/connection -> chat party override -> profile role default (`party.role.response_connection_id` for member responses, `party.role.generation_connection_id` for grouped party and universe follow-ups) -> chat connection. An unresolved connection is a typed `not_configured` stage error, never a hidden default.
+
+### Image Generation, Media & Prompt Commands
+
+- **Chat Images:** Image rows are first-class history items beside chat rows: they anchor to a turn by id, share the chat's position scale, and interleave by position, but never enter the chat log, prompt text, or scroll. Statuses are `queued`, `generating`, `ready`, `error`, `cancelled`. Variants are created by `image.regenerate` as a new row in the same `variant_of` group; the source row is untouched. Prompt text and resolved fields persist on the row before the provider call so failures record what was attempted. See [server/docs/images-media.md](server/docs/images-media.md).
+- **Modes & Backends:** Chat image actions use `mode: scene | focus | raw | edit`. `raw` requires a prompt and skips text generation; any explicit prompt skips text generation; empty-prompt `scene`/`focus` calls the chat connection through the `image-textgen` profile (own cache entry and response chain, capped by profile `image.max_tokens` and `image.max_turns`). Backend selection is a closed set: image-type connections use an OpenAI-style two-step `/images/generations` call; chat-type connections use native chat-completions image modality; unsupported protocols fail typed with no silent fallback. Settings resolve profile defaults -> chat sparse overrides -> action/row overrides once per job.
+- **Entity Galleries & Media Store:** Characters and universes own galleries (PNG/JPEG/WebP/GIF upload, tags, note, caps such as 8 MiB per file). Bytes live under `<spaceDataDir>/media/` with relative paths, containment guards, and a closed sniffed MIME-to-extension set; delivery routes serve a private cache header. Entity image generation builds a deterministic prompt from entity metadata with no chat cache entry. See [server/docs/http-api.md](server/docs/http-api.md) and [server/docs/images-media.md](server/docs/images-media.md).
+- **Commands (Fire-and-Forget):** Slash commands are deterministic in-band controls parsed and executed once; there is no model tool-call negotiation, and provider tool calling may later become an optional adapter. Current composer commands include `/image` (submits an image action with mode scene/focus/raw/edit; result is a started job), `/party` (submits the party-block generation action), `/db chat turn <selector> [field] <value>` (generic data command on committed rows: fields `summary` and `compressed_text`, selectors on owner/turn/role/origin/lastreply), aliases `/summary` and `/compress`, generated/rule-only `/lastreply <identity> <text>`, `/store <ext_uid> <namespace> <entry> get|set|delete` for extension records, and UI-local `/search` and `/roll`. Quick replies insert or send text and never shadow reserved command names.
+- **Response Regex, Action Tags & Macros:** Response rules run before storage, rewrite generated text, and can emit commands; shipped seeds route `<image>` tags to `/image $1` (`image_tag`) and `<preplan>` blocks to `/lastreply self $1` (`preplan_summary`). Registered action tags are hidden during streaming, stripped from stored text, and dispatched once after commit; unknown tags stay visible. Commands run once after commit and their failures never fail the reply. Built-in macros (single pass, never recursive): `{{user}}`, `{{universe}}`, `{{self}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{firstnotuser}}`, `{{image_model}}`. See [server/docs/actions.md](server/docs/actions.md).
+
+### Guided Generation & Card Extensions
+
+- **Guided Artifacts:** Guided generation turns a short brief into a structured, schema-validated artifact for the closed set of kinds `universe`, `scenario`, `greeting`, `character` (new kinds stay declarative). Each kind resolves a template and JSON schema from shipped defines (`defaults/defines/guided_<kind>.jsonc`) -> profile override -> per-request override (never persisted). `POST /guided/preview` renders the prompt and checks fit synchronously with the connection tokenizer and limits without calling a provider; generation runs as a streamable, cancelable `card` action on the `guided` owner queue. The server parses JSON (balanced, fenced, or JSONC blocks) and validates schema and kind contract; malformed or truncated output returns a typed 422 `guided_invalid` with a truncated raw tail. No guided session lives on the server: the UI stepper holds request state and saves accepted artifacts through normal library routes. See [server/docs/guided.md](server/docs/guided.md).
+- **Card Extensions (Extension Store):** A universe card may declare extensions as declarative content (`ext_uid`, namespace schemas/fields, command metadata hints, init, display hints, prompt order) with no executable card code. Each chat stores records in one table keyed `(ext_uid, namespace, entry)` with schema validation, revisions, compare-and-swap updates, and caps; missing definitions preserve records but skip injection. The store is a low-criticality sandbox: it never writes chat rows, config, entities, or secrets. Mutations arrive only through the reserved `/store` command (from the composer or captured from model output by regex/action rules). Current records are re-rendered each pull as a volatile tail contributor after volatile history and before post instructions, excluded from the prefix hash, so extension updates never invalidate cached prefixes. The UI shows a generic table from definition metadata by default, with trusted renderer hooks for richer views. Branching copies records; chat delete removes them. See [server/docs/extensions.md](server/docs/extensions.md).
+
+### Multi-Window UI & UI State
+
+- **One Surface Registry, Many Hosts:** Every surface has one definition and can run in a rail/panel, overlay/dialog, page, or its own real browser window (`/popout/<surface>`, plus whole page routes opened in new windows) for multi-monitor use. Windows are peers that pin their context and share one sync layer; OS window management handles placement and geometry, with no in-page floating window manager or drag/z-order system. Reopening focuses an existing tracked window when allowed. Guided generation is a transient dialog, not a popout.
+- **Progressive Disclosure & Appearance:** Common controls come first, while every setting, raw/JSON editor, host choice, and secondary panel stays reachable from menus, the command palette, or an Advanced section. One theme preset (Aura) with light/dark only; no theme designer or custom CSS pipeline. Browsers without SharedWorker get a capability notice screen; there is no in-tab fallback.
+- **Server UI-State Datastore:** Any UI persists layout, preferences, open instances, host choices, and per-surface view state in one server-side table addressed `(ui, namespace, key, scope)` with revisions, RFC 7396 patches, object guards, caps, entity-scope cleanup, and one ordered per-profile change feed. The server never interprets values; the Sync layer materializes rows in Dexie and updates them via the feed. See [server/docs/ui-datastore.md](server/docs/ui-datastore.md).
+- **UI Integration Status:** Slices S1-S4 plus real-contract alignment (U) are implemented: `docsgen` emits `docs/generated/http-contract.json`, `npm run contracts:gen` generates `src/contracts/wire.generated.ts` alongside `src/contracts/route-table.json`, and the dev mock API implements the full generated contract (strict validation, cookie auth, SSE, multipart/raw entity-media uploads). The single Playwright happy-path smoke lives in `ui/default/tests/smoke.spec.ts` (`npm run smoke:browser`, outside `verify`/CI). See [ui/default/docs/functional-spec.md](ui/default/docs/functional-spec.md) and [ui/default/docs/blueprint.md](ui/default/docs/blueprint.md).
 
 ### Identity, Branching & Sharing
-- **Collision-Safe Identity Prefixes:** Created universes and characters receive a UTC date-code prefix (`base36((YY*366)+dayOfYear)` + optional slot `[0-9@A-Z]`, e.g., `7L7_Mira`, `7L70_Mira`) as their storage key while displaying clean names in the UI.
-- **Non-Destructive Chat Branching:** Branch any story from a specific turn (`POST /chats/{id}/branch`) to copy settings, history, party members, chat lore, starred notes, and images into an independent timeline.
-- **Portable Sharing Bundles:** Export and import single entities via JSON bundles or package universes/characters with bundled casts and image assets into `tar.zst` archives (with `skip`, `overwrite`, and `copy` collision modes). Secrets and API keys are never exported.
+
+- **Collision-Safe Identity:** Universes and characters get a canonical name `<datecode>[<slot>]_<display>` stamped by one identity manager (for example `7L7_Mira`, `7L70_Mira`); display names never start with a date code. All entities carry `created_by`, a dotted content version, tags, timestamps, and compare tokens; version upgrades require the same creator and a strictly higher version. Importing/copying allocates or preserves prefixes by rule.
+- **Non-Destructive Chat Branching:** Branching from a turn copies settings, party roster, favorites/starred refs, chat lorebook, card extension data, rows `(position, id)` up to the target, and image rows anchored or positioned inside the copied prefix along with their media files, leaving the source untouched. A mid-turn cut produces a shorter tail. Chat delete removes owner media and profile-scoped rows.
+- **Portable Sharing Bundles:** JSON bundles (`format`, `version`, `kind`, `items`) cover universes, characters, promptbook entries, and lorebooks; tar.zst archives cover universes and characters with a manifest (per-file size and SHA-256, one root folder per entity, traversal/symlink/duplicate checks, entry and size limits). One import decision contract validates every item first, classifies each (missing -> add; identical fingerprint -> duplicate; same creator and newer version -> update even in skip mode; otherwise skip/overwrite/copy), and applies writes atomically. Shared drop folders hold `.json`/`.md`/`.txt`/`.zst` files with size caps and never auto-import or auto-export. Bundles never carry secrets or credentials; unresolved references are reported. See [server/docs/libraries-sharing.md](server/docs/libraries-sharing.md).
+- **Optional Backups:** Admins can create, list, inspect (details + manifest), delete, and stage restores of backups (system DB plus profile/chat snapshots and remaining data files such as media); backup download is not offered. A staged restore is applied at startup with a journaled swap/rollback and marks the server restart-required; an interrupted restore never serves half-restored state. See [server/docs/storage.md](server/docs/storage.md).
 
 ---
 
 ## Roadmap & Future Explorations
-- **Shorthand Macros:** Compact dice and roll syntax (e.g., `/d{{base}}` as shorthand for `/roll d{{base}}`).
-- **Voice Integration:** Text-to-Speech (TTS) playback and Automatic Speech Recognition (ASR) voice input.
-- **Specialized Concurrent Trackers:** Dedicated background connection slots using post-prompt instructions and regex parsing to track inventory, goals, and relationships without affecting main narrator reasoning.
-- **Optional Web Search Pulling:** Controlled external search lookups for grounded settings.
-- **Alternate Modes:** Exploring dedicated workflows for guided novel writing and equal-weight peer-to-peer party chat.
 
----
+Current plans and status live in [docs/plans/PLAN.md](docs/plans/PLAN.md) and [docs/plans/recreation.md](docs/plans/recreation.md); deliberately dropped legacy features are recorded in [docs/dropped.md](docs/dropped.md). Release bundles, packaging assets, and cutover are complete; remaining work and reserved seams:
 
-## License
-
-Chronicles Decree is licensed under the **PolyForm Noncommercial License 1.0.0**.
-Incorporated third-party components retain their original licenses, including `react-mosaic` and `BlueprintJS` under the **Apache License 2.0**.
+- **Reply Pipeline & Generation (W5):** complete and audited (seams, generation core/actions/jobs/SSE, compression worker adapter, guided, images, integration, docs); archived at [docs/archive/plans/w5-reply-generation.md](docs/archive/plans/w5-reply-generation.md); deferred TTS execution is reserved only (job kind, scheduler priority, and media path `audio/<chatID>/...` exist as seams without an implementation).
+- **Release & Cutover:** versioned release bundles (`dist/<os>-<arch>/`), Linux installer/systemd, container, archives, and legacy-tree removal are complete; release tagging/publishing is a remaining decision, not automated.
+- **Design-gated follow-ups:** hidden affordances whose server contracts are not frozen stay deferred with owners in [docs/plans/PLAN.md](docs/plans/PLAN.md) (archived decision register: [docs/archive/plans/next-wave.md](docs/archive/plans/next-wave.md)).
+- **Optional Adapters & Seams:** provider tool calling as an opt-in adapter into the command/action registry (commands remain fire-and-forget without it); stored-request replay (D-083); image placement editing (D-110); SillyTavern card import with a review step (D-106); guided lorebook kind and chained generation (D-158); retrieval/web search contributor seams (D-119/D-031); connection export/import with secret references only (D-141); admin restart/kick/companion controls and session/audit surfaces (D-168/D-117); universe favorites/tags/sorts (D-164/D-165).

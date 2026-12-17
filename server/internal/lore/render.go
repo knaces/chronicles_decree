@@ -1,0 +1,165 @@
+package lore
+
+import (
+	"sort"
+	"strings"
+)
+
+// BakedHeader heads the consolidated references block. Budget accounting in
+// selection charges it, so renderer and selector share this constant.
+const BakedHeader = "# References"
+
+// TransientHeader heads the late dynamic references block.
+const TransientHeader = "# Dynamic references"
+
+// RenderEntryText renders the entry's display text: effective text (compressed
+// when present, otherwise description), with {{self}} expanded for universe
+// and character books. A character entry (Character non-empty) is prefixed
+// with "Character / Name:\n" using the entry's Name.
+func RenderEntryText(e Entry) string {
+	text := e.EffectiveText()
+	if selfExpands(e.Home) {
+		text = expandSelf(text, e.Self)
+	}
+	text = strings.TrimSpace(text)
+	if character := strings.TrimSpace(e.Character); character != "" {
+		prefix := character
+		if name := strings.TrimSpace(e.Name); name != "" {
+			prefix += " / " + name
+		}
+		return prefix + ":\n" + text
+	}
+	return text
+}
+
+// RenderBaked renders the single consolidated references block: grouped under
+// "## G#" (G1..G5), entries ordered group -> priority -> id, each with its tag
+// line then rendered text. Empty when nothing triggered.
+func RenderBaked(entries []Entry) string {
+	if len(entries) == 0 {
+		return ""
+	}
+	ordered := sortBaked(entries)
+	var b strings.Builder
+	b.WriteString(BakedHeader)
+	group := ""
+	for _, e := range ordered {
+		if g := GroupID(e.Home); g != group {
+			group = g
+			b.WriteString("\n\n## ")
+			b.WriteString(g)
+		}
+		b.WriteString("\n\n")
+		b.WriteString(e.Tag())
+		b.WriteString("\n")
+		b.WriteString(RenderEntryText(e))
+	}
+	return b.String()
+}
+
+// RenderTransient renders the late transient block: entries ordered priority
+// -> tag, each with its tag line then rendered text.
+func RenderTransient(entries []Entry) string {
+	if len(entries) == 0 {
+		return ""
+	}
+	ordered := sortTransient(entries)
+	var b strings.Builder
+	b.WriteString(TransientHeader)
+	for _, e := range ordered {
+		b.WriteString("\n\n")
+		b.WriteString(e.Tag())
+		b.WriteString("\n")
+		b.WriteString(RenderEntryText(e))
+	}
+	return b.String()
+}
+
+func renderAppendEntry(e Entry, updated bool) string {
+	text := RenderEntryText(e)
+	if updated {
+		return e.Tag() + "\n(Updated) " + text
+	}
+	return e.Tag() + "\n" + text
+}
+
+// RenderAppend renders one living reference appended to the scroll block:
+// tag line then effective text. Updated items render as an update directive.
+func RenderAppend(item AppendItem) string {
+	return renderAppendEntry(item.Entry, item.Updated)
+}
+
+// RenderAppendEntry renders a plain living append for one entry.
+func RenderAppendEntry(e Entry) string {
+	return renderAppendEntry(e, false)
+}
+
+// RenderUpdate renders an append that supersedes the reference's earlier
+// content: tag line then "(Updated) " followed by effective text.
+func RenderUpdate(e Entry) string {
+	return renderAppendEntry(e, true)
+}
+
+// UniqueByTag keeps the first entry per tag while marking tags in seen. Pass
+// a shared map across baked, append, and transient lists to dedupe tags
+// across placements; a nil map dedupes within entries only.
+func UniqueByTag(entries []Entry, seen map[string]bool) []Entry {
+	if seen == nil {
+		seen = make(map[string]bool, len(entries))
+	}
+	out := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		tag := e.Tag()
+		if seen[tag] {
+			continue
+		}
+		seen[tag] = true
+		out = append(out, e)
+	}
+	return out
+}
+
+// Dedupe dedupes tags across placement lists in order, keeping the first
+// occurrence. The result has one slice per input list.
+func Dedupe(lists ...[]Entry) [][]Entry {
+	seen := make(map[string]bool)
+	out := make([][]Entry, len(lists))
+	for i, list := range lists {
+		out[i] = UniqueByTag(list, seen)
+	}
+	return out
+}
+
+// DedupeTags is an alias for Dedupe.
+func DedupeTags(lists ...[]Entry) [][]Entry {
+	return Dedupe(lists...)
+}
+
+func sortBaked(entries []Entry) []Entry {
+	ordered := append([]Entry(nil), entries...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		gi, gj := GroupID(ordered[i].Home), GroupID(ordered[j].Home)
+		if gi != gj {
+			return gi < gj
+		}
+		if ordered[i].Priority != ordered[j].Priority {
+			return ordered[i].Priority < ordered[j].Priority
+		}
+		if ordered[i].ID != ordered[j].ID {
+			return ordered[i].ID < ordered[j].ID
+		}
+		return ordered[i].Tag() < ordered[j].Tag()
+	})
+	return ordered
+}
+
+func sortTransient(entries []Entry) []Entry {
+	ordered := append([]Entry(nil), entries...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		if ordered[i].Priority != ordered[j].Priority {
+			return ordered[i].Priority < ordered[j].Priority
+		}
+		return ordered[i].Tag() < ordered[j].Tag()
+	})
+	return ordered
+}

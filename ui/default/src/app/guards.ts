@@ -1,0 +1,83 @@
+// Pure route-guard and layout helpers (unit-tested without a router).
+
+export const LIBRARY_KINDS = ['universes', 'characters', 'lorebook', 'promptbook'] as const;
+export type LibraryKind = (typeof LIBRARY_KINDS)[number];
+export const DEFAULT_LIBRARY_KIND: LibraryKind = 'universes';
+
+export function normalizeLibraryKind(raw: unknown): LibraryKind | null {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== 'string') return null;
+  return (LIBRARY_KINDS as readonly string[]).includes(value) ? (value as LibraryKind) : null;
+}
+
+export interface GuardSessionState {
+  initialized: boolean;
+  supported: boolean;
+  authenticated: boolean;
+  needsSetup: boolean;
+  state: string;
+}
+
+export interface GuardRouteLike {
+  path: string;
+  fullPath?: string;
+  name?: unknown;
+  meta?: { public?: boolean; authMode?: string; layout?: string };
+  params?: Record<string, unknown>;
+}
+
+export type GuardRedirect = string | { path: string; query?: Record<string, string> };
+
+/**
+ * Decide whether a navigation must be redirected by the auth gate.
+ * Returns null when the route may proceed. Boot/error screens are owned by
+ * App.vue, so guards stand down while the session is not ready.
+ */
+export function resolveAuthRedirect(
+  to: GuardRouteLike,
+  session: GuardSessionState,
+): GuardRedirect | null {
+  if (!session.supported) return null;
+  if (!session.initialized) return null;
+  if (session.state === 'booting' || session.state === 'error') return null;
+
+  const isPublic = to.meta?.public === true;
+  if (isPublic) {
+    return session.authenticated ? '/' : null;
+  }
+  if (session.authenticated) return null;
+
+  if (session.needsSetup || session.state === 'needs_setup') return '/setup';
+
+  const fullPath = to.fullPath ?? to.path;
+  const canRedirect =
+    fullPath.length > 0 &&
+    fullPath.startsWith('/') &&
+    !fullPath.startsWith('//') &&
+    fullPath !== '/' &&
+    fullPath !== '/login' &&
+    !fullPath.startsWith('/login?') &&
+    fullPath !== '/setup' &&
+    !fullPath.startsWith('/setup?');
+  if (!canRedirect) return '/login';
+  return { path: '/login', query: { redirect: fullPath } };
+}
+
+/** Accept only same-origin app paths as post-auth redirect targets. */
+export function safeRedirectTarget(raw: unknown): string {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof value !== 'string' || value.length === 0) return '/';
+  if (!value.startsWith('/') || value.startsWith('//')) return '/';
+  if (value.includes('\\')) return '/';
+  return value;
+}
+
+/** Layout selected for a route: minimal for auth/popout/not-found or anonymous viewers. */
+export function routeLayout(
+  meta: { layout?: string } | undefined,
+  authenticated: boolean,
+): 'shell' | 'minimal' {
+  if (!authenticated) return 'minimal';
+  if (meta?.layout === 'minimal') return 'minimal';
+  return 'shell';
+}

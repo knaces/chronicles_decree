@@ -1,0 +1,73 @@
+# Storage
+
+**Purpose.** Persist all durable state in three isolated SQLite tiers with one owning manager, one handle per file, and transactional writes. Storage defines how state is organized and committed; domain managers decide what a write means.
+
+## Tiers and ownership
+
+| Tier | File | Owns |
+|---|---|---|
+| System | `App_Core.db` | accounts, roles, sessions/token families, invitations, system config |
+| Profile | `users/<id>/profile.db` | profile config, chat registry (`chat`, profile migration 3), secrets, API/connection rows, promptbook, quick replies, universes/characters/lorebooks (including card extension definitions), media index (`entity_media` gallery + `owner_action` durable action rows, profile migration 4), seed provenance, generic UI-state rows (`ui_state`, compound key `(ui, namespace, key, scope)`) |
+| Chat | `users/<id>/chats/Chat_<id>.db` | chat settings (sparse overrides + creation snapshots), chat log rows, chat lorebook, party roster, images (`chat_image`) and durable chat action rows (`chat_action`) added by chat migration 3, favorites/starred refs, search index, card extension data (extension store compound key `(ext_uid, namespace, entry)`) |
+
+- **System tier stays SQLite:** small, but accounts/session rotation/invitations/system config need atomic transactions; a JSON file would add locking/rewrite risk for no benefit.
+- **Timestamps and revisions are first-class:** every durable table/entity carries `created_at`/`updated_at` and a compare token (integer revision, or `updated_at` for sparsely edited entities); internal state lives in real columns, not hidden `meta`/KV blobs when a domain owns it. Frozen W4 exceptions: `chat_settings.data_json` holds the sparse settings object and `chat_row.meta_json` holds exposed `phase`/`job_id` plus the internal greeting `author` key.
+- **Generic scoped stores:** UI state (profile DB: `(ui, namespace, key, scope)`) and card extension data (chat DB: `(ext_uid, namespace, entry)`) share the same single-table compound-key pattern: one table per database, namespace/entry grouping, revision/timestamp columns, no runtime DDL or per-UI/per-extension physical tables.
+
+- One account = one profile space directory; every path addresses ids inside that space; cross-tier references are explicit ids, never joins.
+- Each tier owns its schema version. A fresh install creates the baseline schema; every later change is an appended migration. Versions escalate independently; opening a newer schema than the binary knows fails loudly.
+- `storage` is the only package importing `database/sql`. Repositories serve the owning manager; no other package reaches around an owner.
+
+## Handles and transactions
+
+- One connection per open database; pragmas (WAL, foreign keys, busy timeout) live in the DSN so pool reopens keep them.
+- Writes use immediate transactions. Multi-statement reads use a read transaction (`query_only`) restored before the connection returns.
+- Optimistic concurrency is the standard for durable updates: writes supply the known expected revision/timestamp (absent only for creation); a mismatch fails with a typed 409 conflict returning the current row. This covers entities, config, UI state, extension records, and chat rows/settings; chat state also serializes through per-chat locking.
+- Commit hooks (`storage.CommitHooks`: `AfterCommit`/`AfterRollback`) let an owning manager tie compensating file cleanup (e.g. media bytes) to the transaction outcome; hooks never open handles or run SQL.
+- Handles open lazily: profile on first space use, chats on demand; idle chats close after a TTL with a checkpoint; idle spaces close when not serving requests or jobs; closing never leaves a handle referenced by another owner.
+- Backup/restore and integrity inspection run through the backup owner's contract; no second handle opens a live database outside the storage manager lifecycle.
+- A profile space is a manager stack; active requests and jobs pin it (`BeginUse`/`EndUse`); deletion refuses busy spaces and closes handles before removing files.
+
+## Owners beyond repositories
+
+| Concern | Owner | Rule |
+|---|---|---|
+| Schema, migrations, typed repos, snapshot/checkpoint helpers | storage | only SQL writer |
+| Profile config aggregate (`user.config`) | profile-config manager | single writer; domains mutate through it |
+| Profile lifecycle (seeding, materialization, backfills) | profile bootstrap manager | idempotent steps, transactional per step |
+| System config (`system_config`) | system-config manager | one owner for listen/auth/limits keys |
+| Backup/restore state machine | backup manager | snapshot, manifest, staged restore, apply-pending, validation, rollback |
+| Chat log positions | chat manager | single allocator for chat rows and image rows |
+| Card extension data | extension manager | definitions on cards; per-chat records validated/revisioned; branch/delete hooks |
+| Commands/actions | command/action manager | registry/parser; mutate only through owning managers |
+| Durable action rows | generation manager | sole writer of `chat_action` (via chat sessions) and `owner_action` (profile tx); terminal records retained by bounded TTL; restart marks non-terminal rows `error` `job_lost` |
+| Entity gallery media index | media manager | sole writer of `entity_media`; normalization caps; entity delete cleanup hook; catalog assets through `catalog.AssetPort` |
+| Chat images | image manager | sole writer of `chat_image` via held chat sessions and shared allocator helpers; conditional status transitions/revisions |
+| Media bytes | media store (`internal/media`) | root `<spaceDataDir>/media/`; relative paths `<kind>/<owner>/<name><ext>` (`images/<chatID>/...`, `gallery/<entityKind>/<entityID>/...`, future `audio/<chatID>/...`); containment guard |
+| Entity-scope cleanup | owning entity manager | deleting a chat/entity removes scoped rows in the same logical operation |
+
+## Invariants
+
+- One writer per aggregate; transactions are short; no provider, HTTP, or lock wait inside a write transaction.
+- No cross-tier transactions: cross-tier effects are ordered (write tier A, then tier B) and reconciled by idempotent operations.
+- Every handle opens with the same pragmas; read-only opens never migrate or checkpoint.
+- Fresh baseline plus append-only migrations; retired tables/columns are dropped in a migration, never kept.
+- Deleting a chat removes its database files and its profile-scoped rows; failure leaves no silent partial record.
+
+## Failure modes
+
+- Lock contention -> busy timeout then typed conflict/timeout error; never an unbounded retry loop.
+- Crash mid-migration -> the migration transaction rolls back; the version row stays at the prior version.
+- Disk or handle failure -> typed error; manager state stays consistent; callers see failure, not partial success.
+- Stale schema -> startup fails loudly with a rebuild/upgrade message.
+- Interrupted restore -> journaled swap rolls back or blocks startup with a failed marker; no half-restored state is served.
+
+## Future hooks
+
+- 1.0 release gates: migrations, previous-format import, and operator backup/restore become compatibility contracts; manifest checksums and cross-DB consistency can be added in the backup owner.
+- New entities get an owning manager and a migration; profile reset derives its content set from registered owners, not a hard-coded table list.
+- Generic UI-state rows and entity-scope cleanup share one scope primitive.
+
+## Dropped legacy
+
+- Runtime folder-era migrations and file fallbacks; dead tables without a live writer; a second SQLite handle opened by backup/inspection outside the handle lifecycle; ad hoc safe-write helpers outside the storage transaction contract.

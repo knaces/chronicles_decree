@@ -1,0 +1,185 @@
+package character_test
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/storage"
+)
+
+var testNow = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+
+func newManager(t *testing.T, hooks character.Hooks) *character.Manager {
+	t.Helper()
+	db, err := storage.Open(context.Background(), filepath.Join(t.TempDir(), "profile.db"), storage.Profile)
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return character.New(db, func() time.Time { return testNow }, hooks)
+}
+
+func TestCharacterCRUDAndIdentity(t *testing.T) {
+	t.Parallel()
+	m := newManager(t, character.Hooks{})
+	ctx := context.Background()
+
+	sheet, err := m.Create(ctx, character.SheetInput{
+		Name: "Mira", CreatedBy: "Alice", Version: "1.0", Tags: []string{"scout"}, Persona: true,
+		Data: character.SheetData{
+			Description: character.Entry{Content: "A scout."},
+			Notes:       character.Entry{Content: "Quiet."},
+			Entries:     []character.LoreEntry{{Key: "gear", Position: 0, Spec: json.RawMessage(`{"description":"bow"}`)}},
+			Personality: "calm",
+			Example:     "hello",
+			Config:      map[string]any{"k": float64(1)},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if sheet.Name != "7L7_Mira" || sheet.DisplayName != "Mira" || !sheet.Persona || sheet.Fingerprint == "" {
+		t.Fatalf("created = %+v", sheet)
+	}
+	if sheet.Data.Entries[0].Key != "gear" || sheet.Data.Config["k"] != float64(1) {
+		t.Fatalf("data = %+v", sheet.Data)
+	}
+	// Second same-day create gets a slot.
+	second, err := m.Create(ctx, character.SheetInput{Name: "Mira"})
+	if err != nil || second.Name != "7L70_Mira" {
+		t.Fatalf("second = %+v, %v", second, err)
+	}
+	// Update keeps stored code, CAS conflict returns current.
+	updated, err := m.Update(ctx, sheet.ID, 1, character.SheetInput{
+		Name: "Mira Prime", CreatedBy: "Alice", Version: "1.1", Tags: []string{"lead"}, Persona: true,
+		Data: character.SheetData{Description: character.Entry{Content: "Updated."}},
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if updated.Name != "7L7_Mira Prime" || updated.Revision != 2 {
+		t.Fatalf("updated = %+v", updated)
+	}
+	if _, err := m.Update(ctx, sheet.ID, 1, character.SheetInput{Name: "X"}); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("stale update = %v", err)
+	}
+	third, err := m.Create(ctx, character.SheetInput{Name: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Update(ctx, third.ID, 1, character.SheetInput{Name: "Mira Prime"}); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("rename collision = %v", err)
+	}
+	list, err := m.List(ctx)
+	if err != nil || len(list) != 3 || list[0].Name != "7L70_Mira" || list[1].Name != "7L7_Mira Prime" || list[2].Name != "7L7_Other" {
+		t.Fatalf("List = %+v, %v", list, err)
+	}
+	if err := m.Delete(ctx, sheet.ID, 1); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("stale delete = %v", err)
+	}
+	if err := m.Delete(ctx, sheet.ID, 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Get(ctx, sheet.ID); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("Get deleted = %v", err)
+	}
+}
+
+func TestCharacterValidationHooksAndLore(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	m := newManager(t, character.Hooks{})
+	for i, in := range []character.SheetInput{
+		{Name: ""},
+		{Name: "7L7_Bad"},
+		{Name: "Mira", Version: "draft"},
+		{Name: "Mira", Data: character.SheetData{Entries: []character.LoreEntry{{Key: "", Spec: json.RawMessage(`{}`)}}}},
+		{Name: "Mira", Data: character.SheetData{Entries: []character.LoreEntry{
+			{Key: "a", Spec: json.RawMessage(`{}`)}, {Key: "a", Spec: json.RawMessage(`{}`)},
+		}}},
+		{Name: "Mira", Data: character.SheetData{Description: character.Entry{Content: "x", Scope: json.RawMessage(`[]`)}}},
+	} {
+		if _, err := m.Create(ctx, in); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("bad[%d] = %v", i, err)
+		}
+	}
+	var input character.SheetInput
+	if err := library.DecodeStrictJSON([]byte(`{"name":"Mira","data":{"description":{"content":"x"},"promptbook":[]}}`), &input); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("unknown field err = %v", err)
+	}
+
+	hooked := newManager(t, character.Hooks{
+		ValidateEntry: func(role string, entry character.Entry) error {
+			if entry.Content == "forbidden" {
+				return apperr.Validation("forbidden entry", role)
+			}
+			return nil
+		},
+		NormalizeLoreSpec: func(key string, raw json.RawMessage) (json.RawMessage, error) {
+			return json.RawMessage(`{"description":"norm"}`), nil
+		},
+	})
+	if _, err := hooked.Create(ctx, character.SheetInput{Name: "Bad", Data: character.SheetData{Description: character.Entry{Content: "forbidden"}}}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("entry hook = %v", err)
+	}
+	sheet, err := hooked.Create(ctx, character.SheetInput{Name: "Mira", Data: character.SheetData{
+		Entries: []character.LoreEntry{
+			{Key: "b", Position: 1, Spec: json.RawMessage(`{}`)},
+			{Key: "a", Position: 1, Spec: json.RawMessage(`{}`)},
+			{Key: "c", Position: 0, Spec: json.RawMessage(`{}`)},
+		},
+	}})
+	if err != nil {
+		t.Fatalf("hooked create: %v", err)
+	}
+	if string(sheet.Data.Entries[0].Spec) != `{"description":"norm"}` {
+		t.Fatalf("normalized spec = %s", sheet.Data.Entries[0].Spec)
+	}
+	views, err := hooked.SheetLoreEntries(ctx, sheet.ID)
+	if err != nil || len(views) != 3 || views[0].Key != "c" || views[1].Key != "a" || views[2].Key != "b" {
+		t.Fatalf("SheetLoreEntries = %+v, %v", views, err)
+	}
+	for i, view := range views {
+		if view.ID != int64(i+1) || view.Home != "character" || view.BookID != sheet.ID {
+			t.Fatalf("view = %+v", view)
+		}
+	}
+	all, err := hooked.LoreEntries(ctx)
+	if err != nil || len(all) != 3 {
+		t.Fatalf("LoreEntries = %+v, %v", all, err)
+	}
+}
+
+func TestCharacterNotifierAndAssetCleaner(t *testing.T) {
+	t.Parallel()
+	m := newManager(t, character.Hooks{})
+	ctx := context.Background()
+	var changes []string
+	m.SetNotifier(func(kind, id string) { changes = append(changes, kind+":"+id) })
+	cleaned := ""
+	var cleanerTx storage.Tx
+	m.SetAssetCleaner(func(ctx context.Context, tx storage.Tx, kind, id string) error {
+		cleanerTx = tx
+		cleaned = kind + ":" + id
+		return nil
+	})
+	sheet, err := m.Create(ctx, character.SheetInput{Name: "Mira"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) != 1 || changes[0] != "character:"+sheet.ID {
+		t.Fatalf("changes = %v", changes)
+	}
+	if err := m.Delete(ctx, sheet.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if cleaned != "character:"+sheet.ID || cleanerTx == nil {
+		t.Fatalf("cleaned = %q tx=%v", cleaned, cleanerTx != nil)
+	}
+}

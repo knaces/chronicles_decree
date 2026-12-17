@@ -1,0 +1,315 @@
+package generation
+
+import (
+	"strings"
+	"testing"
+
+	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/macros"
+	"chronicles-decree/server/internal/party"
+	"chronicles-decree/server/internal/regex"
+	"chronicles-decree/server/internal/scroll"
+)
+
+type gateEvent struct {
+	retract int
+	delta   string
+}
+
+// recordingSink mirrors the core job's provisional rollup: deltas append and
+// retracts remove exact rune counts.
+type recordingSink struct {
+	provisional string
+	events      []gateEvent
+	flushes     int
+}
+
+func (s *recordingSink) emitDelta(_ string, text string) {
+	if text == "" {
+		return
+	}
+	s.provisional += text
+	s.events = append(s.events, gateEvent{delta: text})
+}
+
+func (s *recordingSink) emitRetract(_ string, runes int) {
+	r := []rune(s.provisional)
+	if runes > len(r) {
+		runes = len(r)
+	}
+	s.provisional = string(r[:len(r)-runes])
+	s.events = append(s.events, gateEvent{retract: runes})
+}
+
+func (s *recordingSink) flushDeltas() { s.flushes++ }
+
+func TestStreamGateDeltaRetractRuneExact(t *testing.T) {
+	sink := &recordingSink{}
+	gate := newStreamGate(nil, nil, regex.TargetToUserResponse, false, sink, "main")
+
+	// Multi-byte final correction: shrink back to a common rune prefix and
+	// emit the replacement suffix; retract counts exact runes.
+	gate.Update("zażółć")
+	if sink.provisional != "zażółć" {
+		t.Fatalf("provisional after update = %q", sink.provisional)
+	}
+	gate.Update("zażółć gęślą")
+	if sink.provisional != "zażółć gęślą" {
+		t.Fatalf("provisional after growth = %q", sink.provisional)
+	}
+	gate.FinalSync("za")
+	if sink.provisional != "za" {
+		t.Fatalf("provisional after final shrink = %q, want za", sink.provisional)
+	}
+	gate.Flush()
+	if sink.flushes == 0 {
+		t.Fatal("Flush did not flush deltas")
+	}
+	var retracted int
+	for _, ev := range sink.events {
+		retracted += ev.retract
+	}
+	if retracted != len([]rune("żółć gęślą")) {
+		t.Fatalf("retracted runes = %d, want %d", retracted, len([]rune("żółć gęślą")))
+	}
+
+	// Non-prefix overwrite retracts to the longest common prefix then emits
+	// the suffix.
+	sink2 := &recordingSink{}
+	gate2 := newStreamGate(nil, nil, regex.TargetToUserResponse, false, sink2, "main")
+	gate2.Update("abc")
+	sink2.events = nil
+	gate2.FinalSync("abX")
+	if sink2.provisional != "abX" {
+		t.Fatalf("provisional non-prefix = %q, want abX", sink2.provisional)
+	}
+	if len(sink2.events) != 2 || sink2.events[0].retract != 1 || sink2.events[1].delta != "X" {
+		t.Fatalf("events = %+v, want retract 1 then delta X", sink2.events)
+	}
+}
+
+func TestStreamGateHidesActionTagsAndPartialMarkup(t *testing.T) {
+	actions := commands.NewActionRegistry()
+	if err := actions.Register(commands.ActionTag{Tag: "state"}); err != nil {
+		t.Fatalf("Register state: %v", err)
+	}
+	sink := &recordingSink{}
+	gate := newStreamGate(nil, actions, regex.TargetToUserResponse, false, sink, "main")
+
+	gate.Update("Hello <sta")
+	if sink.provisional != "Hello" {
+		t.Fatalf("partial tag provisional = %q, want Hello", sink.provisional)
+	}
+	gate.Update("Hello <state>secret")
+	if sink.provisional != "Hello" {
+		t.Fatalf("open tag provisional = %q, want Hello", sink.provisional)
+	}
+	gate.Update("Hello <state>secret</state> world")
+	if sink.provisional != "Hello  world" {
+		t.Fatalf("closed tag provisional = %q, want %q", sink.provisional, "Hello  world")
+	}
+	// Unknown tags remain visible.
+	gate.Update("Hello <other>x</other>")
+	if sink.provisional != "Hello <other>x</other>" {
+		t.Fatalf("unknown tag provisional = %q", sink.provisional)
+	}
+}
+
+func TestStreamGateResponseBoundaryAndWrappers(t *testing.T) {
+	engine, errs := regex.Compile([]regex.Rule{{
+		Name: "tagged", Find: "secret", Replace: "hidden",
+		Targets:       []string{regex.TargetToUserResponse},
+		BoundaryBegin: `<x>`, BoundaryEnd: `</x>`,
+	}})
+	if len(errs) != 0 {
+		t.Fatalf("compile: %v", errs)
+	}
+	sink := &recordingSink{}
+	gate := newStreamGate(engine, nil, regex.TargetToUserResponse, true, sink, "main")
+
+	gate.Update(`<turn character="Mira">Hi <x>sec`)
+	if sink.provisional != "Hi" {
+		t.Fatalf("wrapper/boundary provisional = %q, want Hi", sink.provisional)
+	}
+	gate.Update(`<turn character="Mira">Hi <x>secret</x> there</turn>`)
+	if sink.provisional != "Hi <x>hidden</x> there" {
+		t.Fatalf("final provisional = %q", sink.provisional)
+	}
+	gate.Update(`<tur`)
+	if sink.provisional != "" {
+		t.Fatalf("trailing wrapper partial should withhold all, got %q", sink.provisional)
+	}
+}
+
+func TestPartyPromptLayering(t *testing.T) {
+	snap := scroll.Snapshot{
+		Settings: scroll.ChatSettings{UserDisplayName: "Knace"},
+		Card:     &scroll.Card{Name: "Eldoria"},
+		Party: scroll.PartyRoster{
+			Members: []scroll.PartyMember{
+				{ID: "user", Name: "Knace", IsUser: true, Persona: "the player"},
+				{ID: "1", Name: "Roster Mira", CharacterID: "c1"},
+			},
+			Names: map[string]string{"user": "Knace", "1": "Roster Mira"},
+		},
+		Characters: map[string]scroll.CharacterSheet{
+			"c1": {ID: "c1", Name: "Sheet Mira", Description: "desc", Personality: "pers", Example: "example line"},
+		},
+		PartyPrompts: scroll.PartyPrompts{
+			Pre:               "base-pre",
+			Single:            "single {{party}}",
+			SingleSticky:      "sticky-single",
+			Group:             "group {{party}}",
+			GroupSticky:       "sticky-group",
+			Post:              "post",
+			PostPiggyback:     "piggy-post",
+			InstructionAppend: "profile-rule",
+			MemberInfo:        "base-info",
+			Example:           "base-example",
+		},
+	}
+	member := party.Member{
+		ID: "1", Name: "Stored Mira", CharacterID: "c1", TriggerMode: party.TriggerModeNormal,
+		Overrides: map[string]any{party.OverrideInstructionAppend: "member-rule"},
+	}
+
+	pp := decoratePartyPrompts(snap, []party.Member{member}, false, false, false)
+	if pp.Pre != "single {{party}}\n\nprofile-rule\n\nmember-rule" {
+		t.Fatalf("individual pre = %q", pp.Pre)
+	}
+	if pp.Post != "post" {
+		t.Fatalf("short post = %q, want post", pp.Post)
+	}
+	if !strings.Contains(pp.MemberInfo, "base-info") ||
+		!strings.Contains(pp.MemberInfo, "Name: Roster Mira") ||
+		!strings.Contains(pp.MemberInfo, "Description: desc") ||
+		!strings.Contains(pp.MemberInfo, "Personality: pers") {
+		t.Fatalf("member info = %q", pp.MemberInfo)
+	}
+	if !strings.Contains(pp.Example, "base-example") || !strings.Contains(pp.Example, "Roster Mira:\nexample line") {
+		t.Fatalf("example = %q", pp.Example)
+	}
+
+	piggy := decoratePartyPrompts(snap, []party.Member{member}, false, false, true)
+	if piggy.Post != "piggy-post" {
+		t.Fatalf("piggyback post = %q", piggy.Post)
+	}
+
+	stickyMember := member
+	stickyMember.TriggerMode = party.TriggerModeSticky
+	sticky := decoratePartyPrompts(snap, []party.Member{stickyMember}, false, true, false)
+	if !strings.HasPrefix(sticky.Pre, "sticky-single\n\nprofile-rule\n\nmember-rule") {
+		t.Fatalf("sticky pre = %q", sticky.Pre)
+	}
+
+	grouped := decoratePartyPrompts(snap, []party.Member{stickyMember}, true, true, false)
+	if !strings.HasPrefix(grouped.Pre, "sticky-group\n\nprofile-rule\n\nmember-rule") {
+		t.Fatalf("group sticky pre = %q", grouped.Pre)
+	}
+	groupedNormal := decoratePartyPrompts(snap, []party.Member{member}, true, false, false)
+	if !strings.HasPrefix(groupedNormal.Pre, "group {{party}}\n\nprofile-rule\n\nmember-rule") {
+		t.Fatalf("group normal pre = %q", groupedNormal.Pre)
+	}
+
+	// Snapshot inputs remain unchanged (copy-on-call decoration).
+	if snap.PartyPrompts.Pre != "base-pre" || snap.PartyPrompts.Post != "post" {
+		t.Fatalf("snapshot party prompts mutated: %+v", snap.PartyPrompts)
+	}
+	if snap.PartyPrompts.MemberInfo != "base-info" {
+		t.Fatalf("snapshot member info mutated: %q", snap.PartyPrompts.MemberInfo)
+	}
+}
+
+func TestPromptMacroValuesAndCommandExpansion(t *testing.T) {
+	snap := scroll.Snapshot{
+		Settings:   scroll.ChatSettings{UserDisplayName: "Knace", UniverseDisplayName: "Eldoria"},
+		ImageModel: "img-model",
+		Party: scroll.PartyRoster{
+			Members: []scroll.PartyMember{
+				{ID: "user", Name: "Knace", IsUser: true},
+				{ID: "1", Name: "Mira"},
+				{ID: "2", Name: "Bram"},
+			},
+			Names: map[string]string{"user": "Knace", "1": "Mira", "2": "Bram"},
+		},
+	}
+	values := commandMacroValues(snap, "Mira, Bram")
+	if values["user"] != "Knace" || values["universe"] != "Eldoria" || values["self"] != "Eldoria" ||
+		values["party"] != "Mira, Bram" || values["image_model"] != "img-model" {
+		t.Fatalf("values = %#v", values)
+	}
+	if values["allparty"] != "Knace, Mira, Bram" || values["allnotuser"] != "Mira, Bram" || values["firstnotuser"] != "Mira" {
+		t.Fatalf("roster values = %#v", values)
+	}
+	got := macros.ExpandCommand("{{user}} {{universe}} {{firstnotuser}} {{party}} {{unknown}}", values)
+	if got != "Knace Eldoria Mira Mira, Bram {{unknown}}" {
+		t.Fatalf("expanded = %q", got)
+	}
+	roster, hasUser := rosterNames(snap.Party)
+	if !hasUser || strings.Join(roster, ",") != "Knace,Mira,Bram" {
+		t.Fatalf("roster names = %v hasUser=%v", roster, hasUser)
+	}
+}
+
+func TestParseTurnSectionsAndWrappers(t *testing.T) {
+	raw := `intro <TURN character="Mira">  one  </TURN><turn character='Bram'>
+two
+</turn> tail`
+	sections, outside := parseTurnSections(raw)
+	if len(sections) != 2 {
+		t.Fatalf("sections = %+v", sections)
+	}
+	if sections[0].Name != "Mira" || sections[0].Text != "one" {
+		t.Fatalf("section 0 = %+v", sections[0])
+	}
+	if sections[1].Name != "Bram" || sections[1].Text != "two" {
+		t.Fatalf("section 1 = %+v", sections[1])
+	}
+	if outside != "intro\n\ntail" {
+		t.Fatalf("outside = %q, want %q", outside, "intro\n\ntail")
+	}
+	blank, _ := parseTurnSections(`<turn character="Mira"></turn>`)
+	if len(blank) != 1 || blank[0].Text != "" {
+		t.Fatalf("blank sections = %+v", blank)
+	}
+	unclosed, outside := parseTurnSections(`<turn character="Mira">partial`)
+	if len(unclosed) != 0 || outside != `<turn character="Mira">partial` {
+		t.Fatalf("unclosed = %+v outside=%q", unclosed, outside)
+	}
+
+	if got := stripPartyWrappersPartial(`a<turn character="Mira">b</turn>c<party_turn>d</party_turn>e`); got != "abcde" {
+		t.Fatalf("strip wrappers = %q", got)
+	}
+	if got := stripPartyWrappersPartial("keep <tur"); got != "keep " {
+		t.Fatalf("partial wrapper = %q, want %q", got, "keep ")
+	}
+	if got := stripPartyWrappersPartial("keep <table"); got != "keep <table" {
+		t.Fatalf("unknown tag = %q, want kept", got)
+	}
+	if got := stripPartyWrapperTags(`<turn character="Mira">hello</turn>`); got != "hello" {
+		t.Fatalf("strip final wrappers = %q", got)
+	}
+	if got := stripPartyWrapperTags(`<turn character="Mira">hello`); got != "hello" {
+		t.Fatalf("strip unclosed open tag = %q", got)
+	}
+}
+
+func TestTriggerContextRows(t *testing.T) {
+	rows := []chat.Row{
+		{Role: "assistant", Origin: "greeting", Meta: chat.RowMeta{Phase: "greeting"}},
+		{Role: "user"},
+		{Role: "assistant", Meta: chat.RowMeta{Phase: "reply"}},
+		{Role: "assistant", Origin: "party", MemberID: "1", Meta: chat.RowMeta{Phase: "party"}},
+		{Role: "assistant", Origin: "universe", Meta: chat.RowMeta{Phase: "universe"}},
+		{Role: "user"},
+		{Role: "assistant", Meta: chat.RowMeta{Phase: "continue"}},
+	}
+	tc := triggerContextForRows(rows, "latest")
+	if tc.Counts.Any != 3 || tc.Counts.Round != 3 || tc.Counts.Universe != 2 {
+		t.Fatalf("counts = %+v, want Any/Round 3, Universe 2 (greeting boundary counts)", tc.Counts)
+	}
+	if tc.LatestReply != "latest" || tc.Seed != 1 || tc.Rand != nil {
+		t.Fatalf("trigger context = %+v", tc)
+	}
+}
