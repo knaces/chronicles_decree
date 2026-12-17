@@ -1915,6 +1915,73 @@ Type: `ChatSettingsResponse`
 |---|---|---|---|---|
 | `settings` | Settings | `ChatSettings` | yes | nested shape: ChatSettings |
 
+## POST /chats/{id}/stages/flush
+
+- Access: `session`
+- Summary: Flush pending candidate selection changes and list turn stages
+- Request type: `Empty`
+- Response type: `ChatStagesResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `ChatStagesResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `stages` | Stages | `[]ChatStage` | yes | nested shape: ChatStage |
+
+## POST /chats/{id}/stages/{stage}/remove
+
+- Access: `session`
+- Summary: Remove one stage candidate (R6, non-destructive; flushes the bound row)
+- Request type: `ChatStageIndexRequest`
+- Response type: `ChatStageResponse`
+
+### Request
+
+Type: `ChatStageIndexRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `index` | Index | `int` | yes | - |
+
+### Response
+
+Type: `ChatStageResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `row` | Row | `*ChatRow` | no | nested shape: ChatRow |
+| `stage` | Stage | `ChatStage` | yes | nested shape: ChatStage |
+
+## POST /chats/{id}/stages/{stage}/select
+
+- Access: `session`
+- Summary: Select an existing stage candidate (R1, non-destructive; flushes the bound row)
+- Request type: `ChatStageIndexRequest`
+- Response type: `ChatStageResponse`
+
+### Request
+
+Type: `ChatStageIndexRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `index` | Index | `int` | yes | - |
+
+### Response
+
+Type: `ChatStageResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `row` | Row | `*ChatRow` | no | nested shape: ChatRow |
+| `stage` | Stage | `ChatStage` | yes | nested shape: ChatStage |
+
 ## GET /chats/{id}/starred
 
 - Access: `session`
@@ -2059,6 +2126,7 @@ Type: `ChatStateResponse`
 | `jobs` | Jobs | `[]JobResponse` | yes | nested shape: JobResponse |
 | `rows` | Rows | `[]ChatRow` | yes | nested shape: ChatRow |
 | `settings` | Settings | `ChatSettings` | yes | nested shape: ChatSettings |
+| `stages` | Stages | `[]ChatStage` | yes | nested shape: ChatStage |
 
 ## PUT /chats/{id}/turns/{turnID}/compressed
 
@@ -3941,6 +4009,18 @@ Nested struct shapes referenced by route request and response field tables.
 | `revision` | Revision | `int64` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `values` | Values | `map[string]any` | yes | - |
+
+### ChatStage
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `candidates` | Candidates | `[]string` | yes | - |
+| `dirty` | Dirty | `bool` | yes | - |
+| `position` | Position | `int64` | yes | - |
+| `row_id` | RowID | `string` | yes | - |
+| `row_revision` | RowRevision | `int64` | yes | - |
+| `selected` | Selected | `int` | yes | - |
+| `stage` | Stage | `string` | yes | - |
 
 ### ConnectionDTO
 

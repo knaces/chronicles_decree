@@ -47,6 +47,8 @@ import type {
   ChatSearchResponse,
   ChatSettings,
   ChatSettingsPatchRequestStrict,
+  ChatStage,
+  ChatStageIndexRequestStrict,
   ChatStateResponse,
   ChatUpdateRequestStrict,
   CommandsResult,
@@ -795,6 +797,17 @@ const chatsApi = {
     chatId: string,
     body: PromptPayloadRequestStrict,
   ): Promise<PromptPayloadResponse> => rpc('chats.payload.preview', { chatId, body }),
+  selectStage: (
+    chatId: string,
+    stage: string,
+    body: ChatStageIndexRequestStrict,
+  ): Promise<ChatStage> => rpc('stages.select', { chatId, stage, body }),
+  removeStageCandidate: (
+    chatId: string,
+    stage: string,
+    body: ChatStageIndexRequestStrict,
+  ): Promise<ChatStage> => rpc('stages.remove', { chatId, stage, body }),
+  flushStages: (chatId: string): Promise<ChatStage[]> => rpc('stages.flush', { chatId }),
   imageBytes: async (chatId: string, imageId: string): Promise<Blob> => {
     const res = await rpc<{ bytes: ArrayBuffer; contentType: string }>('chats.imageBytes', {
       chatId,
@@ -1392,6 +1405,7 @@ export type {
   ChatImagesResponse,
   ChatRowsResponse,
   ChatSettings,
+  ChatStage,
   ChatStateResponse,
   ChatExtensionsResponse,
   ChatListResponse,

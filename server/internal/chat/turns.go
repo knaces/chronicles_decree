@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/storage"
@@ -107,6 +108,57 @@ func (m *Manager) derivePageContextTx(ctx context.Context, tx storage.Tx, page [
 	}
 	deriveRowsWithContext(page, count, lastBoundary)
 	return nil
+}
+
+// AllRows returns every committed row in (position, id) order with derived
+// parent/turn fields. It is the full-chat read used by generation target and
+// trigger resolution on long chats (never a bounded newest-page window).
+func (m *Manager) AllRows(ctx context.Context, chatID string) ([]Row, error) {
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer sess.Release()
+	var out []Row
+	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
+		rows, rerr := m.listAllRowsTx(ctx, tx)
+		if rerr != nil {
+			return rerr
+		}
+		deriveRows(rows)
+		out = rows
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// GetRow returns one committed row with derived parent/turn fields.
+func (m *Manager) GetRow(ctx context.Context, chatID, rowID string) (Row, error) {
+	rowID = strings.TrimSpace(rowID)
+	if rowID == "" {
+		return Row{}, apperr.Validation("invalid row id", "row_id is required")
+	}
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return Row{}, err
+	}
+	defer sess.Release()
+	var out Row
+	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
+		row, rerr := m.deriveRowTx(ctx, tx, rowID)
+		if rerr != nil {
+			return rerr
+		}
+		out = row
+		return nil
+	})
+	if err != nil {
+		return Row{}, err
+	}
+	return out, nil
 }
 
 // State returns the chat state snapshot: registry chat row, settings, newest

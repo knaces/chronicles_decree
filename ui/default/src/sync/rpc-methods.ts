@@ -348,6 +348,19 @@ async function mirrorSingleRow(row: ChatRow, chatId: string): Promise<ChatRow> {
   return row;
 }
 
+/** Upsert one chat stage in the `chat_stages` mirror record (position/name sorted). */
+async function applyStageMutation(
+  chatId: string,
+  stage: import('../contracts/wire.generated').ChatStage,
+): Promise<void> {
+  const doc = await getRecordDoc<import('../contracts/wire.generated').ChatStage[]>('chat_stages', chatId);
+  const existing = Array.isArray(doc?.data) ? doc.data : [];
+  const next = existing.filter((item) => item.stage !== stage.stage);
+  next.push(stage);
+  next.sort((a, b) => a.position - b.position || (a.stage < b.stage ? -1 : a.stage > b.stage ? 1 : 0));
+  await putRecord('chat_stages', chatId, next);
+}
+
 async function mirrorSingleImage(
   image: ChatImageResponse,
   chatId: string,
@@ -859,6 +872,28 @@ export function createRpcMethods(): (
           params: { id: chatId },
           body: reqBody(p),
         });
+      }
+      case 'stages.select':
+      case 'stages.remove': {
+        const chatId = reqString(p, 'chatId');
+        const stage = reqString(p, 'stage');
+        const routeId = method === 'stages.select' ? 'chats.stages.select' : 'chats.stages.remove';
+        const res = await requestRoute<import('../contracts/wire.generated').ChatStageResponse>(routeId, {
+          params: { id: chatId, stage },
+          body: reqBody(p),
+        });
+        await applyStageMutation(chatId, res.stage);
+        if (res.row) await mirrorSingleRow(res.row, chatId);
+        return res.stage;
+      }
+      case 'stages.flush': {
+        const chatId = reqString(p, 'chatId');
+        const res = await requestRoute<import('../contracts/wire.generated').ChatStagesResponse>(
+          'chats.stages.flush',
+          { params: { id: chatId }, body: {} },
+        );
+        await putRecord('chat_stages', chatId, res.stages);
+        return res.stages;
       }
       // Chat lorebooks (records scoped per chat/book; entries load via get).
       case 'chats.lorebooks.list': {

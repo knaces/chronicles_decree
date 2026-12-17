@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -25,20 +26,26 @@ type StagePlan struct {
 
 // StageRunRequest is the contract passed to a StageRunner after the owning
 // operation's guarded deletion transaction. Stage keys/positions: primary
-// slots sit at BoundaryPosition + PositionGap; party/universe slots are
-// computed by the runner (W5/party slot math) from PrimaryPosition, and a
-// plan named "main" is pre-reserved at PrimaryPosition. KeepThroughRowID is the
-// row kept (deletion target); TailRowID is the newest remaining row; BoundaryID
-// is the turn boundary row (may be a greeting boundary for R5/continue).
+// slots sit at BoundaryPosition + PositionGap (or the kept primary row's
+// position for R3); party/universe slots are computed by the runner (W5/party
+// slot math) from PrimaryPosition, and a plan named "main" is pre-reserved at
+// PrimaryPosition. KeepThroughRowID is the row kept (deletion target);
+// TailRowID is the newest remaining row; BoundaryID is the turn boundary row
+// (may be a greeting boundary for R5/continue). PriorCandidates carries
+// memory-only candidate texts captured from stages bound to rows deleted by
+// this operation, keyed by stage name; the runner seeds each reserved stage
+// before generating so non-destructive selection can switch back to earlier
+// alternatives.
 type StageRunRequest struct {
-	ChatID           string      `json:"chat_id"`
-	Operation        string      `json:"operation"` // "send" | "regenerate" | "continue"
-	KeepThroughRowID string      `json:"keep_through_row_id"`
-	BoundaryID       string      `json:"boundary_id,omitempty"`
-	BoundaryPosition int64       `json:"boundary_position"`
-	PrimaryPosition  int64       `json:"primary_position"`
-	TailRowID        string      `json:"tail_row_id"`
-	Stages           []StagePlan `json:"stages"`
+	ChatID           string              `json:"chat_id"`
+	Operation        string              `json:"operation"` // "send" | "regenerate" | "continue"
+	KeepThroughRowID string              `json:"keep_through_row_id"`
+	BoundaryID       string              `json:"boundary_id,omitempty"`
+	BoundaryPosition int64               `json:"boundary_position"`
+	PrimaryPosition  int64               `json:"primary_position"`
+	TailRowID        string              `json:"tail_row_id"`
+	Stages           []StagePlan         `json:"stages"`
+	PriorCandidates  map[string][]string `json:"prior_candidates,omitempty"`
 }
 
 // StageRunner executes generation stages for a chat operation. Provider calls
@@ -176,11 +183,16 @@ func normalizeStagePlans(plans []StagePlan) ([]StagePlan, error) {
 		return nil, apperr.Validation("invalid operation stages", "at least one stage is required")
 	}
 	out := make([]StagePlan, len(plans))
+	seen := make(map[string]bool, len(plans))
 	for i, p := range plans {
 		p.Stage = strings.TrimSpace(p.Stage)
 		if p.Stage == "" {
 			return nil, apperr.Validation("invalid operation stages", "stage name is required")
 		}
+		if seen[p.Stage] {
+			return nil, apperr.Validation("invalid operation stages", "duplicate stage "+p.Stage)
+		}
+		seen[p.Stage] = true
 		p.Kind = strings.TrimSpace(p.Kind)
 		if p.Role == "" {
 			p.Role = "assistant"
@@ -191,6 +203,16 @@ func normalizeStagePlans(plans []StagePlan) ([]StagePlan, error) {
 		out[i] = p
 	}
 	return out, nil
+}
+
+// isPrimaryReplyRow reports whether a committed row is a primary scene reply
+// (assistant, normal origin, no member, reply/continue/empty phase); greetings
+// and party/universe rows are excluded. It is the shared R3 target predicate.
+func isPrimaryReplyRow(row Row) bool {
+	if row.Role != "assistant" || row.Origin != "" || row.MemberID != "" {
+		return false
+	}
+	return row.Meta.Phase == "reply" || row.Meta.Phase == "continue" || row.Meta.Phase == ""
 }
 
 // dropUncommittedStage removes one planned stage when it never bound to a
@@ -256,7 +278,8 @@ func (m *Manager) RegeneratePrimary(ctx context.Context, chatID, boundaryRowID s
 
 // RegenerateParty is R3: regenerate the party block after a kept primary
 // response row, deleting every row after that response and running the
-// supplied party stages. Boundary/greeting targets are rejected.
+// supplied party stages. Boundary/greeting rows and non-primary response rows
+// (party/universe rows) are rejected; the primary stage is never part of R3.
 func (m *Manager) RegenerateParty(ctx context.Context, chatID, primaryRowID string, stages []StagePlan) error {
 	if len(stages) == 0 {
 		return apperr.Validation("invalid operation stages", "at least one party stage is required")
@@ -285,10 +308,15 @@ func (m *Manager) GenerateResponses(ctx context.Context, chatID string, stages [
 }
 
 // runRegenerate is the single guarded regenerate primitive: it validates the
-// target, deletes rows after keepThrough (except empty_tail R5) in one writer
-// transaction, pre-reserves a main stage when planned, publishes
-// ChangeDeleted for removed rows, then invokes the StageRunner outside the
-// chat session lock. Greeting rows are never regenerate targets.
+// target and stage plans, resolves the target and any main reservation inside
+// the chat session, verifies the reservation position is free of non-deleted
+// rows and other position sources, reserves an in-memory main stage when
+// planned, deletes rows after keepThrough (except empty_tail R5) in one writer
+// transaction, publishes ChangeDeleted for removed rows, then invokes the
+// StageRunner outside the chat session lock. Greeting rows are never
+// regenerate targets; response targets (R3) must be primary replies; empty
+// tails (R5) require the primary stage. Any conflict (including a shared
+// allocator position conflict) returns before deleting rows.
 func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThroughRowID string, stages []StagePlan) error {
 	plans, err := normalizeStagePlans(stages)
 	if err != nil {
@@ -300,6 +328,19 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	}
 	if targetKind != "empty_tail" && strings.TrimSpace(keepThroughRowID) == "" {
 		return apperr.Validation("invalid operation target", "target row id is required")
+	}
+	hasMainPlan := false
+	for i := range plans {
+		if plans[i].Stage == promptscope.StageMain {
+			hasMainPlan = true
+			break
+		}
+	}
+	if targetKind == "empty_tail" && !hasMainPlan {
+		return apperr.Validation("invalid regenerate target", "empty tail requires the primary stage")
+	}
+	if targetKind == "response" && hasMainPlan {
+		return apperr.Validation("invalid operation stages", "party regeneration cannot include the primary stage")
 	}
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
@@ -324,7 +365,10 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		deletedIDs  []string
 		primaryPos  int64
 	)
-	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
+	// Resolve and validate the target under the chat session. The session
+	// serializes all chat writes, so this read-only pass and the delete write
+	// below see the same row snapshot.
+	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
 		rows, err := m.listAllRowsTx(ctx, tx)
 		if err != nil {
 			return err
@@ -353,6 +397,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			boundaryPos = target.Position
 			keepThrough = target.ID
 			tailRowID = target.ID
+			primaryPos = MainPositionAfter(boundaryPos)
 		case "response":
 			for i := range rows {
 				if rows[i].ID == keepThroughRowID {
@@ -367,6 +412,9 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			if target.Origin == "greeting" || isBoundaryRow(target) {
 				return apperr.Validation("invalid regenerate target", "target row is not a response row")
 			}
+			if !isPrimaryReplyRow(target) {
+				return apperr.Validation("invalid regenerate target", "target row is not a primary reply row")
+			}
 			boundaryID = target.Parent
 			if boundaryID != "" {
 				for i := range rows {
@@ -378,6 +426,9 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			}
 			keepThrough = target.ID
 			tailRowID = target.ID
+			// Party slots anchor to the kept primary row's actual position
+			// (its position may differ from boundary+1000 after moves).
+			primaryPos = target.Position
 		case "empty_tail":
 			lastBoundary := -1
 			for i := range rows {
@@ -395,14 +446,12 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			boundaryPos = rows[lastBoundary].Position
 			keepThrough = boundaryID
 			tailRowID = boundaryID
+			primaryPos = MainPositionAfter(boundaryPos)
 		default:
 			return apperr.Validation("invalid regenerate target", "unknown target kind")
 		}
 		if targetKind != "empty_tail" {
 			for _, r := range rows[idx+1:] {
-				if err := m.deleteRowRawTx(ctx, tx, r.ID); err != nil {
-					return err
-				}
 				deletedIDs = append(deletedIDs, r.ID)
 			}
 		}
@@ -411,10 +460,61 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	if err != nil {
 		return err
 	}
+	// Capture memory-only candidates bound to rows about to be deleted so the
+	// new stage slots can seed them as non-destructive alternatives.
+	priorCandidates := m.stageCandidatesForRows(chatID, deletedIDs)
+	// Reserve the main stage before deleting rows so a reservation/position
+	// conflict (including other position sources) fails with no row loss.
+	var restoreMain func()
+	if hasMainPlan {
+		if _, restore, rerr := m.reserveStageOverlay(chatID, promptscope.StageMain, primaryPos); rerr != nil {
+			return rerr
+		} else {
+			restoreMain = restore
+		}
+	}
+	deletedSet := make(map[string]bool, len(deletedIDs))
+	for _, id := range deletedIDs {
+		deletedSet[id] = true
+	}
+	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
+		if hasMainPlan {
+			// A chat row occupying the slot is allowed only when that row is
+			// deleted by this operation; any other row or registered position
+			// source (images, other overlays) is a conflict before deletion.
+			var occupantID string
+			rowErr := tx.QueryRow(ctx, `SELECT id FROM chat_row WHERE position = ? ORDER BY id ASC LIMIT 1`, primaryPos).Scan(&occupantID)
+			if rowErr == nil {
+				if !deletedSet[occupantID] {
+					return stagePositionConflict(primaryPos, chatRowSourceName, occupantID)
+				}
+			} else if !errors.Is(rowErr, storage.ErrNoRows) {
+				return rowErr
+			}
+			source, occupied, oerr := m.alloc.OccupiedExcept(ctx, tx, primaryPos, chatRowSourceName)
+			if oerr != nil {
+				return oerr
+			}
+			if occupied {
+				return stagePositionConflict(primaryPos, source, "")
+			}
+		}
+		for _, id := range deletedIDs {
+			if err := m.deleteRowRawTx(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		if restoreMain != nil {
+			restoreMain()
+		}
+		return err
+	}
 	if len(deletedIDs) > 0 {
 		m.dropStagesForRows(chatID, deletedIDs)
 	}
-	primaryPos = MainPositionAfter(boundaryPos)
 	req := StageRunRequest{
 		ChatID:           chatID,
 		Operation:        "regenerate",
@@ -424,20 +524,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		PrimaryPosition:  primaryPos,
 		TailRowID:        tailRowID,
 		Stages:           plans,
-	}
-	var mainPlan *StagePlan
-	for i := range plans {
-		if plans[i].Stage == promptscope.StageMain {
-			mainPlan = &plans[i]
-			break
-		}
-	}
-	var reserveErr error
-	if mainPlan != nil {
-		if _, reserveErr = m.reserveStageHeld(ctx, sess, chatID, mainPlan.Stage, primaryPos); reserveErr != nil {
-			// Release the session before publishing; the delete transaction
-			// already committed so ChangeDeleted must not be lost.
-		}
+		PriorCandidates:  priorCandidates,
 	}
 	// Provider execution must not run under the chat session lock.
 	sess.Release()
@@ -445,9 +532,6 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	pending = nil
 	if len(deletedIDs) > 0 {
 		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedIDs[0], RefID: deletedIDs[0]})
-	}
-	if reserveErr != nil {
-		return reserveErr
 	}
 	if err := runner.RunStages(ctx, req); err != nil {
 		m.dropPlannedUncommittedStages(chatID, plans)

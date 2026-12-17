@@ -334,6 +334,31 @@ func effectiveGreetings(ts typedSettings) ([]string, int) {
 	return greetings, idx
 }
 
+// effectiveStringSetting reads one trimmed string value from a raw settings
+// map (empty when absent or non-string).
+func effectiveStringSetting(values map[string]any, key string) string {
+	raw, ok := values[key]
+	if !ok {
+		return ""
+	}
+	s, ok := raw.(string)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(s)
+}
+
+// isGreetingAffectingKey reports whether a chat settings key can rewrite the
+// greeting boundary row (settings patch guard/selection flush trigger).
+func isGreetingAffectingKey(key string) bool {
+	switch key {
+	case SettingGreetings, SettingGreetingIndex, SettingUniverseID, SettingScenario:
+		return true
+	default:
+		return false
+	}
+}
+
 func sameStrings(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
@@ -556,17 +581,28 @@ func (m *Manager) GetSettings(ctx context.Context, chatID string) (Settings, err
 // untouched and skipped by the typed projection (malformed known keys still
 // reject). Clear wins over a value for the same key. The resulting
 // universe/scenario/connection/promptbook/greetings references are validated
-// before writing. When greetings or greeting_index changes: if the resulting
-// greetings list is non-empty and the newest greeting row exists it is edited
-// in place (clearing summary/compressed, refreshing FTS, revoking the lease);
-// if non-empty and no greeting row exists a new greeting boundary row is
-// created in the same transaction (allocator position, FTS insert, author from
-// the resolved universe display name); if the resulting list is empty the
-// existing newest greeting row is left untouched. Older greeting rows stay
-// sealed. After commit and session release it publishes ChangeSettings (plus
-// ChangeEdited or ChangeAppended for the greeting row when touched).
+// before writing. Greeting-row semantics:
+//   - A universe_id/scenario change resolves the new scenario's greetings
+//     (unless greetings/greeting_index are explicitly patched/cleared),
+//     resets greeting_index to 0, and applies scenario-switch rules when the
+//     resulting greetings are non-empty: a chat with no story rows replaces
+//     its newest greeting (or creates the opening row when absent); a started
+//     story replaces an existing tail greeting row (never stacks) or appends
+//     the selected opener as a new greeting boundary/turn row at the tail.
+//   - A greetings/greeting_index change without a scenario switch edits the
+//     newest greeting row in place when it exists (creating a greeting row
+//     when absent).
+//   - An empty resulting greetings list leaves existing greeting rows
+//     untouched (never blanks rows).
+//
+// Greeting-affecting patches require no registered live action (409 naming it)
+// and flush pending candidate selections first; all greeting-row writes commit
+// in the same transaction as the settings CAS (revision conflict rolls back).
+// After commit and session release it publishes flushed selection changes,
+// ChangeSettings, and ChangeEdited/ChangeAppended for the touched greeting row.
 func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevision int64, patch map[string]any, clear []string) (Settings, error) {
 	normalizedPatch := make(map[string]any, len(patch))
+	touchesGreetings := false
 	for key, value := range patch {
 		key = strings.TrimSpace(key)
 		norm, err := m.normalizeSettingValue(key, value)
@@ -574,6 +610,9 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 			return Settings{}, err
 		}
 		normalizedPatch[key] = norm
+		if isGreetingAffectingKey(key) {
+			touchesGreetings = true
+		}
 	}
 	clearSet := make(map[string]bool, len(clear))
 	for _, key := range clear {
@@ -582,13 +621,35 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 			return Settings{}, invalidSetting(key, "unknown key")
 		}
 		clearSet[key] = true
+		if isGreetingAffectingKey(key) {
+			touchesGreetings = true
+		}
+	}
+	explicitGreetings := clearSet[SettingGreetings]
+	if _, ok := normalizedPatch[SettingGreetings]; ok && !clearSet[SettingGreetings] {
+		explicitGreetings = true
+	}
+	explicitGreetingIndex := clearSet[SettingGreetingIndex]
+	if _, ok := normalizedPatch[SettingGreetingIndex]; ok && !clearSet[SettingGreetingIndex] {
+		explicitGreetingIndex = true
 	}
 
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
 		return Settings{}, err
 	}
-	defer sess.Release()
+	var pending []scroll.Change
+	defer m.releaseAndPublish(sess, &pending)
+	if touchesGreetings {
+		if err := m.checkLiveAction(ctx, chatID); err != nil {
+			return Settings{}, err
+		}
+		flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
+		if ferr != nil {
+			return Settings{}, ferr
+		}
+		pending = flushed
+	}
 	reserved := m.reservedPositions(chatID)
 
 	now := m.nowMs()
@@ -629,6 +690,53 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 			delete(next, key)
 		}
 
+		curUniverse := effectiveStringSetting(currentValues, SettingUniverseID)
+		curScenario := effectiveStringSetting(currentValues, SettingScenario)
+		nextUniverseID := effectiveStringSetting(next, SettingUniverseID)
+		nextScenario := effectiveStringSetting(next, SettingScenario)
+		scenarioChanged := curUniverse != nextUniverseID || curScenario != nextScenario
+		if scenarioChanged {
+			var (
+				info     UniverseInfo
+				resolved bool
+			)
+			if nextUniverseID != "" {
+				info, resolved, err = m.resolveUniverse(ctx, nextUniverseID)
+				if err != nil {
+					return err
+				}
+				if !resolved {
+					return invalidSetting(SettingUniverseID, "universe not found")
+				}
+			}
+			greetings := []string{}
+			if nextScenario != "" {
+				if nextUniverseID == "" {
+					return invalidSetting(SettingScenario, "scenario requires universe_id")
+				}
+				if !resolved {
+					return invalidSetting(SettingUniverseID, "universe not found")
+				}
+				found := false
+				for _, sc := range info.Scenarios {
+					if sc.Name == nextScenario {
+						greetings = append([]string{}, sc.Greetings...)
+						found = true
+						break
+					}
+				}
+				if !found {
+					return invalidSetting(SettingScenario, "scenario not found in universe card")
+				}
+			}
+			if !explicitGreetings {
+				next[SettingGreetings] = greetings
+			}
+			if !explicitGreetingIndex {
+				next[SettingGreetingIndex] = 0
+			}
+		}
+
 		nextTyped, err := m.typedSettingsFromValues(next)
 		if err != nil {
 			return err
@@ -643,9 +751,11 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 
 		curGreetings, curIdx := effectiveGreetings(currentTyped)
 		nextGreetings, nextIdx := effectiveGreetings(nextTyped)
-		if (!sameStrings(curGreetings, nextGreetings) || curIdx != nextIdx) &&
-			len(nextGreetings) > 0 && nextIdx >= 0 && nextIdx < len(nextGreetings) {
+		greetingsChanged := !sameStrings(curGreetings, nextGreetings) || curIdx != nextIdx
+		if len(nextGreetings) > 0 && nextIdx >= 0 && nextIdx < len(nextGreetings) &&
+			(scenarioChanged || greetingsChanged) {
 			newText := nextGreetings[nextIdx]
+			author := nextUniverse.DisplayName
 			var greetID string
 			var greetRev int64
 			gerr := tx.QueryRow(ctx,
@@ -654,21 +764,80 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 			if gerr != nil && !errors.Is(gerr, storage.ErrNoRows) {
 				return gerr
 			}
-			if gerr == nil {
+			edited := false
+			created := false
+			if scenarioChanged {
+				rows, rerr := m.listAllRowsTx(ctx, tx)
+				if rerr != nil {
+					return rerr
+				}
+				deriveRows(rows)
+				hasStory := false
+				for _, row := range rows {
+					if row.Origin != "greeting" {
+						hasStory = true
+						break
+					}
+				}
+				tailIsGreeting := len(rows) > 0 && rows[len(rows)-1].Origin == "greeting"
+				if hasStory && !tailIsGreeting {
+					// Started story: append the selected opener as a new
+					// greeting boundary/turn at the tail.
+					pos, perr := m.alloc.Next(ctx, tx, reserved)
+					if perr != nil {
+						return perr
+					}
+					greeting := Row{
+						ID:        library.NewID(),
+						Position:  pos,
+						Role:      "assistant",
+						Author:    author,
+						Text:      newText,
+						Origin:    "greeting",
+						Meta:      RowMeta{Phase: "greeting"},
+						CreatedAt: now,
+						UpdatedAt: now,
+						Revision:  1,
+					}
+					if err := m.insertRowTx(ctx, tx, greeting); err != nil {
+						return err
+					}
+					created = true
+					greetingCreatedID = greeting.ID
+				} else if tailIsGreeting {
+					// Existing tail greeting is replaced, never stacked.
+					tail := rows[len(rows)-1]
+					if _, err := m.editRowTx(ctx, tx, tail.ID, tail.Revision, newText, now); err != nil {
+						return err
+					}
+					edited = true
+					greetingEditedID = tail.ID
+				} else if gerr == nil {
+					if _, err := m.editRowTx(ctx, tx, greetID, greetRev, newText, now); err != nil {
+						return err
+					}
+					edited = true
+					greetingEditedID = greetID
+				}
+			} else if gerr == nil {
 				if _, err := m.editRowTx(ctx, tx, greetID, greetRev, newText, now); err != nil {
 					return err
 				}
+				edited = true
 				greetingEditedID = greetID
-			} else {
-				pos, err := m.alloc.Next(ctx, tx, reserved)
-				if err != nil {
-					return err
+			}
+			if !edited && !created {
+				// Empty log (or no story rows) with no existing greeting row:
+				// create the opening row.
+				pos, perr := m.alloc.Next(ctx, tx, reserved)
+				if perr != nil {
+					return perr
 				}
 				greeting := Row{
 					ID:        library.NewID(),
 					Position:  pos,
 					Role:      "assistant",
-					Author:    nextUniverse.DisplayName,
+					Author:    author,
 					Text:      newText,
 					Origin:    "greeting",
 					Meta:      RowMeta{Phase: "greeting"},
@@ -716,6 +885,8 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 		return Settings{}, err
 	}
 	sess.Release()
+	m.publishChanges(pending)
+	pending = nil
 	if greetingEditedID != "" {
 		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeEdited, OldestTouched: greetingEditedID, RefID: greetingEditedID})
 	}

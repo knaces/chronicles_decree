@@ -13,7 +13,7 @@
   - `Accept: text/event-stream` streams that action's job (or immediate result) once it starts; without it the response is `202 {action}` (`ActionResponse`: id, type, state, job id when started). Action submission only starts/steers work; no cancel route.
   - Read-only job endpoints remain: `GET /jobs/{jobID}` (`JobResponse`), `GET /jobs/{jobID}/events` (read-only attach/resume stream; `Last-Event-ID`), `GET /chats/{id}/state` (`ChatStateResponse` resync snapshot including newest image page, active/queued actions, running job views only; queued work appears in `actions`, never as empty-id job placeholders).
 - **Queue semantics:** per owner, generation actions execute one at a time in submission order. A `cancel` action is a control action applied immediately to the owner's active action/job: idempotent; a queued job cancels writing nothing; a running job settles through its owning pipeline. Queued actions behind a cancel start after the active action reaches its terminal state. A generation action that would violate a guard (target covered by a live generation, conflicting live text action) is refused with 409 naming the live action/job; nothing is auto-cancelled. **Stop & Send** enqueues `cancel` then `send` in order; the server starts the send after cancel settlement (no client wait/timeout race).
-- **Idempotency:** every action submission carries a client-stable `Idempotency-Key`; duplicate submission returns or attaches to the same action/job. Durable records persist keys and terminal outcomes across restarts (bounded TTL; removed with the chat; profile reset and entity delete remove matching `owner_action` rows); non-terminal durable actions from a prior process become terminal `error` `{code:"job_lost"}` on space open. Same key with a different body -> 409 `idempotency_conflict`. Completed replay within TTL emits `snapshot` plus terminal. Action payload validation runs at admission after replay resolution (malformed key first; invalid payload 400 before any action row; replays skip validation).
+- **Idempotency:** every action submission carries a client-stable `Idempotency-Key`; duplicate submission returns or attaches to the same action/job. Durable records persist keys and terminal outcomes across restarts (bounded TTL; removed with the chat; profile reset and entity delete remove matching `owner_action` rows); non-terminal durable actions from a prior process become terminal `error` `{code:"job_lost"}` on space open. Same key with a different body -> 409 `idempotency_conflict`. Completed replay within TTL emits `snapshot` plus terminal. Action payload validation (including `party.enabled` gating and `ValidateAction`) runs at admission after replay resolution (malformed key and non-object payload shape first; invalid payload 400 before any action row; replays skip validation and owner-existence/type-specific checks).
 
 ## SSE framing and sequence
 
@@ -25,7 +25,7 @@
 
 | Event | Payload | Meaning |
 |---|---|---|
-| `start` | job id, operation, ordered stages, reserved targets/positions | action's work started; stream log begins (no `queued` event; pre-start terminal actions log only their terminal event) |
+| `start` | job id, operation, ordered stages, reserved targets/positions | action's work started; stream log begins (no `queued` event) |
 | `commit` | canonical chat rows (id, position, parent, role, author, text, meta, turn ordinal) | rows written; replaces provisional state for those rows/positions (user boundary mid-stream, assistant/party rows at settlement) |
 | `delta` | stage/slot id, sequence, text | visible text increment; coalesced (~40 ms), flushed before commit/stage end/terminal |
 | `retract` | stage/slot id, runes | remove N runes from the tail of the stage's provisional text; exact count accounts for flushed deltas |
@@ -38,6 +38,7 @@
 | `error` | error, code, details (e.g. `guided_invalid` raw tail; 422 mapping when pre-header/error envelope) | terminal: failed |
 
 - Exactly one terminal event per action/job; commits precede any event depending on them; `job_done` follows all stage/commit events. Unknown events are ignored by clients.
+- **Terminal replay shape:** an action/job that reached a terminal state without a live job (queued cancel, pre-start error, `job_lost` recovery, terminal action replay) synthesizes a minimal log of `snapshot` then the terminal event, both at seq 1; a finished live job replays its terminal snapshot and terminal event at the terminal seq (the synthetic snapshot is not a logged event and shares the terminal cursor seq; replay is idempotent and ignores the cursor at terminal state).
 - `commit` is authoritative: on `commit` the client replaces provisional text/rows with canonical row(s) and dedupes rows by id (snapshot/replay races are idempotent).
 
 ## Resume and cancellation

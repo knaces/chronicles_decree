@@ -68,6 +68,10 @@ type Manager struct {
 	// terminalWriteHook is a test-only seam overriding the durable terminal
 	// action CAS write in finishJob (nil uses ownerWrite + markActionTerminalTx).
 	terminalWriteHook func(ctx context.Context, owner Owner, id string, revision int64, state, outcomeJSON string, now int64) (bool, error)
+	// beforeFinishHook is a test-only seam invoked after executeJob captures
+	// the job result (including observed cancellation) and before finishJob
+	// takes opMu.
+	beforeFinishHook func()
 }
 
 func ownerKey(owner Owner) string {
@@ -258,6 +262,9 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 		ctx = context.Background()
 	}
 	key := strings.TrimSpace(req.IdempotencyKey)
+	// Replay resolution runs before any payload/type/gate validation: the
+	// idempotency key + canonical body hash resolve a stored action first
+	// (malformed key and non-object payload still reject as transport shape).
 	if err := validateIdempotencyKey(key); err != nil {
 		return SubmitResult{}, err
 	}
@@ -270,6 +277,23 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 	if err != nil {
 		return SubmitResult{}, err
 	}
+	hash := bodyHash(owner, typ, canonical)
+
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	if m.isClosed() {
+		return SubmitResult{}, apperr.Busy("generation manager is closed")
+	}
+	if err := m.ensureOwnerReconciledLocked(ctx, owner); err != nil {
+		return SubmitResult{}, err
+	}
+	if existing, err := m.findIdempotentAction(ctx, owner, key, hash); err != nil {
+		return SubmitResult{}, err
+	} else if existing != nil {
+		return SubmitResult{Action: *existing, Replay: true, JobID: existing.JobID}, nil
+	}
+
+	// Admission validation (never run for replays).
 	spec, err := analyzeAction(owner, typ, canonical)
 	if err != nil {
 		return SubmitResult{}, err
@@ -288,24 +312,7 @@ func (m *Manager) Submit(ctx context.Context, req SubmitRequest) (SubmitResult, 
 			return SubmitResult{}, apperr.Validation("party is disabled for this chat", "party")
 		}
 	}
-	hash := bodyHash(owner, typ, canonical)
-
-	m.opMu.Lock()
-	defer m.opMu.Unlock()
-	if m.isClosed() {
-		return SubmitResult{}, apperr.Busy("generation manager is closed")
-	}
-	if err := m.ensureOwnerReconciledLocked(ctx, owner); err != nil {
-		return SubmitResult{}, err
-	}
 	if m.opts.ValidateAction != nil {
-		existing, err := m.findIdempotentAction(ctx, owner, key, hash)
-		if err != nil {
-			return SubmitResult{}, err
-		}
-		if existing != nil {
-			return SubmitResult{Action: *existing, Replay: true, JobID: existing.JobID}, nil
-		}
 		if err := m.opts.ValidateAction(ctx, owner, typ, payloadMap); err != nil {
 			return SubmitResult{}, err
 		}
@@ -514,10 +521,10 @@ func (m *Manager) checkTargetLockGuard(ctx context.Context, tx storage.Tx, rows 
 	if lock == (TargetLock{}) {
 		return nil
 	}
+	// Target locks cover every non-terminal action of the owner (queued and
+	// running), so duplicate queued non-text targets (for example two queued
+	// image actions for the same target) are refused with 409.
 	for _, row := range rows {
-		if row.State != stateRunning {
-			continue
-		}
 		live := TargetLock{}
 		m.mu.Lock()
 		if rec := m.actions[row.ID]; rec != nil {

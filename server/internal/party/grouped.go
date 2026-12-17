@@ -9,8 +9,21 @@ import "strings"
 // (one section per member id max). Sections with no matching member are
 // returned in unmatched in their original order.
 func MapGroupSections(members []Member, sections []GroupSection) (matched []MemberSection, unmatched []GroupSection) {
+	return MapGroupSectionsWithNames(members, nil, sections)
+}
+
+// MapGroupSectionsWithNames is MapGroupSections with resolved display names
+// (for example roster projection / character sheet names): a non-empty
+// displayNames[member.ID] takes precedence over Member.Name for matching.
+func MapGroupSectionsWithNames(members []Member, displayNames map[string]string, sections []GroupSection) (matched []MemberSection, unmatched []GroupSection) {
 	matched = []MemberSection{}
 	unmatched = []GroupSection{}
+	displayName := func(m Member) string {
+		if name := strings.TrimSpace(displayNames[m.ID]); name != "" {
+			return name
+		}
+		return strings.TrimSpace(m.Name)
+	}
 	indexByMember := make(map[string]int, len(members))
 	for _, sec := range sections {
 		if strings.TrimSpace(sec.Text) == "" {
@@ -20,7 +33,7 @@ func MapGroupSections(members []Member, sections []GroupSection) (matched []Memb
 		if target != "" {
 			found := -1
 			for i, m := range members {
-				if strings.EqualFold(strings.TrimSpace(m.Name), target) {
+				if strings.EqualFold(displayName(m), target) {
 					found = i
 					break
 				}

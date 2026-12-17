@@ -2,6 +2,7 @@ package generation
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -96,11 +97,40 @@ var (
 	validStagePhases  = map[string]bool{"": true, "reply": true, "party": true, "universe": true, "continue": true, "greeting": true}
 )
 
+func validStageName(name string) bool {
+	switch name {
+	case "main", "party", "party:group":
+		return true
+	}
+	if strings.HasPrefix(name, "party:") {
+		rest := strings.TrimSpace(name[len("party:"):])
+		return rest != "" && !strings.ContainsAny(rest, ": \t\r\n")
+	}
+	if strings.HasPrefix(name, "universe:") {
+		raw := name[len("universe:"):]
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || strconv.Itoa(n) != raw {
+			return false
+		}
+		return true
+	}
+	return false
+}
+
 func validateStagePlans(stages []stagePlanPayload) error {
+	seen := make(map[string]bool, len(stages))
 	for i, st := range stages {
-		if strings.TrimSpace(st.Stage) == "" {
+		name := strings.TrimSpace(st.Stage)
+		if name == "" {
 			return apperr.Validation("invalid action payload", fmt.Sprintf("stages[%d].stage is required", i))
 		}
+		if !validStageName(name) {
+			return apperr.Validation("invalid action payload", fmt.Sprintf("stages[%d].stage is not a known stage", i))
+		}
+		if seen[name] {
+			return apperr.Validation("invalid action payload", fmt.Sprintf("stages[%d].stage is duplicated", i))
+		}
+		seen[name] = true
 		if st.Role != "" && !validStageRoles[st.Role] {
 			return apperr.Validation("invalid action payload", fmt.Sprintf("stages[%d].role is not allowed", i))
 		}

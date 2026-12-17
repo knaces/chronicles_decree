@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -108,6 +109,18 @@ func (m *Manager) tryStartCandidate(ctx context.Context, c scheduleCandidate, hi
 				return false
 			}
 		}
+		// A queued action that is ahead in submission order and holds the
+		// same target lock reserves it: later conflicting queued actions must
+		// not start ahead of it (duplicate queued non-text targets).
+		for _, other := range m.actions {
+			if other == nil || other.ID == c.id || other.TargetLock != c.targetLock {
+				continue
+			}
+			if other.Seq < c.rec.Seq {
+				m.mu.Unlock()
+				return false
+			}
+		}
 	}
 	if hint.ConnBucket != "" || hint.PoolKey != "" {
 		connLimit := settings.ConnectionSlots
@@ -155,6 +168,25 @@ func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint
 	rev := rec.Revision
 	owner := rec.Owner
 	actionID := rec.ID
+	// Register the chat live action synchronously before the job starts so no
+	// REST mutation can interleave between job start and pipeline state reads.
+	// finishJob releases it after the durable terminal write and terminal event.
+	liveRegistered := false
+	if m.chat != nil && owner.Kind == OwnerChat && rec.TextAction {
+		if err := m.chat.BeginLiveAction(chat.WithActionOwner(ctx, actionID), owner.ID, chat.LiveAction{
+			ID:    actionID,
+			JobID: jobID,
+			Kind:  string(rec.Kind),
+		}); err != nil {
+			return err
+		}
+		liveRegistered = true
+	}
+	releaseLive := func() {
+		if liveRegistered && m.chat != nil {
+			m.chat.ReleaseLiveAction(owner.ID, actionID)
+		}
+	}
 	updated := false
 	err := m.ownerWrite(ctx, owner, func(tx storage.Tx) error {
 		ok, err := markActionRunningTx(ctx, tx, owner, actionID, rev, jobID, now)
@@ -165,9 +197,11 @@ func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint
 		return nil
 	})
 	if err != nil {
+		releaseLive()
 		return err
 	}
 	if !updated {
+		releaseLive()
 		return fmt.Errorf("generation: action %s state changed before start", actionID)
 	}
 

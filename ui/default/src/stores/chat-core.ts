@@ -5,6 +5,7 @@ import type {
   ChatImageResponse,
   ChatRow,
   ChatSettings,
+  ChatStage,
 } from '../contracts/wire.generated';
 import { cloneValue, isDefinitiveError, toUiError } from './helpers';
 import type { SearchQuery, UiError } from './types';
@@ -50,10 +51,14 @@ export interface LiveStageVM {
 
 export interface VariantGroup {
   key: string;
+  /** Server overlay stage name (candidate selection/removal target). */
+  stage: string;
   phase: Phase;
   origin: RowOrigin;
   memberId: string | null;
+  /** Bound canonical row ids (one row per stage slot; candidates are texts). */
   rowIds: string[];
+  candidates: string[];
   selectedIndex: number;
 }
 
@@ -76,6 +81,7 @@ export type TailState = 'empty' | 'user_ended' | 'assistant' | 'streaming';
 export interface RowVariants {
   group: VariantGroup;
   rowIds: string[];
+  candidates: string[];
   index: number;
   total: number;
 }
@@ -222,33 +228,48 @@ function isTextStage(stage: LiveDoc['stages'][number]): boolean {
   return true;
 }
 
-function variantGroupsForTurn(tailRows: Row[]): VariantGroup[] {
-  const groups = new Map<string, VariantGroup>();
-  for (const row of tailRows) {
-    const phase = (row.meta?.phase ?? '') as Phase;
-    const origin = row.origin;
-    const memberId = row.member_id || null;
-    const key = `${phase}|${origin}|${memberId ?? ''}`;
-    let group = groups.get(key);
-    if (!group) {
-      group = { key, phase, origin, memberId, rowIds: [], selectedIndex: 0 };
-      groups.set(key, group);
-    }
-    group.rowIds.push(row.id);
+function variantGroupsForTurn(
+  tailRows: Row[],
+  stages: readonly ChatStage[],
+): VariantGroup[] {
+  if (tailRows.length === 0 || stages.length === 0) return [];
+  const byId = new Map(tailRows.map((row) => [row.id, row]));
+  const groups: VariantGroup[] = [];
+  for (const stage of stages) {
+    const rowId = stage.row_id;
+    if (!rowId) continue;
+    const row = byId.get(rowId);
+    if (!row) continue;
+    const candidates = Array.isArray(stage.candidates) ? [...stage.candidates] : [];
+    if (candidates.length === 0) continue;
+    const selectedIndex =
+      stage.selected >= 0 && stage.selected < candidates.length ? stage.selected : 0;
+    groups.push({
+      key: stage.stage,
+      stage: stage.stage,
+      phase: (row.meta?.phase ?? '') as Phase,
+      origin: row.origin,
+      memberId: row.member_id || null,
+      rowIds: [row.id],
+      candidates,
+      selectedIndex,
+    });
   }
-  const out = [...groups.values()];
-  for (const group of out) {
-    group.selectedIndex = group.rowIds.length > 0 ? group.rowIds.length - 1 : 0;
-  }
-  return out;
+  return groups;
 }
 
 /**
  * Project canonical rows plus active live docs into turns. Live stages are
  * provisional overlays attached to the turn whose position span contains them
- * (positions after the last boundary belong to the newest turn).
+ * (positions after the last boundary belong to the newest turn). Variant
+ * groups come from server-authoritative turn-overlay stages (bound row +
+ * candidates + selected index), never from duplicate same-phase rows.
  */
-export function projectTurns(rows: readonly Row[], liveDocs: readonly LiveDoc[]): TurnVM[] {
+export function projectTurns(
+  rows: readonly Row[],
+  liveDocs: readonly LiveDoc[],
+  stages: readonly ChatStage[] = [],
+): TurnVM[] {
   const derived = deriveTurns(rows);
   const turns: TurnVM[] = derived.map((turn, index) => {
     const tailRows = turn.tail;
@@ -261,7 +282,7 @@ export function projectTurns(rows: readonly Row[], liveDocs: readonly LiveDoc[])
       isTail: index === derived.length - 1,
       orphan: turn.orphan,
       liveStages: [],
-      variantGroups: variantGroupsForTurn(tailRows),
+      variantGroups: variantGroupsForTurn(tailRows, stages),
       hasLive: false,
     };
   });
@@ -369,26 +390,25 @@ export function allLiveStages(turns: readonly TurnVM[]): LiveStageVM[] {
 /** Variant group containing a row within a turn (or null). */
 export function variantsForRow(turn: TurnVM, rowId: string): RowVariants | null {
   for (const group of turn.variantGroups) {
-    const index = group.rowIds.indexOf(rowId);
-    if (index >= 0) {
+    if (group.rowIds.indexOf(rowId) >= 0) {
       return {
         group,
         rowIds: group.rowIds,
-        index,
-        total: group.rowIds.length,
+        candidates: group.candidates,
+        index: group.selectedIndex,
+        total: group.candidates.length,
       };
     }
   }
   return null;
 }
 
-/** Previous/next candidate row id inside the row's variant group (clamped). */
-export function stepVariant(turn: TurnVM, rowId: string, delta: -1 | 1): string | null {
-  const info = variantsForRow(turn, rowId);
+/** Next/previous candidate index inside a row's stage variant group (clamped). */
+export function stepVariantIndex(info: RowVariants, delta: -1 | 1): number | null {
   if (!info || info.total <= 1) return null;
   const nextIndex = Math.min(info.total - 1, Math.max(0, info.index + delta));
   if (nextIndex === info.index) return null;
-  return info.rowIds[nextIndex] ?? null;
+  return nextIndex;
 }
 
 // --- Greeting variants ------------------------------------------------------

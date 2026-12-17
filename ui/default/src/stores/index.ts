@@ -103,7 +103,7 @@ export {
   projectTurns,
   searchQueryParams,
   stepGreetingIndex,
-  stepVariant,
+  stepVariantIndex,
   variantsForRow,
   buildContinuePayload,
   buildGenerateReplyPayload,

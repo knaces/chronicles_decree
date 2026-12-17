@@ -81,6 +81,45 @@ export function chatSettingsDto(chat) {
   };
 }
 
+export function stageDto(st) {
+  return {
+    stage: st.stage,
+    position: st.position,
+    row_id: st.row_id ?? '',
+    row_revision: st.row_revision ?? 0,
+    candidates: Array.isArray(st.candidates) ? [...st.candidates] : [],
+    selected: st.selected ?? 0,
+    dirty: st.dirty === true,
+  };
+}
+
+export function recordStageCandidate(chat, stageName, row, text) {
+  if (!Array.isArray(chat.stages)) chat.stages = [];
+  let st = chat.stages.find((item) => item.stage === stageName);
+  if (!st) {
+    st = {
+      stage: stageName,
+      position: row.position,
+      row_id: '',
+      row_revision: 0,
+      candidates: [],
+      selected: 0,
+      dirty: false,
+    };
+    chat.stages.push(st);
+  }
+  if (!st.candidates.includes(text)) st.candidates.push(text);
+  st.selected = st.candidates.indexOf(text);
+  st.position = row.position;
+  st.row_id = row.id;
+  st.row_revision = row.revision ?? 1;
+  st.dirty = false;
+  chat.stages.sort(
+    (a, b) => a.position - b.position || (a.stage < b.stage ? -1 : a.stage > b.stage ? 1 : 0),
+  );
+  return st;
+}
+
 export function partyMemberDto(m) {
   return {
     id: m.id,
@@ -1113,6 +1152,7 @@ function runTextPlan(job, action, initial) {
           rt.mainRow = row;
           rt.outcome.row_id = row.id;
           rt.outcome.turn_id = row.id;
+          recordStageCandidate(chat, stage, row, text);
           jobEmit(job, 'commit', { rows: [eventRow(row)], stage });
           jobEmit(job, 'stage', { stage, state: 'done' });
           if (onCommitted) onCommitted(row);

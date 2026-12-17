@@ -23,6 +23,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'toggle-select'): void;
   (e: 'step-variant', delta: -1 | 1): void;
+  (e: 'remove-variant'): void;
 }>();
 
 const chat = useChatStore();
@@ -206,6 +207,7 @@ function onEditKeydown(event: KeyboardEvent): void {
       :variant-info="props.variantInfo ?? null"
       @edit="startEdit"
       @step-variant="(delta: -1 | 1) => emit('step-variant', delta)"
+      @remove-variant="() => emit('remove-variant')"
     />
     <p v-if="!editing && rowError" class="message-card__error" role="alert">{{ rowError }}</p>
   </article>

@@ -35,6 +35,14 @@ func RegisterChatRoutes(reg *Registry, deps Deps) {
 	Register[ChatBranchRequest, ChatResponse](reg, http.MethodPost, "/chats/{id}/branch",
 		"Create a new chat branching rows through a row", AccessSession, h.branchChat)
 
+	// Turn-overlay stages and candidates (R1 select, R6 remove, flush).
+	Register[ChatStageIndexRequest, ChatStageResponse](reg, http.MethodPost, "/chats/{id}/stages/{stage}/select",
+		"Select an existing stage candidate (R1, non-destructive; flushes the bound row)", AccessSession, h.selectChatStage)
+	Register[ChatStageIndexRequest, ChatStageResponse](reg, http.MethodPost, "/chats/{id}/stages/{stage}/remove",
+		"Remove one stage candidate (R6, non-destructive; flushes the bound row)", AccessSession, h.removeChatStageCandidate)
+	Register[Empty, ChatStagesResponse](reg, http.MethodPost, "/chats/{id}/stages/flush",
+		"Flush pending candidate selection changes and list turn stages", AccessSession, h.flushChatStages)
+
 	// Search.
 	Register[NoRequest, ChatSearchResponse](reg, http.MethodGet, "/chats/{id}/search",
 		"Search committed rows in one chat (?q, ?limit)", AccessSession, h.searchChat)

@@ -28,6 +28,7 @@ import type {
   ChatSearchResponse,
   ChatSettings,
   ChatSettingsPatchRequestStrict,
+  ChatStage,
   CommandsResult,
   Party,
   PartyPutRequestStrict,
@@ -61,7 +62,7 @@ import {
   projectTurns,
   searchQueryParams,
   stepGreetingIndex,
-  stepVariant,
+  stepVariantIndex,
   variantsForRow,
 } from './chat-core';
 import type {
@@ -202,6 +203,23 @@ export const useChatStore = defineStore('chat', () => {
     ),
     { initialValue: [] as JobDoc[] },
   );
+  const stagesObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id
+          ? sync
+              .observeRecord<ChatStage[]>('chat_stages', id)
+              .pipe(startWith(undefined as RecordDoc<ChatStage[]> | undefined))
+          : of(undefined as RecordDoc<ChatStage[]> | undefined),
+      ),
+    ),
+    {
+      initialValue: undefined as RecordDoc<ChatStage[]> | undefined,
+      onError: (err: unknown) => {
+        error.value = toUiError(err);
+      },
+    },
+  );
   const draftEmissionObs = useObservable(
     chatId$.pipe(
       switchMap((id) =>
@@ -231,12 +249,13 @@ export const useChatStore = defineStore('chat', () => {
   const images = computed<ImageRow[]>(() => imagesObs.value ?? []);
   const liveDocs = computed<LiveDoc[]>(() => liveObs.value ?? []);
   const chatJobs = computed<JobDoc[]>(() => jobsObs.value ?? []);
+  const stages = computed<ChatStage[]>(() => stagesObs.value?.data ?? []);
 
   const hasMoreRows = computed(() => chat.value?.has_more_rows ?? false);
   const hasMoreImages = computed(() => chat.value?.has_more_images ?? false);
 
-  /** Turns = canonical rows grouped by boundary + live stage overlay (pure computed). */
-  const turns = computed<TurnVM[]>(() => projectTurns(rows.value, liveDocs.value));
+  /** Turns = canonical rows grouped by boundary + live stage overlay + overlay stages. */
+  const turns = computed<TurnVM[]>(() => projectTurns(rows.value, liveDocs.value, stages.value));
   const currentTurn = computed<TurnVM | null>(() => {
     const list = turns.value;
     return list.length > 0 ? list[list.length - 1] ?? null : null;
@@ -261,8 +280,61 @@ export const useChatStore = defineStore('chat', () => {
     return variantsForRow(turn, rowId);
   }
 
-  function stepRowVariant(turn: TurnVM, rowId: string, delta: -1 | 1): string | null {
-    return stepVariant(turn, rowId, delta);
+  /** R1/R6 stage candidate select/remove (type-checked through the store). */
+  function nextVariantIndex(rowId: string, delta: -1 | 1): number | null {
+    const turn = turns.value.find((candidate) =>
+      candidate.tailRows.some((row) => row.id === rowId),
+    );
+    if (!turn) return null;
+    const info = variantsForRow(turn, rowId);
+    if (!info) return null;
+    return stepVariantIndex(info, delta);
+  }
+
+  async function selectStageCandidate(stage: string, index: number): Promise<boolean> {
+    const id = activeChatId.value;
+    if (!id) return false;
+    actionError.value = null;
+    try {
+      await sync.chats.selectStage(id, stage, { index });
+      return true;
+    } catch (err) {
+      const ui = normalizeChatActionError(err);
+      actionError.value = ui;
+      health.noteError(ui);
+      if (ui.status === 409) void resyncChat();
+      return false;
+    }
+  }
+
+  async function removeStageCandidate(stage: string, index: number): Promise<boolean> {
+    const id = activeChatId.value;
+    if (!id) return false;
+    actionError.value = null;
+    try {
+      await sync.chats.removeStageCandidate(id, stage, { index });
+      return true;
+    } catch (err) {
+      const ui = normalizeChatActionError(err);
+      actionError.value = ui;
+      health.noteError(ui);
+      if (ui.status === 409) void resyncChat();
+      return false;
+    }
+  }
+
+  async function flushChatStages(): Promise<boolean> {
+    const id = activeChatId.value;
+    if (!id) return false;
+    try {
+      await sync.chats.flushStages(id);
+      return true;
+    } catch (err) {
+      const ui = normalizeChatActionError(err);
+      actionError.value = ui;
+      health.noteError(ui);
+      return false;
+    }
   }
 
   // --- Text job / busy / composer -------------------------------------------
@@ -1662,6 +1734,7 @@ export const useChatStore = defineStore('chat', () => {
     images,
     liveDocs,
     chatJobs,
+    stages,
     chatHealth,
     loading,
     error,
@@ -1684,7 +1757,10 @@ export const useChatStore = defineStore('chat', () => {
     canContinue,
     canGenerateReply,
     variantsForTurnRow,
-    stepRowVariant,
+    nextVariantIndex,
+    selectStageCandidate,
+    removeStageCandidate,
+    flushChatStages,
     jobErrorNotice,
     dismissJobError,
     // greeting

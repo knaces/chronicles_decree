@@ -94,24 +94,19 @@ func (m *Manager) runReplyJob(j *job, rec actionRecord) jobResult {
 	if strings.TrimSpace(chatID) == "" {
 		return jobResult{Err: apperr.NotConfigured("reply pipeline is not configured")}
 	}
-	settings, err := m.chat.GetSettings(ctx, chatID)
-	if err != nil {
-		return jobResult{Err: err}
-	}
+	// The scheduler registers the chat live action synchronously before the
+	// job starts, so no REST mutation can interleave between job start and
+	// pipeline state reads. finishJob releases it after the durable terminal
+	// write and terminal event.
 	ownerCtx := chat.WithActionOwner(ctx, rec.ID)
-	if err := m.chat.BeginLiveAction(ownerCtx, chatID, chat.LiveAction{
-		ID:    rec.ID,
-		JobID: j.id,
-		Kind:  string(j.kindValue),
-	}); err != nil {
+	settings, err := m.chat.GetSettings(ownerCtx, chatID)
+	if err != nil {
 		return jobResult{Err: err}
 	}
 	st := &runState{settings: settings}
 	actxCtx := withJob(withReplyState(ownerCtx, st), j)
 	r := &replyRun{m: m, j: j, ctx: actxCtx, chatID: chatID, st: st}
-	res := r.dispatch(rec)
-	m.chat.ReleaseLiveAction(chatID, rec.ID)
-	return res
+	return r.dispatch(rec)
 }
 
 func (r *replyRun) dispatch(rec actionRecord) jobResult {
@@ -181,6 +176,24 @@ func (r *replyRun) settleCtx() context.Context {
 // removed; a stage bound to a committed row is left untouched.
 func (r *replyRun) discardPlaceholder(stage string) {
 	_, _, _ = r.m.chat.SettleStage(r.settleCtx(), r.chatID, stage, chat.StageCommitInput{Role: "assistant"})
+}
+
+// seedCandidates populates a reserved stage with memory-only alternative
+// candidates captured from a replaced stage before generation starts. The
+// final generated text is appended/selected by settlement.
+func (r *replyRun) seedCandidates(stage string, seeds map[string][]string) {
+	if len(seeds) == 0 {
+		return
+	}
+	for _, text := range seeds[stage] {
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		if _, err := r.m.chat.AddStageCandidate(r.ctx, r.chatID, stage, text); err != nil {
+			r.recordAttempt(stage, err)
+			return
+		}
+	}
 }
 
 func (r *replyRun) recordAttempt(stage string, err error) {
@@ -376,11 +389,10 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 		}
 	}
 	keepThrough := strings.TrimSpace(p.KeepThrough)
-	state, err := r.m.chat.State(r.ctx, r.chatID, 200)
+	rows, err := r.m.chat.AllRows(r.ctx, r.chatID)
 	if err != nil {
 		return jobResult{Err: err}
 	}
-	rows := state.Rows
 	var opErr error
 
 	if keepThrough == "" {
@@ -441,7 +453,10 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 		opErr = r.m.chat.RegenerateTurn(r.ctx, r.chatID, row.ID, stages)
 		return r.finalizeResult(opErr)
 	}
-	// R3 response-row target.
+	// R3 response-row target: the kept row must be a primary reply row.
+	if !isPrimaryReplyRow(row) {
+		return jobResult{Err: apperr.Validation("invalid regenerate target", "target row is not a primary reply row")}
+	}
 	if hasMain {
 		return jobResult{Err: apperr.Validation("invalid regenerate target", "response target cannot regenerate the primary stage")}
 	}
@@ -475,11 +490,12 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 }
 
 // contextForExplicitParty computes the party selection for explicit party
-// stages on a response target; when party is disabled no selection is attached
-// (phases are skipped by the enabled gate).
+// stages on a response target; the selection's deferred notice is propagated
+// immediately to the reply outcome. Party-disabled chats reject explicit party
+// stages with validation.
 func (r *replyRun) contextForExplicitParty(rows []chat.Row, latestReply string, stages []chat.StagePlan) (context.Context, error) {
 	if !party.PartyEnabled(r.st.settings.Values) {
-		return r.ctx, nil
+		return nil, apperr.Validation("party is disabled for this chat", "party")
 	}
 	if r.m.party == nil {
 		return nil, apperr.NotConfigured("party manager is not configured")
@@ -488,6 +504,7 @@ func (r *replyRun) contextForExplicitParty(rows []chat.Row, latestReply string, 
 	if err != nil {
 		return nil, err
 	}
+	r.st.deferredNotice = r.st.deferredNotice || sel.DeferredNotice
 	return withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: stages}), nil
 }
 
@@ -500,11 +517,10 @@ func (r *replyRun) runParty(_ actionRecord) jobResult {
 	if r.m.party == nil {
 		return jobResult{Err: apperr.NotConfigured("party manager is not configured")}
 	}
-	state, err := r.m.chat.State(r.ctx, r.chatID, 200)
+	rows, err := r.m.chat.AllRows(r.ctx, r.chatID)
 	if err != nil {
 		return jobResult{Err: err}
 	}
-	rows := state.Rows
 	if len(rows) == 0 {
 		return jobResult{Err: apperr.New(apperr.CodeGenerateRequired, "nothing to generate party after", nil)}
 	}
@@ -514,30 +530,26 @@ func (r *replyRun) runParty(_ actionRecord) jobResult {
 			lastBoundary = i
 		}
 	}
+	// R3 requires a primary reply row in the current tail; an empty tail
+	// (newest row is a boundary) is refused and never writes party rows
+	// without a primary.
+	if lastBoundary == len(rows)-1 {
+		return jobResult{Err: apperr.New(apperr.CodeGenerateRequired, "no reply row to regenerate party after", nil)}
+	}
 	var targetPrimary *chat.Row
-	if lastBoundary != len(rows)-1 {
-		for i := len(rows) - 1; i > lastBoundary; i-- {
-			if isPrimaryReplyRow(rows[i]) {
-				row := rows[i]
-				targetPrimary = &row
-				break
-			}
-		}
-		if targetPrimary == nil {
-			return jobResult{Err: apperr.New(apperr.CodeGenerateRequired, "no reply row to regenerate party after", nil)}
+	for i := len(rows) - 1; i > lastBoundary; i-- {
+		if isPrimaryReplyRow(rows[i]) {
+			row := rows[i]
+			targetPrimary = &row
+			break
 		}
 	}
-	var (
-		selRows     []chat.Row
-		latestReply string
-	)
-	if targetPrimary != nil {
-		idx := rowIndexByID(rows, targetPrimary.ID)
-		selRows = rows[:idx+1]
-		latestReply = targetPrimary.Text
-	} else {
-		selRows = rows
+	if targetPrimary == nil {
+		return jobResult{Err: apperr.New(apperr.CodeGenerateRequired, "no reply row to regenerate party after", nil)}
 	}
+	idx := rowIndexByID(rows, targetPrimary.ID)
+	selRows := rows[:idx+1]
+	latestReply := targetPrimary.Text
 	plans, sel, err := r.buildPartyPlan(selRows, latestReply)
 	if err != nil {
 		return jobResult{Err: err}
@@ -552,12 +564,7 @@ func (r *replyRun) runParty(_ actionRecord) jobResult {
 	}
 	r.st.deferredNotice = sel.DeferredNotice
 	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
-	var opErr error
-	if targetPrimary != nil {
-		opErr = r.m.chat.RegenerateParty(ctx, r.chatID, targetPrimary.ID, plans)
-	} else {
-		opErr = r.m.chat.GenerateResponses(ctx, r.chatID, plans)
-	}
+	opErr := r.m.chat.RegenerateParty(ctx, r.chatID, targetPrimary.ID, plans)
 	return r.finalizeResult(opErr)
 }
 
@@ -571,6 +578,7 @@ func (r *replyRun) buildPartyPlan(rows []chat.Row, latestReply string) ([]chat.S
 	if err != nil {
 		return nil, party.Selection{}, err
 	}
+	r.st.deferredNotice = r.st.deferredNotice || sel.DeferredNotice
 	universeAuthor := ""
 	if selectionHasUniverseCall(sel) {
 		snap, serr := r.m.promptSource.Snapshot(r.ctx, r.chatID)
@@ -635,6 +643,7 @@ func (r *replyRun) runStageRequest(req chat.StageRunRequest) error {
 }
 
 func (r *replyRun) runPrimaryStage(req chat.StageRunRequest, plan chat.StagePlan) error {
+	r.seedCandidates(promptscope.StageMain, req.PriorCandidates)
 	resolved, err := r.m.resolveConnection(r.ctx, ConnectionQuery{ChatID: r.chatID, CallKind: CallScene})
 	if err != nil {
 		r.discardPlaceholder(promptscope.StageMain)
@@ -831,15 +840,35 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 			gate.FinalSync(out.Text)
 			gate.Flush()
 			if strings.TrimSpace(out.Text) != "" {
-				if row, err := r.commitMainRow(o, out.Text); err == nil {
-					r.st.mainCommitted = true
-					r.st.mainRow = row
-					r.st.mainRowID = row.ID
+				row, cerr := r.commitMainRow(o, out.Text)
+				if cerr != nil {
+					// Canceled commit failure still settles the started main
+					// stage with exactly one error terminal and attempt error.
+					r.recordAttempt(stage, cerr)
+					ccode, cmsg := errorCodeMessage(cerr)
 					if r.st.mainStarted {
-						r.j.emitStageTerminal(stage, "done", "", "")
+						r.discardPlaceholder(stage)
+						r.j.emitStageTerminal(stage, "error", ccode, cmsg)
 					}
+					if r.st.mainStarted && res.responseID != "" {
+						r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
+					}
+					r.st.mainErr = cerr
+					return context.Canceled
 				}
-			} else if r.st.mainStarted {
+				r.st.mainCommitted = true
+				r.st.mainRow = row
+				r.st.mainRowID = row.ID
+				if r.st.mainStarted {
+					r.j.emitStageTerminal(stage, "done", "", "")
+				}
+				if r.st.mainStarted && res.responseID != "" {
+					r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
+				}
+				mainReq(res.raw, out)
+				return context.Canceled
+			}
+			if r.st.mainStarted {
 				r.discardPlaceholder(stage)
 				r.j.emitStageTerminal(stage, "remove", "", "")
 			}
@@ -896,6 +925,21 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 				mainReq(res.raw, out)
 				return err
 			}
+			// Failure with suppressed visible output: no row commits, but the
+			// collected commands/action-tag handlers still run once after the
+			// failed attempt (failures never fail the reply).
+			if r.st.mainStarted {
+				r.discardPlaceholder(stage)
+				r.j.emitStageTerminal(stage, "error", code, msg)
+			} else if o.dropReservedOnAbort {
+				r.discardPlaceholder(stage)
+			}
+			r.j.addAttemptError(stage, code, msg)
+			if r.st.mainStarted && res.responseID != "" {
+				r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
+			}
+			mainReq(res.raw, out)
+			return err
 		}
 		if r.st.mainStarted {
 			gate.FinalSync("")

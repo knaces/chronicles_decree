@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveDoc } from '@/sync';
-import type { ChatRow, ChatSettings } from '../../contracts/wire.generated';
+import type { ChatRow, ChatSettings, ChatStage } from '../../contracts/wire.generated';
 import {
   buildContinuePayload,
   buildGenerateReplyPayload,
@@ -23,7 +23,7 @@ import {
   projectTurns,
   searchQueryParams,
   stepGreetingIndex,
-  stepVariant,
+  stepVariantIndex,
   variantsForRow,
 } from '../chat-core';
 
@@ -213,17 +213,61 @@ describe('tail state and continue/generate eligibility', () => {
 });
 
 describe('variants + greeting helpers', () => {
-  it('groups sibling tail rows and steps between variants', () => {
+  it('derives variant groups from overlay stage candidates (not duplicate rows)', () => {
     const user = makeRow({ id: 'u1', position: 1, role: 'user' });
-    const v1 = makeRow({ id: 'a1', position: 2, parent: 'u1' });
-    const v2 = makeRow({ id: 'a2', position: 3, parent: 'u1' });
-    const turns = projectTurns([user, v1, v2], []);
+    const reply = makeRow({ id: 'a1', position: 2, parent: 'u1', text: 'second' });
+    const stages: ChatStage[] = [
+      {
+        stage: 'main',
+        position: 2,
+        row_id: 'a1',
+        row_revision: 2,
+        candidates: ['first', 'second'],
+        selected: 1,
+        dirty: false,
+      },
+      {
+        stage: 'party:1',
+        position: 3,
+        row_id: 'missing-row',
+        row_revision: 1,
+        candidates: ['x', 'y'],
+        selected: 0,
+        dirty: false,
+      },
+    ];
+    const turns = projectTurns([user, reply], [], stages);
     const turn = turns[0]!;
     const info = variantsForRow(turn, 'a1');
     expect(info?.total).toBe(2);
-    expect(stepVariant(turn, 'a1', 1)).toBe('a2');
-    expect(stepVariant(turn, 'a2', -1)).toBe('a1');
-    expect(stepVariant(turn, 'a2', 1)).toBeNull();
+    expect(info?.index).toBe(1);
+    expect(info?.candidates).toEqual(['first', 'second']);
+    expect(info?.group.stage).toBe('main');
+    expect(variantsForRow(turn, 'u1')).toBeNull();
+    expect(variantsForRow(turn, 'missing-row')).toBeNull();
+    expect(stepVariantIndex(info!, -1)).toBe(0);
+    expect(stepVariantIndex(info!, 1)).toBeNull();
+    expect(stepVariantIndex({ ...info!, index: 0 }, 1)).toBe(1);
+    expect(stepVariantIndex({ ...info!, index: 0 }, -1)).toBeNull();
+  });
+
+  it('keeps all tail rows visible when stages bind only one row', () => {
+    const user = makeRow({ id: 'u1', position: 1, role: 'user' });
+    const main = makeRow({ id: 'a1', position: 2, parent: 'u1', text: 'main' });
+    const party = makeRow({
+      id: 'p1',
+      position: 3,
+      parent: 'u1',
+      origin: 'party',
+      member_id: '1',
+      meta: { phase: 'party' },
+    });
+    const stages: ChatStage[] = [
+      { stage: 'main', position: 2, row_id: 'a1', row_revision: 1, candidates: ['main'], selected: 0, dirty: false },
+    ];
+    const turns = projectTurns([user, main, party], [], stages);
+    expect(turns[0]?.tailRows.map((row) => row.id)).toEqual(['a1', 'p1']);
+    expect(turns[0]?.variantGroups).toHaveLength(1);
   });
 
   it('reads greetings from chat settings values and clamps/wraps index', () => {

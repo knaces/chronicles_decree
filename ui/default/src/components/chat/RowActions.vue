@@ -22,6 +22,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'edit'): void;
   (e: 'step-variant', delta: -1 | 1): void;
+  (e: 'remove-variant'): void;
 }>();
 
 const chat = useChatStore();
@@ -174,6 +175,10 @@ function stepVariant(delta: -1 | 1): void {
   emit('step-variant', delta);
 }
 
+function removeVariant(): void {
+  emit('remove-variant');
+}
+
 function onMoveInput(value: string | null | undefined): void {
   moveDestination.value = typeof value === 'string' && value.length > 0 ? value : null;
 }
@@ -229,6 +234,16 @@ function onMoveInput(value: string | null | undefined): void {
         @click="stepVariant(1)"
       >
         <ChevronRightIcon width="14" height="14" aria-hidden="true" />
+      </Button>
+      <Button
+        size="small"
+        text
+        rounded
+        aria-label="Remove variant"
+        v-tooltip.top="'Remove variant'"
+        @click="removeVariant"
+      >
+        <TrashIcon width="12" height="12" aria-hidden="true" />
       </Button>
     </div>
 

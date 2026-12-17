@@ -133,6 +133,7 @@ export function makeChatState(overrides: Partial<ChatStateResponse> = {}): ChatS
     images: [],
     actions: [],
     jobs: [],
+    stages: [],
     ...overrides,
   });
 }

@@ -506,14 +506,14 @@ func TestRegeneratePrimitives(t *testing.T) {
 		env.mgr.ReleaseLiveAction(fx.chatID, "act1")
 	})
 
-	t.Run("delete publishes even when main reservation fails", func(t *testing.T) {
+	t.Run("main reservation conflict fails before delete without destroying rows", func(t *testing.T) {
 		env := newChatEnv(t)
 		fx := setupTurnChat(t, env)
 		runner := &recordingRunner{}
 		env.mgr.SetStageRunner(runner)
 		// A registered position source occupies boundary.Position+PositionGap
-		// (the main slot after deletion), so main reservation fails after the
-		// delete transaction commits.
+		// (the main slot after deletion), so main reservation conflicts before
+		// the delete transaction: rows are not deleted.
 		env.mgr.RegisterPositionSource(fixedPositionSource{name: "image", at: 1000, hit: true})
 		ch, unsub := env.subscribeChanges()
 		defer unsub()
@@ -526,14 +526,11 @@ func TestRegeneratePrimitives(t *testing.T) {
 		if ae.Details[PositionConflictDetailSource] != "image" {
 			t.Fatalf("reservation conflict details = %#v", ae.Details)
 		}
-		rows := env.rows(fx.chatID)
-		if len(rows) != 1 || rows[0].ID != fx.u1.ID {
-			t.Fatalf("rows after failed reservation = %v, want only boundary", rowIDs(rows))
+		if rows := env.rows(fx.chatID); len(rows) != 6 {
+			t.Fatalf("rows after failed reservation = %v, want all 6 rows intact", rowIDs(rows))
 		}
-		changes := drainChanges(ch)
-		if len(changes) != 1 || changes[0].Kind != scroll.ChangeDeleted ||
-			changes[0].OldestTouched != fx.a1.ID || changes[0].RefID != fx.a1.ID {
-			t.Fatalf("changes after reservation failure = %+v, want ChangeDeleted", changes)
+		if changes := drainChanges(ch); len(changes) != 0 {
+			t.Fatalf("changes after reservation failure = %+v, want none", changes)
 		}
 		if len(runner.requests()) != 0 {
 			t.Fatal("reservation failure still invoked stage runner")

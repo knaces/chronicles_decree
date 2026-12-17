@@ -821,6 +821,38 @@ func (m *Manager) CommitStage(ctx context.Context, chatID, stage string, in Stag
 	return m.SettleStage(ctx, chatID, stage, in)
 }
 
+// stageCandidatesForRows captures the candidate texts and selection of stages
+// bound to any of rowIDs, keyed by stage name (first matching stage per
+// candidate list). Used by regenerate operations to seed new slots with the
+// prior alternatives before the old bound stages are dropped. The caller must
+// not hold m.mu.
+func (m *Manager) stageCandidatesForRows(chatID string, rowIDs []string) map[string][]string {
+	if len(rowIDs) == 0 {
+		return nil
+	}
+	ids := make(map[string]bool, len(rowIDs))
+	for _, id := range rowIDs {
+		ids[id] = true
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ov := m.overlays[chatID]
+	if ov == nil || len(ov.stages) == 0 {
+		return nil
+	}
+	out := map[string][]string{}
+	for name, st := range ov.stages {
+		if st.rowID == "" || !ids[st.rowID] || len(st.candidates) == 0 {
+			continue
+		}
+		out[name] = append([]string(nil), st.candidates...)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // dropStagesForRows removes overlay stage records bound to deleted row ids.
 func (m *Manager) dropStagesForRows(chatID string, rowIDs []string) {
 	if len(rowIDs) == 0 {

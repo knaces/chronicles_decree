@@ -183,6 +183,18 @@ func nonMainPlans(stages []chat.StagePlan) []chat.StagePlan {
 	return out
 }
 
+func hasOnlyMainStages(stages []chat.StagePlan) bool {
+	if len(stages) == 0 {
+		return false
+	}
+	for _, plan := range stages {
+		if plan.Stage != promptscope.StageMain {
+			return false
+		}
+	}
+	return true
+}
+
 func mergeStagePlan(base, override chat.StagePlan) chat.StagePlan {
 	if override.Role != "" {
 		base.Role = override.Role
@@ -205,33 +217,101 @@ func mergeStagePlan(base, override chat.StagePlan) chat.StagePlan {
 	return base
 }
 
-// filterCallsToRequest restricts calls to the requested non-main stage plans
-// (in request order) and merges plan metadata. A requested stage that does not
-// exist in the selection is recorded as an attempt error.
+// filterCallsToRequest restricts calls to the explicitly requested stage plans
+// in request order and merges plan metadata for concrete stage names.
+//   - An empty stages list keeps every selection call (automatic party round).
+//   - "main" alone (or alongside nothing else) yields no phase calls: main-only
+//     regenerate never runs automatic party/universe stages.
+//   - "party" is an alias expanding to every selected party/universe call in
+//     selection order (party member/group stages and universe reactions).
+//   - Concrete stage names (party:<memberId>, party:group, universe:<n>) match
+//     exactly; a requested stage absent from the selection is recorded as an
+//     attempt error and skipped.
+//
+// Duplicate calls (for example party alias + a concrete name) are emitted once.
 func (r *replyRun) filterCallsToRequest(calls []phaseCall, stages []chat.StagePlan) []phaseCall {
-	planned := nonMainPlans(stages)
-	if len(planned) == 0 {
+	if len(stages) == 0 {
 		return calls
 	}
 	byStage := make(map[string]phaseCall, len(calls))
 	for _, call := range calls {
 		byStage[call.stage] = call
 	}
-	out := make([]phaseCall, 0, len(planned))
-	for _, plan := range planned {
-		call, ok := byStage[plan.Stage]
-		if !ok {
-			r.j.addAttemptError(plan.Stage, string(apperr.CodeValidation), "stage plan does not match party selection")
-			continue
+	out := make([]phaseCall, 0, len(calls))
+	used := make(map[string]bool, len(calls))
+	addCall := func(call phaseCall, override *chat.StagePlan) {
+		if used[call.stage] {
+			return
 		}
-		call.plan = mergeStagePlan(call.plan, plan)
+		used[call.stage] = true
+		if override != nil {
+			call.plan = mergeStagePlan(call.plan, *override)
+		}
 		out = append(out, call)
+	}
+	for _, plan := range stages {
+		name := strings.TrimSpace(plan.Stage)
+		switch name {
+		case promptscope.StageMain:
+			continue
+		case "party":
+			for _, call := range calls {
+				addCall(call, nil)
+			}
+		default:
+			call, ok := byStage[name]
+			if !ok {
+				r.j.addAttemptError(name, string(apperr.CodeValidation), "stage plan does not match party selection")
+				continue
+			}
+			p := plan
+			addCall(call, &p)
+		}
 	}
 	return out
 }
 
+// filterPresenceSelection restricts sticky presence changes to members that
+// are actually part of the filtered calls, so filtered-out/failed slots never
+// persist presence.
+func filterPresenceSelection(sel party.Selection, calls []phaseCall) party.Selection {
+	if len(sel.PresenceChanges) == 0 {
+		return sel
+	}
+	allowed := make(map[string]bool, len(calls))
+	for _, call := range calls {
+		for _, m := range call.members {
+			if id := strings.TrimSpace(m.ID); id != "" {
+				allowed[id] = true
+			}
+		}
+	}
+	filtered := make(map[string]bool, len(sel.PresenceChanges))
+	for id, entering := range sel.PresenceChanges {
+		if allowed[strings.TrimSpace(id)] {
+			filtered[id] = entering
+		}
+	}
+	sel.PresenceChanges = filtered
+	return sel
+}
+
 func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, mainPosition int64, hasMain bool) error {
 	if !party.PartyEnabled(r.st.settings.Values) {
+		return nil
+	}
+	// Explicit stage filtering applies to regenerate operations; send/continue
+	// run the automatic party/universe selection (their single main plan is
+	// the primary stage itself, not a stage filter).
+	requested := req.Stages
+	if req.Operation != "regenerate" {
+		requested = nil
+	}
+	// Main-only explicit regenerate never runs automatic party/universe calls.
+	if hasOnlyMainStages(requested) {
+		return nil
+	}
+	if !hasMain && strings.TrimSpace(primaryRef) == "" {
 		return nil
 	}
 	pp := partyPlanFromCtx(r.ctx)
@@ -248,51 +328,59 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 	if pp != nil {
 		sel = pp.selection
 		calls = r.buildPhaseCalls(sel, mainPosition)
-		calls = r.filterCallsToRequest(calls, req.Stages)
+		calls = r.filterCallsToRequest(calls, requested)
 	} else {
-		state, err := r.m.chat.State(r.ctx, r.chatID, 200)
+		rows, err := r.m.chat.AllRows(r.ctx, r.chatID)
 		if err != nil {
 			r.recordAttempt("party", err)
 			return nil
 		}
+		// The full chat row read drives trigger counts and latest-reply
+		// resolution; long chats are never truncated to a newest page.
 		latestReply := ""
 		if hasMain && r.st.mainRowID != "" {
 			latestReply = r.st.mainRow.Text
 		} else {
-			latestReply = newestPrimaryReplyText(state.Rows)
+			latestReply = newestPrimaryReplyText(rows)
 		}
-		selected, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(state.Rows, latestReply))
+		selected, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(rows, latestReply))
 		if err != nil {
 			r.recordAttempt("party", err)
 			return nil
 		}
 		sel = selected
 		calls = r.buildPhaseCalls(sel, mainPosition)
-		calls = r.filterCallsToRequest(calls, req.Stages)
+		calls = r.filterCallsToRequest(calls, requested)
 	}
 	r.st.deferredNotice = r.st.deferredNotice || sel.DeferredNotice
 	if len(calls) == 0 {
 		return nil
 	}
-	if err := r.m.party.ApplyPresence(r.ctx, r.chatID, sel); err != nil {
-		r.recordAttempt("party", err)
-	}
 	if err := r.reservePhaseSlots(calls); err != nil {
 		return err
 	}
 	defer r.discardReservedCalls(calls)
-
 	if !hasMain {
 		if req.BoundaryID != "" {
 			r.j.setTurnID(req.BoundaryID)
 		}
 		r.emitPhaseStart(req, calls)
 	}
+	if r.ctx.Err() != nil {
+		r.st.canceled = true
+		return context.Canceled
+	}
+	// Presence is persisted only for selected calls after slot reservation
+	// succeeded; filtered/failed slots never persist sticky presence.
+	if err := r.m.party.ApplyPresence(r.ctx, r.chatID, filterPresenceSelection(sel, calls)); err != nil {
+		r.recordAttempt("party", err)
+	}
 	for i := range calls {
 		if r.ctx.Err() != nil {
 			r.st.canceled = true
 			return context.Canceled
 		}
+		r.seedCandidates(calls[i].stage, req.PriorCandidates)
 		if err := r.executePhaseCall(calls[i], primaryRef); err != nil {
 			if errors.Is(err, context.Canceled) {
 				r.st.canceled = true
@@ -518,6 +606,19 @@ func sectionMatchesMember(sectionName string, member party.Member, displayName s
 	return displayName != "" && strings.EqualFold(target, strings.TrimSpace(displayName))
 }
 
+// groupedDisplayNames resolves each selected member's display name through the
+// same roster projection/sheet fallback used for row authors so grouped
+// sections match resolved display names (not only stored member names).
+func groupedDisplayNames(snap scroll.Snapshot, members []party.Member) map[string]string {
+	names := make(map[string]string, len(members))
+	for _, member := range members {
+		if name := memberDisplayName(snap, member); name != "" {
+			names[member.ID] = name
+		}
+	}
+	return names
+}
+
 func (r *replyRun) planPhaseOutput(call phaseCall, snap scroll.Snapshot, raw string, engine *regex.Engine, target string, expand func(string) string) phasePlanOut {
 	if call.kind == "universe" {
 		body := stripPartyWrapperTags(raw)
@@ -645,7 +746,7 @@ func (r *replyRun) planGroupedPartyOutput(call phaseCall, snap scroll.Snapshot, 
 	if allBlank {
 		return phasePlanOut{}
 	}
-	matched, unmatched := party.MapGroupSections(call.members, allSections)
+	matched, unmatched := party.MapGroupSectionsWithNames(call.members, groupedDisplayNames(snap, call.members), allSections)
 	out := phasePlanOut{}
 	visibleTexts := make([]string, 0, len(matched)+1)
 	for _, ms := range matched {
@@ -827,7 +928,8 @@ func (r *replyRun) applyOffstage(stage string, ids []string) {
 	if len(ids) == 0 || r.m.party == nil {
 		return
 	}
-	p, err := r.m.party.Get(r.ctx, r.chatID)
+	ctx := r.settleCtx()
+	p, err := r.m.party.Get(ctx, r.chatID)
 	if err != nil {
 		r.recordAttempt(stage, err)
 		return
@@ -836,7 +938,7 @@ func (r *replyRun) applyOffstage(stage string, ids []string) {
 		if _, ok := party.ApplyOffstage(p, id); !ok {
 			continue
 		}
-		if err := r.m.party.SetPresent(r.ctx, r.chatID, id, false); err != nil {
+		if err := r.m.party.SetPresent(ctx, r.chatID, id, false); err != nil {
 			r.recordAttempt(stage, err)
 		}
 	}
@@ -847,11 +949,12 @@ func (r *replyRun) applyPhaseSideEffects(call phaseCall, out phasePlanOut, commi
 	if call.kind != "party" || r.m.party == nil {
 		return
 	}
+	ctx := r.settleCtx()
 	for _, cr := range committed {
 		if strings.TrimSpace(cr.plan.memberID) == "" || cr.plan.input.Origin != "party" {
 			continue
 		}
-		if err := r.m.party.RecordLastSpoke(r.ctx, r.chatID, cr.plan.memberID, cr.row.TurnOrdinal); err != nil {
+		if err := r.m.party.RecordLastSpoke(ctx, r.chatID, cr.plan.memberID, cr.row.TurnOrdinal); err != nil {
 			r.recordAttempt(call.stage, err)
 		}
 	}
@@ -886,21 +989,43 @@ func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scr
 			if out.parseErr == nil && len(out.rows) > 0 {
 				gate.FinalSync(out.gateFinal)
 				gate.Flush()
-				committed, _ := r.commitPhaseRows(call, out.rows)
-				if len(committed) > 0 {
+				rowsCommitted, firstErr := r.commitPhaseRows(call, out.rows)
+				if len(rowsCommitted) > 0 {
+					r.applyPhaseSideEffects(call, out, rowsCommitted)
+					if out.unmatched {
+						r.recordUnmatched(call, out)
+					}
+					if firstErr != nil {
+						r.recordAttempt(stage, firstErr)
+					}
 					r.j.emitStageTerminal(stage, "done", "", "")
-				} else {
-					r.discardPlaceholder(stage)
-					r.j.emitStageTerminal(stage, "remove", "", "")
+					if res.responseID != "" {
+						r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+					}
+					r.postPhaseCommands(call, rowsCommitted)
+					return context.Canceled
 				}
+				if firstErr != nil {
+					r.recordAttempt(stage, firstErr)
+				}
+				gate.FinalSync("")
+				gate.Flush()
+				r.applyOffstage(stage, out.offstage)
+				r.discardPlaceholder(stage)
+				r.j.emitStageTerminal(stage, "remove", "", "")
 				if res.responseID != "" {
 					r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 				}
-				r.postPhaseCommands(call, committed)
 				return context.Canceled
 			}
 			gate.FinalSync("")
 			gate.Flush()
+			if out.parseErr == nil && len(out.offstage) > 0 {
+				r.applyOffstage(stage, out.offstage)
+			}
+			if out.parseErr != nil {
+				r.recordAttempt(stage, out.parseErr)
+			}
 			r.discardPlaceholder(stage)
 			r.j.emitStageTerminal(stage, "remove", "", "")
 		} else {
@@ -942,6 +1067,9 @@ func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scr
 			}
 			gate.FinalSync("")
 			gate.Flush()
+			if out.parseErr == nil && len(out.offstage) > 0 {
+				r.applyOffstage(stage, out.offstage)
+			}
 			r.discardPlaceholder(stage)
 			r.j.emitStageTerminal(stage, "error", code, msg)
 			r.recordAttempt(stage, res.err)

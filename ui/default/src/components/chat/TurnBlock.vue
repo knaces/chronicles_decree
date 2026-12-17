@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue';
+import { computed } from 'vue';
 import { Button, useToast } from 'openvue';
 import { ChevronLeftIcon, ChevronRightIcon } from '@/design';
-import { useChatStore, type ImageRow, type Row, type TurnVM, type VariantGroup } from '@/stores';
+import { useChatStore, type ImageRow, type Row, type TurnVM } from '@/stores';
+import { variantsForRow } from '@/stores';
 import MessageCard from './MessageCard.vue';
 import TurnActions from './TurnActions.vue';
 import TurnImages from './TurnImages.vue';
@@ -22,59 +23,49 @@ const emit = defineEmits<{
 const chat = useChatStore();
 const toast = useToast();
 
-// Local selected variant per group (non-destructive; defaults to store's pick).
-const selectedByGroup = reactive<Record<string, string>>({});
-
-const selectedSet = computed(() => new Set(props.selectedIds));
-
-function selectedRowId(group: VariantGroup): string {
-  const override = selectedByGroup[group.key];
-  if (override && group.rowIds.includes(override)) return override;
-  return (
-    group.rowIds[group.selectedIndex] ??
-    group.rowIds[group.rowIds.length - 1] ??
-    ''
-  );
-}
-
-interface DisplayRow {
-  row: Row;
-  groupKey: string | null;
-  variantInfo: { index: number; total: number } | null;
-}
-
-const displayTailRows = computed<DisplayRow[]>(() => {
-  const groupByRow = new Map<string, VariantGroup>();
-  for (const group of props.turn.variantGroups) {
-    for (const rowId of group.rowIds) groupByRow.set(rowId, group);
-  }
-  const rows: DisplayRow[] = [];
-  for (const row of props.turn.tailRows) {
-    const group = groupByRow.get(row.id);
-    if (!group) {
-      rows.push({ row, groupKey: null, variantInfo: null });
-      continue;
-    }
-    const selected = selectedRowId(group);
-    if (selected !== row.id) continue;
-    const index = group.rowIds.indexOf(row.id);
-    rows.push({
+// Variant groups are server-authoritative turn-overlay stage candidates
+// (bound row + candidate texts + selected index); the server persists
+// selection/removal and returns the flushed canonical row.
+const displayTailRows = computed<DisplayRow[]>(() =>
+  props.turn.tailRows.map((row) => {
+    const info = variantsForRow(props.turn, row.id);
+    const variantInfo =
+      info && info.total > 1 ? { index: info.index, total: info.total } : null;
+    return {
       row,
-      groupKey: group.key,
-      variantInfo:
-        group.rowIds.length > 1
-          ? { index: index < 0 ? 0 : index, total: group.rowIds.length }
-          : null,
+      stage: variantInfo ? info?.group.stage ?? null : null,
+      index: variantInfo ? info?.index ?? null : null,
+      variantInfo,
+    };
+  }),
+);
+
+async function stepVariant(item: DisplayRow, delta: -1 | 1): Promise<void> {
+  if (!item.stage || item.index === null) return;
+  const next = chat.nextVariantIndex(item.row.id, delta);
+  if (next === null) return;
+  const ok = await chat.selectStageCandidate(item.stage, next);
+  if (!ok) {
+    toast.add({
+      severity: 'error',
+      summary: 'Could not switch variant',
+      detail: chat.actionError?.message ?? 'Unknown error',
+      life: 4000,
     });
   }
-  return rows;
-});
+}
 
-function stepVariant(groupKey: string | null, rowId: string, delta: -1 | 1): void {
-  if (!groupKey) return;
-  const next = chat.stepRowVariant(props.turn, rowId, delta);
-  if (!next) return;
-  selectedByGroup[groupKey] = next;
+async function removeVariant(item: DisplayRow): Promise<void> {
+  if (!item.stage || item.index === null) return;
+  const ok = await chat.removeStageCandidate(item.stage, item.index);
+  if (!ok) {
+    toast.add({
+      severity: 'error',
+      summary: 'Could not remove variant',
+      detail: chat.actionError?.message ?? 'Unknown error',
+      life: 4000,
+    });
+  }
 }
 
 // --- Greeting swipe (scenario greeting variants, not regenerate) ------------
@@ -98,6 +89,15 @@ async function stepGreeting(delta: -1 | 1): Promise<void> {
       life: 4000,
     });
   }
+}
+
+const selectedSet = computed(() => new Set(props.selectedIds));
+
+interface DisplayRow {
+  row: Row;
+  stage: string | null;
+  index: number | null;
+  variantInfo: { index: number; total: number } | null;
 }
 
 const showPendingTail = computed(
@@ -179,7 +179,8 @@ const turnLabel = computed(() => {
       :selected="selectedSet.has(item.row.id)"
       :variant-info="item.variantInfo"
       @toggle-select="emit('toggle-select', item.row.id)"
-      @step-variant="(delta: -1 | 1) => stepVariant(item.groupKey, item.row.id, delta)"
+      @step-variant="(delta: -1 | 1) => stepVariant(item, delta)"
+      @remove-variant="() => removeVariant(item)"
     />
 
     <TurnImages v-if="props.images.length > 0" :images="props.images" />

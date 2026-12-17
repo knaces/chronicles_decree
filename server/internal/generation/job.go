@@ -824,27 +824,37 @@ func (m *Manager) executeJob(j *job, rec actionRecord) {
 			res = jobResult{Outcome: out, Err: err}
 		}
 	}
+	// Capture whether cancellation was observed before execution returned. A
+	// cancel applied afterwards (for example while finishJob waits on opMu)
+	// must not relabel a successfully completed job as cancelled.
+	if !res.Canceled && res.Err == nil && j.context().Err() != nil {
+		res.Canceled = true
+	}
+	m.mu.Lock()
+	hook := m.beforeFinishHook
+	m.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	m.finishJob(j, res)
 }
 
 func (m *Manager) finishJob(j *job, res jobResult) {
-	if m.chat != nil && j.ownerValue.Kind == OwnerChat && j.chatIDValue != "" {
-		m.chat.ReleaseLiveAction(j.chatIDValue, j.actionIDValue)
-	}
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 
-	ctxErr := j.context().Err()
 	m.mu.Lock()
-	cancelRequested := m.cancelApplied[j.actionIDValue]
 	ownAttempts := append([]AttemptError(nil), j.attemptErrors...)
 	rec := m.actions[j.actionIDValue]
 	now := m.nowMs()
 	m.mu.Unlock()
 
-	canceled := res.Canceled || errors.Is(res.Err, context.Canceled) ||
-		(ctxErr != nil && res.Err == nil) ||
-		(cancelRequested && ctxErr != nil && res.Err == nil)
+	// Reconcile the terminal outcome with the winning transactional state: a
+	// job whose work completed successfully (no error and not reported
+	// canceled) stays done even if a cancel action set cancelApplied while
+	// finishJob waited for opMu. Only a result that observed cancellation or
+	// failed with context.Canceled becomes cancelled.
+	canceled := res.Canceled || errors.Is(res.Err, context.Canceled)
 
 	attemptErrors := append([]AttemptError(nil), ownAttempts...)
 	if len(res.AttemptErrors) > 0 {
@@ -944,6 +954,12 @@ func (m *Manager) finishJob(j *job, res jobResult) {
 	poolKey := j.poolKey
 	m.mu.Unlock()
 
+	// Release the chat live action only after the durable terminal action write
+	// and terminal event/state are published; the scheduler (still under
+	// opMu) starts any queued successor after this release.
+	if m.chat != nil && j.ownerValue.Kind == OwnerChat && j.chatIDValue != "" {
+		m.chat.ReleaseLiveAction(j.chatIDValue, j.actionIDValue)
+	}
 	settings, err := m.currentProfileSettings(context.Background())
 	if err != nil {
 		settings = defaultProfileSettings()
