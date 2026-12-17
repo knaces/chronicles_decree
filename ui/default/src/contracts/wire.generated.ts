@@ -226,6 +226,20 @@ export const AuthStatusResponseSchema = z.looseObject({
 });
 export type AuthStatusResponse = z.infer<typeof AuthStatusResponseSchema>;
 
+export const BM25SpecSchema = z.looseObject({
+  b: z.number().nullable().optional(),
+  k: z.number().nullable().optional(),
+  tk: z.number().int().nullable().optional(),
+});
+export type BM25Spec = z.infer<typeof BM25SpecSchema>;
+
+export const BM25SpecStrictSchema = z.strictObject({
+  b: z.number().nullable().optional(),
+  k: z.number().nullable().optional(),
+  tk: z.number().int().nullable().optional(),
+});
+export type BM25SpecStrict = z.infer<typeof BM25SpecStrictSchema>;
+
 export const BackupSchema = z.looseObject({
   bytes: z.number().int(),
   created_at: z.number().int(),
@@ -435,33 +449,97 @@ export const CapabilitiesResponseSchema = z.looseObject({
 });
 export type CapabilitiesResponse = z.infer<typeof CapabilitiesResponseSchema>;
 
-export const CharacterEntrySchema = z.looseObject({
-  content: z.string(),
+export const KeywordSchema = z.looseObject({
+  fuzzy: z.boolean().nullable().optional(),
+  list: z.array(z.string()),
+});
+export type Keyword = z.infer<typeof KeywordSchema>;
+
+export const KeywordStrictSchema = z.strictObject({
+  fuzzy: z.boolean().nullable().optional(),
+  list: z.array(z.string()),
+});
+export type KeywordStrict = z.infer<typeof KeywordStrictSchema>;
+
+export const ScoreSpecSchema = z.looseObject({
+  BM25: BM25SpecSchema.nullable().optional(),
   enabled: z.boolean().nullable().optional(),
-  ignore_budget: z.boolean().optional(),
-  keywords: z.array(z.string()).optional(),
+});
+export type ScoreSpec = z.infer<typeof ScoreSpecSchema>;
+
+export const ScoreSpecStrictSchema = z.strictObject({
+  BM25: BM25SpecStrictSchema.nullable().optional(),
+  enabled: z.boolean().nullable().optional(),
+});
+export type ScoreSpecStrict = z.infer<typeof ScoreSpecStrictSchema>;
+
+export const MatchSpecSchema = z.looseObject({
+  keyword: KeywordSchema.nullable().optional(),
   match_token_window: z.number().int().nullable().optional(),
   match_turns: z.number().int().nullable().optional(),
+  score_match: ScoreSpecSchema.nullable().optional(),
+});
+export type MatchSpec = z.infer<typeof MatchSpecSchema>;
+
+export const MatchSpecStrictSchema = z.strictObject({
+  keyword: KeywordStrictSchema.nullable().optional(),
+  match_token_window: z.number().int().nullable().optional(),
+  match_turns: z.number().int().nullable().optional(),
+  score_match: ScoreSpecStrictSchema.nullable().optional(),
+});
+export type MatchSpecStrict = z.infer<typeof MatchSpecStrictSchema>;
+
+export const ScopeSpecSchema = z.looseObject({
+  active_party: z.boolean().nullable().optional(),
+  chat: z.boolean().nullable().optional(),
+  instructions: z.boolean().nullable().optional(),
+  lorebooks: z.boolean().nullable().optional(),
+  recursion_max: z.number().int().nullable().optional(),
+  recursion_only: z.number().int().nullable().optional(),
+});
+export type ScopeSpec = z.infer<typeof ScopeSpecSchema>;
+
+export const ScopeSpecStrictSchema = z.strictObject({
+  active_party: z.boolean().nullable().optional(),
+  chat: z.boolean().nullable().optional(),
+  instructions: z.boolean().nullable().optional(),
+  lorebooks: z.boolean().nullable().optional(),
+  recursion_max: z.number().int().nullable().optional(),
+  recursion_only: z.number().int().nullable().optional(),
+});
+export type ScopeSpecStrict = z.infer<typeof ScopeSpecStrictSchema>;
+
+export const CharacterEntrySchema = z.looseObject({
+  compressed: z.string().optional(),
+  compressed_at: z.number().int().optional(),
+  compressed_model: z.string().optional(),
+  description: z.string(),
+  enabled: z.boolean().nullable().optional(),
+  ignore_budget: z.boolean().nullable().optional(),
+  match: MatchSpecSchema.nullable().optional(),
   on_turn_count: z.number().int().nullable().optional(),
   priority: z.number().int().nullable().optional(),
   probability: z.number().nullable().optional(),
-  scope: z.unknown().optional(),
+  scope: ScopeSpecSchema.optional(),
+  surfaces: z.array(z.string()).optional(),
   transient: z.boolean().nullable().optional(),
   turn_type: z.string().optional(),
 });
 export type CharacterEntry = z.infer<typeof CharacterEntrySchema>;
 
 export const CharacterEntryStrictSchema = z.strictObject({
-  content: z.string(),
+  compressed: z.string().optional(),
+  compressed_at: z.number().int().optional(),
+  compressed_model: z.string().optional(),
+  description: z.string(),
   enabled: z.boolean().nullable().optional(),
-  ignore_budget: z.boolean().optional(),
-  keywords: z.array(z.string()).optional(),
-  match_token_window: z.number().int().nullable().optional(),
-  match_turns: z.number().int().nullable().optional(),
+  ignore_budget: z.boolean().nullable().optional(),
+  match: MatchSpecStrictSchema.nullable().optional(),
   on_turn_count: z.number().int().nullable().optional(),
   priority: z.number().int().nullable().optional(),
   probability: z.number().nullable().optional(),
-  scope: z.unknown().optional(),
+  scope: ScopeSpecStrictSchema.optional(),
+  surfaces: z.array(z.string()).optional(),
   transient: z.boolean().nullable().optional(),
   turn_type: z.string().optional(),
 });
@@ -672,7 +750,6 @@ export const CharacterLoreEntryStrictSchema = z.strictObject({
 export type CharacterLoreEntryStrict = z.infer<typeof CharacterLoreEntryStrictSchema>;
 
 export const SheetDataSchema = z.looseObject({
-  config: z.record(z.string(), z.unknown()).optional(),
   description: CharacterEntrySchema,
   entries: z.array(CharacterLoreEntrySchema).optional(),
   example: z.string().optional(),
@@ -682,7 +759,6 @@ export const SheetDataSchema = z.looseObject({
 export type SheetData = z.infer<typeof SheetDataSchema>;
 
 export const SheetDataStrictSchema = z.strictObject({
-  config: z.record(z.string(), z.unknown()).optional(),
   description: CharacterEntryStrictSchema,
   entries: z.array(CharacterLoreEntryStrictSchema).optional(),
   example: z.string().optional(),
@@ -2396,6 +2472,7 @@ export const StarredNoteSchema = z.looseObject({
   entry_id: z.string(),
   id: z.string(),
   lorebook_id: z.string(),
+  missing: z.boolean(),
   position: z.number().int(),
   revision: z.number().int(),
   text: z.string(),
@@ -2414,6 +2491,7 @@ export const StarredPatchRequestSchema = z.looseObject({
   enabled: z.boolean().nullable().optional(),
   expected_revision: z.number().int(),
   position: z.number().int().nullable().optional(),
+  promote: z.boolean().optional(),
   text: z.string().nullable().optional(),
   title: z.string().nullable().optional(),
 });
@@ -2424,6 +2502,7 @@ export const StarredPatchRequestStrictSchema = z.strictObject({
   enabled: z.boolean().nullable().optional(),
   expected_revision: z.number().int(),
   position: z.number().int().nullable().optional(),
+  promote: z.boolean().optional(),
   text: z.string().nullable().optional(),
   title: z.string().nullable().optional(),
 });

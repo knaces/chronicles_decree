@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/storage"
@@ -161,12 +162,16 @@ func (m *Manager) validateData(data *CardData) error {
 		}
 		row.Version = version
 		row.Tags = library.CleanTags(row.Tags)
-		if err := validateEntryScope(row.Description.Scope, fmt.Sprintf("data.cast[%d].description.scope", i)); err != nil {
+		description, err := character.NormalizeEntry("description", row.Description)
+		if err != nil {
 			return err
 		}
-		if err := validateEntryScope(row.Notes.Scope, fmt.Sprintf("data.cast[%d].notes.scope", i)); err != nil {
+		row.Description = description
+		notes, err := character.NormalizeEntry("notes", row.Notes)
+		if err != nil {
 			return err
 		}
+		row.Notes = notes
 		if err := m.validateLoreEntries(row.Entries, fmt.Sprintf("data.cast[%d].entries", i)); err != nil {
 			return err
 		}
@@ -234,21 +239,6 @@ func (m *Manager) validateLoreEntries(entries []LoreEntry, field string) error {
 			return err
 		}
 		entry.Spec = spec
-	}
-	return nil
-}
-
-func validateEntryScope(raw json.RawMessage, field string) error {
-	trimmed := strings.TrimSpace(string(raw))
-	if trimmed == "" {
-		return nil
-	}
-	if trimmed[0] != '{' {
-		return apperr.Validation("invalid entry scope", field)
-	}
-	var v map[string]any
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return apperr.Validation("invalid entry scope", field)
 	}
 	return nil
 }

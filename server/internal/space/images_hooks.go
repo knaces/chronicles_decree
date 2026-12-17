@@ -328,8 +328,8 @@ func imageEntityInfo(characters *character.Manager) func(ctx context.Context, ki
 		}
 		return images.EntityDetails{
 			Name:        name,
-			Description: sheet.Data.Description.Content,
-			Note:        sheet.Data.Notes.Content,
+			Description: sheet.Data.Description.Description,
+			Note:        sheet.Data.Notes.Description,
 			Tags:        append([]string{}, sheet.Tags...),
 		}, nil
 	}

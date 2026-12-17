@@ -190,15 +190,20 @@ type PromptbookEntry struct {
 	Scope     promptscope.Set `json:"scope,omitempty"`
 }
 
-// CharacterSheet is one reusable character sheet.
+// CharacterSheet is one reusable character sheet. Description is the raw
+// description text used by party member info and the active-party context;
+// DescriptionEntry/Notes/ExtraLore are normalized G5 insertion entries built
+// through the shared lore variant defaults. Personality/Example are
+// party-generation-only text, never insertion entries.
 type CharacterSheet struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	Description string       `json:"description,omitempty"`
-	Personality string       `json:"personality,omitempty"`
-	Example     string       `json:"example,omitempty"`
-	Notes       []string     `json:"notes,omitempty"`
-	ExtraLore   []lore.Entry `json:"extra_lore,omitempty"`
+	ID               string       `json:"id"`
+	Name             string       `json:"name"`
+	Description      string       `json:"description,omitempty"`
+	Personality      string       `json:"personality,omitempty"`
+	Example          string       `json:"example,omitempty"`
+	DescriptionEntry *lore.Entry  `json:"description_entry,omitempty"`
+	Notes            []lore.Entry `json:"notes,omitempty"`
+	ExtraLore        []lore.Entry `json:"extra_lore,omitempty"`
 }
 
 // PartyMember is one roster row. ID 0/user row is represented with IsUser.

@@ -20,8 +20,8 @@ import {
 } from '../collection-helpers';
 
 // Universe Cast section over the real universe.CastRow shape: key, name,
-// tags, note, personality, example, description/notes blocks (content plus
-// the flat trigger shape preserved in JSON mode), and owned lore entries
+// tags, note, personality, example, description/notes insertion blocks
+// (lore.Spec shape, triggers preserved in JSON mode), and owned lore entries
 // preserved in JSON mode. Reorder/remove controls keep `data.cast` ordered.
 
 const collections = useCollectionsStore();
@@ -68,8 +68,8 @@ function add(): void {
     note: '',
     personality: '',
     example: '',
-    description: { content: '' },
-    notes: { content: '' },
+    description: { description: '' },
+    notes: { description: '' },
   };
   resetList([...cast.value, row]);
 }
@@ -89,14 +89,14 @@ function textOf(member: Record<string, unknown>, key: string): string {
 
 function contentOf(member: Record<string, unknown>, key: 'description' | 'notes'): string {
   const block = member[key];
-  return isPlainObject(block) && typeof block.content === 'string' ? block.content : '';
+  return isPlainObject(block) && typeof block.description === 'string' ? block.description : '';
 }
 
 function setContent(index: number, key: 'description' | 'notes', content: string): void {
   const member = cast.value[index];
   if (!member) return;
   const existing = isPlainObject(member[key]) ? (member[key] as Record<string, unknown>) : {};
-  update(index, { [key]: { ...existing, content } });
+  update(index, { [key]: { ...existing, description: content } });
 }
 
 function onTagsInput(index: number, text: string | undefined): void {
@@ -189,10 +189,10 @@ function onTagsInput(index: number, text: string | undefined): void {
         </div>
 
         <div class="u-col u-gap-1">
-          <label :for="fieldDomId(`data.cast.${index}.description.content`)">Description</label>
+          <label :for="fieldDomId(`data.cast.${index}.description.description`)">Description</label>
           <Textarea
-            :id="fieldDomId(`data.cast.${index}.description.content`)"
-            :data-field="`data.cast.${index}.description.content`"
+            :id="fieldDomId(`data.cast.${index}.description.description`)"
+            :data-field="`data.cast.${index}.description.description`"
             :model-value="contentOf(member, 'description')"
             :rows="3"
             style="width: 100%"
@@ -200,10 +200,10 @@ function onTagsInput(index: number, text: string | undefined): void {
           />
         </div>
         <div class="u-col u-gap-1">
-          <label :for="fieldDomId(`data.cast.${index}.notes.content`)">Notes</label>
+          <label :for="fieldDomId(`data.cast.${index}.notes.description`)">Notes</label>
           <Textarea
-            :id="fieldDomId(`data.cast.${index}.notes.content`)"
-            :data-field="`data.cast.${index}.notes.content`"
+            :id="fieldDomId(`data.cast.${index}.notes.description`)"
+            :data-field="`data.cast.${index}.notes.description`"
             :model-value="contentOf(member, 'notes')"
             :rows="2"
             style="width: 100%"

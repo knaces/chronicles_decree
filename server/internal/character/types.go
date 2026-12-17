@@ -8,24 +8,29 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/lore"
 )
 
-// Entry is one prose block (description or notes): content plus the flat
-// trigger shape passed to the W3 lore normalizer. W2 stores the typed shape
-// and validates only its structural envelope until a hook is wired.
+// Entry is one character sheet insertion block (description or notes). It
+// shares the lore.Spec shape and is validated through the lore variant
+// defaults: description is enabled/every-turn/chat+active-party; notes are
+// transient/fuzzy {{self}}/chat-only.
 type Entry struct {
-	Content          string          `json:"content"`
-	Keywords         []string        `json:"keywords,omitempty"`
-	Enabled          *bool           `json:"enabled,omitempty"`
-	Transient        *bool           `json:"transient,omitempty"`
-	Priority         *int            `json:"priority,omitempty"`
-	IgnoreBudget     bool            `json:"ignore_budget,omitempty"`
-	Scope            json.RawMessage `json:"scope,omitempty"`
-	TurnType         string          `json:"turn_type,omitempty"`
-	MatchTurns       *int            `json:"match_turns,omitempty"`
-	MatchTokenWindow *int            `json:"match_token_window,omitempty"`
-	OnTurnCount      *int            `json:"on_turn_count,omitempty"`
-	Probability      *float64        `json:"probability,omitempty"`
+	lore.Spec
+}
+
+// NormalizeEntry validates a description or notes block through the shared
+// lore insertion variant defaults and returns the canonical stored block.
+func NormalizeEntry(role string, entry Entry) (Entry, error) {
+	variant := lore.VariantCharacterDescription
+	if role == "notes" {
+		variant = lore.VariantCharacterNotes
+	}
+	canonical, _, err := lore.NormalizeVariant(variant, role, entry.Spec)
+	if err != nil {
+		return Entry{}, err
+	}
+	return Entry{Spec: canonical}, nil
 }
 
 // LoreEntry is one extra character-sheet lore entry (home G5).
@@ -37,12 +42,11 @@ type LoreEntry struct {
 
 // SheetData is the validated card content stored in data_json.
 type SheetData struct {
-	Description Entry          `json:"description"`
-	Notes       Entry          `json:"notes"`
-	Entries     []LoreEntry    `json:"entries,omitempty"`
-	Personality string         `json:"personality,omitempty"`
-	Example     string         `json:"example,omitempty"`
-	Config      map[string]any `json:"config,omitempty"`
+	Description Entry       `json:"description"`
+	Notes       Entry       `json:"notes"`
+	Entries     []LoreEntry `json:"entries,omitempty"`
+	Personality string      `json:"personality,omitempty"`
+	Example     string      `json:"example,omitempty"`
 }
 
 // Sheet is a stored character sheet.
@@ -97,8 +101,6 @@ const Home = "character"
 type Hooks struct {
 	// NormalizeLoreSpec validates/normalizes an extra lore entry spec.
 	NormalizeLoreSpec func(key string, spec json.RawMessage) (json.RawMessage, error)
-	// ValidateEntry validates a description/notes entry shape.
-	ValidateEntry func(role string, entry Entry) error
 }
 
 func (h Hooks) normalizeLoreSpec(key string, spec json.RawMessage) (json.RawMessage, error) {
@@ -109,18 +111,6 @@ func (h Hooks) normalizeLoreSpec(key string, spec json.RawMessage) (json.RawMess
 		return nil, apperr.Validation("invalid lore entry spec", key+": "+err.Error())
 	}
 	return append(json.RawMessage(nil), spec...), nil
-}
-
-func (h Hooks) validateEntry(role string, entry Entry) error {
-	if h.ValidateEntry != nil {
-		return h.ValidateEntry(role, entry)
-	}
-	if len(entry.Scope) > 0 && strings.TrimSpace(string(entry.Scope)) != "" {
-		if err := requireJSONObject(entry.Scope); err != nil {
-			return apperr.Validation("invalid sheet entry", role+".scope: "+err.Error())
-		}
-	}
-	return nil
 }
 
 func requireJSONObject(raw json.RawMessage) error {

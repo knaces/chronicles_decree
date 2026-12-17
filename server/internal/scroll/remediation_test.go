@@ -591,13 +591,18 @@ func TestDroppedSynthesizedEntryNames(t *testing.T) {
 	ctx := context.Background()
 	clock := newTestClock()
 	eng := newEngineForTest(clock, func() float64 { return 0.5 })
+	descEntry := characterVariantEntry(t, lore.VariantCharacterDescription, "sheet1:description", "Mira",
+		lore.Spec{Description: strings.Repeat("d", 200)})
+	noteEntry := characterVariantEntry(t, lore.VariantCharacterNotes, "sheet1:note:0", "Mira",
+		lore.Spec{Description: strings.Repeat("n", 200)})
 	snap := Snapshot{
 		Rows: []Row{{ID: "r1", Position: 1, Role: "user", Text: "Mira hello"}},
 		Characters: map[string]CharacterSheet{
 			"sheet1": {
 				ID: "sheet1", Name: "Mira",
-				Description: strings.Repeat("d", 200),
-				Notes:       []string{strings.Repeat("n", 200)},
+				Description:      strings.Repeat("d", 200),
+				DescriptionEntry: &descEntry,
+				Notes:            []lore.Entry{noteEntry},
 			},
 		},
 		Scroll: ScrollSettings{Lore: LoreSettings{
@@ -768,10 +773,15 @@ func TestCharacterNoteScopeIsChatOnly(t *testing.T) {
 	ctx := context.Background()
 	clock := newTestClock()
 	eng := newEngineForTest(clock, func() float64 { return 0.5 })
+	descEntry := characterVariantEntry(t, lore.VariantCharacterDescription, "sheet-notes:description", "Mira",
+		lore.Spec{Description: "Quiet scout."})
+	noteEntry := characterVariantEntry(t, lore.VariantCharacterNotes, "sheet-notes:note:0", "Mira",
+		lore.Spec{Description: "{{self}} has a secret note."})
 	sheet := CharacterSheet{
 		ID: "sheet-notes", Name: "Mira",
-		Description: "Quiet scout.",
-		Notes:       []string{"Mira has a secret note."},
+		Description:      "Quiet scout.",
+		DescriptionEntry: &descEntry,
+		Notes:            []lore.Entry{noteEntry},
 	}
 	snap := Snapshot{
 		Rows:       []Row{{ID: "r1", Position: 1, Role: "user", Text: "hello"}},
@@ -780,6 +790,8 @@ func TestCharacterNoteScopeIsChatOnly(t *testing.T) {
 			{ID: "1", Name: "Mira", CharacterID: "sheet-notes", Enabled: true, Present: true},
 		}},
 	}
+	// The note's {{self}} keyword only scans chat rows (scope chat-only), so
+	// the active-party text mentioning Mira never activates it.
 	p, err := eng.Pull(ctx, &memSource{snap: snap}, PullRequest{
 		Window:     Window{ChatID: "chat-note-scope", Profile: ProfileScene, ScopeID: "main"},
 		Connection: testConn(8192),
@@ -792,6 +804,38 @@ func TestCharacterNoteScopeIsChatOnly(t *testing.T) {
 	}
 	if p.LoreActivation != nil && containsString(p.LoreActivation.Transient, "sheet-notes:note:0") {
 		t.Fatalf("note activation leaked through active party: %+v", p.LoreActivation)
+	}
+
+	// The note surface is chat-only (user), so even when the chat row mentions
+	// Mira, party and universe pulls never place the note.
+	snap.Rows[0].Text = "Mira asks a question."
+	for _, surface := range []promptscope.Surface{promptscope.Party, promptscope.Universe} {
+		profile := ProfilePartyPiggyback
+		if surface == promptscope.Universe {
+			profile = ProfileUniverseParty
+		}
+		p2, err := eng.Pull(ctx, &memSource{snap: snap}, PullRequest{
+			Window:     Window{ChatID: "chat-note-surface-" + string(surface), Profile: profile, ScopeID: "party:1"},
+			Connection: testConn(8192),
+		})
+		if err != nil {
+			t.Fatalf("note surface %s pull: %v", surface, err)
+		}
+		if got := blocksBySource(p2.Blocks, SourceLorebookTransient); len(got) != 0 {
+			t.Fatalf("chat-only note leaked into %s surface: %+v", surface, got)
+		}
+	}
+	// On the chat (user) surface the note fires as transient.
+	userPull, err := eng.Pull(ctx, &memSource{snap: snap}, PullRequest{
+		Window:     Window{ChatID: "chat-note-user", Profile: ProfileScene, ScopeID: "main"},
+		Connection: testConn(8192),
+	})
+	if err != nil {
+		t.Fatalf("note user pull: %v", err)
+	}
+	if got := blocksBySource(userPull.Blocks, SourceLorebookTransient); len(got) != 1 ||
+		!strings.Contains(got[0].Text, "Mira has a secret note.") {
+		t.Fatalf("chat surface note = %+v", got)
 	}
 }
 

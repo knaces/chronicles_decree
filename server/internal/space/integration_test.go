@@ -14,6 +14,8 @@ import (
 	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/config"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/provider"
@@ -75,8 +77,8 @@ func seedSpaceFixtures(t *testing.T, sp *space.Space) spaceFixtures {
 	if _, err := sp.Characters.Create(ctx, character.SheetInput{
 		Name: "Reset Hero",
 		Data: character.SheetData{
-			Description: character.Entry{Content: "desc"},
-			Notes:       character.Entry{Content: "notes"},
+			Description: character.Entry{Spec: lore.Spec{Description: "desc"}},
+			Notes:       character.Entry{Spec: lore.Spec{Description: "notes"}},
 		},
 	}); err != nil {
 		t.Fatalf("Characters.Create: %v", err)
@@ -377,15 +379,19 @@ func TestSpaceWiresW3EntityHooks(t *testing.T) {
 
 	if _, err := sp.Characters.Create(ctx, character.SheetInput{
 		Name: "Valid Sheet",
-		Data: character.SheetData{Description: character.Entry{Content: "desc", Scope: json.RawMessage(`{"chat":true}`)}},
+		Data: character.SheetData{Description: character.Entry{Spec: lore.Spec{Description: "desc", Scope: lore.ScopeSpec{Chat: func() *bool { v := true; return &v }()}}}},
 	}); err != nil {
 		t.Fatalf("Characters.Create valid: %v", err)
 	}
 	if _, err := sp.Characters.Create(ctx, character.SheetInput{
 		Name: "Bad Sheet",
-		Data: character.SheetData{Description: character.Entry{Content: "desc", Scope: json.RawMessage(`{"bogus":true}`)}},
+		Data: character.SheetData{Description: character.Entry{Spec: lore.Spec{Description: "desc", Surfaces: []string{"bogus"}}}},
 	}); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("character bad scope err = %v, want validation", err)
+		t.Fatalf("character bad surfaces err = %v, want validation", err)
+	}
+	var badSheet character.SheetInput
+	if err := library.DecodeStrictJSON([]byte(`{"name":"Strict Sheet","data":{"description":{"description":"desc","scope":{"bogus":true}}}}`), &badSheet); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("character unknown scope err = %v, want validation", err)
 	}
 
 	if _, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Hook Book"}); err != nil {

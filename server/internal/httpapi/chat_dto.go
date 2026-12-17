@@ -73,7 +73,8 @@ type ChatLorebookEntry struct {
 	Revision  int64           `json:"revision"`
 }
 
-// StarredNote is one starred note reference with derived entry title/text.
+// StarredNote is one starred note reference with derived entry title/text and
+// missing status for dangling pins.
 type StarredNote struct {
 	ID         string `json:"id"`
 	EntryID    string `json:"entry_id"`
@@ -84,6 +85,7 @@ type StarredNote struct {
 	Comment    string `json:"comment"`
 	Title      string `json:"title"`
 	Text       string `json:"text"`
+	Missing    bool   `json:"missing"`
 	CreatedAt  int64  `json:"created_at"`
 	UpdatedAt  int64  `json:"updated_at"`
 	Revision   int64  `json:"revision"`
@@ -202,6 +204,7 @@ type StarredPatchRequest struct {
 	Comment          *string `json:"comment,omitempty"`
 	Position         *int    `json:"position,omitempty"`
 	Enabled          *bool   `json:"enabled,omitempty"`
+	Promote          bool    `json:"promote,omitempty"`
 }
 
 // StarredDeleteRequest is DELETE /chats/{id}/starred/{noteID}.
@@ -423,6 +426,7 @@ func starredNoteDTO(n chat.StarredNote) StarredNote {
 		Comment:    n.Comment,
 		Title:      n.Title,
 		Text:       n.Text,
+		Missing:    n.Missing,
 		CreatedAt:  n.CreatedAt,
 		UpdatedAt:  n.UpdatedAt,
 		Revision:   n.Revision,

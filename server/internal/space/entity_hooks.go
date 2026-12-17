@@ -1,7 +1,6 @@
 package space
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 
@@ -49,10 +48,7 @@ func universeHooks(extMgrs ...*extensions.Manager) universe.Hooks {
 }
 
 func characterHooks() character.Hooks {
-	return character.Hooks{
-		NormalizeLoreSpec: normalizeLoreSpec,
-		ValidateEntry:     validateCharacterEntry,
-	}
+	return character.Hooks{NormalizeLoreSpec: normalizeLoreSpec}
 }
 
 func lorebookHooks() lorebook.Hooks {
@@ -100,37 +96,6 @@ func validateCardRegex(raw json.RawMessage) error {
 
 func normalizeLoreSpec(key string, raw json.RawMessage) (json.RawMessage, error) {
 	return lore.NormalizeSpecJSON(key, raw)
-}
-
-func validateCharacterEntry(role string, entry character.Entry) error {
-	var scope lore.ScopeSpec
-	if trimmed := bytes.TrimSpace(entry.Scope); len(trimmed) > 0 && string(trimmed) != "null" {
-		if err := library.DecodeStrictJSON(trimmed, &scope); err != nil {
-			return apperr.Validation("invalid sheet entry", role+".scope: "+library.ErrorText(err))
-		}
-	}
-	spec := lore.Spec{
-		Enabled:      entry.Enabled,
-		Description:  strings.TrimSpace(entry.Content),
-		Transient:    entry.Transient != nil && *entry.Transient,
-		Priority:     entry.Priority,
-		IgnoreBudget: entry.IgnoreBudget,
-		Scope:        scope,
-		TurnType:     entry.TurnType,
-		OnTurnCount:  entry.OnTurnCount,
-		Probability:  entry.Probability,
-		Match: &lore.MatchSpec{
-			MatchTurns:       entry.MatchTurns,
-			MatchTokenWindow: entry.MatchTokenWindow,
-			Keyword:          &lore.Keyword{List: entry.Keywords},
-		},
-	}
-	// Empty description/notes content is allowed; validate trigger fields only.
-	if spec.Description == "" {
-		spec.Description = "character entry"
-	}
-	_, err := lore.Normalize(role, spec)
-	return err
 }
 
 func validatePromptbookPlacement(placement string) error {

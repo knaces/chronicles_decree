@@ -33,11 +33,13 @@ import { formatTimestamp, prettyJson, truncateText } from './surface-utils';
 import { loreEntryPreview, loreEntryTitle, loreSpecView } from './lore-helpers';
 import { useSurfaceChat } from './useSurfaceChat';
 
-// Starred lorebook notes surface: chat-scoped quick notes (empty entry_id ->
-// server creates a transient ignore-budget always-on entry in the chat Notes
-// lorebook) and reference notes over existing chat or profile lorebook entries.
-// Edit/remove/reorder/toggle notes and open the lorebook surface. All writes go
-// through chat store starred actions.
+// Starred lorebook notes surface: pins over chat G1 lorebook entries (no fixed
+// cap; no second content store). Quick-create makes a transient, ignore-budget,
+// always-on tail entry in the chat Notes lorebook (editable scratchpad that
+// never affects the prefix cache) promotable to normal lore by clearing those
+// overrides. Dangling pins resolve `missing` and are remove-only. Attach/scope
+// label chat and profile book entries; edit/reorder/toggle/remove pins and open
+// the lorebook surface. All writes go through chat store starred actions.
 
 const props = defineProps<{ context?: SurfaceContext }>();
 
@@ -338,6 +340,10 @@ const editingNote = computed<StarredNote | null>(
 );
 const canEditContent = computed(() => editingNote.value?.book_scope === 'chat');
 
+function isMissing(note: StarredNote | null): boolean {
+  return note?.missing === true;
+}
+
 function setEditTitle(value: string | null | undefined): void {
   editTitle.value = value ?? '';
 }
@@ -349,6 +355,7 @@ function setEditComment(value: string | null | undefined): void {
 }
 
 function openEdit(note: StarredNote): void {
+  if (isMissing(note)) return;
   editingId.value = note.id;
   editTitle.value = note.title ?? '';
   editText.value = note.text ?? '';
@@ -419,7 +426,7 @@ async function saveEdit(): Promise<void> {
 // --- Row actions ------------------------------------------------------------
 
 async function onToggleEnabled(note: StarredNote, value: boolean | string): Promise<void> {
-  if (readOnly.value || busy.value) return;
+  if (readOnly.value || busy.value || isMissing(note)) return;
   const enabled = value === true;
   if (enabled === note.enabled) return;
   actionError.value = null;
@@ -458,8 +465,42 @@ function removeNote(note: StarredNote): void {
   });
 }
 
+function canPromote(note: StarredNote): boolean {
+  if (note.book_scope !== 'chat' || isMissing(note)) return false;
+  const entry = resolvedEntry(note);
+  if (!entry) return false;
+  const view = loreSpecView(entry.spec);
+  return view.transient || view.ignoreBudget;
+}
+
+async function promoteNote(note: StarredNote): Promise<void> {
+  if (readOnly.value || busy.value || !canPromote(note)) return;
+  busy.value = true;
+  actionError.value = null;
+  try {
+    const updated = await chat.updateStarred(note.id, {
+      promote: true,
+      expected_revision: note.revision,
+    });
+    if (!updated) {
+      actionError.value = chat.starredError?.message ?? 'Failed to promote note';
+      return;
+    }
+    await refreshChatLorebooks();
+    toast.add({
+      severity: 'success',
+      summary: 'Promoted to normal lore',
+      detail: updated.title || updated.id,
+      life: 2200,
+      group: 'starred',
+    });
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function moveNote(note: StarredNote, delta: -1 | 1): Promise<void> {
-  if (readOnly.value || busy.value) return;
+  if (readOnly.value || busy.value || isMissing(note)) return;
   const ids = notes.value.map((entry) => entry.id);
   const index = ids.indexOf(note.id);
   const target = index + delta;
@@ -506,6 +547,7 @@ const fieldsJson = computed(() => {
       enabled: note.enabled,
       title: note.title,
       text: note.text,
+      missing: note.missing,
       comment: note.comment,
       revision: note.revision,
       created_at: note.created_at,
@@ -602,6 +644,12 @@ onMounted(async () => {
 
 function noteEntrySummary(note: StarredNote): string {
   const parts: string[] = [];
+  if (isMissing(note)) {
+    parts.push('missing lorebook entry');
+    parts.push('remove-only');
+    parts.push(`updated ${formatTimestamp(note.updated_at)}`);
+    return parts.join(' - ');
+  }
   const scope = note.book_scope || 'entry';
   if (note.book_scope === 'chat' || note.book_scope === 'profile') {
     const entry = resolvedEntry(note);
@@ -631,6 +679,7 @@ function noteSpecTags(note: StarredNote): { transient: boolean; ignoreBudget: bo
 }
 
 function noteTextPreview(note: StarredNote): string {
+  if (isMissing(note)) return 'Underlying lorebook entry is missing. Remove this pin to clean it up.';
   const entry = resolvedEntry(note);
   const body = note.text.length > 0 ? note.text : entry ? loreEntryPreview(entry) : '';
   return truncateText(body, 180);
@@ -689,8 +738,8 @@ function noteTextPreview(note: StarredNote): string {
       </div>
 
       <div v-else-if="notes.length === 0" class="u-muted starred-empty">
-        No starred notes yet. Quick notes are transient, ignore-budget, always-on lore entries
-        attached to this chat.
+        No starred notes yet. Quick notes are transient, ignore-budget, always-on tail lore entries
+        attached to this chat; promote them to normal lore by clearing those overrides.
       </div>
 
       <div v-else class="u-col u-gap-2">
@@ -706,7 +755,7 @@ function noteTextPreview(note: StarredNote): string {
             </div>
             <ToggleSwitch
               :model-value="note.enabled"
-              :disabled="readOnly || busy"
+              :disabled="readOnly || busy || isMissing(note)"
               :aria-label="`Enable ${note.title || note.id}`"
               @update:model-value="onToggleEnabled(note, $event)"
             />
@@ -720,6 +769,7 @@ function noteTextPreview(note: StarredNote): string {
               :value="note.enabled ? 'Enabled' : 'Disabled'"
               :severity="note.enabled ? 'success' : 'secondary'"
             />
+            <Tag v-if="isMissing(note)" value="Missing" severity="danger" />
             <Tag :value="note.book_scope || 'entry'" severity="secondary" />
             <Tag
               v-if="note.entry_id"
@@ -740,10 +790,19 @@ function noteTextPreview(note: StarredNote): string {
 
           <div class="u-flex u-gap-1" style="flex-wrap: wrap; align-items: center">
             <Button
-              label="Edit"
+              v-if="canPromote(note)"
+              label="Promote to lore"
               size="small"
               text
               :disabled="readOnly || busy"
+              :aria-label="`Promote ${note.title || note.id} to normal lore`"
+              @click="promoteNote(note)"
+            />
+            <Button
+              label="Edit"
+              size="small"
+              text
+              :disabled="readOnly || busy || isMissing(note)"
               :aria-label="`Edit ${note.title || note.id}`"
               @click="openEdit(note)"
             />
@@ -758,7 +817,7 @@ function noteTextPreview(note: StarredNote): string {
               label="Move up"
               size="small"
               text
-              :disabled="readOnly || busy || index === 0"
+              :disabled="readOnly || busy || isMissing(note) || index === 0"
               :aria-label="`Move ${note.title || note.id} up`"
               @click="moveNote(note, -1)"
             />
@@ -766,7 +825,7 @@ function noteTextPreview(note: StarredNote): string {
               label="Move down"
               size="small"
               text
-              :disabled="readOnly || busy || index === notes.length - 1"
+              :disabled="readOnly || busy || isMissing(note) || index === notes.length - 1"
               :aria-label="`Move ${note.title || note.id} down`"
               @click="moveNote(note, 1)"
             />
@@ -824,8 +883,8 @@ function noteTextPreview(note: StarredNote): string {
             />
           </div>
           <span class="u-muted starred-hint">
-            New notes create a transient, ignore-budget, always-on entry in this chat's Notes
-            lorebook.
+            New notes create a transient, ignore-budget, always-on tail entry in this chat's Notes
+            lorebook. Promote to normal lore to clear the transient/ignore-budget overrides.
           </span>
         </div>
       </Fieldset>
@@ -908,8 +967,11 @@ function noteTextPreview(note: StarredNote): string {
     >
       <div class="u-col u-gap-2">
         <Message v-if="editingNote && !canEditContent" severity="info" :closable="false">
-          This note references a library lorebook entry; title and text come from the entry and
-          can only be edited in the lorebook. Comment and enabled stay editable here.
+          This note references a profile library lorebook entry; title and text come from the entry
+          and can only be edited in the lorebook. Comment and enabled stay editable here.
+        </Message>
+        <Message v-if="editingNote && isMissing(editingNote)" severity="warn" :closable="false">
+          This pin is missing its underlying entry and is remove-only.
         </Message>
         <label class="starred-label" for="starred-edit-title">Title</label>
         <InputText
@@ -979,9 +1041,10 @@ function noteTextPreview(note: StarredNote): string {
           />
         </div>
         <p class="u-muted starred-hint" style="margin: 0">
-          Starred notes are a simplified view over an ordinary transient, ignore-budget, always-on
-          lorebook entry; chat-scope entries live in the chat lorebook and library entries stay in
-          their profile lorebook.
+          Starred notes are pins over ordinary lorebook entries. Quick notes are transient,
+          ignore-budget, always-on tail entries (editable scratchpad) promotable to normal lore;
+          chat-scope entries live in the chat lorebook and library entries stay in their profile
+          lorebook. Missing pins are remove-only.
         </p>
       </div>
     </Dialog>

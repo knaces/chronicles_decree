@@ -90,12 +90,16 @@ func (m *Manager) prepareFields(in SheetInput) (SheetInput, error) {
 }
 
 func (m *Manager) validateData(data *SheetData) error {
-	if err := m.hooks.validateEntry("description", data.Description); err != nil {
+	description, err := NormalizeEntry("description", data.Description)
+	if err != nil {
 		return err
 	}
-	if err := m.hooks.validateEntry("notes", data.Notes); err != nil {
+	data.Description = description
+	notes, err := NormalizeEntry("notes", data.Notes)
+	if err != nil {
 		return err
 	}
+	data.Notes = notes
 	seen := map[string]bool{}
 	for i := range data.Entries {
 		entry := &data.Entries[i]

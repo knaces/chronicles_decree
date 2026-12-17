@@ -2,9 +2,8 @@
   "created_by": "knace",
   "data": {
     "description": {
-      "content": "",
+      "description": "",
       "enabled": true,
-      "keywords": [],
       "on_turn_count": 1,
       "scope": {
         "active_party": true,
@@ -12,9 +11,8 @@
       }
     },
     "notes": {
-      "content": "",
+      "description": "",
       "enabled": false,
-      "keywords": [],
       "scope": {
         "active_party": false,
         "chat": true

@@ -20,11 +20,13 @@ func TestProfileLoreHomeOrderAndSelfExpansion(t *testing.T) {
 	cardEntry.Self = "Preview World"
 	userEntry := alwaysOnLore("2", "UserEntry", "G4 user {{self}} text.")
 	userEntry.Home = lore.HomeUser
+	descEntry := characterVariantEntry(t, lore.VariantCharacterDescription, "sheet-1:description", "Mira",
+		lore.Spec{Description: "G5 {{self}} is a scout."})
 	snap := Snapshot{
 		Rows:     []Row{{ID: "r1", Position: 1, Role: "user", Text: "hello"}},
 		ChatLore: []lore.Entry{chatEntry, cardEntry, userEntry},
 		Characters: map[string]CharacterSheet{
-			"sheet-1": {ID: "sheet-1", Name: "Mira", Description: "G5 {{self}} is a scout."},
+			"sheet-1": {ID: "sheet-1", Name: "Mira", Description: "G5 {{self}} is a scout.", DescriptionEntry: &descEntry},
 		},
 	}
 	payload, err := eng.Pull(ctx, &memSource{snap: snap}, PullRequest{

@@ -174,6 +174,7 @@ function makeNote(overrides: Partial<StarredNote> = {}): StarredNote {
     revision: 1,
     text: '',
     title: 'Chat Note',
+    missing: false,
     updated_at: 2,
     ...overrides,
   };
@@ -333,5 +334,35 @@ describe('StarredNotesPanel chat lorebook scope', () => {
     });
     expect(h.chatLorebooks.loadBooks).toHaveBeenCalledWith('c1', true);
     expect(h.chatLorebooks.loadBook).toHaveBeenCalledWith('c1', 'cb1', true);
+  });
+
+  it('marks dangling pins missing and keeps them remove-only', async () => {
+    h.chat.starred = [makeNote({ id: 'n-missing', missing: true, title: '', text: '' })];
+    const wrapper = mountPanel();
+    await flushPromises();
+    await flushPromises();
+    const text = wrapper.text();
+    expect(text).toContain('Missing');
+    expect(text).toContain('missing lorebook entry');
+    expect(text).toContain('remove-only');
+    const remove = button(wrapper, 'Remove');
+    expect(remove.attributes('disabled')).toBeUndefined();
+    const edit = button(wrapper, 'Edit');
+    expect(edit.attributes('disabled')).toBeDefined();
+    const toggle = wrapper.findComponent(ToggleSwitch);
+    expect(toggle.props('disabled')).toBe(true);
+  });
+
+  it('promotes a transient ignore-budget quick note to normal lore', async () => {
+    h.chat.starred = [makeNote({ id: 'n1', entry_id: 'ce1', book_scope: 'chat' })];
+    const wrapper = mountPanel();
+    await flushPromises();
+    await flushPromises();
+    await button(wrapper, 'Promote to lore').trigger('click');
+    await flushPromises();
+    expect(h.chat.updateStarred).toHaveBeenCalledWith('n1', {
+      promote: true,
+      expected_revision: 1,
+    });
   });
 });

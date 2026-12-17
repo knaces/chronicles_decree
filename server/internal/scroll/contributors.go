@@ -305,8 +305,10 @@ func defaultLoreScope() lore.Scope {
 }
 
 // collectLoreEntries assembles the normalized entry set: Snapshot.ChatLore
-// plus character sheet description/notes/extra entries. Map iteration is made
-// deterministic by sheet id/name order.
+// plus character sheet description/notes/extra entries. Character sheet blocks
+// are already normalized by the resolver through the shared lore variant
+// defaults; the contributor only fills identity fallbacks and preserves stored
+// overrides. Map iteration is made deterministic by sheet id/name order.
 func collectLoreEntries(snap Snapshot) []lore.Entry {
 	out := make([]lore.Entry, 0, len(snap.ChatLore))
 	cardName := cardSelf(snap)
@@ -353,51 +355,35 @@ func collectLoreEntries(snap Snapshot) []lore.Entry {
 		if sheetKey == "" {
 			sheetKey = display
 		}
-		if desc := strings.TrimSpace(sheet.Description); desc != "" {
-			out = append(out, lore.Entry{
-				Home: lore.HomeCharacter, ID: sheetKey + ":description",
-				Name: "", Self: display, Character: display, Enabled: true,
-				Description: desc, Priority: lore.DefaultPriority,
-				Scope: defaultLoreScope(), TurnType: lore.TurnAny,
-				MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
-				Fuzzy: true, BM25Enabled: true,
-			})
+		appendCharacterEntry := func(entry lore.Entry, fallbackID string) {
+			if strings.TrimSpace(entry.Description) == "" {
+				return
+			}
+			if entry.Home == "" {
+				entry.Home = lore.HomeCharacter
+			}
+			if strings.TrimSpace(entry.Self) == "" {
+				entry.Self = display
+			}
+			if strings.TrimSpace(entry.Character) == "" {
+				entry.Character = display
+			}
+			if strings.TrimSpace(entry.ID) == "" {
+				entry.ID = fallbackID
+			}
+			if entry.Priority == 0 {
+				entry.Priority = lore.DefaultPriority
+			}
+			out = append(out, entry)
+		}
+		if sheet.DescriptionEntry != nil {
+			appendCharacterEntry(*sheet.DescriptionEntry, sheetKey+":description")
 		}
 		for i, note := range sheet.Notes {
-			note = strings.TrimSpace(note)
-			if note == "" {
-				continue
-			}
-			out = append(out, lore.Entry{
-				Home: lore.HomeCharacter, ID: fmt.Sprintf("%s:note:%d", sheetKey, i),
-				Name: "", Self: display, Character: display, Enabled: true,
-				Description: note, Transient: true, Priority: lore.DefaultPriority,
-				Scope:      lore.Scope{Chat: true, RecursionMax: lore.DefaultRecursionMax},
-				TurnType:   lore.TurnAny,
-				MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
-				Keywords: []string{display}, Fuzzy: true, BM25Enabled: true,
-			})
+			appendCharacterEntry(note, fmt.Sprintf("%s:note:%d", sheetKey, i))
 		}
 		for i, extra := range sheet.ExtraLore {
-			if strings.TrimSpace(extra.Description) == "" {
-				continue
-			}
-			if extra.Home == "" {
-				extra.Home = lore.HomeCharacter
-			}
-			if strings.TrimSpace(extra.Self) == "" {
-				extra.Self = display
-			}
-			if strings.TrimSpace(extra.Character) == "" {
-				extra.Character = display
-			}
-			if strings.TrimSpace(extra.ID) == "" {
-				extra.ID = fmt.Sprintf("%s:extra:%d", sheetKey, i)
-			}
-			if extra.Priority == 0 {
-				extra.Priority = lore.DefaultPriority
-			}
-			out = append(out, extra)
+			appendCharacterEntry(extra, fmt.Sprintf("%s:extra:%d", sheetKey, i))
 		}
 	}
 	return out

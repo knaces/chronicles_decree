@@ -381,14 +381,14 @@ describe('guided merge helpers', () => {
     expect(mergeGuidedIntoUniverse({ name: '', data: {} }, [])).toBeNull();
   });
 
-  it('merges character artifacts into description/notes content while keeping triggers', () => {
+  it('merges character artifacts into description/notes text while keeping triggers', () => {
     const sheet = {
       name: '',
       tags: [],
       persona: false,
       data: {
-        description: { content: 'old', keywords: ['k'] },
-        notes: { content: 'old notes' },
+        description: { description: 'old', match: { keyword: { list: ['k'] } } },
+        notes: { description: 'old notes' },
         personality: '',
       },
     };
@@ -419,8 +419,11 @@ describe('guided merge helpers', () => {
     const data = next.data as Record<string, unknown>;
     expect(data.personality).toBe('Dry');
     expect(data.example).toBe('Line');
-    expect(data.description).toEqual({ content: 'New description', keywords: ['k'] });
-    expect(data.notes).toEqual({ content: 'New notes' });
+    expect(data.description).toEqual({
+      description: 'New description',
+      match: { keyword: { list: ['k'] } },
+    });
+    expect(data.notes).toEqual({ description: 'New notes' });
     expect(sheet.name).toBe('');
   });
 });

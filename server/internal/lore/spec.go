@@ -110,13 +110,13 @@ type Spec struct {
 	Compressed      string `json:"compressed,omitempty"`
 	CompressedAt    int64  `json:"compressed_at,omitempty"`
 	CompressedModel string `json:"compressed_model,omitempty"`
-	Transient       bool   `json:"transient,omitempty"`
+	Transient       *bool  `json:"transient,omitempty"`
 	Priority        *int   `json:"priority,omitempty"`
-	IgnoreBudget    bool   `json:"ignore_budget,omitempty"`
+	IgnoreBudget    *bool  `json:"ignore_budget,omitempty"`
 	// Surfaces are the prompt surfaces the entry may be placed in. Omitted or
 	// empty means every surface; an explicit unknown value rejects the write.
 	Surfaces    []string   `json:"surfaces,omitempty"`
-	Scope       ScopeSpec  `json:"scope"`
+	Scope       ScopeSpec  `json:"scope,omitempty"`
 	TurnType    string     `json:"turn_type,omitempty"`
 	OnTurnCount *int       `json:"on_turn_count,omitempty"`
 	Probability *float64   `json:"probability,omitempty"` // 0..100
@@ -377,9 +377,9 @@ func Normalize(name string, s Spec) (Entry, error) {
 		Compressed:       strings.TrimSpace(s.Compressed),
 		CompressedAt:     s.CompressedAt,
 		CompressedModel:  strings.TrimSpace(s.CompressedModel),
-		Transient:        s.Transient,
+		Transient:        boolValue(s.Transient, false),
 		Priority:         intValue(s.Priority, DefaultPriority),
-		IgnoreBudget:     s.IgnoreBudget,
+		IgnoreBudget:     boolValue(s.IgnoreBudget, false),
 		Surfaces:         surfaces,
 		Scope:            scope,
 		TurnType:         turnType,

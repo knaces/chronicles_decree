@@ -2022,6 +2022,7 @@ Type: `StarredPatchRequest`
 | `enabled` | Enabled | `*bool` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `position` | Position | `*int` | no | - |
+| `promote` | Promote | `bool` | no | - |
 | `text` | Text | `*string` | no | - |
 | `title` | Title | `*string` | no | - |
 
@@ -4222,6 +4223,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `entry_id` | EntryID | `string` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `lorebook_id` | LorebookID | `string` | yes | - |
+| `missing` | Missing | `bool` | yes | - |
 | `position` | Position | `int` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
 | `text` | Text | `string` | yes | - |
@@ -4316,16 +4318,18 @@ Nested struct shapes referenced by route request and response field tables.
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
-| `content` | Content | `string` | yes | - |
+| `compressed` | Compressed | `string` | no | - |
+| `compressed_at` | CompressedAt | `int64` | no | - |
+| `compressed_model` | CompressedModel | `string` | no | - |
+| `description` | Description | `string` | yes | - |
 | `enabled` | Enabled | `*bool` | no | - |
-| `ignore_budget` | IgnoreBudget | `bool` | no | - |
-| `keywords` | Keywords | `[]string` | no | - |
-| `match_token_window` | MatchTokenWindow | `*int` | no | - |
-| `match_turns` | MatchTurns | `*int` | no | - |
+| `ignore_budget` | IgnoreBudget | `*bool` | no | - |
+| `match` | Match | `*lore.MatchSpec` | no | nested shape: lore.MatchSpec |
 | `on_turn_count` | OnTurnCount | `*int` | no | - |
 | `priority` | Priority | `*int` | no | - |
 | `probability` | Probability | `*float64` | no | - |
-| `scope` | Scope | `json.RawMessage` | no | - |
+| `scope` | Scope | `lore.ScopeSpec` | no | nested shape: lore.ScopeSpec |
+| `surfaces` | Surfaces | `[]string` | no | - |
 | `transient` | Transient | `*bool` | no | - |
 | `turn_type` | TurnType | `string` | no | - |
 
@@ -4358,7 +4362,6 @@ Nested struct shapes referenced by route request and response field tables.
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
-| `config` | Config | `map[string]any` | no | - |
 | `description` | Description | `character.Entry` | yes | nested shape: character.Entry |
 | `entries` | Entries | `[]character.LoreEntry` | no | nested shape: character.LoreEntry |
 | `example` | Example | `string` | no | - |
@@ -4412,6 +4415,48 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `renamed` | Renamed | `int` | yes | - |
 | `skipped` | Skipped | `int` | yes | - |
 | `updated` | Updated | `int` | yes | - |
+
+### lore.BM25Spec
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `b` | B | `*float64` | no | - |
+| `k` | K | `*float64` | no | - |
+| `tk` | TopK | `*int` | no | - |
+
+### lore.Keyword
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `fuzzy` | Fuzzy | `*bool` | no | - |
+| `list` | List | `[]string` | yes | - |
+
+### lore.MatchSpec
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `keyword` | Keyword | `*lore.Keyword` | no | nested shape: lore.Keyword |
+| `match_token_window` | MatchTokenWindow | `*int` | no | - |
+| `match_turns` | MatchTurns | `*int` | no | - |
+| `score_match` | ScoreMatch | `*lore.ScoreSpec` | no | nested shape: lore.ScoreSpec |
+
+### lore.ScopeSpec
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `active_party` | ActiveParty | `*bool` | no | - |
+| `chat` | Chat | `*bool` | no | - |
+| `instructions` | Instructions | `*bool` | no | - |
+| `lorebooks` | Lorebooks | `*bool` | no | - |
+| `recursion_max` | RecursionMax | `*int` | no | - |
+| `recursion_only` | RecursionOnly | `*int` | no | - |
+
+### lore.ScoreSpec
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `BM25` | BM25 | `*lore.BM25Spec` | no | nested shape: lore.BM25Spec |
+| `enabled` | Enabled | `*bool` | no | - |
 
 ### lorebook.Book
 

@@ -246,8 +246,8 @@ function createInitial(): Record<string, unknown> {
         tags: [],
         persona: false,
         data: {
-          description: { content: '' },
-          notes: { content: '' },
+          description: { description: '' },
+          notes: { description: '' },
         },
       };
     case 'promptbook':

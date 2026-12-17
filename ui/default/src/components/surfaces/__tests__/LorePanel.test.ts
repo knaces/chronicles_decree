@@ -153,6 +153,7 @@ function makeNote(overrides: Partial<StarredNote> = {}): StarredNote {
     revision: 1,
     text: '',
     title: 'Chat Note',
+    missing: false,
     updated_at: 2,
     ...overrides,
   };

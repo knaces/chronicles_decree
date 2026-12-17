@@ -32,7 +32,6 @@ import {
   validateLoreSpec,
 } from '../lorebook/lorebook-helpers';
 import CollectionEditorShell from './CollectionEditorShell.vue';
-import JsonFieldEditor from './JsonFieldEditor.vue';
 import { useSyncedTextList } from './useSyncedTextList';
 import EntityGallery from './EntityGallery.vue';
 import ExportResultDialog from './ExportResultDialog.vue';
@@ -41,9 +40,9 @@ import CharacterEntryFields from './CharacterEntryFields.vue';
 import EmbeddedLoreList from './EmbeddedLoreList.vue';
 
 // Character sheet editor over the real character.Sheet shape: General
-// (name/persona/tags, guided), Content (personality/example/description/notes
-// blocks + gallery), Extra Lore (`data.entries` lore entries), and Advanced
-// (`data.config` JSON).
+// (name/persona/tags, guided), Content (personality/example + shared insertion
+// blocks description/notes + gallery), and Extra Lore (`data.entries` lore
+// entries).
 
 const collections = useCollectionsStore();
 const guided = useGuidedStore();
@@ -52,7 +51,6 @@ const sections: EditorSectionDef[] = [
   { id: 'general', label: 'General' },
   { id: 'content', label: 'Content' },
   { id: 'lore', label: 'Extra Lore' },
-  { id: 'advanced', label: 'Advanced' },
 ];
 
 const activeSection = ref('general');
@@ -70,9 +68,6 @@ const data = computed<Record<string, unknown>>(() =>
   isPlainObject(value.value.data) ? (value.value.data as Record<string, unknown>) : {},
 );
 const entries = computed(() => asArray<Record<string, unknown>>(data.value.entries));
-const configValue = computed<Record<string, unknown>>(() =>
-  isPlainObject(data.value.config) ? (data.value.config as Record<string, unknown>) : {},
-);
 const allItems = computed(() => collections.listFor('characters'));
 
 const title = computed(() => {
@@ -105,13 +100,13 @@ const issues = computed<ValidationIssue[]>(() => {
   const notes = isPlainObject(data.value.notes) ? data.value.notes : {};
   if (!isPlainObject(data.value.description)) {
     list.push({
-      path: 'data.description.content',
+      path: 'data.description',
       message: 'Description block is required (must be a JSON object)',
     });
   }
   if (!isPlainObject(data.value.notes)) {
     list.push({
-      path: 'data.notes.content',
+      path: 'data.notes',
       message: 'Notes block is required (must be a JSON object)',
     });
   }
@@ -156,10 +151,6 @@ const {
   normalize: (raw) => asArray<unknown>(raw).filter((entry): entry is string => typeof entry === 'string'),
   write: (next) => setField('tags', next),
 });
-
-function setConfig(next: unknown): void {
-  setField('data.config', isPlainObject(next) ? next : {});
-}
 
 function openGuided(): void {
   guided.openDialog({
@@ -419,13 +410,15 @@ watch(
           kind="characters"
           path-prefix="data.description"
           legend="Description"
-          content-label="Description content"
+          content-label="Description"
+          variant="character-description"
         />
         <CharacterEntryFields
           kind="characters"
           path-prefix="data.notes"
           legend="Notes"
-          content-label="Notes content"
+          content-label="Notes"
+          variant="character-notes"
         />
 
         <EntityGallery
@@ -445,22 +438,6 @@ watch(
         />
       </div>
 
-      <div v-show="activeSection === 'advanced'" class="u-col u-gap-3">
-        <Fieldset legend="JSON config">
-          <div class="u-col u-gap-1">
-            <JsonFieldEditor
-              label="Character config (JSON object)"
-              expect="object"
-              :model-value="configValue"
-              :rows="10"
-              @update:model-value="setConfig"
-            />
-            <small class="u-muted">
-              Sheet-level config object preserved by the server; leave empty when unused.
-            </small>
-          </div>
-        </Fieldset>
-      </div>
     </CollectionEditorShell>
 
     <ExportResultDialog

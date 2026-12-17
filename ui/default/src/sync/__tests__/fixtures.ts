@@ -201,6 +201,7 @@ export function makeStarredNote(overrides: Record<string, unknown> = {}): Starre
     comment: '',
     title: 'entry-key',
     text: 'entry text',
+    missing: false,
     created_at: 1_700_000_000_000,
     updated_at: 1_700_000_000_000,
     revision: 1,

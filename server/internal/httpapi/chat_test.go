@@ -12,6 +12,7 @@ import (
 
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/httpapi"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/space"
 )
 
@@ -1041,7 +1042,7 @@ func TestChatStarredRoutes(t *testing.T) {
 	resp.decode(t, &note1Resp)
 	n1 := note1Resp.Note
 	if n1.ID == "" || n1.EntryID == "" || n1.LorebookID == "" || n1.BookScope != "chat" ||
-		n1.Position != 0 || !n1.Enabled || n1.Comment != "first" ||
+		n1.Position != 0 || !n1.Enabled || n1.Comment != "first" || n1.Missing ||
 		n1.Title != "Rules" || n1.Text != "Always roll dice" || n1.Revision != 1 ||
 		n1.CreatedAt <= 0 || n1.UpdatedAt < n1.CreatedAt {
 		t.Fatalf("quick note = %+v", n1)
@@ -1135,7 +1136,7 @@ func TestChatStarredRoutes(t *testing.T) {
 		t.Fatalf("starred conflict code = %q", e.Code)
 	}
 	assertCurrentKeys(t, resp, "id", "entry_id", "lorebook_id", "book_scope", "position",
-		"enabled", "comment", "title", "text", "created_at", "updated_at", "revision")
+		"enabled", "comment", "title", "text", "missing", "created_at", "updated_at", "revision")
 	var current httpapi.StarredNote
 	if err := json.Unmarshal(resp.errorBody(t).Current, &current); err != nil {
 		t.Fatalf("decode current starred note: %v", err)
@@ -1194,14 +1195,47 @@ func TestChatStarredRoutes(t *testing.T) {
 		t.Fatalf("entry removed with starred delete: %+v", castAfter.Entries)
 	}
 
+	// Promote a quick note to normal lore by clearing transient/ignore-budget
+	// overrides; the underlying entry becomes baked normal lore.
+	resp = h.jsonReq(t, client, http.MethodPatch, "/chats/"+chatID+"/starred/"+n2.ID, map[string]any{
+		"expected_revision": 2,
+		"promote":           true,
+	})
+	resp.expect(t, http.StatusOK)
+	var promoted httpapi.StarredResponse
+	resp.decode(t, &promoted)
+	if promoted.Note.ID != n2.ID || promoted.Note.Revision != 3 || promoted.Note.Missing {
+		t.Fatalf("promoted note = %+v", promoted.Note)
+	}
+	resp = h.jsonReq(t, client, http.MethodGet, "/chats/"+chatID+"/lorebooks/"+n2.LorebookID, nil)
+	resp.expect(t, http.StatusOK)
+	var promotedBook httpapi.ChatLorebookResponse
+	resp.decode(t, &promotedBook)
+	foundPromoted := false
+	for _, e := range promotedBook.Entries {
+		if e.ID == n2.EntryID {
+			var spec lore.Spec
+			if err := json.Unmarshal(e.Spec, &spec); err != nil {
+				t.Fatalf("decode promoted spec: %v", err)
+			}
+			if spec.Transient != nil || spec.IgnoreBudget != nil {
+				t.Fatalf("promoted entry spec kept overrides = %+v", spec)
+			}
+			foundPromoted = true
+		}
+	}
+	if !foundPromoted {
+		t.Fatalf("promoted entry missing from %+v", promotedBook.Entries)
+	}
+
 	// Stale delete conflict, then delete remaining notes.
 	resp = h.jsonReq(t, client, http.MethodDelete, "/chats/"+chatID+"/starred/"+n2.ID, map[string]any{
 		"expected_revision": 1,
 	})
 	resp.expect(t, http.StatusConflict)
-	assertCurrentKeys(t, resp, "id", "revision", "title", "text")
+	assertCurrentKeys(t, resp, "id", "revision", "title", "text", "missing")
 	resp = h.jsonReq(t, client, http.MethodDelete, "/chats/"+chatID+"/starred/"+n2.ID, map[string]any{
-		"expected_revision": 2,
+		"expected_revision": 3,
 	})
 	resp.expect(t, http.StatusOK)
 	resp = h.jsonReq(t, client, http.MethodDelete, "/chats/"+chatID+"/starred/"+n1.ID, map[string]any{

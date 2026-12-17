@@ -160,20 +160,27 @@ function isInteger(value: unknown): value is number {
 
 const LORE_SURFACES = new Set(['user', 'party', 'universe']);
 const TURN_TYPES = new Set(['user', 'universe', 'any']);
+const LORE_SCOPE_KEYS = new Set([
+  'chat',
+  'instructions',
+  'active_party',
+  'lorebooks',
+  'recursion_max',
+  'recursion_only',
+]);
 
-/**
- * Client-side spec validation mirroring the server lore.Spec rules (UX only;
- * the server stays authoritative). `pathPrefix` names the spec field path.
- */
-export function validateLoreSpec(
+function validateLoreSpecFields(
   spec: Record<string, unknown>,
-  pathPrefix = 'spec',
+  pathPrefix: string,
+  requireDescription: boolean,
 ): ValidationIssue[] {
   const at = (suffix: string): string => (pathPrefix ? `${pathPrefix}.${suffix}` : suffix);
   const issues: ValidationIssue[] = [];
 
-  if (typeof spec.description !== 'string' || spec.description.trim().length === 0) {
+  if (requireDescription && (typeof spec.description !== 'string' || spec.description.trim().length === 0)) {
     issues.push({ path: at('description'), message: 'Description is required' });
+  } else if (typeof spec.description !== 'string') {
+    issues.push({ path: at('description'), message: 'Description must be text' });
   }
 
   if (hasProbability(spec)) {
@@ -211,6 +218,11 @@ export function validateLoreSpec(
   if (scope !== undefined && scope !== null && !isPlainObject(scope)) {
     issues.push({ path: at('scope'), message: 'Scope must be a JSON object' });
   } else if (isPlainObject(scope)) {
+    for (const key of Object.keys(scope)) {
+      if (!LORE_SCOPE_KEYS.has(key)) {
+        issues.push({ path: at('scope'), message: `Unknown scope field "${key}"` });
+      }
+    }
     if (scope.recursion_max !== undefined && scope.recursion_max !== null) {
       if (!isInteger(scope.recursion_max) || scope.recursion_max < 0) {
         issues.push({ path: at('scope.recursion_max'), message: 'Recursion max must be a whole number (0 or more)' });
@@ -284,6 +296,17 @@ export function validateLoreSpec(
   return issues;
 }
 
+/**
+ * Client-side spec validation mirroring the server lore.Spec rules (UX only;
+ * the server stays authoritative). `pathPrefix` names the spec field path.
+ */
+export function validateLoreSpec(
+  spec: Record<string, unknown>,
+  pathPrefix = 'spec',
+): ValidationIssue[] {
+  return validateLoreSpecFields(spec, pathPrefix, true);
+}
+
 /** Validate an editable entry draft `{ key, position?, spec }`. */
 export function validateLoreEntryDraft(value: Record<string, unknown>): ValidationIssue[] {  const issues: ValidationIssue[] = [];
   if (typeof value.key !== 'string' || value.key.trim().length === 0) {
@@ -302,93 +325,15 @@ export function validateLoreEntryDraft(value: Record<string, unknown>): Validati
   return issues;
 }
 
-const CHARACTER_SCOPE_KEYS = new Set([
-  'chat',
-  'instructions',
-  'active_party',
-  'lorebooks',
-  'recursion_max',
-  'recursion_only',
-]);
-
 /**
- * Client validation for a character.Entry block (description/notes): content
- * may be empty; trigger fields mirror lore.Normalize through the flat shape.
+ * Client validation for a character.Entry block (description/notes): shares
+ * the lore.Spec shape; description may be empty but must be text.
  */
 export function validateCharacterEntry(
   entry: Record<string, unknown>,
   pathPrefix: string,
 ): ValidationIssue[] {
-  const at = (suffix: string): string => `${pathPrefix}.${suffix}`;
-  const issues: ValidationIssue[] = [];
-
-  if (hasProbability(entry)) {
-    const probability = entry.probability;
-    if (!isFiniteNumber(probability) || probability < 0 || probability > 100) {
-      issues.push({ path: at('probability'), message: 'Probability must be a number between 0 and 100' });
-    }
-  }
-  if (entry.priority !== undefined && entry.priority !== null && !isInteger(entry.priority)) {
-    issues.push({ path: at('priority'), message: 'Priority must be a whole number' });
-  }
-  if (entry.on_turn_count !== undefined && entry.on_turn_count !== null) {
-    if (!isInteger(entry.on_turn_count) || entry.on_turn_count < 0) {
-      issues.push({ path: at('on_turn_count'), message: 'On-turn count must be a whole number (0 or more)' });
-    }
-  }
-  if (entry.turn_type !== undefined && entry.turn_type !== null) {
-    if (typeof entry.turn_type !== 'string' || !TURN_TYPES.has(entry.turn_type)) {
-      issues.push({ path: at('turn_type'), message: 'Turn type must be user, universe, or any' });
-    }
-  }
-  for (const field of ['match_turns', 'match_token_window'] as const) {
-    const raw = entry[field];
-    if (raw === undefined || raw === null) continue;
-    if (!isInteger(raw) || raw < 0) {
-      issues.push({ path: at(field), message: `${field === 'match_turns' ? 'Match turns' : 'Match token window'} must be a whole number (0 or more)` });
-    }
-  }
-
-  const scope = entry.scope;
-  let recursionOnly = 0;
-  if (scope !== undefined && scope !== null) {
-    if (!isPlainObject(scope)) {
-      issues.push({ path: at('scope'), message: 'Scope must be a JSON object' });
-    } else {
-      for (const key of Object.keys(scope)) {
-        if (!CHARACTER_SCOPE_KEYS.has(key)) {
-          issues.push({ path: at('scope'), message: `Unknown scope field "${key}"` });
-        }
-      }
-      if (scope.recursion_max !== undefined && scope.recursion_max !== null) {
-        if (!isInteger(scope.recursion_max) || scope.recursion_max < 0) {
-          issues.push({ path: at('scope'), message: 'Recursion max must be a whole number (0 or more)' });
-        }
-      }
-      if (scope.recursion_only !== undefined && scope.recursion_only !== null) {
-        if (!isInteger(scope.recursion_only) || scope.recursion_only < 0) {
-          issues.push({ path: at('scope'), message: 'Recursion only must be a whole number (0 or more)' });
-        } else {
-          recursionOnly = scope.recursion_only;
-        }
-      }
-      if (isInteger(scope.recursion_max) && isInteger(scope.recursion_only) && scope.recursion_only > scope.recursion_max) {
-        issues.push({ path: at('scope'), message: 'Recursion only cannot exceed recursion max' });
-      }
-    }
-  }
-  if (recursionOnly > 0) {
-    if (keywordList(entry.keywords).length === 0) {
-      issues.push({ path: at('keywords'), message: 'Recursion-only entries require at least one keyword' });
-    }
-    if (hasProbability(entry)) {
-      issues.push({ path: at('probability'), message: 'Recursion-only entries cannot combine with probability (including 0)' });
-    }
-    if (isFiniteNumber(entry.on_turn_count) && entry.on_turn_count > 0) {
-      issues.push({ path: at('on_turn_count'), message: 'Recursion-only entries cannot combine with an on-turn count' });
-    }
-  }
-  return issues;
+  return validateLoreSpecFields(entry, pathPrefix, false);
 }
 
 /** True when a spec configures the score-match (BM25) fallback block. */

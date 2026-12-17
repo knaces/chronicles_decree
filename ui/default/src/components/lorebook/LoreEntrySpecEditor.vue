@@ -41,10 +41,12 @@ const props = withDefaults(
     modelValue: Record<string, unknown>;
     disabled?: boolean;
     pathPrefix?: string;
+    descriptionLabel?: string;
   }>(),
   {
     disabled: false,
     pathPrefix: 'spec',
+    descriptionLabel: 'Description',
   },
 );
 
@@ -172,7 +174,7 @@ function setScoreEnabled(next: unknown): void {
     <Fieldset legend="Content">
       <div class="u-col u-gap-3">
         <div class="u-col u-gap-1">
-          <label :for="fid('description')">Description <span aria-hidden="true">*</span></label>
+          <label :for="fid('description')">{{ descriptionLabel }} <span aria-hidden="true">*</span></label>
           <Textarea
             :id="fid('description')"
             :data-field="`${prefix}.description`"

@@ -9,6 +9,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptbook"
 	"chronicles-decree/server/internal/promptscope"
@@ -43,8 +44,8 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	sheet, err := sp.Characters.Create(ctx, character.SheetInput{
 		Name: "Mira",
 		Data: character.SheetData{
-			Description: character.Entry{Content: "{{self}} is a scout."},
-			Notes:       character.Entry{Content: "{{self}} carries an old scar."},
+			Description: character.Entry{Spec: lore.Spec{Description: "{{self}} is a scout."}},
+			Notes:       character.Entry{Spec: lore.Spec{Description: "{{self}} carries an old scar."}},
 			Entries: []character.LoreEntry{{
 				Key: "scar", Spec: json.RawMessage(`{"description":"The scar is a map."}`),
 			}},
@@ -143,7 +144,8 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	}
 	if gotSheet.ID != sheet.ID || gotSheet.Name != "Mira" ||
 		gotSheet.Description != "{{self}} is a scout." ||
-		len(gotSheet.Notes) != 1 || gotSheet.Notes[0] != "{{self}} carries an old scar." ||
+		gotSheet.DescriptionEntry == nil || gotSheet.DescriptionEntry.Description != "{{self}} is a scout." ||
+		len(gotSheet.Notes) != 1 || gotSheet.Notes[0].Description != "{{self}} carries an old scar." ||
 		len(gotSheet.ExtraLore) != 1 {
 		t.Fatalf("mapped sheet = %+v", gotSheet)
 	}

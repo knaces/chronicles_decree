@@ -9,6 +9,7 @@ import (
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/scroll"
@@ -174,7 +175,7 @@ func TestInternalPromptPreviewPartyParity(t *testing.T) {
 	sheet, err := sp.Characters.Create(ctx, character.SheetInput{
 		Name: "Mira",
 		Data: character.SheetData{
-			Description: character.Entry{Content: "MIRA DESCRIPTION"},
+			Description: character.Entry{Spec: lore.Spec{Description: "MIRA DESCRIPTION"}},
 			Personality: "MIRA PERSONALITY",
 			Example:     "MIRA EXAMPLE",
 		},

@@ -739,10 +739,16 @@ export function mergeGuidedIntoCharacter(
     if (typeof artifact.example === 'string') data.example = artifact.example;
     for (const key of ['description', 'notes'] as const) {
       const block = artifact[key];
-      if (isPlainObject(block) && typeof block.content === 'string') {
-        const existing = isPlainObject(data[key]) ? (data[key] as Record<string, unknown>) : {};
-        data[key] = { ...existing, content: block.content };
-      }
+      if (!isPlainObject(block)) continue;
+      const text =
+        typeof block.description === 'string'
+          ? block.description
+          : typeof block.content === 'string'
+            ? block.content
+            : null;
+      if (text === null) continue;
+      const existing = isPlainObject(data[key]) ? (data[key] as Record<string, unknown>) : {};
+      data[key] = { ...existing, description: text };
     }
     applied.push('character');
   }

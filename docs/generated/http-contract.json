@@ -8300,6 +8300,13 @@
           "nested": []
         },
         {
+          "json": "missing",
+          "go": "Missing",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "position",
           "go": "Position",
           "type": "int",
@@ -8365,6 +8372,13 @@
           "json": "position",
           "go": "Position",
           "type": "*int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "promote",
+          "go": "Promote",
+          "type": "bool",
           "required": false,
           "nested": []
         },
@@ -9255,8 +9269,29 @@
       "empty": false,
       "fields": [
         {
-          "json": "content",
-          "go": "Content",
+          "json": "compressed",
+          "go": "Compressed",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "compressed_at",
+          "go": "CompressedAt",
+          "type": "int64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "compressed_model",
+          "go": "CompressedModel",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "description",
+          "go": "Description",
           "type": "string",
           "required": true,
           "nested": []
@@ -9271,30 +9306,18 @@
         {
           "json": "ignore_budget",
           "go": "IgnoreBudget",
-          "type": "bool",
+          "type": "*bool",
           "required": false,
           "nested": []
         },
         {
-          "json": "keywords",
-          "go": "Keywords",
-          "type": "[]string",
+          "json": "match",
+          "go": "Match",
+          "type": "*lore.MatchSpec",
           "required": false,
-          "nested": []
-        },
-        {
-          "json": "match_token_window",
-          "go": "MatchTokenWindow",
-          "type": "*int",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "match_turns",
-          "go": "MatchTurns",
-          "type": "*int",
-          "required": false,
-          "nested": []
+          "nested": [
+            "lore.MatchSpec"
+          ]
         },
         {
           "json": "on_turn_count",
@@ -9320,7 +9343,16 @@
         {
           "json": "scope",
           "go": "Scope",
-          "type": "json.RawMessage",
+          "type": "lore.ScopeSpec",
+          "required": false,
+          "nested": [
+            "lore.ScopeSpec"
+          ]
+        },
+        {
+          "json": "surfaces",
+          "go": "Surfaces",
+          "type": "[]string",
           "required": false,
           "nested": []
         },
@@ -9463,13 +9495,6 @@
       "custom": false,
       "empty": false,
       "fields": [
-        {
-          "json": "config",
-          "go": "Config",
-          "type": "map[string]any",
-          "required": false,
-          "nested": []
-        },
         {
           "json": "description",
           "go": "Description",
@@ -9814,6 +9839,161 @@
           "go": "Updated",
           "type": "int",
           "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "lore.BM25Spec": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "b",
+          "go": "B",
+          "type": "*float64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "k",
+          "go": "K",
+          "type": "*float64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "tk",
+          "go": "TopK",
+          "type": "*int",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "lore.Keyword": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "fuzzy",
+          "go": "Fuzzy",
+          "type": "*bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "list",
+          "go": "List",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "lore.MatchSpec": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "keyword",
+          "go": "Keyword",
+          "type": "*lore.Keyword",
+          "required": false,
+          "nested": [
+            "lore.Keyword"
+          ]
+        },
+        {
+          "json": "match_token_window",
+          "go": "MatchTokenWindow",
+          "type": "*int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "match_turns",
+          "go": "MatchTurns",
+          "type": "*int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "score_match",
+          "go": "ScoreMatch",
+          "type": "*lore.ScoreSpec",
+          "required": false,
+          "nested": [
+            "lore.ScoreSpec"
+          ]
+        }
+      ]
+    },
+    "lore.ScopeSpec": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "active_party",
+          "go": "ActiveParty",
+          "type": "*bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "chat",
+          "go": "Chat",
+          "type": "*bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "instructions",
+          "go": "Instructions",
+          "type": "*bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "lorebooks",
+          "go": "Lorebooks",
+          "type": "*bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "recursion_max",
+          "go": "RecursionMax",
+          "type": "*int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "recursion_only",
+          "go": "RecursionOnly",
+          "type": "*int",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "lore.ScoreSpec": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "BM25",
+          "go": "BM25",
+          "type": "*lore.BM25Spec",
+          "required": false,
+          "nested": [
+            "lore.BM25Spec"
+          ]
+        },
+        {
+          "json": "enabled",
+          "go": "Enabled",
+          "type": "*bool",
+          "required": false,
           "nested": []
         }
       ]

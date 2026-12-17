@@ -188,31 +188,41 @@ describe('validateLoreEntryDraft', () => {
 });
 
 describe('validateCharacterEntry', () => {
-  it('allows empty content and validates flat trigger fields', () => {
-    expect(validateCharacterEntry({ content: '' }, 'data.description')).toEqual([]);
+  it('allows an empty description and validates lore.Spec trigger fields', () => {
+    expect(validateCharacterEntry({ description: '' }, 'data.description')).toEqual([]);
+    expect(validateCharacterEntry({}, 'data.description').map((i) => i.path)).toEqual([
+      'data.description.description',
+    ]);
     expect(
-      validateCharacterEntry({ content: 'x', probability: 101 }, 'data.description').map((i) => i.path),
+      validateCharacterEntry({ description: 'x', probability: 101 }, 'data.description').map((i) => i.path),
     ).toEqual(['data.description.probability']);
     expect(
-      validateCharacterEntry({ content: 'x', scope: { bogus: true } }, 'data.notes').map((i) => i.path),
+      validateCharacterEntry({ description: 'x', scope: { bogus: true } }, 'data.notes').map((i) => i.path),
     ).toEqual(['data.notes.scope']);
     expect(
-      validateCharacterEntry({ content: 'x', scope: { recursion_max: 1, recursion_only: 2 } }, 'data.notes').map(
-        (i) => i.path,
-      ),
-    ).toContain('data.notes.scope');
+      validateCharacterEntry(
+        { description: 'x', scope: { recursion_max: 1, recursion_only: 2 } },
+        'data.notes',
+      ).map((i) => i.path),
+    ).toContain('data.notes.scope.recursion_only');
     expect(
       validateCharacterEntry(
         {
-          content: 'x',
+          description: 'x',
           scope: { recursion_max: 2, recursion_only: 1 },
-          keywords: [],
+          match: { keyword: { list: [] } },
           probability: 0,
           on_turn_count: 2,
         },
         'data.notes',
       ).map((i) => i.path),
-    ).toEqual(expect.arrayContaining(['data.notes.keywords', 'data.notes.probability', 'data.notes.on_turn_count']));
+    ).toEqual(
+      expect.arrayContaining([
+        'data.notes.match.keyword.list',
+        'data.notes.probability',
+        'data.notes.on_turn_count',
+      ]),
+    );
   });
 });
 

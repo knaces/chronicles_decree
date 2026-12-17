@@ -368,15 +368,29 @@ func mapCharacterSheet(sheet character.Sheet, fallbackID string) (scroll.Charact
 	if name == "" {
 		name = id
 	}
+	descriptionText := strings.TrimSpace(sheet.Data.Description.Description)
 	out := scroll.CharacterSheet{
 		ID:          id,
 		Name:        name,
-		Description: sheet.Data.Description.Content,
+		Description: descriptionText,
 		Personality: sheet.Data.Personality,
 		Example:     sheet.Data.Example,
 	}
-	if notes := sheet.Data.Notes.Content; strings.TrimSpace(notes) != "" {
-		out.Notes = []string{notes}
+	if entry, ok := normalizeCharacterBlock(lore.VariantCharacterDescription, name, "description", sheet.Data.Description.Spec); ok {
+		entry.Home = lore.HomeCharacter
+		entry.ID = id + ":description"
+		entry.Name = ""
+		entry.Self = name
+		entry.Character = name
+		out.DescriptionEntry = &entry
+	}
+	if entry, ok := normalizeCharacterBlock(lore.VariantCharacterNotes, name, "notes", sheet.Data.Notes.Spec); ok {
+		entry.Home = lore.HomeCharacter
+		entry.ID = id + ":note:0"
+		entry.Name = ""
+		entry.Self = name
+		entry.Character = name
+		out.Notes = []lore.Entry{entry}
 	}
 	if len(sheet.Data.Entries) > 0 {
 		extra := make([]lore.Entry, 0, len(sheet.Data.Entries))
@@ -405,6 +419,20 @@ func mapCharacterSheet(sheet character.Sheet, fallbackID string) (scroll.Charact
 		}
 	}
 	return out, nil
+}
+
+// normalizeCharacterBlock normalizes one stored character sheet block through
+// the shared lore variant defaults; blank descriptions and malformed stored
+// blocks are skipped without breaking prompt assembly.
+func normalizeCharacterBlock(variant lore.Variant, sheetName, role string, spec lore.Spec) (lore.Entry, bool) {
+	if strings.TrimSpace(spec.Description) == "" {
+		return lore.Entry{}, false
+	}
+	_, entry, err := lore.NormalizeVariant(variant, sheetName+" "+role, spec)
+	if err != nil {
+		return lore.Entry{}, false
+	}
+	return entry, true
 }
 
 func mapCard(card universe.Card, cardRegex regex.RuleSet) (*scroll.Card, error) {

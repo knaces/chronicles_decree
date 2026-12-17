@@ -30,6 +30,7 @@ type StarredNote struct {
 	Comment    string `json:"comment"`
 	Title      string `json:"title"`
 	Text       string `json:"text"`
+	Missing    bool   `json:"missing"`
 	CreatedAt  int64  `json:"created_at"`
 	UpdatedAt  int64  `json:"updated_at"`
 	Revision   int64  `json:"revision"`
@@ -51,13 +52,15 @@ type StarredCreateInput struct {
 }
 
 // StarredPatch is the partial update surface for a starred note (nil fields
-// unchanged).
+// unchanged). Promote clears a chat-scope quick note's transient and
+// ignore-budget overrides so it becomes normal lore.
 type StarredPatch struct {
 	Title    *string
 	Text     *string
 	Comment  *string
 	Position *int
 	Enabled  *bool
+	Promote  bool
 }
 
 const starredColumns = `SELECT id, entry_id, book_id, book_scope, position, enabled, comment,
@@ -158,15 +161,17 @@ func (m *Manager) insertNoteTx(ctx context.Context, tx storage.Tx, n StarredNote
 	return nil
 }
 
-// deriveNoteTx fills Title/Text from the underlying chat entry or profile hook
-// inside the caller's transaction.
+// deriveNoteTx fills Title/Text/Missing from the underlying chat entry or
+// profile hook inside the caller's transaction. A dangling pin resolves
+// Missing with empty Title/Text.
 func (m *Manager) deriveNoteTx(ctx context.Context, tx storage.Tx, n StarredNote) (StarredNote, error) {
+	n.Missing = false
 	switch n.BookScope {
 	case "chat":
 		entry, err := scanChatEntry(tx.QueryRow(ctx,
 			chatEntryColumns+` WHERE id = ? AND book_id = ?`, n.EntryID, n.LorebookID))
 		if errors.Is(err, storage.ErrNoRows) {
-			n.Title, n.Text = "", ""
+			n.Title, n.Text, n.Missing = "", "", true
 			return n, nil
 		}
 		if err != nil {
@@ -185,12 +190,12 @@ func (m *Manager) deriveNoteTx(ctx context.Context, tx storage.Tx, n StarredNote
 			return StarredNote{}, err
 		}
 		if !found {
-			n.Title, n.Text = "", ""
+			n.Title, n.Text, n.Missing = "", "", true
 			return n, nil
 		}
 		n.Title, n.Text = title, text
 	default:
-		n.Title, n.Text = "", ""
+		n.Title, n.Text, n.Missing = "", "", true
 	}
 	return n, nil
 }
@@ -207,11 +212,12 @@ func (m *Manager) deriveNoteByIDTx(ctx context.Context, tx storage.Tx, noteID st
 // for a quick note (no keywords, probability unset, no on_turn_count).
 func (m *Manager) quickNoteSpec(title, text string, enabled bool) (json.RawMessage, lore.Spec, error) {
 	flag := enabled
+	transient, ignoreBudget := true, true
 	raw, err := json.Marshal(lore.Spec{
 		Enabled:      &flag,
 		Description:  text,
-		Transient:    true,
-		IgnoreBudget: true,
+		Transient:    &transient,
+		IgnoreBudget: &ignoreBudget,
 	})
 	if err != nil {
 		return nil, lore.Spec{}, apperr.Internal(err)
@@ -478,8 +484,16 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 			}
 			return apperr.Conflict("starred note revision conflict", derived)
 		}
+		if derivedCurrent, derr := m.deriveNoteTx(ctx, tx, current); derr != nil {
+			return derr
+		} else if derivedCurrent.Missing {
+			return apperr.Validation("invalid starred note", "missing starred note is remove-only")
+		}
 		if (patch.Title != nil || patch.Text != nil) && current.BookScope != "chat" {
 			return apperr.Validation("invalid starred note", "title/text can only be patched for chat-scope notes")
+		}
+		if patch.Promote && current.BookScope != "chat" {
+			return apperr.Validation("invalid starred note", "only chat-scope starred notes can be promoted")
 		}
 
 		note := current
@@ -556,6 +570,30 @@ func (m *Manager) PatchStarred(ctx context.Context, chatID, noteID string, expec
 			}
 			flag := *patch.Enabled
 			entrySpec.Enabled = &flag
+			raw, merr := json.Marshal(entrySpec)
+			if merr != nil {
+				return apperr.Internal(merr)
+			}
+			normalized, nerr := m.normalizeLoreSpec(entry.Key, raw)
+			if nerr != nil {
+				return nerr
+			}
+			normalizedSpec, derr := decodeLoreSpec(normalized)
+			if derr != nil {
+				return apperr.Internal(derr)
+			}
+			entry.Spec = normalized
+			entrySpec = normalizedSpec
+			entryChanged = true
+		}
+		if patch.Promote {
+			if err := loadEntry(); err != nil {
+				return err
+			}
+			// Clear the transient/ignore-budget overrides so the entry follows
+			// normal lore defaults (baked, budgeted).
+			entrySpec.Transient = nil
+			entrySpec.IgnoreBudget = nil
 			raw, merr := json.Marshal(entrySpec)
 			if merr != nil {
 				return apperr.Internal(merr)

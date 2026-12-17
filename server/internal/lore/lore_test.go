@@ -305,7 +305,7 @@ func TestProbabilityRules(t *testing.T) {
 
 	// Transient entries roll probability first and stay transient.
 	transient := placedEntry(t, lore.HomeChat, "t", "whisper", lore.Spec{
-		Description: "A whisper in the dark.", Transient: true, Probability: ptrFloat(80),
+		Description: "A whisper in the dark.", Transient: ptrBool(true), Probability: ptrFloat(80),
 		Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"absent phrase"}}},
 	})
 	calls = 0
@@ -319,7 +319,7 @@ func TestProbabilityRules(t *testing.T) {
 
 	// A failed transient roll falls through to keyword matching.
 	transientKw := placedEntry(t, lore.HomeChat, "tk", "transient-keyword", lore.Spec{
-		Description: "x", Transient: true, Probability: ptrFloat(50),
+		Description: "x", Transient: ptrBool(true), Probability: ptrFloat(50),
 		Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"gate"}}},
 	})
 	kwCtx := lore.Context{Chat: []lore.Turn{{Text: "the gate stands", Role: "user", Tokens: 5}}}
@@ -336,7 +336,7 @@ func TestProbabilityRules(t *testing.T) {
 
 	// Failed transient roll falls through to the BM25 score fallback.
 	transientScore := placedEntry(t, lore.HomeChat, "ts", "transient-score", lore.Spec{
-		Description: "x", Transient: true, Probability: ptrFloat(50),
+		Description: "x", Transient: ptrBool(true), Probability: ptrFloat(50),
 		Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"dark forest"}, Fuzzy: ptrBool(false)}},
 	})
 	scoreCtx := lore.Context{Chat: []lore.Turn{{Text: "forest dark", Role: "user", Tokens: 5}}}
@@ -349,7 +349,7 @@ func TestProbabilityRules(t *testing.T) {
 	// Explicit probability 0 on a transient entry disables only probability;
 	// keyword matching still fires and no roll happens.
 	transientZero := placedEntry(t, lore.HomeChat, "tz", "transient-zero", lore.Spec{
-		Description: "x", Transient: true, Probability: ptrFloat(0),
+		Description: "x", Transient: ptrBool(true), Probability: ptrFloat(0),
 		Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"gate"}}},
 	})
 	calls = 0

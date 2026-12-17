@@ -224,6 +224,7 @@ No test functions.
 - TestStarredAttachExistingAndMissingReferences
 - TestStarredPatchDeleteAndReorder
 - TestStarredQuickNotesAlwaysOnAndSync
+- TestStarredQuickNotesNoCapAndPromote
 - TestStarredReferenceOnlyCreatePublishesNothing
 - TestStoreCloseClosesHandlesAndIsIdempotent
 - TestStoreLazyOpenMigratesChatSchemaAndReusesHandle
@@ -585,6 +586,8 @@ No test functions.
 ## internal/lore
 
 - TestCadenceAndUniverseTurnIndex
+- TestCharacterDescriptionVariantDefaults
+- TestCharacterNotesVariantDefaults
 - TestDedupeTags
 - TestEnabledFalseAbsolute
 - TestKeywordFuzzyAndScoreFallback
@@ -811,6 +814,7 @@ No test functions.
 - TestProfileGoldenBlockOrder
 - TestProfileLoreHomeOrderAndSelfExpansion
 - TestProfilePrefixStableAppendVoiceChangeAndPreview
+- TestQuickNoteTransientEditKeepsPrefix
 - TestRebuildPredicateClockRBTAndPending
 - TestRenderFinalRoleAppliesAcrossMain
 - TestRenderMessagesContract
@@ -874,6 +878,7 @@ No test functions.
 - TestIdleSweepSkipsBusyAndClosesIdle
 - TestIdleSweepSkipsBusySpace
 - TestIdleTTLDisabled
+- TestInsertionFoundationCharacterVariants
 - TestInternalExplicitZeroScrollSettingsResolution
 - TestInternalLibraryScrollChangeMapping
 - TestInternalProfileScrollConnectionOverridesAndFallback

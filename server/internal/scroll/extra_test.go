@@ -115,13 +115,32 @@ func TestLoreAppendCapDeferredUntilRebuild(t *testing.T) {
 	}
 }
 
+func characterVariantEntry(t *testing.T, variant lore.Variant, id, name string, spec lore.Spec) lore.Entry {
+	t.Helper()
+	_, entry, err := lore.NormalizeVariant(variant, name, spec)
+	if err != nil {
+		t.Fatalf("NormalizeVariant(%s): %v", variant, err)
+	}
+	entry.Home = lore.HomeCharacter
+	entry.ID = id
+	entry.Name = ""
+	entry.Self = name
+	entry.Character = name
+	return entry
+}
+
 func TestCharacterSynthesisAndSelfPrefix(t *testing.T) {
 	clock := newTestClock()
 	eng := newEngineForTest(clock, func() float64 { return 0.5 })
+	descEntry := characterVariantEntry(t, lore.VariantCharacterDescription, "sheet-1:description", "Mira",
+		lore.Spec{Description: "{{self}} is a scout."})
+	noteEntry := characterVariantEntry(t, lore.VariantCharacterNotes, "sheet-1:note:0", "Mira",
+		lore.Spec{Description: "{{self}} has an old scar."})
 	sheet := CharacterSheet{
 		ID: "sheet-1", Name: "Mira",
-		Description: "{{self}} is a scout.",
-		Notes:       []string{"{{self}} has an old scar."},
+		Description:      "{{self}} is a scout.",
+		DescriptionEntry: &descEntry,
+		Notes:            []lore.Entry{noteEntry},
 		ExtraLore: []lore.Entry{{
 			Home: lore.HomeCharacter, ID: "scar", Name: "scar", Enabled: true,
 			Description: "The scar is a map.",

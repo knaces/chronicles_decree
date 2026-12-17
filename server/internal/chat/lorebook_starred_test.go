@@ -207,7 +207,7 @@ func TestChatLorebookBooksAndEntriesCRUD(t *testing.T) {
 		t.Fatalf("entry delete changes = %+v", changes)
 	}
 	notes, _ = env.mgr.ListStarred(ctx, chat.ID)
-	if len(notes) != 1 || notes[0].Title != "" || notes[0].Text != "" || notes[0].EntryID != entry.ID {
+	if len(notes) != 1 || notes[0].Title != "" || notes[0].Text != "" || notes[0].EntryID != entry.ID || !notes[0].Missing {
 		t.Fatalf("missing reference note = %+v", notes)
 	}
 
@@ -364,7 +364,8 @@ func TestStarredQuickNotesAlwaysOnAndSync(t *testing.T) {
 	if err := json.Unmarshal(entry.Spec, &spec); err != nil {
 		t.Fatalf("decode quick spec: %v", err)
 	}
-	if spec.Enabled == nil || !*spec.Enabled || spec.Description != "Brave" || !spec.Transient || !spec.IgnoreBudget {
+	if spec.Enabled == nil || !*spec.Enabled || spec.Description != "Brave" ||
+		spec.Transient == nil || !*spec.Transient || spec.IgnoreBudget == nil || !*spec.IgnoreBudget {
 		t.Fatalf("quick note spec = %+v", spec)
 	}
 	if spec.Probability != nil || spec.OnTurnCount != nil || (spec.Match != nil && (spec.Match.Keyword != nil || spec.Match.ScoreMatch != nil)) {
@@ -514,8 +515,8 @@ func TestStarredAttachExistingAndMissingReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	notes, _ := env.mgr.ListStarred(ctx, chat.ID)
-	if len(notes) != 2 || notes[0].ID != chatNote.ID || notes[0].Title != "" || notes[0].Text != "" ||
-		notes[1].ID != profileNote.ID || notes[1].Title != "Profile Title" {
+	if len(notes) != 2 || notes[0].ID != chatNote.ID || notes[0].Title != "" || notes[0].Text != "" || !notes[0].Missing ||
+		notes[1].ID != profileNote.ID || notes[1].Title != "Profile Title" || notes[1].Missing {
 		t.Fatalf("notes after entry delete = %+v", notes)
 	}
 }
@@ -619,7 +620,8 @@ func TestStarredPatchDeleteAndReorder(t *testing.T) {
 		t.Fatalf("underlying entry = %+v", updatedEntry)
 	}
 	var spec lore.Spec
-	if err := json.Unmarshal(updatedEntry.Spec, &spec); err != nil || spec.Description != "NewBody" || !spec.Transient || !spec.IgnoreBudget {
+	if err := json.Unmarshal(updatedEntry.Spec, &spec); err != nil || spec.Description != "NewBody" ||
+		spec.Transient == nil || !*spec.Transient || spec.IgnoreBudget == nil || !*spec.IgnoreBudget {
 		t.Fatalf("underlying spec = %+v, err %v", spec, err)
 	}
 	changes := drainChanges(ch)
@@ -657,15 +659,34 @@ func TestStarredPatchDeleteAndReorder(t *testing.T) {
 	if profPatched.Enabled || profPatched.Revision != 2 || profPatched.Title != "PT" {
 		t.Fatalf("profile patched = %+v", profPatched)
 	}
-	// Missing entry makes Title/Text/Enabled patch NotFound.
+	// Missing entry resolves Missing and is remove-only: any patch rejects
+	// validation while delete remains available.
 	if err := env.mgr.DeleteLorebookEntry(ctx, chat.ID, attach.LorebookID, attach.EntryID, 1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.mgr.PatchStarred(ctx, chat.ID, attach.ID, 1, StarredPatch{Title: strPtr("X")}); !apperr.Is(err, apperr.CodeNotFound) {
+	missingNotes, _ := env.mgr.ListStarred(ctx, chat.ID)
+	foundMissing := false
+	for _, n := range missingNotes {
+		if n.ID == attach.ID {
+			foundMissing = true
+			if !n.Missing || n.Title != "" || n.Text != "" {
+				t.Fatalf("missing note = %+v, want missing with empty title/text", n)
+			}
+		} else if n.Missing {
+			t.Fatalf("present note marked missing: %+v", n)
+		}
+	}
+	if !foundMissing {
+		t.Fatalf("missing note not listed: %+v", missingNotes)
+	}
+	if _, err := env.mgr.PatchStarred(ctx, chat.ID, attach.ID, 1, StarredPatch{Title: strPtr("X")}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("patch missing entry title err = %v", err)
 	}
-	if _, err := env.mgr.PatchStarred(ctx, chat.ID, attach.ID, 1, StarredPatch{Enabled: &disabled}); !apperr.Is(err, apperr.CodeNotFound) {
+	if _, err := env.mgr.PatchStarred(ctx, chat.ID, attach.ID, 1, StarredPatch{Enabled: &disabled}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("patch missing entry enabled err = %v", err)
+	}
+	if _, err := env.mgr.PatchStarred(ctx, chat.ID, attach.ID, 1, StarredPatch{Comment: strPtr("x")}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("patch missing entry comment err = %v", err)
 	}
 
 	// Delete removes only the reference row and publishes Deleted.
@@ -746,6 +767,109 @@ func TestStarredPatchDeleteAndReorder(t *testing.T) {
 		t.Fatalf("same-order reorder published changes: %+v", same)
 	}
 	_ = strings.TrimSpace
+}
+
+func TestStarredQuickNotesNoCapAndPromote(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	chat := env.createChat(CreateInput{Name: "ManyNotes"})
+	bookID := ""
+	entryID := ""
+	// No arbitrary cap: quick-create many notes into the same Notes book.
+	for i := 0; i < 64; i++ {
+		note, err := env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{
+			Title: "Note" + strings.Repeat("x", i%3) + "-" + strings.Repeat("y", i),
+			Text:  "Body " + strings.Repeat("z", i+1),
+		})
+		if err != nil {
+			t.Fatalf("quick note %d: %v", i, err)
+		}
+		if note.Missing || note.BookScope != "chat" {
+			t.Fatalf("quick note %d = %+v", i, note)
+		}
+		if bookID == "" {
+			bookID = note.LorebookID
+			entryID = note.EntryID
+		}
+	}
+	book, entries, err := env.mgr.GetLorebook(ctx, chat.ID, bookID)
+	if err != nil || book.Name != NotesBookName || len(entries) != 64 {
+		t.Fatalf("notes book = %+v entries=%d err=%v", book, len(entries), err)
+	}
+	notes, err := env.mgr.ListStarred(ctx, chat.ID)
+	if err != nil || len(notes) != 64 {
+		t.Fatalf("starred count = %d err=%v", len(notes), err)
+	}
+	var first StarredNote
+	for _, n := range notes {
+		if n.EntryID == entryID {
+			first = n
+		}
+	}
+	if first.ID == "" {
+		t.Fatalf("first note not found in %+v", notes)
+	}
+
+	ch, unsub := env.subscribeChanges()
+	defer unsub()
+	// Promote clears the transient/ignore_budget overrides so the quick note
+	// becomes normal lore while keeping its key/text/enabled state.
+	promoted, err := env.mgr.PatchStarred(ctx, chat.ID, first.ID, first.Revision, StarredPatch{Promote: true})
+	if err != nil {
+		t.Fatalf("PatchStarred promote: %v", err)
+	}
+	if promoted.Missing || promoted.Revision != first.Revision+1 || promoted.Title != first.Title || promoted.Text != first.Text {
+		t.Fatalf("promoted note = %+v", promoted)
+	}
+	changes := drainChanges(ch)
+	if len(changes) != 1 || changes[0].Kind != scroll.ChangeLorebook ||
+		changes[0].Action != scroll.LorebookUpdated || changes[0].RefID != first.EntryID {
+		t.Fatalf("promote changes = %+v", changes)
+	}
+	_, entriesAfter, err := env.mgr.GetLorebook(ctx, chat.ID, bookID)
+	if err != nil {
+		t.Fatalf("GetLorebook after promote: %v", err)
+	}
+	var entry ChatLorebookEntry
+	for _, e := range entriesAfter {
+		if e.ID == first.EntryID {
+			entry = e
+		}
+	}
+	if entry.ID == "" {
+		t.Fatalf("promoted entry missing from %+v", entriesAfter)
+	}
+	var spec lore.Spec
+	if err := json.Unmarshal(entry.Spec, &spec); err != nil {
+		t.Fatalf("decode promoted spec: %v", err)
+	}
+	if spec.Transient != nil || spec.IgnoreBudget != nil {
+		t.Fatalf("promoted spec kept transient/ignore-budget overrides: %+v", spec)
+	}
+	normalized, err := lore.Normalize("Promoted", spec)
+	if err != nil || normalized.Transient || normalized.IgnoreBudget {
+		t.Fatalf("promoted spec normalized = %+v err=%v", normalized, err)
+	}
+	if spec.Description != first.Text || spec.Enabled == nil || !*spec.Enabled {
+		t.Fatalf("promoted spec content = %+v", spec)
+	}
+	// Promoting again is an idempotent content update.
+	env.clock.Advance(time.Millisecond)
+	again, err := env.mgr.PatchStarred(ctx, chat.ID, first.ID, promoted.Revision, StarredPatch{Promote: true})
+	if err != nil || again.Revision != promoted.Revision+1 {
+		t.Fatalf("idempotent promote = %+v err=%v", again, err)
+	}
+	drainChanges(ch)
+
+	// Profile pins reference library entries and cannot be promoted.
+	env.profileEntries["pb"] = map[string][2]string{"pe": {"PT", "PText"}}
+	prof, err := env.mgr.CreateStarred(ctx, chat.ID, StarredCreateInput{EntryID: "pe", LorebookID: "pb", BookScope: "profile"})
+	if err != nil {
+		t.Fatalf("profile attach: %v", err)
+	}
+	if _, err := env.mgr.PatchStarred(ctx, chat.ID, prof.ID, prof.Revision, StarredPatch{Promote: true}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("profile promote err = %v, want validation", err)
+	}
 }
 
 func strPtr(s string) *string { return &s }

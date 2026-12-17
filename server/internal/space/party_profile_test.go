@@ -9,6 +9,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/space"
 )
 
@@ -41,7 +42,7 @@ func TestSpacePartyProfilePersonaInitialization(t *testing.T) {
 		Name:    "Profile Mim",
 		Persona: true,
 		Data: character.SheetData{
-			Description: character.Entry{Content: "The player persona."},
+			Description: character.Entry{Spec: lore.Spec{Description: "The player persona."}},
 		},
 	})
 	if err != nil {

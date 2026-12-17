@@ -10,6 +10,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -33,12 +34,11 @@ func TestCharacterCRUDAndIdentity(t *testing.T) {
 	sheet, err := m.Create(ctx, character.SheetInput{
 		Name: "Mira", CreatedBy: "Alice", Version: "1.0", Tags: []string{"scout"}, Persona: true,
 		Data: character.SheetData{
-			Description: character.Entry{Content: "A scout."},
-			Notes:       character.Entry{Content: "Quiet."},
+			Description: character.Entry{Spec: lore.Spec{Description: "A scout."}},
+			Notes:       character.Entry{Spec: lore.Spec{Description: "Quiet."}},
 			Entries:     []character.LoreEntry{{Key: "gear", Position: 0, Spec: json.RawMessage(`{"description":"bow"}`)}},
 			Personality: "calm",
 			Example:     "hello",
-			Config:      map[string]any{"k": float64(1)},
 		},
 	})
 	if err != nil {
@@ -47,8 +47,26 @@ func TestCharacterCRUDAndIdentity(t *testing.T) {
 	if sheet.Name != "7L7_Mira" || sheet.DisplayName != "Mira" || !sheet.Persona || sheet.Fingerprint == "" {
 		t.Fatalf("created = %+v", sheet)
 	}
-	if sheet.Data.Entries[0].Key != "gear" || sheet.Data.Config["k"] != float64(1) {
+	if sheet.Data.Entries[0].Key != "gear" || sheet.Data.Description.Description != "A scout." ||
+		sheet.Data.Personality != "calm" || sheet.Data.Example != "hello" {
 		t.Fatalf("data = %+v", sheet.Data)
+	}
+	// Variant defaults materialize at write.
+	if sheet.Data.Description.Enabled == nil || !*sheet.Data.Description.Enabled ||
+		sheet.Data.Description.Transient == nil || *sheet.Data.Description.Transient ||
+		sheet.Data.Description.IgnoreBudget == nil || *sheet.Data.Description.IgnoreBudget ||
+		len(sheet.Data.Description.Surfaces) != 2 || sheet.Data.Description.Surfaces[0] != "user" ||
+		sheet.Data.Description.Surfaces[1] != "party" || sheet.Data.Description.TurnType != lore.TurnAny {
+		t.Fatalf("description variant defaults = %+v", sheet.Data.Description)
+	}
+	notes := sheet.Data.Notes
+	if notes.Transient == nil || !*notes.Transient || notes.IgnoreBudget == nil || *notes.IgnoreBudget ||
+		len(notes.Surfaces) != 1 || notes.Surfaces[0] != "user" ||
+		notes.Scope.ActiveParty == nil || *notes.Scope.ActiveParty ||
+		notes.Match == nil || notes.Match.Keyword == nil ||
+		len(notes.Match.Keyword.List) != 1 || notes.Match.Keyword.List[0] != "{{self}}" ||
+		notes.Match.Keyword.Fuzzy == nil || !*notes.Match.Keyword.Fuzzy || notes.TurnType != lore.TurnAny {
+		t.Fatalf("notes variant defaults = %+v", notes)
 	}
 	// Second same-day create gets a slot.
 	second, err := m.Create(ctx, character.SheetInput{Name: "Mira"})
@@ -58,7 +76,7 @@ func TestCharacterCRUDAndIdentity(t *testing.T) {
 	// Update keeps stored code, CAS conflict returns current.
 	updated, err := m.Update(ctx, sheet.ID, 1, character.SheetInput{
 		Name: "Mira Prime", CreatedBy: "Alice", Version: "1.1", Tags: []string{"lead"}, Persona: true,
-		Data: character.SheetData{Description: character.Entry{Content: "Updated."}},
+		Data: character.SheetData{Description: character.Entry{Spec: lore.Spec{Description: "Updated."}}},
 	})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
@@ -103,30 +121,55 @@ func TestCharacterValidationHooksAndLore(t *testing.T) {
 		{Name: "Mira", Data: character.SheetData{Entries: []character.LoreEntry{
 			{Key: "a", Spec: json.RawMessage(`{}`)}, {Key: "a", Spec: json.RawMessage(`{}`)},
 		}}},
-		{Name: "Mira", Data: character.SheetData{Description: character.Entry{Content: "x", Scope: json.RawMessage(`[]`)}}},
+		{Name: "Mira", Data: character.SheetData{Description: character.Entry{Spec: lore.Spec{Description: "x", Surfaces: []string{"bogus"}}}}},
+		{Name: "Mira", Data: character.SheetData{Description: character.Entry{Spec: lore.Spec{Description: "x", Probability: func() *float64 { v := 101.0; return &v }()}}}},
 	} {
 		if _, err := m.Create(ctx, in); !apperr.Is(err, apperr.CodeValidation) {
 			t.Errorf("bad[%d] = %v", i, err)
 		}
 	}
 	var input character.SheetInput
-	if err := library.DecodeStrictJSON([]byte(`{"name":"Mira","data":{"description":{"content":"x"},"promptbook":[]}}`), &input); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("unknown field err = %v", err)
+	for _, raw := range []string{
+		`{"name":"Mira","data":{"description":{"description":"x"},"promptbook":[]}}`,
+		`{"name":"Mira","data":{"description":{"description":"x"},"config":{}}}`,
+		`{"name":"Mira","data":{"description":{"content":"x"}}}`,
+	} {
+		if err := library.DecodeStrictJSON([]byte(raw), &input); !apperr.Is(err, apperr.CodeValidation) {
+			t.Fatalf("strict decode %s err = %v", raw, err)
+		}
 	}
 
 	hooked := newManager(t, character.Hooks{
-		ValidateEntry: func(role string, entry character.Entry) error {
-			if entry.Content == "forbidden" {
-				return apperr.Validation("forbidden entry", role)
-			}
-			return nil
-		},
 		NormalizeLoreSpec: func(key string, raw json.RawMessage) (json.RawMessage, error) {
 			return json.RawMessage(`{"description":"norm"}`), nil
 		},
 	})
-	if _, err := hooked.Create(ctx, character.SheetInput{Name: "Bad", Data: character.SheetData{Description: character.Entry{Content: "forbidden"}}}); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("entry hook = %v", err)
+	// Explicit variant overrides are preserved while omitted fields take the
+	// variant defaults.
+	override, err := hooked.Create(ctx, character.SheetInput{Name: "Over", Data: character.SheetData{
+		Description: character.Entry{Spec: lore.Spec{
+			Description: "desc", Enabled: func() *bool { v := false; return &v }(),
+			Transient: func() *bool { v := true; return &v }(),
+			Surfaces:  []string{"universe"},
+		}},
+		Notes: character.Entry{Spec: lore.Spec{
+			Description: "note", Transient: func() *bool { v := false; return &v }(),
+			Match: &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"custom"}}},
+		}},
+	}})
+	if err != nil {
+		t.Fatalf("override create: %v", err)
+	}
+	if override.Data.Description.Enabled == nil || *override.Data.Description.Enabled ||
+		override.Data.Description.Transient == nil || !*override.Data.Description.Transient ||
+		len(override.Data.Description.Surfaces) != 1 || override.Data.Description.Surfaces[0] != "universe" {
+		t.Fatalf("description overrides = %+v", override.Data.Description)
+	}
+	if override.Data.Notes.Transient == nil || *override.Data.Notes.Transient ||
+		len(override.Data.Notes.Surfaces) != 1 || override.Data.Notes.Surfaces[0] != "user" ||
+		override.Data.Notes.Match == nil || override.Data.Notes.Match.Keyword == nil ||
+		len(override.Data.Notes.Match.Keyword.List) != 1 || override.Data.Notes.Match.Keyword.List[0] != "custom" {
+		t.Fatalf("notes overrides = %+v", override.Data.Notes)
 	}
 	sheet, err := hooked.Create(ctx, character.SheetInput{Name: "Mira", Data: character.SheetData{
 		Entries: []character.LoreEntry{

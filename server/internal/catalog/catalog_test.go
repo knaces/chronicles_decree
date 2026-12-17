@@ -16,6 +16,7 @@ import (
 	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/promptbook"
@@ -126,7 +127,7 @@ func TestTemplateCatalogLoadListImport(t *testing.T) {
 	}`)
 	writeFile(t, filepath.Join(root, "characters", "rowan.json"), `{
 		"name":"Rowan","persona":true,
-		"data":{"description":{"content":"A healer."},
+		"data":{"description":{"description":"A healer."},
 		"entries":[{"key":"e","position":0,"spec":{"description":"extra"}}]}
 	}`)
 	f := newFixture(t, root, nil)
@@ -168,7 +169,7 @@ func TestTemplateCatalogLoadListImport(t *testing.T) {
 		"name":"Mira","created_by":"Alice","version":"1.0","data":{"note":"changed"}
 	}`)
 	writeFile(t, filepath.Join(root, "characters", "rowan.json"), `{
-		"name":"Rowan","persona":true,"data":{"description":{"content":"Changed."}}
+		"name":"Rowan","persona":true,"data":{"description":{"description":"Changed."}}
 	}`)
 	f2 := newFixture(t, root, nil)
 	if _, err := f2.service.ImportTemplates(ctx, catalog.TemplateImportRequest{
@@ -181,7 +182,7 @@ func TestTemplateCatalogLoadListImport(t *testing.T) {
 		"name":"Mira","created_by":"Alice","version":"1.0","data":{"note":"second change"}
 	}`)
 	writeFile(t, filepath.Join(root, "characters", "rowan.json"), `{
-		"name":"Rowan","persona":true,"data":{"description":{"content":"Second change."}}
+		"name":"Rowan","persona":true,"data":{"description":{"description":"Second change."}}
 	}`)
 	reloaded := serviceOn(t, f2, root, nil)
 	res, err = reloaded.ImportTemplates(ctx, catalog.TemplateImportRequest{
@@ -424,8 +425,8 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 	sheet, err := src.characters.Create(ctx, character.SheetInput{
 		Name: "Rowan", CreatedBy: "Alice", Version: "1.1", Tags: []string{"healer"}, Persona: true,
 		Data: character.SheetData{
-			Description: character.Entry{Content: "A healer."},
-			Notes:       character.Entry{Content: "Kind."},
+			Description: character.Entry{Spec: lore.Spec{Description: "A healer."}},
+			Notes:       character.Entry{Spec: lore.Spec{Description: "Kind."}},
 			Entries:     []character.LoreEntry{{Key: "gear", Position: 1, Spec: json.RawMessage(`{"description":"kit"}`)}},
 			Personality: "warm", Example: "hi",
 		},
@@ -487,7 +488,7 @@ func TestExportImportRoundTripAllKinds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dst character: %v", err)
 	}
-	if !gotSheet.Persona || gotSheet.Data.Description.Content != "A healer." || len(gotSheet.Data.Entries) != 1 || gotSheet.Data.Entries[0].Position != 1 {
+	if !gotSheet.Persona || gotSheet.Data.Description.Description != "A healer." || len(gotSheet.Data.Entries) != 1 || gotSheet.Data.Entries[0].Position != 1 {
 		t.Fatalf("dst sheet = %+v", gotSheet)
 	}
 	gotPB, err := dst.promptbook.GetByName(ctx, pb.Name)
@@ -524,7 +525,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 	sheet, err := src.characters.Create(ctx, character.SheetInput{
-		Name: "Rowan", Persona: true, Data: character.SheetData{Description: character.Entry{Content: "healer"}},
+		Name: "Rowan", Persona: true, Data: character.SheetData{Description: character.Entry{Spec: lore.Spec{Description: "healer"}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -571,7 +572,7 @@ func TestArchiveExportImportAndAssets(t *testing.T) {
 	if err != nil || res.Results[0].Action != library.ActionAdded {
 		t.Fatalf("ImportArchive character = %+v, %v", res, err)
 	}
-	if got, err := dst.characters.GetByName(ctx, sheet.Name); err != nil || !got.Persona || got.Data.Description.Content != "healer" {
+	if got, err := dst.characters.GetByName(ctx, sheet.Name); err != nil || !got.Persona || got.Data.Description.Description != "healer" {
 		t.Fatalf("imported sheet = %+v, %v", got, err)
 	}
 

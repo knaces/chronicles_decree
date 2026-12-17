@@ -612,6 +612,7 @@ func (h *handlers) patchStarred(c *Call, req StarredPatchRequest) (StarredRespon
 		Comment:  req.Comment,
 		Position: req.Position,
 		Enabled:  req.Enabled,
+		Promote:  req.Promote,
 	})
 	if err != nil {
 		return StarredResponse{}, err
