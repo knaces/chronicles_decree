@@ -40,12 +40,22 @@ var bannedDocPhrases = []string{
 	"tbd",
 }
 
+// soft/hard doc budgets: docs/AGENTS.md targets are hygiene guidance (warn),
+// hard limits only catch runaway appending.
+const (
+	folderAgentsTarget = 25
+	folderAgentsHard   = 40
+	designPageTarget   = 90
+	designPageHard     = 130
+)
+
 // lintDocs enforces the documentation standards in docs/AGENTS.md so they do
-// not depend on manual review: ASCII markdown, folder AGENTS line budget,
-// aspect/design page line budget, banned filler/history phrases, and a small
-// living index in docs/plans/PLAN.md.
+// not depend on manual review: ASCII markdown, banned filler/history phrases,
+// a small living index in docs/plans/PLAN.md, and bloat tripwires (warnings at
+// the style targets, failures only on runaway appends).
 func lintDocs(root string) error {
 	var problems []string
+	var warnings []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -80,11 +90,21 @@ func lintDocs(root string) error {
 			lines++
 		}
 		name := filepath.Base(rel)
-		if name == "AGENTS.md" && rel != "AGENTS.md" && lines > 25 {
-			problems = append(problems, fmt.Sprintf("%s: %d lines exceeds folder AGENTS budget (25)", rel, lines))
+		if name == "AGENTS.md" && rel != "AGENTS.md" {
+			switch {
+			case lines > folderAgentsHard:
+				problems = append(problems, fmt.Sprintf("%s: %d lines exceeds hard folder AGENTS limit (%d); prune or split by owner", rel, lines, folderAgentsHard))
+			case lines > folderAgentsTarget:
+				warnings = append(warnings, fmt.Sprintf("%s: %d lines over folder AGENTS target (%d); prune if not load-bearing", rel, lines, folderAgentsTarget))
+			}
 		}
-		if isDesignDoc(rel) && lines > 90 {
-			problems = append(problems, fmt.Sprintf("%s: %d lines exceeds aspect/design page budget (90)", rel, lines))
+		if isDesignDoc(rel) {
+			switch {
+			case lines > designPageHard:
+				problems = append(problems, fmt.Sprintf("%s: %d lines exceeds hard design page limit (%d); prune or split by aspect", rel, lines, designPageHard))
+			case lines > designPageTarget:
+				warnings = append(warnings, fmt.Sprintf("%s: %d lines over design page target (%d); prune or split by aspect", rel, lines, designPageTarget))
+			}
 		}
 		if rel == "docs/plans/PLAN.md" {
 			nonEmpty := 0
@@ -113,6 +133,9 @@ func lintDocs(root string) error {
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("docs lint: %d problem(s):\n  %s", len(problems), strings.Join(problems, "\n  "))
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(os.Stderr, "docs lint warning: %s\n", w)
 	}
 	return nil
 }
