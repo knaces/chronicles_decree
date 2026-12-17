@@ -53,15 +53,23 @@ type Define struct {
 // PromptbookSeed is one shipped promptbook preset entry from
 // defines/promptbook.jsonc.
 type PromptbookSeed struct {
-	ID, Name, Note, Text, Placement, CreatedBy, Version string
-	Scope                                               []string
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Note      string   `json:"note"`
+	Text      string   `json:"text"`
+	Placement string   `json:"placement"`
+	Scope     []string `json:"scope"`
+	CreatedBy string   `json:"created_by"`
+	Version   string   `json:"version"`
 }
 
 // GuidedDefine is one shipped guided template/schema definition from
 // defines/guided_<kind>.jsonc.
 type GuidedDefine struct {
-	Kind, Version, Template string
-	Schema                  map[string]any
+	Kind     string         `json:"kind"`
+	Version  string         `json:"version"`
+	Template string         `json:"template"`
+	Schema   map[string]any `json:"schema"`
 }
 
 // Manager holds loaded and validated shipped content.

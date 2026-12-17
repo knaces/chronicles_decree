@@ -14,7 +14,7 @@
 | `contracts/` | `zod` only | app code |
 | `components/ui/` | openvue packages, `design/` | `sync/`, `stores/`, `views/` |
 
-- **Checks (project `scripts/` via `npm run verify`):** boundary lint; wrapper allowlist; inverted dependency manifest (every runtime dependency imported under `src/`); contract check (`contract-check.mjs` verifies generated contracts from `docs/generated/http-contract.json` via `gen-contracts.mjs` -> `src/contracts/wire.generated.ts`, route/query/stream parity, strict request schemas; TS types `z.infer` from Zod).
+- **Checks (project `scripts/` via `npm run verify`):** boundary lint; wrapper allowlist; inverted dependency manifest (every runtime dependency imported under `src/`); contract check (`contract-check.mjs` verifies generated contracts from `docs/generated/http-contract.json` via `gen-contracts.mjs` -> `src/contracts/wire.generated.ts`, route/query/stream parity, strict request schemas; TS types `z.infer` from Zod); mock smoke (`mock-smoke.mjs` strict request/response + fixture/validator negative checks).
 
 ## 2. Folder tree
 
@@ -79,7 +79,7 @@ ui/default/
 
 - **Vitest:** node env for outbox state machine, stream event reducer, contracts, resync, UI-state conflict/patch, store selectors (turn projection, variants), editor draft/guard, guided requests; component/a11y tests (`happy-dom` + `@vue/test-utils`) for critical behavior (editor conflict/guard, composer send states, job dock, shell landmarks, ChatView live regions, ChatHistory/LiveStageRow `aria-busy`, MessageCard labels) using store/state fixtures and fake timers (never wall-clock sleeps), no network.
 - **Browser smoke:** pinned `tests/smoke.spec.ts` (`npm run smoke:browser`, Playwright/Chromium against the dev mock, outside `verify`/CI) covers happy-path flows only; no per-feature suites, visual baselines, expected-fail registries, or coverage floors.
-- **Mock API:** dev-only `scripts/mock-api.mjs` (+ contract/chat/state/uistate/server/smoke modules) implements the generated contract + `route-table.json` with strict request/response validation, cookie auth, SSE streams, multipart/raw uploads, in-memory state; never imported by `src/` or shipped; `mock:smoke` runs in verify; strict mock validation owned by `mock-contract.mjs` including registered chat keys and connection refs.
+- **Mock API:** dev-only `scripts/mock-api.mjs` (+ contract/chat/state/uistate/server/smoke modules) implements the generated contract + `route-table.json` with strict request/response validation (key-set strict against contract shapes), cookie auth, SSE streams, multipart/raw uploads, in-memory state; shipped defaults/catalogs/guided/templates load from generated `docs/generated/defaults.json`; never imported by `src/` or shipped; `mock:smoke` runs in verify; strict fixture/validator checks owned by `mock-contract.mjs` (profile/system patches, scroll/party/options, regex, registered chat keys and connection refs, cards, guided artifacts, shares).
 - **Contract source:** server docsgen emits `docs/generated/http-contract.json`; `npm run contracts:gen` regenerates `src/contracts/wire.generated.ts`; never hand-edit generated docs/contracts; `npm run verify` + root `scripts/verify.ps1` run project checks.
 
 ## 7. Banned patterns

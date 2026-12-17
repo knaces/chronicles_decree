@@ -10,7 +10,7 @@ Primary/default UI project for Chronicles Decree (theme id `default`, served at 
 
 ## Commands (from `ui/default/`)
 - Install: `cmd /c npm install` (Windows); exact pins in `package.json`, lockfile committed.
-- Verify: `npm run verify` (typecheck + Vitest + boundary/allowlist/deps/contract checks); `npm run typecheck`, `npm test`, `npm run build`.
+- Verify: `npm run verify` (typecheck + Vitest + boundary/allowlist/deps/contract checks + mock smoke); `npm run typecheck`, `npm test`, `npm run build`.
 - Contracts: `npm run contracts:gen` rewrites `src/contracts/wire.generated.ts` from `../../docs/generated/http-contract.json`; `check:contract` fails on freshness/parity drift.
 - Tooling/smoke: `npm run dev` (mock API via `scripts/mock-api.mjs`), `npm run mock:server`, `npm run mock:smoke`; `npm run smoke:browser` runs `tests/smoke.spec.ts` against the dev mock on port 4173 (not in verify/CI; `npx playwright install chromium` once).
 - Boundary lint, wrapper allowlist, inverted dependency manifest, and contract check live in project `scripts/`; root `scripts/` only orchestrates release packaging.

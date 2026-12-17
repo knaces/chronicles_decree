@@ -3,8 +3,9 @@
 // contract (snake_case, int64 unix-ms timestamps, integer revisions).
 
 import { makePngBuffer, deepMerge } from './mock-util.mjs';
+import { defaultsSnapshot, schemaValueError, validateProfileValues } from './mock-contract.mjs';
 
-function makeSeedState() {
+function makeSeedState({ emptyAccounts = false } = {}) {
   const BASE = Date.now() - 6 * 3600 * 1000;
   let t = 0;
   const ts = () => BASE + ++t * 1000;
@@ -18,6 +19,17 @@ function makeSeedState() {
     is_admin: true,
     active: true,
     has_password: true,
+    created_at: ts(),
+    updated_at: ts(),
+    revision: 1,
+  };
+  const userGuest = {
+    id: 'u2',
+    username: 'guest',
+    password: '',
+    is_admin: false,
+    active: true,
+    has_password: false,
     created_at: ts(),
     updated_at: ts(),
     revision: 1,
@@ -36,7 +48,7 @@ function makeSeedState() {
   // --- System / admin --------------------------------------------------------
   const companion = {
     enabled: true,
-    endpoint: 'http://127.0.0.1:8765',
+    endpoint: 'http://127.0.0.1:8099',
     liveness: false,
     managed: false,
     python: 'python',
@@ -46,21 +58,24 @@ function makeSeedState() {
     script: 'companion/server.py',
     state: 'stopped',
   };
+  const appCatalog = (defaultsSnapshot.catalogs ?? []).find((c) => c.id === 'app');
+  const appDefaultListen = deepMerge({}, appCatalog?.values ?? {}).server?.listen ?? '127.0.0.1:8080';
   const syscontrol = {
     started_at: ts(),
     version: '0.1.0-mock',
-    listen: '127.0.0.1:8787',
+    listen: appDefaultListen,
     restart_reasons: [],
     restart_required: false,
     companion,
     compression: { enabled: false, provider: '', ready: false },
   };
   const backupManifest = {
-    format: 'chronicles-backup',
-    version: 1,
+    format: 'chronicles-decree-backup',
+    version: 2,
     created_at: ts(),
+    app_version: '0.1.0-mock',
     files: [
-      { path: 'system.db', size: 40960, sha256: 'a'.repeat(64) },
+      { path: 'App_Core.db', size: 40960, sha256: 'a'.repeat(64) },
       { path: 'profile.db', size: 143360, sha256: 'b'.repeat(64) },
     ],
   };
@@ -165,113 +180,24 @@ function makeSeedState() {
     },
   ];
 
-  // --- Profile defaults / config ---------------------------------------------
-  const defaultsValues = {
-    generation: { temperature: 0.8, top_p: 0.95, max_tokens: 512, reasoning: false },
-    party: {
-      default_members: [],
-      response_mode: 'individual',
-      order: 'roster',
-      universe_reaction: 'grouped',
-      max_members: 4,
-    },
-    image: {
-      style: 'painterly fantasy',
-      focus: 'character and mood',
-      prompt_template: '{style} scene: {summary}',
-      negative_prompt: 'blurry, lowres, watermark',
-      width: 512,
-      height: 512,
-      steps: 20,
-      cfg: 7,
-      connection_id: '',
-    },
-    history: { main_turns: 200, older_turns: 100, main_images: 50, older_images: 50 },
-    scroll: {
-      lore_budget: 1200,
-      lore_percent: 0.25,
-      transient_percent: 0.1,
-      recent_rounds: 12,
-      grouping: 'full_round',
-      party_grouping: 'rows',
-      rebuild_turns: 5,
-      ttl_secs: 3600,
-      death_secs: 86400,
-      compression: 'auto',
-    },
-    compression: {
-      enabled: false,
-      profile: 'balanced',
-      rate: 'balanced',
-      keep_turns: 0,
-      min_chars: 0,
-      chunk_size: 0,
-      chunk_overlap: 0,
-      model: '',
-      quantize: false,
-      use_server: false,
-      server_profile: '',
-      server_rate: '',
-    },
-    prompting: {
-      regex: { request: [], response: [] },
-      promptbook: [],
-    },
-    guided: { connection_id: '' },
-    chat_defaults: { promptbook_refs: [] },
-  };
+  // --- Profile defaults / config (generated from server defaults) -------------
+  for (const catalog of defaultsSnapshot.catalogs ?? []) {
+    const err = schemaValueError(catalog.schema, catalog.values, `defaults.${catalog.id}`);
+    if (err) throw new Error(`mock-state: generated catalog invalid: ${err}`);
+  }
+  const defaultsValues = JSON.parse(JSON.stringify(defaultsSnapshot.profile_values ?? {}));
   const defaults = {
-    catalog_version: '2026.12.1',
-    configs: [
-      {
-        id: 'app',
-        version: '1.0',
-        scope: 'application',
-        source: 'shipped',
-        schema: { type: 'object' },
-        values: {
-          server: { listen: '127.0.0.1:8787' },
-          auth: { mode: 'single' },
-          http: { max_body_bytes: 67108864 },
-        },
-      },
-      {
-        id: 'profile',
-        version: '4.0',
-        scope: 'profile',
-        source: 'shipped',
-        schema: { type: 'object' },
-        values: defaultsValues,
-      },
-    ],
-    defines: [
-      { path: 'guided/universe.jsonc', format: 'jsonc' },
-      { path: 'guided/scenario.jsonc', format: 'jsonc' },
-      { path: 'guided/greeting.jsonc', format: 'jsonc' },
-      { path: 'guided/character.jsonc', format: 'jsonc' },
-      { path: 'promptbook.jsonc', format: 'jsonc' },
-    ],
+    catalog_hash: defaultsSnapshot.catalog_hash,
+    configs: JSON.parse(JSON.stringify(defaultsSnapshot.catalogs ?? [])),
+    defines: (defaultsSnapshot.defines ?? []).map((d) => ({ path: d.path, format: d.format })),
     skipped: false,
     skippedAt: 0,
   };
   const profileOverrides = {
-    generation: { temperature: 0.75 },
-    image: { style: 'warm painterly fantasy', connection_id: 'conn3' },
+    chat: { connection_id: 'conn1' },
+    generation: { api_slots: 4 },
+    image: { connection_id: 'conn3' },
     guided: { connection_id: 'conn2' },
-    prompting: {
-      regex: {
-        request: [],
-        response: [
-          {
-            name: 'image_tag',
-            find: '<image>(.*?)</image>',
-            replace: '/image $1',
-            flags: 'g',
-            targets: ['text'],
-          },
-        ],
-      },
-    },
   };
   const profile = {
     values: deepMerge(defaultsValues, profileOverrides),
@@ -279,69 +205,25 @@ function makeSeedState() {
     updated_at: ts(),
   };
 
-  // --- Guided catalog --------------------------------------------------------
+  // --- Guided catalog (generated from server shipped defines) ----------------
+  const guidedDefs = new Map(
+    (defaultsSnapshot.guided?.definitions ?? []).map((def) => [def.kind, def]),
+  );
   const guided = {
-    catalog_version: 'mock-guided-1',
-    scopes: [
-      {
-        kind: 'universe',
-        label: 'Universe',
-        description: 'Generate a universe card shell with instruction sets and post instructions.',
-        next_kinds: ['scenario'],
-      },
-      {
-        kind: 'scenario',
-        label: 'Scenario',
-        description: 'Generate a scenario overlay with instructions and greetings.',
-        next_kinds: ['greeting'],
-      },
-      {
-        kind: 'greeting',
-        label: 'Greeting',
-        description: 'Generate a vivid opening greeting variant.',
-        next_kinds: [],
-      },
-      {
-        kind: 'character',
-        label: 'Character',
-        description: 'Generate a reusable character sheet with example dialogue and lore entries.',
-        next_kinds: [],
-      },
-    ],
-    templates: {
-      universe:
-        'Design a universe card with a name, description, instruction sets, one scenario with greetings, and a small cast.\nBrief: {{BRIEF}}',
-      scenario: 'Design a scenario overlay with instruction sets and two greetings.\nBrief: {{BRIEF}}',
-      greeting: 'Write a vivid opening greeting in second person.\nBrief: {{BRIEF}}',
-      character:
-        'Create a character sheet with name, description, personality, example dialogue and one lore entry.\nBrief: {{BRIEF}}',
-    },
-    schemas: {
-      universe: {
-        type: 'object',
-        properties: {
-          name: { type: 'string' },
-          description: { type: 'string' },
-          scenarios: { type: 'array' },
-        },
-        required: ['name', 'description'],
-      },
-      scenario: {
-        type: 'object',
-        properties: { name: { type: 'string' }, instruction: { type: 'string' }, greetings: { type: 'array' } },
-        required: ['name', 'instruction'],
-      },
-      greeting: {
-        type: 'object',
-        properties: { text: { type: 'string' } },
-        required: ['text'],
-      },
-      character: {
-        type: 'object',
-        properties: { name: { type: 'string' }, description: { type: 'string' } },
-        required: ['name'],
-      },
-    },
+    catalog_version: defaultsSnapshot.guided?.catalog_version ?? '',
+    scopes: (defaultsSnapshot.guided?.kinds ?? []).map((kind) => ({
+      kind: kind.kind,
+      label: kind.label,
+      description: kind.description ?? '',
+      next_kinds: Array.isArray(kind.next_kinds) ? [...kind.next_kinds] : [],
+      version: guidedDefs.get(kind.kind)?.version ?? '',
+    })),
+    templates: Object.fromEntries(
+      (defaultsSnapshot.guided?.definitions ?? []).map((def) => [def.kind, def.template]),
+    ),
+    schemas: Object.fromEntries(
+      (defaultsSnapshot.guided?.definitions ?? []).map((def) => [def.kind, def.schema]),
+    ),
   };
 
   // --- Extension definition (embedded on the universe card) ------------------
@@ -398,9 +280,6 @@ function makeSeedState() {
       id: 'u1',
       name: 'ember-tavern',
       display_name: 'The Ember Tavern',
-      description:
-        'A cozy fantasy tavern on the old trade road, full of rain, firelight, and a cellar nobody talks about.',
-      instruction_sets: [],
       data: {
         instructions: [
           {
@@ -409,8 +288,6 @@ function makeSeedState() {
               'You narrate a cozy fantasy tavern story in second person. Ground every reply in the senses: firelight, rain, old wood, and the people in the room.',
             scope: ['user', 'party', 'universe'],
             default_toggle: true,
-            enabled: true,
-            order: 0,
           },
           {
             name: 'Voice',
@@ -418,8 +295,6 @@ function makeSeedState() {
               "Write vivid, restrained prose. Let NPCs speak in their own voices and never decide the player character's actions for them.",
             scope: ['user', 'party', 'universe'],
             default_toggle: true,
-            enabled: true,
-            order: 1,
           },
         ],
         post_instructions: [
@@ -427,8 +302,6 @@ function makeSeedState() {
             name: 'Style Lock',
             instructions: 'Keep replies under 200 words and end on a concrete image or a small hook.',
             scope: ['user'],
-            enabled: true,
-            order: 0,
           },
         ],
         example:
@@ -436,50 +309,42 @@ function makeSeedState() {
         scenarios: [
           {
             name: 'A Rainy Evening',
-            description: 'A storm has driven travelers into the Ember Tavern for the night.',
+            note: 'A storm has driven travelers into the Ember Tavern for the night.',
             instruction:
               'The storm keeps everyone indoors. The silver key and the cellar door are rumors that grow louder as the night deepens.',
-            post_instruction: '',
             greetings: [g1Text, g2Text],
             image_style: 'warm painterly tavern interior',
-            scope: ['user', 'party', 'universe'],
-            order: 0,
-            enabled: true,
           },
           {
             name: 'The Cellar Door',
-            description: 'The tavern has emptied and the cellar door will not stay shut.',
+            note: 'The tavern has emptied and the cellar door will not stay shut.',
             instruction:
               'Keep the mystery quiet and practical. The cellar is dark, cold, and older than the tavern above it.',
-            post_instruction: '',
             greetings: [
               'A cold draft slips from beneath the cellar door and the lamp above the bar flickers once.',
             ],
             image_style: 'dim candlelit cellar stair',
-            scope: ['user', 'party', 'universe'],
-            order: 1,
-            enabled: true,
           },
         ],
         cast: [
           {
             key: 'mara',
             name: 'Mara Vell',
-            role: 'Innkeeper',
+            character_id: 'ch1',
             personality: 'Practical, warm, and quietly watchful.',
             example: '"Storm\'s getting worse. You picked a good night to stay in."',
-            description: { content: 'Innkeeper of the Ember Tavern, steady-handed and sharper than she lets on.' },
-            notes: { content: 'Keeps a ring of old keys beneath the bar.' },
+            description: { description: 'Innkeeper of the Ember Tavern, steady-handed and sharper than she lets on.' },
+            notes: { description: 'Keeps a ring of old keys beneath the bar.' },
             tags: ['npc', 'innkeeper'],
           },
           {
             key: 'dorn',
             name: 'Dorn the Wanderer',
-            role: 'Traveler',
+            character_id: 'ch2',
             personality: 'Cautious, dry-humored, patient.',
             example: '"I have seen a key like that before, and I would not follow it underground alone."',
-            description: { content: 'A weathered mapmaker who has walked the river road for twenty years.' },
-            notes: { content: 'Carries a map of the river bend with one spot marked in red ink.' },
+            description: { description: 'A weathered mapmaker who has walked the river road for twenty years.' },
+            notes: { description: 'Carries a map of the river bend with one spot marked in red ink.' },
             tags: ['npc', 'traveler'],
           },
         ],
@@ -499,8 +364,6 @@ function makeSeedState() {
         regex: { request: [], response: [] },
         extensions: [extensionDefinition],
         note: 'Seed demo universe',
-        tags: [],
-        party_example: '',
       },
       tags: ['demo', 'fantasy'],
       created_by: 'admin',
@@ -514,8 +377,6 @@ function makeSeedState() {
       id: 'u2',
       name: 'starfall-station',
       display_name: 'Starfall Station',
-      description:
-        'A derelict orbital station on the edge of a collapsing nebula, held together by a patient synthetic caretaker.',
       data: {
         instructions: [
           {
@@ -524,8 +385,6 @@ function makeSeedState() {
               'You narrate a tense science fiction survival story aboard Starfall Station. Keep technology plausible and pressure constant.',
             scope: ['user', 'party', 'universe'],
             default_toggle: true,
-            enabled: true,
-            order: 0,
           },
         ],
         post_instructions: [
@@ -533,8 +392,6 @@ function makeSeedState() {
             name: 'Station Log',
             instructions: 'When danger rises, end the reply with a short station status line.',
             scope: ['user'],
-            enabled: true,
-            order: 0,
           },
         ],
         example:
@@ -542,24 +399,19 @@ function makeSeedState() {
         scenarios: [
           {
             name: 'Docking Bay 7',
-            description: 'The airlock cycles open onto a silent cargo bay and one blinking beacon.',
+            note: 'The airlock cycles open onto a silent cargo bay and one blinking beacon.',
             instruction: 'The bay is cold, dark, and full of sealed cargo. The station AI is helpful until it is not.',
-            post_instruction: '',
             greetings: [g3Text],
             image_style: 'cold neon science fiction',
-            scope: ['user', 'party', 'universe'],
-            order: 0,
-            enabled: true,
           },
         ],
         cast: [
           {
             key: 'keeper',
             name: 'Station Keeper',
-            role: 'AI caretaker',
             personality: 'Polite, patient, softly insistent.',
-            description: { content: 'A patient synthetic voice that speaks through the station speakers.' },
-            notes: { content: 'Speaks through the station speakers.' },
+            description: { description: 'A patient synthetic voice that speaks through the station speakers.' },
+            notes: { description: 'Speaks through the station speakers.' },
             tags: ['ai'],
           },
         ],
@@ -586,8 +438,8 @@ function makeSeedState() {
       display_name: 'Mara Vell',
       persona: false,
       data: {
-        description: { content: 'Innkeeper of the Ember Tavern, steady-handed and sharper than she lets on.' },
-        notes: { content: 'Keeps a ring of old keys beneath the bar. Knows the cellar secret.' },
+        description: { description: 'Innkeeper of the Ember Tavern, steady-handed and sharper than she lets on.' },
+        notes: { description: 'Keeps a ring of old keys beneath the bar. Knows the cellar secret.' },
         personality: 'Practical, warm, quietly watchful, fond of plain speech and old songs.',
         example: '"Storm\'s getting worse. You picked a good night to stay in."',
         entries: [
@@ -616,8 +468,8 @@ function makeSeedState() {
       display_name: 'Dorn the Wanderer',
       persona: false,
       data: {
-        description: { content: 'A weathered mapmaker who has walked the river road for twenty years.' },
-        notes: { content: 'Carries a map of the river bend with one spot marked in red ink.' },
+        description: { description: 'A weathered mapmaker who has walked the river road for twenty years.' },
+        notes: { description: 'Carries a map of the river bend with one spot marked in red ink.' },
         personality: 'Cautious, dry-humored, loyal once trust is earned.',
         example: '"I have seen a key like that before, and I would not follow it underground alone."',
         entries: [
@@ -1140,14 +992,8 @@ function makeSeedState() {
     ]),
   };
   const templates = {
-    universes: [
-      { name: 'starter-isle', display_name: 'Starter Isle', imported: false },
-      { name: 'starfall-outpost', display_name: 'Starfall Outpost', imported: false },
-    ],
-    characters: [
-      { name: 'Tavern Keeper', display_name: 'Tavern Keeper', imported: false },
-      { name: 'Wandering Scholar', display_name: 'Wandering Scholar', imported: false },
-    ],
+    universes: JSON.parse(JSON.stringify(defaultsSnapshot.templates?.universes ?? [])),
+    characters: JSON.parse(JSON.stringify(defaultsSnapshot.templates?.characters ?? [])),
     warnings: [],
   };
 
@@ -1160,10 +1006,19 @@ function makeSeedState() {
     retention: 2048,
   };
 
+  const accounts = emptyAccounts ? [] : [userAdmin, userGuest];
+  const singleAccountId = emptyAccounts ? '' : 'u1';
+  if (!emptyAccounts) {
+    const profileErr = validateProfileValues(profile.values, { connections });
+    if (profileErr) throw new Error(`mock-state: seeded profile config invalid: ${profileErr}`);
+  }
+
   return {
     clockMs: Math.max(Date.now() + 1000, BASE + (t + 10) * 1000),
     authMode: 'single',
-    accounts: [userAdmin],
+    singleAccountId,
+    dormantAccounts: emptyAccounts ? [] : ['u2'],
+    accounts,
     sessions: [],
     signingKeys,
     activeSigningKeyId: 'key1',
@@ -1233,7 +1088,7 @@ export function registerResetHook(fn) {
   if (typeof fn === 'function') resetHooks.push(fn);
 }
 
-export function resetMockState() {
+export function resetMockState(options = {}) {
   const previous = state;
   for (const hook of resetHooks) {
     try {
@@ -1242,7 +1097,7 @@ export function resetMockState() {
       // cleanup must never block a reset
     }
   }
-  state = makeSeedState();
+  state = makeSeedState(options);
   return state;
 }
 

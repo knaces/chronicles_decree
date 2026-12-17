@@ -142,6 +142,11 @@ func ValidateSchemaOverride(text string) error {
 	return err
 }
 
+// BuiltinKindSpecs returns the built-in kind metadata and parsers (without
+// shipped templates/schemas, which come from defaults defines) for tooling
+// snapshots; callers must not mutate the returned slice entries' slices.
+func BuiltinKindSpecs() []KindSpec { return builtinKindSpecs() }
+
 // builtinKindSpecs returns the closed W5 kind metadata and parsers. Shipped
 // templates/schemas are filled from defaults defines at manager construction.
 func builtinKindSpecs() []KindSpec {

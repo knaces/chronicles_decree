@@ -6,7 +6,22 @@
 
 import http from 'node:http';
 import { createMockHandler, resetMockState, registeredRouteIds } from './mock-api.mjs';
-import { routeTable, getSchema } from './mock-contract.mjs';
+import {
+  routeTable,
+  getSchema,
+  defaultsSnapshot,
+  validateResponse,
+  validateProfileValues,
+  validateProfilePatch,
+  validateSystemPatch,
+  validateScrollConfigError,
+  validatePartyConfigError,
+  normalizeConnectionOptions,
+  validateRegexRuleSet,
+  parseChatSettingValue,
+  validateExtensionDefinitions,
+  guidedArtifactError,
+} from './mock-contract.mjs';
 
 const results = [];
 function check(name, condition, detail = '') {
@@ -284,6 +299,38 @@ async function main() {
     ids.length === routeTable.length && ids.every((id) => tableIds.has(id)),
     `registered=${ids.length} table=${routeTable.length}`,
   );
+  // Strict validator negative tests (mock-contract owners)
+  check(
+    'strict response check rejects extra response keys',
+    validateResponse(routeTable.find((r) => r.id === 'health.get'), { status: 'ok', extra: 1 }) !== null &&
+      validateResponse(routeTable.find((r) => r.id === 'health.get'), { status: 'ok' }) === null,
+  );
+  check(
+    'generated defaults profile values validate against generated schema',
+    validateProfileValues(defaultsSnapshot.profile_values, { connections: [] }) === null,
+  );
+  check('unknown profile key rejected', validateProfileValues({ generation: { temperature: 0.8 } }) !== null);
+  check(
+    'profile patch dotted keys expand and reject unknown',
+    validateProfilePatch({}, { 'generation.api_slots': 5 }, [], { connections: [] }) === null &&
+      validateProfilePatch({}, { 'generation.temperature': 0.5 }, [], { connections: [] }) !== null,
+  );
+  check('unknown system config key rejected', validateSystemPatch({}, { bogus: { x: 1 } }, []) !== null);
+  check('bad scroll config rejected', validateScrollConfigError({ budget: { bogus: 1 } }) !== null);
+  check('bad party config rejected', validatePartyConfigError({ max_window: -1 }) !== null);
+  check('bad connection options rejected', normalizeConnectionOptions('chat', { cache_hints: true }).error !== undefined);
+  check(
+    'regex validator rejects unknown target/flags/request-group pairing',
+    validateRegexRuleSet({ request: [{ name: 'x', find: 'a', targets: ['nope'], instruction: true }] }) !== null &&
+      validateRegexRuleSet({ request: [{ name: 'x', find: 'a', targets: ['user_message'], instruction: true, flags: 'g' }] }) !== null &&
+      validateRegexRuleSet({ request: [{ name: 'x', find: 'a', targets: ['user_message'] }] }) !== null,
+  );
+  check('unknown party.* chat setting rejected', parseChatSettingValue('party.bogus', true).error !== undefined);
+  check('bad extension definition rejected', validateExtensionDefinitions([{ ext_uid: 'x', bogus: 1 }]) !== null);
+  check(
+    'malformed guided artifact rejected',
+    guidedArtifactError('universe', { name: 'x' }, { type: 'object', required: ['name', 'note'] }) !== null,
+  );
   const health = await request('GET', '/healthz');
   check('GET /healthz ok', health.status === 200 && health.body.status === 'ok');
   assertSchema('HealthResponseSchema', health.body);
@@ -295,12 +342,13 @@ async function main() {
   assertSchema('CapabilitiesResponseSchema', caps.body);
   const status0 = await request('GET', '/auth/status');
   check(
-    'GET /auth/status public logged out',
+    'GET /auth/status public logged out (single mode, designated admin)',
     status0.status === 200 &&
       status0.body.mode === 'single' &&
       status0.body.has_accounts === true &&
       status0.body.setup_allowed === false &&
       status0.body.authenticated === false &&
+      status0.body.single_account_id === 'u1' &&
       status0.body.account === undefined,
   );
   assertSchema('AuthStatusResponseSchema', status0.body);
@@ -362,56 +410,88 @@ async function main() {
   // 2. Profile / defaults / regex / seeds / guided / tokens / shares --------
   const defaults = await request('GET', '/defaults');
   check(
-    'GET /defaults returns catalogs + provenance',
+    'GET /defaults returns generated catalogs + provenance',
     defaults.status === 200 &&
-      defaults.body.configs.length >= 1 &&
-      defaults.body.defines.length >= 1 &&
+      defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll' &&
+      defaults.body.configs.find((c) => c.id === 'app').values.compression.server.provider === 'auto' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '7' &&
+      defaults.body.defines.length === 5 &&
       Array.isArray(defaults.body.provenance) &&
       defaults.body.provenance.length > 0 &&
-      typeof defaults.body.catalog_hash === 'string' &&
+      /^[a-f0-9]{64}$/.test(defaults.body.catalog_hash) &&
       defaults.body.skipped === false,
   );
   assertSchema('DefaultsResponseSchema', defaults.body);
   const effective = await request('GET', '/profile/effective');
   check(
-    'GET /profile/effective merges overrides',
+    'GET /profile/effective merges overrides over generated defaults',
     effective.status === 200 &&
-      effective.body.values.generation.temperature === 0.75 &&
-      effective.body.values.image.connection_id === 'conn3',
+      effective.body.values.generation.api_slots === 4 &&
+      effective.body.values.chat.connection_id === 'conn1' &&
+      effective.body.values.image.connection_id === 'conn3' &&
+      effective.body.values.guided.connection_id === 'conn2' &&
+      effective.body.values.compression.profile === 'balanced',
   );
   assertSchema('ProfileEffectiveResponseSchema', effective.body);
   const profile0 = await request('GET', '/profile/config');
   check('GET /profile/config revision 1', profile0.status === 200 && profile0.body.revision === 1);
   assertSchema('ProfileConfigResponseSchema', profile0.body);
   const profileStale = await request('PATCH', '/profile/config', {
-    body: { expected_revision: 99, patch: { generation: { temperature: 0.5 } } },
+    body: { expected_revision: 99, patch: { generation: { api_slots: 5 } } },
   });
   expectError('profile config stale revision -> 409 with current', profileStale, 409, 'conflict');
   check('profile conflict carries current snapshot', profileStale.body.current && profileStale.body.current.revision === 1);
   const profilePatch = await request('PATCH', '/profile/config', {
-    body: { expected_revision: 1, patch: { generation: { temperature: 0.5 }, image: { width: 640 } }, clear: ['prompting.promptbook'] },
+    body: { expected_revision: 1, patch: { generation: { api_slots: 5 }, image: { width: 640 } }, clear: ['prompting.promptbook'] },
   });
   check(
     'PATCH /profile/config merges + clears',
     profilePatch.status === 200 &&
       profilePatch.body.revision === 2 &&
-      profilePatch.body.values.generation.temperature === 0.5 &&
+      profilePatch.body.values.generation.api_slots === 5 &&
       profilePatch.body.values.image.width === 640 &&
       !('promptbook' in (profilePatch.body.values.prompting ?? {})),
   );
   assertSchema('ProfileConfigResponseSchema', profilePatch.body, 'patched');
   const profileStale2 = await request('PATCH', '/profile/config', {
-    body: { expected_revision: 1, patch: { generation: { temperature: 0.7 } } },
+    body: { expected_revision: 1, patch: { generation: { api_slots: 6 } } },
   });
   expectError('profile config stale after patch -> 409', profileStale2, 409, 'conflict');
+  const profileUnknown = await request('PATCH', '/profile/config', {
+    body: { expected_revision: 2, patch: { generation: { temperature: 0.5 } } },
+  });
+  expectError('profile patch legacy/unknown key -> 400', profileUnknown, 400, 'validation');
+  const profileBadType = await request('PATCH', '/profile/config', {
+    body: { expected_revision: 2, patch: { generation: { api_slots: 'four' } } },
+  });
+  expectError('profile patch wrong type -> 400', profileBadType, 400, 'validation');
+  const profileBadRef = await request('PATCH', '/profile/config', {
+    body: { expected_revision: 2, patch: { chat: { connection_id: 'conn3' } } },
+  });
+  expectError('profile patch chat role wrong connection type -> 400', profileBadRef, 400, 'validation');
+  const profileBadPair = await request('PATCH', '/profile/config', {
+    body: { expected_revision: 2, patch: { 'party.role.response_connection_id': 'conn1' } },
+  });
+  expectError('profile patch party role pair must be set together -> 400', profileBadPair, 400, 'validation');
+  const profileBadRegex = await request('PATCH', '/profile/config', {
+    body: {
+      expected_revision: 2,
+      patch: { prompting: { regex: { response: [{ name: 'bad', find: 'x', targets: ['to_user_response'], flags: 'g' }] } } },
+    },
+  });
+  expectError('profile patch invalid regex flags -> 400', profileBadRegex, 400, 'validation');
+  const profileBadGuided = await request('PATCH', '/profile/config', {
+    body: { expected_revision: 2, patch: { guided: { universe: { template: 'no brief' } } } },
+  });
+  expectError('profile patch guided template without brief -> 400', profileBadGuided, 400, 'validation');
 
   const regex0 = await request('GET', '/profile/regex');
   check(
-    'GET /profile/regex returns rules + revision',
+    'GET /profile/regex returns shipped rules + revision',
     regex0.status === 200 &&
       Array.isArray(regex0.body.rules.request) &&
       Array.isArray(regex0.body.rules.response) &&
-      regex0.body.rules.response.length >= 1 &&
+      regex0.body.rules.response.length >= 2 &&
       regex0.body.revision === 2,
   );
   assertSchema('ProfileRegexResponseSchema', regex0.body);
@@ -423,8 +503,8 @@ async function main() {
     body: {
       expected_revision: regex0.body.revision,
       rules: {
-        request: [{ name: 'trim', find: 'foo', replace: 'bar', flags: 'g' }],
-        response: [{ name: 'tag', find: '<tag>(.*?)</tag>', replace: '$1' }],
+        request: [{ name: 'trim', find: 'foo', replace: 'bar', flags: 'i', targets: ['user_message'], instruction: true }],
+        response: [{ name: 'tag', find: '<tag>(.*?)</tag>', replace: '$1', targets: ['to_user_response'] }],
       },
     },
   });
@@ -437,9 +517,40 @@ async function main() {
   );
   assertSchema('ProfileRegexResponseSchema', regexPut.body, 'put');
   const regexBad = await request('PUT', '/profile/regex', {
-    body: { expected_revision: 3, rules: { request: [{ name: 'bad', find: '(', replace: '' }], response: [] } },
+    body: {
+      expected_revision: 3,
+      rules: { request: [{ name: 'bad', find: '(', replace: '', targets: ['user_message'], instruction: true }], response: [] },
+    },
   });
   expectError('PUT /profile/regex invalid pattern -> 400', regexBad, 400, 'validation');
+  const regexBadFlags = await request('PUT', '/profile/regex', {
+    body: {
+      expected_revision: 3,
+      rules: { request: [{ name: 'badflags', find: 'x', replace: '', flags: 'g', targets: ['user_message'], instruction: true }], response: [] },
+    },
+  });
+  expectError('PUT /profile/regex Go-incompatible flag -> 400', regexBadFlags, 400, 'validation');
+  const regexBadTarget = await request('PUT', '/profile/regex', {
+    body: {
+      expected_revision: 3,
+      rules: { request: [{ name: 'badtarget', find: 'x', targets: ['nope'], instruction: true }], response: [] },
+    },
+  });
+  expectError('PUT /profile/regex unknown target -> 400', regexBadTarget, 400, 'validation');
+  const regexBadGroup = await request('PUT', '/profile/regex', {
+    body: {
+      expected_revision: 3,
+      rules: { request: [{ name: 'nogroup', find: 'x', targets: ['user_message'] }], response: [] },
+    },
+  });
+  expectError('PUT /profile/regex request rule without group -> 400', regexBadGroup, 400, 'validation');
+  const regexBadSection = await request('PUT', '/profile/regex', {
+    body: {
+      expected_revision: 3,
+      rules: { request: [{ name: 'wrongsec', find: 'x', targets: ['to_user_response'] }], response: [] },
+    },
+  });
+  expectError('PUT /profile/regex target/list section mismatch -> 400', regexBadSection, 400, 'validation');
 
   const seedsSkip = await request('POST', '/profile/seeds/skip', { body: {} });
   check('POST /profile/seeds/skip marks skipped', seedsSkip.status === 200 && seedsSkip.body.skipped === true);
@@ -455,8 +566,8 @@ async function main() {
   check(
     'POST /profile/seeds/reimport restores unit defaults',
     seedsReimport.status === 200 &&
-      seedsReimport.body.values.generation.temperature === 0.8 &&
-      seedsReimport.body.applied.includes('generation.temperature') &&
+      seedsReimport.body.values.generation.api_slots === 2 &&
+      seedsReimport.body.applied.includes('generation.api_slots') &&
       Array.isArray(seedsReimport.body.applied),
   );
   assertSchema('SeedsReimportResponseSchema', seedsReimport.body);
@@ -487,32 +598,74 @@ async function main() {
   assertSchema('ShareDraftResponseSchema', shares.body);
   const sharesBad = await request('POST', '/scroll/shares', { body: { mcw: 0 } });
   expectError('POST /scroll/shares mcw 0 -> 400', sharesBad, 400, 'validation');
+  const sharesAdvanced = await request('POST', '/scroll/shares', {
+    body: { mcw: 10000, mode: 'advanced', preset: 'traditional', shares: { reserved: 40, verbatim: 30, compression: 20 } },
+  });
+  check(
+    'POST /scroll/shares advanced shares sum with residual summary',
+    sharesAdvanced.status === 200 &&
+      sharesAdvanced.body.mode === 'advanced' &&
+      sharesAdvanced.body.targets.reserved === 4000 &&
+      sharesAdvanced.body.targets.verbatim === 3000 &&
+      sharesAdvanced.body.targets.compression === 2000 &&
+      sharesAdvanced.body.targets.summary === 1000,
+  );
+  const sharesIncomplete = await request('POST', '/scroll/shares', {
+    body: { mcw: 10000, mode: 'advanced', shares: { reserved: 40 } },
+  });
+  check(
+    'POST /scroll/shares incomplete advanced falls back with warning',
+    sharesIncomplete.status === 200 &&
+      sharesIncomplete.body.warnings.length >= 1 &&
+      sharesIncomplete.body.targets.reserved +
+        sharesIncomplete.body.targets.verbatim +
+        sharesIncomplete.body.targets.compression +
+        sharesIncomplete.body.targets.summary === 10000,
+  );
+  const sharesBadMode = await request('POST', '/scroll/shares', { body: { mcw: 10000, mode: 'bogus' } });
+  check('POST /scroll/shares unknown mode normalizes to simple', sharesBadMode.status === 200 && sharesBadMode.body.mode === 'simple');
 
   const guided = await request('GET', '/guided');
   check(
-    'GET /guided returns catalog',
+    'GET /guided returns generated catalog with next_kinds + per-kind versions',
     guided.status === 200 &&
       guided.body.scopes.length === 4 &&
       guided.body.connection_id === 'conn2' &&
       typeof guided.body.templates.universe === 'string' &&
       typeof guided.body.schemas.universe === 'object' &&
       guided.body.overrides.universe &&
-      guided.body.catalog_version.length > 0,
+      guided.body.catalog_version === '1' &&
+      guided.body.scopes.find((s) => s.kind === 'universe').next_kinds.includes('scenario') &&
+      guided.body.scopes.every((s) => s.shipped_version === '1'),
   );
   assertSchema('GuidedCatalogResponseSchema', guided.body);
-  const preview = await request('POST', '/guided/preview', { body: { kind: 'universe', brief: 'A floating market above the clouds' } });
+  const preview = await request('POST', '/guided/preview', {
+    body: {
+      kind: 'universe',
+      brief: 'A floating market above the clouds',
+      context: 'Tone: airy.',
+      template: 'Context: {{CONTEXT}}\nBrief: {{BRIEF}}\nSchema: {{SCHEMA}}',
+      schema: '{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}',
+    },
+  });
   check(
-    'POST /guided/preview fits with connection',
+    'POST /guided/preview fits with connection and context override',
     preview.status === 200 &&
       preview.body.fits === true &&
       preview.body.context_size === 32768 &&
       preview.body.prompt_tokens > 0 &&
       preview.body.blocks.length === 2 &&
+      preview.body.prompt.includes('Tone: airy.') &&
+      preview.body.prompt.includes('A floating market above the clouds') &&
+      preview.body.template_source === 'request' &&
+      preview.body.schema_source === 'request' &&
       preview.body.connection_id === 'conn2',
   );
   assertSchema('GuidedPreviewResponseSchema', preview.body);
   const previewBad = await request('POST', '/guided/preview', { body: { kind: 'nope', brief: 'x' } });
   expectError('POST /guided/preview unknown kind -> 400', previewBad, 400, 'validation');
+  const previewBadContext = await request('POST', '/guided/preview', { body: { kind: 'universe', brief: 'x', context: 42 } });
+  expectError('POST /guided/preview non-string context -> 400', previewBadContext, 400, 'validation');
 
   // 3. Providers / secrets / APIs / connections / models --------------------
   const secrets0 = await request('GET', '/secrets');
@@ -567,8 +720,25 @@ async function main() {
   const connFiltered = await request('GET', '/connections?api_id=api1');
   check('GET /connections?api_id filters', connFiltered.status === 200 && connFiltered.body.connections.every((c) => c.api_id === 'api1'));
   const connGet = await request('GET', '/connections/conn1');
-  check('GET /connections/{id}', connGet.status === 200 && connGet.body.connection.id === 'conn1');
+  check(
+    'GET /connections/{id}',
+    connGet.status === 200 &&
+      connGet.body.connection.id === 'conn1' &&
+      typeof connGet.body.connection.cache_identity === 'string' &&
+      connGet.body.connection.cache_identity.includes('gpt-4o-mini') &&
+      !('cache_hints' in connGet.body.connection),
+  );
   assertSchema('ConnectionResponseSchema', connGet.body);
+  const apiBadClient = await request('POST', '/apis', {
+    body: {
+      protocol: 'openai',
+      base_url: 'https://example.test/v1',
+      endpoint_mode: 'client',
+      auth_mode: 'bearer',
+      max_concurrency: 1,
+    },
+  });
+  expectError('POST /apis endpoint_mode client -> 400', apiBadClient, 400, 'validation');
   const connCreate = await request('POST', '/connections', {
     body: {
       name: 'Smoke Connection',
@@ -583,6 +753,43 @@ async function main() {
   check('POST /connections creates connection', connCreate.status === 200 && connCreate.body.connection.id && connCreate.body.connection.context_size === 4096);
   assertSchema('ConnectionResponseSchema', connCreate.body);
   const connId = connCreate.body.connection.id;
+  const connFolded = await request('POST', '/connections', {
+    body: {
+      name: 'Folded Options',
+      type: 'chat',
+      api_id: 'api1',
+      model: 'gpt-4o-mini',
+      context_size: 4096,
+      max_concurrency: 1,
+      options: { max_tokens: 100, max_completion_tokens: 250, min_p: 0.1, top_a: 0.2, repetition_penalty: 1.1 },
+      scroll: { budget: { mode: 'simple', preset: 'traditional', rebuild_turns: 4 }, cache: { ttl_secs: 60 } },
+      party: { specialize: true, max_window: 1024 },
+    },
+  });
+  check(
+    'POST /connections folds max_completion_tokens and stores strict scroll/party',
+    connFolded.status === 200 &&
+      connFolded.body.connection.options.max_tokens === 250 &&
+      !('max_completion_tokens' in connFolded.body.connection.options) &&
+      connFolded.body.connection.party.specialize === true &&
+      connFolded.body.connection.scroll.cache.ttl_secs === 60,
+  );
+  assertSchema('ConnectionResponseSchema', connFolded.body, 'folded');
+  const connFoldedId = connFolded.body.connection.id;
+  const badOptions = await request('POST', '/connections', {
+    body: { name: 'Bad Options', type: 'chat', api_id: 'api1', model: 'm', context_size: 4096, max_concurrency: 1, options: { cache_hints: true } },
+  });
+  expectError('POST /connections unknown/cache_hints option -> 400', badOptions, 400, 'validation');
+  const badScroll = await request('POST', '/connections', {
+    body: { name: 'Bad Scroll', type: 'chat', api_id: 'api1', model: 'm', context_size: 4096, max_concurrency: 1, scroll: { budget: { bogus: 1 } } },
+  });
+  expectError('POST /connections unknown scroll key -> 400', badScroll, 400, 'validation');
+  const badParty = await request('POST', '/connections', {
+    body: { name: 'Bad Party', type: 'chat', api_id: 'api1', model: 'm', context_size: 4096, max_concurrency: 1, party: { max_window: -1 } },
+  });
+  expectError('POST /connections negative party max_window -> 400', badParty, 400, 'validation');
+  const badTypeSwitch = await request('PATCH', `/connections/${connFoldedId}`, { body: { expected_revision: 1, type: 'image' } });
+  expectError('PATCH /connections type change without options -> 400', badTypeSwitch, 400, 'validation');
   const connPatchStale = await request('PATCH', `/connections/${connId}`, { body: { expected_revision: 9, context_size: 8192 } });
   expectError('PATCH /connections/{id} stale -> 409', connPatchStale, 409, 'conflict');
   const connPatch = await request('PATCH', `/connections/${connId}`, { body: { expected_revision: 1, context_size: 8192 } });
@@ -591,6 +798,8 @@ async function main() {
   expectError('DELETE /connections/{id} stale -> 409', connDelStale, 409, 'conflict');
   const connDel = await request('DELETE', `/connections/${connId}`, { body: { expected_revision: 2 } });
   check('DELETE /connections/{id} ok', connDel.status === 200);
+  const connFoldedDel = await request('DELETE', `/connections/${connFoldedId}`, { body: { expected_revision: 1 } });
+  check('DELETE folded connection ok', connFoldedDel.status === 200);
   const connDelRef = await request('DELETE', '/connections/conn1', { body: { expected_revision: 1 } });
   expectError('DELETE referenced connection -> 409', connDelRef, 409, 'conflict');
   const connTest = await request('POST', '/connections/conn1/test', { body: {} });
@@ -621,11 +830,13 @@ async function main() {
           {
             key: 'harbor-master',
             name: 'The Harbor Master',
-            description: { content: 'A weathered man with a ledger.' },
-            notes: { content: 'Knows every ship that docks.' },
+            character_id: 'ch1',
+            description: { description: 'A weathered man with a ledger.' },
+            notes: { description: 'Knows every ship that docks.' },
           },
         ],
         lorebook: [{ key: 'The Pier', position: 0, spec: { description: 'Old timber pier stretching into the fog.' } }],
+        regex: { request: [], response: [] },
       },
       tags: ['smoke'],
     },
@@ -633,6 +844,47 @@ async function main() {
   check('POST /universes creates card', uCreate.status === 200 && uCreate.body.universe.name === 'smoke-universe' && uCreate.body.universe.revision === 1);
   assertSchema('UniverseResponseSchema', uCreate.body);
   const uId = uCreate.body.universe.id;
+  const uBadRegex = await request('POST', '/universes', {
+    body: {
+      name: 'bad-regex-card',
+      data: {
+        regex: { response: [{ name: 'bad', find: 'x', targets: ['to_party_generation'], flags: 'g' }] },
+      },
+    },
+  });
+  expectError('POST /universes invalid card regex -> 400', uBadRegex, 400, 'validation');
+  const uBadExt = await request('POST', '/universes', {
+    body: {
+      name: 'bad-ext-card',
+      data: {
+        extensions: [
+          {
+            ext_uid: 'demo.bad',
+            namespaces: [{ name: 'stats', columns: ['undeclared'], fields: [{ name: 'hp', type: 'number' }] }],
+          },
+        ],
+      },
+    },
+  });
+  expectError('POST /universes invalid extension definition -> 400', uBadExt, 400, 'validation');
+  const uBadScenarioScope = await request('POST', '/universes', {
+    body: {
+      name: 'bad-scope-card',
+      data: {
+        scenarios: [{ name: 'Scoped', instruction: 'x', scope: ['user'], greetings: [] }],
+      },
+    },
+  });
+  expectError('POST /universes scenario scope field rejected -> 400', uBadScenarioScope, 400, 'validation');
+  const uBadCastShape = await request('POST', '/universes', {
+    body: {
+      name: 'bad-cast-card',
+      data: {
+        cast: [{ key: 'k', name: 'N', description: { content: 'legacy shape' }, notes: { description: '' } }],
+      },
+    },
+  });
+  expectError('POST /universes legacy cast description.content rejected -> 400', uBadCastShape, 400, 'validation');
   const uDup = await request('POST', '/universes', { body: uCreate.body ? { name: 'smoke-universe', data: { instructions: [] } } : {} });
   expectError('POST /universes duplicate name -> 409', uDup, 409, 'conflict');
   const uPatchStale = await request('PUT', `/universes/${uId}`, { body: { expected_revision: 9, name: 'smoke-universe', data: { instructions: [] } } });
@@ -655,8 +907,8 @@ async function main() {
     body: {
       name: 'Smoke Hero',
       data: {
-        description: { content: 'A traveler looking for work.' },
-        notes: { content: 'Keeps a small knife.' },
+        description: { description: 'A traveler looking for work.' },
+        notes: { description: 'Keeps a small knife.' },
         entries: [{ key: 'Hero Lore', position: 0, spec: { description: 'Hero lore text.' } }],
       },
     },
@@ -665,13 +917,17 @@ async function main() {
   assertSchema('CharacterResponseSchema', chCreate.body);
   const chId = chCreate.body.character.id;
   const chUpdStale = await request('PUT', `/characters/${chId}`, {
-    body: { expected_revision: 4, name: 'Smoke Hero', data: { description: { content: 'x' }, notes: { content: 'y' } } },
+    body: { expected_revision: 4, name: 'Smoke Hero', data: { description: { description: 'x' }, notes: { description: 'y' } } },
   });
   expectError('PUT /characters/{id} stale -> 409', chUpdStale, 409, 'conflict');
   const chUpdate = await request('PUT', `/characters/${chId}`, {
-    body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { content: 'Updated description.' }, notes: { content: 'Updated notes.' } } },
+    body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { description: 'Updated description.' }, notes: { description: 'Updated notes.' } } },
   });
   check('PUT /characters/{id} updates sheet', chUpdate.status === 200 && chUpdate.body.character.revision === 2);
+  const chBadEntry = await request('POST', '/characters', {
+    body: { name: 'Bad Entry Hero', data: { description: { description: 'x' }, notes: { description: 'y' }, entries: [{ key: 'E', position: 0, spec: { description: 'x', bogus: 1 } }] } },
+  });
+  expectError('POST /characters unknown lore spec field -> 400', chBadEntry, 400, 'validation');
   const chDelStale = await request('DELETE', `/characters/${chId}`, { body: { expected_revision: 1 } });
   expectError('DELETE /characters/{id} stale -> 409', chDelStale, 409, 'conflict');
   const chDel = await request('DELETE', `/characters/${chId}`, { body: { expected_revision: 2 } });
@@ -757,7 +1013,13 @@ async function main() {
   const sharedProfile = await request('GET', '/shared-files?root=profile');
   check('GET /shared-files?root=profile lists file', sharedProfile.status === 200 && sharedProfile.body.files.some((f) => f.name === 'my-quick-replies.json'));
   const sharedDl = await request('GET', '/shared-files/starter-universe.json');
-  check('GET /shared-files/{name} returns bytes', sharedDl.status === 200 && String(sharedDl.headers.get('content-type') ?? '').includes('application/json') && sharedDl.text.startsWith('{'));
+  check(
+    'GET /shared-files/{name} returns private no-store bytes',
+    sharedDl.status === 200 &&
+      String(sharedDl.headers.get('content-type') ?? '').includes('application/json') &&
+      String(sharedDl.headers.get('cache-control') ?? '').includes('no-store') &&
+      sharedDl.text.startsWith('{'),
+  );
   const sharedBadRoot = await request('GET', '/shared-files?root=secret');
   expectError('GET /shared-files invalid root -> 400', sharedBadRoot, 400, 'validation');
   const sharedBadName = await request('GET', '/shared-files/bad.exe');
@@ -765,15 +1027,18 @@ async function main() {
 
   const templates = await request('GET', '/library/templates');
   check(
-    'GET /library/templates lists templates',
+    'GET /library/templates lists generated shipped templates',
     templates.status === 200 &&
-      templates.body.universes.length >= 2 &&
-      templates.body.characters.length >= 2 &&
-      templates.body.warnings.length === 0,
+      templates.body.universes.length >= 10 &&
+      templates.body.characters.length >= 5 &&
+      templates.body.warnings.length === 0 &&
+      templates.body.universes.every((t) => t.name && t.display_name && typeof t.imported === 'boolean'),
   );
   assertSchema('TemplatesResponseSchema', templates.body);
+  const tplUniverse = templates.body.universes[0].name;
+  const tplCharacter = templates.body.characters[0].name;
   const templatesImport = await request('POST', '/library/templates/import', {
-    body: { universes: ['starter-isle'], characters: ['Tavern Keeper'], mode: 'copy' },
+    body: { universes: [tplUniverse], characters: [tplCharacter], mode: 'copy' },
   });
   check(
     'POST /library/templates/import imports selected',
@@ -783,7 +1048,11 @@ async function main() {
   );
   assertSchema('TemplatesImportResponseSchema', templatesImport.body);
   const templatesAfter = await request('GET', '/library/templates');
-  check('template list reflects imported state', templatesAfter.body.universes.some((u) => u.name === 'starter-isle' && u.imported === true));
+  check(
+    'template list reflects imported state',
+    templatesAfter.body.universes.some((u) => u.name === tplUniverse && u.imported === true) &&
+      templatesAfter.body.characters.some((c) => c.name === tplCharacter && c.imported === true),
+  );
   const templatesBad = await request('POST', '/library/templates/import', { body: { universes: ['missing'], characters: [], mode: 'skip' } });
   expectError('POST /library/templates/import unknown template -> 400', templatesBad, 400, 'validation');
 
@@ -949,6 +1218,19 @@ async function main() {
   const searchEmpty = await request('GET', '/chats/c1/search?q=');
   expectError('GET chat search empty q -> 400', searchEmpty, 400, 'validation');
 
+  const profForMaterialize = await request('GET', '/profile/config');
+  const materializePatch = await request('PATCH', '/profile/config', {
+    body: {
+      expected_revision: profForMaterialize.body.revision,
+      patch: { prompting: { promptbook: ['pb2'], lorebook: ['lb1'] } },
+    },
+  });
+  check(
+    'PATCH profile default promptbook + lorebook attachment lists',
+    materializePatch.status === 200 &&
+      materializePatch.body.values.prompting.promptbook.join(',') === 'pb2' &&
+      materializePatch.body.values.prompting.lorebook.join(',') === 'lb1',
+  );
   const chatCreate = await request('POST', '/chats', {
     body: {
       name: 'Smoke Chat',
@@ -956,6 +1238,7 @@ async function main() {
       scenario: 'A Rainy Evening',
       connection_id: 'conn1',
       promptbook_refs: ['pb1'],
+      lorebook_refs: ['lb1'],
       greeting_index: 0,
     },
   });
@@ -969,12 +1252,33 @@ async function main() {
   const smokeChatId = chatCreate.body.chat.id;
   const smokeChatState = await request('GET', `/chats/${smokeChatId}/state`);
   check(
-    'created chat has greeting snapshot row',
+    'created chat materializes profile defaults + caller refs into snapshots',
     smokeChatState.status === 200 &&
       smokeChatState.body.rows.length === 1 &&
       smokeChatState.body.rows[0].origin === 'greeting' &&
       smokeChatState.body.settings.values.scenario === 'A Rainy Evening' &&
-      smokeChatState.body.settings.values['promptbook.refs'][0] === 'pb1',
+      smokeChatState.body.settings.values['promptbook.refs'].join(',') === 'pb2,pb1' &&
+      smokeChatState.body.settings.values['lorebook.refs'].join(',') === 'lb1' &&
+      smokeChatState.body.settings.values.connection_id === 'conn1',
+  );
+  const clearDefaults = await request('PATCH', '/profile/config', {
+    body: {
+      expected_revision: materializePatch.body.revision,
+      clear: ['prompting.promptbook', 'prompting.lorebook'],
+    },
+  });
+  check('profile default attachment lists clear', clearDefaults.status === 200);
+  const smokeChatParty = await request('GET', `/chats/${smokeChatId}/party`);
+  check(
+    'new chat party roster seeds from card cast rows',
+    smokeChatParty.status === 200 &&
+      smokeChatParty.body.party.members.length === 2 &&
+      smokeChatParty.body.party.members[0].name === 'Mara Vell' &&
+      smokeChatParty.body.party.members[0].character_id === 'ch1' &&
+      smokeChatParty.body.party.members[0].enabled === true &&
+      smokeChatParty.body.party.members[0].present === false &&
+      smokeChatParty.body.party.members[1].name === 'Dorn the Wanderer' &&
+      smokeChatParty.body.party.user.name === '',
   );
   const chatRename = await request('PUT', `/chats/${smokeChatId}`, { body: { expected_revision: 1, name: 'Smoke Chat Renamed' } });
   check('PUT /chats/{id} renames chat', chatRename.status === 200 && chatRename.body.chat.revision === 2 && chatRename.body.chat.name === 'Smoke Chat Renamed');
@@ -1012,6 +1316,78 @@ async function main() {
     body: { expected_revision: 3, patch: { 'bogus.key': true } },
   });
   expectError('PATCH chat settings unknown key -> 400', settingsBadKey, 400, 'validation');
+  const settingsBadParty = await request('PATCH', '/chats/c1/settings', {
+    body: { expected_revision: 3, patch: { 'party.bogus': true } },
+  });
+  expectError('PATCH chat settings unknown party key -> 400', settingsBadParty, 400, 'validation');
+  const settingsBadType = await request('PATCH', '/chats/c1/settings', {
+    body: { expected_revision: 3, patch: { 'image.width': 0 } },
+  });
+  expectError('PATCH chat settings invalid int bound -> 400', settingsBadType, 400, 'validation');
+  const settingsBadRef = await request('PATCH', '/chats/c1/settings', {
+    body: { expected_revision: 3, patch: { 'image.text_connection_id': 'conn3' } },
+  });
+  expectError('PATCH chat settings image text role wrong connection type -> 400', settingsBadRef, 400, 'validation');
+  const settingsRefOk = await request('PATCH', '/chats/c1/settings', {
+    body: { expected_revision: 3, patch: { 'image.style': 'ink wash', 'image.text_connection_id': 'conn2' } },
+  });
+  check(
+    'PATCH chat settings accepts strict image overrides',
+    settingsRefOk.status === 200 &&
+      settingsRefOk.body.settings.values['image.style'] === 'ink wash' &&
+      settingsRefOk.body.settings.values['image.text_connection_id'] === 'conn2',
+  );
+  const settingsScenario = await request('PATCH', '/chats/c1/settings', {
+    body: { expected_revision: 4, patch: { universe_id: 'u1', scenario: 'The Cellar Door' } },
+  });
+  check(
+    'PATCH chat settings scenario switch resolves new greetings',
+    settingsScenario.status === 200 &&
+      settingsScenario.body.settings.values.scenario === 'The Cellar Door' &&
+      settingsScenario.body.settings.values.greetings.length === 1 &&
+      settingsScenario.body.settings.values.greeting_index === 0,
+  );
+  const c1AfterScenario = await request('GET', '/chats/c1/state');
+  const c1ScenarioTail = c1AfterScenario.body.rows[c1AfterScenario.body.rows.length - 1];
+  check(
+    'scenario switch on started story appends opener as new boundary/turn',
+    c1AfterScenario.status === 200 &&
+      c1ScenarioTail.origin === 'greeting' &&
+      c1ScenarioTail.text.includes('cold draft') &&
+      c1AfterScenario.body.rows.length === 9,
+  );
+  const settingsScenarioBack = await request('PATCH', '/chats/c1/settings', {
+    body: { expected_revision: 5, patch: { scenario: 'A Rainy Evening' } },
+  });
+  check('PATCH chat settings returns to seeded scenario', settingsScenarioBack.status === 200);
+  const c1AfterScenarioBack = await request('GET', '/chats/c1/state');
+  const c1BackTail = c1AfterScenarioBack.body.rows[c1AfterScenarioBack.body.rows.length - 1];
+  check(
+    'scenario switch back appends fresh opener without stacking on tail',
+    c1BackTail.origin === 'greeting' && c1BackTail.text.includes('Rain drums'),
+  );
+  const freshScenarioChat = await request('POST', '/chats', {
+    body: {
+      name: 'Fresh Scenario Chat',
+      universe_id: 'u1',
+      scenario: 'A Rainy Evening',
+      connection_id: '',
+      promptbook_refs: [],
+      greeting_index: 0,
+    },
+  });
+  const freshId = freshScenarioChat.body.chat.id;
+  const freshSwitch = await request('PATCH', `/chats/${freshId}/settings`, {
+    body: { expected_revision: 1, patch: { scenario: 'The Cellar Door' } },
+  });
+  const freshState = await request('GET', `/chats/${freshId}/state`);
+  check(
+    'scenario switch on empty story replaces opening greeting (no stack)',
+    freshSwitch.status === 200 &&
+      freshState.body.rows.length === 1 &&
+      freshState.body.rows[0].origin === 'greeting' &&
+      freshState.body.rows[0].text.includes('cold draft'),
+  );
 
   const party0 = await request('GET', '/chats/c1/party');
   check('GET /chats/c1/party lists roster', party0.status === 200 && party0.body.party.members.length === 2 && party0.body.party.user.name === 'The Traveller');
@@ -1042,6 +1418,50 @@ async function main() {
   assertSchema('PartyResponseSchema', partyPut.body, 'put');
   const partyStale = await request('PUT', '/chats/c1/party', { body: { ...partyInput, expected_revision: 1 } });
   expectError('PUT chat party stale -> 409', partyStale, 409, 'conflict');
+  const partyBadMode = await request('PUT', '/chats/c1/party', {
+    body: { ...partyInput, expected_revision: 2, response_mode: 'bogus' },
+  });
+  expectError('PUT chat party invalid response_mode -> 400', partyBadMode, 400, 'validation');
+  const partyBadTrigger = await request('PUT', '/chats/c1/party', {
+    body: {
+      ...partyInput,
+      expected_revision: 2,
+      members: partyInput.members.map((m, i) => (i === 0 ? { ...m, triggers: ['turn:bad:2'] } : m)),
+    },
+  });
+  expectError('PUT chat party malformed trigger -> 400', partyBadTrigger, 400, 'validation');
+  const partyBadOverride = await request('PUT', '/chats/c1/party', {
+    body: {
+      ...partyInput,
+      expected_revision: 2,
+      members: partyInput.members.map((m, i) => (i === 0 ? { ...m, overrides: { bogus: 'x' } } : m)),
+    },
+  });
+  expectError('PUT chat party unknown override -> 400', partyBadOverride, 400, 'validation');
+  const partyBadConn = await request('PUT', '/chats/c1/party', {
+    body: {
+      ...partyInput,
+      expected_revision: 2,
+      members: partyInput.members.map((m, i) => (i === 0 ? { ...m, connection_id: 'conn3' } : m)),
+    },
+  });
+  expectError('PUT chat party image connection ref -> 400', partyBadConn, 400, 'validation');
+  const partyToggle = await request('PUT', '/chats/c1/party', {
+    body: {
+      ...partyInput,
+      expected_revision: 2,
+      members: partyInput.members.map((m, i) =>
+        i === 0 ? { ...m, toggles: { alert: false }, toggle_state: { alert: true }, triggers: ['keyword:cellar'] } : m,
+      ),
+    },
+  });
+  check(
+    'PUT chat party accepts declared toggles + keyword trigger',
+    partyToggle.status === 200 &&
+      partyToggle.body.party.members[0].toggles.alert === false &&
+      partyToggle.body.party.members[0].toggle_state.alert === true &&
+      partyToggle.body.party.members[0].triggers[0] === 'keyword:cellar',
+  );
 
   const extList = await request('GET', '/chats/c1/extensions');
   check(
@@ -1227,6 +1647,39 @@ async function main() {
   expectError('DELETE chat starred stale -> 409', starDelStale, 409, 'conflict');
   const starDel = await request('DELETE', `/chats/c2/starred/${starRefId}`, { body: { expected_revision: 1 } });
   check('DELETE chat starred ok', starDel.status === 200);
+  const starPromote = await request('PATCH', `/chats/c2/starred/${starNoteId}`, {
+    body: { expected_revision: 3, promote: true },
+  });
+  check('PATCH chat starred promote clears transient/ignore-budget', starPromote.status === 200 && starPromote.body.note.missing === false);
+  const starChatBooks = await request('GET', '/chats/c2/lorebooks');
+  const notesBook = starChatBooks.body.books.find((b) => b.name === 'Notes');
+  const notesBookGet = await request('GET', `/chats/c2/lorebooks/${notesBook.id}`);
+  const promotedEntry = notesBookGet.body.entries.find((e) => e.key === 'Quick Note');
+  check(
+    'promoted quick note is normal lore (transient/ignore_budget cleared)',
+    !('transient' in promotedEntry.spec) && !('ignore_budget' in promotedEntry.spec),
+  );
+  // Dangling pin: delete underlying chat entry then list reports missing (remove-only).
+  const danglingEntry = await request('POST', `/chats/c2/lorebooks/${notesBook.id}/entries`, {
+    body: { key: 'Dangling', position: 5, spec: { description: 'Will be deleted.' } },
+  });
+  const danglingNote = await request('POST', '/chats/c2/starred', {
+    body: { book_scope: 'chat', entry_id: danglingEntry.body.entry.id, lorebook_id: notesBook.id, title: '', text: '', comment: '' },
+  });
+  await request('DELETE', `/chats/c2/lorebooks/${notesBook.id}/entries/${danglingEntry.body.entry.id}`, {
+    body: { expected_revision: 1 },
+  });
+  const starListDangling = await request('GET', '/chats/c2/starred');
+  const dangling = starListDangling.body.notes.find((n) => n.id === danglingNote.body.note.id);
+  check('dangling starred pin resolves missing', dangling && dangling.missing === true && dangling.title === '' && dangling.text === '');
+  const starPatchMissing = await request('PATCH', `/chats/c2/starred/${danglingNote.body.note.id}`, {
+    body: { expected_revision: 1, comment: 'nope' },
+  });
+  expectError('PATCH missing starred note -> 400 remove-only', starPatchMissing, 400, 'validation');
+  const starDelMissing = await request('DELETE', `/chats/c2/starred/${danglingNote.body.note.id}`, {
+    body: { expected_revision: 1 },
+  });
+  check('DELETE missing starred note ok', starDelMissing.status === 200);
 
   // 8. Commands + compression lease/write ------------------------------------
   const storeGet = await request('POST', '/chats/c1/commands', { body: { text: '/store demo.stats stats hero get' } });
@@ -1708,6 +2161,73 @@ async function main() {
   const deletedChatGet = await request('GET', `/chats/${rowChatId}`);
   expectError('GET deleted chat -> 404', deletedChatGet, 404, 'not_found');
 
+  // Chat stage/candidate routes (GET state.stages + select/remove/flush)
+  const stageChat = await request('POST', '/chats', {
+    body: {
+      name: 'Stage Chat',
+      universe_id: 'u1',
+      scenario: 'A Rainy Evening',
+      connection_id: 'conn1',
+      promptbook_refs: [],
+      greeting_index: 0,
+    },
+  });
+  const stageChatId = stageChat.body.chat.id;
+  const stageSend = await request('POST', `/chats/${stageChatId}/actions`, {
+    headers: { 'Idempotency-Key': 'smoke-stage-send' },
+    body: { type: 'send', payload: { text: 'Stage baseline message.' } },
+  });
+  await waitForJob(stageSend.body.job_id);
+  const stageState0 = await request('GET', `/chats/${stageChatId}/state`);
+  const stageUserRow = stageState0.body.rows.find((r) => r.role === 'user');
+  check(
+    'GET chat state exposes overlay stage candidates',
+    stageState0.status === 200 &&
+      stageState0.body.stages.length === 1 &&
+      stageState0.body.stages[0].stage === 'main' &&
+      stageState0.body.stages[0].candidates.length === 1 &&
+      stageState0.body.stages[0].selected === 0,
+  );
+  const stageRegen = await request('POST', `/chats/${stageChatId}/actions`, {
+    headers: { 'Idempotency-Key': 'smoke-stage-regen' },
+    body: { type: 'regenerate', payload: { keepThrough: stageUserRow.id } },
+  });
+  check('POST regenerate action accepted for stage variants', stageRegen.status === 202 && typeof stageRegen.body.job_id === 'string');
+  await waitForJob(stageRegen.body.job_id);
+  const stageState1 = await request('GET', `/chats/${stageChatId}/state`);
+  const twoCand = stageState1.body.stages.find((s) => s.stage === 'main');
+  check(
+    'regenerate accumulates stage candidates (2/2 selected)',
+    Boolean(twoCand) && twoCand.candidates.length === 2 && twoCand.selected === 1,
+  );
+  const stageSelect = await request('POST', `/chats/${stageChatId}/stages/main/select`, { body: { index: 0 } });
+  check(
+    'POST stages/{stage}/select flushes bound row',
+    stageSelect.status === 200 &&
+      stageSelect.body.stage.selected === 0 &&
+      stageSelect.body.stage.dirty === false &&
+      stageSelect.body.row &&
+      stageSelect.body.row.text === twoCand.candidates[0],
+  );
+  assertSchema('ChatStageResponseSchema', stageSelect.body, 'select');
+  const stageFlush = await request('POST', `/chats/${stageChatId}/stages/flush`, { body: {} });
+  check('POST stages/flush lists committed stages', stageFlush.status === 200 && stageFlush.body.stages.some((s) => s.stage === 'main'));
+  assertSchema('ChatStagesResponseSchema', stageFlush.body);
+  const stageRemove = await request('POST', `/chats/${stageChatId}/stages/main/remove`, { body: { index: 0 } });
+  check(
+    'POST stages/{stage}/remove drops candidate and keeps bound row',
+    stageRemove.status === 200 &&
+      stageRemove.body.stage.candidates.length === 1 &&
+      stageRemove.body.stage.selected === 0 &&
+      stageRemove.body.row &&
+      stageRemove.body.row.text === stageRemove.body.stage.candidates[0],
+  );
+  assertSchema('ChatStageResponseSchema', stageRemove.body, 'remove');
+  const stageBad = await request('POST', `/chats/${stageChatId}/stages/main/select`, { body: { index: 9 } });
+  expectError('POST stages select out of range -> 400', stageBad, 400, 'validation');
+  const stageMissing = await request('POST', `/chats/${stageChatId}/stages/nope/select`, { body: { index: 0 } });
+  expectError('POST stages select unknown stage -> 404', stageMissing, 404, 'not_found');
+
   // 10. UI-state datastore + feed ------------------------------------------
   const feed = await fetchSse('/ui-state/events?after=0');
   check(
@@ -1822,7 +2342,7 @@ async function main() {
 
   // 11. Admin ----------------------------------------------------------------
   const adminAccounts = await request('GET', '/admin/accounts');
-  check('GET /admin/accounts lists accounts', adminAccounts.status === 200 && adminAccounts.body.accounts.length === 1);
+  check('GET /admin/accounts lists accounts', adminAccounts.status === 200 && adminAccounts.body.accounts.length === 2);
   assertSchema('AccountsResponseSchema', adminAccounts.body);
   const accCreate = await request('POST', '/admin/accounts', { body: { username: 'smoke-user', is_admin: false } });
   check(
@@ -1838,19 +2358,17 @@ async function main() {
   expectError('PATCH /admin/accounts stale -> 409 conflict', accPatchStale, 409, 'conflict');
   const accPatch = await request('PATCH', `/admin/accounts/${newAccId}`, { body: { expected_revision: 1, username: 'smoke-user-2' } });
   check('PATCH /admin/accounts updates username', accPatch.status === 200 && accPatch.body.account.username === 'smoke-user-2' && accPatch.body.account.revision === 2);
-  const invite = await request('POST', `/admin/accounts/${newAccId}/invitations`, { body: {} });
-  check('POST admin invitations creates token', invite.status === 200 && typeof invite.body.token === 'string' && invite.body.expires_at > Date.now());
-  assertSchema('InvitationResponseSchema', invite.body);
-  const inviteJar = new Map();
-  const accept = await request('POST', '/invitations/accept', {
-    jar: inviteJar,
-    body: { token: invite.body.token, password: 'smokenpass123' },
-  });
-  check('POST /invitations/accept opens session', accept.status === 200 && accept.body.account.username === 'smoke-user-2' && inviteJar.has('cd_access'));
-  assertSchema('SessionResponseSchema', accept.body, 'invite');
-  const accDelStale = await request('DELETE', `/admin/accounts/${newAccId}`, { body: { expected_revision: 2 } });
+  const inviteForbidden = await request('POST', `/admin/accounts/${newAccId}/invitations`, { body: {} });
+  expectError('POST single-mode invitation for non-designated account -> 403', inviteForbidden, 403, 'forbidden');
+  const singleDemote = await request('PATCH', '/admin/accounts/u1', { body: { expected_revision: 1, is_admin: false } });
+  expectError('PATCH single-mode admin demote -> 409', singleDemote, 409, 'conflict');
+  const singleDeactivate = await request('PATCH', '/admin/accounts/u1', { body: { expected_revision: 1, active: false } });
+  expectError('PATCH single-mode admin deactivate -> 409', singleDeactivate, 409, 'conflict');
+  const singleDelete = await request('DELETE', '/admin/accounts/u1', { body: { expected_revision: 1 } });
+  expectError('DELETE single-mode admin -> 409', singleDelete, 409, 'conflict');
+  const accDelStale = await request('DELETE', `/admin/accounts/${newAccId}`, { body: { expected_revision: 1 } });
   expectError('DELETE admin account stale -> 409', accDelStale, 409, 'conflict');
-  const accDel = await request('DELETE', `/admin/accounts/${newAccId}`, { body: { expected_revision: 3 } });
+  const accDel = await request('DELETE', `/admin/accounts/${newAccId}`, { body: { expected_revision: 2 } });
   check('DELETE admin account ok', accDel.status === 200);
   const audit = await request('GET', '/admin/audit?limit=5');
   check('GET /admin/audit newest first limited', audit.status === 200 && audit.body.events.length > 0 && audit.body.events.length <= 5);
@@ -1865,6 +2383,14 @@ async function main() {
     body: { expected_revision: 99, patch: { server: { listen: '127.0.0.1:8788' } } },
   });
   expectError('PATCH /admin/system-config stale -> 409', sysPatchStale, 409, 'conflict');
+  const sysPatchBadKey = await request('PATCH', '/admin/system-config', {
+    body: { expected_revision: 0, patch: { server: { bogus: 1 } } },
+  });
+  expectError('PATCH /admin/system-config unknown key -> 400', sysPatchBadKey, 400, 'validation');
+  const sysPatchBadProxy = await request('PATCH', '/admin/system-config', {
+    body: { expected_revision: 0, patch: { http: { trusted_proxies: ['not-an-ip'] } } },
+  });
+  expectError('PATCH /admin/system-config invalid trusted proxy -> 400', sysPatchBadProxy, 400, 'validation');
   const sysPatch = await request('PATCH', '/admin/system-config', {
     body: { expected_revision: 0, patch: { server: { listen: '127.0.0.1:8788' } } },
   });
@@ -1876,6 +2402,15 @@ async function main() {
       sysPatch.body.restart_required === true,
   );
   assertSchema('SystemConfigPatchResponseSchema', sysPatch.body);
+  const sysPatchLive = await request('PATCH', '/admin/system-config', {
+    body: { expected_revision: 1, patch: { compression: { server: { max_per_scan: 2 } }, http: { trusted_proxies: ['127.0.0.1', '10.0.0.0/8'] } } },
+  });
+  check(
+    'PATCH /admin/system-config classifies live vs restart effects',
+    sysPatchLive.status === 200 &&
+      sysPatchLive.body.restart_required === true &&
+      sysPatchLive.body.values.compression.server.max_per_scan === 2,
+  );
   const status = await request('GET', '/admin/status');
   check(
     'GET /admin/status runtime snapshot',
@@ -1884,9 +2419,12 @@ async function main() {
       typeof status.body.version === 'string' &&
       typeof status.body.listen === 'string' &&
       Array.isArray(status.body.restart_reasons) &&
+      status.body.restart_reasons.includes('listen') &&
       typeof status.body.restart_required === 'boolean' &&
       status.body.companion.state === 'stopped' &&
-      typeof status.body.compression.enabled === 'boolean',
+      status.body.compression.enabled === true &&
+      status.body.compression.provider === 'auto' &&
+      status.body.compression.ready === true,
   );
   assertSchema('SyscontrolStatusSchema', status.body);
   const restart = await request('POST', '/admin/restart', { body: {} });
@@ -1906,7 +2444,13 @@ async function main() {
   check('GET /admin/backups lists summaries', backups.status === 200 && backups.body.backups.length === 1 && backups.body.backups[0].name && !('manifest' in backups.body.backups[0]));
   assertSchema('BackupsResponseSchema', backups.body);
   const backupGet = await request('GET', `/admin/backups/${backups.body.backups[0].name}`);
-  check('GET /admin/backups/{name} returns manifest', backupGet.status === 200 && backupGet.body.manifest.format === 'chronicles-backup' && backupGet.body.manifest.files.length >= 1);
+  check(
+    'GET /admin/backups/{name} returns v2 manifest',
+    backupGet.status === 200 &&
+      backupGet.body.manifest.format === 'chronicles-decree-backup' &&
+      backupGet.body.manifest.version === 2 &&
+      backupGet.body.manifest.files.length >= 1,
+  );
   assertSchema('BackupDetailResponseSchema', backupGet.body);
   const backupCreate = await request('POST', '/admin/backups', { body: {} });
   check('POST /admin/backups creates backup', backupCreate.status === 200 && backupCreate.body.backup.name && backupCreate.body.backup.bytes > 0);
@@ -1955,19 +2499,26 @@ async function main() {
   // UI-state row before reset
   await request('PUT', '/ui-state/default/ui.prefs/preReset?scope=ui', { body: { revision: 0, value: { keep: false } } });
   const profileBeforeReset = await request('GET', '/profile/config');
-  const reset = await request('POST', '/profile/reset', { body: { keep_connections: true, keep_secrets: true } });
+  const reset = await request('POST', '/profile/reset', { body: {} });
   check(
-    'POST /profile/reset restores defaults and clears ui-state',
+    'POST /profile/reset defaults preserve connections/secrets and clear ui-state',
     reset.status === 200 &&
       reset.body.revision > profileBeforeReset.body.revision &&
-      reset.body.values.generation.temperature === 0.8 &&
+      reset.body.values.generation.api_slots === 2 &&
+      reset.body.values.image.connection_id === '' &&
       typeof reset.body.catalog_hash === 'string',
   );
   assertSchema('ProfileResetResponseSchema', reset.body);
   const afterResetRow = await request('GET', '/ui-state/default/ui.prefs/preReset?scope=ui');
   expectError('profile reset clears ui-state rows -> 404', afterResetRow, 404, 'not_found');
   const connsAfterReset = await request('GET', '/connections');
-  check('profile reset keep_connections retains connections', connsAfterReset.status === 200 && connsAfterReset.body.connections.length === 3);
+  const secretsAfterReset = await request('GET', '/secrets');
+  check(
+    'profile reset default flags retain connections and secrets',
+    connsAfterReset.status === 200 &&
+      connsAfterReset.body.connections.length === 3 &&
+      secretsAfterReset.body.secrets.some((s) => s.name === 'openai-key'),
+  );
 
   // Logout / login flow
   const logout = await request('POST', '/auth/logout', { body: {} });
@@ -2004,6 +2555,130 @@ async function main() {
   expectError('login with old password rejected', pwOldLogin, 401, 'unauthorized');
   const pwNewLogin = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'admin', password: 'newadminpass' } });
   check('login with new password works', pwNewLogin.status === 200 && pwNewLogin.body.account.id === 'u1');
+
+  // Auth modes: passwordless single setup, loopback auto-enter, invitations, mode switches
+  resetMockState({ emptyAccounts: true });
+  const freshJar = new Map();
+  const emptyStatus = await request('GET', '/auth/status', { jar: freshJar });
+  check(
+    'fresh single mode allows passwordless setup',
+    emptyStatus.status === 200 &&
+      emptyStatus.body.mode === 'single' &&
+      emptyStatus.body.has_accounts === false &&
+      emptyStatus.body.setup_allowed === true &&
+      emptyStatus.body.authenticated === false &&
+      !('single_account_id' in emptyStatus.body),
+  );
+  const pwdSetup = await request('POST', '/auth/setup', { jar: freshJar, body: { username: 'local' } });
+  check(
+    'single mode setup creates passwordless admin + session',
+    pwdSetup.status === 200 &&
+      pwdSetup.body.account.username === 'local' &&
+      pwdSetup.body.account.is_admin === true &&
+      pwdSetup.body.account.has_password === false &&
+      freshJar.has('cd_access') &&
+      freshJar.has('cd_refresh') &&
+      freshJar.has('cd_device'),
+  );
+  const localId = pwdSetup.body.account.id;
+  const afterSetupStatus = await request('GET', '/auth/status', { jar: freshJar });
+  check(
+    'single mode status reports designated admin',
+    afterSetupStatus.status === 200 &&
+      afterSetupStatus.body.authenticated === true &&
+      afterSetupStatus.body.single_account_id === localId,
+  );
+  const autoJar = new Map();
+  const autoStatus = await request('GET', '/auth/status', { jar: autoJar });
+  check(
+    'loopback auto-enter creates session cookies for passwordless single admin',
+    autoStatus.status === 200 &&
+      autoStatus.body.authenticated === true &&
+      autoStatus.body.account.id === localId &&
+      autoJar.has('cd_access') &&
+      autoJar.has('cd_refresh'),
+  );
+  const autoAccount = await request('GET', '/account', { jar: autoJar });
+  check('auto-entered session can call session routes', autoAccount.status === 200 && autoAccount.body.account.id === localId);
+  const passwordlessLogin = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'local', password: '' } });
+  expectError('passwordless login rejected -> 401', passwordlessLogin, 401, 'unauthorized');
+  const blockedSwitch = await request('PATCH', '/admin/system-config', {
+    jar: freshJar,
+    body: { expected_revision: 0, patch: { auth: { mode: 'multi' } } },
+  });
+  expectError('single->multi blocked while passwordless admin exists -> 409', blockedSwitch, 409, 'conflict');
+  const setLocalPassword = await request('PATCH', `/admin/accounts/${localId}`, {
+    jar: freshJar,
+    body: { expected_revision: 1, password: 'localpass123' },
+  });
+  check('admin patch sets password on designated single admin', setLocalPassword.status === 200 && setLocalPassword.body.account.has_password === true);
+  const afterPwJar = new Map();
+  const relogin = await request('POST', '/auth/login', { jar: afterPwJar, body: { username: 'local', password: 'localpass123' } });
+  check('login with new single-admin password works', relogin.status === 200 && relogin.body.account.id === localId);
+  const switchMulti = await request('PATCH', '/admin/system-config', {
+    jar: afterPwJar,
+    body: { expected_revision: 0, patch: { auth: { mode: 'multi' } } },
+  });
+  check(
+    'single->multi switch clears designation',
+    switchMulti.status === 200 && switchMulti.body.values.auth.mode === 'multi',
+  );
+  const multiStatus = await request('GET', '/auth/status', { jar: afterPwJar });
+  check('multi mode status omits single_account_id', multiStatus.status === 200 && multiStatus.body.mode === 'multi' && !('single_account_id' in multiStatus.body));
+  const bobCreate = await request('POST', '/admin/accounts', { jar: afterPwJar, body: { username: 'bob', is_admin: false } });
+  const bobId = bobCreate.body.account.id;
+  const bobInvite = await request('POST', `/admin/accounts/${bobId}/invitations`, { jar: afterPwJar, body: {} });
+  const bobJar = new Map();
+  const bobAccept = await request('POST', '/invitations/accept', {
+    jar: bobJar,
+    body: { token: bobInvite.body.token, password: 'bobpass123' },
+  });
+  check('multi invitation acceptance opens session', bobAccept.status === 200 && bobAccept.body.account.id === bobId);
+  const carolCreate = await request('POST', '/admin/accounts', { jar: afterPwJar, body: { username: 'carol', is_admin: false } });
+  const carolId = carolCreate.body.account.id;
+  const carolInvite = await request('POST', `/admin/accounts/${carolId}/invitations`, { jar: afterPwJar, body: {} });
+  const missingTarget = await request('PATCH', '/admin/system-config', {
+    jar: afterPwJar,
+    body: { expected_revision: 1, patch: { auth: { mode: 'single' } } },
+  });
+  expectError('multi->single requires single_account_id -> 400', missingTarget, 400, 'validation');
+  const badTarget = await request('PATCH', '/admin/system-config', {
+    jar: afterPwJar,
+    body: { expected_revision: 1, patch: { auth: { mode: 'single' } }, single_account_id: bobId },
+  });
+  expectError('multi->single non-admin target -> 409 conflict', badTarget, 409, 'conflict');
+  const switchSingle = await request('PATCH', '/admin/system-config', {
+    jar: afterPwJar,
+    body: { expected_revision: 1, patch: { auth: { mode: 'single' } }, single_account_id: localId },
+  });
+  check(
+    'multi->single switch designates active admin and revokes others',
+    switchSingle.status === 200 &&
+      switchSingle.body.values.auth.mode === 'single',
+  );
+  const singleStatus = await request('GET', '/auth/status', { jar: afterPwJar });
+  check('single status after switch exposes designated id', singleStatus.status === 200 && singleStatus.body.single_account_id === localId);
+  const bobAfterSingle = await request('GET', '/account', { jar: bobJar });
+  expectError('dormant account session rejected in single mode -> 401', bobAfterSingle, 401, 'unauthorized');
+  const bobLoginSingle = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'bob', password: 'bobpass123' } });
+  expectError('dormant account login rejected in single mode -> 401', bobLoginSingle, 401, 'unauthorized');
+  const carolAcceptSingle = await request('POST', '/invitations/accept', {
+    jar: new Map(),
+    body: { token: carolInvite.body.token, password: 'carolpass123' },
+  });
+  expectError('dormant pending invitation rejected in single mode -> 403', carolAcceptSingle, 403, 'forbidden');
+  const backMulti = await request('PATCH', '/admin/system-config', {
+    jar: afterPwJar,
+    body: { expected_revision: 2, patch: { auth: { mode: 'multi' } } },
+  });
+  check('single->multi switch restores dormant accounts', backMulti.status === 200 && backMulti.body.values.auth.mode === 'multi');
+  const bobLoginMulti = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'bob', password: 'bobpass123' } });
+  check('dormant account login works after returning to multi', bobLoginMulti.status === 200 && bobLoginMulti.body.account.id === bobId);
+  const carolAcceptMulti = await request('POST', '/invitations/accept', {
+    jar: new Map(),
+    body: { token: carolInvite.body.token, password: 'carolpass123' },
+  });
+  check('dormant invitation accepted after returning to multi', carolAcceptMulti.status === 200 && carolAcceptMulti.body.account.id === carolId);
 
   // Unknown route / method envelopes
   const unknownRoute = await request('GET', '/chats/c1/not-a-route');

@@ -7,7 +7,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | Package | Internal imports |
 |---|---|
 | `cmd/chronicles` | internal/auth, internal/backup, internal/companion, internal/compressor, internal/config, internal/defaults, internal/httpapi, internal/modelinfo, internal/space, internal/statichost, internal/storage, internal/syscontrol, internal/tokenizer |
-| `cmd/docsgen` | internal/defaults, internal/httpapi, internal/storage |
+| `cmd/docsgen` | internal/character, internal/defaults, internal/guided, internal/httpapi, internal/identity, internal/library, internal/storage, internal/universe, internal/values |
 | `internal/api` | internal/apperr |
 | `internal/apperr` | - |
 | `internal/auth` | internal/apperr, internal/storage |

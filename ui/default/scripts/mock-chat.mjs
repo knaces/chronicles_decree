@@ -6,6 +6,12 @@
 import { createHash } from 'node:crypto';
 import { state, tick, allocId, registerResetHook } from './mock-state.mjs';
 import {
+  defaultsSnapshot,
+  guidedPayloadError,
+  guidedArtifactError,
+  validateGuidedOverrides,
+} from './mock-contract.mjs';
+import {
   HttpError,
   isPlainObject,
   cloneJson,
@@ -587,23 +593,10 @@ function analyzePayload(owner, type, payload) {
   }
   if (owner.kind === 'guided') {
     if (type === 'card') {
-      rejectUnknown(payload, ['kind', 'brief', 'template', 'schema', 'connection_id'], 'invalid action payload');
-      if (typeof payload.kind !== 'string' || !state.guided.scopes.some((s) => s.kind === payload.kind)) {
-        throw badPayload(
-          'invalid action payload',
-          `kind must be one of: ${state.guided.scopes.map((s) => s.kind).join(', ')}`,
-        );
-      }
-      if (typeof payload.brief !== 'string' || payload.brief.trim() === '') {
-        throw badPayload('invalid action payload', 'brief is required');
-      }
-      for (const key of ['template', 'schema', 'connection_id']) {
-        if (payload[key] !== undefined && payload[key] !== null && typeof payload[key] !== 'string') {
-          throw badPayload('invalid action payload', `${key} must be a string`);
-        }
-      }
+      const payloadErr = guidedPayloadError(payload);
+      if (payloadErr) throw badPayload('invalid action payload', payloadErr);
       validateGuidedCardConnection(payload);
-      return { kind: 'guided', priority: 1, textAction: false, lock: { type: 'guided' }, guided: payload };
+      return { kind: 'guided', priority: 1, textAction: false, lock: { type: 'guided' }, guided: cloneJson(payload) };
     }
     throw badPayload('unknown action type', `action type "${type}" is not allowed for owner "guided"`);
   }
@@ -722,6 +715,66 @@ function validateGuidedCardConnection(payload) {
   }
 }
 
+function renderGuidedTemplate(template, brief, schema, context) {
+  const schemaText = JSON.stringify(schema, null, 2);
+  let out = template;
+  out = out.replace(/\{\{\s*IF\s+([A-Z][A-Z0-9_]*)\s*\}\}([\s\S]*?)\{\{\s*END\s*\}\}/g, (_, name, body) => {
+    const value = name === 'SCHEMA' ? schemaText : name === 'CONTEXT' ? context : '';
+    return value ? body : '';
+  });
+  out = out.replace(/\{\{\s*SCHEMA\s*\}\}/g, schemaText);
+  out = out.replace(/\{\{\s*CONTEXT\s*\}\}/g, context);
+  return out.replace(/\{\{\s*BRIEF\s*\}\}/g, brief);
+}
+
+function guidedArtifactFor(kind, brief) {
+  const briefText = String(brief ?? '').trim();
+  const label = briefText.slice(0, 80) || 'Generated Artifact';
+  if (kind === 'universe') {
+    return {
+      name: label,
+      note: 'Generated mock universe',
+      created_by: 'guided-mock',
+      version: '1.0',
+      tags: ['generated', 'mock', 'guided'],
+      instructions: [
+        { name: 'setting', instructions: 'Ground every reply in the setting from the brief.' },
+        { name: 'voice', instructions: 'Keep the prose consistent and present the scene clearly.' },
+      ],
+      post_instructions: [
+        { name: 'guardrails', instructions: 'Never decide actions, thoughts, or dialogue for the user.' },
+      ],
+    };
+  }
+  if (kind === 'scenario') {
+    return {
+      name: label,
+      note: 'Generated mock scenario',
+      instruction: 'Establish the situation from the brief with clear stakes and sensory detail.',
+      post_instruction: 'Keep the scenario overlay focused and never advance past the user.',
+      image_style: 'painterly',
+    };
+  }
+  if (kind === 'greeting') {
+    return { greetings: ['An opening scene drawn from the brief.', 'A second entry angle into the scene.'] };
+  }
+  if (kind === 'character') {
+    return {
+      name: label,
+      note: 'Generated mock character',
+      created_by: 'guided-mock',
+      version: '1.0',
+      tags: ['generated', 'mock', 'guided'],
+      persona: false,
+      personality: 'Practical and observant.',
+      example: '"Let us see what the day brings."',
+      description: { content: 'A reusable character generated from the brief.' },
+      notes: { content: 'Speaks plainly and notices small details.' },
+    };
+  }
+  return { name: label };
+}
+
 function mergeProfileValues() {
   const merge = (a, b) => {
     if (!isPlainObject(a) || !isPlainObject(b)) return a;
@@ -835,7 +888,12 @@ function checkTargetLockGuard(owner, lock) {
 }
 
 function queueLimits() {
-  return { maxChatJobs: 32, maxGlobalJobs: 32 };
+  const values = mergeProfileValues();
+  const generation = isPlainObject(values.generation) ? values.generation : {};
+  return {
+    maxChatJobs: Number.isInteger(generation.max_chat_jobs) && generation.max_chat_jobs > 0 ? generation.max_chat_jobs : 32,
+    maxGlobalJobs: Number.isInteger(generation.max_global_jobs) && generation.max_global_jobs > 0 ? generation.max_global_jobs : 32,
+  };
 }
 
 export function parseLastEventIdHeader(req) {
@@ -1497,10 +1555,25 @@ function runImageJob(job, action, spec) {
     const source = chat.images.find((img) => img.id === fields.variant_of.trim());
     variantOf = source ? source.variant_of || source.id : fields.variant_of.trim();
   }
-  const prompt =
+  const chatSettings = chat.settings?.values ?? {};
+  const promptImage = isPlainObject(values.prompting?.image) ? values.prompting.image : {};
+  const universe = state.universes.find((u) => u.id === String(chatSettings.universe_id ?? '').trim());
+  const scenario = (universe?.data?.scenarios ?? []).find(
+    (sc) => sc.name === String(chatSettings.scenario ?? '').trim(),
+  );
+  const style = [
+    String(promptImage.style ?? '').trim(),
+    String(scenario?.image_style ?? '').trim(),
+    String(conn?.options?.style ?? '').trim(),
+    String(chatSettings['image.style'] ?? '').trim(),
+  ]
+    .filter((layer) => layer !== '')
+    .pop() ?? '';
+  const basePrompt =
     typeof fields.prompt === 'string' && fields.prompt.trim()
       ? fields.prompt.trim()
-      : `A warm painterly scene for ${resolveUniverseDisplayName(chat)}: firelight, rain, and a hint of mystery`;
+      : `A scene for ${resolveUniverseDisplayName(chat)}: firelight, rain, and a hint of mystery`;
+  const prompt = style ? `${basePrompt}, ${style}` : basePrompt;
   const now = tick();
   const row = {
     id: allocId('img'),
@@ -1510,8 +1583,8 @@ function runImageJob(job, action, spec) {
     status: 'queued',
     origin: mode,
     prompt,
-    negative: typeof fields.negative === 'string' ? fields.negative : String(imageDefaults.negative_prompt ?? ''),
-    focus: typeof fields.focus === 'string' ? fields.focus : String(imageDefaults.focus ?? ''),
+    negative: typeof fields.negative === 'string' ? fields.negative : '',
+    focus: typeof fields.focus === 'string' ? fields.focus : String(promptImage.focus ?? ''),
     width: fields.width || Number(imageDefaults.width) || 512,
     height: fields.height || Number(imageDefaults.height) || 512,
     seed: fields.seed ?? 0,
@@ -1621,8 +1694,20 @@ function runGuidedJob(job, action, spec) {
     (typeof p.connection_id === 'string' && p.connection_id.trim()) ||
     (values.guided && typeof values.guided.connection_id === 'string' ? values.guided.connection_id.trim() : '');
   const conn = state.connections.find((c) => c.id === connectionId);
-  const template = (typeof p.template === 'string' && p.template) || state.guided.templates[p.kind] || '';
-  const prompt = template.replace(/\{\{BRIEF\}\}/g, p.brief ?? '').replace(/\{\{CONTEXT\}\}/g, '');
+  const profileKind = isPlainObject(values.guided?.[p.kind]) ? values.guided[p.kind] : {};
+  const template =
+    (typeof p.template === 'string' && p.template.trim() && p.template) ||
+    (typeof profileKind.template === 'string' && profileKind.template.trim() && profileKind.template) ||
+    state.guided.templates[p.kind] ||
+    '';
+  let schema = (defaultsSnapshot.guided?.definitions ?? []).find((d) => d.kind === p.kind)?.schema ?? {};
+  if (typeof p.schema === 'string' && p.schema.trim()) {
+    schema = JSON.parse(p.schema);
+  } else if (typeof profileKind.schema === 'string' && profileKind.schema.trim()) {
+    schema = JSON.parse(profileKind.schema);
+  }
+  const context = typeof p.context === 'string' ? p.context : '';
+  const prompt = renderGuidedTemplate(template, p.brief ?? '', schema, context);
   const promptTokens = countTokens(prompt);
   const contextSize = conn?.context_size || 0;
   const outputCap = Math.min(2048, Math.max(0, contextSize - promptTokens - 64));
@@ -1634,11 +1719,15 @@ function runGuidedJob(job, action, spec) {
     });
     return;
   }
+  const artifact = guidedArtifactFor(p.kind, p.brief);
+  const artifactErr = guidedArtifactError(p.kind, artifact, schema);
+  if (artifactErr) {
+    scheduleStep(job, 15, () => {
+      throw new HttpError(400, 'validation', 'invalid guided artifact', { detail: artifactErr });
+    });
+    return;
+  }
   job.phase = 'generating';
-  const artifact = {
-    name: `${p.kind}-artifact`,
-    description: p.brief.trim().slice(0, 120),
-  };
   scheduleStep(job, 15, () => {
     jobEmit(job, 'start', startPayload(job, action, { operation: 'guided', stages: [] }));
     scheduleStep(job, 40, () => {

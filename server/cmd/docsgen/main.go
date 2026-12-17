@@ -95,6 +95,11 @@ func generateAll(root string) (map[string][]byte, error) {
 		return nil, err
 	}
 	out["defaults.md"] = defaultsMD
+	defaultsJSON, err := generateDefaultsJSON(root)
+	if err != nil {
+		return nil, err
+	}
+	out["defaults.json"] = defaultsJSON
 	packagesMD, err := generatePackages(root)
 	if err != nil {
 		return nil, err

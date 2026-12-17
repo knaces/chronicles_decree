@@ -38,6 +38,31 @@ import {
   decodeJsonRequest,
   validateResponse,
   getSchema,
+  defaultsSnapshot,
+  profileSchema,
+  appSchema,
+  validateProfilePatch,
+  validateProfileValues,
+  validateSystemPatch,
+  systemConfigEffects,
+  validateRegexRuleSet,
+  draftShares,
+  validateChatSettingsResult,
+  parseChatSettingValue,
+  CHAT_SETTING_SPECS,
+  validateLoreSpec as validateLoreSpecContract,
+  validateScrollConfigValue,
+  validatePartyConfigValue,
+  validateScrollConfigError,
+  validatePartyConfigError,
+  normalizeConnectionOptions,
+  validateCardRegex,
+  validateExtensionDefinitions,
+  validateGuidedOverrides,
+  guidedPayloadError,
+  guidedArtifactError,
+  guidedSchemaTextError,
+  guidedDefinitions,
 } from './mock-contract.mjs';
 import {
   uiStateRead,
@@ -157,6 +182,28 @@ function isLoopbackRequest(req) {
   if (!addr) return true;
   const clean = addr.replace(/^::ffff:/, '');
   return clean === '127.0.0.1' || clean === '::1' || clean === 'localhost';
+}
+
+function effectiveAuthMode() {
+  const override = getPath(state.systemConfig.values ?? {}, 'auth.mode');
+  if (override === 'single' || override === 'multi') return override;
+  return 'single';
+}
+
+function singleAccountAllowed(accountId) {
+  return effectiveAuthMode() !== 'single' || (state.singleAccountId && accountId === state.singleAccountId);
+}
+
+function tryAutoEnter(ctx) {
+  if (effectiveAuthMode() !== 'single') return null;
+  if (!isLoopbackRequest(ctx.req)) return null;
+  const account = state.accounts.find((a) => a.id === state.singleAccountId);
+  if (!account || !account.active || !account.is_admin || account.has_password) return null;
+  const session = createSessionFamily(account, ctx);
+  addAudit(account.id, 'auto_enter', { family_id: session.id });
+  setSessionCookies(ctx, session);
+  ctx.auth = { session, account };
+  return ctx.auth;
 }
 
 function simpleFingerprint(value) {
@@ -319,6 +366,10 @@ function resolveSession(ctx, { allowInvalid = false } = {}) {
     if (allowInvalid) return null;
     throw forbidden('account is inactive');
   }
+  if (!singleAccountAllowed(account.id)) {
+    if (allowInvalid) return null;
+    throw new HttpError(401, 'unauthorized', 'account is not allowed in single mode');
+  }
   return { session, account };
 }
 
@@ -422,6 +473,20 @@ function companionStatusDto() {
   };
 }
 
+function compressionStatusDto() {
+  const app = applicationConfigValues(state.systemConfig.values);
+  const enabled = getPath(app, 'compression.server.enabled') === true;
+  const provider = String(getPath(app, 'compression.server.provider') ?? '').trim();
+  const endpoint = String(getPath(app, 'compression.server.endpoint') ?? '').trim() ||
+    `http://${getPath(app, 'companion.listen') ?? '127.0.0.1'}:${getPath(app, 'companion.port') ?? 8099}`;
+  const validProvider = ['auto', 'heuristic', 'llmlingua2'].includes(provider);
+  return {
+    enabled,
+    provider,
+    ready: enabled && validProvider && endpoint !== '',
+  };
+}
+
 function syscontrolStatusDto() {
   const sc = state.syscontrol;
   const out = {
@@ -431,11 +496,7 @@ function syscontrolStatusDto() {
     restart_reasons: [...(sc.restart_reasons ?? [])],
     restart_required: sc.restart_required === true,
     companion: companionStatusDto(),
-    compression: {
-      enabled: sc.compression?.enabled === true,
-      provider: sc.compression?.provider ?? '',
-      ready: sc.compression?.ready === true,
-    },
+    compression: compressionStatusDto(),
   };
   if (state.pendingRestore) out.pending_restore = cloneJson(state.pendingRestore);
   return out;
@@ -464,8 +525,25 @@ function apiDto(api) {
   };
 }
 
+function cacheIdentityFor(conn) {
+  const api = state.apis.find((a) => a.id === conn.api_id);
+  if (!api) return '';
+  const secret = api.secret_name ? state.secrets.find((s) => s.name === api.secret_name) : null;
+  if (api.secret_name && !secret) return '';
+  const endpoint = api.endpoint_mode === 'fixed' ? `${api.fixed_host}:${api.fixed_port}` : api.base_url;
+  const opts = conn.options ?? {};
+  const variant = JSON.stringify({
+    reasoning: opts.reasoning ?? '',
+    reasoning_effort: opts.reasoning_effort ?? '',
+    thinking: opts.thinking ?? false,
+    include_reasoning: opts.include_reasoning ?? false,
+    extra_params: opts.extra_params ?? {},
+  });
+  return `${api.protocol}|${endpoint}|${secret?.account ?? ''}|${conn.model}|${variant}`;
+}
+
 function connectionDto(conn) {
-  return {
+  const out = {
     id: conn.id,
     name: conn.name ?? '',
     type: conn.type,
@@ -479,10 +557,12 @@ function connectionDto(conn) {
     max_concurrency: conn.max_concurrency,
     scroll: cloneJson(conn.scroll ?? {}),
     party: cloneJson(conn.party ?? {}),
+    cache_identity: cacheIdentityFor(conn),
     created_at: conn.created_at,
     updated_at: conn.updated_at,
     revision: conn.revision,
   };
+  return out;
 }
 
 function secretDto(secret) {
@@ -535,134 +615,21 @@ function normalizeProviderConfig(raw) {
 }
 
 function normalizeOptions(type, raw) {
-  if (raw === undefined || raw === null) return {};
-  if (!isPlainObject(raw)) throw bad('invalid options', 'options must be a JSON object');
-  if (type === 'chat') {
-    const allowed = [
-      'temperature',
-      'top_p',
-      'top_k',
-      'max_tokens',
-      'max_completion_tokens',
-      'frequency_penalty',
-      'presence_penalty',
-      'stop',
-      'min_p',
-      'top_a',
-      'repetition_penalty',
-      'reasoning_effort',
-      'extra_params',
-    ];
-    for (const key of Object.keys(raw)) {
-      if (!allowed.includes(key)) throw bad('invalid options', `unknown field "${key}"`);
-    }
-    const out = {};
-    if (raw.temperature !== undefined) {
-      if (typeof raw.temperature !== 'number' || raw.temperature < 0 || raw.temperature > 2) {
-        throw bad('invalid options', 'temperature must be in 0..2');
-      }
-      out.temperature = raw.temperature;
-    }
-    if (raw.top_p !== undefined) {
-      if (typeof raw.top_p !== 'number' || raw.top_p < 0 || raw.top_p > 1) {
-        throw bad('invalid options', 'top_p must be in 0..1');
-      }
-      out.top_p = raw.top_p;
-    }
-    if (raw.top_k !== undefined) {
-      if (!Number.isInteger(raw.top_k) || raw.top_k < 0) throw bad('invalid options', 'top_k must be >= 0');
-      out.top_k = raw.top_k;
-    }
-    for (const key of ['max_tokens', 'max_completion_tokens']) {
-      if (raw[key] !== undefined) {
-        if (!Number.isInteger(raw[key]) || raw[key] <= 0) {
-          throw bad('invalid options', `${key} must be > 0`);
-        }
-        out[key] = raw[key];
-      }
-    }
-    for (const key of ['frequency_penalty', 'presence_penalty']) {
-      if (raw[key] !== undefined) {
-        if (typeof raw[key] !== 'number' || raw[key] < -2 || raw[key] > 2) {
-          throw bad('invalid options', `${key} must be in -2..2`);
-        }
-        out[key] = raw[key];
-      }
-    }
-    if (raw.stop !== undefined) {
-      if (!Array.isArray(raw.stop) || raw.stop.some((s) => typeof s !== 'string' || s === '')) {
-        throw bad('invalid options', 'stop entries must be non-empty');
-      }
-      out.stop = [...raw.stop];
-    }
-    for (const key of ['min_p', 'top_a']) {
-      if (raw[key] !== undefined) {
-        if (typeof raw[key] !== 'number' || raw[key] < 0 || raw[key] > 1) {
-          throw bad('invalid options', `${key} must be in 0..1`);
-        }
-        out[key] = raw[key];
-      }
-    }
-    if (raw.repetition_penalty !== undefined) {
-      if (typeof raw.repetition_penalty !== 'number' || raw.repetition_penalty < 0 || raw.repetition_penalty > 2) {
-        throw bad('invalid options', 'repetition_penalty must be in 0..2');
-      }
-      out.repetition_penalty = raw.repetition_penalty;
-    }
-    if (raw.reasoning_effort !== undefined) {
-      if (
-        typeof raw.reasoning_effort !== 'string' ||
-        !['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(
-          raw.reasoning_effort.toLowerCase(),
-        )
-      ) {
-        throw bad('invalid options', 'reasoning_effort must be none|minimal|low|medium|high|xhigh|max');
-      }
-      out.reasoning_effort = raw.reasoning_effort.toLowerCase();
-    }
-    if (raw.extra_params !== undefined) {
-      if (!isPlainObject(raw.extra_params)) throw bad('invalid options', 'extra_params must be an object');
-      out.extra_params = cloneJson(raw.extra_params);
-    }
-    return out;
-  }
-  // image connection options
-  const allowed = ['width', 'height', 'steps', 'cfg', 'n', 'extra_params'];
-  for (const key of Object.keys(raw)) {
-    if (!allowed.includes(key)) throw bad('invalid options', `unknown field "${key}"`);
-  }
-  const out = {};
-  for (const key of ['width', 'height', 'steps']) {
-    if (raw[key] !== undefined) {
-      if (!Number.isInteger(raw[key]) || raw[key] <= 0) throw bad('invalid options', `${key} must be > 0`);
-      out[key] = raw[key];
-    }
-  }
-  if (raw.cfg !== undefined) {
-    if (typeof raw.cfg !== 'number' || raw.cfg < 0) throw bad('invalid options', 'cfg must be >= 0');
-    out.cfg = raw.cfg;
-  }
-  if (raw.n !== undefined) {
-    if (!Number.isInteger(raw.n) || raw.n < 1) throw bad('invalid options', 'n must be >= 1');
-    out.n = raw.n;
-  }
-  if (raw.extra_params !== undefined) {
-    if (!isPlainObject(raw.extra_params)) throw bad('invalid options', 'extra_params must be an object');
-    out.extra_params = cloneJson(raw.extra_params);
-  }
-  return out;
+  const res = normalizeConnectionOptions(type, raw);
+  if (res.error) throw bad('invalid options', res.error);
+  return res.value;
 }
 
 function normalizeScrollConfig(raw) {
-  if (raw === undefined || raw === null) return {};
-  if (!isPlainObject(raw)) throw bad('invalid scroll', 'scroll must be a JSON object');
-  return cloneJson(raw);
+  const err = validateScrollConfigError(raw);
+  if (err) throw bad('invalid scroll', err);
+  return validateScrollConfigValue(raw);
 }
 
 function normalizePartyConfig(raw) {
-  if (raw === undefined || raw === null) return {};
-  if (!isPlainObject(raw)) throw bad('invalid party', 'party must be a JSON object');
-  return cloneJson(raw);
+  const err = validatePartyConfigError(raw);
+  if (err) throw bad('invalid party', err);
+  return validatePartyConfigValue(raw);
 }
 
 function validateApiFields(api) {
@@ -735,12 +702,22 @@ function validateConnectionFields(conn) {
     throw bad('max_concurrency must be >= 1', 'max_concurrency');
   }
   conn.extra_headers = normalizeHeaderMap(conn.extra_headers, 'extra_headers');
+  if (conn.options !== undefined) {
+    conn.options = normalizeOptions(conn.type, conn.options);
+  }
+  if (conn.provider_config !== undefined) {
+    conn.provider_config = normalizeProviderConfig(conn.provider_config);
+  }
+  if (conn.scroll !== undefined) conn.scroll = normalizeScrollConfig(conn.scroll);
+  if (conn.party !== undefined) conn.party = normalizePartyConfig(conn.party);
 }
 
 function connectionReferenced(id) {
   const values = effectiveProfileValues();
   const candidates = [
+    ['chat.connection_id', values?.chat?.connection_id],
     ['image.connection_id', values?.image?.connection_id],
+    ['image.text_connection_id', values?.image?.text_connection_id],
     ['guided.connection_id', values?.guided?.connection_id],
     ['party.role.response_connection_id', values?.party?.role?.response_connection_id],
     ['party.role.generation_connection_id', values?.party?.role?.generation_connection_id],
@@ -750,11 +727,16 @@ function connectionReferenced(id) {
   }
   for (const chat of Object.values(state.chats)) {
     const settings = chat.settings?.values ?? {};
-    for (const key of ['connection_id', 'image.connection_id', 'party.connection_id']) {
+    for (const [key, spec] of CHAT_SETTING_SPECS.entries()) {
+      if (!spec.ref) continue;
       if (typeof settings[key] === 'string' && settings[key].trim() === id) return true;
     }
     for (const member of chat.party?.members ?? []) {
       if (member.connection_id === id) return true;
+      const overrides = member.overrides ?? {};
+      for (const key of ['response_connection_id', 'generation_connection_id']) {
+        if (typeof overrides[key] === 'string' && overrides[key].trim() === id) return true;
+      }
     }
   }
   return false;
@@ -764,6 +746,11 @@ function connectionReferenced(id) {
 
 function effectiveProfileValues() {
   return mergeSparse(cloneJson(state.defaultsValues ?? {}), state.profile?.values ?? {});
+}
+
+function validateProfileOrThrow(fn, label) {
+  const err = fn();
+  if (err) throw bad(label, err);
 }
 
 function profileSnapshotDto() {
@@ -801,6 +788,9 @@ function setPathMutable(obj, path, value) {
 function buildDefaultsProvenance() {
   const out = [];
   const now = tick();
+  const versionByUnit = new Map(
+    (defaultsSnapshot.profile_units ?? []).map((unit) => [unit.id, unit.version]),
+  );
   for (const [path, value] of flattenLeaves(state.defaultsValues ?? {}, '', [])) {
     const unit = path.split('.')[0];
     const current = getPath(state.profile?.values ?? {}, path);
@@ -811,7 +801,7 @@ function buildDefaultsProvenance() {
       unit,
       path,
       status,
-      source_version: '1.0',
+      source_version: versionByUnit.get(unit) ?? '1',
       leaf_hash: simpleFingerprint(value),
       updated_at: now,
     });
@@ -841,6 +831,10 @@ function applyProfilePatch(ctx, expectedRevision, patch, clear) {
   if (clear !== undefined && clear !== null && (!Array.isArray(clear) || clear.some((p) => typeof p !== 'string'))) {
     throw bad('invalid profile config patch', 'clear must be an array of strings');
   }
+  const validationErr = validateProfilePatch(state.profile.values, patch ?? {}, clear ?? [], {
+    connections: state.connections,
+  });
+  if (validationErr) throw bad('invalid profile config patch', validationErr);
   const merged = applyClear(mergeSparse(state.profile.values, patch ?? {}), clear ?? []);
   const now = tick();
   state.profile.values = merged;
@@ -849,23 +843,10 @@ function applyProfilePatch(ctx, expectedRevision, patch, clear) {
   return { values: cloneJson(state.profile.values), revision: state.profile.revision };
 }
 
-function normalizeRule(rule) {
-  if (!isPlainObject(rule)) throw bad('invalid regex rules', 'rule must be an object');
-  if (typeof rule.name !== 'string' || typeof rule.find !== 'string' || typeof rule.replace !== 'string') {
-    throw bad('invalid regex rules', 'rule requires name, find, and replace strings');
-  }
-  const flags = typeof rule.flags === 'string' ? rule.flags : '';
-  const allowedFlags = /^[gimsuy]*$/;
-  if (!allowedFlags.test(flags.replace(/(.)\1+/g, '$1'))) {
-    throw bad('invalid regex rules', `invalid regex flags "${flags}"`);
-  }
-  try {
-    new RegExp(rule.find, flags);
-  } catch (error) {
-    throw bad('invalid regex rules', error instanceof Error ? error.message : String(error));
-  }
-  const out = { ...cloneJson(rule), name: rule.name, find: rule.find, replace: rule.replace };
-  return out;
+function validateRuleSetOrThrow(rules) {
+  const err = validateRegexRuleSet(rules);
+  if (err) throw bad('invalid regex rules', err);
+  return cloneJson(rules);
 }
 
 function readProfileRegex() {
@@ -877,6 +858,36 @@ function readProfileRegex() {
 
 // --- Guided helpers -----------------------------------------------------------
 
+function guidedOverrideState(values) {
+  const profileGuided = isPlainObject(values.guided) ? values.guided : {};
+  const out = {};
+  for (const scope of state.guided.scopes) {
+    const kind = scope.kind;
+    const entry = isPlainObject(profileGuided[kind]) ? profileGuided[kind] : {};
+    const profileTemplate = typeof entry.template === 'string' && entry.template.trim() !== '';
+    const profileSchema = typeof entry.schema === 'string' && entry.schema.trim() !== '';
+    const template = profileTemplate ? entry.template : state.guided.templates[kind] ?? '';
+    let schema = state.guided.schemas[kind] ?? { type: 'object' };
+    if (profileSchema) {
+      try {
+        const parsed = JSON.parse(entry.schema);
+        if (isPlainObject(parsed)) schema = parsed;
+      } catch {
+        // writes validate overrides; stored malformed values fall back to shipped
+      }
+    }
+    out[kind] = {
+      template,
+      templateSource: profileTemplate ? 'profile' : 'shipped',
+      schema,
+      schemaSource: profileSchema ? 'profile' : 'shipped',
+      profileTemplate,
+      profileSchema,
+    };
+  }
+  return out;
+}
+
 function guidedCatalogView() {
   const values = effectiveProfileValues();
   const profileGuided = isPlainObject(values.guided) ? values.guided : {};
@@ -884,56 +895,30 @@ function guidedCatalogView() {
     typeof profileGuided.connection_id === 'string' && profileGuided.connection_id.trim()
       ? profileGuided.connection_id.trim()
       : '';
+  const effective = guidedOverrideState(values);
   const templates = {};
   const schemas = {};
   const overrides = {};
   const scopes = [];
   for (const scope of state.guided.scopes) {
     const kind = scope.kind;
-    const profileTemplate =
-      isPlainObject(profileGuided[kind]) &&
-      typeof profileGuided[kind].template === 'string' &&
-      profileGuided[kind].template.trim() !== ''
-        ? profileGuided[kind].template
-        : '';
-    const profileSchema =
-      isPlainObject(profileGuided[kind]) &&
-      typeof profileGuided[kind].schema === 'string' &&
-      profileGuided[kind].schema.trim() !== ''
-        ? profileGuided[kind].schema
-        : '';
-    let template = state.guided.templates[kind] ?? '';
-    let templateSource = 'shipped';
-    if (profileTemplate) {
-      template = profileTemplate;
-      templateSource = 'profile';
-    }
-    let schema = state.guided.schemas[kind] ?? { type: 'object' };
-    let schemaSource = 'shipped';
-    if (profileSchema) {
-      try {
-        schema = JSON.parse(profileSchema);
-        schemaSource = 'profile';
-      } catch {
-        // malformed stored override falls back to shipped (writes validate)
-      }
-    }
-    templates[kind] = template;
-    schemas[kind] = schema;
-    overrides[kind] = { template: Boolean(profileTemplate), schema: Boolean(profileSchema) };
+    const eff = effective[kind];
+    templates[kind] = eff.template;
+    schemas[kind] = eff.schema;
+    overrides[kind] = { template: eff.profileTemplate, schema: eff.profileSchema };
     const item = {
       kind,
       label: scope.label,
-      template_source: templateSource,
-      schema_source: schemaSource,
+      template_source: eff.templateSource,
+      schema_source: eff.schemaSource,
       request_overrides: true,
       connection_required: connectionId === '',
-      profile_template_override: Boolean(profileTemplate),
-      profile_schema_override: Boolean(profileSchema),
-      shipped_version: state.guided.catalog_version,
+      profile_template_override: eff.profileTemplate,
+      profile_schema_override: eff.profileSchema,
     };
     if (scope.description) item.description = scope.description;
     if (Array.isArray(scope.next_kinds) && scope.next_kinds.length > 0) item.next_kinds = [...scope.next_kinds];
+    if (scope.version) item.shipped_version = scope.version;
     scopes.push(item);
   }
   const out = {
@@ -947,15 +932,27 @@ function guidedCatalogView() {
   return out;
 }
 
+function renderTemplatePreview(template, brief, schema, context) {
+  const schemaText = JSON.stringify(schema, null, 2);
+  let out = template;
+  // Single-pass {{IF NAME}}...{{END}} conditional blocks (one allowed in grammar).
+  out = out.replace(/\{\{\s*IF\s+([A-Z][A-Z0-9_]*)\s*\}\}([\s\S]*?)\{\{\s*END\s*\}\}/g, (_, name, body) => {
+    const value = name === 'SCHEMA' ? schemaText : name === 'CONTEXT' ? context : '';
+    return value ? body : '';
+  });
+  out = out.replace(/\{\{\s*SCHEMA\s*\}\}/g, schemaText);
+  out = out.replace(/\{\{\s*CONTEXT\s*\}\}/g, context);
+  const briefIndex = out.indexOf('{{BRIEF}}');
+  const prefix = briefIndex >= 0 ? out.slice(0, briefIndex) : out;
+  const suffix = briefIndex >= 0 ? out.slice(briefIndex + '{{BRIEF}}'.length) : '';
+  const prompt = prefix + brief + suffix;
+  return { prompt, system: prefix, user: brief + suffix };
+}
+
 function renderGuidedPreview(body) {
+  const payloadErr = guidedPayloadError(body);
+  if (payloadErr) throw bad('invalid guided preview', payloadErr);
   const kind = body.kind;
-  const scope = state.guided.scopes.find((s) => s.kind === kind);
-  if (!scope) {
-    throw bad('invalid guided kind', `kind must be one of: ${state.guided.scopes.map((s) => s.kind).join(', ')}`);
-  }
-  if (typeof body.brief !== 'string' || body.brief.trim() === '') {
-    throw bad('brief is required', 'brief');
-  }
   const values = effectiveProfileValues();
   const profileGuided = isPlainObject(values.guided) ? values.guided : {};
   const connId =
@@ -975,43 +972,42 @@ function renderGuidedPreview(body) {
     templateSource = 'profile';
   }
   if (typeof body.template === 'string' && body.template.trim()) {
-    if (!/\{\{\s*BRIEF\s*\}\}/.test(body.template)) {
-      throw bad('invalid guided template', 'request override: template requires {{BRIEF}}');
-    }
     template = body.template;
     templateSource = 'request';
   }
-  let schemaSource = typeof profileKind.schema === 'string' && profileKind.schema.trim() ? 'profile' : 'shipped';
+  let schema = state.guided.schemas[kind] ?? { type: 'object' };
+  let schemaSource = 'shipped';
+  if (typeof profileKind.schema === 'string' && profileKind.schema.trim()) {
+    schema = JSON.parse(profileKind.schema);
+    schemaSource = 'profile';
+  }
   if (typeof body.schema === 'string' && body.schema.trim()) {
-    try {
-      const parsed = JSON.parse(body.schema);
-      if (!isPlainObject(parsed)) throw new Error('schema must be an object');
-    } catch (error) {
-      throw bad('invalid guided schema', `request override: ${error instanceof Error ? error.message : String(error)}`);
-    }
+    schema = JSON.parse(body.schema);
     schemaSource = 'request';
   }
-  const prompt = template
-    .replace(/\{\{\s*BRIEF\s*\}\}/g, body.brief)
-    .replace(/\{\{\s*CONTEXT\s*\}\}/g, '');
-  const promptTokens = countTokens(prompt);
+  const context = typeof body.context === 'string' ? body.context : '';
+  const rendered = renderTemplatePreview(template, body.brief, schema, context);
+  const promptTokens = countTokens(rendered.prompt);
   const outputCap = Math.min(2048, Math.max(0, contextSize - promptTokens - 64));
+  const fits = promptTokens + 64 < contextSize;
   const blocks = [
-    { name: 'template', role: 'system', text: template, tokens: countTokens(template) },
-    { name: 'brief', role: 'user', text: body.brief, tokens: countTokens(body.brief) },
+    { name: 'system', role: 'system', text: rendered.system, tokens: countTokens(rendered.system) },
+    { name: 'user', role: 'user', text: rendered.user, tokens: countTokens(rendered.user) },
   ];
-  return {
+  const out = {
     kind,
-    prompt,
+    prompt: rendered.prompt,
     prompt_tokens: promptTokens,
     context_size: contextSize,
     output_cap: outputCap,
-    fits: true,
+    fits,
     blocks,
     template_source: templateSource,
     schema_source: schemaSource,
     connection_id: conn.id,
   };
+  if (!fits) out.reason = 'prompt does not fit the connection context';
+  return out;
 }
 
 function extensionDefinitionsForChat(chat) {
@@ -1036,12 +1032,14 @@ handlers['capabilities.get'] = () =>
 
 handlers['auth.status'] = (ctx) => {
   const hasAccounts = state.accounts.length > 0;
+  const mode = effectiveAuthMode();
   const out = {
-    mode: state.authMode,
+    mode,
     has_accounts: hasAccounts,
     setup_allowed: isLoopbackRequest(ctx.req) && !hasAccounts,
     authenticated: Boolean(ctx.auth),
   };
+  if (mode === 'single' && state.singleAccountId) out.single_account_id = state.singleAccountId;
   if (ctx.auth) out.account = accountDto(ctx.auth.account);
   return ok(out);
 };
@@ -1049,8 +1047,17 @@ handlers['auth.status'] = (ctx) => {
 handlers['auth.setup'] = (ctx) => {
   if (!isLoopbackRequest(ctx.req)) throw forbidden('setup is only allowed from loopback');
   if (state.accounts.length > 0) throw conflict('setup has already been completed');
+  const mode = effectiveAuthMode();
   const username = validateUsername(ctx.body.username);
-  const password = validatePassword(ctx.body.password);
+  const rawPassword = typeof ctx.body.password === 'string' ? ctx.body.password : '';
+  let password = '';
+  let hasPassword = false;
+  if (rawPassword !== '') {
+    password = validatePassword(rawPassword);
+    hasPassword = true;
+  } else if (mode === 'multi') {
+    throw bad('invalid password', 'password must be at least 8 characters');
+  }
   if (findAccountByUsername(username)) throw conflict('username already exists');
   const now = tick();
   const account = {
@@ -1059,12 +1066,13 @@ handlers['auth.setup'] = (ctx) => {
     password,
     is_admin: true,
     active: true,
-    has_password: true,
+    has_password: hasPassword,
     created_at: now,
     updated_at: now,
     revision: 1,
   };
   state.accounts.push(account);
+  if (mode === 'single') state.singleAccountId = account.id;
   const session = createSessionFamily(account, ctx);
   addAudit(account.id, 'setup', { username: account.username, family_id: session.id });
   setSessionCookies(ctx, session);
@@ -1074,7 +1082,13 @@ handlers['auth.setup'] = (ctx) => {
 handlers['auth.login'] = (ctx) => {
   const username = String(ctx.body.username ?? '').trim().toLowerCase();
   const account = findAccountByUsername(username);
-  if (!account || !account.active || !account.has_password || account.password !== ctx.body.password) {
+  if (
+    !account ||
+    !account.active ||
+    !account.has_password ||
+    account.password !== ctx.body.password ||
+    !singleAccountAllowed(account.id)
+  ) {
     addAudit('', 'login_failed', { username });
     throw new HttpError(401, 'unauthorized', 'invalid username or password');
   }
@@ -1117,6 +1131,11 @@ handlers['auth.refresh'] = (ctx) => {
     revokeSessionFamily(session);
     clearSessionCookies(ctx);
     throw new HttpError(403, 'forbidden', 'account is inactive');
+  }
+  if (!singleAccountAllowed(account.id)) {
+    revokeSessionFamily(session);
+    clearSessionCookies(ctx);
+    throw new HttpError(401, 'unauthorized', 'account is not allowed in single mode');
   }
   const now = Date.now();
   if (session.refresh_token === refreshToken) {
@@ -1164,9 +1183,12 @@ handlers['invitations.accept'] = (ctx) => {
   if (!invitation) throw new HttpError(401, 'unauthorized', 'invitation is invalid or expired');
   if (invitation.accepted_at !== 0) throw new HttpError(401, 'unauthorized', 'invitation has already been used');
   if (Date.now() >= invitation.expires_at) throw new HttpError(401, 'unauthorized', 'invitation has expired');
-  const password = validatePassword(ctx.body.password);
   const account = state.accounts.find((a) => a.id === invitation.account_id);
   if (!account) throw new HttpError(401, 'unauthorized', 'invitation is invalid or expired');
+  if (effectiveAuthMode() === 'single' && account.id !== state.singleAccountId) {
+    throw forbidden('invitation account is dormant in single mode');
+  }
+  const password = validatePassword(ctx.body.password);
   const now = tick();
   account.password = password;
   account.has_password = true;
@@ -1300,6 +1322,9 @@ handlers['admin.accounts.update'] = (ctx) => {
   if (passwordChanged) password = validatePassword(patch.password);
   const nextAdmin = patch.is_admin !== undefined && patch.is_admin !== null ? patch.is_admin : target.is_admin;
   const nextActive = patch.active !== undefined && patch.active !== null ? patch.active : target.active;
+  if (effectiveAuthMode() === 'single' && target.id === state.singleAccountId && (!nextAdmin || !nextActive)) {
+    throw conflict('cannot remove the single-mode admin', accountDto(target));
+  }
   if (target.active && target.is_admin && (!nextAdmin || !nextActive)) {
     const another = state.accounts.some((a) => a.id !== target.id && a.active && a.is_admin);
     if (!another) throw conflict('cannot remove the last active admin', accountDto(target));
@@ -1335,6 +1360,9 @@ handlers['admin.accounts.delete'] = (ctx) => {
   if (target.revision !== ctx.body.expected_revision) {
     throw conflict('account was modified', accountDto(target));
   }
+  if (effectiveAuthMode() === 'single' && target.id === state.singleAccountId) {
+    throw conflict('cannot delete the single-mode admin', accountDto(target));
+  }
   if (target.active && target.is_admin) {
     const another = state.accounts.some((a) => a.id !== target.id && a.active && a.is_admin);
     if (!another) throw conflict('cannot delete the last active admin', accountDto(target));
@@ -1349,6 +1377,9 @@ handlers['admin.accounts.delete'] = (ctx) => {
 handlers['admin.accounts.invitations.create'] = (ctx) => {
   const target = state.accounts.find((a) => a.id === ctx.params.id);
   if (!target) throw notFound('account not found');
+  if (effectiveAuthMode() === 'single' && target.id !== state.singleAccountId) {
+    throw forbidden('invitations are limited to the single-mode admin');
+  }
   if (target.has_password) throw conflict('account already has a password');
   const now = tick();
   state.invitations = state.invitations.filter(
@@ -1400,6 +1431,11 @@ handlers['admin.audit.list'] = (ctx) => {
 handlers['admin.systemConfig.get'] = () =>
   ok({ values: cloneJson(state.systemConfig.values ?? {}), revision: state.systemConfig.revision });
 
+function applicationConfigValues(overrides) {
+  const app = state.defaults.configs.find((c) => c.id === 'app');
+  return mergeSparse(cloneJson(app?.values ?? {}), overrides ?? {});
+}
+
 handlers['admin.systemConfig.update'] = (ctx) => {
   const expected = ctx.body.expected_revision;
   if (state.systemConfig.revision !== expected) {
@@ -1409,25 +1445,105 @@ handlers['admin.systemConfig.update'] = (ctx) => {
       updated_at: state.systemConfig.updated_at,
     });
   }
-  const beforeListen = effectiveSystemListen();
   const patch = ctx.body.patch;
   const clear = ctx.body.clear;
+  const singleAccountID = String(ctx.body.single_account_id ?? '').trim();
   if (patch !== undefined && patch !== null && !isPlainObject(patch)) {
     throw bad('invalid system config patch', 'patch must be a JSON object');
   }
   if (clear !== undefined && clear !== null && (!Array.isArray(clear) || clear.some((p) => typeof p !== 'string'))) {
     throw bad('invalid system config patch', 'clear must be an array of strings');
   }
-  state.systemConfig.values = applyClear(
+  const validationErr = validateSystemPatch(state.systemConfig.values ?? {}, patch ?? {}, clear ?? []);
+  if (validationErr) throw bad('invalid system config patch', validationErr);
+  const beforeMode = effectiveAuthMode();
+  const beforeApp = applicationConfigValues(state.systemConfig.values);
+  const nextOverrides = applyClear(
     mergeSparse(state.systemConfig.values ?? {}, patch ?? {}),
     clear ?? [],
   );
+  const nextApp = applicationConfigValues(nextOverrides);
+  const nextMode = getPath(nextApp, 'auth.mode') ?? 'single';
+  if (nextMode !== beforeMode) {
+    if (singleAccountID && !(beforeMode === 'multi' && nextMode === 'single')) {
+      throw bad('invalid system config patch', 'single_account_id only applies when switching from multi to single');
+    }
+    if (beforeMode === 'single' && nextMode === 'multi') {
+      const liveAccounts = state.accounts.filter(
+        (a) => a.active && !(state.dormantAccounts ?? []).includes(a.id),
+      );
+      if (liveAccounts.some((a) => !a.has_password)) {
+        throw conflict('cannot switch to multi: an active account has no password');
+      }
+      if (
+        state.invitations.some(
+          (inv) =>
+            inv.accepted_at === 0 &&
+            liveAccounts.some((a) => a.id === inv.account_id),
+        )
+      ) {
+        throw conflict('cannot switch to multi: pending invitation for an active account');
+      }
+      state.singleAccountId = '';
+      state.dormantAccounts = [];
+      addAudit(ctx.auth.account.id, 'auth_mode_switched', { from: 'single', to: 'multi' });
+    } else if (beforeMode === 'multi' && nextMode === 'single') {
+      if (!singleAccountID) {
+        throw bad('invalid system config patch', 'single_account_id is required when switching to single mode');
+      }
+      const target = state.accounts.find((a) => a.id === singleAccountID);
+      if (!target || !target.active || !target.is_admin) {
+        throw conflict('single-mode admin must be an active administrator');
+      }
+      state.singleAccountId = target.id;
+      state.dormantAccounts = state.accounts
+        .filter((a) => a.id !== target.id)
+        .map((a) => a.id);
+      let revoked = 0;
+      for (const s of state.sessions) {
+        if (s.account_id !== target.id && s.revoked_at === 0) {
+          revokeSessionFamily(s);
+          revoked += 1;
+        }
+      }
+      addAudit(ctx.auth.account.id, 'auth_mode_switched', {
+        from: 'multi',
+        to: 'single',
+        single_account_id: target.id,
+        sessions_revoked: revoked,
+      });
+    }
+  } else if (singleAccountID) {
+    throw bad('invalid system config patch', 'single_account_id only applies when switching from multi to single');
+  }
+  state.systemConfig.values = nextOverrides;
   state.systemConfig.revision = expected + 1;
   state.systemConfig.updated_at = tick();
-  const afterListen = effectiveSystemListen();
-  const restartRequired = afterListen !== beforeListen;
-  if (restartRequired) markRestartReason('listen', true);
-  else markRestartReason('listen', false);
+  const changed = systemConfigEffects(beforeApp, nextApp);
+  const newListen = getPath(nextApp, 'server.listen') ?? '';
+  let restartRequired = false;
+  for (const reason of changed.restart_reasons) {
+    if (reason === 'listen') {
+      if (newListen !== state.syscontrol.listen) {
+        markRestartReason('listen', true);
+        restartRequired = true;
+      } else {
+        markRestartReason('listen', false);
+      }
+    } else {
+      markRestartReason(reason, true);
+      restartRequired = true;
+    }
+  }
+  addAudit(ctx.auth.account.id, 'system_config_patched', {
+    actor_id: ctx.auth.account.id,
+    revision: state.systemConfig.revision,
+    patch_keys: Object.keys(patch ?? {}),
+    clear: Array.isArray(clear) ? [...clear] : [],
+    restart_required: restartRequired,
+    ...(changed.changed.length > 0 ? { changed: changed.changed } : {}),
+    ...(changed.restart_reasons.length > 0 ? { restart_reasons: changed.restart_reasons } : {}),
+  });
   return ok({
     values: cloneJson(state.systemConfig.values),
     revision: state.systemConfig.revision,
@@ -1437,13 +1553,15 @@ handlers['admin.systemConfig.update'] = (ctx) => {
 
 handlers['admin.status.get'] = () => ok(syscontrolStatusDto());
 
-handlers['admin.restart'] = () => {
+handlers['admin.restart'] = (ctx) => {
   markRestartReason('requested', true);
+  addAudit(ctx.auth.account.id, 'restart_requested', {});
   return ok({ accepted: true });
 };
 
-handlers['admin.relisten'] = () => {
+handlers['admin.relisten'] = (ctx) => {
   markRestartReason('relisten', true);
+  addAudit(ctx.auth.account.id, 'relisten_requested', {});
   return ok({ accepted: true });
 };
 
@@ -1465,6 +1583,7 @@ handlers['admin.companion.control'] = (ctx) => {
     c.liveness = false;
     c.state = 'stopped';
   }
+  addAudit(ctx.auth.account.id, 'companion_control', { action });
   return ok({ status: companionStatusDto() });
 };
 
@@ -1487,7 +1606,20 @@ handlers['admin.keys.rotate'] = (ctx) => {
   const next = { id: allocId('key'), created_at: now, retired_at: 0 };
   state.signingKeys.push(next);
   state.activeSigningKeyId = next.id;
-  addAudit(ctx.auth.account.id, 'signing_key_rotated', { key_id: next.id });
+  let rekeyed = 0;
+  for (const session of state.sessions) {
+    if (session.revoked_at === 0) {
+      session.signing_key_id = next.id;
+      session.updated_at = now;
+      session.revision += 1;
+      rekeyed += 1;
+    }
+  }
+  addAudit(ctx.auth.account.id, 'key_rotated', {
+    previous_key_id: current?.id ?? '',
+    key_id: next.id,
+    rekeyed,
+  });
   return ok({ key: cloneJson(next) });
 };
 
@@ -1498,7 +1630,7 @@ handlers['admin.backups.list'] = () =>
       .map(backupSummary),
   });
 
-handlers['admin.backups.create'] = () => {
+handlers['admin.backups.create'] = (ctx) => {
   const now = tick();
   let name = `backup-${new Date(now).toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}`;
   let suffix = 1;
@@ -1507,11 +1639,12 @@ handlers['admin.backups.create'] = () => {
     name = `backup-${new Date(now).toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}-${suffix}`;
   }
   const manifest = {
-    format: 'chronicles-backup',
-    version: 1,
+    format: 'chronicles-decree-backup',
+    version: 2,
     created_at: now,
+    app_version: '0.1.0-mock',
     files: [
-      { path: 'system.db', size: 40960, sha256: 'c'.repeat(64) },
+      { path: 'App_Core.db', size: 40960, sha256: 'c'.repeat(64) },
       { path: 'profile.db', size: 143360, sha256: 'd'.repeat(64) },
     ],
   };
@@ -1523,6 +1656,7 @@ handlers['admin.backups.create'] = () => {
     manifest,
   };
   state.backups.push(backup);
+  addAudit(ctx.auth.account.id, 'backup_created', { name: backup.name });
   return ok({ backup: backupSummary(backup) });
 };
 
@@ -1537,6 +1671,7 @@ handlers['admin.backups.delete'] = (ctx) => {
   const index = state.backups.findIndex((b) => b.name === name);
   if (index === -1) throw notFound('backup not found');
   state.backups.splice(index, 1);
+  addAudit(ctx.auth.account.id, 'backup_deleted', { name });
   return empty();
 };
 
@@ -1556,6 +1691,7 @@ handlers['admin.backups.restore'] = (ctx) => {
     staged: `restore-${backup.name}`,
   };
   if (state.syscontrol) markRestartReason('restore_pending', true);
+  addAudit(ctx.auth.account.id, 'backup_restore_staged', { name: backup.name });
   return ok({ pending: cloneJson(state.pendingRestore), restart_required: true });
 };
 
@@ -1794,6 +1930,10 @@ handlers['connections.update'] = (ctx) => {
   }
   const b = ctx.body;
   const next = cloneJson(current);
+  const nextTypeCandidate = b.type !== undefined && b.type !== null ? String(b.type).trim().toLowerCase() : current.type;
+  if (nextTypeCandidate !== current.type && (b.options === undefined || b.options === null)) {
+    throw bad('connection type change requires explicit options', 'options');
+  }
   for (const key of ['name', 'type', 'api_id', 'model', 'tokenizer']) {
     if (b[key] !== undefined && b[key] !== null) next[key] = b[key];
   }
@@ -1861,21 +2001,28 @@ handlers['models.lookup'] = (ctx) => {
   });
 };
 
-handlers['profile.config.get'] = () =>
-  ok({ values: cloneJson(state.profile.values ?? {}), revision: state.profile.revision });
+handlers['profile.config.get'] = () => {
+  validateStoredProfileOrThrow();
+  return ok({ values: cloneJson(state.profile.values ?? {}), revision: state.profile.revision });
+};
+
+handlers['profile.effective.get'] = () => ok({ values: effectiveProfileValues() });
 
 handlers['profile.config.patch'] = (ctx) => {
   const out = applyProfilePatch(ctx, ctx.body.expected_revision, ctx.body.patch, ctx.body.clear);
   return ok({ values: out.values, revision: out.revision });
 };
 
-handlers['profile.effective.get'] = () => ok({ values: effectiveProfileValues() });
+function validateStoredProfileOrThrow() {
+  const err = validateProfileValues(state.profile.values, { connections: state.connections });
+  if (err) throw bad('invalid stored profile config', err);
+}
 
 handlers['defaults.get'] = () =>
   ok({
     configs: cloneJson(state.defaults.configs),
     defines: cloneJson(state.defaults.defines),
-    catalog_hash: state.defaults.catalog_version,
+    catalog_hash: state.defaults.catalog_hash,
     skipped: state.defaults.skipped === true,
     provenance: buildDefaultsProvenance(),
   });
@@ -1893,19 +2040,21 @@ handlers['profile.seeds.apply'] = () => {
     state.profile.updated_at = tick();
   }
   applied.sort();
-  return ok({ applied, catalog_hash: state.defaults.catalog_version });
+  return ok({ applied, catalog_hash: state.defaults.catalog_hash });
 };
 
 handlers['profile.seeds.skip'] = () => {
   state.defaults.skipped = true;
   state.defaults.skippedAt = tick();
-  return ok({ skipped: true, catalog_hash: state.defaults.catalog_version });
+  return ok({ skipped: true, catalog_hash: state.defaults.catalog_hash });
 };
 
 handlers['profile.seeds.reimport'] = (ctx) => {
   const units = Array.isArray(ctx.body.units) ? ctx.body.units : [];
   const leaves = Array.isArray(ctx.body.leaves) ? ctx.body.leaves : [];
-  const unitByID = new Map(Object.entries(state.defaultsValues ?? {}));
+  const unitByID = new Map(
+    (defaultsSnapshot.profile_units ?? []).map((unit) => [unit.id, unit.values]),
+  );
   const leafByPath = new Map(flattenLeaves(state.defaultsValues ?? {}, '', []));
   for (const raw of units) {
     const id = String(raw ?? '').trim();
@@ -1936,7 +2085,7 @@ handlers['profile.seeds.reimport'] = (ctx) => {
     applied: uniqueApplied,
     values: cloneJson(state.profile.values),
     revision: state.profile.revision,
-    catalog_hash: state.defaults.catalog_version,
+    catalog_hash: state.defaults.catalog_hash,
   });
 };
 
@@ -1952,7 +2101,7 @@ handlers['profile.reset'] = (ctx) => {
   return ok({
     values: cloneJson(state.profile.values),
     revision: state.profile.revision,
-    catalog_hash: state.defaults.catalog_version,
+    catalog_hash: state.defaults.catalog_hash,
   });
 };
 
@@ -1960,12 +2109,14 @@ handlers['profile.regex.get'] = () =>
   ok({ rules: cloneJson(readProfileRegex()), revision: state.profile.revision });
 
 handlers['profile.regex.put'] = (ctx) => {
-  const request = (ctx.body.rules?.request ?? []).map(normalizeRule);
-  const response = (ctx.body.rules?.response ?? []).map(normalizeRule);
+  const rules = validateRuleSetOrThrow({
+    request: Array.isArray(ctx.body.rules?.request) ? ctx.body.rules.request : [],
+    response: Array.isArray(ctx.body.rules?.response) ? ctx.body.rules.response : [],
+  });
   const out = applyProfilePatch(
     ctx,
     ctx.body.expected_revision,
-    { prompting: { regex: { request, response } } },
+    { prompting: { regex: rules } },
     undefined,
   );
   const stored = readProfileRegex();
@@ -1989,26 +2140,12 @@ handlers['prompting.tokens'] = (ctx) => {
 
 handlers['scroll.shares'] = (ctx) => {
   const b = ctx.body;
-  if (!Number.isInteger(b.mcw) || b.mcw <= 0) {
-    throw bad('invalid scroll shares', `context window (MCW) must be positive: got ${b.mcw}`);
+  if (b.shares !== undefined && b.shares !== null && !isPlainObject(b.shares)) {
+    throw bad('invalid scroll shares', 'shares must be an object');
   }
-  const mode = typeof b.mode === 'string' && b.mode.trim() ? b.mode.trim() : 'simple';
-  const preset = typeof b.preset === 'string' && b.preset.trim() ? b.preset.trim() : 'balanced';
-  if (!['simple', 'advanced'].includes(mode)) throw bad('invalid scroll shares', 'mode must be simple or advanced');
-  const shares = isPlainObject(b.shares) ? b.shares : {};
-  const pct = (key, fallback) =>
-    typeof shares[key] === 'number' && Number.isFinite(shares[key]) ? shares[key] : fallback;
-  const verbatim = Math.max(0, Math.floor(b.mcw * pct('verbatim', 0.72)));
-  const compression = Math.max(0, Math.floor(b.mcw * pct('compression', 0.18)));
-  const reserved = Math.max(0, Math.floor(b.mcw * pct('reserved', 0.05)));
-  const summary = Math.max(0, Math.floor(b.mcw * pct('summary', 0.05)));
-  const targets = {
-    verbatim: verbatim + Math.max(0, b.mcw - (verbatim + compression + reserved + summary)),
-    compression,
-    reserved,
-    summary,
-  };
-  return ok({ mcw: b.mcw, mode, preset, targets, warnings: [] });
+  const result = draftShares(b);
+  if (result.error) throw bad('invalid scroll shares', result.error);
+  return ok(result.value);
 };
 
 handlers['guided.get'] = () => ok(guidedCatalogView());
@@ -2018,65 +2155,21 @@ handlers['guided.preview'] = (ctx) => ok(renderGuidedPreview(ctx.body));
 // --- Handlers: universes, characters, lorebooks, promptbook, quick replies,
 
 function validateLoreSpec(key, rawSpec) {
-  if (!isPlainObject(rawSpec)) {
-    throw bad('invalid lore entry spec', `${key}: spec must be a JSON object`);
-  }
-  const allowed = [
-    'enabled',
-    'description',
-    'compressed',
-    'compressed_at',
-    'compressed_model',
-    'transient',
-    'priority',
-    'ignore_budget',
-    'surfaces',
-    'scope',
-    'turn_type',
-    'on_turn_count',
-    'probability',
-    'match',
-  ];
-  for (const name of Object.keys(rawSpec)) {
-    if (!allowed.includes(name)) throw bad('invalid lore entry spec', `${key}: unknown field "${name}"`);
-  }
-  if (typeof rawSpec.description !== 'string' || rawSpec.description.trim() === '') {
-    throw bad('invalid lore entry spec', `${key}: description is required`);
-  }
-  if (rawSpec.enabled !== undefined && rawSpec.enabled !== null && typeof rawSpec.enabled !== 'boolean') {
-    throw bad('invalid lore entry spec', `${key}: enabled must be a boolean`);
-  }
-  if (rawSpec.transient !== undefined && typeof rawSpec.transient !== 'boolean') {
-    throw bad('invalid lore entry spec', `${key}: transient must be a boolean`);
-  }
-  if (rawSpec.ignore_budget !== undefined && typeof rawSpec.ignore_budget !== 'boolean') {
-    throw bad('invalid lore entry spec', `${key}: ignore_budget must be a boolean`);
-  }
-  if (rawSpec.priority !== undefined && rawSpec.priority !== null && !Number.isInteger(rawSpec.priority)) {
-    throw bad('invalid lore entry spec', `${key}: priority must be an integer`);
-  }
-  if (rawSpec.probability !== undefined && rawSpec.probability !== null) {
-    if (typeof rawSpec.probability !== 'number' || rawSpec.probability < 0 || rawSpec.probability > 100) {
-      throw bad('invalid lore entry spec', `${key}: probability must be 0..100`);
-    }
-  }
-  if (rawSpec.turn_type !== undefined && rawSpec.turn_type !== null) {
-    if (!['user', 'universe', 'any'].includes(rawSpec.turn_type)) {
-      throw bad('invalid lore entry spec', `${key}: turn_type must be user|universe|any`);
-    }
-  }
-  if (rawSpec.surfaces !== undefined && rawSpec.surfaces !== null) {
-    if (!Array.isArray(rawSpec.surfaces) || rawSpec.surfaces.some((s) => !['user', 'party', 'universe'].includes(s))) {
-      throw bad('invalid lore entry spec', `${key}: invalid surfaces`);
-    }
-  }
-  if (rawSpec.scope !== undefined && rawSpec.scope !== null && !isPlainObject(rawSpec.scope)) {
-    throw bad('invalid lore entry spec', `${key}: scope must be a JSON object`);
-  }
-  if (rawSpec.match !== undefined && rawSpec.match !== null && !isPlainObject(rawSpec.match)) {
-    throw bad('invalid lore entry spec', `${key}: match must be a JSON object`);
-  }
-  return cloneJson(rawSpec);
+  const res = validateLoreSpecContract(key, rawSpec);
+  if (res.error) throw bad('invalid lore entry spec', `${key}: ${res.error}`);
+  return cloneJson(res.value);
+}
+
+function validateCharacterEntryBlock(role, raw) {
+  if (!isPlainObject(raw)) throw bad('invalid character data', `${role} must be a JSON object`);
+  const copy = cloneJson(raw);
+  if (typeof copy.description !== 'string') throw bad('invalid character data', `${role}.description must be a string`);
+  if (copy.description.trim() === '') copy.description = '';
+  const sanitized = { ...copy, description: copy.description.trim() || role };
+  const res = validateLoreSpecContract(role, sanitized);
+  if (res.error) throw bad('invalid character data', `${role}: ${res.error}`);
+  res.value.description = copy.description;
+  return res.value;
 }
 
 function validateScopeArray(scope) {
@@ -2129,9 +2222,17 @@ function validateCardData(data) {
           throw bad('invalid universe data', `scenarios[${i}].greetings must be an array of strings`);
         }
       }
-      if (sc.scope !== undefined) sc.scope = validateScopeArray(sc.scope);
+      delete sc.scope;
+      delete sc.order;
+      delete sc.enabled;
       if (sc.instruction !== undefined && typeof sc.instruction !== 'string') {
         throw bad('invalid universe data', `scenarios[${i}].instruction must be a string`);
+      }
+      if (sc.post_instruction !== undefined && typeof sc.post_instruction !== 'string') {
+        throw bad('invalid universe data', `scenarios[${i}].post_instruction must be a string`);
+      }
+      if (sc.image_style !== undefined && typeof sc.image_style !== 'string') {
+        throw bad('invalid universe data', `scenarios[${i}].image_style must be a string`);
       }
     });
   }
@@ -2163,28 +2264,33 @@ function validateCardData(data) {
         throw bad('cast name is required', `data.cast[${i}].name`);
       }
       row.name = row.name.trim();
-      if (!isPlainObject(row.description) || typeof row.description.content !== 'string') {
-        throw bad('invalid universe data', `data.cast[${i}].description must be an object with content`);
+      row.description = validateCharacterEntryBlock('description', row.description ?? { description: '' });
+      row.notes = validateCharacterEntryBlock('notes', row.notes ?? { description: '' });
+      if (row.character_id !== undefined && row.character_id !== null) {
+        row.character_id = String(row.character_id).trim();
       }
-      if (!isPlainObject(row.notes) || typeof row.notes.content !== 'string') {
-        throw bad('invalid universe data', `data.cast[${i}].notes must be an object with content`);
+      if (Array.isArray(row.entries)) {
+        const seenEntries = new Set();
+        row.entries.forEach((entry, j) => {
+          if (!isPlainObject(entry)) throw bad('invalid universe data', `data.cast[${i}].entries[${j}] must be an object`);
+          const entryKey = typeof entry.key === 'string' ? entry.key.trim() : '';
+          if (!entryKey) throw bad('lore entry key is required', `data.cast[${i}].entries[${j}].key`);
+          if (seenEntries.has(entryKey)) throw bad('duplicate lore entry key', entryKey);
+          seenEntries.add(entryKey);
+          entry.key = entryKey;
+          if (!Number.isInteger(entry.position)) entry.position = j;
+          entry.spec = validateLoreSpec(entryKey, entry.spec);
+        });
       }
     });
   }
+  if (out.regex !== undefined && out.regex !== null) {
+    const regexErr = validateCardRegex(out.regex);
+    if (regexErr) throw bad('invalid card regex', regexErr);
+  }
   if (out.extensions !== undefined) {
-    if (!Array.isArray(out.extensions)) throw bad('invalid universe data', 'extensions must be an array');
-    const seen = new Set();
-    out.extensions.forEach((def, i) => {
-      if (!isPlainObject(def)) throw bad('invalid extension definition', `data.extensions[${i}] must be an object`);
-      const uid = typeof def.ext_uid === 'string' ? def.ext_uid.trim() : '';
-      if (!uid) throw bad('extension definition ext_uid is required', `data.extensions[${i}].ext_uid`);
-      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(uid)) {
-        throw bad('invalid extension definition', `extension.ext_uid "${uid}" is invalid`);
-      }
-      if (seen.has(uid)) throw bad('duplicate extension definition ext_uid', uid);
-      seen.add(uid);
-      def.ext_uid = uid;
-    });
+    const extErr = validateExtensionDefinitions(out.extensions);
+    if (extErr) throw bad('invalid extension definition', extErr);
   }
   return out;
 }
@@ -2193,10 +2299,7 @@ function validateSheetData(data) {
   if (!isPlainObject(data)) throw bad('invalid character data', 'data must be a JSON object');
   const out = cloneJson(data);
   for (const field of ['description', 'notes']) {
-    const entry = out[field];
-    if (!isPlainObject(entry) || typeof entry.content !== 'string') {
-      throw bad('invalid character data', `${field} must be an object with content`);
-    }
+    if (out[field] !== undefined) out[field] = validateCharacterEntryBlock(field, out[field]);
   }
   if (out.entries !== undefined) {
     if (!Array.isArray(out.entries)) throw bad('invalid character data', 'entries must be an array');
@@ -3049,7 +3152,9 @@ handlers['shared.files.download'] = (ctx) => {
       : ext === '.md' || ext === '.txt'
         ? 'text/plain; charset=utf-8'
         : 'application/zstd';
-  sendBytes(ctx.res, 200, ctx.reqId, info.content, contentType);
+  sendBytes(ctx.res, 200, ctx.reqId, info.content, contentType, {
+    'Cache-Control': 'private, no-store',
+  });
   return undefined;
 };
 
@@ -3083,8 +3188,8 @@ function templateItemFor(kind, name) {
     tags: ['template'],
     persona: false,
     data: {
-      description: { content: `${tpl.display_name} template description.` },
-      notes: { content: `${tpl.display_name} template notes.` },
+      description: { description: `${tpl.display_name} template description.` },
+      notes: { description: `${tpl.display_name} template notes.` },
     },
   };
 }
@@ -3700,126 +3805,16 @@ function settingsValidationError(key, reason) {
   return bad('invalid chat settings', `${key}: ${reason}`);
 }
 
-function parseBoolMap(value, key) {
-  if (!isPlainObject(value)) throw settingsValidationError(key, 'must be an object of booleans');
-  const out = {};
-  for (const [k, v] of Object.entries(value)) {
-    if (typeof v !== 'boolean') throw settingsValidationError(key, 'must be an object of booleans');
-    out[k] = v;
-  }
-  return out;
+function parseChatSettingForPatch(key, value) {
+  if (!CHAT_SETTING_SPECS.has(key)) throw settingsValidationError(key, 'unknown key');
+  const parsed = parseChatSettingValue(key, value);
+  if (parsed.error) throw bad('invalid chat settings', parsed.error);
+  return parsed.value;
 }
 
-function parseStringArray(value, key) {
-  if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
-    throw settingsValidationError(key, 'must be a string array');
-  }
-  return [...value];
-}
-
-function parseRefArray(value, key) {
-  if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) {
-    throw settingsValidationError(key, 'must be a string array');
-  }
-  const out = [];
-  const seen = new Set();
-  for (const raw of value) {
-    const ref = raw.trim();
-    if (!ref || seen.has(ref)) continue;
-    seen.add(ref);
-    out.push(ref);
-  }
-  return out;
-}
-
-function parseChatSettingValue(key, value) {
-  if (value === null || value === undefined) {
-    throw settingsValidationError(key, 'null is not allowed; use clear');
-  }
-  const stringKeys = ['universe_id', 'scenario', 'connection_id', 'image.connection_id'];
-  if (stringKeys.includes(key)) {
-    if (typeof value !== 'string') throw settingsValidationError(key, 'must be a string');
-    return value.trim();
-  }
-  const refArrayKeys = ['promptbook.refs'];
-  if (refArrayKeys.includes(key)) return parseRefArray(value, key);
-  const stringArrayKeys = ['greetings', 'regex.disabled'];
-  if (stringArrayKeys.includes(key)) return parseStringArray(value, key);
-  const intRules = {
-    greeting_index: 0,
-    'context.settings.max_tokens': 1,
-    'context.settings.rebuild_turns': 0,
-    'image.max_tokens': 1,
-    'image.max_turns': 1,
-    'image.width': 1,
-    'image.height': 1,
-    'image.steps': 1,
-    'history.main_turns': 1,
-    'history.older_turns': 1,
-    'history.main_images': 1,
-    'history.older_images': 1,
-  };
-  if (Object.prototype.hasOwnProperty.call(intRules, key)) {
-    if (!Number.isInteger(value)) throw settingsValidationError(key, 'must be an integer');
-    if (value < intRules[key]) {
-      throw settingsValidationError(
-        key,
-        intRules[key] === 0 ? 'must be >= 0' : 'must be > 0',
-      );
-    }
-    return value;
-  }
-  if (key === 'image.cfg') {
-    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-      throw settingsValidationError(key, 'must be > 0');
-    }
-    return value;
-  }
-  if (key === 'toggles.instructions' || key === 'toggles.promptbook') {
-    return parseBoolMap(value, key);
-  }
-  if (key === 'actions.toggles.db' || key === 'party.enabled') {
-    if (typeof value !== 'boolean') throw settingsValidationError(key, 'must be a boolean');
-    return value;
-  }
-  if (key.startsWith('party.')) {
-    if (['party.response_connection_id', 'party.generation_connection_id', 'party.user_character_id'].includes(key)) {
-      if (typeof value !== 'string') throw settingsValidationError(key, 'must be a string');
-      return value.trim();
-    }
-    return cloneJson(value);
-  }
-  throw settingsValidationError(key, 'unknown key');
-}
-
-const KNOWN_CHAT_SETTING_KEYS = new Set([
-  'universe_id',
-  'scenario',
-  'connection_id',
-  'promptbook.refs',
-  'greetings',
-  'greeting_index',
-  'context.settings.max_tokens',
-  'context.settings.rebuild_turns',
-  'toggles.instructions',
-  'toggles.promptbook',
-  'regex.disabled',
-  'actions.toggles.db',
-  'image.connection_id',
-  'image.max_tokens',
-  'image.max_turns',
-  'image.width',
-  'image.height',
-  'image.steps',
-  'image.cfg',
-  'history.main_turns',
-  'history.older_turns',
-  'history.main_images',
-  'history.older_images',
-  'party.enabled',
-]);
-
-function validateChatSettingsResult(values) {
+function validateChatSettingsResultForChat(values) {
+  const err = validateChatSettingsResult(values, { connections: state.connections });
+  if (err) throw bad('invalid chat settings', err);
   const universeId = typeof values.universe_id === 'string' ? values.universe_id.trim() : '';
   const universe = universeId ? state.universes.find((u) => u.id === universeId) : null;
   if (universeId && !universe) throw settingsValidationError('universe_id', 'universe not found');
@@ -3831,12 +3826,6 @@ function validateChatSettingsResult(values) {
       throw settingsValidationError('scenario', 'scenario not found in universe card');
     }
   }
-  for (const key of ['connection_id', 'image.connection_id']) {
-    const connId = typeof values[key] === 'string' ? values[key].trim() : '';
-    if (connId && !state.connections.some((c) => c.id === connId)) {
-      throw settingsValidationError(key, 'connection not found');
-    }
-  }
   if (Array.isArray(values['promptbook.refs'])) {
     for (const ref of values['promptbook.refs']) {
       if (!state.promptbook.some((e) => e.id === ref)) {
@@ -3844,30 +3833,37 @@ function validateChatSettingsResult(values) {
       }
     }
   }
-  const greetings = Array.isArray(values.greetings) ? values.greetings : [];
-  const idx = Number.isInteger(values.greeting_index) ? values.greeting_index : 0;
-  if (greetings.length === 0) {
-    if (idx !== 0) throw settingsValidationError('greeting_index', 'must be 0 when greetings is empty');
-  } else if (idx < 0 || idx >= greetings.length) {
-    throw settingsValidationError('greeting_index', 'out of range for greetings');
+  if (Array.isArray(values['lorebook.refs'])) {
+    for (const ref of values['lorebook.refs']) {
+      if (!state.lorebooks.some((b) => b.id === ref)) {
+        throw settingsValidationError('lorebook.refs', `lorebook not found: ${ref}`);
+      }
+    }
   }
 }
 
 function deriveStarred(chat, note) {
   let title = '';
   let text = '';
+  let missing = false;
   if (note.book_scope === 'chat') {
     const entry = (chat.entries?.[note.lorebook_id] ?? []).find((e) => e.id === note.entry_id);
     if (entry) {
       title = entry.key;
       text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
+    } else {
+      missing = true;
     }
   } else if (note.book_scope === 'profile') {
     const entry = (state.lorebookEntries[note.lorebook_id] ?? []).find((e) => e.id === note.entry_id);
     if (entry) {
       title = entry.key;
       text = typeof entry.spec?.description === 'string' ? entry.spec.description : '';
+    } else {
+      missing = true;
     }
+  } else {
+    missing = true;
   }
   return {
     id: note.id,
@@ -3877,8 +3873,9 @@ function deriveStarred(chat, note) {
     position: note.position,
     enabled: note.enabled !== false,
     comment: note.comment ?? '',
-    title,
-    text,
+    title: missing ? '' : title,
+    text: missing ? '' : text,
+    missing,
     created_at: note.created_at,
     updated_at: note.updated_at,
     revision: note.revision ?? 1,
@@ -3886,7 +3883,7 @@ function deriveStarred(chat, note) {
 }
 
 function starredNoteDto(note) {
-  return {
+  const out = {
     id: note.id,
     entry_id: note.entry_id,
     lorebook_id: note.lorebook_id,
@@ -3896,10 +3893,12 @@ function starredNoteDto(note) {
     comment: note.comment ?? '',
     title: note.title ?? '',
     text: note.text ?? '',
+    missing: note.missing === true,
     created_at: note.created_at,
     updated_at: note.updated_at,
     revision: note.revision ?? 1,
   };
+  return out;
 }
 
 function sortedStarred(chat) {
@@ -3932,9 +3931,23 @@ handlers['chats.create'] = (ctx) => {
   const universeId = String(b.universe_id ?? '').trim();
   const scenario = String(b.scenario ?? '').trim();
   const connectionId = String(b.connection_id ?? '').trim();
-  const promptbookRefs = Array.isArray(b.promptbook_refs)
-    ? b.promptbook_refs.map((r) => String(r).trim()).filter(Boolean)
+  const profileValues = effectiveProfileValues();
+  const profilePB = Array.isArray(profileValues?.prompting?.promptbook)
+    ? profileValues.prompting.promptbook
     : [];
+  const profileLore = Array.isArray(profileValues?.prompting?.lorebook)
+    ? profileValues.prompting.lorebook
+    : [];
+  const mergeRefs = (base, extra) => {
+    const out = [];
+    for (const raw of [...(base ?? []), ...(extra ?? [])]) {
+      const ref = String(raw ?? '').trim();
+      if (ref && !out.includes(ref)) out.push(ref);
+    }
+    return out;
+  };
+  const promptbookRefs = mergeRefs(profilePB, b.promptbook_refs ?? []);
+  const lorebookRefs = mergeRefs(profileLore, b.lorebook_refs ?? []);
   const universe = universeId ? findUniverse(universeId) : null;
   if (universeId && !universe) {
     throw bad('invalid chat creation', 'universe_id: universe not found');
@@ -3946,16 +3959,19 @@ handlers['chats.create'] = (ctx) => {
     if (!sc) throw bad('invalid chat creation', 'scenario: scenario not found in universe card');
     greetings = Array.isArray(sc.greetings) ? [...sc.greetings] : [];
   }
-  if (connectionId && !state.connections.some((c) => c.id === connectionId)) {
-    throw bad('invalid chat creation', 'connection_id: connection not found');
+  if (connectionId) {
+    const conn = state.connections.find((c) => c.id === connectionId);
+    if (!conn) throw bad('invalid chat creation', 'connection_id: connection not found');
+    if (conn.type !== 'chat') throw bad('invalid chat creation', 'connection_id: must reference a chat connection');
   }
-  const uniqueRefs = [];
   for (const ref of promptbookRefs) {
-    if (!uniqueRefs.includes(ref)) uniqueRefs.push(ref);
-  }
-  for (const ref of uniqueRefs) {
     if (!state.promptbook.some((e) => e.id === ref)) {
       throw bad('invalid chat creation', 'promptbook.refs: promptbook entry not found');
+    }
+  }
+  for (const ref of lorebookRefs) {
+    if (!state.lorebooks.some((b) => b.id === ref)) {
+      throw bad('invalid chat creation', 'lorebook.refs: lorebook not found');
     }
   }
   let greetingIndex = 0;
@@ -3968,8 +3984,47 @@ handlers['chats.create'] = (ctx) => {
   } else if (greetingIndex >= greetings.length) {
     throw bad('invalid chat creation', 'greeting_index out of range');
   }
+  const personaId = typeof profileValues?.party?.user_character_id === 'string'
+    ? profileValues.party.user_character_id.trim()
+    : '';
+  let userName = '';
+  if (personaId) {
+    const sheet = findCharacter(personaId);
+    if (!sheet) throw bad('invalid profile persona', `character not found: ${personaId}`);
+    userName = sheet.display_name;
+  }
   const now = tick();
   const chatId = allocId('c');
+  // Seed the party roster from the active card cast rows (card order).
+  const members = [];
+  let nextMemberSeq = 1;
+  for (const row of universe?.data?.cast ?? []) {
+    const castName = String(row.name ?? '').trim();
+    if (!castName) throw bad('invalid chat creation', 'universe cast name is required');
+    const charId = String(row.character_id ?? '').trim();
+    if (charId && !findCharacter(charId)) {
+      throw bad('invalid chat creation', `universe cast character not found: ${charId}`);
+    }
+    const id = String(nextMemberSeq);
+    nextMemberSeq += 1;
+    members.push({
+      id,
+      name: castName,
+      character_id: charId,
+      enabled: true,
+      present: false,
+      trigger_mode: 'normal',
+      triggers: [],
+      toggles: {},
+      toggle_state: {},
+      last_spoke_turn: 0,
+      connection_id: '',
+      overrides: {},
+      created_at: now,
+      updated_at: now,
+      revision: 1,
+    });
+  }
   const chat = {
     id: chatId,
     name,
@@ -3980,10 +4035,11 @@ handlers['chats.create'] = (ctx) => {
       values: {
         universe_id: universeId,
         scenario,
-        connection_id: connectionId,
-        'promptbook.refs': uniqueRefs,
+        'promptbook.refs': promptbookRefs,
+        'lorebook.refs': lorebookRefs,
         greetings,
         greeting_index: greetingIndex,
+        ...(connectionId ? { connection_id: connectionId } : {}),
       },
       revision: 1,
       updated_at: now,
@@ -3992,8 +4048,8 @@ handlers['chats.create'] = (ctx) => {
     images: [],
     stages: [],
     party: {
-      user: { name: 'The Traveller', character_id: '' },
-      members: [],
+      user: { name: userName, character_id: personaId },
+      members,
       order: 'roster',
       response_mode: 'individual',
       universe_reaction: 'off',
@@ -4368,26 +4424,104 @@ handlers['chats.settings.update'] = (ctx) => {
   const normalizedPatch = {};
   for (const [rawKey, value] of Object.entries(patch)) {
     const key = String(rawKey).trim();
-    if (!KNOWN_CHAT_SETTING_KEYS.has(key) && !key.startsWith('party.')) {
-      throw settingsValidationError(key, 'unknown key');
-    }
-    normalizedPatch[key] = parseChatSettingValue(key, value);
+    normalizedPatch[key] = parseChatSettingForPatch(key, value);
   }
   const clearSet = new Set();
   for (const rawKey of clear) {
     const key = String(rawKey ?? '').trim();
-    if (!KNOWN_CHAT_SETTING_KEYS.has(key) && !key.startsWith('party.')) {
-      throw settingsValidationError(key, 'unknown key');
-    }
+    if (!CHAT_SETTING_SPECS.has(key)) throw settingsValidationError(key, 'unknown key');
     clearSet.add(key);
   }
-  const next = { ...cloneJson(chat.settings.values) };
+  const before = cloneJson(chat.settings.values);
+  const next = { ...before };
   for (const [key, value] of Object.entries(normalizedPatch)) {
     if (clearSet.has(key)) continue;
     next[key] = value;
   }
   for (const key of clearSet) delete next[key];
-  validateChatSettingsResult(next);
+  const explicitGreetings =
+    Object.prototype.hasOwnProperty.call(normalizedPatch, 'greetings') && !clearSet.has('greetings')
+      ? true
+      : clearSet.has('greetings');
+  const explicitGreetingIndex =
+    Object.prototype.hasOwnProperty.call(normalizedPatch, 'greeting_index') && !clearSet.has('greeting_index')
+      ? true
+      : clearSet.has('greeting_index');
+  const scenarioChanged =
+    String(before.universe_id ?? '').trim() !== String(next.universe_id ?? '').trim() ||
+    String(before.scenario ?? '').trim() !== String(next.scenario ?? '').trim();
+  if (scenarioChanged && !explicitGreetings) {
+    const universe = state.universes.find((u) => u.id === String(next.universe_id ?? '').trim());
+    const sc = (universe?.data?.scenarios ?? []).find((s) => s.name === String(next.scenario ?? '').trim());
+    next.greetings = Array.isArray(sc?.greetings) ? [...sc.greetings] : [];
+    if (!explicitGreetingIndex) next.greeting_index = 0;
+  }
+  validateChatSettingsResultForChat(next);
+  const greetingAffecting = ['greetings', 'greeting_index', 'universe_id', 'scenario'].some(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(normalizedPatch, key) ||
+      clearSet.has(key) ||
+      stableStringify(before[key]) !== stableStringify(next[key]),
+  );
+  if (greetingAffecting) throwLiveActionConflict(chat.id);
+  const greetings = Array.isArray(next.greetings) ? next.greetings : [];
+  const idx = Number.isInteger(next.greeting_index) ? next.greeting_index : 0;
+  const sorted = deriveChatRows(chat);
+  const greetingRows = sorted.filter((r) => r.origin === 'greeting');
+  const newestGreeting = greetingRows.length > 0 ? greetingRows[greetingRows.length - 1] : null;
+  const tail = sorted.length > 0 ? sorted[sorted.length - 1] : null;
+  const hasStory = sorted.some((r) => r.origin !== 'greeting');
+  const now = tick();
+  if (greetings.length > 0) {
+    const opener = greetings[idx] ?? greetings[0] ?? '';
+    const universe = state.universes.find((u) => u.id === String(next.universe_id ?? '').trim());
+    const author = universe?.display_name || universe?.name || 'Assistant';
+    if (scenarioChanged) {
+      if (!hasStory) {
+        if (newestGreeting) {
+          newestGreeting.text = opener;
+          newestGreeting.updated_at = now;
+          newestGreeting.revision += 1;
+        } else {
+          addChatRow(chat, {
+            position: nextFreePosition(chat),
+            role: 'assistant',
+            author,
+            text: opener,
+            origin: 'greeting',
+            meta: { phase: 'greeting' },
+          });
+        }
+      } else if (tail && tail.origin === 'greeting') {
+        tail.text = opener;
+        tail.updated_at = now;
+        tail.revision += 1;
+      } else {
+        addChatRow(chat, {
+          position: nextFreePosition(chat),
+          role: 'assistant',
+          author,
+          text: opener,
+          origin: 'greeting',
+          meta: { phase: 'greeting' },
+        });
+      }
+    } else if (newestGreeting) {
+      newestGreeting.text = opener;
+      newestGreeting.updated_at = now;
+      newestGreeting.revision += 1;
+    } else {
+      addChatRow(chat, {
+        position: nextFreePosition(chat),
+        role: 'assistant',
+        author,
+        text: opener,
+        origin: 'greeting',
+        meta: { phase: 'greeting' },
+      });
+    }
+    deriveChatRows(chat);
+  }
   chat.settings.values = next;
   chat.settings.revision += 1;
   chat.settings.updated_at = tick();
@@ -4643,6 +4777,9 @@ handlers['chats.starred.update'] = (ctx) => {
   if (ctx.body.expected_revision !== note.revision) {
     throw conflict('starred note revision conflict', derivedCurrent);
   }
+  if (derivedCurrent.missing) {
+    throw bad('invalid starred note', 'missing starred note is remove-only');
+  }
   const b = ctx.body;
   if (b.position !== undefined && b.position !== null && b.position < 0) {
     throw bad('invalid starred note', 'position must be >= 0');
@@ -4651,6 +4788,9 @@ handlers['chats.starred.update'] = (ctx) => {
   const textPatch = b.text !== undefined && b.text !== null ? b.text : null;
   if ((titlePatch !== null || textPatch !== null) && note.book_scope !== 'chat') {
     throw bad('invalid starred note', 'title/text can only be patched for chat-scope notes');
+  }
+  if (b.promote && note.book_scope !== 'chat') {
+    throw bad('invalid starred note', 'only chat-scope starred notes can be promoted');
   }
   const now = tick();
   if (note.book_scope === 'chat') {
@@ -4680,6 +4820,13 @@ handlers['chats.starred.update'] = (ctx) => {
     if (b.enabled !== undefined && b.enabled !== null) {
       const spec = cloneJson(entry.spec);
       spec.enabled = b.enabled;
+      entry.spec = validateLoreSpec(entry.key, spec);
+      entryChanged = true;
+    }
+    if (b.promote) {
+      const spec = cloneJson(entry.spec);
+      delete spec.transient;
+      delete spec.ignore_budget;
       entry.spec = validateLoreSpec(entry.key, spec);
       entryChanged = true;
     }
@@ -4749,43 +4896,180 @@ handlers['chats.party.get'] = (ctx) => {
   return ok({ party: partyDto(chat) });
 };
 
+const PARTY_ORDERS = new Set(['roster', 'random']);
+const PARTY_RESPONSE_MODES = new Set(['individual', 'individual-turn', 'grouped']);
+const PARTY_UNIVERSE_REACTIONS = new Set(['off', 'user', 'grouped', 'individual']);
+const PARTY_TRIGGER_MODES = new Set(['normal', 'sticky']);
+const PARTY_OVERRIDE_KEYS = new Set(['response_connection_id', 'generation_connection_id', 'instruction_append']);
+
+function partyConnectionOrThrow(id, label) {
+  const ref = String(id ?? '').trim();
+  if (!ref) return '';
+  const conn = state.connections.find((c) => c.id === ref);
+  if (!conn) throw bad('invalid party', `${label}: connection not found`);
+  if (conn.type !== 'chat') throw bad('invalid party', `${label}: must reference a chat connection`);
+  return ref;
+}
+
+function validatePartyTriggerToken(token, toggles, label) {
+  if (typeof token !== 'string') throw bad('invalid party', `${label}: trigger must be a string`);
+  const text = token.trim();
+  if (!text) throw bad('invalid party', `${label}: trigger must not be blank`);
+  if (text === 'always') return text;
+  const colon = text.indexOf(':');
+  if (colon === -1) return text; // active-label fallback tokens are allowed
+  const prefix = text.slice(0, colon);
+  const rest = text.slice(colon + 1);
+  if (prefix === 'keyword') {
+    if (!rest.split(',').some((part) => part.trim() !== '')) throw bad('invalid party', `${label}: keyword trigger requires a keyword`);
+    return text;
+  }
+  if (prefix === 'turn') {
+    const parts = rest.split(':');
+    if (parts.length !== 2 || !['universe', 'round', 'any'].includes(parts[0])) {
+      throw bad('invalid party', `${label}: invalid turn trigger "${text}"`);
+    }
+    if (!/^\d+$/.test(parts[1]) || Number.parseInt(parts[1], 10) < 1) {
+      throw bad('invalid party', `${label}: invalid turn interval "${text}"`);
+    }
+    return text;
+  }
+  if (prefix === 'probability') {
+    const n = Number(rest);
+    if (rest.trim() === '' || !Number.isFinite(n) || n < 0 || n > 1) {
+      throw bad('invalid party', `${label}: probability trigger must be 0..1`);
+    }
+    return text;
+  }
+  if (prefix === 'toggle') {
+    const name = rest.trim();
+    if (!name) throw bad('invalid party', `${label}: toggle trigger requires a name`);
+    if (!Object.prototype.hasOwnProperty.call(toggles, name)) {
+      throw bad('invalid party', `${label}: toggle trigger "${name}" is not declared`);
+    }
+    return text;
+  }
+  throw bad('invalid party', `${label}: unknown trigger prefix "${prefix}"`);
+}
+
 handlers['chats.party.put'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   if (ctx.body.expected_revision !== chat.party.revision) {
     throw conflict('party revision conflict', partyDto(chat));
   }
   const b = ctx.body;
+  const order = String(b.order ?? '').trim();
+  const responseMode = String(b.response_mode ?? '').trim();
+  const universeReaction = String(b.universe_reaction ?? '').trim();
+  if (!PARTY_ORDERS.has(order)) throw bad('invalid party', 'order must be roster or random');
+  if (!PARTY_RESPONSE_MODES.has(responseMode)) {
+    throw bad('invalid party', 'response_mode must be individual, individual-turn, or grouped');
+  }
+  if (!PARTY_UNIVERSE_REACTIONS.has(universeReaction)) {
+    throw bad('invalid party', 'universe_reaction must be off, user, grouped, or individual');
+  }
   const now = tick();
   const existingById = new Map((chat.party.members ?? []).map((m) => [m.id, m]));
-  const members = b.members.map((m) => {
-    const prev = existingById.get(m.id);
-    if (m.connection_id && !state.connections.some((c) => c.id === m.connection_id)) {
-      throw bad('invalid party member', `connection "${m.connection_id}" not found`);
+  const submittedIds = new Set();
+  let userName = String(b.user?.name ?? '').trim();
+  const userCharacterId = String(b.user?.character_id ?? '').trim();
+  if (userCharacterId) {
+    const sheet = findCharacter(userCharacterId);
+    if (!sheet) throw bad('invalid party', 'user character not found');
+    if (!userName) userName = sheet.display_name;
+  }
+  const members = (b.members ?? []).map((m, index) => {
+    const memberId = String(m.id ?? '').trim();
+    let prev = null;
+    if (memberId) {
+      prev = existingById.get(memberId) ?? null;
+      if (!prev) throw bad('invalid party', `unknown party member id "${memberId}"`);
+    }
+    let id = memberId;
+    if (!id) {
+      do {
+        id = allocId('pm');
+      } while (existingById.has(id) || submittedIds.has(id));
+    }
+    if (submittedIds.has(id)) throw bad('invalid party', `duplicate party member id "${id}"`);
+    submittedIds.add(id);
+    const characterId = String(m.character_id ?? '').trim();
+    let name = String(m.name ?? '').trim();
+    if (characterId) {
+      const sheet = findCharacter(characterId);
+      if (!sheet) throw bad('invalid party', `member[${index}]: character not found`);
+      if (!name) name = sheet.display_name;
+    }
+    const connectionId = partyConnectionOrThrow(m.connection_id, `member[${index}].connection_id`);
+    const triggerModeRaw = String(m.trigger_mode ?? '').trim();
+    const triggerMode = triggerModeRaw === '' ? 'normal' : triggerModeRaw;
+    if (!PARTY_TRIGGER_MODES.has(triggerMode)) {
+      throw bad('invalid party', `member[${index}]: trigger_mode must be normal or sticky`);
+    }
+    const toggles = {};
+    const seenToggles = new Set();
+    for (const [rawKey, value] of Object.entries(m.toggles ?? {})) {
+      const key = String(rawKey).trim();
+      if (!key) throw bad('invalid party', `member[${index}]: toggle name must not be blank`);
+      if (seenToggles.has(key)) throw bad('invalid party', `member[${index}]: duplicate toggle "${key}"`);
+      if (typeof value !== 'boolean') throw bad('invalid party', `member[${index}]: toggle values must be booleans`);
+      seenToggles.add(key);
+      toggles[key] = value;
+    }
+    const triggers = (Array.isArray(m.triggers) ? m.triggers : []).map((token, j) =>
+      validatePartyTriggerToken(token, toggles, `member[${index}].triggers[${j}]`),
+    );
+    const toggleState = {};
+    const seenState = new Set();
+    for (const [rawKey, value] of Object.entries(m.toggle_state ?? {})) {
+      const key = String(rawKey).trim();
+      if (!key) throw bad('invalid party', `member[${index}]: toggle_state key must not be blank`);
+      if (seenState.has(key)) throw bad('invalid party', `member[${index}]: duplicate toggle_state key "${key}"`);
+      if (!Object.prototype.hasOwnProperty.call(toggles, key)) {
+        throw bad('invalid party', `member[${index}]: toggle_state key "${key}" is not declared`);
+      }
+      if (typeof value !== 'boolean') throw bad('invalid party', `member[${index}]: toggle_state values must be booleans`);
+      seenState.add(key);
+      toggleState[key] = value;
+    }
+    const overrides = {};
+    for (const [rawKey, value] of Object.entries(m.overrides ?? {})) {
+      const key = String(rawKey).trim();
+      if (!PARTY_OVERRIDE_KEYS.has(key)) throw bad('invalid party', `member[${index}]: unknown override "${key}"`);
+      if (typeof value !== 'string') throw bad('invalid party', `member[${index}]: override "${key}" must be a string`);
+      if (key === 'response_connection_id' || key === 'generation_connection_id') {
+        overrides[key] = partyConnectionOrThrow(value, `member[${index}].overrides.${key}`);
+      } else {
+        overrides[key] = value.trim();
+      }
     }
     return {
-      id: m.id,
-      name: m.name,
-      character_id: m.character_id ?? '',
+      id,
+      name,
+      character_id: characterId,
       enabled: m.enabled !== undefined && m.enabled !== null ? m.enabled : prev?.enabled ?? true,
-      present: m.present !== undefined && m.present !== null ? m.present : prev?.present ?? true,
-      trigger_mode: m.trigger_mode ?? 'normal',
-      triggers: Array.isArray(m.triggers) ? [...m.triggers] : [],
-      toggles: cloneJson(m.toggles ?? {}),
-      toggle_state: cloneJson(m.toggle_state ?? {}),
-      last_spoke_turn: m.last_spoke_turn !== undefined && m.last_spoke_turn !== null ? m.last_spoke_turn : prev?.last_spoke_turn ?? 0,
-      connection_id: m.connection_id ?? '',
-      overrides: cloneJson(m.overrides ?? {}),
+      present: m.present !== undefined && m.present !== null ? m.present : prev?.present ?? false,
+      trigger_mode: triggerMode,
+      triggers,
+      toggles,
+      toggle_state: toggleState,
+      last_spoke_turn:
+        m.last_spoke_turn !== undefined && m.last_spoke_turn !== null
+          ? m.last_spoke_turn
+          : prev?.last_spoke_turn ?? 0,
+      connection_id: connectionId,
+      overrides,
       created_at: prev?.created_at ?? now,
       updated_at: now,
       revision: prev ? (prev.revision ?? 1) + 1 : 1,
     };
   });
   chat.party = {
-    user: { name: b.user?.name ?? '', character_id: b.user?.character_id ?? '' },
+    user: { name: userName, character_id: userCharacterId },
     members,
-    order: b.order ?? 'roster',
-    response_mode: b.response_mode ?? 'individual',
-    universe_reaction: b.universe_reaction ?? 'off',
+    order,
+    response_mode: responseMode,
+    universe_reaction: universeReaction,
     created_at: chat.party.created_at ?? now,
     updated_at: now,
     revision: chat.party.revision + 1,
@@ -5754,10 +6038,19 @@ export function createMockHandler() {
           } catch {
             ctx.auth = null;
           }
+          if (!ctx.auth && route.id === 'auth.status') tryAutoEnter(ctx);
         } else {
-          const resolved = resolveSession(ctx);
+          let resolved = null;
+          let authError = null;
+          try {
+            resolved = resolveSession(ctx);
+          } catch (error) {
+            if (!(error instanceof HttpError) || error.status !== 401) throw error;
+            authError = error;
+          }
           if (!resolved) {
-            throw new HttpError(401, 'unauthorized', 'authentication required');
+            resolved = tryAutoEnter(ctx);
+            if (!resolved) throw authError ?? new HttpError(401, 'unauthorized', 'authentication required');
           }
           ctx.auth = resolved;
           if (access === 'admin' && resolved.account.is_admin !== true) {

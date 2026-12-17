@@ -1,0 +1,3986 @@
+{
+  "version": 1,
+  "generated_by": "server/cmd/docsgen",
+  "catalog_hash": "647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da",
+  "catalogs": [
+    {
+      "id": "app",
+      "version": "3",
+      "scope": "application",
+      "source": "configs/app.jsonc",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "additionalProperties": false,
+            "properties": {
+              "access_ttl_seconds": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "invite_ttl_seconds": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "mode": {
+                "enum": [
+                  "single",
+                  "multi"
+                ],
+                "type": "string"
+              },
+              "password_min_length": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "refresh_grace_seconds": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "refresh_ttl_seconds": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "throttle": {
+                "additionalProperties": false,
+                "properties": {
+                  "lockout_seconds": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "max_attempts": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "window_seconds": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "companion": {
+            "additionalProperties": false,
+            "properties": {
+              "autolaunch": {
+                "type": "boolean"
+              },
+              "health_timeout_seconds": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "interval_seconds": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "listen": {
+                "type": "string"
+              },
+              "port": {
+                "maximum": 65535,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "python": {
+                "type": "string"
+              },
+              "startup_grace_seconds": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "venv": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "compression": {
+            "additionalProperties": false,
+            "properties": {
+              "server": {
+                "additionalProperties": false,
+                "properties": {
+                  "drop_consecutive": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "endpoint": {
+                    "type": "string"
+                  },
+                  "force_tokens": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "limits": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "max_chunk_overlap": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "max_chunk_size": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "max_keep_turns": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "max_min_chars": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "max_per_scan": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "provider": {
+                    "enum": [
+                      "auto",
+                      "heuristic",
+                      "llmlingua2"
+                    ],
+                    "type": "string"
+                  },
+                  "quantize": {
+                    "enum": [
+                      "auto",
+                      "int8",
+                      "fp16"
+                    ],
+                    "type": "string"
+                  },
+                  "scope": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "allow_opt_out": {
+                        "type": "boolean"
+                      },
+                      "allowed_profiles": {
+                        "items": {
+                          "enum": [
+                            "off",
+                            "light",
+                            "balanced",
+                            "strong",
+                            "custom"
+                          ],
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "custom_rate_max": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "custom_rate_min": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "timeout_secs": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "http": {
+            "additionalProperties": false,
+            "properties": {
+              "max_body_bytes": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "trusted_proxies": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "server": {
+            "additionalProperties": false,
+            "properties": {
+              "listen": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "values": {
+        "auth": {
+          "access_ttl_seconds": 900,
+          "invite_ttl_seconds": 259200,
+          "mode": "single",
+          "password_min_length": 8,
+          "refresh_grace_seconds": 30,
+          "refresh_ttl_seconds": 2592000,
+          "throttle": {
+            "lockout_seconds": 900,
+            "max_attempts": 5,
+            "window_seconds": 300
+          }
+        },
+        "companion": {
+          "autolaunch": true,
+          "health_timeout_seconds": 5,
+          "interval_seconds": 15,
+          "listen": "127.0.0.1",
+          "port": 8099,
+          "python": "",
+          "startup_grace_seconds": 120,
+          "venv": ""
+        },
+        "compression": {
+          "server": {
+            "drop_consecutive": true,
+            "enabled": true,
+            "endpoint": "",
+            "force_tokens": [
+              "\n",
+              "\"",
+              "*",
+              "!",
+              "?",
+              "I",
+              "you",
+              "he",
+              "she",
+              "they"
+            ],
+            "limits": {
+              "max_chunk_overlap": 30,
+              "max_chunk_size": 512,
+              "max_keep_turns": 64,
+              "max_min_chars": 4000
+            },
+            "max_per_scan": 4,
+            "model": "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
+            "provider": "auto",
+            "quantize": "auto",
+            "scope": {
+              "allow_opt_out": true,
+              "allowed_profiles": [
+                "light",
+                "balanced",
+                "strong",
+                "custom"
+              ],
+              "custom_rate_max": 1,
+              "custom_rate_min": 0.1
+            },
+            "timeout_secs": 60
+          }
+        },
+        "http": {
+          "max_body_bytes": 67108864,
+          "trusted_proxies": []
+        },
+        "server": {
+          "listen": "127.0.0.1:8080"
+        }
+      }
+    },
+    {
+      "id": "profile",
+      "version": "7",
+      "scope": "profile",
+      "source": "configs/profile.jsonc",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "additionalProperties": false,
+            "properties": {
+              "connection_id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "compression": {
+            "additionalProperties": false,
+            "properties": {
+              "chunk_overlap": {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "chunk_size": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "keep_turns": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min_chars": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "model": {
+                "type": "string"
+              },
+              "profile": {
+                "enum": [
+                  "off",
+                  "light",
+                  "balanced",
+                  "strong",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              "quantize": {
+                "type": "string"
+              },
+              "rate": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "server_profile": {
+                "enum": [
+                  "off",
+                  "light",
+                  "balanced",
+                  "strong",
+                  "custom"
+                ],
+                "type": "string"
+              },
+              "server_rate": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "use_server": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "generation": {
+            "additionalProperties": false,
+            "properties": {
+              "adaptive": {
+                "additionalProperties": false,
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "increment_timer_secs": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "initial_cooldown_secs": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "max_attempts": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "max_cooldown_secs": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "max_retry_wait_secs": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "min_concurrency": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "pool_max": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "api_slots": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "connection_slots": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "max_chat_jobs": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "max_global_jobs": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "guided": {
+            "additionalProperties": false,
+            "properties": {
+              "character": {
+                "additionalProperties": false,
+                "properties": {
+                  "schema": {
+                    "type": "string"
+                  },
+                  "template": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "connection_id": {
+                "type": "string"
+              },
+              "greeting": {
+                "additionalProperties": false,
+                "properties": {
+                  "schema": {
+                    "type": "string"
+                  },
+                  "template": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "scenario": {
+                "additionalProperties": false,
+                "properties": {
+                  "schema": {
+                    "type": "string"
+                  },
+                  "template": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "universe": {
+                "additionalProperties": false,
+                "properties": {
+                  "schema": {
+                    "type": "string"
+                  },
+                  "template": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "history": {
+            "additionalProperties": false,
+            "properties": {
+              "main_images": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "main_turns": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "older_images": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "older_turns": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "image": {
+            "additionalProperties": false,
+            "properties": {
+              "cfg": {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              "connection_id": {
+                "type": "string"
+              },
+              "height": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "max_tokens": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "max_turns": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "steps": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "text_connection_id": {
+                "type": "string"
+              },
+              "width": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "party": {
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "additionalProperties": false,
+                "properties": {
+                  "generation_connection_id": {
+                    "type": "string"
+                  },
+                  "response_connection_id": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "user_character_id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "prompting": {
+            "additionalProperties": false,
+            "properties": {
+              "image": {
+                "additionalProperties": false,
+                "properties": {
+                  "focus": {
+                    "enum": [
+                      "free",
+                      "blank",
+                      "env",
+                      "user",
+                      "npc",
+                      "active"
+                    ],
+                    "type": "string"
+                  },
+                  "focus_instructions": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "active": {
+                        "type": "string"
+                      },
+                      "blank": {
+                        "type": "string"
+                      },
+                      "env": {
+                        "type": "string"
+                      },
+                      "free": {
+                        "type": "string"
+                      },
+                      "npc": {
+                        "type": "string"
+                      },
+                      "user": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "style": {
+                    "type": "string"
+                  },
+                  "textgen_post": {
+                    "type": "string"
+                  },
+                  "textgen_pre": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "lorebook": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "party": {
+                "additionalProperties": false,
+                "properties": {
+                  "example": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": "string"
+                  },
+                  "group_sticky": {
+                    "type": "string"
+                  },
+                  "instruction_append": {
+                    "type": "string"
+                  },
+                  "member_info": {
+                    "type": "string"
+                  },
+                  "post": {
+                    "type": "string"
+                  },
+                  "post_piggyback": {
+                    "type": "string"
+                  },
+                  "single": {
+                    "type": "string"
+                  },
+                  "single_sticky": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "promptbook": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "regex": {
+                "additionalProperties": false,
+                "properties": {
+                  "request": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "boundary_begin": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "boundary_end": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "capture_once": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "command": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "enabled": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "find": {
+                          "type": "string"
+                        },
+                        "flags": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "history": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "id": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "instruction": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "lore": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "older_than": {
+                          "optional": true,
+                          "type": "integer"
+                        },
+                        "replace": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "scenario": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "targets": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "optional": true,
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "response": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "boundary_begin": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "boundary_end": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "capture_once": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "command": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "enabled": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "find": {
+                          "type": "string"
+                        },
+                        "flags": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "history": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "id": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "instruction": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "lore": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "older_than": {
+                          "optional": true,
+                          "type": "integer"
+                        },
+                        "replace": {
+                          "optional": true,
+                          "type": "string"
+                        },
+                        "scenario": {
+                          "optional": true,
+                          "type": "boolean"
+                        },
+                        "targets": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "optional": true,
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "scene": {
+                "additionalProperties": false,
+                "properties": {
+                  "action_writer": {
+                    "type": "string"
+                  },
+                  "final_instruction": {
+                    "type": "string"
+                  },
+                  "final_role": {
+                    "enum": [
+                      "system",
+                      "user",
+                      "assistant"
+                    ],
+                    "type": "string"
+                  },
+                  "image_model": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "universe": {
+                "additionalProperties": false,
+                "properties": {
+                  "party_final": {
+                    "type": "string"
+                  },
+                  "party_final_name": {
+                    "type": "string"
+                  },
+                  "party_footer": {
+                    "type": "string"
+                  },
+                  "party_header": {
+                    "type": "string"
+                  },
+                  "party_pacing": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "party_pacing_index": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "party_post": {
+                    "type": "string"
+                  },
+                  "party_post_name": {
+                    "type": "string"
+                  },
+                  "reactions": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "values": {
+        "chat": {
+          "connection_id": ""
+        },
+        "compression": {
+          "chunk_overlap": 20,
+          "chunk_size": 256,
+          "enabled": true,
+          "keep_turns": 8,
+          "min_chars": 80,
+          "model": "Xenova/distilroberta-base",
+          "profile": "balanced",
+          "quantize": "auto",
+          "rate": 0.65,
+          "server_profile": "balanced",
+          "server_rate": 0.65,
+          "use_server": true
+        },
+        "generation": {
+          "adaptive": {
+            "enabled": true,
+            "increment_timer_secs": 60,
+            "initial_cooldown_secs": 5,
+            "max_attempts": 5,
+            "max_cooldown_secs": 60,
+            "max_retry_wait_secs": 60,
+            "min_concurrency": 1,
+            "pool_max": 32
+          },
+          "api_slots": 2,
+          "connection_slots": 1,
+          "max_chat_jobs": 32,
+          "max_global_jobs": 32
+        },
+        "guided": {
+          "character": {
+            "schema": "",
+            "template": ""
+          },
+          "connection_id": "",
+          "greeting": {
+            "schema": "",
+            "template": ""
+          },
+          "scenario": {
+            "schema": "",
+            "template": ""
+          },
+          "universe": {
+            "schema": "",
+            "template": ""
+          }
+        },
+        "history": {
+          "main_images": 50,
+          "main_turns": 200,
+          "older_images": 50,
+          "older_turns": 100
+        },
+        "image": {
+          "cfg": 6.5,
+          "connection_id": "",
+          "height": 1024,
+          "max_tokens": 4000,
+          "max_turns": 8,
+          "steps": 28,
+          "text_connection_id": "",
+          "width": 1024
+        },
+        "party": {
+          "role": {
+            "generation_connection_id": "",
+            "response_connection_id": ""
+          },
+          "user_character_id": ""
+        },
+        "prompting": {
+          "image": {
+            "focus": "free",
+            "focus_instructions": {
+              "active": "the most recent person or object interacting with {{user}}",
+              "blank": "",
+              "env": "the location and atmosphere, as an establishing shot; keep people small or secondary",
+              "free": "the most visually compelling subject in the current scene or the request",
+              "npc": "the active NPC or party member, showing appearance, pose, and expression",
+              "user": "{{user}}, showing appearance, pose, and expression in the current scene"
+            },
+            "style": "",
+            "textgen_post": "Return only the comma-separated description, without explanations or markdown.",
+            "textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography"
+          },
+          "lorebook": [],
+          "party": {
+            "example": "",
+            "group": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nA silent or offstage character may use an empty \u003cturn\u003e block. Keep your response concise and consistent with existing personalities.",
+            "group_sticky": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nAn onstage silent character may use an empty \u003cturn\u003e block. If a character is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"Name\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
+            "instruction_append": "",
+            "member_info": "",
+            "post": "Generate a turn for ( {{party}} ) without blurring characters into one voice.",
+            "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e",
+            "single": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is silent or offstage, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
+            "single_sticky": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is onstage and silent, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. If {{party}} is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities."
+          },
+          "promptbook": [],
+          "regex": {
+            "request": [],
+            "response": [
+              {
+                "boundary_begin": "\u003cimage[^\u003e]*\u003e",
+                "boundary_end": "\u003c/image\u003e",
+                "capture_once": true,
+                "command": "/image $1",
+                "enabled": true,
+                "find": "\u003cimage[^\u003e]*\u003e(.*?)\u003c/image\u003e",
+                "flags": "s",
+                "id": "image_tag",
+                "name": "image_tag",
+                "note": "Queue an image from the \u003cimage\u003e tag and hide the block from the saved reply.",
+                "replace": "",
+                "targets": [
+                  "to_user_response"
+                ]
+              },
+              {
+                "boundary_begin": "\u003cpreplan\u003e",
+                "boundary_end": "\u003c/preplan\u003e",
+                "capture_once": true,
+                "command": "/lastreply self $1",
+                "enabled": true,
+                "find": "\u003cpreplan\u003e([\\s\\S]*?)\u003c/preplan\u003e",
+                "flags": "",
+                "id": "preplan_summary",
+                "name": "preplan_summary",
+                "note": "Extract the \u003cpreplan\u003e COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",
+                "replace": "",
+                "targets": [
+                  "to_user_response",
+                  "to_party_response",
+                  "to_party_generation"
+                ]
+              }
+            ]
+          },
+          "scene": {
+            "action_writer": "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe|user|party|\u003cmemberId\u003e, target=universe|user|party|\u003cmemberId\u003e, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe|party|\u003cmemberId\u003e or self; /compress \u003cturnID\u003e \u003ctext\u003e writes compressed text. Text must be last; whitespace is normalized.",
+            "final_instruction": "Before generating any response, you MUST open a \u003cpreplan\u003e block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.\n\nUse this exact format:\n\u003cpreplan\u003e\nLOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer\n\u003c/preplan\u003e\nCRITICAL: The \u003cpreplan\u003e block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.\n",
+            "final_role": "system",
+            "image_model": ""
+          },
+          "universe": {
+            "party_final": "Before generating the universe response, open a \u003cpreplan\u003e block summarizing {{party}}'s present-tense actions and dialogue in telegraphic shorthand. Use this exact format:\n\u003cpreplan\u003e\nACTORS: Name, Name | ACTION: what they are doing | DIALOGUE: key line or intent | CHANGES: +Item, -Item\n\u003c/preplan\u003e\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 30 words, close the tag, then write the response.",
+            "party_final_name": "final",
+            "party_footer": "\u003c/party_turn\u003e",
+            "party_header": "\u003cparty_turn\u003e",
+            "party_pacing": [
+              "Never advance the scene while responding.",
+              "Allowed to advance the scene in a microbeat.",
+              "Allowed to advance the scene in a beat.",
+              "Allowed to advance the scene as a full turn."
+            ],
+            "party_pacing_index": 0,
+            "party_post": "Respond to all actions/dialog of {{party}} as {{universe}}.",
+            "party_post_name": "party",
+            "reactions": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "scroll",
+      "version": "2",
+      "scope": "profile",
+      "source": "configs/scroll.jsonc",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "scroll": {
+            "additionalProperties": false,
+            "properties": {
+              "connection": {
+                "additionalProperties": false,
+                "properties": {
+                  "budget": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "compression": {
+                        "enum": [
+                          "off",
+                          "light",
+                          "balanced",
+                          "strong",
+                          "custom"
+                        ],
+                        "type": "string"
+                      },
+                      "current_turn_percent": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "current_turn_tokens": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "mode": {
+                        "enum": [
+                          "simple",
+                          "advanced"
+                        ],
+                        "type": "string"
+                      },
+                      "preset": {
+                        "enum": [
+                          "balanced",
+                          "traditional"
+                        ],
+                        "type": "string"
+                      },
+                      "ramp_max": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "ramp_min": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "rebuild_turns": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "recent_rounds": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "shares": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "compression": {
+                            "maximum": 100,
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "reserved": {
+                            "maximum": 100,
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "verbatim": {
+                            "maximum": 100,
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "cache": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "death_secs": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "previous_response_id": {
+                        "enum": [
+                          "auto",
+                          "on",
+                          "off"
+                        ],
+                        "type": "string"
+                      },
+                      "prompt_cache_key": {
+                        "enum": [
+                          "auto",
+                          "on",
+                          "off"
+                        ],
+                        "type": "string"
+                      },
+                      "ttl_secs": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "lore": {
+                "additionalProperties": false,
+                "properties": {
+                  "allow_overage": {
+                    "type": "boolean"
+                  },
+                  "append_percent": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "append_tokens": {
+                    "maximum": 64000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "percent": {
+                    "maximum": 80,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "tokens": {
+                    "maximum": 64000,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "transient_percent": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "party_turn_grouping": {
+                "enum": [
+                  "full_round",
+                  "party_rows"
+                ],
+                "type": "string"
+              },
+              "turn_grouping": {
+                "enum": [
+                  "full_round",
+                  "party_rows"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "values": {
+        "scroll": {
+          "connection": {
+            "budget": {
+              "compression": "balanced",
+              "current_turn_percent": 5,
+              "current_turn_tokens": 0,
+              "mode": "simple",
+              "preset": "balanced",
+              "ramp_max": 65536,
+              "ramp_min": 8192,
+              "rebuild_turns": 0,
+              "recent_rounds": 4,
+              "shares": {}
+            },
+            "cache": {
+              "death_secs": 604800,
+              "previous_response_id": "auto",
+              "prompt_cache_key": "auto",
+              "ttl_secs": 86400
+            }
+          },
+          "lore": {
+            "allow_overage": false,
+            "append_percent": 10,
+            "append_tokens": 0,
+            "percent": 25,
+            "tokens": 0,
+            "transient_percent": 40
+          },
+          "party_turn_grouping": "party_rows",
+          "turn_grouping": "full_round"
+        }
+      }
+    }
+  ],
+  "profile_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "chat": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "compression": {
+        "additionalProperties": false,
+        "properties": {
+          "chunk_overlap": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "chunk_size": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "keep_turns": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min_chars": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "off",
+              "light",
+              "balanced",
+              "strong",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "quantize": {
+            "type": "string"
+          },
+          "rate": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "server_profile": {
+            "enum": [
+              "off",
+              "light",
+              "balanced",
+              "strong",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "server_rate": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "use_server": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "generation": {
+        "additionalProperties": false,
+        "properties": {
+          "adaptive": {
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "increment_timer_secs": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "initial_cooldown_secs": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "max_attempts": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "max_cooldown_secs": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "max_retry_wait_secs": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min_concurrency": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "pool_max": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "api_slots": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "connection_slots": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_chat_jobs": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_global_jobs": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "guided": {
+        "additionalProperties": false,
+        "properties": {
+          "character": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "greeting": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "scenario": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "universe": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "history": {
+        "additionalProperties": false,
+        "properties": {
+          "main_images": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "main_turns": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "older_images": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "older_turns": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "image": {
+        "additionalProperties": false,
+        "properties": {
+          "cfg": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "height": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_tokens": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_turns": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "steps": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "text_connection_id": {
+            "type": "string"
+          },
+          "width": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "party": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "additionalProperties": false,
+            "properties": {
+              "generation_connection_id": {
+                "type": "string"
+              },
+              "response_connection_id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "user_character_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "prompting": {
+        "additionalProperties": false,
+        "properties": {
+          "image": {
+            "additionalProperties": false,
+            "properties": {
+              "focus": {
+                "enum": [
+                  "free",
+                  "blank",
+                  "env",
+                  "user",
+                  "npc",
+                  "active"
+                ],
+                "type": "string"
+              },
+              "focus_instructions": {
+                "additionalProperties": false,
+                "properties": {
+                  "active": {
+                    "type": "string"
+                  },
+                  "blank": {
+                    "type": "string"
+                  },
+                  "env": {
+                    "type": "string"
+                  },
+                  "free": {
+                    "type": "string"
+                  },
+                  "npc": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "style": {
+                "type": "string"
+              },
+              "textgen_post": {
+                "type": "string"
+              },
+              "textgen_pre": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "lorebook": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "party": {
+            "additionalProperties": false,
+            "properties": {
+              "example": {
+                "type": "string"
+              },
+              "group": {
+                "type": "string"
+              },
+              "group_sticky": {
+                "type": "string"
+              },
+              "instruction_append": {
+                "type": "string"
+              },
+              "member_info": {
+                "type": "string"
+              },
+              "post": {
+                "type": "string"
+              },
+              "post_piggyback": {
+                "type": "string"
+              },
+              "single": {
+                "type": "string"
+              },
+              "single_sticky": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "promptbook": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "regex": {
+            "additionalProperties": false,
+            "properties": {
+              "request": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "boundary_begin": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "boundary_end": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "capture_once": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "command": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "find": {
+                      "type": "string"
+                    },
+                    "flags": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "history": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "instruction": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "lore": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "older_than": {
+                      "optional": true,
+                      "type": "integer"
+                    },
+                    "replace": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "scenario": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "targets": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "response": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "boundary_begin": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "boundary_end": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "capture_once": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "command": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "find": {
+                      "type": "string"
+                    },
+                    "flags": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "history": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "instruction": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "lore": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "older_than": {
+                      "optional": true,
+                      "type": "integer"
+                    },
+                    "replace": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "scenario": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "targets": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "scene": {
+            "additionalProperties": false,
+            "properties": {
+              "action_writer": {
+                "type": "string"
+              },
+              "final_instruction": {
+                "type": "string"
+              },
+              "final_role": {
+                "enum": [
+                  "system",
+                  "user",
+                  "assistant"
+                ],
+                "type": "string"
+              },
+              "image_model": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "universe": {
+            "additionalProperties": false,
+            "properties": {
+              "party_final": {
+                "type": "string"
+              },
+              "party_final_name": {
+                "type": "string"
+              },
+              "party_footer": {
+                "type": "string"
+              },
+              "party_header": {
+                "type": "string"
+              },
+              "party_pacing": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "party_pacing_index": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "party_post": {
+                "type": "string"
+              },
+              "party_post_name": {
+                "type": "string"
+              },
+              "reactions": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "scroll": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "additionalProperties": false,
+            "properties": {
+              "budget": {
+                "additionalProperties": false,
+                "properties": {
+                  "compression": {
+                    "enum": [
+                      "off",
+                      "light",
+                      "balanced",
+                      "strong",
+                      "custom"
+                    ],
+                    "type": "string"
+                  },
+                  "current_turn_percent": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "current_turn_tokens": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "enum": [
+                      "simple",
+                      "advanced"
+                    ],
+                    "type": "string"
+                  },
+                  "preset": {
+                    "enum": [
+                      "balanced",
+                      "traditional"
+                    ],
+                    "type": "string"
+                  },
+                  "ramp_max": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "ramp_min": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "rebuild_turns": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "recent_rounds": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "shares": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "compression": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "optional": true,
+                        "type": "number"
+                      },
+                      "reserved": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "optional": true,
+                        "type": "number"
+                      },
+                      "verbatim": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "optional": true,
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "cache": {
+                "additionalProperties": false,
+                "properties": {
+                  "death_secs": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "previous_response_id": {
+                    "enum": [
+                      "auto",
+                      "on",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
+                  "prompt_cache_key": {
+                    "enum": [
+                      "auto",
+                      "on",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
+                  "ttl_secs": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "lore": {
+            "additionalProperties": false,
+            "properties": {
+              "allow_overage": {
+                "type": "boolean"
+              },
+              "append_percent": {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "append_tokens": {
+                "maximum": 64000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "percent": {
+                "maximum": 80,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "tokens": {
+                "maximum": 64000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "transient_percent": {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "party_turn_grouping": {
+            "enum": [
+              "full_round",
+              "party_rows"
+            ],
+            "type": "string"
+          },
+          "turn_grouping": {
+            "enum": [
+              "full_round",
+              "party_rows"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "type": "object"
+  },
+  "profile_values": {
+    "chat": {
+      "connection_id": ""
+    },
+    "compression": {
+      "chunk_overlap": 20,
+      "chunk_size": 256,
+      "enabled": true,
+      "keep_turns": 8,
+      "min_chars": 80,
+      "model": "Xenova/distilroberta-base",
+      "profile": "balanced",
+      "quantize": "auto",
+      "rate": 0.65,
+      "server_profile": "balanced",
+      "server_rate": 0.65,
+      "use_server": true
+    },
+    "generation": {
+      "adaptive": {
+        "enabled": true,
+        "increment_timer_secs": 60,
+        "initial_cooldown_secs": 5,
+        "max_attempts": 5,
+        "max_cooldown_secs": 60,
+        "max_retry_wait_secs": 60,
+        "min_concurrency": 1,
+        "pool_max": 32
+      },
+      "api_slots": 2,
+      "connection_slots": 1,
+      "max_chat_jobs": 32,
+      "max_global_jobs": 32
+    },
+    "guided": {
+      "character": {
+        "schema": "",
+        "template": ""
+      },
+      "connection_id": "",
+      "greeting": {
+        "schema": "",
+        "template": ""
+      },
+      "scenario": {
+        "schema": "",
+        "template": ""
+      },
+      "universe": {
+        "schema": "",
+        "template": ""
+      }
+    },
+    "history": {
+      "main_images": 50,
+      "main_turns": 200,
+      "older_images": 50,
+      "older_turns": 100
+    },
+    "image": {
+      "cfg": 6.5,
+      "connection_id": "",
+      "height": 1024,
+      "max_tokens": 4000,
+      "max_turns": 8,
+      "steps": 28,
+      "text_connection_id": "",
+      "width": 1024
+    },
+    "party": {
+      "role": {
+        "generation_connection_id": "",
+        "response_connection_id": ""
+      },
+      "user_character_id": ""
+    },
+    "prompting": {
+      "image": {
+        "focus": "free",
+        "focus_instructions": {
+          "active": "the most recent person or object interacting with {{user}}",
+          "blank": "",
+          "env": "the location and atmosphere, as an establishing shot; keep people small or secondary",
+          "free": "the most visually compelling subject in the current scene or the request",
+          "npc": "the active NPC or party member, showing appearance, pose, and expression",
+          "user": "{{user}}, showing appearance, pose, and expression in the current scene"
+        },
+        "style": "",
+        "textgen_post": "Return only the comma-separated description, without explanations or markdown.",
+        "textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography"
+      },
+      "lorebook": [],
+      "party": {
+        "example": "",
+        "group": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nA silent or offstage character may use an empty \u003cturn\u003e block. Keep your response concise and consistent with existing personalities.",
+        "group_sticky": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nAn onstage silent character may use an empty \u003cturn\u003e block. If a character is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"Name\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
+        "instruction_append": "",
+        "member_info": "",
+        "post": "Generate a turn for ( {{party}} ) without blurring characters into one voice.",
+        "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e",
+        "single": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is silent or offstage, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
+        "single_sticky": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is onstage and silent, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. If {{party}} is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities."
+      },
+      "promptbook": [],
+      "regex": {
+        "request": [],
+        "response": [
+          {
+            "boundary_begin": "\u003cimage[^\u003e]*\u003e",
+            "boundary_end": "\u003c/image\u003e",
+            "capture_once": true,
+            "command": "/image $1",
+            "enabled": true,
+            "find": "\u003cimage[^\u003e]*\u003e(.*?)\u003c/image\u003e",
+            "flags": "s",
+            "id": "image_tag",
+            "name": "image_tag",
+            "note": "Queue an image from the \u003cimage\u003e tag and hide the block from the saved reply.",
+            "replace": "",
+            "targets": [
+              "to_user_response"
+            ]
+          },
+          {
+            "boundary_begin": "\u003cpreplan\u003e",
+            "boundary_end": "\u003c/preplan\u003e",
+            "capture_once": true,
+            "command": "/lastreply self $1",
+            "enabled": true,
+            "find": "\u003cpreplan\u003e([\\s\\S]*?)\u003c/preplan\u003e",
+            "flags": "",
+            "id": "preplan_summary",
+            "name": "preplan_summary",
+            "note": "Extract the \u003cpreplan\u003e COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",
+            "replace": "",
+            "targets": [
+              "to_user_response",
+              "to_party_response",
+              "to_party_generation"
+            ]
+          }
+        ]
+      },
+      "scene": {
+        "action_writer": "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe|user|party|\u003cmemberId\u003e, target=universe|user|party|\u003cmemberId\u003e, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe|party|\u003cmemberId\u003e or self; /compress \u003cturnID\u003e \u003ctext\u003e writes compressed text. Text must be last; whitespace is normalized.",
+        "final_instruction": "Before generating any response, you MUST open a \u003cpreplan\u003e block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.\n\nUse this exact format:\n\u003cpreplan\u003e\nLOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer\n\u003c/preplan\u003e\nCRITICAL: The \u003cpreplan\u003e block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.\n",
+        "final_role": "system",
+        "image_model": ""
+      },
+      "universe": {
+        "party_final": "Before generating the universe response, open a \u003cpreplan\u003e block summarizing {{party}}'s present-tense actions and dialogue in telegraphic shorthand. Use this exact format:\n\u003cpreplan\u003e\nACTORS: Name, Name | ACTION: what they are doing | DIALOGUE: key line or intent | CHANGES: +Item, -Item\n\u003c/preplan\u003e\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 30 words, close the tag, then write the response.",
+        "party_final_name": "final",
+        "party_footer": "\u003c/party_turn\u003e",
+        "party_header": "\u003cparty_turn\u003e",
+        "party_pacing": [
+          "Never advance the scene while responding.",
+          "Allowed to advance the scene in a microbeat.",
+          "Allowed to advance the scene in a beat.",
+          "Allowed to advance the scene as a full turn."
+        ],
+        "party_pacing_index": 0,
+        "party_post": "Respond to all actions/dialog of {{party}} as {{universe}}.",
+        "party_post_name": "party",
+        "reactions": ""
+      }
+    },
+    "scroll": {
+      "connection": {
+        "budget": {
+          "compression": "balanced",
+          "current_turn_percent": 5,
+          "current_turn_tokens": 0,
+          "mode": "simple",
+          "preset": "balanced",
+          "ramp_max": 65536,
+          "ramp_min": 8192,
+          "rebuild_turns": 0,
+          "recent_rounds": 4,
+          "shares": {}
+        },
+        "cache": {
+          "death_secs": 604800,
+          "previous_response_id": "auto",
+          "prompt_cache_key": "auto",
+          "ttl_secs": 86400
+        }
+      },
+      "lore": {
+        "allow_overage": false,
+        "append_percent": 10,
+        "append_tokens": 0,
+        "percent": 25,
+        "tokens": 0,
+        "transient_percent": 40
+      },
+      "party_turn_grouping": "party_rows",
+      "turn_grouping": "full_round"
+    }
+  },
+  "profile_units": [
+    {
+      "id": "chat",
+      "version": "7",
+      "values": {
+        "connection_id": ""
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "connection_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "compression",
+      "version": "7",
+      "values": {
+        "chunk_overlap": 20,
+        "chunk_size": 256,
+        "enabled": true,
+        "keep_turns": 8,
+        "min_chars": 80,
+        "model": "Xenova/distilroberta-base",
+        "profile": "balanced",
+        "quantize": "auto",
+        "rate": 0.65,
+        "server_profile": "balanced",
+        "server_rate": 0.65,
+        "use_server": true
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "chunk_overlap": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "chunk_size": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "keep_turns": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min_chars": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "off",
+              "light",
+              "balanced",
+              "strong",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "quantize": {
+            "type": "string"
+          },
+          "rate": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "server_profile": {
+            "enum": [
+              "off",
+              "light",
+              "balanced",
+              "strong",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "server_rate": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "use_server": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "generation",
+      "version": "7",
+      "values": {
+        "adaptive": {
+          "enabled": true,
+          "increment_timer_secs": 60,
+          "initial_cooldown_secs": 5,
+          "max_attempts": 5,
+          "max_cooldown_secs": 60,
+          "max_retry_wait_secs": 60,
+          "min_concurrency": 1,
+          "pool_max": 32
+        },
+        "api_slots": 2,
+        "connection_slots": 1,
+        "max_chat_jobs": 32,
+        "max_global_jobs": 32
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "adaptive": {
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "increment_timer_secs": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "initial_cooldown_secs": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "max_attempts": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "max_cooldown_secs": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "max_retry_wait_secs": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "min_concurrency": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "pool_max": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "api_slots": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "connection_slots": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_chat_jobs": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_global_jobs": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "guided",
+      "version": "7",
+      "values": {
+        "character": {
+          "schema": "",
+          "template": ""
+        },
+        "connection_id": "",
+        "greeting": {
+          "schema": "",
+          "template": ""
+        },
+        "scenario": {
+          "schema": "",
+          "template": ""
+        },
+        "universe": {
+          "schema": "",
+          "template": ""
+        }
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "character": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "greeting": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "scenario": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "universe": {
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "template": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "history",
+      "version": "7",
+      "values": {
+        "main_images": 50,
+        "main_turns": 200,
+        "older_images": 50,
+        "older_turns": 100
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "main_images": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "main_turns": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "older_images": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "older_turns": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "image",
+      "version": "7",
+      "values": {
+        "cfg": 6.5,
+        "connection_id": "",
+        "height": 1024,
+        "max_tokens": 4000,
+        "max_turns": 8,
+        "steps": 28,
+        "text_connection_id": "",
+        "width": 1024
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "cfg": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "height": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_tokens": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_turns": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "steps": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "text_connection_id": {
+            "type": "string"
+          },
+          "width": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "party",
+      "version": "7",
+      "values": {
+        "role": {
+          "generation_connection_id": "",
+          "response_connection_id": ""
+        },
+        "user_character_id": ""
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "additionalProperties": false,
+            "properties": {
+              "generation_connection_id": {
+                "type": "string"
+              },
+              "response_connection_id": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "user_character_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "prompting",
+      "version": "7",
+      "values": {
+        "image": {
+          "focus": "free",
+          "focus_instructions": {
+            "active": "the most recent person or object interacting with {{user}}",
+            "blank": "",
+            "env": "the location and atmosphere, as an establishing shot; keep people small or secondary",
+            "free": "the most visually compelling subject in the current scene or the request",
+            "npc": "the active NPC or party member, showing appearance, pose, and expression",
+            "user": "{{user}}, showing appearance, pose, and expression in the current scene"
+          },
+          "style": "",
+          "textgen_post": "Return only the comma-separated description, without explanations or markdown.",
+          "textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography"
+        },
+        "lorebook": [],
+        "party": {
+          "example": "",
+          "group": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nA silent or offstage character may use an empty \u003cturn\u003e block. Keep your response concise and consistent with existing personalities.",
+          "group_sticky": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\u003cturn character=\"Second Name\"\u003e\n*Physical actions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nAn onstage silent character may use an empty \u003cturn\u003e block. If a character is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"Name\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
+          "instruction_append": "",
+          "member_info": "",
+          "post": "Generate a turn for ( {{party}} ) without blurring characters into one voice.",
+          "post_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"Name\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e",
+          "single": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is silent or offstage, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. Keep your response concise and consistent with existing personalities.",
+          "single_sticky": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a \u003cturn\u003e block using their exact name:\n\n\u003cturn character=\"{{party}}\"\u003e\n*Physical actions or expressions* \"Spoken dialogue.\"\n\u003c/turn\u003e\n\nIf {{party}} is onstage and silent, output an empty \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003e\u003c/turn\u003e. If {{party}} is offstage, output `OFFSTAGE` inside their \u003cturn\u003e block: \u003cturn character=\"{{party}}\"\u003eOFFSTAGE\u003c/turn\u003e. Keep your response concise and consistent with existing personalities."
+        },
+        "promptbook": [],
+        "regex": {
+          "request": [],
+          "response": [
+            {
+              "boundary_begin": "\u003cimage[^\u003e]*\u003e",
+              "boundary_end": "\u003c/image\u003e",
+              "capture_once": true,
+              "command": "/image $1",
+              "enabled": true,
+              "find": "\u003cimage[^\u003e]*\u003e(.*?)\u003c/image\u003e",
+              "flags": "s",
+              "id": "image_tag",
+              "name": "image_tag",
+              "note": "Queue an image from the \u003cimage\u003e tag and hide the block from the saved reply.",
+              "replace": "",
+              "targets": [
+                "to_user_response"
+              ]
+            },
+            {
+              "boundary_begin": "\u003cpreplan\u003e",
+              "boundary_end": "\u003c/preplan\u003e",
+              "capture_once": true,
+              "command": "/lastreply self $1",
+              "enabled": true,
+              "find": "\u003cpreplan\u003e([\\s\\S]*?)\u003c/preplan\u003e",
+              "flags": "",
+              "id": "preplan_summary",
+              "name": "preplan_summary",
+              "note": "Extract the \u003cpreplan\u003e COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",
+              "replace": "",
+              "targets": [
+                "to_user_response",
+                "to_party_response",
+                "to_party_generation"
+              ]
+            }
+          ]
+        },
+        "scene": {
+          "action_writer": "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe|user|party|\u003cmemberId\u003e, target=universe|user|party|\u003cmemberId\u003e, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe|party|\u003cmemberId\u003e or self; /compress \u003cturnID\u003e \u003ctext\u003e writes compressed text. Text must be last; whitespace is normalized.",
+          "final_instruction": "Before generating any response, you MUST open a \u003cpreplan\u003e block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.\n\nUse this exact format:\n\u003cpreplan\u003e\nLOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer\n\u003c/preplan\u003e\nCRITICAL: The \u003cpreplan\u003e block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.\n",
+          "final_role": "system",
+          "image_model": ""
+        },
+        "universe": {
+          "party_final": "Before generating the universe response, open a \u003cpreplan\u003e block summarizing {{party}}'s present-tense actions and dialogue in telegraphic shorthand. Use this exact format:\n\u003cpreplan\u003e\nACTORS: Name, Name | ACTION: what they are doing | DIALOGUE: key line or intent | CHANGES: +Item, -Item\n\u003c/preplan\u003e\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 30 words, close the tag, then write the response.",
+          "party_final_name": "final",
+          "party_footer": "\u003c/party_turn\u003e",
+          "party_header": "\u003cparty_turn\u003e",
+          "party_pacing": [
+            "Never advance the scene while responding.",
+            "Allowed to advance the scene in a microbeat.",
+            "Allowed to advance the scene in a beat.",
+            "Allowed to advance the scene as a full turn."
+          ],
+          "party_pacing_index": 0,
+          "party_post": "Respond to all actions/dialog of {{party}} as {{universe}}.",
+          "party_post_name": "party",
+          "reactions": ""
+        }
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "image": {
+            "additionalProperties": false,
+            "properties": {
+              "focus": {
+                "enum": [
+                  "free",
+                  "blank",
+                  "env",
+                  "user",
+                  "npc",
+                  "active"
+                ],
+                "type": "string"
+              },
+              "focus_instructions": {
+                "additionalProperties": false,
+                "properties": {
+                  "active": {
+                    "type": "string"
+                  },
+                  "blank": {
+                    "type": "string"
+                  },
+                  "env": {
+                    "type": "string"
+                  },
+                  "free": {
+                    "type": "string"
+                  },
+                  "npc": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "style": {
+                "type": "string"
+              },
+              "textgen_post": {
+                "type": "string"
+              },
+              "textgen_pre": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "lorebook": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "party": {
+            "additionalProperties": false,
+            "properties": {
+              "example": {
+                "type": "string"
+              },
+              "group": {
+                "type": "string"
+              },
+              "group_sticky": {
+                "type": "string"
+              },
+              "instruction_append": {
+                "type": "string"
+              },
+              "member_info": {
+                "type": "string"
+              },
+              "post": {
+                "type": "string"
+              },
+              "post_piggyback": {
+                "type": "string"
+              },
+              "single": {
+                "type": "string"
+              },
+              "single_sticky": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "promptbook": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "regex": {
+            "additionalProperties": false,
+            "properties": {
+              "request": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "boundary_begin": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "boundary_end": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "capture_once": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "command": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "find": {
+                      "type": "string"
+                    },
+                    "flags": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "history": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "instruction": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "lore": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "older_than": {
+                      "optional": true,
+                      "type": "integer"
+                    },
+                    "replace": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "scenario": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "targets": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "response": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "boundary_begin": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "boundary_end": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "capture_once": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "command": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "find": {
+                      "type": "string"
+                    },
+                    "flags": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "history": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "instruction": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "lore": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "older_than": {
+                      "optional": true,
+                      "type": "integer"
+                    },
+                    "replace": {
+                      "optional": true,
+                      "type": "string"
+                    },
+                    "scenario": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "targets": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "scene": {
+            "additionalProperties": false,
+            "properties": {
+              "action_writer": {
+                "type": "string"
+              },
+              "final_instruction": {
+                "type": "string"
+              },
+              "final_role": {
+                "enum": [
+                  "system",
+                  "user",
+                  "assistant"
+                ],
+                "type": "string"
+              },
+              "image_model": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "universe": {
+            "additionalProperties": false,
+            "properties": {
+              "party_final": {
+                "type": "string"
+              },
+              "party_final_name": {
+                "type": "string"
+              },
+              "party_footer": {
+                "type": "string"
+              },
+              "party_header": {
+                "type": "string"
+              },
+              "party_pacing": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "party_pacing_index": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "party_post": {
+                "type": "string"
+              },
+              "party_post_name": {
+                "type": "string"
+              },
+              "reactions": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "id": "scroll",
+      "version": "2",
+      "values": {
+        "connection": {
+          "budget": {
+            "compression": "balanced",
+            "current_turn_percent": 5,
+            "current_turn_tokens": 0,
+            "mode": "simple",
+            "preset": "balanced",
+            "ramp_max": 65536,
+            "ramp_min": 8192,
+            "rebuild_turns": 0,
+            "recent_rounds": 4,
+            "shares": {}
+          },
+          "cache": {
+            "death_secs": 604800,
+            "previous_response_id": "auto",
+            "prompt_cache_key": "auto",
+            "ttl_secs": 86400
+          }
+        },
+        "lore": {
+          "allow_overage": false,
+          "append_percent": 10,
+          "append_tokens": 0,
+          "percent": 25,
+          "tokens": 0,
+          "transient_percent": 40
+        },
+        "party_turn_grouping": "party_rows",
+        "turn_grouping": "full_round"
+      },
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "additionalProperties": false,
+            "properties": {
+              "budget": {
+                "additionalProperties": false,
+                "properties": {
+                  "compression": {
+                    "enum": [
+                      "off",
+                      "light",
+                      "balanced",
+                      "strong",
+                      "custom"
+                    ],
+                    "type": "string"
+                  },
+                  "current_turn_percent": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "current_turn_tokens": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "mode": {
+                    "enum": [
+                      "simple",
+                      "advanced"
+                    ],
+                    "type": "string"
+                  },
+                  "preset": {
+                    "enum": [
+                      "balanced",
+                      "traditional"
+                    ],
+                    "type": "string"
+                  },
+                  "ramp_max": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "ramp_min": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "rebuild_turns": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "recent_rounds": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "shares": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "compression": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "optional": true,
+                        "type": "number"
+                      },
+                      "reserved": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "optional": true,
+                        "type": "number"
+                      },
+                      "verbatim": {
+                        "maximum": 100,
+                        "minimum": 0,
+                        "optional": true,
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "cache": {
+                "additionalProperties": false,
+                "properties": {
+                  "death_secs": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "previous_response_id": {
+                    "enum": [
+                      "auto",
+                      "on",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
+                  "prompt_cache_key": {
+                    "enum": [
+                      "auto",
+                      "on",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
+                  "ttl_secs": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "lore": {
+            "additionalProperties": false,
+            "properties": {
+              "allow_overage": {
+                "type": "boolean"
+              },
+              "append_percent": {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "append_tokens": {
+                "maximum": 64000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "percent": {
+                "maximum": 80,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "tokens": {
+                "maximum": 64000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "transient_percent": {
+                "maximum": 100,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "party_turn_grouping": {
+            "enum": [
+              "full_round",
+              "party_rows"
+            ],
+            "type": "string"
+          },
+          "turn_grouping": {
+            "enum": [
+              "full_round",
+              "party_rows"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  ],
+  "defines": [
+    {
+      "path": "guided_character.jsonc",
+      "format": "jsonc",
+      "json": {
+        "kind": "character",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "created_by": {
+              "type": "string"
+            },
+            "description": {
+              "additionalProperties": false,
+              "properties": {
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "content"
+              ],
+              "type": "object"
+            },
+            "example": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "notes": {
+              "additionalProperties": false,
+              "properties": {
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "content"
+              ],
+              "type": "object"
+            },
+            "persona": {
+              "type": "boolean"
+            },
+            "personality": {
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "note",
+            "created_by",
+            "version",
+            "tags",
+            "persona",
+            "personality",
+            "example",
+            "description"
+          ],
+          "type": "object"
+        },
+        "template": "# TASK: GENERATE ONE CHARACTER SHEET\n\nYou design reusable character sheets for Chronicles Decree from the brief.\n\n## 1. CHARACTER SHEET CONTRACT\n\nA character is a specialized lorebook. description is the always-on block: identity, appearance, voice, mannerisms, history, relationships, secrets, boundaries, and hooks. notes are transient cues (by default keyed to the character's own name) for mood shifts, tells, or conversational habits. personality and example are short party-generation text. persona: true marks the player's self; everyone else is an NPC.\n\nDesign a character who can carry many scenes, not one plot:\n- Give them an agenda, a contradiction, a way of deflecting or changing the subject, and at least one concrete hook other characters can pull on.\n- Make the voice specific: rhythm, vocabulary, what they notice, what they avoid.\n- Keep the sheet self-contained. No universe, connection, model, or provider details. Do not speak or decide for {{user}}.\n- Use {{self}} instead of hardcoding the character's name when the block should follow the sheet.\n\n## 2. RULES\n\n- NPC unless the brief explicitly asks for the player's persona; description content is required; notes are optional but encouraged; keep it playable across many scenes.\n- Provide name, a one-line note, created_by, version, 3-6 lowercase tags, the persona flag, personality, example, description.content, and optional notes.content matching the schema.\n- Do not add fields outside the schema and do not include extra lore entries unless the brief asks for extra lore.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. BRIEF\n\n{{BRIEF}}\n\nCreate the complete character sheet now.",
+        "version": "1"
+      }
+    },
+    {
+      "path": "guided_greeting.jsonc",
+      "format": "jsonc",
+      "json": {
+        "kind": "greeting",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "greetings": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "greetings"
+          ],
+          "type": "object"
+        },
+        "template": "# TASK: WRITE OPENING GREETINGS\n\nGenerate the JSON object containing the opening greetings for a Chronicles Decree scenario, based on the active Universe, Scenario, and brief.\n\nA greeting is the first assistant turn committed to chat history. It serves as the playable entry point into the Scenario, adapting its format, pacing, and length to fit the Universe's architecture (whether a dialogue-driven character interaction, an atmospheric scene-setter, a system or framework boot prompt, or a non-railroaded starting event).\n\n## 1. CONTEXT-ADAPTIVE ENTRY MODES AND LENGTH\n\nMatch each greeting's style and length to what makes the most sense for the Universe, Scenario, and brief; do not force every greeting into a generic 1-3 paragraph template:\n\n* Direct Dialogue / Character Beat (Short, 1 line to 1 paragraph): ideal for 1-on-1 character anchors, conversational scenarios, or immediate banter where a punchy line, physical gesture, or question immediately invites {{user}} to speak.\n* Atmospheric / Situational Scene (Medium to Rich, 2 to 5 paragraphs): ideal for lore worlds, sandbox venues, or investigative setups that need sensory grounding, spatial context, active NPCs, and an immediate situation or non-railroaded starting event.\n* System / Framework Initialization (Structured or Hybrid): ideal for RPG engines, simulators, or procedural frameworks where the opening establishes the active state, HUD or status block, or initial prompt alongside brief narrative framing.\n* Non-Railroaded Starting Events: open on an active incident, arrival, discovery, or inciting situation when appropriate for the Scenario, provided the outcome is completely unresolved and leaves {{user}} total freedom in how (or whether) to engage.\n\n## 2. CORE RULES AND VARIETY\n\n* Vary entry angles across greetings: every generated greeting must offer a meaningfully distinct starting angle, varying the entry mode (for example pure dialogue vs. rich scene), timing, location, present characters, active tension, or whether {{user}} is arriving vs. already embedded. Never write the same scene twice with different wording.\n* Strict {{user}} agency: end every greeting on an open hook, question, or active moment that hands control cleanly to {{user}}. Never speak, think, act, feel, or decide outcomes for {{user}}.\n* Honor Universe and Scenario voice: follow the tone, perspective, formatting rules, and canon anchors established in the Universe and Scenario without restating or summarizing their system instructions.\n* Hidden context comments (optional): use HTML comments sparingly when helpful to seed silent starting state, hidden NPC motives, or tracking variables (invisible in UI, read by the LLM).\n* Macros: use {{user}}, {{universe}}, {{allparty}}, and {{allnotuser}} naturally where appropriate. Do not hardcode names or labels that macros supply.\n* Structure rules: 2-4 openings, each at a distinct entry angle (time, place, who is present, relationship already in motion, arriving vs. already inside), in the universe's voice. Each is a first assistant turn committed into history; do not write a plot outline and do not decide for {{user}}.\n* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 4. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nGenerate the opening greetings JSON strictly adhering to the schema and context above, matching length and style to what best serves each entry angle.",
+        "version": "1"
+      }
+    },
+    {
+      "path": "guided_scenario.jsonc",
+      "format": "jsonc",
+      "json": {
+        "kind": "scenario",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "image_style": {
+              "type": "string"
+            },
+            "instruction": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "post_instruction": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "note",
+            "instruction"
+          ],
+          "type": "object"
+        },
+        "template": "# TASK: GENERATE ONE SCENARIO\n\nYou generate exactly one scenario object for an existing Chronicles Decree universe, based on the provided Universe data and the brief.\n\n## 1. UNDERSTANDING THE UNIVERSE AND SCOPE DIRECTION\n\nRead the Universe's instructions and post_instructions to identify its base scope, then layer the scenario on top according to the brief:\n\n- Macro to Micro (Universe = engine, sandbox rules, or broad world): the scenario defines a narrower scope layer, a specific realm, locale, timeframe, or scene, along with concrete anchors and local rules. Greetings are selectable entry moments within that layer.\n- Micro to Micro/Macro (Universe = narrow focus, such as a single character or specific setup): the scenario defines a distinct interactive background, relationship dynamic, or situational rule around that core focus. Greetings are selectable conversational or situational starters.\n- Mixed Scope: blend character dynamics, setting anchors, and situational rules as needed to fit the request.\n\nAutomatic scope and pacing:\n- Infer the target scope implicitly from the Universe and the brief; do not require explicit scope labels.\n- Default to an open-ended starting situation suited to the requested subject, place, role, or timeframe, without inventing a dramatic plot, crisis, or forced event.\n- Only create a specific event or guided/linear scenario when the brief explicitly asks for an event, incident, confrontation, or structured progression.\n\n## 2. CORE RULES AND REQUIRED SCENARIO ELEMENTS\n\n- Do not parrot the Universe: the Universe's instructions, post_instructions, and lorebook are already active. Do not copy or restate them. Draw from the provided Universe and lore data first (and established canon knowledge if the brief names a specific franchise or setting not yet defined in the card), translating what matters into concise, scenario-specific bullet points covering:\n  - Scope and situation: immediate context, timeframe, and starting stance or dynamic with {{user}}.\n  - Lore and setting anchors: concrete franchise or world touchstones (terminology, locations, factions, era markers, sensory details) that ground the scene so it never feels generic.\n  - Universe and franchise rules: specific mechanics, timeline knowledge limits, social hierarchies, or canon constraints active in this slice of the world.\n  - Subject-matter bias and tone: the underlying worldview, behavioral tilt, or priority skew of the environment or characters here (for example transactional, guarded, bureaucratic, tense, irreverent), plus any requested guided or linear beats.\n- Keep fields distinct and non-repetitive:\n  - instruction covers the bullet points above: setup, stance, lore anchors, active rules, and subject bias.\n  - post_instruction is a brief late-prompt reminder enforcing active tension, franchise-rule adherence, or a tone or bias check, distinct from instruction.\n- Greetings are a separate step: do not write greetings, greeting prose, or an opening scene in this scenario. The scenario describes the situation, scope, and rules; a later greeting step generates the selectable entry points and inserts them into the scenario.\n- Formatting and macros: use {{user}} (and {{universe}}, {{allparty}}, {{allnotuser}} when relevant) and the triple-angle delimiters shown in the schema where applicable. Do not use HTML comments or write greeting text here.\n- Structure rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; do not include greetings or greeting prose; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference context as context, not as text to copy.\n- Do not include connection, model, API, or provider details. Do not mention these design instructions in the card text.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nFollow the exact target schema structure, preserving any delimiters and field names the schema specifies. Ensure every generated field is properly scoped to the Universe and the brief, with supplemental instructions focused strictly on the requested scenario.",
+        "version": "1"
+      }
+    },
+    {
+      "path": "guided_universe.jsonc",
+      "format": "jsonc",
+      "json": {
+        "kind": "universe",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "created_by": {
+              "type": "string"
+            },
+            "example": {
+              "type": "string"
+            },
+            "instructions": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "default_toggle": {
+                    "type": "boolean"
+                  },
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "instructions"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "post_instructions": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "default_toggle": {
+                    "type": "boolean"
+                  },
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "instructions"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "note",
+            "created_by",
+            "version",
+            "tags",
+            "instructions",
+            "post_instructions"
+          ],
+          "type": "object"
+        },
+        "template": "# TASK: GENERATE ONE UNIVERSE\n\nGenerate the JSON object for a Chronicles Decree Universe matching the schema below.\n\n## 1. SCOPE DIRECTION AND ARCHITECTURE\n\nInfer the target scope implicitly from the brief:\n\n* Framework / Engine (Macro Ruleset): a setting-agnostic mechanical, narrative, or systemic ruleset (for example an RPG system, pacing engine, or behavioral style) with zero hardcoded lore unless explicitly requested. Later Scenarios supply the actual world, setting, and cast.\n* Lore World / Setting (Macro World): a persistent world, tone, factions, physics, and cultural norms built as an open-ended backdrop. Later Scenarios layer narrower locales, timeframes, or situations on top.\n* Character Anchor (Micro Focus): a standalone persona's voice, psyche, and core behavioral matrix. Later Scenarios supply the surrounding environment, relationship dynamic, and meeting context.\n* Hybrid Scope: blend world rules, system mechanics, and character anchors as needed to match the brief.\n\nAutomatic scope, pacing, and exceptions:\n* Default to an open, general scope: establish how the environment, system, or persona operates continuously as a reusable foundation without inventing unrequested plots, crises, narrow locations, or forced events.\n* Explicit request exception: only bake in a specific event, fixed crisis, narrow setting, or strict linear progression when the brief explicitly asks for it. Even then, keep unmentioned elements open enough for Scenarios to expand upon.\n* Respect scenario modularity: Scenarios are generated in a separate step and hold their own greetings. Do not generate opening dialogue, starting scene prose, or lorebooks here unless explicitly requested by the brief.\n\n## 2. CORE RULES AND FIELD REQUIREMENTS\n\n* Strict input fidelity: build only what the brief specifies. Do not pad a blank framework with sample worldbuilding, and do not turn a single character into a multi-NPC sandbox unless requested.\n* Base instructions (instructions, 2-3 items): order logically from macro (core premise, world/system rules, or identity) to micro (scene pacing, tone, formatting, and interaction loop). Write direct behavioral commands for the LLM, not passive wiki trivia.\n* Post instruction (post_instructions, exactly one required item): a concise late-prompt guardrail enforcing voice, formatting, and strict {{user}} agency, distinct from the base instructions.\n* Macros and agency: use {{user}}, {{self}}, and {{party}} where appropriate. Explicitly prohibit the LLM from speaking, thinking, acting, or deciding outcomes for {{user}}.\n* Optional example: populate only if it clarifies the requested voice or mechanics without locking the Universe into an unrequested event or starting scene. Omit when unnecessary.\n* Metadata: provide name, a one-line note, created_by, version, and 3-6 lowercase tags.\n* Structure rules: 2-3 instruction sets (at least two required), exactly one required post instruction, no scenarios, no lorebook, and no character cast. Instruction and post-instruction names are unique lower_snake_case.\n* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, no API or runtime details, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. BRIEF\n\n{{BRIEF}}\n\nGenerate the Universe JSON strictly following the brief above. Default to a reusable, open-ended scope unless the brief explicitly requests specific events, lore, or constraints.",
+        "version": "1"
+      }
+    },
+    {
+      "path": "promptbook.jsonc",
+      "format": "jsonc",
+      "json": {
+        "entries": [
+          {
+            "created_by": "System",
+            "id": "user_agency",
+            "name": "User agency",
+            "note": "Early instruction establishing {{user}} as the point of view and the owner of their own actions.",
+            "placement": "post",
+            "scope": [
+              "user"
+            ],
+            "text": "# {{user}}: POV | User's presence and Agency\n\n{{user}} is present in the scene and controls their own words, thoughts, and actions. Never decide, narrate, or write {{user}}'s actions for them.",
+            "version": "1.0.0"
+          },
+          {
+            "created_by": "System",
+            "id": "image_trigger",
+            "name": "Image trigger",
+            "note": "Optional image instruction for the image_tag regex rule. Attach it to a chat to invite the model to emit \u003cimage\u003e prompts.",
+            "placement": "post",
+            "scope": [
+              "user"
+            ],
+            "text": "When a visual scene adds value, include ONE \u003cimage\u003e tag with 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: \u003cimage\u003eyoung slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography\u003c/image\u003e",
+            "version": "1.0.0"
+          }
+        ],
+        "version": "1"
+      }
+    }
+  ],
+  "promptbook": {
+    "version": "1",
+    "seeds": [
+      {
+        "id": "image_trigger",
+        "name": "Image trigger",
+        "note": "Optional image instruction for the image_tag regex rule. Attach it to a chat to invite the model to emit \u003cimage\u003e prompts.",
+        "text": "When a visual scene adds value, include ONE \u003cimage\u003e tag with 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: \u003cimage\u003eyoung slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography\u003c/image\u003e",
+        "placement": "post",
+        "scope": [
+          "user"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      },
+      {
+        "id": "user_agency",
+        "name": "User agency",
+        "note": "Early instruction establishing {{user}} as the point of view and the owner of their own actions.",
+        "text": "# {{user}}: POV | User's presence and Agency\n\n{{user}} is present in the scene and controls their own words, thoughts, and actions. Never decide, narrate, or write {{user}}'s actions for them.",
+        "placement": "post",
+        "scope": [
+          "user"
+        ],
+        "created_by": "System",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "guided": {
+    "catalog_version": "1",
+    "kinds": [
+      {
+        "kind": "universe",
+        "label": "Universe",
+        "description": "Generate one universe card from a short brief",
+        "next_kinds": [
+          "scenario"
+        ]
+      },
+      {
+        "kind": "scenario",
+        "label": "Scenario",
+        "description": "Generate one scenario overlay for an existing universe",
+        "next_kinds": [
+          "greeting"
+        ]
+      },
+      {
+        "kind": "greeting",
+        "label": "Greeting",
+        "description": "Generate opening greetings for a scenario"
+      },
+      {
+        "kind": "character",
+        "label": "Character",
+        "description": "Generate one reusable character sheet"
+      }
+    ],
+    "definitions": [
+      {
+        "kind": "character",
+        "version": "1",
+        "template": "# TASK: GENERATE ONE CHARACTER SHEET\n\nYou design reusable character sheets for Chronicles Decree from the brief.\n\n## 1. CHARACTER SHEET CONTRACT\n\nA character is a specialized lorebook. description is the always-on block: identity, appearance, voice, mannerisms, history, relationships, secrets, boundaries, and hooks. notes are transient cues (by default keyed to the character's own name) for mood shifts, tells, or conversational habits. personality and example are short party-generation text. persona: true marks the player's self; everyone else is an NPC.\n\nDesign a character who can carry many scenes, not one plot:\n- Give them an agenda, a contradiction, a way of deflecting or changing the subject, and at least one concrete hook other characters can pull on.\n- Make the voice specific: rhythm, vocabulary, what they notice, what they avoid.\n- Keep the sheet self-contained. No universe, connection, model, or provider details. Do not speak or decide for {{user}}.\n- Use {{self}} instead of hardcoding the character's name when the block should follow the sheet.\n\n## 2. RULES\n\n- NPC unless the brief explicitly asks for the player's persona; description content is required; notes are optional but encouraged; keep it playable across many scenes.\n- Provide name, a one-line note, created_by, version, 3-6 lowercase tags, the persona flag, personality, example, description.content, and optional notes.content matching the schema.\n- Do not add fields outside the schema and do not include extra lore entries unless the brief asks for extra lore.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. BRIEF\n\n{{BRIEF}}\n\nCreate the complete character sheet now.",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "created_by": {
+              "type": "string"
+            },
+            "description": {
+              "additionalProperties": false,
+              "properties": {
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "content"
+              ],
+              "type": "object"
+            },
+            "example": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "notes": {
+              "additionalProperties": false,
+              "properties": {
+                "content": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "content"
+              ],
+              "type": "object"
+            },
+            "persona": {
+              "type": "boolean"
+            },
+            "personality": {
+              "type": "string"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "note",
+            "created_by",
+            "version",
+            "tags",
+            "persona",
+            "personality",
+            "example",
+            "description"
+          ],
+          "type": "object"
+        }
+      },
+      {
+        "kind": "greeting",
+        "version": "1",
+        "template": "# TASK: WRITE OPENING GREETINGS\n\nGenerate the JSON object containing the opening greetings for a Chronicles Decree scenario, based on the active Universe, Scenario, and brief.\n\nA greeting is the first assistant turn committed to chat history. It serves as the playable entry point into the Scenario, adapting its format, pacing, and length to fit the Universe's architecture (whether a dialogue-driven character interaction, an atmospheric scene-setter, a system or framework boot prompt, or a non-railroaded starting event).\n\n## 1. CONTEXT-ADAPTIVE ENTRY MODES AND LENGTH\n\nMatch each greeting's style and length to what makes the most sense for the Universe, Scenario, and brief; do not force every greeting into a generic 1-3 paragraph template:\n\n* Direct Dialogue / Character Beat (Short, 1 line to 1 paragraph): ideal for 1-on-1 character anchors, conversational scenarios, or immediate banter where a punchy line, physical gesture, or question immediately invites {{user}} to speak.\n* Atmospheric / Situational Scene (Medium to Rich, 2 to 5 paragraphs): ideal for lore worlds, sandbox venues, or investigative setups that need sensory grounding, spatial context, active NPCs, and an immediate situation or non-railroaded starting event.\n* System / Framework Initialization (Structured or Hybrid): ideal for RPG engines, simulators, or procedural frameworks where the opening establishes the active state, HUD or status block, or initial prompt alongside brief narrative framing.\n* Non-Railroaded Starting Events: open on an active incident, arrival, discovery, or inciting situation when appropriate for the Scenario, provided the outcome is completely unresolved and leaves {{user}} total freedom in how (or whether) to engage.\n\n## 2. CORE RULES AND VARIETY\n\n* Vary entry angles across greetings: every generated greeting must offer a meaningfully distinct starting angle, varying the entry mode (for example pure dialogue vs. rich scene), timing, location, present characters, active tension, or whether {{user}} is arriving vs. already embedded. Never write the same scene twice with different wording.\n* Strict {{user}} agency: end every greeting on an open hook, question, or active moment that hands control cleanly to {{user}}. Never speak, think, act, feel, or decide outcomes for {{user}}.\n* Honor Universe and Scenario voice: follow the tone, perspective, formatting rules, and canon anchors established in the Universe and Scenario without restating or summarizing their system instructions.\n* Hidden context comments (optional): use HTML comments sparingly when helpful to seed silent starting state, hidden NPC motives, or tracking variables (invisible in UI, read by the LLM).\n* Macros: use {{user}}, {{universe}}, {{allparty}}, and {{allnotuser}} naturally where appropriate. Do not hardcode names or labels that macros supply.\n* Structure rules: 2-4 openings, each at a distinct entry angle (time, place, who is present, relationship already in motion, arriving vs. already inside), in the universe's voice. Each is a first assistant turn committed into history; do not write a plot outline and do not decide for {{user}}.\n* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, and no references to these design instructions.\n\n## 3. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 4. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nGenerate the opening greetings JSON strictly adhering to the schema and context above, matching length and style to what best serves each entry angle.",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "greetings": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "greetings"
+          ],
+          "type": "object"
+        }
+      },
+      {
+        "kind": "scenario",
+        "version": "1",
+        "template": "# TASK: GENERATE ONE SCENARIO\n\nYou generate exactly one scenario object for an existing Chronicles Decree universe, based on the provided Universe data and the brief.\n\n## 1. UNDERSTANDING THE UNIVERSE AND SCOPE DIRECTION\n\nRead the Universe's instructions and post_instructions to identify its base scope, then layer the scenario on top according to the brief:\n\n- Macro to Micro (Universe = engine, sandbox rules, or broad world): the scenario defines a narrower scope layer, a specific realm, locale, timeframe, or scene, along with concrete anchors and local rules. Greetings are selectable entry moments within that layer.\n- Micro to Micro/Macro (Universe = narrow focus, such as a single character or specific setup): the scenario defines a distinct interactive background, relationship dynamic, or situational rule around that core focus. Greetings are selectable conversational or situational starters.\n- Mixed Scope: blend character dynamics, setting anchors, and situational rules as needed to fit the request.\n\nAutomatic scope and pacing:\n- Infer the target scope implicitly from the Universe and the brief; do not require explicit scope labels.\n- Default to an open-ended starting situation suited to the requested subject, place, role, or timeframe, without inventing a dramatic plot, crisis, or forced event.\n- Only create a specific event or guided/linear scenario when the brief explicitly asks for an event, incident, confrontation, or structured progression.\n\n## 2. CORE RULES AND REQUIRED SCENARIO ELEMENTS\n\n- Do not parrot the Universe: the Universe's instructions, post_instructions, and lorebook are already active. Do not copy or restate them. Draw from the provided Universe and lore data first (and established canon knowledge if the brief names a specific franchise or setting not yet defined in the card), translating what matters into concise, scenario-specific bullet points covering:\n  - Scope and situation: immediate context, timeframe, and starting stance or dynamic with {{user}}.\n  - Lore and setting anchors: concrete franchise or world touchstones (terminology, locations, factions, era markers, sensory details) that ground the scene so it never feels generic.\n  - Universe and franchise rules: specific mechanics, timeline knowledge limits, social hierarchies, or canon constraints active in this slice of the world.\n  - Subject-matter bias and tone: the underlying worldview, behavioral tilt, or priority skew of the environment or characters here (for example transactional, guarded, bureaucratic, tense, irreverent), plus any requested guided or linear beats.\n- Keep fields distinct and non-repetitive:\n  - instruction covers the bullet points above: setup, stance, lore anchors, active rules, and subject bias.\n  - post_instruction is a brief late-prompt reminder enforcing active tension, franchise-rule adherence, or a tone or bias check, distinct from instruction.\n- Greetings are a separate step: do not write greetings, greeting prose, or an opening scene in this scenario. The scenario describes the situation, scope, and rules; a later greeting step generates the selectable entry points and inserts them into the scenario.\n- Formatting and macros: use {{user}} (and {{universe}}, {{allparty}}, {{allnotuser}} when relevant) and the triple-angle delimiters shown in the schema where applicable. Do not use HTML comments or write greeting text here.\n- Structure rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; do not include greetings or greeting prose; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference context as context, not as text to copy.\n- Do not include connection, model, API, or provider details. Do not mention these design instructions in the card text.\n- Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. REFERENCE CONTEXT\n\n{{CONTEXT}}\n\n## 5. BRIEF\n\n{{BRIEF}}\n\nFollow the exact target schema structure, preserving any delimiters and field names the schema specifies. Ensure every generated field is properly scoped to the Universe and the brief, with supplemental instructions focused strictly on the requested scenario.",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "image_style": {
+              "type": "string"
+            },
+            "instruction": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "post_instruction": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "note",
+            "instruction"
+          ],
+          "type": "object"
+        }
+      },
+      {
+        "kind": "universe",
+        "version": "1",
+        "template": "# TASK: GENERATE ONE UNIVERSE\n\nGenerate the JSON object for a Chronicles Decree Universe matching the schema below.\n\n## 1. SCOPE DIRECTION AND ARCHITECTURE\n\nInfer the target scope implicitly from the brief:\n\n* Framework / Engine (Macro Ruleset): a setting-agnostic mechanical, narrative, or systemic ruleset (for example an RPG system, pacing engine, or behavioral style) with zero hardcoded lore unless explicitly requested. Later Scenarios supply the actual world, setting, and cast.\n* Lore World / Setting (Macro World): a persistent world, tone, factions, physics, and cultural norms built as an open-ended backdrop. Later Scenarios layer narrower locales, timeframes, or situations on top.\n* Character Anchor (Micro Focus): a standalone persona's voice, psyche, and core behavioral matrix. Later Scenarios supply the surrounding environment, relationship dynamic, and meeting context.\n* Hybrid Scope: blend world rules, system mechanics, and character anchors as needed to match the brief.\n\nAutomatic scope, pacing, and exceptions:\n* Default to an open, general scope: establish how the environment, system, or persona operates continuously as a reusable foundation without inventing unrequested plots, crises, narrow locations, or forced events.\n* Explicit request exception: only bake in a specific event, fixed crisis, narrow setting, or strict linear progression when the brief explicitly asks for it. Even then, keep unmentioned elements open enough for Scenarios to expand upon.\n* Respect scenario modularity: Scenarios are generated in a separate step and hold their own greetings. Do not generate opening dialogue, starting scene prose, or lorebooks here unless explicitly requested by the brief.\n\n## 2. CORE RULES AND FIELD REQUIREMENTS\n\n* Strict input fidelity: build only what the brief specifies. Do not pad a blank framework with sample worldbuilding, and do not turn a single character into a multi-NPC sandbox unless requested.\n* Base instructions (instructions, 2-3 items): order logically from macro (core premise, world/system rules, or identity) to micro (scene pacing, tone, formatting, and interaction loop). Write direct behavioral commands for the LLM, not passive wiki trivia.\n* Post instruction (post_instructions, exactly one required item): a concise late-prompt guardrail enforcing voice, formatting, and strict {{user}} agency, distinct from the base instructions.\n* Macros and agency: use {{user}}, {{self}}, and {{party}} where appropriate. Explicitly prohibit the LLM from speaking, thinking, acting, or deciding outcomes for {{user}}.\n* Optional example: populate only if it clarifies the requested voice or mechanics without locking the Universe into an unrequested event or starting scene. Omit when unnecessary.\n* Metadata: provide name, a one-line note, created_by, version, and 3-6 lowercase tags.\n* Structure rules: 2-3 instruction sets (at least two required), exactly one required post instruction, no scenarios, no lorebook, and no character cast. Instruction and post-instruction names are unique lower_snake_case.\n* Clean output: return ONLY one JSON object matching the schema. No markdown fences, no commentary, no trailing text, no API or runtime details, and no references to these design instructions.\n\n## 3. TARGET OUTPUT FORMAT\n\n{{SCHEMA}}\n\n## 4. BRIEF\n\n{{BRIEF}}\n\nGenerate the Universe JSON strictly following the brief above. Default to a reusable, open-ended scope unless the brief explicitly requests specific events, lore, or constraints.",
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "created_by": {
+              "type": "string"
+            },
+            "example": {
+              "type": "string"
+            },
+            "instructions": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "default_toggle": {
+                    "type": "boolean"
+                  },
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "instructions"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "name": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "post_instructions": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "default_toggle": {
+                    "type": "boolean"
+                  },
+                  "instructions": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "instructions"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "tags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "note",
+            "created_by",
+            "version",
+            "tags",
+            "instructions",
+            "post_instructions"
+          ],
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "templates": {
+    "universes": [
+      {
+        "name": "7L7_Assistant",
+        "display_name": "Assistant"
+      },
+      {
+        "name": "7L7_Asymmetric Social Deduction",
+        "display_name": "Asymmetric Social Deduction"
+      },
+      {
+        "name": "7L7_CYOA",
+        "display_name": "CYOA"
+      },
+      {
+        "name": "7L7_Chronicle Director",
+        "display_name": "Chronicle Director"
+      },
+      {
+        "name": "7L7_Chronicle Sim",
+        "display_name": "Chronicle Sim"
+      },
+      {
+        "name": "7L7_Direct Chat",
+        "display_name": "Direct Chat"
+      },
+      {
+        "name": "7L7_Dual Layer Persona",
+        "display_name": "Dual Layer Persona"
+      },
+      {
+        "name": "7L7_Dungeon",
+        "display_name": "Dungeon"
+      },
+      {
+        "name": "7L7_Economy Transformation",
+        "display_name": "Economy Transformation"
+      },
+      {
+        "name": "7L7_Epistemic Mystery",
+        "display_name": "Epistemic Mystery"
+      },
+      {
+        "name": "7L7_Fracture Horizon",
+        "display_name": "Fracture Horizon"
+      },
+      {
+        "name": "7L7_Long Interactive Ensemble Simulation",
+        "display_name": "Long Interactive Ensemble Simulation"
+      },
+      {
+        "name": "7L7_TTRPG",
+        "display_name": "TTRPG"
+      },
+      {
+        "name": "7L7_Tavern",
+        "display_name": "Tavern"
+      },
+      {
+        "name": "7L7_Temporal Causality",
+        "display_name": "Temporal Causality"
+      }
+    ],
+    "characters": [
+      {
+        "name": "7L7_Ada Lovelace",
+        "display_name": "Ada Lovelace"
+      },
+      {
+        "name": "7L7_Any Cast",
+        "display_name": "Any Cast"
+      },
+      {
+        "name": "7L7_Aristotle",
+        "display_name": "Aristotle"
+      },
+      {
+        "name": "7L7_Don Quixote",
+        "display_name": "Don Quixote"
+      },
+      {
+        "name": "7L7_Isaac Newton",
+        "display_name": "Isaac Newton"
+      },
+      {
+        "name": "7L7_Sherlock Holmes",
+        "display_name": "Sherlock Holmes"
+      },
+      {
+        "name": "7L7_User",
+        "display_name": "User"
+      },
+      {
+        "name": "7L7_Winnie-the-Pooh",
+        "display_name": "Winnie-the-Pooh"
+      }
+    ]
+  },
+  "application": {
+    "auth": {
+      "access_ttl_seconds": 900,
+      "invite_ttl_seconds": 259200,
+      "mode": "single",
+      "password_min_length": 8,
+      "refresh_grace_seconds": 30,
+      "refresh_ttl_seconds": 2592000,
+      "throttle": {
+        "lockout_seconds": 900,
+        "max_attempts": 5,
+        "window_seconds": 300
+      }
+    },
+    "companion": {
+      "autolaunch": true,
+      "health_timeout_seconds": 5,
+      "interval_seconds": 15,
+      "listen": "127.0.0.1",
+      "port": 8099,
+      "python": "",
+      "startup_grace_seconds": 120,
+      "venv": ""
+    },
+    "compression": {
+      "server": {
+        "drop_consecutive": true,
+        "enabled": true,
+        "endpoint": "",
+        "force_tokens": [
+          "\n",
+          "\"",
+          "*",
+          "!",
+          "?",
+          "I",
+          "you",
+          "he",
+          "she",
+          "they"
+        ],
+        "limits": {
+          "max_chunk_overlap": 30,
+          "max_chunk_size": 512,
+          "max_keep_turns": 64,
+          "max_min_chars": 4000
+        },
+        "max_per_scan": 4,
+        "model": "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
+        "provider": "auto",
+        "quantize": "auto",
+        "scope": {
+          "allow_opt_out": true,
+          "allowed_profiles": [
+            "light",
+            "balanced",
+            "strong",
+            "custom"
+          ],
+          "custom_rate_max": 1,
+          "custom_rate_min": 0.1
+        },
+        "timeout_secs": 60
+      }
+    },
+    "http": {
+      "max_body_bytes": 67108864,
+      "trusted_proxies": []
+    },
+    "server": {
+      "listen": "127.0.0.1:8080"
+    }
+  }
+}
