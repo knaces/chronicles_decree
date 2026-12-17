@@ -64,12 +64,13 @@ type spaceEntry struct {
 // space or opens a fresh one after a close completes. Delete refuses pinned
 // spaces with apperr.Busy; an absent space deletes idempotently.
 type Manager struct {
-	dataDir    string
-	defs       *defaults.Manager
-	clock      func() time.Time
-	opts       Options
-	modelInfo  *modelinfo.Service
-	tokenizers *tokenizer.Factory
+	dataDir       string
+	defs          *defaults.Manager
+	clock         func() time.Time
+	opts          Options
+	modelInfo     *modelinfo.Service
+	ownsModelInfo bool
+	tokenizers    *tokenizer.Factory
 
 	mu     sync.Mutex
 	spaces map[string]*spaceEntry
@@ -83,8 +84,11 @@ func NewManager(dataDir string, defs *defaults.Manager, clock func() time.Time, 
 		clock = time.Now
 	}
 	modelInfo := opts.ModelInfo
+	ownsModelInfo := false
 	if modelInfo == nil {
 		modelInfo = modelinfo.New(dataDir, http.DefaultClient, clock)
+		modelInfo.Start()
+		ownsModelInfo = true
 	}
 	opts.ModelInfo = modelInfo
 	tokenizers := opts.Tokenizer
@@ -93,13 +97,14 @@ func NewManager(dataDir string, defs *defaults.Manager, clock func() time.Time, 
 	}
 	opts.Tokenizer = tokenizers
 	return &Manager{
-		dataDir:    dataDir,
-		defs:       defs,
-		clock:      clock,
-		opts:       opts,
-		modelInfo:  modelInfo,
-		tokenizers: tokenizers,
-		spaces:     make(map[string]*spaceEntry),
+		dataDir:       dataDir,
+		defs:          defs,
+		clock:         clock,
+		opts:          opts,
+		modelInfo:     modelInfo,
+		ownsModelInfo: ownsModelInfo,
+		tokenizers:    tokenizers,
+		spaces:        make(map[string]*spaceEntry),
 	}
 }
 
@@ -207,6 +212,11 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	}
 	prov := provider.New(db, sec, api.DefaultRegistry(), m.modelInfo, m.tokenizers, m.clock)
 	sec.References = prov
+	sec.SetNotifier(func(secretName string) {
+		// Secret account changes alter provider identity for every connection
+		// using the account; publish a profile-wide connection change.
+		chat.PublishChange(bus, scroll.Change{ChatID: "", Kind: scroll.ChangeConnection, RefID: ""})
+	})
 	prov.SetNotifier(func(connectionID string) {
 		chat.PublishChange(bus, scroll.Change{ChatID: "", Kind: scroll.ChangeConnection, RefID: connectionID})
 	})
@@ -491,7 +501,6 @@ func (m *Manager) Delete(ctx context.Context, accountID string) error {
 // any close errors. It is intended for shutdown.
 func (m *Manager) Close(ctx context.Context) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 
 	var errs []error
 	for id, entry := range m.spaces {
@@ -499,6 +508,12 @@ func (m *Manager) Close(ctx context.Context) error {
 		if err := entry.space.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("space: close %q: %w", id, err))
 		}
+	}
+	ownsModelInfo := m.ownsModelInfo
+	m.ownsModelInfo = false
+	m.mu.Unlock()
+	if ownsModelInfo && m.modelInfo != nil {
+		m.modelInfo.Close()
 	}
 	return errors.Join(errs...)
 }

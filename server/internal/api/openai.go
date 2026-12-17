@@ -17,24 +17,21 @@ type openAIKind struct {
 	chatPath        string
 	imagesPath      string
 	modelsPath      string
-	supportsClient  bool
 	providerCatalog string // "" | openrouter | nanogpt
 }
 
 var (
 	openAIOpenAI = openAIKind{
-		name:           ProtocolOpenAI,
-		chatPath:       "/chat/completions",
-		imagesPath:     "/images/generations",
-		modelsPath:     "/models",
-		supportsClient: true,
+		name:       ProtocolOpenAI,
+		chatPath:   "/chat/completions",
+		imagesPath: "/images/generations",
+		modelsPath: "/models",
 	}
 	openAIOpenRouter = openAIKind{
 		name:            ProtocolOpenRouter,
 		chatPath:        "/chat/completions",
 		imagesPath:      "/images/generations",
 		modelsPath:      "/models",
-		supportsClient:  true,
 		providerCatalog: ProtocolOpenRouter,
 	}
 	openAINanoGPT = openAIKind{
@@ -42,7 +39,6 @@ var (
 		chatPath:        "/api/v1/chat/completions",
 		imagesPath:      "/api/v1/images/generations",
 		modelsPath:      "/api/v1/models?detailed=true",
-		supportsClient:  true,
 		providerCatalog: ProtocolNanoGPT,
 	}
 )
@@ -52,8 +48,6 @@ type openAIProtocol struct {
 }
 
 func (p *openAIProtocol) Name() string { return p.kind.name }
-
-func (p *openAIProtocol) SupportsClientEndpoint() bool { return p.kind.supportsClient }
 
 func (p *openAIProtocol) ChatPath(req *Request) (string, error) {
 	return p.kind.chatPath, nil
@@ -130,7 +124,7 @@ func (p *openAIProtocol) HealthOK(status int, body []byte) (bool, int, string) {
 	}
 	models, err := p.ParseModels(body)
 	if err != nil {
-		return true, 0, ""
+		return false, 0, "API provider returned a malformed model catalog"
 	}
 	return true, len(models), ""
 }
@@ -152,10 +146,12 @@ func (p *openAIProtocol) parseNonStream(r io.Reader, emit func(StreamEvent) erro
 		Error   json.RawMessage `json:"error"`
 		Choices []struct {
 			Message struct {
-				Content          string `json:"content"`
-				ReasoningContent string `json:"reasoning_content"`
-				Reasoning        string `json:"reasoning"`
-				Thinking         string `json:"thinking"`
+				Content          string          `json:"content"`
+				ReasoningContent string          `json:"reasoning_content"`
+				Reasoning        string          `json:"reasoning"`
+				Thinking         string          `json:"thinking"`
+				ToolCalls        json.RawMessage `json:"tool_calls"`
+				FunctionCall     json.RawMessage `json:"function_call"`
 			} `json:"message"`
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
@@ -163,13 +159,20 @@ func (p *openAIProtocol) parseNonStream(r io.Reader, emit func(StreamEvent) erro
 	}
 	dec := json.NewDecoder(r)
 	if err := dec.Decode(&out); err != nil {
-		ue := &UpstreamError{Status: 200, Message: fmt.Sprintf("api: decode response: %v", err), Type: "parse", cause: err}
+		ue := decodeFailure(err)
 		return emitError(emit, ue)
 	}
 	if len(out.Error) > 0 && string(out.Error) != "null" {
 		ue := upstreamErrorFromRaw(out.Error)
 		ue.Status = 0
 		return emitError(emit, ue)
+	}
+	if len(out.Choices) > 0 {
+		choice := out.Choices[0]
+		if IsUnsupportedFinishReason(choice.FinishReason) ||
+			HasNonEmptyRaw(choice.Message.ToolCalls) || HasNonEmptyRaw(choice.Message.FunctionCall) {
+			return emitError(emit, UnsupportedToolCallsError())
+		}
 	}
 	if usage := out.Usage.usage(); usage != nil {
 		if err := emit(StreamEvent{Kind: "usage", Usage: usage}); err != nil {
@@ -214,7 +217,6 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	var frame strings.Builder
-	var probe strings.Builder
 	sawData := false
 	done := false
 	responseID := ""
@@ -238,10 +240,12 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 			Error   json.RawMessage `json:"error"`
 			Choices []struct {
 				Delta struct {
-					Content          string `json:"content"`
-					ReasoningContent string `json:"reasoning_content"`
-					Reasoning        string `json:"reasoning"`
-					Thinking         string `json:"thinking"`
+					Content          string          `json:"content"`
+					ReasoningContent string          `json:"reasoning_content"`
+					Reasoning        string          `json:"reasoning"`
+					Thinking         string          `json:"thinking"`
+					ToolCalls        json.RawMessage `json:"tool_calls"`
+					FunctionCall     json.RawMessage `json:"function_call"`
 				} `json:"delta"`
 				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
@@ -251,8 +255,7 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 			ue := &UpstreamError{
 				Status:  200,
 				Type:    "parse",
-				Message: fmt.Sprintf("api: invalid SSE frame: %v", err),
-				Body:    payload,
+				Message: "provider stream frame could not be decoded",
 				cause:   err,
 			}
 			return emitError(emit, ue)
@@ -261,10 +264,8 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 			wire := &streamErrorWire{}
 			if err := json.Unmarshal(chunk.Error, wire); err != nil {
 				var str string
-				if err2 := json.Unmarshal(chunk.Error, &str); err2 == nil {
-					wire.Message = str
-				} else {
-					wire.Message = strings.TrimSpace(string(chunk.Error))
+				if err2 := json.Unmarshal(chunk.Error, &str); err2 != nil {
+					wire = &streamErrorWire{}
 				}
 			}
 			ue := wire.upstreamError()
@@ -280,6 +281,11 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 		}
 		if len(chunk.Choices) == 0 {
 			return nil
+		}
+		if IsUnsupportedFinishReason(chunk.Choices[0].FinishReason) ||
+			HasNonEmptyRaw(chunk.Choices[0].Delta.ToolCalls) ||
+			HasNonEmptyRaw(chunk.Choices[0].Delta.FunctionCall) {
+			return emitError(emit, UnsupportedToolCallsError())
 		}
 		if reason := strings.TrimSpace(chunk.Choices[0].FinishReason); reason != "" {
 			finishReason = reason
@@ -345,15 +351,10 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 			}
 			continue
 		}
-		// Non-SSE content: keep a bounded probe for the error message.
-		if probe.Len() < 2048 {
-			probe.WriteString(line)
-			probe.WriteString(" ")
-		}
+		// Non-SSE content is ignored; provider body text is never retained.
 	}
 	if err := scanner.Err(); err != nil {
-		ue := &UpstreamError{Status: 200, Message: fmt.Sprintf("api: stream read: %v", err), Type: "read", cause: err}
-		return emitError(emit, ue)
+		return emitError(emit, readFailure(err))
 	}
 	if !done && frame.Len() > 0 {
 		if err := flush(); err != nil {
@@ -361,15 +362,16 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 		}
 	}
 	if !sawData {
-		detail := nonSSEDetail(probe.String())
 		ue := &UpstreamError{
 			Status:  200,
 			Type:    "non_sse",
 			Code:    "non_sse",
-			Message: "api: non-SSE response" + detail,
-			Body:    strings.TrimSpace(probe.String()),
+			Message: "api: non-SSE response",
 		}
 		return emitError(emit, ue)
+	}
+	if IsUnsupportedFinishReason(finishReason) {
+		return emitError(emit, UnsupportedToolCallsError())
 	}
 	if emit != nil {
 		if err := emit(StreamEvent{Kind: "done", ResponseID: responseID, FinishReason: finishReason}); err != nil {
@@ -379,34 +381,40 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 	return nil
 }
 
-func nonSSEDetail(body string) string {
-	body = strings.TrimSpace(body)
-	if body == "" {
-		return ""
-	}
-	if parsed, ok := parseErrorPayload(body); ok && strings.TrimSpace(parsed.Message) != "" {
-		return ": " + strings.TrimSpace(parsed.Message)
-	}
-	const limit = 200
-	if len(body) > limit {
-		body = body[:limit] + "..."
-	}
-	return ": " + body
-}
-
 // ParseModels accepts the OpenAI envelope {"data":[...]} and a bare array.
+// Malformed 2xx bodies (missing/non-array data, non-JSON) fail explicitly
+// instead of silently becoming an empty model list.
 func (p *openAIProtocol) ParseModels(body []byte) ([]Model, error) {
-	var envelope struct {
-		Data []providerModel `json:"data"`
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
+		return nil, fmt.Errorf("api: decode models: empty response")
 	}
-	if err := json.Unmarshal(body, &envelope); err == nil {
-		return sortedModels(modelsFromProvider(envelope.Data)), nil
+	switch trimmed[0] {
+	case '[':
+		var bare []providerModel
+		if err := json.Unmarshal(trimmed, &bare); err != nil {
+			return nil, fmt.Errorf("api: decode models: %v", err)
+		}
+		return sortedModels(modelsFromProvider(bare)), nil
+	case '{':
+		var envelope struct {
+			Data json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal(trimmed, &envelope); err != nil {
+			return nil, fmt.Errorf("api: decode models: %v", err)
+		}
+		data := bytes.TrimSpace(envelope.Data)
+		if len(data) == 0 || string(data) == "null" || data[0] != '[' {
+			return nil, fmt.Errorf("api: decode models: response object is missing a data array")
+		}
+		var rows []providerModel
+		if err := json.Unmarshal(data, &rows); err != nil {
+			return nil, fmt.Errorf("api: decode models: %v", err)
+		}
+		return sortedModels(modelsFromProvider(rows)), nil
+	default:
+		return nil, fmt.Errorf("api: decode models: expected an object or array")
 	}
-	var bare []providerModel
-	if err := json.Unmarshal(body, &bare); err != nil {
-		return nil, fmt.Errorf("api: decode models: %w", err)
-	}
-	return sortedModels(modelsFromProvider(bare)), nil
 }
 
 func (p *openAIProtocol) UpstreamProvidersPath(baseURL, model string) (string, bool) {
@@ -428,6 +436,8 @@ func (p *openAIProtocol) UpstreamProvidersPath(baseURL, model string) (string, b
 	}
 }
 
+// ParseProviders decodes the protocol-owned upstream provider catalog.
+// Malformed bodies fail parse instead of silently returning empty providers.
 func (p *openAIProtocol) ParseProviders(body []byte) ([]ProviderInfo, error) {
 	switch p.kind.providerCatalog {
 	case ProtocolOpenRouter:
@@ -482,12 +492,7 @@ func (p *openAIProtocol) ParseProviders(body []byte) ([]ProviderInfo, error) {
 func upstreamErrorFromRaw(raw json.RawMessage) *UpstreamError {
 	wire := &streamErrorWire{}
 	if err := json.Unmarshal(raw, wire); err != nil {
-		var str string
-		if err2 := json.Unmarshal(raw, &str); err2 == nil {
-			wire.Message = str
-		} else {
-			wire.Message = strings.TrimSpace(string(raw))
-		}
+		wire = &streamErrorWire{}
 	}
 	return wire.upstreamError()
 }
@@ -513,12 +518,11 @@ func (w imageDataWire) imageData() ImageData {
 	}
 }
 
-func emptyImagesError(body []byte) *UpstreamError {
+func emptyImagesError() *UpstreamError {
 	return &UpstreamError{
 		Status:  200,
 		Type:    "parse",
 		Message: "api: provider returned no images",
-		Body:    strings.TrimSpace(string(body)),
 	}
 }
 
@@ -539,8 +543,7 @@ func (p *openAIProtocol) ParseImages(body []byte) (*ImageResult, error) {
 		return nil, &UpstreamError{
 			Status:  200,
 			Type:    "parse",
-			Message: fmt.Sprintf("api: decode image response: %v", err),
-			Body:    strings.TrimSpace(string(body)),
+			Message: "provider image response could not be decoded",
 			cause:   err,
 		}
 	}
@@ -561,7 +564,7 @@ func (p *openAIProtocol) ParseImages(body []byte) (*ImageResult, error) {
 		result.Images = append(result.Images, wire.imageData())
 	}
 	if len(result.Images) == 0 {
-		return nil, emptyImagesError(body)
+		return nil, emptyImagesError()
 	}
 	return result, nil
 }
@@ -657,8 +660,7 @@ func (p *openAIProtocol) ParseChatImages(body []byte) (*ImageResult, error) {
 		return nil, &UpstreamError{
 			Status:  200,
 			Type:    "parse",
-			Message: fmt.Sprintf("api: decode chat image response: %v", err),
-			Body:    strings.TrimSpace(string(body)),
+			Message: "provider chat image response could not be decoded",
 			cause:   err,
 		}
 	}
@@ -689,7 +691,7 @@ func (p *openAIProtocol) ParseChatImages(body []byte) (*ImageResult, error) {
 		}
 	}
 	if len(result.Images) == 0 {
-		return nil, emptyImagesError(body)
+		return nil, emptyImagesError()
 	}
 	return result, nil
 }

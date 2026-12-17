@@ -72,23 +72,36 @@ func (m *Manager) getChat(ctx context.Context, id string) (Chat, error) {
 
 // List returns all registered chats ordered by updated_at descending, id.
 func (m *Manager) List(ctx context.Context) ([]Chat, error) {
-	out := []Chat{}
+	var out []Chat
 	err := m.profileDB.Read(ctx, func(tx storage.Tx) error {
-		rows, err := tx.Query(ctx, chatColumns+` ORDER BY updated_at DESC, id ASC`)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			c, err := scanChat(rows)
-			if err != nil {
-				return err
-			}
-			out = append(out, c)
-		}
-		return rows.Err()
+		var err error
+		out, err = m.ListTx(ctx, tx)
+		return err
 	})
 	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListTx returns all registered chats inside the caller's transaction on the
+// profile database (the registry table owner is chat.Manager; provider delete
+// guards reuse this to avoid nested profile DB reads).
+func (m *Manager) ListTx(ctx context.Context, tx storage.Tx) ([]Chat, error) {
+	out := []Chat{}
+	rows, err := tx.Query(ctx, chatColumns+` ORDER BY updated_at DESC, id ASC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		c, err := scanChat(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return out, nil

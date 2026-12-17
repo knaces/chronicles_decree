@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -372,6 +374,55 @@ func (m *Manager) acquireExisting(ctx context.Context, chatID string) (*Session,
 // Provider/other domain locks are never held across chat sessions.
 func (m *Manager) ReadTx(ctx context.Context, chatID string, fn func(tx storage.Tx) error) error {
 	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	defer sess.Release()
+	return sess.DB.Read(ctx, fn)
+}
+
+// AcquireExistingSessions acquires existing chat sessions in sorted id order
+// (deadlock-free across concurrent owners) and returns them keyed by chat id.
+// Missing chat data files (NotFound) are skipped.
+func (m *Manager) AcquireExistingSessions(ctx context.Context, chatIDs []string) (map[string]*Session, error) {
+	ids := make([]string, 0, len(chatIDs))
+	seen := make(map[string]bool, len(chatIDs))
+	for _, raw := range chatIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	out := make(map[string]*Session, len(ids))
+	releaseAll := func() {
+		for _, sess := range out {
+			sess.Release()
+		}
+	}
+	for _, id := range ids {
+		sess, err := AcquireExisting(ctx, m.store, id)
+		if err != nil {
+			if apperr.Is(err, apperr.CodeNotFound) {
+				continue
+			}
+			releaseAll()
+			return nil, err
+		}
+		out[id] = sess
+	}
+	return out, nil
+}
+
+// ReadExistingTx runs fn inside a read transaction on an existing chat data
+// database without re-reading the profile chat registry. It exists for
+// transaction-aware cross-owner guards that already hold the registry
+// transaction on the profile DB (for example the provider connection delete
+// guard). The chat session lock is acquired per chat as usual.
+func (m *Manager) ReadExistingTx(ctx context.Context, chatID string, fn func(tx storage.Tx) error) error {
+	sess, err := AcquireExisting(ctx, m.store, chatID)
 	if err != nil {
 		return err
 	}

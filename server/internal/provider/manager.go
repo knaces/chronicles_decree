@@ -28,13 +28,30 @@ const apiColumns = `id, protocol, base_url, endpoint_mode, fixed_host, fixed_por
 
 const connectionColumns = `id, name, type, api_id, model, tokenizer, context_size,
 	options_json, provider_config_json, extra_headers_json, max_concurrency,
-	scroll_json, cache_hints_json, party_json, created_at, updated_at, revision`
+	scroll_json, party_json, created_at, updated_at, revision`
 
-// ConnectionReferenceChecker reports whether other domain data (chat settings
-// and party member connection ids) references a connection row. The provider
-// consults it on delete so referenced connections are never removed.
+// ConnectionReferenceChecker reports whether other domain data (profile config,
+// chat settings and party member connection ids) references a connection row.
+// The tx form runs inside the provider write transaction on delete; checkers
+// that must acquire other owners' locks (chat sessions) implement
+// ConnectionReferencePreparer so those locks are acquired before the profile
+// write transaction begins (lock order: chat session -> profile read, never
+// provider write -> chat session).
 type ConnectionReferenceChecker interface {
-	ConnectionReferenced(ctx context.Context, connectionID string) (bool, error)
+	ConnectionReferencedTx(ctx context.Context, tx storage.Tx, connectionID string) (bool, error)
+}
+
+// ConnectionReferenceGuard holds any pre-acquired external locks and reports
+// references inside the provider write transaction.
+type ConnectionReferenceGuard interface {
+	ConnectionReferencedTx(ctx context.Context, tx storage.Tx, connectionID string) (bool, error)
+	Close()
+}
+
+// ConnectionReferencePreparer acquires external-domain locks before the
+// provider delete transaction starts.
+type ConnectionReferencePreparer interface {
+	PrepareConnectionReferences(ctx context.Context, connectionID string) (ConnectionReferenceGuard, error)
 }
 
 // Manager owns the api_config and connection tables and runtime resolution.
@@ -108,11 +125,11 @@ func scanAPI(row storage.Row) (API, error) {
 
 func scanConnection(row storage.Row) (Connection, error) {
 	var out Connection
-	var optionsJSON, providerConfigJSON, headersJSON, scrollJSON, cacheHintsJSON, partyJSON string
+	var optionsJSON, providerConfigJSON, headersJSON, scrollJSON, partyJSON string
 	if err := row.Scan(
 		&out.ID, &out.Name, &out.Type, &out.APIID, &out.Model, &out.Tokenizer,
 		&out.ContextSize, &optionsJSON, &providerConfigJSON, &headersJSON,
-		&out.MaxConcurrency, &scrollJSON, &cacheHintsJSON, &partyJSON,
+		&out.MaxConcurrency, &scrollJSON, &partyJSON,
 		&out.CreatedAt, &out.UpdatedAt, &out.Revision,
 	); err != nil {
 		return Connection{}, err
@@ -133,10 +150,6 @@ func scanConnection(row storage.Row) (Connection, error) {
 	if err != nil {
 		return Connection{}, fmt.Errorf("provider: decode connection scroll: %w", err)
 	}
-	cacheHints, err := parseCacheHints(json.RawMessage(cacheHintsJSON))
-	if err != nil {
-		return Connection{}, fmt.Errorf("provider: decode connection cache_hints: %w", err)
-	}
 	party, err := unmarshalObject(partyJSON)
 	if err != nil {
 		return Connection{}, fmt.Errorf("provider: decode connection party: %w", err)
@@ -145,7 +158,6 @@ func scanConnection(row storage.Row) (Connection, error) {
 	out.ProviderConfig = providerConfig
 	out.ExtraHeaders = headers
 	out.Scroll = scroll
-	out.CacheHints = cacheHints
 	out.Party = party
 	return out, nil
 }
@@ -186,12 +198,8 @@ func validateAPIFields(ctx context.Context, m *Manager, a *API) error {
 		if a.FixedPort < 1 || a.FixedPort > 65535 {
 			return apperr.Validation("invalid fixed endpoint", "fixed_port must be in 1..65535")
 		}
-	case "client":
-		if !protocol.SupportsClientEndpoint() {
-			return apperr.Validation("endpoint mode not supported", "protocol does not support client endpoint mode")
-		}
 	default:
-		return apperr.Validation("invalid endpoint_mode", "endpoint_mode must be api, fixed, or client")
+		return apperr.Validation("invalid endpoint_mode", "endpoint_mode must be api or fixed")
 	}
 	a.AuthMode = strings.ToLower(strings.TrimSpace(a.AuthMode))
 	switch a.AuthMode {
@@ -209,17 +217,6 @@ func validateAPIFields(ctx context.Context, m *Manager, a *API) error {
 		return apperr.Validation("invalid auth_mode", "auth_mode must be bearer, x-api-key, or header")
 	}
 	a.SecretName = strings.TrimSpace(a.SecretName)
-	if a.SecretName != "" {
-		if m.sec == nil {
-			return apperr.Internal(errors.New("provider: secrets manager is not configured"))
-		}
-		if _, err := m.sec.Get(ctx, a.SecretName); err != nil {
-			if apperr.Is(err, apperr.CodeNotFound) {
-				return apperr.Validation("secret not found", "secret_name")
-			}
-			return err
-		}
-	}
 	headers, err := validateExtraHeaders(a.ExtraHeaders)
 	if err != nil {
 		return err
@@ -240,12 +237,6 @@ func validateConnectionFields(ctx context.Context, m *Manager, c *Connection) er
 	c.APIID = strings.TrimSpace(c.APIID)
 	if c.APIID == "" {
 		return apperr.Validation("api_id is required", "api_id")
-	}
-	if _, err := m.GetAPI(ctx, c.APIID); err != nil {
-		if apperr.Is(err, apperr.CodeNotFound) {
-			return apperr.Validation("api not found", "api_id")
-		}
-		return err
 	}
 	c.Model = strings.TrimSpace(c.Model)
 	if c.Model == "" {
@@ -275,6 +266,34 @@ func validateConnectionFields(ctx context.Context, m *Manager, c *Connection) er
 		return err
 	}
 	c.Party = party
+	if _, err := decodeConnectionScroll(c.Scroll); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *Manager) checkAPIExistsTx(ctx context.Context, tx storage.Tx, apiID string) error {
+	var one int
+	err := tx.QueryRow(ctx, `SELECT 1 FROM api_config WHERE id = ?`, apiID).Scan(&one)
+	if errors.Is(err, storage.ErrNoRows) {
+		return apperr.Validation("api not found", "api_id")
+	}
+	return err
+}
+
+func (m *Manager) checkSecretExistsTx(ctx context.Context, tx storage.Tx, secretName string) error {
+	if strings.TrimSpace(secretName) == "" {
+		return nil
+	}
+	if m.sec == nil {
+		return apperr.Internal(errors.New("provider: secrets manager is not configured"))
+	}
+	if _, err := m.sec.GetTx(ctx, tx, secretName); err != nil {
+		if apperr.Is(err, apperr.CodeNotFound) {
+			return apperr.Validation("secret not found", "secret_name")
+		}
+		return err
+	}
 	return nil
 }
 
@@ -305,6 +324,9 @@ func (m *Manager) CreateAPI(ctx context.Context, in APIInput) (API, error) {
 		return API{}, apperr.Internal(err)
 	}
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		if err := m.checkSecretExistsTx(ctx, tx, candidate.SecretName); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `INSERT INTO api_config
 			(id, protocol, base_url, endpoint_mode, fixed_host, fixed_port,
 			 auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency,
@@ -317,7 +339,10 @@ func (m *Manager) CreateAPI(ctx context.Context, in APIInput) (API, error) {
 		return err
 	})
 	if err != nil {
-		return API{}, err
+		if _, ok := apperr.From(err); ok {
+			return API{}, err
+		}
+		return API{}, apperr.Internal(err)
 	}
 	m.publishChange("")
 	return candidate, nil
@@ -425,6 +450,9 @@ func (m *Manager) UpdateAPI(ctx context.Context, id string, expectedRevision int
 	now := m.nowMillis()
 	var updated API
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		if err := m.checkSecretExistsTx(ctx, tx, candidate.SecretName); err != nil {
+			return err
+		}
 		matched, err := storage.ExecCAS(ctx, tx, `UPDATE api_config SET
 			protocol = ?, base_url = ?, endpoint_mode = ?, fixed_host = ?, fixed_port = ?,
 			auth_mode = ?, auth_header = ?, secret_name = ?, extra_headers_json = ?,
@@ -548,8 +576,7 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 	if err != nil {
 		return Connection{}, err
 	}
-	cacheHints, err := parseCacheHints(in.CacheHints)
-	if err != nil {
+	if _, err := decodeConnectionScroll(scroll); err != nil {
 		return Connection{}, err
 	}
 	party, err := parsePartyMap(in.Party)
@@ -559,7 +586,6 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 	candidate.Options = options
 	candidate.ProviderConfig = providerConfig
 	candidate.Scroll = scroll
-	candidate.CacheHints = cacheHints
 	candidate.Party = party
 	if err := validateConnectionFields(ctx, m, &candidate); err != nil {
 		return Connection{}, err
@@ -581,27 +607,29 @@ func (m *Manager) CreateConnection(ctx context.Context, in ConnectionInput) (Con
 	if err != nil {
 		return Connection{}, apperr.Internal(err)
 	}
-	cacheHintsJSON, err := marshalJSONObject(cacheHints)
-	if err != nil {
-		return Connection{}, apperr.Internal(err)
-	}
 	partyRaw, err := marshalJSONObject(candidate.Party)
 	if err != nil {
 		return Connection{}, apperr.Internal(err)
 	}
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		if err := m.checkAPIExistsTx(ctx, tx, candidate.APIID); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `INSERT INTO connection
 			(id, name, type, api_id, model, tokenizer, context_size,
 			 options_json, provider_config_json, extra_headers_json, max_concurrency,
-			 scroll_json, cache_hints_json, party_json, created_at, updated_at, revision)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 scroll_json, party_json, created_at, updated_at, revision)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			candidate.ID, candidate.Name, candidate.Type, candidate.APIID, candidate.Model,
 			candidate.Tokenizer, candidate.ContextSize, optionsJSON, providerConfigJSON,
-			headersJSON, candidate.MaxConcurrency, scrollRaw, cacheHintsJSON, partyRaw,
+			headersJSON, candidate.MaxConcurrency, scrollRaw, partyRaw,
 			candidate.CreatedAt, candidate.UpdatedAt, candidate.Revision)
 		return err
 	})
 	if err != nil {
+		if _, ok := apperr.From(err); ok {
+			return Connection{}, err
+		}
 		return Connection{}, apperr.Internal(err)
 	}
 	m.publishChange(candidate.ID)
@@ -715,19 +743,8 @@ func (m *Manager) UpdateConnection(ctx context.Context, id string, expectedRevis
 			return Connection{}, apperr.Internal(err)
 		}
 	} else if typeChanged {
-		rawExisting, err := marshalJSONObject(candidate.Options)
-		if err != nil {
-			return Connection{}, apperr.Internal(err)
-		}
-		options, err := parseConnectionOptions(candidateType, json.RawMessage(rawExisting))
-		if err != nil {
-			return Connection{}, err
-		}
-		candidate.Options = options
-		optionsJSON, err = marshalJSONObject(options)
-		if err != nil {
-			return Connection{}, apperr.Internal(err)
-		}
+		return Connection{}, apperr.Validation("invalid connection update",
+			"options must be supplied when changing connection type")
 	} else {
 		raw, err := marshalJSONObject(candidate.Options)
 		if err != nil {
@@ -761,16 +778,8 @@ func (m *Manager) UpdateConnection(ctx context.Context, id string, expectedRevis
 		}
 		scrollRaw = raw
 	}
-	if len(patch.CacheHints) > 0 {
-		hints, err := parseCacheHints(patch.CacheHints)
-		if err != nil {
-			return Connection{}, err
-		}
-		candidate.CacheHints = hints
-	}
-	cacheHintsJSON, err := marshalJSONObject(candidate.CacheHints)
-	if err != nil {
-		return Connection{}, apperr.Internal(err)
+	if _, err := decodeConnectionScroll(candidate.Scroll); err != nil {
+		return Connection{}, err
 	}
 	if len(patch.Party) > 0 {
 		party, err := parsePartyMap(patch.Party)
@@ -793,15 +802,18 @@ func (m *Manager) UpdateConnection(ctx context.Context, id string, expectedRevis
 	now := m.nowMillis()
 	var updated Connection
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		if err := m.checkAPIExistsTx(ctx, tx, candidate.APIID); err != nil {
+			return err
+		}
 		matched, err := storage.ExecCAS(ctx, tx, `UPDATE connection SET
 			name = ?, type = ?, api_id = ?, model = ?, tokenizer = ?, context_size = ?,
 			options_json = ?, provider_config_json = ?, extra_headers_json = ?,
-			max_concurrency = ?, scroll_json = ?, cache_hints_json = ?, party_json = ?,
+			max_concurrency = ?, scroll_json = ?, party_json = ?,
 			updated_at = ?, revision = revision + 1
 			WHERE id = ? AND revision = ?`,
 			candidate.Name, candidate.Type, candidate.APIID, candidate.Model, candidate.Tokenizer,
 			candidate.ContextSize, optionsJSON, providerConfigJSON, headersJSON,
-			candidate.MaxConcurrency, scrollRaw, cacheHintsJSON, partyRaw, now,
+			candidate.MaxConcurrency, scrollRaw, partyRaw, now,
 			id, expectedRevision)
 		if err != nil {
 			return err
@@ -857,15 +869,45 @@ func (m *Manager) DeleteConnectionWithRevision(ctx context.Context, id string, e
 }
 
 func (m *Manager) deleteConnection(ctx context.Context, id string, expectedRevision int64, checkRevision bool) error {
-	current, err := m.GetConnection(ctx, id)
-	if err != nil {
-		return err
-	}
-	if checkRevision && current.Revision != expectedRevision {
-		return apperr.Conflict("connection revision conflict", current)
-	}
+	var guard ConnectionReferenceGuard
 	if m.ConnectionReferences != nil {
-		referenced, err := m.ConnectionReferences.ConnectionReferenced(ctx, id)
+		if preparer, ok := m.ConnectionReferences.(ConnectionReferencePreparer); ok {
+			prepared, prepErr := preparer.PrepareConnectionReferences(ctx, id)
+			if prepErr != nil {
+				if _, ok := apperr.From(prepErr); ok {
+					return prepErr
+				}
+				return apperr.Internal(prepErr)
+			}
+			guard = prepared
+			if guard != nil {
+				defer guard.Close()
+			}
+		}
+	}
+	checker := func(ctx context.Context, tx storage.Tx, target string) (bool, error) {
+		if guard != nil {
+			return guard.ConnectionReferencedTx(ctx, tx, target)
+		}
+		if m.ConnectionReferences == nil {
+			return false, nil
+		}
+		return m.ConnectionReferences.ConnectionReferencedTx(ctx, tx, target)
+	}
+	deleted := false
+	err := m.db.Write(ctx, func(tx storage.Tx) error {
+		row := tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM connection WHERE id = ?`, id)
+		current, scanErr := scanConnection(row)
+		if errors.Is(scanErr, storage.ErrNoRows) {
+			return apperr.NotFound("connection not found")
+		}
+		if scanErr != nil {
+			return scanErr
+		}
+		if checkRevision && current.Revision != expectedRevision {
+			return apperr.Conflict("connection revision conflict", current)
+		}
+		referenced, err := checker(ctx, tx, id)
 		if err != nil {
 			if _, ok := apperr.From(err); ok {
 				return err
@@ -875,24 +917,19 @@ func (m *Manager) deleteConnection(ctx context.Context, id string, expectedRevis
 		if referenced {
 			return apperr.Conflict("connection is referenced", nil)
 		}
-	}
-	err = m.db.Write(ctx, func(tx storage.Tx) error {
-		matched, err := storage.ExecCAS(ctx, tx, `DELETE FROM connection WHERE id = ? AND revision = ?`, id, current.Revision)
+		affected, err := tx.Exec(ctx, `DELETE FROM connection WHERE id = ? AND revision = ?`, id, current.Revision)
 		if err != nil {
 			return err
 		}
-		if matched {
-			return nil
+		n, err := affected.RowsAffected()
+		if err != nil {
+			return err
 		}
-		row := tx.QueryRow(ctx, `SELECT `+connectionColumns+` FROM connection WHERE id = ?`, id)
-		latest, scanErr := scanConnection(row)
-		if errors.Is(scanErr, storage.ErrNoRows) {
-			return apperr.NotFound("connection not found")
+		if n == 0 {
+			return apperr.Conflict("connection revision conflict", current)
 		}
-		if scanErr != nil {
-			return scanErr
-		}
-		return apperr.Conflict("connection revision conflict", latest)
+		deleted = true
+		return nil
 	})
 	if err != nil {
 		if _, ok := apperr.From(err); ok {
@@ -900,18 +937,32 @@ func (m *Manager) deleteConnection(ctx context.Context, id string, expectedRevis
 		}
 		return apperr.Internal(err)
 	}
-	m.publishChange(id)
+	if deleted {
+		m.publishChange(id)
+	}
 	return nil
 }
 
 // SecretReferenced reports whether any API row references a secret name.
 func (m *Manager) SecretReferenced(ctx context.Context, name string) (bool, error) {
-	var count int64
+	var referenced bool
 	err := m.db.Read(ctx, func(tx storage.Tx) error {
-		return tx.QueryRow(ctx, `SELECT COUNT(*) FROM api_config WHERE secret_name = ?`, name).Scan(&count)
+		var err error
+		referenced, err = m.SecretReferencedTx(ctx, tx, name)
+		return err
 	})
 	if err != nil {
 		return false, apperr.Internal(err)
+	}
+	return referenced, nil
+}
+
+// SecretReferencedTx reports whether any API row references a secret name
+// inside the caller's transaction.
+func (m *Manager) SecretReferencedTx(ctx context.Context, tx storage.Tx, name string) (bool, error) {
+	var count int64
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM api_config WHERE secret_name = ?`, name).Scan(&count); err != nil {
+		return false, err
 	}
 	return count > 0, nil
 }
@@ -971,8 +1022,6 @@ func normalizedBase(api API) string {
 	switch strings.ToLower(strings.TrimSpace(api.EndpointMode)) {
 	case "fixed":
 		return fmt.Sprintf("fixed:%s:%d", strings.TrimSpace(api.FixedHost), api.FixedPort)
-	case "client":
-		return "client"
 	default:
 		return strings.TrimRight(strings.TrimSpace(api.BaseURL), "/")
 	}
@@ -1023,6 +1072,9 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 	}
 	apiRow, err := m.GetAPI(ctx, conn.APIID)
 	if err != nil {
+		return ConnectionSnapshot{}, err
+	}
+	if err := validateStoredEndpointMode(apiRow); err != nil {
 		return ConnectionSnapshot{}, err
 	}
 	account := ""
@@ -1078,7 +1130,6 @@ func (m *Manager) ResolveConnection(ctx context.Context, id string) (ConnectionS
 		ProviderConfig: conn.ProviderConfig,
 		ExtraHeaders:   extraHeaders,
 		Scroll:         scroll,
-		CacheHints:     conn.CacheHints,
 		Party:          party,
 		MaxConcurrency: m.EffectiveConcurrency(apiRow, conn),
 	}

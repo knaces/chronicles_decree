@@ -236,7 +236,6 @@ No foreign keys.
 | extra_headers_json | TEXT | yes | '{}' | - |
 | max_concurrency | INTEGER | yes | 1 | - |
 | scroll_json | TEXT | yes | '{}' | - |
-| cache_hints_json | TEXT | yes | '{}' | - |
 | party_json | TEXT | yes | '{}' | - |
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |

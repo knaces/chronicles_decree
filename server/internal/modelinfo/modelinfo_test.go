@@ -233,52 +233,103 @@ func TestUpstreamCatalogCacheFallbackAndPersistence(t *testing.T) {
 	svc := New(dir, nil, clock.Now)
 	ctx := context.Background()
 	calls := map[string]int{}
-	fetch := func(ids []string, err error) func(context.Context) ([]string, error) {
-		return func(context.Context) ([]string, error) {
+	available := true
+	fetch := func(providers []UpstreamProvider, err error) func(context.Context) ([]UpstreamProvider, error) {
+		return func(context.Context) ([]UpstreamProvider, error) {
 			calls["openrouter"]++
 			if err != nil {
 				return nil, err
 			}
-			return ids, nil
+			return providers, nil
 		}
 	}
-	got, err := svc.UpstreamCatalog(ctx, "openrouter", fetch([]string{" Together ", "openai", "OpenAI", ""}, nil))
+	got, err := svc.UpstreamCatalog(ctx, "key-openrouter", fetch([]UpstreamProvider{
+		{ID: " Together ", Name: "Together AI"},
+		{ID: "openai", Name: "OpenAI"},
+		{ID: "OpenAI", Description: "dup"},
+		{ID: ""},
+	}, nil))
 	if err != nil {
 		t.Fatalf("UpstreamCatalog: %v", err)
 	}
-	if len(got) != 2 || got[0] != "openai" || got[1] != "Together" || calls["openrouter"] != 1 {
-		t.Fatalf("ids=%v calls=%d", got, calls["openrouter"])
+	if len(got) != 2 || got[0].ID != "openai" || got[1].ID != "Together" || got[1].Name != "Together AI" || calls["openrouter"] != 1 {
+		t.Fatalf("providers=%+v calls=%d", got, calls["openrouter"])
 	}
 	// Fresh cache returns without calling fetch.
-	got, err = svc.UpstreamCatalog(ctx, "openrouter", func(context.Context) ([]string, error) {
+	got, err = svc.UpstreamCatalog(ctx, "key-openrouter", func(context.Context) ([]UpstreamProvider, error) {
 		calls["openrouter"]++
-		return []string{"changed"}, nil
+		return []UpstreamProvider{{ID: "changed"}}, nil
 	})
 	if err != nil || len(got) != 2 || calls["openrouter"] != 1 {
-		t.Fatalf("cached ids=%v calls=%d err=%v", got, calls["openrouter"], err)
+		t.Fatalf("cached providers=%+v calls=%d err=%v", got, calls["openrouter"], err)
 	}
 	// Failure after TTL keeps prior cache and returns the error.
 	clock.Advance(25 * time.Hour)
-	got, err = svc.UpstreamCatalog(ctx, "openrouter", func(context.Context) ([]string, error) {
+	got, err = svc.UpstreamCatalog(ctx, "key-openrouter", func(context.Context) ([]UpstreamProvider, error) {
 		calls["openrouter"]++
 		return nil, context.DeadlineExceeded
 	})
-	if err == nil || len(got) != 2 || got[0] != "openai" {
-		t.Fatalf("failed refresh ids=%v err=%v", got, err)
+	if err == nil || len(got) != 2 || got[0].ID != "openai" {
+		t.Fatalf("failed refresh providers=%+v err=%v", got, err)
 	}
-	// Separate API keys do not share entries.
-	gotOther, err := svc.UpstreamCatalog(ctx, "nanogpt", fetch([]string{"novita"}, nil))
-	if err != nil || len(gotOther) != 1 || gotOther[0] != "novita" {
-		t.Fatalf("nanogpt ids=%v err=%v", gotOther, err)
+	// Separate cache key (API identity change) does not share entries and
+	// preserves availability metadata.
+	otherFetch := func(context.Context) ([]UpstreamProvider, error) {
+		return []UpstreamProvider{{ID: "novita", Name: "Novita", Available: &available}}, nil
 	}
-	// Persisted upstream cache reloads.
+	gotOther, err := svc.UpstreamCatalog(ctx, "key-nanogpt-model-a", otherFetch)
+	if err != nil || len(gotOther) != 1 || gotOther[0].ID != "novita" || gotOther[0].Available == nil || !*gotOther[0].Available {
+		t.Fatalf("nanogpt providers=%+v err=%v", gotOther, err)
+	}
+	// Persisted upstream cache reloads with metadata intact.
 	reloaded := New(dir, nil, clock.Now)
-	got, err = reloaded.UpstreamCatalog(ctx, "nanogpt", func(context.Context) ([]string, error) {
+	got, err = reloaded.UpstreamCatalog(ctx, "key-nanogpt-model-a", func(context.Context) ([]UpstreamProvider, error) {
 		t.Fatal("fetch should not be called for fresh persisted cache")
 		return nil, nil
 	})
-	if err != nil || len(got) != 1 || got[0] != "novita" {
-		t.Fatalf("reloaded upstream ids=%v err=%v", got, err)
+	if err != nil || len(got) != 1 || got[0].ID != "novita" || got[0].Name != "Novita" || got[0].Available == nil || !*got[0].Available {
+		t.Fatalf("reloaded upstream providers=%+v err=%v", got, err)
+	}
+}
+
+func TestUpstreamCatalogSingleFlight(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	svc := New(dir, nil, newFakeClock().Now)
+	ctx := context.Background()
+	release := make(chan struct{})
+	started := make(chan struct{})
+	var fetches atomic.Int32
+	fetch := func(context.Context) ([]UpstreamProvider, error) {
+		fetches.Add(1)
+		close(started)
+		<-release
+		return []UpstreamProvider{{ID: "openai", Name: "OpenAI"}}, nil
+	}
+	const callers = 8
+	results := make(chan []UpstreamProvider, callers)
+	errs := make(chan error, callers)
+	for i := 0; i < callers; i++ {
+		go func() {
+			got, err := svc.UpstreamCatalog(ctx, "same-key", fetch)
+			results <- got
+			errs <- err
+		}()
+	}
+	<-started
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	for i := 0; i < callers; i++ {
+		if err := <-errs; err != nil {
+			t.Fatalf("caller err = %v", err)
+		}
+		got := <-results
+		if len(got) != 1 || got[0].ID != "openai" || got[0].Name != "OpenAI" {
+			t.Fatalf("caller providers = %+v", got)
+		}
+	}
+	if got := fetches.Load(); got != 1 {
+		t.Fatalf("concurrent fetches = %d, want 1", got)
 	}
 }
 

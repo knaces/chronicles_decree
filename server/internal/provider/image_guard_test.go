@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/apperr"
 )
 
 const guardTestPNGBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -62,7 +63,6 @@ func TestUpstreamBaseAllowsLocalResult(t *testing.T) {
 		{"fixed loopback", API{EndpointMode: "fixed", FixedHost: "127.0.0.1"}, true},
 		{"fixed remote", API{EndpointMode: "fixed", FixedHost: "10.0.0.5"}, true},
 		{"fixed public", API{EndpointMode: "fixed", FixedHost: "example.com"}, false},
-		{"client", API{EndpointMode: "client"}, false},
 	}
 	for _, tc := range cases {
 		if got := upstreamBaseAllowsLocalResult(tc.row); got != tc.want {
@@ -149,6 +149,29 @@ func TestFetchImageURLGuards(t *testing.T) {
 			t.Fatalf("redirect err = %v", err)
 		}
 	})
+}
+
+func TestImageBackendCustomRegistry(t *testing.T) {
+	snap := ConnectionSnapshot{Type: "image", Protocol: api.ProtocolOpenAI}
+	if _, err := ImageBackendFor(snap); err != nil {
+		t.Fatalf("default registry backend: %v", err)
+	}
+	if _, err := ImageBackendFor(snap, api.NewRegistry()); !apperr.Is(err, apperr.CodeNotConfigured) {
+		t.Fatalf("empty registry backend err = %v, want not_configured", err)
+	}
+}
+
+func TestStoredEndpointModeValidation(t *testing.T) {
+	for _, mode := range []string{"api", "fixed"} {
+		if err := validateStoredEndpointMode(API{EndpointMode: mode}); err != nil {
+			t.Fatalf("%s rejected: %v", mode, err)
+		}
+	}
+	for _, mode := range []string{"client", "", "bridge"} {
+		if err := validateStoredEndpointMode(API{EndpointMode: mode}); !apperr.Is(err, apperr.CodeNotConfigured) {
+			t.Fatalf("%q err = %v, want not_configured", mode, err)
+		}
+	}
 }
 
 func TestDecodeImageDataVariants(t *testing.T) {

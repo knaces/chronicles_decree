@@ -20,9 +20,10 @@ import (
 	"chronicles-decree/server/internal/storage"
 )
 
-// ReferenceChecker reports whether any row still references a secret.
+// ReferenceChecker reports whether any row still references a secret inside
+// the caller's write transaction.
 type ReferenceChecker interface {
-	SecretReferenced(ctx context.Context, name string) (bool, error)
+	SecretReferencedTx(ctx context.Context, tx storage.Tx, name string) (bool, error)
 }
 
 // Manager stores and resolves encrypted secrets.
@@ -31,6 +32,21 @@ type Manager struct {
 	aead       cipher.AEAD
 	clock      func() time.Time
 	References ReferenceChecker
+	notify     func(name string)
+}
+
+// SetNotifier installs a nil-safe post-commit callback fired when a secret is
+// created or its account label changes (provider identity impact).
+func (m *Manager) SetNotifier(fn func(name string)) {
+	if m != nil {
+		m.notify = fn
+	}
+}
+
+func (m *Manager) publishChange(name string) {
+	if m != nil && m.notify != nil {
+		m.notify(name)
+	}
 }
 
 // SecretInfo is the non-sensitive metadata view of a stored secret.
@@ -162,7 +178,18 @@ func (m *Manager) Set(ctx context.Context, name, plaintext, account string) (Sec
 	ciphertext := m.aead.Seal(nil, nonce, []byte(plaintext), nil)
 	now := m.clock().UTC().UnixMilli()
 	var info SecretInfo
+	accountChanged := false
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		var previousAccount string
+		priorErr := tx.QueryRow(ctx, `SELECT account FROM secret WHERE name = ?`, name).Scan(&previousAccount)
+		switch {
+		case errors.Is(priorErr, storage.ErrNoRows):
+			accountChanged = true
+		case priorErr != nil:
+			return priorErr
+		default:
+			accountChanged = previousAccount != account
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO secret
 			(name, account, nonce, ciphertext, created_at, updated_at, revision)
 			VALUES (?, ?, ?, ?, ?, ?, 1)
@@ -181,6 +208,9 @@ func (m *Manager) Set(ctx context.Context, name, plaintext, account string) (Sec
 	})
 	if err != nil {
 		return SecretInfo{}, err
+	}
+	if accountChanged {
+		m.publishChange(name)
 	}
 	return info, nil
 }
@@ -218,16 +248,32 @@ func (m *Manager) Get(ctx context.Context, name string) (SecretInfo, error) {
 	}
 	var info SecretInfo
 	err = m.db.Read(ctx, func(tx storage.Tx) error {
-		rowErr := tx.QueryRow(ctx, `SELECT name, account, created_at, updated_at, revision
-			FROM secret WHERE name = ?`, name).Scan(
-			&info.Name, &info.Account, &info.CreatedAt, &info.UpdatedAt, &info.Revision)
-		if errors.Is(rowErr, storage.ErrNoRows) {
-			return apperr.NotFound("secret not found")
-		}
-		return rowErr
+		var getErr error
+		info, getErr = m.GetTx(ctx, tx, name)
+		return getErr
 	})
 	if err != nil {
 		return SecretInfo{}, err
+	}
+	return info, nil
+}
+
+// GetTx returns metadata for one secret inside the caller's transaction.
+// Missing is an explicit not_found error.
+func (m *Manager) GetTx(ctx context.Context, tx storage.Tx, name string) (SecretInfo, error) {
+	name, err := normalizeName(name)
+	if err != nil {
+		return SecretInfo{}, err
+	}
+	var info SecretInfo
+	rowErr := tx.QueryRow(ctx, `SELECT name, account, created_at, updated_at, revision
+		FROM secret WHERE name = ?`, name).Scan(
+		&info.Name, &info.Account, &info.CreatedAt, &info.UpdatedAt, &info.Revision)
+	if errors.Is(rowErr, storage.ErrNoRows) {
+		return SecretInfo{}, apperr.NotFound("secret not found")
+	}
+	if rowErr != nil {
+		return SecretInfo{}, rowErr
 	}
 	return info, nil
 }
@@ -270,27 +316,29 @@ func (m *Manager) ResetTx(ctx context.Context, tx storage.Tx) error {
 }
 
 // Delete removes a secret unless the reference checker reports it in use.
+// Existence, reference check, and deletion run in one write transaction so a
+// concurrent reference write cannot leave a dangling API secret reference.
 func (m *Manager) Delete(ctx context.Context, name string, refs ReferenceChecker) error {
 	name, err := normalizeName(name)
 	if err != nil {
 		return err
 	}
-	if _, err := m.Get(ctx, name); err != nil {
-		return err
-	}
 	if refs == nil {
 		refs = m.References
 	}
-	if refs != nil {
-		referenced, err := refs.SecretReferenced(ctx, name)
-		if err != nil {
+	return m.db.Write(ctx, func(tx storage.Tx) error {
+		if _, err := m.GetTx(ctx, tx, name); err != nil {
 			return err
 		}
-		if referenced {
-			return apperr.Conflict("secret is referenced by an API configuration", nil)
+		if refs != nil {
+			referenced, err := refs.SecretReferencedTx(ctx, tx, name)
+			if err != nil {
+				return err
+			}
+			if referenced {
+				return apperr.Conflict("secret is referenced by an API configuration", nil)
+			}
 		}
-	}
-	err = m.db.Write(ctx, func(tx storage.Tx) error {
 		res, err := tx.Exec(ctx, `DELETE FROM secret WHERE name = ?`, name)
 		if err != nil {
 			return err
@@ -304,8 +352,4 @@ func (m *Manager) Delete(ctx context.Context, name string, refs ReferenceChecker
 		}
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	return nil
 }

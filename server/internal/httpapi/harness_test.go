@@ -34,6 +34,7 @@ type harnessOptions struct {
 	overrides    map[string]any
 	trustedProxy httpapi.ProxyTrust
 	noStatic     bool
+	logger       *slog.Logger
 }
 
 type testHarness struct {
@@ -84,7 +85,10 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 	if err != nil {
 		t.Fatalf("open auth: %v", err)
 	}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logger := opts.logger
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
 	modelInfo := modelinfo.New(dataDir, http.DefaultClient, clock)
 	tokFactory := tokenizer.NewFactory()
 	spaces := space.NewManager(dataDir, defs, clock, space.Options{
@@ -118,6 +122,7 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 		Resolver:     resolver,
 		Defaults:     defs,
 		ModelInfo:    modelInfo,
+		Prompt:       httpapi.DefaultPromptDeps(),
 		Backup:       backupMgr,
 		SysControl:   sys,
 		Companion:    comp,

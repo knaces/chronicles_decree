@@ -30,6 +30,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestGenerateImageStatusErrorsAndUnsupported
 - TestKoboldFramingAndStreaming
 - TestListModelsAndHealth
+- TestMalformed200ModelsAndHealth
 - TestNonStreamingAndHTTPErrors
 - TestOpenChatCancelCloseAndPostDeltaError
 - TestOpenChatOpenBeforeDelta
@@ -37,6 +38,10 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestOpenChatStatusErrorsAndRetryable
 - TestOpenChatUsesSingleParseChatPath
 - TestRegistryClosedAndDefaults
+- TestRetryAfterBodyAndPastDate
+- TestSSEPartialTCPChunksCRLFCommentOnlyAndOversized
+- TestSanitizedUpstreamErrorsDoNotLeakBodyText
+- TestStalledBodyAndStreamTimeouts
 - TestStreamingErrors
 - TestStreamingTolerantSSE
 - TestUpstreamProviders
@@ -526,6 +531,7 @@ No test functions.
 - TestGuidedInvalidStatusMapping
 - TestGuidedRouteRegistrationMetadata
 - TestGuidedValidationAtAdmissionKeyOrderAndReplay
+- TestHTTPErrorsNeverLogRawUpstreamBody
 - TestHealthCapabilitiesAndSecurityHeaders
 - TestImageRouteRegistrationMetadata
 - TestInvitationAcceptFlow
@@ -548,6 +554,7 @@ No test functions.
 - TestPromptScrollSharesRoute
 - TestPromptTokensRoute
 - TestProviderIntegrationFlow
+- TestProviderRouteCoverage
 - TestPumpEventSourceFailureEmitsErrorThenTerminal
 - TestRouteRegistrationMetadata
 - TestSSEWriterConcurrentWriteAndHeartbeat
@@ -563,6 +570,8 @@ No test functions.
 - TestSystemConfigPatchRestartAndAuthMode
 - TestUIStateIntegrationFlow
 - TestUnknownAPIPathJSON404AndStaticFallback
+- TestWriteErrorSanitizesAndBoundsLoggedCause
+- TestWriteErrorUpstreamLogKeepsStatusDiagnosticsNoBody
 
 ## internal/identity
 
@@ -679,6 +688,7 @@ No test functions.
 - TestRefreshTTLAtomicCacheAndLookup
 - TestStartClose
 - TestUpstreamCatalogCacheFallbackAndPersistence
+- TestUpstreamCatalogSingleFlight
 
 ## internal/notify
 
@@ -751,7 +761,9 @@ No test functions.
 
 - TestAPIValidationAndClosedProtocol
 - TestApiCRUDCASDeleteGuardsAndSecrets
+- TestConcurrentReferenceGuardsStayConsistent
 - TestConnectionPartySchemaValidation
+- TestConnectionScrollStrictWriteAndTypeSwitch
 - TestConnectionValidationOptionsAndMerge
 - TestDecodeImageDataVariants
 - TestDeleteConnectionReferenceGuard
@@ -765,10 +777,15 @@ No test functions.
 - TestGenerateImageProviderNoSilentFallback
 - TestGenerateImageURLResultAndDataURL
 - TestImageAddrGuards
+- TestImageBackendCustomRegistry
 - TestImageBackendForClassification
+- TestImageOptionsNAndExplicitZeroOverrides
+- TestImageOptionsValidationAndMalformedN
 - TestListAPIModelsEnrichmentWarningsAndErrors
+- TestListAPIProvidersMetadataAndIdentityInvalidation
 - TestManagerNotifierPostCommit
 - TestManagerNotifierSkipsFailedDeletes
+- TestNanoGPTProviderAvailabilityPreserved
 - TestOpenChatProviderCancelAndResolutionErrors
 - TestOpenChatProviderPreDeltaOpenBeforeDeltaAndNoRetry
 - TestOpenChatProviderStreamingAndBody
@@ -777,8 +794,11 @@ No test functions.
 - TestScrollConnectionSnapshotNilCounterAndIdentity
 - TestScrollConnectionSnapshotOverrideDecode
 - TestSnapshotExcludesSecretPlaintext
+- TestStoredClientEndpointModeFailsLoud
+- TestStoredEndpointModeValidation
 - TestTestConnectionAndListProviders
 - TestUpstreamBaseAllowsLocalResult
+- TestUpstreamErrorSanitizationInProvider
 
 ## internal/quickreply
 
@@ -870,9 +890,11 @@ No test functions.
 
 ## internal/secrets
 
+- TestDeleteGuardRunsInsideTransaction
 - TestDeleteReferenceGuard
 - TestKeyFileCreationAndValidation
 - TestSecretsRoundTripListAndRevision
+- TestSetAccountChangeNotifier
 - TestTamperAndWrongKeyFailExplicitly
 
 ## internal/seed
@@ -924,6 +946,8 @@ No test functions.
 - TestImageStyleLayersFromProfileScenarioAndChat
 - TestInsertionFoundationCharacterVariants
 - TestInternalChatCreationSnapshotsProfileDefaults
+- TestInternalDeleteConnectionConcurrentChatReference
+- TestInternalDeleteConnectionReferenceGuard
 - TestInternalExplicitZeroScrollSettingsResolution
 - TestInternalLibraryScrollChangeMapping
 - TestInternalProfileScrollConnectionOverridesAndFallback
@@ -933,6 +957,7 @@ No test functions.
 - TestInternalPromptResolverMalformedRegexAndRuleRevision
 - TestInternalPromptResolverProfileLoreSkipsMalformed
 - TestInternalPromptSourceResolverPreviewAndPayload
+- TestInternalSecretAccountChangeInvalidatesEntries
 - TestInternalSpaceCombinedPartyExtensionRollbackOnCreate
 - TestInternalSpaceCommandsSummaryStoreAndOwnerActions
 - TestInternalSpaceConnectionReferenceGuardAndPartySettings
@@ -1022,6 +1047,7 @@ No test functions.
 
 - TestBPECacheAndLoadFailureFallback
 - TestExplicitModelAndDefaultResolution
+- TestFactoryConcurrentRepeatedLoad
 
 ## internal/uistate
 

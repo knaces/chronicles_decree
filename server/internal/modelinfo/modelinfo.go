@@ -27,7 +27,7 @@ const DefaultTTL = 24 * time.Hour
 
 const (
 	cacheVersion         = 1
-	upstreamCacheVersion = 1
+	upstreamCacheVersion = 2
 )
 
 // Entry is the normalized subset of one LiteLLM catalog row.
@@ -55,14 +55,30 @@ type cacheFile struct {
 	Models    map[string]Entry `json:"models"`
 }
 
+// UpstreamProvider is one cached upstream routing catalog entry. Metadata
+// fields from the provider catalog (display name, description, availability)
+// are preserved alongside the id.
+type UpstreamProvider struct {
+	ID          string `json:"id"`
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+	Available   *bool  `json:"available,omitempty"`
+}
+
 type upstreamEntry struct {
-	FetchedAt int64    `json:"fetched_at"`
-	IDs       []string `json:"ids"`
+	FetchedAt int64              `json:"fetched_at"`
+	Providers []UpstreamProvider `json:"providers"`
 }
 
 type upstreamCacheFile struct {
 	Version int                      `json:"version"`
 	Entries map[string]upstreamEntry `json:"entries"`
+}
+
+type upstreamCall struct {
+	done      chan struct{}
+	providers []UpstreamProvider
+	err       error
 }
 
 // Service owns the model catalog cache and upstream provider catalog cache.
@@ -75,12 +91,14 @@ type Service struct {
 	client       *http.Client
 	clock        func() time.Time
 
-	mu         sync.RWMutex
-	models     map[string]Entry
-	fetchedAt  time.Time
-	refreshing bool
-	lastErr    string
-	upstream   map[string]upstreamEntry
+	mu            sync.RWMutex
+	models        map[string]Entry
+	fetchedAt     time.Time
+	refreshing    bool
+	lastErr       string
+	upstream      map[string]upstreamEntry
+	upstreamCalls map[string]*upstreamCall
+	upstreamWrite sync.Mutex
 
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -97,15 +115,16 @@ func New(dataDir string, client *http.Client, clock func() time.Time) *Service {
 	}
 	dir := filepath.Join(dataDir, "cache", "modelinfo")
 	svc := &Service{
-		dataDir:      dataDir,
-		source:       LiteLLMSource,
-		ttl:          DefaultTTL,
-		cachePath:    filepath.Join(dir, "litellm.json"),
-		upstreamPath: filepath.Join(dir, "upstream.json"),
-		client:       client,
-		clock:        clock,
-		models:       map[string]Entry{},
-		upstream:     map[string]upstreamEntry{},
+		dataDir:       dataDir,
+		source:        LiteLLMSource,
+		ttl:           DefaultTTL,
+		cachePath:     filepath.Join(dir, "litellm.json"),
+		upstreamPath:  filepath.Join(dir, "upstream.json"),
+		client:        client,
+		clock:         clock,
+		models:        map[string]Entry{},
+		upstream:      map[string]upstreamEntry{},
+		upstreamCalls: map[string]*upstreamCall{},
 	}
 	svc.loadCache()
 	svc.loadUpstreamCache()
@@ -472,73 +491,145 @@ func (s *Service) writeCache(models map[string]Entry, source string, fetchedAt t
 	return nil
 }
 
-// UpstreamCatalog returns the cached upstream provider ids for one API,
-// refreshing synchronously on miss/stale. A failed fetch keeps the prior
-// cached list (possibly empty) and returns the fetch error.
-func (s *Service) UpstreamCatalog(ctx context.Context, apiID string, fetch func(ctx context.Context) ([]string, error)) ([]string, error) {
-	apiID = strings.TrimSpace(apiID)
-	if apiID == "" {
-		return nil, errors.New("modelinfo: api id is required")
+// UpstreamCatalog returns the cached upstream provider catalog for one cache
+// key (derived by the caller from API identity: id, protocol, base/fixed
+// endpoint, secret account, and model), refreshing synchronously on
+// miss/stale. Concurrent misses for the same key share one fetch (single
+// flight); a failed fetch keeps the prior cached list and returns the fetch
+// error.
+func (s *Service) UpstreamCatalog(ctx context.Context, key string, fetch func(ctx context.Context) ([]UpstreamProvider, error)) ([]UpstreamProvider, error) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil, errors.New("modelinfo: upstream catalog key is required")
+	}
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	s.mu.RLock()
-	cached, ok := s.upstream[apiID]
+	cached, ok := s.upstream[key]
 	ttl := s.ttl
 	now := s.clock()
 	fresh := ok && cached.FetchedAt > 0 && ttl > 0 && now.Sub(time.Unix(cached.FetchedAt, 0)) < ttl
-	prior := append([]string(nil), cached.IDs...)
+	prior := cloneUpstreamProviders(cached.Providers)
+	call := s.upstreamCalls[key]
 	s.mu.RUnlock()
 	if fresh {
-		if prior == nil {
-			prior = []string{}
-		}
 		return prior, nil
+	}
+	if call != nil {
+		select {
+		case <-call.done:
+			if call.err != nil {
+				return prior, call.err
+			}
+			return cloneUpstreamProviders(call.providers), nil
+		case <-ctx.Done():
+			return prior, ctx.Err()
+		}
 	}
 	if fetch == nil {
 		if ok {
 			return prior, nil
 		}
-		return []string{}, errors.New("modelinfo: upstream fetcher is required")
+		return []UpstreamProvider{}, errors.New("modelinfo: upstream fetcher is required")
 	}
-	ids, err := fetch(ctx)
-	if err != nil {
-		if prior == nil {
-			prior = []string{}
+	call = &upstreamCall{done: make(chan struct{})}
+	s.mu.Lock()
+	// Re-check under the write lock so only one fetch runs per key.
+	if current, exists := s.upstreamCalls[key]; exists {
+		call = current
+		s.mu.Unlock()
+		select {
+		case <-call.done:
+			if call.err != nil {
+				return prior, call.err
+			}
+			return cloneUpstreamProviders(call.providers), nil
+		case <-ctx.Done():
+			return prior, ctx.Err()
 		}
+	}
+	if s.upstreamCalls == nil {
+		s.upstreamCalls = map[string]*upstreamCall{}
+	}
+	s.upstreamCalls[key] = call
+	s.mu.Unlock()
+
+	providers, err := fetch(ctx)
+	if err == nil {
+		providers = normalizeUpstreamProviders(providers)
+		fetchedAt := s.clock().UTC().Unix()
+		s.mu.Lock()
+		if s.upstream == nil {
+			s.upstream = map[string]upstreamEntry{}
+		}
+		s.upstream[key] = upstreamEntry{FetchedAt: fetchedAt, Providers: providers}
+		s.mu.Unlock()
+		if writeErr := s.writeUpstreamCache(); writeErr != nil {
+			s.setError(writeErr)
+		}
+	}
+	s.mu.Lock()
+	call.providers = cloneUpstreamProviders(providers)
+	call.err = err
+	delete(s.upstreamCalls, key)
+	close(call.done)
+	s.mu.Unlock()
+	if err != nil {
 		return prior, err
 	}
-	ids = normalizeIDs(ids)
-	if ids == nil {
-		ids = []string{}
-	}
-	fetchedAt := s.clock().UTC().Unix()
-	s.mu.Lock()
-	if s.upstream == nil {
-		s.upstream = map[string]upstreamEntry{}
-	}
-	s.upstream[apiID] = upstreamEntry{FetchedAt: fetchedAt, IDs: ids}
-	s.mu.Unlock()
-	if writeErr := s.writeUpstreamCache(); writeErr != nil {
-		s.setError(writeErr)
-	}
-	return append([]string(nil), ids...), nil
+	return cloneUpstreamProviders(providers), nil
 }
 
-func normalizeIDs(in []string) []string {
-	out := make([]string, 0, len(in))
-	seen := make(map[string]bool, len(in))
+func cloneUpstreamProviders(in []UpstreamProvider) []UpstreamProvider {
+	if in == nil {
+		return []UpstreamProvider{}
+	}
+	out := make([]UpstreamProvider, len(in))
+	copy(out, in)
+	for i := range out {
+		if out[i].Available != nil {
+			v := *out[i].Available
+			out[i].Available = &v
+		}
+	}
+	return out
+}
+
+func normalizeUpstreamProviders(in []UpstreamProvider) []UpstreamProvider {
+	out := make([]UpstreamProvider, 0, len(in))
+	index := make(map[string]int, len(in))
 	for _, raw := range in {
-		id := strings.TrimSpace(raw)
+		id := strings.TrimSpace(raw.ID)
 		if id == "" {
 			continue
 		}
+		entry := UpstreamProvider{
+			ID:          id,
+			Name:        strings.TrimSpace(raw.Name),
+			Description: strings.TrimSpace(raw.Description),
+		}
+		if raw.Available != nil {
+			v := *raw.Available
+			entry.Available = &v
+		}
 		key := strings.ToLower(id)
-		if seen[key] {
+		if pos, exists := index[key]; exists {
+			if out[pos].Name == "" && entry.Name != "" {
+				out[pos].Name = entry.Name
+			}
+			if out[pos].Description == "" && entry.Description != "" {
+				out[pos].Description = entry.Description
+			}
+			if out[pos].Available == nil && entry.Available != nil {
+				out[pos].Available = entry.Available
+			}
 			continue
 		}
-		seen[key] = true
-		out = append(out, id)
+		index[key] = len(out)
+		out = append(out, entry)
 	}
-	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i]) < strings.ToLower(out[j]) })
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].ID) < strings.ToLower(out[j].ID) })
 	return out
 }
 
@@ -557,10 +648,15 @@ func (s *Service) loadUpstreamCache() {
 }
 
 func (s *Service) writeUpstreamCache() error {
+	s.upstreamWrite.Lock()
+	defer s.upstreamWrite.Unlock()
 	s.mu.RLock()
 	entries := make(map[string]upstreamEntry, len(s.upstream))
 	for key, entry := range s.upstream {
-		entries[key] = entry
+		entries[key] = upstreamEntry{
+			FetchedAt: entry.FetchedAt,
+			Providers: cloneUpstreamProviders(entry.Providers),
+		}
 	}
 	s.mu.RUnlock()
 	raw, err := json.MarshalIndent(upstreamCacheFile{

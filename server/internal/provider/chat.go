@@ -88,6 +88,9 @@ func (m *Manager) resolveConnectionRequestBase(ctx context.Context, connectionID
 	if err != nil {
 		return connectionRequestBase{}, err
 	}
+	if err := validateStoredEndpointMode(apiRow); err != nil {
+		return connectionRequestBase{}, err
+	}
 	protocol, err := m.protocolFor(apiRow)
 	if err != nil {
 		return connectionRequestBase{}, err

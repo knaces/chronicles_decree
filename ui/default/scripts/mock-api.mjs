@@ -478,7 +478,6 @@ function connectionDto(conn) {
     extra_headers: cloneJson(conn.extra_headers ?? {}),
     max_concurrency: conn.max_concurrency,
     scroll: cloneJson(conn.scroll ?? {}),
-    cache_hints: cloneJson(conn.cache_hints ?? {}),
     party: cloneJson(conn.party ?? {}),
     created_at: conn.created_at,
     updated_at: conn.updated_at,
@@ -535,35 +534,6 @@ function normalizeProviderConfig(raw) {
   return out;
 }
 
-function normalizeCacheHints(raw) {
-  if (raw === undefined || raw === null) return {};
-  if (!isPlainObject(raw)) throw bad('invalid cache_hints', 'cache_hints must be a JSON object');
-  const allowed = ['ttl_seconds', 'death_seconds', 'previous_response_id', 'prompt_cache_key'];
-  for (const key of Object.keys(raw)) {
-    if (!allowed.includes(key)) throw bad('invalid cache_hints', `unknown field "${key}"`);
-  }
-  const out = {};
-  for (const key of ['ttl_seconds', 'death_seconds']) {
-    if (raw[key] !== undefined && raw[key] !== null) {
-      if (!Number.isInteger(raw[key]) || raw[key] < 0) {
-        throw bad('invalid cache_hints', `${key} must be >= 0`);
-      }
-      out[key] = raw[key];
-    }
-  }
-  for (const key of ['previous_response_id', 'prompt_cache_key']) {
-    if (raw[key] !== undefined && raw[key] !== null) {
-      if (typeof raw[key] !== 'string') throw bad('invalid cache_hints', `${key} must be a string`);
-      const value = raw[key].trim().toLowerCase();
-      if (!['', 'auto', 'on', 'off'].includes(value)) {
-        throw bad('invalid cache_hints', `${key} must be auto|on|off`);
-      }
-      if (value) out[key] = value;
-    }
-  }
-  return out;
-}
-
 function normalizeOptions(type, raw) {
   if (raw === undefined || raw === null) return {};
   if (!isPlainObject(raw)) throw bad('invalid options', 'options must be a JSON object');
@@ -577,6 +547,9 @@ function normalizeOptions(type, raw) {
       'frequency_penalty',
       'presence_penalty',
       'stop',
+      'min_p',
+      'top_a',
+      'repetition_penalty',
       'reasoning_effort',
       'extra_params',
     ];
@@ -621,6 +594,20 @@ function normalizeOptions(type, raw) {
         throw bad('invalid options', 'stop entries must be non-empty');
       }
       out.stop = [...raw.stop];
+    }
+    for (const key of ['min_p', 'top_a']) {
+      if (raw[key] !== undefined) {
+        if (typeof raw[key] !== 'number' || raw[key] < 0 || raw[key] > 1) {
+          throw bad('invalid options', `${key} must be in 0..1`);
+        }
+        out[key] = raw[key];
+      }
+    }
+    if (raw.repetition_penalty !== undefined) {
+      if (typeof raw.repetition_penalty !== 'number' || raw.repetition_penalty < 0 || raw.repetition_penalty > 2) {
+        throw bad('invalid options', 'repetition_penalty must be in 0..2');
+      }
+      out.repetition_penalty = raw.repetition_penalty;
     }
     if (raw.reasoning_effort !== undefined) {
       if (
@@ -701,10 +688,8 @@ function validateApiFields(api) {
     if (!Number.isInteger(api.fixed_port) || api.fixed_port < 1 || api.fixed_port > 65535) {
       throw bad('invalid fixed endpoint', 'fixed_port must be in 1..65535');
     }
-  } else if (api.endpoint_mode === 'client') {
-    // Built-in protocols support client endpoint mode.
   } else {
-    throw bad('invalid endpoint_mode', 'endpoint_mode must be api, fixed, or client');
+    throw bad('invalid endpoint_mode', 'endpoint_mode must be api or fixed');
   }
   api.auth_mode = String(api.auth_mode ?? '').trim().toLowerCase();
   if (api.auth_mode === 'bearer' || api.auth_mode === 'x-api-key') {
@@ -1784,7 +1769,6 @@ handlers['connections.create'] = (ctx) => {
     extra_headers: normalizeHeaderMap(b.extra_headers, 'extra_headers'),
     max_concurrency: b.max_concurrency,
     scroll: normalizeScrollConfig(b.scroll),
-    cache_hints: normalizeCacheHints(b.cache_hints),
     party: normalizePartyConfig(b.party),
   };
   validateConnectionFields(candidate);
@@ -1821,7 +1805,6 @@ handlers['connections.update'] = (ctx) => {
   }
   if (b.provider_config !== undefined) next.provider_config = normalizeProviderConfig(b.provider_config);
   if (b.scroll !== undefined) next.scroll = normalizeScrollConfig(b.scroll);
-  if (b.cache_hints !== undefined) next.cache_hints = normalizeCacheHints(b.cache_hints);
   if (b.party !== undefined) next.party = normalizePartyConfig(b.party);
   validateConnectionFields(next);
   next.updated_at = tick();

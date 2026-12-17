@@ -35,7 +35,6 @@ function connection(overrides: Partial<ConnectionDTO> = {}): ConnectionDTO {
     extra_headers: {},
     scroll: {},
     party: {},
-    cache_hints: {},
     created_at: 1,
     updated_at: 2,
     revision: 1,

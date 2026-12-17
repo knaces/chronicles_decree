@@ -434,14 +434,6 @@ export const BundleImportResponseSchema = z.looseObject({
 });
 export type BundleImportResponse = z.infer<typeof BundleImportResponseSchema>;
 
-export const CacheHintsDTOSchema = z.looseObject({
-  death_seconds: z.number().int().nullable().optional(),
-  previous_response_id: z.string().optional(),
-  prompt_cache_key: z.string().optional(),
-  ttl_seconds: z.number().int().nullable().optional(),
-});
-export type CacheHintsDTO = z.infer<typeof CacheHintsDTOSchema>;
-
 export const CapabilitiesResponseSchema = z.looseObject({
   api_version: z.string(),
   build_version: z.string(),
@@ -1291,7 +1283,6 @@ export type ProviderConfigDTO = z.infer<typeof ProviderConfigDTOSchema>;
 
 export const ConnectionDTOSchema = z.looseObject({
   api_id: z.string(),
-  cache_hints: CacheHintsDTOSchema,
   context_size: z.number().int(),
   created_at: z.number().int(),
   extra_headers: z.record(z.string(), z.string()),
@@ -1312,7 +1303,6 @@ export type ConnectionDTO = z.infer<typeof ConnectionDTOSchema>;
 
 export const ConnectionInputSchema = z.looseObject({
   api_id: z.string(),
-  cache_hints: z.unknown().optional(),
   context_size: z.number().int(),
   extra_headers: z.record(z.string(), z.string()).optional(),
   max_concurrency: z.number().int(),
@@ -1329,7 +1319,6 @@ export type ConnectionInput = z.infer<typeof ConnectionInputSchema>;
 
 export const ConnectionInputStrictSchema = z.strictObject({
   api_id: z.string(),
-  cache_hints: z.unknown().optional(),
   context_size: z.number().int(),
   extra_headers: z.record(z.string(), z.string()).optional(),
   max_concurrency: z.number().int(),
@@ -1346,7 +1335,6 @@ export type ConnectionInputStrict = z.infer<typeof ConnectionInputStrictSchema>;
 
 export const ConnectionPatchRequestSchema = z.looseObject({
   api_id: z.string().nullable().optional(),
-  cache_hints: z.unknown().optional(),
   context_size: z.number().int().nullable().optional(),
   expected_revision: z.number().int(),
   extra_headers: z.record(z.string(), z.string()).optional(),
@@ -1364,7 +1352,6 @@ export type ConnectionPatchRequest = z.infer<typeof ConnectionPatchRequestSchema
 
 export const ConnectionPatchRequestStrictSchema = z.strictObject({
   api_id: z.string().nullable().optional(),
-  cache_hints: z.unknown().optional(),
   context_size: z.number().int().nullable().optional(),
   expected_revision: z.number().int(),
   extra_headers: z.record(z.string(), z.string()).optional(),
@@ -2228,6 +2215,7 @@ export const PromptbookUpdateRequestStrictSchema = z.strictObject({
 export type PromptbookUpdateRequestStrict = z.infer<typeof PromptbookUpdateRequestStrictSchema>;
 
 export const ProviderInfoDTOSchema = z.looseObject({
+  available: z.boolean().nullable().optional(),
   description: z.string().optional(),
   id: z.string(),
   name: z.string().optional(),

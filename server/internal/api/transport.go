@@ -19,8 +19,9 @@ import (
 
 // Default timeout bounds.
 const (
-	DefaultHeaderTimeout = 120 * time.Second
-	DefaultIdleTimeout   = 180 * time.Second
+	DefaultHeaderTimeout  = 120 * time.Second
+	DefaultIdleTimeout    = 180 * time.Second
+	DefaultOverallTimeout = 10 * time.Minute
 )
 
 // Options configures outbound transport timeouts and the HTTP client.
@@ -43,6 +44,7 @@ type Client struct {
 func NewClient(opts Options) *Client {
 	header := durationOrDefault(opts.HeaderTimeout, DefaultHeaderTimeout)
 	idle := durationOrDefault(opts.IdleTimeout, DefaultIdleTimeout)
+	overall := durationOrDefault(opts.OverallTimeout, DefaultOverallTimeout)
 	httpClient := opts.HTTP
 	if httpClient == nil {
 		httpClient = &http.Client{
@@ -66,7 +68,7 @@ func NewClient(opts Options) *Client {
 		HTTP:           httpClient,
 		HeaderTimeout:  header,
 		IdleTimeout:    idle,
-		OverallTimeout: opts.OverallTimeout,
+		OverallTimeout: overall,
 	}
 }
 
@@ -112,10 +114,7 @@ func (c *Client) Chat(ctx context.Context, protocol Protocol, ep Endpoint, auth 
 	if err != nil {
 		return "", err
 	}
-	respBody := res.Body
-	if req.Stream {
-		respBody = newIdleReader(res.Body, c.idleTimeout())
-	}
+	respBody := newIdleReader(res.Body, c.idleTimeout())
 	defer func() { _ = respBody.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		bodyText := readSnippet(respBody, 4096)
@@ -175,7 +174,9 @@ func (c *Client) ListModels(ctx context.Context, protocol Protocol, ep Endpoint,
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	body, readErr := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	bodyReader := newIdleReader(res.Body, c.idleTimeout())
+	defer func() { _ = bodyReader.Close() }()
+	body, readErr := io.ReadAll(io.LimitReader(bodyReader, 4<<20))
 	if readErr != nil {
 		return nil, timeoutError(reqCtx, readErr)
 	}
@@ -187,7 +188,7 @@ func (c *Client) ListModels(ctx context.Context, protocol Protocol, ep Endpoint,
 		if ue, ok := parseErr.(*UpstreamError); ok {
 			return nil, ue
 		}
-		return nil, &UpstreamError{Message: parseErr.Error(), Type: "parse", Body: string(body)}
+		return nil, &UpstreamError{Message: "provider model list could not be decoded", Type: "parse"}
 	}
 	if models == nil {
 		models = []Model{}
@@ -246,7 +247,9 @@ func (c *Client) GenerateImage(ctx context.Context, protocol Protocol, ep Endpoi
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	responseBody, readErr := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+	bodyReader := newIdleReader(res.Body, c.idleTimeout())
+	defer func() { _ = bodyReader.Close() }()
+	responseBody, readErr := io.ReadAll(io.LimitReader(bodyReader, 64<<20))
 	if readErr != nil {
 		return nil, timeoutError(reqCtx, readErr)
 	}
@@ -267,10 +270,10 @@ func (c *Client) GenerateImage(ctx context.Context, protocol Protocol, ep Endpoi
 		if _, ok := apperr.From(parseErr); ok {
 			return nil, parseErr
 		}
-		return nil, &UpstreamError{Message: parseErr.Error(), Type: "parse", Body: string(responseBody)}
+		return nil, &UpstreamError{Message: "provider image response could not be decoded", Type: "parse"}
 	}
 	if result == nil || len(result.Images) == 0 {
-		return nil, emptyImagesError(responseBody)
+		return nil, emptyImagesError()
 	}
 	if result.Images == nil {
 		result.Images = []ImageData{}
@@ -301,9 +304,11 @@ func (c *Client) CheckHealth(ctx context.Context, protocol Protocol, ep Endpoint
 	defer func() { _ = res.Body.Close() }()
 	result.Reachable = true
 	result.Status = res.StatusCode
-	body, readErr := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	bodyReader := newIdleReader(res.Body, c.idleTimeout())
+	defer func() { _ = bodyReader.Close() }()
+	body, readErr := io.ReadAll(io.LimitReader(bodyReader, 1<<20))
 	if readErr != nil {
-		result.Error = readErr.Error()
+		result.Error = timeoutError(reqCtx, readErr).Error()
 		return result
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
@@ -314,7 +319,7 @@ func (c *Client) CheckHealth(ctx context.Context, protocol Protocol, ep Endpoint
 	ok, models, msg := protocol.HealthOK(res.StatusCode, body)
 	result.OK = ok
 	result.Models = models
-	result.Error = msg
+	result.Error = SanitizeSummary(msg)
 	return result
 }
 
@@ -339,7 +344,9 @@ func (c *Client) ListProviders(ctx context.Context, protocol Protocol, ep Endpoi
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	body, readErr := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	bodyReader := newIdleReader(res.Body, c.idleTimeout())
+	defer func() { _ = bodyReader.Close() }()
+	body, readErr := io.ReadAll(io.LimitReader(bodyReader, 4<<20))
 	if readErr != nil {
 		return nil, timeoutError(reqCtx, readErr)
 	}
@@ -351,7 +358,7 @@ func (c *Client) ListProviders(ctx context.Context, protocol Protocol, ep Endpoi
 		if ue, ok := parseErr.(*UpstreamError); ok {
 			return nil, ue
 		}
-		return nil, &UpstreamError{Message: parseErr.Error(), Type: "parse", Body: string(body)}
+		return nil, &UpstreamError{Message: "provider catalog could not be decoded", Type: "parse"}
 	}
 	if providers == nil {
 		providers = []ProviderInfo{}
@@ -360,10 +367,11 @@ func (c *Client) ListProviders(ctx context.Context, protocol Protocol, ep Endpoi
 }
 
 func (c *Client) requestContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	overall := DefaultOverallTimeout
 	if c != nil && c.OverallTimeout > 0 {
-		return context.WithTimeout(ctx, c.OverallTimeout)
+		overall = c.OverallTimeout
 	}
-	return context.WithCancel(ctx)
+	return context.WithTimeout(ctx, overall)
 }
 
 // do builds and executes one provider HTTP request, applying endpoint URL
@@ -595,17 +603,16 @@ func (e *streamErrorWire) text() string {
 }
 
 func (e *streamErrorWire) upstreamError() *UpstreamError {
-	ue := &UpstreamError{Status: 200}
+	ue := &UpstreamError{Status: 200, Type: "provider_error"}
 	if e != nil {
-		ue.Message = e.text()
-		ue.Type = strings.TrimSpace(e.Type)
-		if e.Code != nil {
-			ue.Code = strings.TrimSpace(fmt.Sprint(e.Code))
+		ue.Type = strings.TrimSpace(SanitizeToken(e.Type))
+		if ue.Type == "" {
+			ue.Type = "provider_error"
 		}
+		ue.Code = SanitizeToken(e.codeString())
 		ue.RetryAfter = wireRetryAfter(e.RetryAfter)
-	} else {
-		ue.Message = "unspecified"
 	}
+	ue.Message = "upstream provider error"
 	return ue
 }
 

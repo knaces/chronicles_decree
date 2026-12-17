@@ -3,9 +3,12 @@ package space
 import (
 	"context"
 	"encoding/json"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/lorebook"
@@ -349,6 +352,130 @@ func TestInternalSpaceResetProfileInvalidatesEntries(t *testing.T) {
 	_ = waitForPull(t, sp, win, connSnap, func(p scroll.Payload) bool {
 		return p.Rebuilt && p.PreviousResponseID == ""
 	}, "profile reset change")
+}
+
+func TestInternalSecretAccountChangeInvalidatesEntries(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	apiID := seedProviderAPIInternal(t, sp)
+	conn := createConnectionInternal(t, sp, apiID, "secret-acct-conn", 8192)
+	created, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Secret Account Chat", ConnectionID: conn.ID})
+	if err != nil {
+		t.Fatalf("Chat.Create: %v", err)
+	}
+	if _, err := sp.Chat.AppendRow(ctx, created.ID, chat.RowInput{Role: "user", Text: "hello"}); err != nil {
+		t.Fatalf("AppendRow: %v", err)
+	}
+	time.Sleep(40 * time.Millisecond)
+	connSnap, err := sp.ScrollConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatalf("ScrollConnection: %v", err)
+	}
+	win := scroll.Window{ChatID: created.ID, ConnID: conn.ID, Profile: scroll.ProfileScene, ScopeID: "main"}
+	snap, err := sp.promptSource.Snapshot(ctx, created.ID)
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	key, err := scroll.ResolveEntryKey(win, snap, connSnap)
+	if err != nil {
+		t.Fatalf("ResolveEntryKey: %v", err)
+	}
+	if _, err := sp.Scroll.Pull(ctx, sp.promptSource, scroll.PullRequest{Window: win, Connection: connSnap}); err != nil {
+		t.Fatalf("initial Pull: %v", err)
+	}
+	recordAndVerifyResponse(t, sp, key, "resp-secret", win, connSnap)
+	if _, err := sp.Secrets.Set(ctx, "secret1", "plaintext2", "work"); err != nil {
+		t.Fatalf("Secrets.Set account change: %v", err)
+	}
+	_ = waitForPull(t, sp, win, connSnap, func(p scroll.Payload) bool {
+		return p.Rebuilt && p.PreviousResponseID == ""
+	}, "secret account change")
+	// The resolved provider identity includes the account label.
+	updatedSnap, err := sp.ScrollConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatalf("ScrollConnection after account change: %v", err)
+	}
+	if updatedSnap.ProviderIdentity == connSnap.ProviderIdentity {
+		t.Fatal("secret account change did not split provider identity")
+	}
+}
+
+func TestInternalDeleteConnectionReferenceGuard(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	apiID := seedProviderAPIInternal(t, sp)
+	conn := createConnectionInternal(t, sp, apiID, "guard-conn", 8192)
+	created, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Guard Chat", ConnectionID: conn.ID})
+	if err != nil {
+		t.Fatalf("Chat.Create: %v", err)
+	}
+	if err := sp.Providers.DeleteConnectionWithRevision(ctx, conn.ID, conn.Revision); err == nil {
+		t.Fatal("referenced connection deleted")
+	} else if !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("referenced delete err = %v, want conflict", err)
+	}
+	// Move chat off the connection; delete now succeeds.
+	settings, err := sp.Chat.GetSettings(ctx, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sp.Chat.PatchSettings(ctx, created.ID, settings.Revision, nil, []string{chat.SettingConnectionID}); err != nil {
+		t.Fatalf("clear connection_id: %v", err)
+	}
+	if err := sp.Providers.DeleteConnectionWithRevision(ctx, conn.ID, conn.Revision); err != nil {
+		t.Fatalf("unreferenced delete: %v", err)
+	}
+}
+
+func TestInternalDeleteConnectionConcurrentChatReference(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for i := 0; i < 5; i++ {
+		sp, _, _, _ := newInternalSpace(t)
+		apiID := seedProviderAPIInternal(t, sp)
+		conn := createConnectionInternal(t, sp, apiID, "race-conn", 8192)
+		created, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Race Chat"})
+		if err != nil {
+			t.Fatalf("Chat.Create: %v", err)
+		}
+		settings, err := sp.Chat.GetSettings(ctx, created.ID)
+		if err != nil {
+			t.Fatalf("GetSettings: %v", err)
+		}
+		var wg sync.WaitGroup
+		var deleteErr, patchErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			deleteErr = sp.Providers.DeleteConnectionWithRevision(ctx, conn.ID, conn.Revision)
+		}()
+		go func() {
+			defer wg.Done()
+			_, patchErr = sp.Chat.PatchSettings(ctx, created.ID, settings.Revision, map[string]any{
+				chat.SettingConnectionID: conn.ID,
+			}, nil)
+		}()
+		done := make(chan struct{})
+		go func() { wg.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			t.Fatalf("iter %d: concurrent delete/reference deadlocked", i)
+		}
+		nowSettings, err := sp.Chat.GetSettings(ctx, created.ID)
+		if err != nil {
+			t.Fatalf("GetSettings after race: %v", err)
+		}
+		ref, _ := nowSettings.Values[chat.SettingConnectionID].(string)
+		_, getErr := sp.Providers.GetConnection(ctx, conn.ID)
+		connExists := getErr == nil
+		if strings.TrimSpace(ref) == conn.ID && !connExists {
+			t.Fatalf("iter %d: dangling chat connection reference (deleteErr=%v patchErr=%v)", i, deleteErr, patchErr)
+		}
+		if connExists && patchErr == nil && strings.TrimSpace(ref) != conn.ID {
+			t.Fatalf("iter %d: patch reported success without reference", i)
+		}
+	}
 }
 
 func TestInternalLibraryScrollChangeMapping(t *testing.T) {

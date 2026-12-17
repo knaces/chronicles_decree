@@ -42,9 +42,8 @@ func decodeConnectionScroll(raw map[string]any) (*scroll.ConnectionScroll, error
 // size, tokenizer counter (nil stays an untyped nil Tokenizer), and scroll
 // budget/cache override. An absent/empty Scroll block uses a copy of fallback
 // (nil leaves scroll engine defaults); a non-empty block decodes as the full
-// override and malformed/unknown fields error. CacheHints is not consumed here:
-// scroll's cache lifecycle comes from the connection scroll cache block and
-// its shipped fallback only.
+// override and malformed/unknown fields error. Cache lifecycle comes solely
+// from the connection scroll cache block and its shipped profile fallback.
 func ScrollConnectionSnapshot(snap ConnectionSnapshot, fallback *scroll.ConnectionScroll) (scroll.ConnectionSnapshot, error) {
 	out := scroll.ConnectionSnapshot{
 		ID:               snap.ID,

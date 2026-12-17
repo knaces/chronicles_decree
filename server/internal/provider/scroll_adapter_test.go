@@ -46,9 +46,6 @@ func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 		ContextSize:         32768,
 		Counter:             counter,
 		Scroll:              nil,
-		// CacheHints is not the scroll cache source; it must not override the
-		// fallback cache block.
-		CacheHints: provider.CacheHints{PreviousResponseID: "off"},
 	}
 	got, err := provider.ScrollConnectionSnapshot(snap, fallback)
 	if err != nil {

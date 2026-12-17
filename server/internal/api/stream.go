@@ -71,19 +71,18 @@ func (c *Client) OpenChat(ctx context.Context, protocol Protocol, ep Endpoint, a
 		return nil, err
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		bodyText := readSnippet(res.Body, 4096)
-		_ = res.Body.Close()
+		idleErrBody := newIdleReader(res.Body, c.idleTimeout())
+		bodyText := readSnippet(idleErrBody, 4096)
+		_ = idleErrBody.Close()
 		cancel()
 		ue := upstreamStatusErrorWithHeader(res.StatusCode, bodyText, res.Header)
 		return nil, ue
 	}
 	var reader io.Reader = res.Body
 	var closer io.Closer = res.Body
-	if req.Stream {
-		idle := newIdleReader(res.Body, c.idleTimeout())
-		reader = idle
-		closer = idle
-	}
+	idle := newIdleReader(res.Body, c.idleTimeout())
+	reader = idle
+	closer = idle
 	stream := &ChatStream{
 		parent:    ctx,
 		ctx:       reqCtx,

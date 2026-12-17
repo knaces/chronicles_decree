@@ -74,7 +74,6 @@ export const PROVIDER_PROTOCOL_OPTIONS: Array<{ label: string; value: string }> 
 export const ENDPOINT_MODE_OPTIONS: Array<{ label: string; value: string }> = [
   { label: 'API base URL', value: 'api' },
   { label: 'Fixed host and port', value: 'fixed' },
-  { label: 'Requesting client IP and port', value: 'client' },
 ];
 
 export const AUTH_MODE_OPTIONS: Array<{ label: string; value: string }> = [
@@ -185,6 +184,9 @@ export function parseExtraHeaders(
 
 export function validateApiDraft(draft: ApiDraft): FieldIssue[] {
   const issues: FieldIssue[] = [];
+  if (draft.endpoint_mode !== 'api' && draft.endpoint_mode !== 'fixed') {
+    issues.push({ path: 'endpoint_mode', message: 'Endpoint mode must be API base URL or fixed host and port' });
+  }
   if (draft.endpoint_mode === 'api' && draft.base_url.trim().length === 0) {
     issues.push({ path: 'base_url', message: 'Base URL is required for API endpoint mode' });
   }
@@ -268,7 +270,6 @@ export interface ConnectionDraft {
   extra_headers_json: string;
   scroll_json: string;
   party_json: string;
-  cache_hints_json: string;
 }
 
 export function createConnectionDraft(connection?: ConnectionDTO | null): ConnectionDraft {
@@ -291,7 +292,6 @@ export function createConnectionDraft(connection?: ConnectionDTO | null): Connec
     extra_headers_json: JSON.stringify(connection?.extra_headers ?? {}, null, 2),
     scroll_json: JSON.stringify(connection?.scroll ?? {}, null, 2),
     party_json: JSON.stringify(connection?.party ?? {}, null, 2),
-    cache_hints_json: JSON.stringify(connection?.cache_hints ?? {}, null, 2),
   };
 }
 
@@ -300,7 +300,6 @@ const JSON_OBJECT_FIELDS: ReadonlyArray<[keyof ConnectionDraft, string]> = [
   ['provider_config_json', 'Provider config'],
   ['scroll_json', 'Scroll'],
   ['party_json', 'Party'],
-  ['cache_hints_json', 'Cache hints'],
 ];
 
 function parseObjectField(
@@ -380,7 +379,6 @@ export function buildConnectionCreate(draft: ConnectionDraft): ConnectionInputSt
     extra_headers: headers.ok ? headers.value : {},
     scroll: jsonOrEmpty(draft.scroll_json),
     party: jsonOrEmpty(draft.party_json),
-    cache_hints: jsonOrEmpty(draft.cache_hints_json),
   };
   return body;
 }

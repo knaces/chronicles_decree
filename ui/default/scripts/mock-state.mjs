@@ -116,7 +116,6 @@ function makeSeedState() {
     extra_headers: {},
     max_concurrency: 2,
     scroll: {},
-    cache_hints: {},
     party: {},
     created_at: ts(),
     updated_at: ts(),

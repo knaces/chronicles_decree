@@ -14,8 +14,6 @@ type koboldProtocol struct{}
 
 func (p *koboldProtocol) Name() string { return ProtocolKoboldCpp }
 
-func (p *koboldProtocol) SupportsClientEndpoint() bool { return true }
-
 func (p *koboldProtocol) ChatPath(req *Request) (string, error) {
 	if req != nil && req.Stream {
 		return "/api/extra/generate/stream", nil
@@ -59,12 +57,11 @@ func (p *koboldProtocol) HealthOK(status int, body []byte) (bool, int, string) {
 	if status < 200 || status >= 300 {
 		return false, 0, ""
 	}
-	name := koboldModelName(body)
-	models := 0
-	if name != "" {
-		models = 1
+	name, err := parseKoboldModel(body)
+	if err != nil {
+		return false, 0, "Kobold provider returned a malformed model response"
 	}
-	return true, models, ""
+	return name != "", 1, ""
 }
 
 func (p *koboldProtocol) ParseChat(stream bool, r io.Reader, emit func(StreamEvent) error) error {
@@ -77,8 +74,7 @@ func (p *koboldProtocol) ParseChat(stream bool, r io.Reader, emit func(StreamEve
 func parseKoboldResult(r io.Reader, emit func(StreamEvent) error) error {
 	body, err := io.ReadAll(io.LimitReader(r, 16<<20))
 	if err != nil {
-		ue := &UpstreamError{Status: 200, Message: fmt.Sprintf("api: read kobold response: %v", err), Type: "read", cause: err}
-		return emitError(emit, ue)
+		return emitError(emit, readFailure(err))
 	}
 	var envelope struct {
 		ID         string `json:"id"`
@@ -90,16 +86,19 @@ func parseKoboldResult(r io.Reader, emit func(StreamEvent) error) error {
 		Error json.RawMessage `json:"error"`
 	}
 	if err := json.Unmarshal(body, &envelope); err != nil {
-		ue := &UpstreamError{Status: 200, Message: fmt.Sprintf("api: decode kobold response: %v", err), Type: "parse", Body: strings.TrimSpace(string(body)), cause: err}
+		ue := &UpstreamError{Status: 200, Message: "provider response could not be decoded", Type: "parse", cause: err}
 		return emitError(emit, ue)
 	}
 	if len(envelope.Error) > 0 && string(envelope.Error) != "null" {
-		ue := &UpstreamError{Status: 0, Type: "kobold", Message: koboldRawError(envelope.Error)}
+		ue := &UpstreamError{Status: 0, Type: "provider_error", Message: "kobold provider error"}
 		return emitError(emit, ue)
 	}
 	if len(envelope.Results) == 0 {
 		ue := &UpstreamError{Status: 200, Type: "parse", Message: "api: kobold response contained no results"}
 		return emitError(emit, ue)
+	}
+	if IsUnsupportedFinishReason(envelope.Results[0].FinishReason) {
+		return emitError(emit, UnsupportedToolCallsError())
 	}
 	if text := envelope.Results[0].Text; text != "" {
 		if err := emit(StreamEvent{Kind: "text", Text: text}); err != nil {
@@ -122,7 +121,6 @@ func parseKoboldStream(r io.Reader, emit func(StreamEvent) error) error {
 	sawFrame := false
 	responseID := ""
 	finishReason := ""
-	var probe strings.Builder
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, "event:") || strings.HasPrefix(line, ":") {
@@ -135,15 +133,11 @@ func parseKoboldStream(r io.Reader, emit func(StreamEvent) error) error {
 			continue
 		}
 		if !strings.HasPrefix(line, "{") {
-			if probe.Len() < 2048 {
-				probe.WriteString(line)
-				probe.WriteString(" ")
-			}
 			continue
 		}
 		var frame map[string]any
 		if err := json.Unmarshal([]byte(line), &frame); err != nil {
-			ue := &UpstreamError{Status: 200, Type: "parse", Message: fmt.Sprintf("api: decode kobold stream frame: %v", err), Body: line, cause: err}
+			ue := &UpstreamError{Status: 200, Type: "parse", Message: "provider stream frame could not be decoded", cause: err}
 			return emitError(emit, ue)
 		}
 		sawFrame = true
@@ -156,8 +150,7 @@ func parseKoboldStream(r io.Reader, emit func(StreamEvent) error) error {
 			}
 		}
 		if rawErr, ok := frame["error"]; ok && rawErr != nil {
-			msg := koboldFrameError(rawErr)
-			ue := &UpstreamError{Status: 200, Type: "kobold", Message: msg}
+			ue := &UpstreamError{Status: 200, Type: "provider_error", Message: "kobold provider error"}
 			return emitError(emit, ue)
 		}
 		chunk := ""
@@ -182,13 +175,14 @@ func parseKoboldStream(r io.Reader, emit func(StreamEvent) error) error {
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		ue := &UpstreamError{Status: 200, Type: "read", Message: fmt.Sprintf("api: read kobold stream: %v", err), cause: err}
-		return emitError(emit, ue)
+		return emitError(emit, readFailure(err))
 	}
 	if !sawFrame {
-		detail := nonSSEDetail(probe.String())
-		ue := &UpstreamError{Status: 200, Type: "non_sse", Code: "non_sse", Message: "api: non-SSE response" + detail, Body: strings.TrimSpace(probe.String())}
+		ue := &UpstreamError{Status: 200, Type: "non_sse", Code: "non_sse", Message: "api: non-SSE response"}
 		return emitError(emit, ue)
+	}
+	if IsUnsupportedFinishReason(finishReason) {
+		return emitError(emit, UnsupportedToolCallsError())
 	}
 	if emit != nil {
 		if err := emit(StreamEvent{Kind: "done", ResponseID: responseID, FinishReason: finishReason}); err != nil {
@@ -198,46 +192,28 @@ func parseKoboldStream(r io.Reader, emit func(StreamEvent) error) error {
 	return nil
 }
 
-func koboldRawError(raw json.RawMessage) string {
-	var value any
-	if err := json.Unmarshal(raw, &value); err == nil {
-		return koboldFrameError(value)
-	}
-	return strings.TrimSpace(string(raw))
-}
-
-func koboldFrameError(value any) string {
-	if obj, ok := value.(map[string]any); ok {
-		for _, key := range []string{"message", "msg", "detail", "error"} {
-			if text, ok := obj[key].(string); ok && strings.TrimSpace(text) != "" {
-				return strings.TrimSpace(text)
-			}
-		}
-	}
-	if text := strings.TrimSpace(fmt.Sprint(value)); text != "" {
-		return text
-	}
-	return "unspecified"
-}
-
-func (p *koboldProtocol) ParseModels(body []byte) ([]Model, error) {
+func parseKoboldModel(body []byte) (string, error) {
 	var envelope struct {
 		Result string `json:"result"`
 		Model  string `json:"model"`
 	}
 	if err := json.Unmarshal(body, &envelope); err != nil {
-		text := strings.TrimSpace(string(body))
-		if text == "" {
-			return nil, fmt.Errorf("api: kobold returned an empty model response")
-		}
-		return []Model{{ID: text, MetadataSource: "provider"}}, nil
+		return "", fmt.Errorf("api: decode kobold model response: %v", err)
 	}
 	name := strings.TrimSpace(envelope.Model)
 	if name == "" {
 		name = strings.TrimSpace(envelope.Result)
 	}
 	if name == "" {
-		return []Model{}, nil
+		return "", fmt.Errorf("api: kobold returned an empty model response")
+	}
+	return name, nil
+}
+
+func (p *koboldProtocol) ParseModels(body []byte) ([]Model, error) {
+	name, err := parseKoboldModel(body)
+	if err != nil {
+		return nil, err
 	}
 	return []Model{{ID: name, MetadataSource: "provider"}}, nil
 }
@@ -274,19 +250,4 @@ func buildKoboldPrompt(msgs []Message, template string) string {
 	prompt := strings.ReplaceAll(template, "{{system}}", strings.Join(system, "\n\n"))
 	prompt = strings.ReplaceAll(prompt, "{{messages}}", strings.Join(body, "\n\n"))
 	return strings.TrimSpace(prompt)
-}
-
-func koboldModelName(body []byte) string {
-	var envelope struct {
-		Result string `json:"result"`
-		Model  string `json:"model"`
-	}
-	if err := json.Unmarshal(body, &envelope); err != nil {
-		return strings.TrimSpace(string(body))
-	}
-	name := strings.TrimSpace(envelope.Model)
-	if name == "" {
-		name = strings.TrimSpace(envelope.Result)
-	}
-	return name
 }

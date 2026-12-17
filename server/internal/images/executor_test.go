@@ -86,7 +86,7 @@ func TestExecutorChatRawExplicitPersistsBeforeProvider(t *testing.T) {
 	}
 	req := requests[0]
 	if req.ConnectionID != "conn-image" || req.Prompt != "a cat" || req.Negative != "blur" ||
-		req.Width != 512 || req.Height != 768 || req.Steps != 12 || req.CFG != 7.5 || req.Seed != 42 {
+		req.Width != 512 || req.Height != 768 || req.Steps != 12 || floatPtrVal(req.CFG) != 7.5 || int64PtrVal(req.Seed) != 42 {
 		t.Fatalf("image request = %+v", req)
 	}
 	if persistedPrompt != "a cat" || persistedStatus != StatusGenerating {
@@ -768,8 +768,8 @@ func TestExecutorEntityImageFlow(t *testing.T) {
 				t.Fatalf("entity prompt missing %q: %s", want, req.Prompt)
 			}
 		}
-		if req.Width != 512 || req.Height != 1024 || req.Steps != 28 || req.CFG != 6.5 ||
-			req.Seed != 5 || req.Negative != "blurry" || req.ConnectionID != "conn-image" {
+		if req.Width != 512 || req.Height != 1024 || req.Steps != 28 || floatPtrVal(req.CFG) != 6.5 ||
+			int64PtrVal(req.Seed) != 5 || req.Negative != "blurry" || req.ConnectionID != "conn-image" {
 			t.Fatalf("entity request = %+v", req)
 		}
 		act := env.waitActionTerminal(entityOwner("char1"), res.Action.ID)

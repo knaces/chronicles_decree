@@ -164,7 +164,6 @@ const CONNECTION_INPUT_KEYS = [
   'max_concurrency',
   'name',
   'extra_headers',
-  'cache_hints',
   'options',
   'party',
   'scroll',

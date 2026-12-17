@@ -186,7 +186,7 @@ type refChecker struct {
 	calls      int
 }
 
-func (r *refChecker) SecretReferenced(context.Context, string) (bool, error) {
+func (r *refChecker) SecretReferencedTx(_ context.Context, _ storage.Tx, _ string) (bool, error) {
 	r.calls++
 	return r.referenced, nil
 }
@@ -221,4 +221,68 @@ func TestDeleteReferenceGuard(t *testing.T) {
 	if err := m.Delete(ctx, "k2", nil); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("wired reference delete err = %v", err)
 	}
+}
+
+func TestSetAccountChangeNotifier(t *testing.T) {
+	t.Parallel()
+	db := openProfileDB(t)
+	ctx := context.Background()
+	m, _ := newSecretsManager(t, db, nil)
+	var events []string
+	m.SetNotifier(func(name string) { events = append(events, name) })
+
+	// First create notifies once.
+	if _, err := m.Set(ctx, "acct", "one", "alpha"); err != nil {
+		t.Fatalf("Set create: %v", err)
+	}
+	if len(events) != 1 || events[0] != "acct" {
+		t.Fatalf("create events = %v", events)
+	}
+	// Value rotation with the same account label keeps provider identity.
+	if _, err := m.Set(ctx, "acct", "two", "alpha"); err != nil {
+		t.Fatalf("Set rotate: %v", err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("same-account rotation notified: %v", events)
+	}
+	// Account label change notifies.
+	if _, err := m.Set(ctx, "acct", "two", "beta"); err != nil {
+		t.Fatalf("Set account change: %v", err)
+	}
+	if len(events) != 2 || events[1] != "acct" {
+		t.Fatalf("account change events = %v", events)
+	}
+}
+
+func TestDeleteGuardRunsInsideTransaction(t *testing.T) {
+	t.Parallel()
+	db := openProfileDB(t)
+	ctx := context.Background()
+	m, _ := newSecretsManager(t, db, nil)
+	if _, err := m.Set(ctx, "k", "v", ""); err != nil {
+		t.Fatal(err)
+	}
+	// The checker runs within the write transaction: a checker that writes
+	// through the same DB would deadlock, while a tx-using checker observes the
+	// secret row before delete.
+	checker := &txRefChecker{}
+	if err := m.Delete(ctx, "k", checker); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if !checker.called {
+		t.Fatal("reference checker was not called")
+	}
+}
+
+type txRefChecker struct {
+	called bool
+}
+
+func (c *txRefChecker) SecretReferencedTx(ctx context.Context, tx storage.Tx, name string) (bool, error) {
+	c.called = true
+	var one int
+	if err := tx.QueryRow(ctx, `SELECT 1 FROM secret WHERE name = ?`, name).Scan(&one); err != nil {
+		return false, err
+	}
+	return false, nil
 }

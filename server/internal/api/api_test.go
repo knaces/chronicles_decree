@@ -267,7 +267,7 @@ func TestStreamingErrors(t *testing.T) {
 		if !errors.As(err, &ue) {
 			t.Fatalf("err = %v, want *UpstreamError", err)
 		}
-		if ue.Type != "non_sse" || !strings.Contains(err.Error(), "non-SSE") || !strings.Contains(err.Error(), "no credits left") {
+		if ue.Type != "non_sse" || !strings.Contains(err.Error(), "non-SSE") || strings.Contains(err.Error(), "no credits left") {
 			t.Fatalf("err = %v (%+v)", err, ue)
 		}
 	})
@@ -292,8 +292,8 @@ func TestStreamingErrors(t *testing.T) {
 		if full != "partial" || !sawError {
 			t.Fatalf("full=%q sawError=%v", full, sawError)
 		}
-		if ue.Message != "upstream exploded" || ue.Code != "502" || ue.Type != "bad_gateway" {
-			t.Fatalf("ue = %+v", ue)
+		if ue.Code != "502" || ue.Type != "bad_gateway" || strings.Contains(err.Error(), "upstream exploded") {
+			t.Fatalf("ue = %+v err=%v", ue, err)
 		}
 	})
 
@@ -360,8 +360,11 @@ func TestNonStreamingAndHTTPErrors(t *testing.T) {
 	if !errors.As(err, &ue) {
 		t.Fatalf("err = %v, want UpstreamError", err)
 	}
-	if ue.Status != http.StatusUnauthorized || ue.Message != "bad key" || ue.Code != "invalid_api_key" || ue.Type != "auth_error" {
+	if ue.Status != http.StatusUnauthorized || ue.Message != "Unauthorized" || ue.Code != "invalid_api_key" || ue.Type != "auth_error" {
 		t.Fatalf("ue = %+v", ue)
+	}
+	if strings.Contains(err.Error(), "bad key") {
+		t.Fatalf("upstream body text leaked into error: %v", err)
 	}
 	if !strings.Contains(err.Error(), "401") {
 		t.Fatalf("err = %v, want status", err)
@@ -412,7 +415,7 @@ func TestListModelsAndHealth(t *testing.T) {
 		t.Fatalf("bare = %+v err=%v", bare, err)
 	}
 	_, err = client.ListModels(context.Background(), p, apiEndpoint(srv.URL+"/bad"), api.Auth{Mode: "bearer", Value: "no"}, nil)
-	if err == nil || !strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "bad key") {
+	if err == nil || !strings.Contains(err.Error(), "401") || strings.Contains(err.Error(), "bad key") {
 		t.Fatalf("bad models err = %v", err)
 	}
 
@@ -466,7 +469,7 @@ func TestKoboldFramingAndStreaming(t *testing.T) {
 			{Role: "system", Content: "sys"},
 			{Role: "user", Content: "hi"},
 		},
-		Typed:  map[string]any{"temperature": 0.7, "max_tokens": 128, "stop": []string{"STOP"}},
+		Typed:  map[string]any{"temperature": 0.7, "max_tokens": 128, "stop": []string{"STOP"}, "min_p": 0.05, "top_a": 0.25, "repetition_penalty": 1.1},
 		Params: map[string]any{"top_p": 0.9},
 	}
 	full, err := client.Chat(context.Background(), p, apiEndpoint(srv.URL), api.Auth{}, nil, req, nil)
@@ -476,7 +479,8 @@ func TestKoboldFramingAndStreaming(t *testing.T) {
 	if gotPath != "/api/v1/generate" {
 		t.Fatalf("kobold path = %q", gotPath)
 	}
-	if gotBody["max_length"] != float64(128) || gotBody["temperature"] != 0.7 || gotBody["top_p"] != 0.9 {
+	if gotBody["max_length"] != float64(128) || gotBody["temperature"] != 0.7 || gotBody["top_p"] != 0.9 ||
+		gotBody["min_p"] != 0.05 || gotBody["top_a"] != 0.25 || gotBody["rep_pen"] != 1.1 {
 		t.Fatalf("kobold body = %v", gotBody)
 	}
 	if stops, _ := gotBody["stop_sequence"].([]any); len(stops) != 1 || stops[0] != "STOP" {
@@ -506,7 +510,7 @@ func TestKoboldFramingAndStreaming(t *testing.T) {
 		_, _ = io.WriteString(w, "{\"error\":{\"message\":\"kobold exploded\"}}\n")
 	})
 	_, err = client.Chat(context.Background(), p, apiEndpoint(errSrv.URL), api.Auth{}, nil, streamReq, nil)
-	if err == nil || !strings.Contains(err.Error(), "kobold exploded") {
+	if err == nil || strings.Contains(err.Error(), "kobold exploded") {
 		t.Fatalf("kobold error = %v", err)
 	}
 }
@@ -878,7 +882,7 @@ func TestOpenChatOpenBeforeDelta(t *testing.T) {
 		if !errors.As(err, &ue) {
 			t.Fatalf("err = %v, want UpstreamError", err)
 		}
-		if ue.Message != "slow down" || ue.RetryAfter != 7*time.Second || !ue.Retryable() {
+		if ue.Message != "upstream provider error" || ue.Code != "429" || ue.RetryAfter != 7*time.Second || !ue.Retryable() {
 			t.Fatalf("ue = %+v retryable=%v", ue, ue.Retryable())
 		}
 	})
@@ -904,8 +908,8 @@ func TestOpenChatStatusErrorsAndRetryable(t *testing.T) {
 		if ue.Status != http.StatusTooManyRequests || ue.RetryAfter != 3*time.Second || !ue.Retryable() {
 			t.Fatalf("ue = %+v retryable=%v", ue, ue.Retryable())
 		}
-		if !strings.Contains(ue.Error(), "rate limited") {
-			t.Fatalf("err text = %q", ue.Error())
+		if strings.Contains(ue.Error(), "rate limited") {
+			t.Fatalf("upstream error body text leaked: %q", ue.Error())
 		}
 	})
 
@@ -1104,7 +1108,7 @@ func TestOpenChatCancelCloseAndPostDeltaError(t *testing.T) {
 		}
 		_, err = stream.Next(context.Background())
 		var ue *api.UpstreamError
-		if !errors.As(err, &ue) || ue.Message != "upstream exploded" || ue.Code != "502" || !ue.Retryable() {
+		if !errors.As(err, &ue) || ue.Message != "upstream provider error" || ue.Code != "502" || !ue.Retryable() || strings.Contains(err.Error(), "upstream exploded") {
 			t.Fatalf("post-delta err = %v (%+v)", err, ue)
 		}
 		if _, err := stream.Next(context.Background()); !errors.Is(err, io.EOF) {
@@ -1348,7 +1352,7 @@ func TestGenerateImageNativeChatFramingAndParseShapes(t *testing.T) {
 		_, err := client.GenerateImage(context.Background(), p, apiEndpoint(errSrv.URL), api.Auth{}, nil,
 			&api.Request{Kind: "chat", Model: "m", Messages: []api.Message{{Role: "user", Content: "draw"}}})
 		var ue *api.UpstreamError
-		if !errors.As(err, &ue) || ue.Message != "upstream refused" {
+		if !errors.As(err, &ue) || ue.Type != "bad_request" || strings.Contains(err.Error(), "upstream refused") {
 			t.Fatalf("in-band err = %v (%+v)", err, ue)
 		}
 		emptySrv := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
@@ -1381,8 +1385,8 @@ func TestGenerateImageStatusErrorsAndUnsupported(t *testing.T) {
 		if !errors.As(err, &ue) {
 			t.Fatalf("err = %v", err)
 		}
-		if ue.Status != http.StatusTooManyRequests || ue.Message != "rate limited" || ue.RetryAfter != 2*time.Second || !ue.Retryable() {
-			t.Fatalf("ue = %+v", ue)
+		if ue.Status != http.StatusTooManyRequests || ue.Message != "Too Many Requests" || ue.RetryAfter != 2*time.Second || !ue.Retryable() || strings.Contains(err.Error(), "rate limited") {
+			t.Fatalf("ue = %+v err=%v", ue, err)
 		}
 		if atomic.LoadInt32(&requests) != 1 {
 			t.Fatalf("requests = %d, want 1", requests)
@@ -1453,8 +1457,8 @@ func TestEndpointModes(t *testing.T) {
 		t.Fatalf("fixed endpoint: %v", err)
 	}
 	if _, err := client.Chat(context.Background(), p,
-		api.Endpoint{Mode: "client", ClientIP: host, ClientPort: port}, api.Auth{}, nil, req, nil); err != nil {
-		t.Fatalf("client endpoint: %v", err)
+		api.Endpoint{Mode: "client"}, api.Auth{}, nil, req, nil); err == nil {
+		t.Fatal("removed client endpoint mode accepted")
 	}
 	if _, err := client.Chat(context.Background(), p,
 		api.Endpoint{Mode: "bogus"}, api.Auth{}, nil, req, nil); err == nil {

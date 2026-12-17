@@ -59,7 +59,7 @@ Every write to `user.config` goes through the profile-config manager (seed, prom
 ## Change notifications
 
 - ProfileConfig notifier fires after a committed `Patch`; seed manager invokes it after committed ApplyMissing/Reimport/ResetProfile; space publishes `ChangeProfile` (all entries dirty).
-- Provider manager notifier fires after committed connection/API create/update/delete; space publishes `ChangeConnection` with connection id (empty for all/API-wide); callbacks run after DB commit outside write locks.
+- Provider manager notifier fires after committed connection/API create/update/delete; space publishes `ChangeConnection` with connection id (empty for all/API-wide); callbacks run after DB commit outside write locks. Secret account label changes notify provider identity consumers and publish `ChangeConnection` (profile-wide) after commit.
 - Library managers publish `library.changed` kind/id; space scroll subscriber maps universe/character/promptbook/lorebook to `card`/`character`/`promptbook`/`lorebook` profile-wide changes and ignores `quick_reply`; `chat.changed` stays chat-origin.
 
 ## Reads

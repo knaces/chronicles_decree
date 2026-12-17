@@ -98,6 +98,9 @@ func newTestEnv(t *testing.T, modelCache map[string]map[string]any) *testEnv {
 	return &testEnv{db: db, sec: sec, models: models, m: m, clock: clock, dir: dir}
 }
 
+func float64Ptr(v float64) *float64 { return &v }
+func int64Ptr(v int64) *int64       { return &v }
+
 func validAPIInput() provider.APIInput {
 	return provider.APIInput{
 		Protocol:       api.ProtocolOpenAI,
@@ -180,8 +183,8 @@ func TestAPIValidationAndClosedProtocol(t *testing.T) {
 	}
 	client := validAPIInput()
 	client.EndpointMode = "client"
-	if _, err := env.m.CreateAPI(ctx, client); err != nil {
-		t.Fatalf("client api: %v", err)
+	if _, err := env.m.CreateAPI(ctx, client); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("client api err = %v, want validation", err)
 	}
 	header := validAPIInput()
 	header.AuthMode = "header"
@@ -279,23 +282,11 @@ func TestConnectionValidationOptionsAndMerge(t *testing.T) {
 	if _, err := env.m.CreateConnection(ctx, badParty); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("party non-object err = %v", err)
 	}
-	badHints := validConnectionInput(apiRow.ID)
-	badHints.CacheHints = json.RawMessage(`{"previous_response_id":"sometimes"}`)
-	if _, err := env.m.CreateConnection(ctx, badHints); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("cache hints enum err = %v", err)
-	}
-	badHintsUnknown := validConnectionInput(apiRow.ID)
-	badHintsUnknown.CacheHints = json.RawMessage(`{"unknown_hint":true}`)
-	if _, err := env.m.CreateConnection(ctx, badHintsUnknown); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("cache hints unknown err = %v", err)
-	}
-
 	// max_tokens / max_completion_tokens merge to one canonical cap.
 	merged := validConnectionInput(apiRow.ID)
-	merged.Options = json.RawMessage(`{"max_tokens":100,"max_completion_tokens":250,"temperature":0.5,"reasoning_effort":"high"}`)
+	merged.Options = json.RawMessage(`{"max_tokens":100,"max_completion_tokens":250,"temperature":0.5,"reasoning_effort":"high","min_p":0.1,"top_a":0.2,"repetition_penalty":1.1}`)
 	merged.ProviderConfig = json.RawMessage(`{"order":["novita"],"allow_fallbacks":false}`)
 	merged.Scroll = json.RawMessage(`{"budget":{"mode":"simple"}}`)
-	merged.CacheHints = json.RawMessage(`{"ttl_seconds":60,"previous_response_id":"on"}`)
 	merged.Party = json.RawMessage(`{"specialize":true,"max_window":4096}`)
 	merged.ExtraHeaders = map[string]string{"X-Conn": "yes"}
 	conn, err := env.m.CreateConnection(ctx, merged)
@@ -317,7 +308,8 @@ func TestConnectionValidationOptionsAndMerge(t *testing.T) {
 		t.Fatalf("GetConnection: %v", err)
 	}
 	gotOpts, _ := got.Options.(map[string]any)
-	if gotOpts["max_tokens"] != float64(250) || gotOpts["temperature"] != 0.5 || gotOpts["reasoning_effort"] != "high" {
+	if gotOpts["max_tokens"] != float64(250) || gotOpts["temperature"] != 0.5 || gotOpts["reasoning_effort"] != "high" ||
+		gotOpts["min_p"] != 0.1 || gotOpts["top_a"] != 0.2 || gotOpts["repetition_penalty"] != 1.1 {
 		t.Fatalf("stored options = %v", gotOpts)
 	}
 	if len(got.ProviderConfig.Order) != 1 || got.ProviderConfig.Order[0] != "novita" ||
@@ -326,9 +318,6 @@ func TestConnectionValidationOptionsAndMerge(t *testing.T) {
 	}
 	if got.Scroll["budget"] == nil {
 		t.Fatalf("scroll raw shape lost: %v", got.Scroll)
-	}
-	if got.CacheHints.TTLSeconds == nil || *got.CacheHints.TTLSeconds != 60 || got.CacheHints.PreviousResponseID != "on" {
-		t.Fatalf("cache hints = %+v", got.CacheHints)
 	}
 	if got.Party["specialize"] != true || got.Party["max_window"] != float64(4096) {
 		t.Fatalf("party shape lost: %v", got.Party)
@@ -577,7 +566,7 @@ func TestEffectiveConcurrencyAndIdentityKey(t *testing.T) {
 	if key := provider.ProviderIdentityKey(apiRow, otherModel, "work"); key == base {
 		t.Fatal("model change did not split identity")
 	}
-	// Fixed/client base forms.
+	// Fixed endpoint base form.
 	fixed := apiRow
 	fixed.EndpointMode = "fixed"
 	fixed.FixedHost = "127.0.0.1"
@@ -585,12 +574,34 @@ func TestEffectiveConcurrencyAndIdentityKey(t *testing.T) {
 	fixedKey := provider.ProviderIdentityKey(fixed, conn, "work")
 	fixed.FixedHost = "other-host"
 	if key := provider.ProviderIdentityKey(fixed, conn, "work"); key == fixedKey {
-		t.Fatal("fixed identity changed unexpectedly")
+		t.Fatal("fixed host change did not split identity")
 	}
-	clientAPI := apiRow
-	clientAPI.EndpointMode = "client"
-	if key := provider.ProviderIdentityKey(clientAPI, conn, "work"); key == base {
-		t.Fatal("client endpoint identity did not split")
+	fixed.FixedHost = "127.0.0.1"
+	fixed.FixedPort = 6002
+	if key := provider.ProviderIdentityKey(fixed, conn, "work"); key == fixedKey {
+		t.Fatal("fixed port change did not split identity")
+	}
+	// Protocol splits identity.
+	otherProtocol := apiRow
+	otherProtocol.Protocol = api.ProtocolOpenAI
+	if key := provider.ProviderIdentityKey(otherProtocol, conn, "work"); key == base {
+		t.Fatal("protocol change did not split identity")
+	}
+	// Non-identity fields never split: row id/name/context/concurrency/scroll/
+	// headers and non-reasoning extra_params.
+	nonIdentity := conn
+	nonIdentity.ID = "c-other"
+	nonIdentity.Name = "renamed"
+	nonIdentity.ContextSize = 4096
+	nonIdentity.MaxConcurrency = 9
+	nonIdentity.Scroll = map[string]any{"budget": map[string]any{"mode": "advanced"}}
+	nonIdentity.ExtraHeaders = map[string]string{"X-Test": "1"}
+	nonIdentity.Options = map[string]any{
+		"reasoning_effort": "high",
+		"extra_params":     map[string]any{"top_k": 20, "custom_flag": true},
+	}
+	if key := provider.ProviderIdentityKey(apiRow, nonIdentity, "work"); key != base {
+		t.Fatalf("non-identity fields split identity: %s vs %s", key, base)
 	}
 }
 

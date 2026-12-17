@@ -7,6 +7,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/storage"
 )
 
 type fakeConnectionChecker struct {
@@ -16,7 +17,7 @@ type fakeConnectionChecker struct {
 	lastID     string
 }
 
-func (f *fakeConnectionChecker) ConnectionReferenced(_ context.Context, connectionID string) (bool, error) {
+func (f *fakeConnectionChecker) ConnectionReferencedTx(_ context.Context, _ storage.Tx, connectionID string) (bool, error) {
 	f.calls++
 	f.lastID = connectionID
 	return f.referenced, f.err

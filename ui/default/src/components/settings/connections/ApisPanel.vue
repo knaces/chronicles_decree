@@ -27,8 +27,8 @@ import type { ApiDraft } from '@/components/settings/connection-helpers';
 import { isConflictUiError } from '@/components/settings/settings-helpers';
 
 // APIs section of the Connections navigator: list + editor for API endpoints
-// (protocol, endpoint mode api/fixed/client, auth mode, secret reference,
-// extra headers JSON, concurrency) with validation and CAS conflict handling.
+// (protocol, endpoint mode api/fixed, auth mode, secret reference, extra
+// headers JSON, concurrency) with validation and CAS conflict handling.
 
 const settings = useSettingsStore();
 const confirmAction = useConfirmAction();
@@ -189,7 +189,6 @@ function confirmDelete(api: APIDTO): void {
 }
 
 function endpointSummary(api: APIDTO): string {
-  if (api.endpoint_mode === 'client') return 'client';
   if (api.endpoint_mode === 'fixed') return `${api.fixed_host || 'host'}:${api.fixed_port || ''}`;
   return api.base_url || 'api';
 }
@@ -339,8 +338,8 @@ onMounted(() => {
           <small v-if="attempted && issueMap.fixed_port" class="field-error" role="alert">{{ issueMap.fixed_port }}</small>
         </div>
       </div>
-      <InlineMessage v-else-if="draft.endpoint_mode === 'client'" severity="info">
-        Requests are sent to the requesting client's IP and port; no stored host is used.
+      <InlineMessage v-if="attempted && issueMap.endpoint_mode" severity="error">
+        {{ issueMap.endpoint_mode }}
       </InlineMessage>
 
       <div class="u-grid-fields">

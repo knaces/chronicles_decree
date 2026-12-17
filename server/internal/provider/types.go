@@ -62,6 +62,9 @@ type ChatOptions struct {
 	PresencePenalty     *float64       `json:"presence_penalty,omitempty"`
 	Seed                *int64         `json:"seed,omitempty"`
 	Stop                []string       `json:"stop,omitempty"`
+	MinP                *float64       `json:"min_p,omitempty"`
+	TopA                *float64       `json:"top_a,omitempty"`
+	RepetitionPenalty   *float64       `json:"repetition_penalty,omitempty"`
 	Reasoning           *string        `json:"reasoning,omitempty"`
 	ReasoningEffort     *string        `json:"reasoning_effort,omitempty"`
 	Thinking            *bool          `json:"thinking,omitempty"`
@@ -83,14 +86,6 @@ type ImageOptions struct {
 	Style          *string        `json:"style,omitempty"`
 	ResponseFormat *string        `json:"response_format,omitempty"`
 	ExtraParams    map[string]any `json:"extra_params,omitempty"`
-}
-
-// CacheHints is the connection cache hint override block.
-type CacheHints struct {
-	TTLSeconds         *int64 `json:"ttl_seconds,omitempty"`
-	DeathSeconds       *int64 `json:"death_seconds,omitempty"`
-	PreviousResponseID string `json:"previous_response_id,omitempty"` // auto|on|off
-	PromptCacheKey     string `json:"prompt_cache_key,omitempty"`     // auto|on|off
 }
 
 // API is one provider account row (api_config).
@@ -125,7 +120,6 @@ type Connection struct {
 	ExtraHeaders   map[string]string `json:"extra_headers"`
 	MaxConcurrency int               `json:"max_concurrency"`
 	Scroll         map[string]any    `json:"scroll"`
-	CacheHints     CacheHints        `json:"cache_hints"`
 	Party          map[string]any    `json:"party"`
 	CreatedAt      int64             `json:"created_at"`
 	UpdatedAt      int64             `json:"updated_at"`
@@ -151,7 +145,6 @@ type ConnectionSnapshot struct {
 	ProviderConfig      ProviderConfig
 	ExtraHeaders        map[string]string
 	Scroll              map[string]any
-	CacheHints          CacheHints
 	Party               map[string]any
 	MaxConcurrency      int
 }
@@ -198,7 +191,6 @@ type ConnectionInput struct {
 	ExtraHeaders   map[string]string
 	MaxConcurrency int
 	Scroll         json.RawMessage
-	CacheHints     json.RawMessage
 	Party          json.RawMessage
 }
 
@@ -216,7 +208,6 @@ type ConnectionPatch struct {
 	ExtraHeaders   map[string]string
 	MaxConcurrency *int
 	Scroll         json.RawMessage
-	CacheHints     json.RawMessage
 	Party          json.RawMessage
 }
 

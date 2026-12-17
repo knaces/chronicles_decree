@@ -36,12 +36,10 @@ type Message struct {
 
 // Endpoint is the resolved dial target of an API row.
 type Endpoint struct {
-	Mode       string // api | fixed | client
-	BaseURL    string
-	Host       string
-	Port       int
-	ClientIP   string
-	ClientPort int
+	Mode    string // api | fixed
+	BaseURL string
+	Host    string
+	Port    int
 }
 
 // Auth is the resolved auth instruction for one outbound call. Value is the
@@ -96,13 +94,14 @@ type StreamEvent struct {
 }
 
 // UpstreamError is a typed provider failure: non-2xx status, transport failure,
-// timeout, parse failure, non-SSE chat body, or in-band error payload.
+// timeout, parse failure, non-SSE chat body, or in-band error payload. Provider
+// response body text is never retained or echoed; diagnostics carry status,
+// sanitized code/type tokens, and a short sanitized summary.
 type UpstreamError struct {
 	Status     int
 	Code       string
 	Message    string
 	Type       string
-	Body       string
 	RetryAfter time.Duration
 
 	cause error
@@ -114,9 +113,6 @@ func (e *UpstreamError) Error() string {
 		return "<nil>"
 	}
 	msg := strings.TrimSpace(e.Message)
-	if msg == "" {
-		msg = strings.TrimSpace(e.Body)
-	}
 	if e.Status >= 400 {
 		if msg != "" {
 			return fmt.Sprintf("api: provider status %d: %s", e.Status, msg)
@@ -214,7 +210,6 @@ type HealthResult struct {
 // framing and response parsing.
 type Protocol interface {
 	Name() string
-	SupportsClientEndpoint() bool
 	// ChatPath returns the chat request path for req.
 	ChatPath(req *Request) (string, error)
 	// Frame returns protocol base fields (model/messages/prompt/stream).
@@ -394,15 +389,6 @@ func endpointBase(ep Endpoint) (string, error) {
 			return "", fmt.Errorf("api: fixed endpoint port %d is invalid", ep.Port)
 		}
 		return "http://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(ep.Port)), nil
-	case "client":
-		ip := strings.TrimSpace(ep.ClientIP)
-		if ip == "" {
-			return "", errors.New("api: client endpoint address is required")
-		}
-		if ep.ClientPort < 1 || ep.ClientPort > 65535 {
-			return "", fmt.Errorf("api: client endpoint port %d is invalid", ep.ClientPort)
-		}
-		return "http://" + net.JoinHostPort(strings.Trim(ip, "[]"), strconv.Itoa(ep.ClientPort)), nil
 	default:
 		return "", fmt.Errorf("api: unknown endpoint mode %q", ep.Mode)
 	}
@@ -490,16 +476,16 @@ func upstreamStatusError(status int, body string) *UpstreamError {
 	return upstreamStatusErrorWithHeader(status, body, nil)
 }
 
-// upstreamStatusErrorWithHeader parses a non-2xx response and records any
-// Retry-After delay from response headers (header wins over body payload).
+// upstreamStatusErrorWithHeader parses a non-2xx response for classification
+// (code/type and Retry-After) without retaining or echoing response body text.
+// Retry-After header wins over the body payload.
 func upstreamStatusErrorWithHeader(status int, body string, header http.Header) *UpstreamError {
-	ue := &UpstreamError{Status: status, Body: body}
+	ue := &UpstreamError{Status: status}
 	trimmed := strings.TrimSpace(body)
 	if trimmed != "" {
 		if parsed, ok := parseErrorPayload(trimmed); ok {
-			ue.Code = parsed.Code
-			ue.Message = parsed.Message
-			ue.Type = parsed.Type
+			ue.Code = SanitizeToken(parsed.Code)
+			ue.Type = SanitizeToken(parsed.Type)
 			ue.RetryAfter = parsed.RetryAfter
 		}
 	}
@@ -508,17 +494,86 @@ func upstreamStatusErrorWithHeader(status int, body string, header http.Header) 
 			ue.RetryAfter = delay
 		}
 	}
+	ue.Message = strings.TrimSpace(http.StatusText(status))
 	if ue.Message == "" {
-		limit := 300
-		if len(trimmed) > limit {
-			trimmed = trimmed[:limit] + "..."
-		}
-		ue.Message = trimmed
-	}
-	if ue.Message == "" {
-		ue.Message = http.StatusText(status)
+		ue.Message = "upstream provider error"
 	}
 	return ue
+}
+
+// SanitizeSummary returns a bounded single-line printable summary for
+// diagnostics; it never returns raw control bytes or unbounded text.
+func SanitizeSummary(value string) string {
+	return sanitizeText(value, 200)
+}
+
+// SanitizeToken returns a bounded single-token provider identifier (code/type)
+// for classification diagnostics.
+func SanitizeToken(value string) string {
+	return sanitizeText(value, 64)
+}
+
+func sanitizeText(value string, maxRunes int) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(len(trimmed))
+	lastSpace := false
+	for _, r := range trimmed {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t' || r == ' ':
+			if !lastSpace && b.Len() > 0 {
+				b.WriteByte(' ')
+				lastSpace = true
+			}
+		case r < 0x20 || r == 0x7f:
+			// drop control bytes
+		default:
+			b.WriteRune(r)
+			lastSpace = false
+		}
+	}
+	out := strings.TrimSpace(b.String())
+	if maxRunes > 0 {
+		runes := []rune(out)
+		if len(runes) > maxRunes {
+			out = strings.TrimSpace(string(runes[:maxRunes])) + "..."
+		}
+	}
+	return out
+}
+
+// IsUnsupportedFinishReason reports whether a provider finish reason asks for
+// tool/function calling, which this product does not support.
+func IsUnsupportedFinishReason(reason string) bool {
+	switch strings.ToLower(strings.TrimSpace(reason)) {
+	case "tool_calls", "function_call", "tool_call":
+		return true
+	}
+	return false
+}
+
+// HasNonEmptyRaw reports whether a JSON raw value represents a non-empty array
+// or object (for detecting tool call payload fields).
+func HasNonEmptyRaw(raw json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" || trimmed == "[]" || trimmed == "{}" {
+		return false
+	}
+	return true
+}
+
+// UnsupportedToolCallsError is the typed failure for provider responses that
+// request tool/function calls. Tool calling is not supported by design.
+func UnsupportedToolCallsError() *UpstreamError {
+	return &UpstreamError{
+		Status:  200,
+		Code:    "tool_calls",
+		Type:    "unsupported",
+		Message: "provider requested tool calls; tool calling is not supported",
+	}
 }
 
 // parseRetryAfterHeader parses an HTTP Retry-After value: delay-seconds (a
@@ -657,16 +712,44 @@ func firstNonEmpty(values ...string) string {
 
 // timeoutError wraps a transport/cancellation error as a typed upstream error
 // while preserving errors.Is for context deadlines and cancellation.
+// readFailure classifies a response-body read failure as a typed upstream
+// error (timeout when the body read hit an idle/deadline bound, otherwise a
+// retryable read error).
+func readFailure(err error) *UpstreamError {
+	typ := "read"
+	msg := "provider stream read failed"
+	if errors.Is(err, context.DeadlineExceeded) {
+		typ = "timeout"
+		msg = "provider response timed out"
+	} else if errors.Is(err, context.Canceled) {
+		typ = "canceled"
+		msg = "provider response canceled"
+	}
+	return &UpstreamError{Status: 200, Message: msg, Type: typ, cause: err}
+}
+
+// decodeFailure classifies a body decode failure: deadline/cancellation from
+// the transport/idle bound maps to timeout/canceled, malformed data maps to
+// parse without echoing response text.
+func decodeFailure(err error) *UpstreamError {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return readFailure(err)
+	}
+	return &UpstreamError{Status: 200, Message: "provider response could not be decoded", Type: "parse", cause: err}
+}
+
 func timeoutError(ctx context.Context, err error) *UpstreamError {
 	typ := "network"
-	msg := err.Error()
+	msg := SanitizeSummary(err.Error())
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		typ = "timeout"
-		if errors.Is(err, context.DeadlineExceeded) {
-			msg = "provider request timed out: " + err.Error()
-		}
+		msg = "provider request timed out"
 	} else if errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
 		typ = "canceled"
+		msg = "provider request canceled"
+	}
+	if msg == "" {
+		msg = "provider request failed"
 	}
 	return &UpstreamError{Message: msg, Type: typ, cause: err}
 }

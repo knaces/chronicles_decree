@@ -255,6 +255,15 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 	if m.deps.GenerateImage == nil {
 		return m.failImage(ctx, chatID, row.ID, apperr.NotConfigured("image generation provider is not configured"), job)
 	}
+	cfg := row.Cfg
+	var seed *int64
+	if isRegenerate && overrides.Seed != nil {
+		v := row.Seed
+		seed = &v
+	} else if row.Seed != 0 {
+		v := row.Seed
+		seed = &v
+	}
 	req := provider.GenerateImageRequest{
 		ConnectionID: connID,
 		Prompt:       row.Prompt,
@@ -262,8 +271,8 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		Width:        row.Width,
 		Height:       row.Height,
 		Steps:        row.Steps,
-		CFG:          row.Cfg,
-		Seed:         row.Seed,
+		CFG:          &cfg,
+		Seed:         seed,
 		Style:        admit.Style,
 	}
 	result, genErr := m.deps.GenerateImage(ctx, req)
@@ -809,6 +818,11 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 	height := firstPositive(payload.Height, admit.Height)
 	steps := firstPositive(payload.Steps, admit.Steps)
 	cfg := firstPositiveFloat(payload.Cfg, admit.Cfg)
+	var seed *int64
+	if payload.Seed != 0 {
+		v := payload.Seed
+		seed = &v
+	}
 	result, genErr := m.deps.GenerateImage(ctx, provider.GenerateImageRequest{
 		ConnectionID: connID,
 		Prompt:       prompt,
@@ -816,8 +830,8 @@ func (m *Manager) runEntityImage(ctx context.Context, job *generation.JobHandle)
 		Width:        width,
 		Height:       height,
 		Steps:        steps,
-		CFG:          cfg,
-		Seed:         payload.Seed,
+		CFG:          &cfg,
+		Seed:         seed,
 		Style:        admit.Style,
 	})
 	if genErr != nil {

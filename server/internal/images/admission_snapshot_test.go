@@ -81,7 +81,7 @@ func TestAdmissionSnapshotFreezesSettingsBetweenSubmitAndRun(t *testing.T) {
 		t.Fatalf("second request not found: %+v", env.requests())
 	}
 	if secondReq.ConnectionID != "conn-image" || secondReq.Width != 640 || secondReq.Height != 480 ||
-		secondReq.Steps != 10 || secondReq.CFG != 4.5 || secondReq.Style != "snap-style" {
+		secondReq.Steps != 10 || floatPtrVal(secondReq.CFG) != 4.5 || secondReq.Style != "snap-style" {
 		t.Fatalf("second request used mutated settings: %+v", *secondReq)
 	}
 }
@@ -250,7 +250,7 @@ func TestExecutorUniverseEntityImageGenerate(t *testing.T) {
 			t.Fatalf("universe prompt missing %q: %s", want, req.Prompt)
 		}
 	}
-	if req.Width != 512 || req.Seed != 9 || req.Negative != "blurry" || req.Style != "watercolor" {
+	if req.Width != 512 || int64PtrVal(req.Seed) != 9 || req.Negative != "blurry" || req.Style != "watercolor" {
 		t.Fatalf("universe request = %+v", req)
 	}
 	assets, err := env.mediaMgr.List(env.ctx, "universe", "world1")

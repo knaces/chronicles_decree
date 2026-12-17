@@ -39,8 +39,10 @@ type GeneratedImage struct {
 	RevisedPrompt string
 }
 
-// GenerateImageRequest is one image generation request. Non-zero/non-empty
-// request fields override the connection's stored image options.
+// GenerateImageRequest is one image generation request. Width/Height/Steps
+// override stored options when > 0; CFG/Seed are explicit pointers so a caller
+// can override a stored non-zero option with an explicit 0. Negative/Size/
+// Quality/Style/ResponseFormat override when non-empty.
 type GenerateImageRequest struct {
 	ConnectionID   string
 	Prompt         string
@@ -48,8 +50,8 @@ type GenerateImageRequest struct {
 	Width          int
 	Height         int
 	Steps          int
-	CFG            float64
-	Seed           int64
+	CFG            *float64
+	Seed           *int64
 	Size           string
 	Quality        string
 	Style          string
@@ -57,6 +59,9 @@ type GenerateImageRequest struct {
 }
 
 // GenerateImageResult is the decoded result of one image generation request.
+// Provider carries the closed protocol name (for example "openai" or
+// "openrouter"), not an aggregate-routing provider slug; routing selection is
+// protocol-owned on the request.
 type GenerateImageResult struct {
 	Images     []GeneratedImage
 	Provider   string
@@ -67,9 +72,11 @@ type GenerateImageResult struct {
 
 // ImageBackendFor classifies the closed image backend set from a connection
 // snapshot: image connections use the OpenAI-style images endpoint, chat
-// connections use native chat-completions image modality. Unsupported
+// connections use native chat-completions image modality. An optional
+// registry selects the protocol set (the provider manager passes its own
+// registry; package callers default to api.DefaultRegistry). Unsupported
 // connection types or protocols fail with a typed application error.
-func ImageBackendFor(snap ConnectionSnapshot) (ImageBackend, error) {
+func ImageBackendFor(snap ConnectionSnapshot, registries ...*api.Registry) (ImageBackend, error) {
 	var backend ImageBackend
 	switch strings.ToLower(strings.TrimSpace(snap.Type)) {
 	case "image":
@@ -80,8 +87,12 @@ func ImageBackendFor(snap ConnectionSnapshot) (ImageBackend, error) {
 		return "", apperr.Validation("invalid connection type",
 			fmt.Sprintf("connection type %q cannot generate images", snap.Type))
 	}
+	reg := api.DefaultRegistry()
+	if len(registries) > 0 && registries[0] != nil {
+		reg = registries[0]
+	}
 	protocolName := strings.ToLower(strings.TrimSpace(snap.Protocol))
-	protocol, ok := api.DefaultRegistry().Get(protocolName)
+	protocol, ok := reg.Get(protocolName)
 	if !ok || !api.SupportsImageGeneration(protocol) {
 		return "", apperr.NotConfigured(fmt.Sprintf("protocol %q does not support image generation", snap.Protocol))
 	}
@@ -107,7 +118,7 @@ func (m *Manager) GenerateImage(ctx context.Context, req GenerateImageRequest) (
 		APIID:    base.apiRow.ID,
 		Options:  vals.CloneMap(connectionOptionsMap(conn.Options)),
 	}
-	backend, err := ImageBackendFor(snap)
+	backend, err := ImageBackendFor(snap, m.reg)
 	if err != nil {
 		return GenerateImageResult{}, err
 	}
@@ -160,13 +171,17 @@ func buildImageRequest(conn Connection, backend ImageBackend, req GenerateImageR
 		params = vals.CloneMap(opts.ExtraParams)
 	}
 	negative := imageStringOverride(req.Negative, opts.NegativePrompt)
+	n := 1
+	if opts.N != nil {
+		n = *opts.N
+	}
 	switch backend {
 	case ImageBackendOpenAI:
 		width := imageIntOverride(req.Width, opts.Width)
 		height := imageIntOverride(req.Height, opts.Height)
 		steps := imageIntOverride(req.Steps, opts.Steps)
-		cfg := imageFloatOverride(req.CFG, opts.CFG)
-		seed := imageInt64Override(req.Seed, opts.Seed)
+		cfg, cfgSet := imageFloatOverride(req.CFG, opts.CFG)
+		seed, seedSet := imageInt64Override(req.Seed, opts.Seed)
 		size := imageStringOverride(req.Size, opts.Size)
 		quality := imageStringOverride(req.Quality, opts.Quality)
 		style := imageStringOverride(req.Style, opts.Style)
@@ -176,7 +191,7 @@ func buildImageRequest(conn Connection, backend ImageBackend, req GenerateImageR
 		}
 		typed := map[string]any{
 			"prompt":          prompt,
-			"n":               1,
+			"n":               n,
 			"response_format": responseFormat,
 		}
 		if negative != "" {
@@ -190,10 +205,10 @@ func buildImageRequest(conn Connection, backend ImageBackend, req GenerateImageR
 		if steps > 0 {
 			typed["steps"] = steps
 		}
-		if cfg > 0 {
+		if cfgSet {
 			typed["cfg_scale"] = cfg
 		}
-		if seed != 0 {
+		if seedSet {
 			typed["seed"] = seed
 		}
 		if quality != "" {
@@ -215,7 +230,7 @@ func buildImageRequest(conn Connection, backend ImageBackend, req GenerateImageR
 		}
 		typed := map[string]any{
 			"modalities": []string{"image", "text"},
-			"n":          1,
+			"n":          n,
 		}
 		return &api.Request{
 			Kind:     "chat",
@@ -271,24 +286,24 @@ func imageIntOverride(value int, fallback *int) int {
 	return 0
 }
 
-func imageInt64Override(value int64, fallback *int64) int64 {
-	if value != 0 {
-		return value
+func imageFloatOverride(value *float64, fallback *float64) (float64, bool) {
+	if value != nil {
+		return *value, true
 	}
 	if fallback != nil {
-		return *fallback
+		return *fallback, true
 	}
-	return 0
+	return 0, false
 }
 
-func imageFloatOverride(value float64, fallback *float64) float64 {
-	if value > 0 {
-		return value
+func imageInt64Override(value *int64, fallback *int64) (int64, bool) {
+	if value != nil {
+		return *value, true
 	}
 	if fallback != nil {
-		return *fallback
+		return *fallback, true
 	}
-	return 0
+	return 0, false
 }
 
 // decodeImageData converts one provider ImageData payload into decoded bytes
@@ -557,8 +572,6 @@ func upstreamBaseAllowsLocalResult(apiRow API) bool {
 	switch strings.ToLower(strings.TrimSpace(apiRow.EndpointMode)) {
 	case "fixed":
 		host = strings.TrimSpace(apiRow.FixedHost)
-	case "client":
-		return false
 	default:
 		u, err := url.Parse(strings.TrimSpace(apiRow.BaseURL))
 		if err != nil {

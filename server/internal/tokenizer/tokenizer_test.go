@@ -2,6 +2,8 @@ package tokenizer
 
 import (
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -100,5 +102,53 @@ func TestBPECacheAndLoadFailureFallback(t *testing.T) {
 	}
 	if NewFactory() == nil {
 		t.Fatal("NewFactory returned nil")
+	}
+}
+
+func TestFactoryConcurrentRepeatedLoad(t *testing.T) {
+	t.Parallel()
+	var loads atomic.Int32
+	release := make(chan struct{})
+	started := make(chan struct{})
+	var once sync.Once
+	f := newFactoryWithLoader(func(name string) (Counter, error) {
+		loads.Add(1)
+		once.Do(func() { close(started) })
+		<-release
+		return &fakeCounter{enc: name}, nil
+	})
+	const callers = 16
+	var wg sync.WaitGroup
+	counters := make([]Counter, callers)
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			counters[idx] = f.ForConnection(EncCl100k, "gpt-4o")
+		}(i)
+	}
+	<-started
+	close(release)
+	wg.Wait()
+	if got := loads.Load(); got != 1 {
+		t.Fatalf("loader calls = %d, want 1", got)
+	}
+	first := counters[0]
+	if first == nil || first.Encoding() != EncCl100k {
+		t.Fatalf("first counter = %v", first)
+	}
+	for i := 1; i < callers; i++ {
+		if counters[i] != first {
+			t.Fatalf("counter[%d] = %p, want shared %p", i, counters[i], first)
+		}
+	}
+	// Repeated sequential resolution reuses the cache.
+	for i := 0; i < 5; i++ {
+		if got := f.ForConnection(EncCl100k, "anything"); got != first {
+			t.Fatalf("repeat %d returned %p, want %p", i, got, first)
+		}
+	}
+	if got := loads.Load(); got != 1 {
+		t.Fatalf("loader calls after repeats = %d, want 1", got)
 	}
 }

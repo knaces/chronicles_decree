@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 )
 
@@ -85,20 +86,27 @@ func classify(err error) (int, *apperr.Error) {
 }
 
 // writeError writes the single JSON error envelope {error, code, ...details}
-// and logs 5xx failures with the request id.
+// and logs 5xx failures with the request id. Logged error diagnostics are
+// bounded single-line summaries (status/code/short summary, never raw
+// upstream/provider body text).
 func (s *Server) writeError(w http.ResponseWriter, r *http.Request, requestID string, err error) {
 	status, ae := classify(err)
 	if status >= 500 {
 		cause := err
+		code := apperr.CodeInternal
 		if ae != nil && ae.Cause != nil {
 			cause = ae.Cause
+		}
+		if ae != nil && ae.Code != "" {
+			code = ae.Code
 		}
 		s.logger().Error("http request failed",
 			"request_id", requestID,
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", status,
-			"error", cause,
+			"error_code", string(code),
+			"error", sanitizeLogError(cause),
 		)
 	}
 	envelope := make(map[string]any)
@@ -130,6 +138,15 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, requestID st
 		}
 	}
 	writeJSONBody(w, status, envelope)
+}
+
+// sanitizeLogError bounds and sanitizes a logged failure summary, preventing
+// multiline/control or oversized provider body text from reaching logs.
+func sanitizeLogError(err error) string {
+	if err == nil {
+		return ""
+	}
+	return api.SanitizeSummary(err.Error())
 }
 
 // retryAfterSeconds converts a details retry_after value to whole seconds.

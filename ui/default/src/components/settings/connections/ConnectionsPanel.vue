@@ -48,8 +48,7 @@ type JsonEditorKey =
   | 'provider_config_json'
   | 'extra_headers_json'
   | 'scroll_json'
-  | 'party_json'
-  | 'cache_hints_json';
+  | 'party_json';
 
 const JSON_EDITORS: ReadonlyArray<{ key: JsonEditorKey; label: string; hint?: string }> = [
   { key: 'options_json', label: 'Options (JSON)' },
@@ -57,7 +56,6 @@ const JSON_EDITORS: ReadonlyArray<{ key: JsonEditorKey; label: string; hint?: st
   { key: 'extra_headers_json', label: 'Extra headers (JSON object of strings)' },
   { key: 'scroll_json', label: 'Scroll overrides (JSON)' },
   { key: 'party_json', label: 'Party overrides (JSON)' },
-  { key: 'cache_hints_json', label: 'Cache hints (JSON)' },
 ];
 
 const settings = useSettingsStore();
@@ -93,7 +91,7 @@ const dirty = computed(() => {
 
 const apiOptions = computed(() =>
   settings.apis.map((api) => ({
-    label: `${api.protocol} - ${api.base_url || api.fixed_host || 'client'} (${api.id})`,
+    label: `${api.protocol} - ${api.base_url || api.fixed_host || 'api'} (${api.id})`,
     value: api.id,
   })),
 );
@@ -285,7 +283,7 @@ function roleLabels(connectionId: string): string[] {
 
 function connectionSummary(connection: ConnectionDTO): string {
   const api = settings.apiById(connection.api_id);
-  const apiLabel = api ? `${api.protocol} - ${api.base_url || api.fixed_host || 'client'}` : 'no API';
+  const apiLabel = api ? `${api.protocol} - ${api.base_url || api.fixed_host || 'api'}` : 'no API';
   return `${apiLabel} - ${connection.model || 'no model'} - ctx ${connection.context_size || 'unset'}`;
 }
 

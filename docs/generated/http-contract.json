@@ -3689,40 +3689,6 @@
         }
       ]
     },
-    "CacheHintsDTO": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "death_seconds",
-          "go": "DeathSeconds",
-          "type": "*int64",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "previous_response_id",
-          "go": "PreviousResponseID",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "prompt_cache_key",
-          "go": "PromptCacheKey",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "ttl_seconds",
-          "go": "TTLSeconds",
-          "type": "*int64",
-          "required": false,
-          "nested": []
-        }
-      ]
-    },
     "CapabilitiesResponse": {
       "custom": false,
       "empty": false,
@@ -5062,15 +5028,6 @@
           "nested": []
         },
         {
-          "json": "cache_hints",
-          "go": "CacheHints",
-          "type": "CacheHintsDTO",
-          "required": true,
-          "nested": [
-            "CacheHintsDTO"
-          ]
-        },
-        {
           "json": "context_size",
           "go": "ContextSize",
           "type": "int",
@@ -5191,13 +5148,6 @@
           "nested": []
         },
         {
-          "json": "cache_hints",
-          "go": "CacheHints",
-          "type": "json.RawMessage",
-          "required": false,
-          "nested": []
-        },
-        {
           "json": "context_size",
           "go": "ContextSize",
           "type": "int",
@@ -5284,13 +5234,6 @@
           "json": "api_id",
           "go": "APIID",
           "type": "*string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "cache_hints",
-          "go": "CacheHints",
-          "type": "json.RawMessage",
           "required": false,
           "nested": []
         },
@@ -7790,6 +7733,13 @@
       "custom": false,
       "empty": false,
       "fields": [
+        {
+          "json": "available",
+          "go": "Available",
+          "type": "*bool",
+          "required": false,
+          "nested": []
+        },
         {
           "json": "description",
           "go": "Description",

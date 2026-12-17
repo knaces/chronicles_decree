@@ -116,14 +116,6 @@ type ProviderConfigDTO struct {
 	Sticky         bool     `json:"sticky,omitempty"`
 }
 
-// CacheHintsDTO is the connection cache_hints JSON shape.
-type CacheHintsDTO struct {
-	TTLSeconds         *int64 `json:"ttl_seconds,omitempty"`
-	DeathSeconds       *int64 `json:"death_seconds,omitempty"`
-	PreviousResponseID string `json:"previous_response_id,omitempty"`
-	PromptCacheKey     string `json:"prompt_cache_key,omitempty"`
-}
-
 // ConnectionDTO is the connection response shape.
 type ConnectionDTO struct {
 	ID             string            `json:"id"`
@@ -138,7 +130,6 @@ type ConnectionDTO struct {
 	ExtraHeaders   map[string]string `json:"extra_headers"`
 	MaxConcurrency int               `json:"max_concurrency"`
 	Scroll         map[string]any    `json:"scroll"`
-	CacheHints     CacheHintsDTO     `json:"cache_hints"`
 	Party          map[string]any    `json:"party"`
 	CreatedAt      int64             `json:"created_at"`
 	UpdatedAt      int64             `json:"updated_at"`
@@ -159,7 +150,6 @@ type ConnectionInput struct {
 	ExtraHeaders   map[string]string `json:"extra_headers,omitempty"`
 	MaxConcurrency int               `json:"max_concurrency"`
 	Scroll         json.RawMessage   `json:"scroll,omitempty"`
-	CacheHints     json.RawMessage   `json:"cache_hints,omitempty"`
 	Party          json.RawMessage   `json:"party,omitempty"`
 }
 
@@ -177,7 +167,6 @@ type ConnectionPatchRequest struct {
 	ExtraHeaders     map[string]string `json:"extra_headers,omitempty"`
 	MaxConcurrency   *int              `json:"max_concurrency,omitempty"`
 	Scroll           json.RawMessage   `json:"scroll,omitempty"`
-	CacheHints       json.RawMessage   `json:"cache_hints,omitempty"`
 	Party            json.RawMessage   `json:"party,omitempty"`
 }
 
@@ -216,6 +205,7 @@ type ProviderInfoDTO struct {
 	ID          string `json:"id"`
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
+	Available   *bool  `json:"available,omitempty"`
 }
 
 // ProvidersResponse is GET /apis/{id}/providers.
@@ -306,15 +296,6 @@ func providerConfigDTOFrom(cfg provider.ProviderConfig) ProviderConfigDTO {
 	}
 }
 
-func cacheHintsDTOFrom(hints provider.CacheHints) CacheHintsDTO {
-	return CacheHintsDTO{
-		TTLSeconds:         hints.TTLSeconds,
-		DeathSeconds:       hints.DeathSeconds,
-		PreviousResponseID: hints.PreviousResponseID,
-		PromptCacheKey:     hints.PromptCacheKey,
-	}
-}
-
 func connectionDTOFrom(row provider.Connection) ConnectionDTO {
 	var options map[string]any
 	if m, ok := row.Options.(map[string]any); ok {
@@ -335,7 +316,6 @@ func connectionDTOFrom(row provider.Connection) ConnectionDTO {
 		ExtraHeaders:   vals.CloneMapNonNil(row.ExtraHeaders),
 		MaxConcurrency: row.MaxConcurrency,
 		Scroll:         vals.CloneMapNonNil(row.Scroll),
-		CacheHints:     cacheHintsDTOFrom(row.CacheHints),
 		Party:          vals.CloneMapNonNil(row.Party),
 		CreatedAt:      row.CreatedAt,
 		UpdatedAt:      row.UpdatedAt,
@@ -356,7 +336,6 @@ func connectionInputFromDTO(req ConnectionInput) provider.ConnectionInput {
 		ExtraHeaders:   req.ExtraHeaders,
 		MaxConcurrency: req.MaxConcurrency,
 		Scroll:         req.Scroll,
-		CacheHints:     req.CacheHints,
 		Party:          req.Party,
 	}
 }
@@ -374,7 +353,6 @@ func connectionPatchFromDTO(req ConnectionPatchRequest) provider.ConnectionPatch
 		ExtraHeaders:   req.ExtraHeaders,
 		MaxConcurrency: req.MaxConcurrency,
 		Scroll:         req.Scroll,
-		CacheHints:     req.CacheHints,
 		Party:          req.Party,
 	}
 }
@@ -399,6 +377,7 @@ func providerInfoDTOFrom(info api.ProviderInfo) ProviderInfoDTO {
 		ID:          info.ID,
 		Name:        info.Name,
 		Description: info.Description,
+		Available:   info.Available,
 	}
 }
 

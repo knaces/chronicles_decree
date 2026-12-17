@@ -2227,7 +2227,6 @@ Type: `ConnectionInput`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `api_id` | APIID | `string` | yes | - |
-| `cache_hints` | CacheHints | `json.RawMessage` | no | - |
 | `context_size` | ContextSize | `int` | yes | - |
 | `extra_headers` | ExtraHeaders | `map[string]string` | no | - |
 | `max_concurrency` | MaxConcurrency | `int` | yes | - |
@@ -2300,7 +2299,6 @@ Type: `ConnectionPatchRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `api_id` | APIID | `*string` | no | - |
-| `cache_hints` | CacheHints | `json.RawMessage` | no | - |
 | `context_size` | ContextSize | `*int` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `extra_headers` | ExtraHeaders | `map[string]string` | no | - |
@@ -3902,15 +3900,6 @@ Nested struct shapes referenced by route request and response field tables.
 | `message` | Message | `string` | no | - |
 | `stage` | Stage | `string` | yes | - |
 
-### CacheHintsDTO
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `death_seconds` | DeathSeconds | `*int64` | no | - |
-| `previous_response_id` | PreviousResponseID | `string` | no | - |
-| `prompt_cache_key` | PromptCacheKey | `string` | no | - |
-| `ttl_seconds` | TTLSeconds | `*int64` | no | - |
-
 ### Chat
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -4027,7 +4016,6 @@ Nested struct shapes referenced by route request and response field tables.
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `api_id` | APIID | `string` | yes | - |
-| `cache_hints` | CacheHints | `CacheHintsDTO` | yes | nested shape: CacheHintsDTO |
 | `context_size` | ContextSize | `int` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `extra_headers` | ExtraHeaders | `map[string]string` | yes | - |
@@ -4260,6 +4248,7 @@ Nested struct shapes referenced by route request and response field tables.
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `available` | Available | `*bool` | no | - |
 | `description` | Description | `string` | no | - |
 | `id` | ID | `string` | yes | - |
 | `name` | Name | `string` | no | - |

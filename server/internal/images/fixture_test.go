@@ -376,6 +376,20 @@ func (e *testEnv) appendRow(chatID, role, text string, pos *int64) chat.Row {
 
 func posPtr(v int64) *int64 { return &v }
 
+func floatPtrVal(p *float64) float64 {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+func int64PtrVal(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
 func (e *testEnv) seedImage(chatID string, img Image, data []byte) Image {
 	e.t.Helper()
 	if img.ID == "" {

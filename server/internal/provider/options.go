@@ -119,6 +119,15 @@ func normalizeChatOptions(opts ChatOptions) (map[string]any, error) {
 	if opts.PresencePenalty != nil && (*opts.PresencePenalty < -2 || *opts.PresencePenalty > 2) {
 		return nil, apperr.Validation("invalid options", "presence_penalty must be in -2..2")
 	}
+	if opts.MinP != nil && (*opts.MinP < 0 || *opts.MinP > 1) {
+		return nil, apperr.Validation("invalid options", "min_p must be in 0..1")
+	}
+	if opts.TopA != nil && (*opts.TopA < 0 || *opts.TopA > 1) {
+		return nil, apperr.Validation("invalid options", "top_a must be in 0..1")
+	}
+	if opts.RepetitionPenalty != nil && (*opts.RepetitionPenalty < 0 || *opts.RepetitionPenalty > 2) {
+		return nil, apperr.Validation("invalid options", "repetition_penalty must be in 0..2")
+	}
 	if len(opts.Stop) > 0 {
 		for _, stop := range opts.Stop {
 			if stop == "" {
@@ -171,6 +180,15 @@ func normalizeChatOptions(opts ChatOptions) (map[string]any, error) {
 	}
 	if len(opts.Stop) > 0 {
 		out["stop"] = append([]string(nil), opts.Stop...)
+	}
+	if opts.MinP != nil {
+		out["min_p"] = *opts.MinP
+	}
+	if opts.TopA != nil {
+		out["top_a"] = *opts.TopA
+	}
+	if opts.RepetitionPenalty != nil {
+		out["repetition_penalty"] = *opts.RepetitionPenalty
 	}
 	if opts.Reasoning != nil {
 		if value := strings.TrimSpace(*opts.Reasoning); value != "" {
@@ -274,40 +292,6 @@ func validateExtraParams(extra map[string]any) error {
 		}
 	}
 	return nil
-}
-
-func parseCacheHints(raw json.RawMessage) (CacheHints, error) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || string(trimmed) == "null" {
-		return CacheHints{}, nil
-	}
-	var hints CacheHints
-	if err := decodeStrict(trimmed, &hints, "cache_hints"); err != nil {
-		return CacheHints{}, err
-	}
-	if hints.TTLSeconds != nil && *hints.TTLSeconds < 0 {
-		return CacheHints{}, apperr.Validation("invalid cache_hints", "ttl_seconds must be >= 0")
-	}
-	if hints.DeathSeconds != nil && *hints.DeathSeconds < 0 {
-		return CacheHints{}, apperr.Validation("invalid cache_hints", "death_seconds must be >= 0")
-	}
-	mode := func(value, field string) (string, error) {
-		normalized := strings.ToLower(strings.TrimSpace(value))
-		switch normalized {
-		case "", "auto", "on", "off":
-			return normalized, nil
-		default:
-			return "", apperr.Validation("invalid cache_hints", field+" must be auto|on|off")
-		}
-	}
-	var err error
-	if hints.PreviousResponseID, err = mode(hints.PreviousResponseID, "previous_response_id"); err != nil {
-		return CacheHints{}, err
-	}
-	if hints.PromptCacheKey, err = mode(hints.PromptCacheKey, "prompt_cache_key"); err != nil {
-		return CacheHints{}, err
-	}
-	return hints, nil
 }
 
 // parseJSONObjectRaw validates a raw JSON object envelope and returns both the
