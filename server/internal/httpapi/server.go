@@ -37,14 +37,122 @@ const (
 	cookieRefresh = "cd_refresh"
 	cookieDevice  = "cd_device"
 	requestIDByte = 16
-	// stepUpPath is the only session route exempt from the step-up gate: a
-	// drifted but valid session must reach it to rebind signals.
+	// stepUpPath is the only session route exempt from the step-up gate and
+	// the space pin: a drifted session must reach it to rebind signals even
+	// when the profile space cannot open.
 	stepUpPath = "/auth/step-up"
 )
 
 // ProxyTrust reports whether forwarded headers from the given remote peer IP
 // are trusted. Nil means forwarded headers are never trusted.
 type ProxyTrust func(remoteIP string) bool
+
+// ValidateTrustedProxiesValue validates a resolved http.trusted_proxies value
+// ([]any/[]string of IPs or CIDRs). nil/empty means never trust forwarded
+// headers.
+func ValidateTrustedProxiesValue(raw any) error {
+	entries, err := trustedProxyEntries(raw)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if _, _, perr := parseProxyEntry(entry); perr != nil {
+			return perr
+		}
+	}
+	return nil
+}
+
+// ProxyTrustFromValues builds the trusted-proxy matcher from resolved
+// application config values (http.trusted_proxies). Empty/no list returns nil
+// (forwarded headers are never trusted); invalid entries fail validation.
+func ProxyTrustFromValues(values map[string]any) (ProxyTrust, error) {
+	raw, ok := config.GetPath(values, "http.trusted_proxies")
+	if !ok || raw == nil {
+		return nil, nil
+	}
+	entries, err := trustedProxyEntries(raw)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	type matcher struct {
+		ip  net.IP
+		net *net.IPNet
+	}
+	matchers := make([]matcher, 0, len(entries))
+	for _, entry := range entries {
+		ip, ipNet, perr := parseProxyEntry(entry)
+		if perr != nil {
+			return nil, perr
+		}
+		matchers = append(matchers, matcher{ip: ip, net: ipNet})
+	}
+	return func(remoteIP string) bool {
+		ip := net.ParseIP(hostOnly(remoteIP))
+		if ip == nil {
+			return false
+		}
+		for _, m := range matchers {
+			if m.net != nil {
+				if m.net.Contains(ip) {
+					return true
+				}
+				continue
+			}
+			if m.ip != nil && m.ip.Equal(ip) {
+				return true
+			}
+		}
+		return false
+	}, nil
+}
+
+func trustedProxyEntries(raw any) ([]string, error) {
+	switch list := raw.(type) {
+	case []string:
+		out := make([]string, 0, len(list))
+		for _, item := range list {
+			out = append(out, strings.TrimSpace(item))
+		}
+		return out, nil
+	case []any:
+		out := make([]string, 0, len(list))
+		for i, item := range list {
+			s, ok := item.(string)
+			if !ok {
+				return nil, apperr.Validation("invalid http.trusted_proxies entry",
+					fmt.Sprintf("http.trusted_proxies[%d]: expected string", i))
+			}
+			out = append(out, strings.TrimSpace(s))
+		}
+		return out, nil
+	default:
+		return nil, apperr.Validation("invalid http.trusted_proxies entry",
+			"http.trusted_proxies must be an array of IPs or CIDRs")
+	}
+}
+
+func parseProxyEntry(entry string) (net.IP, *net.IPNet, error) {
+	entry = strings.TrimSpace(entry)
+	if entry == "" {
+		return nil, nil, apperr.Validation("invalid http.trusted_proxies entry", "entries must not be empty")
+	}
+	if strings.Contains(entry, "/") {
+		_, ipNet, err := net.ParseCIDR(entry)
+		if err != nil {
+			return nil, nil, apperr.Validation("invalid http.trusted_proxies entry", entry+": invalid CIDR")
+		}
+		return nil, ipNet, nil
+	}
+	ip := net.ParseIP(entry)
+	if ip == nil {
+		return nil, nil, apperr.Validation("invalid http.trusted_proxies entry", entry+": invalid IP")
+	}
+	return ip, nil, nil
+}
 
 // Deps are the managers and configuration the HTTP edge serves. All fields are
 // optional only for metadata collection (RegisterRoutes with zero Deps);
@@ -65,6 +173,9 @@ type Deps struct {
 	Clock        func() time.Time
 	Logger       *slog.Logger
 	TrustedProxy ProxyTrust
+	// ConfigEffects classifies system config changes into live vs
+	// restart-required effects; nil uses DefaultAppConfigEffects.
+	ConfigEffects *config.SystemConfigEffects
 	// Modules are domain route registration functions appended after the W1
 	// routes. Nil selects DefaultRouteModules; an explicit empty slice
 	// registers only the W1 base routes.
@@ -156,21 +267,48 @@ type Call struct {
 // route exceptions (bundles, archives, uploads).
 func (c *Call) MaxBodyBytes() (int64, error) { return c.maxBodyBytes() }
 
-// maxBodyBytes resolves the effective http.max_body_bytes limit.
+// maxBodyBytes resolves the effective http.max_body_bytes limit through the
+// single-key resolver read so strict body decoding stays available even when
+// an unrelated stored config key is stale.
 func (c *Call) maxBodyBytes() (int64, error) {
 	srv := c.srv
 	if srv == nil {
 		return 0, apperr.Internal(errors.New("httpapi: call has no server"))
 	}
-	values, err := srv.applicationValues(c.Context)
+	if srv.deps.Resolver == nil {
+		return 0, apperr.Internal(errors.New("httpapi: resolver is not configured"))
+	}
+	raw, ok, err := srv.deps.Resolver.ApplicationValue(c.Context, "http.max_body_bytes")
 	if err != nil {
 		return 0, err
 	}
-	n, ok := configInt64(values, "http.max_body_bytes")
-	if !ok || n <= 0 {
+	n, valid := anyInt64(raw)
+	if !ok || !valid || n <= 0 {
 		return 0, apperr.Internal(errors.New("httpapi: http.max_body_bytes is not configured"))
 	}
 	return n, nil
+}
+
+func anyInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int:
+		return int64(n), true
+	case int64:
+		return n, true
+	case float64:
+		if math.IsNaN(n) || math.IsInf(n, 0) || math.Trunc(n) != n {
+			return 0, false
+		}
+		return int64(n), true
+	case json.Number:
+		i, err := n.Int64()
+		if err != nil {
+			return 0, false
+		}
+		return i, true
+	default:
+		return 0, false
+	}
 }
 
 // SetSessionCookies stores the session tokens and device id as HttpOnly
@@ -481,9 +619,15 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 	case AccessPublic:
 		s.tryAuthenticate(c)
 	case AccessSession:
-		if err := s.authenticate(c, rt.Path == stepUpPath); err != nil {
+		allowSignalDrift := rt.Path == stepUpPath
+		if err := s.authenticate(c, allowSignalDrift); err != nil {
 			s.writeError(w, r, requestID, err)
 			return
+		}
+		if rt.Path == stepUpPath {
+			// Step-up is space-less: a drifted or broken profile space must
+			// still be able to rebind the session signals.
+			break
 		}
 		sp, release, err := s.pinSpace(c)
 		if err != nil {
@@ -545,18 +689,51 @@ func (c *Call) Flush() {
 }
 
 // authenticate resolves the access + device cookies to an AuthContext. When
-// allowSignalDrift is set (step-up route) signal drift yields an identity
-// instead of 403 step_up_required; hard credential failures still reject.
+// the access cookie is missing or no longer valid but a refresh cookie is
+// present, it transparently rotates the family through Auth.Refresh (honoring
+// rotation, grace replay, device binding, and revocation rules), writes the
+// replacement cookies, and resolves the new access token. When allowSignalDrift
+// is set (step-up route) signal drift yields an identity instead of 403
+// step_up_required; hard credential failures still reject.
 func (s *Server) authenticate(c *Call, allowSignalDrift bool) error {
 	if s.deps.Auth == nil {
 		return apperr.Internal(errors.New("httpapi: auth manager is not configured"))
 	}
 	access := cookieValue(c.Request, cookieAccess)
-	if access == "" {
+	device := cookieValue(c.Request, cookieDevice)
+	if access != "" {
+		ac, stepUpRequired, err := s.deps.Auth.ResolveSession(c.Context, access, device, c.Client)
+		if err == nil {
+			if stepUpRequired && !allowSignalDrift {
+				return apperr.StepUpRequired("session signals changed; password step-up required")
+			}
+			c.Auth = ac
+			c.Authenticated = true
+			return nil
+		}
+		if !apperr.Is(err, apperr.CodeUnauthorized) {
+			return err
+		}
+	}
+	return s.authenticateViaRefresh(c, allowSignalDrift, access != "")
+}
+
+func (s *Server) authenticateViaRefresh(c *Call, allowSignalDrift, hadAccess bool) error {
+	refreshToken := cookieValue(c.Request, cookieRefresh)
+	if refreshToken == "" {
+		if hadAccess {
+			return apperr.Unauthorized("invalid or expired access token")
+		}
 		return apperr.Unauthorized("authentication required")
 	}
-	device := cookieValue(c.Request, cookieDevice)
-	ac, stepUpRequired, err := s.deps.Auth.ResolveSession(c.Context, access, device, c.Client)
+	deviceID := cookieValue(c.Request, cookieDevice)
+	sess, err := s.deps.Auth.Refresh(c.Context, refreshToken, deviceID, c.Client)
+	if err != nil {
+		c.ClearSessionCookies()
+		return err
+	}
+	c.SetSessionCookies(sess)
+	ac, stepUpRequired, err := s.deps.Auth.ResolveSession(c.Context, sess.AccessToken, sess.DeviceID, c.Client)
 	if err != nil {
 		return err
 	}
@@ -602,9 +779,14 @@ func (s *Server) pinSpace(c *Call) (*space.Space, func(), error) {
 		if err == nil {
 			return sp, release, nil
 		}
-		if !apperr.Is(err, apperr.CodeBusy) {
-			return nil, nil, err
+		if apperr.Is(err, apperr.CodeBusy) {
+			continue
 		}
+		if errors.Is(err, space.ErrOpenFailed) {
+			return nil, nil, newStatusError(http.StatusServiceUnavailable, apperr.CodeBusy,
+				"profile space is unavailable", nil)
+		}
+		return nil, nil, err
 	}
 	if err != nil {
 		return nil, nil, &statusError{

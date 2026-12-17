@@ -10,21 +10,28 @@ import (
 
 // Audit event names stored in auth_audit.event.
 const (
-	AuditEventSetup              = "setup"
-	AuditEventLogin              = "login"
-	AuditEventLoginFailed        = "login_failed"
-	AuditEventLogout             = "logout"
-	AuditEventPasswordChanged    = "password_changed"
-	AuditEventInvitationCreated  = "invitation_created"
-	AuditEventInvitationAccepted = "invitation_accepted"
-	AuditEventStepUp             = "step_up"
-	AuditEventSessionRevoked     = "session_revoked"
-	AuditEventSessionsRevoked    = "sessions_revoked"
-	AuditEventSessionsKicked     = "sessions_kicked"
-	AuditEventKeyRotated         = "key_rotated"
-	AuditEventAccountCreated     = "account_created"
-	AuditEventAccountUpdated     = "account_updated"
-	AuditEventAccountDeleted     = "account_deleted"
+	AuditEventSetup               = "setup"
+	AuditEventLogin               = "login"
+	AuditEventLoginFailed         = "login_failed"
+	AuditEventLogout              = "logout"
+	AuditEventPasswordChanged     = "password_changed"
+	AuditEventInvitationCreated   = "invitation_created"
+	AuditEventInvitationAccepted  = "invitation_accepted"
+	AuditEventStepUp              = "step_up"
+	AuditEventSessionRevoked      = "session_revoked"
+	AuditEventSessionsRevoked     = "sessions_revoked"
+	AuditEventSessionsKicked      = "sessions_kicked"
+	AuditEventKeyRotated          = "key_rotated"
+	AuditEventAccountCreated      = "account_created"
+	AuditEventAccountUpdated      = "account_updated"
+	AuditEventAccountDeleted      = "account_deleted"
+	AuditEventSystemConfigPatched = "system_config_patched"
+	AuditEventBackupCreated       = "backup_created"
+	AuditEventBackupDeleted       = "backup_deleted"
+	AuditEventRestoreStaged       = "restore_staged"
+	AuditEventRestartRequested    = "restart_requested"
+	AuditEventRelistenRequested   = "relisten_requested"
+	AuditEventCompanionControlled = "companion_controlled"
 )
 
 const (
@@ -86,6 +93,16 @@ func (m *Manager) auditLoginFailure(ctx context.Context, ci ClientInfo) {
 		detail["ip_prefix"] = prefix
 	}
 	m.audit(ctx, "", AuditEventLoginFailed, detail)
+}
+
+// RecordAudit appends an admin/security audit event in its own transaction.
+// Best-effort: failures never fail or roll back the audited action. Callers
+// pass non-secret metadata only (ids, flags, keys, counts).
+func (m *Manager) RecordAudit(ctx context.Context, accountID, event string, detail map[string]any) {
+	if m == nil || event == "" {
+		return
+	}
+	m.audit(ctx, accountID, event, detail)
 }
 
 // ListAudit returns audit events newest first (created_at desc, id desc).

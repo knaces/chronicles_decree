@@ -7,6 +7,8 @@ Test functions declared per package, sorted by package and name. Passing state i
 ## cmd/chronicles
 
 - TestCompressionStatusFromUsesProviderSelection
+- TestParseOptionsTrustedProxies
+- TestPolicyFromAppExplicitGraceZero
 
 ## cmd/docsgen
 
@@ -61,6 +63,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestAuditFailureDoesNotFailPrimaryOperations
 - TestCanSwitchToMulti
 - TestChangePassword
+- TestGraceZeroDisablesReplay
 - TestIPPrefix
 - TestInvitations
 - TestListAuditFilteringLimitOrderAndSecrets
@@ -78,6 +81,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestSetupAndLogin
 - TestStepUpSignalDrift
 - TestThrottle
+- TestThrottleMapIsBounded
 - TestTokenEnvelope
 
 ## internal/backup
@@ -271,10 +275,13 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestClientCompressSuccess
 - TestClientProbe
 - TestClientProbeUnavailable
+- TestCompanionLaunchEnvCarriesShutdownToken
 - TestConfigFromValuesStrict
 - TestConfigFromValuesValid
 - TestEndpointNormalization
+- TestManagerCloseBlocksProbeAndPreventsPostCloseStatusWrites
 - TestManagerCloseGracefulAndKillTimeout
+- TestManagerConcurrentControlsLaunchOnce
 - TestManagerControls
 - TestManagerDefaultShutdownTokenTransport
 - TestManagerExternalSidecarNeverTouched
@@ -285,6 +292,8 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestManagerMissingScriptStaysErrorWithBackoff
 - TestManagerNonLoopbackWarning
 - TestManagerProcessExitReaped
+- TestManagerSerializesControlStepAndProbes
+- TestManagerSingleFlightHealthyProbes
 - TestManagerStartLoopAndClose
 - TestManagerUnreadyNeverKilled
 - TestParsePythonVersionAndSupport
@@ -355,7 +364,10 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestProfileConfigNotifierPostCommit
 - TestProfileConfigValidatorHook
 - TestResolverPrecedenceAndValidation
+- TestStaleStoredConfigRejectedAndClearable
+- TestSystemConfigEffectsClassification
 - TestSystemConfigPatchRevisionConflictAndValidation
+- TestSystemConfigPatchValidatorRunsInTransaction
 
 ## internal/defaults
 
@@ -418,6 +430,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestGroupedSectionMatchesResolvedDisplayName
 - TestIdempotencyExpiryPrunes
 - TestIdempotencyReplayAndConflict
+- TestJobHoldCoversAsyncJobLifetime
 - TestLiveActionRegisteredBeforeStartAndReleasedAfterTerminal
 - TestOwnerActionCleanupTx
 - TestParseTurnSectionsAndWrappers
@@ -480,12 +493,14 @@ No test functions.
 
 ## internal/httpapi
 
+- TestAccountDeleteRefusesBusySpaceAndPreservesFiles
 - TestAccountSessionIntegrationFlow
 - TestActionPayloadStrictDecodeRoute
 - TestActionRouteRegistrationMetadata
 - TestActionSSEStreamResumeAndJobRoutes
 - TestActionSubmissionRoutesAndIdempotency
 - TestAdminAccountsCRUDLastAdminAndDeleteSpace
+- TestAdminSecurityOperationsAudited
 - TestAdminStatusAndBackupIntegrationFlow
 - TestArchiveImportRawBodyRoutes
 - TestAuthStatusSetupLoopbackOnly
@@ -564,10 +579,16 @@ No test functions.
 - TestSSEWriterStartHeadersAndFrames
 - TestSSEWriterWriteCommentAndValidation
 - TestSessionCookieFlowRefreshRotationLogout
+- TestSharedFileCacheHeadersAndNameValidation
+- TestStaleConfigKeysHTTPRejectAndClear
 - TestStepUpGateSignalDrift
+- TestStepUpSpaceLessAndSpaceOpenFailures503
 - TestStrictDecodeErrors
 - TestStrictDecodeOversize
 - TestSystemConfigPatchRestartAndAuthMode
+- TestSystemConfigRuntimeEffectsAndAtomicAuthMode
+- TestTransparentAccessRefreshOnSessionRoutes
+- TestTrustedProxyConfigAndBehavior
 - TestUIStateIntegrationFlow
 - TestUnknownAPIPathJSON404AndStaticFallback
 - TestWriteErrorSanitizesAndBoundsLoggedCause
@@ -675,9 +696,11 @@ No test functions.
 - TestGalleryManagerCRUDAndNormalization
 - TestGalleryManagerEntityHookAndValidation
 - TestGalleryTxCompensationRollbackCommitFailureAndDelete
+- TestMediaCleanupFailureRetriesSuccessfully
 - TestPathBuilders
 - TestStoreContainment
 - TestStoreContextCancellation
+- TestStoreRejectsLstatOpenSwap
 - TestStoreSymlinkEscape
 - TestStoreWriteReadOpenCopyDelete
 
@@ -833,6 +856,10 @@ No test functions.
 - TestValidateRuleSet
 - TestValidationCategories
 
+## internal/safefs
+
+No test functions.
+
 ## internal/scroll
 
 - TestAdvancedSharesFractionRule
@@ -890,8 +917,10 @@ No test functions.
 
 ## internal/secrets
 
+- TestCiphertextBoundToNameAndAccount
 - TestDeleteGuardRunsInsideTransaction
 - TestDeleteReferenceGuard
+- TestExistingKeyFilePermissionsVerified
 - TestKeyFileCreationAndValidation
 - TestSecretsRoundTripListAndRevision
 - TestSetAccountChangeNotifier
@@ -915,7 +944,10 @@ No test functions.
 ## internal/sharing
 
 - TestListAndRead
+- TestReadRejectsLstatOpenSwap
+- TestRootSymlinkRejected
 - TestSizeCapAndSymlink
+- TestValidateNameWindowsUnsafeForms
 
 ## internal/space
 
@@ -939,6 +971,8 @@ No test functions.
 - TestConcurrentBeginUseAndNotify
 - TestConnectionResolverPrecedenceAndProfiles
 - TestDeleteRefusesBusyThenRemovesAndReopens
+- TestDeleteRefusesWhenSpaceCloseFailsWithoutRemovingFiles
+- TestDeleteWithCommitOrdersFilesAfterCommit
 - TestGuidedProfileOverrideValidation
 - TestIdleSweepSkipsBusyAndClosesIdle
 - TestIdleSweepSkipsBusySpace
@@ -969,6 +1003,7 @@ No test functions.
 - TestInternalSpaceProfileLibraryConnectionInvalidation
 - TestInternalSpaceResetProfileInvalidatesEntries
 - TestInternalSpaceSharesCommandRegistryWithQuickReplies
+- TestJobPinBlocksDeleteAndSweep
 - TestLazyOpenMigratesAndSeeds
 - TestNotifyBusClose
 - TestNotifyBusConcurrentPublishSubscribe
@@ -1018,6 +1053,8 @@ No test functions.
 
 - TestBusyMapping
 - TestCheckpointAndClose
+- TestCheckpointReportsBusy
+- TestCloseWaitsForInFlightAndRejectsNewOps
 - TestConstraintMapping
 - TestCopyClosedDB
 - TestErrNoRowsAndRowsIteration

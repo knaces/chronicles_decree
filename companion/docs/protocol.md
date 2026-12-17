@@ -8,7 +8,7 @@
 |---|---|
 | `GET /health` | Liveness always returns 200 JSON: `{status: "ok"|"not_ready", ready, models, default, error?}`. `ready` is false while loading or when Python/llmlingua/model is unavailable. |
 | `POST /compress` | JSON `{text, model?, quantize?}` -> `{text}` compressed. Rate clamped (0.1..0.95), body capped (16 MiB), deterministic optional tokens preserved. 4xx on invalid input, 503 while not ready. |
-| `POST /shutdown` | Requires the launch `X-Shutdown-Token`; disabled (403) for external sidecars without a token. |
+| `POST /shutdown` | Requires the launch `X-Shutdown-Token`; the launch token is supplied by the `CHRONICLES_SHUTDOWN_TOKEN` environment variable (never argv); empty/absent disables the endpoint (403). |
 
 ## Behavior
 
@@ -20,7 +20,7 @@
 
 - `/health` never blocks on model loading; liveness and readiness are distinct.
 - `/compress` never mutates state outside its model cache; one request at a time per sidecar.
-- Shutdown requires the token; absent token -> disabled endpoint, never an open shutdown.
+- Shutdown requires the token from the launch environment; absent token -> disabled endpoint, never an open shutdown; the token never appears in process arguments.
 
 ## Future hooks
 

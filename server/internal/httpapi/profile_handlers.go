@@ -62,6 +62,9 @@ func (h *handlers) getProfileConfig(c *Call, _ NoRequest) (ProfileConfigResponse
 	if err != nil {
 		return ProfileConfigResponse{}, err
 	}
+	if err := c.Space.Profile.ValidateStored(snap.Values); err != nil {
+		return ProfileConfigResponse{}, err
+	}
 	values := snap.Values
 	if values == nil {
 		values = map[string]any{}

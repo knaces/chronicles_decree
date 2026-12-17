@@ -45,6 +45,13 @@ func (m *Manager) signToken(p tokenPayload) (string, error) {
 	if !ok {
 		return "", errInvalidToken
 	}
+	return signTokenWithSecret(p, secret)
+}
+
+func signTokenWithSecret(p tokenPayload, secret []byte) (string, error) {
+	if p.Kid == "" || len(secret) == 0 {
+		return "", errInvalidToken
+	}
 	body, err := json.Marshal(p)
 	if err != nil {
 		return "", err

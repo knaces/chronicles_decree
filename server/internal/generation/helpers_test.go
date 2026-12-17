@@ -48,6 +48,7 @@ type envConfig struct {
 	ownerExists        func(context.Context, Owner) error
 	validateAction     func(context.Context, Owner, string, map[string]any) error
 	targetLockResolver func(context.Context, storage.Tx, Owner, string, map[string]any) (TargetLock, bool, error)
+	jobHold            func() (func(), bool)
 }
 
 type testEnv struct {
@@ -146,6 +147,7 @@ func (e *testEnv) buildManager() *Manager {
 		ValidateAction:     e.cfg.validateAction,
 		TargetLockResolver: e.cfg.targetLockResolver,
 		TextRun:            textRun,
+		JobHold:            e.cfg.jobHold,
 	}
 	mgr, err := New(opts)
 	if err != nil {

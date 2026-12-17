@@ -731,13 +731,13 @@ func TestChangePassword(t *testing.T) {
 	}
 	ac2 := authenticate(t, m, s2, ci)
 
-	if err := m.ChangePassword(ctx(), ac, "wrong-current", "newpassword1"); !apperr.Is(err, apperr.CodeUnauthorized) {
+	if err := m.ChangePassword(ctx(), ac, "wrong-current", "newpassword1", ci); !apperr.Is(err, apperr.CodeUnauthorized) {
 		t.Fatalf("wrong current should be unauthorized: %v", err)
 	}
-	if err := m.ChangePassword(ctx(), ac, "password123", "short"); !apperr.Is(err, apperr.CodeValidation) {
+	if err := m.ChangePassword(ctx(), ac, "password123", "short", ci); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("short next should be validation: %v", err)
 	}
-	if err := m.ChangePassword(ctx(), ac, "password123", "newpassword1"); err != nil {
+	if err := m.ChangePassword(ctx(), ac, "password123", "newpassword1", ci); err != nil {
 		t.Fatalf("change password: %v", err)
 	}
 	// All families of the account are revoked in the same transaction.
@@ -1213,14 +1213,20 @@ func TestThrottle(t *testing.T) {
 		t.Fatalf("step-up after lockout failed: %v", err)
 	}
 
-	// Change-password is throttled by account (empty ip component).
+	// Change-password is throttled by account+ip.
 	for i := 0; i < 3; i++ {
-		if err := m.ChangePassword(ctx(), ac, "wrong-password", "newpassword1"); !apperr.Is(err, apperr.CodeUnauthorized) {
+		if err := m.ChangePassword(ctx(), ac, "wrong-password", "newpassword1", ci); !apperr.Is(err, apperr.CodeUnauthorized) {
 			t.Fatalf("change-password failure %d: %v", i, err)
 		}
 	}
-	if err := m.ChangePassword(ctx(), ac, "password123", "newpassword1"); !apperr.Is(err, apperr.CodeThrottled) {
+	if err := m.ChangePassword(ctx(), ac, "password123", "newpassword1", ci); !apperr.Is(err, apperr.CodeThrottled) {
 		t.Fatalf("change-password should be throttled: %v", err)
+	}
+	// A different client IP is a distinct throttle key and is not blocked.
+	otherIP := ci
+	otherIP.IP = "10.0.0.55"
+	if err := m.ChangePassword(ctx(), ac, "password123", "newpassword1", otherIP); err != nil {
+		t.Fatalf("change-password from different ip should not share lockout: %v", err)
 	}
 	clock.Advance(2*time.Minute + time.Second)
 

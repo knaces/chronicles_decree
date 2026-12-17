@@ -179,23 +179,40 @@ func (p *ProfileConfig) Get(ctx context.Context) (ConfigSnapshot, error) {
 	return snap, nil
 }
 
+// ValidateStored rejects stored profile values containing unknown keys or
+// wrong types. Stale keys remain removable through a clear patch because Patch
+// loads raw stored values and accepts clear paths present in storage.
+func (p *ProfileConfig) ValidateStored(values map[string]any) error {
+	if len(values) == 0 {
+		return nil
+	}
+	if err := p.schema.ValidatePatchKeys(values); err != nil {
+		return apperr.Validation("invalid stored profile config", err.Error())
+	}
+	return nil
+}
+
 // Patch validates patch/clear against the profile schema, expands dotted keys,
 // applies the sparse merge with clear winning, and saves with CAS in one write
-// transaction.
+// transaction. A clear path may also target a stale stored path that no longer
+// exists in the schema so unknown keys can be removed.
 func (p *ProfileConfig) Patch(ctx context.Context, expectedRevision int64, patch map[string]any, clear []string) (ConfigSnapshot, error) {
-	if err := p.schema.ValidatePatch(patch, clear); err != nil {
+	if err := p.schema.ValidatePatchKeys(patch); err != nil {
 		return ConfigSnapshot{}, apperr.Validation("invalid profile config patch", err.Error())
 	}
 	expanded, err := ExpandPatch(patch)
 	if err != nil {
 		return ConfigSnapshot{}, err
 	}
+	current, err := p.Get(ctx)
+	if err != nil {
+		return ConfigSnapshot{}, err
+	}
+	if err := validateClearPaths(p.schema, clear, current.Values); err != nil {
+		return ConfigSnapshot{}, apperr.Validation("invalid profile config patch", err.Error())
+	}
+	prospective := ApplyClear(Merge(current.Values, expanded), clear)
 	if validators := p.validatorsSnapshot(); len(validators) > 0 {
-		current, err := p.Get(ctx)
-		if err != nil {
-			return ConfigSnapshot{}, err
-		}
-		prospective := ApplyClear(Merge(current.Values, expanded), clear)
 		for _, validate := range validators {
 			verr := validate(ctx, vals.CloneJSONMapNonNil(prospective))
 			if verr == nil {

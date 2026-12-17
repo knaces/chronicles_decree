@@ -73,9 +73,12 @@ type ThrottlePolicy struct {
 // Policy configures auth lifetimes, password rules, and throttling. Zero
 // values fall back to production defaults in Open.
 type Policy struct {
-	AccessTTL         time.Duration
-	RefreshTTL        time.Duration
-	Grace             time.Duration
+	AccessTTL  time.Duration
+	RefreshTTL time.Duration
+	Grace      time.Duration
+	// GraceSet distinguishes an explicit Grace of zero (grace replay
+	// disabled) from an unset zero (policy default).
+	GraceSet          bool
 	InviteTTL         time.Duration
 	PasswordMinLength int
 	PBKDF2Iterations  int
@@ -89,8 +92,11 @@ func (p Policy) withDefaults() Policy {
 	if p.RefreshTTL <= 0 {
 		p.RefreshTTL = defaultRefreshTTL
 	}
-	if p.Grace <= 0 {
+	if !p.GraceSet && p.Grace <= 0 {
 		p.Grace = defaultGrace
+	}
+	if p.Grace < 0 {
+		p.Grace = 0
 	}
 	if p.InviteTTL <= 0 {
 		p.InviteTTL = defaultInviteTTL

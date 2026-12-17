@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/auth"
 	"chronicles-decree/server/internal/backup"
 )
 
@@ -56,6 +57,11 @@ func (h *handlers) createBackup(c *Call, _ Empty) (BackupResponse, error) {
 	if err != nil {
 		return BackupResponse{}, mapBackupError(err)
 	}
+	h.recordAdminAudit(c, auth.AuditEventBackupCreated, map[string]any{
+		"name":  created.Name,
+		"files": created.Files,
+		"bytes": created.Bytes,
+	})
 	return BackupResponse{Backup: created}, nil
 }
 
@@ -91,6 +97,9 @@ func (h *handlers) deleteBackup(c *Call, _ Empty) (Empty, error) {
 	if err := h.deps.Backup.Delete(c.Params["name"]); err != nil {
 		return Empty{}, mapBackupError(err)
 	}
+	h.recordAdminAudit(c, auth.AuditEventBackupDeleted, map[string]any{
+		"name": c.Params["name"],
+	})
 	return Empty{}, nil
 }
 
@@ -105,6 +114,10 @@ func (h *handlers) stageBackupRestore(c *Call, _ Empty) (RestoreStagedResponse, 
 	if h.deps.SysControl != nil {
 		h.deps.SysControl.MarkRestartRequired("restore_pending")
 	}
+	h.recordAdminAudit(c, auth.AuditEventRestoreStaged, map[string]any{
+		"name":   c.Params["name"],
+		"source": pending.Source,
+	})
 	return RestoreStagedResponse{Pending: pending, RestartRequired: true}, nil
 }
 

@@ -34,6 +34,7 @@ var (
 	ErrBusy         = errors.New("storage: database busy")
 	ErrConstraint   = errors.New("storage: constraint violation")
 	ErrSchemaTooNew = errors.New("storage: database schema is newer than this binary")
+	ErrClosed       = errors.New("storage: database is closed")
 )
 
 // SQLite primary result codes used for error classification.
@@ -59,7 +60,10 @@ type DB struct {
 	path string
 	tier Tier
 
-	mu     sync.Mutex
+	// mu coordinates lifecycle: Read/Write hold RLock for their whole
+	// transaction; Close takes the write lock so it waits for in-flight
+	// operations and blocks new ones.
+	mu     sync.RWMutex
 	closed bool
 }
 
@@ -125,19 +129,19 @@ func (db *DB) Path() string { return db.path }
 // Tier returns the tier this handle was opened for.
 func (db *DB) Tier() Tier { return db.tier }
 
-// Close checkpoints the WAL with TRUNCATE and closes the handle. It is
+// Close checkpoints the WAL with TRUNCATE and closes the handle. It waits for
+// in-flight Read/Write transactions to finish, blocks new ones, and is
 // idempotent.
 func (db *DB) Close() error {
 	db.mu.Lock()
+	defer db.mu.Unlock()
 	if db.closed {
-		db.mu.Unlock()
 		return nil
 	}
 	db.closed = true
-	db.mu.Unlock()
 
 	var cpErr error
-	if err := db.checkpoint(context.Background()); err != nil {
+	if err := db.checkpointLocked(context.Background()); err != nil {
 		cpErr = err
 	}
 	closeErr := db.sql.Close()
@@ -150,15 +154,24 @@ func (db *DB) Close() error {
 	return closeErr
 }
 
-// Checkpoint runs PRAGMA wal_checkpoint(TRUNCATE).
+// Checkpoint runs PRAGMA wal_checkpoint(TRUNCATE). A checkpoint that cannot
+// complete because another connection holds the database returns ErrBusy.
 func (db *DB) Checkpoint(ctx context.Context) error {
-	return db.checkpoint(ctx)
+	db.mu.RLock()
+	defer db.mu.RUnlock()
+	if db.closed {
+		return ErrClosed
+	}
+	return db.checkpointLocked(ctx)
 }
 
-func (db *DB) checkpoint(ctx context.Context) error {
+func (db *DB) checkpointLocked(ctx context.Context) error {
 	var busy, logFrames, checkpointed int64
 	if err := db.sql.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
 		return classify(err)
+	}
+	if busy != 0 {
+		return ErrBusy
 	}
 	return nil
 }
@@ -166,6 +179,11 @@ func (db *DB) checkpoint(ctx context.Context) error {
 // Write runs fn in a BEGIN IMMEDIATE transaction. The transaction commits
 // when fn returns nil and rolls back when fn returns an error or panics.
 func (db *DB) Write(ctx context.Context, fn func(tx Tx) error) error {
+	db.mu.RLock()
+	defer db.mu.RUnlock()
+	if db.closed {
+		return ErrClosed
+	}
 	return execImmediate(ctx, db.sql, fn)
 }
 
@@ -173,6 +191,11 @@ func (db *DB) Write(ctx context.Context, fn func(tx Tx) error) error {
 // rejected by SQLite while fn runs; query_only is restored to OFF before the
 // connection returns to the pool, even when fn fails.
 func (db *DB) Read(ctx context.Context, fn func(tx Tx) error) (err error) {
+	db.mu.RLock()
+	defer db.mu.RUnlock()
+	if db.closed {
+		return ErrClosed
+	}
 	conn, err := db.sql.Conn(ctx)
 	if err != nil {
 		return classify(err)

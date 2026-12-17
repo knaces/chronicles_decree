@@ -155,7 +155,7 @@ func (h *handlers) changePassword(c *Call, req ChangePasswordRequest) (Empty, er
 	if h.deps.Auth == nil {
 		return Empty{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
 	}
-	if err := h.deps.Auth.ChangePassword(c.Context, c.Auth, req.CurrentPassword, req.NewPassword); err != nil {
+	if err := h.deps.Auth.ChangePassword(c.Context, c.Auth, req.CurrentPassword, req.NewPassword, c.Client); err != nil {
 		return Empty{}, err
 	}
 	c.ClearSessionCookies()

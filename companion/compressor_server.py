@@ -363,11 +363,6 @@ def main() -> None:
         default=[],
         help="preload a model id/alias (repeatable); default: lazy load",
     )
-    parser.add_argument(
-        "--shutdown-token",
-        default="",
-        help="token required by POST /shutdown (empty disables the endpoint)",
-    )
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -382,7 +377,9 @@ def main() -> None:
         log.warning("not ready: %s", error)
     Handler.manager = manager
     server = ThreadingHTTPServer((args.host, args.port), Handler)
-    server.shutdown_token = args.shutdown_token
+    # The shutdown token is passed by environment (never argv) so it is not
+    # visible in the process command line; empty disables POST /shutdown.
+    server.shutdown_token = os.environ.get("CHRONICLES_SHUTDOWN_TOKEN", "")
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         log.warning(
             "bound to %s: this sidecar has no authentication or TLS; keep it "

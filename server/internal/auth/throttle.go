@@ -2,6 +2,7 @@ package auth
 
 import (
 	"math"
+	"sort"
 	"sync"
 	"time"
 
@@ -110,5 +111,32 @@ func (t *throttle) pruneLocked(now time.Time) {
 		if !e.windowStart.IsZero() && now.Sub(e.windowStart) >= t.policy.Window {
 			delete(t.entries, k)
 		}
+	}
+	// Hard bound: after pruning expired entries, evict the oldest entries so
+	// an attacker cycling keys cannot grow the map without limit.
+	if len(t.entries) <= throttlePruneThreshold {
+		return
+	}
+	type keyAge struct {
+		key string
+		at  time.Time
+	}
+	ages := make([]keyAge, 0, len(t.entries))
+	for k, e := range t.entries {
+		at := e.windowStart
+		if !e.lockedUntil.IsZero() && (at.IsZero() || e.lockedUntil.Before(at)) {
+			at = e.lockedUntil
+		}
+		ages = append(ages, keyAge{key: k, at: at})
+	}
+	sort.Slice(ages, func(i, j int) bool {
+		if ages[i].at.Equal(ages[j].at) {
+			return ages[i].key < ages[j].key
+		}
+		return ages[i].at.Before(ages[j].at)
+	})
+	excess := len(t.entries) - throttlePruneThreshold
+	for i := 0; i < excess && i < len(ages); i++ {
+		delete(t.entries, ages[i].key)
 	}
 }

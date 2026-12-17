@@ -444,11 +444,14 @@ func (h *handlers) listSharedFiles(c *Call, _ NoRequest) (SharedFilesResponse, e
 
 func (h *handlers) readSharedFile(c *Call, _ NoRequest) error {
 	name := c.Params["name"]
+	w := c.ResponseWriter
+	// Shared drop-folder content is private and never cached (success or
+	// error responses).
+	w.Header().Set("Cache-Control", "private, no-store")
 	data, err := c.Space.Sharing.Read(c.Context, sharedRoot(c), name)
 	if err != nil {
 		return err
 	}
-	w := c.ResponseWriter
 	contentType := "application/octet-stream"
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".json":

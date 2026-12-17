@@ -273,9 +273,14 @@ func TestManagerLaunchAndReady(t *testing.T) {
 		t.Fatalf("launch spec = %+v", spec)
 	}
 	joined := strings.Join(spec.Args, "\x00")
-	for _, want := range []string{"-3.12", "/fake/companion/compressor_server.py", "--host", "127.0.0.1", "--port", "8099", "--shutdown-token", "token-1"} {
+	for _, want := range []string{"-3.12", "/fake/companion/compressor_server.py", "--host", "127.0.0.1", "--port", "8099"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("launch args missing %q: %v", want, spec.Args)
+		}
+	}
+	for _, arg := range spec.Args {
+		if strings.Contains(arg, "token") || strings.Contains(arg, "shutdown-token") {
+			t.Fatalf("shutdown token must not appear in argv: %v", spec.Args)
 		}
 	}
 	st := h.mgr.Status()

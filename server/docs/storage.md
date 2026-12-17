@@ -24,7 +24,7 @@
 - Writes use immediate transactions. Multi-statement reads use a read transaction (`query_only`) restored before the connection returns.
 - Optimistic concurrency is the standard for durable updates: writes supply the known expected revision/timestamp (absent only for creation); a mismatch fails with a typed 409 conflict returning the current row. This covers entities, config, UI state, extension records, and chat rows/settings; chat state also serializes through per-chat locking.
 - Commit hooks (`storage.CommitHooks`: `AfterCommit`/`AfterRollback`) let an owning manager tie compensating file cleanup (e.g. media bytes) to the transaction outcome; hooks never open handles or run SQL.
-- Handles open lazily: profile on first space use, chats on demand; idle chats close after a TTL with a checkpoint; idle spaces close when not serving requests or jobs; closing never leaves a handle referenced by another owner.
+- Handles open lazily: profile on first space use, chats on demand; idle chats close after a TTL with a checkpoint; idle spaces close when not serving requests or jobs; closing never leaves a handle referenced by another owner. Close blocks in-flight Read/Write operations (lifecycle lock) and rejects new ones as closed; a checkpoint that cannot acquire the database returns the typed busy error rather than ignoring SQLite's busy result.
 - Backup/restore and integrity inspection run through the backup owner's contract; no second handle opens a live database outside the storage manager lifecycle.
 - A profile space is a manager stack; active requests and jobs pin it (`BeginUse`/`EndUse`); deletion refuses busy spaces and closes handles before removing files.
 

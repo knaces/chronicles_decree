@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/defaults"
 	vals "chronicles-decree/server/internal/values"
 )
 
@@ -235,4 +236,44 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// storedPathExists reports whether dotted path addresses a leaf or subtree in
+// stored values.
+func storedPathExists(values map[string]any, dotted string) bool {
+	parts := strings.Split(dotted, ".")
+	if !validPathParts(parts) {
+		return false
+	}
+	cur := values
+	for i, part := range parts {
+		next, ok := cur[part]
+		if !ok {
+			return false
+		}
+		if i == len(parts)-1 {
+			return true
+		}
+		child, ok := next.(map[string]any)
+		if !ok {
+			return false
+		}
+		cur = child
+	}
+	return false
+}
+
+// validateClearPaths accepts clear paths present in the schema and stale
+// stored paths that exist in stored values so unknown keys remain clearable.
+func validateClearPaths(schema defaults.Schema, clear []string, stored map[string]any) error {
+	for _, path := range clear {
+		if err := schema.ValidateClearPath(path); err == nil {
+			continue
+		} else if storedPathExists(stored, path) {
+			continue
+		} else {
+			return err
+		}
+	}
+	return nil
 }

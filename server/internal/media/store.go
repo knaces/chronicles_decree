@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/safefs"
 )
 
 // Store owns media bytes under one profile media root. Relative paths are
@@ -95,21 +96,42 @@ func splitRel(rel string) []string {
 	return out
 }
 
-func checkRegularFile(full, rel string) error {
-	info, err := os.Lstat(full)
+// afterLstatHook is a test seam invoked between Lstat and Open to exercise the
+// Lstat-open swap check; nil in production.
+var afterLstatHook func()
+
+// openVerifiedFile Lstat-verifies rel, opens the file through the store root
+// handle, and compares the opened handle to the Lstat metadata so an
+// Lstat-open swap cannot redirect reads or streaming to another file.
+func openVerifiedFile(root, rel string) (*os.File, os.FileInfo, error) {
+	info, err := safefs.Lstat(root, rel)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return apperr.NotFound("media file not found")
+			return nil, nil, apperr.NotFound("media file not found")
 		}
-		return err
+		return nil, nil, err
 	}
 	if info.Mode()&os.ModeSymlink != 0 {
-		return apperr.Validation("media path must not be a symlink", rel)
+		return nil, nil, apperr.Validation("media path must not be a symlink", rel)
 	}
 	if !info.Mode().IsRegular() {
-		return apperr.Validation("media path is not a regular file", rel)
+		return nil, nil, apperr.Validation("media path is not a regular file", rel)
 	}
-	return nil
+	if afterLstatHook != nil {
+		afterLstatHook()
+	}
+	f, finfo, err := safefs.Open(root, rel)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil, apperr.NotFound("media file not found")
+		}
+		return nil, nil, apperr.Validation("media file changed while opening", rel)
+	}
+	if !safefs.SameOpenedFile(info, finfo) {
+		_ = f.Close()
+		return nil, nil, apperr.Validation("media file changed while opening", rel)
+	}
+	return f, finfo, nil
 }
 
 // Write atomically stores data at rel via a temp file and rename; temp files
@@ -186,23 +208,21 @@ func (s *Store) writeAtomic(ctx context.Context, rel string, src io.Reader) erro
 	return nil
 }
 
-// Read returns the bytes stored at rel.
+// Read returns the bytes stored at rel using an Lstat-verified open handle.
 func (s *Store) Read(ctx context.Context, rel string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	full, err := s.resolve(rel)
+	if _, err := s.resolve(rel); err != nil {
+		return nil, err
+	}
+	f, _, err := openVerifiedFile(s.root, rel)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkRegularFile(full, rel); err != nil {
-		return nil, err
-	}
-	data, err := os.ReadFile(full)
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(ctxReader{ctx: ctx, r: f})
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, apperr.NotFound("media file not found")
-		}
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -211,34 +231,18 @@ func (s *Store) Read(ctx context.Context, rel string) ([]byte, error) {
 	return data, nil
 }
 
-// Open opens the file stored at rel and returns it with its size for delivery
-// streaming. The caller closes the returned file.
+// Open opens the file stored at rel via an Lstat-verified handle and returns
+// it with its size for delivery streaming. The caller closes the returned file.
 func (s *Store) Open(ctx context.Context, rel string) (*os.File, int64, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
-	full, err := s.resolve(rel)
+	if _, err := s.resolve(rel); err != nil {
+		return nil, 0, err
+	}
+	f, info, err := openVerifiedFile(s.root, rel)
 	if err != nil {
 		return nil, 0, err
-	}
-	if err := checkRegularFile(full, rel); err != nil {
-		return nil, 0, err
-	}
-	f, err := os.Open(full)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, 0, apperr.NotFound("media file not found")
-		}
-		return nil, 0, err
-	}
-	info, err := f.Stat()
-	if err != nil {
-		_ = f.Close()
-		return nil, 0, err
-	}
-	if !info.Mode().IsRegular() {
-		_ = f.Close()
-		return nil, 0, apperr.Validation("media path is not a regular file", rel)
 	}
 	if err := ctx.Err(); err != nil {
 		_ = f.Close()

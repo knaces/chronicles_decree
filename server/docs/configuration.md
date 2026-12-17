@@ -25,8 +25,8 @@
 | Chat party keys | party manager keys registered in chat settings registry | `party.enabled` sparse bool (absent = enabled, explicit false disables, no creation snapshot); `party.response_connection_id`/`party.generation_connection_id` live overrides (clear restores profile party role defaults; missing default blocks); chat/party party+universe instruction append overrides are live strings layered after profile (clear restores); provider delete guard scans all registered chat `ConnectionRef` keys plus profile role refs and party member ids/overrides |
 | Chat image/history sparse overrides | image/history owners registered in chat settings registry | live overrides (no creation snapshot): `image.connection_id` (`ConnectionRef`), `image.text_connection_id` (`ConnectionRef`, chat-type image-text role override), `image.style` string style bias override, `image.max_tokens`/`max_turns`/`width`/`height`/`steps` int>=1, `image.cfg` float>0, `history.main_turns`/`older_turns`/`main_images`/`older_images` int>=1; clear restores profile default (missing default blocks typed error) |
 | Profile connection refs + capability roles + patch validation | profile-config manager + space validator hook | capability default roles: normal chat (new-chat preselection only, never silent server fallback), party text pair `party.role.response_connection_id`+`generation_connection_id` (written together), optional universe reaction, image `image.connection_id`, image text `image.text_connection_id`, guided `guided.connection_id`; non-empty refs validated on patch; delete guard refuses referenced connections 409; missing default blocks at resolution with typed error |
-| System config (`system_config`) | system-config manager | listen/auth/limits keys; one writer |
-| Effective profile read (`/profile/effective`) | config resolver | single inherited-value read for editors |
+| System config (`system_config`) | system-config manager | listen/auth/http/limits keys; one writer; patch validators run inside the transaction; effects classify restart-required vs live |
+| Effective profile read (`/profile/effective`) | config resolver | single inherited-value read for editors; rejects stale/unknown stored keys |
 | Seeds and reimport | seed manager | one mechanism: missing leaves, provenance, reset |
 
 Every write to `user.config` goes through the profile-config manager (seed, promptbook refs, compression settings, guided overrides, reset). Domain managers request a patch; they never assemble the aggregate themselves.
@@ -56,6 +56,11 @@ Every write to `user.config` goes through the profile-config manager (seed, prom
 - `compression.*`: profile-owned default chat compression settings (`enabled`, `profile`, `rate`, `keep_turns`, `min_chars`, `chunk_size`, `chunk_overlap`, `model`, `quantize`) plus opt-in server compression options within profile scope (`use_server`, `server_profile`, `server_rate`); server compression policy itself stays in app/system config (D-170); shipped values in [defaults.md](../../docs/generated/defaults.md).
 - Resolver mapping to scroll snapshot pieces: `space/prompt_resolve.go`; profile `scroll.connection.*` values feed the effective connection scroll fallback (a connection scroll block replaces it whole); prompt composition: [prompting.md](prompting.md).
 
+## Application keys and effects
+
+- Application config (`configs/app.jsonc` overlays from `system_config`/flags/env): `server.listen`; `http.max_body_bytes` (live) and `http.trusted_proxies` (array of IPs/CIDRs whose `X-Forwarded-*` headers are trusted; empty = never trust; flag `-trusted-proxies`/`CHRONICLES_TRUSTED_PROXIES`; restart reason `http`); `auth.*` policy (restart reason `auth`; `auth.refresh_grace_seconds=0` disables replay; `auth.mode` applies live); `compression.server.*` (live); `companion.*` (restart reason `companion`).
+- System config patch classifies changed resolved leaves through `config.SystemConfigEffects` and marks restart reasons on the status owner; cross-aggregate checks (multi-mode password/invitation check, trusted-proxy parsing) are patch validators running inside the patch write transaction.
+
 ## Change notifications
 
 - ProfileConfig notifier fires after a committed `Patch`; seed manager invokes it after committed ApplyMissing/Reimport/ResetProfile; space publishes `ChangeProfile` (all entries dirty).
@@ -66,7 +71,7 @@ Every write to `user.config` goes through the profile-config manager (seed, prom
 
 - `GET /defaults`: shipped defaults plus sources/provenance view; never profile overrides.
 - `GET /profile/effective`: effective (inherited) profile values for editors.
-- Unknown keys never silently pass through either read.
+- Unknown/stale stored keys are rejected (never silently returned) on application resolution and both reads (`/defaults`, `/profile/effective`, `/profile/config`); a clear patch may target an existing stale path to remove it.
 
 ## Future hooks
 

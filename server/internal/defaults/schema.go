@@ -131,14 +131,25 @@ func validateAt(s Schema, v any, path string) error {
 // patches; arrays and scalars are validated as complete replacements. Clear
 // paths must exist in the schema.
 func (s Schema) ValidatePatch(patch map[string]any, clear []string) error {
+	if err := s.ValidatePatchKeys(patch); err != nil {
+		return err
+	}
+	return s.validateClear(clear)
+}
+
+// ValidatePatchKeys validates only the sparse patch map (dotted or nested
+// object keys, leaf types, unknown keys) without validating a clear list.
+func (s Schema) ValidatePatchKeys(patch map[string]any) error {
 	expanded, err := expandPatchKeys(patch)
 	if err != nil {
 		return err
 	}
-	if err := validatePatchAt(s, expanded, ""); err != nil {
-		return err
-	}
-	return s.validateClear(clear)
+	return validatePatchAt(s, expanded, "")
+}
+
+// ValidateClearPath reports whether a dotted clear path names a schema path.
+func (s Schema) ValidateClearPath(path string) error {
+	return s.validateClear([]string{path})
 }
 
 func validatePatchAt(s Schema, v any, path string) error {

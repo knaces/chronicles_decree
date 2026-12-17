@@ -356,7 +356,11 @@ func (m *Manager) Refresh(ctx context.Context, refreshToken, deviceID string, ci
 			next := f
 			next.Generation = f.Generation + 1
 			next.ExpiresAt = now.Add(m.policy.RefreshTTL).UnixMilli()
-			next.GraceUntil = now.Add(m.policy.Grace).UnixMilli()
+			if m.policy.Grace > 0 {
+				next.GraceUntil = now.Add(m.policy.Grace).UnixMilli()
+			} else {
+				next.GraceUntil = 0
+			}
 			next.UpdatedAt = nowMs
 			winning, err := m.refreshTokenForFamily(next)
 			if err != nil {
@@ -451,7 +455,7 @@ func (m *Manager) ResolveSession(ctx context.Context, accessToken, deviceID stri
 		if f.RevokedAt != 0 {
 			return apperr.Unauthorized("session has been revoked")
 		}
-		if p.Sub != f.AccountID {
+		if p.Sub != f.AccountID || p.Kid != f.SigningKeyID {
 			return apperr.Unauthorized("invalid session")
 		}
 		if deviceMismatch(f, p.Dev, deviceID) {
@@ -560,13 +564,12 @@ func (m *Manager) StepUp(ctx context.Context, ac AuthContext, password string, c
 }
 
 // ChangePassword verifies current, then updates the hash and revokes every
-// family of the account in one transaction. Throttled by account (no client
-// IP is part of this signature).
-func (m *Manager) ChangePassword(ctx context.Context, ac AuthContext, current, next string) error {
+// family of the account in one transaction. Throttled by account+ip.
+func (m *Manager) ChangePassword(ctx context.Context, ac AuthContext, current, next string, ci ClientInfo) error {
 	if ac.Account.ID == "" {
 		return apperr.Unauthorized("missing session")
 	}
-	key := throttleKey(actionChangePassword, ac.Account.ID, "")
+	key := throttleKey(actionChangePassword, ac.Account.ID, ci.IP)
 	if err := m.throttle.Allow(key); err != nil {
 		return err
 	}

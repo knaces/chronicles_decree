@@ -67,6 +67,7 @@ Catalog hash: `4101ea6941268a2aabed6b09787d013ae545a921d16c75e58e3fccdcecadd1c5`
 | compression.server.timeout_secs | integer | yes | minimum: 1 |
 | http | object | yes | additionalProperties: false |
 | http.max_body_bytes | integer | yes | minimum: 1 |
+| http.trusted_proxies | array(string) | yes | - |
 | server | object | yes | additionalProperties: false |
 | server.listen | string | yes | - |
 
@@ -109,6 +110,7 @@ Catalog hash: `4101ea6941268a2aabed6b09787d013ae545a921d16c75e58e3fccdcecadd1c5`
 | compression.server.scope.custom_rate_min | 0.1 |
 | compression.server.timeout_secs | 60 |
 | http.max_body_bytes | 67108864 |
+| http.trusted_proxies | [] |
 | server.listen | "127.0.0.1:8080" |
 
 ## Catalog: profile

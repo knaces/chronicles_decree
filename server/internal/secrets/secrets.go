@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -87,15 +88,12 @@ func loadOrCreateKey(path string) ([]byte, error) {
 	if path == "" {
 		return nil, errors.New("secrets: key path is required")
 	}
-	data, err := os.ReadFile(path)
+	data, err := readVerifiedKeyFile(path)
 	if err == nil {
-		if len(data) != 32 {
-			return nil, fmt.Errorf("secrets: key file %q has %d bytes, want 32", path, len(data))
-		}
 		return data, nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("secrets: read key file %q: %w", path, err)
+		return nil, err
 	}
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -125,6 +123,26 @@ func loadOrCreateKey(path string) ([]byte, error) {
 }
 
 func readExistingKey(path string) ([]byte, error) {
+	return readVerifiedKeyFile(path)
+}
+
+// readVerifiedKeyFile reads an existing key file after verifying it is a
+// regular file and, on Unix, that no group/other permission bits are set.
+// Errors wrap os.ErrNotExist when the file is absent.
+func readVerifiedKeyFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("secrets: read key file %q: %w", path, os.ErrNotExist)
+		}
+		return nil, fmt.Errorf("secrets: read key file %q: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("secrets: key file %q is not a regular file", path)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		return nil, fmt.Errorf("secrets: key file %q has permissions %04o; must be 0600", path, info.Mode().Perm())
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("secrets: read key file %q: %w", path, err)
@@ -133,6 +151,12 @@ func readExistingKey(path string) ([]byte, error) {
 		return nil, fmt.Errorf("secrets: key file %q has %d bytes, want 32", path, len(data))
 	}
 	return data, nil
+}
+
+// secretAAD binds ciphertext to the secret name and account label so a
+// ciphertext moved between rows or labels fails authentication.
+func secretAAD(name, account string) []byte {
+	return []byte("cd-secret-v1|" + name + "\x00" + account)
 }
 
 // NormalizeAccount trims and lowercases an account label. Empty is allowed;
@@ -175,7 +199,7 @@ func (m *Manager) Set(ctx context.Context, name, plaintext, account string) (Sec
 	if _, err := rand.Read(nonce); err != nil {
 		return SecretInfo{}, fmt.Errorf("secrets: nonce: %w", err)
 	}
-	ciphertext := m.aead.Seal(nil, nonce, []byte(plaintext), nil)
+	ciphertext := m.aead.Seal(nil, nonce, []byte(plaintext), secretAAD(name, account))
 	now := m.clock().UTC().UnixMilli()
 	var info SecretInfo
 	accountChanged := false
@@ -302,7 +326,7 @@ func (m *Manager) Decrypt(ctx context.Context, name string) (string, string, err
 	if len(nonce) != m.aead.NonceSize() {
 		return "", "", apperr.NotConfigured(fmt.Sprintf("secret %q could not be decrypted", name))
 	}
-	plaintext, openErr := m.aead.Open(nil, nonce, ciphertext, nil)
+	plaintext, openErr := m.aead.Open(nil, nonce, ciphertext, secretAAD(name, account))
 	if openErr != nil {
 		return "", "", apperr.NotConfigured(fmt.Sprintf("secret %q could not be decrypted", name))
 	}

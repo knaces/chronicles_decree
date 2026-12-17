@@ -8,6 +8,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
@@ -66,6 +67,147 @@ type Manager struct {
 	store *Store
 	clock func() time.Time
 	hooks Hooks
+
+	// Post-commit media cleanup retry queue. Cleanup failures are never
+	// swallowed: failed items stay pending, are retried by RetryCleanup and on
+	// later manager operations, and the last error is reported by CleanupStatus.
+	cleanupMu          sync.Mutex
+	pendingCleanup     []cleanupItem
+	pendingCleanupKeys map[string]bool
+	lastCleanupErr     error
+}
+
+type cleanupKind int
+
+const (
+	cleanupFile cleanupKind = iota + 1
+	cleanupGalleryOwner
+)
+
+type cleanupItem struct {
+	kind      cleanupKind
+	rel       string
+	ownerKind string
+	ownerID   string
+}
+
+func (it cleanupItem) key() string {
+	if it.kind == cleanupGalleryOwner {
+		return "owner:" + it.ownerKind + "/" + it.ownerID
+	}
+	return "file:" + it.rel
+}
+
+// queueCleanup items and attempt them immediately; failures stay queued for
+// retry and are reported through CleanupStatus/RetryCleanup.
+func (m *Manager) queueCleanup(ctx context.Context, items ...cleanupItem) {
+	if m == nil || len(items) == 0 {
+		return
+	}
+	m.cleanupMu.Lock()
+	if m.pendingCleanupKeys == nil {
+		m.pendingCleanupKeys = map[string]bool{}
+	}
+	for _, it := range items {
+		key := it.key()
+		if m.pendingCleanupKeys[key] {
+			continue
+		}
+		m.pendingCleanupKeys[key] = true
+		m.pendingCleanup = append(m.pendingCleanup, it)
+	}
+	m.cleanupMu.Unlock()
+	_ = m.flushCleanup(context.WithoutCancel(ctx))
+}
+
+func (m *Manager) flushCleanup(ctx context.Context) error {
+	if m == nil {
+		return nil
+	}
+	m.cleanupMu.Lock()
+	if len(m.pendingCleanup) == 0 {
+		m.lastCleanupErr = nil
+		m.cleanupMu.Unlock()
+		return nil
+	}
+	items := m.pendingCleanup
+	m.pendingCleanup = nil
+	m.cleanupMu.Unlock()
+
+	var (
+		failed  []cleanupItem
+		errs    []error
+		store   = m.store
+		runItem = func(it cleanupItem) error {
+			if store == nil {
+				return apperr.Internal(errors.New("media: store is not configured"))
+			}
+			switch it.kind {
+			case cleanupGalleryOwner:
+				return store.DeleteGalleryOwner(ctx, it.ownerKind, it.ownerID)
+			case cleanupFile:
+				return store.Delete(ctx, it.rel)
+			default:
+				return nil
+			}
+		}
+	)
+	for _, it := range items {
+		if err := runItem(it); err != nil {
+			failed = append(failed, it)
+			errs = append(errs, err)
+		}
+	}
+	joined := errors.Join(errs...)
+	m.cleanupMu.Lock()
+	merged := append([]cleanupItem{}, failed...)
+	keys := map[string]bool{}
+	for _, it := range failed {
+		keys[it.key()] = true
+	}
+	for _, it := range m.pendingCleanup {
+		if keys[it.key()] {
+			continue
+		}
+		keys[it.key()] = true
+		merged = append(merged, it)
+	}
+	m.pendingCleanup = merged
+	m.pendingCleanupKeys = keys
+	m.lastCleanupErr = joined
+	m.cleanupMu.Unlock()
+	return joined
+}
+
+// RetryCleanup retries every pending post-commit cleanup item and returns the
+// remaining error (nil when everything succeeded).
+func (m *Manager) RetryCleanup(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return m.flushCleanup(ctx)
+}
+
+// CleanupStatus reports the pending cleanup count and the last cleanup error.
+func (m *Manager) CleanupStatus() (pending int, lastErr error) {
+	if m == nil {
+		return 0, nil
+	}
+	m.cleanupMu.Lock()
+	defer m.cleanupMu.Unlock()
+	return len(m.pendingCleanup), m.lastCleanupErr
+}
+
+func (m *Manager) retryPendingBestEffort(ctx context.Context) {
+	if m == nil {
+		return
+	}
+	m.cleanupMu.Lock()
+	hasPending := len(m.pendingCleanup) > 0
+	m.cleanupMu.Unlock()
+	if hasPending {
+		_ = m.flushCleanup(ctx)
+	}
 }
 
 // NewManager creates an entity gallery manager over db with bytes in store.
@@ -222,6 +364,7 @@ func getAssetTx(ctx context.Context, tx storage.Tx, kind, entityID, assetID stri
 
 // List returns an entity's gallery assets ordered by creation time then id.
 func (m *Manager) List(ctx context.Context, kind, id string) ([]Asset, error) {
+	m.retryPendingBestEffort(ctx)
 	if err := m.requireEntity(ctx, kind, id); err != nil {
 		return nil, err
 	}
@@ -270,6 +413,7 @@ func (m *Manager) Get(ctx context.Context, kind, id, assetID string) (Asset, err
 // Add validates and stores image bytes, then inserts the entity_media row.
 // The file is removed when the row insert fails.
 func (m *Manager) Add(ctx context.Context, kind, id string, data []byte, tags []string, note string) (Asset, error) {
+	m.retryPendingBestEffort(ctx)
 	store, err := m.requireStore()
 	if err != nil {
 		return Asset{}, err
@@ -325,6 +469,7 @@ func (m *Manager) Add(ctx context.Context, kind, id string, data []byte, tags []
 
 // Update replaces asset tags/note metadata with CAS on expectedRevision.
 func (m *Manager) Update(ctx context.Context, kind, id, assetID string, expectedRevision int64, tags []string, note string) (Asset, error) {
+	m.retryPendingBestEffort(ctx)
 	if err := m.requireEntity(ctx, kind, id); err != nil {
 		return Asset{}, err
 	}
@@ -382,6 +527,7 @@ func (m *Manager) Update(ctx context.Context, kind, id, assetID string, expected
 // rolls back after byte deletion (commit failure), the original bytes are
 // restored by the rollback compensation hook.
 func (m *Manager) Delete(ctx context.Context, kind, id, assetID string, expectedRevision int64) error {
+	m.retryPendingBestEffort(ctx)
 	store, err := m.requireStore()
 	if err != nil {
 		return err
@@ -441,6 +587,7 @@ func (m *Manager) Delete(ctx context.Context, kind, id, assetID string, expected
 // OpenAsset returns an open file and the asset row for HTTP streaming. The
 // caller closes the returned file.
 func (m *Manager) OpenAsset(ctx context.Context, kind, id, assetID string) (*os.File, Asset, error) {
+	m.retryPendingBestEffort(ctx)
 	store, err := m.requireStore()
 	if err != nil {
 		return nil, Asset{}, err
@@ -695,9 +842,11 @@ func (m *Manager) ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id st
 	}
 	writtenSnapshot := append([]writtenImportFile(nil), written...)
 	onCommit := func() {
+		items := make([]cleanupItem, 0, len(oldToDelete))
 		for _, rel := range oldToDelete {
-			_ = store.Delete(cleanupCtx, rel)
+			items = append(items, cleanupItem{kind: cleanupFile, rel: rel})
 		}
+		m.queueCleanup(cleanupCtx, items...)
 	}
 	onRollback := func() { restoreWritten(writtenSnapshot) }
 	if err := registerTxCompensation(tx, onCommit, onRollback); err != nil {
@@ -847,8 +996,7 @@ func manifestFilePath(raw string) (string, error) {
 // Any safe kind segment is accepted so the same hook can clean non-gallery
 // entity kinds without error.
 func (m *Manager) AssetCleanerTx(ctx context.Context, tx storage.Tx, kind, id string) error {
-	store, err := m.requireStore()
-	if err != nil {
+	if _, err := m.requireStore(); err != nil {
 		return err
 	}
 	if err := validateSegment("entity kind", kind); err != nil {
@@ -865,7 +1013,7 @@ func (m *Manager) AssetCleanerTx(ctx context.Context, tx storage.Tx, kind, id st
 	}
 	cleanupCtx := context.WithoutCancel(ctx)
 	return registerTxCompensation(tx, func() {
-		_ = store.DeleteGalleryOwner(cleanupCtx, kind, id)
+		m.queueCleanup(cleanupCtx, cleanupItem{kind: cleanupGalleryOwner, ownerKind: kind, ownerID: id})
 	}, nil)
 }
 
@@ -905,11 +1053,12 @@ func (m *Manager) ResetTx(ctx context.Context, tx storage.Tx) error {
 	if len(owners) == 0 || m.store == nil {
 		return nil
 	}
-	store := m.store
 	cleanupCtx := context.WithoutCancel(ctx)
 	return registerTxCompensation(tx, func() {
+		items := make([]cleanupItem, 0, len(owners))
 		for _, o := range owners {
-			_ = store.DeleteGalleryOwner(cleanupCtx, o.kind, o.id)
+			items = append(items, cleanupItem{kind: cleanupGalleryOwner, ownerKind: o.kind, ownerID: o.id})
 		}
+		m.queueCleanup(cleanupCtx, items...)
 	}, nil)
 }

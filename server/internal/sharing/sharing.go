@@ -6,12 +6,14 @@ package sharing
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/safefs"
 )
 
 // Root names select a shared drop folder.
@@ -29,6 +31,18 @@ var allowedExtensions = map[string]bool{
 	".txt":  true,
 	".zst":  true,
 }
+
+var reservedDeviceNames = map[string]bool{
+	"con": true, "prn": true, "aux": true, "nul": true,
+	"com1": true, "com2": true, "com3": true, "com4": true, "com5": true,
+	"com6": true, "com7": true, "com8": true, "com9": true,
+	"lpt1": true, "lpt2": true, "lpt3": true, "lpt4": true, "lpt5": true,
+	"lpt6": true, "lpt7": true, "lpt8": true, "lpt9": true,
+}
+
+// afterLstatHook is a test seam invoked between Lstat and Open to exercise the
+// Lstat-open swap check; nil in production.
+var afterLstatHook func()
 
 // FileInfo is one listable shared file.
 type FileInfo struct {
@@ -98,7 +112,9 @@ func (m *Manager) rootDir(root string) (string, error) {
 	}
 }
 
-// ValidateName rejects names that are not a single safe path segment.
+// ValidateName rejects names that are not a single safe path segment and
+// rejects Windows-unsafe forms: ADS/colon, trailing spaces or dots, control
+// characters, and reserved device names (including with an extension).
 func ValidateName(name string) error {
 	if name == "" || name == "." || name == ".." {
 		return apperr.Validation("invalid shared file name", "")
@@ -106,13 +122,65 @@ func ValidateName(name string) error {
 	if strings.ContainsAny(name, "/\\") || strings.ContainsRune(name, 0) {
 		return apperr.Validation("invalid shared file name", name)
 	}
+	if strings.ContainsRune(name, ':') {
+		return apperr.Validation("invalid shared file name", name+": colon is not allowed")
+	}
+	if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
+		return apperr.Validation("invalid shared file name", name+": trailing dot or space is not allowed")
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f {
+			return apperr.Validation("invalid shared file name", name+": control character")
+		}
+	}
 	if filepath.Base(name) != name {
 		return apperr.Validation("invalid shared file name", name)
 	}
 	if strings.TrimSpace(name) != name {
 		return apperr.Validation("invalid shared file name", name)
 	}
+	base := strings.ToLower(name)
+	if idx := strings.IndexByte(base, '.'); idx >= 0 {
+		base = base[:idx]
+	}
+	if reservedDeviceNames[strings.TrimSpace(base)] {
+		return apperr.Validation("invalid shared file name", name+": reserved device name")
+	}
 	return nil
+}
+
+// verifyRoot rejects a missing, non-directory, or symlinked shared root and
+// returns os.ErrNotExist-compatible error when absent.
+func verifyRoot(dir, root string) error {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return apperr.Validation("shared folder root must not be a symlink", root)
+	}
+	if !info.IsDir() {
+		return apperr.Validation("shared folder root must be a directory", root)
+	}
+	return nil
+}
+
+// containedPath validates that name stays inside dir and returns the full
+// path after checking root and component symlink safety.
+func containedPath(dir, root, name string) (string, error) {
+	if err := verifyRoot(dir, root); err != nil {
+		return "", err
+	}
+	full := filepath.Join(dir, name)
+	rel, err := filepath.Rel(dir, full)
+	if err != nil || rel == "." || rel == ".." || filepath.IsAbs(rel) ||
+		strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", apperr.Validation("invalid shared file path", name)
+	}
+	if filepath.Dir(rel) != "." {
+		return "", apperr.Validation("invalid shared file path", name)
+	}
+	return full, nil
 }
 
 // List returns listable files in root sorted by name. Missing roots yield an
@@ -124,6 +192,12 @@ func (m *Manager) List(ctx context.Context, root string) ([]FileInfo, error) {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := verifyRoot(dir, root); err != nil {
+		if os.IsNotExist(err) {
+			return []FileInfo{}, nil
+		}
 		return nil, err
 	}
 	entries, err := os.ReadDir(dir)
@@ -157,7 +231,9 @@ func (m *Manager) List(ctx context.Context, root string) ([]FileInfo, error) {
 
 // Read returns the bytes of one shared file. Only regular, allowed-extension
 // files within the size cap are readable; everything else is rejected without
-// following symlinks.
+// following symlinks. The file is opened before verification and the handle is
+// compared to the Lstat result (os.SameFile) so an Lstat-open swap cannot
+// redirect the read.
 func (m *Manager) Read(ctx context.Context, root, name string) ([]byte, error) {
 	dir, err := m.rootDir(root)
 	if err != nil {
@@ -172,8 +248,13 @@ func (m *Manager) Read(ctx context.Context, root, name string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	full := filepath.Join(dir, name)
-	info, err := os.Lstat(full)
+	if _, err := containedPath(dir, root, name); err != nil {
+		if os.IsNotExist(err) {
+			return nil, apperr.NotFound("shared file not found")
+		}
+		return nil, err
+	}
+	info, err := safefs.Lstat(dir, name)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, apperr.NotFound("shared file not found")
@@ -189,15 +270,32 @@ func (m *Manager) Read(ctx context.Context, root, name string) ([]byte, error) {
 	if info.Size() > m.maxBytes {
 		return nil, apperr.Validation("shared file exceeds the size limit", name)
 	}
-	data, err := os.ReadFile(full)
+	if afterLstatHook != nil {
+		afterLstatHook()
+	}
+	f, finfo, err := safefs.Open(dir, name)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, apperr.NotFound("shared file not found")
 		}
+		return nil, apperr.Validation("shared file changed while opening", name)
+	}
+	defer func() { _ = f.Close() }()
+	if !safefs.SameOpenedFile(info, finfo) {
+		return nil, apperr.Validation("shared file changed while opening", name)
+	}
+	if finfo.Size() > m.maxBytes {
+		return nil, apperr.Validation("shared file exceeds the size limit", name)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, m.maxBytes+1))
+	if err != nil {
 		return nil, err
 	}
 	if int64(len(data)) > m.maxBytes {
 		return nil, apperr.Validation("shared file exceeds the size limit", name)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return data, nil
 }

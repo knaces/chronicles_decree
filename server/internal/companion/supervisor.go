@@ -20,6 +20,10 @@ import (
 	"chronicles-decree/server/internal/apperr"
 )
 
+// EnvShutdownToken is the launch environment variable carrying the per-launch
+// shutdown token. The token is never placed on the argv command line.
+const EnvShutdownToken = "CHRONICLES_SHUTDOWN_TOKEN"
+
 const (
 	shutdownGraceDefault     = 5 * time.Second
 	defaultInterval          = 5 * time.Second
@@ -70,6 +74,11 @@ type Manager struct {
 
 	shutdownGrace time.Duration
 	healthTTL     time.Duration
+
+	// opMu serializes controls, loop steps, and Healthy probes/status writes
+	// so launches, shutdowns, and status updates never interleave.
+	opMu    sync.Mutex
+	closeMu sync.Mutex
 
 	mu             sync.Mutex
 	status         Status
@@ -201,14 +210,31 @@ func (m *Manager) Close(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	m.closeMu.Lock()
+	defer m.closeMu.Unlock()
+
+	// Stop the loop from scheduling new steps, then wait for any in-flight
+	// control/step/probe to finish before marking closed.
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
 		return nil
 	}
+	cancel := m.loopCancel
+	m.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+
+	m.opMu.Lock()
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		m.opMu.Unlock()
+		return nil
+	}
 	m.closed = true
 	m.paused = true
-	cancel := m.loopCancel
 	proc := m.process
 	token := m.currentToken
 	m.process = nil
@@ -222,9 +248,8 @@ func (m *Manager) Close(ctx context.Context) error {
 	}
 	close(m.done)
 	m.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
+	m.opMu.Unlock()
+
 	var err error
 	if proc != nil {
 		err = m.shutdownChild(ctx, proc, token, m.shutdownGrace)
@@ -260,6 +285,8 @@ func (m *Manager) Healthy(ctx context.Context) bool {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
@@ -283,6 +310,10 @@ func (m *Manager) Healthy(ctx context.Context) bool {
 	}
 	probeNow := m.clock()
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return false
+	}
 	m.lastProbeAt = probeNow
 	m.status.LastProbeAt = probeNow.UnixMilli()
 	if err == nil {
@@ -312,6 +343,8 @@ func (m *Manager) StartManaged(ctx context.Context) (Status, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
 	m.mu.Lock()
 	cfg := m.cfg
 	closed := m.closed
@@ -339,7 +372,7 @@ func (m *Manager) StartManaged(ctx context.Context) (Status, error) {
 	m.backoffUntil = time.Time{}
 	m.status.BackoffUntil = 0
 	m.mu.Unlock()
-	m.step(ctx)
+	m.stepLocked(ctx)
 	return m.Status(), nil
 }
 
@@ -352,6 +385,8 @@ func (m *Manager) StopManaged(ctx context.Context) (Status, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
 	m.mu.Lock()
 	cfg := m.cfg
 	closed := m.closed
@@ -399,6 +434,8 @@ func (m *Manager) RestartManaged(ctx context.Context) (Status, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
 	m.mu.Lock()
 	cfg := m.cfg
 	closed := m.closed
@@ -438,13 +475,21 @@ func (m *Manager) RestartManaged(ctx context.Context) (Status, error) {
 	if proc != nil {
 		_ = m.shutdownChild(ctx, proc, token, m.shutdownGrace)
 	}
-	m.step(ctx)
+	m.stepLocked(ctx)
 	return m.Status(), nil
 }
 
-// step performs one supervision iteration: probe, update status, and either
-// launch, wait, restart with backoff, or remain external/disabled.
+// step performs one supervision iteration under the operation lock.
 func (m *Manager) step(ctx context.Context) {
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	m.stepLocked(ctx)
+}
+
+// stepLocked performs one supervision iteration: probe, update status, and
+// either launch, wait, restart with backoff, or remain external/disabled.
+// Caller holds opMu.
+func (m *Manager) stepLocked(ctx context.Context) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -709,7 +754,7 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 		token = m.newToken()
 	}
 	args := append([]string{}, py.Args...)
-	args = append(args, script, "--host", cfg.Host, "--port", strconv.Itoa(cfg.Port), "--shutdown-token", token)
+	args = append(args, script, "--host", cfg.Host, "--port", strconv.Itoa(cfg.Port))
 	spec := launchSpec{
 		Path:          py.Path,
 		Args:          args,
@@ -874,9 +919,18 @@ func (p *realProcess) Kill() error {
 	return nil
 }
 
+func companionLaunchEnv(spec launchSpec, base []string) []string {
+	env := append([]string{}, base...)
+	env = append(env, "PYTHONUNBUFFERED=1")
+	if spec.ShutdownToken != "" {
+		env = append(env, EnvShutdownToken+"="+spec.ShutdownToken)
+	}
+	return env
+}
+
 func (m *Manager) launchReal(spec launchSpec) (managedProcess, error) {
 	cmd := exec.Command(spec.Path, spec.Args...)
-	cmd.Env = append(os.Environ(), "PYTHONUNBUFFERED=1")
+	cmd.Env = companionLaunchEnv(spec, os.Environ())
 	cmd.Stdout = logWriter{logf: m.logf, prefix: "companion: "}
 	cmd.Stderr = logWriter{logf: m.logf, prefix: "companion: "}
 	if err := cmd.Start(); err != nil {

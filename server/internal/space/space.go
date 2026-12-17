@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"chronicles-decree/server/internal/catalog"
@@ -73,6 +74,48 @@ type Space struct {
 
 	closeOnce sync.Once
 	closeErr  error
+
+	// closing/jobPins coordinate async job lifetime pins with idle sweep and
+	// deletion without taking the space manager mutex (jobs acquire while the
+	// generation scheduler lock may be held).
+	closing atomic.Bool
+	jobPins atomic.Int64
+}
+
+// holdJob pins the space for the lifetime of one async job. It returns
+// (release, ok); ok=false means the space has already begun closing and the
+// job must not run. The release function is idempotent.
+func (s *Space) holdJob() (func(), bool) {
+	if s == nil {
+		return nil, false
+	}
+	s.jobPins.Add(1)
+	if s.closing.Load() {
+		s.jobPins.Add(-1)
+		return nil, false
+	}
+	var once sync.Once
+	return func() { once.Do(func() { s.jobPins.Add(-1) }) }, true
+}
+
+// tryBeginClosing atomically marks the space as closing only when no active
+// async job holds a pin. A racing job either sees closing and declines or is
+// observed by the post-CAS pin recheck (which backs out the marker).
+func (s *Space) tryBeginClosing() bool {
+	if s == nil {
+		return false
+	}
+	if s.jobPins.Load() > 0 {
+		return false
+	}
+	if !s.closing.CompareAndSwap(false, true) {
+		return false
+	}
+	if s.jobPins.Load() > 0 {
+		s.closing.Store(false)
+		return false
+	}
+	return true
 }
 
 // PromptSource returns the per-space prompt source for read-only scroll
@@ -95,6 +138,7 @@ func (s *Space) Close() error {
 		return nil
 	}
 	s.closeOnce.Do(func() {
+		s.closing.Store(true)
 		var errs []error
 		if s.compression != nil {
 			if err := s.compression.Close(); err != nil {

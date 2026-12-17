@@ -405,6 +405,7 @@ func TestRotateSigningKey(t *testing.T) {
 	oldKeyID := m.activeSigningKeyID()
 	oldSecret := dbString(t, m, `SELECT secret FROM signing_key WHERE id = ?`, oldKeyID)
 	s1 := setupAdmin(t, m, ci)
+	s1Ctx := authenticate(t, m, s1, ci)
 
 	clock.Advance(time.Second)
 	rot1At := clock.Now().UnixMilli()
@@ -432,9 +433,16 @@ func TestRotateSigningKey(t *testing.T) {
 		t.Fatal("rotation reused old secret")
 	}
 
-	// Old access token still verifies via the retired key.
-	if _, err := m.Authenticate(ctx(), s1.AccessToken, s1.DeviceID, ci); err != nil {
-		t.Fatalf("old token rejected after rotation: %v", err)
+	// The existing family was re-keyed to the new kid; tokens signed with the
+	// retired kid are rejected.
+	if _, err := m.Authenticate(ctx(), s1.AccessToken, s1.DeviceID, ci); !apperr.Is(err, apperr.CodeUnauthorized) {
+		t.Fatalf("old access token accepted after rotation: %v", err)
+	}
+	if got := dbString(t, m, `SELECT signing_key_id FROM session_family WHERE id = ?`, s1Ctx.FamilyID); got != rot1.ID {
+		t.Fatalf("rekeyed family signing_key_id = %q, want %q", got, rot1.ID)
+	}
+	if _, err := m.Refresh(ctx(), s1.RefreshToken, s1.DeviceID, ci); !apperr.Is(err, apperr.CodeUnauthorized) {
+		t.Fatalf("old refresh token accepted after rotation: %v", err)
 	}
 
 	// New tokens use the new kid.
@@ -451,18 +459,9 @@ func TestRotateSigningKey(t *testing.T) {
 	if got := dbString(t, m, `SELECT signing_key_id FROM session_family WHERE id = ?`, ac2.FamilyID); got != rot1.ID {
 		t.Fatalf("new family signing_key_id = %q, want %q", got, rot1.ID)
 	}
-	// Old family still refreshes with its original (now retired) key id.
-	clock.Advance(time.Second)
-	refreshed, err := m.Refresh(ctx(), s1.RefreshToken, s1.DeviceID, ci)
-	if err != nil {
-		t.Fatalf("refresh old family after rotation: %v", err)
-	}
-	pr, err := m.parseToken(refreshed.RefreshToken, tokenTypeRefresh, false)
-	if err != nil || pr.Kid != oldKeyID {
-		t.Fatalf("old family refresh kid = %q err=%v, want %q", pr.Kid, err, oldKeyID)
-	}
 
-	// Reopen loads every key including retired ones and preserves the active id.
+	// Reopen loads keys and preserves the active id; the retired-kid token is
+	// still rejected under the reopened manager.
 	m2, err := Open(db, testPolicy(), clock.Now)
 	if err != nil {
 		t.Fatalf("reopen after rotation: %v", err)
@@ -473,8 +472,8 @@ func TestRotateSigningKey(t *testing.T) {
 	if len(m2.keys) != 2 {
 		t.Fatalf("reopened loaded keys = %d, want 2", len(m2.keys))
 	}
-	if _, err := m2.Authenticate(ctx(), s1.AccessToken, s1.DeviceID, ci); err != nil {
-		t.Fatalf("old token failed under reopened manager: %v", err)
+	if _, err := m2.Authenticate(ctx(), s1.AccessToken, s1.DeviceID, ci); !apperr.Is(err, apperr.CodeUnauthorized) {
+		t.Fatalf("retired-kid token accepted under reopened manager: %v", err)
 	}
 
 	// Second rotation retires the first rotated key; its retired peers stay put.
@@ -499,9 +498,12 @@ func TestRotateSigningKey(t *testing.T) {
 	if got := dbInt(t, m, `SELECT retired_at FROM signing_key WHERE id = ?`, oldKeyID); got != rot1At {
 		t.Fatalf("original key retired_at changed to %d, want %d", got, rot1At)
 	}
-	// Token signed under the first rotated key still verifies.
-	if _, err := m2.Authenticate(ctx(), s2.AccessToken, s2.DeviceID, ci); err != nil {
-		t.Fatalf("token from first rotated key rejected after second rotation: %v", err)
+	// The second rotation re-keys s2's family; the old kid is rejected.
+	if _, err := m2.Authenticate(ctx(), s2.AccessToken, s2.DeviceID, ci); !apperr.Is(err, apperr.CodeUnauthorized) {
+		t.Fatalf("retired-kid token accepted after second rotation: %v", err)
+	}
+	if got := dbString(t, m2, `SELECT signing_key_id FROM session_family WHERE id = ?`, ac2.FamilyID); got != rot2.ID {
+		t.Fatalf("family after second rotation signing_key_id = %q, want %q", got, rot2.ID)
 	}
 	clock.Advance(time.Second)
 	s3, err := m2.Login(ctx(), "admin", "password123", ci)
@@ -744,7 +746,7 @@ func TestAuditCoversExistingSecurityOperations(t *testing.T) {
 		t.Fatalf("delete bob: %v", err)
 	}
 	clock.Advance(time.Second)
-	if err := m.ChangePassword(ctx(), ac, "password123", "newpassword1"); err != nil {
+	if err := m.ChangePassword(ctx(), ac, "password123", "newpassword1", ci); err != nil {
 		t.Fatalf("change password: %v", err)
 	}
 

@@ -102,6 +102,7 @@ type job struct {
 	poolKey         string
 	ctx             context.Context
 	cancel          context.CancelFunc
+	holdRelease     func()
 
 	// Guarded by m.mu.
 	state          string
@@ -798,6 +799,9 @@ func (m *Manager) jobViewLocked(j *job) JobView {
 
 func (m *Manager) executeJob(j *job, rec actionRecord) {
 	defer m.wg.Done()
+	if j.holdRelease != nil {
+		defer j.holdRelease()
+	}
 	var res jobResult
 	if rec.TextAction {
 		if m.opts.TextRun != nil {

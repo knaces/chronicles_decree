@@ -20,7 +20,11 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "max_body_bytes": { "type": "integer", "minimum": 1 }
+          "max_body_bytes": { "type": "integer", "minimum": 1 },
+          "trusted_proxies": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
         }
       },
       "auth": {
@@ -112,7 +116,9 @@
       "listen": "127.0.0.1:8080"
     },
     "http": {
-      "max_body_bytes": 67108864
+      "max_body_bytes": 67108864,
+      // Remote peer IPs/CIDRs whose X-Forwarded-* headers are trusted (empty = never trust forwarded headers).
+      "trusted_proxies": []
     },
     "auth": {
       // single (default) or multi

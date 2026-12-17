@@ -31,10 +31,13 @@ import (
 )
 
 type harnessOptions struct {
-	overrides    map[string]any
-	trustedProxy httpapi.ProxyTrust
-	noStatic     bool
-	logger       *slog.Logger
+	overrides        map[string]any
+	trustedProxy     httpapi.ProxyTrust
+	noStatic         bool
+	logger           *slog.Logger
+	clock            func() time.Time
+	authPolicy       *auth.Policy
+	companionEnabled bool
 }
 
 type testHarness struct {
@@ -78,12 +81,60 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 	if !ok {
 		t.Fatalf("app catalog missing")
 	}
-	clock := time.Now
+	clock := opts.clock
+	if clock == nil {
+		clock = time.Now
+	}
 	sysCfg := config.NewSystemConfig(sysDB, clock, appCat.Schema)
 	resolver := config.NewResolver(defs, sysCfg, opts.overrides)
-	authMgr, err := auth.Open(sysDB, auth.Policy{PBKDF2Iterations: 1000}, clock)
+	authPolicy := auth.Policy{PBKDF2Iterations: 1000}
+	if opts.authPolicy != nil {
+		authPolicy = *opts.authPolicy
+		if authPolicy.PBKDF2Iterations == 0 {
+			authPolicy.PBKDF2Iterations = 1000
+		}
+	}
+	authMgr, err := auth.Open(sysDB, authPolicy, clock)
 	if err != nil {
 		t.Fatalf("open auth: %v", err)
+	}
+	defaultAuthMode := "single"
+	if v, ok := config.GetPath(appCat.Values, "auth.mode"); ok {
+		if s, ok := v.(string); ok && s != "" {
+			defaultAuthMode = s
+		}
+	}
+	effectiveMode := func(tree map[string]any) string {
+		if v, ok := config.GetPath(tree, "auth.mode"); ok {
+			if s, ok := v.(string); ok && s != "" {
+				return s
+			}
+		}
+		return defaultAuthMode
+	}
+	sysCfg.AddPatchValidator(func(pctx context.Context, tx storage.Tx, current, prospective map[string]any) error {
+		if effectiveMode(prospective) == "multi" && effectiveMode(current) != "multi" {
+			if err := authMgr.CanSwitchToMultiTx(pctx, tx); err != nil {
+				return err
+			}
+		}
+		if raw, ok := config.GetPath(prospective, "http.trusted_proxies"); ok {
+			if err := httpapi.ValidateTrustedProxiesValue(raw); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	initialValues, err := resolver.Application(context.Background())
+	if err != nil {
+		t.Fatalf("resolve application config: %v", err)
+	}
+	trustedProxy := opts.trustedProxy
+	if trustedProxy == nil {
+		trustedProxy, err = httpapi.ProxyTrustFromValues(initialValues)
+		if err != nil {
+			t.Fatalf("trusted proxy config: %v", err)
+		}
 	}
 	logger := opts.logger
 	if logger == nil {
@@ -95,7 +146,7 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 		ModelInfo: modelInfo,
 		Tokenizer: tokFactory,
 	})
-	comp := companion.New(companion.Config{DataDir: dataDir}, clock, func(format string, args ...any) {
+	comp := companion.New(companion.Config{Enabled: opts.companionEnabled, DataDir: dataDir, Script: "/fake/companion.py"}, clock, func(format string, args ...any) {
 		logger.Info(fmt.Sprintf(format, args...))
 	})
 	backupMgr := backup.New(dataDir, sysDB, spaces, backup.Options{
@@ -116,20 +167,21 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 	})
 
 	deps := httpapi.Deps{
-		Auth:         authMgr,
-		Spaces:       spaces,
-		SystemConfig: sysCfg,
-		Resolver:     resolver,
-		Defaults:     defs,
-		ModelInfo:    modelInfo,
-		Prompt:       httpapi.DefaultPromptDeps(),
-		Backup:       backupMgr,
-		SysControl:   sys,
-		Companion:    comp,
-		Version:      "test-build",
-		Clock:        clock,
-		Logger:       logger,
-		TrustedProxy: opts.trustedProxy,
+		Auth:          authMgr,
+		Spaces:        spaces,
+		SystemConfig:  sysCfg,
+		Resolver:      resolver,
+		Defaults:      defs,
+		ModelInfo:     modelInfo,
+		Prompt:        httpapi.DefaultPromptDeps(),
+		Backup:        backupMgr,
+		SysControl:    sys,
+		Companion:     comp,
+		Version:       "test-build",
+		Clock:         clock,
+		Logger:        logger,
+		TrustedProxy:  trustedProxy,
+		ConfigEffects: config.DefaultAppConfigEffects(),
 	}
 	if !opts.noStatic {
 		deps.Static = statichost.New(statichost.Config{

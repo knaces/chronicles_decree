@@ -16,11 +16,12 @@ type SigningKeyInfo struct {
 	RetiredAt int64  `json:"retired_at"`
 }
 
-// RotateSigningKey retires the currently active signing key (retired_at=now)
-// and inserts a fresh random 32-byte active key in one transaction, leaving
-// exactly one active row. Retired keys stay loaded for verification of tokens
-// issued before rotation; new tokens are signed with the new key id. Records
-// key_rotated. Returns the new active key's metadata.
+// RotateSigningKey retires the currently active signing key (retired_at=now),
+// inserts a fresh random 32-byte active key, and re-keys every non-revoked
+// session family to the new key id (re-deriving its stored refresh hash) in
+// one transaction, leaving exactly one active row. Tokens signed with a
+// retired kid are rejected by the family kid check; new tokens are signed with
+// the new key id. Records key_rotated. Returns the new active key's metadata.
 func (m *Manager) RotateSigningKey(ctx context.Context) (SigningKeyInfo, error) {
 	newID, err := randomHex(randomIDBytes)
 	if err != nil {
@@ -37,6 +38,7 @@ func (m *Manager) RotateSigningKey(ctx context.Context) (SigningKeyInfo, error) 
 	defer m.keysRotateMu.Unlock()
 
 	var retiredID string
+	var rekeyed int64
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id FROM signing_key WHERE retired_at = 0 ORDER BY created_at ASC, id ASC`)
 		if err != nil {
@@ -69,7 +71,58 @@ func (m *Manager) RotateSigningKey(ctx context.Context) (SigningKeyInfo, error) 
 			newID, base64.RawStdEncoding.EncodeToString(secret), nowMs); err != nil {
 			return err
 		}
-		detail := map[string]any{"key_id": newID}
+		// Re-key every non-revoked family to the new kid and refresh hash so
+		// retired kids no longer validate for existing families.
+		famRows, err := tx.Query(ctx, `SELECT `+familyColumns+` FROM session_family WHERE revoked_at = 0 ORDER BY id ASC`)
+		if err != nil {
+			return err
+		}
+		var families []familyRow
+		for famRows.Next() {
+			f, err := scanFamily(famRows)
+			if err != nil {
+				famRows.Close()
+				return err
+			}
+			families = append(families, f)
+		}
+		if err := famRows.Err(); err != nil {
+			famRows.Close()
+			return err
+		}
+		if err := famRows.Close(); err != nil {
+			return err
+		}
+		for _, f := range families {
+			next := f
+			next.SigningKeyID = newID
+			next.GraceUntil = 0
+			next.UpdatedAt = nowMs
+			winning, err := signTokenWithSecret(tokenPayload{
+				T:   tokenTypeRefresh,
+				Kid: newID,
+				Sub: next.AccountID,
+				Fam: next.ID,
+				Dev: next.DeviceID,
+				Gen: next.Generation,
+				Iat: next.IssuedAt,
+				Exp: next.ExpiresAt,
+			}, secret)
+			if err != nil {
+				return apperr.Internal(err)
+			}
+			matched, err := storage.ExecCAS(ctx, tx,
+				`UPDATE session_family SET signing_key_id = ?, refresh_hash = ?, grace_until = 0, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
+				newID, sha256Hex(winning), nowMs, f.ID, f.Revision)
+			if err != nil {
+				return err
+			}
+			if !matched {
+				return apperr.Conflict("session was modified concurrently", nil)
+			}
+			rekeyed++
+		}
+		detail := map[string]any{"key_id": newID, "rekeyed_families": rekeyed}
 		if retiredID != "" {
 			detail["retired_key_id"] = retiredID
 		}

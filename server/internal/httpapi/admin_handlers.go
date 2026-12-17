@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"sort"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/auth"
@@ -60,15 +61,18 @@ func (h *handlers) deleteAccount(c *Call, req DeleteAccountRequest) (Empty, erro
 	}
 	id := c.Params["id"]
 
-	// Validate through the auth owner before removing space files so a
-	// rejected delete (stale revision, last active admin) never destroys data.
+	// Validate through the auth owner before touching space files so a
+	// rejected delete (stale revision, last active admin) never closes or
+	// destroys data.
 	if err := h.deps.Auth.CheckDeleteAccount(c.Context, c.Auth, id, req.ExpectedRevision); err != nil {
 		return Empty{}, err
 	}
-	if err := h.deps.Spaces.Delete(c.Context, id); err != nil {
-		return Empty{}, err
-	}
-	if err := h.deps.Auth.DeleteAccount(c.Context, c.Auth, id, req.ExpectedRevision); err != nil {
+	// Ordered/serialized delete: close the space, commit the auth delete, and
+	// only then remove space files. A commit failure keeps files intact; a
+	// space close failure refuses before the auth row is touched.
+	if err := h.deps.Spaces.DeleteWithCommit(c.Context, id, func() error {
+		return h.deps.Auth.DeleteAccount(c.Context, c.Auth, id, req.ExpectedRevision)
+	}); err != nil {
 		return Empty{}, err
 	}
 	return Empty{}, nil
@@ -119,37 +123,64 @@ func (h *handlers) patchSystemConfig(c *Call, req SystemConfigPatchRequest) (Sys
 		return SystemConfigPatchResponse{}, err
 	}
 
-	before, err := h.deps.Resolver.Application(c.Context)
+	// Change accounting uses the unchecked merge so a pre-existing stale
+	// stored key does not prevent an admin patch from clearing it. Strict
+	// runtime reads still reject stale keys via Resolver.Application.
+	before, err := h.deps.Resolver.ApplicationUnchecked(c.Context)
 	if err != nil {
 		return SystemConfigPatchResponse{}, err
 	}
-	oldMode, _ := configString(before, "auth.mode")
-	oldListen, _ := configString(before, "server.listen")
-
-	if v, ok := config.GetPath(expanded, "auth.mode"); ok {
-		if mode, ok := v.(string); ok && mode == "multi" && oldMode != "multi" {
-			if err := h.deps.Auth.CanSwitchToMulti(c.Context); err != nil {
-				return SystemConfigPatchResponse{}, err
-			}
-		}
-	}
-
+	// Cross-aggregate checks (auth.mode -> multi, trusted proxy entries) run
+	// inside SystemConfig.Patch via registered patch validators.
 	snap, err := h.deps.SystemConfig.Patch(c.Context, req.ExpectedRevision, req.Patch, req.Clear)
 	if err != nil {
 		return SystemConfigPatchResponse{}, err
 	}
-	after, err := h.deps.Resolver.Application(c.Context)
+	after, err := h.deps.Resolver.ApplicationUnchecked(c.Context)
 	if err != nil {
 		return SystemConfigPatchResponse{}, err
 	}
 	newListen, _ := configString(after, "server.listen")
+	changed := config.ChangedLeafPaths(before, after)
+	effects := h.deps.ConfigEffects
+	if effects == nil {
+		effects = config.DefaultAppConfigEffects()
+	}
+	report := effects.Classify(changed)
+	restartRequired := false
 	if h.deps.SysControl != nil {
 		runningListen := h.deps.SysControl.Status(c.Context).Listen
-		if newListen != runningListen {
-			h.deps.SysControl.MarkRestartRequired("listen")
-		} else {
-			h.deps.SysControl.ClearRestartRequired("listen")
+		for _, reason := range report.RestartReasons {
+			if reason == "listen" {
+				if newListen != runningListen {
+					h.deps.SysControl.MarkRestartRequired("listen")
+					restartRequired = true
+				} else {
+					h.deps.SysControl.ClearRestartRequired("listen")
+				}
+				continue
+			}
+			h.deps.SysControl.MarkRestartRequired(reason)
+			restartRequired = true
 		}
+	} else if report.RestartRequired {
+		restartRequired = true
+	}
+	if h.deps.Auth != nil {
+		detail := map[string]any{
+			"actor_id":         c.Auth.Account.ID,
+			"revision":         snap.Revision,
+			"patch_keys":       flattenPatchPaths(expanded),
+			"clear":            append([]string(nil), req.Clear...),
+			"restart_required": restartRequired,
+		}
+		if len(changed) > 0 {
+			detail["changed"] = changed
+		}
+		if len(report.RestartReasons) > 0 {
+			detail["restart_reasons"] = report.RestartReasons
+		}
+		h.deps.Auth.RecordAudit(c.Context, c.Auth.Account.ID, auth.AuditEventSystemConfigPatched, detail)
 	}
 	values := snap.Values
 	if values == nil {
@@ -158,6 +189,41 @@ func (h *handlers) patchSystemConfig(c *Call, req SystemConfigPatchRequest) (Sys
 	return SystemConfigPatchResponse{
 		Values:          values,
 		Revision:        snap.Revision,
-		RestartRequired: newListen != oldListen,
+		RestartRequired: restartRequired,
 	}, nil
+}
+
+// flattenPatchPaths returns dotted paths of patch leaves (including nil
+// deletion markers) for non-secret audit metadata.
+func flattenPatchPaths(patch map[string]any) []string {
+	out := []string{}
+	var walk func(prefix string, m map[string]any)
+	walk = func(prefix string, m map[string]any) {
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			path := k
+			if prefix != "" {
+				path = prefix + "." + k
+			}
+			if child, ok := m[k].(map[string]any); ok && m[k] != nil {
+				walk(path, child)
+				continue
+			}
+			out = append(out, path)
+		}
+	}
+	walk("", patch)
+	return out
+}
+
+func (h *handlers) recordAdminAudit(c *Call, event string, detail map[string]any) {
+	if h.deps.Auth == nil || c == nil {
+		return
+	}
+	accountID := c.Auth.Account.ID
+	h.deps.Auth.RecordAudit(c.Context, accountID, event, detail)
 }

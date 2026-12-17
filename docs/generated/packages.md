@@ -34,7 +34,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/lore` | internal/apperr, internal/library, internal/promptscope |
 | `internal/lorebook` | internal/apperr, internal/identity, internal/library, internal/storage |
 | `internal/macros` | - |
-| `internal/media` | internal/apperr, internal/bundle, internal/library, internal/storage |
+| `internal/media` | internal/apperr, internal/bundle, internal/library, internal/safefs, internal/storage |
 | `internal/modelinfo` | - |
 | `internal/notify` | - |
 | `internal/party` | internal/apperr, internal/chat, internal/notify, internal/promptscope, internal/scroll, internal/storage, internal/values |
@@ -43,10 +43,11 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/provider` | internal/api, internal/apperr, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values |
 | `internal/quickreply` | internal/apperr, internal/commands, internal/library, internal/storage |
 | `internal/regex` | internal/macros |
+| `internal/safefs` | - |
 | `internal/scroll` | internal/apperr, internal/lore, internal/macros, internal/promptscope, internal/regex, internal/values |
 | `internal/secrets` | internal/apperr, internal/storage |
 | `internal/seed` | internal/apperr, internal/config, internal/defaults, internal/promptbook, internal/storage, internal/values |
-| `internal/sharing` | internal/apperr |
+| `internal/sharing` | internal/apperr, internal/safefs |
 | `internal/space` | internal/api, internal/apperr, internal/catalog, internal/character, internal/chat, internal/commands, internal/compress, internal/compressor, internal/config, internal/defaults, internal/extensions, internal/generation, internal/guided, internal/images, internal/library, internal/lore, internal/lorebook, internal/media, internal/modelinfo, internal/notify, internal/party, internal/promptbook, internal/promptscope, internal/provider, internal/quickreply, internal/regex, internal/scroll, internal/secrets, internal/seed, internal/sharing, internal/storage, internal/tokenizer, internal/uistate, internal/universe, internal/values |
 | `internal/statichost` | - |
 | `internal/storage` | - |

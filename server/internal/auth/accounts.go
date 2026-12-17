@@ -481,18 +481,29 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 // CanSwitchToMulti requires every active account to have a password and no
 // pending invitation for an active account.
 func (m *Manager) CanSwitchToMulti(ctx context.Context) error {
+	var err error
+	readErr := m.db.Read(ctx, func(tx storage.Tx) error {
+		err = m.CanSwitchToMultiTx(ctx, tx)
+		return err
+	})
+	if readErr != nil {
+		return normalizeErr(readErr)
+	}
+	return normalizeErr(err)
+}
+
+// CanSwitchToMultiTx is the transaction-scoped switch check used by system
+// config patch validators so the check and the mode write are atomic.
+func (m *Manager) CanSwitchToMultiTx(ctx context.Context, tx storage.Tx) error {
 	nowMs := m.now().UnixMilli()
 	var passwordless, pending int64
-	err := m.db.Read(ctx, func(tx storage.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM account WHERE active = 1 AND password_hash = ''`).Scan(&passwordless); err != nil {
-			return err
-		}
-		return tx.QueryRow(ctx,
-			`SELECT COUNT(*) FROM invitation i JOIN account a ON a.id = i.account_id WHERE i.accepted_at = 0 AND i.expires_at > ? AND a.active = 1`,
-			nowMs).Scan(&pending)
-	})
-	if err != nil {
-		return normalizeErr(err)
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM account WHERE active = 1 AND password_hash = ''`).Scan(&passwordless); err != nil {
+		return err
+	}
+	if err := tx.QueryRow(ctx,
+		`SELECT COUNT(*) FROM invitation i JOIN account a ON a.id = i.account_id WHERE i.accepted_at = 0 AND i.expires_at > ? AND a.active = 1`,
+		nowMs).Scan(&pending); err != nil {
+		return err
 	}
 	if passwordless == 0 && pending == 0 {
 		return nil

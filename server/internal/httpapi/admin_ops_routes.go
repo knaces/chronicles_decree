@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/auth"
 	"chronicles-decree/server/internal/companion"
 	"chronicles-decree/server/internal/syscontrol"
 )
@@ -49,6 +50,7 @@ func (h *handlers) adminRestart(c *Call, _ Empty) (AdminOpsAcceptedResponse, err
 		return AdminOpsAcceptedResponse{}, apperr.Internal(errors.New("httpapi: syscontrol manager is not configured"))
 	}
 	h.deps.SysControl.RequestRestart()
+	h.recordAdminAudit(c, auth.AuditEventRestartRequested, map[string]any{"reason": "admin_restart"})
 	return AdminOpsAcceptedResponse{Accepted: true}, nil
 }
 
@@ -57,6 +59,7 @@ func (h *handlers) adminRelisten(c *Call, _ Empty) (AdminOpsAcceptedResponse, er
 		return AdminOpsAcceptedResponse{}, apperr.Internal(errors.New("httpapi: syscontrol manager is not configured"))
 	}
 	h.deps.SysControl.RequestRelisten()
+	h.recordAdminAudit(c, auth.AuditEventRelistenRequested, map[string]any{"reason": "admin_relisten"})
 	return AdminOpsAcceptedResponse{Accepted: true}, nil
 }
 
@@ -83,6 +86,12 @@ func (h *handlers) adminCompanionAction(c *Call, _ Empty) (CompanionActionRespon
 	if err != nil {
 		return CompanionActionResponse{}, err
 	}
+	h.recordAdminAudit(c, auth.AuditEventCompanionControlled, map[string]any{
+		"action":  action,
+		"state":   string(st.State),
+		"managed": st.Managed,
+		"running": st.Running,
+	})
 	return CompanionActionResponse{Status: st}, nil
 }
 

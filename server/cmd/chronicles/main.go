@@ -42,6 +42,7 @@ var version = "dev"
 const (
 	envData           = "CHRONICLES_DATA"
 	envListen         = "CHRONICLES_LISTEN"
+	envTrustedProxies = "CHRONICLES_TRUSTED_PROXIES"
 	envDefaults       = "CHRONICLES_DEFAULTS"
 	envThemes         = "CHRONICLES_THEMES"
 	envDefaultTheme   = "CHRONICLES_DEFAULT_THEME"
@@ -56,6 +57,8 @@ type options struct {
 	dataDir             string
 	listen              string
 	listenSet           bool
+	trustedProxies      []string
+	trustedProxiesSet   bool
 	defaultsDir         string
 	themesDir           string
 	defaultTheme        string
@@ -193,6 +196,13 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 	if opts.listenSet {
 		overrides = map[string]any{"server.listen": opts.listen}
 	}
+	if opts.trustedProxiesSet {
+		proxies := make([]any, 0, len(opts.trustedProxies))
+		for _, entry := range opts.trustedProxies {
+			proxies = append(proxies, entry)
+		}
+		overrides["http.trusted_proxies"] = proxies
+	}
 	resolver := config.NewResolver(defs, sysCfg, overrides)
 	appValues, err := resolver.Application(ctx)
 	if err != nil {
@@ -202,12 +212,47 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 	if !ok || strings.TrimSpace(listenAddr) == "" {
 		return false, errors.New("application config: server.listen is not configured")
 	}
+	trustedProxy, err := httpapi.ProxyTrustFromValues(appValues)
+	if err != nil {
+		return false, fmt.Errorf("application config: %w", err)
+	}
 
 	// 5. Auth manager with policy from resolved application config.
 	authMgr, err := auth.Open(sysDB, policyFromApp(appValues), clock)
 	if err != nil {
 		return false, fmt.Errorf("open auth manager: %w", err)
 	}
+
+	// System config patch validators run inside the patch transaction:
+	// auth.mode -> multi is checked atomically against accounts/invitations and
+	// http.trusted_proxies is validated before commit.
+	defaultAuthMode := "single"
+	if v, ok := config.GetPath(appCatalog.Values, "auth.mode"); ok {
+		if s, ok := v.(string); ok && s != "" {
+			defaultAuthMode = s
+		}
+	}
+	effectiveMode := func(tree map[string]any) string {
+		if v, ok := config.GetPath(tree, "auth.mode"); ok {
+			if s, ok := v.(string); ok && s != "" {
+				return s
+			}
+		}
+		return defaultAuthMode
+	}
+	sysCfg.AddPatchValidator(func(pctx context.Context, tx storage.Tx, current, prospective map[string]any) error {
+		if effectiveMode(prospective) == "multi" && effectiveMode(current) != "multi" {
+			if err := authMgr.CanSwitchToMultiTx(pctx, tx); err != nil {
+				return err
+			}
+		}
+		if raw, ok := config.GetPath(prospective, "http.trusted_proxies"); ok {
+			if err := httpapi.ValidateTrustedProxiesValue(raw); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 
 	// 6. Shared model info/tokenizer services, space manager, companion,
 	// backup, and runtime status/control.
@@ -269,20 +314,22 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		Fallback: opts.staticFallback,
 	})
 	edge := httpapi.NewServer(httpapi.Deps{
-		Auth:         authMgr,
-		Spaces:       spaceMgr,
-		SystemConfig: sysCfg,
-		Resolver:     resolver,
-		Defaults:     defs,
-		Static:       staticHost,
-		ModelInfo:    modelInfo,
-		Backup:       backupMgr,
-		SysControl:   sys,
-		Companion:    compMgr,
-		Prompt:       httpapi.DefaultPromptDeps(),
-		Version:      version,
-		Clock:        clock,
-		Logger:       logger,
+		Auth:          authMgr,
+		Spaces:        spaceMgr,
+		SystemConfig:  sysCfg,
+		Resolver:      resolver,
+		Defaults:      defs,
+		Static:        staticHost,
+		ModelInfo:     modelInfo,
+		Backup:        backupMgr,
+		SysControl:    sys,
+		Companion:     compMgr,
+		Prompt:        httpapi.DefaultPromptDeps(),
+		Version:       version,
+		Clock:         clock,
+		Logger:        logger,
+		TrustedProxy:  trustedProxy,
+		ConfigEffects: config.DefaultAppConfigEffects(),
 	})
 
 	// 8. Listen and serve.
@@ -371,6 +418,7 @@ func parseOptions(args []string) (options, error) {
 
 	dataFlag := fs.String("data", "", "data directory")
 	listenFlag := fs.String("listen", "", "listen address (host:port)")
+	trustedProxiesFlag := fs.String("trusted-proxies", "", "comma-separated trusted proxy IPs/CIDRs for forwarded headers")
 	defaultsFlag := fs.String("defaults", "", "shipped defaults directory")
 	themesFlag := fs.String("themes", "", "themes root directory")
 	defaultThemeFlag := fs.String("default-theme", "", "default theme id")
@@ -405,6 +453,20 @@ func parseOptions(args []string) (options, error) {
 	if strings.TrimSpace(listenVal) != "" {
 		opts.listen = listenVal
 		opts.listenSet = true
+	}
+
+	proxiesVal := resolveString("trusted-proxies", visited, *trustedProxiesFlag, envTrustedProxies, "")
+	if visited["trusted-proxies"] || strings.TrimSpace(proxiesVal) != "" {
+		entries := []string{}
+		if strings.TrimSpace(proxiesVal) != "" {
+			for _, part := range strings.Split(proxiesVal, ",") {
+				if trimmed := strings.TrimSpace(part); trimmed != "" {
+					entries = append(entries, trimmed)
+				}
+			}
+		}
+		opts.trustedProxies = entries
+		opts.trustedProxiesSet = true
 	}
 
 	fallback, err := resolveBool("static-fallback", visited, *staticFallbackFlag, envStaticFallback, true)
@@ -481,6 +543,7 @@ func policyFromApp(values map[string]any) auth.Policy {
 	}
 	if n, ok := configInt(values, "auth.refresh_grace_seconds"); ok && n >= 0 {
 		p.Grace = time.Duration(n) * time.Second
+		p.GraceSet = true
 	}
 	if n, ok := configInt(values, "auth.invite_ttl_seconds"); ok && n > 0 {
 		p.InviteTTL = time.Duration(n) * time.Second

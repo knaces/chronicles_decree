@@ -10,7 +10,8 @@
 ## Server supervision
 
 - Startup is asynchronous: Python and venv resolution and launch never block listening. Probes prefer explicit config -> configured/default venv -> platform python -> `python3/python`, verifying the `llmlingua` import with a timeout.
-- The supervisor probes `/health` periodically, separates liveness (restartable) from readiness (never kill a running-but-unready process), applies startup grace and restart backoff, launches with a random shutdown token, and cleans up via job object on Windows; external sidecars are never killed or shut down.
+- The supervisor probes `/health` periodically, separates liveness (restartable) from readiness (never kill a running-but-unready process), applies startup grace and restart backoff, launches with a random shutdown token passed by environment (`CHRONICLES_SHUTDOWN_TOKEN`, never argv), and cleans up via job object on Windows; external sidecars are never killed or shut down.
+- Controls (`StartManaged`/`StopManaged`/`RestartManaged`), the periodic loop step, and `Healthy` probes share one operation lock so launches never duplicate, probes are single-flight, and Close blocks in-flight steps without post-Close status overwrites.
 - One status owner: supervisor, compressor service, degraded banner, and admin controls read one health/status model (no per-profile duplicate health caches).
 
 ## Compression service

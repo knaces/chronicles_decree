@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
@@ -13,13 +14,43 @@ import (
 	"chronicles-decree/server/internal/storage"
 )
 
+// SystemPatchValidator validates the prospective system config override tree
+// inside the patch transaction before any row is written. It receives the
+// current and prospective override trees and the write tx so cross-aggregate
+// invariants (for example auth mode switches) are atomic with the patch.
+type SystemPatchValidator func(ctx context.Context, tx storage.Tx, current, prospective map[string]any) error
+
 // SystemConfig is the single writer of system_config rows (system DB). Each
 // leaf key is one row addressed by its dotted path, validated against the app
 // catalog root schema.
 type SystemConfig struct {
-	db     *storage.DB
-	clock  func() time.Time
-	schema defaults.Schema
+	db         *storage.DB
+	clock      func() time.Time
+	schema     defaults.Schema
+	mu         sync.RWMutex
+	validators []SystemPatchValidator
+}
+
+// AddPatchValidator registers a validator run inside every Patch transaction
+// before rows are written. Nil validators are ignored.
+func (s *SystemConfig) AddPatchValidator(fn SystemPatchValidator) {
+	if s == nil || fn == nil {
+		return
+	}
+	s.mu.Lock()
+	s.validators = append(s.validators, fn)
+	s.mu.Unlock()
+}
+
+func (s *SystemConfig) patchValidatorsSnapshot() []SystemPatchValidator {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if len(s.validators) == 0 {
+		return nil
+	}
+	out := make([]SystemPatchValidator, len(s.validators))
+	copy(out, s.validators)
+	return out
 }
 
 // NewSystemConfig builds a system-config manager bound to the system-tier DB
@@ -129,7 +160,7 @@ func (s *SystemConfig) revisionTx(ctx context.Context, tx storage.Tx) (int64, in
 // same transaction. A mismatch returns an apperr conflict carrying the current
 // snapshot.
 func (s *SystemConfig) Patch(ctx context.Context, expectedRevision int64, patch map[string]any, clear []string) (ConfigSnapshot, error) {
-	if err := s.schema.ValidatePatch(patch, clear); err != nil {
+	if err := s.schema.ValidatePatchKeys(patch); err != nil {
 		return ConfigSnapshot{}, apperr.Validation("invalid system config patch", err.Error())
 	}
 	expanded, err := ExpandPatch(patch)
@@ -155,6 +186,22 @@ func (s *SystemConfig) Patch(ctx context.Context, expectedRevision int64, patch 
 				Revision:  currRev,
 				UpdatedAt: currUpdated,
 			})
+		}
+		currentTree, err := s.getAllTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if err := validateClearPaths(s.schema, clear, currentTree); err != nil {
+			return apperr.Validation("invalid system config patch", err.Error())
+		}
+		prospective := ApplyClear(Merge(currentTree, expanded), clear)
+		for _, validate := range s.patchValidatorsSnapshot() {
+			if verr := validate(ctx, tx, currentTree, prospective); verr != nil {
+				if _, ok := apperr.From(verr); ok {
+					return verr
+				}
+				return apperr.Internal(verr)
+			}
 		}
 		now := s.clock().UnixMilli()
 		newRev := expectedRevision + 1

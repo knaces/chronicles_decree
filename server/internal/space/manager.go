@@ -52,6 +52,11 @@ type Options struct {
 	CompanionHealthy func(ctx context.Context) bool
 }
 
+// ErrOpenFailed wraps every failure to open a profile space (unreadable or
+// corrupt database, newer schema, bad secret key, bootstrap failure). The HTTP
+// edge maps it to 503 so a broken profile space never looks like a server bug.
+var ErrOpenFailed = errors.New("space: open failed")
+
 type spaceEntry struct {
 	space    *Space
 	busy     int
@@ -74,6 +79,9 @@ type Manager struct {
 
 	mu     sync.Mutex
 	spaces map[string]*spaceEntry
+	// deleting reserves an account while its auth row is being deleted and
+	// its space directory cleanup is running; BeginUse/Delete report Busy.
+	deleting map[string]bool
 }
 
 // NewManager builds a space manager rooted at dataDir. The clock is used for
@@ -105,6 +113,7 @@ func NewManager(dataDir string, defs *defaults.Manager, clock func() time.Time, 
 		ownsModelInfo: ownsModelInfo,
 		tokenizers:    tokenizers,
 		spaces:        make(map[string]*spaceEntry),
+		deleting:      make(map[string]bool),
 	}
 }
 
@@ -120,6 +129,9 @@ func (m *Manager) BeginUse(ctx context.Context, accountID string) (*Space, func(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	if m.deleting[accountID] {
+		return nil, nil, apperr.Busy("space is being deleted")
+	}
 	now := m.clock()
 	if err := m.sweepLocked(now); err != nil {
 		return nil, nil, err
@@ -133,7 +145,7 @@ func (m *Manager) BeginUse(ctx context.Context, accountID string) (*Space, func(
 
 	sp, err := m.openLocked(ctx, accountID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("%w: %w", ErrOpenFailed, err)
 	}
 	entry := &spaceEntry{space: sp, busy: 1, lastUsed: now}
 	m.spaces[accountID] = entry
@@ -361,6 +373,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	}
 	commandRegistry.SetDataExecutor(chatManager)
 	commandRegistry.SetStoreExecutor(extMgr)
+	var sp *Space
 	genManager, err = generation.New(generation.Options{
 		Clock:              m.clock,
 		DB:                 db,
@@ -379,6 +392,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		ValidateAction:     composeValidateAction(imagesMgr, func() *guided.Manager { return guidedMgr }),
 		PrepareAction:      imagesMgr.PrepareAction,
 		TargetLockResolver: imagesMgr.ResolveTargetLock,
+		JobHold: func() (func(), bool) {
+			return sp.holdJob()
+		},
 	})
 	if err != nil {
 		return fail(fmt.Errorf("space: build generation manager for %q: %w", accountID, err))
@@ -413,7 +429,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	})
 	notifyStop, notifyDone := startChangeSubscriber(bus, scrollEngine)
 
-	sp := &Space{
+	sp = &Space{
 		AccountID:    accountID,
 		DB:           db,
 		Profile:      profile,
@@ -463,6 +479,9 @@ func (m *Manager) sweepLocked(now time.Time) error {
 		if now.Sub(entry.lastUsed) < m.opts.IdleTTL {
 			continue
 		}
+		if !entry.space.tryBeginClosing() {
+			continue
+		}
 		delete(m.spaces, id)
 		if err := entry.space.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("space: close idle space %q: %w", id, err))
@@ -471,30 +490,68 @@ func (m *Manager) sweepLocked(now time.Time) error {
 	return errors.Join(errs...)
 }
 
-// Delete removes an account's profile space. It refuses pinned spaces with
-// apperr.Busy, closes the DB handle before removing <dataDir>/users/<id>, and
-// is idempotent when the space does not exist.
+// Delete removes an account's profile space without any external commit step.
+// It refuses pinned spaces with apperr.Busy, closes the DB handle before
+// removing <dataDir>/users/<id>, and is idempotent when the space does not
+// exist.
 func (m *Manager) Delete(ctx context.Context, accountID string) error {
+	return m.DeleteWithCommit(ctx, accountID, nil)
+}
+
+// DeleteWithCommit removes an account's profile space in an ordered,
+// serialized sequence:
+//  1. validate and reserve the account (refusing busy spaces with apperr.Busy);
+//  2. close the open space handle; a close failure leaves files untouched;
+//  3. run commit (for example the auth account delete transaction); a commit
+//     failure releases the reservation and keeps all space files intact;
+//  4. remove the space directory only after commit succeeds, reporting a
+//     cleanup failure as an error (the account row is already gone).
+//
+// While reserved, BeginUse and concurrent Delete for the account report Busy.
+func (m *Manager) DeleteWithCommit(ctx context.Context, accountID string, commit func() error) error {
 	if err := validateAccountID(accountID); err != nil {
 		return err
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	var errs []error
-	if entry, ok := m.spaces[accountID]; ok {
-		if entry.busy > 0 {
+	if m.deleting[accountID] {
+		m.mu.Unlock()
+		return apperr.Busy("space is being deleted")
+	}
+	var entry *spaceEntry
+	if existing, ok := m.spaces[accountID]; ok {
+		if existing.busy > 0 || !existing.space.tryBeginClosing() {
+			m.mu.Unlock()
 			return apperr.Busy("space is in use")
 		}
+		entry = existing
 		delete(m.spaces, accountID)
+	}
+	m.deleting[accountID] = true
+	m.mu.Unlock()
+
+	releaseReservation := func() {
+		m.mu.Lock()
+		delete(m.deleting, accountID)
+		m.mu.Unlock()
+	}
+	if entry != nil {
 		if err := entry.space.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("space: close %q: %w", accountID, err))
+			releaseReservation()
+			return fmt.Errorf("space: close %q: %w", accountID, err)
+		}
+	}
+	if commit != nil {
+		if err := commit(); err != nil {
+			releaseReservation()
+			return err
 		}
 	}
 	if err := os.RemoveAll(ProfileDir(m.dataDir, accountID)); err != nil {
-		errs = append(errs, fmt.Errorf("space: remove space directory for %q: %w", accountID, err))
+		releaseReservation()
+		return fmt.Errorf("space: remove space directory for %q: %w", accountID, err)
 	}
-	return errors.Join(errs...)
+	releaseReservation()
+	return nil
 }
 
 // Close closes and forgets every open space (including pinned ones) and joins

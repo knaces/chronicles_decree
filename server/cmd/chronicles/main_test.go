@@ -12,6 +12,41 @@ import (
 	"chronicles-decree/server/internal/companion"
 )
 
+func TestParseOptionsTrustedProxies(t *testing.T) {
+	t.Setenv(envTrustedProxies, "127.0.0.1, 10.0.0.0/8")
+	opts, err := parseOptions(nil)
+	if err != nil {
+		t.Fatalf("parseOptions: %v", err)
+	}
+	if !opts.trustedProxiesSet || len(opts.trustedProxies) != 2 || opts.trustedProxies[0] != "127.0.0.1" || opts.trustedProxies[1] != "10.0.0.0/8" {
+		t.Fatalf("trusted proxies from env = %+v (set=%v)", opts.trustedProxies, opts.trustedProxiesSet)
+	}
+	opts, err = parseOptions([]string{"-trusted-proxies", "192.168.0.0/16"})
+	if err != nil {
+		t.Fatalf("parseOptions flag: %v", err)
+	}
+	if !opts.trustedProxiesSet || len(opts.trustedProxies) != 1 || opts.trustedProxies[0] != "192.168.0.0/16" {
+		t.Fatalf("trusted proxies from flag = %+v", opts.trustedProxies)
+	}
+	// Explicit empty flag clears trust.
+	opts, err = parseOptions([]string{"-trusted-proxies", ""})
+	if err != nil {
+		t.Fatalf("parseOptions empty flag: %v", err)
+	}
+	if !opts.trustedProxiesSet || len(opts.trustedProxies) != 0 {
+		t.Fatalf("trusted proxies empty flag = %+v (set=%v)", opts.trustedProxies, opts.trustedProxiesSet)
+	}
+}
+
+func TestPolicyFromAppExplicitGraceZero(t *testing.T) {
+	p := policyFromApp(map[string]any{
+		"auth": map[string]any{"refresh_grace_seconds": float64(0)},
+	})
+	if !p.GraceSet || p.Grace != 0 {
+		t.Fatalf("explicit grace zero policy = %+v", p)
+	}
+}
+
 func TestCompressionStatusFromUsesProviderSelection(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/health" {

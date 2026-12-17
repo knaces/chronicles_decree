@@ -10,7 +10,7 @@ python compressor_server.py --host 127.0.0.1 --port 8099 --device cpu --preload 
 
 - `--host` defaults to loopback (`127.0.0.1`); non-loopback binds log a warning because the sidecar has no auth or TLS.
 - `--port` defaults to 8099; `--device` is `cpu` or `cuda`; `--preload` is repeatable (models otherwise load lazily on first request).
-- `--shutdown-token <token>` enables `POST /shutdown`; an empty token disables the endpoint (403).
+- `CHRONICLES_SHUTDOWN_TOKEN=<token>` in the environment enables `POST /shutdown`; absent/empty disables the endpoint (403); the token is never passed on argv.
 - Model aliases: `default` and `mbert` resolve to `microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank`; full model ids are accepted.
 - Inference is serialized under one lock per sidecar; models are cached per `(model, quantize)` pair.
 
@@ -23,7 +23,7 @@ python compressor_server.py --host 127.0.0.1 --port 8099 --device cpu --preload 
 ## Server-managed mode
 
 - Defaults for autolaunch, listen address, and port live in `server/defaults/configs/app.jsonc` under `app.companion` (`autolaunch`, `listen`, `port`).
-- When launched by the server, the supervisor passes `--host`/`--port` and a random `--shutdown-token`, probes `/health`, restarts on liveness failure with backoff, treats `ready: false` as non-restartable, and sends `POST /shutdown` on exit. On Windows the child is bound to a kill-on-close job object.
+- When launched by the server, the supervisor passes `--host`/`--port`, supplies a random `CHRONICLES_SHUTDOWN_TOKEN` environment variable, probes `/health`, restarts on liveness failure with backoff, treats `ready: false` as non-restartable, and sends `POST /shutdown` on exit. On Windows the child is bound to a kill-on-close job object.
 - External sidecars are never killed or shut down; set `app.companion.autolaunch: false` when another process manages the companion.
 - Server compression works with the companion endpoint when healthy and falls back to the pure-Go heuristic otherwise; profile/server compression policy is owned by the server ([../../server/docs/companion.md](../../server/docs/companion.md)).
 

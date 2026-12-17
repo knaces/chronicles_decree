@@ -163,6 +163,20 @@ func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint
 	if m.isClosed() {
 		return apperr.Busy("generation manager is closed")
 	}
+	var holdRelease func()
+	if m.opts.JobHold != nil {
+		release, ok := m.opts.JobHold()
+		if !ok {
+			return apperr.Busy("profile space is closing")
+		}
+		holdRelease = release
+	}
+	releaseHold := func() {
+		if holdRelease != nil {
+			holdRelease()
+			holdRelease = nil
+		}
+	}
 	jobID := newJobID()
 	now := m.nowMs()
 	rev := rec.Revision
@@ -178,6 +192,7 @@ func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint
 			JobID: jobID,
 			Kind:  string(rec.Kind),
 		}); err != nil {
+			releaseHold()
 			return err
 		}
 		liveRegistered = true
@@ -198,10 +213,12 @@ func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint
 	})
 	if err != nil {
 		releaseLive()
+		releaseHold()
 		return err
 	}
 	if !updated {
 		releaseLive()
+		releaseHold()
 		return fmt.Errorf("generation: action %s state changed before start", actionID)
 	}
 
@@ -211,6 +228,8 @@ func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint
 	rec.UpdatedAt = now
 	rec.Revision = rev + 1
 	j := newJob(m, rec, jobID, now)
+	j.holdRelease = holdRelease
+	holdRelease = nil
 	j.connBucket = hint.ConnBucket
 	j.poolKey = hint.PoolKey
 	if hint.PoolKey != "" {

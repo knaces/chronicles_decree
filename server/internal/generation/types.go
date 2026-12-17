@@ -249,6 +249,12 @@ type Options struct {
 	ActionRetention    time.Duration // default 168h
 	// TextRun is a test seam for text actions; nil uses runReplyJob.
 	TextRun func(ctx context.Context, job *JobHandle) (map[string]any, error)
+	// JobHold, when non-nil, is called before a job starts and returns an
+	// idempotent release function called after the job's terminal state is
+	// published (ok=false means the owning resource is closing and the job
+	// must not run). The profile space uses it to pin itself for the lifetime
+	// of async jobs so idle sweeps and account deletion wait.
+	JobHold func() (release func(), ok bool)
 }
 
 // jobResult is the internal execution result consumed by finishJob.
