@@ -4,8 +4,8 @@
 
 ## Accounts and modes
 
-- Modes: `single` (default) and `multi`. Switching to multi requires every active/login account to have a password (pending invitations stay passwordless until accepted).
-- Passwords: PBKDF2-SHA256 with per-password salt and high iterations; minimum length; usernames trimmed, lowercased, unique case-insensitively. First-account setup is loopback-only and only when no account exists.
+- Modes: `single` (default) and `multi`. Single: first setup creates a passwordless admin; loopback clients auto-enter; switching to `multi` requires account passwords via `CanSwitchToMulti` (pending invitations stay passwordless until accepted). Multi: switching to `single` selects an active-admin account, revokes other sessions, keeps other accounts/data dormant; the last-active-admin invariant holds in both modes; promote/demote via account PATCH.
+- Passwords: PBKDF2-SHA256 with per-password salt and high iterations; minimum length; usernames trimmed, lowercased, unique case-insensitively. First-account setup is loopback-only and only when no account exists; multi accounts use passwords/invitations.
 - Invitations: one pending invite per passwordless account, 72h TTL, hashed token; acceptance atomically sets the password and consumes the invite.
 - The last active admin cannot be demoted or deleted; an admin password reset revokes every session family.
 
@@ -22,6 +22,7 @@
 
 - Unsafe methods require same-origin `Origin`/`Referer` when present; mismatches reject before routing.
 - Resolve account -> authenticate -> step-up check -> open/pin the account's space -> handle; paths address ids only within that space. No route reads another space's data.
+- In `single` mode, loopback clients auto-enter as the passwordless admin; this is explicit single-mode behavior, not a fallback auth path.
 - Login, setup, and step-up routes are the only space-less app exceptions.
 
 ## Spaces
@@ -37,7 +38,7 @@
 
 ## Admin and controls
 
-- Admin endpoints own user management, backups (list/create/delete/stage-restore), and system config changes. Listen/port writes record restart-required rather than hot-applying; auth mode applies immediately.
+- Admin endpoints own user management (account PATCH promotes/demotes under the last-active-admin guard), backups (list/create/delete/stage-restore), and system config changes. Listen/port writes record restart-required rather than hot-applying; auth mode applies immediately.
 - Admin control actions (restart, re-listen, kick-all sessions, companion control) share the system-config/status owner and never create parallel state; restart closes WAL and database handles cleanly.
 - Audit records auth/security events in `auth_audit` with non-secret metadata only (ids, flags, IP prefixes, key ids); audit writes are best-effort and never fail or roll back the security action.
 
@@ -46,7 +47,7 @@
 - No password, token plaintext, or secret plaintext is ever stored or logged.
 - One transaction covers rotation, invitation acceptance, password change plus family revocation, and account deletion ordering.
 - Every app request has exactly one resolved space; isolation is enforced at the edge, not by domain managers.
-- Wrong, expired, or stale credentials return typed errors; no fallback auth path.
+- Wrong, expired, or stale credentials return typed errors; no fallback auth path (single-mode loopback auto-enter is explicit mode behavior, not a fallback).
 
 ## Failure modes
 
@@ -56,6 +57,7 @@
 
 ## Future hooks
 
+- **D1 auth modes:** passwordless single-mode setup, loopback auto-enter, `CanSwitchToMulti` password requirement, multi->single active-admin selection with session revocation and dormant other accounts/data, account PATCH promote/demote, last-active-admin invariant.
 - **D-117:** unified verification throttling, refresh overlap returning the winning credential, family revocation on self password change by default, device strictness, key rotation/key ids, session/device management, audit surface.
 - **D-168:** admin restart, re-listen, kick-all, companion controls over the shared status owner; restart supervision semantics.
 - 1.0 gates: backup/restore, migrations, previous-format import become compatibility contracts.

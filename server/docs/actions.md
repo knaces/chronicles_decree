@@ -1,6 +1,6 @@
 # Commands and actions (fire-and-forget)
 
-**Purpose.** Give a chat deterministic, immediate in-band controls that fit LLM roleplay: user slash commands, quick replies, and commands/actions captured from model output. There is no tool-call negotiation: a command is parsed and executed once, returns a small visible result, and never becomes a second conversation loop. Provider tool calling may later be added as an opt-in adapter into the same registry, not as the primary mechanism.
+**Purpose.** Give a chat deterministic, immediate in-band controls that fit LLM roleplay: user slash commands, quick replies, and commands/actions captured from model output. The regex/command system is the flexible deterministic non-blocking automation mechanism replacing tool calling: a command is parsed and executed once, returns a small visible result, and never becomes a second conversation loop. Provider tool calling is at most an optional future adapter into the same registry, never the primary mechanism.
 
 Commands/action tags are synchronous in-band controls; queued LLM operations (send, regenerate, continue, party, cancel, image, guided) are owner **actions** submitted to the action queue in [streaming.md](streaming.md). Composer `/image` and `/party` commands submit those actions.
 
@@ -50,7 +50,7 @@ Commands/action tags are synchronous in-band controls; queued LLM operations (se
 - **D-052 action framework:** optional scripting seam (Risor), sandbox/context contract, handler ordering vs built-ins, new handlers (expressions, trackers, guided generation), streaming tag registration.
 - **D-056 character expressions:** parse an expression trigger and select a tagged gallery image through the same registry.
 - **D-119/D-031 websearch/retrieval:** optional tool adapter that dispatches into the command/action handlers; no change to fire-and-forget commands.
-- LLM provider tool calling (if added later) is an opt-in adapter mapping tool calls to registered handlers; permissions/gates apply; commands remain usable without it.
+- LLM provider tool calling (if added later) is an opt-in optional future adapter mapping tool calls to registered handlers; permissions/gates apply; commands remain usable without it and are never replaced as the mechanism.
 
 ## Dropped legacy
 

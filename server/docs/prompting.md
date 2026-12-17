@@ -16,8 +16,8 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); br
 
 | Source | Scope | Notes |
 |---|---|---|
-| Card instruction sets / post sets | scope set + toggles | `default_toggle` and `required` (required cannot be chat-disabled); surfaces user/party/universe; empty scope = every surface; unknown value rejects the write; surface filter after toggles |
-| Scenario instructions / post / greetings | scope set | Scenario overlays a universe; image textgen reads scenario instruction as user surface |
+| Card instruction sets / post sets | scope set + toggles | Structural instructions, not insertion entries; `default_toggle` and `required` (required cannot be chat-disabled); surfaces user/party/universe; empty scope = every surface; unknown value rejects the write; surface filter after toggles |
+| Scenario instructions / post / greetings | active scenario (no scope) | Scenario overlays a universe; scenario scope removed (always applies to the selected chat; surfaces remain on lore/promptbook/instruction sets/card scopes); image textgen reads scenario instruction as user surface; greetings belong to the scenario overlay; image_style layered bias injected with image generation ([images-media.md](images-media.md)) |
 | Card example, chat define, party cast | every surface | Chat define is "The user is <name>." (persona or profile name) |
 | Promptbook entries | placement instruction/post + scope set | Referenced from profile config/chat settings, never from cards; merged profile-first then chat, deduped; per-chat toggles/mutes |
 | Lore entries | every surface + per-entry `surfaces` (D-161) | Trigger scope (where to look) is separate from surfaces (where it applies); see [prompting-lore.md](prompting-lore.md) |
@@ -25,7 +25,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); br
 | Extension state (extension store) | every surface or per-definition scope | Current tracked records regenerated each pull; volatile tail; never in prefix hash ([extensions.md](extensions.md)) |
 | History and main | every surface | Grouping full_round/party_rows; main excluded from prefix hash |
 
-- Structural order, no anchor table: ordering comes from the fixed pipeline and profile layout; users configure content, scope, placement, and toggles. Author-note-style injections use **starred lorebook entries** (a chat quick-note view over transient ignore-budget entries); promptbook/scenario/card post instructions remain authored text, not a separate anchor mechanism.
+- Structural order, no anchor table: ordering comes from the fixed pipeline and profile layout; users configure content, scope, placement, and toggles. Instruction sets are structural instructions, not insertion entries; lorebook entries, character sheet blocks, and author/starred notes share one insertion spec with per-variant defaults ([prompting-lore.md](prompting-lore.md)). Author-note-style injections are starred pins over chat G1 entries plus a quick-create tail scratchpad entry (transient, ignore-budget, always-on; edits never affect the prefix cache; promotable to normal lore); promptbook/scenario/card post instructions remain authored text, not a separate anchor mechanism.
 - Macros (one pass, never recursive): `{{user}}`, `{{universe}}`, `{{self}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{firstnotuser}}`, `{{image_model}}`, command macros. Expansion stages are explicit: contributor build expands entity-bound values (`{{self}}`/card/scenario/universe references), message render expands runtime values (`{{user}}`, party rosters, `{{image_model}}`) once, the action/regex layer expands command macros, and saved text expands `{{user}}` after response rules. Missing context stays literal.
 - Regex: one request section and one response section, target sets per side; a rule mixes no sections/target families; card rules merge before profile rules; chat disables by rule id; invalid rules are skipped/reported. Request rules run per block after macros and before trimming (flags, capture-once, optional command, block groups instruction/lore/scenario/history with age windows). Response rules rewrite raw generated text before storage, collect commands, and are mirrored by the stream gate; final provider text is authoritative.
 
@@ -36,7 +36,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); br
 
 ## Profile prompt pieces
 
-- Profile config `prompting.*` supplies prompt copy; the resolver maps effective values into `scroll.Snapshot` (`PromptProfileData`): `scene.action_writer`/`image_model`/`final_instruction`/`final_role`; `party.single`/`single_sticky`/`group`/`group_sticky`/`post`/`post_piggyback`/`example`/`member_info`/`instruction_append` (`PartyPrompts.Pre` mirrors `single`, `Post` mirrors `post`); `universe.reactions`/`party_header`/`party_footer`/`party_post`/`party_post_name`/`party_final`/`party_final_name` plus `party_pacing[party_pacing_index]`; `image.textgen_pre`/`style`/`textgen_post`/`focus` + `focus_instructions[focus]` and active scenario instruction as `ImagePrompts.Scenario`.
+- Profile config `prompting.*` supplies prompt copy; the resolver maps effective values into `scroll.Snapshot` (`PromptProfileData`): `scene.action_writer`/`image_model`/`final_instruction`/`final_role`; `party.single`/`single_sticky`/`group`/`group_sticky`/`post`/`post_piggyback`/`example`/`member_info`/`instruction_append` (`PartyPrompts.Pre` mirrors `single`, `Post` mirrors `post`; `example` owns party example, card `party_example` dropped); `universe.reactions`/`party_header`/`party_footer`/`party_post`/`party_post_name`/`party_final`/`party_final_name` plus `party_pacing[party_pacing_index]`; `image.textgen_pre`/`style`/`textgen_post`/`focus` + `focus_instructions[focus]` and active scenario instruction as `ImagePrompts.Scenario`.
 - `party_pacing_index` out of range reads as index 0; missing/unknown focus instruction resolves empty; schema-validated config is still type-guarded at read.
 - `image-textgen` `image-focus` and `image-post` are volatile user blocks after extension state; prefix hash stays pre+style+scenario.
 
@@ -76,4 +76,4 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); br
 
 ## Dropped legacy
 
-- Two assembly paths; macros expanded ad hoc across owners; post/transient blocks hashed into prefix; fake transport-boundary regex ownership; legacy context fallback; inert vector config; `splitUniversePayload` dropping the action writer instead of using one compose path.
+- Two assembly paths; macros expanded ad hoc across owners; post/transient blocks hashed into prefix; fake transport-boundary regex ownership; legacy context fallback; inert vector config; `splitUniversePayload` dropping the action writer instead of using one compose path; scenario scope; second insertion implementations for character sheet blocks/starred notes.

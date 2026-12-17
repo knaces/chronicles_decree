@@ -4,7 +4,7 @@ Primary/default UI project for Chronicles Decree (theme id `default`, served at 
 
 ## Rules
 
-- **Vendor-first (use core PrimeVue-compatible OpenVue directly):** core components first; specialize only when needed and always build on vendor components/subcomponents/props/slots/pass-through (`pt`). Visual customization/polish is later; do not hand-roll widgets or a design system. New files under `src/components/ui/` require a wrapper allowlist reason. No theme designer or custom CSS engine (light/dark only).
+- **Vendor-first (use core PrimeVue-compatible OpenVue directly):** core components first; specialize only when needed and always build on vendor components/subcomponents/props/slots/pass-through (`pt`); use vendor Menubar/Toolbar, PanelMenu/Tabs, DataTable/VirtualScroller/Listbox, Accordion/Panel, SelectButton, FileUpload, Message/InlineMessage, ConfirmDialog, and Popover+Listbox instead of hand-rolling primitives. Visual customization/polish is later; do not hand-roll widgets or a design system. New files under `src/components/ui/` require a wrapper allowlist reason. Aura light/dark only (no variants/contrast/theme designer/custom CSS); semantic tokens only (`--p-content-*`, `--p-message-*`, full-canvas backgrounds, no raw palette backgrounds).
 - **One-way layering:** `views/` and `components/` read Pinia stores and call store actions only; never import `sync/` or call `fetch`/`EventSource`/`WebSocket`/`SharedWorker`. `stores/` use the sync facade and `contracts/` only. Only `sync/` touches Dexie, transport, SSE, the worker, and Zod validation.
 - **One sync host:** one SharedWorker per origin owns outbox drain, REST, POST SSE streams, and read-model writes; tabs and popout/browser windows are identical peers reading Dexie via liveQuery. No main-vs-popout split, no lease/election.
 - **Server is authority:** components never write canonical rows; intents go through the outbox with idempotency keys; responses are Zod-validated before any Dexie write; server commit replaces provisional state.
@@ -40,16 +40,16 @@ Primary/default UI project for Chronicles Decree (theme id `default`, served at 
 
 ### Information Hierarchy & Grouping
 - **Top-to-Bottom Priority:** Anchor active session context (character, persona, model) at the top edge, the chat stream in the center, and the primary input at the bottom.
-- **Group by Scope:** Separate Global settings (API keys, themes) into dedicated app-level pages/modals, while keeping Session controls (swipes, active lore, samplers) accessible in workspace drawers.
+- **Group by Scope:** Separate Global settings (API keys, themes) into dedicated app-level pages/modals, while keeping Session controls (swipes, active lore, samplers) accessible in workspace rails/panels.
 - **Front-Load Core Actions:** Keep high-frequency chat actions (send, swipe, edit, branch) immediately visible on the main surface. Tuck minor parameter tweaks into collapsible groups.
 - **Horizontal Split for Major Sections:** For multi-part pages with large, equal-weight conceptual areas (e.g., Primary Config, Subsections, Advanced), use horizontal splits (side-by-side columns or master-detail panes) and tabs rather than vertical accordions so major sections stay scannable and accessible.
 
 ### Containers & State Persistence
 - **Locked Viewport Shell:** Set the root app container to `100dvh` with `overflow: hidden`. Only internal content regions (chat stream, drawer forms, lore lists) may scroll independently.
-- **Sticky Action Footers:** Pin primary commit buttons (Save, Apply, Revert) to a sticky footer inside any scrollable editor or drawer. Keep Save disabled until state is dirty, then highlight it.
-- **Preserve Tab State:** Switching tabs or collapsing drawers must never unmount inputs, reset unsaved changes, or lose scroll position.
+- **Shared Action Region:** Pin one sticky action region per editor/settings surface with dirty indicator, Cancel only when dirty, Save, secondary commands, and separated destructive delete; show inline error + Retry, and conflict Reload/Overwrite only on 409.
+- **Preserve Tab/Editor State:** Switching tabs or collapsing panels must never unmount inputs, reset unsaved changes, or lose scroll position.
 
 ### Low-Latency (Flash Model) Interaction
-- **Non-Blocking UI:** Never lock the prompt input or display full-screen spinners during generation; swap Send to Stop inline.
+- **Non-Blocking UI:** Never lock the prompt input or display full-screen spinners during generation; swap Send to Stop / Stop & Send inline; Enter never stops.
 - **Zero Layout Shift:** Maintain stable container geometry during fast token streaming so adjacent action buttons do not jump under the cursor.
 - **Optimistic Mutations:** Apply edits, deletes, and branch forks immediately in the UI without confirmation modals or loading states.

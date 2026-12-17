@@ -6,9 +6,9 @@
 
 | Entity | Meaning | Notes |
 |---|---|---|
-| Universe card | Scope-agnostic instruction anchor: instructions, post-instructions, scenarios (each with greetings/first messages), optional lorebook/regex/tags, cast rows, gallery, card extension definitions | Scenarios are selectable overlays; greetings belong to scenarios; cards never embed promptbook refs (refs live in profile/chat config); extension data lives per chat in [extensions.md](extensions.md) |
-| Character sheet | Specialized lorebook-like sheet: description, notes, extra entries, party profile/example text, tags, gallery | Entries synthesize into lore entries with the character home |
-| Lorebook | Named collection of entries with a home (chat, universe, user, character); natively supported across scopes | Chat books are entity-owned; copy-to-user + export is planned (D-121); starred entries give a chat quick-note view over transient ignore-budget entries (author-note equivalent) |
+| Universe card | Scope-agnostic instruction anchor: structural instruction sets (not insertion entries), post-instructions, scenarios (each with greetings/first messages and optional `image_style` bias), optional lorebook/regex/tags, cast rows, gallery, card extension definitions | Scenarios are selectable overlays; scenario scope removed (surfaces stay on lore/promptbook/instruction sets/card scopes); scenario switch rules in [chat.md](chat.md); greetings belong to scenarios; `image_style` layered bias in [images-media.md](images-media.md); cast rows seed new-chat party roster; `party_example` dropped (profile `prompting.party.example` owns party example); cards never embed promptbook refs (refs live in profile/chat config); extension data lives per chat in [extensions.md](extensions.md) |
+| Character sheet | Reusable character entity: description, notes, extra entries, personality/example text, persona flag, tags, gallery | Description/notes/extra entries use the shared insertion spec ([prompting-lore.md](prompting-lore.md)): description enabled/every-turn/chat+active party; notes transient/fuzzy `{{self}}`/chat-only; extra entries same lore pipeline; personality/example party-generation-only; `SheetData.Config` removed; G5 character home |
+| Lorebook | Named collection of entries with a home (chat, universe, user, character); natively supported across scopes | Chat books are entity-owned; copy-to-user + export is planned (D-121); starred notes are pins over chat G1 entries plus a quick-create tail scratchpad entry (transient ignore-budget every-turn; promotable; no second content store; dangling pins `missing` remove-only) |
 | Promptbook entry | Named prompt supplement with placement, text, scope set | Referenced from profile/chat settings, never from cards |
 | Quick reply | Named snippet with a unique `/` shortcut; ordering | Reserved command shortcuts rejected |
 | Bundle | Portable archive of entities with format/version/kind/items | Excludes secrets and credentials |
@@ -38,6 +38,7 @@ All entities carry `created_by`, a dotted content `version`, tags, timestamps, a
 - Bundles never carry secrets or credentials; imports report unresolved references.
 - Identity names/versions follow the identity manager contract; no manager invents names or bumps versions.
 - Card content carries no promptbook refs; promptbook references live in profile/chat settings.
+- Card `cast` seeds the new-chat party roster; scenarios carry no scope field/resolver; `party_example` and `SheetData.Config` are dropped.
 - Entity deletes remove owned media/assets and scoped rows.
 
 ## Failure modes
@@ -57,4 +58,4 @@ All entities carry `created_by`, a dotted content `version`, tags, timestamps, a
 
 ## Dropped legacy
 
-- Folder-era universe/character storage, JSON fallbacks, legacy image arrays and migration helpers; dead override tables; partial-write imports; multiple identity/version implementations; promptbook-ref drift between docs and code; legacy asset directory layouts.
+- Folder-era universe/character storage, JSON fallbacks, legacy image arrays and migration helpers; dead override tables; partial-write imports; multiple identity/version implementations; promptbook-ref drift between docs and code; legacy asset directory layouts; scenario scope; card `party_example`; `SheetData.Config`; separate content store for starred notes.

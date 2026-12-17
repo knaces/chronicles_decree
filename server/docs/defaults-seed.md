@@ -11,11 +11,11 @@
 
 ## Seeding
 
-- One seed manager owns all seed units: profile domains (party, image, history, generation, guided, compression, prompting), scroll, and the `promptbook` preset unit (shipped entries seeded into profile `promptbook_entry` with stable ids `user_agency`, `image_trigger`, through the promptbook manager within seed transactions; shipped `prompting.promptbook` stays `[]`; legacy `default_ref` dropped; no auto-attach).
+- One seed manager owns all seed units: profile domains (party, image, history, generation, guided, compression, prompting), scroll, and the `promptbook` preset unit (shipped entries seeded into profile `promptbook_entry` with stable ids `user_agency`, `image_trigger`, through the promptbook manager within seed transactions; shipped `prompting.promptbook` stays `[]`; legacy `default_ref` dropped; no auto-attach). Profile defaults include the default promptbook attachment list and a default lorebook attachment list alongside it; new chats materialize default attachments and clear restores shipped defaults.
 - `ApplyMissing` writes only leaves absent from profile config and only absent seeded promptbook ids; reruns are idempotent and never overwrite edited config leaves or edited promptbook entries.
-- Provenance per leaf (including `promptbook.<id>` entries): status (`seeded|edited|missing`), source version, leaf hash/fingerprint (normalizing line endings/trailing spaces). Catalog version = hash of unit ids and versions (including promptbook define version). Reimport/reset can restore selected units including `promptbook`; profile reset clears promptbook entries via libraries reset hook then re-applies missing seeds.
+- Provenance per leaf (including `promptbook.<id>` entries and default attachment list leaves): status (`seeded|edited|missing`), source version, leaf hash/fingerprint (normalizing line endings/trailing spaces). Catalog version = hash of unit ids and versions (including promptbook define version). Reimport/reset can restore selected units including `promptbook`; profile reset clears promptbook entries via libraries reset hook then re-applies missing seeds.
 - Skip: a catalog-hash marker suppresses update prompts for that version; only the explicit skip action writes it.
-- Reimport/reset: reimport validates selected unit/leaf ids and resets only those leaves (object subtrees delete profile-only keys via null); profile reset clears content, provenance, and UI-state rows, re-applies missing seeds, and keeps/clears connections and secrets only by explicit flag.
+- Reimport/reset: reimport validates selected unit/leaf ids and resets only those leaves (object subtrees delete profile-only keys via null); profile reset clears content, provenance, and UI-state rows, restores shipped defaults (re-applies missing seeds), and preserves API connections/credentials and secrets.
 - Prompt updates never silently overwrite edited leaves; outdated units are listed until the user updates or resets them.
 
 ## Reads
@@ -33,11 +33,12 @@
 | Profile config values | profile-config manager | seed manager requests patches through it |
 | Guided template/schema defaults | defaults (guided) | shipped strict define files loaded/validated by defaults; resolved by guided manager with profile overrides |
 | Promptbook preset entries | defaults define + seed manager (writer promptbook manager) | stable seeded ids; missing-only apply + provenance; edits never overwritten |
+| Default attachment lists (promptbook, lorebook) | profile catalog defaults + seed manager | shipped defaults seeded with provenance; no auto-attach library drift; reset restores shipped defaults |
 
 ## Invariants
 
 - Shipped content is validated at startup; malformed content prevents boot with the exact file/key.
-- ApplyMissing never overwrites edited values; reimport touches only selected leaves.
+- ApplyMissing never overwrites edited values; reimport touches only selected leaves; profile reset restores shipped defaults and preserves API connections/credentials and secrets.
 - One seed mechanism and one provenance store; no hidden marker keys in user config.
 - Defaults reads are pure; seed and reset operations are explicit and auditable.
 

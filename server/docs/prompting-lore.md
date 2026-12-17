@@ -1,16 +1,26 @@
 # Lore: entries, triggers, budgets, placement
 
-**Purpose.** Inject relevant lorebook entries into a prompt by trigger evaluation, placement, and budgets, without breaking on imperfect stored data. Lore evaluation is deterministic per pull and surface-aware from the start.
+**Purpose.** Inject relevant insertion entries into a prompt by trigger evaluation, placement, and budgets, without breaking on imperfect stored data. One insertion spec serves lorebook entries, character sheet blocks, and author/starred notes; evaluation is deterministic per pull and surface-aware from the start.
 
-## Entries and homes
+## Insertion foundation
 
+- One insertion spec shared by lorebook entries, character sheet blocks, and author/starred notes: description + compressed render text, keywords/triggers, priority/order, surfaces/scope, transient/budget, recursion; per-variant defaults with hidden advanced overrides. Instruction sets are structural instructions, never insertion entries ([prompting.md](prompting.md)).
 - Lore entries live in books owned by a home: `G1` chat, `G2` universe, `G4` user, `G5` character sheet (`G3` reserved). Chat resolution order: G1 snapshot chat lore -> G2 active card embedded lore -> G4 user books, then G5 character sheet entries.
 - Profile lore resolution (`space/prompt_resolve.go`): G2 comes from active card `data.lorebook` ordered position then key with sequential card ids and `Self` = card display name; G4 comes from all user books (`lorebook.Manager.LoreEntries`, book order then entry position/key) with ordinal view ids and literal `{{self}}`. Malformed stored entries are skipped.
-- Entry fields: description/text, keywords, trigger methods/scope, turn type (user|universe|any), probability, cadence, match depth/token window, recursion settings, transient flag, ignore-budget flag, priority, enabled, surfaces, compressed render text.
+- Entry fields: description (compressed render text optional), keywords, trigger methods/scope, turn type (user|universe|any), probability, cadence, match depth/token window, recursion settings, transient flag, ignore-budget flag, priority, enabled, surfaces.
 - Field defaults: `description` required; `priority=1000`, `match_turns=4`, `match_token_window=2000`, `turn_type=user`, `transient=false`, `ignore_budget=false`; probability `0..100`; invalid values rejected at write.
 - Trigger `scope` selects where to scan/look (chat rows, active instructions, rendered party, lore corpus), bounded by `match_turns`/`match_token_window`; `surfaces` (D-161, a first-class field from day one) selects which prompt surfaces the entry may be placed in. They are independent; per-surface evaluation and budgets never share pending state.
-- Malformed stored entries are skipped, never break prompt assembly. Character sheets synthesize description/notes/extra entries into the same entry shape. Universe/character-authored text expands `{{self}}`; chat/user books leave it literal.
-- **Starred lorebook entries (author-note equivalent):** chat-scoped quick notes built on ordinary lorebook entries; the simplified note view edits a transient, ignore-budget entry (no trigger method -> always-on) attached to the chat. They render through the normal transient lore path (tag rules and MCW bound apply), can be reconfigured/changed quickly, and are not a separate prompt block.
+- Malformed stored entries are skipped, never break prompt assembly. Universe/character-authored text expands `{{self}}`; chat/user books leave it literal.
+
+### Variant defaults
+
+| Variant | Defaults | Notes |
+|---|---|---|
+| Character `description` | enabled, every turn, chat + active party | G5 block synthesized into the same lore pipeline |
+| Character `notes` | transient, fuzzy `{{self}}`, chat-only | G5 block; advanced overrides available |
+| Character extra entries | same lore pipeline | G5 advanced defaults per entry |
+| Character `personality`/`example` | party-generation-only | Never insertion entries; profile `prompting.party.example` owns party example (`party_example` dropped) |
+| Author/starred notes | pins over chat G1 lorebook entries for easy access (no fixed cap; no second content store) | Quick-create makes a transient, ignore-budget, every-turn G1 entry placed in the tail (editable scratchpad; edits never affect prefix cache); promote to normal lore by clearing transient/always-on overrides; dangling pins resolve `missing` (remove-only) |
 
 ## Trigger evaluation
 
@@ -46,13 +56,14 @@
 
 | Concern | Owner | Rule |
 |---|---|---|
-| Entry storage, homes, resolution | lorebook manager | books/entries; chat book lifecycle |
+| Entry storage, homes, resolution | lorebook manager + character/chat managers | books/entries and chat book lifecycle; sheet/starred rows resolved through one lore pipeline |
 | Trigger evaluation, selection, placement, budgets | prompting | read-only per pull |
 | Token accounting | scroll | ceiling derived from scroll budget |
 | Import/export/copy | lorebook manager + library | bundle/shared formats; chat-to-user copy (D-121) |
 
 ## Invariants
 
+- One insertion spec and per-variant defaults; character description/notes/extra entries and starred notes never fork insertion logic.
 - Explicit `enabled:false` never fires; OR semantics never become AND; a missing method never becomes always-on.
 - Probability rolls at most once per pull and never in recursion; transient rerolls per pull.
 - Tags are deduped across baked/appended/transient; trigger matching uses original text; rendering uses effective text.
@@ -74,4 +85,4 @@
 
 ## Dropped legacy
 
-- Empty-corpus/append corpus mismatch; inert vector/score config; unused placement enum; flat matcher fallback; shared cross-surface pending state.
+- Empty-corpus/append corpus mismatch; inert vector/score config; unused placement enum; flat matcher fallback; shared cross-surface pending state; second insertion implementations for sheet blocks/starred notes; arbitrary starred-note caps; separate content store for notes.

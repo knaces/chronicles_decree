@@ -14,13 +14,14 @@
 ## Connections and secrets
 
 - **API row:** protocol, base URL, endpoint mode (`api` stored URL, `fixed` host/port, `client` requesting client IP/port; no unimplemented bridge mode), auth header mode, extra headers, max concurrency.
-- **Connection:** type, model, tokenizer, options (chat/image), provider config/routing, multimodal/image fields, extra header, max concurrency, scroll/party-specific fields, context size. `party` behavior is strict typed: `specialize` bool default false, `max_window` int default 0 (= connection context size; negative/unknown keys reject validation).
+- **Connection:** complete usable profile binding an API row/secret account to type, model, tokenizer, options (chat/image), provider config/routing, multimodal/image fields, extra header, max concurrency, scroll/party-specific fields, context size. `party` behavior is strict typed: `specialize` bool default false, `max_window` int default 0 (= connection context size; negative/unknown keys reject validation).
+- **Profile role defaults:** profile config owns capability-level default connections (normal chat new-chat preselection only, never silent server fallback; party text response+generation keys together; universe reaction optional; image; image text; guided); per-chat overrides are live values -- clear restores the profile default, and a missing default blocks with typed error (no silent substitute). Role key ownership in [configuration.md](configuration.md).
 - Effective concurrency = min(API, connection), enforced at one point in the generation scheduler. Settings are snapshotted at job admission.
 - Secrets are referenced by name/account; plaintext is write-only and encrypted at rest. Deleting an API or secret is blocked while referenced.
 
 ## Options and context
 
-- Chat and image options are one typed schema each, parsed once; `max_tokens`/`max_completion_tokens` merge into one output cap; cache identity includes only cache-affecting fields.
+- Chat and image options are one typed schema each, parsed once; `max_tokens`/`max_completion_tokens` merge into one output cap. Cache identity = base URL + secret account + model + cache-affecting option variant; switching identity selects a new cache entry; connection row id, sampling/limits, and connection scroll never split cache ([prompting-cache.md](prompting-cache.md)).
 - Context size is required and positive (no implicit numeric fallback); setup may prefill it from model metadata, but the stored value is explicit. Model metadata (`context_window`) is informational.
 - Passthrough extension params are explicit and validated; unknown keys are never silently merged into provider bodies.
 
@@ -46,7 +47,7 @@
 - Prompting and chat never know provider wire formats; the provider layer never knows prompt structure or chat turns.
 - Unknown protocol on write is rejected; parsing failures are typed upstream errors, never partial text.
 - Context size is explicit; no hidden fallback constant.
-- Cache identity captures exactly the settings that change the resolved provider request; settings changes create a new job snapshot and never mutate a running job.
+- Cache identity split rules are explicit: base URL, secret account, model, and cache-affecting variant split; connection row id, sampling/limits, and connection scroll never split; switching identity selects a new cache entry; settings changes create a new job snapshot and never mutate a running job.
 
 ## Failure modes
 

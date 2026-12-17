@@ -12,10 +12,17 @@
 
 ## Flow
 
-1. `GET /guided` (`GuidedCatalogResponse`) returns effective kinds/catalog plus template/schema source info (shipped vs profile/request override availability; no provider call); `POST /guided/preview` (`GuidedPreviewRequest` -> `GuidedPreviewResponse`) renders a synchronous preview and checks fit with the same builder/tokenizer/connection limits (no provider call, no action record, no mutation); a guided `card` action on `POST /guided/actions` (`guided` owner queue, job kind `guided`) takes `{kind, brief, template?, schema?, connection_id?}` (streamable/cancelable via [streaming.md](streaming.md)). Card validation runs at generation admission through the space-composed `ValidateAction` hook (`guided.Manager.ValidateAction`: strict payload decode, registry kind membership, template/schema resolution/precedence, connection resolution, fit) before any action row/job (400 JSON pre-header; no provider call); replays of accepted actions skip validation; HTTP handlers add no separate preflight.
+1. `GET /guided` (`GuidedCatalogResponse`) returns effective kinds/catalog plus template/schema source info (shipped vs profile/request override availability; no provider call); `POST /guided/preview` (`GuidedPreviewRequest` -> `GuidedPreviewResponse`) renders a synchronous preview and checks fit with the same builder/tokenizer/connection limits (no provider call, no action record, no mutation); a guided `card` action on `POST /guided/actions` (`guided` owner queue, job kind `guided`) takes `{kind, brief, template?, schema?, connection_id?, context?}` (same `context` as preview; streamable/cancelable via [streaming.md](streaming.md)). Card validation runs at generation admission through the space-composed `ValidateAction` hook (`guided.Manager.ValidateAction`: strict payload decode, registry kind membership, template/schema resolution/precedence, connection resolution, fit) before any action row/job (400 JSON pre-header; no provider call); replays of accepted actions skip validation; HTTP handlers add no separate preflight.
 2. Server resolves template/schema (shipped -> profile -> request), checks connection/fit, calls the provider through the provider layer using the shared `generation.StreamWithPreDeltaRetry` seam (open-before-delta, `throttled`, adaptive settings injected from the profile settings owner rather than local defaults; settings errors surface as job errors), extracts JSON (balanced JSON, supports fenced/JSONC blocks), and runs the kind parser/validator (schema first, then kind contract: greeting requires greetings, instruction names unique/lower_snake_case, character description required).
 3. Success emits `artifact` kind `guided` with row `{kind, artifact}` and terminal `job_done`; failure emits typed error (validation/fit before job start -> 400; provider -> `upstream` 502; malformed/truncated/contract failure -> `guided_invalid` 422 with details `{raw_tail, finish_reason, response_id, truncated, truncation?/truncation_cause, validation_errors?}` after headers via stream error event). Output-cap finish reasons are treated as truncated and never trusted.
-4. Client stepper holds request state locally (revived across window close), chains allowed steps (universe -> scenarios -> greetings; later chained scopes), and saves through collection routes.
+4. Client stepper holds request state locally (closing keeps the client session requests; reopened state revives), chains allowed steps (`next_kinds`: universe shell -> scenarios -> greetings; scenario -> greetings; greeting; character), applies merge targets, and saves through collection routes.
+
+## Stepper, context, merge targets
+
+- **Chaining:** universe-level 3-level stepper: universe shell -> scenarios -> greetings (scenario -> greetings; greeting; character); each step carries the host-draft context as request `context`.
+- **Context parity:** preview and card generation accept the same `context`; the server formats the provided context once and feeds the identical formatted prompt to both paths so preview and generation cannot drift.
+- **Session lifecycle:** client holds requests locally; closing keeps session requests; accepting one draft never waits for or cancels another; the stale-host guard disables Finish when the host draft changed after requests were created.
+- **Merge targets:** universe replaces the shell; scenarios are appended; greeting targets the selected scenario's `first_messages` (greeting list); per-request accept/reject; the host draft owns all changes; guided never writes the server; host Save is the only write.
 
 ## Ownership
 
@@ -24,22 +31,25 @@
 | Kind registry, template/schema resolution, profile override validation | guided manager | shipped defaults + profile config; registry-backed for all registered kinds |
 | Admission validation and scheduler connection hint | guided manager via space-composed generation hooks | `ValidateAction` / `ConnectionHint`; no provider call |
 | Provider call (pre-delta retries), parsing, validation, preview | guided manager + shared generation retry seam | via provider layer; supports preview and job seam |
-| Stepper/session state | UI host layer | never persisted server-side |
+| Stepper/session state, host draft, merge targets | UI host layer | never persisted server-side; host draft owns all changes; host Save is the only write |
 | Artifact persistence | library managers | guided never writes entities directly |
 
 ## Invariants
 
 - Validation is server-side and authoritative; client pre-validation is UX only.
-- No server-side guided session: the same brief + overrides + response reproduce the same validation.
-- Guided never writes a chat row or library entity; the only write is an explicit profile template override.
+- No server-side guided session: the same brief + overrides + formatted context + response reproduce the same validation.
+- Guided never writes a chat row or library entity; host Save writes through normal routes; the only guided-owned write is an explicit profile template override.
 - Error payloads distinguish validation failure, fit failure, provider failure, and malformed output; raw output is truncated and never trusted.
+- Preview and card generation share one formatted host-context path; preview cannot drift from generation.
+- Accepting one draft never waits for or cancels another; stale host draft disables Finish.
 - One template/schema contract serves every kind, including character (no separate legacy system/user split).
 
 ## Failure modes
 
 - Missing or blank template/schema -> `not_configured` (400); non-chat connection -> 400; fit failure -> 400 naming tokens/context/cap; provider error -> 502; malformed or truncated output -> 422 `guided_invalid` with raw tail.
 - Invalid card payload/unknown kind/bad override template or schema -> 400 validation before any action row/job; empty input, no greetings, duplicate names -> 400 before provider call.
-- Output-cap truncation, provider stop, and malformed JSON are distinguishable (D-144 diagnostics).
+- Output-cap truncation, provider stop, and malformed JSON are distinguishable (D-144 diagnostics); error details carry raw tail, finish reason, response id, truncation cause, and validation errors.
+- Stale host draft after requests exist disables Finish until the host draft matches; closing a host keeps in-flight client session requests.
 
 ## Future hooks
 
@@ -49,4 +59,4 @@
 
 ## Dropped legacy
 
-- Server-side guided session/wizard state; HTTP-handler provider calls with no seam; separate legacy character prompt path; non-registry kind switch.
+- Server-side guided session/wizard state; HTTP-handler provider calls with no seam; separate legacy character prompt path; non-registry kind switch; guided writes or merge-side server mutation; preview/generation context drift.

@@ -4,7 +4,7 @@
 
 ## Shapes
 
-- **Surface** = audience slice of scoped blocks: `user`, `party`, `universe` (`promptscope`). Static blocks (card/scenario/promptbook instructions and post instructions, scoped lore) are filtered by surface scope; card example, chat define, party cast, action writer, and unscoped lore stay on every surface. Image textgen reads the user surface (scenario instruction as user).
+- **Surface** = audience slice of scoped blocks: `user`, `party`, `universe` (`promptscope`). Static blocks (card instruction sets, promptbook instructions and post instructions, scoped lore) are filtered by surface scope; card example, chat define, party cast, action writer, and unscoped lore stay on every surface. Image textgen reads the user surface (scenario instruction as user); scenario scope is removed.
 - **Grouping** = history allocator mode: `full_round` (user + following replies) or `party_rows` (party rows grouped). A greeting is a singleton boundary and never joins the current turn.
 - **Profile** = payload shape owning exact block order, trim/hash boundaries, and cache hints:
 
@@ -22,7 +22,7 @@
 ## Cache entry
 
 - **Entry key** = `(chat, provider identity, surface, grouping, profile, scope ID)`.
-  - Provider identity = base URL + secret account + model + cache-affecting option variant (connection row id irrelevant).
+  - Provider identity = base URL + secret account + model + cache-affecting option variant; connection row id, sampling/limits, and connection scroll never split an entry (switching identity selects a new cache entry).
   - One entry owns the rebuilt blocks for that shape, lore state, prefix hash, prompt cache key, response-id chain, and TTLs.
   - Multiple scroll contexts coexist in one chat (scene, each party member/group, universe reactions, image textgen) and never share mutable entry state.
 - **Prefix** = static blocks + scroll blocks (summary head, compressed middle, verbatim, lore appends) + request-rule revision. It never includes transient lore, action writer, volatile history turns, extension state, post instructions, or the main slot.
@@ -34,16 +34,17 @@
 ## Reuse, rebuild, invalidation
 
 - A rebuild recomputes blocks, lore, and prefix hash for one entry; a rolling append keeps the static+scroll prefix and changes only the volatile tail. Volatile post, party, or main differences never split the prefix or cache key.
-- Scoped static changes (instruction scope/toggle/required, surface-filtered scenario/promptbook/post, lore surfaces) can split the prefix per surface; post-only scope differences and volatile profile tails do not.
+- Scoped static changes (instruction scope/toggle/required, surface-filtered promptbook/instruction blocks, lore surfaces) can split the prefix per surface; post-only scope differences and volatile profile tails do not; scenario scope is removed (no per-scenario surface filter).
 - Notify after commit: chat append is a no-op for open entries; extension state changes emit change kind `extension` (`scroll.ChangeExtension`) and are an explicit no-op -- the volatile tail re-renders from the live snapshot each pull, leaving the cached entry, prefix hash, and response chain intact; lore edits pending/append; baked lore delete/disable or compression changes rebuild; settings/party/edited/deleted/reordered changes dirty affected entries. Chat G1 lorebook mutations normalize to empty `RefID` (snapshot ids are per-read ordinals) and rebuild dirty rather than pending/append.
 - Space maps library manager notifications (`library.changed` kind/id, separate from `chat.changed`) to profile-wide changes (empty `ChatID`/`RefID`, rebuild all entries, never forget a chat): universe -> `card`, character -> `character`, promptbook -> `promptbook`, lorebook -> `lorebook`; `quick_reply` is ignored.
 - Profile config `Patch`/regex PUT and seed ApplyMissing/Reimport/ResetProfile publish `profile` after commit; connection and provider API writes publish `connection` (connection id or empty for all). Profile edits invalidate every available entry as a rebuild; the live snapshot supplies new values.
-- A connection/identity change selects a different identity and new entries; an existing entry only rebuilds when the resolved identity key is unchanged.
+- Switching identity (base URL, secret account, model, cache-affecting variant) selects a new cache entry and response chain; changing connection row id, sampling/limits, or connection scroll without an identity change leaves the entry, prefix hash, and prompt cache key intact (same-identity edits rebuild within the same entry).
 - TTL expiry drops the response id and rebuilds; death TTL evicts the entry; a prefix change drops the response id; `PromptCacheKey=off` or `PreviousResponseID=off` disables hints and fails closed.
 
 ## Invariants
 
 - The prefix hash never covers transient lore, action writer, volatile turns, extension state, post instructions, or the main slot; main and extension-value changes never invalidate prefix reuse.
+- Cache identity splits only on base URL, secret account, model, or cache-affecting variant; it never splits on connection row id, sampling/limits, or connection scroll; switching identity selects a new cache entry.
 - The prompt cache key is prefix-derived and shared only when prefix hashes are equal; response-id reuse additionally requires the same entry, main key, and caching enabled.
 - Every party member/group/reaction has its own scope ID inside its profile; no response id or entry state leaks between scope IDs or into the scene chain.
 - Engine entries are read-only over chat rows/config; rebuild/append are deterministic for identical inputs.
@@ -51,8 +52,8 @@
 ## Failure modes
 
 - Prefix mismatch or TTL expiry -> response id dropped; prompt cache key recomputed.
-- Connection change or unresolved identity -> new identity entry; unresolved identity disables hints.
-- Party member connection change or piggyback/short switch -> different profile/entry; no stale chain reused.
+- Identity change (base URL/secret/model/variant) -> new cache entry and response chain; same identity with different connection row/sampling/limits/scroll keeps the entry; unresolved identity disables hints.
+- Party member profile switch (piggyback/short) -> different entry; a connection change with the same provider identity keeps the entry and chain; no stale chain reused across identities.
 - Provider ignores hints -> harmless (hints only); no chain is ever reconstructed from a mismatched id.
 - Missing scope ID or collision -> party calls would share an entry; forbidden by key construction and covered by tests.
 

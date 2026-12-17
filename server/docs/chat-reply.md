@@ -1,6 +1,6 @@
 # Reply pipeline
 
-**Purpose.** Turn a user action (send, regenerate, continue, party round, guided output, image) into provider calls and one canonical commit while exposing progress as a stream. One primary stage and one settlement path serve every text entry; parties add stages, not pipelines.
+**Purpose.** Turn a user text action (send, regenerate, continue, party round) into provider calls and one canonical commit while exposing progress as a stream. One primary stage and one settlement path serve every text entry; parties add stages, not pipelines.
 
 ## Stages and inputs
 
