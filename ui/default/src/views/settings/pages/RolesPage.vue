@@ -3,8 +3,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { Button, Card, Fieldset, InlineMessage, Message, Select, Skeleton, Tag } from 'openvue';
 import { useSettingsStore } from '@/stores';
 import type { ConnectionRoleKey, ConnectionRoles } from '@/stores';
-import ConflictBanner from '@/components/settings/ConflictBanner.vue';
-import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import RoleStars from '@/components/settings/RoleStars.vue';
 import {
   CONNECTION_ROLE_DEFS,
@@ -157,15 +156,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell
+    :dirty="dirty"
+    :saving="saving"
+    :error="localError ? { message: localError, code: 'roles' } : error"
+    :conflict="conflict"
+    :can-save="roleIssues.length === 0"
+    save-label="Save roles"
+    error-title="Connection roles error"
+    @save="save"
+    @cancel="Object.assign(draft, baseline)"
+    @retry="save"
+    @reload="reload"
+    @overwrite="overwrite"
+  >
     <div v-if="loading" class="u-col u-gap-2" aria-busy="true" aria-label="Loading connection roles">
       <Skeleton width="30%" height="1rem" />
       <Skeleton width="100%" height="12rem" border-radius="8px" />
     </div>
     <template v-else>
-      <ConflictBanner :visible="conflict" :busy="saving" @reload="reload" @overwrite="overwrite" />
-      <ErrorAlert :error="localError ? { message: localError, code: 'roles' } : error" title="Connection roles error" :retry-label="dirty ? 'Retry save' : ''" @retry="save" />
-
       <Card>
         <template #title>Default connection per role</template>
         <template #content>
@@ -217,26 +226,6 @@ onMounted(() => {
               {{ issue.message }}
             </InlineMessage>
 
-            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-              <Button
-                label="Save roles"
-                size="small"
-                :loading="saving"
-                :disabled="!dirty || saving || roleIssues.length > 0"
-                @click="save"
-              />
-              <Button
-                label="Discard changes"
-                size="small"
-                severity="secondary"
-                text
-                :disabled="!dirty || saving"
-                @click="Object.assign(draft, baseline)"
-              />
-              <span class="u-muted" style="font-size: 0.8rem">
-                {{ roleIssues.length > 0 ? 'Fix pairing before saving' : dirty ? 'Unsaved changes' : 'Saved' }}
-              </span>
-            </div>
           </div>
         </template>
       </Card>
@@ -272,7 +261,7 @@ onMounted(() => {
         </template>
       </Card>
     </template>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

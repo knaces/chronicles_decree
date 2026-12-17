@@ -6,8 +6,8 @@
 - **Destinations:** Landing/explorer, Workspace (chat open), Library, Settings; auth screens before the shell. Workspace is context bar + stream + composer + rails.
 - **Shell:** header (brand, active chat menu, spotlight), left/right rails as tab sets, main slot, narrow drawers, overlay host, job dock, shortcut help.
 - **Rail tab sets:** left = Party, Lore, Queue; right = Notifications, Media; badges/counts, single instance, keep-alive tab state, popped-out placeholder slot (title, "Popped out", Focus, Dock).
-- **Context bar:** turn ordinal/branch/sync state, history/turn count, jump-to-latest, rail toggles with badges.
-- **Main bar and global menu:** chat actions (New chat, Search, Branch, Chat settings, Export, More) and one global menu trigger; no duplicate Settings/Shortcuts/theme/logout surfaces (single nav destination registry feeds header/menu/spotlight/hotkeys).
+- **Context bar:** turn ordinal and sync state (branch metadata only when the chat contract exposes it), history/turn count, jump-to-latest with new-content count, rail toggles with badges.
+- **Main bar and global menu:** chat actions (Search, Branch, Chat settings, history; Export only when a chat export route exists) and one global menu trigger; no duplicate Settings/Shortcuts/theme/logout surfaces (single nav destination registry feeds header/menu/spotlight/hotkeys).
 - **Surface registry:** one definition per surface (id, context requirements, allowed hosts, default host, singleton/context-keyed instance); hosts = rail/panel, overlay, page, real browser window (`/popout/<surface>`).
 - **Reachability/host transfers:** context inspector, turn detail, extension data viewer, and debug diagnostics reachable from turn/chat/debug flows; every surface exposes close/back; host transfers keep state; closing a window/popout restores its prior host; admin gates only hide admin surfaces.
 - **Windows:** real OS windows are peers over one sync layer, pin context, never retarget; restoring windows is user-initiated; no in-page floating window manager, drag/resize, or z-order.

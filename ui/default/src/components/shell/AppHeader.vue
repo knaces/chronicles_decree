@@ -15,6 +15,7 @@ import { useAppTheme } from '@/composables/useAppTheme';
 import { useLogout } from '@/composables/useLogout';
 import { detectPlatform, formatKeyCombo } from '@/composables/shortcuts';
 import { logoutAvailable } from '@/app/auth-modes';
+import { openSettingsOverlay } from '@/app/settings-overlay';
 import GlobalMenu from './GlobalMenu.vue';
 import ChatHeaderMenu from './ChatHeaderMenu.vue';
 import {
@@ -108,6 +109,28 @@ const chatId = computed<string | null>(() => {
   return route.name === 'chat' && typeof raw === 'string' && raw.length > 0 ? raw : null;
 });
 
+function settingsSlugFromPath(path: string): string | undefined {
+  const match = /^\/settings\/([^/?#]+)/.exec(path);
+  return match?.[1];
+}
+
+function goAccount(): void {
+  if (chatId.value) {
+    openSettingsOverlay(settingsSlugFromPath(accountTarget.path) ?? 'account');
+    return;
+  }
+  void router.push(accountTarget);
+}
+
+function onNavItemClick(event: MouseEvent, item: MenuItem): void {
+  if (!chatId.value) return;
+  const target = navItemTarget(item);
+  const slug = settingsSlugFromPath(target.path);
+  if (!slug) return;
+  event.preventDefault();
+  openSettingsOverlay(slug);
+}
+
 const openWindowCount = computed(
   () => ui.openWindows.filter((record) => record.host === 'window').length,
 );
@@ -116,7 +139,7 @@ const userItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = [
     { label: `Signed in as ${displayName.value}`, disabled: true },
     { separator: true },
-    { label: 'Account', command: () => void router.push(accountTarget) },
+    { label: 'Account', command: goAccount },
     { label: shortcutsLabel.value, command: () => emit('open-shortcuts') },
   ];
   if (openWindowCount.value > 0) {
@@ -160,6 +183,7 @@ function toggleUserMenu(event: Event): void {
             class="app-nav-link"
             :class="{ 'app-nav-link--active': navItemActive(item) }"
             :aria-current="navItemActive(item) ? 'page' : undefined"
+            @click="onNavItemClick($event, item)"
           >
             {{ item.label }}
           </RouterLink>

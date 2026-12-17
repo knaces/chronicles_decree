@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Card, Tag } from 'openvue';
 import { useHealthStore, useSessionStore } from '@/stores';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 
 // About page (read-only): app/build versions, capability flags, and
 // browser/sync health. Client-info endpoint is not exposed by the server.
@@ -23,7 +24,7 @@ function formatOffline(ms: number): string {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell :dirty="false" hide-footer>
     <Card>
       <template #title>Application</template>
       <template #content>
@@ -77,7 +78,7 @@ function formatOffline(ms: number): string {
         </div>
       </template>
     </Card>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

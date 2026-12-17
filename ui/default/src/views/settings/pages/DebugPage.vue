@@ -2,8 +2,11 @@
 import { computed, ref } from 'vue';
 import { Button, Card, Message, Tag, ToggleSwitch } from 'openvue';
 import { useChatStore, useHealthStore, useJobsStore, useSessionStore, useUiStateStore } from '@/stores';
-import { openSurfaceWindow } from '@/surfaces';
+import { openDebugDiagnostics, openSurfaceWindow } from '@/surfaces';
+import type { SurfaceContext } from '@/surfaces';
+import SurfaceHost from '@/surfaces/SurfaceHost.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import type { UiError } from '@/stores';
 
 // Debug page: UI debug toggles (ui.prefs.debug), diagnostics open action,
@@ -32,14 +35,24 @@ async function setDebugFlag(key: 'payloadPreview' | 'showRaw', value: unknown): 
   }
 }
 
+const debugContext = computed<SurfaceContext>(() =>
+  chat.activeChatId
+    ? { surfaceId: 'debug', chatId: chat.activeChatId }
+    : { surfaceId: 'debug' },
+);
+
 function openDebugSurface(): void {
   openNote.value = null;
-  const ctx = chat.activeChatId
-    ? { surfaceId: 'debug', chatId: chat.activeChatId }
-    : { surfaceId: 'debug' };
-  const win = openSurfaceWindow('debug', ctx);
+  const win = openSurfaceWindow('debug', debugContext.value);
   if (!win) {
     openNote.value = 'The browser blocked the debug window. Allow popups for this site and try again.';
+  }
+}
+
+function openDebugOverlay(): void {
+  openNote.value = null;
+  if (!openDebugDiagnostics(chat.activeChatId)) {
+    openNote.value = 'The diagnostics panel could not be opened.';
   }
 }
 
@@ -52,7 +65,7 @@ const activeChatId = computed(() => chat.activeChatId);
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell :dirty="false" hide-footer>
     <Card>
       <template #title>UI debug preferences</template>
       <template #content>
@@ -94,12 +107,23 @@ const activeChatId = computed(() => chat.activeChatId);
       <template #content>
         <div class="u-col u-gap-2">
           <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-            <Button label="Open debug surface" size="small" @click="openDebugSurface" />
+            <Button label="Open diagnostics panel" size="small" @click="openDebugOverlay" />
+            <Button
+              label="Open in new window"
+              size="small"
+              severity="secondary"
+              outlined
+              @click="openDebugSurface"
+            />
             <span class="u-muted debug-hint">
-              Opens the Debug surface in its own browser window (multi-monitor peer).
+              Diagnostics surface (read-only state dump, last error, preview launch) shared with
+              chat/turn debug entry points.
             </span>
           </div>
           <Message v-if="openNote" severity="warn" :closable="false">{{ openNote }}</Message>
+          <div class="debug-embed u-col" aria-label="Embedded diagnostics">
+            <SurfaceHost surface-id="debug" :context="debugContext" />
+          </div>
         </div>
       </template>
     </Card>
@@ -158,7 +182,7 @@ const activeChatId = computed(() => chat.activeChatId);
         </div>
       </template>
     </Card>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>
@@ -171,6 +195,13 @@ const activeChatId = computed(() => chat.activeChatId);
 }
 .debug-hint {
   font-size: 0.76rem;
+}
+.debug-embed {
+  height: 24rem;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
+  border-radius: 8px;
 }
 .debug-dl {
   display: grid;

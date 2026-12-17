@@ -18,6 +18,7 @@ import { useConfirmAction } from '@/composables/useConfirmAction';
 import { useLogout } from '@/composables/useLogout';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import { authModeLabel, logoutAvailable } from '@/app/auth-modes';
 
 // Account page: account identity summary (read-only), password change
@@ -109,13 +110,23 @@ function discardPasswordForm(): void {
   passwordLocalError.value = null;
 }
 
-useSettingsDraftGuard({
-  id: 'account',
-  label: 'Password form',
-  dirty: () =>
+const passwordDirty = computed(
+  () =>
     currentPassword.value.length > 0 ||
     newPassword.value.length > 0 ||
     confirmPassword.value.length > 0,
+);
+const passwordCanSave = computed(
+  () =>
+    (passwordless.value || currentPassword.value.length > 0) &&
+    newPassword.value.length > 0 &&
+    confirmPassword.value.length > 0,
+);
+
+useSettingsDraftGuard({
+  id: 'account',
+  label: 'Password form',
+  dirty: () => passwordDirty.value,
   save: updatePassword,
   discard: discardPasswordForm,
 });
@@ -258,7 +269,17 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell
+    :dirty="passwordDirty"
+    :saving="passwordBusy"
+    :error="passwordError"
+    :can-save="passwordCanSave"
+    :save-label="passwordless ? 'Set password' : 'Change password'"
+    error-title="Password update failed"
+    @save="updatePassword"
+    @cancel="discardPasswordForm"
+    @retry="updatePassword"
+  >
     <Card>
       <template #title>Account</template>
       <template #content>
@@ -333,7 +354,6 @@ onMounted(() => {
               this one, so sign in again afterward.
             </template>
           </p>
-          <ErrorAlert :error="passwordError" title="Password update failed" />
           <Message v-if="passwordFeedback" severity="success" :closable="false" role="status">
             {{ passwordFeedback }}
           </Message>
@@ -374,15 +394,6 @@ onMounted(() => {
                 @update:model-value="(value: string | null | undefined) => { confirmPassword = value ?? ''; }"
               />
             </div>
-          </div>
-          <div class="u-flex u-gap-2" style="flex-wrap: wrap; align-items: center">
-            <Button
-              :label="passwordless ? 'Set password' : 'Change password'"
-              size="small"
-              :loading="passwordBusy"
-              :disabled="passwordBusy || (!passwordless && currentPassword.length === 0) || newPassword.length === 0 || confirmPassword.length === 0"
-              @click="updatePassword"
-            />
           </div>
         </div>
       </template>
@@ -524,7 +535,7 @@ onMounted(() => {
         </div>
       </template>
     </Card>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

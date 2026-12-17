@@ -18,6 +18,8 @@ import { useSettingsStore } from '@/stores';
 import type { ConnectionDTO } from '@/contracts/wire.generated';
 import type { UiError } from '@/stores';
 import { useConfirmAction } from '@/composables/useConfirmAction';
+import { useViewState } from '@/composables/useViewState';
+import { persistedSelection } from '@/composables/view-state';
 import ConflictBanner from '@/components/settings/ConflictBanner.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import RoleStars from '@/components/settings/RoleStars.vue';
@@ -70,6 +72,13 @@ const confirmAction = useConfirmAction();
 
 const selectedId = ref<string | null>(null);
 const creating = ref(false);
+// Selected connection persists in ui.surfaces (per-surface view state); the
+// route query remains the deep-link owner and wins when present.
+const selectionView = useViewState<{ selectedId: string | null }>({
+  kind: 'surface',
+  surfaceId: 'connections',
+  defaults: { selectedId: null },
+});
 const draft = reactive<ConnectionDraft>(createConnectionDraft());
 const baseline = ref<ConnectionDTO | null>(null);
 const attempted = ref(false);
@@ -173,6 +182,7 @@ function syncRouteSelection(id: string | null): void {
 
 function show(connection: ConnectionDTO, updateRoute = true): void {
   selectedId.value = connection.id;
+  selectionView.state.value.selectedId = connection.id;
   creating.value = false;
   attempted.value = false;
   conflict.value = false;
@@ -186,6 +196,7 @@ function show(connection: ConnectionDTO, updateRoute = true): void {
 function startCreate(): void {
   selectedId.value = null;
   creating.value = true;
+  selectionView.state.value.selectedId = null;
   attempted.value = false;
   conflict.value = false;
   localError.value = null;
@@ -395,7 +406,12 @@ watch(
       }
     }
     if (selectedId.value === null && !creating.value) {
-      show(list[0] as ConnectionDTO, false);
+      const stored = persistedSelection(
+        selectionView.state.value.selectedId,
+        list.map((item) => item.id),
+      );
+      const target = stored ? list.find((item) => item.id === stored) : undefined;
+      show((target ?? list[0]) as ConnectionDTO, false);
       return;
     }
     if (selectedId.value && !list.some((item) => item.id === selectedId.value) && !dirty.value) {

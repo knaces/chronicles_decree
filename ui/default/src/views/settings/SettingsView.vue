@@ -12,11 +12,13 @@ import {
   watch,
 } from 'vue';
 import type { Component } from 'vue';
-import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from 'vue-router';
-import { Button, Message, Select, Skeleton } from 'openvue';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
+import { Button, Message, PanelMenu, Select, Skeleton } from 'openvue';
+import type { MenuItem } from 'openvue/menuitem';
 import { AngleLeftIcon } from '@/design';
 import { useSessionStore } from '@/stores';
 import { useMediaQuery } from '@/composables/useMediaQuery';
+import { useViewState } from '@/composables/useViewState';
 import {
   discardDirtySettingsDrafts,
   hasDirtySettingsDrafts,
@@ -98,12 +100,26 @@ function pageErrorMessage(error: unknown): string {
   return 'The settings page failed to load.';
 }
 
+const props = withDefaults(
+  defineProps<{
+    /** Render inside the shell overlay above the mounted workspace. */
+    overlay?: boolean;
+    initialTab?: string;
+  }>(),
+  { overlay: false, initialTab: '' },
+);
+
+const emit = defineEmits<{ (e: 'close'): void }>();
+
 const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
 const narrow = useMediaQuery('(max-width: 760px)');
 
-const rawTab = computed(() => route.params.tab);
+const overlayTab = ref<SettingsTabSlug>(
+  resolveSettingsTab(props.initialTab || 'profile', session.isAdmin).tab,
+);
+const rawTab = computed(() => (props.overlay ? overlayTab.value : route.params.tab));
 const resolved = computed(() => resolveSettingsTab(rawTab.value, session.isAdmin));
 const activeTab = computed<SettingsTabSlug>(() => resolved.value.tab);
 const activeDef = computed(() => settingsTab(activeTab.value));
@@ -111,6 +127,13 @@ const groups = computed(() => settingsGroupsFor(session.isAdmin));
 
 const scrollEl = ref<HTMLElement | null>(null);
 const scrollByTab = new Map<SettingsTabSlug, number>();
+// Per-tab scroll positions persist in UI state (ui.surfaces settings).
+const settingsView = useViewState<{ scroll: Record<string, number> }>({
+  kind: 'surface',
+  surfaceId: 'settings',
+  defaults: { scroll: {} },
+  debounceMs: 250,
+});
 const pageErrors = ref<Partial<Record<SettingsTabSlug, string>>>({});
 const pageVersions = ref<Partial<Record<SettingsTabSlug, number>>>({});
 // Bound the KeepAlive cache: each tab keeps its own page instance (local
@@ -122,12 +145,20 @@ function saveScroll(slug: SettingsTabSlug): void {
   const el = scrollEl.value;
   if (!el) return;
   scrollByTab.set(slug, el.scrollTop);
+  settingsView.state.value.scroll[slug] = el.scrollTop;
 }
 
 function restoreScroll(slug: SettingsTabSlug): void {
   const el = scrollEl.value;
   if (!el || activeTab.value !== slug) return;
-  el.scrollTop = scrollByTab.get(slug) ?? 0;
+  const persisted = settingsView.state.value.scroll[slug];
+  const value = scrollByTab.get(slug) ?? (typeof persisted === 'number' ? persisted : 0);
+  scrollByTab.set(slug, value);
+  el.scrollTop = value;
+}
+
+function onPaneScroll(): void {
+  saveScroll(activeTab.value);
 }
 
 function createAsyncPage(slug: SettingsTabSlug): Component {
@@ -193,13 +224,53 @@ const narrowOptions = computed(() => {
 
 function navigateTab(value: string | null | undefined): void {
   const target = resolveSettingsTab(value ?? '', session.isAdmin).tab;
+  if (props.overlay) {
+    overlayTab.value = target;
+    return;
+  }
   void router.push(settingsTabPath(target));
+}
+
+// Vendor PanelMenu model: one root group per settings group, one command item
+// per visible (admin-gated) tab. Groups start expanded and keep collapse state.
+const expandedGroups = ref<Record<string, boolean>>({});
+const navModel = computed<MenuItem[]>(() =>
+  groups.value.map((group) => ({
+    key: group.id,
+    label: group.label,
+    items: group.tabs.map((tab) => ({
+      key: tab.slug,
+      label: tab.label,
+      command: () => navigateTab(tab.slug),
+      class: tab.slug === activeTab.value ? 'settings-nav-item--active' : undefined,
+    })),
+  })),
+);
+
+watch(
+  groups,
+  (list) => {
+    const next = { ...expandedGroups.value };
+    for (const group of list) {
+      if (!(group.id in next)) next[group.id] = true;
+    }
+    expandedGroups.value = next;
+  },
+  { immediate: true },
+);
+
+function onExpandedKeys(keys: Record<string, boolean>): void {
+  expandedGroups.value = keys;
 }
 
 watch(
   resolved,
   (value) => {
     if (!value.redirect) return;
+    if (props.overlay) {
+      overlayTab.value = value.tab;
+      return;
+    }
     void router.replace(settingsTabPath(value.tab));
   },
   { immediate: true },
@@ -267,11 +338,18 @@ function guardStay(): void {
 
 function closeSettings(): void {
   requestLeave(() => {
+    if (props.overlay) {
+      emit('close');
+      return;
+    }
     void router.push('/');
   }, 'Closing settings');
 }
 
+defineExpose({ requestClose: closeSettings });
+
 onBeforeRouteLeave((to) => {
+  if (props.overlay) return true;
   if (bypassLeaveGuard) return true;
   if (!hasDirtySettingsDrafts()) return true;
   requestLeave(() => {
@@ -313,23 +391,22 @@ onBeforeUnmount(() => {
           @update:model-value="navigateTab"
         />
       </div>
-      <nav v-else aria-label="Settings sections" class="u-col u-gap-3">
-        <div v-for="group in groups" :key="group.id" class="u-col u-gap-1">
-          <h2 class="settings-group-title">{{ group.label }}</h2>
-          <ul class="settings-nav-list">
-            <li v-for="tab in group.tabs" :key="tab.slug">
-              <RouterLink
-                :to="settingsTabPath(tab.slug)"
-                class="settings-nav-link"
-                :class="{ 'settings-nav-link--active': tab.slug === activeTab }"
-                :aria-current="tab.slug === activeTab ? 'page' : undefined"
-              >
-                {{ tab.label }}
-              </RouterLink>
-            </li>
-          </ul>
-        </div>
-      </nav>
+      <PanelMenu
+        v-else
+        class="settings-nav-menu"
+        :model="navModel"
+        :expanded-keys="expandedGroups"
+        aria-label="Settings sections"
+        :pt="{
+          root: { style: 'border: 0; background: transparent; padding: 0; gap: 0.35rem;' },
+          panel: { style: 'background: transparent;' },
+          header: { style: 'padding: 0.2rem 0.3rem;' },
+          headerContent: { style: 'padding: 0.1rem 0;' },
+          headerLabel: { style: 'font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em;' },
+          itemLink: { style: 'padding: 0.3rem 0.55rem; font-size: 0.88rem;' },
+        }"
+        @update:expanded-keys="onExpandedKeys"
+      />
       <div class="settings-nav-spacer"></div>
     </aside>
 
@@ -362,6 +439,7 @@ onBeforeUnmount(() => {
         ref="scrollEl"
         class="settings-main u-col u-gap-3 u-grow u-scroll-y"
         aria-label="Settings content"
+        @scroll.passive="onPaneScroll"
       >
         <div v-if="resolved.redirect" class="u-col u-gap-2" aria-busy="true" aria-label="Loading settings">
           <Skeleton width="40%" height="1.4rem" />
@@ -417,6 +495,11 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding-right: 0.5rem;
   border-right: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
+}
+.settings-nav-menu :deep(.settings-nav-item--active) {
+  background: var(--p-highlight-background, rgba(127, 127, 127, 0.16));
+  border-radius: 6px;
+  font-weight: 600;
 }
 .settings-nav > * {
   flex: 0 0 auto;

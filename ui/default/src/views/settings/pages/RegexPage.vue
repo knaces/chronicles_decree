@@ -11,6 +11,7 @@ import {
   Message,
   MultiSelect,
   Select,
+  Skeleton,
   Tab,
   TabList,
   Tabs,
@@ -22,8 +23,7 @@ import type { Rule } from '@/contracts/wire.generated';
 import { useConfirmAction } from '@/composables/useConfirmAction';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import { copyToClipboard } from '@/components/collections';
-import ErrorAlert from '@/components/settings/ErrorAlert.vue';
-import ConflictBanner from '@/components/settings/ConflictBanner.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import {
   REQUEST_BLOCK_GROUPS,
   REQUEST_TARGET_OPTIONS,
@@ -411,7 +411,20 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-2" style="min-height: 0">
+  <SettingsEditorShell
+    :dirty="dirty"
+    :saving="saving"
+    :error="error"
+    :conflict="conflict"
+    :can-save="allErrors.length === 0"
+    save-label="Save rule set"
+    error-title="Regex rule error"
+    @save="save"
+    @cancel="discardChanges"
+    @retry="save"
+    @reload="reload"
+    @overwrite="overwrite"
+  >
     <div class="u-col u-gap-1">
       <Tabs :value="section" @update:value="onSectionChange">
         <TabList>
@@ -428,14 +441,12 @@ onMounted(() => {
       </p>
     </div>
 
-    <ConflictBanner :visible="conflict" :busy="saving" @reload="reload" @overwrite="overwrite" />
-    <ErrorAlert :error="error" title="Regex rule error" :retry-label="dirty ? 'Retry save' : ''" @retry="save" />
     <Message v-if="saveNote" severity="success" :closable="false" role="status">{{ saveNote }}</Message>
 
-    <Card v-if="loading" class="u-col u-gap-2" aria-busy="true" aria-label="Loading regex rules">
-      <div class="u-skeleton" style="height: 1.2rem; width: 35%"></div>
-      <div class="u-skeleton" style="height: 10rem; width: 100%"></div>
-    </Card>
+    <div v-if="loading" class="u-col u-gap-2" aria-busy="true" aria-label="Loading regex rules">
+      <Skeleton width="35%" height="1.2rem" />
+      <Skeleton width="100%" height="10rem" border-radius="8px" />
+    </div>
     <template v-else>
       <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
         <Button label="Add rule" size="small" @click="addRule" />
@@ -709,30 +720,15 @@ onMounted(() => {
               Select a rule or add a new one to edit it here.
             </p>
 
-            <div class="regex-footer u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-              <Button
-                label="Save rule set"
-                size="small"
-                :loading="saving"
-                :disabled="!dirty || saving || allErrors.length > 0"
-                @click="save"
-              />
-              <Button
-                label="Discard changes"
-                size="small"
-                severity="secondary"
-                text
-                :disabled="!dirty || saving"
-                @click="discardChanges"
-              />
-              <span class="u-muted" style="font-size: 0.8rem">{{ dirty ? 'Unsaved changes' : 'Saved' }}</span>
-              <span v-if="allErrors.length > 0" class="field-error" role="alert">
-                {{ allErrors.length }} validation issue{{ allErrors.length === 1 ? '' : 's' }}
-              </span>
-            </div>
           </template>
         </Card>
       </div>
+    </template>
+
+    <template #secondary>
+      <span v-if="allErrors.length > 0" class="field-error" role="alert">
+        {{ allErrors.length }} validation issue{{ allErrors.length === 1 ? '' : 's' }}
+      </span>
     </template>
 
     <Dialog
@@ -803,7 +799,7 @@ onMounted(() => {
         </div>
       </template>
     </Dialog>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>
@@ -859,14 +855,6 @@ onMounted(() => {
 .regex-editor-card {
   min-width: 0;
 }
-.regex-footer {
-  position: sticky;
-  bottom: 0;
-  margin-top: 0.75rem;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  background: var(--p-content-background, inherit);
-}
 .u-grid-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
@@ -875,9 +863,5 @@ onMounted(() => {
 .field-error {
   color: var(--p-message-error-color, #dc2626);
   font-size: 0.8rem;
-}
-.u-skeleton {
-  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.12));
-  border-radius: 8px;
 }
 </style>

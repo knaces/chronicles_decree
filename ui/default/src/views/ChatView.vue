@@ -1,20 +1,24 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
-import { Button, Skeleton, Tag } from 'openvue';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { Button, Skeleton, Tag, useToast } from 'openvue';
 import {
   ExclamationTriangleIcon,
   RefreshIcon,
   SearchIcon,
   WindowMaximizeIcon,
 } from '@/design';
-import { useChatStore } from '@/stores';
+import { useChatStore, useJobsStore, useUiStateStore } from '@/stores';
 import {
   openChatSettings,
   openContextInspector,
   openExtensionViewer,
   openOverlay,
 } from '@/surfaces';
+import { RAIL_TAB_SETS } from '@/surfaces/registry';
+import { useMediaQuery } from '@/composables/useMediaQuery';
+import { drawerSide, toggleDrawerSide } from '@/app/shell-state';
+import { railSignals, railSideCount, railSideLive } from '@/components/shell/rail-helpers';
 import ChatHistory from '@/components/chat/ChatHistory.vue';
 import Composer from '@/components/chat/Composer.vue';
 import ConnectionPicker from '@/components/chat/ConnectionPicker.vue';
@@ -22,7 +26,12 @@ import SearchStrip from '@/components/chat/SearchStrip.vue';
 import StaleBanner from '@/components/chat/StaleBanner.vue';
 
 const route = useRoute();
+const router = useRouter();
+const toast = useToast();
 const chat = useChatStore();
+const jobs = useJobsStore();
+const ui = useUiStateStore();
+const narrow = useMediaQuery('(max-width: 900px)');
 
 const chatId = computed(() => {
   const raw = route.params.id;
@@ -47,7 +56,14 @@ onBeforeUnmount(() => {
 const selectionMode = ref(false);
 const searchOpen = ref(false);
 const searchSeed = ref('');
-const historyRef = ref<{ jumpToLatest?: () => void } | null>(null);
+const historyRef = ref<{ jumpToLatest?: () => void; newCount?: number } | null>(null);
+const jumpCount = computed(() => {
+  const value = historyRef.value?.newCount;
+  return typeof value === 'number' && value > 0 ? value : 0;
+});
+const jumpLabel = computed(() =>
+  jumpCount.value > 0 ? `Jump to latest (${jumpCount.value})` : 'Jump to latest',
+);
 
 const initialLoading = computed(() => chat.loading && !chat.chat);
 const openError = computed(() => {
@@ -105,6 +121,61 @@ function openChatSettingsPanel(): void {
 
 function jumpToLatest(): void {
   if (typeof historyRef.value?.jumpToLatest === 'function') historyRef.value.jumpToLatest();
+}
+
+async function branchFromLatest(): Promise<void> {
+  if (chat.isGenerating) return;
+  const ordered = [...chat.rows].sort((a, b) => a.position - b.position);
+  const target = ordered[ordered.length - 1];
+  if (!target) return;
+  const info = await chat.branchFrom(target.id);
+  if (info) {
+    toast.add({ severity: 'success', summary: 'Branch created', life: 2000 });
+    await router.push(`/chat/${encodeURIComponent(info.id)}`);
+  } else {
+    toast.add({
+      severity: 'error',
+      summary: 'Could not branch chat',
+      detail: chat.error?.message ?? 'Unknown error',
+      life: 5000,
+    });
+  }
+}
+
+const railSignalsNow = computed(() =>
+  railSignals({
+    partyMembers: chat.party?.members?.length ?? 0,
+    starredNotes: chat.starred?.length ?? 0,
+    queuedJobs: jobs.queuedJobs?.length ?? 0,
+    activeJobs: jobs.activeCount ?? 0,
+    images: chat.images?.length ?? 0,
+    generating: chat.isGenerating === true,
+    imageJobsActive: (chat.images ?? []).some(
+      (image) => image.status === 'queued' || image.status === 'generating',
+    ),
+  }),
+);
+
+const leftRailCount = computed(() =>
+  railSideCount('left', railSignalsNow.value, RAIL_TAB_SETS.left),
+);
+const rightRailCount = computed(() =>
+  railSideCount('right', railSignalsNow.value, RAIL_TAB_SETS.right),
+);
+const leftRailLive = computed(() => railSideLive(railSignalsNow.value, RAIL_TAB_SETS.left));
+const rightRailLive = computed(() => railSideLive(railSignalsNow.value, RAIL_TAB_SETS.right));
+
+function railOpenState(side: 'left' | 'right'): boolean {
+  if (narrow.value) return drawerSide.value === side;
+  return side === 'left' ? ui.layout.leftRailOpen : ui.layout.rightRailOpen;
+}
+
+function toggleRailSide(side: 'left' | 'right'): void {
+  if (narrow.value) {
+    toggleDrawerSide(side);
+    return;
+  }
+  void ui.toggleRail(side);
 }
 
 const latestTurn = computed(() => chat.turns[chat.turns.length - 1] ?? null);
@@ -190,6 +261,16 @@ watch(
       <Button
         size="small"
         text
+        aria-label="Branch chat from latest message"
+        v-tooltip.top="'Branch from latest message'"
+        :disabled="!chat.chat || chat.rows.length === 0 || chat.isGenerating"
+        @click="branchFromLatest"
+      >
+        <span>Branch</span>
+      </Button>
+      <Button
+        size="small"
+        text
         aria-label="Open history browser"
         v-tooltip.top="'History browser'"
         :disabled="!chat.chat"
@@ -259,7 +340,42 @@ watch(
         <div class="chat-context-bar u-flex u-gap-2" role="group" aria-label="Chat context">
           <span class="chat-context-bar__turn">{{ turnLabel }}</span>
           <Tag :value="syncLabel" :severity="syncSeverity" />
-          <span class="u-muted chat-context-bar__meta">{{ turnCountLabel }}</span>
+          <Button
+            size="small"
+            text
+            class="chat-context-bar__history"
+            :label="turnCountLabel"
+            aria-label="Open turn history"
+            v-tooltip.top="'Open history browser'"
+            :disabled="!chat.chat"
+            @click="openHistoryBrowser"
+          />
+          <Button
+            size="small"
+            text
+            class="chat-context-bar__rail"
+            aria-label="Toggle left rail"
+            :aria-pressed="railOpenState('left')"
+            v-tooltip.top="'Left rail: Party, Lore, Queue'"
+            @click="toggleRailSide('left')"
+          >
+            <span>Left rail</span>
+            <span v-if="leftRailCount > 0" class="chat-context-bar__badge">{{ leftRailCount }}</span>
+            <span v-if="leftRailLive" class="chat-context-bar__live" aria-hidden="true" />
+          </Button>
+          <Button
+            size="small"
+            text
+            class="chat-context-bar__rail"
+            aria-label="Toggle right rail"
+            :aria-pressed="railOpenState('right')"
+            v-tooltip.top="'Right rail: Notifications, Media'"
+            @click="toggleRailSide('right')"
+          >
+            <span>Right rail</span>
+            <span v-if="rightRailCount > 0" class="chat-context-bar__badge">{{ rightRailCount }}</span>
+            <span v-if="rightRailLive" class="chat-context-bar__live" aria-hidden="true" />
+          </Button>
           <span class="u-grow"></span>
           <ConnectionPicker compact />
           <Button
@@ -292,7 +408,7 @@ watch(
           <Button
             size="small"
             text
-            label="Jump to latest"
+            :label="jumpLabel"
             aria-label="Jump to latest messages"
             v-tooltip.top="'Jump to latest'"
             :disabled="chat.turns.length === 0"
@@ -347,6 +463,29 @@ watch(
   font-weight: 600;
 }
 .chat-context-bar__meta {
+  font-size: 0.76rem;
+}
+.chat-context-bar__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1rem;
+  margin-left: 0.25rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--p-highlight-background, rgba(127, 127, 127, 0.2));
+  font-size: 0.68rem;
+  line-height: 1rem;
+}
+.chat-context-bar__live {
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-left: 0.2rem;
+  border-radius: 50%;
+  background: var(--p-primary-color, #3b82f6);
+}
+.chat-context-bar__history {
   font-size: 0.76rem;
 }
 .chat-view__loading {

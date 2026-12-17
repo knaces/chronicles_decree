@@ -6,6 +6,7 @@ import { useMediaQuery } from '@/composables/useMediaQuery';
 import SecretsPanel from '@/components/settings/connections/SecretsPanel.vue';
 import ApisPanel from '@/components/settings/connections/ApisPanel.vue';
 import ConnectionsPanel from '@/components/settings/connections/ConnectionsPanel.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 
 // Connections composite navigator (functional spec section 7): Secrets, APIs,
 // and Connections side by side on desktop, compact tabs on narrow screens.
@@ -44,7 +45,7 @@ watch(
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell :dirty="false" hide-footer>
     <p class="u-muted" style="margin: 0; font-size: 0.82rem">
       Composite navigator: secrets hold write-only credentials (keyed by name), APIs define endpoint/auth
       wiring, and connections bind an API, model, explicit context size, and options. Lists cache per
@@ -79,7 +80,7 @@ watch(
         <SecretsPanel />
       </div>
     </template>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

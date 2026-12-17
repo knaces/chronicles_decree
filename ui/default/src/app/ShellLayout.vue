@@ -2,20 +2,29 @@
 // Main shell layout: header, docked left/right rails (chat workspace only),
 // narrow one-at-a-time overlay drawers (<900px), center main slot with skip
 // links, job dock, overlay host, spotlight, and shortcut help.
-import { computed, ref, watch, watchEffect } from 'vue';
+import { computed, defineAsyncComponent, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Drawer } from 'openvue';
+import { Dialog, Drawer } from 'openvue';
 import { useChatStore, useChatsStore, useJobsStore, useUiStateStore } from '@/stores';
 import { closeOverlay, overlayState } from '@/surfaces';
 import { useHotkeys } from '@/composables/useHotkeys';
 import { useMediaQuery } from '@/composables/useMediaQuery';
 import { settingsDestinationTarget } from '@/components/shell/navigation';
+import { closeDrawerSide, drawerSide, toggleDrawerSide } from '@/app/shell-state';
+import type { RailSide } from '@/app/shell-state';
+import {
+  closeSettingsOverlay,
+  openSettingsOverlay,
+  settingsOverlayState,
+} from '@/app/settings-overlay';
 import AppHeader from '@/components/shell/AppHeader.vue';
 import RailPanel from '@/components/shell/RailPanel.vue';
 import OverlayHost from '@/components/shell/OverlayHost.vue';
 import Spotlight from '@/components/shell/Spotlight.vue';
 import ShortcutHelp from '@/components/shell/ShortcutHelp.vue';
 import JobDock from '@/components/jobs/JobDock.vue';
+
+const SettingsView = defineAsyncComponent(() => import('@/views/settings/SettingsView.vue'));
 
 const route = useRoute();
 const router = useRouter();
@@ -25,11 +34,29 @@ const chatStore = useChatStore();
 const chats = useChatsStore();
 
 const narrow = useMediaQuery('(max-width: 900px)');
-const drawerSide = ref<'left' | 'right' | null>(null);
 const spotlightOpen = ref(false);
 const helpOpen = ref(false);
+const settingsViewRef = ref<{ requestClose?: () => void } | null>(null);
 
 const isChatRoute = computed(() => route.name === 'chat');
+const settingsOverlayOpen = computed(() => settingsOverlayState.value !== null);
+const settingsOverlayTab = computed(() => settingsOverlayState.value?.tab ?? 'profile');
+
+function requestSettingsClose(): void {
+  if (settingsViewRef.value && typeof settingsViewRef.value.requestClose === 'function') {
+    settingsViewRef.value.requestClose();
+    return;
+  }
+  closeSettingsOverlay();
+}
+
+function openGlobalSettings(): void {
+  if (isChatRoute.value) {
+    openSettingsOverlay();
+    return;
+  }
+  void router.push(settingsDestinationTarget());
+}
 
 const railsAttr = computed<'none' | 'left' | 'right' | 'both'>(() => {
   if (!isChatRoute.value || narrow.value) return 'none';
@@ -64,10 +91,10 @@ const rightDrawerVisible = computed({
   },
 });
 
-function toggleRail(side: 'left' | 'right'): void {
+function toggleRail(side: RailSide): void {
   if (!isChatRoute.value) return;
   if (narrow.value) {
-    drawerSide.value = drawerSide.value === side ? null : side;
+    toggleDrawerSide(side);
     return;
   }
   void ui.toggleRail(side);
@@ -85,9 +112,7 @@ function openHelp(): void {
 
 useHotkeys({
   'global.spotlight': openSpotlight,
-  'global.settings': () => {
-    void router.push(settingsDestinationTarget());
-  },
+  'global.settings': openGlobalSettings,
   'global.toggleLeftRail': () => toggleRail('left'),
   'global.toggleRightRail': () => toggleRail('right'),
   'global.toggleJobs': () => jobs.toggleDock(),
@@ -95,21 +120,22 @@ useHotkeys({
   'global.escape': () => {
     if (spotlightOpen.value) spotlightOpen.value = false;
     else if (helpOpen.value) helpOpen.value = false;
-    else if (drawerSide.value) drawerSide.value = null;
+    else if (settingsOverlayOpen.value) requestSettingsClose();
+    else if (drawerSide.value) closeDrawerSide();
     else if (overlayState.value) closeOverlay();
   },
 });
 
 // Narrow resizes close drawers; route changes dismiss transient shell layers.
 watch(narrow, (isNarrow) => {
-  if (!isNarrow) drawerSide.value = null;
+  if (!isNarrow) closeDrawerSide();
 });
 watch(
   () => route.path,
   () => {
     spotlightOpen.value = false;
     helpOpen.value = false;
-    drawerSide.value = null;
+    closeDrawerSide();
   },
 );
 
@@ -169,7 +195,7 @@ watchEffect(() => {
       :blockScroll="true"
       :pt="{ root: { style: 'width: min(20rem, 85vw)' } }"
     >
-      <RailPanel v-if="drawerSide === 'left'" side="left" drawer @collapse="drawerSide = null" />
+      <RailPanel v-if="drawerSide === 'left'" side="left" drawer @collapse="closeDrawerSide" />
     </Drawer>
     <Drawer
       v-model:visible="rightDrawerVisible"
@@ -178,11 +204,43 @@ watchEffect(() => {
       :blockScroll="true"
       :pt="{ root: { style: 'width: min(20rem, 85vw)' } }"
     >
-      <RailPanel v-if="drawerSide === 'right'" side="right" drawer @collapse="drawerSide = null" />
+      <RailPanel v-if="drawerSide === 'right'" side="right" drawer @collapse="closeDrawerSide" />
     </Drawer>
 
     <JobDock />
     <OverlayHost />
+
+    <Dialog
+      :visible="settingsOverlayOpen"
+      modal
+      :show-header="false"
+      :closable="false"
+      :close-on-escape="false"
+      :dismissable-mask="false"
+      :draggable="false"
+      :block-scroll="true"
+      :style="{
+        width: '100vw',
+        height: '100dvh',
+        maxHeight: '100dvh',
+        margin: 0,
+        borderRadius: 0,
+      }"
+      :pt="{
+        root: { style: 'width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0;' },
+        content: { style: 'height: 100%; max-height: 100dvh; display: flex; flex-direction: column; overflow: hidden;' },
+      }"
+      @update:visible="(value: boolean) => { if (!value) requestSettingsClose(); }"
+    >
+      <div v-if="settingsOverlayOpen" class="settings-overlay-shell u-col">
+        <SettingsView
+          ref="settingsViewRef"
+          overlay
+          :initial-tab="settingsOverlayTab"
+          @close="closeSettingsOverlay"
+        />
+      </div>
+    </Dialog>
 
     <Spotlight v-model:visible="spotlightOpen" @open-shortcuts="openHelp" />
     <ShortcutHelp v-model:visible="helpOpen" />
@@ -195,5 +253,10 @@ watchEffect(() => {
 }
 .skip-link--third:focus {
   left: 19rem;
+}
+.settings-overlay-shell {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 </style>

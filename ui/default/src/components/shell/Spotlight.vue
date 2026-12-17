@@ -18,6 +18,7 @@ import { useAppTheme } from '@/composables/useAppTheme';
 import { formatDateTime } from '@/composables/format';
 import { useLogout } from '@/composables/useLogout';
 import { logoutAvailable } from '@/app/auth-modes';
+import { openSettingsOverlay } from '@/app/settings-overlay';
 import {
   NAV_ACTIONS,
   PRIMARY_DESTINATIONS,
@@ -56,6 +57,12 @@ const activeChatId = computed<string | null>(() => {
 });
 
 function navigate(path: string | { path: string; query?: Record<string, string> }): void {
+  const target = typeof path === 'string' ? path : path.path;
+  if (route.name === 'chat' && target.startsWith('/settings')) {
+    const slug = target.startsWith('/settings/') ? target.slice('/settings/'.length) : undefined;
+    openSettingsOverlay(slug);
+    return;
+  }
   void router.push(path);
 }
 

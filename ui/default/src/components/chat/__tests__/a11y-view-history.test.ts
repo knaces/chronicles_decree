@@ -17,6 +17,9 @@ const h = vi.hoisted(() => ({
   openChatSettings: null as any,
   openContextInspector: null as any,
   openExtensionViewer: null as any,
+  ui: null as any,
+  jobs: null as any,
+  push: null as any,
 }));
 
 vi.mock('vue-router', async () => {
@@ -29,9 +32,10 @@ vi.mock('vue-router', async () => {
     meta: {} as Record<string, unknown>,
   });
   h.route = route;
+  h.push = vi.fn(async () => undefined);
   return {
     useRoute: () => route,
-    useRouter: () => ({ push: vi.fn(async () => undefined), replace: vi.fn(async () => undefined) }),
+    useRouter: () => ({ push: h.push, replace: vi.fn(async () => undefined) }),
     RouterLink: {
       name: 'RouterLink',
       props: { to: { type: [String, Object], default: '' } },
@@ -68,6 +72,9 @@ vi.mock('@/stores', async () => {
     loadOlderRows: vi.fn(async () => []),
     deleteRowsRange: vi.fn(async () => true),
     resyncChat: vi.fn(async () => null),
+    branchFrom: vi.fn(async () => null),
+    party: { members: [] } as { members: unknown[] },
+    starred: [] as unknown[],
   });
   h.chat = chat;
   const settings = {
@@ -78,7 +85,22 @@ vi.mock('@/stores', async () => {
     defaultConnectionForRole: () => null,
     connectionById: () => undefined,
   };
-  return { useChatStore: () => chat, useSettingsStore: () => settings };
+  const jobs = reactive({
+    queuedJobs: [] as unknown[],
+    activeCount: 0,
+  });
+  const ui = reactive({
+    layout: { leftRailOpen: true, rightRailOpen: true },
+    toggleRail: vi.fn(async () => undefined),
+  });
+  h.jobs = jobs;
+  h.ui = ui;
+  return {
+    useChatStore: () => chat,
+    useSettingsStore: () => settings,
+    useJobsStore: () => jobs,
+    useUiStateStore: () => ui,
+  };
 });
 
 vi.mock('@/surfaces', () => {
@@ -152,7 +174,14 @@ beforeEach(() => {
     resyncing: false,
     actionError: null,
     chatHealth: 'ok',
+    party: { members: [] },
+    starred: [],
   });
+  h.jobs.queuedJobs = [];
+  h.jobs.activeCount = 0;
+  h.ui.layout.leftRailOpen = true;
+  h.ui.layout.rightRailOpen = true;
+  h.chat.branchFrom = vi.fn(async () => null);
   h.route.name = 'chat';
   h.route.path = '/chat/c1';
   h.route.params = { id: 'c1' };
@@ -265,6 +294,40 @@ describe('ChatView live-region announcements', () => {
     const jump = wrapper.find('button[aria-label="Jump to latest messages"]');
     expect(jump.exists()).toBe(true);
   });
+
+  it('shows rail toggles with badges, a turn-history trigger, and branch action priority', async () => {
+    const row = makeRow({ id: 'row-2', position: 2 });
+    h.chat.rows = [row];
+    h.chat.turns = [{ ...makeTurn('turn-1', [row]), turnOrdinal: 2 }];
+    h.chat.party = { members: [{}, {}] };
+    h.chat.starred = [{}];
+    h.jobs.queuedJobs = [{}];
+    h.jobs.activeCount = 2;
+    const wrapper = mountChatView();
+    const bar = wrapper.find('[role="group"][aria-label="Chat context"]');
+    const left = bar.find('button[aria-label="Toggle left rail"]');
+    const right = bar.find('button[aria-label="Toggle right rail"]');
+    expect(left.exists()).toBe(true);
+    expect(right.exists()).toBe(true);
+    expect(left.attributes('aria-pressed')).toBe('true');
+    // Left rail badge total: party 2 + lore 1 + queue 1 = 4.
+    expect(left.text()).toContain('4');
+    expect(right.text()).toContain('2');
+
+    await left.trigger('click');
+    expect(h.ui.toggleRail).toHaveBeenCalledWith('left');
+
+    const history = bar.find('button[aria-label="Open turn history"]');
+    expect(history.exists()).toBe(true);
+    expect(history.text()).toContain('1 turn');
+    await history.trigger('click');
+    expect(h.openOverlay).toHaveBeenCalledWith('history-search', { surfaceId: 'history-search', chatId: 'c1' });
+
+    const branchButton = wrapper.find('button[aria-label="Branch chat from latest message"]');
+    expect(branchButton.exists()).toBe(true);
+    await branchButton.trigger('click');
+    expect(h.chat.branchFrom).toHaveBeenCalledWith('row-2');
+  });
 });
 
 describe('ChatHistory landmarks, selection, and notices', () => {
@@ -316,6 +379,34 @@ describe('ChatHistory landmarks, selection, and notices', () => {
 
     await exitButton?.trigger('click');
     expect(wrapper.emitted('update:selectionMode')).toEqual([[false]]);
+  });
+
+  it('shows a jump-to-latest pill with a new-content count while unpinned and resets on jump', async () => {
+    const row1 = makeRow({ id: 'row-1', position: 1 });
+    h.chat.rows = [row1];
+    h.chat.turns = [makeTurn('turn-1', [row1])];
+    const wrapper = mountHistory();
+    await nextTick();
+    const scroller = wrapper.find('.chat-history');
+    Object.defineProperty(scroller.element, 'scrollHeight', { value: 1000, configurable: true });
+    Object.defineProperty(scroller.element, 'clientHeight', { value: 300, configurable: true });
+    Object.defineProperty(scroller.element, 'scrollTop', { value: 100, writable: true, configurable: true });
+    await scroller.trigger('scroll');
+    expect(wrapper.find('.chat-history__jump').exists()).toBe(false);
+
+    const row2 = makeRow({ id: 'row-2', position: 2 });
+    h.chat.rows = [row1, row2];
+    h.chat.turns = [makeTurn('turn-1', [row1]), makeTurn('turn-2', [row2])];
+    await nextTick();
+    await nextTick();
+    const pill = wrapper.find('.chat-history__jump button');
+    expect(pill.exists()).toBe(true);
+    expect(pill.attributes('aria-label')).toContain('new');
+    expect(wrapper.find('.chat-history__jump-count').text()).toBe('1');
+
+    await pill.trigger('click');
+    await nextTick();
+    expect(wrapper.find('.chat-history__jump').exists()).toBe(false);
   });
 
   it('announces a missing jump target in a status region', async () => {

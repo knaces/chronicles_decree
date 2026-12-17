@@ -1,19 +1,16 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Button, Message, Tag, ToggleSwitch, useToast } from 'openvue';
-import {
-  useChatStore,
-  useHealthStore,
-  useJobsStore,
-  useSessionStore,
-  useUiStateStore,
-} from '@/stores';
+import { computed, onMounted, ref } from 'vue';
+import { Button, Message, Tag, useToast } from 'openvue';
+import { useChatStore, useHealthStore, useJobsStore, useSessionStore, useUiStateStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces';
+import { openContextInspector, openOverlay } from '@/surfaces';
 import { copyText, prettyJson } from './surface-utils';
 
-// Debug/troubleshooting surface: UI prefs debug toggles, sync/health and
-// capability info, last error with copyable request id, and a JSON dump of the
-// active chat/rows/live stages/jobs for inspection. Not for production actions.
+// Debug diagnostics surface (single debug owner = settings Debug page; this
+// surface is the diagnostics/state-dump surface reachable from the Debug page
+// and chat/turn flows). Contains no toggle UX (Debug page owns UI debug
+// toggles): read-only state dump with explicit Refresh, last error with
+// copyable request id, and read-only context/payload preview launch actions.
 
 defineProps<{ context?: SurfaceContext }>();
 
@@ -23,8 +20,6 @@ const session = useSessionStore();
 const health = useHealthStore();
 const uiState = useUiStateStore();
 const toast = useToast();
-
-const debugError = ref<string | null>(null);
 
 const debugPrefs = computed(() => uiState.prefs.debug);
 const capabilities = computed(() => session.capabilities);
@@ -45,16 +40,6 @@ const chatHealthEntries = computed(() =>
 
 const lastError = computed(() => health.lastError ?? session.statusError ?? session.error ?? null);
 const lastRequestId = computed(() => health.requestId ?? lastError.value?.requestId ?? null);
-
-async function setDebugFlag(key: 'payloadPreview' | 'showRaw', value: boolean | string): Promise<void> {
-  debugError.value = null;
-  const next = { ...debugPrefs.value, [key]: value === true };
-  const ok = await uiState.setPref('debug', next);
-  if (!ok) {
-    const err = uiState.errorFor('ui.prefs', 'debug', 'ui');
-    debugError.value = err?.message ?? 'Failed to save debug preference';
-  }
-}
 
 async function copyValue(text: string, label: string): Promise<void> {
   if (!text) return;
@@ -176,96 +161,82 @@ const stateDump = computed(() => {
   };
 });
 
-const dumpText = computed(() => prettyJson(stateDump.value));
+// Explicit refresh: the rendered dump only changes when Refresh is pressed;
+// context/payload previews stay read-only and refresh from their own actions.
+const dumpText = ref('');
+const refreshedAt = ref<number>(0);
+
+function refreshDump(): void {
+  dumpText.value = prettyJson(stateDump.value);
+  refreshedAt.value = Date.now();
+}
+
+onMounted(() => {
+  refreshDump();
+});
+
+const refreshedLabel = computed(() =>
+  refreshedAt.value > 0 ? new Date(refreshedAt.value).toISOString() : 'not refreshed',
+);
+const activeChatId = computed<string | null>(() => chat.activeChatId ?? null);
+
+function openContextPreview(): void {
+  if (!activeChatId.value) return;
+  openContextInspector(activeChatId.value);
+}
+
+function openPayloadPreview(): void {
+  if (!activeChatId.value) return;
+  openOverlay('payload-preview', { surfaceId: 'payload-preview', chatId: activeChatId.value });
+}
 </script>
 
 <template>
-  <section class="debug-surface u-col u-gap-3 u-grow u-scroll-y" style="padding: 0.55rem" aria-label="Debug surface">
+  <section class="debug-surface u-col u-gap-3 u-grow u-scroll-y" style="padding: 0.55rem" aria-label="Debug diagnostics">
     <header class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap; justify-content: space-between">
       <div class="u-flex u-gap-2" style="align-items: center; min-width: 0">
-        <strong class="u-truncate">Debug and diagnostics</strong>
+        <strong class="u-truncate">Diagnostics</strong>
         <Tag
           :value="health.online ? 'Online' : 'Offline'"
           :severity="health.online ? 'success' : 'danger'"
         />
       </div>
-      <Button label="Copy state JSON" size="small" text @click="copyValue(dumpText, 'State JSON')" />
+      <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+        <Button label="Refresh state" size="small" @click="refreshDump" />
+        <Button label="Copy state JSON" size="small" text @click="copyValue(dumpText, 'State JSON')" />
+      </div>
     </header>
 
     <p class="u-muted debug-note">
-      Troubleshooting information only. Debug preferences are UI-state rows; nothing here changes
-      canonical data.
+      Read-only diagnostics. Debug toggles live on the Settings Debug page; previews and the state
+      dump refresh only on explicit action. Nothing here changes canonical data.
     </p>
 
-    <section class="u-col u-gap-2" aria-label="Debug preferences">
-      <h3 class="debug-heading">UI preferences</h3>
-      <div class="debug-toggle-row u-flex u-gap-2" style="align-items: center; justify-content: space-between">
-        <label for="debug-pref-payload" class="u-col" style="gap: 0.1rem">
-          <span style="font-size: 0.82rem">Payload preview before send</span>
-          <span class="u-muted" style="font-size: 0.72rem">
-            Shows the read-only payload preview panel when enabled by the composer.
-          </span>
-        </label>
-        <ToggleSwitch
-          input-id="debug-pref-payload"
-          :model-value="debugPrefs.payloadPreview"
-          aria-label="Toggle payload preview preference"
-          @update:model-value="setDebugFlag('payloadPreview', $event)"
+    <section class="u-col u-gap-2" aria-label="Read-only previews">
+      <h3 class="debug-heading">Read-only previews</h3>
+      <div class="u-flex u-gap-2" style="flex-wrap: wrap">
+        <Button
+          label="Context inspector"
+          size="small"
+          severity="secondary"
+          outlined
+          :disabled="!activeChatId"
+          v-tooltip.bottom="'Open read-only context inspector (explicit Refresh there)'"
+          @click="openContextPreview"
+        />
+        <Button
+          label="Payload preview"
+          size="small"
+          severity="secondary"
+          outlined
+          :disabled="!activeChatId"
+          v-tooltip.bottom="'Open read-only payload preview (explicit Refresh there)'"
+          @click="openPayloadPreview"
         />
       </div>
-      <div class="debug-toggle-row u-flex u-gap-2" style="align-items: center; justify-content: space-between">
-        <label for="debug-pref-raw" class="u-col" style="gap: 0.1rem">
-          <span style="font-size: 0.82rem">Show raw JSON views</span>
-          <span class="u-muted" style="font-size: 0.72rem">
-            Default raw/JSON display in structured editors and viewers.
-          </span>
-        </label>
-        <ToggleSwitch
-          input-id="debug-pref-raw"
-          :model-value="debugPrefs.showRaw"
-          aria-label="Toggle show raw JSON preference"
-          @update:model-value="setDebugFlag('showRaw', $event)"
-        />
-      </div>
-      <Message v-if="debugError" severity="error" :closable="false">{{ debugError }}</Message>
-    </section>
-
-    <section class="u-col u-gap-2" aria-label="Sync and health">
-      <h3 class="debug-heading">Sync and health</h3>
-      <dl class="debug-dl">
-        <dt>Sync state</dt>
-        <dd>{{ syncStatus.state }} (online: {{ syncStatus.online ? 'yes' : 'no' }})</dd>
-        <dt>Browser online</dt>
-        <dd>{{ health.online ? 'yes' : `no (offline ${Math.round(health.offlineForMs / 1000)}s)` }}</dd>
-        <dt>Auth mode</dt>
-        <dd>
-          {{ syncStatus.authMode ?? 'unknown' }} (needs setup: {{ syncStatus.needsSetup ? 'yes' : 'no' }};
-          accounts: {{ syncStatus.hasAccounts ? 'yes' : 'no' }}; setup allowed:
-          {{ syncStatus.setupAllowed ? 'yes' : 'no' }})
-        </dd>
-        <dt>Auth status</dt>
-        <dd>
-          {{ syncStatus.authStatus?.authenticated ? 'authenticated' : 'not authenticated' }}
-          <template v-if="syncStatus.authStatus"> - mode {{ syncStatus.authStatus.mode }}</template>
-        </dd>
-        <dt>User</dt>
-        <dd>
-          {{ session.displayName || 'n/a' }}
-          ({{ session.account ? (session.account.is_admin ? 'admin' : 'user') : 'none' }})
-        </dd>
-        <dt>SharedWorker</dt>
-        <dd>{{ session.supported ? 'supported' : 'unsupported' }}</dd>
-        <dt>API version</dt>
-        <dd>{{ capabilities?.api_version ?? 'n/a' }}</dd>
-        <dt>Build version</dt>
-        <dd>{{ capabilities?.build_version ?? 'n/a' }}</dd>
-        <dt>Send block (active chat)</dt>
-        <dd>{{ health.sendBlockReason(chat.activeChatId) ?? 'none' }}</dd>
-        <dt>Per-chat health</dt>
-        <dd>{{ chatHealthEntries.length > 0 ? chatHealthEntries.join('; ') : 'all ok' }}</dd>
-        <dt>Features</dt>
-        <dd>{{ featureEntries.length > 0 ? featureEntries.join(', ') : 'none reported' }}</dd>
-      </dl>
+      <span v-if="!activeChatId" class="u-muted" style="font-size: 0.75rem">
+        Open a chat to preview its context and payload.
+      </span>
     </section>
 
     <section class="u-col u-gap-2" aria-label="Last error">
@@ -292,10 +263,29 @@ const dumpText = computed(() => prettyJson(stateDump.value));
     </section>
 
     <section class="u-col u-gap-2" aria-label="Active state dump">
-      <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between">
+      <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between; flex-wrap: wrap">
         <h3 class="debug-heading">Active chat, live stages, and jobs</h3>
-        <Button label="Copy JSON" size="small" text @click="copyValue(dumpText, 'State JSON')" />
+        <span class="u-muted" style="font-size: 0.72rem">Refreshed: {{ refreshedLabel }}</span>
       </div>
+      <dl class="debug-dl">
+        <dt>Sync state</dt>
+        <dd>{{ syncStatus.state }} (online: {{ syncStatus.online ? 'yes' : 'no' }})</dd>
+        <dt>Browser online</dt>
+        <dd>{{ health.online ? 'yes' : `no (offline ${Math.round(health.offlineForMs / 1000)}s)` }}</dd>
+        <dt>Auth mode</dt>
+        <dd>
+          {{ syncStatus.authMode ?? 'unknown' }} (needs setup: {{ syncStatus.needsSetup ? 'yes' : 'no' }})
+        </dd>
+        <dt>Debug toggles</dt>
+        <dd>
+          payload preview {{ debugPrefs.payloadPreview ? 'on' : 'off' }}, raw JSON
+          {{ debugPrefs.showRaw ? 'on' : 'off' }}
+        </dd>
+        <dt>Per-chat health</dt>
+        <dd>{{ chatHealthEntries.length > 0 ? chatHealthEntries.join('; ') : 'all ok' }}</dd>
+        <dt>Features</dt>
+        <dd>{{ featureEntries.length > 0 ? featureEntries.join(', ') : 'none reported' }}</dd>
+      </dl>
       <pre class="debug-json">{{ dumpText }}</pre>
     </section>
   </section>
@@ -316,12 +306,6 @@ const dumpText = computed(() => prettyJson(stateDump.value));
   text-transform: uppercase;
   letter-spacing: 0.03em;
   color: var(--p-text-muted-color, rgba(127, 127, 127, 0.9));
-}
-.debug-toggle-row {
-  padding: 0.4rem 0.5rem;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  border-radius: 7px;
-  min-width: 0;
 }
 .debug-dl {
   display: grid;

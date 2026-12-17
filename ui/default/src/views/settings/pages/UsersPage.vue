@@ -20,6 +20,7 @@ import { useConfirmAction } from '@/composables/useConfirmAction';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import { copyToClipboard } from '@/components/collections';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import {
   authModeLabel,
   inviteAllowed,
@@ -408,7 +409,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell :dirty="false" hide-footer>
     <Message v-if="actionFeedback" severity="success" :closable="false" role="status">
       {{ actionFeedback }}
     </Message>
@@ -696,7 +697,7 @@ onMounted(() => {
         </div>
       </template>
     </Dialog>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

@@ -69,6 +69,8 @@ import type {
   UniverseReactionMode,
 } from './chat-settings-helpers';
 import { cloneJson, isConflictUiError, isPlainObject } from './settings-helpers';
+import { useViewState } from '@/composables/useViewState';
+import { persistedTab } from '@/composables/view-state';
 
 // Chat-scoped settings editor: tabs General, Party, Images, History, Regex.
 // One draft across all channels with one Save (chat.updateSettings +
@@ -89,7 +91,20 @@ const chats = useChatsStore();
 const collections = useCollectionsStore();
 const settings = useSettingsStore();
 
-const activeTab = ref<'general' | 'party' | 'images' | 'history' | 'regex'>('general');
+const CHAT_SETTINGS_TABS = ['general', 'party', 'images', 'history', 'regex'] as const;
+type ChatSettingsTab = (typeof CHAT_SETTINGS_TABS)[number];
+const settingsViewState = useViewState<{ tab: string }>({
+  kind: 'editor',
+  surfaceId: 'chat-settings',
+  scope: () => `chat:${props.chatId}`,
+  defaults: { tab: 'general' },
+});
+const activeTab = ref<ChatSettingsTab>(
+  persistedTab(settingsViewState.state.value.tab, CHAT_SETTINGS_TABS, 'general'),
+);
+watch(activeTab, (tab) => {
+  settingsViewState.state.value.tab = tab;
+});
 const saving = ref(false);
 const conflict = ref(false);
 const saveError = ref<UiError | null>(null);

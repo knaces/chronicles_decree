@@ -18,6 +18,7 @@ import { useConfirmAction } from '@/composables/useConfirmAction';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import SeedBadge from '@/components/settings/SeedBadge.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import {
   canResetSeed,
   formatJsonText,
@@ -342,6 +343,33 @@ const guidedCatalogError = computed(() => settings.errorFor('guided'));
 const guidedDirtyKinds = computed(() =>
   guidedKinds.value.filter((entry) => guidedDirtyFor(entry.kind)),
 );
+const shellDirty = computed(
+  () => partyPersonaDirty.value || guidedDirtyKinds.value.length > 0,
+);
+const shellSaving = computed(
+  () =>
+    partyPersonaBusy.value ||
+    guidedBusy.value !== null ||
+    catalogBusy.value !== null,
+);
+const shellError = computed<UiError | null>(
+  () => profileError.value ?? guidedLocalError.value,
+);
+
+async function saveAllDirty(): Promise<boolean> {
+  let ok = true;
+  if (partyPersonaDirty.value) ok = (await savePartyPersona()) && ok;
+  for (const entry of guidedDirtyKinds.value) {
+    if (!guidedDirtyFor(entry.kind)) continue;
+    ok = (await saveGuidedOverride(entry.kind)) && ok;
+  }
+  return ok;
+}
+
+function discardAllDirty(): void {
+  if (partyPersonaDirty.value) adoptPartyPersona();
+  syncGuidedDrafts(true);
+}
 
 useSettingsDraftGuard({
   id: 'defaults',
@@ -378,10 +406,16 @@ watch(
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
-    <ErrorAlert :error="profileError" title="Profile config error" />
-    <ErrorAlert :error="guidedLocalError" title="Guided override error" />
-
+  <SettingsEditorShell
+    :dirty="shellDirty"
+    :saving="shellSaving"
+    :error="shellError"
+    save-label="Save changes"
+    error-title="Defaults save error"
+    @save="saveAllDirty"
+    @cancel="discardAllDirty"
+    @retry="saveAllDirty"
+  >
     <Card>
       <template #title>Defaults catalog</template>
       <template #content>
@@ -550,24 +584,6 @@ watch(
           <Message v-if="partyMessage" severity="success" :closable="false" role="status">
             {{ partyMessage }}
           </Message>
-          <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-            <Button
-              label="Save party persona"
-              size="small"
-              :loading="partyPersonaBusy"
-              :disabled="!partyPersonaDirty || partyPersonaBusy"
-              @click="savePartyPersona()"
-            />
-            <Button
-              label="Discard changes"
-              size="small"
-              severity="secondary"
-              text
-              :disabled="!partyPersonaDirty || partyPersonaBusy"
-              @click="adoptPartyPersona"
-            />
-            <span class="u-muted" style="font-size: 0.8rem">{{ partyPersonaDirty ? 'Unsaved changes' : 'Saved' }}</span>
-          </div>
         </div>
       </template>
     </Card>
@@ -625,13 +641,6 @@ watch(
               </Message>
               <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
                 <Button
-                  :label="`Save ${entry.label.toLowerCase()} override`"
-                  size="small"
-                  :loading="guidedBusy === entry.kind"
-                  :disabled="guidedBusy !== null || catalogBusy !== null || !guidedDirtyFor(entry.kind)"
-                  @click="saveGuidedOverride(entry.kind)"
-                />
-                <Button
                   label="Reset to shipped"
                   size="small"
                   severity="secondary"
@@ -672,7 +681,7 @@ watch(
         </div>
       </template>
     </Card>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

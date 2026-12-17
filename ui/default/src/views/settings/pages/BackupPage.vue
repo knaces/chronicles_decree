@@ -16,6 +16,7 @@ import type { Backup } from '@/contracts/wire.generated';
 import { formatDateTime } from '@/composables/format';
 import { useConfirmAction } from '@/composables/useConfirmAction';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import {
   describeRestoreStatus,
   formatBytes,
@@ -154,7 +155,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell :dirty="false" hide-footer>
     <Message v-if="feedback" severity="success" :closable="false" role="status">
       {{ feedback }}
     </Message>
@@ -353,7 +354,7 @@ onMounted(() => {
         </div>
       </template>
     </Dialog>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

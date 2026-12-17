@@ -19,7 +19,7 @@ import { useAppTheme } from '@/composables/useAppTheme';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import SeedBadge from '@/components/settings/SeedBadge.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
-import ConflictBanner from '@/components/settings/ConflictBanner.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import {
   deepEqual,
   formatJsonText,
@@ -349,25 +349,34 @@ const QUICK_REPLY_OPTIONS = [
   { label: 'Send immediately', value: 'send' },
 ];
 
+const profileDirty = computed(
+  () => promptbookDirty.value || lorebookDirty.value || patchDirty.value || historyDirty.value,
+);
+const shellSaving = computed(() => saving.value || promptbookBusy.value || lorebookBusy.value);
+const shellCanSave = computed(() => !patchDirty.value || patchParse.value.ok);
+
+async function saveAllDirty(): Promise<boolean> {
+  let ok = true;
+  if (promptbookDirty.value) ok = (await savePromptbook()) && ok;
+  if (lorebookDirty.value) ok = (await saveLorebook()) && ok;
+  if (patchDirty.value) ok = (await saveRawPatch()) && ok;
+  if (historyDirty.value) ok = (await saveHistoryFilters()) && ok;
+  return ok;
+}
+
+function discardAllDirty(): void {
+  if (promptbookDirty.value) adoptPromptbook();
+  if (lorebookDirty.value) adoptLorebook();
+  if (patchDirty.value) discardRawPatch();
+  if (historyDirty.value) syncHistoryDraft();
+}
+
 useSettingsDraftGuard({
   id: 'profile',
   label: 'Profile settings',
-  dirty: () =>
-    promptbookDirty.value || lorebookDirty.value || patchDirty.value || historyDirty.value,
-  save: async () => {
-    let ok = true;
-    if (promptbookDirty.value) ok = (await savePromptbook()) && ok;
-    if (lorebookDirty.value) ok = (await saveLorebook()) && ok;
-    if (patchDirty.value) ok = (await saveRawPatch()) && ok;
-    if (historyDirty.value) ok = (await saveHistoryFilters()) && ok;
-    return ok;
-  },
-  discard: () => {
-    if (promptbookDirty.value) adoptPromptbook();
-    if (lorebookDirty.value) adoptLorebook();
-    if (patchDirty.value) discardRawPatch();
-    if (historyDirty.value) syncHistoryDraft();
-  },
+  dirty: () => profileDirty.value,
+  save: saveAllDirty,
+  discard: discardAllDirty,
 });
 
 onMounted(() => {
@@ -378,7 +387,20 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell
+    :dirty="profileDirty"
+    :saving="shellSaving"
+    :error="profileError"
+    :conflict="conflict"
+    :can-save="shellCanSave"
+    save-label="Save profile changes"
+    error-title="Profile config error"
+    @save="saveAllDirty"
+    @cancel="discardAllDirty"
+    @retry="saveAllDirty"
+    @reload="reloadProfile"
+    @overwrite="overwriteProfile"
+  >
     <Card>
       <template #title>Profile identity</template>
       <template #content>
@@ -405,8 +427,6 @@ onMounted(() => {
       <Skeleton width="100%" height="10rem" border-radius="8px" />
     </div>
     <template v-else>
-      <ConflictBanner :visible="conflict" :busy="saving" @reload="reloadProfile" @overwrite="overwriteProfile" />
-      <ErrorAlert :error="profileError" title="Profile config error" :retry-label="'Retry'" @retry="reloadProfile" />
       <Message v-if="rawStatus" severity="success" :closable="false" role="status">
         {{ rawStatus }}
       </Message>
@@ -441,24 +461,6 @@ onMounted(() => {
               Promptbook entries attached to new chats by default; stored under profile
               <code>prompting.promptbook</code>.
             </small>
-            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-              <Button
-                label="Save promptbook refs"
-                size="small"
-                :loading="promptbookBusy"
-                :disabled="!promptbookDirty || promptbookBusy || saving"
-                @click="savePromptbook"
-              />
-              <Button
-                label="Discard changes"
-                size="small"
-                severity="secondary"
-                text
-                :disabled="!promptbookDirty || promptbookBusy"
-                @click="adoptPromptbook"
-              />
-              <span class="u-muted" style="font-size: 0.8rem">{{ promptbookDirty ? 'Unsaved changes' : 'Saved' }}</span>
-            </div>
           </div>
         </template>
       </Card>
@@ -493,24 +495,6 @@ onMounted(() => {
               User lorebooks attached to new chats by default; stored under profile
               <code>prompting.lorebook</code>.
             </small>
-            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-              <Button
-                label="Save lorebook attachments"
-                size="small"
-                :loading="lorebookBusy"
-                :disabled="!lorebookDirty || lorebookBusy || saving"
-                @click="saveLorebook"
-              />
-              <Button
-                label="Discard changes"
-                size="small"
-                severity="secondary"
-                text
-                :disabled="!lorebookDirty || lorebookBusy"
-                @click="adoptLorebook"
-              />
-              <span class="u-muted" style="font-size: 0.8rem">{{ lorebookDirty ? 'Unsaved changes' : 'Saved' }}</span>
-            </div>
           </div>
         </template>
       </Card>
@@ -580,9 +564,6 @@ onMounted(() => {
               <small v-else class="u-muted">
                 Validated client-side as JSON; the server validates catalog keys and values.
               </small>
-            </div>
-            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-              <Button label="Apply patch" size="small" :loading="saving" :disabled="saving" @click="saveRawPatch" />
             </div>
           </div>
         </template>
@@ -681,12 +662,6 @@ onMounted(() => {
                 </div>
               </div>
               <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                <Button
-                  label="Save history filter defaults"
-                  size="small"
-                  :disabled="!historyDirty"
-                  @click="saveHistoryFilters"
-                />
                 <Button label="Clear filters" size="small" severity="secondary" text @click="clearHistoryFilters" />
               </div>
             </div>
@@ -694,7 +669,7 @@ onMounted(() => {
         </div>
       </template>
     </Card>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

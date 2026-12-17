@@ -24,7 +24,13 @@ const toast = useToast();
 const scroller = ref<HTMLElement | null>(null);
 const topSentinel = ref<HTMLElement | null>(null);
 const pinned = ref(true);
-const hasNewBelow = ref(false);
+// New-content counter for the unpinned jump-to-latest pill: counts appended
+// turns/rows/images (and live streaming growth as one item until committed).
+const newBelowCount = ref(0);
+let seenRows = 0;
+let seenImages = 0;
+let seenLiveLen = 0;
+let liveCounted = false;
 const selectedIds = ref<string[]>([]);
 const missingTarget = ref<string | null>(null);
 
@@ -39,7 +45,21 @@ function imagesForTurnKey(key: string) {
   return imagesByTurn.value[key] ?? [];
 }
 
-const showJump = computed(() => !pinned.value && hasNewBelow.value);
+const showJump = computed(() => !pinned.value && newBelowCount.value > 0);
+
+function tailTextLength(): number {
+  const turns = chat.turns;
+  const last = turns[turns.length - 1];
+  if (!last) return 0;
+  return last.liveStages.reduce((sum, stage) => sum + stage.text.length, 0);
+}
+
+function snapshotCounted(): void {
+  seenRows = chat.rows.length;
+  seenImages = chat.images.length;
+  seenLiveLen = tailTextLength();
+  liveCounted = false;
+}
 
 // Track content changes to auto-follow when pinned or show the jump pill.
 const contentKey = computed(() => {
@@ -73,8 +93,15 @@ function onScroll(): void {
   const el = scroller.value;
   if (!el) return;
   const atBottom = isPinnedAtBottom(el);
+  const wasPinned = pinned.value;
   pinned.value = atBottom;
-  if (atBottom) hasNewBelow.value = false;
+  if (atBottom) {
+    newBelowCount.value = 0;
+    snapshotCounted();
+  } else if (wasPinned) {
+    // Unpinned immediately on upward scroll: start counting from here.
+    snapshotCounted();
+  }
   if (el.scrollTop <= 120 && chat.hasMoreRows && !chat.olderRowsLoading) {
     void loadOlder();
   }
@@ -94,19 +121,44 @@ function jumpToLatest(): void {
   const el = scroller.value;
   if (!el) return;
   pinned.value = true;
-  hasNewBelow.value = false;
+  newBelowCount.value = 0;
+  snapshotCounted();
   scrollToBottom();
 }
 
-defineExpose({ jumpToLatest });
+defineExpose({ jumpToLatest, newCount: newBelowCount });
 
 watch(contentKey, async () => {
   if (pinned.value) {
     await nextTick();
-    if (pinned.value) scrollToBottom();
-  } else {
-    hasNewBelow.value = true;
+    if (pinned.value) {
+      scrollToBottom();
+      newBelowCount.value = 0;
+      snapshotCounted();
+    }
+    return;
   }
+  const rowDelta = Math.max(0, chat.rows.length - seenRows);
+  const imageDelta = Math.max(0, chat.images.length - seenImages);
+  const liveLen = tailTextLength();
+  const liveGrew = liveLen > seenLiveLen;
+  if (rowDelta > 0 || imageDelta > 0) {
+    if (liveCounted) {
+      newBelowCount.value = Math.max(0, newBelowCount.value - 1);
+      liveCounted = false;
+    }
+    newBelowCount.value += rowDelta + imageDelta;
+    seenRows = chat.rows.length;
+    seenImages = chat.images.length;
+  }
+  if (liveGrew) {
+    if (!liveCounted) {
+      liveCounted = true;
+      newBelowCount.value += 1;
+    }
+    seenLiveLen = liveLen;
+  }
+  if (newBelowCount.value === 0) newBelowCount.value = 1;
 });
 
 watch(
@@ -114,7 +166,8 @@ watch(
   async () => {
     clearSelection();
     pinned.value = true;
-    hasNewBelow.value = false;
+    newBelowCount.value = 0;
+    snapshotCounted();
     missingTarget.value = null;
     lastScrolledKey = '';
     await nextTick();
@@ -256,7 +309,10 @@ async function scrollToTarget(force = false): Promise<void> {
   const el = scroller.value;
   if (el) {
     pinned.value = isPinnedAtBottom(el);
-    if (pinned.value) hasNewBelow.value = false;
+    if (pinned.value) {
+      newBelowCount.value = 0;
+      snapshotCounted();
+    }
   }
 }
 
@@ -297,6 +353,7 @@ onMounted(async () => {
     observer.observe(topSentinel.value);
   }
   scrollToBottom();
+  snapshotCounted();
   void scrollToTarget();
 });
 
@@ -401,13 +458,14 @@ onBeforeUnmount(() => {
         size="small"
         rounded
         raised
-        label="Jump to latest"
-        aria-label="Jump to latest messages"
+        :aria-label="`Jump to latest messages (${newBelowCount} new)`"
         @click="jumpToLatest"
       >
         <template #icon>
           <AngleDoubleDownIcon width="14" height="14" aria-hidden="true" />
         </template>
+        <span>Jump to latest</span>
+        <span class="chat-history__jump-count" aria-hidden="true">{{ newBelowCount }}</span>
       </Button>
     </div>
   </div>
@@ -464,6 +522,17 @@ onBeforeUnmount(() => {
   bottom: 0.75rem;
   transform: translateX(-50%);
   z-index: 5;
+}
+.chat-history__jump-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1rem;
+  margin-left: 0.25rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--p-highlight-background, rgba(127, 127, 127, 0.2));
+  font-size: 0.7rem;
 }
 .selection-bar {
   align-items: center;

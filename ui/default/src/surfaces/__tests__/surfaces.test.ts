@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_RAIL_SURFACES,
+  RAIL_TAB_SETS,
   SURFACES,
+  canHostSurface,
+  canMoveSurfaceToRail,
   chatInstanceKey,
   contextInstanceKey,
   getSurface,
@@ -79,19 +82,39 @@ describe('surface registry', () => {
     }
   });
 
-  it('assigns rail-hostable surfaces per side', () => {
+  it('assigns the declared rail tab sets per side (left Party/Lore/Queue, right Notifications/Media)', () => {
+    expect(RAIL_TAB_SETS).toEqual({
+      left: ['party', 'lore', 'queue'],
+      right: ['notifications', 'media'],
+    });
     expect(railSurfaces('left').map((def) => def.id)).toEqual(['party', 'lore', 'queue']);
-    expect(railSurfaces('right').map((def) => def.id)).toEqual([
-      'queue',
-      'notifications',
-      'media',
-    ]);
+    expect(railSurfaces('right').map((def) => def.id)).toEqual(['notifications', 'media']);
     expect(DEFAULT_RAIL_SURFACES).toEqual({ left: 'party', right: 'notifications' });
     expect(resolveRailSurface('left')).toBe('party');
     expect(resolveRailSurface('right')).toBe('notifications');
     expect(resolveRailSurface('left', 'lore')).toBe('lore');
     expect(resolveRailSurface('left', 'notifications')).toBe('party');
     expect(resolveRailSurface('left', 'bogus')).toBe('party');
+  });
+
+  it('enforces declared hosts for rail moves and window popouts', () => {
+    expect(canHostSurface('party', 'rail-left')).toBe(true);
+    expect(canHostSurface('party', 'rail-right')).toBe(false);
+    expect(canHostSurface('party', 'window')).toBe(true);
+    expect(canHostSurface('queue', 'rail-left')).toBe(true);
+    expect(canHostSurface('queue', 'rail-right')).toBe(false);
+    expect(canHostSurface('media', 'rail-right')).toBe(true);
+    expect(canHostSurface('media', 'rail-left')).toBe(false);
+    expect(canHostSurface('lightbox', 'window')).toBe(false);
+    expect(canHostSurface('lightbox', 'overlay')).toBe(false);
+    expect(canHostSurface('missing', 'rail-left')).toBe(false);
+    // Self-dialogs and overlay-only surfaces cannot be popped out or moved.
+    expect(canMoveSurfaceToRail('party', 'right')).toBe(false);
+    expect(canMoveSurfaceToRail('queue', 'right')).toBe(false);
+    expect(canMoveSurfaceToRail('lore', 'left')).toBe(true);
+    expect(canMoveSurfaceToRail('lightbox', 'left')).toBe(false);
+    expect(canMoveSurfaceToRail('history-search', 'left')).toBe(false);
+    expect(getSurface('queue')?.defaultHost).toBe('rail-left');
   });
 
   it('exposes window-capable non-self-dialog surfaces', () => {

@@ -7,8 +7,8 @@ import type { JsonObject } from '@/contracts/common';
 import type { ProfileConfigResponse } from '@/contracts/wire.generated';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import SeedBadge from '@/components/settings/SeedBadge.vue';
-import ConflictBanner from '@/components/settings/ConflictBanner.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import { useGroupApi } from '@/components/settings/useGroupApi';
 import {
   deepEqual,
@@ -202,7 +202,20 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell
+    :dirty="dirty"
+    :saving="api.saving.value"
+    :error="api.error.value"
+    :conflict="api.conflict.value"
+    :can-save="validationErrors.length === 0"
+    save-label="Save image defaults"
+    error-title="Image defaults error"
+    @save="save"
+    @cancel="discardDraft"
+    @retry="save"
+    @reload="reload"
+    @overwrite="overwrite"
+  >
     <div v-if="loading" class="u-col u-gap-2" aria-busy="true" aria-label="Loading image defaults">
       <Skeleton width="30%" height="1rem" />
       <Skeleton width="100%" height="12rem" border-radius="8px" />
@@ -219,8 +232,6 @@ onMounted(() => {
         Image defaults have not loaded yet.
         <Button label="Retry" size="small" severity="secondary" text @click="reload" />
       </Message>
-      <ConflictBanner :visible="api.conflict.value" :busy="api.saving.value" @reload="reload" @overwrite="overwrite" />
-      <ErrorAlert :error="api.error.value" title="Image defaults error" :retry-label="dirty ? 'Retry save' : ''" @retry="save" />
       <ErrorAlert :error="defaultsError" title="Seed reset error" />
 
       <Card>
@@ -280,29 +291,11 @@ onMounted(() => {
               </div>
             </Message>
 
-            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-              <Button
-                label="Save image defaults"
-                size="small"
-                :loading="api.saving.value"
-                :disabled="!dirty || api.saving.value || validationErrors.length > 0"
-                @click="save"
-              />
-              <Button
-                label="Discard changes"
-                size="small"
-                severity="secondary"
-                text
-                :disabled="!dirty || api.saving.value"
-                @click="discardDraft"
-              />
-              <span class="u-muted" style="font-size: 0.8rem">{{ dirty ? 'Unsaved changes' : 'Saved' }}</span>
-            </div>
           </div>
         </template>
       </Card>
     </template>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

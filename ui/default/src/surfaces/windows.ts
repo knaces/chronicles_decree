@@ -2,7 +2,7 @@
 // Real browser windows are peers over the shared sync layer; this module only
 // opens/focuses them, records instances in ui.windows, and builds popout URLs.
 import { useUiStateStore } from '@/stores';
-import { getSurface } from './registry';
+import { canHostSurface, canMoveSurfaceToRail, getSurface } from './registry';
 import {
   surfaceContextFromJson,
   surfaceContextToJson,
@@ -35,6 +35,9 @@ function withSurfaceId(surfaceId: string, context?: SurfaceContext): SurfaceCont
 export function openSurfaceWindow(surfaceId: string, context?: SurfaceContext): Window | null {
   const def = getSurface(surfaceId);
   if (!def) return null;
+  // Declared-host enforcement: only surfaces whose registry hosts include
+  // `window` (and that are not self-dialogs) may open in their own window.
+  if (!canHostSurface(surfaceId, 'window')) return null;
   if (typeof window === 'undefined') return null;
   const ctx = withSurfaceId(surfaceId, context);
   const instanceKey = def.instanceKey(ctx);
@@ -87,6 +90,23 @@ export function focusSurfaceWindow(surfaceId: string, instanceKey: string): bool
 export function dockSurfaceWindow(surfaceId: string, instanceKey: string): Promise<boolean> {
   const ui = useUiStateStore();
   return ui.markWindowOpen(surfaceId, instanceKey, false);
+}
+
+/**
+ * Move/activate a declared rail-hostable surface in the target rail side.
+ * Refuses surfaces whose registry hosts do not declare that rail (window
+ * chrome only offers declared transfers). Returns false when not declared.
+ */
+export function moveSurfaceToRail(surfaceId: string, targetSide: 'left' | 'right'): boolean {
+  if (!canMoveSurfaceToRail(surfaceId, targetSide)) return false;
+  const ui = useUiStateStore();
+  const sourceSide: 'left' | 'right' = targetSide === 'left' ? 'right' : 'left';
+  const sourceActive =
+    sourceSide === 'left' ? ui.layout.leftRailSurface : ui.layout.rightRailSurface;
+  void ui.setRailSurface(targetSide, surfaceId);
+  void ui.setRailOpen(targetSide, true);
+  if (sourceActive === surfaceId) void ui.setRailSurface(sourceSide, null);
+  return true;
 }
 
 /** Open a page route (chat/library/settings/landing) in a new browser window. */

@@ -5,6 +5,7 @@ import { useSessionStore, useSettingsStore } from '@/stores';
 import type { SharedScope, UiError } from '@/stores';
 import { formatDateTime } from '@/composables/format';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import { formatBytes } from '@/components/settings/settings-helpers';
 
 // Shared folders page (Data): read-only public/profile file list with
@@ -55,7 +56,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell :dirty="false" hide-footer>
     <Message severity="info" :closable="false">
       Shared folders are read-only in this build: the server exposes file listing and download for
       the public and profile scopes.
@@ -130,7 +131,7 @@ onMounted(() => {
         </div>
       </template>
     </Card>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

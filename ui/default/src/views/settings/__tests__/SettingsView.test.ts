@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
-import SettingsView from '../SettingsView.vue';
+import SettingsView from '@/views/settings/SettingsView.vue';
 import { registerSettingsDraft } from '@/composables/useSettingsDraftGuard';
 import { openVueTestPlugin } from '@/components/chat/__tests__/a11y-fixtures';
 
@@ -41,9 +41,28 @@ vi.mock('vue-router', async () => {
   };
 });
 
-vi.mock('@/stores', () => ({
-  useSessionStore: () => ({ isAdmin: false }),
-}));
+vi.mock('@/stores', () => {
+  const state = new Map<string, unknown>();
+  const ui = {
+    rowMap: {},
+    getSurfaceState: (surfaceId: string, scope?: string) =>
+      state.get(`surface|${surfaceId}|${scope ?? 'ui'}`),
+    getEditorState: (surfaceId: string, scope?: string) =>
+      state.get(`editor|${surfaceId}|${scope ?? 'ui'}`),
+    setSurfaceState: vi.fn(async (surfaceId: string, scope: string, value: unknown) => {
+      state.set(`surface|${surfaceId}|${scope}`, value);
+      return true;
+    }),
+    recordEditorState: vi.fn(async (surfaceId: string, value: unknown, scope = 'ui') => {
+      state.set(`editor|${surfaceId}|${scope}`, value);
+      return true;
+    }),
+  };
+  return {
+    useSessionStore: () => ({ isAdmin: false }),
+    useUiStateStore: () => ui,
+  };
+});
 
 vi.mock('@/composables/useMediaQuery', async () => {
   const { ref: vueRef } = await import('vue');
@@ -133,6 +152,81 @@ describe('SettingsView close affordance and dirty guard', () => {
       await wrapper.find('[data-testid="guard-discard"]').trigger('click');
       await flushPromises();
       expect(h.push).toHaveBeenCalledWith('/chat/c1');
+    } finally {
+      unregister();
+    }
+  });
+});
+
+describe('SettingsView vendor navigation and overlay shell', () => {
+  it('renders the grouped settings navigation with vendor PanelMenu', async () => {
+    h.route.params = { tab: 'profile' };
+    h.route.path = '/settings/profile';
+    const wrapper = mount(SettingsView, { global: { plugins: [openVueTestPlugin] } });
+    await flushPromises();
+    const nav = wrapper.find('[aria-label="Settings sections"]');
+    expect(nav.exists()).toBe(true);
+    for (const label of ['Profile', 'Generation', 'Data', 'Account']) {
+      expect(nav.text()).toContain(label);
+    }
+    expect(nav.text()).not.toContain('Admin');
+    expect(nav.text()).toContain('Chat & Appearance');
+  });
+
+  it('opens overlay mode without navigating routes and emits close when clean', async () => {
+    h.route.params = { tab: 'unknown' };
+    const wrapper = mount(SettingsView, {
+      props: { overlay: true, initialTab: 'scroll' },
+      global: { plugins: [openVueTestPlugin] },
+    });
+    await flushPromises();
+    expect(wrapper.find('h1').text()).toBe('Scroll');
+    expect(h.replace).not.toHaveBeenCalled();
+    await wrapper.find('button[aria-label="Close settings"]').trigger('click');
+    expect(wrapper.emitted('close')).toHaveLength(1);
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it('navigates overlay tabs locally through the PanelMenu command', async () => {
+    h.route.params = { tab: 'profile' };
+    const wrapper = mount(SettingsView, {
+      props: { overlay: true, initialTab: 'profile' },
+      global: { plugins: [openVueTestPlugin] },
+    });
+    await flushPromises();
+    const link = wrapper
+      .findAll('a')
+      .find((anchor) => anchor.text().trim() === 'Scroll');
+    expect(link).toBeDefined();
+    await link?.trigger('click');
+    await flushPromises();
+    expect(wrapper.find('h1').text()).toBe('Scroll');
+    expect(h.push).not.toHaveBeenCalled();
+  });
+
+  it('keeps the dirty guard on overlay close and emits close after discard', async () => {
+    const dirty = ref(true);
+    const unregister = registerSettingsDraft({
+      id: 'settings-overlay-test',
+      label: 'Overlay draft',
+      dirty: () => dirty.value,
+      discard: () => {
+        dirty.value = false;
+      },
+    });
+    try {
+      h.route.params = { tab: 'profile' };
+      const wrapper = mount(SettingsView, {
+        props: { overlay: true, initialTab: 'profile' },
+        global: { plugins: [openVueTestPlugin] },
+      });
+      await flushPromises();
+      await wrapper.find('button[aria-label="Close settings"]').trigger('click');
+      expect(wrapper.emitted('close')).toBeUndefined();
+      expect(wrapper.find('[data-testid="settings-guard"]').exists()).toBe(true);
+      await wrapper.find('[data-testid="guard-discard"]').trigger('click');
+      await flushPromises();
+      expect(wrapper.emitted('close')).toHaveLength(1);
     } finally {
       unregister();
     }

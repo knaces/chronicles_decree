@@ -6,6 +6,7 @@ import type { AdminAuditEvent } from '@/contracts/wire.generated';
 import { formatDateTime } from '@/composables/format';
 import { formatJsonText } from '@/components/settings/settings-helpers';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 
 // Admin audit page: read-only audit event list from GET /admin/audit
 // (newest first; optional account_id and limit query filters). Refresh reloads
@@ -72,7 +73,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell :dirty="false" hide-footer>
     <ErrorAlert
       :error="localError ? { message: localError, code: 'validation' } : null"
       title="Audit filter error"
@@ -148,7 +149,7 @@ onMounted(() => {
         </div>
       </template>
     </Card>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

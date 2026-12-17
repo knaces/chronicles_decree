@@ -6,9 +6,9 @@ import {
   shallowRef,
 } from 'vue';
 import type { Component } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { Button, Message, Skeleton } from 'openvue';
-import { getSurface } from '@/surfaces';
+import { dockSurfaceWindow, getSurface } from '@/surfaces';
 import type { SurfaceContext } from '@/surfaces';
 
 // Minimal popout host for /popout/:surface. Resolves the surface definition
@@ -17,6 +17,7 @@ import type { SurfaceContext } from '@/surfaces';
 // an error fallback with Retry.
 
 const route = useRoute();
+const router = useRouter();
 
 function firstQueryValue(
   query: typeof route.query,
@@ -96,6 +97,12 @@ function surfaceTitle(): string {
 }
 
 const title = surfaceTitle();
+const instanceKey = definition ? definition.instanceKey(ctx) : '';
+// Dock is a declared transfer: only surfaces whose registry hosts include a
+// rail/overlay host can be returned to the main app from the window chrome.
+const canDock = definition
+  ? definition.hosts.some((host) => host === 'rail-left' || host === 'rail-right' || host === 'overlay')
+  : false;
 const loadKey = ref(0);
 const loadError = ref<string | null>(null);
 const asyncComponent = shallowRef<Component | null>(null);
@@ -138,13 +145,38 @@ onErrorCaptured((err) => {
   loadError.value = messageOf(err);
   return false;
 });
+
+function dockToApp(): void {
+  if (!definition || !canDock) return;
+  void dockSurfaceWindow(definition.id, instanceKey);
+  if (ctx.chatId) {
+    void router.push(`/chat/${encodeURIComponent(ctx.chatId)}`).catch(() => undefined);
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      window.close();
+    } catch {
+      // Script-opened windows may refuse close; navigation above restores the app.
+    }
+  }
+}
 </script>
 
 <template>
   <div class="popout-view u-col u-grow">
     <header class="popout-chrome u-flex u-gap-2">
       <strong class="u-truncate">{{ title }}</strong>
+      <span class="u-muted popout-state">Popped out</span>
       <span class="u-grow"></span>
+      <Button
+        v-if="definition && canDock"
+        label="Dock"
+        size="small"
+        severity="secondary"
+        outlined
+        :aria-label="`Dock ${title} back into the app`"
+        @click="dockToApp"
+      />
       <RouterLink to="/" class="popout-back" aria-label="Back to app">Back to app</RouterLink>
     </header>
 

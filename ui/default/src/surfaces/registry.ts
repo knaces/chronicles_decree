@@ -54,8 +54,8 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     id: 'queue',
     title: () => 'Queue',
     contexts: ['profile'],
-    hosts: ['rail-left', 'rail-right', 'overlay', 'window'],
-    defaultHost: 'rail-right',
+    hosts: ['rail-left', 'overlay', 'window'],
+    defaultHost: 'rail-left',
     instanceKey: () => profileInstanceKey(),
     load: () => import('@/components/surfaces/QueuePanel.vue'),
   },
@@ -195,11 +195,38 @@ export function surfacesForHost(host: SurfaceHost): SurfaceDefinition[] {
   return SURFACES.filter((def) => def.hosts.includes(host));
 }
 
-/** All surfaces that can dock in a rail side, in registry order. */
+/** Declared rail tab sets (functional spec section 1): left Party/Lore/Queue, right Notifications/Media. */
+export const RAIL_TAB_SETS: Readonly<Record<'left' | 'right', readonly string[]>> = Object.freeze({
+  left: Object.freeze(['party', 'lore', 'queue']),
+  right: Object.freeze(['notifications', 'media']),
+});
+
+/** True when the surface definition declares the host and is not a self-dialog. */
+export function canHostSurface(surfaceId: string | null | undefined, host: SurfaceHost): boolean {
+  const def = getSurface(surfaceId);
+  if (!def || def.selfDialog === true) return false;
+  return def.hosts.includes(host);
+}
+
+/** Declared rail host for a side. */
+export function railHost(side: 'left' | 'right'): SurfaceHost {
+  return side === 'left' ? 'rail-left' : 'rail-right';
+}
+
+/** True when a surface may be moved/docked into the given rail side. */
+export function canMoveSurfaceToRail(surfaceId: string | null | undefined, side: 'left' | 'right'): boolean {
+  return canHostSurface(surfaceId, railHost(side));
+}
+
+/** All surfaces that can dock in a rail side, in declared rail tab-set order. */
 export function railSurfaces(side: 'left' | 'right'): SurfaceDefinition[] {
-  return surfacesForHost(side === 'left' ? 'rail-left' : 'rail-right').filter(
-    (def) => !def.selfDialog,
-  );
+  const host = railHost(side);
+  const out: SurfaceDefinition[] = [];
+  for (const id of RAIL_TAB_SETS[side]) {
+    const def = getSurface(id);
+    if (def && !def.selfDialog && def.hosts.includes(host)) out.push(def);
+  }
+  return out;
 }
 
 /** All surfaces that can open in a real browser window. */

@@ -5,6 +5,7 @@ import { useSettingsStore } from '@/stores';
 import type { CompanionStatus } from '@/contracts/wire.generated';
 import { formatDateTime } from '@/composables/format';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 
 // Admin companion page: sidecar status (state/running/ready/liveness/python/
 // model/restarts/endpoint) and admin controls (start/stop/restart) with busy
@@ -110,7 +111,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell :dirty="false" hide-footer>
     <Message v-if="feedback" severity="success" :closable="false" role="status">
       {{ feedback }}
     </Message>
@@ -223,7 +224,7 @@ onMounted(() => {
         </template>
       </Card>
     </template>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

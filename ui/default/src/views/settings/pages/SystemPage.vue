@@ -18,7 +18,7 @@ import { formatDateTime } from '@/composables/format';
 import { useConfirmAction } from '@/composables/useConfirmAction';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
-import ConflictBanner from '@/components/settings/ConflictBanner.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import {
   isConflictUiError,
   parseOptionalNumber,
@@ -484,7 +484,20 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell
+    :dirty="dirty"
+    :saving="saving"
+    :error="systemError"
+    :conflict="conflict"
+    :can-save="validationErrors.length === 0"
+    save-label="Save system config"
+    error-title="System configuration error"
+    @save="saveConfig"
+    @cancel="adopt"
+    @retry="saveConfig"
+    @reload="reloadFromServer"
+    @overwrite="overwrite"
+  >
     <Message
       v-if="restartRequired"
       severity="warn"
@@ -494,8 +507,6 @@ onMounted(() => {
     >
       Restart required: saved system changes are not active until the server restarts.
     </Message>
-
-    <ConflictBanner :visible="conflict" :busy="saving" @reload="reloadFromServer" @overwrite="overwrite" />
 
     <Card>
       <template #title>Admin status</template>
@@ -565,7 +576,6 @@ onMounted(() => {
                 Revision {{ response.revision }}
               </span>
             </div>
-            <ErrorAlert :error="systemError" title="System configuration error" retry-label="Retry" @retry="loadSystem" />
             <Message v-if="switchRemediation" severity="warn" :closable="false" role="alert">
               <div class="u-col u-gap-1">
                 <strong>Multi-user mode needs account passwords</strong>
@@ -682,26 +692,6 @@ onMounted(() => {
                 Fix {{ validationErrors.length }} issue{{ validationErrors.length === 1 ? '' : 's' }} before saving.
               </Message>
 
-              <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                <Button
-                  label="Save system config"
-                  size="small"
-                  :loading="saving"
-                  :disabled="!dirty || saving || validationErrors.length > 0"
-                  @click="saveConfig"
-                />
-                <Button
-                  label="Discard changes"
-                  size="small"
-                  severity="secondary"
-                  text
-                  :disabled="!dirty || saving"
-                  @click="adopt"
-                />
-                <span class="u-muted" style="font-size: 0.8rem">
-                  {{ dirty ? 'Unsaved changes' : 'Saved' }}
-                </span>
-              </div>
             </template>
             <Message v-else-if="!systemError" severity="info" :closable="false">
               System configuration has not loaded yet.
@@ -794,7 +784,7 @@ onMounted(() => {
         </div>
       </template>
     </Card>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>

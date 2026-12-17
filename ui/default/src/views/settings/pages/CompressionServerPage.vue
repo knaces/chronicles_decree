@@ -18,8 +18,8 @@ import { useSettingsStore } from '@/stores';
 import type { JsonObject } from '@/contracts/common';
 import type { UiError } from '@/stores';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
-import ConflictBanner from '@/components/settings/ConflictBanner.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import {
   deepEqual,
   isConflictUiError,
@@ -345,7 +345,20 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="u-col u-gap-3">
+  <SettingsEditorShell
+    :dirty="dirty"
+    :saving="saving"
+    :error="systemError"
+    :conflict="conflict"
+    :can-save="validationErrors.length === 0"
+    save-label="Save server policy"
+    error-title="Compression server policy error"
+    @save="save"
+    @cancel="adopt"
+    @retry="load"
+    @reload="load"
+    @overwrite="overwrite"
+  >
     <Message severity="info" :closable="false">
       Server compression policy lives in system config (`compression.server.*`). Profile-owned
       compression settings live on the profile
@@ -355,9 +368,6 @@ onMounted(() => {
     <Message v-if="restartRequired" severity="warn" :closable="false" role="status" aria-live="polite">
       Restart required: saved server compression policy changes apply after the server restarts.
     </Message>
-
-    <ConflictBanner :visible="conflict" :busy="saving" @reload="load" @overwrite="overwrite" />
-    <ErrorAlert :error="systemError" title="Compression server policy error" retry-label="Retry" @retry="load" />
 
     <Card>
       <template #title>Compression status</template>
@@ -574,24 +584,6 @@ onMounted(() => {
               Fix {{ validationErrors.length }} issue{{ validationErrors.length === 1 ? '' : 's' }} before saving.
             </Message>
 
-            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-              <Button
-                label="Save server policy"
-                size="small"
-                :loading="saving"
-                :disabled="!dirty || saving || validationErrors.length > 0"
-                @click="save"
-              />
-              <Button
-                label="Discard changes"
-                size="small"
-                severity="secondary"
-                text
-                :disabled="!dirty || saving"
-                @click="adopt"
-              />
-              <span class="u-muted" style="font-size: 0.8rem">{{ dirty ? 'Unsaved changes' : 'Saved' }}</span>
-            </div>
           </template>
           <Message v-else-if="!systemError" severity="info" :closable="false">
             System configuration has not loaded yet.
@@ -600,7 +592,7 @@ onMounted(() => {
         </div>
       </template>
     </Card>
-  </div>
+  </SettingsEditorShell>
 </template>
 
 <style scoped>
