@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/auth"
 )
 
 func (h *handlers) health(_ *Call, _ NoRequest) (HealthResponse, error) {
@@ -46,11 +47,19 @@ func (h *handlers) authStatus(c *Call, _ NoRequest) (AuthStatusResponse, error) 
 	if err != nil {
 		return AuthStatusResponse{}, err
 	}
+	singleAccountID := ""
+	if mode == auth.ModeSingle {
+		singleAccountID, err = h.deps.Auth.SingleAccountID(c.Context)
+		if err != nil {
+			return AuthStatusResponse{}, err
+		}
+	}
 	resp := AuthStatusResponse{
-		Mode:          mode,
-		HasAccounts:   hasAccounts,
-		SetupAllowed:  c.Client.Loopback && !hasAccounts,
-		Authenticated: c.Authenticated,
+		Mode:            mode,
+		HasAccounts:     hasAccounts,
+		SetupAllowed:    c.Client.Loopback && !hasAccounts,
+		Authenticated:   c.Authenticated,
+		SingleAccountID: singleAccountID,
 	}
 	if c.Authenticated {
 		acct := accountFromAuth(c.Auth.Account)

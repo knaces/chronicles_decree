@@ -50,6 +50,7 @@ import type {
   SessionInfo,
   ShareDraftRequestStrict,
   ShareDraftResponse,
+  SystemConfigPatchRequestStrict,
   SystemConfigPatchResponse,
   SystemConfigResponse,
   SyscontrolStatus,
@@ -63,6 +64,7 @@ import {
   buildProfileConfigPatch,
   buildRolesConfigPatch,
   buildSectionPatchRequest,
+  buildSystemConfigPatchRequest,
   connectionRolesFromValues,
   duplicateRuleInSet,
   expectedRevisionOf,
@@ -110,6 +112,7 @@ export type SystemConfigPatchInput = {
   patch?: JsonObject;
   clear?: string[];
   expected_revision?: number;
+  single_account_id?: string;
 };
 export type AccountQuery = { account_id?: string; limit?: number };
 
@@ -1019,18 +1022,10 @@ export const useSettingsStore = defineStore('settings', () => {
   async function updateSystemConfig(
     input: SystemConfigPatchInput,
   ): Promise<SystemConfigPatchResponse | null> {
-    const body: {
-      expected_revision: number;
-      patch?: JsonObject;
-      clear?: string[];
-    } = {
-      expected_revision:
-        input.expected_revision ??
-        systemConfig.value?.revision ??
-        0,
-    };
-    if (input.patch && Object.keys(input.patch).length > 0) body.patch = input.patch;
-    if (input.clear && input.clear.length > 0) body.clear = input.clear;
+    const body: SystemConfigPatchRequestStrict = buildSystemConfigPatchRequest(
+      input,
+      systemConfig.value?.revision ?? 0,
+    );
     try {
       const res = await sync.admin.systemConfig.update(body);
       adminRestartRequired.value = res.restart_required;

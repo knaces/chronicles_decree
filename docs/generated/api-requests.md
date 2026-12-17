@@ -499,6 +499,7 @@ Type: `SystemConfigPatchRequest`
 | `clear` | Clear | `[]string` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `patch` | Patch | `map[string]any` | no | - |
+| `single_account_id` | SingleAccountID | `string` | no | - |
 
 ### Response
 
@@ -765,7 +766,7 @@ Type: `SetupRequest`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
-| `password` | Password | `string` | yes | - |
+| `password` | Password | `string` | no | - |
 | `username` | Username | `string` | yes | - |
 
 ### Response
@@ -800,6 +801,7 @@ Type: `AuthStatusResponse`
 | `has_accounts` | HasAccounts | `bool` | yes | - |
 | `mode` | Mode | `string` | yes | - |
 | `setup_allowed` | SetupAllowed | `bool` | yes | - |
+| `single_account_id` | SingleAccountID | `string` | no | - |
 
 ## POST /auth/step-up
 

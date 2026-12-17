@@ -113,7 +113,11 @@ const activeChatId = computed(() => chat.activeChatId);
           <dt>Browser online</dt>
           <dd>{{ health.isOnline ? 'yes' : `no (${Math.round(health.offlineForMs / 1000)}s)` }}</dd>
           <dt>Auth mode</dt>
-          <dd>{{ session.authMode }} (needs setup: {{ session.needsSetup ? 'yes' : 'no' }})</dd>
+          <dd>
+            {{ session.authMode === 'multi' ? 'Multi-user mode' : 'Single-user mode' }}
+            <template v-if="session.singleAccountId"> (single admin: {{ session.singleAccountId }})</template>
+            (needs setup: {{ session.needsSetup ? 'yes' : 'no' }})
+          </dd>
           <dt>Active chat</dt>
           <dd>{{ activeChatId ?? 'none' }}</dd>
           <dt>Send block</dt>

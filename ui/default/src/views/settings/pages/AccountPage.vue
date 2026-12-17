@@ -18,6 +18,7 @@ import { useConfirmAction } from '@/composables/useConfirmAction';
 import { useLogout } from '@/composables/useLogout';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import { authModeLabel, logoutAvailable } from '@/app/auth-modes';
 
 // Account page: account identity summary (read-only), password change
 // (current + new required; success revokes all session families), sessions
@@ -32,6 +33,8 @@ const { logout, loggingOut } = useLogout();
 const account = computed(() => session.account ?? settings.account);
 const accountError = computed<UiError | null>(() => settings.errorFor('account'));
 const accountLoading = ref(false);
+const passwordless = computed(() => account.value?.has_password === false);
+const canSignOut = computed(() => logoutAvailable(session.authMode, account.value?.has_password));
 
 async function refreshAccount(): Promise<void> {
   accountLoading.value = true;
@@ -59,10 +62,15 @@ const passwordError = computed<UiError | null>(() => {
 });
 
 function validatePasswordForm(): string | null {
-  if (currentPassword.value.length === 0) return 'Enter your current password';
+  if (!passwordless.value && currentPassword.value.length === 0) return 'Enter your current password';
   if (newPassword.value.length === 0) return 'Enter a new password';
   if (newPassword.value !== confirmPassword.value) return 'New password and confirmation do not match';
-  if (newPassword.value === currentPassword.value) return 'New password must differ from the current password';
+  if (
+    !passwordless.value &&
+    newPassword.value === currentPassword.value
+  ) {
+    return 'New password must differ from the current password';
+  }
   return null;
 }
 
@@ -73,16 +81,18 @@ async function updatePassword(): Promise<boolean> {
   if (passwordLocalError.value) return false;
   passwordBusy.value = true;
   try {
+    const wasPasswordless = passwordless.value;
     const ok = await settings.updatePassword({
-      current_password: currentPassword.value,
+      current_password: wasPasswordless ? '' : currentPassword.value,
       new_password: newPassword.value,
     });
     if (ok) {
       currentPassword.value = '';
       newPassword.value = '';
       confirmPassword.value = '';
-      passwordFeedback.value =
-        'Password updated. All session families were revoked; sign in again with the new password.';
+      passwordFeedback.value = wasPasswordless
+        ? 'Initial password set. All session families were revoked; sign in with the new password.'
+        : 'Password updated. All session families were revoked; sign in again with the new password.';
       void session.refreshStatus();
       void settings.refreshAccount();
     }
@@ -278,10 +288,12 @@ onMounted(() => {
                 :severity="account.is_admin ? 'warn' : 'secondary'"
               />
             </dd>
+            <dt>Auth mode</dt>
+            <dd>{{ authModeLabel(session.authMode) }}</dd>
             <dt>Status</dt>
             <dd>{{ account.active ? 'active' : 'inactive' }}</dd>
             <dt>Password</dt>
-            <dd>{{ account.has_password ? 'set' : 'not set' }}</dd>
+            <dd>{{ account.has_password ? 'set' : 'not set (passwordless local account)' }}</dd>
             <dt>Created</dt>
             <dd>{{ formatDateTime(account.created_at) || 'n/a' }}</dd>
             <dt>Revision</dt>
@@ -306,20 +318,27 @@ onMounted(() => {
     </Card>
 
     <Card>
-      <template #title>Password</template>
+      <template #title>{{ passwordless ? 'Set password' : 'Password' }}</template>
       <template #content>
         <div class="u-col u-gap-3">
           <p class="u-muted" style="margin: 0; font-size: 0.82rem">
-            Passwords are write-only and never shown after saving. Both the current password and the
-            new password are required. A successful change revokes every session family, including
-            this one, so sign in again afterward.
+            <template v-if="passwordless">
+              This local single-user account has no password yet. Setting an initial password requires
+              no current password; it revokes every session family and enables password login and
+              switching to multi-user mode.
+            </template>
+            <template v-else>
+              Passwords are write-only and never shown after saving. Both the current password and the
+              new password are required. A successful change revokes every session family, including
+              this one, so sign in again afterward.
+            </template>
           </p>
           <ErrorAlert :error="passwordError" title="Password update failed" />
           <Message v-if="passwordFeedback" severity="success" :closable="false" role="status">
             {{ passwordFeedback }}
           </Message>
           <div class="u-grid-fields">
-            <div class="u-col u-gap-1">
+            <div v-if="!passwordless" class="u-col u-gap-1">
               <label for="account-current-password">Current password <span aria-hidden="true">*</span></label>
               <Password
                 input-id="account-current-password"
@@ -358,10 +377,10 @@ onMounted(() => {
           </div>
           <div class="u-flex u-gap-2" style="flex-wrap: wrap; align-items: center">
             <Button
-              label="Change password"
+              :label="passwordless ? 'Set password' : 'Change password'"
               size="small"
               :loading="passwordBusy"
-              :disabled="passwordBusy || currentPassword.length === 0 || newPassword.length === 0 || confirmPassword.length === 0"
+              :disabled="passwordBusy || (!passwordless && currentPassword.length === 0) || newPassword.length === 0 || confirmPassword.length === 0"
               @click="updatePassword"
             />
           </div>
@@ -391,6 +410,7 @@ onMounted(() => {
               @click="confirmRevokeOthers"
             />
             <Button
+              v-if="canSignOut"
               label="Sign out"
               size="small"
               severity="danger"
@@ -398,6 +418,9 @@ onMounted(() => {
               :loading="loggingOut"
               @click="signOut"
             />
+            <span v-else class="u-muted" style="font-size: 0.8rem">
+              Single-user local mode signs in automatically on this device; sign out is hidden.
+            </span>
             <span v-if="sessionsFeedback" class="u-muted" role="status" style="font-size: 0.8rem">
               {{ sessionsFeedback }}
             </span>

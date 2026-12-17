@@ -54,7 +54,9 @@ func newPromptHarness(t *testing.T, prompt *httpapi.PromptDeps) *testHarness {
 	clock := time.Now
 	sysCfg := config.NewSystemConfig(sysDB, clock, appCat.Schema)
 	resolver := config.NewResolver(defs, sysCfg, nil)
-	authMgr, err := auth.Open(sysDB, auth.Policy{PBKDF2Iterations: 1000}, clock)
+	authMgr, err := auth.Open(sysDB, auth.Policy{PBKDF2Iterations: 1000}, clock, func(context.Context) (string, error) {
+		return auth.ModeSingle, nil
+	})
 	if err != nil {
 		t.Fatalf("open auth: %v", err)
 	}

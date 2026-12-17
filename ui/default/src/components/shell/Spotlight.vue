@@ -17,6 +17,7 @@ import {
 import { useAppTheme } from '@/composables/useAppTheme';
 import { formatDateTime } from '@/composables/format';
 import { useLogout } from '@/composables/useLogout';
+import { logoutAvailable } from '@/app/auth-modes';
 import {
   NAV_ACTIONS,
   PRIMARY_DESTINATIONS,
@@ -138,6 +139,7 @@ const items = computed<SpotlightItem[]>(() => {
         run: () => toggleTheme(),
       });
     } else if (action.id === 'logout') {
+      if (!logoutAvailable(session.authMode, session.account?.has_password)) continue;
       list.push({
         id,
         group: 'Actions',

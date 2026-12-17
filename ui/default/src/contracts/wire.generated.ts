@@ -223,6 +223,7 @@ export const AuthStatusResponseSchema = z.looseObject({
   has_accounts: z.boolean(),
   mode: z.string(),
   setup_allowed: z.boolean(),
+  single_account_id: z.string().optional(),
 });
 export type AuthStatusResponse = z.infer<typeof AuthStatusResponseSchema>;
 
@@ -2386,13 +2387,13 @@ export const SessionResponseSchema = z.looseObject({
 export type SessionResponse = z.infer<typeof SessionResponseSchema>;
 
 export const SetupRequestSchema = z.looseObject({
-  password: z.string(),
+  password: z.string().optional(),
   username: z.string(),
 });
 export type SetupRequest = z.infer<typeof SetupRequestSchema>;
 
 export const SetupRequestStrictSchema = z.strictObject({
-  password: z.string(),
+  password: z.string().optional(),
   username: z.string(),
 });
 export type SetupRequestStrict = z.infer<typeof SetupRequestStrictSchema>;
@@ -2573,6 +2574,7 @@ export const SystemConfigPatchRequestSchema = z.looseObject({
   clear: z.array(z.string()).optional(),
   expected_revision: z.number().int(),
   patch: z.record(z.string(), z.unknown()).optional(),
+  single_account_id: z.string().optional(),
 });
 export type SystemConfigPatchRequest = z.infer<typeof SystemConfigPatchRequestSchema>;
 
@@ -2580,6 +2582,7 @@ export const SystemConfigPatchRequestStrictSchema = z.strictObject({
   clear: z.array(z.string()).optional(),
   expected_revision: z.number().int(),
   patch: z.record(z.string(), z.unknown()).optional(),
+  single_account_id: z.string().optional(),
 });
 export type SystemConfigPatchRequestStrict = z.infer<typeof SystemConfigPatchRequestStrictSchema>;
 

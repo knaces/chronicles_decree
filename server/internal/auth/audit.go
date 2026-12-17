@@ -11,6 +11,8 @@ import (
 // Audit event names stored in auth_audit.event.
 const (
 	AuditEventSetup               = "setup"
+	AuditEventAutoEnter           = "auto_enter"
+	AuditEventAuthModeSwitched    = "auth_mode_switched"
 	AuditEventLogin               = "login"
 	AuditEventLoginFailed         = "login_failed"
 	AuditEventLogout              = "logout"

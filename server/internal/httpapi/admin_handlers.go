@@ -130,9 +130,14 @@ func (h *handlers) patchSystemConfig(c *Call, req SystemConfigPatchRequest) (Sys
 	if err != nil {
 		return SystemConfigPatchResponse{}, err
 	}
-	// Cross-aggregate checks (auth.mode -> multi, trusted proxy entries) run
-	// inside SystemConfig.Patch via registered patch validators.
-	snap, err := h.deps.SystemConfig.Patch(c.Context, req.ExpectedRevision, req.Patch, req.Clear)
+	// Cross-aggregate checks (auth mode switches, trusted proxy entries) run
+	// inside SystemConfig.Patch via registered patch validators; the request
+	// meta carries the authenticated actor and the optional single-mode admin.
+	patchCtx := config.WithPatchMeta(c.Context, config.PatchMeta{
+		ActorID:         c.Auth.Account.ID,
+		SingleAccountID: req.SingleAccountID,
+	})
+	snap, err := h.deps.SystemConfig.Patch(patchCtx, req.ExpectedRevision, req.Patch, req.Clear)
 	if err != nil {
 		return SystemConfigPatchResponse{}, err
 	}

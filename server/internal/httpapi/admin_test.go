@@ -12,6 +12,7 @@ func TestAdminAccountsCRUDLastAdminAndDeleteSpace(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	adminClient := newJarClient(t)
 	adminSess := h.setupAdmin(t, adminClient)
+	h.switchToMulti(t, adminClient)
 
 	// Unauthenticated and non-admin access.
 	resp := h.jsonReq(t, newRawClient(), http.MethodGet, "/admin/accounts", nil)

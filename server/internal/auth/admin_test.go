@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -462,7 +463,9 @@ func TestRotateSigningKey(t *testing.T) {
 
 	// Reopen loads keys and preserves the active id; the retired-kid token is
 	// still rejected under the reopened manager.
-	m2, err := Open(db, testPolicy(), clock.Now)
+	m2, err := Open(db, testPolicy(), clock.Now, func(context.Context) (string, error) {
+		return ModeMulti, nil
+	})
 	if err != nil {
 		t.Fatalf("reopen after rotation: %v", err)
 	}

@@ -396,6 +396,7 @@ func TestAdminStatusAndBackupIntegrationFlow(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	admin := newJarClient(t)
 	h.setupAdmin(t, admin)
+	h.switchToMulti(t, admin)
 
 	resp := h.jsonReq(t, newRawClient(), http.MethodGet, "/admin/status", nil)
 	resp.expect(t, http.StatusUnauthorized)

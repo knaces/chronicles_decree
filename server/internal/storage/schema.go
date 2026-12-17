@@ -288,6 +288,19 @@ const createAuthAuditCreatedIndex = `CREATE INDEX idx_auth_audit_created ON auth
 
 const createAuthAuditAccountIndex = `CREATE INDEX idx_auth_audit_account ON auth_audit(account_id, created_at)`
 
+// Auth state stores the designated single-mode administrator. One row (id = 1)
+// is owned by the auth manager; empty in multi mode.
+const createAuthState = `CREATE TABLE auth_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    single_account_id TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL
+)`
+
+const createAuthDormant = `CREATE TABLE auth_dormant (
+    account_id TEXT PRIMARY KEY REFERENCES account(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+)`
+
 // --- W4 chat tables (profile tier migration 3 + chat tier migration 2) ---
 
 const createChat = `CREATE TABLE chat (
@@ -538,6 +551,13 @@ var tierMigrations = map[Tier][]migration{
 				createAuthAudit,
 				createAuthAuditCreatedIndex,
 				createAuthAuditAccountIndex,
+			},
+		},
+		{
+			version: 3,
+			statements: []string{
+				createAuthState,
+				createAuthDormant,
 			},
 		},
 	},

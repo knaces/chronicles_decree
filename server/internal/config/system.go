@@ -20,6 +20,34 @@ import (
 // invariants (for example auth mode switches) are atomic with the patch.
 type SystemPatchValidator func(ctx context.Context, tx storage.Tx, current, prospective map[string]any) error
 
+// PatchMeta carries request-scoped context for patch validators without
+// coupling the config package to auth types. The HTTP edge attaches the
+// authenticated actor and the optional single-mode admin selection before
+// calling Patch; validators read it inside the transaction.
+type PatchMeta struct {
+	ActorID         string
+	SingleAccountID string
+}
+
+type patchMetaKey struct{}
+
+// WithPatchMeta attaches patch metadata to ctx for validators.
+func WithPatchMeta(ctx context.Context, meta PatchMeta) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, patchMetaKey{}, meta)
+}
+
+// PatchMetaFromContext returns patch metadata attached by WithPatchMeta.
+func PatchMetaFromContext(ctx context.Context) PatchMeta {
+	if ctx == nil {
+		return PatchMeta{}
+	}
+	meta, _ := ctx.Value(patchMetaKey{}).(PatchMeta)
+	return meta
+}
+
 // SystemConfig is the single writer of system_config rows (system DB). Each
 // leaf key is one row addressed by its dotted path, validated against the app
 // catalog root schema.

@@ -12,7 +12,7 @@ import {
   Skeleton,
   Tag,
 } from 'openvue';
-import { useSettingsStore } from '@/stores';
+import { useSessionStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
 import type { Account, InvitationResponse } from '@/contracts/wire.generated';
 import { formatDateTime } from '@/composables/format';
@@ -20,6 +20,11 @@ import { useConfirmAction } from '@/composables/useConfirmAction';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import { copyToClipboard } from '@/components/collections';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
+import {
+  authModeLabel,
+  inviteAllowed,
+  isDesignatedSingleAccount,
+} from '@/app/auth-modes';
 
 // Admin accounts page: list (client-side search/filter), create
 // `{username, is_admin}`, edit `{username, is_admin, active}`, issue
@@ -28,7 +33,36 @@ import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 // route exists.
 
 const settings = useSettingsStore();
+const session = useSessionStore();
 const confirmAction = useConfirmAction();
+
+const authMode = computed(() => session.authMode);
+const singleAccountId = computed(() => session.authStatus?.single_account_id ?? '');
+const isSingleMode = computed(() => authMode.value !== 'multi');
+const modeSummary = computed(() =>
+  isSingleMode.value
+    ? 'Single-user mode: only the single-mode administrator can sign in. Other accounts stay dormant until multi-user mode is enabled in Admin > System.'
+    : 'Multi-user mode: active accounts with passwords can sign in; invitations let passwordless accounts set a password.',
+);
+
+function isSingleAdmin(account: Account): boolean {
+  return isDesignatedSingleAccount(authMode.value, account.id, singleAccountId.value);
+}
+
+function canInvite(account: Account): boolean {
+  return !account.has_password && inviteAllowed(authMode.value, account.id, singleAccountId.value);
+}
+
+function inviteBlockedReason(account: Account): string | undefined {
+  if (canInvite(account)) return undefined;
+  if (account.has_password) return 'Account already has a password';
+  return 'Invitations are limited to the single-mode admin in single-user mode';
+}
+
+function passwordTagLabel(account: Account): string {
+  if (account.has_password) return 'password set';
+  return isSingleMode.value ? 'no password (set one for multi)' : 'no password (invite pending)';
+}
 
 const search = ref('');
 const roleFilter = ref<'' | 'admin' | 'user'>('');
@@ -128,7 +162,7 @@ function openCreate(): void {
   createLocalError.value = null;
   createForm.username = '';
   createForm.is_admin = false;
-  createForm.invite = true;
+  createForm.invite = !isSingleMode.value;
   createOpen.value = true;
 }
 
@@ -153,8 +187,10 @@ async function submitCreate(): Promise<boolean> {
     });
     if (!created) return false;
     createOpen.value = false;
-    actionFeedback.value = `Account ${created.username} created (no password set).`;
-    if (createForm.invite) {
+    actionFeedback.value = isSingleMode.value
+      ? `Account ${created.username} created without a password; it stays dormant in single-user mode.`
+      : `Account ${created.username} created (no password set).`;
+    if (createForm.invite && !isSingleMode.value) {
       const invitation = await settings.inviteAccount(created.id);
       if (invitation) {
         actionFeedback.value = `Account ${created.username} created; invitation link issued.`;
@@ -188,6 +224,11 @@ function openEdit(account: Account): void {
 const editError = computed<UiError | null>(() => {
   if (editLocalError.value) return { message: editLocalError.value, code: 'validation' };
   return accountsError.value;
+});
+
+const editProtected = computed(() => {
+  const target = editTarget.value;
+  return target ? isSingleAdmin(target) : false;
 });
 
 async function submitEdit(): Promise<boolean> {
@@ -263,6 +304,7 @@ const invitingId = ref<string | null>(null);
 const deletingId = ref<string | null>(null);
 
 function confirmInvite(account: Account): void {
+  if (!canInvite(account)) return;
   confirmAction({
     header: 'Issue invitation',
     message: `Issue an invitation link for ${account.username}? Any previous unused invitation for this account stops working; the new link is shown once.`,
@@ -285,9 +327,10 @@ function confirmInvite(account: Account): void {
 }
 
 function confirmDeleteAccount(account: Account): void {
+  if (isSingleAdmin(account)) return;
   confirmAction({
     header: 'Delete account',
-    message: `Delete account "${account.username}" (${account.id})? The last active administrator cannot be removed. This cannot be undone.`,
+    message: `Delete account "${account.username}" (${account.id})? The last active administrator and the single-mode admin cannot be removed while single-user mode is active. This cannot be undone.`,
     acceptLabel: 'Delete account',
     destructive: true,
     accept: async () => {
@@ -374,6 +417,9 @@ onMounted(() => {
       <template #title>Accounts</template>
       <template #content>
         <div class="u-col u-gap-3">
+          <Message severity="info" :closable="false">
+            {{ authModeLabel(authMode) }} - {{ modeSummary }}
+          </Message>
           <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
             <InputText
               v-model="search"
@@ -440,8 +486,10 @@ onMounted(() => {
                     :value="account.is_admin ? 'admin' : 'user'"
                     :severity="account.is_admin ? 'warn' : 'secondary'"
                   />
+                  <Tag v-if="isSingleAdmin(account)" value="single-mode admin" severity="success" />
                   <Tag v-if="!account.active" value="inactive" severity="secondary" />
-                  <Tag v-if="!account.has_password" value="no password (invite pending)" severity="info" />
+                  <Tag v-if="!account.has_password" :value="passwordTagLabel(account)" severity="info" />
+                  <Tag v-if="isSingleMode && !isSingleAdmin(account)" value="dormant in single mode" severity="secondary" />
                 </span>
                 <span class="u-muted admin-meta">
                   {{ account.id }} - created {{ formatDateTime(account.created_at) || 'n/a' }}
@@ -463,7 +511,8 @@ onMounted(() => {
                   severity="secondary"
                   text
                   :loading="invitingId === account.id"
-                  :disabled="invitingId !== null"
+                  :disabled="invitingId !== null || !canInvite(account)"
+                  :title="inviteBlockedReason(account)"
                   @click="confirmInvite(account)"
                 />
                 <Button
@@ -472,7 +521,8 @@ onMounted(() => {
                   severity="danger"
                   text
                   :loading="deletingId === account.id"
-                  :disabled="deletingId !== null"
+                  :disabled="deletingId !== null || isSingleAdmin(account)"
+                  :title="isSingleAdmin(account) ? 'The single-mode admin cannot be deleted in single-user mode' : undefined"
                   @click="confirmDeleteAccount(account)"
                 />
               </div>
@@ -510,10 +560,15 @@ onMounted(() => {
             input-id="new-account-invite"
             :model-value="createForm.invite"
             binary
-            @update:model-value="(value: unknown) => { createForm.invite = Boolean(value); }"
+            :disabled="isSingleMode"
+            @update:model-value="(value: unknown) => { createForm.invite = !isSingleMode && Boolean(value); }"
           />
-          Issue an invitation link after creating (account is passwordless until accepted)
+          Issue an invitation link after creating (multi-user mode, or the single-mode admin)
         </label>
+        <small v-if="isSingleMode" class="u-muted">
+          In single-user mode new accounts are passwordless and dormant until multi-user mode is enabled;
+          set their password with Reset password before switching.
+        </small>
       </div>
       <template #footer>
         <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">
@@ -542,6 +597,7 @@ onMounted(() => {
             input-id="edit-account-admin"
             :model-value="editForm.is_admin"
             binary
+            :disabled="editProtected"
             @update:model-value="(value: unknown) => { editForm.is_admin = Boolean(value); }"
           />
           Administrator
@@ -551,10 +607,18 @@ onMounted(() => {
             input-id="edit-account-active"
             :model-value="editForm.active"
             binary
+            :disabled="editProtected"
             @update:model-value="(value: unknown) => { editForm.active = Boolean(value); }"
           />
           Active
         </label>
+        <small v-if="editProtected" class="u-muted">
+          The single-mode admin must stay an active administrator while single-user mode is active.
+        </small>
+        <small class="u-muted">
+          The last active administrator cannot be demoted, deactivated, or deleted; the server rejects
+          violating edits.
+        </small>
       </div>
       <template #footer>
         <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">

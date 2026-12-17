@@ -14,6 +14,7 @@ import { restoreWindows } from '@/surfaces';
 import { useAppTheme } from '@/composables/useAppTheme';
 import { useLogout } from '@/composables/useLogout';
 import { detectPlatform, formatKeyCombo } from '@/composables/shortcuts';
+import { logoutAvailable } from '@/app/auth-modes';
 import GlobalMenu from './GlobalMenu.vue';
 import ChatHeaderMenu from './ChatHeaderMenu.vue';
 import {
@@ -77,6 +78,7 @@ const logoutLabel = computed(() => {
   const def = NAV_ACTIONS.find((action) => action.id === 'logout');
   return def?.label ?? 'Log out';
 });
+const canLogout = computed(() => logoutAvailable(session.authMode, session.account?.has_password));
 
 const navModel = computed<NavMenuItem[]>(() =>
   PRIMARY_DESTINATIONS.map((dest) => {
@@ -125,7 +127,9 @@ const userItems = computed<MenuItem[]>(() => {
       },
     });
   }
-  items.push({ separator: true }, { label: logoutLabel.value, command: () => void logout() });
+  if (canLogout.value) {
+    items.push({ separator: true }, { label: logoutLabel.value, command: () => void logout() });
+  }
   return items;
 });
 

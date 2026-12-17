@@ -63,6 +63,18 @@ const (
 	actionAcceptInvitation   = "accept_invitation"
 )
 
+// Auth modes. Single is the local-first default (one designated admin,
+// loopback auto-enter while passwordless); multi enables accounts/invitations.
+const (
+	ModeSingle = "single"
+	ModeMulti  = "multi"
+)
+
+// ModeReader resolves the effective auth.mode from application config. It is
+// injected by the process owner so auth operations stay mode-aware without
+// importing config.
+type ModeReader func(ctx context.Context) (string, error)
+
 // ThrottlePolicy configures the in-memory verification limiter.
 type ThrottlePolicy struct {
 	MaxAttempts int
@@ -140,9 +152,10 @@ type Account struct {
 	Revision    int64  `json:"revision"`
 }
 
-// Session is the result of Setup/Login/Refresh/AcceptInvitation.
+// Session is the result of Setup/Login/Refresh/AcceptInvitation/AutoEnter.
 type Session struct {
 	Account          Account
+	FamilyID         string
 	AccessToken      string
 	RefreshToken     string
 	DeviceID         string
@@ -174,9 +187,10 @@ type AccountPatch struct {
 
 // Manager owns all auth tables in the system database.
 type Manager struct {
-	db     *storage.DB
-	policy Policy
-	now    func() time.Time
+	db       *storage.DB
+	policy   Policy
+	now      func() time.Time
+	modeRead ModeReader
 
 	keysMu       sync.RWMutex
 	keys         map[string][]byte
@@ -187,19 +201,24 @@ type Manager struct {
 }
 
 // Open constructs a Manager over the system database and ensures an active
-// signing key row exists. clock is injectable for tests (nil = time.Now).
-func Open(db *storage.DB, policy Policy, clock func() time.Time) (*Manager, error) {
+// signing key row exists. clock is injectable for tests (nil = time.Now);
+// modeRead resolves the effective auth.mode and is required.
+func Open(db *storage.DB, policy Policy, clock func() time.Time, modeRead ModeReader) (*Manager, error) {
 	if db == nil {
 		return nil, errors.New("auth: nil database")
 	}
 	if clock == nil {
 		clock = time.Now
 	}
+	if modeRead == nil {
+		return nil, errors.New("auth: mode reader is required")
+	}
 	policy = policy.withDefaults()
 	m := &Manager{
 		db:       db,
 		policy:   policy,
 		now:      clock,
+		modeRead: modeRead,
 		throttle: newThrottle(policy.Throttle, clock),
 	}
 	if err := m.loadOrCreateSigningKey(context.Background()); err != nil {

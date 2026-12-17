@@ -254,6 +254,7 @@ func TestAccountDeleteRefusesBusySpaceAndPreservesFiles(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	adminClient := newJarClient(t)
 	h.setupAdmin(t, adminClient)
+	h.switchToMulti(t, adminClient)
 	resp := h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{
 		"username": "bob", "is_admin": false,
 	})

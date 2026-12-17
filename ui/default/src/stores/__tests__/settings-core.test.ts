@@ -6,6 +6,7 @@ import {
   buildProfileConfigPatch,
   buildRolesConfigPatch,
   buildSectionPatchRequest,
+  buildSystemConfigPatchRequest,
   connectionRolesFromValues,
   duplicateRuleInSet,
   expectedRevisionOf,
@@ -201,6 +202,26 @@ describe('account / backup request mapping', () => {
       password: 'secret',
     });
     expect(buildAccountUpdateRequest({}, 2)).toEqual({ expected_revision: 2 });
+  });
+
+  it('builds strict system-config patch bodies including single_account_id', () => {
+    expect(
+      buildSystemConfigPatchRequest(
+        {
+          patch: { auth: { mode: 'single' } },
+          single_account_id: 'acc:1',
+        },
+        4,
+      ),
+    ).toEqual({
+      expected_revision: 4,
+      patch: { auth: { mode: 'single' } },
+      single_account_id: 'acc:1',
+    });
+    expect(buildSystemConfigPatchRequest({}, 2)).toEqual({ expected_revision: 2 });
+    expect(
+      buildSystemConfigPatchRequest({ patch: {}, clear: ['server.listen'], single_account_id: '  ' }, 3),
+    ).toEqual({ expected_revision: 3, clear: ['server.listen'] });
   });
 
   it('maps staged restore response into pending status shape', () => {

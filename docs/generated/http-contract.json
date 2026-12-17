@@ -3579,6 +3579,13 @@
           "type": "bool",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "single_account_id",
+          "go": "SingleAccountID",
+          "type": "string",
+          "required": false,
+          "nested": []
         }
       ]
     },
@@ -8260,7 +8267,7 @@
           "json": "password",
           "go": "Password",
           "type": "string",
-          "required": true,
+          "required": false,
           "nested": []
         },
         {
@@ -8605,6 +8612,13 @@
           "json": "patch",
           "go": "Patch",
           "type": "map[string]any",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "single_account_id",
+          "go": "SingleAccountID",
+          "type": "string",
           "required": false,
           "nested": []
         }

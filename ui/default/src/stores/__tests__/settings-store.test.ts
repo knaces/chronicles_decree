@@ -389,6 +389,28 @@ describe('settings store admin account / restore / system-config mapping', () =>
     expect(settings.systemConfig?.revision).toBe(3);
   });
 
+  it('passes single_account_id on multi -> single system config patches', async () => {
+    seedRecord('system_config', { revision: 5, values: { auth: { mode: 'multi' } } });
+    mocks.systemConfigUpdate.mockImplementation(async (body: Record<string, unknown>) => {
+      const res = { revision: 6, values: { auth: { mode: 'single' } }, restart_required: false };
+      emitRecords('system_config', [{ id: 'default', data: res }]);
+      return res;
+    });
+    const settings = useSettingsStore();
+    await nextTick();
+    const res = await settings.updateSystemConfig({
+      patch: { auth: { mode: 'single' } },
+      single_account_id: 'acc:admin',
+      expected_revision: 5,
+    });
+    expect(res?.values).toEqual({ auth: { mode: 'single' } });
+    expect(mocks.systemConfigUpdate).toHaveBeenCalledWith({
+      expected_revision: 5,
+      patch: { auth: { mode: 'single' } },
+      single_account_id: 'acc:admin',
+    });
+  });
+
   it('mirrors sessions, audit, backups, restore, shared files and system config reactively from records', async () => {
     const settings = useSettingsStore();
     emitRecords('session', [

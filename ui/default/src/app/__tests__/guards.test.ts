@@ -53,6 +53,19 @@ describe('resolveAuthRedirect', () => {
   it('routes to setup when the server needs first-account setup', () => {
     expect(resolveAuthRedirect(PRIVATE_ROUTE, { ...READY, state: 'needs_setup' })).toBe('/setup');
     expect(resolveAuthRedirect(PRIVATE_ROUTE, { ...READY, needsSetup: true })).toBe('/setup');
+    // Single and multi both boot through the setup screen while setup is allowed.
+    expect(
+      resolveAuthRedirect(PRIVATE_ROUTE, {
+        ...READY,
+        state: 'needs_setup',
+        needsSetup: true,
+      }),
+    ).toBe('/setup');
+  });
+
+  it('auto-entered single-mode sessions proceed like any authenticated session', () => {
+    expect(resolveAuthRedirect(PRIVATE_ROUTE, AUTHED)).toBeNull();
+    expect(resolveAuthRedirect(PUBLIC_ROUTE, AUTHED)).toBe('/');
   });
 
   it('allows public routes when anonymous', () => {

@@ -139,9 +139,13 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 		}
 		newPasswordHash = h
 	}
+	mode, err := m.mode(ctx)
+	if err != nil {
+		return Account{}, err
+	}
 	nowMs := m.now().UnixMilli()
 	var out Account
-	err := m.db.Write(ctx, func(tx storage.Tx) error {
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
 		if err := requireActiveAdmin(ctx, tx, actor.Account.ID); err != nil {
 			return err
 		}
@@ -154,6 +158,18 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 		}
 		if target.Revision != expectedRevision {
 			return apperr.Conflict("account was modified", target.Account)
+		}
+		if mode == ModeSingle {
+			designated, err := isDesignatedSingleTx(ctx, tx, target.ID)
+			if err != nil {
+				return err
+			}
+			if designated && patch.IsAdmin != nil && !*patch.IsAdmin {
+				return apperr.Conflict("cannot demote the single-mode admin", target.Account)
+			}
+			if designated && patch.Active != nil && !*patch.Active {
+				return apperr.Conflict("cannot deactivate the single-mode admin", target.Account)
+			}
 		}
 		next := target
 		if patch.Username != nil {
@@ -235,14 +251,18 @@ func (m *Manager) CheckDeleteAccount(ctx context.Context, actor AuthContext, id 
 	if id == "" {
 		return apperr.NotFound("account not found")
 	}
-	err := m.db.Read(ctx, func(tx storage.Tx) error {
-		_, err := validateDeleteAccountTx(ctx, tx, actor, id, expectedRevision)
+	mode, err := m.mode(ctx)
+	if err != nil {
+		return err
+	}
+	err = m.db.Read(ctx, func(tx storage.Tx) error {
+		_, err := validateDeleteAccountTx(ctx, tx, actor, id, expectedRevision, mode)
 		return err
 	})
 	return normalizeErr(err)
 }
 
-func validateDeleteAccountTx(ctx context.Context, tx storage.Tx, actor AuthContext, id string, expectedRevision int64) (accountRow, error) {
+func validateDeleteAccountTx(ctx context.Context, tx storage.Tx, actor AuthContext, id string, expectedRevision int64, mode string) (accountRow, error) {
 	if err := requireActiveAdmin(ctx, tx, actor.Account.ID); err != nil {
 		return accountRow{}, err
 	}
@@ -255,6 +275,15 @@ func validateDeleteAccountTx(ctx context.Context, tx storage.Tx, actor AuthConte
 	}
 	if target.Revision != expectedRevision {
 		return accountRow{}, apperr.Conflict("account was modified", target.Account)
+	}
+	if mode == ModeSingle {
+		designated, err := isDesignatedSingleTx(ctx, tx, target.ID)
+		if err != nil {
+			return accountRow{}, err
+		}
+		if designated {
+			return accountRow{}, apperr.Conflict("cannot delete the single-mode admin", target.Account)
+		}
 	}
 	if target.Active && target.IsAdmin {
 		another, err := hasAnotherActiveAdmin(ctx, tx, target.ID)
@@ -275,11 +304,18 @@ func (m *Manager) DeleteAccount(ctx context.Context, actor AuthContext, id strin
 	if id == "" {
 		return apperr.NotFound("account not found")
 	}
-	err := m.db.Write(ctx, func(tx storage.Tx) error {
-		if _, err := validateDeleteAccountTx(ctx, tx, actor, id, expectedRevision); err != nil {
+	mode, err := m.mode(ctx)
+	if err != nil {
+		return err
+	}
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		if _, err := validateDeleteAccountTx(ctx, tx, actor, id, expectedRevision, mode); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM invitation WHERE account_id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM auth_dormant WHERE account_id = ?`, id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM session_family WHERE account_id = ?`, id); err != nil {
@@ -320,6 +356,10 @@ func (m *Manager) CreateInvitation(ctx context.Context, accountID string) (Invit
 	if err != nil {
 		return Invitation{}, apperr.Internal(err)
 	}
+	mode, err := m.mode(ctx)
+	if err != nil {
+		return Invitation{}, err
+	}
 	now := m.now()
 	nowMs := now.UnixMilli()
 	expiresAt := now.Add(m.policy.InviteTTL).UnixMilli()
@@ -334,6 +374,15 @@ func (m *Manager) CreateInvitation(ctx context.Context, accountID string) (Invit
 		}
 		if acct.HasPassword {
 			return apperr.Conflict("account already has a password", nil)
+		}
+		if mode == ModeSingle {
+			designated, err := isDesignatedSingleTx(ctx, tx, acct.ID)
+			if err != nil {
+				return err
+			}
+			if !designated {
+				return apperr.Forbidden("invitations are limited to the single-mode admin in single mode")
+			}
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM invitation WHERE account_id = ? AND accepted_at = 0`, accountID); err != nil {
 			return err
@@ -362,16 +411,27 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 	if strings.TrimSpace(token) == "" {
 		return Session{}, apperr.Unauthorized("invitation is invalid or expired")
 	}
+	mode, err := m.mode(ctx)
+	if err != nil {
+		return Session{}, err
+	}
 	tokenHash := sha256Hex(token)
 	var accountID string
 	var found bool
-	err := m.db.Read(ctx, func(tx storage.Tx) error {
+	err = m.db.Read(ctx, func(tx storage.Tx) error {
 		inv, err := loadInvitationByHash(ctx, tx, tokenHash)
 		if errors.Is(err, storage.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
+		}
+		allowed, err := singleAccountAllowedTx(ctx, tx, mode, inv.AccountID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return apperr.Forbidden("account is not available in single mode")
 		}
 		accountID = inv.AccountID
 		found = true
@@ -431,6 +491,13 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 		}
 		if !acct.Active {
 			return apperr.Forbidden("account is inactive")
+		}
+		allowed, err := singleAccountAllowedTx(ctx, tx, mode, acct.ID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return apperr.Forbidden("account is not available in single mode")
 		}
 		if acct.HasPassword {
 			return apperr.Conflict("account already has a password", nil)
@@ -496,12 +563,16 @@ func (m *Manager) CanSwitchToMulti(ctx context.Context) error {
 // config patch validators so the check and the mode write are atomic.
 func (m *Manager) CanSwitchToMultiTx(ctx context.Context, tx storage.Tx) error {
 	nowMs := m.now().UnixMilli()
+	// Accounts dormant from a previous multi -> single switch do not block the
+	// return to multi; they were a valid multi state before being dormant.
 	var passwordless, pending int64
-	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM account WHERE active = 1 AND password_hash = ''`).Scan(&passwordless); err != nil {
+	if err := tx.QueryRow(ctx,
+		`SELECT COUNT(*) FROM account WHERE active = 1 AND password_hash = '' AND id NOT IN (SELECT account_id FROM auth_dormant)`,
+	).Scan(&passwordless); err != nil {
 		return err
 	}
 	if err := tx.QueryRow(ctx,
-		`SELECT COUNT(*) FROM invitation i JOIN account a ON a.id = i.account_id WHERE i.accepted_at = 0 AND i.expires_at > ? AND a.active = 1`,
+		`SELECT COUNT(*) FROM invitation i JOIN account a ON a.id = i.account_id WHERE i.accepted_at = 0 AND i.expires_at > ? AND a.active = 1 AND i.account_id NOT IN (SELECT account_id FROM auth_dormant)`,
 		nowMs).Scan(&pending); err != nil {
 		return err
 	}

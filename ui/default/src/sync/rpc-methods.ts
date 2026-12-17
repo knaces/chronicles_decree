@@ -4,7 +4,6 @@ import type {
   AccountResponse,
   AccountSessionsResponse,
   AdminAuditResponse,
-  AuthStatusResponse,
   BundleImportResponse,
   ChatExtensionsResponse,
   ChatImageResponse,
@@ -526,8 +525,8 @@ export function createRpcMethods(): (
       case 'capabilities.get':
         return requestRoute('capabilities.get');
       case 'auth.status': {
-        const status = await requestRoute<AuthStatusResponse>('auth.status');
-        return status;
+        await ctx.refreshAuth();
+        return ctx.getStatus().authStatus;
       }
       case 'auth.account': {
         const res = await requestRoute<AccountResponse>('account.get');
@@ -1734,6 +1733,9 @@ export function createRpcMethods(): (
           { body: reqBody(p) },
         );
         await mirrorSingleton('system_config', res);
+        // Mode switches apply live; refresh session/mode state (and resync the
+        // profile when the selected single admin changes).
+        await ctx.refreshAuth();
         return res;
       }
       case 'admin.status.get':

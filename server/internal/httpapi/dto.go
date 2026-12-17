@@ -45,17 +45,19 @@ type CapabilitiesResponse struct {
 
 // AuthStatusResponse is GET /auth/status.
 type AuthStatusResponse struct {
-	Mode          string   `json:"mode"`
-	HasAccounts   bool     `json:"has_accounts"`
-	SetupAllowed  bool     `json:"setup_allowed"`
-	Authenticated bool     `json:"authenticated"`
-	Account       *Account `json:"account,omitempty"`
+	Mode            string   `json:"mode"`
+	HasAccounts     bool     `json:"has_accounts"`
+	SetupAllowed    bool     `json:"setup_allowed"`
+	Authenticated   bool     `json:"authenticated"`
+	SingleAccountID string   `json:"single_account_id,omitempty"`
+	Account         *Account `json:"account,omitempty"`
 }
 
-// SetupRequest is POST /auth/setup.
+// SetupRequest is POST /auth/setup. Password is required in multi mode and
+// optional in single mode (passwordless single admin).
 type SetupRequest struct {
 	Username string `json:"username"`
-	Password string `json:"password"`
+	Password string `json:"password,omitempty"`
 }
 
 // LoginRequest is POST /auth/login.
@@ -144,11 +146,14 @@ type SystemConfigResponse struct {
 	Revision int64          `json:"revision"`
 }
 
-// SystemConfigPatchRequest is PATCH /admin/system-config.
+// SystemConfigPatchRequest is PATCH /admin/system-config. SingleAccountID is
+// required when the patch switches auth.mode from multi to single and names
+// the active-admin account admitted in single mode.
 type SystemConfigPatchRequest struct {
 	ExpectedRevision int64          `json:"expected_revision"`
 	Patch            map[string]any `json:"patch,omitempty"`
 	Clear            []string       `json:"clear,omitempty"`
+	SingleAccountID  string         `json:"single_account_id,omitempty"`
 }
 
 // SystemConfigPatchResponse is the PATCH /admin/system-config response.

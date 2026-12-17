@@ -59,6 +59,8 @@ Test functions declared per package, sorted by package and name. Passing state i
 ## internal/auth
 
 - TestAdminAccountRules
+- TestApplyModeSwitchMultiToSingleAndBack
+- TestApplyModeSwitchSingleToMultiGuards
 - TestAuditCoversExistingSecurityOperations
 - TestAuditFailureDoesNotFailPrimaryOperations
 - TestCanSwitchToMulti
@@ -71,6 +73,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestLogout
 - TestOpenSigningKeyAndDefaults
 - TestPasswordHashing
+- TestPasswordlessSingleAdminStepUpAndInitialPassword
 - TestRefreshDeviceBinding
 - TestRefreshOldGenerationAndHashMismatch
 - TestRefreshRotationGraceAndReuse
@@ -79,6 +82,9 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRevokeSessionOwnershipIdempotencyAndCAS
 - TestRotateSigningKey
 - TestSetupAndLogin
+- TestSetupPasswordRulesByMode
+- TestSingleModeDesignatedAdminGuardsAndAccess
+- TestSingleModeSetupPasswordlessAutoEnterAndLogout
 - TestStepUpSignalDrift
 - TestThrottle
 - TestThrottleMapIsBounded
@@ -552,6 +558,8 @@ No test functions.
 - TestInvitationAcceptFlow
 - TestLibraryIntegrationFlow
 - TestMethodNotAllowedJSONWithAllow
+- TestMultiModeSetupRequiresPasswordAndInvitationsWork
+- TestMultiToSingleSelectionRevocationDormantRestore
 - TestNoStaticHostReturnsJSON404
 - TestOriginCheck
 - TestPartyRouteRegistrationMetadata
@@ -580,11 +588,15 @@ No test functions.
 - TestSSEWriterWriteCommentAndValidation
 - TestSessionCookieFlowRefreshRotationLogout
 - TestSharedFileCacheHeadersAndNameValidation
+- TestSingleModeAdminGuardsAndInvitationGating
+- TestSingleModePasswordlessSetupLoopbackAutoEnter
+- TestSingleToMultiRejectionAndRemediation
 - TestStaleConfigKeysHTTPRejectAndClear
 - TestStepUpGateSignalDrift
 - TestStepUpSpaceLessAndSpaceOpenFailures503
 - TestStrictDecodeErrors
 - TestStrictDecodeOversize
+- TestSystemConfigPatchRequiresAdminActor
 - TestSystemConfigPatchRestartAndAuthMode
 - TestSystemConfigRuntimeEffectsAndAtomicAuthMode
 - TestTransparentAccessRefreshOnSessionRoutes

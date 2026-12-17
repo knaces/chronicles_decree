@@ -59,7 +59,7 @@ Every write to `user.config` goes through the profile-config manager (seed, prom
 ## Application keys and effects
 
 - Application config (`configs/app.jsonc` overlays from `system_config`/flags/env): `server.listen`; `http.max_body_bytes` (live) and `http.trusted_proxies` (array of IPs/CIDRs whose `X-Forwarded-*` headers are trusted; empty = never trust; flag `-trusted-proxies`/`CHRONICLES_TRUSTED_PROXIES`; restart reason `http`); `auth.*` policy (restart reason `auth`; `auth.refresh_grace_seconds=0` disables replay; `auth.mode` applies live); `compression.server.*` (live); `companion.*` (restart reason `companion`).
-- System config patch classifies changed resolved leaves through `config.SystemConfigEffects` and marks restart reasons on the status owner; cross-aggregate checks (multi-mode password/invitation check, trusted-proxy parsing) are patch validators running inside the patch write transaction.
+- System config patch classifies changed resolved leaves through `config.SystemConfigEffects` and marks restart reasons on the status owner; cross-aggregate checks (auth mode switches via `ApplyModeSwitchTx` with the active-admin actor and optional `single_account_id`, trusted-proxy parsing) are patch validators running inside the patch write transaction; `auth.single_account_id` is request meta persisted in auth-owned `auth_state`, not system_config.
 
 ## Change notifications
 

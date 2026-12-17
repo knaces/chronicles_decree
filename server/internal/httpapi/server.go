@@ -41,6 +41,9 @@ const (
 	// the space pin: a drifted session must reach it to rebind signals even
 	// when the profile space cannot open.
 	stepUpPath = "/auth/step-up"
+	// authStatusPath is the public route that may auto-enter the designated
+	// passwordless single-mode admin for loopback clients.
+	authStatusPath = "/auth/status"
 )
 
 // ProxyTrust reports whether forwarded headers from the given remote peer IP
@@ -618,9 +621,15 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 	switch rt.Access {
 	case AccessPublic:
 		s.tryAuthenticate(c)
+		if !c.Authenticated && rt.Path == authStatusPath {
+			if err := s.tryAutoEnter(c); err != nil {
+				s.writeError(w, r, requestID, err)
+				return
+			}
+		}
 	case AccessSession:
 		allowSignalDrift := rt.Path == stepUpPath
-		if err := s.authenticate(c, allowSignalDrift); err != nil {
+		if err := s.authenticateSession(c, allowSignalDrift); err != nil {
 			s.writeError(w, r, requestID, err)
 			return
 		}
@@ -637,7 +646,7 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 		defer release()
 		c.Space = sp
 	case AccessAdmin:
-		if err := s.authenticate(c, false); err != nil {
+		if err := s.authenticateSession(c, false); err != nil {
 			s.writeError(w, r, requestID, err)
 			return
 		}
@@ -741,6 +750,46 @@ func (s *Server) authenticateViaRefresh(c *Call, allowSignalDrift, hadAccess boo
 		return apperr.StepUpRequired("session signals changed; password step-up required")
 	}
 	c.Auth = ac
+	c.Authenticated = true
+	return nil
+}
+
+// authenticateSession authenticates a session/admin request and, on an
+// unauthenticated loopback single-mode request, auto-enters the designated
+// passwordless admin with a real session family and cookies. Hard credential
+// failures (forbidden device/origin, conflicts) never auto-enter.
+func (s *Server) authenticateSession(c *Call, allowSignalDrift bool) error {
+	err := s.authenticate(c, allowSignalDrift)
+	if err == nil {
+		return nil
+	}
+	if !apperr.Is(err, apperr.CodeUnauthorized) {
+		return err
+	}
+	if enterErr := s.tryAutoEnter(c); enterErr != nil {
+		return enterErr
+	}
+	if c.Authenticated {
+		return nil
+	}
+	return err
+}
+
+// tryAutoEnter asks the auth manager for an explicit single-mode loopback
+// auto-enter session and installs its cookies + caller identity.
+func (s *Server) tryAutoEnter(c *Call) error {
+	if s.deps.Auth == nil {
+		return apperr.Internal(errors.New("httpapi: auth manager is not configured"))
+	}
+	sess, entered, err := s.deps.Auth.AutoEnter(c.Context, c.Client)
+	if err != nil {
+		return err
+	}
+	if !entered {
+		return nil
+	}
+	c.SetSessionCookies(sess)
+	c.Auth = auth.AuthContext{Account: sess.Account, FamilyID: sess.FamilyID}
 	c.Authenticated = true
 	return nil
 }

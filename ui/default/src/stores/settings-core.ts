@@ -11,6 +11,7 @@ import type {
   RuleSet,
   RuleSetStrict,
   RuleStrict,
+  SystemConfigPatchRequestStrict,
   UpdateAccountRequestStrict,
 } from '../contracts/wire.generated';
 import { cloneValue, getByPath, isRecord, setByPath } from './helpers';
@@ -447,6 +448,30 @@ export function buildAccountUpdateRequest(
 /** Map POST /admin/backups/{name}/restore into the pending-status shape. */
 export function restoreStatusFromStage(res: RestoreStagedResponse): PendingBackupResponse {
   return { pending: true, restore: cloneValue(res.pending) };
+}
+
+export interface SystemConfigPatchShape {
+  patch?: JsonObject;
+  clear?: string[];
+  expected_revision?: number;
+  single_account_id?: string;
+}
+
+/** Build the strict PATCH /admin/system-config body (mode switch target included). */
+export function buildSystemConfigPatchRequest(
+  input: SystemConfigPatchShape,
+  fallbackRevision: number,
+): SystemConfigPatchRequestStrict {
+  const body: SystemConfigPatchRequestStrict = {
+    expected_revision: expectedRevisionOf({ revision: fallbackRevision }, input.expected_revision),
+  };
+  if (input.patch && Object.keys(input.patch).length > 0) {
+    body.patch = cloneValue(input.patch) as JsonObject;
+  }
+  if (input.clear && input.clear.length > 0) body.clear = [...input.clear];
+  const singleAccountId = typeof input.single_account_id === 'string' ? input.single_account_id.trim() : '';
+  if (singleAccountId.length > 0) body.single_account_id = singleAccountId;
+  return body;
 }
 
 /** Build the strict POST /account/password body. */

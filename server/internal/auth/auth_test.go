@@ -56,13 +56,20 @@ func testPolicy() Policy {
 
 func openTestManager(t *testing.T, policy Policy) (*Manager, *storage.DB, *fakeClock) {
 	t.Helper()
+	return openTestManagerMode(t, policy, ModeMulti)
+}
+
+func openTestManagerMode(t *testing.T, policy Policy, mode string) (*Manager, *storage.DB, *fakeClock) {
+	t.Helper()
 	db, err := storage.Open(context.Background(), filepath.Join(t.TempDir(), "system.db"), storage.System)
 	if err != nil {
 		t.Fatalf("open storage: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	clock := newFakeClock(testBaseTime)
-	m, err := Open(db, policy, clock.Now)
+	m, err := Open(db, policy, clock.Now, func(context.Context) (string, error) {
+		return mode, nil
+	})
 	if err != nil {
 		t.Fatalf("open auth: %v", err)
 	}
@@ -185,7 +192,9 @@ func TestOpenSigningKeyAndDefaults(t *testing.T) {
 		t.Fatalf("active key id mismatch: %q vs %q", m.activeSigningKeyID(), keyID)
 	}
 	// Re-open on the same DB reuses the active key (no new row).
-	m2, err := Open(m.db, testPolicy(), clock.Now)
+	m2, err := Open(m.db, testPolicy(), clock.Now, func(context.Context) (string, error) {
+		return ModeMulti, nil
+	})
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}

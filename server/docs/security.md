@@ -4,8 +4,8 @@
 
 ## Accounts and modes
 
-- Modes: `single` (default) and `multi`. Single: first setup creates a passwordless admin; loopback clients auto-enter; switching to `multi` requires account passwords via `CanSwitchToMulti` (pending invitations stay passwordless until accepted). Multi: switching to `single` selects an active-admin account, revokes other sessions, keeps other accounts/data dormant; the last-active-admin invariant holds in both modes; promote/demote via account PATCH.
-- Passwords: PBKDF2-SHA256 with per-password salt and high iterations; minimum length; usernames trimmed, lowercased, unique case-insensitively. First-account setup is loopback-only and only when no account exists; multi accounts use passwords/invitations.
+- Modes: `single` (default) and `multi`, resolved live from `auth.mode`. Single: first setup accepts a username with optional password and creates/designates the admin in `auth_state`; only that designated account authenticates (other accounts stay dormant; login/invitation/session paths reject them); loopback clients auto-enter while that admin is passwordless; switching to `multi` requires account passwords via `CanSwitchToMulti` (no active passwordless account or pending invitation for an active account; dormant accounts excluded). Multi: switching to `single` requires `single_account_id` in the system-config patch naming an active admin, revokes other accounts' sessions, marks them dormant (`auth_dormant`), and keeps their data/pending invitations dormant; switching back `multi` clears dormancy and restores access; the last-active-admin invariant holds in both modes; promote/demote via account PATCH; the designated single admin cannot be demoted, deactivated, or deleted while single; passwordless single admin sets an initial password without a current one and signal-drift step-up is waived.
+- Passwords: PBKDF2-SHA256 with per-password salt and high iterations; minimum length; usernames trimmed, lowercased, unique case-insensitively. First-account setup is loopback-only and only when no account exists; multi setup requires a password; multi accounts use passwords/invitations; invitations are limited to the designated admin in single mode.
 - Invitations: one pending invite per passwordless account, 72h TTL, hashed token; acceptance atomically sets the password and consumes the invite.
 - The last active admin cannot be demoted or deleted; an admin password reset revokes every session family.
 
@@ -23,7 +23,7 @@
 
 - Unsafe methods require same-origin `Origin`/`Referer` when present; mismatches reject before routing.
 - Resolve account -> authenticate -> step-up check -> open/pin the account's space -> handle; paths address ids only within that space. No route reads another space's data.
-- In `single` mode, loopback clients auto-enter as the passwordless admin; this is explicit single-mode behavior, not a fallback auth path.
+- In `single` mode, loopback clients auto-enter as the designated passwordless admin through a normal session family and cookies (status and session/admin routes); passworded or non-designated accounts use explicit credentials; auto-enter is explicit single-mode behavior, not a fallback auth path. Logout revokes the family and the next loopback request re-enters; the UI hides sign-out while passwordless.
 - Login, setup, and step-up routes are the only space-less app exceptions; step-up never opens/pins the profile space so it works even when the space cannot open.
 - Space-open failure (corrupt/newer DB, bootstrap, secret key) maps to typed `503 busy` instead of `500`.
 
@@ -41,7 +41,7 @@
 
 ## Admin and controls
 
-- Admin endpoints own user management (account PATCH promotes/demotes under the last-active-admin guard), backups (list/create/delete/stage-restore), and system config changes. System config effects are classified: server listen, auth policy values, trusted-proxy policy, and companion config record restart-required reasons on the status owner; `auth.mode`, `http.max_body_bytes`, and compression policy apply live. The multi-mode check (`CanSwitchToMulti`) runs inside the config patch transaction. Account delete validates preflight then runs space delete ordered around the auth transaction.
+- Admin endpoints own user management (account PATCH promotes/demotes under the last-active-admin guard), backups (list/create/delete/stage-restore), and system config changes. System config effects are classified: server listen, auth policy values, trusted-proxy policy, and companion config record restart-required reasons on the status owner; `auth.mode`, `http.max_body_bytes`, and compression policy apply live. Auth mode switches (`CanSwitchToMulti` and `ApplyModeSwitchTx`, with the active-admin actor and `single_account_id` patch meta) run inside the config patch transaction. Account delete validates preflight then runs space delete ordered around the auth transaction.
 - Admin control actions (restart, re-listen, kick-all sessions, companion control) share the system-config/status owner and never create parallel state; restart closes WAL and database handles cleanly.
 - Audit records auth/security events in `auth_audit` with non-secret metadata only (ids, flags, IP prefixes, key ids, config keys/revision, backup/control names, not values); admin security operations (system config patch incl. auth.mode, backup create/delete/stage-restore, restart/relisten, companion control) are audited; audit writes are best-effort and never fail or roll back the security action.
 
@@ -60,7 +60,6 @@
 
 ## Future hooks
 
-- **D1 auth modes:** passwordless single-mode setup, loopback auto-enter, `CanSwitchToMulti` password requirement, multi->single active-admin selection with session revocation and dormant other accounts/data, account PATCH promote/demote, last-active-admin invariant.
 - **D-117:** unified verification throttling, refresh overlap returning the winning credential, family revocation on self password change by default, device strictness, key rotation/key ids, session/device management, audit surface.
 - **D-168:** admin restart, re-listen, kick-all, companion controls over the shared status owner; restart supervision semantics.
 - 1.0 gates: backup/restore, migrations, previous-format import become compatibility contracts.

@@ -62,6 +62,7 @@ export const useSessionStore = defineStore('session', () => {
   const authenticated = computed(() => syncStatus.value.state === 'authenticated');
   /** Auth mode; falls back to 'single' only until the first status arrives. */
   const authMode = computed<string>(() => syncStatus.value.authMode ?? 'single');
+  const singleAccountId = computed<string>(() => syncStatus.value.authStatus?.single_account_id ?? '');
   const hasAccounts = computed(() => syncStatus.value.hasAccounts);
   const setupAllowed = computed(() => syncStatus.value.setupAllowed);
   const needsSetup = computed(() => syncStatus.value.needsSetup);
@@ -148,9 +149,9 @@ export const useSessionStore = defineStore('session', () => {
     return ok !== null;
   }
 
-  /** First-account setup; nudges outbox drain on success. */
+  /** First-account setup; single mode omits an empty password. */
   async function setup(username: string, password: string): Promise<Account | null> {
-    const body: SetupRequestStrict = { username, password };
+    const body: SetupRequestStrict = password.length > 0 ? { username, password } : { username };
     const session = await runAuth(() => sync.auth.setup(body));
     if (session) sync.nudgeOutbox();
     return session ? session.account : null;
@@ -181,6 +182,7 @@ export const useSessionStore = defineStore('session', () => {
     authStatus,
     authenticated,
     authMode,
+    singleAccountId,
     hasAccounts,
     setupAllowed,
     needsSetup,

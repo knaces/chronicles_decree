@@ -217,15 +217,30 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		return false, fmt.Errorf("application config: %w", err)
 	}
 
-	// 5. Auth manager with policy from resolved application config.
-	authMgr, err := auth.Open(sysDB, policyFromApp(appValues), clock)
+	// 5. Auth manager with policy from resolved application config. Auth reads
+	// the effective mode live through the resolver so mode switches apply
+	// without restart.
+	modeReader := func(ctx context.Context) (string, error) {
+		// Single-key resolution keeps auth usable while an unrelated stored
+		// key is stale; the auth manager validates the mode value itself.
+		raw, ok, err := resolver.ApplicationValue(ctx, "auth.mode")
+		if err != nil {
+			return "", err
+		}
+		mode, isString := raw.(string)
+		if !ok || !isString || strings.TrimSpace(mode) == "" {
+			return "", errors.New("application config: auth.mode is not configured")
+		}
+		return mode, nil
+	}
+	authMgr, err := auth.Open(sysDB, policyFromApp(appValues), clock, modeReader)
 	if err != nil {
 		return false, fmt.Errorf("open auth manager: %w", err)
 	}
 
-	// System config patch validators run inside the patch transaction:
-	// auth.mode -> multi is checked atomically against accounts/invitations and
-	// http.trusted_proxies is validated before commit.
+	// System config patch validators run inside the patch transaction: auth
+	// mode switches (single <-> multi) apply atomically with accounts/sessions
+	// and http.trusted_proxies is validated before commit.
 	defaultAuthMode := "single"
 	if v, ok := config.GetPath(appCatalog.Values, "auth.mode"); ok {
 		if s, ok := v.(string); ok && s != "" {
@@ -241,10 +256,9 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		return defaultAuthMode
 	}
 	sysCfg.AddPatchValidator(func(pctx context.Context, tx storage.Tx, current, prospective map[string]any) error {
-		if effectiveMode(prospective) == "multi" && effectiveMode(current) != "multi" {
-			if err := authMgr.CanSwitchToMultiTx(pctx, tx); err != nil {
-				return err
-			}
+		meta := config.PatchMetaFromContext(pctx)
+		if err := authMgr.ApplyModeSwitchTx(pctx, tx, effectiveMode(current), effectiveMode(prospective), meta.ActorID, meta.SingleAccountID); err != nil {
+			return err
 		}
 		if raw, ok := config.GetPath(prospective, "http.trusted_proxies"); ok {
 			if err := httpapi.ValidateTrustedProxiesValue(raw); err != nil {
