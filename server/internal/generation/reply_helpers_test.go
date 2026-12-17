@@ -142,6 +142,28 @@ func TestStreamGateResponseBoundaryAndWrappers(t *testing.T) {
 	}
 }
 
+func TestProviderMessagesFinalRoleWithMain(t *testing.T) {
+	payload := scroll.Payload{
+		Blocks: []scroll.Block{
+			{Source: scroll.SourceActionWriter, Role: "system", Text: "rule"},
+			{Source: scroll.SourceFinalInstruction, Role: "user", Text: "instruct"},
+		},
+		Main: []scroll.Block{
+			{Source: scroll.SourceTransientTurn, Role: "user", Text: "main line"},
+		},
+	}
+	msgs := providerMessages(payload, scroll.RenderRules{FinalRole: "system"})
+	if len(msgs) != 2 {
+		t.Fatalf("messages = %d, want 2: %+v", len(msgs), msgs)
+	}
+	if msgs[0].Role != "system" || !strings.Contains(msgs[0].Content, "rule\n\ninstruct") {
+		t.Fatalf("final role did not rewrite final instruction across main: %+v", msgs[0])
+	}
+	if msgs[1].Role != "user" || msgs[1].Content != "main line" {
+		t.Fatalf("main message = %+v", msgs[1])
+	}
+}
+
 func TestPartyPromptLayering(t *testing.T) {
 	snap := scroll.Snapshot{
 		Settings: scroll.ChatSettings{UserDisplayName: "Knace"},

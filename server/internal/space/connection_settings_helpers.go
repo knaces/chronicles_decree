@@ -45,12 +45,31 @@ func resolveProviderConnection(ctx context.Context, providers *provider.Manager,
 	return providers.ResolveConnection(ctx, id)
 }
 
+// effectiveScrollFallback decodes the effective profile scroll.connection.*
+// values (shipped defaults merged with stored profile overrides) into the
+// scroll connection fallback block. Connection overrides remain whole-block
+// replacements; absent/empty connection scroll uses this fallback.
+func effectiveScrollFallback(ctx context.Context, profile *config.ProfileConfig, defs *defaults.Manager) (*scroll.ConnectionScroll, error) {
+	if profile == nil || defs == nil {
+		return nil, nil
+	}
+	values, err := effectiveProfileValues(ctx, profile, defs)
+	if err != nil {
+		return nil, err
+	}
+	return decodeScrollFallback(values)
+}
+
 // resolveScrollConnection maps one provider connection snapshot to its scroll
-// connection snapshot using the shipped scroll fallback. It is the single
+// connection snapshot using the effective profile scroll fallback (the single
 // snapshot/scroll connection helper shared by the connection resolver, image
-// hooks, and previews.
-func resolveScrollConnection(ctx context.Context, providers *provider.Manager, fallback *scroll.ConnectionScroll, connectionID string) (scroll.ConnectionSnapshot, error) {
+// hooks, and previews).
+func resolveScrollConnection(ctx context.Context, providers *provider.Manager, profile *config.ProfileConfig, defs *defaults.Manager, connectionID string) (scroll.ConnectionSnapshot, error) {
 	snap, err := resolveProviderConnection(ctx, providers, connectionID)
+	if err != nil {
+		return scroll.ConnectionSnapshot{}, err
+	}
+	fallback, err := effectiveScrollFallback(ctx, profile, defs)
 	if err != nil {
 		return scroll.ConnectionSnapshot{}, err
 	}

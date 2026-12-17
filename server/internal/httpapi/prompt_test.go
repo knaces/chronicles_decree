@@ -697,6 +697,37 @@ func TestPromptPreviewRoutes(t *testing.T) {
 	}
 }
 
+func TestPromptPayloadPreviewRejectsInvalidInputs(t *testing.T) {
+	var calls int
+	deps := &httpapi.PromptDeps{
+		PayloadPreview: func(context.Context, *space.Space, string, httpapi.PromptPayloadRequest) (httpapi.PromptPayloadResponse, error) {
+			calls++
+			return httpapi.PromptPayloadResponse{}, nil
+		},
+	}
+	h := newPromptHarness(t, deps)
+	client := newJarClient(t)
+	h.setupAdmin(t, client)
+
+	bad := []map[string]any{
+		{"profile": "bogus"},
+		{"profile": "scene", "surface": "narrator"},
+		{"profile": "scene", "main": map[string]any{"kind": "bogus"}},
+		{"profile": "scene", "grouping": "bogus"},
+	}
+	for i, body := range bad {
+		resp := h.jsonReq(t, client, http.MethodPost, "/chats/chat-1/payload", body)
+		resp.expect(t, http.StatusBadRequest)
+		e := resp.errorBody(t)
+		if e.Code != "validation" {
+			t.Fatalf("case %d: code = %q, want validation (%s)", i, e.Code, string(resp.Body))
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("invalid payload previews reached deps %d times", calls)
+	}
+}
+
 func TestPromptCompressionLeaseRoutes(t *testing.T) {
 	type acquireCall struct {
 		chatID, turnID, owner string

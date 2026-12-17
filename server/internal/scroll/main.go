@@ -18,10 +18,11 @@ type ResolvedMain struct {
 }
 
 func normalizeMainKind(kind MainKind) MainKind {
-	if kind == "" {
+	trimmed := MainKind(strings.TrimSpace(string(kind)))
+	if trimmed == "" {
 		return MainContinue
 	}
-	return kind
+	return trimmed
 }
 
 // Key is the main-identity hash that gates previous_response_id reuse. It
@@ -83,10 +84,11 @@ func countText(count func(string) int, text string) int {
 //     history and is charged as CT.
 //   - MainTurnRefs: history is the rows before the earliest referenced row;
 //     referenced rows in caller order become the main with their roles
-//     preserved. A user ref is CT; an assistant/party ref leaves CT on the
-//     last user row before it. Unknown refs are ignored.
+//     preserved. CT covers the referenced main rows plus any current-turn tail
+//     groups retained after the strip.
 //   - MainContinue (and empty kind): no strip; an optional directive is a
-//     transient user block after the tail; CT stays the newest user row.
+//     transient user block after the tail; CT covers the current-turn tail
+//     groups (all rows in them, including assistant rows) plus the directive.
 func ResolveMain(main Main, rows []Row, grouping Grouping, count func(string) int) ResolvedMain {
 	kind := normalizeMainKind(main.Kind)
 	rows = orderedRows(rows)
@@ -111,36 +113,35 @@ func ResolveMain(main Main, rows []Row, grouping Grouping, count func(string) in
 			}
 			plan.Groups = GroupRows(plan.History, grouping)
 			if isUserRow(earliest) {
-				plan.CT = countText(count, earliest.Text)
 				plan.MRTEnd = len(plan.Groups)
+				plan.CT = tokensOfBlocks(plan.Blocks)
 				return plan
 			}
 			currentIdx := lastUserGroup(plan.Groups)
-			plan.CT = currentTurnTokens(plan.Groups, currentIdx, count)
 			plan.MRTEnd = mrtEndFor(currentIdx, plan.Groups)
+			plan.CT = tailGroupTokens(plan.Groups, plan.MRTEnd, count) + tokensOfBlocks(plan.Blocks)
 			return plan
 		}
 		// No valid refs: strip nothing, behave like continue without directive.
 		plan.Groups = GroupRows(plan.History, grouping)
 		currentIdx := lastUserGroup(plan.Groups)
-		plan.CT = currentTurnTokens(plan.Groups, currentIdx, count)
 		plan.MRTEnd = mrtEndFor(currentIdx, plan.Groups)
+		plan.CT = tailGroupTokens(plan.Groups, plan.MRTEnd, count)
 		return plan
 	}
 
 	plan.Groups = GroupRows(plan.History, grouping)
 	if kind == MainText {
-		plan.CT = countText(count, main.Text)
 		plan.MRTEnd = len(plan.Groups)
 		if block := MainBlock("user", main.Text); block != nil {
 			block.Tokens = countText(count, block.Text)
 			plan.Blocks = append(plan.Blocks, *block)
 		}
+		plan.CT = tokensOfBlocks(plan.Blocks)
 		return plan
 	}
 
 	currentIdx := lastUserGroup(plan.Groups)
-	plan.CT = currentTurnTokens(plan.Groups, currentIdx, count)
 	plan.MRTEnd = mrtEndFor(currentIdx, plan.Groups)
 	if kind == MainContinue || kind == "" {
 		if block := MainBlock("user", main.Text); block != nil {
@@ -148,6 +149,7 @@ func ResolveMain(main Main, rows []Row, grouping Grouping, count func(string) in
 			plan.Blocks = append(plan.Blocks, *block)
 		}
 	}
+	plan.CT = tailGroupTokens(plan.Groups, plan.MRTEnd, count) + tokensOfBlocks(plan.Blocks)
 	return plan
 }
 
@@ -194,12 +196,20 @@ func currentTurnTokens(groups [][]Row, idx int, count func(string) int) int {
 	if idx < 0 || idx >= len(groups) {
 		return 0
 	}
-	for _, row := range groups[idx] {
-		if isUserRow(row) {
-			return countText(count, row.Text)
-		}
+	return groupTokensRows(groups[idx], count, false)
+}
+
+// tailGroupTokens sums every row in the volatile tail groups at and after
+// from (recent/current-turn rows), so assistant/party rows in the current turn
+// are charged to CT rather than slipping out of the hard budget.
+func tailGroupTokens(groups [][]Row, from int, count func(string) int) int {
+	if from < 0 {
+		from = 0
 	}
-	return 0
+	if from >= len(groups) {
+		return 0
+	}
+	return groupListTokensRows(groups[from:], count, false)
 }
 
 func mrtEndFor(currentIdx int, groups [][]Row) int {

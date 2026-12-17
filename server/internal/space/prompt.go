@@ -64,7 +64,7 @@ func (s *Space) ScrollConnection(ctx context.Context, connectionID string) (scro
 	if s == nil || s.Providers == nil {
 		return scroll.ConnectionSnapshot{}, apperr.Internal(errors.New("space: provider manager is not available"))
 	}
-	return resolveScrollConnection(ctx, s.Providers, s.scrollFallback, connectionID)
+	return resolveScrollConnection(ctx, s.Providers, s.Profile, s.defs, connectionID)
 }
 
 // PayloadPreview builds one read-only scroll payload preview. It resolves the
@@ -85,10 +85,6 @@ func (s *Space) PayloadPreview(ctx context.Context, chatID string, opts PromptPa
 		}
 		connID = strings.TrimSpace(stringValue(settings.Values[chat.SettingConnectionID]))
 	}
-	conn, err := s.ScrollConnection(ctx, connID)
-	if err != nil {
-		return scroll.Payload{}, err
-	}
 	var main scroll.Main
 	if opts.Main != nil {
 		main = scroll.Main{
@@ -96,6 +92,15 @@ func (s *Space) PayloadPreview(ctx context.Context, chatID string, opts PromptPa
 			Text:    opts.Main.Text,
 			TurnIDs: append([]string(nil), opts.Main.TurnIDs...),
 		}
+	}
+	if err := scroll.ValidateWindow(scroll.Window{
+		Profile: opts.Profile, Surface: opts.Surface, Grouping: opts.Grouping, Main: main,
+	}); err != nil {
+		return scroll.Payload{}, err
+	}
+	conn, err := s.ScrollConnection(ctx, connID)
+	if err != nil {
+		return scroll.Payload{}, err
 	}
 	req := scroll.PullRequest{
 		Window: scroll.Window{
@@ -167,6 +172,28 @@ func (s *Space) ContextPreview(ctx context.Context, chatID string) (PromptContex
 	return out, nil
 }
 
+type previewSnapshotSource struct {
+	snap scroll.Snapshot
+}
+
+func (s previewSnapshotSource) Snapshot(context.Context, string) (scroll.Snapshot, error) {
+	return s.snap, nil
+}
+
+func partyTextForPreview(snap scroll.Snapshot, members []party.Member) string {
+	names := make([]string, 0, len(members))
+	for _, member := range members {
+		name := strings.TrimSpace(member.Name)
+		if name == "" && snap.Party.Names != nil {
+			name = strings.TrimSpace(snap.Party.Names[member.ID])
+		}
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
 // partyPrompts builds bounded read-only previews for active party scopes and
 // universe reaction scopes through the same connection precedence resolver and
 // profile selection as execution (4.4): member/chat override, profile role
@@ -176,6 +203,9 @@ func (s *Space) ContextPreview(ctx context.Context, chatID string) (PromptContex
 // explicit party.enabled=false chat setting disables all party prompts; an
 // absent key inherits enabled for preview purposes. Missing party state yields
 // an empty map, while real read, resolver, or preview errors propagate.
+// Each preview scope decorates the snapshot with the same shared formatter as
+// execution so member info/example, instruction append, piggyback post, and
+// single/group selection match the live call shape.
 func (s *Space) partyPrompts(
 	ctx context.Context,
 	chatID, connID string,
@@ -198,9 +228,11 @@ func (s *Space) partyPrompts(
 	}
 	members := make(map[string]party.Member, len(state.Members))
 	enabledMembers := make([]string, 0, len(state.Members))
+	enabledList := make([]party.Member, 0, len(state.Members))
 	for _, member := range state.Members {
 		if member.Enabled {
 			enabledMembers = append(enabledMembers, member.ID)
+			enabledList = append(enabledList, member)
 			members[member.ID] = member
 		}
 	}
@@ -211,25 +243,34 @@ func (s *Space) partyPrompts(
 		callKind        generation.CallKind
 		memberConnID    string
 		memberOverrides map[string]any
+		kind            string
+		grouped         bool
+		members         []party.Member
 	}
 	memberScope := func(scope, memberID string, callKind generation.CallKind, fallback scroll.ProfileKind) previewScope {
 		member := members[memberID]
 		return previewScope{
 			key: scope, scope: scope, profile: fallback, callKind: callKind,
 			memberConnID: member.ConnectionID, memberOverrides: member.Overrides,
+			members: []party.Member{member},
 		}
 	}
+	universeMembers := enabledList
+	partyMembers := enabledList
 	targets := make([]previewScope, 0, len(enabledMembers)*2+2)
 	if len(enabledMembers) > 0 {
 		if strings.EqualFold(strings.TrimSpace(state.ResponseMode), party.ResponseGrouped) {
 			targets = append(targets, previewScope{
 				key: promptscope.ScopePartyGroup, scope: promptscope.ScopePartyGroup,
 				profile: scroll.ProfilePartyPiggyback, callKind: generation.CallPartyGroup,
+				kind: "party", grouped: true, members: partyMembers,
 			})
 		} else {
 			for _, id := range enabledMembers {
 				scope := promptscope.PartyScope(id)
-				targets = append(targets, memberScope(scope, id, generation.CallPartyMember, scroll.ProfilePartyPiggyback))
+				target := memberScope(scope, id, generation.CallPartyMember, scroll.ProfilePartyPiggyback)
+				target.kind = "party"
+				targets = append(targets, target)
 			}
 		}
 	}
@@ -240,20 +281,31 @@ func (s *Space) partyPrompts(
 			targets = append(targets, previewScope{
 				key: promptscope.ScopeUniverseUser, scope: promptscope.ScopeUniverseUser,
 				profile: scroll.ProfileUniverseParty, callKind: generation.CallUniverseUser,
+				kind: "universe",
 			})
 		case strings.EqualFold(reaction, party.UniverseReactionGrouped):
 			if len(enabledMembers) > 0 {
 				targets = append(targets, previewScope{
 					key: promptscope.ScopeUniversePartyGroup, scope: promptscope.ScopeUniversePartyGroup,
 					profile: scroll.ProfileUniverseParty, callKind: generation.CallUniverseGrouped,
+					kind: "universe", grouped: true, members: universeMembers,
 				})
 			}
 		case strings.EqualFold(reaction, party.UniverseReactionIndividual):
 			for _, id := range enabledMembers {
 				scope := promptscope.UniversePartyScope(id)
-				targets = append(targets, memberScope(scope, id, generation.CallUniverseIndividual, scroll.ProfileUniverseParty))
+				target := memberScope(scope, id, generation.CallUniverseIndividual, scroll.ProfileUniverseParty)
+				target.kind = "universe"
+				targets = append(targets, target)
 			}
 		}
+	}
+	if len(targets) > 0 && s.connectionResolver == nil {
+		return nil, apperr.NotConfigured("connection resolver is not configured")
+	}
+	baseSnap, err := s.promptSource.Snapshot(ctx, chatID)
+	if err != nil {
+		return nil, err
 	}
 	seen := make(map[string]bool, len(targets))
 	for _, target := range targets {
@@ -277,11 +329,34 @@ func (s *Space) partyPrompts(
 		if targetConnID == "" {
 			targetConnID = connID
 		}
-		payload, perr := s.Scroll.Preview(ctx, s.promptSource, scroll.PullRequest{
+		profile := resolved.Profile
+		if profile == "" {
+			profile = target.profile
+		}
+		profile = profile.Normalized()
+		snap := baseSnap
+		switch target.kind {
+		case "party":
+			sticky := false
+			for _, m := range target.members {
+				if m.TriggerMode == party.TriggerModeSticky {
+					sticky = true
+					break
+				}
+			}
+			snap.PartyPrompts = generation.DecoratePartyPrompts(
+				snap, target.members, target.grouped, sticky, profile == scroll.ProfilePartyPiggyback)
+		case "universe":
+			snap.PartyPrompts = generation.DecorateUniversePrompts(snap, target.members)
+		}
+		if target.kind != "" {
+			snap.PartyText = partyTextForPreview(baseSnap, target.members)
+		}
+		payload, perr := s.Scroll.Preview(ctx, previewSnapshotSource{snap: snap}, scroll.PullRequest{
 			Window: scroll.Window{
 				ChatID:   chatID,
 				ConnID:   targetConnID,
-				Profile:  resolved.Profile,
+				Profile:  profile,
 				Grouping: resolved.Grouping,
 				ScopeID:  target.scope,
 				Main:     scroll.Main{},

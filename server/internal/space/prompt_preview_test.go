@@ -31,7 +31,8 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 	if scrollConn.Scroll == nil {
 		t.Fatal("ScrollConnection fallback is nil")
 	}
-	if scrollConn.Scroll.Budget.RecentRounds != 4 || scrollConn.Scroll.Cache.TTLSeconds != 86400 ||
+	if scrollConn.Scroll.Budget.RecentRounds == nil || *scrollConn.Scroll.Budget.RecentRounds != 4 ||
+		scrollConn.Scroll.Cache.TTLSeconds != 86400 ||
 		scrollConn.Scroll.Cache.PreviousResponseID != "auto" {
 		t.Fatalf("scroll fallback = %+v", scrollConn.Scroll)
 	}

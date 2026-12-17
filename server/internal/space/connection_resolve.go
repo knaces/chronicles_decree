@@ -20,12 +20,11 @@ import (
 // settings, effective profile values, and provider connection snapshots; it
 // never writes state.
 type connectionResolver struct {
-	providers      *provider.Manager
-	chat           *chat.Manager
-	party          *party.Manager
-	profile        *config.ProfileConfig
-	defs           *defaults.Manager
-	scrollFallback *scroll.ConnectionScroll
+	providers *provider.Manager
+	chat      *chat.Manager
+	party     *party.Manager
+	profile   *config.ProfileConfig
+	defs      *defaults.Manager
 }
 
 func newConnectionResolver(
@@ -34,15 +33,13 @@ func newConnectionResolver(
 	partyMgr *party.Manager,
 	profile *config.ProfileConfig,
 	defs *defaults.Manager,
-	scrollFallback *scroll.ConnectionScroll,
 ) *connectionResolver {
 	return &connectionResolver{
-		providers:      providers,
-		chat:           chatManager,
-		party:          partyMgr,
-		profile:        profile,
-		defs:           defs,
-		scrollFallback: scrollFallback,
+		providers: providers,
+		chat:      chatManager,
+		party:     partyMgr,
+		profile:   profile,
+		defs:      defs,
 	}
 }
 
@@ -55,7 +52,11 @@ func (r *connectionResolver) resolveSnapshot(ctx context.Context, connID string)
 	if err != nil {
 		return provider.ConnectionSnapshot{}, scroll.ConnectionSnapshot{}, err
 	}
-	sc, err := provider.ScrollConnectionSnapshot(snap, r.scrollFallback)
+	fallback, err := effectiveScrollFallback(ctx, r.profile, r.defs)
+	if err != nil {
+		return provider.ConnectionSnapshot{}, scroll.ConnectionSnapshot{}, err
+	}
+	sc, err := provider.ScrollConnectionSnapshot(snap, fallback)
 	if err != nil {
 		return provider.ConnectionSnapshot{}, scroll.ConnectionSnapshot{}, err
 	}

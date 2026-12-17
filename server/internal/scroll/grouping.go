@@ -185,10 +185,16 @@ func DefaultScopeID(profile ProfileKind) string {
 	}
 }
 
-// NormalizeSurface resolves an empty window surface from the profile.
+// NormalizeSurface resolves an empty window surface from the profile and
+// canonicalizes a valid explicit surface. Call ValidateSurface first; this
+// only applies defaults and casing.
 func NormalizeSurface(surface promptscope.Surface, profile ProfileKind) promptscope.Surface {
-	if strings.TrimSpace(string(surface)) == "" {
+	trimmed := promptscope.Surface(strings.TrimSpace(string(surface)))
+	if trimmed == "" {
 		return SurfaceForProfile(profile)
 	}
-	return surface
+	if set, err := promptscope.Normalize([]promptscope.Surface{trimmed}); err == nil && len(set) == 1 {
+		return set[0]
+	}
+	return trimmed
 }

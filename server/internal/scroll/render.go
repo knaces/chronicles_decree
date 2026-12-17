@@ -62,8 +62,15 @@ func applyFinalRoleBlocks(blocks []Block, role string) []Block {
 	if strings.TrimSpace(role) == "" {
 		return blocks
 	}
+	// Main blocks are appended after profile tail blocks (post/final) and are
+	// volatile tail content, not instruction blocks. Skip them so the trailing
+	// instruction role rewrite still reaches the final instruction when a main
+	// exists; any other non-instruction tail still stops the rewrite.
 	for i := len(blocks) - 1; i >= 0; i-- {
 		if strings.TrimSpace(blocks[i].Text) == "" {
+			continue
+		}
+		if blocks[i].Source == SourceTransientTurn {
 			continue
 		}
 		if !isInstructionSource(blocks[i].Source) {
@@ -97,11 +104,123 @@ func WrapMemberPost(text, self, prefix, suffix string) string {
 	return b.String()
 }
 
+// RuntimeRenderRules resolves the snapshot's macro/regex context for payload
+// block preparation (macros + request regex run before trimming/token count).
+// Profile kind selects the request target: party/universe shapes use the party
+// generation request target, scene/image textgen use the user message target.
+func RuntimeRenderRules(snap Snapshot, profile ProfileKind) RenderRules {
+	user := strings.TrimSpace(snap.Settings.UserDisplayName)
+	universe := strings.TrimSpace(snap.Settings.UniverseDisplayName)
+	if universe == "" && snap.Card != nil {
+		universe = strings.TrimSpace(snap.Card.Name)
+	}
+	roster := make([]string, 0, len(snap.Party.Members))
+	hasUser := false
+	for i, member := range snap.Party.Members {
+		name := strings.TrimSpace(member.Name)
+		if snap.Party.Names != nil {
+			if n := strings.TrimSpace(snap.Party.Names[member.ID]); n != "" {
+				name = n
+			}
+		}
+		roster = append(roster, name)
+		if i == 0 && member.IsUser {
+			hasUser = true
+		}
+	}
+	var engine *regex.Engine
+	if len(snap.Rules.Request) > 0 || len(snap.Rules.Response) > 0 {
+		engine, _ = regex.CompileSet(snap.Rules, user, universe)
+	}
+	target := regex.TargetUserMessage
+	switch profile.Normalized() {
+	case ProfilePartyPiggyback, ProfilePartyShort, ProfileUniverseParty, ProfileUniverseShort:
+		target = regex.TargetPartyGenerationRequest
+	}
+	names := map[string]string(nil)
+	if len(snap.Party.Names) > 0 {
+		names = make(map[string]string, len(snap.Party.Names))
+		for k, v := range snap.Party.Names {
+			names[k] = v
+		}
+	}
+	return RenderRules{
+		User:       user,
+		Universe:   universe,
+		Self:       "",
+		Party:      strings.TrimSpace(snap.PartyText),
+		ImageModel: snap.ImageModel,
+		Roster:     roster,
+		HasUser:    hasUser,
+		FinalRole:  snap.FinalRole,
+		Regex:      engine,
+		Target:     target,
+		Names:      names,
+	}
+}
+
+// PrepareBlocks runs the macro expansion and request-regex pass over blocks
+// before trimming/token counting (design order: macros -> request rules ->
+// trim/token count). Blocks are marked rendered so RenderMessages does not
+// re-apply the transform; the returned copy carries updated text and tokens,
+// and blocks that become empty are dropped.
+func PrepareBlocks(blocks []Block, rules RenderRules, count func(string) int) []Block {
+	if count == nil {
+		count = func(s string) int { return len([]rune(s)) }
+	}
+	historyTotal := 0
+	for _, b := range blocks {
+		if b.Source == SourceChatTurn {
+			historyTotal++
+		}
+	}
+	historySeen := 0
+	target := strings.TrimSpace(rules.Target)
+	if target == "" {
+		target = regex.TargetUserMessage
+	}
+	ctx := macros.Context{
+		User:       rules.User,
+		Universe:   rules.Universe,
+		Self:       rules.Self,
+		Party:      rules.Party,
+		ImageModel: rules.ImageModel,
+		Roster:     rules.Roster,
+		HasUser:    rules.HasUser,
+	}
+	out := make([]Block, 0, len(blocks))
+	for _, b := range blocks {
+		group, age := BlockGroup(b.Source), 0
+		switch b.Source {
+		case SourceChatTurn:
+			age = historyTotal - 1 - historySeen
+			historySeen++
+		case SourceSummaryHead:
+			age = historyTotal
+		}
+		text := macros.Expand(b.Text, ctx)
+		if group != "" && rules.Regex != nil {
+			text = rules.Regex.ApplyRequest(text, target, group, age)
+		}
+		text = strings.TrimSpace(text)
+		b.Text = text
+		if text == "" {
+			b.Tokens = 0
+		} else {
+			b.Tokens = countText(count, text)
+		}
+		b.rendered = true
+		out = append(out, b)
+	}
+	return out
+}
+
 // RenderMessages is the sole block-to-message renderer. It expands runtime
 // macros in one pass, applies request regex to each block, rewrites the
 // trailing instruction role when FinalRole is set, drops empty blocks, adds
 // speaker tags, clamps roles (empty -> user), and merges consecutive same-role
-// messages with a blank line.
+// messages with a blank line. Blocks already prepared by payload assembly skip
+// the macro/regex pass so each transform runs once.
 func RenderMessages(blocks []Block, rules RenderRules) []Message {
 	work := applyFinalRoleBlocks(blocks, rules.FinalRole)
 
@@ -127,7 +246,6 @@ func RenderMessages(blocks []Block, rules RenderRules) []Message {
 	}
 	msgs := make([]Message, 0, len(work))
 	for _, b := range work {
-		text := macros.Expand(b.Text, ctx)
 		group, age := BlockGroup(b.Source), 0
 		switch b.Source {
 		case SourceChatTurn:
@@ -136,8 +254,12 @@ func RenderMessages(blocks []Block, rules RenderRules) []Message {
 		case SourceSummaryHead:
 			age = historyTotal
 		}
-		if group != "" && rules.Regex != nil {
-			text = rules.Regex.ApplyRequest(text, target, group, age)
+		text := b.Text
+		if !b.rendered {
+			text = macros.Expand(b.Text, ctx)
+			if group != "" && rules.Regex != nil {
+				text = rules.Regex.ApplyRequest(text, target, group, age)
+			}
 		}
 		text = strings.TrimSpace(text)
 		if text == "" {

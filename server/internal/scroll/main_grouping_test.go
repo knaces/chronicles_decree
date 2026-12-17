@@ -105,7 +105,7 @@ func TestResolveMainKinds(t *testing.T) {
 	if len(asstRef.Blocks) != 1 || asstRef.Blocks[0].Role != "assistant" || asstRef.Blocks[0].Text != "reply two" {
 		t.Fatalf("assistant-ref blocks = %+v", asstRef.Blocks)
 	}
-	if asstRef.CT != len("second") || asstRef.MRTEnd != 1 {
+	if asstRef.CT != len("second")+len("reply two") || asstRef.MRTEnd != 1 {
 		t.Fatalf("assistant-ref CT/MRT = %d/%d", asstRef.CT, asstRef.MRTEnd)
 	}
 
@@ -121,7 +121,7 @@ func TestResolveMainKinds(t *testing.T) {
 	if len(cont.History) != len(rows) || len(cont.Blocks) != 0 {
 		t.Fatalf("continue = history %d blocks %+v", len(cont.History), cont.Blocks)
 	}
-	if cont.CT != len("second") || cont.MRTEnd != 1 {
+	if cont.CT != len("second")+len("reply two") || cont.MRTEnd != 1 {
 		t.Fatalf("continue CT/MRT = %d/%d", cont.CT, cont.MRTEnd)
 	}
 	directive := ResolveMain(Main{Kind: MainContinue, Text: "keep going"}, rows, GroupingFullRound, count)
@@ -136,7 +136,7 @@ func TestResolveMainKinds(t *testing.T) {
 		{ID: "3", Role: "assistant", Origin: "greeting", Text: "opener"},
 	}
 	gp := ResolveMain(Main{Kind: MainContinue}, greetRows, GroupingFullRound, count)
-	if gp.CT != len("prompt") || gp.MRTEnd != 0 || len(gp.Groups) != 2 {
+	if gp.CT != len("prompt")+len("reply")+len("opener") || gp.MRTEnd != 0 || len(gp.Groups) != 2 {
 		t.Fatalf("greeting main plan = CT %d MRTEnd %d groups %d", gp.CT, gp.MRTEnd, len(gp.Groups))
 	}
 

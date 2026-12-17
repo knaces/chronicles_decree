@@ -158,18 +158,8 @@ func allocateHistory(
 	}
 
 	// Current-turn buffer is a cache-build reserve only when no main/user
-	// turn exists; a measured CT always wins.
-	bufferCT := resolved.CurrentTurnTokens
-	if bufferCT > 0 {
-		bufferCT = clampInt(bufferCT, 0, mcw)
-	} else {
-		pct := resolved.CurrentTurnPercent
-		if pct <= 0 {
-			pct = DefaultCurrentTurnPercent
-		}
-		bufferCT = clampInt(mcw*pct/100, MinCurrentTurnBuffer, MaxCurrentTurnBuffer)
-		bufferCT = clampInt(bufferCT, 0, mcw)
-	}
+	// turn exists; a measured CT always wins. Explicit zero disables it.
+	bufferCT := currentTurnBuffer(resolved, mcw)
 	ct := bufferCT
 	if plan.CT > 0 {
 		ct = plan.CT
@@ -186,6 +176,7 @@ func allocateHistory(
 	}
 	recent := groupListTokensRows(groups[mrtStart:mrtEnd], count, false)
 	mainTokens := tokensOfBlocks(plan.Blocks)
+	_ = mainTokens
 
 	report, err := PlanBudget(BudgetInput{
 		MCW:    mcw,
@@ -344,6 +335,46 @@ func allocateHistory(
 			"lore is %d tokens over its budget; AT accounts for the overage", loreOverage))
 	}
 	return out
+}
+
+// currentTurnBuffer resolves the cache-build CT reserve used only when no
+// measured current-turn/main content exists. Explicit zero percent disables it.
+func currentTurnBuffer(resolved ResolvedBudget, mcw int) int {
+	if resolved.CurrentTurnTokens > 0 {
+		return clampInt(resolved.CurrentTurnTokens, 0, mcw)
+	}
+	if pct := resolved.CurrentTurnPercent; pct > 0 {
+		bufferCT := clampInt(mcw*pct/100, MinCurrentTurnBuffer, MaxCurrentTurnBuffer)
+		return clampInt(bufferCT, 0, mcw)
+	}
+	return 0
+}
+
+// currentTurnBudget is the CT hard-budget charge for one pull.
+func currentTurnBudget(plan ResolvedMain, resolved ResolvedBudget, mcw int) int {
+	if plan.CT > 0 {
+		return plan.CT
+	}
+	return currentTurnBuffer(resolved, mcw)
+}
+
+// recentRoundsTokens is the uncompressed token count of the newest `rounds`
+// MRT groups ending at mrtEnd (retention floor and MRT accounting share it).
+func recentRoundsTokens(groups [][]Row, mrtEnd, rounds int, count func(string) int) int {
+	if mrtEnd < 0 {
+		mrtEnd = 0
+	}
+	if mrtEnd > len(groups) {
+		mrtEnd = len(groups)
+	}
+	if rounds < 0 {
+		rounds = 0
+	}
+	start := mrtEnd - rounds
+	if start < 0 {
+		start = 0
+	}
+	return groupListTokensRows(groups[start:mrtEnd], count, false)
 }
 
 // hardBlocksTotal is the sum of the subtractive hard components.

@@ -442,12 +442,12 @@ func (r *replyRun) executePhaseCall(call phaseCall, primaryRef string) error {
 	}
 	profile = profile.Normalized()
 	partyText := partyTextForMembers(snap, call.members)
+	snap.PartyText = partyText
 	if call.kind == "party" {
 		piggyback := profile == scroll.ProfilePartyPiggyback
-		snap.PartyPrompts = decoratePartyPrompts(snap, call.members, call.grouped, call.sticky, piggyback)
+		snap.PartyPrompts = DecoratePartyPrompts(snap, call.members, call.grouped, call.sticky, piggyback)
 	} else {
-		snap.PartyPrompts.MemberInfo = buildMemberInfo(snap, call.members, snap.PartyPrompts.MemberInfo)
-		snap.PartyPrompts.Example = buildExample(snap, call.members, snap.PartyPrompts.Example)
+		snap.PartyPrompts = DecorateUniversePrompts(snap, call.members)
 	}
 	engine := compileRules(snap)
 	win := scroll.Window{

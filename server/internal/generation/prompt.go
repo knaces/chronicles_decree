@@ -275,6 +275,22 @@ func buildExample(snap scroll.Snapshot, members []party.Member, base string) str
 	return joinNonEmpty("\n\n", parts...)
 }
 
+// DecoratePartyPrompts is the shared execution/preview party prompt formatter:
+// profile -> member instruction layering, single/sticky/group selection, and
+// member info/example layering. It never mutates shared slices.
+func DecoratePartyPrompts(snap scroll.Snapshot, members []party.Member, grouped bool, sticky bool, piggyback bool) scroll.PartyPrompts {
+	return decoratePartyPrompts(snap, members, grouped, sticky, piggyback)
+}
+
+// DecorateUniversePrompts is the shared execution/preview universe member
+// decoration: layer member info/example without party instruction selection.
+func DecorateUniversePrompts(snap scroll.Snapshot, members []party.Member) scroll.PartyPrompts {
+	pp := snap.PartyPrompts
+	pp.MemberInfo = buildMemberInfo(snap, members, pp.MemberInfo)
+	pp.Example = buildExample(snap, members, pp.Example)
+	return pp
+}
+
 // decoratePartyPrompts applies the profile -> member instruction layering and
 // selects single/sticky/group prompt variants for one party call. It never
 // mutates shared slices; the returned value is assigned to the call snapshot.

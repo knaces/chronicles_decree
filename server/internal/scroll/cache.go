@@ -103,6 +103,9 @@ func identityResolved(conn ConnectionSnapshot) bool {
 // connection. Provider identity replaces the connection row id; connection
 // scroll config is not part of the key.
 func ResolveEntryKey(win Window, snap Snapshot, conn ConnectionSnapshot) (EntryKey, error) {
+	if err := ValidateWindow(win); err != nil {
+		return EntryKey{}, err
+	}
 	profile := win.Profile.Normalized()
 	surface := NormalizeSurface(win.Surface, profile)
 	grouping, err := ResolveGrouping(win, snap.Settings, snap.Scroll, profile)

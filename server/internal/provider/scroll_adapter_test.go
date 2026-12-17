@@ -19,11 +19,20 @@ func (c *fakeScrollCounter) Count(text string) int {
 
 func (c *fakeScrollCounter) Encoding() string { return c.encoding }
 
+func intRef(v int) *int { return &v }
+
+func intRefValue(p *int) (int, bool) {
+	if p == nil {
+		return 0, false
+	}
+	return *p, true
+}
+
 func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 	fallback := &scroll.ConnectionScroll{
 		Budget: scroll.ScrollBudgetConfig{
 			Mode: "simple", Preset: "balanced", Compression: "balanced",
-			RecentRounds: 4, RampMin: 8192, RampMax: 65536,
+			RecentRounds: intRef(4), RampMin: 8192, RampMax: 65536,
 		},
 		Cache: scroll.ScrollCacheConfig{
 			TTLSeconds: 86400, DeathSeconds: 604800,
@@ -89,7 +98,7 @@ func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 
 func TestScrollConnectionSnapshotOverrideDecode(t *testing.T) {
 	fallback := &scroll.ConnectionScroll{
-		Budget: scroll.ScrollBudgetConfig{Mode: "simple", RecentRounds: 4},
+		Budget: scroll.ScrollBudgetConfig{Mode: "simple", RecentRounds: intRef(4)},
 		Cache:  scroll.ScrollCacheConfig{TTLSeconds: 86400, DeathSeconds: 604800},
 	}
 	snap := provider.ConnectionSnapshot{
@@ -129,9 +138,12 @@ func TestScrollConnectionSnapshotOverrideDecode(t *testing.T) {
 		t.Fatal("override scroll = nil")
 	}
 	b := got.Scroll.Budget
+	ctTokens, ctTokensOK := intRefValue(b.CurrentTurnTokens)
+	ctPercent, ctPercentOK := intRefValue(b.CurrentTurnPercent)
+	recentRounds, recentRoundsOK := intRefValue(b.RecentRounds)
 	if b.Mode != "advanced" || b.Preset != "traditional" || b.Compression != "strong" ||
-		b.RebuildTurns != 6 || b.CurrentTurnTokens != 900 || b.CurrentTurnPercent != 10 ||
-		b.RecentRounds != 3 || b.RampMin != 4096 || b.RampMax != 32768 {
+		b.RebuildTurns != 6 || !ctTokensOK || ctTokens != 900 || !ctPercentOK || ctPercent != 10 ||
+		!recentRoundsOK || recentRounds != 3 || b.RampMin != 4096 || b.RampMax != 32768 {
 		t.Fatalf("decoded budget = %+v", b)
 	}
 	if b.Shares.Reserved == nil || *b.Shares.Reserved != 0.1 ||

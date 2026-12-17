@@ -54,7 +54,7 @@ Every write to `user.config` goes through the profile-config manager (seed, prom
 - `generation.*`: `api_slots` (2), `connection_slots` (1), `max_global_jobs` (32), `max_chat_jobs` (32) plus `generation.adaptive.*` (`enabled:true`, `min_concurrency:1`, `pool_max:32`, `increment_timer_secs:60`, `initial_cooldown_secs:5`, `max_cooldown_secs:60`, `max_retry_wait_secs:60`, `max_attempts:5`); scheduler reads effective values per admission.
 - `guided.*`: `connection_id` (guided capability role connection ref, chat connection, empty) and `guided.<kind>.template`/`.schema` strings for `universe|scenario|greeting|character` (empty = shipped define under `defaults/defines/guided_<kind>.jsonc`); effective precedence shipped -> profile -> per-request, never persisted per request; profile patch validates refs and template/schema parse.
 - `compression.*`: profile-owned default chat compression settings (`enabled`, `profile`, `rate`, `keep_turns`, `min_chars`, `chunk_size`, `chunk_overlap`, `model`, `quantize`) plus opt-in server compression options within profile scope (`use_server`, `server_profile`, `server_rate`); server compression policy itself stays in app/system config (D-170); shipped values in [defaults.md](../../docs/generated/defaults.md).
-- Resolver mapping to scroll snapshot pieces: `space/prompt_resolve.go`; prompt composition: [prompting.md](prompting.md).
+- Resolver mapping to scroll snapshot pieces: `space/prompt_resolve.go`; profile `scroll.connection.*` values feed the effective connection scroll fallback (a connection scroll block replaces it whole); prompt composition: [prompting.md](prompting.md).
 
 ## Change notifications
 

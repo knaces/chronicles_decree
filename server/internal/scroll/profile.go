@@ -1,6 +1,7 @@
 package scroll
 
 import (
+	"fmt"
 	"strings"
 
 	"chronicles-decree/server/internal/promptscope"
@@ -294,6 +295,7 @@ type ProfileOptions struct {
 	ChatID           string
 	Identity         string
 	Count            func(string) int
+	Render           *RenderRules
 	Cache            ScrollCacheConfig
 	StoredPrefixHash string
 	StoredResponseID string
@@ -301,26 +303,58 @@ type ProfileOptions struct {
 }
 
 // BuildProfile assembles, trims, token-counts, and hashes one profile.
+// When Render is set, macro expansion and request regex run over the blocks
+// before trimming and token counting so budgets reflect rendered text.
 func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 	count := opt.Count
 	if count == nil {
 		count = func(s string) int { return len([]rune(s)) }
 	}
 	blocks := plan.Blocks()
-	for i := range blocks {
-		if blocks[i].Tokens <= 0 && strings.TrimSpace(blocks[i].Text) != "" {
-			blocks[i].Tokens = count(blocks[i].Text)
+	trimPrefix, hashPrefix := plan.TrimPrefix, plan.HashPrefix
+	if opt.Render != nil {
+		// Macro expansion and request regex run before trimming/token counting,
+		// but the structured blocks keep their authored text (RenderMessages is
+		// the sole block-to-message transform); only measured token counts and
+		// empty-block drops come from the prepared pass.
+		prepared := PrepareBlocks(blocks, *opt.Render, count)
+		kept := make([]Block, 0, len(blocks))
+		newTrimPrefix, newHashPrefix := 0, 0
+		for i, b := range blocks {
+			p := prepared[i]
+			if strings.TrimSpace(p.Text) == "" {
+				continue
+			}
+			b.Tokens = p.Tokens
+			kept = append(kept, b)
+			if i < trimPrefix {
+				newTrimPrefix++
+			}
+			if i < hashPrefix {
+				newHashPrefix++
+			}
+		}
+		blocks = kept
+		trimPrefix = newTrimPrefix
+		if hashPrefix > 0 {
+			hashPrefix = newHashPrefix
+		}
+	} else {
+		for i := range blocks {
+			if blocks[i].Tokens <= 0 && strings.TrimSpace(blocks[i].Text) != "" {
+				blocks[i].Tokens = count(blocks[i].Text)
+			}
 		}
 	}
-	trimmed, _ := TrimBlocks(blocks, plan.TrimPrefix, plan.MaxWindow, count)
+	trimmed, trimInfo := TrimBlocks(blocks, trimPrefix, plan.MaxWindow, count)
 	total := 0
 	for _, b := range trimmed {
 		total += b.Tokens
 	}
 
 	prefixHash := plan.BasePrefixHash
-	if plan.HashPrefix > 0 {
-		end := plan.HashPrefix
+	if hashPrefix > 0 {
+		end := hashPrefix
 		if end > len(trimmed) {
 			end = len(trimmed)
 		}
@@ -339,6 +373,11 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 		previousResponseID = opt.StoredResponseID
 	}
 
+	trimInfoWarnings := []string(nil)
+	if trimInfo.Over {
+		trimInfoWarnings = append(trimInfoWarnings, fmt.Sprintf(
+			"prompt blocks exceed context window after trimming: %d of %d tokens", total, plan.MaxWindow))
+	}
 	return Payload{
 		Profile:            plan.Kind.Normalized(),
 		Surface:            NormalizeSurface(plan.Surface, plan.Kind),
@@ -350,6 +389,8 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 		PromptCacheKey:     promptCacheKey,
 		PreviousResponseID: previousResponseID,
 		MainKey:            mainKey,
+		Warnings:           trimInfoWarnings,
+		trimOver:           trimInfo.Over,
 	}
 }
 

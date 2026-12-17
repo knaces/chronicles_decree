@@ -12,6 +12,18 @@ const BakedHeader = "# References"
 // TransientHeader heads the late dynamic references block.
 const TransientHeader = "# Dynamic references"
 
+// EntryName returns the diagnostic display name for one entry: its Name,
+// falling back to ID and tag for synthesized entries with a blank name.
+func EntryName(e Entry) string {
+	if name := strings.TrimSpace(e.Name); name != "" {
+		return name
+	}
+	if id := strings.TrimSpace(e.ID); id != "" {
+		return id
+	}
+	return e.Tag()
+}
+
 // RenderEntryText renders the entry's display text: effective text (compressed
 // when present, otherwise description), with {{self}} expanded for universe
 // and character books. A character entry (Character non-empty) is prefixed

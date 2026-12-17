@@ -258,9 +258,9 @@ func imageResolveConnectionFunc(prov *provider.Manager) func(context.Context, st
 	}
 }
 
-func imageScrollConnectionFunc(prov *provider.Manager, fallback *scroll.ConnectionScroll) func(context.Context, string) (scroll.ConnectionSnapshot, error) {
+func imageScrollConnectionFunc(prov *provider.Manager, profile *config.ProfileConfig, defs *defaults.Manager) func(context.Context, string) (scroll.ConnectionSnapshot, error) {
 	return func(ctx context.Context, id string) (scroll.ConnectionSnapshot, error) {
-		return resolveScrollConnection(ctx, prov, fallback, id)
+		return resolveScrollConnection(ctx, prov, profile, defs, id)
 	}
 }
 

@@ -372,7 +372,8 @@ func collectLoreEntries(snap Snapshot) []lore.Entry {
 				Home: lore.HomeCharacter, ID: fmt.Sprintf("%s:note:%d", sheetKey, i),
 				Name: "", Self: display, Character: display, Enabled: true,
 				Description: note, Transient: true, Priority: lore.DefaultPriority,
-				Scope: defaultLoreScope(), TurnType: lore.TurnAny,
+				Scope:      lore.Scope{Chat: true, RecursionMax: lore.DefaultRecursionMax},
+				TurnType:   lore.TurnAny,
 				MatchTurns: lore.DefaultMatchTurns, MatchTokenWindow: lore.DefaultMatchTokenWindow,
 				Keywords: []string{display}, Fuzzy: true, BM25Enabled: true,
 			})
@@ -554,7 +555,11 @@ func evaluateLoreRebuild(snap Snapshot, surface promptscope.Surface, rows []Row,
 }
 
 func reselectLore(eval loreEvaluation, count func(string) int, mcw, available int) lore.Selection {
-	cfg := budgetConfigForCeiling(mcw, available)
+	// ignore_budget entries are exempt from the lore pool, so the regular pool
+	// ceiling is reduced by their rendered usage; available <= ignore trims all
+	// regular entries while keeping ignore_budget entries.
+	regularAvailable := available - eval.selection.IgnoreTokens
+	cfg := budgetConfigForCeiling(mcw, regularAvailable)
 	cfg.TransientPercent = eval.settings.TransientPercent
 	cfg.AllowOverage = false
 	return lore.Select(lore.SelectionInput{
@@ -832,4 +837,95 @@ func normalizeProfilePiece(blk Block, count func(string) int) Block {
 func universeProfileBlocks(snap Snapshot, surface promptscope.Surface, count func(string) int) (reactions, header, footer, pacing, post, postName, final, finalName string) {
 	up := snap.UniversePrompts
 	return up.Reactions, up.ReactionHeader, up.ReactionFooter, up.Pacing, up.Post, up.PostName, up.Final, up.FinalName
+}
+
+// profileIncludesStaticPrefix reports whether the profile places the static
+// prefix (card instructions/example/promptbook/scenario/chat define/cast).
+func profileIncludesStaticPrefix(profile ProfileKind) bool {
+	switch profile.Normalized() {
+	case ProfileScene, ProfilePartyPiggyback, ProfileUniverseParty:
+		return true
+	default:
+		return false
+	}
+}
+
+// profileIncludesLore reports whether the profile places baked and transient
+// lore blocks (the image-textgen shape omits lore).
+func profileIncludesLore(profile ProfileKind) bool {
+	return profile.Normalized() != ProfileImageTextgen
+}
+
+// profileTailBlocks returns the profile's non-history, non-lore, non-main
+// hard blocks (post instructions, action writer, profile prompt pieces,
+// party/universe/image tail pieces, final instruction) built with the same
+// helpers as buildPayload so token accounting matches the final payload.
+func profileTailBlocks(snap Snapshot, profile ProfileKind, surface promptscope.Surface, count func(string) int) []Block {
+	ppPre, ppExample, ppProfile, ppMember, ppPost := partyPromptBlocks(snap, count)
+	_ = ppPre
+	reactions, rHeader, rFooter, pacing, upPost, upPostName, final, finalName :=
+		universeProfileBlocks(snap, surface, count)
+	cardPost, scenarioPost, pbPost := buildPostBlocks(snap, surface, count)
+	postInstructions := append(append([]Block(nil), cardPost...), scenarioPost...)
+	action := buildActionWriter(snap, count)
+
+	var plan ProfilePlan
+	switch profile.Normalized() {
+	case ProfileScene:
+		plan = ProfilePlan{
+			Kind: ProfileScene, Surface: surface,
+			PostInstructions: postInstructions, PromptbookPost: pbPost,
+			ActionWriter: action, Final: snap.FinalInstruction,
+		}
+	case ProfilePartyPiggyback:
+		plan = ProfilePlan{
+			Kind: ProfilePartyPiggyback, Surface: promptscope.Party,
+			Profile: ppProfile, ActionWriter: action, Pre: snap.PartyPrompts.Pre,
+			Example: ppExample, MemberInfo: ppMember,
+			PostInstructions: postInstructions, PromptbookPost: pbPost, Post: ppPost,
+		}
+	case ProfilePartyShort:
+		plan = ProfilePlan{
+			Kind: ProfilePartyShort, Surface: promptscope.Party,
+			Pre: snap.PartyPrompts.Pre, Example: ppExample, Profile: ppProfile,
+			MemberInfo: ppMember, ActionWriter: action,
+			PostInstructions: postInstructions, PromptbookPost: pbPost, Post: ppPost,
+		}
+	case ProfileUniverseParty:
+		plan = ProfilePlan{
+			Kind: ProfileUniverseParty, Surface: promptscope.Universe,
+			MemberInfo: ppMember, ActionWriter: action,
+			Reactions: reactions, ReactionHeader: rHeader, ReactionFooter: rFooter,
+			Pacing: pacing, Post: upPost, PostName: upPostName,
+			PostInstructions: postInstructions, PromptbookPost: pbPost,
+			Final: final, FinalName: finalName,
+		}
+	case ProfileUniverseShort:
+		plan = ProfilePlan{
+			Kind: ProfileUniverseShort, Surface: promptscope.Universe,
+			MemberInfo: ppMember, ActionWriter: action,
+			Reactions: reactions, ReactionHeader: rHeader, ReactionFooter: rFooter,
+			Pacing: pacing, Post: upPost, PostName: upPostName,
+			PostInstructions: postInstructions, PromptbookPost: pbPost,
+			Final: final, FinalName: finalName,
+		}
+	case ProfileImageTextgen:
+		plan = ProfilePlan{
+			Kind: ProfileImageTextgen, Surface: promptscope.User,
+			Pre:       expandImageModel(snap.ImagePrompts.Pre, snap.ImageModel),
+			Style:     expandImageModel(snap.ImagePrompts.Style, snap.ImageModel),
+			Scenario:  expandImageModel(snap.ImagePrompts.Scenario, snap.ImageModel),
+			Focus:     expandImageModel(snap.ImagePrompts.Focus, snap.ImageModel),
+			ImagePost: expandImageModel(snap.ImagePrompts.Post, snap.ImageModel),
+		}
+	default:
+		plan = ProfilePlan{Kind: profile, Surface: surface, PostInstructions: postInstructions, PromptbookPost: pbPost, ActionWriter: action}
+	}
+	blocks := plan.Blocks()
+	for i := range blocks {
+		if blocks[i].Tokens <= 0 && strings.TrimSpace(blocks[i].Text) != "" {
+			blocks[i].Tokens = countText(count, blocks[i].Text)
+		}
+	}
+	return blocks
 }

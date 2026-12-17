@@ -68,6 +68,12 @@ func (h *handlers) promptPayload(c *Call, req PromptPayloadRequest) (PromptPaylo
 	if err != nil {
 		return PromptPayloadResponse{}, err
 	}
+	if err := scroll.ValidateWindow(scroll.Window{
+		Profile: req.Profile, Surface: req.Surface, Grouping: req.Grouping,
+		Main: mainOrZero(req.Main),
+	}); err != nil {
+		return PromptPayloadResponse{}, err
+	}
 	pd := h.deps.Prompt
 	if pd == nil || pd.PayloadPreview == nil {
 		return PromptPayloadResponse{}, apperr.NotConfigured("prompt payload preview is not configured")
@@ -77,6 +83,13 @@ func (h *handlers) promptPayload(c *Call, req PromptPayloadRequest) (PromptPaylo
 		return PromptPayloadResponse{}, err
 	}
 	return pd.PayloadPreview(c.Context, sp, chatID, req)
+}
+
+func mainOrZero(main *scroll.Main) scroll.Main {
+	if main == nil {
+		return scroll.Main{}
+	}
+	return *main
 }
 
 func (h *handlers) scrollShares(_ *Call, req scroll.ShareDraftRequest) (scroll.ShareDraftResponse, error) {

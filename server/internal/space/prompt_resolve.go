@@ -372,6 +372,8 @@ func mapCharacterSheet(sheet character.Sheet, fallbackID string) (scroll.Charact
 		ID:          id,
 		Name:        name,
 		Description: sheet.Data.Description.Content,
+		Personality: sheet.Data.Personality,
+		Example:     sheet.Data.Example,
 	}
 	if notes := sheet.Data.Notes.Content; strings.TrimSpace(notes) != "" {
 		out.Notes = []string{notes}
@@ -451,6 +453,9 @@ func mapInstructionSets(sets []universe.InstructionSet) ([]scroll.Instruction, e
 }
 
 func mapScenario(scenarios []universe.Scenario, name string) (*scroll.Scenario, error) {
+	// Scenario scope is optional and empty means all surfaces; schema removal
+	// in a later phase leaves scroll behavior unchanged (always applies to the
+	// selected chat).
 	for _, sc := range scenarios {
 		if strings.TrimSpace(sc.Name) != name {
 			continue
@@ -487,24 +492,32 @@ func scrollSettingsFromEffective(values map[string]any) scroll.ScrollSettings {
 		TurnGrouping:      groupingFromPath(values, "scroll.turn_grouping"),
 		PartyTurnGrouping: groupingFromPath(values, "scroll.party_turn_grouping"),
 	}
+	configured := false
 	if v, ok := pathInt(values, "scroll.lore.tokens"); ok {
 		out.Lore.Tokens = v
+		configured = true
 	}
 	if v, ok := pathInt(values, "scroll.lore.percent"); ok {
 		out.Lore.Percent = v
+		configured = true
 	}
 	if v, ok := pathInt(values, "scroll.lore.transient_percent"); ok {
 		out.Lore.TransientPercent = v
+		configured = true
 	}
 	if v, ok := pathInt(values, "scroll.lore.append_tokens"); ok {
 		out.Lore.AppendTokens = v
+		configured = true
 	}
 	if v, ok := pathInt(values, "scroll.lore.append_percent"); ok {
 		out.Lore.AppendPercent = v
+		configured = true
 	}
 	if v, ok := pathBool(values, "scroll.lore.allow_overage"); ok {
 		out.Lore.AllowOverage = v
+		configured = true
 	}
+	out.Lore.Configured = configured
 	return out
 }
 

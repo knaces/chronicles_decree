@@ -403,6 +403,7 @@ No test functions.
 - TestPartyPromptLayering
 - TestPromptMacroValuesAndCommandExpansion
 - TestProviderJobAdmissionHintsApplyConnectionAndPoolCaps
+- TestProviderMessagesFinalRoleWithMain
 - TestQueueLimits
 - TestReplaceExecutor
 - TestReplyStubNotConfigured
@@ -507,6 +508,7 @@ No test functions.
 - TestPromptCommandsRoute
 - TestPromptCompressedWriteRoute
 - TestPromptCompressionLeaseRoutes
+- TestPromptPayloadPreviewRejectsInvalidInputs
 - TestPromptPreviewRoutes
 - TestPromptProfileRegexRoute
 - TestPromptRouteRegistrationMetadata
@@ -770,25 +772,36 @@ No test functions.
 
 ## internal/scroll
 
+- TestAdvancedSharesFractionRule
+- TestAppendAndTransientGrowthForcesRebuildOrError
 - TestApplyChangeInvalidationMapping
 - TestAutoRebuildTurnsTable
+- TestBudgetRegimesHardMinimumTightAndNormal
+- TestBuildProfileReportsTrimOver
 - TestCacheIdentityAndSharedPrefix
+- TestCharacterNoteScopeIsChatOnly
 - TestCharacterSynthesisAndSelfPrefix
 - TestChatLoreAppendOrderStable
+- TestCurrentTurnOverflowAndPendingDoubleCount
 - TestDeathTTLZeroAndEviction
 - TestDraftShares
+- TestDroppedSynthesizedEntryNames
 - TestEntryIsolationAcrossScopesAndProfiles
+- TestExplicitZeroBudgetSettings
 - TestExtensionChangeKindNoOpAndRenderedOnNextPull
 - TestExtensionContributorVolatileAndTrimmed
 - TestExtensionRenderingDeclaredAndUndeclaredExtras
 - TestGroupRowsModesAndGreeting
+- TestIgnoreBudgetSelectionParityAndAppendCap
 - TestImageTextgenIncludesExtensionVolatileAndKeepsPrefix
 - TestLoreAppendCapDeferredUntilRebuild
 - TestLoreAppendLifecycleAndOrder
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage
 - TestNilExtensionsContributorOmitted
+- TestPartyScopesSharePromptCacheKeyIsolatedChains
 - TestPayloadLoreActivationReportsBakedAndTransient
 - TestPayloadLoreActivationReportsDroppedAndDeferredAppends
+- TestPendingBakedLoreTransientAndSurfaceEdges
 - TestPlanBudgetAdvancedExplicitAndFallback
 - TestPlanBudgetHardErrorAndDeficit
 - TestPlanBudgetSimpleDefaultAndCompressionOff
@@ -799,12 +812,15 @@ No test functions.
 - TestProfileLoreHomeOrderAndSelfExpansion
 - TestProfilePrefixStableAppendVoiceChangeAndPreview
 - TestRebuildPredicateClockRBTAndPending
+- TestRenderFinalRoleAppliesAcrossMain
 - TestRenderMessagesContract
+- TestRequestMacroRegexBeforeTrimAndTokenCount
 - TestResolveMCWAndRebuildTurns
 - TestResolveMainKinds
 - TestResponseChainGatesTTLAndHintModes
 - TestShortAndImageHashBoundaries
 - TestTransientRerollsEachPull
+- TestWindowInputValidation
 - TestZeroBucketsSuppressStoredCompressedAndSummary
 
 ## internal/secrets
@@ -858,7 +874,10 @@ No test functions.
 - TestIdleSweepSkipsBusyAndClosesIdle
 - TestIdleSweepSkipsBusySpace
 - TestIdleTTLDisabled
+- TestInternalExplicitZeroScrollSettingsResolution
 - TestInternalLibraryScrollChangeMapping
+- TestInternalProfileScrollConnectionOverridesAndFallback
+- TestInternalPromptPreviewPartyParity
 - TestInternalPromptProfilePiecesAndLoreSources
 - TestInternalPromptResolverMalformedRegexAndRuleRevision
 - TestInternalPromptResolverProfileLoreSkipsMalformed

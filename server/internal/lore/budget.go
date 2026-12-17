@@ -75,7 +75,10 @@ type SelectionInput struct {
 
 // Selection is the selected lore placement plus token accounting and warnings.
 // BakedTokens/TransientTokens/AppendTokens are rendered token counts (header
-// inclusive where present); LB is their sum (actual lore usage).
+// inclusive where present); LB is their sum (actual lore usage). The regular/
+// ignore split carries the rendered cost of each class so budget accounting can
+// exclude ignore_budget entries from ceiling and append-cap pools while still
+// counting them in LB.
 type Selection struct {
 	Baked           []Entry
 	Transient       []Entry
@@ -87,8 +90,16 @@ type Selection struct {
 	BakedTokens     int
 	TransientTokens int
 	AppendTokens    int
-	Warnings        []string
-	Overage         bool
+	// Regular*Tokens are rendered costs of regular entries only (the pool
+	// usage); Ignore*Tokens are rendered costs of ignore_budget entries.
+	RegularBakedTokens     int
+	RegularTransientTokens int
+	RegularAppendTokens    int
+	IgnoreBakedTokens      int
+	IgnoreTransientTokens  int
+	IgnoreTokens           int
+	Warnings               []string
+	Overage                bool
 }
 
 func clampInt(v, lo, hi int) int {
@@ -114,11 +125,11 @@ func splitIgnoreBudget(entries []Entry) (ignore, regular []Entry) {
 	return ignore, regular
 }
 
-// appendCap resolves the configured append budget sides. The cap is always
+// AppendCap resolves the configured append budget sides. The cap is always
 // finite: sides are append_tokens (clamped 0..64000, 0 ignored) and
 // append_percent (clamped 0..100, share of the ceiling, or MCW when the
 // ceiling is uncapped). No configured side means cap 0.
-func appendCap(cfg BudgetConfig, ceiling int) int {
+func AppendCap(cfg BudgetConfig, ceiling int) int {
 	tokens := clampInt(cfg.AppendTokens, 0, 64000)
 	percent := clampInt(cfg.AppendPercent, 0, 100)
 	cap := -1
@@ -137,6 +148,27 @@ func appendCap(cfg BudgetConfig, ceiling int) int {
 	}
 	if cap < 0 {
 		cap = 0
+	}
+	return cap
+}
+
+// AppendCapFor resolves the total regular-append token allowance for one pull:
+// the configured append sides, additionally limited by the remaining shared
+// lore pool (ceiling minus regular baked and regular transient usage) when a
+// finite ceiling is in trim mode. ignore_budget entries are excluded from both
+// sides and pool usage by callers. allow_lore_overage and an uncapped ceiling
+// leave only the configured append sides.
+func AppendCapFor(cfg BudgetConfig, ceiling, regularBaked, regularTransient int) int {
+	cap := AppendCap(cfg, ceiling)
+	if cfg.AllowOverage || ceiling <= 0 {
+		return cap
+	}
+	remaining := ceiling - regularBaked - regularTransient
+	if remaining < 0 {
+		remaining = 0
+	}
+	if cap > remaining {
+		cap = remaining
 	}
 	return cap
 }
@@ -210,6 +242,7 @@ func Select(in SelectionInput) Selection {
 	}
 
 	overageMode := cfg.AllowOverage
+	appendUsed := 0
 	if finite && !overageMode {
 		// Trim mode: shared pool with a soft baked share.
 		transientPercent := clampInt(cfg.TransientPercent, 0, 100)
@@ -224,8 +257,10 @@ func Select(in SelectionInput) Selection {
 			}
 		}
 
-		cfgAppendCap := appendCap(cfg, out.Ceiling)
-		appendUsed := 0
+		// Append allowance is owned by AppendCapFor: configured sides plus the
+		// remaining shared pool after regular baked usage (transient is selected
+		// after appends and yields to them). ignore_budget items are exempt.
+		cfgAppendCap := AppendCapFor(cfg, out.Ceiling, bakedUsed, 0)
 		for _, item := range sortedAppends {
 			cost := count(RenderAppend(item))
 			if item.Entry.IgnoreBudget {
@@ -237,9 +272,7 @@ func Select(in SelectionInput) Selection {
 				appendUsed += cost
 				continue
 			}
-			fitsCap := appendUsed+cost <= cfgAppendCap
-			fitsShared := cost <= out.Ceiling-bakedUsed-appendUsed
-			if fitsCap && fitsShared {
+			if appendUsed+cost <= cfgAppendCap {
 				selectedAppends = append(selectedAppends, item)
 				appendUsed += cost
 			} else {
@@ -282,8 +315,7 @@ func Select(in SelectionInput) Selection {
 		for i := range sortedTransient {
 			transientSelected[i] = true
 		}
-		cfgAppendCap := appendCap(cfg, out.Ceiling)
-		appendUsed := 0
+		cfgAppendCap := AppendCapFor(cfg, out.Ceiling, 0, 0)
 		for _, item := range sortedAppends {
 			cost := count(RenderAppend(item))
 			if item.Entry.IgnoreBudget {
@@ -333,15 +365,15 @@ func Select(in SelectionInput) Selection {
 	}
 
 	// Dropped names: regular entries trimmed from baked then transient, in
-	// render order.
+	// render order. Synthesized entries fall back to id/tag diagnostics.
 	for i, e := range sortedBaked {
 		if !bakedSelected[i] {
-			out.Dropped = append(out.Dropped, e.Name)
+			out.Dropped = append(out.Dropped, EntryName(e))
 		}
 	}
 	for i, e := range sortedTransient {
 		if !transientSelected[i] {
-			out.Dropped = append(out.Dropped, e.Name)
+			out.Dropped = append(out.Dropped, EntryName(e))
 		}
 	}
 
@@ -357,13 +389,30 @@ func Select(in SelectionInput) Selection {
 	out.LB = out.BakedTokens + out.TransientTokens + out.AppendTokens
 	out.Overage = cfg.AllowOverage && out.Ceiling > 0 && out.LB > out.Ceiling
 
+	// Regular-only pool usage and ignore_budget contribution, rendered with the
+	// same functions as the pool math above.
+	if len(selectedBaked) > 0 {
+		out.RegularBakedTokens = count(RenderBaked(selectedBaked))
+	}
+	if len(selectedTransient) > 0 {
+		out.RegularTransientTokens = count(RenderTransient(selectedTransient))
+	}
+	out.RegularAppendTokens = appendUsed
+	if len(ignoreBaked) > 0 {
+		out.IgnoreBakedTokens = count(RenderBaked(ignoreBaked))
+	}
+	if len(ignoreTransient) > 0 {
+		out.IgnoreTransientTokens = count(RenderTransient(ignoreTransient))
+	}
+	out.IgnoreTokens = out.IgnoreBakedTokens + out.IgnoreTransientTokens
+
 	if len(out.Dropped) > 0 {
 		out.Warnings = append(out.Warnings, "lore trimmed to fit: "+strings.Join(out.Dropped, ", "))
 	}
 	if len(out.Deferred) > 0 {
 		names := make([]string, 0, len(out.Deferred))
 		for _, e := range out.Deferred {
-			names = append(names, e.Name)
+			names = append(names, EntryName(e))
 		}
 		out.Warnings = append(out.Warnings, "lore append deferred: "+strings.Join(names, ", "))
 	}

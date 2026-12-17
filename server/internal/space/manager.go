@@ -318,14 +318,10 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	partyMgr = party.NewManager(chats, bus, m.clock, partyHooks(chatManager, prov, characters, profile, m.defs))
 	extMgr.SetStoreHooks(extensionStoreHooks(universes, chatManager, extMgr))
 
-	scrollFallback, err := decodeScrollFallback(m.defs.ProfileValues())
-	if err != nil {
-		return fail(fmt.Errorf("space: decode scroll fallback for %q: %w", accountID, err))
-	}
 	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock})
 	resolver := newPromptProfileResolver(profile, m.defs, universes, characters, lorebooks, promptbookMgr)
 	promptSource := chat.NewPromptSource(chatManager, promptSourceDeps(resolver, partyMgr, extMgr, universes))
-	connResolver := newConnectionResolver(prov, chatManager, partyMgr, profile, m.defs, scrollFallback)
+	connResolver := newConnectionResolver(prov, chatManager, partyMgr, profile, m.defs)
 	imageSettings := imageSettingsProvider{profile: profile, defs: m.defs, chat: chatManager}
 	imagesMgr, err = images.NewManager(images.Deps{
 		DB:                db,
@@ -336,7 +332,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		GenerateImage:     imageGenerateFunc(prov),
 		GenerateText:      imageGenerateTextFunc(prov),
 		ResolveConnection: imageResolveConnectionFunc(prov),
-		ScrollConnection:  imageScrollConnectionFunc(prov, scrollFallback),
+		ScrollConnection:  imageScrollConnectionFunc(prov, profile, m.defs),
 		Scroll:            scrollEngine,
 		PromptSource:      promptSource,
 		Settings:          imageSettings,
@@ -426,7 +422,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		Generation:   genManager,
 		Guided:       guidedMgr,
 		ActionTags:   actionTags,
-		promptSource: promptSource, scrollFallback: scrollFallback, defs: m.defs,
+		promptSource: promptSource, defs: m.defs,
 		connectionResolver: connResolver, clock: m.clock,
 		notifyStop: notifyStop, notifyDone: notifyDone,
 	}

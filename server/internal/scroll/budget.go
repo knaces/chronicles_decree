@@ -127,10 +127,14 @@ func ResolveMCW(settings ChatSettings, conn ConnectionSnapshot) (int, error) {
 	return conn.ContextSize, nil
 }
 
-// ResolveLoreSettings fills shipped lore defaults. A completely zero block is
-// treated as absent; once any field is set, explicit zero ceiling sides are
-// preserved as "ignored side" (both zero = uncapped).
+// ResolveLoreSettings preserves effective profile values, including explicit
+// zeros (zero disables that budget side: transient soft share, append sides).
+// A completely zero unconfigured fixture still resolves the shipped defaults;
+// Configured lets the profile resolver preserve an explicitly all-zero block.
 func ResolveLoreSettings(l LoreSettings) LoreSettings {
+	if l.Configured {
+		return l
+	}
 	if l == (LoreSettings{}) {
 		return LoreSettings{
 			Tokens: 0, Percent: DefaultLorePercent,
@@ -138,12 +142,6 @@ func ResolveLoreSettings(l LoreSettings) LoreSettings {
 			AppendTokens:     0, AppendPercent: DefaultLoreAppendPercent,
 			AllowOverage: false,
 		}
-	}
-	if l.TransientPercent <= 0 {
-		l.TransientPercent = DefaultLoreTransientPercent
-	}
-	if l.AppendTokens <= 0 && l.AppendPercent <= 0 {
-		l.AppendPercent = DefaultLoreAppendPercent
 	}
 	return l
 }
@@ -175,18 +173,30 @@ func resolveBudgetConfig(cfg ScrollBudgetConfig) ResolvedBudget {
 		Preset:             NormalizedBudgetPreset(cfg.Preset),
 		Compression:        NormalizeCompressionProfile(cfg.Compression),
 		RebuildTurns:       cfg.RebuildTurns,
-		CurrentTurnTokens:  cfg.CurrentTurnTokens,
-		CurrentTurnPercent: cfg.CurrentTurnPercent,
-		RecentRounds:       cfg.RecentRounds,
+		CurrentTurnTokens:  0,
+		CurrentTurnPercent: DefaultCurrentTurnPercent,
+		RecentRounds:       DefaultRecentRounds,
 		Shares:             cfg.Shares,
 		RampMin:            cfg.RampMin,
 		RampMax:            cfg.RampMax,
 	}
-	if out.CurrentTurnPercent <= 0 && out.CurrentTurnTokens <= 0 {
-		out.CurrentTurnPercent = DefaultCurrentTurnPercent
+	if cfg.CurrentTurnTokens != nil {
+		out.CurrentTurnTokens = *cfg.CurrentTurnTokens
 	}
-	if out.RecentRounds <= 0 {
-		out.RecentRounds = DefaultRecentRounds
+	if cfg.CurrentTurnPercent != nil {
+		out.CurrentTurnPercent = *cfg.CurrentTurnPercent
+	}
+	if cfg.RecentRounds != nil {
+		out.RecentRounds = *cfg.RecentRounds
+	}
+	if out.RecentRounds < 0 {
+		out.RecentRounds = 0
+	}
+	if out.CurrentTurnTokens < 0 {
+		out.CurrentTurnTokens = 0
+	}
+	if out.CurrentTurnPercent < 0 {
+		out.CurrentTurnPercent = 0
 	}
 	if out.RampMin <= 0 {
 		out.RampMin = DefaultRampMin
@@ -216,10 +226,12 @@ type resolvedShares struct {
 	warnings  []string
 }
 
-// explicitShares validates Advanced explicit shares. Values are fractions
-// (0..1) or percentages (0..100); the scale is detected from the sum so both
-// stored fraction-shaped and percent-shaped configs resolve predictably.
-// All three shares are required; incomplete/negative/over-100 is invalid.
+// explicitShares validates Advanced explicit shares with one explicit scaling
+// rule: when all three configured values are <= 1 they are fractions of AT
+// (sum <= 1 required; an over-1 fraction sum is invalid, not reinterpreted as
+// tiny percentages); otherwise all three are percentages of AT (0..100 with
+// sum <= 100). All three shares are required; negative/NaN/Inf is invalid.
+// Callers fall back to Simple with a warning on invalid input.
 func explicitShares(sh BudgetShares) (reserved, verbatim, compression float64, ok bool) {
 	if sh.Reserved == nil || sh.Verbatim == nil || sh.Compression == nil {
 		return 0, 0, 0, false
@@ -233,15 +245,12 @@ func explicitShares(sh BudgetShares) (reserved, verbatim, compression float64, o
 		return 0, 0, 0, false
 	}
 	if r <= 1 && v <= 1 && c <= 1 {
-		// Fractions of AT; over-100% is invalid rather than reinterpreted as
-		// tiny percentages.
 		if sum > 1.0000001 {
 			return 0, 0, 0, false
 		}
 		return r, v, c, true
 	}
 	if r <= 100 && v <= 100 && c <= 100 && sum <= 100.0000001 {
-		// Percentages of AT.
 		return r / 100, v / 100, c / 100, true
 	}
 	return 0, 0, 0, false
@@ -410,10 +419,10 @@ func PlanBudget(in BudgetInput) (BudgetReport, error) {
 			"hard requirements use %d of %d tokens; history has no room and every turn will rebuild", hardSum, in.MCW))
 	case at == 0:
 		report.Warnings = append(report.Warnings, fmt.Sprintf(
-			"hard requirements use all %d tokens; history has no room", in.MCW))
+			"tight context: hard requirements use all %d tokens; history has no room and every turn will rebuild", in.MCW))
 	case at < in.MCW/10:
 		report.Warnings = append(report.Warnings, fmt.Sprintf(
-			"history budget is only %d of %d tokens (%d%%)", at, in.MCW, at*100/in.MCW))
+			"tight context: history budget is only %d of %d tokens (%d%%); rebuilds may be frequent", at, in.MCW, at*100/in.MCW))
 	}
 	return report, nil
 }

@@ -7,6 +7,7 @@ package scroll
 
 import (
 	"context"
+	"strings"
 
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/promptscope"
@@ -25,12 +26,13 @@ const (
 	ProfileImageTextgen   ProfileKind = "image-textgen"
 )
 
-// Normalized treats an empty kind as the scene shape.
+// Normalized treats an empty kind as the scene shape. Callers validate explicit
+// values with ValidateProfileKind so unknown kinds never silently degrade.
 func (k ProfileKind) Normalized() ProfileKind {
-	if k == "" {
+	if strings.TrimSpace(string(k)) == "" {
 		return ProfileScene
 	}
-	return k
+	return ProfileKind(strings.TrimSpace(string(k)))
 }
 
 // SurfaceForProfile maps a profile to its audience surface.
@@ -53,9 +55,10 @@ const (
 	GroupingPartyRows Grouping = "party_rows"
 )
 
-// NormalizedGrouping maps empty/unknown to the default full_round.
+// NormalizedGrouping maps empty or unknown stored values to the default
+// full_round. Explicit API/window values are validated with ValidateGrouping.
 func NormalizedGrouping(g Grouping) Grouping {
-	if g == GroupingPartyRows {
+	if Grouping(strings.TrimSpace(string(g))) == GroupingPartyRows {
 		return GroupingPartyRows
 	}
 	return GroupingFullRound
@@ -115,6 +118,7 @@ type Block struct {
 	Compressed bool            `json:"compressed,omitempty"`
 	Scope      promptscope.Set `json:"scope,omitempty"`
 	Text       string          `json:"text"`
+	rendered   bool            // already passed macro expansion + request regex
 }
 
 // Row is one committed chat row read through PromptSource.
@@ -252,7 +256,10 @@ type ExtensionSnapshot struct {
 	Records     []ExtensionRecord     `json:"records,omitempty"`
 }
 
-// LoreSettings is the profile-level lore budget configuration.
+// LoreSettings is the profile-level lore budget configuration. Configured is
+// set by the profile resolver when the effective scroll.lore block is present
+// so explicit zeros disable their budget instead of being rewritten to shipped
+// defaults; zero-value fixtures keep the legacy partial-default behavior.
 type LoreSettings struct {
 	Tokens           int  `json:"tokens"`
 	Percent          int  `json:"percent"`
@@ -260,6 +267,7 @@ type LoreSettings struct {
 	AppendTokens     int  `json:"append_tokens"`
 	AppendPercent    int  `json:"append_percent"`
 	AllowOverage     bool `json:"allow_overage"`
+	Configured       bool `json:"-"`
 }
 
 // ScrollSettings is the profile-level scroll configuration.
@@ -332,6 +340,9 @@ type Snapshot struct {
 	PartyPrompts    PartyPrompts    `json:"party_prompts,omitempty"`
 	UniversePrompts UniversePrompts `json:"universe_prompts,omitempty"`
 	ImagePrompts    ImagePrompts    `json:"image_prompts,omitempty"`
+	// PartyText is the selected party member display-name text expanded for
+	// {{party}} during block preparation (empty leaves the macro literal).
+	PartyText string `json:"party_text,omitempty"`
 	// Rules is the effective card + profile regex rule set (chat disabled ids
 	// removed) used by request rendering and response transforms.
 	Rules regex.RuleSet `json:"rules,omitempty"`
@@ -374,9 +385,9 @@ type ScrollBudgetConfig struct {
 	Preset             string       `json:"preset,omitempty"`      // balanced | traditional
 	Compression        string       `json:"compression,omitempty"` // off | light | balanced | strong | custom
 	RebuildTurns       int          `json:"rebuild_turns,omitempty"`
-	CurrentTurnTokens  int          `json:"current_turn_tokens,omitempty"`
-	CurrentTurnPercent int          `json:"current_turn_percent,omitempty"`
-	RecentRounds       int          `json:"recent_rounds,omitempty"`
+	CurrentTurnTokens  *int         `json:"current_turn_tokens,omitempty"`
+	CurrentTurnPercent *int         `json:"current_turn_percent,omitempty"`
+	RecentRounds       *int         `json:"recent_rounds,omitempty"`
 	Shares             BudgetShares `json:"shares,omitempty"`
 	RampMin            int          `json:"ramp_min,omitempty"`
 	RampMax            int          `json:"ramp_max,omitempty"`
@@ -538,7 +549,12 @@ type Payload struct {
 	TurnsSinceRebuild  int                 `json:"turns_since_rebuild"`
 	Cached             bool                `json:"cached,omitempty"`
 	Rebuilt            bool                `json:"rebuilt,omitempty"`
+	trimOver           bool
 }
+
+// OverWindow reports whether final block trimming left the payload over its
+// configured window. It is preserved from TrimInfo.Over instead of discarded.
+func (p Payload) OverWindow() bool { return p.trimOver }
 
 // ChangeKind describes a committed mutation that may affect scroll entries.
 type ChangeKind string

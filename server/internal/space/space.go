@@ -64,7 +64,6 @@ type Space struct {
 	ActionTags   *commands.ActionRegistry
 
 	promptSource       *chat.PromptSource
-	scrollFallback     *scroll.ConnectionScroll
 	defs               *defaults.Manager
 	connectionResolver *connectionResolver
 	clock              func() time.Time
