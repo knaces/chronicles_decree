@@ -7,7 +7,6 @@ import {
   Fieldset,
   InputText,
   Message,
-  Select,
   Skeleton,
   Tag,
 } from 'openvue';
@@ -23,25 +22,15 @@ import {
   isConflictUiError,
   parseOptionalNumber,
 } from '@/components/settings/settings-helpers';
-import {
-  authModeLabel,
-  singleToMultiRemediation,
-  systemModeTransition,
-} from '@/app/auth-modes';
+import { derivedAuthSummary } from '@/app/auth-modes';
 
-// Admin system page: system config (`auth.*`, `server.listen`, `http.*`) with
-// CAS patch and restart-required banner, admin status summary, and admin
-// controls (kick sessions, re-listen, restart, rotate signing key, companion
-// start/stop/restart). Auth mode switches pick/confirm the single-mode admin
-// and surface remediation for accounts that block multi-user mode.
-
-const AUTH_MODE_OPTIONS = [
-  { label: 'Single-user (local passwordless admin)', value: 'single' },
-  { label: 'Multi-user (accounts, invitations, sessions)', value: 'multi' },
-];
+// Admin system page: system config (`server.listen`, `http.*`, and auth policy
+// limits) with CAS patch and restart-required banner, read-only derived auth
+// status, admin status summary, and admin controls (kick sessions, re-listen,
+// restart, rotate signing key, companion start/stop/restart). Auth mode is
+// derived from account rows; mode switching lives nowhere in this page.
 
 interface SystemDraft {
-  auth_mode: string;
   server_listen: string;
   http_max_body_bytes: string;
   auth_password_min_length: string;
@@ -54,7 +43,7 @@ interface SystemDraft {
   auth_throttle_lockout_seconds: string;
 }
 
-type NumericDraftKey = Exclude<keyof SystemDraft, 'auth_mode' | 'server_listen'>;
+type NumericDraftKey = Exclude<keyof SystemDraft, 'server_listen'>;
 
 const NUMERIC_FIELDS: ReadonlyArray<{
   key: NumericDraftKey;
@@ -104,7 +93,6 @@ function setPath(target: Record<string, unknown>, path: string, value: unknown):
 }
 
 const EMPTY_DRAFT: SystemDraft = {
-  auth_mode: 'single',
   server_listen: '',
   http_max_body_bytes: '',
   auth_password_min_length: '',
@@ -120,11 +108,9 @@ const EMPTY_DRAFT: SystemDraft = {
 function fromConfig(values: Record<string, unknown> | null | undefined): SystemDraft {
   const num = (value: unknown): string =>
     typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
-  const mode = readPath(values, 'auth.mode');
   const listen = readPath(values, 'server.listen');
   const draft: SystemDraft = {
     ...EMPTY_DRAFT,
-    auth_mode: mode === 'multi' ? 'multi' : 'single',
     server_listen: typeof listen === 'string' ? listen : '',
   };
   for (const field of NUMERIC_FIELDS) {
@@ -135,14 +121,12 @@ function fromConfig(values: Record<string, unknown> | null | undefined): SystemD
 
 const baseline = ref<SystemDraft>(fromConfig(settings.systemConfig?.values));
 const draft = reactive<SystemDraft>(fromConfig(settings.systemConfig?.values));
-const singleAccountId = ref('');
 const attempted = ref(false);
 const saving = ref(false);
 const conflict = ref(false);
 const feedback = ref<string | null>(null);
 const controlBusy = ref<string | null>(null);
 const controlFeedback = ref<string | null>(null);
-const switchRemediation = ref(false);
 const loadedOnce = ref(false);
 
 const response = computed(() => settings.systemConfig);
@@ -154,64 +138,13 @@ const restartRequired = computed(() => settings.restartRequired);
 const loadingSystem = computed(
   () => !response.value && !loadedOnce.value && systemError.value === null,
 );
-const activeAdmins = computed(() =>
-  settings.adminAccounts.filter((account) => account.active && account.is_admin),
-);
-const singleAdminOptions = computed(() =>
-  activeAdmins.value.map((account) => ({
-    label: `${account.username} (${account.id})`,
-    value: account.id,
-  })),
-);
-const passwordlessAccounts = computed(() => singleToMultiRemediation(settings.adminAccounts).passwordless);
-const switchingToSingle = computed(
-  () => systemModeTransition(baseline.value.auth_mode, draft.auth_mode) === 'to-single',
-);
-const switchingToMulti = computed(
-  () => systemModeTransition(baseline.value.auth_mode, draft.auth_mode) === 'to-multi',
-);
-const designatedSingleId = computed(() => session.authStatus?.single_account_id ?? '');
-const activeSingleAccountName = computed(() => {
-  const id = draft.auth_mode === 'single' ? designatedSingleId.value : '';
-  const match = settings.adminAccounts.find((account) => account.id === id);
-  return match ? match.username : id || 'not selected';
-});
-
-function defaultSingleTarget(): string {
-  const ids = activeAdmins.value.map((account) => account.id);
-  if (designatedSingleId.value && ids.includes(designatedSingleId.value)) return designatedSingleId.value;
-  if (session.account?.id && ids.includes(session.account.id)) return session.account.id;
-  return ids[0] ?? '';
-}
+const authSummary = computed(() => derivedAuthSummary(session));
 
 function adopt(): void {
   const next = fromConfig(response.value?.values);
   baseline.value = next;
   Object.assign(draft, next);
-  singleAccountId.value = defaultSingleTarget();
-  switchRemediation.value = false;
 }
-
-function setDraftAuthMode(value: string | null | undefined): void {
-  const next = value === 'multi' ? 'multi' : 'single';
-  draft.auth_mode = next;
-  attempted.value = false;
-  if (systemModeTransition(baseline.value.auth_mode, next) === 'to-single') {
-    if (!activeAdmins.value.some((account) => account.id === singleAccountId.value)) {
-      singleAccountId.value = defaultSingleTarget();
-    }
-  }
-}
-
-watch(
-  activeAdmins,
-  () => {
-    if (switchingToSingle.value && !activeAdmins.value.some((account) => account.id === singleAccountId.value)) {
-      singleAccountId.value = defaultSingleTarget();
-    }
-  },
-  { deep: true },
-);
 
 watch(
   () => response.value,
@@ -227,18 +160,6 @@ const dirty = computed(() => JSON.stringify(draft) !== JSON.stringify(baseline.v
 const fieldErrors = computed<Record<string, string>>(() => {
   const errors: Record<string, string> = {};
   if (draft.server_listen.trim().length === 0) errors.server_listen = 'Listen address is required';
-  if (draft.auth_mode !== 'single' && draft.auth_mode !== 'multi') {
-    errors.auth_mode = 'Auth mode must be single or multi';
-  }
-  if (
-    switchingToSingle.value &&
-    !activeAdmins.value.some((account) => account.id === singleAccountId.value)
-  ) {
-    errors.single_account =
-      activeAdmins.value.length === 0
-        ? 'No active administrator account is available'
-        : 'Select the single-user administrator';
-  }
   for (const field of NUMERIC_FIELDS) {
     const parsed = parseOptionalNumber(draft[field.key], {
       integer: true,
@@ -254,7 +175,6 @@ const validationErrors = computed(() => Object.values(fieldErrors.value));
 
 const patchPreview = computed<JsonObject>(() => {
   const patch: Record<string, unknown> = {};
-  if (draft.auth_mode !== baseline.value.auth_mode) setPath(patch, 'auth.mode', draft.auth_mode);
   if (draft.server_listen !== baseline.value.server_listen) {
     setPath(patch, 'server.listen', draft.server_listen.trim());
   }
@@ -269,67 +189,34 @@ const patchPreview = computed<JsonObject>(() => {
 async function loadSystem(): Promise<void> {
   conflict.value = false;
   feedback.value = null;
-  switchRemediation.value = false;
   await Promise.all([settings.refreshSystemConfig(), settings.refreshAdminStatus()]);
-  void settings.refreshAdminAccounts();
   await nextTick();
   loadedOnce.value = true;
   adopt();
 }
 
-function confirmSingleSwitch(): Promise<boolean> {
-  if (!switchingToSingle.value) return Promise.resolve(true);
-  const target = activeAdmins.value.find((account) => account.id === singleAccountId.value);
-  const label = target ? `${target.username} (${target.id})` : singleAccountId.value;
-  return new Promise<boolean>((resolve) => {
-    confirmAction({
-      header: 'Switch to single-user mode',
-      message: `Switch to single-user mode with ${label}? Other accounts' sessions are revoked and their data stays dormant; only that administrator can sign in until multi-user mode is re-enabled.`,
-      acceptLabel: 'Switch mode',
-      destructive: true,
-      accept: () => resolve(true),
-      reject: () => resolve(false),
-    });
-  });
-}
-
-function singleAccountField(): string | undefined {
-  return switchingToSingle.value ? singleAccountId.value : undefined;
-}
-
 async function saveConfig(): Promise<boolean> {
   attempted.value = true;
   if (!dirty.value || validationErrors.value.length > 0 || saving.value) return false;
-  if (!(await confirmSingleSwitch())) return false;
-  const transition = systemModeTransition(baseline.value.auth_mode, draft.auth_mode);
-  const toMulti = switchingToMulti.value;
   saving.value = true;
   conflict.value = false;
   feedback.value = null;
   try {
     const res = await settings.updateSystemConfig({
       patch: patchPreview.value,
-      single_account_id: singleAccountField(),
       expected_revision: response.value?.revision ?? 0,
     });
     if (res) {
-      switchRemediation.value = false;
-      if (transition !== 'none') await settings.refreshAdminAccounts();
       await nextTick();
       adopt();
       feedback.value = res.restart_required
         ? 'System configuration saved. Restart the server to apply.'
         : 'System configuration saved.';
       void settings.refreshAdminStatus();
-      if (transition !== 'none') void session.refreshStatus();
       return true;
     }
     if (isConflictUiError(settings.errorFor('systemConfig'))) {
       conflict.value = true;
-      if (toMulti) {
-        switchRemediation.value = true;
-        void settings.refreshAdminAccounts();
-      }
     }
     return false;
   } finally {
@@ -345,8 +232,6 @@ async function overwrite(): Promise<void> {
   if (saving.value) return;
   const patch = patchPreview.value;
   if (Object.keys(patch).length === 0 || validationErrors.value.length > 0) return;
-  if (!(await confirmSingleSwitch())) return;
-  const transition = systemModeTransition(baseline.value.auth_mode, draft.auth_mode);
   conflict.value = false;
   saving.value = true;
   feedback.value = null;
@@ -355,22 +240,17 @@ async function overwrite(): Promise<void> {
     await nextTick();
     const res = await settings.updateSystemConfig({
       patch,
-      single_account_id: singleAccountField(),
       expected_revision: response.value?.revision ?? 0,
     });
     if (res) {
-      switchRemediation.value = false;
-      if (transition !== 'none') await settings.refreshAdminAccounts();
       await nextTick();
       adopt();
       feedback.value = res.restart_required
         ? 'System configuration saved. Restart the server to apply.'
         : 'System configuration saved.';
       void settings.refreshAdminStatus();
-      if (transition !== 'none') void session.refreshStatus();
     } else if (isConflictUiError(settings.errorFor('systemConfig'))) {
       conflict.value = true;
-      if (switchingToMulti.value) switchRemediation.value = true;
     }
   } finally {
     saving.value = false;
@@ -576,72 +456,22 @@ onMounted(() => {
                 Revision {{ response.revision }}
               </span>
             </div>
-            <Message v-if="switchRemediation" severity="warn" :closable="false" role="alert">
-              <div class="u-col u-gap-1">
-                <strong>Multi-user mode needs account passwords</strong>
-                <span>
-                  Every active account needs a password and no pending invitations for active accounts
-                  may remain. Set passwords with Reset password or issue invitations they accept in
-                  <RouterLink to="/settings/users">Users</RouterLink>, then save again.
-                </span>
-                <span v-if="passwordlessAccounts.length > 0">
-                  Passwordless active accounts:
-                  {{ passwordlessAccounts.map((account) => account.username).join(', ') }}.
-                </span>
-                <span v-else>
-                  No passwordless accounts are listed; check pending invitations or refresh Users.
-                </span>
-              </div>
-            </Message>
             <Message v-if="feedback" severity="success" :closable="false" role="status">
               {{ feedback }}
             </Message>
 
             <template v-if="response">
               <Fieldset legend="Authentication">
-                <div class="u-col u-gap-2" style="max-width: 30rem">
-                  <label for="system-auth-mode">Auth mode</label>
-                  <Select
-                    input-id="system-auth-mode"
-                    :model-value="draft.auth_mode"
-                    :options="AUTH_MODE_OPTIONS"
-                    option-label="label"
-                    option-value="value"
-                    style="width: 100%"
-                    @update:model-value="setDraftAuthMode"
-                  />
-                  <small class="u-muted">
-                    {{ authModeLabel(baseline.auth_mode) }} is active.
-                    Single-user mode designates one active admin; loopback clients auto-enter while
-                    that admin is passwordless. Multi-user mode enables accounts, invitations, and
-                    password sessions; switching requires passwords for active accounts.
-                  </small>
-                  <div v-if="switchingToSingle" class="u-col u-gap-1">
-                    <label for="system-single-account">Single-user administrator</label>
-                    <Select
-                      input-id="system-single-account"
-                      :model-value="singleAccountId"
-                      :options="singleAdminOptions"
-                      option-label="label"
-                      option-value="value"
-                      :invalid="attempted && Boolean(fieldErrors.single_account)"
-                      :aria-invalid="attempted && Boolean(fieldErrors.single_account)"
-                      style="width: 100%"
-                      @update:model-value="(value: string | null | undefined) => { singleAccountId = typeof value === 'string' ? value : ''; }"
-                    />
-                    <small v-if="attempted && fieldErrors.single_account" class="field-error" role="alert">
-                      {{ fieldErrors.single_account }}
-                    </small>
-                    <small class="u-muted">
-                      Only the selected active admin can sign in. Other accounts' sessions are revoked;
-                      their data and pending invitations stay dormant until multi-user mode is enabled again.
-                    </small>
-                  </div>
-                  <p v-else-if="draft.auth_mode === 'single'" class="u-muted" style="margin: 0; font-size: 0.8rem">
-                    Single-user administrator: {{ activeSingleAccountName }}
+                <div class="u-col u-gap-1" style="max-width: 34rem">
+                  <p style="margin: 0; font-size: 0.86rem">
+                    <strong>{{ authSummary }}</strong>
                   </p>
-                  <small v-if="switchingToMulti" class="u-muted">
-                    Saving switches to multi-user mode; the single-mode admin needs a password first.
+                  <small class="u-muted">
+                    Auth mode is derived from account rows: login is required when multiple users
+                    exist or the sole user has a password; a sole passwordless admin auto-enters on
+                    loopback. Manage accounts, roles, invitations, and passwords on the
+                    <RouterLink to="/users">Users page</RouterLink>. The auth policy fields below
+                    still apply to password length, sessions, invitations, and throttling.
                   </small>
                 </div>
               </Fieldset>
@@ -679,7 +509,7 @@ onMounted(() => {
                   </div>
                 </div>
                 <small class="u-muted" style="display: block; margin-top: 0.4rem">
-                  Listen and auth policy changes require a restart; auth mode switches apply live.
+                  Listen and auth policy changes require a restart.
                 </small>
               </Fieldset>
 

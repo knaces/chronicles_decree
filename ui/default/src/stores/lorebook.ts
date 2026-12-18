@@ -6,6 +6,7 @@ import type { RecordDoc } from '@/sync';
 import type {
   EntryInputStrict,
   EntryRecord,
+  LorebookEntriesReorderRequestStrict,
   LorebookEntryUpdateRequestStrict,
 } from '../contracts/wire.generated';
 import { MAX_BULK, runBulk } from './collections-core';
@@ -148,6 +149,31 @@ export const useLorebookStore = defineStore('lorebook', () => {
     try {
       const entry = await sync.library.lorebooks.entries.update(bookId, entryId, payload);
       return entry;
+    } catch (err) {
+      noteError(bookId, err);
+      return null;
+    }
+  }
+
+  /**
+   * Reorder entries with a complete id permutation and book revision CAS
+   * (POST /lorebooks/{id}/entries/reorder). Returns the server-ordered entries;
+   * conflicts/errors surface under errors[bookId].
+   */
+  async function reorderEntries(
+    bookId: string,
+    entryIds: string[],
+    expectedRevision: number,
+  ): Promise<EntryRecord[] | null> {
+    if (!bookId) return null;
+    const body: LorebookEntriesReorderRequestStrict = {
+      entry_ids: [...entryIds],
+      expected_revision: expectedRevision,
+    };
+    errors[bookId] = null;
+    try {
+      const entries = await sync.library.lorebooks.entries.reorder(bookId, body);
+      return sortLorebookEntries(entries);
     } catch (err) {
       noteError(bookId, err);
       return null;
@@ -352,6 +378,7 @@ export const useLorebookStore = defineStore('lorebook', () => {
     loadEntries,
     createEntry,
     updateEntry,
+    reorderEntries,
     deleteEntry,
     bulkEntries,
     invalidate,

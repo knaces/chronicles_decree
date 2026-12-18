@@ -41,7 +41,7 @@ const resetLabel = computed(() =>
       label="Reset"
       size="small"
       severity="secondary"
-      text
+      outlined
       :aria-label="resetLabel"
       :disabled="!canReset"
       @click="emit('reset')"

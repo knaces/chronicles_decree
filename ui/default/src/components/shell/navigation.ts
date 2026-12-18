@@ -1,7 +1,8 @@
-// Single navigation destination registry (remediation Phase 1b): one typed
-// source for primary destinations, actions, and settings tab paths feeding
-// AppHeader, GlobalMenu, Spotlight, SettingsView, and shell hotkeys.
-// Pure data + helpers (no Vue/store runtime imports) so tests run in Node.
+// Single navigation destination registry: one typed source for primary
+// header destinations, user-menu destinations, actions, overlay-slug parsing,
+// and settings tab paths feeding AppHeader, GlobalMenu, Spotlight,
+// SettingsView, and shell hotkeys. Pure data + helpers (no Vue/store runtime
+// imports) so tests run in Node.
 import { settingsGroupsFor, settingsTabPath } from '@/components/settings/settings-helpers';
 import type { SettingsGroupId, SettingsTabDef } from '@/components/settings/settings-helpers';
 
@@ -10,31 +11,41 @@ export interface NavTarget {
   query?: Record<string, string>;
 }
 
-export type PrimaryDestinationId =
+export type NavDestinationId =
   | 'new-chat'
   | 'chats'
   | 'universes'
   | 'characters'
   | 'lorebooks'
   | 'promptbook'
+  | 'connections'
   | 'quick-replies'
+  | 'profile'
+  | 'account'
+  | 'users'
   | 'settings';
 
-export type PrimaryNavGroup = 'chats' | 'library' | 'settings';
+export type NavDestinationGroup = 'chats' | 'library' | 'tools' | 'account' | 'settings';
 
-export interface PrimaryDestinationDef {
-  id: PrimaryDestinationId;
+export interface NavDestinationDef {
+  id: NavDestinationId;
   label: string;
   to: NavTarget;
-  group: PrimaryNavGroup;
+  group: NavDestinationGroup;
   /** Short descriptor for Spotlight results. */
   description: string;
   keywords: string;
+  /** Included in the wide header Menubar and narrow GlobalMenu. */
+  primaryNav?: boolean;
+  /** Included in the header user menu. */
+  userMenu?: boolean;
+  /** Hidden from non-admin users (user menu and Spotlight). */
+  adminOnly?: boolean;
   /** Route-path active match; omitted for action-like targets (new chat). */
   isActive?: (path: string) => boolean;
 }
 
-export const PRIMARY_DESTINATIONS: readonly PrimaryDestinationDef[] = Object.freeze([
+export const NAV_DESTINATIONS: readonly NavDestinationDef[] = Object.freeze([
   {
     id: 'new-chat',
     label: 'New chat',
@@ -48,6 +59,7 @@ export const PRIMARY_DESTINATIONS: readonly PrimaryDestinationDef[] = Object.fre
     label: 'Chats',
     to: { path: '/' },
     group: 'chats',
+    primaryNav: true,
     description: 'Explorer / chat list',
     keywords: 'home landing explorer conversations chats',
     isActive: (path) => path === '/',
@@ -57,6 +69,7 @@ export const PRIMARY_DESTINATIONS: readonly PrimaryDestinationDef[] = Object.fre
     label: 'Universes',
     to: { path: '/library/universes' },
     group: 'library',
+    primaryNav: true,
     description: 'Library / Universes',
     keywords: 'library cards collections universes',
     isActive: (path) => path === '/library/universes',
@@ -66,6 +79,7 @@ export const PRIMARY_DESTINATIONS: readonly PrimaryDestinationDef[] = Object.fre
     label: 'Characters',
     to: { path: '/library/characters' },
     group: 'library',
+    primaryNav: true,
     description: 'Library / Characters',
     keywords: 'library cast personas sheets characters',
     isActive: (path) => path === '/library/characters',
@@ -75,6 +89,7 @@ export const PRIMARY_DESTINATIONS: readonly PrimaryDestinationDef[] = Object.fre
     label: 'Lorebooks',
     to: { path: '/library/lorebook' },
     group: 'library',
+    primaryNav: true,
     description: 'Library / Lorebooks',
     keywords: 'library books entries lorebooks',
     isActive: (path) => path === '/library/lorebook',
@@ -84,56 +99,138 @@ export const PRIMARY_DESTINATIONS: readonly PrimaryDestinationDef[] = Object.fre
     label: 'Promptbook',
     to: { path: '/library/promptbook' },
     group: 'library',
+    primaryNav: true,
     description: 'Library / Promptbook',
     keywords: 'library instructions prompts promptbook',
     isActive: (path) => path === '/library/promptbook',
   },
   {
+    id: 'connections',
+    label: 'Connections',
+    to: { path: '/connections' },
+    group: 'tools',
+    primaryNav: true,
+    description: 'Connections, API endpoints, secrets, and default roles',
+    keywords: 'connections api endpoints secrets providers models',
+    isActive: (path) => path === '/connections',
+  },
+  {
     id: 'quick-replies',
     label: 'Quick replies',
-    to: { path: settingsTabPath('quick-replies') },
-    group: 'settings',
-    description: 'Settings / Quick replies',
-    keywords: 'settings snippets shortcuts quick replies',
-    isActive: (path) => path === settingsTabPath('quick-replies'),
+    to: { path: '/quick-replies' },
+    group: 'tools',
+    primaryNav: true,
+    description: 'Quick replies / snippets',
+    keywords: 'snippets shortcuts quick replies responses',
+    isActive: (path) => path === '/quick-replies',
+  },
+  {
+    id: 'profile',
+    label: 'Profile',
+    to: { path: '/profile' },
+    group: 'account',
+    userMenu: true,
+    description: 'Profile / behavior and UI preferences',
+    keywords: 'profile behavior preferences appearance theme promptbook lorebook config',
+    isActive: (path) => path === '/profile',
+  },
+  {
+    id: 'account',
+    label: 'Account',
+    to: { path: '/account' },
+    group: 'account',
+    userMenu: true,
+    description: 'Account identity, password, sessions, and reset',
+    keywords: 'account identity password sessions reset security',
+    isActive: (path) => path === '/account',
+  },
+  {
+    id: 'users',
+    label: 'Users',
+    to: { path: '/users' },
+    group: 'account',
+    userMenu: true,
+    adminOnly: true,
+    description: 'Users, roles, invitations, and admin password resets',
+    keywords: 'users accounts admin invitations roles',
+    isActive: (path) => path === '/users',
   },
   {
     id: 'settings',
     label: 'Settings',
-    to: { path: settingsTabPath('profile') },
+    to: { path: settingsTabPath('defaults') },
     group: 'settings',
-    description: 'Settings / Chat & Appearance',
-    keywords: 'settings preferences configuration profile',
-    isActive: (path) =>
-      path === '/settings' ||
-      (path.startsWith('/settings/') && path !== settingsTabPath('quick-replies')),
+    primaryNav: true,
+    description: 'Settings / Defaults',
+    keywords: 'settings preferences configuration defaults engine admin',
+    isActive: (path) => path === '/settings' || path.startsWith('/settings/'),
   },
 ]);
 
-const DESTINATION_BY_ID = new Map<PrimaryDestinationId, PrimaryDestinationDef>(
-  PRIMARY_DESTINATIONS.map((dest) => [dest.id, dest]),
+/** Primary header/navigation destinations in display order. */
+export const PRIMARY_DESTINATIONS: readonly NavDestinationDef[] = Object.freeze(
+  NAV_DESTINATIONS.filter((dest) => dest.primaryNav === true),
 );
 
-export function getPrimaryDestination(id: PrimaryDestinationId): PrimaryDestinationDef | undefined {
+const DESTINATION_BY_ID = new Map<NavDestinationId, NavDestinationDef>(
+  NAV_DESTINATIONS.map((dest) => [dest.id, dest]),
+);
+
+export function getNavDestination(id: NavDestinationId): NavDestinationDef | undefined {
   return DESTINATION_BY_ID.get(id);
 }
 
-export function isPrimaryDestinationActive(
-  dest: PrimaryDestinationDef,
-  path: string,
-): boolean {
+/** Visible destinations for Spotlight pages, admin-gated. */
+export function navDestinationsFor(isAdmin: boolean): NavDestinationDef[] {
+  return NAV_DESTINATIONS.filter((dest) => !dest.adminOnly || isAdmin);
+}
+
+/** User-menu destinations in display order, admin-gated. */
+export function userMenuDestinations(isAdmin: boolean): NavDestinationDef[] {
+  return NAV_DESTINATIONS.filter(
+    (dest) => dest.userMenu === true && (!dest.adminOnly || isAdmin),
+  );
+}
+
+export function isDestinationActive(dest: NavDestinationDef, path: string): boolean {
   return dest.isActive ? dest.isActive(path) : false;
+}
+
+/**
+ * Settings overlay tab slug for a `/settings` path, or null when the path is
+ * not a settings route. The chat workspace intercepts only these paths.
+ */
+export function settingsOverlaySlug(path: string): string | null {
+  if (path === '/settings' || path === '/settings/') return '';
+  const match = /^\/settings\/([^/?#]+)/.exec(path);
+  return match ? match[1] : null;
+}
+
+function destinationTarget(id: NavDestinationId, fallback: NavTarget): NavTarget {
+  const dest = DESTINATION_BY_ID.get(id);
+  return dest ? dest.to : fallback;
+}
+
+/** New-chat target for the primary header button and Spotlight. */
+export function newChatTarget(): NavTarget {
+  return destinationTarget('new-chat', { path: '/', query: { new: '1' } });
 }
 
 /** Settings route target for the global settings shortcut and default tab. */
 export function settingsDestinationTarget(): NavTarget {
-  const dest = DESTINATION_BY_ID.get('settings');
-  return dest ? dest.to : { path: settingsTabPath('profile') };
+  return destinationTarget('settings', { path: settingsTabPath('defaults') });
 }
 
-/** Account tab target for the user menu entry (no duplicate Settings item). */
+export function profileDestinationTarget(): NavTarget {
+  return destinationTarget('profile', { path: '/profile' });
+}
+
 export function accountDestinationTarget(): NavTarget {
-  return { path: settingsTabPath('account') };
+  return destinationTarget('account', { path: '/account' });
+}
+
+export function usersDestinationTarget(): NavTarget {
+  return destinationTarget('users', { path: '/users' });
 }
 
 // --- Actions owned by the shell menus / Spotlight ---------------------------

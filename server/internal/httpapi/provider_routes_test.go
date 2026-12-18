@@ -6,8 +6,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"chronicles-decree/server/internal/httpapi"
 )
 
 func TestProviderRouteCoverage(t *testing.T) {
@@ -41,8 +45,10 @@ func TestProviderRouteCoverage(t *testing.T) {
 		t.Fatalf("secrets listing = %s", resp.Body)
 	}
 
-	// API create; client endpoint mode is rejected; PATCH CAS behavior.
+	// API create requires a non-empty name; client endpoint mode is rejected;
+	// PATCH CAS behavior, name preservation/rename, and blank name rejection.
 	resp = h.jsonReq(t, client, http.MethodPost, "/apis", map[string]any{
+		"name":            "OpenRouter",
 		"protocol":        "openrouter",
 		"base_url":        upstream.URL + "/api/v1",
 		"endpoint_mode":   "client",
@@ -51,6 +57,19 @@ func TestProviderRouteCoverage(t *testing.T) {
 	})
 	resp.expect(t, http.StatusBadRequest)
 	resp = h.jsonReq(t, client, http.MethodPost, "/apis", map[string]any{
+		"name":            "   ",
+		"protocol":        "openrouter",
+		"base_url":        upstream.URL + "/api/v1",
+		"endpoint_mode":   "api",
+		"auth_mode":       "bearer",
+		"max_concurrency": 2,
+	})
+	resp.expect(t, http.StatusBadRequest)
+	if e := resp.errorBody(t); e.Code != "validation" || e.Error != "name is required" || e.Detail != "name" {
+		t.Fatalf("blank API name error = %+v", e)
+	}
+	resp = h.jsonReq(t, client, http.MethodPost, "/apis", map[string]any{
+		"name":            "  OpenRouter  ",
 		"protocol":        "openrouter",
 		"base_url":        upstream.URL + "/api/v1",
 		"endpoint_mode":   "api",
@@ -62,11 +81,26 @@ func TestProviderRouteCoverage(t *testing.T) {
 	var created struct {
 		API struct {
 			ID       string `json:"id"`
+			Name     string `json:"name"`
 			Revision int64  `json:"revision"`
 		} `json:"api"`
 	}
 	resp.decode(t, &created)
+	if created.API.Name != "OpenRouter" {
+		t.Fatalf("created API name = %q, want trimmed OpenRouter", created.API.Name)
+	}
 	apiID := created.API.ID
+
+	resp = h.jsonReq(t, client, http.MethodGet, "/apis/"+apiID, nil)
+	resp.expect(t, http.StatusOK)
+	if !strings.Contains(string(resp.Body), `"name":"OpenRouter"`) {
+		t.Fatalf("GET api body = %s", resp.Body)
+	}
+	resp = h.jsonReq(t, client, http.MethodGet, "/apis", nil)
+	resp.expect(t, http.StatusOK)
+	if !strings.Contains(string(resp.Body), `"name":"OpenRouter"`) {
+		t.Fatalf("GET apis body = %s", resp.Body)
+	}
 
 	resp = h.jsonReq(t, client, http.MethodPatch, "/apis/"+apiID, map[string]any{
 		"expected_revision": created.API.Revision + 5,
@@ -87,14 +121,42 @@ func TestProviderRouteCoverage(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	var patched struct {
 		API struct {
-			Revision       int64 `json:"revision"`
-			MaxConcurrency int   `json:"max_concurrency"`
+			Name           string `json:"name"`
+			Revision       int64  `json:"revision"`
+			MaxConcurrency int    `json:"max_concurrency"`
 		} `json:"api"`
 	}
 	resp.decode(t, &patched)
 	if patched.API.Revision != created.API.Revision+1 || patched.API.MaxConcurrency != 3 {
 		t.Fatalf("patched API = %+v", patched.API)
 	}
+	if patched.API.Name != "OpenRouter" {
+		t.Fatalf("patch without name changed name = %q", patched.API.Name)
+	}
+	resp = h.jsonReq(t, client, http.MethodPatch, "/apis/"+apiID, map[string]any{
+		"expected_revision": patched.API.Revision,
+		"name":              "   ",
+	})
+	resp.expect(t, http.StatusBadRequest)
+	if e := resp.errorBody(t); e.Code != "validation" || e.Error != "name is required" || e.Detail != "name" {
+		t.Fatalf("blank API rename error = %+v", e)
+	}
+	resp = h.jsonReq(t, client, http.MethodPatch, "/apis/"+apiID, map[string]any{
+		"expected_revision": patched.API.Revision,
+		"name":              "OpenRouter Renamed",
+	})
+	resp.expect(t, http.StatusOK)
+	var renamed struct {
+		API struct {
+			Name     string `json:"name"`
+			Revision int64  `json:"revision"`
+		} `json:"api"`
+	}
+	resp.decode(t, &renamed)
+	if renamed.API.Name != "OpenRouter Renamed" || renamed.API.Revision != patched.API.Revision+1 {
+		t.Fatalf("renamed API = %+v", renamed.API)
+	}
+	patched.API.Revision = renamed.API.Revision
 
 	// Connection create includes scroll strict validation and no cache_hints;
 	// PATCH CAS.
@@ -217,16 +279,29 @@ func TestProviderRouteCoverage(t *testing.T) {
 		t.Fatalf("providers = %+v", providers.Providers)
 	}
 
-	// Connection test probes the upstream health endpoint.
+	// Connection test probes the upstream health endpoint; API test probes the
+	// stored API row directly with the same response shape.
 	resp = h.jsonReq(t, client, http.MethodPost, "/connections/"+connID+"/test", nil)
 	resp.expect(t, http.StatusOK)
 	var testResp struct {
-		OK    bool   `json:"ok"`
-		Error string `json:"error"`
+		OK        bool   `json:"ok"`
+		LatencyMS int64  `json:"latency_ms"`
+		Error     string `json:"error"`
 	}
 	resp.decode(t, &testResp)
-	if !testResp.OK || testResp.Error != "" {
+	if !testResp.OK || testResp.Error != "" || testResp.LatencyMS < 0 {
 		t.Fatalf("test response = %+v upstreamCalls=%d", testResp, upstreamCalls)
+	}
+	resp = h.jsonReq(t, client, http.MethodPost, "/apis/"+apiID+"/test", nil)
+	resp.expect(t, http.StatusOK)
+	var apiTestResp struct {
+		OK        bool   `json:"ok"`
+		LatencyMS int64  `json:"latency_ms"`
+		Error     string `json:"error"`
+	}
+	resp.decode(t, &apiTestResp)
+	if !apiTestResp.OK || apiTestResp.Error != "" || apiTestResp.LatencyMS < 0 {
+		t.Fatalf("api test response = %+v upstreamCalls=%d", apiTestResp, upstreamCalls)
 	}
 
 	// Model lookup returns the stable lookup envelope.
@@ -281,6 +356,7 @@ func TestHTTPErrorsNeverLogRawUpstreamBody(t *testing.T) {
 	client := newJarClient(t)
 	h.setupAdmin(t, client)
 	resp := h.jsonReq(t, client, http.MethodPost, "/apis", map[string]any{
+		"name":            "OpenAI Log API",
 		"protocol":        "openai",
 		"base_url":        upstream.URL,
 		"endpoint_mode":   "api",
@@ -318,5 +394,133 @@ func TestHTTPErrorsNeverLogRawUpstreamBody(t *testing.T) {
 	}
 	if strings.Contains(logBuf.String(), marker) {
 		t.Fatalf("edge log leaked raw upstream body: %s", logBuf.String())
+	}
+}
+
+func TestAPITestRouteHealthFailureMissingAndMetadata(t *testing.T) {
+	// Route metadata: the new API test route shares the connection test
+	// response shape and session access, registered once in the default set.
+	type wantRoute struct {
+		method, path string
+		req, res     reflect.Type
+	}
+	wants := []wantRoute{
+		{http.MethodPost, "/apis/{id}/test", reflect.TypeOf(httpapi.Empty{}), reflect.TypeOf(httpapi.TestConnectionResponse{})},
+	}
+	expected := map[string]wantRoute{}
+	for _, w := range wants {
+		expected[w.method+" "+w.path] = w
+	}
+	base := httpapi.NewRegistry()
+	httpapi.RegisterRoutes(base, httpapi.Deps{Modules: []httpapi.RouteModule{}})
+	before := len(base.Routes())
+	httpapi.RegisterProviderRoutes(base, httpapi.Deps{})
+	added := base.Routes()[before:]
+	standalone := map[string]httpapi.Route{}
+	for _, rt := range added {
+		key := rt.Method + " " + rt.Path
+		if _, dup := standalone[key]; dup {
+			t.Fatalf("duplicate standalone provider route %s", key)
+		}
+		standalone[key] = rt
+	}
+	full := httpapi.NewRegistry()
+	httpapi.RegisterRoutes(full, httpapi.Deps{})
+	fullByKey := map[string]httpapi.Route{}
+	counts := map[string]int{}
+	for _, rt := range full.Routes() {
+		key := rt.Method + " " + rt.Path
+		counts[key]++
+		if counts[key] == 1 {
+			fullByKey[key] = rt
+		}
+	}
+	for key, w := range expected {
+		rt, ok := standalone[key]
+		if !ok {
+			t.Fatalf("standalone missing provider route %s", key)
+		}
+		if rt.Access != httpapi.AccessSession || rt.Summary == "" || rt.Stream ||
+			rt.Request != w.req || rt.Response != w.res {
+			t.Fatalf("standalone %s metadata = %+v", key, rt)
+		}
+		fullRoute, ok := fullByKey[key]
+		if !ok || counts[key] != 1 {
+			t.Fatalf("default route set %s count = %d, present = %v", key, counts[key], ok)
+		}
+		if fullRoute.Access != httpapi.AccessSession || fullRoute.Summary == "" || fullRoute.Stream ||
+			fullRoute.Request != w.req || fullRoute.Response != w.res {
+			t.Fatalf("default %s metadata = %+v", key, fullRoute)
+		}
+	}
+	if connTest, ok := fullByKey[http.MethodPost+" /connections/{id}/test"]; !ok ||
+		connTest.Response != reflect.TypeOf(httpapi.TestConnectionResponse{}) {
+		t.Fatalf("connection test route missing or changed response: %+v ok=%v", connTest, ok)
+	}
+
+	// Health failure: upstream 401 yields HTTP 200 with ok:false and an error.
+	var healthFails atomic.Bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if healthFails.Load() {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"error":{"message":"bad key"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[{"id":"prov-model"}]}`)
+	}))
+	t.Cleanup(upstream.Close)
+
+	h := newHarness(t, harnessOptions{})
+	client := newJarClient(t)
+	h.setupAdmin(t, client)
+	resp := h.jsonReq(t, client, http.MethodPut, "/secrets/api-test-secret", map[string]any{"value": "sk-test", "account": "work"})
+	resp.expect(t, http.StatusOK)
+	resp = h.jsonReq(t, client, http.MethodPost, "/apis", map[string]any{
+		"name":            "Probe API",
+		"protocol":        "openai",
+		"base_url":        upstream.URL,
+		"endpoint_mode":   "api",
+		"auth_mode":       "bearer",
+		"secret_name":     "api-test-secret",
+		"max_concurrency": 1,
+	})
+	resp.expect(t, http.StatusOK)
+	var created struct {
+		API struct {
+			ID string `json:"id"`
+		} `json:"api"`
+	}
+	resp.decode(t, &created)
+
+	resp = h.jsonReq(t, client, http.MethodPost, "/apis/"+created.API.ID+"/test", nil)
+	resp.expect(t, http.StatusOK)
+	var okResp struct {
+		OK        bool   `json:"ok"`
+		LatencyMS int64  `json:"latency_ms"`
+		Error     string `json:"error"`
+	}
+	resp.decode(t, &okResp)
+	if !okResp.OK || okResp.Error != "" || okResp.LatencyMS < 0 {
+		t.Fatalf("api test ok response = %+v body=%s", okResp, resp.Body)
+	}
+	healthFails.Store(true)
+	resp = h.jsonReq(t, client, http.MethodPost, "/apis/"+created.API.ID+"/test", nil)
+	resp.expect(t, http.StatusOK)
+	var failResp struct {
+		OK        bool   `json:"ok"`
+		LatencyMS int64  `json:"latency_ms"`
+		Error     string `json:"error"`
+	}
+	resp.decode(t, &failResp)
+	if failResp.OK || !strings.Contains(failResp.Error, "401") {
+		t.Fatalf("api test failure response = %+v body=%s", failResp, resp.Body)
+	}
+
+	// Missing API id returns the standard not_found error envelope.
+	resp = h.jsonReq(t, client, http.MethodPost, "/apis/missing-api/test", nil)
+	resp.expect(t, http.StatusNotFound)
+	if e := resp.errorBody(t); e.Code != "not_found" {
+		t.Fatalf("missing api test code = %q", e.Code)
 	}
 }

@@ -3,7 +3,7 @@
 // Runtime overrides live in system_config and flags/env, never in this file.
 {
   "id": "app",
-  "version": "3",
+  "version": "4",
   "scope": "application",
   "schema": {
     "type": "object",
@@ -31,7 +31,6 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "mode": { "type": "string", "enum": ["single", "multi"] },
           "access_ttl_seconds": { "type": "integer", "minimum": 1 },
           "refresh_ttl_seconds": { "type": "integer", "minimum": 1 },
           "refresh_grace_seconds": { "type": "integer", "minimum": 0 },
@@ -121,8 +120,7 @@
       "trusted_proxies": []
     },
     "auth": {
-      // single (default) or multi
-      "mode": "single",
+      // auth mode is derived from account rows, never configured
       // access 15m, refresh 30d, refresh replay grace 30s, invitation 72h
       "access_ttl_seconds": 900,
       "refresh_ttl_seconds": 2592000,

@@ -24,6 +24,9 @@ const { status } = vi.hoisted(() => {
       authenticated: true,
       account,
       has_accounts: true,
+      user_count: 1,
+      login_required: true,
+      auto_login: false,
       mode: 'single',
       setup_allowed: false,
     },
@@ -174,6 +177,9 @@ describe('store construction smoke', () => {
     expect(session.displayName).toBe('admin');
     expect(session.account?.username).toBe('admin');
     expect(session.authMode).toBe('single');
+    expect(session.loginRequired).toBe(true);
+    expect(session.autoLogin).toBe(false);
+    expect(session.userCount).toBe(1);
     expect(session.hasAccounts).toBe(true);
     expect(session.setupAllowed).toBe(false);
     expect(session.authStatus?.mode).toBe('single');

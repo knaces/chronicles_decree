@@ -74,8 +74,11 @@ func TestMethodNotAllowedJSONWithAllow(t *testing.T) {
 		t.Fatal("405 missing code")
 	}
 
+	// API clients keep JSON 405 on a GET-only-missing route; browser HTML
+	// navigation to the same extensionless path is covered by the SPA
+	// navigation test below.
 	resp = h.request(t, client, http.MethodGet, "/auth/login", nil, "", map[string]string{
-		"Accept": "text/html",
+		"Accept": "application/json",
 	})
 	resp.expect(t, http.StatusMethodNotAllowed)
 	if allow := resp.Header.Get("Allow"); !strings.Contains(allow, "POST") {
@@ -95,10 +98,10 @@ func TestUnknownAPIPathJSON404AndStaticFallback(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	client := newRawClient()
 
-	// Unknown path under an API first segment -> JSON 404 even with HTML Accept
-	// and even when a theme folder shares the segment.
+	// Unknown path under an API first segment with API Accept -> JSON 404,
+	// even when a theme folder shares the segment.
 	for _, path := range []string{"/admin/does-not-exist", "/profile/nope", "/admin/", "/admin/index.html"} {
-		resp := h.jsonReq(t, client, http.MethodGet, path, nil, map[string]string{"Accept": "text/html"})
+		resp := h.jsonReq(t, client, http.MethodGet, path, nil, map[string]string{"Accept": "application/json"})
 		resp.expect(t, http.StatusNotFound)
 		if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 			t.Fatalf("%s content-type = %q, want JSON", path, ct)
@@ -108,8 +111,19 @@ func TestUnknownAPIPathJSON404AndStaticFallback(t *testing.T) {
 		}
 	}
 
+	// Extensioned paths never count as browser navigations: HTML Accept stays
+	// on the API path lookup and returns JSON 404.
+	resp := h.jsonReq(t, client, http.MethodGet, "/admin/index.html", nil, map[string]string{"Accept": "text/html"})
+	resp.expect(t, http.StatusNotFound)
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("/admin/index.html content-type = %q, want JSON", ct)
+	}
+	if e := resp.errorBody(t); e.Code != "not_found" {
+		t.Fatalf("/admin/index.html code = %q", e.Code)
+	}
+
 	// Static default theme at /.
-	resp := h.jsonReq(t, client, http.MethodGet, "/", nil)
+	resp = h.jsonReq(t, client, http.MethodGet, "/", nil)
 	resp.expect(t, http.StatusOK)
 	if !strings.Contains(string(resp.Body), "default-index") {
 		t.Fatalf("/ body = %q", string(resp.Body))
@@ -147,6 +161,90 @@ func TestUnknownAPIPathJSON404AndStaticFallback(t *testing.T) {
 	}
 }
 
+func TestBrowserHTMLNavigationServesSPABeforeAPIRoutes(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	client := newRawClient()
+	htmlAccept := map[string]string{"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
+
+	// Direct browser navigation to paths matching API routes, sharing an API
+	// prefix, or naming a theme folder gets the SPA shell from static fallback
+	// instead of JSON.
+	cases := []struct{ path, marker string }{
+		{"/connections", "default-index"},
+		{"/auth/status", "default-index"},
+		{"/profile", "default-index"},
+		{"/quick-replies", "default-index"},
+		{"/admin/does-not-exist", "admin-theme-index"},
+		{"/connections/", "default-index"},
+	}
+	for _, tc := range cases {
+		resp := h.jsonReq(t, client, http.MethodGet, tc.path, nil, htmlAccept)
+		resp.expect(t, http.StatusOK)
+		if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+			t.Fatalf("GET %s navigation content-type = %q, want html", tc.path, ct)
+		}
+		if body := string(resp.Body); !strings.Contains(body, tc.marker) {
+			t.Fatalf("GET %s navigation body = %q, want %q", tc.path, body, tc.marker)
+		}
+	}
+
+	// HEAD navigation mirrors GET without a body.
+	head := h.request(t, client, http.MethodHead, "/connections", nil, "", htmlAccept)
+	head.expect(t, http.StatusOK)
+	if ct := head.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Fatalf("HEAD /connections content-type = %q, want html", ct)
+	}
+	if len(head.Body) != 0 {
+		t.Fatalf("HEAD /connections body = %q, want empty", string(head.Body))
+	}
+
+	// HTML Accept with q=0 is not an HTML navigation; API routing applies.
+	rejected := h.jsonReq(t, client, http.MethodGet, "/connections", nil, map[string]string{
+		"Accept": "text/html;q=0, application/json",
+	})
+	rejected.expect(t, http.StatusUnauthorized)
+	if ct := rejected.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("q=0 navigation content-type = %q, want JSON", ct)
+	}
+
+	// API Accept values keep hitting API routes.
+	resp := h.jsonReq(t, client, http.MethodGet, "/connections", nil, map[string]string{"Accept": "application/json"})
+	resp.expect(t, http.StatusUnauthorized)
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("json Accept /connections content-type = %q, want JSON", ct)
+	}
+	if e := resp.errorBody(t); e.Code != "unauthorized" {
+		t.Fatalf("json Accept /connections code = %q", e.Code)
+	}
+
+	resp = h.jsonReq(t, client, http.MethodGet, "/healthz", nil, map[string]string{"Accept": "*/*"})
+	resp.expect(t, http.StatusOK)
+	if m := resp.mapBody(t); m["status"] != "ok" {
+		t.Fatalf("*/* Accept /healthz body = %v", m)
+	}
+
+	// Extensioned paths and unsafe methods stay on API routing even with HTML
+	// Accept.
+	resp = h.jsonReq(t, client, http.MethodGet, "/healthz/foo.json", nil, htmlAccept)
+	resp.expect(t, http.StatusNotFound)
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("extensioned navigation content-type = %q, want JSON", ct)
+	}
+	// POST /connections is the API create route (not static), so an
+	// unauthenticated HTML-Accept POST still gets the API 401 envelope.
+	resp = h.jsonReq(t, client, http.MethodPost, "/connections", nil, htmlAccept)
+	resp.expect(t, http.StatusUnauthorized)
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("POST navigation content-type = %q, want JSON", ct)
+	}
+	// POST /healthz has no route -> method mismatch JSON 405 + Allow.
+	resp = h.jsonReq(t, client, http.MethodPost, "/healthz", nil, htmlAccept)
+	resp.expect(t, http.StatusMethodNotAllowed)
+	if allow := resp.Header.Get("Allow"); !strings.Contains(allow, "GET") {
+		t.Fatalf("POST /healthz Allow = %q", allow)
+	}
+}
+
 func TestNoStaticHostReturnsJSON404(t *testing.T) {
 	h := newHarness(t, harnessOptions{noStatic: true})
 	client := newRawClient()
@@ -155,21 +253,34 @@ func TestNoStaticHostReturnsJSON404(t *testing.T) {
 	if e := resp.errorBody(t); e.Code != "not_found" {
 		t.Fatalf("code = %q", e.Code)
 	}
+
+	// Without a static host, browser HTML Accept falls through to API routing
+	// instead of serving an SPA shell.
+	resp = h.jsonReq(t, client, http.MethodGet, "/connections", nil, map[string]string{"Accept": "text/html"})
+	resp.expect(t, http.StatusUnauthorized)
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("/connections content-type = %q, want JSON", ct)
+	}
+	resp = h.jsonReq(t, client, http.MethodGet, "/admin/does-not-exist", nil, map[string]string{"Accept": "text/html"})
+	resp.expect(t, http.StatusNotFound)
+	if e := resp.errorBody(t); e.Code != "not_found" {
+		t.Fatalf("no-static /admin/does-not-exist code = %q", e.Code)
+	}
 }
 
 func TestRouteRegistrationMetadata(t *testing.T) {
 	// RegisterRoutes works with zero Deps for docsgen metadata collection;
 	// nil Modules selects the default domain modules while an explicit empty
-	// slice registers only the 26 W1 base routes.
+	// slice registers only the 27 W1 base routes.
 	baseReg := httpapi.NewRegistry()
 	httpapi.RegisterRoutes(baseReg, httpapi.Deps{Modules: []httpapi.RouteModule{}})
-	if len(baseReg.Routes()) != 26 {
-		t.Fatalf("base routes = %d, want 26", len(baseReg.Routes()))
+	if len(baseReg.Routes()) != 27 {
+		t.Fatalf("base routes = %d, want 27", len(baseReg.Routes()))
 	}
 	reg := httpapi.NewRegistry()
 	httpapi.RegisterRoutes(reg, httpapi.Deps{})
 	routes := reg.Routes()
-	if len(routes) <= 26 {
+	if len(routes) <= 27 {
 		t.Fatalf("routes = %d, want base plus default domain modules", len(routes))
 	}
 	seen := map[string]bool{}
@@ -202,6 +313,9 @@ func TestRouteRegistrationMetadata(t *testing.T) {
 	}
 	if byKey["GET /profile/effective"].Access != httpapi.AccessSession {
 		t.Fatal("GET /profile/effective should be session access")
+	}
+	if byKey["POST /account/password/clear"].Access != httpapi.AccessSession {
+		t.Fatal("POST /account/password/clear should be session access")
 	}
 	if byKey["GET /capabilities"].Access != httpapi.AccessPublic {
 		t.Fatal("GET /capabilities should be public access")

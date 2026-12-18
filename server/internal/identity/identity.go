@@ -60,6 +60,75 @@ func EnsureCanonical(now time.Time, name string) (canonical, display string) {
 	return Canonical(Prefix(now), display), display
 }
 
+// EnsureCanonicalOn canonicalizes an incoming name like EnsureCanonical, but a
+// plain name uses the identity date code for createdDate (YYYY-MM-DD) when
+// provided; an empty createdDate keeps the now prefix.
+func EnsureCanonicalOn(now time.Time, name, createdDate string) (canonical, display string, err error) {
+	display = strings.TrimSpace(DisplayName(name))
+	if HasPrefix(name) {
+		return Canonical(CodeOf(name), display), display, nil
+	}
+	code := Prefix(now)
+	if strings.TrimSpace(createdDate) != "" {
+		code, err = CodeForDate(createdDate)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	return Canonical(code, display), display, nil
+}
+
+// UpdateCode returns the code for an update: an explicit createdDate
+// recomputes the code, otherwise the existing code stays (or now when empty).
+func UpdateCode(existingName, createdDate string, now time.Time) (string, error) {
+	if strings.TrimSpace(createdDate) != "" {
+		return CodeForDate(createdDate)
+	}
+	return KeepCode(CodeOf(existingName), now), nil
+}
+
+// DateLayout is the YYYY-MM-DD UTC date form accepted as created_date.
+const DateLayout = "2006-01-02"
+
+// FormatDate renders t as a YYYY-MM-DD UTC date.
+func FormatDate(t time.Time) string { return t.UTC().Format(DateLayout) }
+
+// ParseDate parses a real YYYY-MM-DD UTC date representable by the date-code
+// identity (years 2000-2099 so DateCode -> CreatedAt round-trips exactly).
+func ParseDate(raw string) (time.Time, error) {
+	s := strings.TrimSpace(raw)
+	t, err := time.Parse(DateLayout, s)
+	if err != nil || FormatDate(t) != s {
+		return time.Time{}, apperr.Validation("invalid created_date", fmt.Sprintf("created_date %q must be a real YYYY-MM-DD date", raw))
+	}
+	if t.Year() < 2000 || t.Year() > 2099 {
+		return time.Time{}, apperr.Validation("invalid created_date", fmt.Sprintf("created_date %q must be between 2000-01-01 and 2099-12-31", raw))
+	}
+	if decoded, ok := CreatedAt(Canonical(DateCode(t), "date")); !ok || FormatDate(decoded) != FormatDate(t) {
+		return time.Time{}, apperr.Validation("invalid created_date", fmt.Sprintf("created_date %q is not representable as a date code", raw))
+	}
+	return t, nil
+}
+
+// CodeForDate validates a YYYY-MM-DD date and returns its identity date code.
+func CodeForDate(raw string) (string, error) {
+	t, err := ParseDate(raw)
+	if err != nil {
+		return "", err
+	}
+	return DateCode(t), nil
+}
+
+// CreatedDate derives the YYYY-MM-DD UTC date from a canonical name's date
+// code; names without a valid code return "".
+func CreatedDate(name string) string {
+	t, ok := CreatedAt(name)
+	if !ok {
+		return ""
+	}
+	return FormatDate(t)
+}
+
 // KeepCode returns an existing code, else today's prefix.
 func KeepCode(code string, now time.Time) string {
 	if strings.TrimSpace(code) != "" {

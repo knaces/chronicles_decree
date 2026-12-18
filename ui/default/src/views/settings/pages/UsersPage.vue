@@ -14,7 +14,7 @@ import {
 } from 'openvue';
 import { useSessionStore, useSettingsStore } from '@/stores';
 import type { UiError } from '@/stores';
-import type { Account, InvitationResponse } from '@/contracts/wire.generated';
+import type { Account, CreateAccountRequestStrict, InvitationResponse } from '@/contracts/wire.generated';
 import { formatDateTime } from '@/composables/format';
 import { useConfirmAction } from '@/composables/useConfirmAction';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
@@ -22,62 +22,68 @@ import { copyToClipboard } from '@/components/collections';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import {
-  authModeLabel,
-  inviteAllowed,
-  isDesignatedSingleAccount,
+  PASSWORD_MIN_LENGTH,
+  actorPasswordRequired,
+  derivedAuthSummary,
+  invitationEligible,
+  isSelfAccount,
+  passwordLengthError,
 } from '@/app/auth-modes';
 
-// Admin accounts page: list (client-side search/filter), create
-// `{username, is_admin}`, edit `{username, is_admin, active}`, issue
-// invitation link shown once, reset password, and delete with expected
-// revision. Invitations are per-account one-time links; no invitation list
-// route exists.
+// Admin accounts page: list (client-side search/filter), create active
+// passworded accounts or inactive invited accounts, edit `{username, is_admin,
+// active}`, issue invitation links shown once, reset password, and delete with
+// expected revision. Derived auth rules are server-enforced: the actor cannot
+// change their own role/active flag or delete themselves; adding any account
+// while the actor has no password requires actor_password in the same request.
 
 const settings = useSettingsStore();
 const session = useSessionStore();
 const confirmAction = useConfirmAction();
 
-const authMode = computed(() => session.authMode);
-const singleAccountId = computed(() => session.authStatus?.single_account_id ?? '');
-const isSingleMode = computed(() => authMode.value !== 'multi');
-const modeSummary = computed(() =>
-  isSingleMode.value
-    ? 'Single-user mode: only the single-mode administrator can sign in. Other accounts stay dormant until multi-user mode is enabled in Admin > System.'
-    : 'Multi-user mode: active accounts with passwords can sign in; invitations let passwordless accounts set a password.',
-);
+const currentAccountId = computed(() => session.account?.id ?? '');
+const actorAccount = computed(() => session.account ?? settings.account);
+const actorHasPassword = computed(() => actorAccount.value?.has_password === true);
+const actorNeedsPassword = computed(() => actorPasswordRequired(actorAccount.value?.has_password));
+const modeSummary = computed(() => derivedAuthSummary(session));
 
-function isSingleAdmin(account: Account): boolean {
-  return isDesignatedSingleAccount(authMode.value, account.id, singleAccountId.value);
+function isSelf(account: Account): boolean {
+  return isSelfAccount(account, currentAccountId.value);
+}
+
+function isPendingInvite(account: Account): boolean {
+  return invitationEligible(account);
 }
 
 function canInvite(account: Account): boolean {
-  return !account.has_password && inviteAllowed(authMode.value, account.id, singleAccountId.value);
+  return invitationEligible(account) && actorHasPassword.value;
 }
 
 function inviteBlockedReason(account: Account): string | undefined {
   if (canInvite(account)) return undefined;
   if (account.has_password) return 'Account already has a password';
-  return 'Invitations are limited to the single-mode admin in single-user mode';
+  if (account.active) return 'Account must be inactive until invitation acceptance';
+  return 'Set your admin password before issuing invitations';
 }
 
 function passwordTagLabel(account: Account): string {
   if (account.has_password) return 'password set';
-  return isSingleMode.value ? 'no password (set one for multi)' : 'no password (invite pending)';
+  return account.active ? 'no password' : 'password not set';
 }
 
 const search = ref('');
-const roleFilter = ref<'' | 'admin' | 'user'>('');
-const statusFilter = ref<'' | 'active' | 'inactive'>('');
+const roleFilter = ref<'all' | 'admin' | 'user'>('all');
+const statusFilter = ref<'all' | 'active' | 'inactive'>('all');
 const accountsLoading = ref(false);
 const actionFeedback = ref<string | null>(null);
 
 const ROLE_FILTER_OPTIONS = [
-  { label: 'All roles', value: '' },
+  { label: 'All roles', value: 'all' },
   { label: 'Admin', value: 'admin' },
   { label: 'User', value: 'user' },
 ];
 const STATUS_FILTER_OPTIONS = [
-  { label: 'All states', value: '' },
+  { label: 'All states', value: 'all' },
   { label: 'Active', value: 'active' },
   { label: 'Inactive', value: 'inactive' },
 ];
@@ -156,14 +162,26 @@ function closeReveal(): void {
 const createOpen = ref(false);
 const createBusy = ref(false);
 const createLocalError = ref<string | null>(null);
-const createForm = reactive({ username: '', is_admin: false, invite: true });
+const createForm = reactive({
+  username: '',
+  is_admin: false,
+  invite: false,
+  password: '',
+  actor_password: '',
+});
+
+function resetCreateForm(): void {
+  createForm.username = '';
+  createForm.is_admin = false;
+  createForm.invite = false;
+  createForm.password = '';
+  createForm.actor_password = '';
+}
 
 function openCreate(): void {
   settings.clearError('adminAccounts');
   createLocalError.value = null;
-  createForm.username = '';
-  createForm.is_admin = false;
-  createForm.invite = !isSingleMode.value;
+  resetCreateForm();
   createOpen.value = true;
 }
 
@@ -171,6 +189,17 @@ const createError = computed<UiError | null>(() => {
   if (createLocalError.value) return { message: createLocalError.value, code: 'validation' };
   return accountsError.value;
 });
+
+function createDraftDirty(): boolean {
+  return (
+    createOpen.value &&
+    (createForm.username.trim().length > 0 ||
+      createForm.password.length > 0 ||
+      createForm.actor_password.length > 0 ||
+      createForm.is_admin ||
+      createForm.invite)
+  );
+}
 
 async function submitCreate(): Promise<boolean> {
   if (createBusy.value) return false;
@@ -180,18 +209,54 @@ async function submitCreate(): Promise<boolean> {
     createLocalError.value = 'Username is required';
     return false;
   }
+  if (!createForm.invite) {
+    if (createForm.password.length === 0) {
+      createLocalError.value = 'Password is required for an active account';
+      return false;
+    }
+    const lengthError = passwordLengthError(createForm.password);
+    if (lengthError) {
+      createLocalError.value = lengthError;
+      return false;
+    }
+  } else if (createForm.password.length > 0) {
+    createLocalError.value = 'Invited accounts set their password when accepting the invitation';
+    return false;
+  }
+  let actorPassword: string | undefined;
+  if (actorNeedsPassword.value) {
+    if (createForm.actor_password.length === 0) {
+      createLocalError.value = 'Set your admin password to add a user';
+      return false;
+    }
+    if (createForm.actor_password.length < PASSWORD_MIN_LENGTH) {
+      createLocalError.value = `Admin password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
+      return false;
+    }
+    actorPassword = createForm.actor_password;
+  }
   createBusy.value = true;
   try {
-    const created = await settings.createAdminAccount({
+    const body: CreateAccountRequestStrict = {
       username,
       is_admin: createForm.is_admin,
-    });
+    };
+    if (createForm.invite) body.invite = true;
+    else body.password = createForm.password;
+    if (actorPassword) body.actor_password = actorPassword;
+    const created = await settings.createAdminAccount(body);
     if (!created) return false;
+    const wasInvite = createForm.invite;
     createOpen.value = false;
-    actionFeedback.value = isSingleMode.value
-      ? `Account ${created.username} created without a password; it stays dormant in single-user mode.`
-      : `Account ${created.username} created (no password set).`;
-    if (createForm.invite && !isSingleMode.value) {
+    resetCreateForm();
+    actionFeedback.value = wasInvite
+      ? `Account ${created.username} created as pending invitation (inactive until it sets a password).`
+      : `Account ${created.username} created with a password.`;
+    if (actorPassword) {
+      void session.refreshStatus();
+      void settings.refreshAccount();
+    }
+    if (wasInvite) {
       const invitation = await settings.inviteAccount(created.id);
       if (invitation) {
         actionFeedback.value = `Account ${created.username} created; invitation link issued.`;
@@ -227,10 +292,7 @@ const editError = computed<UiError | null>(() => {
   return accountsError.value;
 });
 
-const editProtected = computed(() => {
-  const target = editTarget.value;
-  return target ? isSingleAdmin(target) : false;
-});
+const editIsSelf = computed(() => isSelfAccount(editTarget.value, currentAccountId.value));
 
 async function submitEdit(): Promise<boolean> {
   const target = editTarget.value;
@@ -243,11 +305,16 @@ async function submitEdit(): Promise<boolean> {
   }
   editBusy.value = true;
   try {
-    const updated = await settings.updateAdminAccount(target.id, {
-      username,
-      is_admin: editForm.is_admin,
-      active: editForm.active,
-    });
+    const patch: {
+      username: string;
+      is_admin?: boolean;
+      active?: boolean;
+    } = { username };
+    if (!editIsSelf.value) {
+      patch.is_admin = editForm.is_admin;
+      patch.active = editForm.active;
+    }
+    const updated = await settings.updateAdminAccount(target.id, patch);
     if (!updated) return false;
     editOpen.value = false;
     actionFeedback.value = `Account ${updated.username} updated.`;
@@ -282,8 +349,13 @@ async function submitReset(): Promise<boolean> {
   const target = resetTarget.value;
   if (!target || resetBusy.value) return false;
   resetLocalError.value = null;
-  if (resetPasswordValue.value.trim().length === 0) {
+  if (resetPasswordValue.value.length === 0) {
     resetLocalError.value = 'Password must not be empty';
+    return false;
+  }
+  const lengthError = passwordLengthError(resetPasswordValue.value);
+  if (lengthError) {
+    resetLocalError.value = lengthError;
     return false;
   }
   resetBusy.value = true;
@@ -308,7 +380,7 @@ function confirmInvite(account: Account): void {
   if (!canInvite(account)) return;
   confirmAction({
     header: 'Issue invitation',
-    message: `Issue an invitation link for ${account.username}? Any previous unused invitation for this account stops working; the new link is shown once.`,
+    message: `Issue an invitation link for ${account.username}? Any previous unused invitation for this account stops working; the new link is shown once. Accepting activates the account with the new password.`,
     acceptLabel: 'Issue invite',
     accept: async () => {
       if (invitingId.value) return;
@@ -328,10 +400,10 @@ function confirmInvite(account: Account): void {
 }
 
 function confirmDeleteAccount(account: Account): void {
-  if (isSingleAdmin(account)) return;
+  if (isSelf(account)) return;
   confirmAction({
     header: 'Delete account',
-    message: `Delete account "${account.username}" (${account.id})? The last active administrator and the single-mode admin cannot be removed while single-user mode is active. This cannot be undone.`,
+    message: `Delete account "${account.username}" (${account.id})? Its sessions and pending invitations are removed; this cannot be undone. You cannot delete your own account or the last active administrator.`,
     acceptLabel: 'Delete account',
     destructive: true,
     accept: async () => {
@@ -361,16 +433,14 @@ function editDialogDirty(): boolean {
 
 const draftDirty = computed(
   () =>
-    (createOpen.value && createForm.username.trim().length > 0) ||
+    createDraftDirty() ||
     editDialogDirty() ||
     (resetOpen.value && resetPasswordValue.value.length > 0),
 );
 
 async function saveOpenDrafts(): Promise<boolean> {
   let ok = true;
-  if (createOpen.value && createForm.username.trim().length > 0) {
-    ok = (await submitCreate()) && ok;
-  }
+  if (createDraftDirty()) ok = (await submitCreate()) && ok;
   if (editDialogDirty()) ok = (await submitEdit()) && ok;
   if (resetOpen.value && resetPasswordValue.value.length > 0) {
     ok = (await submitReset()) && ok;
@@ -381,7 +451,7 @@ async function saveOpenDrafts(): Promise<boolean> {
 function discardOpenDrafts(): void {
   if (createOpen.value) {
     createOpen.value = false;
-    createForm.username = '';
+    resetCreateForm();
     createLocalError.value = null;
   }
   if (editOpen.value) {
@@ -419,7 +489,9 @@ onMounted(() => {
       <template #content>
         <div class="u-col u-gap-3">
           <Message severity="info" :closable="false">
-            {{ authModeLabel(authMode) }} - {{ modeSummary }}
+            {{ modeSummary }}. Active accounts sign in with their password; invited accounts stay
+            inactive until they accept the invitation and set one. If your admin account has no
+            password, adding a user requires setting your admin password first.
           </Message>
           <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
             <InputText
@@ -438,7 +510,7 @@ onMounted(() => {
                 option-value="value"
                 aria-label="Filter accounts by role"
                 style="width: 100%"
-                @update:model-value="(value: string | null | undefined) => { roleFilter = value === 'admin' || value === 'user' ? value : ''; }"
+                @update:model-value="(value: string | null | undefined) => { roleFilter = value === 'admin' || value === 'user' ? value : 'all'; }"
               />
             </div>
             <div style="min-width: 8rem">
@@ -450,7 +522,7 @@ onMounted(() => {
                 option-value="value"
                 aria-label="Filter accounts by state"
                 style="width: 100%"
-                @update:model-value="(value: string | null | undefined) => { statusFilter = value === 'active' || value === 'inactive' ? value : ''; }"
+                @update:model-value="(value: string | null | undefined) => { statusFilter = value === 'active' || value === 'inactive' ? value : 'all'; }"
               />
             </div>
             <Button label="New account" size="small" @click="openCreate" />
@@ -487,10 +559,9 @@ onMounted(() => {
                     :value="account.is_admin ? 'admin' : 'user'"
                     :severity="account.is_admin ? 'warn' : 'secondary'"
                   />
-                  <Tag v-if="isSingleAdmin(account)" value="single-mode admin" severity="success" />
-                  <Tag v-if="!account.active" value="inactive" severity="secondary" />
+                  <Tag v-if="isPendingInvite(account)" value="invitation pending" severity="warn" />
+                  <Tag v-else-if="!account.active" value="inactive" severity="secondary" />
                   <Tag v-if="!account.has_password" :value="passwordTagLabel(account)" severity="info" />
-                  <Tag v-if="isSingleMode && !isSingleAdmin(account)" value="dormant in single mode" severity="secondary" />
                 </span>
                 <span class="u-muted admin-meta">
                   {{ account.id }} - created {{ formatDateTime(account.created_at) || 'n/a' }}
@@ -504,6 +575,7 @@ onMounted(() => {
                   size="small"
                   severity="secondary"
                   text
+                  :title="account.active ? undefined : 'Set a password, then activate the account with Edit'"
                   @click="openReset(account)"
                 />
                 <Button
@@ -522,8 +594,8 @@ onMounted(() => {
                   severity="danger"
                   text
                   :loading="deletingId === account.id"
-                  :disabled="deletingId !== null || isSingleAdmin(account)"
-                  :title="isSingleAdmin(account) ? 'The single-mode admin cannot be deleted in single-user mode' : undefined"
+                  :disabled="deletingId !== null || isSelf(account)"
+                  :title="isSelf(account) ? 'Sign in as another admin to delete your own account' : undefined"
                   @click="confirmDeleteAccount(account)"
                 />
               </div>
@@ -561,15 +633,54 @@ onMounted(() => {
             input-id="new-account-invite"
             :model-value="createForm.invite"
             binary
-            :disabled="isSingleMode"
-            @update:model-value="(value: unknown) => { createForm.invite = !isSingleMode && Boolean(value); }"
+            @update:model-value="(value: unknown) => { createForm.invite = Boolean(value); if (createForm.invite) createForm.password = ''; }"
           />
-          Issue an invitation link after creating (multi-user mode, or the single-mode admin)
+          Create as pending invitation (inactive until the invitation is accepted; no password yet)
         </label>
-        <small v-if="isSingleMode" class="u-muted">
-          In single-user mode new accounts are passwordless and dormant until multi-user mode is enabled;
-          set their password with Reset password before switching.
-        </small>
+        <template v-if="!createForm.invite">
+          <div class="u-col u-gap-1">
+            <label for="new-account-password">
+              Password <span aria-hidden="true">*</span>
+            </label>
+            <Password
+              input-id="new-account-password"
+              :model-value="createForm.password"
+              :feedback="false"
+              toggle-mask
+              :disabled="createBusy"
+              placeholder="Write-only account password"
+              style="width: 100%"
+              @update:model-value="(value: string | null | undefined) => { createForm.password = value ?? ''; }"
+            />
+            <small class="u-muted">
+              Required for an active account; at least {{ PASSWORD_MIN_LENGTH }} characters.
+            </small>
+          </div>
+        </template>
+        <Message v-else severity="info" :closable="false">
+          The invited account is inactive and passwordless until it accepts the invitation and
+          chooses a password.
+        </Message>
+        <div v-if="actorNeedsPassword" class="u-col u-gap-1">
+          <label for="new-account-actor-password">
+            Set your admin password <span aria-hidden="true">*</span>
+          </label>
+          <Password
+            input-id="new-account-actor-password"
+            :model-value="createForm.actor_password"
+            :feedback="false"
+            toggle-mask
+            :disabled="createBusy"
+            placeholder="Your new admin password"
+            style="width: 100%"
+            @update:model-value="(value: string | null | undefined) => { createForm.actor_password = value ?? ''; }"
+          />
+          <small class="u-muted">
+            Your admin account has no password. Adding a user requires setting your admin password
+            now; you stay signed in and other sessions for your account are signed out. At least
+            {{ PASSWORD_MIN_LENGTH }} characters.
+          </small>
+        </div>
       </div>
       <template #footer>
         <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">
@@ -598,7 +709,7 @@ onMounted(() => {
             input-id="edit-account-admin"
             :model-value="editForm.is_admin"
             binary
-            :disabled="editProtected"
+            :disabled="editIsSelf"
             @update:model-value="(value: unknown) => { editForm.is_admin = Boolean(value); }"
           />
           Administrator
@@ -608,17 +719,25 @@ onMounted(() => {
             input-id="edit-account-active"
             :model-value="editForm.active"
             binary
-            :disabled="editProtected"
+            :disabled="editIsSelf"
             @update:model-value="(value: unknown) => { editForm.active = Boolean(value); }"
           />
           Active
         </label>
-        <small v-if="editProtected" class="u-muted">
-          The single-mode admin must stay an active administrator while single-user mode is active.
+        <small v-if="editIsSelf" class="u-muted">
+          Sign in as another admin to change your role or active status. You can still update your
+          own username here.
+        </small>
+        <small
+          v-if="editTarget && !editTarget.active && !editTarget.has_password"
+          class="u-muted"
+        >
+          Pending invitation accounts need a password before they can be activated; use Reset
+          password or have them accept the invitation.
         </small>
         <small class="u-muted">
-          The last active administrator cannot be demoted, deactivated, or deleted; the server rejects
-          violating edits.
+          At least one active administrator must always exist; only another active admin can
+          promote, demote, deactivate, or delete an account. The server rejects violating edits.
         </small>
       </div>
       <template #footer>
@@ -650,7 +769,11 @@ onMounted(() => {
             style="width: 100%"
             @update:model-value="(value: string | null | undefined) => { resetPasswordValue = value ?? ''; }"
           />
-          <small class="u-muted">Write-only; the existing password is never displayed. Resetting revokes every session family for the account.</small>
+          <small class="u-muted">
+            Write-only; the existing password is never displayed. At least {{ PASSWORD_MIN_LENGTH }}
+            characters. Resetting revokes every session family for the account and drops pending
+            invitations.
+          </small>
         </div>
       </div>
       <template #footer>

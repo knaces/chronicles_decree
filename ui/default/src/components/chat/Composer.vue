@@ -817,7 +817,7 @@ const overflowItems = computed<OverflowItem[]>(() => {
     {
       label: 'Manage quick replies',
       command: () => {
-        void router.push('/settings/quick-replies');
+        void router.push('/quick-replies');
       },
     },
     { separator: true },

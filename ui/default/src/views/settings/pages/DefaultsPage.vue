@@ -5,11 +5,13 @@ import {
   Card,
   Fieldset,
   Message,
+  Panel,
   Select,
   Skeleton,
   Tag,
   Textarea,
 } from 'openvue';
+import { ChevronDownIcon, ChevronRightIcon } from '@/design';
 import { useCollectionsStore, useSettingsStore } from '@/stores';
 import type { JsonObject } from '@/contracts/common';
 import type { ProvenanceEntry, UiError } from '@/stores';
@@ -43,6 +45,8 @@ const catalogBusy = ref<string | null>(null);
 const catalogMessage = ref<string | null>(null);
 const localCatalogError = ref<UiError | null>(null);
 const catalogError = computed<UiError | null>(() => localCatalogError.value ?? defaultsError.value);
+const catalogFeedbackScope = ref<'seeds' | 'actions' | null>(null);
+const catalogDetailsOpen = ref(false);
 
 const provenanceEntries = computed<ProvenanceEntry[]>(() => defaults.value?.provenance ?? []);
 const unitSummaries = computed(() => {
@@ -63,6 +67,7 @@ async function runCatalogAction(key: string, fn: () => Promise<string | null>): 
   catalogBusy.value = key;
   catalogMessage.value = null;
   localCatalogError.value = null;
+  catalogFeedbackScope.value = key.startsWith('unit:') || key.startsWith('leaf:') ? 'seeds' : 'actions';
   try {
     const message = await fn();
     if (message !== null) catalogMessage.value = message;
@@ -417,7 +422,7 @@ watch(
     @retry="saveAllDirty"
   >
     <Card>
-      <template #title>Defaults catalog</template>
+      <template #title>Seeds and provenance</template>
       <template #content>
         <div class="u-col u-gap-3">
           <div v-if="loading" class="u-col u-gap-2" aria-busy="true" aria-label="Loading defaults">
@@ -425,13 +430,24 @@ watch(
             <Skeleton width="100%" height="4rem" border-radius="6px" />
           </div>
           <template v-else>
-            <ErrorAlert :error="catalogError" retry-label="Retry" @retry="settings.refreshDefaults()" />
-            <Message v-if="catalogMessage" severity="success" :closable="false" role="status">
+            <ErrorAlert
+              v-if="catalogError && catalogFeedbackScope !== 'actions'"
+              :error="catalogError"
+              retry-label="Retry"
+              @retry="settings.refreshDefaults()"
+            />
+            <Message
+              v-if="catalogMessage && catalogFeedbackScope === 'seeds'"
+              severity="success"
+              :closable="false"
+              role="status"
+            >
               {{ catalogMessage }}
             </Message>
+
             <dl class="defaults-dl">
               <dt>Catalog hash</dt>
-              <dd><code>{{ defaults?.catalog_hash || 'not loaded' }}</code></dd>
+              <dd><code style="overflow-wrap: anywhere">{{ defaults?.catalog_hash || 'not loaded' }}</code></dd>
               <dt>Skipped</dt>
               <dd>
                 <Tag
@@ -439,65 +455,53 @@ watch(
                   :severity="defaults?.skipped ? 'warn' : 'secondary'"
                 />
               </dd>
-              <dt>Shipped configs</dt>
+              <dt>Shipped</dt>
               <dd>
-                <span v-if="(defaults?.configs?.length ?? 0) === 0" class="u-muted">none</span>
-                <span v-else class="u-flex u-gap-1" style="flex-wrap: wrap">
-                  <Tag
-                    v-for="catalog in defaults?.configs ?? []"
-                    :key="catalog.id"
-                    :value="`${catalog.id} v${catalog.version} (${catalog.scope})`"
-                    severity="info"
-                  />
-                </span>
-              </dd>
-              <dt>Shipped defines</dt>
-              <dd>
-                <span v-if="(defaults?.defines?.length ?? 0) === 0" class="u-muted">none</span>
-                <span v-else class="u-flex u-gap-1" style="flex-wrap: wrap">
-                  <Tag
-                    v-for="define in defaults?.defines ?? []"
-                    :key="define.path"
-                    :value="`${define.path} (${define.format})`"
-                    severity="secondary"
-                  />
-                </span>
+                {{ defaults?.configs?.length ?? 0 }}
+                config{{ (defaults?.configs?.length ?? 0) === 1 ? '' : 's' }},
+                {{ defaults?.defines?.length ?? 0 }}
+                define{{ (defaults?.defines?.length ?? 0) === 1 ? '' : 's' }}
               </dd>
             </dl>
 
-            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-              <Button
-                label="Apply missing seeds"
-                size="small"
-                :loading="catalogBusy === '__apply__'"
-                :disabled="catalogBusy !== null"
-                @click="applyMissing"
-              />
-              <Button
-                label="Skip this catalog version"
-                size="small"
-                severity="secondary"
-                outlined
-                :loading="catalogBusy === '__skip__'"
-                :disabled="catalogBusy !== null"
-                @click="skipCatalog"
-              />
-              <Button
-                label="Reapply all defaults"
-                size="small"
-                severity="warn"
-                outlined
-                :loading="catalogBusy === '__all__'"
-                :disabled="catalogBusy !== null"
-                @click="reapplyAll"
-              />
-              <span class="u-muted" style="font-size: 0.78rem">
-                Apply missing writes only absent leaves; reapply resets selected leaves to shipped
-                defaults; skip suppresses update prompts for this catalog hash.
-              </span>
-            </div>
+            <Panel
+              :header="`Catalog details (${defaults?.configs?.length ?? 0} configs, ${defaults?.defines?.length ?? 0} defines)`"
+              toggleable
+              :collapsed="!catalogDetailsOpen"
+              :toggle-button-props="{
+                ariaLabel: catalogDetailsOpen ? 'Collapse catalog details' : 'Expand catalog details',
+              }"
+              @update:collapsed="(collapsed: boolean) => { catalogDetailsOpen = !collapsed; }"
+            >
+              <template #toggleicon="{ collapsed }">
+                <ChevronRightIcon v-if="collapsed" width="14" height="14" aria-hidden="true" />
+                <ChevronDownIcon v-else width="14" height="14" aria-hidden="true" />
+              </template>
+              <div class="u-col u-gap-2">
+                <div class="u-col u-gap-1">
+                  <strong class="defaults-detail-heading">Shipped configs</strong>
+                  <span v-if="(defaults?.configs?.length ?? 0) === 0" class="u-muted">none</span>
+                  <ul v-else class="defaults-compact-list">
+                    <li v-for="catalog in defaults?.configs ?? []" :key="catalog.id">
+                      <code>{{ catalog.id }}</code>
+                      <span class="u-muted"> v{{ catalog.version }} ({{ catalog.scope }})</span>
+                    </li>
+                  </ul>
+                </div>
+                <div class="u-col u-gap-1">
+                  <strong class="defaults-detail-heading">Shipped defines</strong>
+                  <span v-if="(defaults?.defines?.length ?? 0) === 0" class="u-muted">none</span>
+                  <ul v-else class="defaults-compact-list">
+                    <li v-for="define in defaults?.defines ?? []" :key="define.path">
+                      <code>{{ define.path }}</code>
+                      <span class="u-muted"> ({{ define.format }})</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </Panel>
 
-            <Fieldset v-if="unitSummaries.length > 0" legend="Seed units (from provenance)">
+            <Fieldset v-if="unitSummaries.length > 0" legend="Seed units">
               <ul class="defaults-list">
                 <li
                   v-for="unit in unitSummaries"
@@ -681,6 +685,73 @@ watch(
         </div>
       </template>
     </Card>
+
+    <Card>
+      <template #title>Catalog actions</template>
+      <template #content>
+        <div class="u-col u-gap-3">
+          <ErrorAlert
+            v-if="catalogError && catalogFeedbackScope === 'actions'"
+            :error="catalogError"
+            retry-label="Retry"
+            @retry="settings.refreshDefaults()"
+          />
+          <Message
+            v-if="catalogMessage && catalogFeedbackScope === 'actions'"
+            severity="success"
+            :closable="false"
+            role="status"
+          >
+            {{ catalogMessage }}
+          </Message>
+          <p class="u-muted" style="margin: 0; font-size: 0.82rem">
+            Maintenance actions for the shipped seed catalogs. These never delete chats,
+            characters, universes, lorebooks, connections, or secrets.
+          </p>
+          <div class="catalog-action">
+            <Button
+              label="Apply missing seeds"
+              size="small"
+              :loading="catalogBusy === '__apply__'"
+              :disabled="catalogBusy !== null"
+              @click="applyMissing"
+            />
+            <span class="u-muted catalog-action__help">
+              Writes only seed leaves that are absent from the profile; existing values stay
+              unchanged.
+            </span>
+          </div>
+          <div class="catalog-action">
+            <Button
+              label="Skip this catalog version"
+              size="small"
+              severity="secondary"
+              outlined
+              :loading="catalogBusy === '__skip__'"
+              :disabled="catalogBusy !== null"
+              @click="skipCatalog"
+            />
+            <span class="u-muted catalog-action__help">
+              Suppresses seed update prompts for this catalog hash; no values are changed.
+            </span>
+          </div>
+          <div class="catalog-action">
+            <Button
+              label="Reapply all defaults"
+              size="small"
+              severity="danger"
+              :loading="catalogBusy === '__all__'"
+              :disabled="catalogBusy !== null"
+              @click="reapplyAll"
+            />
+            <span class="u-muted catalog-action__help">
+              Resets every seeded leaf to the shipped default. Edited values are replaced and cannot
+              be recovered; the confirmation dialog names the effect before anything changes.
+            </span>
+          </div>
+        </div>
+      </template>
+    </Card>
   </SettingsEditorShell>
 </template>
 
@@ -697,6 +768,33 @@ watch(
 }
 .defaults-dl dd {
   margin: 0;
+}
+.defaults-detail-heading {
+  font-size: 0.82rem;
+}
+.defaults-compact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.8rem;
+}
+.catalog-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  min-width: 0;
+}
+.catalog-action :deep(.p-button) {
+  flex: 0 0 auto;
+}
+.catalog-action__help {
+  flex: 1 1 14rem;
+  min-width: 0;
+  font-size: 0.8rem;
 }
 .defaults-list {
   list-style: none;

@@ -309,17 +309,16 @@ func TestInvitationAcceptFlow(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	adminClient := newJarClient(t)
 	h.setupAdmin(t, adminClient)
-	h.switchToMulti(t, adminClient)
 
 	resp := h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{
-		"username": "Bob", "is_admin": false,
+		"username": "Bob", "is_admin": false, "invite": true,
 	})
 	resp.expect(t, http.StatusOK)
 	var created struct {
 		Account testAccount `json:"account"`
 	}
 	resp.decode(t, &created)
-	if created.Account.Username != "bob" || created.Account.HasPassword || !created.Account.Active || created.Account.IsAdmin {
+	if created.Account.Username != "bob" || created.Account.HasPassword || created.Account.Active || created.Account.IsAdmin {
 		t.Fatalf("created account = %+v", created.Account)
 	}
 
@@ -353,6 +352,9 @@ func TestInvitationAcceptFlow(t *testing.T) {
 	}
 	resp = h.jsonReq(t, bobClient, http.MethodGet, "/account", nil)
 	resp.expect(t, http.StatusOK)
+	if !sess.Account.Active {
+		t.Fatalf("accept did not activate account: %+v", sess.Account)
+	}
 
 	// Invitation token cannot be reused.
 	resp = h.jsonReq(t, newRawClient(), http.MethodPost, "/invitations/accept", map[string]any{

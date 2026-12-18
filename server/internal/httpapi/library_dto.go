@@ -94,9 +94,17 @@ type LorebookUpdateRequest struct {
 	lorebook.BookInput
 }
 
-// LorebookEntriesResponse is GET/POST /lorebooks/{id}/entries.
+// LorebookEntriesResponse is GET/POST /lorebooks/{id}/entries and
+// POST /lorebooks/{id}/entries/reorder.
 type LorebookEntriesResponse struct {
 	Entries []lorebook.EntryRecord `json:"entries"`
+}
+
+// LorebookEntriesReorderRequest is POST /lorebooks/{id}/entries/reorder.
+// EntryIDs must be a complete permutation of the book's entry ids.
+type LorebookEntriesReorderRequest struct {
+	ExpectedRevision int64    `json:"expected_revision"`
+	EntryIDs         []string `json:"entry_ids"`
 }
 
 // LorebookEntryResponse is POST /lorebooks/{id}/entries and PUT entry.

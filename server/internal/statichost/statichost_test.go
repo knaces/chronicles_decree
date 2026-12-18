@@ -226,6 +226,28 @@ func TestHTMLFallback(t *testing.T) {
 	}
 }
 
+func TestAcceptsHTML(t *testing.T) {
+	cases := []struct {
+		accept string
+		want   bool
+	}{
+		{"text/html", true},
+		{"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", true},
+		{"TEXT/HTML;Q=0.1", true},
+		{"application/json", false},
+		{"*/*", false},
+		{"", false},
+		{"text/html;q=0", false},
+		{"text/html;q=0.0, application/json", false},
+		{"application/json, text/html; q=0.5", true},
+	}
+	for _, tc := range cases {
+		if got := AcceptsHTML(tc.accept); got != tc.want {
+			t.Errorf("AcceptsHTML(%q) = %v, want %v", tc.accept, got, tc.want)
+		}
+	}
+}
+
 func TestAssetsNeverFallbackToIndex(t *testing.T) {
 	fx := newFixture(t)
 	h := New(Config{Root: fx.root, Default: "default", Fallback: true})

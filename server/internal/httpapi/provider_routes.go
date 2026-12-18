@@ -36,6 +36,8 @@ func RegisterProviderRoutes(reg *Registry, deps Deps) {
 		"List provider models enriched with model metadata", AccessSession, h.listAPIModels)
 	Register[NoRequest, ProvidersResponse](reg, http.MethodGet, "/apis/{id}/providers",
 		"List upstream providers for an aggregate router", AccessSession, h.listAPIProviders)
+	Register[Empty, TestConnectionResponse](reg, http.MethodPost, "/apis/{id}/test",
+		"Probe a stored API configuration", AccessSession, h.testAPI)
 
 	Register[NoRequest, ConnectionsResponse](reg, http.MethodGet, "/connections",
 		"List connections (optional api_id filter)", AccessSession, h.listConnections)
@@ -297,6 +299,10 @@ func (h *handlers) deleteConnection(c *Call, req DeleteRequest) (Empty, error) {
 	return Empty{}, nil
 }
 
+func testConnectionResponseFrom(result provider.HealthResult) TestConnectionResponse {
+	return TestConnectionResponse{OK: result.OK, LatencyMS: result.LatencyMS, Error: result.Error}
+}
+
 func (h *handlers) testConnection(c *Call, _ Empty) (TestConnectionResponse, error) {
 	if err := requireProvidersSpace(c); err != nil {
 		return TestConnectionResponse{}, err
@@ -305,7 +311,18 @@ func (h *handlers) testConnection(c *Call, _ Empty) (TestConnectionResponse, err
 	if err != nil {
 		return TestConnectionResponse{}, err
 	}
-	return TestConnectionResponse{OK: result.OK, LatencyMS: result.LatencyMS, Error: result.Error}, nil
+	return testConnectionResponseFrom(result), nil
+}
+
+func (h *handlers) testAPI(c *Call, _ Empty) (TestConnectionResponse, error) {
+	if err := requireProvidersSpace(c); err != nil {
+		return TestConnectionResponse{}, err
+	}
+	result, err := c.Space.Providers.TestAPI(c.Context, c.Params["id"])
+	if err != nil {
+		return TestConnectionResponse{}, err
+	}
+	return testConnectionResponseFrom(result), nil
 }
 
 func (h *handlers) lookupModel(c *Call, _ NoRequest) (LookupResponse, error) {

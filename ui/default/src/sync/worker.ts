@@ -61,6 +61,7 @@ import { clearProfileCaches, resyncChat } from './resync';
 import {
   createRetryableBoot,
   shouldReconcileChatOnJob,
+  toCloneSafe,
 } from './worker-core';
 import type { JobReconcileInfo } from './worker-core';
 import { createRpcMethods } from './rpc-methods';
@@ -1027,6 +1028,9 @@ async function refreshAuth(opts: { forceResync?: boolean } = {}): Promise<void> 
         ? 'needs_setup'
         : 'anonymous';
 
+    // AuthStatusResponse carries derived mode/login_required/auto_login/
+    // user_count from account rows; status mirrors only summary fields while
+    // authStatus keeps the full shape for store derivation.
     await setStatus({
       state: nextState,
       authStatus,
@@ -1175,7 +1179,7 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
       kind: 'rpc-result',
       id: request.id,
       ok: true,
-      data,
+      data: toCloneSafe(data, 'response'),
     };
     port.postMessage(response);
   } catch (err) {

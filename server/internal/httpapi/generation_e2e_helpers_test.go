@@ -339,6 +339,7 @@ func newE2EFixture(t *testing.T) *e2eFixture {
 	}
 
 	apiRow, err := sp.Providers.CreateAPI(ctx, provider.APIInput{
+		Name:           "E2E API",
 		Protocol:       "openai",
 		BaseURL:        fake.URL(),
 		EndpointMode:   "api",

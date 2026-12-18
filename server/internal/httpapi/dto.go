@@ -43,18 +43,21 @@ type CapabilitiesResponse struct {
 	Features     map[string]bool `json:"features"`
 }
 
-// AuthStatusResponse is GET /auth/status.
+// AuthStatusResponse is GET /auth/status. Mode, login_required, and auto_login
+// are derived from account rows, never stored.
 type AuthStatusResponse struct {
-	Mode            string   `json:"mode"`
-	HasAccounts     bool     `json:"has_accounts"`
-	SetupAllowed    bool     `json:"setup_allowed"`
-	Authenticated   bool     `json:"authenticated"`
-	SingleAccountID string   `json:"single_account_id,omitempty"`
-	Account         *Account `json:"account,omitempty"`
+	Mode          string   `json:"mode"`
+	HasAccounts   bool     `json:"has_accounts"`
+	UserCount     int64    `json:"user_count"`
+	LoginRequired bool     `json:"login_required"`
+	AutoLogin     bool     `json:"auto_login"`
+	SetupAllowed  bool     `json:"setup_allowed"`
+	Authenticated bool     `json:"authenticated"`
+	Account       *Account `json:"account,omitempty"`
 }
 
-// SetupRequest is POST /auth/setup. Password is required in multi mode and
-// optional in single mode (passwordless single admin).
+// SetupRequest is POST /auth/setup. Password is optional; empty creates a
+// passwordless admin (sole active passwordless admin auto-enters on loopback).
 type SetupRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password,omitempty"`
@@ -109,24 +112,39 @@ type ChangePasswordRequest struct {
 	NewPassword     string `json:"new_password"`
 }
 
+// ClearPasswordRequest is POST /account/password/clear. CurrentPassword is
+// required when the account currently has a password.
+type ClearPasswordRequest struct {
+	CurrentPassword string `json:"current_password,omitempty"`
+}
+
 // AccountsResponse is GET /admin/accounts.
 type AccountsResponse struct {
 	Accounts []Account `json:"accounts"`
 }
 
-// CreateAccountRequest is POST /admin/accounts.
+// CreateAccountRequest is POST /admin/accounts. An active account requires
+// Password; Invite creates an inactive passwordless account pending
+// invitation acceptance. ActorPassword sets the acting admin's own password
+// in the same transaction when the actor has none.
 type CreateAccountRequest struct {
-	Username string `json:"username"`
-	IsAdmin  bool   `json:"is_admin"`
+	Username      string `json:"username"`
+	IsAdmin       bool   `json:"is_admin"`
+	Password      string `json:"password,omitempty"`
+	Invite        bool   `json:"invite,omitempty"`
+	ActorPassword string `json:"actor_password,omitempty"`
 }
 
 // UpdateAccountRequest is PATCH /admin/accounts/{id}. Nil fields are unchanged.
+// ClearPassword clears the target password when it is the sole account row and
+// is mutually exclusive with Password.
 type UpdateAccountRequest struct {
 	ExpectedRevision int64   `json:"expected_revision"`
 	Username         *string `json:"username,omitempty"`
 	IsAdmin          *bool   `json:"is_admin,omitempty"`
 	Active           *bool   `json:"active,omitempty"`
 	Password         *string `json:"password,omitempty"`
+	ClearPassword    bool    `json:"clear_password,omitempty"`
 }
 
 // DeleteAccountRequest is DELETE /admin/accounts/{id}.
@@ -146,14 +164,11 @@ type SystemConfigResponse struct {
 	Revision int64          `json:"revision"`
 }
 
-// SystemConfigPatchRequest is PATCH /admin/system-config. SingleAccountID is
-// required when the patch switches auth.mode from multi to single and names
-// the active-admin account admitted in single mode.
+// SystemConfigPatchRequest is PATCH /admin/system-config.
 type SystemConfigPatchRequest struct {
 	ExpectedRevision int64          `json:"expected_revision"`
 	Patch            map[string]any `json:"patch,omitempty"`
 	Clear            []string       `json:"clear,omitempty"`
-	SingleAccountID  string         `json:"single_account_id,omitempty"`
 }
 
 // SystemConfigPatchResponse is the PATCH /admin/system-config response.

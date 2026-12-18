@@ -8,6 +8,7 @@ import {
   Panel,
   Textarea,
 } from 'openvue';
+import { ChevronDownIcon, ChevronRightIcon } from '@/design';
 import { useCollectionsStore, useGuidedStore } from '@/stores';
 import type { InstructionSet, Scenario } from '@/contracts/wire.generated';
 import { universeHostContext } from '../../guided/guided-entry';
@@ -26,6 +27,7 @@ import {
 } from '../collection-helpers';
 import InstructionSetList from './InstructionSetList.vue';
 import { useSyncedTextList } from '../useSyncedTextList';
+import CanonicalNameFields from '../CanonicalNameFields.vue';
 
 // Universe General section (real universe.CardData shape): identity/tags on
 // the card, note and prompt examples under `data`, instruction sets,
@@ -46,6 +48,20 @@ const data = computed<Record<string, unknown>>(() =>
 const scenarios = computed<Scenario[]>(() => asArray<Scenario>(data.value.scenarios));
 const instructionSets = computed<InstructionSet[]>(() => asArray<InstructionSet>(data.value.instructions));
 const postInstructions = computed<InstructionSet[]>(() => asArray<InstructionSet>(data.value.post_instructions));
+const instructionSetsCollapsed = ref(false);
+const postInstructionsCollapsed = ref(false);
+const displayName = computed(() => (typeof value.value.name === 'string' ? value.value.name : ''));
+const createdDate = computed(() =>
+  typeof value.value.created_date === 'string' ? value.value.created_date : '',
+);
+
+function setDisplayName(next: string): void {
+  setField('name', next);
+}
+
+function setCreatedDate(next: string): void {
+  setField('created_date', next);
+}
 
 function setField(path: string, next: unknown): void {
   collections.setField('universes', path, next);
@@ -202,19 +218,14 @@ function openGuided(hint?: GuidedHostHint): void {
   <div class="u-col u-gap-3">
     <Fieldset legend="General">
       <div class="u-col u-gap-3">
-        <div class="u-col u-gap-1">
-          <label :for="fieldDomId('name')">Name <span aria-hidden="true">*</span></label>
-          <InputText
-            :id="fieldDomId('name')"
-            data-field="name"
-            :model-value="String(value.name ?? '')"
-            @update:model-value="(next: string | undefined) => setField('name', next ?? '')"
-          />
-          <small class="u-muted">
-            On save the server stamps the canonical date-code name; display names never start
-            with a date code.
-          </small>
-        </div>
+        <CanonicalNameFields
+          :name="displayName"
+          :date="createdDate"
+          :name-id="fieldDomId('name')"
+          :date-id="fieldDomId('created_date')"
+          @update:name="setDisplayName"
+          @update:date="setCreatedDate"
+        />
         <div class="u-col u-gap-1">
           <label :for="fieldDomId('tags')">Tags</label>
           <InputText
@@ -257,24 +268,52 @@ function openGuided(hint?: GuidedHostHint): void {
     </Fieldset>
 
     <Fieldset legend="Instruction sets">
-      <InstructionSetList
-        :model-value="instructionSets"
-        label="Instruction sets"
-        add-label="Add instruction set"
-        path-prefix="data.instructions"
-        @update:model-value="(next) => setField('data.instructions', next)"
-      />
+      <div class="u-col u-gap-2">
+        <div class="u-flex u-gap-2" style="align-items: center; justify-content: flex-end; flex-wrap: wrap">
+          <Button
+            :label="instructionSetsCollapsed ? 'Expand all' : 'Collapse all'"
+            :aria-label="instructionSetsCollapsed ? 'Expand all instruction sets' : 'Collapse all instruction sets'"
+            size="small"
+            severity="secondary"
+            text
+            @click="instructionSetsCollapsed = !instructionSetsCollapsed"
+          />
+        </div>
+        <InstructionSetList
+          :model-value="instructionSets"
+          label="Instruction sets"
+          add-label="Add instruction set"
+          path-prefix="data.instructions"
+          :all-collapsed="instructionSetsCollapsed"
+          @update:all-collapsed="(value) => (instructionSetsCollapsed = value)"
+          @update:model-value="(next) => setField('data.instructions', next)"
+        />
+      </div>
     </Fieldset>
 
     <Fieldset legend="Post instructions">
-      <InstructionSetList
-        :model-value="postInstructions"
-        label="Post instructions"
-        add-label="Add post instruction"
-        empty-text="No post instructions yet."
-        path-prefix="data.post_instructions"
-        @update:model-value="(next) => setField('data.post_instructions', next)"
-      />
+      <div class="u-col u-gap-2">
+        <div class="u-flex u-gap-2" style="align-items: center; justify-content: flex-end; flex-wrap: wrap">
+          <Button
+            :label="postInstructionsCollapsed ? 'Expand all' : 'Collapse all'"
+            :aria-label="postInstructionsCollapsed ? 'Expand all post instructions' : 'Collapse all post instructions'"
+            size="small"
+            severity="secondary"
+            text
+            @click="postInstructionsCollapsed = !postInstructionsCollapsed"
+          />
+        </div>
+        <InstructionSetList
+          :model-value="postInstructions"
+          label="Post instructions"
+          add-label="Add post instruction"
+          empty-text="No post instructions yet."
+          path-prefix="data.post_instructions"
+          :all-collapsed="postInstructionsCollapsed"
+          @update:all-collapsed="(value) => (postInstructionsCollapsed = value)"
+          @update:model-value="(next) => setField('data.post_instructions', next)"
+        />
+      </div>
     </Fieldset>
 
     <Fieldset legend="Scenarios">
@@ -307,6 +346,10 @@ function openGuided(hint?: GuidedHostHint): void {
           :collapsed="expandedKey !== scenarioKey(scenarioIndex)"
           @update:collapsed="(collapsed: boolean) => onScenarioCollapsed(scenarioIndex, collapsed)"
         >
+          <template #toggleicon="{ collapsed }">
+            <ChevronRightIcon v-if="collapsed" width="14" height="14" aria-hidden="true" />
+            <ChevronDownIcon v-else width="14" height="14" aria-hidden="true" />
+          </template>
           <template #header>
             <strong class="u-truncate u-grow">{{ scenario.name || `Scenario ${scenarioIndex + 1}` }}</strong>
           </template>

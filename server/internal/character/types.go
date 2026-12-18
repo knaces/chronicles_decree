@@ -54,6 +54,7 @@ type Sheet struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
 	DisplayName string    `json:"display_name"`
+	CreatedDate string    `json:"created_date"`
 	CreatedBy   string    `json:"created_by"`
 	Version     string    `json:"version"`
 	Tags        []string  `json:"tags"`
@@ -67,12 +68,13 @@ type Sheet struct {
 
 // SheetInput is the create/update/import/export surface for a sheet.
 type SheetInput struct {
-	Name      string    `json:"name"`
-	CreatedBy string    `json:"created_by,omitempty"`
-	Version   string    `json:"version,omitempty"`
-	Tags      []string  `json:"tags,omitempty"`
-	Persona   bool      `json:"persona,omitempty"`
-	Data      SheetData `json:"data"`
+	Name        string    `json:"name"`
+	CreatedDate string    `json:"created_date,omitempty"`
+	CreatedBy   string    `json:"created_by,omitempty"`
+	Version     string    `json:"version,omitempty"`
+	Tags        []string  `json:"tags,omitempty"`
+	Persona     bool      `json:"persona,omitempty"`
+	Data        SheetData `json:"data"`
 }
 
 // PreparedSheet is a normalized and validated sheet import input.

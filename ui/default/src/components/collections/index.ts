@@ -4,11 +4,12 @@
  * `CollectionWorkspace.vue` (props/slots)
  * ---------------------------------------
  * Drives list/detail editing for one collections-store `kind` (or derived
- * `items`). It owns search (debounced), filter chips, sort, count, Add,
- * create-mode pinned row, fixed-height rows with title + one meta line + <=2
- * badges + kebab menu, windowed virtualization above 50 rows, opt-in bulk
- * selection with hidden-selected notes, loading/error/empty/filter-empty
- * states, and row/create switch guards (Save/Discard/Stay + unload guard).
+ * `items`). It owns one workspace header (title/count/search/sort/actions),
+ * the single primary New action, filter chips, fixed-height rows with title +
+ * one meta line + <=2 badges + kebab menu, windowed virtualization above 50
+ * rows, opt-in bulk selection with hidden-selected notes, loading/error/
+ * empty/filter-empty states, and row/create switch guards (Save/Discard/Stay
+ * + unload guard); empty/no-selection text never duplicates the toolbar New.
  *
  * Props:
  *   kind: CollectionKind                     store kind (required)
@@ -59,6 +60,7 @@
 
 export { default as CollectionWorkspace } from './CollectionWorkspace.vue';
 export { default as CollectionEditorShell } from './CollectionEditorShell.vue';
+export { default as CanonicalNameFields } from './CanonicalNameFields.vue';
 export { default as JsonFormEditor } from './JsonFormEditor.vue';
 export { default as JsonFieldEditor } from './JsonFieldEditor.vue';
 export { default as BundleImportExportDialog } from './BundleImportExportDialog.vue';

@@ -480,7 +480,8 @@ func (s *Service) exportEntityItem(ctx context.Context, kind, id string) (any, s
 			return nil, "", err
 		}
 		return universe.CardInput{
-			Name: card.Name, CreatedBy: card.CreatedBy, Version: card.Version, Tags: card.Tags, Data: card.Data,
+			Name: card.Name, CreatedDate: card.CreatedDate, CreatedBy: card.CreatedBy,
+			Version: card.Version, Tags: card.Tags, Data: card.Data,
 		}, card.Name, nil
 	case kindCharacter:
 		sheet, err := s.characters.Get(ctx, id)
@@ -488,8 +489,8 @@ func (s *Service) exportEntityItem(ctx context.Context, kind, id string) (any, s
 			return nil, "", err
 		}
 		return character.SheetInput{
-			Name: sheet.Name, CreatedBy: sheet.CreatedBy, Version: sheet.Version, Tags: sheet.Tags,
-			Persona: sheet.Persona, Data: sheet.Data,
+			Name: sheet.Name, CreatedDate: sheet.CreatedDate, CreatedBy: sheet.CreatedBy,
+			Version: sheet.Version, Tags: sheet.Tags, Persona: sheet.Persona, Data: sheet.Data,
 		}, sheet.Name, nil
 	case kindPromptbook:
 		entry, err := s.promptbook.Get(ctx, id)

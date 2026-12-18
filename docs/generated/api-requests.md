@@ -43,6 +43,25 @@ Type: `ChangePasswordRequest`
 
 Empty JSON object `{}`.
 
+## POST /account/password/clear
+
+- Access: `session`
+- Summary: Clear the current account password when it is the only account
+- Request type: `ClearPasswordRequest`
+- Response type: `Empty`
+
+### Request
+
+Type: `ClearPasswordRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `current_password` | CurrentPassword | `string` | no | - |
+
+### Response
+
+Empty JSON object `{}`.
+
 ## GET /account/sessions
 
 - Access: `session`
@@ -123,7 +142,7 @@ Type: `AccountsResponse`
 ## POST /admin/accounts
 
 - Access: `admin`
-- Summary: Create a passwordless account pending invitation
+- Summary: Create an active passworded account or an inactive invited account
 - Request type: `CreateAccountRequest`
 - Response type: `AccountResponse`
 
@@ -133,7 +152,10 @@ Type: `CreateAccountRequest`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `actor_password` | ActorPassword | `string` | no | - |
+| `invite` | Invite | `bool` | no | - |
 | `is_admin` | IsAdmin | `bool` | yes | - |
+| `password` | Password | `string` | no | - |
 | `username` | Username | `string` | yes | - |
 
 ### Response
@@ -166,7 +188,7 @@ Empty JSON object `{}`.
 ## PATCH /admin/accounts/{id}
 
 - Access: `admin`
-- Summary: Update an account (username, admin flag, active flag, password reset)
+- Summary: Update an account (username, admin flag, active flag, password reset/clear)
 - Request type: `UpdateAccountRequest`
 - Response type: `AccountResponse`
 
@@ -177,6 +199,7 @@ Type: `UpdateAccountRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `active` | Active | `*bool` | no | - |
+| `clear_password` | ClearPassword | `bool` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `is_admin` | IsAdmin | `*bool` | no | - |
 | `password` | Password | `*string` | no | - |
@@ -193,7 +216,7 @@ Type: `AccountResponse`
 ## POST /admin/accounts/{id}/invitations
 
 - Access: `admin`
-- Summary: Create an invitation for a passwordless account
+- Summary: Create an invitation for an inactive passwordless account
 - Request type: `Empty`
 - Response type: `InvitationResponse`
 
@@ -499,7 +522,6 @@ Type: `SystemConfigPatchRequest`
 | `clear` | Clear | `[]string` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `patch` | Patch | `map[string]any` | no | - |
-| `single_account_id` | SingleAccountID | `string` | no | - |
 
 ### Response
 
@@ -551,6 +573,7 @@ Type: `APIInput`
 | `fixed_host` | FixedHost | `string` | no | - |
 | `fixed_port` | FixedPort | `int` | no | - |
 | `max_concurrency` | MaxConcurrency | `int` | yes | - |
+| `name` | Name | `string` | yes | - |
 | `protocol` | Protocol | `string` | yes | - |
 | `secret_name` | SecretName | `string` | no | - |
 
@@ -622,6 +645,7 @@ Type: `APIPatchRequest`
 | `fixed_host` | FixedHost | `*string` | no | - |
 | `fixed_port` | FixedPort | `*int` | no | - |
 | `max_concurrency` | MaxConcurrency | `*int` | no | - |
+| `name` | Name | `*string` | no | - |
 | `protocol` | Protocol | `*string` | no | - |
 | `secret_name` | SecretName | `*string` | no | - |
 
@@ -690,6 +714,27 @@ Type: `ProvidersResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `providers` | Providers | `[]ProviderInfoDTO` | yes | nested shape: ProviderInfoDTO |
+
+## POST /apis/{id}/test
+
+- Access: `session`
+- Summary: Probe a stored API configuration
+- Request type: `Empty`
+- Response type: `TestConnectionResponse`
+
+### Request
+
+Optional empty JSON object `{}`; the request body may be omitted or `{}`.
+
+### Response
+
+Type: `TestConnectionResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `error` | Error | `string` | no | - |
+| `latency_ms` | LatencyMS | `int64` | yes | - |
+| `ok` | OK | `bool` | yes | - |
 
 ## POST /auth/login
 
@@ -782,7 +827,7 @@ Type: `SessionResponse`
 ## GET /auth/status
 
 - Access: `public`
-- Summary: Auth mode, setup availability, and current session state
+- Summary: Derived auth state, setup availability, and current session state
 - Request type: `NoRequest`
 - Response type: `AuthStatusResponse`
 
@@ -798,10 +843,12 @@ Type: `AuthStatusResponse`
 |---|---|---|---|---|
 | `account` | Account | `*Account` | no | nested shape: Account |
 | `authenticated` | Authenticated | `bool` | yes | - |
+| `auto_login` | AutoLogin | `bool` | yes | - |
 | `has_accounts` | HasAccounts | `bool` | yes | - |
+| `login_required` | LoginRequired | `bool` | yes | - |
 | `mode` | Mode | `string` | yes | - |
 | `setup_allowed` | SetupAllowed | `bool` | yes | - |
-| `single_account_id` | SingleAccountID | `string` | no | - |
+| `user_count` | UserCount | `int64` | yes | - |
 
 ## POST /auth/step-up
 
@@ -965,6 +1012,7 @@ Type: `character.SheetInput`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `created_by` | CreatedBy | `string` | no | - |
+| `created_date` | CreatedDate | `string` | no | - |
 | `data` | Data | `character.SheetData` | yes | nested shape: character.SheetData |
 | `name` | Name | `string` | yes | - |
 | `persona` | Persona | `bool` | no | - |
@@ -1031,6 +1079,7 @@ Type: `CharacterUpdateRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `created_by` | CreatedBy | `string` | no | - |
+| `created_date` | CreatedDate | `string` | no | - |
 | `data` | Data | `character.SheetData` | yes | nested shape: character.SheetData |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `name` | Name | `string` | yes | - |
@@ -2656,6 +2705,7 @@ Type: `lorebook.BookInput`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `created_by` | CreatedBy | `string` | no | - |
+| `created_date` | CreatedDate | `string` | no | - |
 | `name` | Name | `string` | yes | - |
 | `tags` | Tags | `[]string` | no | - |
 | `version` | Version | `string` | no | - |
@@ -2721,6 +2771,7 @@ Type: `LorebookUpdateRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `created_by` | CreatedBy | `string` | no | - |
+| `created_date` | CreatedDate | `string` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `name` | Name | `string` | yes | - |
 | `tags` | Tags | `[]string` | no | - |
@@ -2777,6 +2828,30 @@ Type: `LorebookEntryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `entry` | Entry | `lorebook.EntryRecord` | yes | nested shape: lorebook.EntryRecord |
+
+## POST /lorebooks/{id}/entries/reorder
+
+- Access: `session`
+- Summary: Reorder a lorebook's entries (complete id permutation with book revision CAS)
+- Request type: `LorebookEntriesReorderRequest`
+- Response type: `LorebookEntriesResponse`
+
+### Request
+
+Type: `LorebookEntriesReorderRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `entry_ids` | EntryIDs | `[]string` | yes | - |
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+
+### Response
+
+Type: `LorebookEntriesResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `entries` | Entries | `[]lorebook.EntryRecord` | yes | nested shape: lorebook.EntryRecord |
 
 ## DELETE /lorebooks/{id}/entries/{entryId}
 
@@ -3631,6 +3706,7 @@ Type: `universe.CardInput`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `created_by` | CreatedBy | `string` | no | - |
+| `created_date` | CreatedDate | `string` | no | - |
 | `data` | Data | `universe.CardData` | yes | nested shape: universe.CardData |
 | `name` | Name | `string` | yes | - |
 | `tags` | Tags | `[]string` | no | - |
@@ -3696,6 +3772,7 @@ Type: `UniverseUpdateRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `created_by` | CreatedBy | `string` | no | - |
+| `created_date` | CreatedDate | `string` | no | - |
 | `data` | Data | `universe.CardData` | yes | nested shape: universe.CardData |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `name` | Name | `string` | yes | - |
@@ -3843,6 +3920,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `fixed_port` | FixedPort | `int` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `max_concurrency` | MaxConcurrency | `int` | yes | - |
+| `name` | Name | `string` | yes | - |
 | `protocol` | Protocol | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
 | `secret_name` | SecretName | `string` | yes | - |
@@ -4432,6 +4510,7 @@ Nested struct shapes referenced by route request and response field tables.
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `created_by` | CreatedBy | `string` | yes | - |
+| `created_date` | CreatedDate | `string` | yes | - |
 | `data` | Data | `character.SheetData` | yes | nested shape: character.SheetData |
 | `display_name` | DisplayName | `string` | yes | - |
 | `fingerprint` | Fingerprint | `string` | yes | - |
@@ -4549,6 +4628,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `created_by` | CreatedBy | `string` | yes | - |
+| `created_date` | CreatedDate | `string` | yes | - |
 | `display_name` | DisplayName | `string` | yes | - |
 | `home` | Home | `string` | yes | - |
 | `id` | ID | `string` | yes | - |
@@ -4785,6 +4865,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `created_by` | CreatedBy | `string` | yes | - |
+| `created_date` | CreatedDate | `string` | yes | - |
 | `data` | Data | `universe.CardData` | yes | nested shape: universe.CardData |
 | `display_name` | DisplayName | `string` | yes | - |
 | `fingerprint` | Fingerprint | `string` | yes | - |

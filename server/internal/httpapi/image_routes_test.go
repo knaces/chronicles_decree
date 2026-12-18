@@ -28,6 +28,7 @@ func configureTestImageConnection(t *testing.T, sp *space.Space) provider.Connec
 	t.Helper()
 	ctx := context.Background()
 	apiRow, err := sp.Providers.CreateAPI(ctx, provider.APIInput{
+		Name:           "Image API",
 		Protocol:       "openai",
 		BaseURL:        "http://127.0.0.1:1/v1",
 		EndpointMode:   "api",
@@ -237,6 +238,7 @@ func TestChatImageRoutesProductionIntegration(t *testing.T) {
 	upstream, calls := newImageFakeUpstream(t, png)
 
 	apiRow, err := sp.Providers.CreateAPI(ctx, provider.APIInput{
+		Name:           "Image API",
 		Protocol:       "openai",
 		BaseURL:        upstream.URL,
 		EndpointMode:   "api",

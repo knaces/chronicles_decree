@@ -339,6 +339,133 @@ export function detectImageMime(data) {
   return null;
 }
 
+// --- Entity identity (mirrors server/internal/identity) ----------------------
+// Canonical name: <code>[<symbol>]_<display> where code is a 3-char base36
+// ((YY*366)+dayOfYear) UTC date code and symbol is an optional slot.
+
+const IDENTITY_PREFIX_RE = /^[0-9@A-Z]{3,4}_/;
+const IDENTITY_BASE36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const IDENTITY_SYMBOLS = '0123456789@ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+function identityBase36(value, width) {
+  let v = value;
+  if (v <= 0) return '0'.repeat(width);
+  let out = '';
+  while (v > 0) {
+    out = IDENTITY_BASE36[v % 36] + out;
+    v = Math.floor(v / 36);
+  }
+  return out.padStart(width, '0');
+}
+
+function identityParseBase36(text) {
+  let value = 0;
+  for (const ch of String(text ?? '')) {
+    const index = IDENTITY_BASE36.indexOf(ch);
+    if (index === -1) return null;
+    value = value * 36 + index;
+  }
+  return value;
+}
+
+/** 3-char base36 date code ((YY*366)+dayOfYear) in UTC. */
+export function identityDateCode(date = new Date()) {
+  const year = date.getUTCFullYear();
+  const start = Date.UTC(year, 0, 1);
+  const dayOfYear = Math.floor((Date.UTC(year, date.getUTCMonth(), date.getUTCDate()) - start) / 86400000) + 1;
+  return identityBase36((year % 100) * 366 + dayOfYear, 3);
+}
+
+/** YYYY-MM-DD UTC date. */
+export function identityFormatDate(date) {
+  const y = String(date.getUTCFullYear()).padStart(4, '0');
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function identityHasPrefix(name) {
+  return IDENTITY_PREFIX_RE.test(String(name ?? ''));
+}
+
+export function identityCodeOf(name) {
+  const m = IDENTITY_PREFIX_RE.exec(String(name ?? ''));
+  return m ? m[0].slice(0, -1) : '';
+}
+
+export function identityDisplayName(name) {
+  return String(name ?? '').replace(IDENTITY_PREFIX_RE, '');
+}
+
+export function identityCanonical(code, display) {
+  const c = String(code ?? '').trim();
+  const d = String(display ?? '').trim();
+  return c ? `${c}_${d}` : d;
+}
+
+/** Decodes a 3+ char date code back to YYYY-MM-DD UTC ('' when invalid). */
+export function identityCodeToDate(codeRaw) {
+  const code = String(codeRaw ?? '').trim();
+  if (code.length < 3) return '';
+  const value = identityParseBase36(code.slice(0, 3));
+  if (value === null || value <= 0) return '';
+  let year = Math.floor(value / 366);
+  let day = value % 366;
+  if (day === 0) {
+    year -= 1;
+    day = 366;
+  }
+  if (year < 0 || year > 99 || day < 1 || day > 366) return '';
+  const t = new Date(Date.UTC(2000 + year, 0, 1));
+  t.setUTCDate(t.getUTCDate() + day - 1);
+  if (t.getUTCFullYear() !== 2000 + year) return '';
+  return identityFormatDate(t);
+}
+
+/** YYYY-MM-DD UTC date decoded from a canonical name's date code ('' if none). */
+export function identityCreatedDate(name) {
+  const code = identityCodeOf(name);
+  if (code.length < 3) return '';
+  return identityCodeToDate(code.slice(0, 3));
+}
+
+/** Validates created_date (YYYY-MM-DD, 2000..2099, representable date code). */
+export function identityParseCreatedDate(raw) {
+  const s = String(raw ?? '').trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return { error: `created_date ${JSON.stringify(raw)} must be a real YYYY-MM-DD date` };
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const t = new Date(Date.UTC(year, month - 1, day));
+  if (t.getUTCFullYear() !== year || t.getUTCMonth() !== month - 1 || t.getUTCDate() !== day) {
+    return { error: `created_date ${JSON.stringify(raw)} must be a real YYYY-MM-DD date` };
+  }
+  if (year < 2000 || year > 2099) {
+    return { error: `created_date ${JSON.stringify(raw)} must be between 2000-01-01 and 2099-12-31` };
+  }
+  const code = identityDateCode(t);
+  if (identityCodeToDate(code) !== s) {
+    return { error: `created_date ${JSON.stringify(raw)} is not representable as a date code` };
+  }
+  return { code, date: s };
+}
+
+/** First free canonical name for display under code (plain then code+symbol). */
+export function identityAllocate(code, display, taken) {
+  const c = String(code ?? '').trim();
+  const d = String(display ?? '').trim();
+  if (!c) return null;
+  if (!taken) return identityCanonical(c, d);
+  const plain = identityCanonical(c, d);
+  if (!taken(plain)) return plain;
+  for (const sym of IDENTITY_SYMBOLS) {
+    const candidate = identityCanonical(c + sym, d);
+    if (!taken(candidate)) return candidate;
+  }
+  return null;
+}
+
 export function makeSvgBuffer(title = 'Mock image', subtitle = '', hue = 210, width = 512, height = 512) {
   const escapeXml = (text) =>
     String(text ?? '')

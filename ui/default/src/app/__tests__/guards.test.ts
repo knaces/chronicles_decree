@@ -3,6 +3,7 @@ import {
   DEFAULT_LIBRARY_KIND,
   LIBRARY_KINDS,
   normalizeLibraryKind,
+  resolveAdminRedirect,
   resolveAuthRedirect,
   routeLayout,
   safeRedirectTarget,
@@ -84,6 +85,25 @@ describe('resolveAuthRedirect', () => {
       resolveAuthRedirect({ path: '/invite/tok', fullPath: '/invite/tok', meta: { public: true } }, AUTHED),
     ).toBe('/');
     expect(resolveAuthRedirect(PRIVATE_ROUTE, AUTHED)).toBeNull();
+  });
+});
+
+const ADMIN_ROUTE: GuardRouteLike = {
+  path: '/users',
+  fullPath: '/users',
+  meta: { layout: 'shell', adminOnly: true },
+};
+
+describe('resolveAdminRedirect', () => {
+  it('redirects authenticated non-admins away from admin-only routes', () => {
+    expect(resolveAdminRedirect(ADMIN_ROUTE, true, false)).toBe('/');
+    expect(resolveAdminRedirect(ADMIN_ROUTE, true, true)).toBeNull();
+  });
+
+  it('ignores non-admin routes and unauthenticated requests (auth guard owns login)', () => {
+    expect(resolveAdminRedirect(PRIVATE_ROUTE, true, false)).toBeNull();
+    expect(resolveAdminRedirect(ADMIN_ROUTE, false, false)).toBeNull();
+    expect(resolveAdminRedirect(ADMIN_ROUTE, false, true)).toBeNull();
   });
 });
 

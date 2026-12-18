@@ -573,6 +573,11 @@ export function createRpcMethods(): (
         await ctx.refreshAuth();
         return res;
       }
+      case 'account.password.clear': {
+        const res = await requestRoute('account.password.clear', { body: reqBody(p) });
+        await ctx.refreshAuth();
+        return res;
+      }
       case 'account.sessions.list': {
         const res = await requestRoute<AccountSessionsResponse>('account.sessions.list');
         await replaceRecords(
@@ -1236,6 +1241,13 @@ export function createRpcMethods(): (
         return updateRecord('api', reqString(p, 'id'), reqBody(p));
       case 'providers.apis.delete':
         return deleteRecord('api', reqString(p, 'id'), reqBody(p));
+      case 'providers.apis.test': {
+        const id = reqString(p, 'id');
+        return requestRoute('apis.test', {
+          params: { id },
+          body: optBody(p) ?? {},
+        });
+      }
       case 'providers.apis.connections.list': {
         const apiId = reqString(p, 'apiId');
         return requestRoute<ConnectionsResponse>('apis.connections.list', {
@@ -1498,6 +1510,18 @@ export function createRpcMethods(): (
         await putRecord('lorebook_entry', res.entry.id, res.entry);
         return res.entry;
       }
+      case 'library.lorebooks.entries.reorder': {
+        const bookId = reqString(p, 'bookId');
+        const res = await requestRoute<LorebookEntriesResponse>('lorebooks.entries.reorder', {
+          params: { id: bookId },
+          body: reqBody(p),
+        });
+        await putRecords(
+          'lorebook_entry',
+          res.entries.map((entry) => ({ id: entry.id, data: entry })),
+        );
+        return { items: res.entries };
+      }
       case 'library.lorebooks.entries.delete': {
         const bookId = reqString(p, 'bookId');
         const entryId = reqString(p, 'entryId');
@@ -1686,6 +1710,9 @@ export function createRpcMethods(): (
           body: reqBody(p),
         });
         await putRecord('account', res.account.id, res.account);
+        // Derived auth flags/user count and the actor's password can change in
+        // the same transaction (actor_password); refresh the worker status.
+        await ctx.refreshAuth();
         return res.account;
       }
       case 'admin.accounts.update': {
@@ -1695,6 +1722,7 @@ export function createRpcMethods(): (
           body: reqBody(p),
         });
         await putRecord('account', res.account.id, res.account);
+        await ctx.refreshAuth();
         return res.account;
       }
       case 'admin.accounts.delete': {
@@ -1704,6 +1732,7 @@ export function createRpcMethods(): (
           body: reqBody(p),
         });
         await removeRecord('account', id);
+        await ctx.refreshAuth();
         return res;
       }
       case 'admin.accounts.invite': {
@@ -1733,9 +1762,6 @@ export function createRpcMethods(): (
           { body: reqBody(p) },
         );
         await mirrorSingleton('system_config', res);
-        // Mode switches apply live; refresh session/mode state (and resync the
-        // profile when the selected single admin changes).
-        await ctx.refreshAuth();
         return res;
       }
       case 'admin.status.get':

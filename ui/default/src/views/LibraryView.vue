@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, RouterLink, useRoute, useRouter } from 'vue-router';
 import { Button, Message, Skeleton } from 'openvue';
 import { useCollectionsStore, useGuidedStore } from '@/stores';
+import { todayIsoDate } from '@/stores/canonical-name';
 import type { CollectionEntity, CollectionKind } from '@/stores';
 import CollectionWorkspace from '@/components/collections/CollectionWorkspace.vue';
 import UniverseEditor from '@/components/collections/UniverseEditor.vue';
@@ -238,12 +239,14 @@ function createInitial(): Record<string, unknown> {
     case 'universes':
       return {
         name: '',
+        created_date: todayIsoDate(),
         tags: [],
         data: {},
       };
     case 'characters':
       return {
         name: '',
+        created_date: todayIsoDate(),
         tags: [],
         persona: false,
         data: {
@@ -330,6 +333,13 @@ const bundleItems = computed<CollectionEntity[]>(() => {
   const kind = bundleCollectionKind.value;
   return kind ? collections.listFor(kind) : [];
 });
+const bundleEntity = computed<CollectionEntity | null>(() => {
+  const kind = bundleCollectionKind.value;
+  if (!kind) return null;
+  const draft = collections.workspace(kind).draft;
+  if (!draft || !draft.entityId) return null;
+  return { ...(draft.value as Record<string, unknown>), id: draft.entityId } as CollectionEntity;
+});
 
 // --- Route leave guard ------------------------------------------------------
 
@@ -350,49 +360,6 @@ onBeforeRouteLeave((to) => {
 
 <template>
   <div class="lib-view">
-    <header
-      class="u-flex u-gap-2"
-      style="align-items: center; justify-content: space-between; flex-wrap: wrap"
-    >
-      <div class="u-flex u-gap-2" style="align-items: baseline; flex-wrap: wrap">
-        <h1 style="margin: 0; font-size: 1.35rem">{{ pageTitle }}</h1>
-        <span v-if="section" class="u-muted" style="font-size: 0.85rem" role="status" aria-live="polite">
-          <template v-if="loading">Loading...</template>
-          <template v-else>{{ itemCount }} item{{ itemCount === 1 ? '' : 's' }}</template>
-        </span>
-      </div>
-      <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-        <nav aria-label="Library sections" class="u-flex u-gap-1" style="flex-wrap: wrap">
-          <RouterLink
-            v-for="entry in LIBRARY_SECTIONS"
-            :key="entry"
-            :to="`/library/${entry}`"
-            class="lib-tab"
-            :class="{ 'lib-tab--active': section === entry }"
-            :aria-current="section === entry ? 'page' : undefined"
-          >
-            {{ LIBRARY_SECTION_TITLES[entry] }}
-          </RouterLink>
-        </nav>
-        <Button
-          v-if="canCreateGuided"
-          label="New with guided"
-          size="small"
-          severity="secondary"
-          outlined
-          @click="createWithGuided"
-        />
-        <Button
-          v-if="bundleKind"
-          label="Import / Export"
-          size="small"
-          severity="secondary"
-          outlined
-          @click="bundleOpen = true"
-        />
-      </div>
-    </header>
-
     <div class="lib-content">
       <div v-if="!section" class="u-col u-gap-2" style="padding: 0.5rem 0">
         <Message severity="warn" :closable="false">
@@ -439,6 +406,24 @@ onBeforeRouteLeave((to) => {
         :empty-text="emptyText()"
         :delete-note="deleteNote"
       >
+        <template #toolbar>
+          <Button
+            v-if="canCreateGuided"
+            label="New with guided"
+            size="small"
+            severity="secondary"
+            outlined
+            @click="createWithGuided"
+          />
+          <Button
+            v-if="bundleKind"
+            label="Import / Export"
+            size="small"
+            severity="secondary"
+            outlined
+            @click="bundleOpen = true"
+          />
+        </template>
         <template #editor>
           <UniverseEditor v-if="section === 'universes'" />
           <CharacterEditor v-else-if="section === 'characters'" />
@@ -453,6 +438,7 @@ onBeforeRouteLeave((to) => {
       :kind="bundleCollectionKind"
       :bundle-kind="bundleKind"
       :items="bundleItems"
+      :entity="bundleEntity"
       :title="`${pageTitle} bundle import / export`"
     />
 

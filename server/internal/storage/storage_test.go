@@ -49,11 +49,11 @@ func tableNames(t *testing.T, db *DB) []string {
 func TestOpenBaselineAndReopen(t *testing.T) {
 	ctx := context.Background()
 	want := map[Tier][]string{
-		System:  {"account", "auth_audit", "auth_dormant", "auth_state", "invitation", "schema_migration", "session_family", "signing_key", "system_config"},
+		System:  {"account", "auth_audit", "invitation", "schema_migration", "session_family", "signing_key", "system_config"},
 		Profile: {"api_config", "character_sheet", "chat", "connection", "entity_media", "lorebook", "lorebook_entry", "owner_action", "profile_config", "promptbook_entry", "quick_reply", "schema_migration", "secret", "seed_marker", "seed_provenance", "ui_state", "ui_state_event", "ui_state_feed", "universe"},
 		Chat:    {"chat_action", "chat_image", "chat_lorebook", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_store", "party_member", "party_state", "schema_migration", "starred_note"},
 	}
-	wantMaxVersion := map[Tier]int64{System: 3, Profile: 5, Chat: 3}
+	wantMaxVersion := map[Tier]int64{System: 4, Profile: 6, Chat: 3}
 	for tier, expected := range want {
 		t.Run(string(tier), func(t *testing.T) {
 			// Nested path verifies parent directory creation.
@@ -149,6 +149,59 @@ func TestPragmas(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("pragmas: %v", err)
+	}
+}
+
+func TestProfileAPINameMigrationBackfill(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "backfill.db")
+	sqlDB, err := newSQLDB(ctx, path)
+	if err != nil {
+		t.Fatalf("newSQLDB: %v", err)
+	}
+	defer func() { _ = sqlDB.Close() }()
+	migs := tierMigrations[Profile]
+	if len(migs) != 6 {
+		t.Fatalf("profile migrations = %d, want 6", len(migs))
+	}
+	if err := migrate(ctx, sqlDB, migs[:5]); err != nil {
+		t.Fatalf("migrate v5: %v", err)
+	}
+	legacy := []string{
+		`INSERT INTO api_config (id, protocol, base_url, endpoint_mode, fixed_host, fixed_port, auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency, created_at, updated_at, revision)
+			VALUES ('api-mode', 'openai', 'https://api.example.test/v1', 'api', '', 0, 'bearer', '', '', '{}', 1, 1, 1, 1)`,
+		`INSERT INTO api_config (id, protocol, base_url, endpoint_mode, fixed_host, fixed_port, auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency, created_at, updated_at, revision)
+			VALUES ('fixed-mode', 'koboldcpp', '', 'fixed', '127.0.0.1', 5001, 'bearer', '', '', '{}', 1, 1, 1, 1)`,
+	}
+	for _, stmt := range legacy {
+		if _, err := sqlDB.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("insert legacy api row: %v", err)
+		}
+	}
+	if err := migrate(ctx, sqlDB, migs); err != nil {
+		t.Fatalf("migrate v6: %v", err)
+	}
+	rows, err := sqlDB.QueryContext(ctx, `SELECT id, name FROM api_config ORDER BY id`)
+	if err != nil {
+		t.Fatalf("query names: %v", err)
+	}
+	defer rows.Close()
+	names := map[string]string{}
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			t.Fatalf("scan name: %v", err)
+		}
+		names[id] = name
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows: %v", err)
+	}
+	if names["api-mode"] != "https://api.example.test/v1" {
+		t.Fatalf("api-mode backfilled name = %q", names["api-mode"])
+	}
+	if names["fixed-mode"] != "koboldcpp 127.0.0.1:5001" {
+		t.Fatalf("fixed-mode backfilled name = %q", names["fixed-mode"])
 	}
 }
 
@@ -781,8 +834,8 @@ func TestW5ActionAndMediaSchemas(t *testing.T) {
 
 func TestSchemaSQL(t *testing.T) {
 	sys := SchemaSQL(System)
-	if len(sys) != 3 {
-		t.Fatalf("System SchemaSQL len = %d, want 3", len(sys))
+	if len(sys) != 4 {
+		t.Fatalf("System SchemaSQL len = %d, want 4", len(sys))
 	}
 	for _, want := range []string{"schema_migration", "system_config", "account", "session_family", "signing_key", "invitation"} {
 		if !strings.Contains(sys[0], "CREATE TABLE "+want) && !strings.Contains(sys[0], "CREATE TABLE IF NOT EXISTS "+want) {
@@ -798,9 +851,18 @@ func TestSchemaSQL(t *testing.T) {
 	if !strings.Contains(sys[2], "CREATE TABLE auth_dormant") {
 		t.Error("System migration 3 missing auth_dormant")
 	}
+	for _, want := range []string{
+		"DROP TABLE auth_state",
+		"DROP TABLE auth_dormant",
+		"DELETE FROM system_config WHERE key = 'auth.mode'",
+	} {
+		if !strings.Contains(sys[3], want) {
+			t.Errorf("System migration 4 missing %s", want)
+		}
+	}
 	prof := SchemaSQL(Profile)
-	if len(prof) != 5 {
-		t.Fatalf("Profile SchemaSQL len = %d, want 5", len(prof))
+	if len(prof) != 6 {
+		t.Fatalf("Profile SchemaSQL len = %d, want 6", len(prof))
 	}
 	for _, want := range []string{"profile_config", "seed_provenance", "seed_marker"} {
 		if !strings.Contains(prof[0], "CREATE TABLE "+want) {
@@ -829,6 +891,14 @@ func TestSchemaSQL(t *testing.T) {
 	} {
 		if !strings.Contains(prof[3], want) {
 			t.Errorf("Profile migration 4 missing %s", want)
+		}
+	}
+	for _, want := range []string{
+		"ALTER TABLE api_config ADD COLUMN name TEXT NOT NULL DEFAULT ''",
+		"UPDATE api_config SET name = CASE",
+	} {
+		if !strings.Contains(prof[5], want) {
+			t.Errorf("Profile migration 6 missing %s", want)
 		}
 	}
 	chat := SchemaSQL(Chat)

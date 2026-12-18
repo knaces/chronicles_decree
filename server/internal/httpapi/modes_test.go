@@ -2,16 +2,11 @@ package httpapi_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-
-	"chronicles-decree/server/internal/storage"
 )
 
 func edgeRequest(h *testHarness, method, path string, body any, remoteAddr string) *httptest.ResponseRecorder {
@@ -38,52 +33,66 @@ func decodeRec(t *testing.T, rec *httptest.ResponseRecorder, v any) {
 	}
 }
 
-func TestSingleModePasswordlessSetupLoopbackAutoEnter(t *testing.T) {
+func setupPasswordless(t *testing.T, h *testHarness, client *http.Client, username string) testSession {
+	t.Helper()
+	resp := h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{"username": username})
+	resp.expect(t, http.StatusOK)
+	var sess testSession
+	resp.decode(t, &sess)
+	return sess
+}
+
+func assertAuthStatus(t *testing.T, body map[string]any, mode string, userCount float64, hasAccounts, loginRequired, autoLogin bool) {
+	t.Helper()
+	if body["mode"] != mode || body["user_count"] != userCount || body["has_accounts"] != hasAccounts ||
+		body["login_required"] != loginRequired || body["auto_login"] != autoLogin {
+		t.Fatalf("auth status = %v, want mode=%s user_count=%v has_accounts=%v login_required=%v auto_login=%v",
+			body, mode, userCount, hasAccounts, loginRequired, autoLogin)
+	}
+	if _, ok := body["single_account_id"]; ok {
+		t.Fatalf("auth status exposes removed single_account_id: %v", body)
+	}
+}
+
+func TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	client := newJarClient(t)
 
 	resp := h.jsonReq(t, client, http.MethodGet, "/auth/status", nil)
 	resp.expect(t, http.StatusOK)
 	status := resp.mapBody(t)
-	if status["mode"] != "single" || status["has_accounts"] != false || status["setup_allowed"] != true || status["authenticated"] != false {
-		t.Fatalf("fresh single status = %v", status)
+	assertAuthStatus(t, status, "single", 0, false, false, false)
+	if status["setup_allowed"] != true || status["authenticated"] != false {
+		t.Fatalf("fresh status = %v", status)
 	}
 
-	// Single setup accepts a username-only body and creates a passwordless admin.
-	resp = h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{"username": "local"})
-	resp.expect(t, http.StatusOK)
-	var sess testSession
-	resp.decode(t, &sess)
-	if sess.Account.Username != "local" || !sess.Account.IsAdmin || !sess.Account.Active || sess.Account.HasPassword {
+	// Optional setup password: empty password creates a passwordless admin;
+	// a non-empty password enforces minimum length.
+	resp = h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{"username": "short", "password": "short"})
+	resp.expect(t, http.StatusBadRequest)
+	if e := resp.errorBody(t); e.Code != "validation" {
+		t.Fatalf("short setup password code = %q", e.Code)
+	}
+	sess := setupPasswordless(t, h, client, "local")
+	if sess.Account.HasPassword || !sess.Account.IsAdmin || !sess.Account.Active {
 		t.Fatalf("passwordless setup account = %+v", sess.Account)
 	}
-	for _, name := range []string{"cd_access", "cd_refresh", "cd_device"} {
-		if cookieValues(resp)[name] == "" {
-			t.Fatalf("passwordless setup missing cookie %s", name)
-		}
-	}
-	var designated string
-	if err := h.sysDB.Read(context.Background(), func(tx storage.Tx) error {
-		return tx.QueryRow(context.Background(), `SELECT single_account_id FROM auth_state WHERE id = 1`).Scan(&designated)
-	}); err != nil {
-		t.Fatalf("read auth_state: %v", err)
-	}
-	if designated != sess.Account.ID {
-		t.Fatalf("single_account_id = %q, want %q", designated, sess.Account.ID)
+
+	resp = h.jsonReq(t, client, http.MethodGet, "/auth/status", nil)
+	resp.expect(t, http.StatusOK)
+	status = resp.mapBody(t)
+	assertAuthStatus(t, status, "single", 1, true, false, true)
+	if status["setup_allowed"] != false || status["authenticated"] != true {
+		t.Fatalf("post-setup status = %v", status)
 	}
 
-	// A fresh loopback client without cookies auto-enters via /auth/status with
-	// a real session family + cookies.
+	// Fresh loopback client auto-enters via /auth/status with a real session.
 	fresh := newJarClient(t)
 	resp = h.jsonReq(t, fresh, http.MethodGet, "/auth/status", nil)
 	resp.expect(t, http.StatusOK)
 	body := resp.mapBody(t)
-	if body["authenticated"] != true || body["mode"] != "single" || body["single_account_id"] != sess.Account.ID {
+	if body["authenticated"] != true || body["account"].(map[string]any)["id"] != sess.Account.ID {
 		t.Fatalf("auto-enter status = %v", body)
-	}
-	acct, _ := body["account"].(map[string]any)
-	if acct == nil || acct["id"] != sess.Account.ID {
-		t.Fatalf("auto-enter status account = %v", body["account"])
 	}
 	if cookieValues(resp)["cd_access"] == "" || cookieValues(resp)["cd_refresh"] == "" || cookieValues(resp)["cd_device"] == "" {
 		t.Fatalf("auto-enter status did not set session cookies: %s", rawSetCookies(resp))
@@ -91,27 +100,15 @@ func TestSingleModePasswordlessSetupLoopbackAutoEnter(t *testing.T) {
 	resp = h.jsonReq(t, fresh, http.MethodGet, "/account", nil)
 	resp.expect(t, http.StatusOK)
 
-	// Session route auto-enter also works when no session cookies are sent.
+	// Session route auto-enter also works with no cookies.
 	raw := newRawClient()
 	resp = h.jsonReq(t, raw, http.MethodGet, "/account", nil)
 	resp.expect(t, http.StatusOK)
 	autoCookies := cookieValues(resp)
-	if autoCookies["cd_access"] == "" || autoCookies["cd_refresh"] == "" {
-		t.Fatalf("/account auto-enter missing cookies: %s", rawSetCookies(resp))
-	}
 	resp = h.request(t, raw, http.MethodGet, "/account", nil, "", map[string]string{
 		"Cookie": fmtCookieHeader(autoCookies),
 	})
 	resp.expect(t, http.StatusOK)
-	var families int64
-	if err := h.sysDB.Read(context.Background(), func(tx storage.Tx) error {
-		return tx.QueryRow(context.Background(), `SELECT COUNT(*) FROM session_family WHERE account_id = ? AND revoked_at = 0`, sess.Account.ID).Scan(&families)
-	}); err != nil {
-		t.Fatalf("count families: %v", err)
-	}
-	if families < 3 {
-		t.Fatalf("active session families = %d, want >= 3 (setup + status + account auto-enter)", families)
-	}
 
 	// Non-loopback clients never auto-enter: /account stays 401, status is
 	// anonymous, and passwordless login is rejected.
@@ -136,8 +133,7 @@ func TestSingleModePasswordlessSetupLoopbackAutoEnter(t *testing.T) {
 		t.Fatalf("non-loopback passwordless login status = %d body=%s", rec.Code, rec.Body.String())
 	}
 
-	// Logout revokes the family; the next loopback request re-enters with a
-	// fresh session and cookies.
+	// Logout revokes the family; the next loopback request re-enters fresh.
 	resp = h.request(t, raw, http.MethodPost, "/auth/logout", []byte(`{}`), "application/json", map[string]string{
 		"Cookie": fmtCookieHeader(autoCookies),
 	})
@@ -150,406 +146,338 @@ func TestSingleModePasswordlessSetupLoopbackAutoEnter(t *testing.T) {
 	if reentered["cd_refresh"] == "" || reentered["cd_refresh"] == autoCookies["cd_refresh"] {
 		t.Fatalf("auto-enter after logout did not issue fresh credentials: %s", rawSetCookies(resp))
 	}
+
+	// Passworded single admin: login required, auto_login false, no auto-enter.
+	h2 := newHarness(t, harnessOptions{})
+	pwClient := newJarClient(t)
+	h2.setupAdmin(t, pwClient)
+	resp = h2.jsonReq(t, pwClient, http.MethodGet, "/auth/status", nil)
+	resp.expect(t, http.StatusOK)
+	assertAuthStatus(t, resp.mapBody(t), "single", 1, true, true, false)
+	resp = h2.jsonReq(t, newRawClient(), http.MethodGet, "/account", nil)
+	resp.expect(t, http.StatusUnauthorized)
 }
 
-func TestMultiModeSetupRequiresPasswordAndInvitationsWork(t *testing.T) {
-	h := newHarness(t, harnessOptions{systemConfig: map[string]any{
-		"auth": map[string]any{"mode": "multi"},
-	}})
-	adminClient := newJarClient(t)
-
-	resp := h.jsonReq(t, adminClient, http.MethodGet, "/auth/status", nil)
-	resp.expect(t, http.StatusOK)
-	if mode := resp.mapBody(t)["mode"]; mode != "multi" {
-		t.Fatalf("mode = %v", mode)
-	}
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/auth/setup", map[string]any{"username": "admin"})
-	resp.expect(t, http.StatusBadRequest)
-	if e := resp.errorBody(t); e.Code != "validation" {
-		t.Fatalf("multi setup without password code = %q", e.Code)
-	}
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/auth/setup", map[string]any{
-		"username": "admin", "password": "password123",
-	})
-	resp.expect(t, http.StatusOK)
-	var adminSess testSession
-	resp.decode(t, &adminSess)
-	if !adminSess.Account.HasPassword {
-		t.Fatalf("multi setup account = %+v", adminSess.Account)
-	}
-
-	resp = h.jsonReq(t, adminClient, http.MethodGet, "/auth/status", nil)
-	resp.expect(t, http.StatusOK)
-	if body := resp.mapBody(t); body["single_account_id"] != nil {
-		t.Fatalf("multi status exposes single_account_id: %v", body)
-	}
-
-	// Invitation flow works in multi mode.
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{"username": "bob", "is_admin": false})
-	resp.expect(t, http.StatusOK)
-	var created struct {
-		Account testAccount `json:"account"`
-	}
-	resp.decode(t, &created)
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts/"+created.Account.ID+"/invitations", map[string]any{})
-	resp.expect(t, http.StatusOK)
-	var inv struct {
-		Token string `json:"token"`
-	}
-	resp.decode(t, &inv)
-	bobClient := newJarClient(t)
-	resp = h.jsonReq(t, bobClient, http.MethodPost, "/invitations/accept", map[string]any{
-		"token": inv.Token, "password": "bobpassword",
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, bobClient, http.MethodGet, "/account", nil)
-	resp.expect(t, http.StatusOK)
-}
-
-func TestSingleToMultiRejectionAndRemediation(t *testing.T) {
+func TestSingleUserSetAndClearPasswordLoginSwitching(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	client := newJarClient(t)
-	resp := h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{"username": "local"})
-	resp.expect(t, http.StatusOK)
-	var sess testSession
-	resp.decode(t, &sess)
+	setupPasswordless(t, h, client, "local")
 
-	// Passwordless single admin blocks multi mode; config stays single.
-	resp = h.patchAuthMode(t, client, "multi", "")
-	resp.expect(t, http.StatusConflict)
-	if e := resp.errorBody(t); e.Code != "conflict" || !strings.Contains(e.Error, "no password") {
-		t.Fatalf("passwordless switch error = %+v", e)
-	}
-	resp = h.jsonReq(t, client, http.MethodGet, "/auth/status", nil)
-	resp.expect(t, http.StatusOK)
-	if mode := resp.mapBody(t)["mode"]; mode != "single" {
-		t.Fatalf("mode after rejected switch = %v", mode)
-	}
-
-	// Remediation: the passwordless single admin sets an initial password
-	// without a current password.
-	resp = h.jsonReq(t, client, http.MethodPost, "/account/password", map[string]any{
+	// Single user sets a password: switches to login required, no auto-enter.
+	resp := h.jsonReq(t, client, http.MethodPost, "/account/password", map[string]any{
 		"current_password": "", "new_password": "localpass1",
 	})
 	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, client, http.MethodGet, "/account", nil)
-	resp.expect(t, http.StatusUnauthorized)
-	client = newJarClient(t)
-	resp = h.jsonReq(t, client, http.MethodPost, "/auth/login", map[string]any{
-		"username": "local", "password": "localpass1",
-	})
-	resp.expect(t, http.StatusOK)
-
-	resp = h.patchAuthMode(t, client, "multi", "")
-	resp.expect(t, http.StatusOK)
 	resp = h.jsonReq(t, client, http.MethodGet, "/auth/status", nil)
 	resp.expect(t, http.StatusOK)
-	if mode := resp.mapBody(t)["mode"]; mode != "multi" {
-		t.Fatalf("mode after remediation switch = %v", mode)
-	}
-	// Multi invitations now work.
-	resp = h.jsonReq(t, client, http.MethodPost, "/admin/accounts", map[string]any{"username": "bob", "is_admin": false})
-	resp.expect(t, http.StatusOK)
-	var created struct {
-		Account testAccount `json:"account"`
-	}
-	resp.decode(t, &created)
-	resp = h.jsonReq(t, client, http.MethodPost, "/admin/accounts/"+created.Account.ID+"/invitations", map[string]any{})
-	resp.expect(t, http.StatusOK)
-	var inv struct {
-		Token string `json:"token"`
-	}
-	resp.decode(t, &inv)
-	bob := newJarClient(t)
-	resp = h.jsonReq(t, bob, http.MethodPost, "/invitations/accept", map[string]any{
-		"token": inv.Token, "password": "bobpassword",
-	})
-	resp.expect(t, http.StatusOK)
-}
-
-func TestMultiToSingleSelectionRevocationDormantRestore(t *testing.T) {
-	h := newHarness(t, harnessOptions{systemConfig: map[string]any{
-		"auth": map[string]any{"mode": "multi"},
-	}})
-	adminClient := newJarClient(t)
-	adminSess := h.setupAdmin(t, adminClient)
-
-	// Bob: active passworded account with a space.
-	resp := h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{"username": "bob", "is_admin": false})
-	resp.expect(t, http.StatusOK)
-	var bobAcct accountEnvelope
-	resp.decode(t, &bobAcct)
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts/"+bobAcct.Account.ID+"/invitations", map[string]any{})
-	resp.expect(t, http.StatusOK)
-	var bobInv struct {
-		Token string `json:"token"`
-	}
-	resp.decode(t, &bobInv)
-	bobClient := newJarClient(t)
-	resp = h.jsonReq(t, bobClient, http.MethodPost, "/invitations/accept", map[string]any{
-		"token": bobInv.Token, "password": "bobpassword",
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, bobClient, http.MethodGet, "/account", nil)
-	resp.expect(t, http.StatusOK)
-	bobDir := h.userDir(bobAcct.Account.ID)
-	if _, err := os.Stat(filepath.Join(bobDir, "profile.db")); err != nil {
-		t.Fatalf("bob space not created: %v", err)
-	}
-
-	// Carol: passwordless active account with a pending invitation.
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{"username": "carol", "is_admin": false})
-	resp.expect(t, http.StatusOK)
-	var carolAcct accountEnvelope
-	resp.decode(t, &carolAcct)
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts/"+carolAcct.Account.ID+"/invitations", map[string]any{})
-	resp.expect(t, http.StatusOK)
-	var carolInv struct {
-		Token string `json:"token"`
-	}
-	resp.decode(t, &carolInv)
-
-	// Invalid selections fail atomically: config revision stays unchanged and
-	// bob's session remains active.
-	beforeRev := h.systemConfigRevision(t, adminClient)
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/system-config", map[string]any{
-		"expected_revision": beforeRev,
-		"patch":             map[string]any{"auth": map[string]any{"mode": "single"}},
-	})
-	resp.expect(t, http.StatusBadRequest)
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/system-config", map[string]any{
-		"expected_revision": beforeRev,
-		"patch":             map[string]any{"auth": map[string]any{"mode": "single"}},
-		"single_account_id": bobAcct.Account.ID,
-	})
-	resp.expect(t, http.StatusConflict)
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/system-config", map[string]any{
-		"expected_revision": beforeRev,
-		"patch":             map[string]any{"auth": map[string]any{"mode": "single"}},
-		"single_account_id": "missing-account",
-	})
-	resp.expect(t, http.StatusConflict)
-	if got := h.systemConfigRevision(t, adminClient); got != beforeRev {
-		t.Fatalf("failed switch changed config revision: %d != %d", got, beforeRev)
-	}
-	resp = h.jsonReq(t, bobClient, http.MethodGet, "/account", nil)
-	resp.expect(t, http.StatusOK)
-
-	// Select the admin: other sessions are revoked; bob/carol become dormant.
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/system-config", map[string]any{
-		"expected_revision": beforeRev,
-		"patch":             map[string]any{"auth": map[string]any{"mode": "single"}},
-		"single_account_id": adminSess.Account.ID,
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, adminClient, http.MethodGet, "/account", nil)
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, adminClient, http.MethodGet, "/auth/status", nil)
-	resp.expect(t, http.StatusOK)
-	status := resp.mapBody(t)
-	if status["mode"] != "single" || status["single_account_id"] != adminSess.Account.ID || status["authenticated"] != true {
-		t.Fatalf("single status after switch = %v", status)
-	}
-	resp = h.jsonReq(t, bobClient, http.MethodGet, "/account", nil)
+	assertAuthStatus(t, resp.mapBody(t), "single", 1, true, true, false)
+	resp = h.jsonReq(t, client, http.MethodGet, "/account", nil)
 	resp.expect(t, http.StatusUnauthorized)
-	resp = h.jsonReq(t, bobClient, http.MethodPost, "/auth/login", map[string]any{
-		"username": "bob", "password": "bobpassword",
-	})
+	// Change-password response cleared cookies; log in with the new password.
+	client = newJarClient(t)
+	h.login(t, client, "local", "localpass1")
+	resp = h.jsonReq(t, client, http.MethodGet, "/auth/status", nil)
+	resp.expect(t, http.StatusOK)
+	assertAuthStatus(t, resp.mapBody(t), "single", 1, true, true, false)
+
+	// Clear rejected with mismatched current password and once another user
+	// row exists; success only while sole account.
+	resp = h.jsonReq(t, client, http.MethodPost, "/account/password/clear", map[string]any{"current_password": "wrong-password"})
 	resp.expect(t, http.StatusUnauthorized)
-	// Pending invitation for a dormant account cannot be accepted in single.
-	resp = h.jsonReq(t, newJarClient(t), http.MethodPost, "/invitations/accept", map[string]any{
-		"token": carolInv.Token, "password": "carolpassword",
+	resp = h.jsonReq(t, client, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "bob", "password": "bobpass123",
 	})
-	resp.expect(t, http.StatusForbidden)
-	if _, err := os.Stat(filepath.Join(bobDir, "profile.db")); err != nil {
-		t.Fatalf("dormant space data removed: %v", err)
-	}
-	// Dormant accounts and pending invitation records remain.
-	var bobExists, invitationCount int64
-	if err := h.sysDB.Read(context.Background(), func(tx storage.Tx) error {
-		if err := tx.QueryRow(context.Background(), `SELECT COUNT(*) FROM account WHERE id = ?`, bobAcct.Account.ID).Scan(&bobExists); err != nil {
-			return err
-		}
-		return tx.QueryRow(context.Background(), `SELECT COUNT(*) FROM invitation WHERE account_id = ? AND accepted_at = 0`, carolAcct.Account.ID).Scan(&invitationCount)
-	}); err != nil {
-		t.Fatalf("read dormant rows: %v", err)
-	}
-	if bobExists != 1 || invitationCount != 1 {
-		t.Fatalf("dormant rows = bob %d carol invites %d, want 1/1", bobExists, invitationCount)
-	}
-
-	// Switching back multi restores normal access and the dormant invitation.
-	resp = h.jsonReq(t, adminClient, http.MethodGet, "/admin/system-config", nil)
-	resp.expect(t, http.StatusOK)
-	var cfg struct {
-		Revision int64 `json:"revision"`
-	}
-	resp.decode(t, &cfg)
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/system-config", map[string]any{
-		"expected_revision": cfg.Revision,
-		"patch":             map[string]any{"auth": map[string]any{"mode": "multi"}},
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, adminClient, http.MethodGet, "/auth/status", nil)
-	resp.expect(t, http.StatusOK)
-	if status := resp.mapBody(t); status["mode"] != "multi" {
-		t.Fatalf("status after returning to multi = %v", status)
-	}
-	resp = h.jsonReq(t, bobClient, http.MethodPost, "/auth/login", map[string]any{
-		"username": "bob", "password": "bobpassword",
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, bobClient, http.MethodGet, "/account", nil)
-	resp.expect(t, http.StatusOK)
-	carolClient := newJarClient(t)
-	resp = h.jsonReq(t, carolClient, http.MethodPost, "/invitations/accept", map[string]any{
-		"token": carolInv.Token, "password": "carolpassword",
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, carolClient, http.MethodGet, "/account", nil)
-	resp.expect(t, http.StatusOK)
-
-	// Selecting another active admin revokes the caller's session while the
-	// selected admin keeps working.
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{"username": "dave", "is_admin": true})
-	resp.expect(t, http.StatusOK)
-	var daveAcct accountEnvelope
-	resp.decode(t, &daveAcct)
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/accounts/"+daveAcct.Account.ID, map[string]any{
-		"expected_revision": daveAcct.Account.Revision,
-		"password":          "davepass123",
-	})
-	resp.expect(t, http.StatusOK)
-	daveClient := newJarClient(t)
-	resp = h.jsonReq(t, daveClient, http.MethodPost, "/auth/login", map[string]any{
-		"username": "dave", "password": "davepass123",
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/system-config", map[string]any{
-		"expected_revision": cfg.Revision + 1,
-		"patch":             map[string]any{"auth": map[string]any{"mode": "single"}},
-		"single_account_id": daveAcct.Account.ID,
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, adminClient, http.MethodGet, "/account", nil)
-	resp.expect(t, http.StatusUnauthorized)
-	resp = h.jsonReq(t, daveClient, http.MethodGet, "/account", nil)
-	resp.expect(t, http.StatusOK)
-}
-
-func TestSingleModeAdminGuardsAndInvitationGating(t *testing.T) {
-	h := newHarness(t, harnessOptions{})
-	adminClient := newJarClient(t)
-	resp := h.jsonReq(t, adminClient, http.MethodPost, "/auth/setup", map[string]any{"username": "local"})
-	resp.expect(t, http.StatusOK)
-	var adminSess testSession
-	resp.decode(t, &adminSess)
-
-	// A second active admin does not allow demoting/deactivating/deleting the
-	// designated single-mode admin.
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{"username": "extra", "is_admin": true})
-	resp.expect(t, http.StatusOK)
-	var extra accountEnvelope
-	resp.decode(t, &extra)
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/accounts/"+extra.Account.ID, map[string]any{
-		"expected_revision": extra.Account.Revision,
-		"is_admin":          false,
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/accounts/"+extra.Account.ID, map[string]any{
-		"expected_revision": extra.Account.Revision + 1,
-		"is_admin":          true,
-	})
-	resp.expect(t, http.StatusOK)
-
-	accountsResp := h.jsonReq(t, adminClient, http.MethodGet, "/admin/accounts", nil)
-	accountsResp.expect(t, http.StatusOK)
-	var list struct {
-		Accounts []testAccount `json:"accounts"`
-	}
-	accountsResp.decode(t, &list)
-	adminAcc := testAccount{}
-	for _, a := range list.Accounts {
-		if a.ID == adminSess.Account.ID {
-			adminAcc = a
-		}
-	}
-	if adminAcc.ID == "" {
-		t.Fatal("designated admin missing from account list")
-	}
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/accounts/"+adminAcc.ID, map[string]any{
-		"expected_revision": adminAcc.Revision,
-		"is_admin":          false,
-	})
-	resp.expect(t, http.StatusConflict)
-	if e := resp.errorBody(t); !strings.Contains(e.Error, "single-mode admin") {
-		t.Fatalf("demote designated error = %+v", e)
-	}
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/accounts/"+adminAcc.ID, map[string]any{
-		"expected_revision": adminAcc.Revision,
-		"active":            false,
-	})
-	resp.expect(t, http.StatusConflict)
-	resp = h.jsonReq(t, adminClient, http.MethodDelete, "/admin/accounts/"+adminAcc.ID, map[string]any{
-		"expected_revision": adminAcc.Revision,
-	})
-	resp.expect(t, http.StatusConflict)
-
-	// Non-designated accounts cannot be invited in single mode; the designated
-	// passwordless admin can be invited (acceptance sets its password).
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts/"+extra.Account.ID+"/invitations", map[string]any{})
-	resp.expect(t, http.StatusForbidden)
-	if e := resp.errorBody(t); e.Code != "forbidden" {
-		t.Fatalf("non-designated invite code = %q", e.Code)
-	}
-	resp = h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts/"+adminAcc.ID+"/invitations", map[string]any{})
-	resp.expect(t, http.StatusOK)
-	var inv struct {
-		Token string `json:"token"`
-	}
-	resp.decode(t, &inv)
-	resp = h.jsonReq(t, newJarClient(t), http.MethodPost, "/invitations/accept", map[string]any{
-		"token": inv.Token, "password": "localpass1",
-	})
-	resp.expect(t, http.StatusOK)
-}
-
-func TestSystemConfigPatchRequiresAdminActor(t *testing.T) {
-	h := newHarness(t, harnessOptions{systemConfig: map[string]any{
-		"auth": map[string]any{"mode": "multi"},
-	}})
-	adminClient := newJarClient(t)
-	h.setupAdmin(t, adminClient)
-	resp := h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{"username": "bob", "is_admin": false})
 	resp.expect(t, http.StatusOK)
 	var bob accountEnvelope
 	resp.decode(t, &bob)
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/accounts/"+bob.Account.ID, map[string]any{
+	resp = h.jsonReq(t, client, http.MethodPost, "/account/password/clear", map[string]any{"current_password": "localpass1"})
+	resp.expect(t, http.StatusConflict)
+	if e := resp.errorBody(t); !strings.Contains(e.Error, "remove all other users before clearing the password") {
+		t.Fatalf("clear with other users error = %+v", e)
+	}
+	resp = h.jsonReq(t, client, http.MethodDelete, "/admin/accounts/"+bob.Account.ID, map[string]any{
 		"expected_revision": bob.Account.Revision,
-		"password":          "bobpassword",
 	})
 	resp.expect(t, http.StatusOK)
-	bobClient := newJarClient(t)
-	resp = h.jsonReq(t, bobClient, http.MethodPost, "/auth/login", map[string]any{
-		"username": "bob", "password": "bobpassword",
-	})
+	resp = h.jsonReq(t, client, http.MethodPost, "/account/password/clear", map[string]any{"current_password": "localpass1"})
 	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, bobClient, http.MethodPatch, "/admin/system-config", map[string]any{
-		"expected_revision": 0,
-		"patch":             map[string]any{"auth": map[string]any{"mode": "single"}},
-		"single_account_id": bob.Account.ID,
-	})
-	resp.expect(t, http.StatusForbidden)
+	if strings.TrimSpace(string(resp.Body)) != "{}" {
+		t.Fatalf("clear password body = %q", string(resp.Body))
+	}
+	// Current session stays signed in; status switches back to auto-login.
+	resp = h.jsonReq(t, client, http.MethodGet, "/account", nil)
+	resp.expect(t, http.StatusOK)
+	resp = h.jsonReq(t, client, http.MethodGet, "/auth/status", nil)
+	resp.expect(t, http.StatusOK)
+	assertAuthStatus(t, resp.mapBody(t), "single", 1, true, false, true)
+	// Clearing an already-passwordless account is rejected; passwordless
+	// login is rejected.
+	resp = h.jsonReq(t, client, http.MethodPost, "/account/password/clear", map[string]any{})
+	resp.expect(t, http.StatusConflict)
+	resp = h.jsonReq(t, newRawClient(), http.MethodPost, "/auth/login", map[string]any{"username": "local", "password": ""})
+	resp.expect(t, http.StatusUnauthorized)
+	// Audit records password_cleared.
+	resp = h.jsonReq(t, client, http.MethodGet, "/admin/audit?limit=200", nil)
+	resp.expect(t, http.StatusOK)
+	if !strings.Contains(string(resp.Body), `"password_cleared"`) {
+		t.Fatalf("audit missing password_cleared: %s", string(resp.Body))
+	}
 }
 
-// systemConfigRevision returns the current admin system-config revision.
-func (h *testHarness) systemConfigRevision(t *testing.T, client *http.Client) int64 {
-	t.Helper()
-	resp := h.jsonReq(t, client, http.MethodGet, "/admin/system-config", nil)
-	resp.expect(t, http.StatusOK)
-	var cfg struct {
-		Revision int64 `json:"revision"`
+func TestCreateAccountPasswordActorPasswordAndInvitationLifecycle(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	admin := newJarClient(t)
+	setupPasswordless(t, h, admin, "local")
+
+	// Active creation requires a password; passwordless actor requires
+	// actor_password when adding any row.
+	resp := h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{"username": "nopass"})
+	resp.expect(t, http.StatusBadRequest)
+	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{"username": "bob", "password": "short"})
+	resp.expect(t, http.StatusBadRequest)
+	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "bob", "password": "bobpass123",
+	})
+	resp.expect(t, http.StatusBadRequest)
+	if e := resp.errorBody(t); e.Code != "validation" || !strings.Contains(e.Detail+e.Error, "actor_password") {
+		t.Fatalf("missing actor_password error = %+v", e)
 	}
-	resp.decode(t, &cfg)
-	return cfg.Revision
+	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "bob", "password": "bobpass123", "actor_password": "short",
+	})
+	resp.expect(t, http.StatusBadRequest)
+	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "bob", "password": "bobpass123", "actor_password": "localpass1",
+	})
+	resp.expect(t, http.StatusOK)
+	var bob accountEnvelope
+	resp.decode(t, &bob)
+	if !bob.Account.Active || !bob.Account.HasPassword || bob.Account.IsAdmin {
+		t.Fatalf("created bob = %+v", bob.Account)
+	}
+	// Actor stays signed in (current family preserved) and the actor password
+	// was set atomically.
+	resp = h.jsonReq(t, admin, http.MethodGet, "/account", nil)
+	resp.expect(t, http.StatusOK)
+	h.login(t, newJarClient(t), "local", "localpass1")
+	resp = h.jsonReq(t, admin, http.MethodGet, "/auth/status", nil)
+	resp.expect(t, http.StatusOK)
+	assertAuthStatus(t, resp.mapBody(t), "multi", 2, true, true, false)
+
+	// Actor now has a password, so actor_password must be absent.
+	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "carol", "password": "carolpass123", "actor_password": "whatever1",
+	})
+	resp.expect(t, http.StatusBadRequest)
+
+	// invite=true creates an inactive passwordless account; password is
+	// rejected with invite; invitation acceptance activates atomically.
+	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "dave", "invite": true, "password": "davepass123",
+	})
+	resp.expect(t, http.StatusBadRequest)
+	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{"username": "dave", "invite": true})
+	resp.expect(t, http.StatusOK)
+	var dave accountEnvelope
+	resp.decode(t, &dave)
+	if dave.Account.Active || dave.Account.HasPassword {
+		t.Fatalf("invited dave = %+v", dave.Account)
+	}
+	resp = h.jsonReq(t, newRawClient(), http.MethodPost, "/auth/login", map[string]any{"username": "dave", "password": ""})
+	resp.expect(t, http.StatusUnauthorized)
+	// Invitation requires an inactive passwordless target.
+	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts/"+bob.Account.ID+"/invitations", map[string]any{})
+	resp.expect(t, http.StatusConflict)
+	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts/"+dave.Account.ID+"/invitations", map[string]any{})
+	resp.expect(t, http.StatusOK)
+	var inv struct {
+		Token string `json:"token"`
+	}
+	resp.decode(t, &inv)
+	daveClient := newJarClient(t)
+	resp = h.jsonReq(t, daveClient, http.MethodPost, "/invitations/accept", map[string]any{
+		"token": inv.Token, "password": "davepass123",
+	})
+	resp.expect(t, http.StatusOK)
+	var accepted testSession
+	resp.decode(t, &accepted)
+	if !accepted.Account.Active || !accepted.Account.HasPassword {
+		t.Fatalf("accepted dave = %+v", accepted.Account)
+	}
+	resp = h.jsonReq(t, daveClient, http.MethodGet, "/account", nil)
+	resp.expect(t, http.StatusOK)
+
+	// Invited account stays inactive/blocked from activation until it has a
+	// password, and adding an invited row to a passwordless actor requires
+	// actor_password.
+	h2 := newHarness(t, harnessOptions{})
+	admin2 := newJarClient(t)
+	setupPasswordless(t, h2, admin2, "local")
+	resp = h2.jsonReq(t, admin2, http.MethodPost, "/admin/accounts", map[string]any{"username": "eve", "invite": true})
+	resp.expect(t, http.StatusBadRequest)
+	resp = h2.jsonReq(t, admin2, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "eve", "invite": true, "actor_password": "localpass1",
+	})
+	resp.expect(t, http.StatusOK)
+	var eve accountEnvelope
+	resp.decode(t, &eve)
+	if eve.Account.Active || eve.Account.HasPassword {
+		t.Fatalf("invited eve = %+v", eve.Account)
+	}
+	// Actor stays signed in after the atomic actor_password set.
+	resp = h2.jsonReq(t, admin2, http.MethodGet, "/account", nil)
+	resp.expect(t, http.StatusOK)
+	resp = h2.jsonReq(t, admin2, http.MethodPatch, "/admin/accounts/"+eve.Account.ID, map[string]any{
+		"expected_revision": eve.Account.Revision, "active": true,
+	})
+	resp.expect(t, http.StatusConflict)
+	// Multi-row state never auto-enters fresh loopback clients.
+	resp = h2.jsonReq(t, newRawClient(), http.MethodGet, "/account", nil)
+	resp.expect(t, http.StatusUnauthorized)
+	// Create an active passworded account: single-account restriction is gone.
+	resp = h2.jsonReq(t, admin2, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "frank", "password": "frankpass123",
+	})
+	resp.expect(t, http.StatusOK)
+	frank := newJarClient(t)
+	h2.login(t, frank, "frank", "frankpass123")
+	resp = h2.jsonReq(t, frank, http.MethodGet, "/account", nil)
+	resp.expect(t, http.StatusOK)
+}
+
+func TestLockoutGuardsAndAccountDeletionHTTP(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	admin := newJarClient(t)
+	adminSess := h.setupAdmin(t, admin)
+
+	// Self demote, self deactivate, self delete are rejected.
+	resp := h.jsonReq(t, admin, http.MethodPatch, "/admin/accounts/"+adminSess.Account.ID, map[string]any{
+		"expected_revision": adminSess.Account.Revision, "is_admin": false,
+	})
+	resp.expect(t, http.StatusConflict)
+	if e := resp.errorBody(t); !strings.Contains(e.Error, "another admin") {
+		t.Fatalf("self demote error = %+v", e)
+	}
+	resp = h.jsonReq(t, admin, http.MethodPatch, "/admin/accounts/"+adminSess.Account.ID, map[string]any{
+		"expected_revision": adminSess.Account.Revision, "active": false,
+	})
+	resp.expect(t, http.StatusConflict)
+	resp = h.jsonReq(t, admin, http.MethodDelete, "/admin/accounts/"+adminSess.Account.ID, map[string]any{
+		"expected_revision": adminSess.Account.Revision,
+	})
+	resp.expect(t, http.StatusConflict)
+	if e := resp.errorBody(t); !strings.Contains(e.Error, "another admin") {
+		t.Fatalf("self delete error = %+v", e)
+	}
+
+	// Another active admin can demote and delete the original admin; self
+	// guards still apply to the remaining admin.
+	bobResp := h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "bob", "is_admin": true, "password": "bobpass123",
+	})
+	bobResp.expect(t, http.StatusOK)
+	var bob accountEnvelope
+	bobResp.decode(t, &bob)
+	bobClient := newJarClient(t)
+	h.login(t, bobClient, "bob", "bobpass123")
+
+	resp = h.jsonReq(t, bobClient, http.MethodPatch, "/admin/accounts/"+adminSess.Account.ID, map[string]any{
+		"expected_revision": adminSess.Account.Revision, "is_admin": false,
+	})
+	resp.expect(t, http.StatusOK)
+	resp = h.jsonReq(t, bobClient, http.MethodPatch, "/admin/accounts/"+bob.Account.ID, map[string]any{
+		"expected_revision": bob.Account.Revision, "is_admin": false,
+	})
+	resp.expect(t, http.StatusConflict)
+	resp = h.jsonReq(t, bobClient, http.MethodDelete, "/admin/accounts/"+bob.Account.ID, map[string]any{
+		"expected_revision": bob.Account.Revision,
+	})
+	resp.expect(t, http.StatusConflict)
+	// Delete the demoted account; bob becomes the sole account: single mode,
+	// login still required.
+	resp = h.jsonReq(t, bobClient, http.MethodDelete, "/admin/accounts/"+adminSess.Account.ID, map[string]any{
+		"expected_revision": adminSess.Account.Revision + 1,
+	})
+	resp.expect(t, http.StatusOK)
+	resp = h.jsonReq(t, bobClient, http.MethodGet, "/auth/status", nil)
+	resp.expect(t, http.StatusOK)
+	assertAuthStatus(t, resp.mapBody(t), "single", 1, true, true, false)
+
+	// clear_password PATCH guards: with another user row clear conflicts;
+	// password+clear is mutually exclusive; sole-account clear succeeds and
+	// keeps the session.
+	carolResp := h.jsonReq(t, bobClient, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "carol", "password": "carolpass123",
+	})
+	carolResp.expect(t, http.StatusOK)
+	resp = h.jsonReq(t, bobClient, http.MethodPatch, "/admin/accounts/"+bob.Account.ID, map[string]any{
+		"expected_revision": bob.Account.Revision, "clear_password": true,
+	})
+	resp.expect(t, http.StatusConflict)
+	if e := resp.errorBody(t); !strings.Contains(e.Error, "remove all other users before clearing the password") {
+		t.Fatalf("clear with other users error = %+v", e)
+	}
+	resp = h.jsonReq(t, bobClient, http.MethodPatch, "/admin/accounts/"+bob.Account.ID, map[string]any{
+		"expected_revision": bob.Account.Revision, "clear_password": true, "password": "newpass123",
+	})
+	resp.expect(t, http.StatusBadRequest)
+	var carol accountEnvelope
+	carolResp.decode(t, &carol)
+	resp = h.jsonReq(t, bobClient, http.MethodDelete, "/admin/accounts/"+carol.Account.ID, map[string]any{
+		"expected_revision": carol.Account.Revision,
+	})
+	resp.expect(t, http.StatusOK)
+	resp = h.jsonReq(t, bobClient, http.MethodPatch, "/admin/accounts/"+bob.Account.ID, map[string]any{
+		"expected_revision": bob.Account.Revision, "clear_password": true,
+	})
+	resp.expect(t, http.StatusOK)
+	var cleared accountEnvelope
+	resp.decode(t, &cleared)
+	if cleared.Account.HasPassword {
+		t.Fatalf("cleared account still has password: %+v", cleared.Account)
+	}
+	resp = h.jsonReq(t, bobClient, http.MethodGet, "/account", nil)
+	resp.expect(t, http.StatusOK)
+	resp = h.jsonReq(t, bobClient, http.MethodPatch, "/admin/accounts/"+bob.Account.ID, map[string]any{
+		"expected_revision": cleared.Account.Revision, "clear_password": true,
+	})
+	resp.expect(t, http.StatusConflict)
+}
+
+func TestSystemConfigRejectsAuthModeSwitchAndAdminActor(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	admin := newJarClient(t)
+	h.setupAdmin(t, admin)
+
+	resp := h.jsonReq(t, admin, http.MethodPatch, "/admin/system-config", map[string]any{
+		"expected_revision": 0,
+		"patch":             map[string]any{"auth": map[string]any{"mode": "multi"}},
+	})
+	resp.expect(t, http.StatusBadRequest)
+	if e := resp.errorBody(t); e.Code != "validation" {
+		t.Fatalf("auth.mode patch code = %q", e.Code)
+	}
+	// Removed single_account_id field is rejected by strict decode.
+	resp = h.jsonReq(t, admin, http.MethodPatch, "/admin/system-config", map[string]any{
+		"expected_revision": 0,
+		"patch":             map[string]any{"http": map[string]any{"max_body_bytes": 1024}},
+		"single_account_id": "someone",
+	})
+	resp.expect(t, http.StatusBadRequest)
+	if e := resp.errorBody(t); e.Code != "validation" {
+		t.Fatalf("single_account_id field code = %q", e.Code)
+	}
+
+	// Non-admin actor cannot patch system config.
+	bobResp := h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "bob", "password": "bobpass123",
+	})
+	bobResp.expect(t, http.StatusOK)
+	bobClient := newJarClient(t)
+	h.login(t, bobClient, "bob", "bobpass123")
+	resp = h.jsonReq(t, bobClient, http.MethodPatch, "/admin/system-config", map[string]any{
+		"expected_revision": 0,
+		"patch":             map[string]any{"http": map[string]any{"max_body_bytes": 1024}},
+	})
+	resp.expect(t, http.StatusForbidden)
 }

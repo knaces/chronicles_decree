@@ -4,7 +4,6 @@ import (
 	"errors"
 
 	"chronicles-decree/server/internal/apperr"
-	"chronicles-decree/server/internal/auth"
 )
 
 func (h *handlers) health(_ *Call, _ NoRequest) (HealthResponse, error) {
@@ -35,31 +34,23 @@ func (h *handlers) authStatus(c *Call, _ NoRequest) (AuthStatusResponse, error) 
 	if h.deps.Resolver == nil {
 		return AuthStatusResponse{}, apperr.Internal(errors.New("httpapi: resolver is not configured"))
 	}
-	values, err := h.deps.Resolver.Application(c.Context)
-	if err != nil {
+	// Strict application config validation stays on the status read so stale
+	// stored system keys surface as explicit validation errors.
+	if _, err := h.deps.Resolver.Application(c.Context); err != nil {
 		return AuthStatusResponse{}, err
 	}
-	mode, ok := configString(values, "auth.mode")
-	if !ok {
-		return AuthStatusResponse{}, apperr.Internal(errors.New("httpapi: auth.mode is not configured"))
-	}
-	hasAccounts, err := h.deps.Auth.HasAccounts(c.Context)
+	summary, err := h.deps.Auth.Summary(c.Context)
 	if err != nil {
 		return AuthStatusResponse{}, err
-	}
-	singleAccountID := ""
-	if mode == auth.ModeSingle {
-		singleAccountID, err = h.deps.Auth.SingleAccountID(c.Context)
-		if err != nil {
-			return AuthStatusResponse{}, err
-		}
 	}
 	resp := AuthStatusResponse{
-		Mode:            mode,
-		HasAccounts:     hasAccounts,
-		SetupAllowed:    c.Client.Loopback && !hasAccounts,
-		Authenticated:   c.Authenticated,
-		SingleAccountID: singleAccountID,
+		Mode:          summary.Mode,
+		HasAccounts:   summary.HasAccounts,
+		UserCount:     summary.UserCount,
+		LoginRequired: summary.LoginRequired,
+		AutoLogin:     summary.AutoLogin,
+		SetupAllowed:  c.Client.Loopback && !summary.HasAccounts,
+		Authenticated: c.Authenticated,
 	}
 	if c.Authenticated {
 		acct := accountFromAuth(c.Auth.Account)
@@ -168,5 +159,15 @@ func (h *handlers) changePassword(c *Call, req ChangePasswordRequest) (Empty, er
 		return Empty{}, err
 	}
 	c.ClearSessionCookies()
+	return Empty{}, nil
+}
+
+func (h *handlers) clearPassword(c *Call, req ClearPasswordRequest) (Empty, error) {
+	if h.deps.Auth == nil {
+		return Empty{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
+	}
+	if err := h.deps.Auth.ClearPassword(c.Context, c.Auth, req.CurrentPassword, c.Client); err != nil {
+		return Empty{}, err
+	}
 	return Empty{}, nil
 }

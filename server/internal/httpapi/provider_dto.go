@@ -48,6 +48,7 @@ func secretDTOFrom(info secrets.SecretInfo) SecretDTO {
 // APIDTO is the api_config response shape.
 type APIDTO struct {
 	ID             string            `json:"id"`
+	Name           string            `json:"name"`
 	Protocol       string            `json:"protocol"`
 	BaseURL        string            `json:"base_url"`
 	EndpointMode   string            `json:"endpoint_mode"`
@@ -65,6 +66,7 @@ type APIDTO struct {
 
 // APIInput is POST /apis.
 type APIInput struct {
+	Name           string            `json:"name"`
 	Protocol       string            `json:"protocol"`
 	BaseURL        string            `json:"base_url"`
 	EndpointMode   string            `json:"endpoint_mode"`
@@ -80,6 +82,7 @@ type APIInput struct {
 // APIPatchRequest is PATCH /apis/{id}.
 type APIPatchRequest struct {
 	ExpectedRevision int64             `json:"expected_revision"`
+	Name             *string           `json:"name,omitempty"`
 	Protocol         *string           `json:"protocol,omitempty"`
 	BaseURL          *string           `json:"base_url,omitempty"`
 	EndpointMode     *string           `json:"endpoint_mode,omitempty"`
@@ -216,7 +219,8 @@ type ProvidersResponse struct {
 	Providers []ProviderInfoDTO `json:"providers"`
 }
 
-// TestConnectionResponse is POST /connections/{id}/test.
+// TestConnectionResponse is POST /connections/{id}/test and
+// POST /apis/{id}/test.
 type TestConnectionResponse struct {
 	OK        bool   `json:"ok"`
 	LatencyMS int64  `json:"latency_ms"`
@@ -243,6 +247,7 @@ type LookupResponse struct {
 func apiDTOFrom(row provider.API) APIDTO {
 	return APIDTO{
 		ID:             row.ID,
+		Name:           row.Name,
 		Protocol:       row.Protocol,
 		BaseURL:        row.BaseURL,
 		EndpointMode:   row.EndpointMode,
@@ -261,6 +266,7 @@ func apiDTOFrom(row provider.API) APIDTO {
 
 func apiInputFromDTO(req APIInput) provider.APIInput {
 	return provider.APIInput{
+		Name:           req.Name,
 		Protocol:       req.Protocol,
 		BaseURL:        req.BaseURL,
 		EndpointMode:   req.EndpointMode,
@@ -276,6 +282,7 @@ func apiInputFromDTO(req APIInput) provider.APIInput {
 
 func apiPatchFromDTO(req APIPatchRequest) provider.APIPatch {
 	return provider.APIPatch{
+		Name:           req.Name,
 		Protocol:       req.Protocol,
 		BaseURL:        req.BaseURL,
 		EndpointMode:   req.EndpointMode,

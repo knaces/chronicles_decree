@@ -254,9 +254,8 @@ func TestAccountDeleteRefusesBusySpaceAndPreservesFiles(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	adminClient := newJarClient(t)
 	h.setupAdmin(t, adminClient)
-	h.switchToMulti(t, adminClient)
 	resp := h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{
-		"username": "bob", "is_admin": false,
+		"username": "bob", "is_admin": false, "invite": true,
 	})
 	resp.expect(t, http.StatusOK)
 	var created accountEnvelope
@@ -332,10 +331,10 @@ func TestAdminSecurityOperationsAudited(t *testing.T) {
 		"patch":             map[string]any{"server": map[string]any{"listen": "127.0.0.1:23456"}},
 	})
 	resp.expect(t, http.StatusOK)
-	// auth.mode patch also recorded; only admin exists and has a password.
+	// A second system-config patch (live leaf) is also recorded.
 	resp = h.jsonReq(t, admin, http.MethodPatch, "/admin/system-config", map[string]any{
 		"expected_revision": 1,
-		"patch":             map[string]any{"auth": map[string]any{"mode": "multi"}},
+		"patch":             map[string]any{"http": map[string]any{"max_body_bytes": 1024}},
 	})
 	resp.expect(t, http.StatusOK)
 
@@ -450,28 +449,17 @@ func TestSystemConfigRuntimeEffectsAndAtomicAuthMode(t *testing.T) {
 	if out.RestartRequired {
 		t.Fatalf("compression.server policy should be live: %+v", out)
 	}
+	// Auth mode is derived from accounts, never configurable: auth.mode is
+	// rejected as an unknown system config key.
 	resp = patch(4, map[string]any{"auth": map[string]any{"mode": "single"}})
-	resp.expect(t, http.StatusOK)
-	resp.decode(t, &out)
-	if out.RestartRequired {
-		t.Fatalf("auth.mode should apply live: %+v", out)
-	}
-
-	// Atomic CanSwitchToMulti inside the patch transaction: a passwordless
-	// account blocks the mode switch and leaves config untouched.
-	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{
-		"username": "carol", "is_admin": false,
-	})
-	resp.expect(t, http.StatusOK)
-	resp = patch(5, map[string]any{"auth": map[string]any{"mode": "multi"}})
-	resp.expect(t, http.StatusConflict)
-	if e := resp.errorBody(t); e.Code != "conflict" {
-		t.Fatalf("passwordless mode switch code = %q", e.Code)
+	resp.expect(t, http.StatusBadRequest)
+	if e := resp.errorBody(t); e.Code != "validation" {
+		t.Fatalf("auth.mode patch code = %q", e.Code)
 	}
 	resp = h.jsonReq(t, admin, http.MethodGet, "/auth/status", nil)
 	resp.expect(t, http.StatusOK)
 	if mode := resp.mapBody(t)["mode"]; mode != "single" {
-		t.Fatalf("mode after rejected switch = %v", mode)
+		t.Fatalf("derived mode = %v, want single for one account", mode)
 	}
 }
 

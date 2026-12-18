@@ -560,6 +560,17 @@ var tierMigrations = map[Tier][]migration{
 				createAuthDormant,
 			},
 		},
+		{
+			// v4: auth mode is derived from account rows, never stored.
+			// Drop the designation/dormancy tables and clear any legacy
+			// auth.mode system-config override so strict config reads work.
+			version: 4,
+			statements: []string{
+				`DROP TABLE auth_state`,
+				`DROP TABLE auth_dormant`,
+				`DELETE FROM system_config WHERE key = 'auth.mode'`,
+			},
+		},
 	},
 	Profile: {
 		{
@@ -622,6 +633,19 @@ var tierMigrations = map[Tier][]migration{
 				`UPDATE lorebook SET display_name = name WHERE display_name = ''`,
 				`UPDATE promptbook_entry SET display_name = name WHERE display_name = ''`,
 				`UPDATE quick_reply SET display_name = name WHERE display_name = ''`,
+			},
+		},
+		{
+			// v6: API rows gain a required display name. Existing rows backfill
+			// from the base URL (or the fixed endpoint) so strict validation
+			// and UI listings always see a non-empty name.
+			version: 6,
+			statements: []string{
+				`ALTER TABLE api_config ADD COLUMN name TEXT NOT NULL DEFAULT ''`,
+				`UPDATE api_config SET name = CASE
+					WHEN TRIM(base_url) <> '' THEN TRIM(base_url)
+					ELSE protocol || ' ' || TRIM(fixed_host) || ':' || fixed_port
+				END WHERE TRIM(name) = ''`,
 			},
 		},
 	},

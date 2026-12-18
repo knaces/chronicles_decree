@@ -21,6 +21,7 @@ import type {
   CardInputStrict,
   ChangePasswordRequestStrict,
   CharacterUpdateRequestStrict,
+  ClearPasswordRequestStrict,
   Chat,
   ChatBranchRequestStrict,
   ChatCreateRequestStrict,
@@ -76,6 +77,7 @@ import type {
   LoginRequestStrict,
   LookupResponse,
   LorebookDetailResponse,
+  LorebookEntriesReorderRequestStrict,
   LorebookEntryUpdateRequestStrict,
   LorebookUpdateRequestStrict,
   ModelsResponse,
@@ -856,6 +858,8 @@ const providersApi = {
       (await rpc<{ api: APIDTO }>('providers.apis.update', { id, body })).api,
     delete: (id: string, body: DeleteRequestStrict): Promise<EmptyResponse> =>
       rpc('providers.apis.delete', { id, body }),
+    test: (apiId: string): Promise<TestConnectionResponse> =>
+      rpc('providers.apis.test', { id: apiId }),
     connections: async (apiId: string): Promise<ConnectionDTO[]> =>
       (await rpc<{ connections: ConnectionDTO[] }>('providers.apis.connections.list', { apiId }))
         .connections,
@@ -990,6 +994,12 @@ const libraryApi = {
         body: LorebookEntryUpdateRequestStrict,
       ): Promise<EntryRecord> =>
         rpc('library.lorebooks.entries.update', { bookId, entryId, body }),
+      reorder: async (
+        bookId: string,
+        body: LorebookEntriesReorderRequestStrict,
+      ): Promise<EntryRecord[]> =>
+        (await rpc<{ items: EntryRecord[] }>('library.lorebooks.entries.reorder', { bookId, body }))
+          .items,
       delete: (
         bookId: string,
         entryId: string,
@@ -1125,6 +1135,8 @@ const accountApi = {
   password: {
     change: (body: ChangePasswordRequestStrict): Promise<EmptyResponse> =>
       rpc('account.password.change', { body }),
+    clear: (body: ClearPasswordRequestStrict): Promise<EmptyResponse> =>
+      rpc('account.password.clear', { body }),
   },
   sessions: {
     list: (): Promise<AccountSessionsResponse> => rpc('account.sessions.list'),

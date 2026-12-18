@@ -82,6 +82,11 @@ func fingerprintCard(in CardInput) (string, error) {
 }
 
 func (m *Manager) prepareFields(in CardInput) (CardInput, error) {
+	if strings.TrimSpace(in.CreatedDate) != "" {
+		if _, err := identity.ParseDate(in.CreatedDate); err != nil {
+			return CardInput{}, err
+		}
+	}
 	in.CreatedBy = strings.TrimSpace(in.CreatedBy)
 	version, err := identity.NormalizeVersion(in.Version)
 	if err != nil {
@@ -252,7 +257,10 @@ func (m *Manager) PrepareImport(in CardInput) (PreparedCard, error) {
 	if raw == "" {
 		return PreparedCard{}, apperr.Validation("universe name is required", "name")
 	}
-	canonical, display := identity.EnsureCanonical(m.now(), raw)
+	canonical, display, err := identity.EnsureCanonicalOn(m.now(), raw, in.CreatedDate)
+	if err != nil {
+		return PreparedCard{}, err
+	}
 	if err := identity.ValidateDisplay(display); err != nil {
 		return PreparedCard{}, err
 	}
@@ -290,6 +298,13 @@ func (m *Manager) CreateTx(ctx context.Context, tx storage.Tx, in CardInput) (Ca
 		return Card{}, err
 	}
 	code := identity.Prefix(m.now())
+	if strings.TrimSpace(in.CreatedDate) != "" {
+		var err error
+		code, err = identity.CodeForDate(in.CreatedDate)
+		if err != nil {
+			return Card{}, err
+		}
+	}
 	taken := func(candidate string) bool {
 		_, err := m.getByNameTx(ctx, tx, candidate)
 		return err == nil
@@ -323,7 +338,8 @@ func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, in CardInput, fp 
 	now := m.now().UnixMilli()
 	card := Card{
 		ID: library.NewID(), Name: in.Name, DisplayName: identity.DisplayName(in.Name),
-		CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags, Data: in.Data,
+		CreatedDate: identity.CreatedDate(in.Name),
+		CreatedBy:   in.CreatedBy, Version: in.Version, Tags: in.Tags, Data: in.Data,
 		Fingerprint: fp, CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
 	tagsJSON, dataJSON, err := marshalCardParts(card)
@@ -454,7 +470,10 @@ func (m *Manager) UpdateTx(ctx context.Context, tx storage.Tx, id string, expect
 	if err := identity.ValidateDisplay(display); err != nil {
 		return Card{}, err
 	}
-	code := identity.KeepCode(identity.CodeOf(current.Name), m.now())
+	code, err := identity.UpdateCode(current.Name, in.CreatedDate, m.now())
+	if err != nil {
+		return Card{}, err
+	}
 	canonical := identity.Canonical(code, display)
 	prepared, err := m.prepareFields(in)
 	if err != nil {
@@ -502,7 +521,8 @@ func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Card, 
 	now := m.now().UnixMilli()
 	updated := Card{
 		ID: current.ID, Name: in.Name, DisplayName: identity.DisplayName(in.Name),
-		CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags, Data: in.Data,
+		CreatedDate: identity.CreatedDate(in.Name),
+		CreatedBy:   in.CreatedBy, Version: in.Version, Tags: in.Tags, Data: in.Data,
 		Fingerprint: fp, CreatedAt: current.CreatedAt, UpdatedAt: now, Revision: current.Revision + 1,
 	}
 	tagsJSON, dataJSON, err := marshalCardParts(updated)
@@ -653,6 +673,7 @@ func scanCard(row storage.Row) (Card, error) {
 	if err := json.Unmarshal([]byte(dataJSON), &card.Data); err != nil {
 		return Card{}, apperr.Internal(fmt.Errorf("universe data: %w", err))
 	}
+	card.CreatedDate = identity.CreatedDate(card.Name)
 	return card, nil
 }
 

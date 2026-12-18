@@ -235,11 +235,30 @@ export {
   missingEntryIds,
   removeLorebookEntries,
   removeLorebookEntry,
+  reorderEntryIdsForMove,
   replaceLorebookEntry,
   sortLorebookEntries,
   uniqueIds,
   upsertLorebookEntry,
 } from './lorebook-core';
+
+export {
+  CANONICAL_DISPLAY_PREFIX_ERROR,
+  CANONICAL_NAME_HELP,
+  canonicalCodeOf,
+  canonicalDisplayError,
+  dateCodeForIsoDate,
+  dateCodeToIsoDate,
+  hasCanonicalPrefix,
+  isoDateFromCanonicalName,
+  isoDateFromDate,
+  isValidIsoDate,
+  localDateFromIsoDate,
+  normalizeCanonicalDraftValue,
+  stripCanonicalPrefix,
+  todayIsoDate,
+} from './canonical-name';
+export type { CanonicalDraftOptions } from './canonical-name';
 
 export {
   API_SECTION_CONFIG_KEYS,

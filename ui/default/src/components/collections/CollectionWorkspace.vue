@@ -40,9 +40,10 @@ import { useCollectionGuard } from './useCollectionGuard';
 import { useConfirmAction } from '@/composables/useConfirmAction';
 
 // Reusable collection workspace template:
-// - left: search (debounced), filter chips, sort, count, add, pinned New row,
-//   fixed-height rows (title, one meta line, <=2 badges, kebab menu), optional
-//   bulk selection with hidden-selected note, virtualization above 50 rows.
+// - left: one header (title/count/toolbar New), search (debounced), filter
+//   chips, sort, fixed-height rows (title, one meta line, <=2 badges, kebab
+//   menu), optional bulk selection with hidden-selected note, virtualization
+//   above 50 rows; empty/no-selection text never duplicates the toolbar New.
 // - right: `editor` slot (use CollectionEditorShell inside it).
 // - states: loading/error/empty/filter-empty keep context; create mode pinned.
 // Works directly against the collections store for the given `kind`; state
@@ -125,7 +126,6 @@ watch(
     collections.beginEdit(props.kind, current.entityId);
   },
 );
-const creating = computed(() => ws.value.creating && ws.value.draft?.entityId === null);
 const selection = computed<string[]>(() => ws.value.selection);
 const selectionInfo = computed(() => selectionSummary(selection.value, filteredItems.value));
 const singular = computed(() => props.singular || props.title.replace(/s$/, '').toLowerCase());
@@ -623,17 +623,6 @@ function clearResult(): void {
         </div>
       </div>
 
-      <div v-if="creating" class="cw-row cw-row--active cw-row--new u-flex u-gap-2" role="status">
-        <span class="u-grow u-truncate" style="font-weight: 600">{{ newLabel }}</span>
-        <span
-          v-if="draft?.dirty"
-          class="dirty-dot"
-          role="img"
-          aria-label="Unsaved changes"
-        />
-        <span class="u-sr-only">New item in progress</span>
-      </div>
-
       <div
         v-if="isLoading && filteredItems.length === 0"
         class="u-col u-gap-2"
@@ -676,16 +665,14 @@ function clearResult(): void {
             <p style="margin: 0"><strong>{{ emptyTitle || `No ${title.toLowerCase()} yet` }}</strong></p>
             <p v-if="emptyText" class="u-muted" style="margin: 0">{{ emptyText }}</p>
           </template>
-          <div class="u-flex u-gap-2">
+          <div v-if="hasFilters" class="u-flex u-gap-2">
             <Button
-              v-if="hasFilters"
               label="Clear search and filters"
               size="small"
               severity="secondary"
               outlined
               @click="clearFilters"
             />
-            <Button v-else-if="canCreate" :label="newLabel" size="small" @click="startCreate" />
           </div>
         </slot>
       </div>
@@ -761,9 +748,8 @@ function clearResult(): void {
         <div class="u-col u-gap-2" style="align-items: flex-start; padding: 1rem 0">
           <p style="margin: 0"><strong>No selection</strong></p>
           <p class="u-muted" style="margin: 0">
-            Select an item from the list or create a new one to edit it here.
+            Select an item from the list or use New to edit it here.
           </p>
-          <Button v-if="canCreate" :label="newLabel" size="small" @click="startCreate" />
         </div>
       </slot>
     </section>
@@ -817,11 +803,6 @@ function clearResult(): void {
 }
 .cw-row--active {
   background: var(--p-highlight-background, rgba(127, 127, 127, 0.12));
-}
-.cw-row--new {
-  border: 1px dashed var(--p-content-border-color, rgba(127, 127, 127, 0.35));
-  border-radius: 6px;
-  padding: 0 0.5rem;
 }
 .cw-row-main {
   background: transparent;

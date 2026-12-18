@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue } from '@/contracts/common';
 import { routePath } from '@/contracts/endpoints';
-import type { Backup, PendingBackupResponse } from '@/contracts/wire.generated';
+import type { Backup, PendingBackupResponse, Rule } from '@/contracts/wire.generated';
 import type { ProvenanceEntry, SharedScope } from '@/stores';
 import type { UiError } from '@/stores';
 
@@ -10,28 +10,23 @@ import type { UiError } from '@/stores';
 
 // --- Settings IA -------------------------------------------------------------
 
-export type SettingsGroupId = 'profile' | 'generation' | 'data' | 'account' | 'admin';
+export type SettingsGroupId = 'behavior' | 'generation' | 'data' | 'info' | 'admin';
 
 export type SettingsTabSlug =
-  | 'profile'
   | 'defaults'
   | 'compression'
   | 'scroll'
-  | 'connections'
   | 'roles'
   | 'queue'
   | 'images'
-  | 'quick-replies'
   | 'regex'
   | 'shared'
-  | 'account'
   | 'about'
   | 'debug'
   | 'system'
   | 'compression-server'
   | 'companion'
   | 'backup'
-  | 'users'
   | 'audit';
 
 export interface SettingsGroupDef {
@@ -48,49 +43,37 @@ export interface SettingsTabDef {
 }
 
 export const SETTINGS_GROUPS: readonly SettingsGroupDef[] = [
-  { id: 'profile', label: 'Profile' },
+  { id: 'behavior', label: 'Behavior' },
   { id: 'generation', label: 'Generation' },
   { id: 'data', label: 'Data' },
-  { id: 'account', label: 'Account' },
+  { id: 'info', label: 'Info' },
   { id: 'admin', label: 'Admin' },
 ];
 
 export const SETTINGS_TABS: readonly SettingsTabDef[] = [
   {
-    slug: 'profile',
-    label: 'Chat & Appearance',
-    group: 'profile',
-    description: 'Profile identity summary, guided defaults, promptbook refs, raw profile config patch, and UI preferences.',
-  },
-  {
     slug: 'defaults',
     label: 'Defaults',
-    group: 'profile',
-    description: 'Shipped seed catalogs, provenance, guided overrides, persona/promptbook defaults, and seed actions.',
+    group: 'behavior',
+    description: 'Shipped seed catalogs, provenance, guided overrides, party persona default, and catalog seed actions.',
   },
   {
     slug: 'compression',
     label: 'Compression',
-    group: 'profile',
-    description: 'Browser compression worker settings owned by this profile.',
+    group: 'behavior',
+    description: 'Browser compression worker settings.',
   },
   {
     slug: 'scroll',
     label: 'Scroll',
-    group: 'profile',
+    group: 'behavior',
     description: 'Scroll budgets, grouping, rebuild/cache timing, and lore allocation.',
-  },
-  {
-    slug: 'connections',
-    label: 'Connections',
-    group: 'generation',
-    description: 'Secrets, API endpoints, connection profiles, models, and default-role stars.',
   },
   {
     slug: 'roles',
     label: 'Connection roles',
     group: 'generation',
-    description: 'Assign the default connections for party replies, party generation, images, and guided generation.',
+    description: 'Assign the default connections for chat, party replies, images, and guided generation.',
   },
   {
     slug: 'queue',
@@ -102,19 +85,13 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
     slug: 'images',
     label: 'Images',
     group: 'generation',
-    description: 'Profile image generation defaults: connection, limits, dimensions, and sampling.',
-  },
-  {
-    slug: 'quick-replies',
-    label: 'Quick replies',
-    group: 'data',
-    description: 'Reusable snippets with slash shortcuts, categories, and ordering.',
+    description: 'Image generation defaults: connection, limits, dimensions, and sampling.',
   },
   {
     slug: 'regex',
     label: 'Regex',
     group: 'data',
-    description: 'Profile request and response regex rules (whole-set editing).',
+    description: 'Request and response regex rules (whole-set editing).',
   },
   {
     slug: 'shared',
@@ -123,21 +100,15 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
     description: 'Read-only shared folder file list and downloads for public and profile scopes.',
   },
   {
-    slug: 'account',
-    label: 'Profile',
-    group: 'account',
-    description: 'Account identity, password, sessions, and profile reset.',
-  },
-  {
     slug: 'about',
     label: 'About',
-    group: 'account',
+    group: 'info',
     description: 'App versions, capabilities, and connection status.',
   },
   {
     slug: 'debug',
     label: 'Debug',
-    group: 'account',
+    group: 'info',
     description: 'UI debug preferences, diagnostics, and sync health.',
   },
   {
@@ -169,13 +140,6 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
     adminOnly: true,
   },
   {
-    slug: 'users',
-    label: 'Users',
-    group: 'admin',
-    description: 'Accounts: create, edit, invite links, password resets, and delete.',
-    adminOnly: true,
-  },
-  {
     slug: 'audit',
     label: 'Audit',
     group: 'admin',
@@ -188,7 +152,7 @@ const TAB_BY_SLUG = new Map<string, SettingsTabDef>(
   SETTINGS_TABS.map((tab) => [tab.slug, tab]),
 );
 
-const DEFAULT_TAB: SettingsTabSlug = 'profile';
+const DEFAULT_TAB: SettingsTabSlug = 'defaults';
 
 export function isSettingsTab(value: unknown): value is SettingsTabSlug {
   return typeof value === 'string' && TAB_BY_SLUG.has(value);
@@ -226,7 +190,7 @@ export function settingsGroupsFor(isAdmin: boolean): SettingsGroupTabs[] {
 
 /**
  * Resolve a route tab param: unknown or unauthorized (admin-only for a
- * non-admin) tabs fall back to the first visible page (`profile`).
+ * non-admin) tabs fall back to the first visible page (`defaults`).
  */
 export function resolveSettingsTab(
   raw: unknown,
@@ -569,6 +533,42 @@ export function validateRegexDraft(draft: RegexDraftLike): RegexValidation {
     }
   }
   return { errors, warnings, inferredSection: side === 'mixed' ? null : side };
+}
+
+// --- Regex rule list helpers -------------------------------------------------
+
+export type RegexRuleSort = 'order' | 'name';
+
+/** True when a rule's name, find pattern, or note contains the search text. */
+export function regexRuleMatches(rule: Rule, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (needle.length === 0) return true;
+  const haystack = [rule.name, rule.find, rule.note]
+    .filter((part): part is string => typeof part === 'string' && part.length > 0)
+    .join('\n')
+    .toLowerCase();
+  return haystack.includes(needle);
+}
+
+export function filterRegexRules(rules: readonly Rule[], query: string): Rule[] {
+  return rules.filter((rule) => regexRuleMatches(rule, query));
+}
+
+/** Sort regex rules by draft order (unchanged) or case-insensitive name. */
+export function sortRegexRules(rules: readonly Rule[], sort: RegexRuleSort): Rule[] {
+  if (sort !== 'name') return [...rules];
+  return [...rules].sort((a, b) => {
+    const aLabel = a.name || a.id || '';
+    const bLabel = b.name || b.id || '';
+    return aLabel.localeCompare(bLabel, undefined, { sensitivity: 'base' });
+  });
+}
+
+/** Compact preview of a collapsed rule: `/find/flags` plus optional note. */
+export function regexRulePreview(rule: Rule): string {
+  const pattern = `/${rule.find ?? ''}/${rule.flags ?? ''}`;
+  const note = typeof rule.note === 'string' && rule.note.trim().length > 0 ? rule.note.trim() : '';
+  return note ? `${pattern} - ${note}` : pattern;
 }
 
 // --- Scroll settings ---------------------------------------------------------

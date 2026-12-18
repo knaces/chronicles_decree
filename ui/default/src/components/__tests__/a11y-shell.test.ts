@@ -14,7 +14,9 @@ const h = vi.hoisted(() => ({
   session: null as any,
   route: null as any,
   narrow: null as any,
+  compact: null as any,
   theme: null as any,
+  push: null as any,
 }));
 
 vi.mock('vue-router', async () => {
@@ -28,6 +30,7 @@ vi.mock('vue-router', async () => {
   });
   const push = vi.fn(async () => undefined);
   h.route = route;
+  h.push = push;
   return {
     useRoute: () => route,
     useRouter: () => ({ push, replace: vi.fn(async () => undefined) }),
@@ -59,6 +62,7 @@ vi.mock('@/stores', async () => {
   const jobs = { toggleDock: vi.fn() };
   const session = reactive({
     displayName: 'Ada Lovelace',
+    isAdmin: false,
     logout: vi.fn(async () => true),
   });
   h.ui = ui;
@@ -87,8 +91,12 @@ vi.mock('@/surfaces', async () => {
 vi.mock('@/composables/useMediaQuery', async () => {
   const { ref } = await import('vue');
   const narrow = ref(false);
+  const compact = ref(false);
   h.narrow = narrow;
-  return { useMediaQuery: () => narrow };
+  h.compact = compact;
+  return {
+    useMediaQuery: (query: string) => (query === '(max-width: 900px)' ? narrow : compact),
+  };
 });
 
 vi.mock('@/composables/useHotkeys', () => ({
@@ -147,6 +155,7 @@ beforeEach(() => {
   h.chat.activeChatId = 'c1';
   h.chat.chat = { name: 'The Tavern' };
   h.narrow.value = false;
+  h.compact.value = false;
   h.route.name = 'chat';
   h.route.path = '/chat/c1';
   h.route.params = { id: 'c1' };
@@ -185,13 +194,15 @@ function mountHeader(
   props: Partial<{
     showRailToggles: boolean;
     narrow: boolean;
+    compact: boolean;
     leftOpen: boolean;
     rightOpen: boolean;
   }> = {},
 ) {
   h.route.name = 'settings';
-  h.route.path = '/settings/profile';
+  h.route.path = '/settings/defaults';
   h.route.params = {};
+  h.compact.value = props.compact ?? props.narrow ?? false;
   return mount(AppHeader, {
     props: {
       showRailToggles: true,
@@ -249,7 +260,7 @@ describe('ShellLayout landmarks and skip links', () => {
     expect(wrapper.find('aside[aria-label="Right rail"]').exists()).toBe(true);
 
     h.route.name = 'settings';
-    h.route.path = '/settings/profile';
+    h.route.path = '/settings/defaults';
     await nextTick();
     expect(wrapper.find('aside[aria-label="Right rail"]').exists()).toBe(false);
     expect(wrapper.find('a[href="#app-rail-right"]').exists()).toBe(false);
@@ -309,21 +320,27 @@ describe('AppHeader accessible control names', () => {
     expect(wrapper.emitted('toggle-rail')).toEqual([['right']]);
   });
 
-  it('renders primary destinations from the registry on wide viewports and collapses to the global menu on narrow', async () => {
-    const wide = mountHeader({ narrow: false });
+  it('renders primary destinations from the registry above the header breakpoint and collapses to the global menu on compact', async () => {
+    const wide = mountHeader({ narrow: false, compact: false });
     const wideLabels = wide.findAll('a').map((link) => link.text());
     for (const label of [
-      'New chat',
       'Chats',
       'Universes',
       'Characters',
       'Lorebooks',
       'Promptbook',
+      'Connections',
       'Quick replies',
       'Settings',
     ]) {
       expect(wideLabels).toContain(label);
     }
+    expect(wideLabels).not.toContain('New chat');
+    const wideNewChat = wide.find('button[aria-label="New chat"]');
+    expect(wideNewChat.exists()).toBe(true);
+    expect(wideNewChat.text()).toContain('New chat');
+    await wideNewChat.trigger('click');
+    expect(h.push).toHaveBeenCalledWith({ path: '/', query: { new: '1' } });
     expect(wide.findComponent({ name: 'GlobalMenu' }).exists()).toBe(false);
     wide.unmount();
 
@@ -331,8 +348,32 @@ describe('AppHeader accessible control names', () => {
     expect(narrow.findComponent({ name: 'GlobalMenu' }).exists()).toBe(true);
     const narrowLabels = narrow.findAll('a').map((link) => link.text());
     expect(narrowLabels).not.toContain('Universes');
+    expect(narrowLabels).not.toContain('Connections');
     expect(narrowLabels).not.toContain('Quick replies');
+    expect(narrow.find('button[aria-label="New chat"]').exists()).toBe(true);
     narrow.unmount();
+  });
+
+  it('uses the header compact breakpoint independently of the rail narrow prop', async () => {
+    const compactWide = mountHeader({ narrow: false, compact: true });
+    expect(compactWide.findComponent({ name: 'GlobalMenu' }).exists()).toBe(true);
+    const compactLabels = compactWide.findAll('a').map((link) => link.text());
+    expect(compactLabels).not.toContain('Universes');
+    const compactNewChat = compactWide.find('button[aria-label="New chat"]');
+    expect(compactNewChat.exists()).toBe(true);
+    expect(compactNewChat.text()).toBe('');
+    expect(compactNewChat.classes()).toContain('p-button-rounded');
+    // Rail toggles stay tied to the narrow rail breakpoint only.
+    expect(compactWide.find('button[aria-label="Toggle left rail"]').exists()).toBe(true);
+    expect(compactWide.find('button[aria-label="Open left panel"]').exists()).toBe(false);
+    compactWide.unmount();
+
+    const wideNarrow = mountHeader({ narrow: true, compact: false });
+    expect(wideNarrow.findComponent({ name: 'GlobalMenu' }).exists()).toBe(false);
+    const wideLabels = wideNarrow.findAll('a').map((link) => link.text());
+    expect(wideLabels).toContain('Settings');
+    expect(wideLabels).toContain('Quick replies');
+    wideNarrow.unmount();
   });
 
   it('hides rail toggles when the header is not on a rail-enabled route', () => {

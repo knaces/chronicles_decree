@@ -16,6 +16,7 @@ import type {
   Backup,
   BackupDetailResponse,
   ChangePasswordRequestStrict,
+  ClearPasswordRequestStrict,
   CompanionStatus,
   ConnectionDTO,
   ConnectionInputStrict,
@@ -112,7 +113,6 @@ export type SystemConfigPatchInput = {
   patch?: JsonObject;
   clear?: string[];
   expected_revision?: number;
-  single_account_id?: string;
 };
 export type AccountQuery = { account_id?: string; limit?: number };
 
@@ -130,6 +130,7 @@ export const useSettingsStore = defineStore('settings', () => {
   const loading = ref(false);
   const loaded = ref(false);
   const connectionTests = ref<Record<string, TestConnectionResponse>>({});
+  const apiTests = ref<Record<string, TestConnectionResponse>>({});
   const modelLookup = ref<LookupResponse | null>(null);
   const contextPreviewResult = ref<PromptContextResponse | null>(null);
   const payloadPreviewResult = ref<PromptPayloadResponse | null>(null);
@@ -157,6 +158,35 @@ export const useSettingsStore = defineStore('settings', () => {
     const next = { ...errors.value };
     delete next[key];
     errors.value = next;
+  }
+
+  function clearErrorsByPrefix(prefix: string): void {
+    const next: Record<string, UiError> = {};
+    let changed = false;
+    for (const [key, value] of Object.entries(errors.value)) {
+      if (key.startsWith(prefix)) {
+        changed = true;
+        continue;
+      }
+      next[key] = value;
+    }
+    if (changed) errors.value = next;
+  }
+
+  function invalidateApiTest(id: string): void {
+    clearError(`apiTest:${id}`);
+    if (!(id in apiTests.value)) return;
+    const next = { ...apiTests.value };
+    delete next[id];
+    apiTests.value = next;
+  }
+
+  function invalidateConnectionTest(id: string): void {
+    clearError(`connectionTest:${id}`);
+    if (!(id in connectionTests.value)) return;
+    const next = { ...connectionTests.value };
+    delete next[id];
+    connectionTests.value = next;
   }
 
   function errorFor(key: string): UiError | null {
@@ -415,12 +445,22 @@ export const useSettingsStore = defineStore('settings', () => {
     return track('defaults', () => sync.defaults.get() as Promise<DefaultsResponse>);
   }
 
-  function refreshConnections(): Promise<ConnectionDTO[] | null> {
-    return track('connections', () => sync.providers.connections.list());
+  async function refreshConnections(): Promise<ConnectionDTO[] | null> {
+    const res = await track('connections', () => sync.providers.connections.list());
+    if (res) {
+      connectionTests.value = {};
+      clearErrorsByPrefix('connectionTest:');
+    }
+    return res;
   }
 
-  function refreshApis(): Promise<APIDTO[] | null> {
-    return track('apis', () => sync.providers.apis.list());
+  async function refreshApis(): Promise<APIDTO[] | null> {
+    const res = await track('apis', () => sync.providers.apis.list());
+    if (res) {
+      apiTests.value = {};
+      clearErrorsByPrefix('apiTest:');
+    }
+    return res;
   }
 
   function refreshSecrets(): Promise<SecretDTO[] | null> {
@@ -458,8 +498,8 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function resetProfile(
-    keepConnections = false,
-    keepSecrets = false,
+    keepConnections = true,
+    keepSecrets = true,
   ): Promise<boolean> {
     try {
       await sync.profile.reset({
@@ -593,6 +633,7 @@ export const useSettingsStore = defineStore('settings', () => {
     try {
       const res = await sync.providers.connections.update(id, body);
       clearError(`connection:${id}`);
+      invalidateConnectionTest(id);
       return res;
     } catch (err) {
       setError(`connection:${id}`, err);
@@ -605,6 +646,7 @@ export const useSettingsStore = defineStore('settings', () => {
     try {
       await sync.providers.connections.delete(id, { expected_revision: expected });
       clearError(`connection:${id}`);
+      invalidateConnectionTest(id);
       return true;
     } catch (err) {
       setError(`connection:${id}`, err);
@@ -619,6 +661,10 @@ export const useSettingsStore = defineStore('settings', () => {
       clearError(`connectionTest:${id}`);
       return res;
     } catch (err) {
+      clearError(`connectionTest:${id}`);
+      const next = { ...connectionTests.value };
+      delete next[id];
+      connectionTests.value = next;
       setError(`connectionTest:${id}`, err);
       return null;
     }
@@ -648,6 +694,7 @@ export const useSettingsStore = defineStore('settings', () => {
     try {
       const res = await sync.providers.apis.update(id, body);
       clearError(`api:${id}`);
+      invalidateApiTest(id);
       return res;
     } catch (err) {
       setError(`api:${id}`, err);
@@ -660,10 +707,27 @@ export const useSettingsStore = defineStore('settings', () => {
     try {
       await sync.providers.apis.delete(id, { expected_revision: expected });
       clearError(`api:${id}`);
+      invalidateApiTest(id);
       return true;
     } catch (err) {
       setError(`api:${id}`, err);
       return false;
+    }
+  }
+
+  async function testApi(id: string): Promise<TestConnectionResponse | null> {
+    try {
+      const res = await sync.providers.apis.test(id);
+      apiTests.value = { ...apiTests.value, [id]: res };
+      clearError(`apiTest:${id}`);
+      return res;
+    } catch (err) {
+      clearError(`apiTest:${id}`);
+      const next = { ...apiTests.value };
+      delete next[id];
+      apiTests.value = next;
+      setError(`apiTest:${id}`, err);
+      return null;
     }
   }
 
@@ -936,6 +1000,15 @@ export const useSettingsStore = defineStore('settings', () => {
     return ok === true;
   }
 
+  /** Clear the current account's password (sole-account auto-login); keeps the session. */
+  async function clearPassword(body: ClearPasswordRequestStrict): Promise<boolean> {
+    const ok = await track('accountPassword', async () => {
+      await sync.account.password.clear(body);
+      return true;
+    });
+    return ok === true;
+  }
+
   async function refreshSessions(): Promise<SessionInfo[] | null> {
     return track('sessions', async () => {
       const res = await sync.account.sessions.list();
@@ -1164,6 +1237,7 @@ export const useSettingsStore = defineStore('settings', () => {
     loaded,
     errors,
     connectionTests,
+    apiTests,
     modelLookup,
     contextPreviewResult,
     payloadPreviewResult,
@@ -1237,6 +1311,7 @@ export const useSettingsStore = defineStore('settings', () => {
     createApi,
     updateApi,
     deleteApi,
+    testApi,
     listApiModels,
     listApiProviders,
     listApiConnections,
@@ -1260,6 +1335,7 @@ export const useSettingsStore = defineStore('settings', () => {
     // account
     refreshAccount,
     updatePassword,
+    clearPassword,
     refreshSessions,
     revokeSession,
     revokeOtherSessions,

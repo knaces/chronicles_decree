@@ -285,7 +285,7 @@ onMounted(async () => {
 
     <CollectionWorkspace
       kind="quickReplies"
-      title="Quick replies"
+      title="Quick reply list"
       singular="quick reply"
       search-placeholder="Search quick replies"
       :row-meta="rowMeta"

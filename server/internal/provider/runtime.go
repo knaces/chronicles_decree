@@ -229,6 +229,34 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID string) (ModelsResult
 	return result, nil
 }
 
+// probeAPI runs the health check for a stored API row using the resolved
+// protocol, endpoint, secret, auth, and merged extra headers. Configuration
+// and secret resolution failures return ok:false with the error rather than
+// failing the request.
+func (m *Manager) probeAPI(ctx context.Context, apiRow API, headers map[string]string) HealthResult {
+	if err := validateStoredEndpointMode(apiRow); err != nil {
+		return HealthResult{OK: false, Error: err.Error()}
+	}
+	protocol, err := m.protocolFor(apiRow)
+	if err != nil {
+		return HealthResult{OK: false, Error: err.Error()}
+	}
+	secretValue, err := m.decryptSecret(ctx, apiRow)
+	if err != nil {
+		return HealthResult{OK: false, Error: err.Error()}
+	}
+	return m.client.CheckHealth(ctx, protocol, endpointFor(apiRow), authFor(apiRow, secretValue), headers)
+}
+
+// TestAPI probes a stored API row directly using its own headers and secret.
+func (m *Manager) TestAPI(ctx context.Context, id string) (HealthResult, error) {
+	apiRow, err := m.GetAPI(ctx, id)
+	if err != nil {
+		return HealthResult{}, err
+	}
+	return m.probeAPI(ctx, apiRow, mergedHeaders(apiRow, nil)), nil
+}
+
 // TestConnection probes the API behind one connection.
 func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, error) {
 	conn, err := m.GetConnection(ctx, id)
@@ -239,19 +267,7 @@ func (m *Manager) TestConnection(ctx context.Context, id string) (HealthResult, 
 	if err != nil {
 		return HealthResult{}, err
 	}
-	if err := validateStoredEndpointMode(apiRow); err != nil {
-		return HealthResult{OK: false, Error: err.Error()}, nil
-	}
-	protocol, err := m.protocolFor(apiRow)
-	if err != nil {
-		return HealthResult{OK: false, Error: err.Error()}, nil
-	}
-	secretValue, err := m.decryptSecret(ctx, apiRow)
-	if err != nil {
-		return HealthResult{OK: false, Error: err.Error()}, nil
-	}
-	result := m.client.CheckHealth(ctx, protocol, endpointFor(apiRow), authFor(apiRow, secretValue), mergedHeaders(apiRow, &conn))
-	return result, nil
+	return m.probeAPI(ctx, apiRow, mergedHeaders(apiRow, &conn)), nil
 }
 
 // ListAPIProviders returns the cached upstream provider catalog for an API.

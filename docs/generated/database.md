@@ -6,9 +6,9 @@ Each tier is opened with `storage.Open` on a new temporary database so migration
 
 ## Tier: system
 
-Schema version: 3
+Schema version: 4
 
-Applied migrations: 1, 2, 3
+Applied migrations: 1, 2, 3, 4
 
 ### Tables
 
@@ -47,33 +47,6 @@ No foreign keys.
 | idx_auth_audit_account | no | c | account_id, created_at |
 | idx_auth_audit_created | no | c | created_at |
 | sqlite_autoindex_auth_audit_1 | yes | pk | id |
-
-No foreign keys.
-
-#### auth_dormant
-
-| Column | Type | Not null | Default | PK |
-|---|---|---|---|---|
-| account_id | TEXT | no | - | 1 |
-| created_at | INTEGER | yes | - | - |
-
-| Index | Unique | Origin | Columns |
-|---|---|---|---|
-| sqlite_autoindex_auth_dormant_1 | yes | pk | account_id |
-
-| Foreign key from | References | On update | On delete |
-|---|---|---|---|
-| account_id | account(id) | NO ACTION | CASCADE |
-
-#### auth_state
-
-| Column | Type | Not null | Default | PK |
-|---|---|---|---|---|
-| id | INTEGER | no | - | 1 |
-| single_account_id | TEXT | yes | '' | - |
-| updated_at | INTEGER | yes | - | - |
-
-No indexes.
 
 No foreign keys.
 
@@ -174,9 +147,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 5
+Schema version: 6
 
-Applied migrations: 1, 2, 3, 4, 5
+Applied migrations: 1, 2, 3, 4, 5, 6
 
 ### Tables
 
@@ -198,6 +171,7 @@ Applied migrations: 1, 2, 3, 4, 5
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
+| name | TEXT | yes | '' | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

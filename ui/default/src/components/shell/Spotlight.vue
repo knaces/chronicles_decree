@@ -21,8 +21,9 @@ import { logoutAvailable } from '@/app/auth-modes';
 import { openSettingsOverlay } from '@/app/settings-overlay';
 import {
   NAV_ACTIONS,
-  PRIMARY_DESTINATIONS,
+  navDestinationsFor,
   settingsNavTabs,
+  settingsOverlaySlug,
 } from '@/components/shell/navigation';
 import {
   filterSpotlightItems,
@@ -58,9 +59,9 @@ const activeChatId = computed<string | null>(() => {
 
 function navigate(path: string | { path: string; query?: Record<string, string> }): void {
   const target = typeof path === 'string' ? path : path.path;
-  if (route.name === 'chat' && target.startsWith('/settings')) {
-    const slug = target.startsWith('/settings/') ? target.slice('/settings/'.length) : undefined;
-    openSettingsOverlay(slug);
+  const slug = settingsOverlaySlug(target);
+  if (route.name === 'chat' && slug !== null) {
+    openSettingsOverlay(slug.length > 0 ? slug : undefined);
     return;
   }
   void router.push(path);
@@ -80,8 +81,9 @@ function queryForWindow(query: Record<string, unknown>): Record<string, string |
 const items = computed<SpotlightItem[]>(() => {
   const list: SpotlightItem[] = [];
 
-  // Pages: primary destinations and visible settings tabs from the registry.
-  for (const dest of PRIMARY_DESTINATIONS) {
+  // Pages: destinations (including user-menu pages and New chat) from the
+  // single registry, admin-gated, plus visible settings tabs.
+  for (const dest of navDestinationsFor(session.isAdmin)) {
     list.push({
       id: `page:dest:${dest.id}`,
       group: 'Pages',
@@ -146,7 +148,7 @@ const items = computed<SpotlightItem[]>(() => {
         run: () => toggleTheme(),
       });
     } else if (action.id === 'logout') {
-      if (!logoutAvailable(session.authMode, session.account?.has_password)) continue;
+      if (!logoutAvailable(session.authStatus, session.account?.has_password)) continue;
       list.push({
         id,
         group: 'Actions',

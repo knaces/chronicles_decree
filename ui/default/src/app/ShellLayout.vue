@@ -40,7 +40,7 @@ const settingsViewRef = ref<{ requestClose?: () => void } | null>(null);
 
 const isChatRoute = computed(() => route.name === 'chat');
 const settingsOverlayOpen = computed(() => settingsOverlayState.value !== null);
-const settingsOverlayTab = computed(() => settingsOverlayState.value?.tab ?? 'profile');
+const settingsOverlayTab = computed(() => settingsOverlayState.value?.tab ?? 'defaults');
 
 function requestSettingsClose(): void {
   if (settingsViewRef.value && typeof settingsViewRef.value.requestClose === 'function') {

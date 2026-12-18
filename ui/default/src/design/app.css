@@ -103,6 +103,18 @@ body { margin: 0; background: var(--p-content-background, #fff); color: var(--p-
 .u-muted { color: var(--p-text-muted-color, rgba(127, 127, 127, 0.9)); }
 .u-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
+/* Panel disclosures use a neutral chevron toggle, not a primary action button. */
+.p-panel .p-panel-toggle-button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--p-text-muted-color, inherit);
+  box-shadow: none;
+}
+.p-panel .p-panel-toggle-button:hover {
+  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.1));
+  color: inherit;
+}
+
 .u-sr-only {
   position: absolute;
   width: 1px;

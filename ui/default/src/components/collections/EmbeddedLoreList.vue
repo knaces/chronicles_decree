@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Button, Fieldset, InputText, Panel, Tag } from 'openvue';
+import { ChevronDownIcon, ChevronRightIcon } from '@/design';
 import { useCollectionsStore } from '@/stores';
 import type { CollectionKind } from '@/stores';
 import type { UniverseLoreEntry } from '@/contracts/wire.generated';
@@ -135,6 +136,10 @@ function onEntryCollapsed(index: number, collapsed: boolean): void {
         :collapsed="expanded !== index"
         @update:collapsed="(collapsed: boolean) => onEntryCollapsed(index, collapsed)"
       >
+        <template #toggleicon="{ collapsed }">
+          <ChevronRightIcon v-if="collapsed" width="14" height="14" aria-hidden="true" />
+          <ChevronDownIcon v-else width="14" height="14" aria-hidden="true" />
+        </template>
         <template #header>
           <div class="u-flex u-gap-2 u-grow" style="align-items: flex-end; flex-wrap: wrap">
             <div class="u-col u-gap-1 u-grow" style="min-width: 9rem">

@@ -20,7 +20,7 @@ func RegisterRoutes(reg *Registry, deps Deps) {
 		"API version, feature flags, and build version handshake", AccessPublic, h.capabilities)
 
 	Register[NoRequest, AuthStatusResponse](reg, http.MethodGet, "/auth/status",
-		"Auth mode, setup availability, and current session state", AccessPublic, h.authStatus)
+		"Derived auth state, setup availability, and current session state", AccessPublic, h.authStatus)
 
 	Register[SetupRequest, SessionResponse](reg, http.MethodPost, "/auth/setup",
 		"Create the first admin account (loopback only, when no accounts exist)", AccessPublic, h.setup)
@@ -46,20 +46,23 @@ func RegisterRoutes(reg *Registry, deps Deps) {
 	Register[ChangePasswordRequest, Empty](reg, http.MethodPost, "/account/password",
 		"Change the current account password and revoke all session families", AccessSession, h.changePassword)
 
+	Register[ClearPasswordRequest, Empty](reg, http.MethodPost, "/account/password/clear",
+		"Clear the current account password when it is the only account", AccessSession, h.clearPassword)
+
 	Register[NoRequest, AccountsResponse](reg, http.MethodGet, "/admin/accounts",
 		"List all accounts", AccessAdmin, h.listAccounts)
 
 	Register[CreateAccountRequest, AccountResponse](reg, http.MethodPost, "/admin/accounts",
-		"Create a passwordless account pending invitation", AccessAdmin, h.createAccount)
+		"Create an active passworded account or an inactive invited account", AccessAdmin, h.createAccount)
 
 	Register[UpdateAccountRequest, AccountResponse](reg, http.MethodPatch, "/admin/accounts/{id}",
-		"Update an account (username, admin flag, active flag, password reset)", AccessAdmin, h.updateAccount)
+		"Update an account (username, admin flag, active flag, password reset/clear)", AccessAdmin, h.updateAccount)
 
 	Register[DeleteAccountRequest, Empty](reg, http.MethodDelete, "/admin/accounts/{id}",
 		"Delete an account and its space files", AccessAdmin, h.deleteAccount)
 
 	Register[Empty, InvitationResponse](reg, http.MethodPost, "/admin/accounts/{id}/invitations",
-		"Create an invitation for a passwordless account", AccessAdmin, h.createInvitation)
+		"Create an invitation for an inactive passwordless account", AccessAdmin, h.createInvitation)
 
 	Register[NoRequest, SystemConfigResponse](reg, http.MethodGet, "/admin/system-config",
 		"Get system config overrides and revision", AccessAdmin, h.getSystemConfig)

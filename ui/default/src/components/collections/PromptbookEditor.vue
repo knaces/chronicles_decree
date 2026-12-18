@@ -10,7 +10,7 @@ import {
   Textarea,
 } from 'openvue';
 import { useCollectionsStore, useSettingsStore } from '@/stores';
-import type { CollectionEntity, UiError } from '@/stores';
+import type { UiError } from '@/stores';
 import {
   PROMPT_SCOPE_SELECT_OPTIONS,
   applyPromptScopeSelection,
@@ -27,7 +27,6 @@ import {
 import type { EditorCommandDef, RowBadge, ValidationIssue } from './collection-helpers';
 import CollectionEditorShell from './CollectionEditorShell.vue';
 import ExportResultDialog from './ExportResultDialog.vue';
-import BundleImportExportDialog from './BundleImportExportDialog.vue';
 import { useSyncedTextList } from './useSyncedTextList';
 
 // Promptbook entry editor over the real promptbook.Entry shape: name,
@@ -42,12 +41,10 @@ const commandError = ref<UiError | null>(null);
 const exportOpen = ref(false);
 const exportTitle = ref('Export promptbook entry');
 const exportText = ref('');
-const bundleOpen = ref(false);
 
 const ws = computed(() => collections.workspace('promptbook'));
 const draft = computed(() => ws.value.draft);
 const value = computed<Record<string, unknown>>(() => draft.value?.value ?? {});
-const allItems = computed(() => collections.listFor('promptbook'));
 
 const placementOptions: Array<{ label: string; value: 'instruction' | 'post' }> = [
   { label: 'Instruction', value: 'instruction' },
@@ -207,10 +204,6 @@ async function exportEntity(): Promise<void> {
   }
 }
 
-function openBundle(): void {
-  bundleOpen.value = true;
-}
-
 const secondaryCommands = computed<EditorCommandDef[]>(() => [
   {
     id: 'export',
@@ -218,12 +211,6 @@ const secondaryCommands = computed<EditorCommandDef[]>(() => [
     disabled: !cleanPersisted.value,
     reason: cleanReason.value,
     onClick: exportEntity,
-  },
-  {
-    id: 'bundle',
-    label: 'Import / Export',
-    disabled: commandBusy.value || draft.value?.saving === true,
-    onClick: openBundle,
   },
 ]);
 
@@ -361,14 +348,6 @@ onMounted(() => {
       :json="exportText"
       :filename="`promptbook-${draft.entityId ?? 'entry'}.json`"
       note="Exported by the server bundle manager."
-    />
-    <BundleImportExportDialog
-      v-model:visible="bundleOpen"
-      kind="promptbook"
-      bundle-kind="promptbook"
-      :items="allItems"
-      :entity="draft.entityId ? ({ ...value, id: draft.entityId } as CollectionEntity) : null"
-      title="Promptbook bundle import / export"
     />
   </div>
   <p v-else class="u-muted" style="margin: 0">Select a promptbook entry or create a new one to edit it.</p>

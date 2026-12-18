@@ -74,6 +74,26 @@ export function removeLorebookEntries(
   return entries.filter((item) => !remove.has(item.id));
 }
 
+/**
+ * Complete entry-id permutation moving one entry up (-1) or down (+1) in the
+ * server-ordered list; null when the move would cross a bound or id is absent.
+ */
+export function reorderEntryIdsForMove(
+  entries: readonly { id: string }[],
+  entryId: string,
+  dir: -1 | 1,
+): string[] | null {
+  const index = entries.findIndex((entry) => entry.id === entryId);
+  if (index < 0) return null;
+  const target = index + dir;
+  if (target < 0 || target >= entries.length) return null;
+  const ids = entries.map((entry) => entry.id);
+  const moved = ids[index] as string;
+  ids.splice(index, 1);
+  ids.splice(target, 0, moved);
+  return ids;
+}
+
 /** Requested ids that did not come back as updated/succeeded. */
 export function missingEntryIds(
   requested: readonly string[],

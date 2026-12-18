@@ -22,7 +22,7 @@ export interface GuardRouteLike {
   path: string;
   fullPath?: string;
   name?: unknown;
-  meta?: { public?: boolean; authMode?: string; layout?: string };
+  meta?: { public?: boolean; authMode?: string; layout?: string; adminOnly?: boolean };
   params?: Record<string, unknown>;
 }
 
@@ -61,6 +61,21 @@ export function resolveAuthRedirect(
     !fullPath.startsWith('/setup?');
   if (!canRedirect) return '/login';
   return { path: '/login', query: { redirect: fullPath } };
+}
+
+/**
+ * Decide whether an authenticated navigation must be redirected by the admin
+ * gate. Unauthenticated requests return null because the auth guard owns that
+ * redirect; admin-only routes send non-admins back to the explorer.
+ */
+export function resolveAdminRedirect(
+  to: GuardRouteLike,
+  authenticated: boolean,
+  isAdmin: boolean,
+): string | null {
+  if (to.meta?.adminOnly !== true) return null;
+  if (!authenticated) return null;
+  return isAdmin ? null : '/';
 }
 
 /** Accept only same-origin app paths as post-auth redirect targets. */

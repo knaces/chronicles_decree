@@ -60,6 +60,7 @@ func seedProviderAPIInternal(t *testing.T, sp *Space) string {
 		t.Fatalf("Secrets.Set: %v", err)
 	}
 	apiRow, err := sp.Providers.CreateAPI(ctx, provider.APIInput{
+		Name:           "Seed API",
 		Protocol:       "openai",
 		BaseURL:        "http://127.0.0.1:9999/v1",
 		EndpointMode:   "api",

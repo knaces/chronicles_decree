@@ -12,9 +12,18 @@ const mocks = vi.hoisted(() => ({
   accountUpdate: vi.fn(),
   accountDelete: vi.fn(),
   systemConfigUpdate: vi.fn(),
+  passwordClear: vi.fn(),
   controlsRestart: vi.fn(),
   backupsRestore: vi.fn(),
   backupsPending: vi.fn(),
+  apiTest: vi.fn(),
+  apiUpdate: vi.fn(),
+  apiDelete: vi.fn(),
+  apiList: vi.fn(async () => []),
+  connectionTest: vi.fn(),
+  connectionUpdate: vi.fn(),
+  connectionDelete: vi.fn(),
+  connectionList: vi.fn(async () => []),
   manifest: {},
 }));
 
@@ -57,8 +66,25 @@ vi.mock('@/sync', async () => {
       })),
     },
     providers: {
-      connections: { list: ok, get: ok, create: ok, update: ok, delete: ok, test: ok },
-      apis: { list: ok, get: ok, create: ok, update: ok, delete: ok, connections: ok, models: ok, providers: ok },
+      connections: {
+        list: mocks.connectionList,
+        get: ok,
+        create: ok,
+        update: mocks.connectionUpdate,
+        delete: mocks.connectionDelete,
+        test: mocks.connectionTest,
+      },
+      apis: {
+        list: mocks.apiList,
+        get: ok,
+        create: ok,
+        update: mocks.apiUpdate,
+        delete: mocks.apiDelete,
+        test: mocks.apiTest,
+        connections: ok,
+        models: ok,
+        providers: ok,
+      },
       secrets: { list: ok, put: ok, delete: ok },
       models: { lookup: ok },
     },
@@ -70,7 +96,7 @@ vi.mock('@/sync', async () => {
     },
     account: {
       get: ok,
-      password: { change: ok },
+      password: { change: ok, clear: mocks.passwordClear },
       sessions: { list: async () => ({ sessions: [], current_family_id: '' }), revoke: ok, revokeOthers: ok },
     },
     admin: {
@@ -389,25 +415,30 @@ describe('settings store admin account / restore / system-config mapping', () =>
     expect(settings.systemConfig?.revision).toBe(3);
   });
 
-  it('passes single_account_id on multi -> single system config patches', async () => {
-    seedRecord('system_config', { revision: 5, values: { auth: { mode: 'multi' } } });
-    mocks.systemConfigUpdate.mockImplementation(async (body: Record<string, unknown>) => {
-      const res = { revision: 6, values: { auth: { mode: 'single' } }, restart_required: false };
+  it('clears the account password through the account RPC', async () => {
+    mocks.passwordClear.mockResolvedValue({});
+    const settings = useSettingsStore();
+    expect(await settings.clearPassword({ current_password: 'localpass1' })).toBe(true);
+    expect(mocks.passwordClear).toHaveBeenCalledWith({ current_password: 'localpass1' });
+  });
+
+  it('does not include removed auth mode fields on system config patches', async () => {
+    seedRecord('system_config', { revision: 5, values: { server: { listen: '127.0.0.1:8080' } } });
+    mocks.systemConfigUpdate.mockImplementation(async () => {
+      const res = { revision: 6, values: { server: { listen: '127.0.0.1:9090' } }, restart_required: false };
       emitRecords('system_config', [{ id: 'default', data: res }]);
       return res;
     });
     const settings = useSettingsStore();
     await nextTick();
     const res = await settings.updateSystemConfig({
-      patch: { auth: { mode: 'single' } },
-      single_account_id: 'acc:admin',
+      patch: { server: { listen: '127.0.0.1:9090' } },
       expected_revision: 5,
     });
-    expect(res?.values).toEqual({ auth: { mode: 'single' } });
+    expect(res?.values).toEqual({ server: { listen: '127.0.0.1:9090' } });
     expect(mocks.systemConfigUpdate).toHaveBeenCalledWith({
       expected_revision: 5,
-      patch: { auth: { mode: 'single' } },
-      single_account_id: 'acc:admin',
+      patch: { server: { listen: '127.0.0.1:9090' } },
     });
   });
 
@@ -464,5 +495,126 @@ describe('settings store admin account / restore / system-config mapping', () =>
     emitRecords('backup', []);
     await nextTick();
     expect(settings.backups).toEqual([]);
+  });
+});
+
+describe('settings store provider tests and invalidation', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.clearAllMocks();
+    mocks.records = {};
+    mocks.subjects.clear();
+    mocks.apiTest.mockResolvedValue({ ok: true, latency_ms: 10 });
+    mocks.connectionTest.mockResolvedValue({ ok: true, latency_ms: 10 });
+  });
+
+  it('tests APIs per id and invalidates results on edit/delete/refresh', async () => {
+    const api = {
+      id: 'api1',
+      name: 'Main API',
+      protocol: 'openai',
+      base_url: 'https://api.example.test/v1',
+      endpoint_mode: 'api',
+      fixed_host: '',
+      fixed_port: 0,
+      auth_mode: 'bearer',
+      auth_header: '',
+      secret_name: '',
+      extra_headers: {},
+      max_concurrency: 2,
+      created_at: 1,
+      updated_at: 1,
+      revision: 1,
+    };
+    const settings = useSettingsStore();
+    await nextTick();
+    emitRecords('api', [{ id: api.id, data: api }]);
+    await nextTick();
+
+    mocks.apiTest.mockResolvedValueOnce({ ok: true, latency_ms: 12 });
+    const result = await settings.testApi('api1');
+    expect(mocks.apiTest).toHaveBeenCalledWith('api1');
+    expect(result).toEqual({ ok: true, latency_ms: 12 });
+    expect(settings.apiTests.api1).toEqual({ ok: true, latency_ms: 12 });
+    expect(settings.errorFor('apiTest:api1')).toBeNull();
+
+    mocks.apiTest.mockRejectedValueOnce({ status: 503, code: 'unavailable', message: 'endpoint down' });
+    expect(await settings.testApi('api2')).toBeNull();
+    expect(settings.errorFor('apiTest:api2')?.message).toBe('endpoint down');
+
+    mocks.apiUpdate.mockResolvedValueOnce({ ...api, name: 'Renamed', revision: 2 });
+    const updated = await settings.updateApi('api1', { name: 'Renamed' });
+    expect(updated?.name).toBe('Renamed');
+    expect(mocks.apiUpdate).toHaveBeenCalledWith('api1', {
+      name: 'Renamed',
+      expected_revision: 1,
+    });
+    expect(settings.apiTests.api1).toBeUndefined();
+
+    mocks.apiTest.mockResolvedValueOnce({ ok: false, error: 'denied', latency_ms: 4 });
+    await settings.testApi('api1');
+    expect(settings.apiTests.api1?.ok).toBe(false);
+    mocks.apiDelete.mockResolvedValueOnce({});
+    expect(await settings.deleteApi('api1')).toBe(true);
+    expect(mocks.apiDelete).toHaveBeenCalledWith('api1', { expected_revision: 1 });
+    expect(settings.apiTests.api1).toBeUndefined();
+
+    await settings.testApi('api1');
+    expect(settings.apiTests.api1).toBeDefined();
+    mocks.apiList.mockResolvedValueOnce([]);
+    await settings.refreshApis();
+    expect(settings.apiTests).toEqual({});
+  });
+
+  it('keeps connection tests keyed by id and invalidates on edit/delete/refresh', async () => {
+    const connection = {
+      id: 'conn1',
+      name: 'Chat Fast',
+      type: 'chat',
+      api_id: 'api1',
+      model: 'gpt-4o-mini',
+      tokenizer: '',
+      context_size: 8192,
+      options: {},
+      provider_config: {},
+      extra_headers: {},
+      scroll: {},
+      party: {},
+      max_concurrency: 2,
+      created_at: 1,
+      updated_at: 1,
+      revision: 1,
+    };
+    const settings = useSettingsStore();
+    await nextTick();
+    emitRecords('connection', [{ id: connection.id, data: connection }]);
+    await nextTick();
+
+    mocks.connectionTest.mockResolvedValueOnce({ ok: true, latency_ms: 7 });
+    const result = await settings.testConnection('conn1');
+    expect(mocks.connectionTest).toHaveBeenCalledWith('conn1');
+    expect(result).toEqual({ ok: true, latency_ms: 7 });
+    expect(settings.connectionTests.conn1).toEqual({ ok: true, latency_ms: 7 });
+
+    mocks.connectionUpdate.mockResolvedValueOnce({ ...connection, name: 'Chat Fast 2', revision: 2 });
+    await settings.updateConnection('conn1', { name: 'Chat Fast 2' });
+    expect(mocks.connectionUpdate).toHaveBeenCalledWith('conn1', {
+      name: 'Chat Fast 2',
+      expected_revision: 1,
+    });
+    expect(settings.connectionTests.conn1).toBeUndefined();
+
+    await settings.testConnection('conn1');
+    expect(settings.connectionTests.conn1).toBeDefined();
+    mocks.connectionDelete.mockResolvedValueOnce({});
+    expect(await settings.deleteConnection('conn1')).toBe(true);
+    expect(mocks.connectionDelete).toHaveBeenCalledWith('conn1', { expected_revision: 1 });
+    expect(settings.connectionTests.conn1).toBeUndefined();
+
+    await settings.testConnection('conn1');
+    expect(settings.connectionTests.conn1).toBeDefined();
+    mocks.connectionList.mockResolvedValueOnce([]);
+    await settings.refreshConnections();
+    expect(settings.connectionTests).toEqual({});
   });
 });

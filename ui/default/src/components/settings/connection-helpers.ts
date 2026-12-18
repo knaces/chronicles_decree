@@ -15,9 +15,9 @@ import type {
 import type { ConnectionRoleKey, ConnectionRoles } from '@/stores';
 import { deepEqual, parseOptionalNumber } from './settings-helpers';
 
-// Pure draft/validation/patch helpers for the Connections composite navigator
-// (secrets, API endpoints, connection profiles) and connection roles over the
-// real wire DTOs.
+// Pure draft/validation/patch helpers for the Connections page (secrets, API
+// endpoints, connection profiles), display summaries, and connection roles over
+// the real wire DTOs.
 
 export interface FieldIssue {
   path: string;
@@ -173,6 +173,78 @@ export const CONNECTION_TYPE_OPTIONS: Array<{ label: string; value: string }> = 
   { label: 'Image', value: 'image' },
 ];
 
+// --- API display / URL validation --------------------------------------------
+
+export const BASE_URL_ERROR = 'Base URL must be a valid http:// or https:// URL';
+
+/** Human-readable API endpoint target (base URL or fixed host:port). */
+export function apiEndpointSummary(
+  api: Pick<APIDTO, 'endpoint_mode' | 'base_url' | 'fixed_host' | 'fixed_port'> | null | undefined,
+): string {
+  if (!api) return 'api';
+  if (trimmed(api.endpoint_mode).toLowerCase() === 'fixed') {
+    return `${trimmed(api.fixed_host) || 'host'}:${api.fixed_port ?? ''}`;
+  }
+  return trimmed(api.base_url) || 'api';
+}
+
+/** API display name: stored `name` when set, else the endpoint summary. */
+export function apiDisplayName(
+  api:
+    | Pick<APIDTO, 'name' | 'endpoint_mode' | 'base_url' | 'fixed_host' | 'fixed_port'>
+    | null
+    | undefined,
+): string {
+  const name = trimmed(api?.name);
+  return name.length > 0 ? name : apiEndpointSummary(api);
+}
+
+/** Validate an http(s) base URL with a non-empty host. */
+export function isValidHttpUrl(text: string): boolean {
+  const value = text.trim();
+  if (value.length === 0) return false;
+  try {
+    const parsed = new URL(value);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      parsed.hostname.length > 0
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Hint when a host:port value is missing its http:// or https:// scheme. */
+export function baseUrlSchemeHint(text: string): string | null {
+  const value = text.trim();
+  if (value.length === 0 || value.includes('://')) return null;
+  if (
+    /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):\d{1,5}(?:\/.*)?$/.test(
+      value,
+    )
+  ) {
+    return `Include a scheme, e.g. http://${value}`;
+  }
+  return null;
+}
+
+// --- Numeric draft conversions ------------------------------------------------
+
+/** Convert a numeric draft string to a number (blank/invalid -> null). */
+export function draftNumberValue(text: string): number | null {
+  const value = text.trim();
+  if (value.length === 0) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Convert an InputNumber value back into draft text. */
+export function draftNumberText(value: number | string | null | undefined): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value.trim();
+  return Number.isFinite(value) ? String(value) : '';
+}
+
 // --- Secrets -----------------------------------------------------------------
 
 export interface SecretDraft {
@@ -211,6 +283,7 @@ export function buildSecretPut(draft: SecretDraft): PutSecretRequestStrict {
 // --- API rows ----------------------------------------------------------------
 
 export interface ApiDraft {
+  name: string;
   protocol: string;
   base_url: string;
   endpoint_mode: string;
@@ -225,6 +298,7 @@ export interface ApiDraft {
 
 export function createApiDraft(api?: APIDTO | null): ApiDraft {
   return {
+    name: api?.name ?? '',
     protocol: api?.protocol ?? 'openai',
     base_url: api?.base_url ?? '',
     endpoint_mode: api?.endpoint_mode ?? 'api',
@@ -270,23 +344,33 @@ export function parseExtraHeaders(
 
 export function validateApiDraft(draft: ApiDraft): FieldIssue[] {
   const issues: FieldIssue[] = [];
+  if (draft.name.trim().length === 0) issues.push({ path: 'name', message: 'Name is required' });
   if (draft.endpoint_mode !== 'api' && draft.endpoint_mode !== 'fixed') {
     issues.push({ path: 'endpoint_mode', message: 'Endpoint mode must be API base URL or fixed host and port' });
   }
-  if (draft.endpoint_mode === 'api' && draft.base_url.trim().length === 0) {
-    issues.push({ path: 'base_url', message: 'Base URL is required for API endpoint mode' });
+  if (draft.endpoint_mode === 'api') {
+    const baseUrl = draft.base_url.trim();
+    if (baseUrl.length === 0) {
+      issues.push({ path: 'base_url', message: 'Base URL is required for API endpoint mode' });
+    } else if (!isValidHttpUrl(baseUrl)) {
+      issues.push({ path: 'base_url', message: BASE_URL_ERROR });
+    }
   }
-  if (draft.endpoint_mode === 'fixed' && draft.fixed_host.trim().length === 0) {
-    issues.push({ path: 'fixed_host', message: 'Host is required for fixed endpoint mode' });
-  }
-  if (draft.endpoint_mode === 'fixed' && draft.fixed_port.trim().length > 0) {
-    const port = parseOptionalNumber(draft.fixed_port, {
-      integer: true,
-      min: 1,
-      max: 65535,
-      label: 'Port',
-    });
-    if (!port.ok) issues.push({ path: 'fixed_port', message: port.error });
+  if (draft.endpoint_mode === 'fixed') {
+    if (draft.fixed_host.trim().length === 0) {
+      issues.push({ path: 'fixed_host', message: 'Host is required for fixed endpoint mode' });
+    }
+    if (draft.fixed_port.trim().length === 0) {
+      issues.push({ path: 'fixed_port', message: 'Port is required for fixed endpoint mode' });
+    } else {
+      const port = parseOptionalNumber(draft.fixed_port, {
+        integer: true,
+        min: 1,
+        max: 65535,
+        label: 'Port',
+      });
+      if (!port.ok) issues.push({ path: 'fixed_port', message: port.error });
+    }
   }
   if (draft.auth_mode === 'header' && draft.auth_header.trim().length === 0) {
     issues.push({ path: 'auth_header', message: 'Header name is required for custom header auth' });
@@ -309,6 +393,7 @@ export function buildApiCreate(draft: ApiDraft): APIInputStrict {
   const headers = parseExtraHeaders(draft.extra_headers_json);
   const maxConc = parseOptionalNumber(draft.max_concurrency, { integer: true, min: 1 });
   const body: APIInputStrict = {
+    name: draft.name.trim(),
     protocol: draft.protocol,
     base_url: draft.base_url.trim(),
     endpoint_mode: draft.endpoint_mode,
@@ -537,6 +622,55 @@ export function describeConnectionTest(result: TestConnectionResponse | null | u
     return `Connection succeeded in ${Math.round(result.latency_ms)} ms`;
   }
   return result.error || 'Connection test failed';
+}
+
+/** Compact JSON summary for detail expansions (empty object = defaults). */
+export function summarizeJsonObject(value: unknown): string {
+  if (value === null || value === undefined) return 'Defaults';
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    try {
+      return JSON.stringify(value) ?? String(value);
+    } catch {
+      return String(value);
+    }
+  }
+  const keys = Object.keys(value as Record<string, unknown>);
+  if (keys.length === 0) return 'Defaults';
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '{...}';
+  }
+}
+
+/** Labels of profile default roles assigned to one connection (party pair once). */
+export function assignedRoleLabels(
+  connectionId: string,
+  roles: ConnectionRoles | null | undefined,
+): string[] {
+  const labels: string[] = [];
+  const assigned = roles ?? null;
+  const pairAssigned =
+    assigned?.['party.role.response_connection_id'] === connectionId &&
+    assigned?.['party.role.generation_connection_id'] === connectionId;
+  for (const def of CONNECTION_ROLE_DEFS) {
+    if (isPartyPairRole(def.value)) {
+      if (pairAssigned && def.value === 'party.role.response_connection_id') {
+        labels.push('Party text (pair)');
+      }
+      continue;
+    }
+    if (assigned?.[def.value] === connectionId) labels.push(def.label);
+  }
+  return labels;
+}
+
+/** Whether cache grouping has meaningful identities to display a List/Cache toggle. */
+export function cacheGroupingAvailable(
+  grouping: CacheGroupingResult,
+  connectionCount: number,
+): boolean {
+  return grouping.grouped && grouping.count > 0 && connectionCount > 0;
 }
 
 // --- Connection roles --------------------------------------------------------
@@ -810,7 +944,7 @@ export function quickSwitchOptions(
 export function connectionDeepLink(connectionId: string | null | undefined): string {
   const id = trimmed(connectionId);
   return id.length > 0
-    ? `/settings/connections?connection=${encodeURIComponent(id)}`
+    ? `/connections?connection=${encodeURIComponent(id)}`
     : '/settings/roles';
 }
 

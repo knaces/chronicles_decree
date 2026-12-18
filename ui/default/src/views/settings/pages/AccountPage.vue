@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Dialog,
   Message,
   Password,
   Skeleton,
@@ -19,12 +20,18 @@ import { useLogout } from '@/composables/useLogout';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
-import { authModeLabel, logoutAvailable } from '@/app/auth-modes';
+import {
+  canClearPassword,
+  derivedAuthSummary,
+  logoutAvailable,
+  passwordLengthError,
+} from '@/app/auth-modes';
 
 // Account page: account identity summary (read-only), password change
-// (current + new required; success revokes all session families), sessions
-// list/revoke/revoke others, sign out, and profile reset with explicit
-// keep-connections/keep-secrets flags and confirm naming deleted content.
+// (current + new required; success revokes all session families), remove
+// password (sole-account auto-login), sessions list/revoke/revoke others,
+// sign out, and profile reset with explicit keep-connections/keep-secrets
+// flags and confirm naming deleted content.
 
 const session = useSessionStore();
 const settings = useSettingsStore();
@@ -35,7 +42,10 @@ const account = computed(() => session.account ?? settings.account);
 const accountError = computed<UiError | null>(() => settings.errorFor('account'));
 const accountLoading = ref(false);
 const passwordless = computed(() => account.value?.has_password === false);
-const canSignOut = computed(() => logoutAvailable(session.authMode, account.value?.has_password));
+const hasPassword = computed(() => account.value?.has_password === true);
+const derivedStatus = computed(() => derivedAuthSummary(session));
+const canRemovePassword = computed(() => canClearPassword(session.userCount));
+const canSignOut = computed(() => logoutAvailable(session.authStatus, account.value?.has_password));
 
 async function refreshAccount(): Promise<void> {
   accountLoading.value = true;
@@ -65,6 +75,8 @@ const passwordError = computed<UiError | null>(() => {
 function validatePasswordForm(): string | null {
   if (!passwordless.value && currentPassword.value.length === 0) return 'Enter your current password';
   if (newPassword.value.length === 0) return 'Enter a new password';
+  const lengthError = passwordLengthError(newPassword.value);
+  if (lengthError) return lengthError;
   if (newPassword.value !== confirmPassword.value) return 'New password and confirmation do not match';
   if (
     !passwordless.value &&
@@ -108,6 +120,51 @@ function discardPasswordForm(): void {
   newPassword.value = '';
   confirmPassword.value = '';
   passwordLocalError.value = null;
+}
+
+// --- Remove password (sole-account auto-login) -------------------------------
+
+const clearOpen = ref(false);
+const clearBusy = ref(false);
+const clearPasswordValue = ref('');
+const clearLocalError = ref<string | null>(null);
+
+const clearError = computed<UiError | null>(() => {
+  if (clearLocalError.value) {
+    return { message: clearLocalError.value, code: 'validation' };
+  }
+  return settings.errorFor('accountPassword');
+});
+
+function openClearPassword(): void {
+  if (!canRemovePassword.value || !hasPassword.value) return;
+  settings.clearError('accountPassword');
+  clearPasswordValue.value = '';
+  clearLocalError.value = null;
+  clearOpen.value = true;
+}
+
+async function submitClearPassword(): Promise<boolean> {
+  if (clearBusy.value) return false;
+  clearLocalError.value = null;
+  if (clearPasswordValue.value.length === 0) {
+    clearLocalError.value = 'Enter your current password';
+    return false;
+  }
+  clearBusy.value = true;
+  try {
+    const ok = await settings.clearPassword({ current_password: clearPasswordValue.value });
+    if (!ok) return false;
+    clearOpen.value = false;
+    clearPasswordValue.value = '';
+    passwordFeedback.value =
+      'Password removed. This machine signs in automatically while this is the only account; sign out is hidden.';
+    void session.refreshStatus();
+    void settings.refreshAccount();
+    return true;
+  } finally {
+    clearBusy.value = false;
+  }
 }
 
 const passwordDirty = computed(
@@ -211,6 +268,7 @@ const resetError = computed<UiError | null>(() => localResetError.value ?? setti
 const deletedContent = computed(() => {
   const items = [
     'profile config overrides, guided overrides, and seeded defaults (missing seeds are reapplied)',
+    'libraries: universes, characters, lorebooks, promptbook entries, and quick replies (shipped templates are reapplied)',
     'browser compression, image, scroll, queue, and UI-state rows for this profile',
   ];
   if (!keepConnections.value) {
@@ -281,7 +339,7 @@ onMounted(() => {
     @retry="updatePassword"
   >
     <Card>
-      <template #title>Account</template>
+      <template #title>Account details</template>
       <template #content>
         <div class="u-col u-gap-3">
           <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
@@ -309,12 +367,14 @@ onMounted(() => {
                 :severity="account.is_admin ? 'warn' : 'secondary'"
               />
             </dd>
-            <dt>Auth mode</dt>
-            <dd>{{ authModeLabel(session.authMode) }}</dd>
+            <dt>Auth</dt>
+            <dd>{{ derivedStatus }}</dd>
+            <dt>Users</dt>
+            <dd>{{ session.userCount }}</dd>
             <dt>Status</dt>
             <dd>{{ account.active ? 'active' : 'inactive' }}</dd>
             <dt>Password</dt>
-            <dd>{{ account.has_password ? 'set' : 'not set (passwordless local account)' }}</dd>
+            <dd>{{ account.has_password ? 'set' : 'not set (auto-login local account)' }}</dd>
             <dt>Created</dt>
             <dd>{{ formatDateTime(account.created_at) || 'n/a' }}</dd>
             <dt>Revision</dt>
@@ -327,7 +387,7 @@ onMounted(() => {
           <span class="u-muted" style="font-size: 0.8rem">
             <template v-if="session.isAdmin">
               Usernames, roles, activation, and admin password resets are managed on the
-              <RouterLink to="/settings/users">Users page</RouterLink>.
+              <RouterLink to="/users">Users page</RouterLink>.
             </template>
             <template v-else>
               Usernames, roles, activation, and admin password resets are managed by an
@@ -339,14 +399,13 @@ onMounted(() => {
     </Card>
 
     <Card>
-      <template #title>{{ passwordless ? 'Set password' : 'Password' }}</template>
+      <template #title>{{ passwordless ? 'Set password' : 'Change password' }}</template>
       <template #content>
         <div class="u-col u-gap-3">
           <p class="u-muted" style="margin: 0; font-size: 0.82rem">
             <template v-if="passwordless">
-              This local single-user account has no password yet. Setting an initial password requires
-              no current password; it revokes every session family and enables password login and
-              switching to multi-user mode.
+              This account has no password yet. Setting an initial password requires no current
+              password; it revokes every session family and makes password sign-in required.
             </template>
             <template v-else>
               Passwords are write-only and never shown after saving. Both the current password and the
@@ -395,6 +454,25 @@ onMounted(() => {
               />
             </div>
           </div>
+          <div v-if="hasPassword" class="u-col u-gap-1">
+            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+              <Button
+                label="Remove password (auto-login)"
+                size="small"
+                severity="danger"
+                outlined
+                :disabled="!canRemovePassword"
+                :title="canRemovePassword ? undefined : 'Remove all other users first'"
+                @click="openClearPassword"
+              />
+              <span v-if="!canRemovePassword" class="u-muted" style="font-size: 0.8rem">
+                Remove all other users first
+              </span>
+              <span v-else class="u-muted" style="font-size: 0.8rem">
+                Only available while this is the sole account; auto-login resumes on this machine.
+              </span>
+            </div>
+          </div>
         </div>
       </template>
     </Card>
@@ -430,7 +508,8 @@ onMounted(() => {
               @click="signOut"
             />
             <span v-else class="u-muted" style="font-size: 0.8rem">
-              Single-user local mode signs in automatically on this device; sign out is hidden.
+              Auto-login is active while this is the only account and it has no password; sign out
+              is hidden.
             </span>
             <span v-if="sessionsFeedback" class="u-muted" role="status" style="font-size: 0.8rem">
               {{ sessionsFeedback }}
@@ -491,9 +570,11 @@ onMounted(() => {
       <template #content>
         <div class="u-col u-gap-3">
           <p class="u-muted" style="margin: 0; font-size: 0.84rem">
-            Reset clears this profile's configuration, seeded defaults, guided overrides, compression
-            and media defaults, and UI-state rows. Missing seeds are reapplied. Connections and
-            secrets are kept unless unchecked below.
+            Reset clears this profile's configuration, seeded defaults, guided overrides, libraries
+            (universes, characters, lorebooks, promptbook entries, and quick replies), compression
+            and media defaults, and UI-state rows. Missing seeds and shipped templates are
+            reapplied. Credentials (connections and secrets) are kept by default unless unchecked
+            below; account credentials are never affected.
           </p>
           <div class="u-col u-gap-2">
             <label for="account-reset-keep-connections" class="u-flex u-gap-2" style="align-items: center">
@@ -535,6 +616,51 @@ onMounted(() => {
         </div>
       </template>
     </Card>
+
+    <!-- Remove password confirmation -->
+    <Dialog
+      :visible="clearOpen"
+      modal
+      header="Remove password (auto-login)"
+      :style="{ width: 'min(30rem, 94vw)' }"
+      @update:visible="(value: boolean) => { if (!value) clearOpen = false; }"
+    >
+      <div class="u-col u-gap-3">
+        <ErrorAlert :error="clearError" title="Password removal failed" />
+        <Message severity="warn" :closable="false">
+          Remove this account's password? This is only allowed while no other users exist. Your
+          current session stays signed in; this machine then signs in automatically and sign out is
+          hidden.
+        </Message>
+        <div class="u-col u-gap-1">
+          <label for="account-clear-current-password">
+            Current password <span aria-hidden="true">*</span>
+          </label>
+          <Password
+            input-id="account-clear-current-password"
+            :model-value="clearPasswordValue"
+            :feedback="false"
+            toggle-mask
+            :disabled="clearBusy"
+            placeholder="Current password"
+            style="width: 100%"
+            @update:model-value="(value: string | null | undefined) => { clearPasswordValue = value ?? ''; }"
+          />
+        </div>
+      </div>
+      <template #footer>
+        <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">
+          <Button label="Cancel" severity="secondary" text :disabled="clearBusy" @click="clearOpen = false" />
+          <Button
+            label="Remove password"
+            severity="danger"
+            :loading="clearBusy"
+            :disabled="clearBusy"
+            @click="submitClearPassword"
+          />
+        </div>
+      </template>
+    </Dialog>
   </SettingsEditorShell>
 </template>
 

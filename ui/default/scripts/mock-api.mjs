@@ -27,6 +27,14 @@ import {
   makePngBuffer,
   stableStringify,
   slugify,
+  identityDateCode,
+  identityHasPrefix,
+  identityCodeOf,
+  identityDisplayName,
+  identityCanonical,
+  identityCreatedDate,
+  identityParseCreatedDate,
+  identityAllocate,
 } from './mock-util.mjs';
 import {
   routeTable,
@@ -184,21 +192,33 @@ function isLoopbackRequest(req) {
   return clean === '127.0.0.1' || clean === '::1' || clean === 'localhost';
 }
 
-function effectiveAuthMode() {
-  const override = getPath(state.systemConfig.values ?? {}, 'auth.mode');
-  if (override === 'single' || override === 'multi') return override;
-  return 'single';
+function authSummary() {
+  const userCount = state.accounts.length;
+  const mode = userCount > 1 ? 'multi' : 'single';
+  let loginRequired = userCount > 1;
+  let autoLogin = false;
+  if (userCount === 1) {
+    const sole = state.accounts[0];
+    loginRequired = sole.has_password === true;
+    autoLogin = sole.active !== false && sole.is_admin === true && sole.has_password !== true;
+  }
+  return { userCount, hasAccounts: userCount > 0, mode, loginRequired, autoLogin };
 }
 
-function singleAccountAllowed(accountId) {
-  return effectiveAuthMode() !== 'single' || (state.singleAccountId && accountId === state.singleAccountId);
+function solePasswordlessAdmin(account) {
+  return (
+    state.accounts.length === 1 &&
+    account.active !== false &&
+    account.is_admin === true &&
+    account.has_password !== true
+  );
 }
 
 function tryAutoEnter(ctx) {
-  if (effectiveAuthMode() !== 'single') return null;
   if (!isLoopbackRequest(ctx.req)) return null;
-  const account = state.accounts.find((a) => a.id === state.singleAccountId);
-  if (!account || !account.active || !account.is_admin || account.has_password) return null;
+  if (state.accounts.length !== 1) return null;
+  const account = state.accounts[0];
+  if (!solePasswordlessAdmin(account)) return null;
   const session = createSessionFamily(account, ctx);
   addAudit(account.id, 'auto_enter', { family_id: session.id });
   setSessionCookies(ctx, session);
@@ -366,10 +386,6 @@ function resolveSession(ctx, { allowInvalid = false } = {}) {
     if (allowInvalid) return null;
     throw forbidden('account is inactive');
   }
-  if (!singleAccountAllowed(account.id)) {
-    if (allowInvalid) return null;
-    throw new HttpError(401, 'unauthorized', 'account is not allowed in single mode');
-  }
   return { session, account };
 }
 
@@ -414,12 +430,16 @@ function validateUsername(raw) {
   return username;
 }
 
-function validatePassword(raw) {
+function validatePassword(raw, field = 'password') {
   const password = String(raw ?? '');
   if (password.length < 8) {
-    throw bad('invalid password', 'password must be at least 8 characters');
+    throw bad('invalid password', `${field} must be at least 8 characters`);
   }
   return password;
+}
+
+function validatePasswordField(raw, field) {
+  return validatePassword(raw, field);
 }
 
 function findAccountByUsername(username) {
@@ -509,6 +529,7 @@ const KNOWN_PROTOCOLS = new Set(['openai', 'openrouter', 'nanogpt', 'koboldcpp']
 function apiDto(api) {
   return {
     id: api.id,
+    name: api.name ?? '',
     protocol: api.protocol,
     base_url: api.base_url,
     endpoint_mode: api.endpoint_mode,
@@ -633,6 +654,8 @@ function normalizePartyConfig(raw) {
 }
 
 function validateApiFields(api) {
+  api.name = String(api.name ?? '').trim();
+  if (!api.name) throw bad('name is required', 'name');
   if (!KNOWN_PROTOCOLS.has(api.protocol)) {
     throw bad('unknown protocol', api.protocol);
   }
@@ -1031,15 +1054,16 @@ handlers['capabilities.get'] = () =>
   });
 
 handlers['auth.status'] = (ctx) => {
-  const hasAccounts = state.accounts.length > 0;
-  const mode = effectiveAuthMode();
+  const summary = authSummary();
   const out = {
-    mode,
-    has_accounts: hasAccounts,
-    setup_allowed: isLoopbackRequest(ctx.req) && !hasAccounts,
+    mode: summary.mode,
+    has_accounts: summary.hasAccounts,
+    setup_allowed: isLoopbackRequest(ctx.req) && !summary.hasAccounts,
+    login_required: summary.loginRequired,
+    auto_login: summary.autoLogin,
+    user_count: summary.userCount,
     authenticated: Boolean(ctx.auth),
   };
-  if (mode === 'single' && state.singleAccountId) out.single_account_id = state.singleAccountId;
   if (ctx.auth) out.account = accountDto(ctx.auth.account);
   return ok(out);
 };
@@ -1047,7 +1071,6 @@ handlers['auth.status'] = (ctx) => {
 handlers['auth.setup'] = (ctx) => {
   if (!isLoopbackRequest(ctx.req)) throw forbidden('setup is only allowed from loopback');
   if (state.accounts.length > 0) throw conflict('setup has already been completed');
-  const mode = effectiveAuthMode();
   const username = validateUsername(ctx.body.username);
   const rawPassword = typeof ctx.body.password === 'string' ? ctx.body.password : '';
   let password = '';
@@ -1055,8 +1078,6 @@ handlers['auth.setup'] = (ctx) => {
   if (rawPassword !== '') {
     password = validatePassword(rawPassword);
     hasPassword = true;
-  } else if (mode === 'multi') {
-    throw bad('invalid password', 'password must be at least 8 characters');
   }
   if (findAccountByUsername(username)) throw conflict('username already exists');
   const now = tick();
@@ -1072,9 +1093,8 @@ handlers['auth.setup'] = (ctx) => {
     revision: 1,
   };
   state.accounts.push(account);
-  if (mode === 'single') state.singleAccountId = account.id;
   const session = createSessionFamily(account, ctx);
-  addAudit(account.id, 'setup', { username: account.username, family_id: session.id });
+  addAudit(account.id, 'setup', { username: account.username, has_password: hasPassword, family_id: session.id });
   setSessionCookies(ctx, session);
   return ok(sessionResponseDto(session, account));
 };
@@ -1086,8 +1106,7 @@ handlers['auth.login'] = (ctx) => {
     !account ||
     !account.active ||
     !account.has_password ||
-    account.password !== ctx.body.password ||
-    !singleAccountAllowed(account.id)
+    account.password !== ctx.body.password
   ) {
     addAudit('', 'login_failed', { username });
     throw new HttpError(401, 'unauthorized', 'invalid username or password');
@@ -1131,11 +1150,6 @@ handlers['auth.refresh'] = (ctx) => {
     revokeSessionFamily(session);
     clearSessionCookies(ctx);
     throw new HttpError(403, 'forbidden', 'account is inactive');
-  }
-  if (!singleAccountAllowed(account.id)) {
-    revokeSessionFamily(session);
-    clearSessionCookies(ctx);
-    throw new HttpError(401, 'unauthorized', 'account is not allowed in single mode');
   }
   const now = Date.now();
   if (session.refresh_token === refreshToken) {
@@ -1185,13 +1199,17 @@ handlers['invitations.accept'] = (ctx) => {
   if (Date.now() >= invitation.expires_at) throw new HttpError(401, 'unauthorized', 'invitation has expired');
   const account = state.accounts.find((a) => a.id === invitation.account_id);
   if (!account) throw new HttpError(401, 'unauthorized', 'invitation is invalid or expired');
-  if (effectiveAuthMode() === 'single' && account.id !== state.singleAccountId) {
-    throw forbidden('invitation account is dormant in single mode');
-  }
   const password = validatePassword(ctx.body.password);
+  if (account.has_password) {
+    throw conflict('account already has a password');
+  }
+  if (state.accounts.some((a) => a.id !== account.id && a.active && !a.has_password)) {
+    throw conflict('cannot activate account while another active account has no password', accountDto(account));
+  }
   const now = tick();
   account.password = password;
   account.has_password = true;
+  account.active = true;
   account.updated_at = now;
   account.revision += 1;
   invitation.accepted_at = now;
@@ -1219,17 +1237,45 @@ handlers['account.get'] = (ctx) => ok({ account: accountDto(ctx.auth.account) })
 
 handlers['account.password.change'] = (ctx) => {
   const { account } = ctx.auth;
-  if (account.password !== ctx.body.current_password) {
+  const next = validatePassword(ctx.body.new_password);
+  let initialSet = false;
+  if (!account.has_password) {
+    if (!solePasswordlessAdmin(account)) {
+      throw new HttpError(401, 'unauthorized', 'account has no password');
+    }
+    initialSet = true;
+  }
+  if (account.active === false) throw forbidden('account is inactive');
+  if (!initialSet && account.password !== ctx.body.current_password) {
     throw new HttpError(401, 'unauthorized', 'current password is incorrect');
   }
-  const next = validatePassword(ctx.body.new_password);
   account.password = next;
   account.has_password = true;
   account.updated_at = tick();
   account.revision += 1;
-  revokeAllAccountSessions(account.id);
-  addAudit(account.id, 'password_changed', {});
+  const revoked = revokeAllAccountSessions(account.id);
+  addAudit(account.id, 'password_changed', { families_revoked: revoked });
   clearSessionCookies(ctx);
+  return empty();
+};
+
+handlers['account.password.clear'] = (ctx) => {
+  const { account } = ctx.auth;
+  if (state.accounts.length !== 1) {
+    throw conflict('remove all other users before clearing the password', accountDto(account));
+  }
+  if (!account.has_password) {
+    throw conflict('account has no password', accountDto(account));
+  }
+  if (account.password !== ctx.body.current_password) {
+    throw new HttpError(401, 'unauthorized', 'current password is incorrect');
+  }
+  const now = tick();
+  account.password = '';
+  account.has_password = false;
+  account.updated_at = now;
+  account.revision += 1;
+  addAudit(account.id, 'password_cleared', { self: true, family_id: ctx.auth.session.id });
   return empty();
 };
 
@@ -1280,62 +1326,143 @@ handlers['admin.accounts.list'] = () =>
   });
 
 handlers['admin.accounts.create'] = (ctx) => {
-  const username = validateUsername(ctx.body.username);
+  const b = ctx.body;
+  const username = validateUsername(b.username);
+  const invite = b.invite === true;
+  if (invite) {
+    if (b.password !== undefined && b.password !== null && String(b.password) !== '') {
+      throw bad('password is not allowed for an invited account', 'password');
+    }
+  } else {
+    if (b.password === undefined || b.password === null || String(b.password) === '') {
+      throw bad('password is required for an active account', 'password');
+    }
+    validatePassword(b.password);
+  }
+  const actor = state.accounts.find((a) => a.id === ctx.auth.account.id) ?? ctx.auth.account;
+  if (!actor.active || !actor.is_admin) throw forbidden('admin required');
+  const actorPasswordRaw = b.actor_password === undefined || b.actor_password === null ? '' : String(b.actor_password);
+  if (actor.has_password) {
+    if (actorPasswordRaw !== '') {
+      throw bad('actor_password must be empty when the acting admin has a password', 'actor_password');
+    }
+  } else {
+    if (actorPasswordRaw === '') {
+      throw bad('actor_password is required because the acting admin has no password', 'actor_password');
+    }
+    validatePasswordField(actorPasswordRaw, 'actor_password');
+  }
   if (findAccountByUsername(username)) throw conflict('username already exists');
   const now = tick();
+  let actorPasswordSet = false;
+  if (!actor.has_password) {
+    actor.password = actorPasswordRaw;
+    actor.has_password = true;
+    actor.updated_at = now;
+    actor.revision += 1;
+    const currentFamilyId = ctx.auth.session?.id ?? '';
+    let revoked = 0;
+    for (const s of state.sessions) {
+      if (s.account_id === actor.id && s.revoked_at === 0 && s.id !== currentFamilyId) {
+        revokeSessionFamily(s);
+        revoked += 1;
+      }
+    }
+    actorPasswordSet = true;
+    addAudit(actor.id, 'password_changed', {
+      source: 'account_created',
+      families_revoked: revoked,
+      current_family_id: currentFamilyId,
+    });
+  }
   const account = {
     id: allocId('acc'),
     username,
-    password: '',
-    is_admin: ctx.body.is_admin === true,
-    active: true,
-    has_password: false,
+    password: invite ? '' : String(b.password),
+    is_admin: b.is_admin === true,
+    active: !invite,
+    has_password: !invite,
     created_at: now,
     updated_at: now,
     revision: 1,
   };
   state.accounts.push(account);
-  addAudit(ctx.auth.account.id, 'account_created', {
-    target_id: account.id,
+  addAudit(account.id, 'account_created', {
+    actor_id: actor.id,
     username: account.username,
     is_admin: account.is_admin,
+    active: account.active,
+    has_password: account.has_password,
+    invite,
+    actor_password_set: actorPasswordSet,
   });
   return ok({ account: accountDto(account) });
 };
 
 handlers['admin.accounts.update'] = (ctx) => {
+  const b = ctx.body;
   const target = state.accounts.find((a) => a.id === ctx.params.id);
   if (!target) throw notFound('account not found');
-  const expected = ctx.body.expected_revision;
-  if (target.revision !== expected) {
+  const passwordProvided = b.password !== undefined && b.password !== null;
+  const clearPassword = b.clear_password === true;
+  if (clearPassword && passwordProvided) {
+    throw bad('clear_password is mutually exclusive with password', 'clear_password');
+  }
+  let nextUsername = target.username;
+  if (b.username !== undefined && b.username !== null) {
+    nextUsername = validateUsername(b.username);
+  }
+  let nextPassword = target.password;
+  const passwordChanged = passwordProvided;
+  if (passwordChanged) nextPassword = validatePassword(b.password);
+  if (target.revision !== b.expected_revision) {
     throw conflict('account was modified', accountDto(target));
   }
-  const patch = ctx.body;
-  let username = target.username;
-  if (patch.username !== undefined && patch.username !== null) {
-    username = validateUsername(patch.username);
-    const other = state.accounts.find((a) => a.id !== target.id && a.username.toLowerCase() === username);
+  const actor = state.accounts.find((a) => a.id === ctx.auth.account.id) ?? ctx.auth.account;
+  if (!actor.active || !actor.is_admin) throw forbidden('admin required');
+  const nextAdmin = b.is_admin !== undefined && b.is_admin !== null ? b.is_admin : target.is_admin;
+  const nextActive = b.active !== undefined && b.active !== null ? b.active : target.active;
+  if (target.id === actor.id) {
+    if (nextAdmin !== target.is_admin) {
+      throw conflict('cannot change your own admin status; another admin must change it', accountDto(target));
+    }
+    if (nextActive !== target.active) {
+      throw conflict('cannot change your own active status; another admin must change it', accountDto(target));
+    }
+  }
+  if (nextUsername !== target.username) {
+    const other = state.accounts.find(
+      (a) => a.id !== target.id && a.username.toLowerCase() === nextUsername.toLowerCase(),
+    );
     if (other) throw conflict('username already exists');
   }
-  let password = target.password;
-  const passwordChanged = patch.password !== undefined && patch.password !== null;
-  if (passwordChanged) password = validatePassword(patch.password);
-  const nextAdmin = patch.is_admin !== undefined && patch.is_admin !== null ? patch.is_admin : target.is_admin;
-  const nextActive = patch.active !== undefined && patch.active !== null ? patch.active : target.active;
-  if (effectiveAuthMode() === 'single' && target.id === state.singleAccountId && (!nextAdmin || !nextActive)) {
-    throw conflict('cannot remove the single-mode admin', accountDto(target));
+  const total = state.accounts.length;
+  let passwordCleared = false;
+  if (clearPassword) {
+    if (total !== 1) {
+      throw conflict('remove all other users before clearing the password', accountDto(target));
+    }
+    if (!target.has_password) {
+      throw conflict('account has no password', accountDto(target));
+    }
+    nextPassword = '';
+    passwordCleared = true;
   }
+  const nextHasPassword = nextPassword !== '';
   if (target.active && target.is_admin && (!nextAdmin || !nextActive)) {
     const another = state.accounts.some((a) => a.id !== target.id && a.active && a.is_admin);
     if (!another) throw conflict('cannot remove the last active admin', accountDto(target));
   }
+  if (nextActive && !nextHasPassword && total > 1) {
+    throw conflict('account must have a password before activation', accountDto(target));
+  }
   const wasActive = target.active;
   const now = tick();
-  target.username = username;
-  target.password = password;
+  target.username = nextUsername;
+  target.password = nextPassword;
   target.is_admin = nextAdmin;
   target.active = nextActive;
-  target.has_password = Boolean(password);
+  target.has_password = nextHasPassword;
   target.updated_at = now;
   target.revision += 1;
   if (passwordChanged || (wasActive && !nextActive)) {
@@ -1344,13 +1471,17 @@ handlers['admin.accounts.update'] = (ctx) => {
   if (passwordChanged) {
     state.invitations = state.invitations.filter((inv) => inv.account_id !== target.id || inv.accepted_at !== 0);
   }
-  addAudit(ctx.auth.account.id, 'account_updated', {
-    target_id: target.id,
+  addAudit(target.id, 'account_updated', {
+    actor_id: actor.id,
     username: target.username,
     is_admin: target.is_admin,
     active: target.active,
     password_changed: passwordChanged,
+    password_cleared: passwordCleared,
   });
+  if (passwordCleared) {
+    addAudit(target.id, 'password_cleared', { actor_id: actor.id });
+  }
   return ok({ account: accountDto(target) });
 };
 
@@ -1360,8 +1491,10 @@ handlers['admin.accounts.delete'] = (ctx) => {
   if (target.revision !== ctx.body.expected_revision) {
     throw conflict('account was modified', accountDto(target));
   }
-  if (effectiveAuthMode() === 'single' && target.id === state.singleAccountId) {
-    throw conflict('cannot delete the single-mode admin', accountDto(target));
+  const actor = state.accounts.find((a) => a.id === ctx.auth.account.id) ?? ctx.auth.account;
+  if (!actor.active || !actor.is_admin) throw forbidden('admin required');
+  if (target.id === actor.id) {
+    throw conflict('cannot delete your own account; another admin must delete it', accountDto(target));
   }
   if (target.active && target.is_admin) {
     const another = state.accounts.some((a) => a.id !== target.id && a.active && a.is_admin);
@@ -1370,17 +1503,20 @@ handlers['admin.accounts.delete'] = (ctx) => {
   state.accounts = state.accounts.filter((a) => a.id !== target.id);
   state.sessions = state.sessions.filter((s) => s.account_id !== target.id);
   state.invitations = state.invitations.filter((inv) => inv.account_id !== target.id);
-  addAudit(ctx.auth.account.id, 'account_deleted', { target_id: target.id });
+  addAudit(target.id, 'account_deleted', { actor_id: actor.id });
   return empty();
 };
 
 handlers['admin.accounts.invitations.create'] = (ctx) => {
+  const actor = state.accounts.find((a) => a.id === ctx.auth.account.id) ?? ctx.auth.account;
+  if (!actor.active || !actor.is_admin) throw forbidden('admin required');
+  if (!actor.has_password) {
+    throw conflict('acting admin must have a password before creating invitations');
+  }
   const target = state.accounts.find((a) => a.id === ctx.params.id);
   if (!target) throw notFound('account not found');
-  if (effectiveAuthMode() === 'single' && target.id !== state.singleAccountId) {
-    throw forbidden('invitations are limited to the single-mode admin');
-  }
   if (target.has_password) throw conflict('account already has a password');
+  if (target.active) throw conflict('account must be inactive until invitation acceptance', accountDto(target));
   const now = tick();
   state.invitations = state.invitations.filter(
     (inv) => !(inv.account_id === target.id && inv.accepted_at === 0),
@@ -1396,9 +1532,9 @@ handlers['admin.accounts.invitations.create'] = (ctx) => {
     revision: 1,
   };
   state.invitations.push(invitation);
-  addAudit(ctx.auth.account.id, 'invitation_created', {
+  addAudit(target.id, 'invitation_created', {
     invitation_id: invitation.id,
-    target_id: target.id,
+    actor_id: actor.id,
   });
   return ok({ token: invitation.token, expires_at: invitation.expires_at });
 };
@@ -1447,7 +1583,6 @@ handlers['admin.systemConfig.update'] = (ctx) => {
   }
   const patch = ctx.body.patch;
   const clear = ctx.body.clear;
-  const singleAccountID = String(ctx.body.single_account_id ?? '').trim();
   if (patch !== undefined && patch !== null && !isPlainObject(patch)) {
     throw bad('invalid system config patch', 'patch must be a JSON object');
   }
@@ -1456,66 +1591,12 @@ handlers['admin.systemConfig.update'] = (ctx) => {
   }
   const validationErr = validateSystemPatch(state.systemConfig.values ?? {}, patch ?? {}, clear ?? []);
   if (validationErr) throw bad('invalid system config patch', validationErr);
-  const beforeMode = effectiveAuthMode();
   const beforeApp = applicationConfigValues(state.systemConfig.values);
   const nextOverrides = applyClear(
     mergeSparse(state.systemConfig.values ?? {}, patch ?? {}),
     clear ?? [],
   );
   const nextApp = applicationConfigValues(nextOverrides);
-  const nextMode = getPath(nextApp, 'auth.mode') ?? 'single';
-  if (nextMode !== beforeMode) {
-    if (singleAccountID && !(beforeMode === 'multi' && nextMode === 'single')) {
-      throw bad('invalid system config patch', 'single_account_id only applies when switching from multi to single');
-    }
-    if (beforeMode === 'single' && nextMode === 'multi') {
-      const liveAccounts = state.accounts.filter(
-        (a) => a.active && !(state.dormantAccounts ?? []).includes(a.id),
-      );
-      if (liveAccounts.some((a) => !a.has_password)) {
-        throw conflict('cannot switch to multi: an active account has no password');
-      }
-      if (
-        state.invitations.some(
-          (inv) =>
-            inv.accepted_at === 0 &&
-            liveAccounts.some((a) => a.id === inv.account_id),
-        )
-      ) {
-        throw conflict('cannot switch to multi: pending invitation for an active account');
-      }
-      state.singleAccountId = '';
-      state.dormantAccounts = [];
-      addAudit(ctx.auth.account.id, 'auth_mode_switched', { from: 'single', to: 'multi' });
-    } else if (beforeMode === 'multi' && nextMode === 'single') {
-      if (!singleAccountID) {
-        throw bad('invalid system config patch', 'single_account_id is required when switching to single mode');
-      }
-      const target = state.accounts.find((a) => a.id === singleAccountID);
-      if (!target || !target.active || !target.is_admin) {
-        throw conflict('single-mode admin must be an active administrator');
-      }
-      state.singleAccountId = target.id;
-      state.dormantAccounts = state.accounts
-        .filter((a) => a.id !== target.id)
-        .map((a) => a.id);
-      let revoked = 0;
-      for (const s of state.sessions) {
-        if (s.account_id !== target.id && s.revoked_at === 0) {
-          revokeSessionFamily(s);
-          revoked += 1;
-        }
-      }
-      addAudit(ctx.auth.account.id, 'auth_mode_switched', {
-        from: 'multi',
-        to: 'single',
-        single_account_id: target.id,
-        sessions_revoked: revoked,
-      });
-    }
-  } else if (singleAccountID) {
-    throw bad('invalid system config patch', 'single_account_id only applies when switching from multi to single');
-  }
   state.systemConfig.values = nextOverrides;
   state.systemConfig.revision = expected + 1;
   state.systemConfig.updated_at = tick();
@@ -1754,6 +1835,7 @@ handlers['apis.create'] = (ctx) => {
   const b = ctx.body;
   const candidate = {
     id: allocId('api'),
+    name: b.name ?? '',
     protocol: String(b.protocol ?? '').trim().toLowerCase(),
     base_url: String(b.base_url ?? '').trim(),
     endpoint_mode: b.endpoint_mode,
@@ -1796,6 +1878,7 @@ handlers['apis.update'] = (ctx) => {
     extra_headers: cloneJson(current.extra_headers ?? {}),
   };
   for (const key of [
+    'name',
     'protocol',
     'base_url',
     'endpoint_mode',
@@ -1878,6 +1961,15 @@ handlers['apis.providers.list'] = (ctx) => {
       },
     ],
   });
+};
+
+handlers['apis.test'] = (ctx) => {
+  const api = state.apis.find((a) => a.id === ctx.params.id);
+  if (!api) throw notFound('api not found');
+  if (api.secret_name && !state.secrets.some((s) => s.name === api.secret_name)) {
+    return ok({ ok: false, latency_ms: 0, error: 'secret not found' });
+  }
+  return ok({ ok: true, latency_ms: 12 });
 };
 
 handlers['connections.list'] = (ctx) => {
@@ -2322,7 +2414,8 @@ function cardDto(card) {
   return {
     id: card.id,
     name: card.name,
-    display_name: card.display_name,
+    display_name: card.display_name ?? identityDisplayName(card.name),
+    created_date: card.created_date ?? identityCreatedDate(card.name),
     created_by: card.created_by ?? '',
     version: card.version ?? '1.0',
     tags: cleanTags(card.tags),
@@ -2338,7 +2431,8 @@ function sheetDto(sheet) {
   return {
     id: sheet.id,
     name: sheet.name,
-    display_name: sheet.display_name,
+    display_name: sheet.display_name ?? identityDisplayName(sheet.name),
+    created_date: sheet.created_date ?? identityCreatedDate(sheet.name),
     created_by: sheet.created_by ?? '',
     version: sheet.version ?? '1.0',
     tags: cleanTags(sheet.tags),
@@ -2355,7 +2449,8 @@ function bookDto(book) {
   return {
     id: book.id,
     name: book.name,
-    display_name: book.display_name ?? humanDisplayName(book.name),
+    display_name: book.display_name ?? identityDisplayName(book.name),
+    created_date: book.created_date ?? identityCreatedDate(book.name),
     home: book.home ?? 'user',
     created_by: book.created_by ?? '',
     version: book.version ?? '1.0',
@@ -2427,32 +2522,158 @@ function findBook(id) {
   return state.lorebooks.find((b) => b.id === id) ?? null;
 }
 
-function validateCardInputForWrite(ctx, body) {
-  const name = String(body.name ?? '').trim();
-  if (!name) throw bad('universe name is required', 'name');
+function parseCreatedDateCode(raw) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return '';
+  const parsed = identityParseCreatedDate(trimmed);
+  if (parsed.error) throw bad('invalid created_date', parsed.error);
+  return parsed.code;
+}
+
+function validateDisplayName(raw, emptyMessage) {
+  const display = String(raw ?? '').trim();
+  if (!display) throw bad(emptyMessage, 'name');
+  if (identityHasPrefix(display)) {
+    throw bad(`name ${JSON.stringify(display)} starts with a reserved prefix code`, 'name');
+  }
+  return display;
+}
+
+function creatorLabel(ctx, body) {
+  return String(body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin';
+}
+
+function normalizedVersion(raw) {
+  return String(raw ?? '1.0').trim() || '1.0';
+}
+
+function prepareCardCreate(ctx, body) {
+  const rawName = String(body.name ?? '').trim();
+  if (!rawName) throw bad('universe name is required', 'name');
+  if (identityHasPrefix(rawName)) {
+    throw bad(`name ${JSON.stringify(rawName)} starts with a reserved prefix code`, 'name');
+  }
+  const dateCode = parseCreatedDateCode(body.created_date);
+  const code = dateCode || identityDateCode(new Date());
+  const taken = new Set(state.universes.map((u) => u.name));
+  const canonical = identityAllocate(code, rawName, (candidate) => taken.has(candidate));
+  if (!canonical) throw conflict(`universe "${rawName}" has no free identity slot`);
   const data = validateCardData(body.data);
   return {
-    name,
-    display_name: humanDisplayName(name),
-    created_by: String(body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin',
-    version: String(body.version ?? '1.0').trim() || '1.0',
+    name: canonical,
+    display_name: identityDisplayName(canonical),
+    created_date: identityCreatedDate(canonical),
+    created_by: creatorLabel(ctx, body),
+    version: normalizedVersion(body.version),
     tags: cleanTags(body.tags),
     data,
   };
 }
 
-function validateSheetInputForWrite(ctx, body) {
-  const name = String(body.name ?? '').trim();
-  if (!name) throw bad('character name is required', 'name');
+function prepareCardUpdate(ctx, current, body) {
+  const rawName = String(body.name ?? '').trim();
+  if (!rawName) throw bad('universe name is required', 'name');
+  const display = validateDisplayName(identityDisplayName(rawName), 'universe name is required');
+  const dateCode = parseCreatedDateCode(body.created_date);
+  const code = dateCode || identityCodeOf(current.name) || identityDateCode(new Date());
+  const canonical = identityCanonical(code, display);
+  const other = state.universes.find((u) => u.id !== current.id && u.name === canonical);
+  if (other) throw conflict(`universe "${canonical}" already exists`, cardDto(other));
+  const data = validateCardData(body.data);
+  return {
+    name: canonical,
+    display_name: identityDisplayName(canonical),
+    created_date: identityCreatedDate(canonical),
+    created_by: creatorLabel(ctx, body),
+    version: normalizedVersion(body.version),
+    tags: cleanTags(body.tags),
+    data,
+  };
+}
+
+function prepareSheetCreate(ctx, body) {
+  const rawName = String(body.name ?? '').trim();
+  if (!rawName) throw bad('character name is required', 'name');
+  if (identityHasPrefix(rawName)) {
+    throw bad(`name ${JSON.stringify(rawName)} starts with a reserved prefix code`, 'name');
+  }
+  const dateCode = parseCreatedDateCode(body.created_date);
+  const code = dateCode || identityDateCode(new Date());
+  const taken = new Set(state.characters.map((c) => c.name));
+  const canonical = identityAllocate(code, rawName, (candidate) => taken.has(candidate));
+  if (!canonical) throw conflict(`character "${rawName}" has no free identity slot`);
   const data = validateSheetData(body.data);
   return {
-    name,
-    display_name: humanDisplayName(name),
-    created_by: String(body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin',
-    version: String(body.version ?? '1.0').trim() || '1.0',
+    name: canonical,
+    display_name: identityDisplayName(canonical),
+    created_date: identityCreatedDate(canonical),
+    created_by: creatorLabel(ctx, body),
+    version: normalizedVersion(body.version),
     tags: cleanTags(body.tags),
     persona: body.persona === true,
     data,
+  };
+}
+
+function prepareSheetUpdate(ctx, current, body) {
+  const rawName = String(body.name ?? '').trim();
+  if (!rawName) throw bad('character name is required', 'name');
+  const display = validateDisplayName(identityDisplayName(rawName), 'character name is required');
+  const dateCode = parseCreatedDateCode(body.created_date);
+  const code = dateCode || identityCodeOf(current.name) || identityDateCode(new Date());
+  const canonical = identityCanonical(code, display);
+  const other = state.characters.find((c) => c.id !== current.id && c.name === canonical);
+  if (other) throw conflict(`character "${canonical}" already exists`, sheetDto(other));
+  const data = validateSheetData(body.data);
+  return {
+    name: canonical,
+    display_name: identityDisplayName(canonical),
+    created_date: identityCreatedDate(canonical),
+    created_by: creatorLabel(ctx, body),
+    version: normalizedVersion(body.version),
+    tags: cleanTags(body.tags),
+    persona: body.persona === true,
+    data,
+  };
+}
+
+function prepareBookCreate(ctx, body) {
+  const rawName = String(body.name ?? '').trim();
+  if (!rawName) throw bad('lorebook name is required', 'name');
+  if (identityHasPrefix(rawName)) {
+    throw bad(`name ${JSON.stringify(rawName)} starts with a reserved prefix code`, 'name');
+  }
+  const dateCode = parseCreatedDateCode(body.created_date);
+  const code = dateCode || identityDateCode(new Date());
+  const taken = new Set(state.lorebooks.map((b) => b.name));
+  const canonical = identityAllocate(code, rawName, (candidate) => taken.has(candidate));
+  if (!canonical) throw conflict(`lorebook "${rawName}" has no free identity slot`);
+  return {
+    name: canonical,
+    display_name: identityDisplayName(canonical),
+    created_date: identityCreatedDate(canonical),
+    created_by: creatorLabel(ctx, body),
+    version: normalizedVersion(body.version),
+    tags: cleanTags(body.tags),
+  };
+}
+
+function prepareBookUpdate(ctx, current, body) {
+  const rawName = String(body.name ?? '').trim();
+  if (!rawName) throw bad('lorebook name is required', 'name');
+  const display = validateDisplayName(identityDisplayName(rawName), 'lorebook name is required');
+  const dateCode = parseCreatedDateCode(body.created_date);
+  const code = dateCode || identityCodeOf(current.name) || identityDateCode(new Date());
+  const canonical = identityCanonical(code, display);
+  const other = state.lorebooks.find((b) => b.id !== current.id && b.name === canonical);
+  if (other) throw conflict(`lorebook "${canonical}" already exists`, bookDto(other));
+  return {
+    name: canonical,
+    display_name: identityDisplayName(canonical),
+    created_date: identityCreatedDate(canonical),
+    created_by: creatorLabel(ctx, body),
+    version: normalizedVersion(body.version),
+    tags: cleanTags(body.tags),
   };
 }
 
@@ -2464,9 +2685,7 @@ handlers['universes.list'] = () =>
   });
 
 handlers['universes.create'] = (ctx) => {
-  const prepared = validateCardInputForWrite(ctx, ctx.body);
-  const existing = state.universes.find((u) => u.name === prepared.name);
-  if (existing) throw conflict(`universe "${prepared.name}" already exists`, cardDto(existing));
+  const prepared = prepareCardCreate(ctx, ctx.body);
   const now = tick();
   const card = {
     id: allocId('u'),
@@ -2492,9 +2711,7 @@ handlers['universes.update'] = (ctx) => {
   if (ctx.body.expected_revision !== current.revision) {
     throw conflict('universe revision conflict', cardDto(current));
   }
-  const prepared = validateCardInputForWrite(ctx, ctx.body);
-  const other = state.universes.find((u) => u.id !== current.id && u.name === prepared.name);
-  if (other) throw conflict(`universe "${prepared.name}" already exists`, cardDto(other));
+  const prepared = prepareCardUpdate(ctx, current, ctx.body);
   Object.assign(current, prepared, {
     fingerprint: simpleFingerprint({ ...prepared }),
     updated_at: tick(),
@@ -2522,9 +2739,7 @@ handlers['characters.list'] = () =>
   });
 
 handlers['characters.create'] = (ctx) => {
-  const prepared = validateSheetInputForWrite(ctx, ctx.body);
-  const existing = state.characters.find((c) => c.name === prepared.name);
-  if (existing) throw conflict(`character "${prepared.name}" already exists`, sheetDto(existing));
+  const prepared = prepareSheetCreate(ctx, ctx.body);
   const now = tick();
   const sheet = {
     id: allocId('ch'),
@@ -2550,9 +2765,7 @@ handlers['characters.update'] = (ctx) => {
   if (ctx.body.expected_revision !== current.revision) {
     throw conflict('character revision conflict', sheetDto(current));
   }
-  const prepared = validateSheetInputForWrite(ctx, ctx.body);
-  const other = state.characters.find((c) => c.id !== current.id && c.name === prepared.name);
-  if (other) throw conflict(`character "${prepared.name}" already exists`, sheetDto(other));
+  const prepared = prepareSheetUpdate(ctx, current, ctx.body);
   Object.assign(current, prepared, {
     fingerprint: simpleFingerprint({ ...prepared }),
     updated_at: tick(),
@@ -2582,18 +2795,12 @@ handlers['lorebooks.list'] = () =>
   });
 
 handlers['lorebooks.create'] = (ctx) => {
-  const name = String(ctx.body.name ?? '').trim();
-  if (!name) throw bad('lorebook name is required', 'name');
-  const existing = state.lorebooks.find((b) => b.name === name);
-  if (existing) throw conflict(`lorebook "${name}" already exists`, bookDto(existing));
+  const prepared = prepareBookCreate(ctx, ctx.body);
   const now = tick();
   const book = {
     id: allocId('lb'),
-    name,
+    ...prepared,
     home: 'user',
-    created_by: String(ctx.body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin',
-    version: String(ctx.body.version ?? '1.0').trim() || '1.0',
-    tags: cleanTags(ctx.body.tags),
     created_at: now,
     updated_at: now,
     revision: 1,
@@ -2618,14 +2825,13 @@ handlers['lorebooks.update'] = (ctx) => {
   if (ctx.body.expected_revision !== current.revision) {
     throw conflict('lorebook revision conflict', bookDto(current));
   }
-  const name = String(ctx.body.name ?? '').trim();
-  if (!name) throw bad('lorebook name is required', 'name');
-  const other = state.lorebooks.find((b) => b.id !== current.id && b.name === name);
-  if (other) throw conflict(`lorebook "${name}" already exists`, bookDto(other));
-  current.name = name;
-  if (ctx.body.created_by !== undefined) current.created_by = String(ctx.body.created_by ?? '').trim();
-  if (ctx.body.version !== undefined) current.version = String(ctx.body.version ?? '1.0').trim() || '1.0';
-  if (ctx.body.tags !== undefined) current.tags = cleanTags(ctx.body.tags);
+  const prepared = prepareBookUpdate(ctx, current, ctx.body);
+  current.name = prepared.name;
+  current.display_name = prepared.display_name;
+  current.created_date = prepared.created_date;
+  if (ctx.body.created_by !== undefined) current.created_by = prepared.created_by;
+  if (ctx.body.version !== undefined) current.version = prepared.version;
+  if (ctx.body.tags !== undefined) current.tags = prepared.tags;
   current.updated_at = tick();
   current.revision += 1;
   return ok({ lorebook: bookDto(current) });
@@ -2661,7 +2867,10 @@ handlers['lorebooks.entries.create'] = (ctx) => {
   if (entries.some((e) => e.key === key)) {
     throw conflict(`lore entry "${key}" already exists`, entryRecordDto(entries.find((e) => e.key === key)));
   }
-  const position = typeof ctx.body.position === 'number' ? ctx.body.position : 0;
+  const position =
+    typeof ctx.body.position === 'number'
+      ? ctx.body.position
+      : entries.reduce((max, e) => Math.max(max, e.position ?? 0), -1) + 1;
   const now = tick();
   const entry = {
     id: allocId('le'),
@@ -2716,6 +2925,54 @@ handlers['lorebooks.entries.delete'] = (ctx) => {
   }
   state.lorebookEntries[book.id] = entries.filter((e) => e.id !== current.id);
   return empty();
+};
+
+handlers['lorebooks.entries.reorder'] = (ctx) => {
+  const book = findBook(ctx.params.id);
+  if (!book) throw notFound('lorebook not found');
+  if (book.revision !== ctx.body.expected_revision) {
+    throw conflict('lorebook revision conflict', bookDto(book));
+  }
+  const entries = state.lorebookEntries[book.id] ?? [];
+  const ids = Array.isArray(ctx.body.entry_ids) ? ctx.body.entry_ids : [];
+  if (ids.length !== entries.length) {
+    throw bad('entry_ids must list every entry id exactly once', 'entry_ids');
+  }
+  const known = new Set(entries.map((e) => e.id));
+  const seen = new Set();
+  const orderedIds = [];
+  for (const raw of ids) {
+    const id = String(raw ?? '').trim();
+    if (!id || !known.has(id)) throw bad('unknown lorebook entry id', String(raw ?? ''));
+    if (seen.has(id)) throw bad('duplicate lorebook entry id', id);
+    seen.add(id);
+    orderedIds.push(id);
+  }
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const ordered = orderedIds.map((id) => byId.get(id));
+  let changed = false;
+  const now = tick();
+  ordered.forEach((entry, index) => {
+    if (entry.position !== index) {
+      changed = true;
+      entry.position = index;
+      entry.updated_at = now;
+      entry.revision += 1;
+    }
+  });
+  if (changed) {
+    book.updated_at = now;
+    book.revision += 1;
+  }
+  const updated = (state.lorebookEntries[book.id] ?? [])
+    .slice()
+    .sort(
+      (a, b) =>
+        a.position - b.position ||
+        (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  return ok({ entries: updated.map(entryRecordDto) });
 };
 
 // --- Promptbook ---------------------------------------------------------------
@@ -3296,56 +3553,105 @@ function compareVersions(a, b) {
   return 0;
 }
 
+function normalizeImportedIdentity(rawName, createdDate, emptyMessage) {
+  const input = String(rawName ?? '').trim();
+  if (!input) throw bad(emptyMessage, 'name');
+  const parsedDate = parseCreatedDateCode(createdDate);
+  let display;
+  let code;
+  if (identityHasPrefix(input)) {
+    display = identityDisplayName(input).trim();
+    code = identityCodeOf(input);
+  } else {
+    display = input;
+    code = parsedDate || identityDateCode(new Date());
+  }
+  const validDisplay = validateDisplayName(display, emptyMessage);
+  return { canonical: identityCanonical(code, validDisplay), display: validDisplay };
+}
+
+function normalizeCardImport(raw) {
+  const { canonical } = normalizeImportedIdentity(raw.name, raw.created_date, 'universe name is required');
+  const data = validateCardData(raw.data);
+  return {
+    name: canonical,
+    display_name: identityDisplayName(canonical),
+    created_date: identityCreatedDate(canonical),
+    created_by: String(raw.created_by ?? '').trim() || 'admin',
+    version: normalizedVersion(raw.version),
+    tags: cleanTags(raw.tags),
+    data,
+  };
+}
+
+function normalizeSheetImport(raw) {
+  const { canonical } = normalizeImportedIdentity(raw.name, raw.created_date, 'character name is required');
+  const data = validateSheetData(raw.data);
+  return {
+    name: canonical,
+    display_name: identityDisplayName(canonical),
+    created_date: identityCreatedDate(canonical),
+    created_by: String(raw.created_by ?? '').trim() || 'admin',
+    version: normalizedVersion(raw.version),
+    tags: cleanTags(raw.tags),
+    persona: raw.persona === true,
+    data,
+  };
+}
+
+function normalizeBookImport(raw) {
+  const { canonical } = normalizeImportedIdentity(raw.name, raw.created_date, 'lorebook name is required');
+  const entries = [];
+  const seen = new Set();
+  if (raw.entries !== undefined) {
+    if (!Array.isArray(raw.entries)) throw bad('invalid bundle item', 'entries must be an array');
+    raw.entries.forEach((entry, i) => {
+      if (!isPlainObject(entry)) throw bad('invalid bundle item', `entries[${i}] must be an object`);
+      const key = String(entry.key ?? '').trim();
+      if (!key) throw bad('lore entry key is required', `entries[${i}].key`);
+      if (seen.has(key)) throw bad('duplicate lore entry key', key);
+      seen.add(key);
+      const spec = validateLoreSpec(key, entry.spec);
+      entries.push({
+        key,
+        position: typeof entry.position === 'number' ? entry.position : null,
+        spec,
+      });
+    });
+  }
+  return {
+    name: canonical,
+    display_name: identityDisplayName(canonical),
+    created_date: identityCreatedDate(canonical),
+    created_by: String(raw.created_by ?? '').trim() || 'admin',
+    version: normalizedVersion(raw.version),
+    tags: cleanTags(raw.tags),
+    entries,
+  };
+}
+
 function normalizeBundleItem(kind, raw) {
   if (!isPlainObject(raw)) throw bad('invalid bundle item', 'item must be a JSON object');
   if (kind === 'universe') {
-    const allowed = ['name', 'created_by', 'version', 'tags', 'data', 'display_name'];
+    const allowed = ['name', 'created_by', 'created_date', 'version', 'tags', 'data', 'display_name'];
     for (const key of Object.keys(raw)) {
       if (!allowed.includes(key)) throw bad('invalid bundle item', `universe item: unknown field "${key}"`);
     }
-    const prepared = validateCardInputForWrite({ auth: null }, raw);
-    const data = validateCardData(raw.data);
-    return { ...prepared, data };
+    return normalizeCardImport(raw);
   }
   if (kind === 'character') {
-    const allowed = ['name', 'created_by', 'version', 'tags', 'persona', 'data', 'display_name'];
+    const allowed = ['name', 'created_by', 'created_date', 'version', 'tags', 'persona', 'data', 'display_name'];
     for (const key of Object.keys(raw)) {
       if (!allowed.includes(key)) throw bad('invalid bundle item', `character item: unknown field "${key}"`);
     }
-    return validateSheetInputForWrite({ auth: null }, raw);
+    return normalizeSheetImport(raw);
   }
   if (kind === 'lorebook') {
-    const allowed = ['name', 'created_by', 'version', 'tags', 'entries'];
+    const allowed = ['name', 'created_by', 'created_date', 'version', 'tags', 'entries'];
     for (const key of Object.keys(raw)) {
       if (!allowed.includes(key)) throw bad('invalid bundle item', `lorebook item: unknown field "${key}"`);
     }
-    const name = String(raw.name ?? '').trim();
-    if (!name) throw bad('lorebook name is required', 'name');
-    const entries = [];
-    const seen = new Set();
-    if (raw.entries !== undefined) {
-      if (!Array.isArray(raw.entries)) throw bad('invalid bundle item', 'entries must be an array');
-      raw.entries.forEach((entry, i) => {
-        if (!isPlainObject(entry)) throw bad('invalid bundle item', `entries[${i}] must be an object`);
-        const key = String(entry.key ?? '').trim();
-        if (!key) throw bad('lore entry key is required', `entries[${i}].key`);
-        if (seen.has(key)) throw bad('duplicate lore entry key', key);
-        seen.add(key);
-        const spec = validateLoreSpec(key, entry.spec);
-        entries.push({
-          key,
-          position: typeof entry.position === 'number' ? entry.position : null,
-          spec,
-        });
-      });
-    }
-    return {
-      name,
-      created_by: String(raw.created_by ?? 'admin').trim() || 'admin',
-      version: String(raw.version ?? '1.0').trim() || '1.0',
-      tags: cleanTags(raw.tags),
-      entries,
-    };
+    return normalizeBookImport(raw);
   }
   if (kind === 'promptbook') {
     const allowed = ['name', 'created_by', 'version', 'tags', 'placement', 'text', 'scope'];
@@ -3411,6 +3717,19 @@ function uniqueImportName(kind, base) {
   return `${base} (copy)`;
 }
 
+function copyImportName(kind, item) {
+  if (kind === 'universe' || kind === 'character' || kind === 'lorebook') {
+    const list = kind === 'universe' ? state.universes : kind === 'character' ? state.characters : state.lorebooks;
+    const taken = new Set(list.map((entry) => entry.name));
+    let code = identityCodeOf(item.name);
+    if (code.length > 3) code = code.slice(0, 3);
+    if (code.length < 3) code = identityDateCode(new Date());
+    const allocated = identityAllocate(code, identityDisplayName(item.name), (candidate) => taken.has(candidate));
+    if (allocated) return allocated;
+  }
+  return uniqueImportName(kind, item.name);
+}
+
 function applyImportItem(kind, item, mode, index) {
   const existing = findImportTarget(kind, item.name);
   const fp = itemFingerprint(kind, item);
@@ -3430,7 +3749,7 @@ function applyImportItem(kind, item, mode, index) {
     else if (mode === 'overwrite') action = 'overwritten';
     else if (mode === 'copy') {
       action = 'renamed';
-      targetName = uniqueImportName(kind, item.name);
+      targetName = copyImportName(kind, item);
     } else action = 'skipped';
   }
   const now = tick();
@@ -3442,7 +3761,8 @@ function applyImportItem(kind, item, mode, index) {
       const card = {
         id: allocId('u'),
         name: targetName,
-        display_name: humanDisplayName(targetName),
+        display_name: identityDisplayName(targetName),
+        created_date: identityCreatedDate(targetName),
         created_by: item.created_by || 'admin',
         version: item.version || '1.0',
         tags: item.tags,
@@ -3459,7 +3779,8 @@ function applyImportItem(kind, item, mode, index) {
       const sheet = {
         id: allocId('ch'),
         name: targetName,
-        display_name: humanDisplayName(targetName),
+        display_name: identityDisplayName(targetName),
+        created_date: identityCreatedDate(targetName),
         created_by: item.created_by || 'admin',
         version: item.version || '1.0',
         tags: item.tags,
@@ -3477,6 +3798,8 @@ function applyImportItem(kind, item, mode, index) {
       const book = {
         id: allocId('lb'),
         name: targetName,
+        display_name: identityDisplayName(targetName),
+        created_date: identityCreatedDate(targetName),
         home: 'user',
         created_by: item.created_by || 'admin',
         version: item.version || '1.0',
@@ -3520,6 +3843,11 @@ function applyImportItem(kind, item, mode, index) {
   // updated / overwritten existing entity
   const target = existing.entity;
   if (kind === 'universe') {
+    const display = identityDisplayName(item.name);
+    const code = identityCodeOf(target.name) || identityDateCode(new Date());
+    target.name = identityCanonical(code, display);
+    target.display_name = identityDisplayName(target.name);
+    target.created_date = identityCreatedDate(target.name);
     target.created_by = item.created_by || target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
@@ -3530,6 +3858,11 @@ function applyImportItem(kind, item, mode, index) {
     return { index, action, name: target.name, id: target.id };
   }
   if (kind === 'character') {
+    const display = identityDisplayName(item.name);
+    const code = identityCodeOf(target.name) || identityDateCode(new Date());
+    target.name = identityCanonical(code, display);
+    target.display_name = identityDisplayName(target.name);
+    target.created_date = identityCreatedDate(target.name);
     target.created_by = item.created_by || target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
@@ -3541,6 +3874,11 @@ function applyImportItem(kind, item, mode, index) {
     return { index, action, name: target.name, id: target.id };
   }
   if (kind === 'lorebook') {
+    const display = identityDisplayName(item.name);
+    const code = identityCodeOf(target.name) || identityDateCode(new Date());
+    target.name = identityCanonical(code, display);
+    target.display_name = identityDisplayName(target.name);
+    target.created_date = identityCreatedDate(target.name);
     target.created_by = item.created_by || target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
@@ -5993,6 +6331,39 @@ function updateSubscriptionCleanup(job, sub, req) {
   // handled in mock-chat attach
 }
 
+function isExtensionlessPath(pathname) {
+  const trimmed = String(pathname ?? '').replace(/^\/+|\/+$/g, '');
+  if (!trimmed) return true;
+  const last = trimmed.slice(trimmed.lastIndexOf('/') + 1);
+  return !last.includes('.');
+}
+
+// acceptsHTML reports whether an Accept header explicitly accepts text/html
+// with a non-zero quality value (mirrors statichost.AcceptsHTML).
+function acceptsHTML(accept) {
+  const raw = Array.isArray(accept) ? accept.join(',') : String(accept ?? '');
+  for (const item of raw.split(',')) {
+    const parts = item.split(';');
+    if (parts[0].trim().toLowerCase() !== 'text/html') continue;
+    let q = 1.0;
+    for (const param of parts.slice(1)) {
+      const eq = param.indexOf('=');
+      if (eq === -1) continue;
+      if (param.slice(0, eq).trim().toLowerCase() !== 'q') continue;
+      const parsed = Number.parseFloat(param.slice(eq + 1).trim());
+      if (Number.isFinite(parsed)) q = parsed;
+    }
+    if (q > 0) return true;
+  }
+  return false;
+}
+
+function isHTMLNavigation(req, pathname) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  if (!isExtensionlessPath(pathname)) return false;
+  return acceptsHTML(req.headers?.accept);
+}
+
 export function createMockHandler() {
   return function handleMockApi(req, res) {
     let url;
@@ -6003,6 +6374,10 @@ export function createMockHandler() {
     }
     let pathname = url.pathname || '/';
     if (pathname.length > 1) pathname = pathname.replace(/\/+$/, '') || '/';
+    if (isHTMLNavigation(req, pathname)) {
+      // Browser navigation: let Vite/static SPA fallback serve index.html.
+      return false;
+    }
     const first = firstSegment(pathname);
     if (!apiFirstSegments.has(first)) {
       // Not an API prefix: let the caller serve static assets.

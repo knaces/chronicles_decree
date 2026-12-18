@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { APIDTO, ConnectionDTO, SecretDTO } from '@/contracts/wire.generated';
 import {
+  BASE_URL_ERROR,
   CONNECTION_LOCKED_REASON,
   CONNECTION_ROLE_DEFS,
+  apiDisplayName,
+  apiEndpointSummary,
+  assignedRoleLabels,
+  baseUrlSchemeHint,
   buildApiCreate,
   buildApiPatch,
   buildConnectionCreate,
   buildConnectionPatch,
   buildRolePatch,
   buildSecretPut,
+  cacheGroupingAvailable,
   chatConnectionLabel,
   connectionDeepLink,
   connectionIdFromQuery,
@@ -18,14 +24,18 @@ import {
   createRoleDraft,
   createSecretDraft,
   describeConnectionTest,
+  draftNumberText,
+  draftNumberValue,
   effectiveConcurrency,
   groupConnectionsByCache,
+  isValidHttpUrl,
   modelContextWindow,
   parseExtraHeaders,
   quickSwitchOptions,
   resolveChatConnection,
   roleAssignmentPatch,
   roleConnectionOptions,
+  summarizeJsonObject,
   validateApiDraft,
   validateConnectionDraft,
   validateRoleDraft,
@@ -57,6 +67,7 @@ function connection(overrides: Partial<ConnectionDTO> = {}): ConnectionDTO {
 function api(overrides: Partial<APIDTO> = {}): APIDTO {
   return {
     id: 'api1',
+    name: 'Test API',
     protocol: 'openai',
     base_url: 'https://api.openai.com/v1',
     endpoint_mode: 'api',
@@ -104,20 +115,27 @@ describe('secret helpers', () => {
 });
 
 describe('API draft helpers', () => {
-  it('validates protocol/endpoint/auth/secret/headers/concurrency', () => {
+  it('validates name/protocol/endpoint/auth/secret/headers/concurrency', () => {
     const emptyIssues = validateApiDraft(createApiDraft()).map((issue) => issue.path);
+    expect(emptyIssues).toContain('name');
     expect(emptyIssues).toContain('base_url');
     expect(emptyIssues).toContain('max_concurrency');
 
-    const fixed = { ...createApiDraft(), endpoint_mode: 'fixed', fixed_host: '' };
+    const fixed = { ...createApiDraft(api()), endpoint_mode: 'fixed', fixed_host: '' };
     expect(validateApiDraft(fixed).some((issue) => issue.path === 'fixed_host')).toBe(true);
+    expect(validateApiDraft(fixed).some((issue) => issue.path === 'fixed_port')).toBe(true);
     expect(
       validateApiDraft({ ...fixed, fixed_host: '127.0.0.1', fixed_port: '70000' }).some(
         (issue) => issue.path === 'fixed_port',
       ),
     ).toBe(true);
 
-    const header = { ...createApiDraft(), base_url: 'http://x', max_concurrency: '2', auth_mode: 'header' };
+    const header = {
+      ...createApiDraft(api()),
+      base_url: 'http://x',
+      max_concurrency: '2',
+      auth_mode: 'header',
+    };
     expect(validateApiDraft(header).some((issue) => issue.path === 'auth_header')).toBe(true);
 
     const badHeaders = { ...createApiDraft(api()), extra_headers_json: '{"X-Thing": 3}' };
@@ -126,14 +144,37 @@ describe('API draft helpers', () => {
     const badConc = { ...createApiDraft(api()), max_concurrency: '0' };
     expect(validateApiDraft(badConc).some((issue) => issue.path === 'max_concurrency')).toBe(true);
 
+    const blankName = { ...createApiDraft(api()), name: '   ' };
+    expect(validateApiDraft(blankName).some((issue) => issue.path === 'name')).toBe(true);
+
     const valid = createApiDraft(api());
     expect(validateApiDraft(valid)).toEqual([]);
+  });
+
+  it('validates base URL scheme/host and exposes a missing-scheme hint', () => {
+    const baseDraft = createApiDraft(api());
+    for (const bad of ['not-a-url', '127.0.0.1:8080', 'ftp://api.example/v1', 'http://']) {
+      const issue = validateApiDraft({ ...baseDraft, base_url: bad }).find(
+        (entry) => entry.path === 'base_url',
+      );
+      expect(issue?.message).toBe(BASE_URL_ERROR);
+      expect(isValidHttpUrl(bad)).toBe(false);
+    }
+    for (const good of ['http://x', 'https://api.example.com/v1', 'http://127.0.0.1:1234/v1']) {
+      expect(validateApiDraft({ ...baseDraft, base_url: good })).toEqual([]);
+      expect(isValidHttpUrl(good)).toBe(true);
+    }
+    expect(baseUrlSchemeHint('127.0.0.1:8080/v1')).toContain('http://127.0.0.1:8080/v1');
+    expect(baseUrlSchemeHint('localhost:1234')).toContain('http://localhost:1234');
+    expect(baseUrlSchemeHint('https://api.example.com/v1')).toBeNull();
+    expect(baseUrlSchemeHint('not-a-url')).toBeNull();
   });
 
   it('builds create bodies and minimal patches', () => {
     const withExtras = api({ extra_headers: { 'X-A': '1' } });
     const draft = createApiDraft(withExtras);
     const create = buildApiCreate(draft);
+    expect(create.name).toBe('Test API');
     expect(create.protocol).toBe('openai');
     expect(create.extra_headers).toEqual({ 'X-A': '1' });
     expect(create.secret_name).toBe('sec1');
@@ -145,6 +186,34 @@ describe('API draft helpers', () => {
     expect(patch.base_url).toBe('https://other/v1');
     expect(patch.secret_name).toBeNull();
     expect('protocol' in patch).toBe(false);
+
+    const renamed = { ...draft, name: 'Renamed API' };
+    expect(buildApiPatch(renamed, withExtras).name).toBe('Renamed API');
+  });
+
+  it('formats API display names/endpoints and JSON summaries', () => {
+    expect(apiDisplayName(api())).toBe('Test API');
+    expect(apiDisplayName({ ...api(), name: '   ' })).toBe('https://api.openai.com/v1');
+    expect(apiDisplayName(null)).toBe('api');
+    expect(apiEndpointSummary(api({ endpoint_mode: 'fixed', fixed_host: '127.0.0.1', fixed_port: 5001 }))).toBe(
+      '127.0.0.1:5001',
+    );
+    expect(apiEndpointSummary(null)).toBe('api');
+    expect(summarizeJsonObject({})).toBe('Defaults');
+    expect(summarizeJsonObject({ temperature: 0.7 })).toBe('{"temperature":0.7}');
+  });
+
+  it('converts numeric drafts without stringly typed inputs', () => {
+    expect(draftNumberValue('')).toBeNull();
+    expect(draftNumberValue('  ')).toBeNull();
+    expect(draftNumberValue('abc')).toBeNull();
+    expect(draftNumberValue('8192')).toBe(8192);
+    expect(draftNumberValue('-1')).toBe(-1);
+    expect(draftNumberText(8192)).toBe('8192');
+    expect(draftNumberText(0)).toBe('0');
+    expect(draftNumberText(null)).toBe('');
+    expect(draftNumberText(undefined)).toBe('');
+    expect(draftNumberText(' 42 ')).toBe('42');
   });
 
   it('parses extra headers strictly as string values', () => {
@@ -300,6 +369,33 @@ describe('connection role type helpers', () => {
     expect(roleAssignmentPatch('chat.connection_id', null)).toEqual({ 'chat.connection_id': null });
   });
 
+  it('summarizes assigned role labels and cache toggle availability', () => {
+    const roles = {
+      'chat.connection_id': 'c1',
+      'party.role.response_connection_id': 'c2',
+      'party.role.generation_connection_id': 'c2',
+      'image.connection_id': 'c3',
+      'image.text_connection_id': null,
+      'guided.connection_id': 'c1',
+    };
+    expect(assignedRoleLabels('c1', roles)).toEqual(['Normal chat', 'Guided']);
+    expect(assignedRoleLabels('c2', roles)).toEqual(['Party text (pair)']);
+    expect(assignedRoleLabels('c3', roles)).toEqual(['Image']);
+    expect(assignedRoleLabels('c4', roles)).toEqual([]);
+    expect(assignedRoleLabels('c1', null)).toEqual([]);
+
+    const apiRow = api();
+    const secret: SecretDTO = { name: 'sec1', account: 'acct', created_at: 1, updated_at: 2, revision: 1 };
+    const con = { ...connection({ api_id: 'api1', model: 'gpt-x' }), cache_identity: 'id-1' };
+    const grouped = groupConnectionsByCache([con], [apiRow], [secret]);
+    expect(cacheGroupingAvailable(grouped, 1)).toBe(true);
+    expect(cacheGroupingAvailable(grouped, 0)).toBe(false);
+    const missing = groupConnectionsByCache([connection()], [apiRow], [secret]);
+    expect(cacheGroupingAvailable(missing, 1)).toBe(false);
+    const empty = groupConnectionsByCache([], [apiRow], [secret]);
+    expect(cacheGroupingAvailable(empty, 0)).toBe(false);
+  });
+
   it('groups connections by cache identity and falls back ungrouped on stale data', () => {
     const apiRow = api();
     const secret: SecretDTO = { name: 'sec1', account: 'acct', created_at: 1, updated_at: 2, revision: 1 };
@@ -416,7 +512,7 @@ describe('connection role type helpers', () => {
     expect(options[0]?.value).toBe('');
     expect(options[0]?.label).toContain('Long - m2 (ctx 32768)');
     expect(options.map((option) => option.value)).toEqual(['', 'c1', 'c2']);
-    expect(connectionDeepLink('c1')).toBe('/settings/connections?connection=c1');
+    expect(connectionDeepLink('c1')).toBe('/connections?connection=c1');
     expect(connectionDeepLink(null)).toBe('/settings/roles');
     expect(connectionIdFromQuery({ connection: ' c2 ' })).toBe('c2');
     expect(connectionIdFromQuery({ connection: ['c3', 'c4'] })).toBe('c3');

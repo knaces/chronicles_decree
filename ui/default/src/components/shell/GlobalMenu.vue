@@ -7,17 +7,19 @@ import { useRoute, useRouter } from 'vue-router';
 import { Button, Menu } from 'openvue';
 import type { MenuItem } from 'openvue/menuitem';
 import { openSettingsOverlay } from '@/app/settings-overlay';
-import { PRIMARY_DESTINATIONS } from './navigation';
+import { PRIMARY_DESTINATIONS, settingsOverlaySlug } from './navigation';
 
 const router = useRouter();
 const route = useRoute();
 const menu = ref<InstanceType<typeof Menu> | null>(null);
 
 function go(dest: (typeof PRIMARY_DESTINATIONS)[number]): void {
-  if (route.name === 'chat' && dest.to.path.startsWith('/settings/')) {
-    const slug = dest.to.path.slice('/settings/'.length);
-    openSettingsOverlay(slug);
-    return;
+  if (route.name === 'chat') {
+    const slug = settingsOverlaySlug(dest.to.path);
+    if (slug !== null) {
+      openSettingsOverlay(slug.length > 0 ? slug : undefined);
+      return;
+    }
   }
   void router.push(dest.to);
 }

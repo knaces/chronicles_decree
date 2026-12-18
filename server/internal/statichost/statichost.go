@@ -153,7 +153,7 @@ func (h *Host) serveTheme(w http.ResponseWriter, r *http.Request, themeDir, them
 		}
 	}
 
-	if h.cfg.Fallback && isExtensionless(rel) && !underAssets(rel) && acceptsHTML(r.Header.Get("Accept")) {
+	if h.cfg.Fallback && isExtensionless(rel) && !underAssets(rel) && AcceptsHTML(r.Header.Get("Accept")) {
 		idx := filepath.Join(themeDir, "index.html")
 		if resolved, err := resolveRegularFile(idx, themeResolved); err == nil {
 			serveFile(w, r, resolved, []string{"index.html"})
@@ -288,9 +288,9 @@ func underAssets(rel []string) bool {
 	return len(rel) > 0 && rel[0] == "assets"
 }
 
-// acceptsHTML reports whether an Accept header explicitly accepts text/html
+// AcceptsHTML reports whether an Accept header explicitly accepts text/html
 // with a non-zero quality value.
-func acceptsHTML(accept string) bool {
+func AcceptsHTML(accept string) bool {
 	for _, item := range strings.Split(accept, ",") {
 		parts := strings.Split(item, ";")
 		if !strings.EqualFold(strings.TrimSpace(parts[0]), "text/html") {

@@ -64,6 +64,96 @@ export function shouldReconcileChatOnJob(info: JobReconcileInfo): boolean {
   );
 }
 
+/** Thrown when a value cannot be converted into structured-clone-safe plain data. */
+export class CloneUnsafeError extends Error {
+  readonly path: string;
+
+  constructor(path: string, reason: string) {
+    super(`Value at ${path} is not structured-clone-safe: ${reason}`);
+    this.name = 'CloneUnsafeError';
+    this.path = path;
+  }
+}
+
+function pathKey(parent: string, key: string): string {
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)
+    ? `${parent}.${key}`
+    : `${parent}[${JSON.stringify(key)}]`;
+}
+
+function nonPlainReason(value: object): string | null {
+  if (value instanceof Map) return 'Map values are not plain wire data';
+  if (value instanceof Set) return 'Set values are not plain wire data';
+  if (typeof WeakMap !== 'undefined' && value instanceof WeakMap) return 'WeakMap is not wire data';
+  if (typeof WeakSet !== 'undefined' && value instanceof WeakSet) return 'WeakSet is not wire data';
+  if (typeof Promise !== 'undefined' && value instanceof Promise) return 'Promise is not wire data';
+  if (value instanceof Error) return 'Error instances are not plain wire data';
+  if (value instanceof RegExp) return 'RegExp values are not plain wire data';
+  return null;
+}
+
+/**
+ * Recursively unwrap reactive Proxies and plain containers into fresh plain
+ * objects/arrays that survive MessagePort structured cloning. Primitives pass,
+ * `undefined` property values are preserved (like structured clone), `Date`,
+ * `ArrayBuffer`, typed-array views and `Blob` are preserved as clone-safe
+ * leaves. Functions, symbols, bigint, resource objects and cycles are rejected
+ * with a path-qualified CloneUnsafeError instead of failing inside postMessage.
+ */
+export function toCloneSafe(value: unknown, rootLabel = 'value'): unknown {
+  const ancestors = new Set<object>();
+
+  const convert = (input: unknown, path: string): unknown => {
+    if (input === null) return null;
+    const kind = typeof input;
+    if (kind === 'string' || kind === 'number' || kind === 'boolean' || kind === 'undefined') {
+      return input;
+    }
+    if (kind === 'function') {
+      throw new CloneUnsafeError(path, 'functions cannot be sent over the worker port');
+    }
+    if (kind === 'symbol') {
+      throw new CloneUnsafeError(path, 'symbols cannot be sent over the worker port');
+    }
+    if (kind === 'bigint') {
+      throw new CloneUnsafeError(path, 'bigint is not JSON-wire-safe');
+    }
+    const obj = input as object;
+    if (obj instanceof Date) return new Date(obj.getTime());
+    if (obj instanceof ArrayBuffer) return obj.slice(0);
+    if (ArrayBuffer.isView(obj)) return obj;
+    if (typeof Blob !== 'undefined' && obj instanceof Blob) return obj;
+    const nonPlain = nonPlainReason(obj);
+    if (nonPlain) throw new CloneUnsafeError(path, nonPlain);
+    if (ancestors.has(obj)) {
+      throw new CloneUnsafeError(path, 'circular reference');
+    }
+    ancestors.add(obj);
+    try {
+      if (Array.isArray(obj)) {
+        const out: unknown[] = [];
+        for (let index = 0; index < obj.length; index++) {
+          const item: unknown = obj[index];
+          out.push(item === undefined ? undefined : convert(item, `${path}[${index}]`));
+        }
+        return out;
+      }
+      const source = obj as Record<string, unknown>;
+      const out: Record<string, unknown> = {};
+      for (const key of Object.keys(source)) {
+        const prop: unknown = source[key];
+        out[key] =
+          prop === undefined ? undefined : convert(prop, pathKey(path, key));
+      }
+      return out;
+    } finally {
+      ancestors.delete(obj);
+    }
+  };
+
+  return convert(value, rootLabel);
+}
+
 /** Numeric SSE/feed sequence carried by a frame id or JSON payload `seq`. */
 export function uiStateFrameSeq(frame: SseFrame): number | null {
   if (frame.id !== undefined && frame.id !== '') {

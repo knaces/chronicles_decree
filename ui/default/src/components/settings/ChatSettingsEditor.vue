@@ -911,7 +911,7 @@ onBeforeUnmount(() => {
                   <Message severity="info" :closable="false">
                     UI preferences (theme, confirm stop, quick-reply send mode, history filter
                     defaults, debug toggles) live per profile, not per chat:
-                    <RouterLink to="/settings/profile" style="margin-left: 0.25rem">Profile UI preferences</RouterLink>
+                    <RouterLink to="/profile" style="margin-left: 0.25rem">Profile UI preferences</RouterLink>
                     ,
                     <RouterLink to="/settings/debug" style="margin-left: 0.25rem">Debug</RouterLink>.
                   </Message>

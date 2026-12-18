@@ -266,7 +266,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "3", "profile": "7", "scroll": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "4", "profile": "7", "scroll": "2"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -284,7 +284,14 @@ func TestLoadShippedDefaults(t *testing.T) {
 	app, _ := m.Catalog("app")
 	assertPathValue(t, app.Values, "server.listen", "127.0.0.1:8080")
 	assertPathValue(t, app.Values, "http.max_body_bytes", float64(67108864))
-	assertPathValue(t, app.Values, "auth.mode", "single")
+	authValues := app.Values["auth"].(map[string]any)
+	if _, ok := authValues["mode"]; ok {
+		t.Error("app defaults must not configure auth.mode")
+	}
+	authSchema := app.Schema.Properties["auth"]
+	if _, ok := authSchema.Properties["mode"]; ok {
+		t.Error("app schema must not declare auth.mode")
+	}
 	assertPathValue(t, app.Values, "auth.access_ttl_seconds", float64(900))
 	assertPathValue(t, app.Values, "auth.refresh_ttl_seconds", float64(2592000))
 	assertPathValue(t, app.Values, "auth.refresh_grace_seconds", float64(30))

@@ -100,40 +100,11 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 			authPolicy.PBKDF2Iterations = 1000
 		}
 	}
-	modeReader := func(ctx context.Context) (string, error) {
-		raw, ok, err := resolver.ApplicationValue(ctx, "auth.mode")
-		if err != nil {
-			return "", err
-		}
-		mode, isString := raw.(string)
-		if !ok || !isString || mode == "" {
-			return "", fmt.Errorf("auth.mode must be a non-empty string")
-		}
-		return mode, nil
-	}
-	authMgr, err := auth.Open(sysDB, authPolicy, clock, modeReader)
+	authMgr, err := auth.Open(sysDB, authPolicy, clock)
 	if err != nil {
 		t.Fatalf("open auth: %v", err)
 	}
-	defaultAuthMode := "single"
-	if v, ok := config.GetPath(appCat.Values, "auth.mode"); ok {
-		if s, ok := v.(string); ok && s != "" {
-			defaultAuthMode = s
-		}
-	}
-	effectiveMode := func(tree map[string]any) string {
-		if v, ok := config.GetPath(tree, "auth.mode"); ok {
-			if s, ok := v.(string); ok && s != "" {
-				return s
-			}
-		}
-		return defaultAuthMode
-	}
-	sysCfg.AddPatchValidator(func(pctx context.Context, tx storage.Tx, current, prospective map[string]any) error {
-		meta := config.PatchMetaFromContext(pctx)
-		if err := authMgr.ApplyModeSwitchTx(pctx, tx, effectiveMode(current), effectiveMode(prospective), meta.ActorID, meta.SingleAccountID); err != nil {
-			return err
-		}
+	sysCfg.AddPatchValidator(func(_ context.Context, _ storage.Tx, _, prospective map[string]any) error {
 		if raw, ok := config.GetPath(prospective, "http.trusted_proxies"); ok {
 			if err := httpapi.ValidateTrustedProxiesValue(raw); err != nil {
 				return err
@@ -367,33 +338,6 @@ func (h *testHarness) setupAdmin(t *testing.T, client *http.Client, headerSets .
 	var sess testSession
 	resp.decode(t, &sess)
 	return sess
-}
-
-// patchAuthMode sends a system-config auth.mode patch with the current
-// revision, optionally selecting the single-mode admin for multi -> single.
-func (h *testHarness) patchAuthMode(t *testing.T, client *http.Client, mode, singleAccountID string) *apiResponse {
-	t.Helper()
-	resp := h.jsonReq(t, client, http.MethodGet, "/admin/system-config", nil)
-	resp.expect(t, http.StatusOK)
-	var cfg struct {
-		Revision int64 `json:"revision"`
-	}
-	resp.decode(t, &cfg)
-	body := map[string]any{
-		"expected_revision": cfg.Revision,
-		"patch":             map[string]any{"auth": map[string]any{"mode": mode}},
-	}
-	if singleAccountID != "" {
-		body["single_account_id"] = singleAccountID
-	}
-	return h.jsonReq(t, client, http.MethodPatch, "/admin/system-config", body)
-}
-
-// switchToMulti switches the test harness from single to multi mode.
-func (h *testHarness) switchToMulti(t *testing.T, client *http.Client) {
-	t.Helper()
-	resp := h.patchAuthMode(t, client, "multi", "")
-	resp.expect(t, http.StatusOK)
 }
 
 // login logs in an existing account and returns the decoded session.

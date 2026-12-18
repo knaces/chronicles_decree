@@ -62,6 +62,7 @@ func newGuidedFixture(t *testing.T) *guidedFixture {
 		t.Fatalf("Secrets.Set: %v", err)
 	}
 	apiRow, err := prov.CreateAPI(ctx, provider.APIInput{
+		Name:           "Guided API",
 		Protocol:       api.ProtocolOpenAI,
 		BaseURL:        "http://127.0.0.1:9/v1",
 		EndpointMode:   "api",

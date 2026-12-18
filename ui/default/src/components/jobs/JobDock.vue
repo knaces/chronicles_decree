@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Button, Menu, Panel, Tag, useToast } from 'openvue';
+import { ChevronDownIcon, ChevronRightIcon } from '@/design';
 import { useChatStore, useGuidedStore, useJobsStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces';
 import { openOverlay } from '@/surfaces';
@@ -148,6 +149,10 @@ watch(
       :toggle-button-props="{ ariaLabel: jobs.dockExpanded ? 'Collapse jobs dock' : `Open jobs dock: ${pill}` }"
       @update:collapsed="onCollapsedChange"
     >
+      <template #toggleicon="{ collapsed }">
+        <ChevronRightIcon v-if="collapsed" width="14" height="14" aria-hidden="true" />
+        <ChevronDownIcon v-else width="14" height="14" aria-hidden="true" />
+      </template>
       <template #header="{ collapsed }">
         <div v-if="collapsed" class="u-flex u-gap-2" style="align-items: center; min-width: 0">
           <span class="u-truncate">{{ pill }}</span>

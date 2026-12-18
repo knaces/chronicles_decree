@@ -12,7 +12,6 @@ func TestAdminAccountsCRUDLastAdminAndDeleteSpace(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	adminClient := newJarClient(t)
 	adminSess := h.setupAdmin(t, adminClient)
-	h.switchToMulti(t, adminClient)
 
 	// Unauthenticated and non-admin access.
 	resp := h.jsonReq(t, newRawClient(), http.MethodGet, "/admin/accounts", nil)
@@ -31,9 +30,10 @@ func TestAdminAccountsCRUDLastAdminAndDeleteSpace(t *testing.T) {
 		t.Fatalf("accounts = %+v", list.Accounts)
 	}
 
-	// Create bob + accept invitation so he can log in and has a space.
+	// Create bob as an invited inactive account + accept the invitation so he
+	// can log in and has a space.
 	resp = h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{
-		"username": "bob", "is_admin": false,
+		"username": "bob", "is_admin": false, "invite": true,
 	})
 	resp.expect(t, http.StatusOK)
 	var created struct {
@@ -110,7 +110,7 @@ func TestAdminAccountsCRUDLastAdminAndDeleteSpace(t *testing.T) {
 
 	// Password reset revokes the target's sessions.
 	daveResp := h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{
-		"username": "dave", "is_admin": false,
+		"username": "dave", "is_admin": false, "invite": true,
 	})
 	daveResp.expect(t, http.StatusOK)
 	var dave accountEnvelope
@@ -263,42 +263,15 @@ func TestSystemConfigPatchRestartAndAuthMode(t *testing.T) {
 		t.Fatalf("invalid patch code = %q", e.Code)
 	}
 
-	// Multi-mode switch requires every active account to have a password.
-	carolResp := h.jsonReq(t, adminClient, http.MethodPost, "/admin/accounts", map[string]any{
-		"username": "carol", "is_admin": false,
-	})
-	carolResp.expect(t, http.StatusOK)
-	var carol struct {
-		Account testAccount `json:"account"`
-	}
-	carolResp.decode(t, &carol)
+	// Auth mode is derived, not configurable: an auth.mode patch is rejected
+	// as an unknown system config key.
 	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/system-config", map[string]any{
 		"expected_revision": 2,
 		"patch":             map[string]any{"auth": map[string]any{"mode": "multi"}},
 	})
-	resp.expect(t, http.StatusConflict)
-	if e := resp.errorBody(t); e.Code != "conflict" {
-		t.Fatalf("multi switch with passwordless account = %q", e.Code)
-	}
-
-	// Remove the passwordless account, then switch mode; applies immediately.
-	resp = h.jsonReq(t, adminClient, http.MethodDelete, "/admin/accounts/"+carol.Account.ID, map[string]any{
-		"expected_revision": carol.Account.Revision,
-	})
-	resp.expect(t, http.StatusOK)
-	resp = h.jsonReq(t, adminClient, http.MethodPatch, "/admin/system-config", map[string]any{
-		"expected_revision": 2,
-		"patch":             map[string]any{"auth": map[string]any{"mode": "multi"}},
-	})
-	resp.expect(t, http.StatusOK)
-	resp.decode(t, &patched)
-	if patched.RestartRequired || patched.Revision != 3 {
-		t.Fatalf("auth mode patch = %+v", patched)
-	}
-	resp = h.jsonReq(t, adminClient, http.MethodGet, "/auth/status", nil)
-	resp.expect(t, http.StatusOK)
-	if resp.mapBody(t)["mode"] != "multi" {
-		t.Fatalf("auth status mode = %v", resp.mapBody(t))
+	resp.expect(t, http.StatusBadRequest)
+	if e := resp.errorBody(t); e.Code != "validation" {
+		t.Fatalf("auth.mode patch code = %q", e.Code)
 	}
 
 	// Clearing server.listen reverts to shipped default -> restart_required.

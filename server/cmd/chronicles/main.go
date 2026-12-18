@@ -220,49 +220,16 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		return false, fmt.Errorf("application config: %w", err)
 	}
 
-	// 5. Auth manager with policy from resolved application config. Auth reads
-	// the effective mode live through the resolver so mode switches apply
-	// without restart.
-	modeReader := func(ctx context.Context) (string, error) {
-		// Single-key resolution keeps auth usable while an unrelated stored
-		// key is stale; the auth manager validates the mode value itself.
-		raw, ok, err := resolver.ApplicationValue(ctx, "auth.mode")
-		if err != nil {
-			return "", err
-		}
-		mode, isString := raw.(string)
-		if !ok || !isString || strings.TrimSpace(mode) == "" {
-			return "", errors.New("application config: auth.mode is not configured")
-		}
-		return mode, nil
-	}
-	authMgr, err := auth.Open(sysDB, policyFromApp(appValues), clock, modeReader)
+	// 5. Auth manager with policy from resolved application config. Auth mode
+	// is derived from account rows, never configured.
+	authMgr, err := auth.Open(sysDB, policyFromApp(appValues), clock)
 	if err != nil {
 		return false, fmt.Errorf("open auth manager: %w", err)
 	}
 
-	// System config patch validators run inside the patch transaction: auth
-	// mode switches (single <-> multi) apply atomically with accounts/sessions
-	// and http.trusted_proxies is validated before commit.
-	defaultAuthMode := "single"
-	if v, ok := config.GetPath(appCatalog.Values, "auth.mode"); ok {
-		if s, ok := v.(string); ok && s != "" {
-			defaultAuthMode = s
-		}
-	}
-	effectiveMode := func(tree map[string]any) string {
-		if v, ok := config.GetPath(tree, "auth.mode"); ok {
-			if s, ok := v.(string); ok && s != "" {
-				return s
-			}
-		}
-		return defaultAuthMode
-	}
-	sysCfg.AddPatchValidator(func(pctx context.Context, tx storage.Tx, current, prospective map[string]any) error {
-		meta := config.PatchMetaFromContext(pctx)
-		if err := authMgr.ApplyModeSwitchTx(pctx, tx, effectiveMode(current), effectiveMode(prospective), meta.ActorID, meta.SingleAccountID); err != nil {
-			return err
-		}
+	// System config patch validators run inside the patch transaction:
+	// http.trusted_proxies is validated before commit.
+	sysCfg.AddPatchValidator(func(_ context.Context, _ storage.Tx, _, prospective map[string]any) error {
 		if raw, ok := config.GetPath(prospective, "http.trusted_proxies"); ok {
 			if err := httpapi.ValidateTrustedProxiesValue(raw); err != nil {
 				return err

@@ -91,6 +91,7 @@ type ImageOptions struct {
 // API is one provider account row (api_config).
 type API struct {
 	ID             string            `json:"id"`
+	Name           string            `json:"name"`
 	Protocol       string            `json:"protocol"`
 	BaseURL        string            `json:"base_url"`
 	EndpointMode   string            `json:"endpoint_mode"`
@@ -151,6 +152,7 @@ type ConnectionSnapshot struct {
 
 // APIInput is the create-API input.
 type APIInput struct {
+	Name           string            `json:"name"`
 	Protocol       string            `json:"protocol"`
 	BaseURL        string            `json:"base_url"`
 	EndpointMode   string            `json:"endpoint_mode"`
@@ -165,6 +167,7 @@ type APIInput struct {
 
 // APIPatch is the partial API update input. Nil fields are unchanged.
 type APIPatch struct {
+	Name           *string
 	Protocol       *string
 	BaseURL        *string
 	EndpointMode   *string

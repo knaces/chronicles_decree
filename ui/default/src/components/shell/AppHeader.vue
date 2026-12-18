@@ -8,10 +8,11 @@ import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { Button, Menu, Menubar } from 'openvue';
 import type { MenuItem } from 'openvue/menuitem';
-import { BarsIcon, SearchIcon, ThLargeIcon } from '@/design';
+import { BarsIcon, PlusIcon, SearchIcon, ThLargeIcon } from '@/design';
 import { useSessionStore, useUiStateStore } from '@/stores';
 import { restoreWindows } from '@/surfaces';
 import { useAppTheme } from '@/composables/useAppTheme';
+import { useMediaQuery } from '@/composables/useMediaQuery';
 import { useLogout } from '@/composables/useLogout';
 import { detectPlatform, formatKeyCombo } from '@/composables/shortcuts';
 import { logoutAvailable } from '@/app/auth-modes';
@@ -21,9 +22,11 @@ import ChatHeaderMenu from './ChatHeaderMenu.vue';
 import {
   NAV_ACTIONS,
   PRIMARY_DESTINATIONS,
-  accountDestinationTarget,
   getNavAction,
-  isPrimaryDestinationActive,
+  isDestinationActive,
+  newChatTarget,
+  settingsOverlaySlug,
+  userMenuDestinations,
 } from './navigation';
 import type { NavTarget } from './navigation';
 
@@ -53,6 +56,12 @@ const { mode: themeMode, toggle: toggleTheme } = useAppTheme();
 const { logout } = useLogout();
 const userMenu = ref<InstanceType<typeof Menu> | null>(null);
 
+// Header navigation breakpoint: below this width the primary Menubar is
+// replaced by the GlobalMenu button and New chat becomes icon-only. Owned here
+// and intentionally independent of the rail/drawer `narrow` prop (<=900px).
+const COMPACT_NAV_MAX_WIDTH = '1239.98px';
+const compactNav = useMediaQuery(`(max-width: ${COMPACT_NAV_MAX_WIDTH})`);
+
 const platform = detectPlatform();
 const spotlightHint = computed(
   () => `Spotlight (${formatKeyCombo('Mod+K', platform)})`,
@@ -79,11 +88,11 @@ const logoutLabel = computed(() => {
   const def = NAV_ACTIONS.find((action) => action.id === 'logout');
   return def?.label ?? 'Log out';
 });
-const canLogout = computed(() => logoutAvailable(session.authMode, session.account?.has_password));
+const canLogout = computed(() => logoutAvailable(session.authStatus, session.account?.has_password));
 
 const navModel = computed<NavMenuItem[]>(() =>
   PRIMARY_DESTINATIONS.map((dest) => {
-    const active = isPrimaryDestinationActive(dest, route.path);
+    const active = isDestinationActive(dest, route.path);
     return {
       key: dest.id,
       label: dest.label,
@@ -102,33 +111,26 @@ function navItemActive(item: MenuItem): boolean {
   return (item as NavMenuItem).active === true;
 }
 
-const accountTarget = accountDestinationTarget();
-
 const chatId = computed<string | null>(() => {
   const raw = route.params.id;
   return route.name === 'chat' && typeof raw === 'string' && raw.length > 0 ? raw : null;
 });
 
-function settingsSlugFromPath(path: string): string | undefined {
-  const match = /^\/settings\/([^/?#]+)/.exec(path);
-  return match?.[1];
+function goNewChat(): void {
+  void router.push(newChatTarget());
 }
 
-function goAccount(): void {
-  if (chatId.value) {
-    openSettingsOverlay(settingsSlugFromPath(accountTarget.path) ?? 'account');
-    return;
-  }
-  void router.push(accountTarget);
+function goDestination(target: NavTarget): void {
+  void router.push(target);
 }
 
 function onNavItemClick(event: MouseEvent, item: MenuItem): void {
   if (!chatId.value) return;
   const target = navItemTarget(item);
-  const slug = settingsSlugFromPath(target.path);
-  if (!slug) return;
+  const slug = settingsOverlaySlug(target.path);
+  if (slug === null) return;
   event.preventDefault();
-  openSettingsOverlay(slug);
+  openSettingsOverlay(slug.length > 0 ? slug : undefined);
 }
 
 const openWindowCount = computed(
@@ -139,9 +141,11 @@ const userItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = [
     { label: `Signed in as ${displayName.value}`, disabled: true },
     { separator: true },
-    { label: 'Account', command: goAccount },
-    { label: shortcutsLabel.value, command: () => emit('open-shortcuts') },
   ];
+  for (const dest of userMenuDestinations(session.isAdmin)) {
+    items.push({ label: dest.label, command: () => goDestination(dest.to) });
+  }
+  items.push({ label: shortcutsLabel.value, command: () => emit('open-shortcuts') });
   if (openWindowCount.value > 0) {
     items.push({
       label: `Restore open windows (${openWindowCount.value})`,
@@ -163,17 +167,17 @@ function toggleUserMenu(event: Event): void {
 
 <template>
   <header class="app-header">
-    <div class="app-header__left u-flex u-gap-2">
+    <div class="app-header__left u-flex">
       <RouterLink to="/" class="brand-link">Chronicles Decree</RouterLink>
       <Menubar
-        v-if="!props.narrow"
+        v-if="!compactNav"
         class="app-nav"
         :model="navModel"
-        breakpoint="900px"
+        :breakpoint="COMPACT_NAV_MAX_WIDTH"
         aria-label="Primary navigation"
         :pt="{
-          root: { style: 'border: 0; background: transparent; padding: 0; min-width: 0;' },
-          rootList: { style: 'gap: 0.1rem; flex-wrap: nowrap;' },
+          root: { style: 'border: 0; background: transparent; padding: 0; min-width: 0; overflow-x: auto; scrollbar-width: none;' },
+          rootList: { style: 'gap: 0; flex-wrap: nowrap;' },
           item: { style: 'flex: none;' },
         }"
       >
@@ -237,6 +241,17 @@ function toggleUserMenu(event: Event): void {
         @click="toggleTheme"
       />
       <Button
+        class="new-chat-button"
+        size="small"
+        :rounded="compactNav"
+        :label="compactNav ? undefined : 'New chat'"
+        aria-label="New chat"
+        v-tooltip.bottom="'New chat'"
+        @click="goNewChat"
+      >
+        <template #icon><PlusIcon /></template>
+      </Button>
+      <Button
         text
         size="small"
         class="user-menu-button"
@@ -254,6 +269,7 @@ function toggleUserMenu(event: Event): void {
   align-items: center;
   min-width: 0;
   flex: 1 1 auto;
+  gap: 0.375rem;
   overflow: hidden;
 }
 .app-header__right {
@@ -267,23 +283,24 @@ function toggleUserMenu(event: Event): void {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 12rem;
+  max-width: 10rem;
   flex: 0 1 auto;
 }
 .app-nav {
   min-width: 0;
   max-width: 100%;
+  flex: 0 1 auto;
 }
 .app-nav-link {
   display: inline-flex;
   align-items: center;
   min-height: 2rem;
-  padding: 0.2rem 0.5rem;
+  padding: 0.2rem 0.3rem;
   border-radius: 6px;
   border: 1px solid transparent;
   color: inherit;
   text-decoration: none;
-  font-size: 0.875rem;
+  font-size: 0.8rem;
   white-space: nowrap;
   box-sizing: border-box;
 }
@@ -300,6 +317,19 @@ function toggleUserMenu(event: Event): void {
   outline-offset: -2px;
 }
 .user-menu-button {
-  max-width: 10rem;
+  max-width: 8rem;
+}
+.user-menu-button :deep(.p-button-label) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.new-chat-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.new-chat-button :deep(.p-button-label) {
+  white-space: nowrap;
 }
 </style>

@@ -130,19 +130,16 @@ func revokeFamilyTx(ctx context.Context, tx storage.Tx, f familyRow, nowMs int64
 }
 
 // Setup creates the first (admin) account and a session. It fails with a
-// conflict once any account exists. Single mode makes the password optional
-// and designates the created admin in auth_state; multi mode requires a
-// password. Loopback enforcement belongs to the edge.
+// conflict once any account exists. The password is optional: empty creates a
+// passwordless admin (auto-login while it is the sole active admin); a
+// non-empty password enforces the minimum length. Loopback enforcement belongs
+// to the edge.
 func (m *Manager) Setup(ctx context.Context, username, password string, ci ClientInfo) (Session, error) {
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return Session{}, err
-	}
 	uname, err := validateUsername(username)
 	if err != nil {
 		return Session{}, err
 	}
-	if mode == ModeMulti || password != "" {
+	if password != "" {
 		if err := validatePassword(password, m.policy.PasswordMinLength); err != nil {
 			return Session{}, err
 		}
@@ -203,13 +200,6 @@ func (m *Manager) Setup(ctx context.Context, username, password string, ci Clien
 			}
 			return err
 		}
-		designated := ""
-		if mode == ModeSingle {
-			designated = acct.ID
-		}
-		if err := setSingleAccountIDTx(ctx, tx, designated, nowMs); err != nil {
-			return err
-		}
 		fam, err := m.createFamilyTx(ctx, tx, acct, ci, deviceID, now)
 		if err != nil {
 			return err
@@ -222,7 +212,6 @@ func (m *Manager) Setup(ctx context.Context, username, password string, ci Clien
 			"family_id":    fam.ID,
 			"username":     acct.Username,
 			"has_password": acct.HasPassword,
-			"mode":         mode,
 		})
 		return nil
 	})
@@ -235,10 +224,6 @@ func (m *Manager) Setup(ctx context.Context, username, password string, ci Clien
 // Login verifies username/password (throttled by account+ip) and returns a new
 // session bound to a freshly generated device id.
 func (m *Manager) Login(ctx context.Context, username, password string, ci ClientInfo) (Session, error) {
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return Session{}, err
-	}
 	uname := normalizeUsername(username)
 	key := throttleKey(actionLogin, uname, ci.IP)
 	if err := m.throttle.Allow(key); err != nil {
@@ -246,20 +231,13 @@ func (m *Manager) Login(ctx context.Context, username, password string, ci Clien
 	}
 	var acct accountRow
 	var found bool
-	err = m.db.Read(ctx, func(tx storage.Tx) error {
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
 		a, err := loadAccountByUsername(ctx, tx, uname)
 		if errors.Is(err, storage.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
-		}
-		allowed, err := singleAccountAllowedTx(ctx, tx, mode, a.ID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return nil
 		}
 		acct = a
 		found = true
@@ -295,13 +273,6 @@ func (m *Manager) Login(ctx context.Context, username, password string, ci Clien
 		if !a.Active || !a.HasPassword || a.passwordHash != acct.passwordHash {
 			return apperr.Unauthorized("invalid username or password")
 		}
-		allowed, err := singleAccountAllowedTx(ctx, tx, mode, a.ID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return apperr.Unauthorized("invalid username or password")
-		}
 		fam, err := m.createFamilyTx(ctx, tx, a, ci, deviceID, now)
 		if err != nil {
 			return err
@@ -334,10 +305,6 @@ func (m *Manager) Login(ctx context.Context, username, password string, ci Clien
 //   - device mismatch/absence, hash mismatch, post-grace or older generation
 //     reuse: revoke the family and reject.
 func (m *Manager) Refresh(ctx context.Context, refreshToken, deviceID string, ci ClientInfo) (Session, error) {
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return Session{}, err
-	}
 	p, err := m.parseToken(refreshToken, tokenTypeRefresh, false)
 	if err != nil {
 		return Session{}, apperr.Unauthorized("invalid or expired refresh token")
@@ -390,17 +357,6 @@ func (m *Manager) Refresh(ctx context.Context, refreshToken, deviceID string, ci
 				return err
 			}
 			reject = apperr.Forbidden("account is inactive")
-			return nil
-		}
-		allowed, err := singleAccountAllowedTx(ctx, tx, mode, acct.ID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			if err := revokeFamilyTx(ctx, tx, f, nowMs); err != nil {
-				return err
-			}
-			reject = apperr.Forbidden("account is not available in single mode")
 			return nil
 		}
 		presentedHash := sha256Hex(refreshToken)
@@ -492,10 +448,6 @@ func (m *Manager) Logout(ctx context.Context, refreshToken string) error {
 // return errors. Device mismatch on live access is forbidden without revoking
 // the family (revocation on mismatch happens on refresh).
 func (m *Manager) ResolveSession(ctx context.Context, accessToken, deviceID string, ci ClientInfo) (AuthContext, bool, error) {
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return AuthContext{}, false, err
-	}
 	p, err := m.parseToken(accessToken, tokenTypeAccess, false)
 	if err != nil {
 		return AuthContext{}, false, apperr.Unauthorized("invalid or expired access token")
@@ -530,19 +482,12 @@ func (m *Manager) ResolveSession(ctx context.Context, accessToken, deviceID stri
 		if !a.Active {
 			return apperr.Forbidden("account is inactive")
 		}
-		allowed, err := singleAccountAllowedTx(ctx, tx, mode, a.ID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return apperr.Forbidden("account is not available in single mode")
-		}
-		if mode == ModeSingle && !a.HasPassword {
-			designated, err := isDesignatedSingleTx(ctx, tx, a.ID)
+		if !a.HasPassword {
+			waived, err := solePasswordlessAdminTx(ctx, tx, a)
 			if err != nil {
 				return err
 			}
-			waivedStepUp = designated
+			waivedStepUp = waived
 		}
 		fam = f
 		acct = a
@@ -579,14 +524,10 @@ func (m *Manager) StepUp(ctx context.Context, ac AuthContext, password string, c
 	if ac.Account.ID == "" || ac.FamilyID == "" {
 		return apperr.Unauthorized("missing session")
 	}
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return err
-	}
 	var fam familyRow
 	var acct accountRow
 	var waived bool
-	err = m.db.Read(ctx, func(tx storage.Tx) error {
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
 		f, err := loadFamily(ctx, tx, ac.FamilyID)
 		if errors.Is(err, storage.ErrNoRows) {
 			return apperr.Unauthorized("invalid session")
@@ -607,19 +548,12 @@ func (m *Manager) StepUp(ctx context.Context, ac AuthContext, password string, c
 		if !a.Active {
 			return apperr.Forbidden("account is inactive")
 		}
-		allowed, err := singleAccountAllowedTx(ctx, tx, mode, a.ID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return apperr.Forbidden("account is not available in single mode")
-		}
 		if !a.HasPassword {
-			designated, err := isDesignatedSingleTx(ctx, tx, a.ID)
+			sole, err := solePasswordlessAdminTx(ctx, tx, a)
 			if err != nil {
 				return err
 			}
-			if mode != ModeSingle || !designated {
+			if !sole {
 				return apperr.Unauthorized("account has no password")
 			}
 			waived = true
@@ -674,10 +608,6 @@ func (m *Manager) ChangePassword(ctx context.Context, ac AuthContext, current, n
 	if ac.Account.ID == "" {
 		return apperr.Unauthorized("missing session")
 	}
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return err
-	}
 	key := throttleKey(actionChangePassword, ac.Account.ID, ci.IP)
 	if err := m.throttle.Allow(key); err != nil {
 		return err
@@ -687,7 +617,7 @@ func (m *Manager) ChangePassword(ctx context.Context, ac AuthContext, current, n
 	}
 	var acct accountRow
 	var initialSet bool
-	err = m.db.Read(ctx, func(tx storage.Tx) error {
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
 		a, err := loadAccount(ctx, tx, ac.Account.ID)
 		if errors.Is(err, storage.ErrNoRows) {
 			return apperr.Unauthorized("invalid session")
@@ -695,19 +625,12 @@ func (m *Manager) ChangePassword(ctx context.Context, ac AuthContext, current, n
 		if err != nil {
 			return err
 		}
-		allowed, err := singleAccountAllowedTx(ctx, tx, mode, a.ID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return apperr.Forbidden("account is not available in single mode")
-		}
 		if !a.HasPassword {
-			designated, err := isDesignatedSingleTx(ctx, tx, a.ID)
+			sole, err := solePasswordlessAdminTx(ctx, tx, a)
 			if err != nil {
 				return err
 			}
-			if mode != ModeSingle || !designated {
+			if !sole {
 				return apperr.Unauthorized("account has no password")
 			}
 			initialSet = true

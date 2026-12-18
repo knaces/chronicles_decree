@@ -42,9 +42,8 @@ func DefaultAppConfigEffects() *SystemConfigEffects {
 	e.Register("server.listen", "listen")
 	e.Register("http.max_body_bytes", "")
 	e.Register("http.trusted_proxies", "http")
-	// auth.mode applies immediately (live); the auth policy values are captured
-	// when the auth manager opens and need a restart.
-	e.Register("auth.mode", "")
+	// Auth policy values are captured when the auth manager opens and need a
+	// restart.
 	e.Register("auth.", "auth")
 	// Compression policy is resolved per scan/status read.
 	e.Register("compression.server.", "")

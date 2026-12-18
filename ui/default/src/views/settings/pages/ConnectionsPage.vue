@@ -2,27 +2,27 @@
 import { onMounted, ref, watch } from 'vue';
 import { Tab, TabList, Tabs } from 'openvue';
 import { useSessionStore, useSettingsStore } from '@/stores';
-import { useMediaQuery } from '@/composables/useMediaQuery';
 import SecretsPanel from '@/components/settings/connections/SecretsPanel.vue';
 import ApisPanel from '@/components/settings/connections/ApisPanel.vue';
 import ConnectionsPanel from '@/components/settings/connections/ConnectionsPanel.vue';
-import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
+import DefaultRolesPanel from '@/components/settings/connections/DefaultRolesPanel.vue';
 
-// Connections composite navigator (functional spec section 7): Secrets, APIs,
-// and Connections side by side on desktop, compact tabs on narrow screens.
-// Lists are refreshed per signed-in session so cached lists never leak across
-// accounts.
+// Top-level Connections page (rendered inside PageScaffold): tabbed contained
+// tables for Connections, API endpoints, Secrets, and Default roles. Counts are
+// live store counts; panels stay mounted across tab switches so open dialogs
+// and scroll state survive. Lists refresh per signed-in session so cached lists
+// never leak across accounts.
 
-type Section = 'secrets' | 'apis' | 'connections';
+type Section = 'connections' | 'apis' | 'secrets' | 'roles';
 
 const settings = useSettingsStore();
 const session = useSessionStore();
-const compact = useMediaQuery('(max-width: 1100px)');
 const section = ref<Section>('connections');
 
+const SECTIONS: readonly Section[] = ['connections', 'apis', 'secrets', 'roles'];
+
 function setSection(value: string | number): void {
-  section.value =
-    value === 'secrets' || value === 'apis' || value === 'connections' ? value : 'connections';
+  section.value = SECTIONS.includes(value as Section) ? (value as Section) : 'connections';
 }
 
 function refreshAll(): void {
@@ -45,52 +45,53 @@ watch(
 </script>
 
 <template>
-  <SettingsEditorShell :dirty="false" hide-footer>
-    <p class="u-muted" style="margin: 0; font-size: 0.82rem">
-      Composite navigator: secrets hold write-only credentials (keyed by name), APIs define endpoint/auth
-      wiring, and connections bind an API, model, explicit context size, and options. Lists cache per
-      signed-in account.
-    </p>
-    <div v-if="!compact" class="connections-workspace">
-      <section aria-label="Secrets workspace">
-        <SecretsPanel compact />
-      </section>
-      <section aria-label="APIs workspace">
-        <ApisPanel compact />
-      </section>
-      <section aria-label="Connections workspace">
-        <ConnectionsPanel compact />
-      </section>
+  <div class="connections-page u-col u-gap-3">
+    <Tabs :value="section" @update:value="setSection">
+      <TabList>
+        <Tab value="connections">Connections ({{ settings.connections.length }})</Tab>
+        <Tab value="apis">API endpoints ({{ settings.apis.length }})</Tab>
+        <Tab value="secrets">Secrets ({{ settings.secrets.length }})</Tab>
+        <Tab value="roles">Default roles</Tab>
+      </TabList>
+    </Tabs>
+
+    <div
+      v-show="section === 'connections'"
+      class="u-col u-gap-2"
+      role="tabpanel"
+      aria-label="Connections"
+    >
+      <ConnectionsPanel />
     </div>
-    <template v-else>
-      <Tabs :value="section" @update:value="setSection">
-        <TabList>
-          <Tab value="connections">Connections</Tab>
-          <Tab value="apis">APIs</Tab>
-          <Tab value="secrets">Secrets</Tab>
-        </TabList>
-      </Tabs>
-      <div v-show="section === 'connections'" class="u-col u-gap-2">
-        <ConnectionsPanel />
-      </div>
-      <div v-show="section === 'apis'" class="u-col u-gap-2">
-        <ApisPanel />
-      </div>
-      <div v-show="section === 'secrets'" class="u-col u-gap-2">
-        <SecretsPanel />
-      </div>
-    </template>
-  </SettingsEditorShell>
+    <div
+      v-show="section === 'apis'"
+      class="u-col u-gap-2"
+      role="tabpanel"
+      aria-label="API endpoints"
+    >
+      <ApisPanel />
+    </div>
+    <div
+      v-show="section === 'secrets'"
+      class="u-col u-gap-2"
+      role="tabpanel"
+      aria-label="Secrets"
+    >
+      <SecretsPanel />
+    </div>
+    <div
+      v-show="section === 'roles'"
+      class="u-col u-gap-2"
+      role="tabpanel"
+      aria-label="Default roles"
+    >
+      <DefaultRolesPanel />
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.connections-workspace {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.9rem;
-  align-items: start;
-}
-.connections-workspace > section {
+.connections-page {
   min-width: 0;
 }
 </style>

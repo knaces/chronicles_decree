@@ -1,6 +1,7 @@
 [
   { "id": "account.get", "method": "GET", "path": "/account", "response": "AccountResponseSchema" },
   { "id": "account.password.change", "method": "POST", "path": "/account/password", "request": "ChangePasswordRequestStrictSchema", "response": "EmptyResponseSchema" },
+  { "id": "account.password.clear", "method": "POST", "path": "/account/password/clear", "request": "ClearPasswordRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "account.sessions.list", "method": "GET", "path": "/account/sessions", "response": "AccountSessionsResponseSchema" },
   { "id": "account.sessions.revokeOthers", "method": "POST", "path": "/account/sessions/revoke-others", "request": "EmptyRequestSchema", "response": "RevokeOtherSessionsResponseSchema" },
   { "id": "account.sessions.revoke", "method": "DELETE", "path": "/account/sessions/{id}", "request": "EmptyRequestSchema", "response": "RevokeSessionResponseSchema" },
@@ -32,6 +33,7 @@
   { "id": "apis.connections.list", "method": "GET", "path": "/apis/{id}/connections", "response": "ConnectionsResponseSchema" },
   { "id": "apis.models.list", "method": "GET", "path": "/apis/{id}/models", "response": "ModelsResponseSchema" },
   { "id": "apis.providers.list", "method": "GET", "path": "/apis/{id}/providers", "response": "ProvidersResponseSchema" },
+  { "id": "apis.test", "method": "POST", "path": "/apis/{id}/test", "request": "EmptyRequestSchema", "response": "TestConnectionResponseSchema" },
   { "id": "auth.login", "method": "POST", "path": "/auth/login", "request": "LoginRequestStrictSchema", "response": "SessionResponseSchema" },
   { "id": "auth.logout", "method": "POST", "path": "/auth/logout", "request": "EmptyRequestSchema", "response": "EmptyResponseSchema" },
   { "id": "auth.refresh", "method": "POST", "path": "/auth/refresh", "request": "EmptyRequestSchema", "response": "SessionResponseSchema" },
@@ -122,6 +124,7 @@
   { "id": "lorebooks.entries.create", "method": "POST", "path": "/lorebooks/{id}/entries", "request": "EntryInputStrictSchema", "response": "LorebookEntryResponseSchema" },
   { "id": "lorebooks.entries.delete", "method": "DELETE", "path": "/lorebooks/{id}/entries/{entryId}", "request": "LibraryDeleteRequestStrictSchema", "response": "EmptyResponseSchema" },
   { "id": "lorebooks.entries.update", "method": "PUT", "path": "/lorebooks/{id}/entries/{entryId}", "request": "LorebookEntryUpdateRequestStrictSchema", "response": "LorebookEntryResponseSchema" },
+  { "id": "lorebooks.entries.reorder", "method": "POST", "path": "/lorebooks/{id}/entries/reorder", "request": "LorebookEntriesReorderRequestStrictSchema", "response": "LorebookEntriesResponseSchema" },
   { "id": "models.lookup", "method": "GET", "path": "/models/lookup", "query": ["provider", "model"], "response": "LookupResponseSchema" },
   { "id": "profile.config.get", "method": "GET", "path": "/profile/config", "response": "ProfileConfigResponseSchema" },
   { "id": "profile.config.patch", "method": "PATCH", "path": "/profile/config", "request": "ProfileConfigPatchRequestStrictSchema", "response": "ProfileConfigResponseSchema" },

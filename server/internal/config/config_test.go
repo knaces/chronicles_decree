@@ -66,7 +66,6 @@ func appSchema() defaults.Schema {
 			"auth": {
 				Type: "object",
 				Properties: map[string]defaults.Schema{
-					"mode": {Type: "string", Enum: []any{"single", "multi"}},
 					"throttle": {
 						Type: "object",
 						Properties: map[string]defaults.Schema{
@@ -325,7 +324,6 @@ func TestSystemConfigPatchRevisionConflictAndValidation(t *testing.T) {
 	snap, err := sc.Patch(ctx, 0, map[string]any{
 		"server.listen": ":9090",
 		"auth": map[string]any{
-			"mode":     "multi",
 			"throttle": map[string]any{"max_attempts": 3, "window_seconds": 60},
 		},
 	}, nil)
@@ -338,7 +336,6 @@ func TestSystemConfigPatchRevisionConflictAndValidation(t *testing.T) {
 	wantTree := map[string]any{
 		"server": map[string]any{"listen": ":9090"},
 		"auth": map[string]any{
-			"mode":     "multi",
 			"throttle": map[string]any{"max_attempts": float64(3), "window_seconds": float64(60)},
 		},
 	}
@@ -368,7 +365,6 @@ func TestSystemConfigPatchRevisionConflictAndValidation(t *testing.T) {
 		t.Fatalf("read rows: %v", err)
 	}
 	wantKeys := map[string]int64{
-		"auth.mode":                    1,
 		"auth.throttle.max_attempts":   1,
 		"auth.throttle.window_seconds": 1,
 		"server.listen":                1,
@@ -378,15 +374,15 @@ func TestSystemConfigPatchRevisionConflictAndValidation(t *testing.T) {
 	}
 
 	// Update one key increments global revision.
-	snap, err = sc.Patch(ctx, 1, map[string]any{"auth.mode": "single"}, nil)
+	snap, err = sc.Patch(ctx, 1, map[string]any{"server.listen": ":9191"}, nil)
 	if err != nil {
 		t.Fatalf("Patch update: %v", err)
 	}
 	if snap.Revision != 2 {
 		t.Fatalf("update revision = %d, want 2", snap.Revision)
 	}
-	if v, _ := config.GetPath(snap.Values, "auth.mode"); v != "single" {
-		t.Fatalf("auth.mode = %v", v)
+	if v, _ := config.GetPath(snap.Values, "server.listen"); v != ":9191" {
+		t.Fatalf("server.listen = %v", v)
 	}
 	rev, err = sc.Revision(ctx)
 	if err != nil || rev != 2 {
@@ -394,7 +390,7 @@ func TestSystemConfigPatchRevisionConflictAndValidation(t *testing.T) {
 	}
 
 	// Stale expected revision conflicts with current snapshot.
-	_, err = sc.Patch(ctx, 1, map[string]any{"auth.mode": "multi"}, nil)
+	_, err = sc.Patch(ctx, 1, map[string]any{"server.listen": ":9292"}, nil)
 	e, ok := apperr.From(err)
 	if !ok || e.Code != apperr.CodeConflict {
 		t.Fatalf("stale Patch err = %v", err)
@@ -403,7 +399,7 @@ func TestSystemConfigPatchRevisionConflictAndValidation(t *testing.T) {
 	if !ok || cur.Revision != 2 {
 		t.Fatalf("conflict current = %#v", e.Details["current"])
 	}
-	if v, _ := config.GetPath(cur.Values, "auth.mode"); v != "single" {
+	if v, _ := config.GetPath(cur.Values, "server.listen"); v != ":9191" {
 		t.Fatalf("conflict current values = %#v", cur.Values)
 	}
 
@@ -418,17 +414,17 @@ func TestSystemConfigPatchRevisionConflictAndValidation(t *testing.T) {
 	if _, ok := config.GetPath(snap.Values, "auth.throttle"); ok {
 		t.Fatalf("throttle survived clear: %#v", snap.Values)
 	}
-	if v, _ := config.GetPath(snap.Values, "server.listen"); v != ":9090" {
+	if v, _ := config.GetPath(snap.Values, "server.listen"); v != ":9191" {
 		t.Fatalf("server.listen lost: %#v", snap.Values)
 	}
 
 	// Clear wins over value in the same patch.
-	snap, err = sc.Patch(ctx, 3, map[string]any{"auth.mode": "multi"}, []string{"auth.mode"})
+	snap, err = sc.Patch(ctx, 3, map[string]any{"auth.throttle.max_attempts": 4}, []string{"auth.throttle.max_attempts"})
 	if err != nil {
 		t.Fatalf("Patch clear wins: %v", err)
 	}
-	if _, ok := config.GetPath(snap.Values, "auth.mode"); ok {
-		t.Fatalf("auth.mode survived clear wins: %#v", snap.Values)
+	if _, ok := config.GetPath(snap.Values, "auth.throttle.max_attempts"); ok {
+		t.Fatalf("max_attempts survived clear wins: %#v", snap.Values)
 	}
 	if snap.Revision != 4 {
 		t.Fatalf("clear wins revision = %d, want 4", snap.Revision)
@@ -443,10 +439,10 @@ func TestSystemConfigPatchRevisionConflictAndValidation(t *testing.T) {
 		patch map[string]any
 		clear []string
 	}{
-		"unknown key":   {patch: map[string]any{"bogus.key": 1}},
-		"bad enum":      {patch: map[string]any{"auth.mode": "crowd"}},
-		"wrong type":    {patch: map[string]any{"auth.throttle.max_attempts": "many"}},
-		"unknown clear": {clear: []string{"auth.nope"}},
+		"unknown key":       {patch: map[string]any{"bogus.key": 1}},
+		"removed auth mode": {patch: map[string]any{"auth.mode": "multi"}},
+		"wrong type":        {patch: map[string]any{"auth.throttle.max_attempts": "many"}},
+		"unknown clear":     {clear: []string{"auth.nope"}},
 	} {
 		_, err := sc.Patch(ctx, 4, tc.patch, tc.clear)
 		if !apperr.Is(err, apperr.CodeValidation) {
@@ -488,7 +484,6 @@ const appFixture = `{
       "auth": {
         "type": "object", "additionalProperties": false,
         "properties": {
-          "mode": {"type": "string", "enum": ["single", "multi"]},
           "throttle": {
             "type": "object", "additionalProperties": false,
             "properties": {"max_attempts": {"type": "integer", "minimum": 1}}
@@ -499,7 +494,7 @@ const appFixture = `{
   },
   "values": {
     "server": {"listen": "127.0.0.1:1111"},
-    "auth": {"mode": "single", "throttle": {"max_attempts": 5}}
+    "auth": {"throttle": {"max_attempts": 5}}
   }
 }`
 
@@ -606,8 +601,8 @@ func TestResolverPrecedenceAndValidation(t *testing.T) {
 	if got, _ := config.GetPath(appVals, "server.listen"); got != ":3333" {
 		t.Fatalf("override did not win: %v", got)
 	}
-	if got, _ := config.GetPath(appVals, "auth.mode"); got != "single" {
-		t.Fatalf("default auth.mode = %v", got)
+	if _, ok := config.GetPath(appVals, "auth.mode"); ok {
+		t.Fatal("resolved application config must not contain auth.mode")
 	}
 	if got, _ := config.GetPath(appVals, "auth.throttle.max_attempts"); got != float64(7) {
 		t.Fatalf("system config did not win over default: %v", got)

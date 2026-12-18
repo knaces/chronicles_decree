@@ -26,6 +26,10 @@ import {
   scrollPatchFromDraft,
   scrollSharesFromDraft,
   regexPatternError,
+  filterRegexRules,
+  regexRuleMatches,
+  regexRulePreview,
+  sortRegexRules,
   isConflictUiError,
   visibleSettingsTabs,
   targetsSide,
@@ -46,54 +50,64 @@ function provenance(overrides: Partial<ProvenanceEntry> = {}): ProvenanceEntry {
 describe('settings IA helpers', () => {
   it('groups tabs per spec order and hides admin for non-admins', () => {
     const nonAdmin = settingsGroupsFor(false);
-    expect(nonAdmin.map((group) => group.id)).toEqual(['profile', 'generation', 'data', 'account']);
+    expect(nonAdmin.map((group) => group.id)).toEqual(['behavior', 'generation', 'data', 'info']);
+    expect(nonAdmin.map((group) => group.label)).toEqual(['Behavior', 'Generation', 'Data', 'Info']);
     expect(nonAdmin.flatMap((group) => group.tabs.map((tab) => tab.slug))).not.toContain('system');
     const admin = settingsGroupsFor(true);
-    expect(admin.map((group) => group.id)).toEqual(['profile', 'generation', 'data', 'account', 'admin']);
+    expect(admin.map((group) => group.id)).toEqual([
+      'behavior',
+      'generation',
+      'data',
+      'info',
+      'admin',
+    ]);
+    const behavior = admin.find((group) => group.id === 'behavior');
+    expect(behavior?.tabs.map((tab) => tab.slug)).toEqual(['defaults', 'compression', 'scroll']);
+    const generation = admin.find((group) => group.id === 'generation');
+    expect(generation?.tabs.map((tab) => tab.slug)).toEqual(['roles', 'queue', 'images']);
+    const data = admin.find((group) => group.id === 'data');
+    expect(data?.tabs.map((tab) => tab.slug)).toEqual(['regex', 'shared']);
+    const info = admin.find((group) => group.id === 'info');
+    expect(info?.tabs.map((tab) => tab.slug)).toEqual(['about', 'debug']);
     const adminGroup = admin.find((group) => group.id === 'admin');
     expect(adminGroup?.tabs.map((tab) => tab.slug)).toEqual([
       'system',
       'compression-server',
       'companion',
       'backup',
-      'users',
       'audit',
-    ]);
-    const profileTabs = admin.find((group) => group.id === 'profile');
-    expect(profileTabs?.tabs.map((tab) => tab.slug)).toEqual([
-      'profile',
-      'defaults',
-      'compression',
-      'scroll',
     ]);
     expect(visibleSettingsTabs(false).every((tab) => !tab.adminOnly)).toBe(true);
   });
 
-  it('resolves unknown and unauthorized tabs to profile with redirect', () => {
-    expect(resolveSettingsTab(undefined, false)).toEqual({ tab: 'profile', redirect: true });
-    expect(resolveSettingsTab('nope', false)).toEqual({ tab: 'profile', redirect: true });
+  it('resolves unknown, moved, and unauthorized tabs to defaults with redirect', () => {
+    expect(resolveSettingsTab(undefined, false)).toEqual({ tab: 'defaults', redirect: true });
+    expect(resolveSettingsTab('nope', false)).toEqual({ tab: 'defaults', redirect: true });
     expect(resolveSettingsTab('scroll', false)).toEqual({ tab: 'scroll', redirect: false });
     expect(resolveSettingsTab(['regex'], true)).toEqual({ tab: 'regex', redirect: false });
-    expect(resolveSettingsTab('system', false)).toEqual({ tab: 'profile', redirect: true });
+    expect(resolveSettingsTab('system', false)).toEqual({ tab: 'defaults', redirect: true });
     expect(resolveSettingsTab('system', true)).toEqual({ tab: 'system', redirect: false });
-    expect(resolveSettingsTab('users', false)).toEqual({ tab: 'profile', redirect: true });
-    expect(resolveSettingsTab('audit', false)).toEqual({ tab: 'profile', redirect: true });
+    for (const moved of ['profile', 'account', 'connections', 'users', 'quick-replies']) {
+      expect(resolveSettingsTab(moved, true)).toEqual({ tab: 'defaults', redirect: true });
+    }
+    expect(resolveSettingsTab('audit', false)).toEqual({ tab: 'defaults', redirect: true });
     expect(resolveSettingsTab('audit', true)).toEqual({ tab: 'audit', redirect: false });
     expect(SETTINGS_TABS.filter((tab) => tab.adminOnly).map((tab) => tab.slug)).toEqual([
       'system',
       'compression-server',
       'companion',
       'backup',
-      'users',
       'audit',
     ]);
   });
 
-  it('keeps the profile group and account tab labels distinct per the spec', () => {
-    const profileGroup = settingsGroupsFor(false).find((group) => group.id === 'profile');
-    const accountGroup = settingsGroupsFor(false).find((group) => group.id === 'account');
-    expect(profileGroup?.tabs.find((tab) => tab.slug === 'profile')?.label).toBe('Chat & Appearance');
-    expect(accountGroup?.tabs.find((tab) => tab.slug === 'account')?.label).toBe('Profile');
+  it('keeps settings labels unique and free of moved-page collisions', () => {
+    const labels = SETTINGS_TABS.map((tab) => tab.label);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels).not.toContain('Profile');
+    expect(labels).not.toContain('Account');
+    expect(SETTINGS_TABS.find((tab) => tab.slug === 'defaults')?.label).toBe('Defaults');
+    expect(SETTINGS_TABS.find((tab) => tab.slug === 'roles')?.label).toBe('Connection roles');
   });
 });
 
@@ -205,6 +219,24 @@ describe('regex helpers', () => {
     expect(regexPatternError('foo', 'i')).toBeNull();
     expect(regexPatternError('(', '')).not.toBeNull();
     expect(regexPatternError('foo', 'z')).not.toBeNull();
+  });
+
+  it('filters and sorts rule lists and formats collapsed previews', () => {
+    const rules = [
+      { id: 'r1', name: 'Zeta strip', find: 'foo(\\d+)', replace: '', note: 'remove tags' },
+      { id: 'r2', name: 'alpha clean', find: '\\s+$', replace: '', note: 'trim spaces' },
+      { id: 'r3', name: 'Beta', find: 'bar', replace: '', note: '' },
+    ] as unknown as Parameters<typeof filterRegexRules>[0];
+    expect(filterRegexRules(rules, '').map((rule) => rule.id)).toEqual(['r1', 'r2', 'r3']);
+    expect(filterRegexRules(rules, 'alpha').map((rule) => rule.id)).toEqual(['r2']);
+    expect(filterRegexRules(rules, 'foo(').map((rule) => rule.id)).toEqual(['r1']);
+    expect(filterRegexRules(rules, 'SPACES').map((rule) => rule.id)).toEqual(['r2']);
+    expect(regexRuleMatches(rules[0] as never, 'tags')).toBe(true);
+    expect(regexRuleMatches(rules[0] as never, 'missing')).toBe(false);
+    expect(sortRegexRules(rules, 'order').map((rule) => rule.id)).toEqual(['r1', 'r2', 'r3']);
+    expect(sortRegexRules(rules, 'name').map((rule) => rule.id)).toEqual(['r2', 'r3', 'r1']);
+    expect(regexRulePreview(rules[0] as never)).toBe('/foo(\\d+)/ - remove tags');
+    expect(regexRulePreview(rules[2] as never)).toBe('/bar/');
   });
 });
 

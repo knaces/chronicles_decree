@@ -10,13 +10,13 @@ Catalog hash: `647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da`
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
-| app | 3 | application | configs/app.jsonc |
+| app | 4 | application | configs/app.jsonc |
 | profile | 7 | profile | configs/profile.jsonc |
 | scroll | 2 | profile | configs/scroll.jsonc |
 
 ## Catalog: app
 
-- Version: 3
+- Version: 4
 - Scope: application
 - Source: configs/app.jsonc
 
@@ -27,7 +27,6 @@ Catalog hash: `647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da`
 | auth | object | yes | additionalProperties: false |
 | auth.access_ttl_seconds | integer | yes | minimum: 1 |
 | auth.invite_ttl_seconds | integer | yes | minimum: 1 |
-| auth.mode | string | yes | enum: ["single", "multi"] |
 | auth.password_min_length | integer | yes | minimum: 1 |
 | auth.refresh_grace_seconds | integer | yes | minimum: 0 |
 | auth.refresh_ttl_seconds | integer | yes | minimum: 1 |
@@ -77,7 +76,6 @@ Catalog hash: `647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da`
 |---|---|
 | auth.access_ttl_seconds | 900 |
 | auth.invite_ttl_seconds | 259200 |
-| auth.mode | "single" |
 | auth.password_min_length | 8 |
 | auth.refresh_grace_seconds | 30 |
 | auth.refresh_ttl_seconds | 2592000 |

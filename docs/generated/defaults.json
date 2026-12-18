@@ -5,7 +5,7 @@
   "catalogs": [
     {
       "id": "app",
-      "version": "3",
+      "version": "4",
       "scope": "application",
       "source": "configs/app.jsonc",
       "schema": {
@@ -21,13 +21,6 @@
               "invite_ttl_seconds": {
                 "minimum": 1,
                 "type": "integer"
-              },
-              "mode": {
-                "enum": [
-                  "single",
-                  "multi"
-                ],
-                "type": "string"
               },
               "password_min_length": {
                 "minimum": 1,
@@ -238,7 +231,6 @@
         "auth": {
           "access_ttl_seconds": 900,
           "invite_ttl_seconds": 259200,
-          "mode": "single",
           "password_min_length": 8,
           "refresh_grace_seconds": 30,
           "refresh_ttl_seconds": 2592000,
@@ -3910,7 +3902,6 @@
     "auth": {
       "access_ttl_seconds": 900,
       "invite_ttl_seconds": 259200,
-      "mode": "single",
       "password_min_length": 8,
       "refresh_grace_seconds": 30,
       "refresh_ttl_seconds": 2592000,

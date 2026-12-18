@@ -8,14 +8,15 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 |---|---|---|---|
 | GET | `/account` | session | Current authenticated account |
 | POST | `/account/password` | session | Change the current account password and revoke all session families |
+| POST | `/account/password/clear` | session | Clear the current account password when it is the only account |
 | GET | `/account/sessions` | session | List the current account's session families |
 | POST | `/account/sessions/revoke-others` | session | Revoke every other session family of the current account |
 | DELETE | `/account/sessions/{id}` | session | Revoke one of the current account's session families |
 | GET | `/admin/accounts` | admin | List all accounts |
-| POST | `/admin/accounts` | admin | Create a passwordless account pending invitation |
+| POST | `/admin/accounts` | admin | Create an active passworded account or an inactive invited account |
 | DELETE | `/admin/accounts/{id}` | admin | Delete an account and its space files |
-| PATCH | `/admin/accounts/{id}` | admin | Update an account (username, admin flag, active flag, password reset) |
-| POST | `/admin/accounts/{id}/invitations` | admin | Create an invitation for a passwordless account |
+| PATCH | `/admin/accounts/{id}` | admin | Update an account (username, admin flag, active flag, password reset/clear) |
+| POST | `/admin/accounts/{id}/invitations` | admin | Create an invitation for an inactive passwordless account |
 | GET | `/admin/audit` | admin | List audit events (newest first; ?account_id=&limit=) |
 | GET | `/admin/backups` | admin | List valid backups, newest first |
 | POST | `/admin/backups` | admin | Create a new data backup snapshot |
@@ -39,11 +40,12 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/apis/{id}/connections` | session | List connections belonging to an API |
 | GET | `/apis/{id}/models` | session | List provider models enriched with model metadata |
 | GET | `/apis/{id}/providers` | session | List upstream providers for an aggregate router |
+| POST | `/apis/{id}/test` | session | Probe a stored API configuration |
 | POST | `/auth/login` | public | Log in with username and password |
 | POST | `/auth/logout` | public | Revoke the session and clear cookies |
 | POST | `/auth/refresh` | public | Rotate the session using the refresh cookie |
 | POST | `/auth/setup` | public | Create the first admin account (loopback only, when no accounts exist) |
-| GET | `/auth/status` | public | Auth mode, setup availability, and current session state |
+| GET | `/auth/status` | public | Derived auth state, setup availability, and current session state |
 | POST | `/auth/step-up` | session | Re-verify the account password and rebind session signals |
 | GET | `/bundles/archive/{kind}/{id}` | session | Export one universe or character as a tar.zst archive |
 | GET | `/bundles/export/{kind}/{id}` | session | Export one entity as a JSON bundle |
@@ -127,6 +129,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/lorebooks/{id}` | session | Update lorebook metadata with revision CAS |
 | GET | `/lorebooks/{id}/entries` | session | List a lorebook's entries |
 | POST | `/lorebooks/{id}/entries` | session | Create a lorebook entry |
+| POST | `/lorebooks/{id}/entries/reorder` | session | Reorder a lorebook's entries (complete id permutation with book revision CAS) |
 | DELETE | `/lorebooks/{id}/entries/{entryId}` | session | Delete a lorebook entry with revision CAS |
 | PUT | `/lorebooks/{id}/entries/{entryId}` | session | Update a lorebook entry with revision CAS |
 | GET | `/models/lookup` | session | Look up cached model metadata |

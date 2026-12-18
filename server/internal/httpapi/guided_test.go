@@ -101,6 +101,7 @@ func newGuidedProviderFixture(t *testing.T, upstream http.Handler) *guidedProvid
 		t.Fatalf("Secrets.Set: %v", err)
 	}
 	apiRow, err := sp.Providers.CreateAPI(ctx, provider.APIInput{
+		Name:           "Guided API",
 		Protocol:       "openai",
 		BaseURL:        wrapped.URL + "/v1",
 		EndpointMode:   "api",
@@ -143,6 +144,7 @@ func (f *guidedProviderFixture) createConnection(t *testing.T, name, connType st
 	t.Helper()
 	ctx := context.Background()
 	apiRow, err := f.sp.Providers.CreateAPI(ctx, provider.APIInput{
+		Name:           "Guided API " + name,
 		Protocol:       "openai",
 		BaseURL:        "http://127.0.0.1:9/v1",
 		EndpointMode:   "api",

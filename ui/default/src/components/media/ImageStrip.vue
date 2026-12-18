@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { Panel, Tag } from 'openvue';
+import { ChevronDownIcon, ChevronRightIcon } from '@/design';
 import { useChatStore, useMediaStore, type ImageRow } from '@/stores';
 import ImageCard from './ImageCard.vue';
 import {
@@ -84,6 +85,10 @@ watch(
     :toggle-button-props="{ ariaLabel: expanded ? `Collapse images: ${summaryText}` : `Show ${summaryText}` }"
     @update:collapsed="(collapsed: boolean) => { expanded = !collapsed; }"
   >
+    <template #toggleicon="{ collapsed }">
+      <ChevronRightIcon v-if="collapsed" width="14" height="14" aria-hidden="true" />
+      <ChevronDownIcon v-else width="14" height="14" aria-hidden="true" />
+    </template>
     <template #header>
       <div v-if="!expanded" class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
         <span v-for="image in visibleThumbs" :key="image.id" class="image-strip-thumb">

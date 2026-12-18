@@ -28,7 +28,13 @@ func (h *handlers) createAccount(c *Call, req CreateAccountRequest) (AccountResp
 	if h.deps.Auth == nil {
 		return AccountResponse{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
 	}
-	acct, err := h.deps.Auth.CreateAccount(c.Context, req.Username, req.IsAdmin)
+	acct, err := h.deps.Auth.CreateAccount(c.Context, c.Auth, auth.CreateAccountParams{
+		Username:      req.Username,
+		IsAdmin:       req.IsAdmin,
+		Password:      req.Password,
+		Invite:        req.Invite,
+		ActorPassword: req.ActorPassword,
+	})
 	if err != nil {
 		return AccountResponse{}, err
 	}
@@ -40,10 +46,11 @@ func (h *handlers) updateAccount(c *Call, req UpdateAccountRequest) (AccountResp
 		return AccountResponse{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
 	}
 	patch := auth.AccountPatch{
-		Username: req.Username,
-		IsAdmin:  req.IsAdmin,
-		Active:   req.Active,
-		Password: req.Password,
+		Username:      req.Username,
+		IsAdmin:       req.IsAdmin,
+		Active:        req.Active,
+		Password:      req.Password,
+		ClearPassword: req.ClearPassword,
 	}
 	acct, err := h.deps.Auth.UpdateAccount(c.Context, c.Auth, c.Params["id"], req.ExpectedRevision, patch)
 	if err != nil {
@@ -82,7 +89,7 @@ func (h *handlers) createInvitation(c *Call, _ Empty) (InvitationResponse, error
 	if h.deps.Auth == nil {
 		return InvitationResponse{}, apperr.Internal(errors.New("httpapi: auth manager is not configured"))
 	}
-	inv, err := h.deps.Auth.CreateInvitation(c.Context, c.Params["id"])
+	inv, err := h.deps.Auth.CreateInvitation(c.Context, c.Auth, c.Params["id"])
 	if err != nil {
 		return InvitationResponse{}, err
 	}
@@ -130,14 +137,9 @@ func (h *handlers) patchSystemConfig(c *Call, req SystemConfigPatchRequest) (Sys
 	if err != nil {
 		return SystemConfigPatchResponse{}, err
 	}
-	// Cross-aggregate checks (auth mode switches, trusted proxy entries) run
-	// inside SystemConfig.Patch via registered patch validators; the request
-	// meta carries the authenticated actor and the optional single-mode admin.
-	patchCtx := config.WithPatchMeta(c.Context, config.PatchMeta{
-		ActorID:         c.Auth.Account.ID,
-		SingleAccountID: req.SingleAccountID,
-	})
-	snap, err := h.deps.SystemConfig.Patch(patchCtx, req.ExpectedRevision, req.Patch, req.Clear)
+	// Cross-aggregate checks (trusted proxy entries) run inside
+	// SystemConfig.Patch via registered patch validators.
+	snap, err := h.deps.SystemConfig.Patch(c.Context, req.ExpectedRevision, req.Patch, req.Clear)
 	if err != nil {
 		return SystemConfigPatchResponse{}, err
 	}

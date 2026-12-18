@@ -7,7 +7,7 @@ import { Button, Card, InputText, Message, Password } from 'openvue';
 import { useSessionStore } from '@/stores';
 import type { UiError } from '@/stores';
 import { safeRedirectTarget } from '@/app/guards';
-import { setupRequiresPassword } from '@/app/auth-modes';
+import { PASSWORD_MIN_LENGTH, passwordLengthError } from '@/app/auth-modes';
 import { useAppTheme } from '@/composables/useAppTheme';
 
 type AuthMode = 'login' | 'setup' | 'invite';
@@ -34,10 +34,6 @@ const token = computed(() => {
   return typeof raw === 'string' ? raw : '';
 });
 
-const isSingleSetup = computed(
-  () => mode.value === 'setup' && !setupRequiresPassword(session.authMode),
-);
-
 const heading = computed(() => {
   if (mode.value === 'setup') return 'Set up Chronicles Decree';
   if (mode.value === 'invite') return 'Accept invitation';
@@ -46,23 +42,24 @@ const heading = computed(() => {
 
 const description = computed(() => {
   if (mode.value === 'setup') {
-    return isSingleSetup.value
-      ? 'Create the local administrator account. Single-user mode signs in automatically on this device; no password is required.'
-      : 'Create the first administrator account for this server. Multi-user mode requires a password.';
+    return 'Create the local administrator account. Leave the password blank to auto-login on this machine; set a password to require login and allow multi-user.';
   }
   if (mode.value === 'invite') {
-    return 'Choose a password to finish creating your account.';
-  }
-  if (session.authMode !== 'multi') {
-    return 'Single-user mode enters automatically on this device. Sign in here after a password is set or from a remote client.';
+    return 'Choose a password to activate your account.';
   }
   return 'Sign in to your local Chronicles Decree library.';
 });
 
 const submitLabel = computed(() => {
-  if (mode.value === 'setup') return isSingleSetup.value ? 'Create local account' : 'Create account';
-  if (mode.value === 'invite') return 'Accept invitation';
+  if (mode.value === 'setup') return 'Create account';
+  if (mode.value === 'invite') return 'Activate account';
   return 'Log in';
+});
+
+const passwordLabel = computed(() => {
+  if (mode.value === 'setup') return 'Password (optional)';
+  if (mode.value === 'invite') return 'New password';
+  return 'Password';
 });
 
 const themeLabel = computed(() =>
@@ -107,6 +104,11 @@ watch(
   },
 );
 
+watch([username, password, confirmPassword], () => {
+  if (localError.value) localError.value = null;
+  if (session.error) session.clearError();
+});
+
 function validate(): string | null {
   if (mode.value !== 'invite' && username.value.trim().length === 0) {
     return 'Enter a username.';
@@ -114,12 +116,20 @@ function validate(): string | null {
   if (mode.value === 'invite' && token.value.length === 0) {
     return 'This invitation link is missing its token.';
   }
-  if (!isSingleSetup.value) {
+  if (mode.value === 'login') {
     if (password.value.length === 0) return 'Enter a password.';
-    if (mode.value === 'setup' || mode.value === 'invite') {
-      if (password.value !== confirmPassword.value) return 'Passwords do not match.';
-    }
+    return null;
   }
+  if (mode.value === 'setup' && password.value.length === 0) {
+    if (confirmPassword.value.length > 0) {
+      return 'Enter a password or leave both password fields blank.';
+    }
+    return null;
+  }
+  if (password.value.length === 0) return 'Enter a password.';
+  const lengthError = passwordLengthError(password.value);
+  if (lengthError) return lengthError;
+  if (password.value !== confirmPassword.value) return 'Passwords do not match.';
   return null;
 }
 
@@ -156,8 +166,8 @@ async function submit(): Promise<void> {
   if (mode.value === 'login') {
     me = await session.login(username.value.trim(), password.value);
   } else if (mode.value === 'setup') {
-    const passwordValue = isSingleSetup.value ? '' : password.value;
-    me = await session.setup(username.value.trim(), passwordValue);
+    // Blank optional password is passed as ''; the store omits it from the body.
+    me = await session.setup(username.value.trim(), password.value);
   } else {
     me = await session.inviteAccept(token.value, password.value);
   }
@@ -227,43 +237,42 @@ async function submit(): Promise<void> {
               />
             </div>
 
-            <Message v-if="isSingleSetup" severity="info" :closable="false">
-              Single-user mode uses a local passwordless administrator; no password is required.
-            </Message>
+            <div class="u-col u-gap-1">
+              <label for="auth-password">{{ passwordLabel }}</label>
+              <Password
+                v-model="password"
+                inputId="auth-password"
+                name="password"
+                :feedback="false"
+                toggleMask
+                :disabled="busy"
+                :inputProps="{
+                  autocomplete: mode === 'login' ? 'current-password' : 'new-password',
+                }"
+                style="width: 100%"
+              />
+              <small v-if="mode === 'setup'" class="u-muted">
+                Leave blank to auto-login on this machine; set a password to require login and
+                allow multi-user. At least {{ PASSWORD_MIN_LENGTH }} characters when set.
+              </small>
+              <small v-else-if="mode === 'invite'" class="u-muted">
+                At least {{ PASSWORD_MIN_LENGTH }} characters.
+              </small>
+            </div>
 
-            <template v-if="!isSingleSetup">
-              <div class="u-col u-gap-1">
-                <label for="auth-password">
-                  {{ mode === 'login' ? 'Password' : 'New password' }}
-                </label>
-                <Password
-                  v-model="password"
-                  inputId="auth-password"
-                  name="password"
-                  :feedback="false"
-                  toggleMask
-                  :disabled="busy"
-                  :inputProps="{
-                    autocomplete: mode === 'login' ? 'current-password' : 'new-password',
-                  }"
-                  style="width: 100%"
-                />
-              </div>
-
-              <div v-if="mode === 'setup' || mode === 'invite'" class="u-col u-gap-1">
-                <label for="auth-confirm-password">Confirm password</label>
-                <Password
-                  v-model="confirmPassword"
-                  inputId="auth-confirm-password"
-                  name="confirm-password"
-                  :feedback="false"
-                  toggleMask
-                  :disabled="busy"
-                  :inputProps="{ autocomplete: 'new-password' }"
-                  style="width: 100%"
-                />
-              </div>
-            </template>
+            <div v-if="mode === 'setup' || mode === 'invite'" class="u-col u-gap-1">
+              <label for="auth-confirm-password">Confirm password</label>
+              <Password
+                v-model="confirmPassword"
+                inputId="auth-confirm-password"
+                name="confirm-password"
+                :feedback="false"
+                toggleMask
+                :disabled="busy"
+                :inputProps="{ autocomplete: 'new-password' }"
+                style="width: 100%"
+              />
+            </div>
 
             <Message v-if="displayError" severity="error" :closable="false" role="alert">
               {{ displayError }}

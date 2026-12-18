@@ -4,6 +4,7 @@ import {
   missingEntryIds,
   removeLorebookEntries,
   removeLorebookEntry,
+  reorderEntryIdsForMove,
   replaceLorebookEntry,
   sortLorebookEntries,
   uniqueIds,
@@ -62,6 +63,16 @@ describe('lorebook cache updates', () => {
   it('removes single and multiple entries', () => {
     expect(removeLorebookEntry([a, b, c], 'b').map((entry) => entry.id)).toEqual(['a', 'c']);
     expect(removeLorebookEntries([a, b, c], ['a', 'c']).map((entry) => entry.id)).toEqual(['b']);
+  });
+
+  it('builds a complete entry id permutation for up/down moves and null at bounds', () => {
+    const entries = [makeEntry('a'), makeEntry('b'), makeEntry('c')];
+    expect(reorderEntryIdsForMove(entries, 'b', -1)).toEqual(['b', 'a', 'c']);
+    expect(reorderEntryIdsForMove(entries, 'b', 1)).toEqual(['a', 'c', 'b']);
+    expect(reorderEntryIdsForMove(entries, 'a', -1)).toBeNull();
+    expect(reorderEntryIdsForMove(entries, 'c', 1)).toBeNull();
+    expect(reorderEntryIdsForMove(entries, 'missing', 1)).toBeNull();
+    expect(entries.map((entry) => entry.id)).toEqual(['a', 'b', 'c']);
   });
 
   it('computes missing ids and deduplicates requested ids', () => {

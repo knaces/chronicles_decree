@@ -1,41 +1,51 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   AutoComplete,
   Button,
-  Checkbox,
+  Card,
+  Column,
+  DataTable,
+  Dialog,
   Fieldset,
   InlineMessage,
+  InputNumber,
   InputText,
-  Listbox,
   Message,
+  Panel,
   Select,
   Skeleton,
   Tag,
   Textarea,
   ToggleButton,
 } from 'openvue';
+import { ChevronDownIcon, ChevronRightIcon } from '@/design';
 import { useSettingsStore } from '@/stores';
 import type { ConnectionDTO } from '@/contracts/wire.generated';
 import type { UiError } from '@/stores';
+import { formatDateTime } from '@/composables/format';
 import { useConfirmAction } from '@/composables/useConfirmAction';
-import { useViewState } from '@/composables/useViewState';
-import { persistedSelection } from '@/composables/view-state';
 import ConflictBanner from '@/components/settings/ConflictBanner.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import RoleStars from '@/components/settings/RoleStars.vue';
 import {
-  CONNECTION_ROLE_DEFS,
   CONNECTION_TYPE_OPTIONS,
+  apiDisplayName,
+  apiEndpointSummary,
+  assignedRoleLabels,
   buildConnectionCreate,
   buildConnectionPatch,
+  cacheGroupingAvailable,
   connectionIdFromQuery,
   createConnectionDraft,
   describeConnectionTest,
+  draftNumberText,
+  draftNumberValue,
   effectiveConcurrency,
   groupConnectionsByCache,
   modelContextWindow,
+  summarizeJsonObject,
   validateConnectionDraft,
 } from '@/components/settings/connection-helpers';
 import type { ConnectionDraft } from '@/components/settings/connection-helpers';
@@ -45,10 +55,10 @@ import {
   parseOptionalNumber,
 } from '@/components/settings/settings-helpers';
 
-// Connections section of the Connections navigator: list + editor for
-// connection profiles (API reference, model auto-complete with informational
-// catalog lookup, explicit context size, effective concurrency, advanced JSON
-// blocks, test/delete, default-role stars).
+// Connections tab: contained table with search/filter/sort/virtual scrolling,
+// row expansion for detailed configuration summaries, row test/delete actions,
+// and a create/edit dialog with explicit numeric inputs, model lookup, advanced
+// collapsible JSON sections, role stars, conflict handling, and stored test.
 
 type JsonEditorKey =
   | 'options_json'
@@ -57,69 +67,221 @@ type JsonEditorKey =
   | 'scroll_json'
   | 'party_json';
 
-const JSON_EDITORS: ReadonlyArray<{ key: JsonEditorKey; label: string; hint?: string }> = [
-  { key: 'options_json', label: 'Options (JSON)' },
-  { key: 'provider_config_json', label: 'Provider config (JSON)' },
-  { key: 'extra_headers_json', label: 'Extra headers (JSON object of strings)' },
-  { key: 'scroll_json', label: 'Scroll overrides (JSON)' },
-  { key: 'party_json', label: 'Party overrides (JSON)' },
+const JSON_EDITORS: ReadonlyArray<{ key: JsonEditorKey; label: string; hint: string }> = [
+  { key: 'options_json', label: 'Options (JSON)', hint: 'Sampling and generation options object.' },
+  {
+    key: 'provider_config_json',
+    label: 'Provider config (JSON)',
+    hint: 'Protocol/provider-specific configuration object.',
+  },
+  {
+    key: 'extra_headers_json',
+    label: 'Extra headers (JSON)',
+    hint: 'JSON object of string header names and values.',
+  },
+  { key: 'scroll_json', label: 'Scroll overrides (JSON)', hint: 'Connection-scoped scroll overrides.' },
+  { key: 'party_json', label: 'Party overrides (JSON)', hint: 'Connection-scoped party overrides.' },
 ];
 
-const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
+const JSON_EDITOR_KEYS: readonly JsonEditorKey[] = JSON_EDITORS.map((editor) => editor.key);
+
+const SORT_OPTIONS = [
+  { label: 'Name', value: 'name' },
+  { label: 'Model', value: 'model' },
+  { label: 'API', value: 'api_name' },
+  { label: 'Context size', value: 'context_size' },
+  { label: 'Cache group', value: 'cache_order' },
+  { label: 'Updated', value: 'updated' },
+  { label: 'Default order', value: '' },
+];
+
+const TYPE_FILTER_OPTIONS = [
+  { label: 'All types', value: '' },
+  { label: 'Chat', value: 'chat' },
+  { label: 'Image', value: 'image' },
+];
+
+const VIRTUAL_THRESHOLD = 60;
+
+interface ConnectionRow {
+  id: string;
+  name: string;
+  type: string;
+  api_id: string;
+  api_name: string;
+  api_endpoint: string;
+  api_summary: string;
+  model: string;
+  context_size: number;
+  max_concurrency: number;
+  effective_label: string;
+  tokenizer: string;
+  cache_identity: string;
+  cache_group: string;
+  cache_label: string;
+  cache_severity: 'success' | 'warn' | 'secondary';
+  cache_order: number;
+  roles: string[];
+  roles_text: string;
+  options_summary: string;
+  provider_config_summary: string;
+  headers_summary: string;
+  scroll_summary: string;
+  party_summary: string;
+  updated: string;
+  revision: number;
+  connection: ConnectionDTO;
+}
 
 const settings = useSettingsStore();
 const route = useRoute();
 const router = useRouter();
 const confirmAction = useConfirmAction();
 
-const selectedId = ref<string | null>(null);
-const creating = ref(false);
-// Selected connection persists in ui.surfaces (per-surface view state); the
-// route query remains the deep-link owner and wins when present.
-const selectionView = useViewState<{ selectedId: string | null }>({
-  kind: 'surface',
-  surfaceId: 'connections',
-  defaults: { selectedId: null },
-});
-const draft = reactive<ConnectionDraft>(createConnectionDraft());
+const search = ref('');
+const typeFilter = ref('');
+const sortField = ref('name');
+const sortOrder = ref(1);
+const expandedRows = ref<Record<string, boolean>>({});
+const cacheMode = ref(false);
+const refreshing = ref(false);
+const panelError = ref<UiError | null>(null);
+const deleting = ref(false);
+const rowTestingId = ref<string | null>(null);
+const rowTestId = ref<string | null>(null);
+
+const dialogOpen = ref(false);
+const editingId = ref<string | null>(null);
 const baseline = ref<ConnectionDTO | null>(null);
+const draft = reactive<ConnectionDraft>(createConnectionDraft());
 const attempted = ref(false);
 const saving = ref(false);
-const deleting = ref(false);
 const testing = ref(false);
 const conflict = ref(false);
 const localError = ref<UiError | null>(null);
-const advancedOpen = ref(false);
+const advancedOpen = reactive<Record<JsonEditorKey, boolean>>({
+  options_json: false,
+  provider_config_json: false,
+  extra_headers_json: false,
+  scroll_json: false,
+  party_json: false,
+});
 const apiModels = ref<string[]>([]);
 const modelsLoading = ref(false);
-// Cache grouping is session-only (never persisted): group by server-exposed
-// cache identity; stale/failed identity data keeps the flat list + inline error.
-const cacheMode = ref(false);
+
+const loading = computed(() => !settings.loaded && settings.loading);
+const loadError = computed(() => settings.errorFor('connections'));
 
 const cacheGrouping = computed(() =>
   groupConnectionsByCache(settings.connections, settings.apis, settings.secrets, {
     error: settings.errorFor('connections')?.message ?? null,
   }),
 );
-const displayGroups = computed(() =>
-  cacheMode.value && cacheGrouping.value.grouped
-    ? cacheGrouping.value.groups
-    : [
-        {
-          identity: 'all',
-          connections: settings.connections,
-          baseLabel: '',
-          label: '',
-          sameCache: false,
-          separateCache: false,
-        },
-      ],
+const cacheAvailable = computed(() =>
+  cacheGroupingAvailable(cacheGrouping.value, settings.connections.length),
 );
-const showCacheGroupHeaders = computed(
-  () => cacheMode.value && cacheGrouping.value.grouped && cacheGrouping.value.groups.length > 0,
+const effectiveCacheMode = computed(() => cacheMode.value && cacheAvailable.value);
+const cacheUnavailableNote = computed<string | null>(() => {
+  if (cacheAvailable.value || settings.connections.length === 0) return null;
+  if (settings.errorFor('connections')) return null;
+  return cacheGrouping.value.error;
+});
+const cacheMetaByIdentity = computed(() => {
+  const map = new Map<string, { index: number; group: (typeof cacheGrouping.value.groups)[number] }>();
+  cacheGrouping.value.groups.forEach((group, index) => {
+    if (group.identity) map.set(group.identity, { index, group });
+  });
+  return map;
+});
+
+const orderedConnections = computed<ConnectionDTO[]>(() => {
+  if (effectiveCacheMode.value) {
+    const out: ConnectionDTO[] = [];
+    for (const group of cacheGrouping.value.groups) out.push(...group.connections);
+    return out;
+  }
+  return settings.connections;
+});
+
+const rows = computed<ConnectionRow[]>(() =>
+  orderedConnections.value.map((connection) => {
+    const api = settings.apiById(connection.api_id);
+    const identity =
+      typeof connection.cache_identity === 'string' ? connection.cache_identity.trim() : '';
+    const meta = identity.length > 0 ? cacheMetaByIdentity.value.get(identity) : undefined;
+    const group = meta?.group;
+    const roles = assignedRoleLabels(connection.id, settings.connectionRoles);
+    const effective = effectiveConcurrency(api, connection);
+    const apiName = api ? apiDisplayName(api) : 'Unknown API';
+    const apiEndpoint = api ? apiEndpointSummary(api) : '';
+    return {
+      id: connection.id,
+      name: connection.name,
+      type: connection.type,
+      api_id: connection.api_id,
+      api_name: apiName,
+      api_endpoint: apiEndpoint,
+      api_summary: api ? `${apiName} - ${api.protocol} - ${apiEndpoint}` : 'No API endpoint',
+      model: connection.model,
+      context_size: connection.context_size,
+      max_concurrency: connection.max_concurrency,
+      effective_label: effective.label,
+      tokenizer: connection.tokenizer,
+      cache_identity: identity,
+      cache_group: group?.baseLabel ?? '',
+      cache_label: group?.label ?? '',
+      cache_severity: group
+        ? group.separateCache
+          ? 'warn'
+          : group.sameCache
+            ? 'success'
+            : 'secondary'
+        : 'secondary',
+      cache_order: meta?.index ?? 0,
+      roles,
+      roles_text: roles.length > 0 ? roles.join(', ') : 'No default roles',
+      options_summary: summarizeJsonObject(connection.options),
+      provider_config_summary: summarizeJsonObject(connection.provider_config),
+      headers_summary: summarizeJsonObject(connection.extra_headers),
+      scroll_summary: summarizeJsonObject(connection.scroll),
+      party_summary: summarizeJsonObject(connection.party),
+      updated: formatDateTime(connection.updated_at) || 'n/a',
+      revision: connection.revision,
+      connection,
+    };
+  }),
 );
 
-const isCreate = computed(() => creating.value || selectedId.value === null);
+const filteredRows = computed(() => {
+  const term = search.value.trim().toLowerCase();
+  return rows.value.filter((row) => {
+    if (typeFilter.value.length > 0 && row.type.toLowerCase() !== typeFilter.value) return false;
+    if (term.length === 0) return true;
+    const haystack = [
+      row.name,
+      row.type,
+      row.model,
+      row.tokenizer,
+      row.api_name,
+      row.api_endpoint,
+      row.roles_text,
+      row.cache_identity,
+      row.cache_group,
+      row.cache_label,
+      row.id,
+    ]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(term);
+  });
+});
+
+const useVirtual = computed(
+  () => filteredRows.value.length > VIRTUAL_THRESHOLD && Object.keys(expandedRows.value).length === 0,
+);
+const virtualOptions = computed(() => (useVirtual.value ? { itemSize: 46 } : undefined));
+
+const isCreate = computed(() => editingId.value === null);
 const issues = computed(() => validateConnectionDraft(draft as ConnectionDraft));
 const issueMap = computed(() => {
   const map: Record<string, string> = {};
@@ -127,15 +289,15 @@ const issueMap = computed(() => {
   return map;
 });
 const dirty = computed(() => {
-  const base = baseline.value;
   if (isCreate.value) return !deepEqual(draft, createConnectionDraft());
+  const base = baseline.value ?? (editingId.value ? settings.connectionById(editingId.value) : undefined);
   if (!base) return false;
   return !deepEqual(draft, createConnectionDraft(base));
 });
 
 const apiOptions = computed(() =>
   settings.apis.map((api) => ({
-    label: `${api.protocol} - ${api.base_url || api.fixed_host || 'api'} (${api.id})`,
+    label: `${apiDisplayName(api)} - ${api.protocol} - ${apiEndpointSummary(api)}`,
     value: api.id,
   })),
 );
@@ -146,7 +308,6 @@ const modelSuggestions = computed(() => {
   if (draft.model.trim().length > 0) names.add(draft.model.trim());
   return [...names];
 });
-
 const modelLookup = computed(() => settings.modelLookup);
 const lookupEntry = computed(() => modelLookup.value?.entry ?? null);
 const lookupWindow = computed(() => modelContextWindow(modelLookup.value));
@@ -158,98 +319,196 @@ const effective = computed(() => {
   });
 });
 
-const loadError = computed(() => settings.errorFor('connections'));
 const actionError = computed<UiError | null>(() => {
   if (localError.value) return localError.value;
-  if (selectedId.value && settings.errorFor(`connection:${selectedId.value}`)) {
-    return settings.errorFor(`connection:${selectedId.value}`);
-  }
-  return settings.errorFor('connections');
+  if (editingId.value) return settings.errorFor(`connection:${editingId.value}`);
+  return null;
 });
 const testError = computed<UiError | null>(() =>
-  selectedId.value ? settings.errorFor(`connectionTest:${selectedId.value}`) : null,
+  editingId.value ? settings.errorFor(`connectionTest:${editingId.value}`) : null,
 );
-const testResult = computed(() => (selectedId.value ? settings.connectionTests[selectedId.value] : null));
+const testResult = computed(() =>
+  editingId.value ? (settings.connectionTests[editingId.value] ?? null) : null,
+);
+const rowTestResult = computed(() =>
+  rowTestId.value ? (settings.connectionTests[rowTestId.value] ?? null) : null,
+);
+const rowTestError = computed<UiError | null>(() =>
+  rowTestId.value ? settings.errorFor(`connectionTest:${rowTestId.value}`) : null,
+);
 const lookupError = computed(() => settings.errorFor('modelLookup'));
 const modelsError = computed(() => settings.errorFor(`apiModels:${draft.api_id}`));
-const loading = computed(() => !settings.loaded && settings.loading);
+const currentConnection = computed(() =>
+  editingId.value ? settings.connectionById(editingId.value) : undefined,
+);
+const dialogRoleLabels = computed(() =>
+  editingId.value ? assignedRoleLabels(editingId.value, settings.connectionRoles) : [],
+);
+const canTestConnection = computed(
+  () => !isCreate.value && !dirty.value && !saving.value && !testing.value,
+);
+const connectionTestHint = computed(() =>
+  isCreate.value || dirty.value ? 'Save first to test this connection' : '',
+);
 
-function syncRouteSelection(id: string | null): void {
-  if (connectionIdFromQuery(route.query) === id) return;
+function setCacheMode(value: boolean): void {
+  if (!cacheAvailable.value) {
+    cacheMode.value = false;
+    return;
+  }
+  cacheMode.value = value;
+  if (value) {
+    sortField.value = 'cache_order';
+    sortOrder.value = 1;
+  } else if (sortField.value === 'cache_order') {
+    sortField.value = 'name';
+    sortOrder.value = 1;
+  }
+}
+
+watch(cacheAvailable, (available) => {
+  if (!available) cacheMode.value = false;
+});
+
+async function refresh(): Promise<void> {
+  if (refreshing.value) return;
+  refreshing.value = true;
+  panelError.value = null;
+  rowTestId.value = null;
+  try {
+    await settings.refreshConnections();
+  } finally {
+    refreshing.value = false;
+  }
+}
+
+function onExpandedRows(value: Record<string, boolean> | unknown[] | null | undefined): void {
+  expandedRows.value = !value || Array.isArray(value) ? {} : value;
+}
+
+function onRowClick(event: { data?: unknown }): void {
+  const row = event.data as ConnectionRow | undefined;
+  if (row?.id) openEdit(row.id);
+}
+
+function clearQuerySelection(): void {
+  if (connectionIdFromQuery(route.query) === null) return;
   const query = { ...route.query };
-  if (id) query.connection = id;
-  else delete query.connection;
+  delete query.connection;
   void router.replace({ query });
 }
 
-function show(connection: ConnectionDTO, updateRoute = true): void {
-  selectedId.value = connection.id;
-  selectionView.state.value.selectedId = connection.id;
-  creating.value = false;
-  attempted.value = false;
-  conflict.value = false;
-  localError.value = null;
-  baseline.value = { ...connection };
-  apiModels.value = [];
-  Object.assign(draft, createConnectionDraft(connection));
-  if (updateRoute) syncRouteSelection(connection.id);
+function resetAdvanced(): void {
+  for (const key of JSON_EDITOR_KEYS) advancedOpen[key] = false;
 }
 
-function onConnectionSelect(value: unknown): void {
-  if (typeof value !== 'string') return;
-  const connection = settings.connectionById(value);
-  if (connection) show(connection);
-}
-
-function startCreate(): void {
-  selectedId.value = null;
-  creating.value = true;
-  selectionView.state.value.selectedId = null;
-  attempted.value = false;
-  conflict.value = false;
-  localError.value = null;
+function resetDraft(): void {
+  editingId.value = null;
   baseline.value = null;
-  apiModels.value = [];
-  Object.assign(draft, createConnectionDraft());
-  syncRouteSelection(null);
-}
-
-function discardDraft(): void {
-  if (saving.value) return;
   attempted.value = false;
   conflict.value = false;
   localError.value = null;
-  if (isCreate.value) Object.assign(draft, createConnectionDraft());
-  else if (baseline.value) Object.assign(draft, createConnectionDraft(baseline.value));
+  apiModels.value = [];
+  resetAdvanced();
+  Object.assign(draft, createConnectionDraft());
+}
+
+function openCreate(): void {
+  panelError.value = null;
+  rowTestId.value = null;
+  settings.clearError('connections');
+  resetDraft();
+  dialogOpen.value = true;
+}
+
+function openEdit(id: string): void {
+  const connection = settings.connectionById(id);
+  if (!connection) return;
+  panelError.value = null;
+  rowTestId.value = null;
+  settings.clearError(`connection:${id}`);
+  editingId.value = id;
+  baseline.value = { ...connection };
+  attempted.value = false;
+  conflict.value = false;
+  localError.value = null;
+  apiModels.value = [];
+  resetAdvanced();
+  Object.assign(draft, createConnectionDraft(connection));
+  dialogOpen.value = true;
+}
+
+function closeDialog(): void {
+  if (saving.value) return;
+  dialogOpen.value = false;
+  resetDraft();
+  clearQuerySelection();
+}
+
+function adoptFresh(connection: ConnectionDTO): void {
+  editingId.value = connection.id;
+  baseline.value = { ...connection };
+  attempted.value = false;
+  localError.value = null;
+  resetAdvanced();
+  Object.assign(draft, createConnectionDraft(connection));
+}
+
+function expandInvalidSections(): void {
+  for (const key of JSON_EDITOR_KEYS) {
+    if (issueMap.value[key]) advancedOpen[key] = true;
+  }
 }
 
 async function save(): Promise<void> {
   attempted.value = true;
+  expandInvalidSections();
   if (issues.value.length > 0 || saving.value) return;
   saving.value = true;
   conflict.value = false;
   localError.value = null;
   try {
     if (isCreate.value) {
-      const created = await settings.createConnection(buildConnectionCreate(draft as ConnectionDraft));
-      if (created) show(created);
-      else localError.value = settings.errorFor('connections');
+      const created = await settings.createConnection(
+        buildConnectionCreate(draft as ConnectionDraft),
+      );
+      if (created) {
+        dialogOpen.value = false;
+        resetDraft();
+        clearQuerySelection();
+      } else {
+        localError.value =
+          settings.errorFor('connections') ?? {
+            message: 'Could not create this connection',
+            code: 'error',
+          };
+      }
       return;
     }
-    const id = selectedId.value as string;
+    const id = editingId.value as string;
     const base = baseline.value ?? settings.connectionById(id);
     if (!base) {
       localError.value = { message: 'This connection is no longer available', code: 'not_found' };
       return;
     }
     const patch = buildConnectionPatch(draft as ConnectionDraft, base);
-    if (Object.keys(patch).length === 0) return;
+    if (Object.keys(patch).length === 0) {
+      dialogOpen.value = false;
+      resetDraft();
+      clearQuerySelection();
+      return;
+    }
     const updated = await settings.updateConnection(id, patch);
-    if (updated) show(updated);
-    else {
+    if (updated) {
+      dialogOpen.value = false;
+      resetDraft();
+      clearQuerySelection();
+    } else {
       const err = settings.errorFor(`connection:${id}`);
       if (isConflictUiError(err)) conflict.value = true;
-      else localError.value = err;
+      else {
+        localError.value = err ?? { message: 'Could not save this connection', code: 'error' };
+      }
     }
   } finally {
     saving.value = false;
@@ -258,16 +517,17 @@ async function save(): Promise<void> {
 
 async function reload(): Promise<void> {
   conflict.value = false;
+  localError.value = null;
   await settings.refreshConnections();
   await nextTick();
-  if (selectedId.value) {
-    const fresh = settings.connectionById(selectedId.value);
-    if (fresh) show(fresh);
-  }
+  if (!editingId.value) return;
+  const fresh = settings.connectionById(editingId.value);
+  if (fresh) adoptFresh(fresh);
+  else localError.value = { message: 'This connection is no longer available', code: 'not_found' };
 }
 
 async function overwrite(): Promise<void> {
-  const id = selectedId.value;
+  const id = editingId.value;
   if (!id || saving.value) return;
   conflict.value = false;
   saving.value = true;
@@ -282,15 +542,21 @@ async function overwrite(): Promise<void> {
     }
     const patch = buildConnectionPatch(draft as ConnectionDraft, fresh);
     if (Object.keys(patch).length === 0) {
-      show(fresh);
+      baseline.value = { ...fresh };
+      conflict.value = false;
       return;
     }
     const updated = await settings.updateConnection(id, patch);
-    if (updated) show(updated);
-    else {
+    if (updated) {
+      dialogOpen.value = false;
+      resetDraft();
+      clearQuerySelection();
+    } else {
       const err = settings.errorFor(`connection:${id}`);
       if (isConflictUiError(err)) conflict.value = true;
-      else localError.value = err;
+      else {
+        localError.value = err ?? { message: 'Could not save this connection', code: 'error' };
+      }
     }
   } finally {
     saving.value = false;
@@ -298,10 +564,9 @@ async function overwrite(): Promise<void> {
 }
 
 async function testCurrent(): Promise<void> {
-  const id = selectedId.value;
-  if (!id || creating.value || dirty.value || testing.value) return;
+  const id = editingId.value;
+  if (!id || isCreate.value || dirty.value || testing.value || saving.value) return;
   testing.value = true;
-  localError.value = null;
   try {
     await settings.testConnection(id);
   } finally {
@@ -309,10 +574,21 @@ async function testCurrent(): Promise<void> {
   }
 }
 
+async function testRow(id: string): Promise<void> {
+  if (rowTestingId.value) return;
+  rowTestingId.value = id;
+  rowTestId.value = id;
+  panelError.value = null;
+  try {
+    await settings.testConnection(id);
+  } finally {
+    rowTestingId.value = null;
+  }
+}
+
 function confirmDelete(connection: ConnectionDTO): void {
-  const roles = roleLabels(connection.id);
-  const roleNote =
-    roles.length > 0 ? ` It is assigned as the default for: ${roles.join(', ')}.` : '';
+  const roles = assignedRoleLabels(connection.id, settings.connectionRoles);
+  const roleNote = roles.length > 0 ? ` It is assigned as the default for: ${roles.join(', ')}.` : '';
   confirmAction({
     header: 'Delete connection',
     message: `Delete connection "${connection.name}"? Chats using it lose their connection until another is chosen.${roleNote} This cannot be undone.`,
@@ -321,22 +597,24 @@ function confirmDelete(connection: ConnectionDTO): void {
     accept: async () => {
       if (deleting.value) return;
       deleting.value = true;
+      panelError.value = null;
       localError.value = null;
       try {
         const ok = await settings.deleteConnection(connection.id);
         if (ok) {
-          if (selectedId.value === connection.id) {
-            selectedId.value = null;
-            creating.value = false;
-            baseline.value = null;
-            Object.assign(draft, createConnectionDraft());
-            syncRouteSelection(null);
+          if (rowTestId.value === connection.id) rowTestId.value = null;
+          if (editingId.value === connection.id) {
+            dialogOpen.value = false;
+            resetDraft();
+            clearQuerySelection();
           }
         } else {
-          localError.value = settings.errorFor(`connection:${connection.id}`) ?? {
+          const error = settings.errorFor(`connection:${connection.id}`) ?? {
             message: 'Could not delete this connection',
             code: 'error',
           };
+          if (dialogOpen.value && editingId.value === connection.id) localError.value = error;
+          else panelError.value = error;
         }
       } finally {
         deleting.value = false;
@@ -345,24 +623,12 @@ function confirmDelete(connection: ConnectionDTO): void {
   });
 }
 
-function roleLabels(connectionId: string): string[] {
-  const labels: string[] = [];
-  for (const role of CONNECTION_ROLE_DEFS) {
-    if (settings.connectionRoles?.[role.value] === connectionId) labels.push(role.label);
-  }
-  return labels;
-}
-
-function connectionSummary(connection: ConnectionDTO): string {
-  const api = settings.apiById(connection.api_id);
-  const apiLabel = api ? `${api.protocol} - ${api.base_url || api.fixed_host || 'api'}` : 'no API';
-  return `${apiLabel} - ${connection.model || 'no model'} - ctx ${connection.context_size || 'unset'}`;
-}
-
 async function fetchModels(): Promise<void> {
   const apiId = draft.api_id;
   if (!apiId || modelsLoading.value) {
-    if (!apiId) localError.value = { message: 'Choose an API endpoint first', code: 'validation' };
+    if (!apiId) {
+      localError.value = { message: 'Choose an API endpoint first', code: 'validation' };
+    }
     return;
   }
   modelsLoading.value = true;
@@ -390,208 +656,320 @@ function prefillContextSize(): void {
   draft.context_size = String(window);
 }
 
-function currentConnection(): ConnectionDTO | undefined {
-  return selectedId.value ? settings.connectionById(selectedId.value) : undefined;
+function maybeOpenFromQuery(): void {
+  if (dialogOpen.value) return;
+  const id = connectionIdFromQuery(route.query);
+  if (!id) return;
+  if (settings.connectionById(id)) openEdit(id);
 }
 
 watch(
-  () => settings.connections,
-  (list) => {
-    if (list.length === 0) {
-      if (!creating.value) {
-        selectedId.value = null;
-        baseline.value = null;
-        Object.assign(draft, createConnectionDraft());
-      }
-      return;
-    }
-    const queryId = connectionIdFromQuery(route.query);
-    if (queryId && queryId !== selectedId.value && !creating.value) {
-      const target = list.find((item) => item.id === queryId);
-      if (target) {
-        show(target, false);
-        return;
-      }
-    }
-    if (selectedId.value === null && !creating.value) {
-      const stored = persistedSelection(
-        selectionView.state.value.selectedId,
-        list.map((item) => item.id),
-      );
-      const target = stored ? list.find((item) => item.id === stored) : undefined;
-      show((target ?? list[0]) as ConnectionDTO, false);
-      return;
-    }
-    if (selectedId.value && !list.some((item) => item.id === selectedId.value) && !dirty.value) {
-      show(list[0] as ConnectionDTO, false);
-    }
+  () => route.query.connection,
+  () => {
+    maybeOpenFromQuery();
   },
   { immediate: true },
 );
-
-// Deep-link query changes (route/query selection) select the matching
-// connection; refresh preserves selection because the query stays stored.
 watch(
-  () => route.query.connection,
+  () => settings.connections,
   () => {
-    if (creating.value) return;
-    const id = connectionIdFromQuery(route.query);
-    if (!id || id === selectedId.value) return;
-    const target = settings.connectionById(id);
-    if (target) show(target, false);
+    maybeOpenFromQuery();
   },
 );
-
-onMounted(() => {
-  void settings.ensureLoaded();
-});
 </script>
 
 <template>
-  <div class="conn-panel" :class="{ 'conn-panel--compact': props.compact }">
-    <section class="conn-list u-col u-gap-2" aria-label="Connections list">
-      <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between; flex-wrap: wrap">
-        <h2 style="margin: 0; font-size: 1rem">Connections</h2>
-        <div class="u-flex u-gap-1" style="flex-wrap: wrap">
-          <Button label="New connection" size="small" @click="startCreate" />
-          <ToggleButton
-            :model-value="cacheMode"
-            :on-label="`List (${settings.connections.length})`"
-            :off-label="`Cache (${cacheGrouping.count})`"
+  <Card class="conn-card">
+    <template #content>
+      <div class="u-col u-gap-3">
+        <div class="conn-toolbar u-flex u-gap-2" role="toolbar" aria-label="Connections toolbar">
+          <InputText
+            v-model="search"
             size="small"
-            :title="cacheMode ? 'Show flat list' : 'Group connections by cache identity (session-only)'"
-            @update:model-value="(value: boolean) => { cacheMode = value; }"
+            placeholder="Search connections by name, model, API, role, or cache"
+            aria-label="Search connections"
+            style="flex: 1 1 14rem; min-width: 10rem"
           />
+          <div class="toolbar-select">
+            <Select
+              input-id="connections-type-filter"
+              :model-value="typeFilter"
+              :options="TYPE_FILTER_OPTIONS"
+              option-label="label"
+              option-value="value"
+              aria-label="Filter connections by type"
+              style="width: 100%"
+              @update:model-value="(value: string | null | undefined) => { typeFilter = value ?? ''; }"
+            />
+          </div>
+          <div class="toolbar-select">
+            <Select
+              input-id="connections-sort"
+              :model-value="sortField"
+              :options="SORT_OPTIONS"
+              option-label="label"
+              option-value="value"
+              aria-label="Sort connections"
+              style="width: 100%"
+              @update:model-value="(value: string | null | undefined) => { sortField = value ?? ''; sortOrder = 1; }"
+            />
+          </div>
+          <ToggleButton
+            v-if="cacheAvailable"
+            :model-value="effectiveCacheMode"
+            :on-label="`Cache (${cacheGrouping.count})`"
+            :off-label="`List (${settings.connections.length})`"
+            size="small"
+            :title="
+              effectiveCacheMode
+                ? 'Show flat connection list'
+                : 'Group connections by cache identity (session-only)'
+            "
+            aria-label="Toggle cache grouping"
+            @update:model-value="setCacheMode"
+          />
+          <span class="u-grow"></span>
           <Button
             label="Refresh"
             size="small"
             severity="secondary"
-            text
-            :loading="settings.loading"
-            @click="settings.refreshConnections()"
+            outlined
+            :loading="refreshing"
+            :disabled="refreshing"
+            @click="refresh"
           />
+          <Button label="New connection" size="small" @click="openCreate" />
         </div>
-      </div>
-      <div v-if="loading" class="u-col u-gap-2" aria-busy="true" aria-label="Loading connections">
-        <Skeleton width="100%" height="3.5rem" border-radius="6px" />
-        <Skeleton width="100%" height="3.5rem" border-radius="6px" />
-      </div>
-      <ErrorAlert :error="loadError" retry-label="Retry" @retry="settings.refreshConnections()" />
-      <InlineMessage
-        v-if="cacheMode && cacheGrouping.error"
-        severity="warn"
-        role="alert"
-      >
-        {{ cacheGrouping.error }}
-      </InlineMessage>
-      <div v-if="!loading && settings.connections.length === 0" class="u-muted">
-        No connections yet. Add an API endpoint, then create a connection profile.
-      </div>
-      <div v-if="settings.connections.length > 0" class="u-col u-gap-2">
-        <div v-for="group in displayGroups" :key="group.identity" class="cache-group u-col u-gap-1">
-          <div
-            v-if="showCacheGroupHeaders"
-            class="u-flex u-gap-1"
-            style="align-items: center; flex-wrap: wrap"
-          >
-            <strong class="conn-meta">{{ group.baseLabel }}</strong>
-            <Tag
-              :value="group.label"
-              :severity="group.separateCache ? 'warn' : group.sameCache ? 'success' : 'secondary'"
-            />
-          </div>
-          <Listbox
-            :model-value="selectedId"
-            :options="group.connections"
-            option-label="name"
-            option-value="id"
-            data-key="id"
-            :meta-key-selection="true"
-            :aria-label="showCacheGroupHeaders ? `Connections ${group.baseLabel}` : 'Connections'"
-            scroll-height="26rem"
-            class="conn-items"
-            @update:model-value="onConnectionSelect"
-          >
-            <template #option="{ option: connection }">
-              <div
-                class="conn-item u-flex u-gap-2"
-                style="align-items: center; width: 100%"
-                @click.stop="show(connection)"
-              >
-                <div class="conn-item-main u-col u-gap-1 u-grow">
-                  <span class="u-flex u-gap-1" style="align-items: center; flex-wrap: wrap">
-                    <span style="font-weight: 600">{{ connection.name }}</span>
-                    <Tag
-                      v-for="label in roleLabels(connection.id)"
-                      :key="label"
-                      :value="label"
-                      severity="warn"
-                    />
-                  </span>
-                  <span class="u-muted conn-meta">{{ connectionSummary(connection) }}</span>
-                </div>
+
+        <small class="u-muted">
+          Click a row to edit or use the expander for full details. Effective concurrency is the minimum
+          of the API and connection caps.
+        </small>
+
+        <InlineMessage v-if="cacheUnavailableNote" severity="warn" role="status">
+          {{ cacheUnavailableNote }} Showing the flat list.
+        </InlineMessage>
+
+        <ErrorAlert :error="panelError" />
+        <ErrorAlert :error="loadError" retry-label="Retry" @retry="refresh" />
+        <ErrorAlert :error="rowTestError" />
+        <Message
+          v-if="rowTestResult"
+          :severity="rowTestResult.ok ? 'success' : 'error'"
+          :closable="false"
+          role="status"
+        >
+          {{ describeConnectionTest(rowTestResult) }}
+        </Message>
+
+        <div
+          v-if="loading"
+          class="u-col u-gap-2"
+          aria-busy="true"
+          aria-label="Loading connections"
+        >
+          <Skeleton width="100%" height="3rem" border-radius="6px" />
+          <Skeleton width="100%" height="3rem" border-radius="6px" />
+        </div>
+
+        <div v-else-if="rows.length === 0" class="u-muted">
+          No connections yet. Add an API endpoint, then create a connection profile.
+        </div>
+        <div v-else-if="filteredRows.length === 0" class="u-muted">
+          No connections match the current search or filter.
+        </div>
+        <DataTable
+          v-else
+          :value="filteredRows"
+          data-key="id"
+          size="small"
+          striped-rows
+          sort-mode="single"
+          removable-sort
+          :sort-field="sortField"
+          :sort-order="sortOrder"
+          :expanded-rows="expandedRows"
+          :scrollable="useVirtual"
+          :scroll-height="useVirtual ? 'min(60vh, 32rem)' : undefined"
+          :virtual-scroller-options="virtualOptions"
+          :pt="{ table: { style: 'min-width: 52rem' } }"
+          @update:sort-field="(value: string | null) => { sortField = value ?? ''; }"
+          @update:sort-order="(value: number | undefined) => { sortOrder = value ?? 1; }"
+          @update:expanded-rows="onExpandedRows"
+          @row-click="onRowClick"
+        >
+          <Column expander style="width: 3rem" />
+          <Column field="name" header="Name" sortable>
+            <template #body="{ data }">
+              <div class="u-col u-gap-1">
+                <span class="u-flex u-gap-1" style="align-items: center; flex-wrap: wrap">
+                  <strong>{{ data.name }}</strong>
+                  <Tag :value="data.type || 'unknown'" severity="secondary" />
+                </span>
+                <span v-if="data.roles.length > 0" class="u-flex u-gap-1" style="flex-wrap: wrap">
+                  <Tag v-for="role in data.roles" :key="role" :value="role" severity="warn" />
+                </span>
+              </div>
+            </template>
+          </Column>
+          <Column field="model" header="Model" sortable>
+            <template #body="{ data }">
+              <div class="u-col">
+                <span>{{ data.model || 'no model' }}</span>
+                <span class="u-muted conn-meta">ctx {{ data.context_size || 'unset' }}</span>
+              </div>
+            </template>
+          </Column>
+          <Column field="api_name" header="API" sortable>
+            <template #body="{ data }">
+              <div class="u-col">
+                <span>{{ data.api_name }}</span>
+                <span class="u-muted conn-meta">{{ data.api_endpoint || 'no endpoint' }}</span>
+              </div>
+            </template>
+          </Column>
+          <Column field="cache_order" header="Cache" sortable>
+            <template #body="{ data }">
+              <div v-if="data.cache_group" class="u-col u-gap-1">
+                <Tag :value="data.cache_label" :severity="data.cache_severity" />
+                <span class="u-muted conn-meta">{{ data.cache_group }}</span>
+              </div>
+              <span v-else-if="data.cache_identity" class="u-muted conn-meta">
+                {{ data.cache_identity }}
+              </span>
+              <span v-else class="u-muted">-</span>
+            </template>
+          </Column>
+          <Column header="Actions" style="width: 13rem">
+            <template #body="{ data }">
+              <div class="u-flex u-gap-1" style="flex-wrap: wrap" @click.stop>
+                <Button
+                  label="Edit"
+                  size="small"
+                  severity="secondary"
+                  text
+                  :aria-label="`Edit connection ${data.name}`"
+                  @click.stop="openEdit(data.id)"
+                />
+                <Button
+                  label="Test"
+                  size="small"
+                  severity="secondary"
+                  text
+                  :loading="rowTestingId === data.id"
+                  :disabled="rowTestingId !== null && rowTestingId !== data.id"
+                  :aria-label="`Test connection ${data.name}`"
+                  @click.stop="testRow(data.id)"
+                />
                 <Button
                   label="Delete"
                   size="small"
                   severity="danger"
                   text
-                  :aria-label="`Delete connection ${connection.name}`"
-                  :disabled="deleting"
-                  @click.stop="confirmDelete(connection)"
+                  :loading="deleting"
+                  :aria-label="`Delete connection ${data.name}`"
+                  @click.stop="confirmDelete(data.connection as ConnectionDTO)"
                 />
               </div>
             </template>
-          </Listbox>
-        </div>
+          </Column>
+          <template #expansion="{ data }">
+            <dl class="detail-dl">
+              <dt>Id</dt>
+              <dd>{{ data.id }}</dd>
+              <dt>API</dt>
+              <dd>{{ data.api_summary }}</dd>
+              <dt>Base URL</dt>
+              <dd>{{ data.api_endpoint || 'Not set' }}</dd>
+              <dt>Context size</dt>
+              <dd>{{ data.context_size || 'unset' }}</dd>
+              <dt>Max concurrency</dt>
+              <dd>{{ data.max_concurrency || 'unset' }} ({{ data.effective_label }})</dd>
+              <dt>Tokenizer</dt>
+              <dd>{{ data.tokenizer || 'Auto' }}</dd>
+              <dt>Cache identity</dt>
+              <dd>{{ data.cache_identity || 'Unavailable' }}</dd>
+              <dt>Cache group</dt>
+              <dd>
+                <template v-if="data.cache_group">{{ data.cache_group }} - {{ data.cache_label }}</template>
+                <template v-else>Ungrouped</template>
+              </dd>
+              <dt>Default roles</dt>
+              <dd>{{ data.roles_text }}</dd>
+              <dt>Options</dt>
+              <dd><code class="detail-code">{{ data.options_summary }}</code></dd>
+              <dt>Provider config</dt>
+              <dd><code class="detail-code">{{ data.provider_config_summary }}</code></dd>
+              <dt>Extra headers</dt>
+              <dd><code class="detail-code">{{ data.headers_summary }}</code></dd>
+              <dt>Scroll</dt>
+              <dd><code class="detail-code">{{ data.scroll_summary }}</code></dd>
+              <dt>Party</dt>
+              <dd><code class="detail-code">{{ data.party_summary }}</code></dd>
+              <dt>Updated</dt>
+              <dd>{{ data.updated }} (rev {{ data.revision }})</dd>
+            </dl>
+          </template>
+        </DataTable>
       </div>
-      <InlineMessage severity="info">
-        Effective concurrency = min(API max concurrency, connection max concurrency).
-      </InlineMessage>
-    </section>
+    </template>
+  </Card>
 
-    <section class="conn-editor u-col u-gap-3" aria-label="Connection editor">
-      <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap; justify-content: space-between">
-        <h3 style="margin: 0; font-size: 0.95rem">
-          {{ isCreate ? 'New connection' : `Edit connection: ${draft.name || 'Untitled'}` }}
-        </h3>
-        <span v-if="dirty" class="u-muted" style="font-size: 0.8rem">Unsaved changes</span>
-      </div>
-
-      <ConflictBanner :visible="conflict" :busy="saving" @reload="reload" @overwrite="overwrite" />
-      <ErrorAlert :error="actionError" />
+  <Dialog
+    :visible="dialogOpen"
+    modal
+    :header="isCreate ? 'New connection' : `Edit connection: ${draft.name || 'Untitled'}`"
+    :style="{ width: 'min(48rem, 94vw)' }"
+    @update:visible="(value: boolean) => { if (!value) closeDialog(); }"
+  >
+    <div class="u-col u-gap-3">
+      <ConflictBanner
+        :visible="conflict"
+        :busy="saving"
+        @reload="reload"
+        @overwrite="overwrite"
+      />
+      <ErrorAlert :error="conflict ? null : actionError" />
 
       <Fieldset legend="Identity">
         <div class="u-col u-gap-3">
           <div class="u-col u-gap-1">
-            <label for="conn-name">Name <span aria-hidden="true">*</span></label>
+            <label for="conn-dialog-name">Name <span aria-hidden="true">*</span></label>
             <InputText
-              id="conn-name"
+              id="conn-dialog-name"
               v-model="draft.name"
               :invalid="attempted && Boolean(issueMap.name)"
+              :aria-invalid="attempted && Boolean(issueMap.name)"
               style="width: 100%"
             />
-            <small v-if="attempted && issueMap.name" class="field-error" role="alert">{{ issueMap.name }}</small>
+            <small v-if="attempted && issueMap.name" class="field-error" role="alert">
+              {{ issueMap.name }}
+            </small>
           </div>
           <div class="u-grid-fields">
             <div class="u-col u-gap-1">
-              <label for="conn-api">API endpoint <span aria-hidden="true">*</span></label>
+              <label for="conn-dialog-api">API endpoint <span aria-hidden="true">*</span></label>
               <Select
-                input-id="conn-api"
+                input-id="conn-dialog-api"
                 :model-value="draft.api_id"
                 :options="apiOptions"
                 option-label="label"
                 option-value="value"
-                placeholder="Choose an API"
+                placeholder="Choose an API endpoint"
                 style="width: 100%"
                 @update:model-value="(value: string | null | undefined) => { draft.api_id = value ?? ''; }"
               />
-              <small v-if="apiOptions.length === 0" class="u-muted">No APIs yet; add one in the APIs tab.</small>
-              <small v-if="attempted && issueMap.api_id" class="field-error" role="alert">{{ issueMap.api_id }}</small>
+              <small v-if="apiOptions.length === 0" class="u-muted">
+                No API endpoints yet; add one in the API endpoints tab.
+              </small>
+              <small v-if="attempted && issueMap.api_id" class="field-error" role="alert">
+                {{ issueMap.api_id }}
+              </small>
             </div>
             <div class="u-col u-gap-1">
-              <label for="conn-type">Type</label>
+              <label for="conn-dialog-type">Type</label>
               <Select
-                input-id="conn-type"
+                input-id="conn-dialog-type"
                 :model-value="draft.type"
                 :options="CONNECTION_TYPE_OPTIONS"
                 option-label="label"
@@ -607,10 +985,10 @@ onMounted(() => {
       <Fieldset legend="Model and context">
         <div class="u-col u-gap-3">
           <div class="u-col u-gap-1">
-            <label for="conn-model">Model <span aria-hidden="true">*</span></label>
+            <label for="conn-dialog-model">Model <span aria-hidden="true">*</span></label>
             <div class="u-flex u-gap-1" style="flex-wrap: wrap">
               <AutoComplete
-                input-id="conn-model"
+                input-id="conn-dialog-model"
                 :model-value="draft.model"
                 :suggestions="modelSuggestions"
                 dropdown
@@ -627,9 +1005,17 @@ onMounted(() => {
                 :disabled="!draft.api_id || modelsLoading"
                 @click="fetchModels"
               />
-              <Button label="Look up" size="small" severity="secondary" outlined @click="lookupModel" />
+              <Button
+                label="Look up"
+                size="small"
+                severity="secondary"
+                outlined
+                @click="lookupModel"
+              />
             </div>
-            <small v-if="attempted && issueMap.model" class="field-error" role="alert">{{ issueMap.model }}</small>
+            <small v-if="attempted && issueMap.model" class="field-error" role="alert">
+              {{ issueMap.model }}
+            </small>
             <small class="u-muted">
               Free text is allowed. Catalog info is informational only; context size stays explicit.
             </small>
@@ -650,20 +1036,28 @@ onMounted(() => {
             </div>
             <span class="u-muted" style="font-size: 0.8rem">
               {{ modelLookup.found ? 'Model found' : 'Not found in catalog' }}
-              <template v-if="lookupEntry?.context_window"> - context window: {{ lookupEntry.context_window }}</template>
-              <template v-if="lookupEntry?.max_output"> - max output tokens: {{ lookupEntry.max_output }}</template>
+              <template v-if="lookupEntry?.context_window">
+                - context window: {{ lookupEntry.context_window }}
+              </template>
+              <template v-if="lookupEntry?.max_output">
+                - max output tokens: {{ lookupEntry.max_output }}
+              </template>
             </span>
             <ul v-if="modelLookup.warnings.length > 0" class="lookup-warnings">
               <li v-for="warning in modelLookup.warnings" :key="warning">{{ warning }}</li>
             </ul>
-            <div v-if="lookupWindow !== null" class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+            <div
+              v-if="lookupWindow !== null"
+              class="u-flex u-gap-2"
+              style="align-items: center; flex-wrap: wrap"
+            >
               <Button
                 :label="`Use context size ${lookupWindow}`"
                 size="small"
                 @click="prefillContextSize"
               />
               <span class="u-muted" style="font-size: 0.78rem">
-                Explicit action only: copies catalog context_window into the context size field.
+                Explicit action only: copies catalog context window into the context size field.
               </span>
             </div>
             <span v-else class="u-muted" style="font-size: 0.78rem">
@@ -673,33 +1067,41 @@ onMounted(() => {
 
           <div class="u-grid-fields">
             <div class="u-col u-gap-1">
-              <label for="conn-context-size">Context size <span aria-hidden="true">*</span></label>
-              <InputText
-                id="conn-context-size"
-                v-model="draft.context_size"
-                type="number"
-                min="1"
-                step="1"
-                placeholder="Explicit positive integer"
+              <label for="conn-dialog-context-size">
+                Context size <span aria-hidden="true">*</span>
+              </label>
+              <InputNumber
+                input-id="conn-dialog-context-size"
+                :model-value="draftNumberValue(draft.context_size)"
+                :max-fraction-digits="0"
+                :use-grouping="false"
+                :allow-empty="true"
+                placeholder="Positive whole number"
                 :invalid="attempted && Boolean(issueMap.context_size)"
                 :aria-invalid="attempted && Boolean(issueMap.context_size)"
                 style="width: 100%"
+                @update:model-value="(value: number | string | null | undefined) => { draft.context_size = draftNumberText(value); }"
               />
-              <small class="u-muted">Required; blank or 0 is rejected. No implicit numeric fallback.</small>
+              <small class="u-muted">Required; blank or 0 is rejected.</small>
               <small v-if="attempted && issueMap.context_size" class="field-error" role="alert">
                 {{ issueMap.context_size }}
               </small>
             </div>
             <div class="u-col u-gap-1">
-              <label for="conn-max-concurrency">Max concurrency <span aria-hidden="true">*</span></label>
-              <InputText
-                id="conn-max-concurrency"
-                v-model="draft.max_concurrency"
-                type="number"
-                min="1"
-                step="1"
+              <label for="conn-dialog-max-concurrency">
+                Max concurrency <span aria-hidden="true">*</span>
+              </label>
+              <InputNumber
+                input-id="conn-dialog-max-concurrency"
+                :model-value="draftNumberValue(draft.max_concurrency)"
+                :max-fraction-digits="0"
+                :use-grouping="false"
+                :allow-empty="true"
+                placeholder="Positive whole number"
                 :invalid="attempted && Boolean(issueMap.max_concurrency)"
+                :aria-invalid="attempted && Boolean(issueMap.max_concurrency)"
                 style="width: 100%"
+                @update:model-value="(value: number | string | null | undefined) => { draft.max_concurrency = draftNumberText(value); }"
               />
               <small class="u-muted">Effective: {{ effective.label }}</small>
               <small v-if="attempted && issueMap.max_concurrency" class="field-error" role="alert">
@@ -707,59 +1109,71 @@ onMounted(() => {
               </small>
             </div>
             <div class="u-col u-gap-1">
-              <label for="conn-tokenizer">Tokenizer</label>
-              <InputText id="conn-tokenizer" v-model="draft.tokenizer" placeholder="Auto" style="width: 100%" />
+              <label for="conn-dialog-tokenizer">Tokenizer</label>
+              <InputText
+                id="conn-dialog-tokenizer"
+                v-model="draft.tokenizer"
+                placeholder="Auto"
+                style="width: 100%"
+              />
             </div>
           </div>
-          <Message severity="info" :closable="false">
-            Effective concurrency: {{ effective.label }}.
-            <template v-if="chosenApi && typeof chosenApi.max_concurrency === 'number'">
-              API cap: {{ chosenApi.max_concurrency }}.
-            </template>
-          </Message>
         </div>
       </Fieldset>
 
-      <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-        <label for="conn-advanced" class="u-flex u-gap-2" style="align-items: center">
-          <Checkbox
-            input-id="conn-advanced"
-            :model-value="advancedOpen"
-            binary
-            @update:model-value="(value: unknown) => { advancedOpen = Boolean(value); }"
-          />
-          Advanced: options, provider config, headers, scroll, party, and cache hints JSON
-        </label>
-      </div>
-
-      <Fieldset v-if="advancedOpen" legend="Advanced JSON options">
-        <div class="u-col u-gap-3">
-          <div v-for="editor in JSON_EDITORS" :key="editor.key" class="u-col u-gap-1">
-            <label :for="`conn-${editor.key}`">{{ editor.label }}</label>
+      <div class="u-col u-gap-2">
+        <Panel
+          v-for="editor in JSON_EDITORS"
+          :key="editor.key"
+          :header="editor.label"
+          toggleable
+          :collapsed="!advancedOpen[editor.key]"
+          @update:collapsed="(collapsed: boolean) => { advancedOpen[editor.key] = !collapsed; }"
+        >
+          <template #toggleicon="{ collapsed }">
+            <ChevronRightIcon v-if="collapsed" width="14" height="14" aria-hidden="true" />
+            <ChevronDownIcon v-else width="14" height="14" aria-hidden="true" />
+          </template>
+          <div class="u-col u-gap-1">
+            <small class="u-muted">{{ editor.hint }}</small>
             <Textarea
-              :id="`conn-${editor.key}`"
+              :id="`conn-dialog-${editor.key}`"
               v-model="draft[editor.key]"
+              :aria-label="editor.label"
               :rows="3"
               spellcheck="false"
               :invalid="attempted && Boolean(issueMap[editor.key])"
               style="width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
             />
-            <small v-if="editor.hint" class="u-muted">{{ editor.hint }}</small>
             <small v-if="attempted && issueMap[editor.key]" class="field-error" role="alert">
               {{ issueMap[editor.key] }}
             </small>
           </div>
-        </div>
-      </Fieldset>
+        </Panel>
+      </div>
 
-      <Fieldset v-if="selectedId && !isCreate" legend="Default roles">
+      <Fieldset legend="Default roles">
         <div class="u-col u-gap-2">
-          <RoleStars
-            :connection-id="selectedId"
-            :connection-name="draft.name"
-          />
-          <span class="u-muted" style="font-size: 0.78rem">
-            Stars assign default connection roles directly (independent of the connection draft).
+          <template v-if="!isCreate && editingId">
+            <div class="u-flex u-gap-1" style="align-items: center; flex-wrap: wrap">
+              <Tag
+                v-for="label in dialogRoleLabels"
+                :key="label"
+                :value="label"
+                severity="warn"
+              />
+              <span v-if="dialogRoleLabels.length === 0" class="u-muted" style="font-size: 0.8rem">
+                No default roles assigned
+              </span>
+            </div>
+            <RoleStars :connection-id="editingId" :connection-name="draft.name" />
+            <span class="u-muted" style="font-size: 0.78rem">
+              Stars assign profile default roles directly (independent of the connection draft).
+            </span>
+          </template>
+          <span v-else class="u-muted" style="font-size: 0.8rem">
+            Save this connection first, then assign default roles from the Default roles tab or the
+            Connection roles settings page.
           </span>
         </div>
       </Fieldset>
@@ -778,130 +1192,75 @@ onMounted(() => {
         </div>
       </Message>
 
-      <div class="conn-actions u-col u-gap-1">
-        <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-          <Button
-            :label="isCreate ? 'Create connection' : 'Save connection'"
-            size="small"
-            :loading="saving"
-            :disabled="saving || (attempted && issues.length > 0)"
-            @click="save"
-          />
-          <Button
-            v-if="dirty"
-            label="Cancel"
-            size="small"
-            severity="secondary"
-            text
-            :disabled="saving"
-            @click="discardDraft"
-          />
-          <Button
-            v-if="!isCreate"
-            label="Test connection"
-            size="small"
-            severity="secondary"
-            outlined
-            :loading="testing"
-            :disabled="testing || saving || creating || dirty"
-            :title="dirty ? 'Save first to test this connection' : 'Test connection'"
-            @click="testCurrent"
-          />
-          <Button
-            v-if="!isCreate"
-            label="New"
-            size="small"
-            severity="secondary"
-            text
-            :disabled="saving"
-            @click="startCreate"
-          />
-          <span class="u-grow"></span>
-          <Button
-            v-if="!isCreate && currentConnection()"
-            label="Delete"
-            size="small"
-            severity="danger"
-            outlined
-            :disabled="deleting || saving"
-            @click="confirmDelete(currentConnection() as ConnectionDTO)"
-          />
-        </div>
-        <small v-if="dirty && !isCreate" class="u-muted">
-          Save first to test this connection; test runs the stored connection.
-        </small>
+      <ErrorAlert :error="testError" />
+      <Message
+        v-if="testResult"
+        :severity="testResult.ok ? 'success' : 'error'"
+        :closable="false"
+        role="status"
+      >
+        {{ describeConnectionTest(testResult) }}
+      </Message>
+      <small v-if="connectionTestHint" class="u-muted">{{ connectionTestHint }}</small>
+    </div>
+    <template #footer>
+      <div class="dialog-footer u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+        <Button
+          v-if="!isCreate && currentConnection"
+          label="Delete"
+          size="small"
+          severity="danger"
+          outlined
+          :loading="deleting"
+          :disabled="deleting || saving || testing"
+          @click="confirmDelete(currentConnection as ConnectionDTO)"
+        />
+        <span class="u-grow"></span>
+        <Button
+          label="Test connection"
+          size="small"
+          severity="secondary"
+          outlined
+          :loading="testing"
+          :disabled="!canTestConnection"
+          :title="
+            isCreate || dirty ? 'Save first to test this connection' : 'Test stored connection'
+          "
+          @click="testCurrent"
+        />
+        <Button
+          label="Cancel"
+          severity="secondary"
+          text
+          :disabled="saving"
+          @click="closeDialog"
+        />
+        <Button
+          :label="isCreate ? 'Create connection' : 'Save connection'"
+          :loading="saving"
+          :disabled="saving"
+          @click="save"
+        />
       </div>
-
-      <div v-if="!isCreate" class="u-col u-gap-2">
-        <ErrorAlert :error="testError" />
-        <InlineMessage
-          v-if="testResult"
-          :severity="testResult.ok ? 'success' : 'error'"
-          role="status"
-        >
-          {{ describeConnectionTest(testResult) }}
-        </InlineMessage>
-      </div>
-    </section>
-  </div>
+    </template>
+  </Dialog>
 </template>
 
 <style scoped>
-.conn-panel {
-  display: grid;
-  grid-template-columns: minmax(13rem, 19rem) minmax(0, 1fr);
-  gap: 0.75rem;
-}
-@media (max-width: 760px) {
-  .conn-panel {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.conn-panel--compact {
-  grid-template-columns: minmax(0, 1fr);
-}
-.conn-panel--compact .conn-list {
-  border-right: none;
-  padding-right: 0;
-  border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  padding-bottom: 0.75rem;
-}
-.conn-list {
-  min-width: 0;
-  border-right: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  padding-right: 0.75rem;
-}
-.conn-actions {
-  position: sticky;
-  bottom: 0;
-  padding: 0.45rem 0;
-  background: var(--p-content-background, transparent);
-}
-.cache-group {
+.conn-card {
   min-width: 0;
 }
-.conn-items {
-  min-width: 0;
-}
-.conn-item {
+.conn-toolbar {
   align-items: center;
-  width: 100%;
+  flex-wrap: wrap;
 }
-.conn-item-main {
-  background: transparent;
-  border: none;
-  padding: 0.25rem;
-  text-align: left;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  min-width: 0;
+.toolbar-select {
+  flex: 0 1 10rem;
+  min-width: 8rem;
 }
 .conn-meta {
   font-size: 0.76rem;
-}
-.conn-editor {
-  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .u-grid-fields {
   display: grid;
@@ -917,6 +1276,26 @@ onMounted(() => {
   margin: 0;
   padding-left: 1.1rem;
   font-size: 0.78rem;
+}
+.detail-dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 0.75rem;
+  margin: 0;
+  font-size: 0.84rem;
+}
+.detail-dl dt {
+  color: var(--p-text-muted-color, rgba(127, 127, 127, 0.9));
+}
+.detail-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.detail-code {
+  font-size: 0.74rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .field-error {
   color: var(--p-message-error-color, #dc2626);

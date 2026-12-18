@@ -44,6 +44,7 @@ func setupPromptProductionFixture(t *testing.T) *promptProductionFixture {
 		t.Fatalf("Secrets.Set: %v", err)
 	}
 	apiRow, err := sp.Providers.CreateAPI(ctx, provider.APIInput{
+		Name:           "Prompt API",
 		Protocol:       "openai",
 		BaseURL:        "http://127.0.0.1:9999/v1",
 		EndpointMode:   "api",

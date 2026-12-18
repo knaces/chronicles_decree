@@ -23,6 +23,14 @@ import {
   useCollectionsStore,
   useLorebookStore,
 } from '@/stores';
+import {
+  canonicalDisplayError,
+  isoDateFromCanonicalName,
+  isValidIsoDate,
+  stripCanonicalPrefix,
+  todayIsoDate,
+} from '@/stores/canonical-name';
+import { reorderEntryIdsForMove } from '@/stores/lorebook-core';
 import type {
   CollectionEntity,
   LorebookBulkAction,
@@ -44,13 +52,13 @@ import type {
   ValidationIssue,
 } from '../collections/collection-helpers';
 import CollectionEditorShell from '../collections/CollectionEditorShell.vue';
+import CanonicalNameFields from '../collections/CanonicalNameFields.vue';
 import ExportResultDialog from '../collections/ExportResultDialog.vue';
 import BundleImportExportDialog from '../collections/BundleImportExportDialog.vue';
 import LoreEntrySpecEditor from './LoreEntrySpecEditor.vue';
 import { useLorebookEntryDraft } from './useLorebookEntryDraft';
 import { useConfirmAction } from '@/composables/useConfirmAction';
 import {
-  POSITION_HELP,
   bookHomeLabel,
   conditionSummary,
   effectiveRecursionOnly,
@@ -58,17 +66,18 @@ import {
   entrySpec,
   entryTitle,
   nextEntryPosition,
-  numberText,
   priorityValue,
   surfacesSummary,
   validateLoreEntryDraft,
 } from './lorebook-helpers';
 
 // Lorebook 3-pane workspace over the real server contract: profile user books
-// (lorebook.Book, home=user) via the collections store, entries (EntryRecord
-// { key, position, spec }) via useLorebookStore (cached per book, revision CAS,
-// per-item bulk enable/disable/delete loops), and a structured per-entry spec
-// editor. Bundles import/export through the shared server bundle dialog.
+// (lorebook.Book, home=user) via the collections store (display name + date
+// picker dialog), entries (EntryRecord { key, position, spec }) via
+// useLorebookStore (cached per book, revision CAS, up/down reorder via the
+// complete-permutation route with book revision CAS, per-item bulk loops), and
+// a structured per-entry spec editor (no raw Position field; Priority in the
+// first spec group). Bundles import/export through the shared server dialog.
 
 const collections = useCollectionsStore();
 const lorebook = useLorebookStore();
@@ -84,7 +93,11 @@ const bookSort = ref<'name' | 'name-desc' | 'updated'>('name');
 const bookDialogOpen = ref(false);
 const bookDialogMode = ref<'create' | 'edit'>('create');
 const editingBookId = ref<string | null>(null);
-const bookForm = reactive<{ name: string; tagsText: string }>({ name: '', tagsText: '' });
+const bookForm = reactive<{ name: string; createdDate: string; tagsText: string }>({
+  name: '',
+  createdDate: '',
+  tagsText: '',
+});
 const bookFormError = ref<string | null>(null);
 const bookSaving = ref(false);
 const bookNotice = ref('');
@@ -139,6 +152,7 @@ const selectedBookEntity = computed<CollectionEntity | null>(() =>
 
 function openCreateBook(): void {
   bookForm.name = '';
+  bookForm.createdDate = todayIsoDate();
   bookForm.tagsText = '';
   bookDialogMode.value = 'create';
   editingBookId.value = null;
@@ -147,7 +161,11 @@ function openCreateBook(): void {
 }
 
 function openRenameBook(book: Book): void {
-  bookForm.name = book.display_name || book.name || '';
+  const rawName = book.name || '';
+  bookForm.name = stripCanonicalPrefix(book.display_name || rawName);
+  bookForm.createdDate = isValidIsoDate(book.created_date)
+    ? book.created_date
+    : isoDateFromCanonicalName(rawName);
   bookForm.tagsText = formatTagList(book.tags);
   bookDialogMode.value = 'edit';
   editingBookId.value = book.id;
@@ -160,13 +178,23 @@ async function submitBook(): Promise<void> {
   bookFormError.value = null;
   const name = bookForm.name.trim();
   if (name.length === 0) {
-    bookFormError.value = 'Name is required';
+    bookFormError.value = 'Display name is required';
+    return;
+  }
+  const prefixError = canonicalDisplayError(name);
+  if (prefixError) {
+    bookFormError.value = prefixError;
+    return;
+  }
+  if (!isValidIsoDate(bookForm.createdDate)) {
+    bookFormError.value = 'Created date must be a valid date (YYYY-MM-DD, 2000-2099)';
     return;
   }
   bookSaving.value = true;
   try {
     const payload: Record<string, unknown> = {
       name,
+      created_date: bookForm.createdDate,
       tags: parseTagList(bookForm.tagsText),
     };
     if (bookDialogMode.value === 'create') {
@@ -436,9 +464,37 @@ const entriesFiltered = computed<EntryRecord[]>(() => {
 });
 
 const entrySelectionInfo = computed(() => selectionSummary(entrySelection.value, entriesFiltered.value));
-const creatingEntry = computed(
-  () => Boolean(draftCtl.draft.value && draftCtl.draft.value.entityId === null),
-);
+
+const entryReordering = ref(false);
+const reorderLocked = computed(() => entrySort.value !== 'default');
+
+function entryFullIndex(entryId: string): number {
+  return entriesAll.value.findIndex((entry) => entry.id === entryId);
+}
+
+async function moveEntry(entry: EntryRecord, dir: -1 | 1): Promise<void> {
+  const bookId = selectedBookId.value;
+  const book = selectedBook.value;
+  if (!bookId || !book || entryReordering.value || reorderLocked.value) return;
+  const ids = reorderEntryIdsForMove(entriesAll.value, entry.id, dir);
+  if (!ids) return;
+  entryCommandError.value = null;
+  entryReordering.value = true;
+  try {
+    const reordered = await lorebook.reorderEntries(bookId, ids, book.revision);
+    if (!reordered) {
+      entryCommandError.value = lorebook.errors[bookId] ?? {
+        message: 'Could not reorder entries',
+        code: 'error',
+      };
+      return;
+    }
+    // Reorder bumps the book revision; refresh so the next move sends the new token.
+    await collections.refresh('lorebooks');
+  } finally {
+    entryReordering.value = false;
+  }
+}
 
 watch(
   () => entriesAll.value.map((entry) => entry.id).join(','),
@@ -682,8 +738,6 @@ const entryEditorTitle = computed(() => {
   return entryHeading(entryValue.value, entryDraft.value.entityId === null);
 });
 
-const creatingEntryTitle = computed(() => entryHeading(entryValue.value, true));
-
 const entryEditorBadges = computed<RowBadge[]>(() => {
   const raw = entrySpecValue.value;
   const list: RowBadge[] = [
@@ -707,17 +761,6 @@ const entryDestructive = computed(() => ({
 
 function setKeyField(next: string | undefined): void {
   draftCtl.setField('key', next ?? '');
-}
-
-function setPositionField(next: string | undefined): void {
-  const text = (next ?? '').trim();
-  if (text.length === 0) {
-    draftCtl.setField('position', undefined);
-    return;
-  }
-  const parsed = Number(text);
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return;
-  draftCtl.setField('position', parsed);
 }
 
 function setSpec(next: Record<string, unknown>): void {
@@ -890,7 +933,7 @@ onBeforeUnmount(() => {
 
     <Splitter style="height: 100%; min-height: 0; flex: 1 1 auto">
       <!-- Books -->
-      <SplitterPanel :size="24" :minSize="16" class="u-col u-gap-2 lb-pane">
+      <SplitterPanel :size="22" :minSize="16" class="u-col u-gap-2 lb-pane">
         <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between; flex-wrap: wrap">
           <h2 style="margin: 0; font-size: 1rem">Lorebooks</h2>
           <div class="u-flex u-gap-1">
@@ -937,8 +980,7 @@ onBeforeUnmount(() => {
             {{ booksAll.length === 0 ? 'Create a profile lorebook (G4) to start.' : 'Adjust the search.' }}
           </p>
           <div class="u-flex u-gap-2">
-            <Button v-if="booksAll.length === 0" label="New lorebook" size="small" @click="openCreateBook" />
-            <Button v-else label="Clear search" size="small" severity="secondary" outlined @click="bookSearch = ''" />
+            <Button v-if="booksAll.length > 0" label="Clear search" size="small" severity="secondary" outlined @click="bookSearch = ''" />
           </div>
         </div>
 
@@ -995,7 +1037,7 @@ onBeforeUnmount(() => {
       </SplitterPanel>
 
       <!-- Entries -->
-      <SplitterPanel :size="28" :minSize="20" class="u-col u-gap-2 lb-pane">
+      <SplitterPanel :size="31" :minSize="24" class="u-col u-gap-2 lb-pane">
         <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between; flex-wrap: wrap">
           <h2 style="margin: 0; font-size: 1rem">Entries</h2>
           <Button
@@ -1044,6 +1086,16 @@ onBeforeUnmount(() => {
               aria-label="Sort entries"
               size="small"
               style="margin-left: auto; min-width: 9rem"
+            />
+          </div>
+          <div v-if="reorderLocked" class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+            <small class="u-muted" role="note">Manual reorder requires Default order.</small>
+            <Button
+              label="Use Default order"
+              size="small"
+              severity="secondary"
+              text
+              @click="entrySort = 'default'"
             />
           </div>
           <span class="u-muted" style="font-size: 0.8rem" role="status" aria-live="polite">
@@ -1135,12 +1187,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-if="creatingEntry" class="lb-row lb-row--active lb-row--new u-flex u-gap-2" role="status">
-            <span class="u-grow u-truncate" style="font-weight: 600">{{ creatingEntryTitle }}</span>
-            <span v-if="entryDraft?.dirty" class="dirty-dot" role="img" aria-label="Unsaved changes" />
-            <span class="u-sr-only">New entry in progress</span>
-          </div>
-
           <div v-if="entriesLoading && entriesAll.length === 0" class="u-col u-gap-2" aria-busy="true" aria-label="Loading entries">
             <div v-for="n in 5" :key="n" class="u-flex u-gap-2" style="align-items: center; height: 3.5rem">
               <Skeleton shape="circle" size="1.5rem" />
@@ -1170,8 +1216,7 @@ onBeforeUnmount(() => {
               {{ entriesAll.length === 0 ? 'Add the first entry to this book.' : 'Adjust the search or enabled filter.' }}
             </p>
             <div class="u-flex u-gap-2">
-              <Button v-if="entriesAll.length === 0" label="Add entry" size="small" @click="startCreateEntry" />
-              <Button v-else label="Clear filters" size="small" severity="secondary" outlined @click="entrySearch = ''; entryFilter = 'all'" />
+              <Button v-if="entriesAll.length > 0" label="Clear filters" size="small" severity="secondary" outlined @click="entrySearch = ''; entryFilter = 'all'" />
             </div>
           </div>
 
@@ -1179,26 +1224,26 @@ onBeforeUnmount(() => {
             <div
               v-for="entry in entriesFiltered"
               :key="entry.id"
-              class="lb-row u-flex u-gap-2"
+              class="lb-entry-row"
               :class="{ 'lb-row--active': selectedEntryId === entry.id && entryDraft?.entityId === entry.id }"
               role="option"
               :aria-selected="selectedEntryId === entry.id && entryDraft?.entityId === entry.id"
             >
-              <Checkbox
-                :model-value="isEntrySelected(entry.id)"
-                :binary="true"
-                :input-id="`lb-sel-${entry.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`"
-                :aria-label="`Select ${entryTitle(entry as unknown as Record<string, unknown>)}`"
-                @update:model-value="toggleEntrySelected(entry.id)"
-              />
-              <ToggleSwitch
-                :model-value="entrySpecSafe(entry).enabled !== false"
-                :input-id="`lb-en-${entry.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`"
-                :aria-label="`Enable ${entryTitle(entry as unknown as Record<string, unknown>)}`"
-                @update:model-value="(next: boolean) => toggleEntryEnabled(entry.id, next)"
-              />
-              <button type="button" class="lb-row-main u-col u-gap-1 u-grow" @click="openEntry(entry.id)">
-                <span class="u-flex u-gap-1" style="align-items: center; flex-wrap: wrap">
+              <div class="lb-entry-top u-flex u-gap-2">
+                <Checkbox
+                  :model-value="isEntrySelected(entry.id)"
+                  :binary="true"
+                  :input-id="`lb-sel-${entry.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`"
+                  :aria-label="`Select ${entryTitle(entry as unknown as Record<string, unknown>)}`"
+                  @update:model-value="toggleEntrySelected(entry.id)"
+                />
+                <ToggleSwitch
+                  :model-value="entrySpecSafe(entry).enabled !== false"
+                  :input-id="`lb-en-${entry.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`"
+                  :aria-label="`Enable ${entryTitle(entry as unknown as Record<string, unknown>)}`"
+                  @update:model-value="(next: boolean) => toggleEntryEnabled(entry.id, next)"
+                />
+                <button type="button" class="lb-row-main u-grow" @click="openEntry(entry.id)">
                   <span class="u-truncate" style="font-weight: 600; font-size: 0.88rem">
                     {{ entryTitle(entry as unknown as Record<string, unknown>) }}
                   </span>
@@ -1208,25 +1253,54 @@ onBeforeUnmount(() => {
                     role="img"
                     aria-label="Unsaved changes"
                   />
+                </button>
+                <Button
+                  size="small"
+                  severity="secondary"
+                  text
+                  :aria-label="`Actions for ${entryTitle(entry as unknown as Record<string, unknown>)}`"
+                  v-tooltip="'Entry actions'"
+                  @click.stop="openEntryMenu($event, entry)"
+                >
+                  ...
+                </Button>
+              </div>
+              <div class="lb-entry-bottom u-flex u-gap-1">
+                <span class="u-muted u-truncate" style="font-size: 0.76rem; flex: 1 1 auto">
+                  {{ entryMeta(entry) }}
+                </span>
+                <span class="u-flex u-gap-1" style="align-items: center; flex-wrap: wrap; justify-content: flex-end">
                   <Tag
                     v-for="badge in entryBadges(entry)"
                     :key="badge.label"
                     :value="badge.label"
                     :severity="badge.severity ?? 'secondary'"
                   />
+                  <Button
+                    label="Up"
+                    size="small"
+                    severity="secondary"
+                    text
+                    :aria-label="`Move ${entryTitle(entry as unknown as Record<string, unknown>)} up`"
+                    :disabled="reorderLocked || entryReordering || entryFullIndex(entry.id) <= 0"
+                    @click.stop="moveEntry(entry, -1)"
+                  />
+                  <Button
+                    label="Down"
+                    size="small"
+                    severity="secondary"
+                    text
+                    :aria-label="`Move ${entryTitle(entry as unknown as Record<string, unknown>)} down`"
+                    :disabled="
+                      reorderLocked ||
+                      entryReordering ||
+                      entryFullIndex(entry.id) < 0 ||
+                      entryFullIndex(entry.id) >= entriesAll.length - 1
+                    "
+                    @click.stop="moveEntry(entry, 1)"
+                  />
                 </span>
-                <span class="u-muted u-truncate" style="font-size: 0.76rem">{{ entryMeta(entry) }}</span>
-              </button>
-              <Button
-                size="small"
-                severity="secondary"
-                text
-                :aria-label="`Actions for ${entryTitle(entry as unknown as Record<string, unknown>)}`"
-                v-tooltip="'Entry actions'"
-                @click.stop="openEntryMenu($event, entry)"
-              >
-                ...
-              </Button>
+              </div>
             </div>
           </div>
         </template>
@@ -1254,35 +1328,23 @@ onBeforeUnmount(() => {
             @close="handleEntryClose"
           >
             <div class="u-col u-gap-3">
-              <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: flex-end">
-                <div class="u-col u-gap-1 u-grow" style="min-width: 10rem">
-                  <label :for="fieldDomId('key')">Entry key <span aria-hidden="true">*</span></label>
-                  <InputText
-                    :id="fieldDomId('key')"
-                    data-field="key"
-                    :model-value="typeof entryValue.key === 'string' ? entryValue.key : ''"
-                    placeholder="unique key"
-                    @update:model-value="setKeyField"
-                  />
-                </div>
-                <div class="u-col u-gap-1" style="width: 8rem">
-                  <label :for="fieldDomId('position')">Position</label>
-                  <InputText
-                    :id="fieldDomId('position')"
-                    data-field="position"
-                    type="number"
-                    size="small"
-                    :placeholder="String(nextEntryPosition(entriesAll))"
-                    :model-value="numberText(entryValue.position)"
-                    @update:model-value="setPositionField"
-                  />
-                </div>
+              <div class="u-col u-gap-1">
+                <label :for="fieldDomId('key')">Entry key <span aria-hidden="true">*</span></label>
+                <InputText
+                  :id="fieldDomId('key')"
+                  data-field="key"
+                  :model-value="typeof entryValue.key === 'string' ? entryValue.key : ''"
+                  placeholder="unique key"
+                  @update:model-value="setKeyField"
+                />
               </div>
               <small class="u-muted">
-                {{ POSITION_HELP }} The key labels the entry in prompts and lists; Priority orders
-                prompt placement (lower runs earlier, default 1000).
+                The key labels the entry in prompts and lists. Entry list order is independent UI
+                order controlled by the list reorder controls; edit Priority below for prompt
+                ordering (lower runs earlier, default 1000).
               </small>
               <LoreEntrySpecEditor
+                :key="entryDraft?.entityId ?? 'new-entry'"
                 :model-value="entrySpecValue"
                 path-prefix="spec"
                 @update:model-value="setSpec"
@@ -1297,7 +1359,6 @@ onBeforeUnmount(() => {
             Select an entry from the middle pane or add a new entry to edit its triggers, placement,
             and budgets.
           </p>
-          <Button v-if="selectedBookId" label="Add entry" size="small" @click="startCreateEntry" />
         </div>
       </SplitterPanel>
     </Splitter>
@@ -1311,10 +1372,14 @@ onBeforeUnmount(() => {
       @update:visible="(value: boolean) => { bookDialogOpen = value; }"
     >
       <div class="u-col u-gap-3">
-        <div class="u-col u-gap-1">
-          <label for="lb-book-name">Name <span aria-hidden="true">*</span></label>
-          <InputText id="lb-book-name" v-model="bookForm.name" />
-        </div>
+        <CanonicalNameFields
+          :name="bookForm.name"
+          :date="bookForm.createdDate"
+          name-id="lb-book-name"
+          date-id="lb-book-created-date"
+          @update:name="(value) => (bookForm.name = value)"
+          @update:date="(value) => (bookForm.createdDate = value)"
+        />
         <div class="u-col u-gap-1">
           <label for="lb-book-tags">Tags</label>
           <InputText id="lb-book-tags" v-model="bookForm.tagsText" placeholder="comma separated" />
@@ -1419,6 +1484,32 @@ onBeforeUnmount(() => {
   min-width: 0;
   height: 100%;
   justify-content: center;
+}
+.lb-entry-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.4rem 0.25rem;
+  border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.16));
+  box-sizing: border-box;
+}
+.lb-entry-top {
+  align-items: center;
+  min-width: 0;
+}
+.lb-entry-top .lb-row-main {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  height: auto;
+  padding: 0.15rem 0.25rem;
+}
+.lb-entry-bottom {
+  align-items: center;
+  min-width: 0;
+  flex-wrap: wrap;
+  padding-left: 0.25rem;
 }
 .lb-row-main:hover {
   background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));

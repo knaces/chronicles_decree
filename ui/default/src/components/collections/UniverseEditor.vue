@@ -3,7 +3,12 @@ import { computed, markRaw, onBeforeUnmount, ref } from 'vue';
 import type { Component } from 'vue';
 import { Message } from 'openvue';
 import { useCollectionsStore, useGuidedStore } from '@/stores';
-import type { CollectionEntity, GuidedMergeResult, UiError } from '@/stores';
+import {
+  canonicalDisplayError,
+  isValidIsoDate,
+  stripCanonicalPrefix,
+} from '@/stores/canonical-name';
+import type { GuidedMergeResult, UiError } from '@/stores';
 import { universeHostContext } from '../guided/guided-entry';
 import {
   asArray,
@@ -18,7 +23,6 @@ import { validateLoreSpec } from '../lorebook/lorebook-helpers';
 import CollectionEditorShell from './CollectionEditorShell.vue';
 import JsonFormEditor from './JsonFormEditor.vue';
 import ExportResultDialog from './ExportResultDialog.vue';
-import BundleImportExportDialog from './BundleImportExportDialog.vue';
 import UniverseGeneralSection from './universe/UniverseGeneralSection.vue';
 import UniverseLorebookSection from './universe/UniverseLorebookSection.vue';
 import UniverseImagesSection from './universe/UniverseImagesSection.vue';
@@ -55,7 +59,6 @@ const commandError = ref<UiError | null>(null);
 const exportOpen = ref(false);
 const exportTitle = ref('Export universe');
 const exportText = ref('');
-const bundleOpen = ref(false);
 
 const ws = computed(() => collections.workspace('universes'));
 const draft = computed(() => ws.value.draft);
@@ -65,15 +68,18 @@ const data = computed<Record<string, unknown>>(() =>
 );
 const scenarioCount = computed(() => asArray<unknown>(data.value.scenarios).length);
 const castCount = computed(() => asArray<unknown>(data.value.cast).length);
-const allItems = computed(() => collections.listFor('universes'));
 
 const title = computed(() => {
   if (!draft.value) return 'Universe';
   if (!draft.value.entityId) return 'New universe';
-  const display = value.value.display_name;
-  if (typeof display === 'string' && display.trim().length > 0) return display.trim();
   const name = value.value.name;
-  if (typeof name === 'string' && name.trim().length > 0) return name.trim();
+  if (typeof name === 'string' && name.trim().length > 0) {
+    return stripCanonicalPrefix(name).trim();
+  }
+  const display = value.value.display_name;
+  if (typeof display === 'string' && display.trim().length > 0) {
+    return stripCanonicalPrefix(display).trim();
+  }
   return 'Untitled universe';
 });
 
@@ -86,7 +92,19 @@ const badges = computed<RowBadge[]>(() => [
 ]);
 
 function validateUniverse(input: Record<string, unknown>): ValidationIssue[] {
-  const issues: ValidationIssue[] = requiredFieldIssues(input, [{ path: 'name', label: 'Name' }]);
+  const issues: ValidationIssue[] = requiredFieldIssues(input, [{ path: 'name', label: 'Display name' }]);
+  const nameIssue = canonicalDisplayError(input.name);
+  if (nameIssue) issues.push({ path: 'name', message: nameIssue });
+  if (
+    typeof input.created_date === 'string' &&
+    input.created_date.trim().length > 0 &&
+    !isValidIsoDate(input.created_date)
+  ) {
+    issues.push({
+      path: 'created_date',
+      message: 'Created date must be a valid date (YYYY-MM-DD, 2000-2099)',
+    });
+  }
   const cardData = isPlainObject(input.data) ? input.data : {};
   const seenSections = new Set<string>();
 
@@ -269,10 +287,6 @@ async function exportEntity(): Promise<void> {
   exportOpen.value = true;
 }
 
-function openBundle(): void {
-  bundleOpen.value = true;
-}
-
 const secondaryCommands = computed<EditorCommandDef[]>(() => [
   {
     id: 'export',
@@ -280,12 +294,6 @@ const secondaryCommands = computed<EditorCommandDef[]>(() => [
     disabled: !cleanPersisted.value,
     reason: cleanReason.value,
     onClick: exportEntity,
-  },
-  {
-    id: 'bundle',
-    label: 'Import / Export',
-    disabled: commandBusy.value || draft.value?.saving === true,
-    onClick: openBundle,
   },
 ]);
 
@@ -381,14 +389,6 @@ onBeforeUnmount(unbindGuidedHost);
       :json="exportText"
       :filename="`universe-${draft.entityId ?? 'export'}.json`"
       note="Exported by the server bundle manager."
-    />
-    <BundleImportExportDialog
-      v-model:visible="bundleOpen"
-      kind="universes"
-      bundle-kind="universe"
-      :items="allItems"
-      :entity="draft.entityId ? ({ ...value, id: draft.entityId } as CollectionEntity) : null"
-      title="Universes bundle import / export"
     />
   </div>
   <p v-else class="u-muted" style="margin: 0">Select a universe or create a new one to edit it.</p>

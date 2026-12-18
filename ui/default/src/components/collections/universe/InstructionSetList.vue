@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Button, Checkbox, InputText, MultiSelect, Panel, Textarea } from 'openvue';
+import { ChevronDownIcon, ChevronRightIcon } from '@/design';
 import type { InstructionSet } from '@/contracts/wire.generated';
 import {
   PROMPT_SCOPE_SELECT_OPTIONS,
@@ -15,7 +16,9 @@ import {
 
 // Editable list of card instruction sets (real universe.InstructionSet:
 // name, note?, instructions, default_toggle?, required?, scope?). Scope uses
-// the prompt-surface vocabulary (empty = all surfaces).
+// the prompt-surface vocabulary (empty = all surfaces). Each item is a vendor
+// collapsible Panel (chevron toggle); the parent may drive collapse/expand all
+// through `allCollapsed`.
 
 const props = withDefaults(
   defineProps<{
@@ -24,17 +27,20 @@ const props = withDefaults(
     addLabel?: string;
     emptyText?: string;
     pathPrefix?: string;
+    allCollapsed?: boolean;
   }>(),
   {
     modelValue: null,
     addLabel: 'Add instruction set',
     emptyText: 'No instruction sets yet.',
     pathPrefix: '',
+    allCollapsed: false,
   },
 );
 
 const emit = defineEmits<{
   (event: 'update:modelValue', value: InstructionSet[]): void;
+  (event: 'update:allCollapsed', value: boolean): void;
 }>();
 
 const items = computed<InstructionSet[]>(() =>
@@ -42,10 +48,90 @@ const items = computed<InstructionSet[]>(() =>
 );
 const prefix = computed(() => props.pathPrefix || 'instructions');
 const slug = computed(() => props.label.replace(/[^a-zA-Z0-9]+/g, '-'));
+const itemNoun = computed(() => {
+  const label = props.label.trim();
+  return label.endsWith('s') ? label.slice(0, -1) : label;
+});
 
 function fieldId(index: number, field: string): string {
   if (props.pathPrefix) return fieldDomId(`${props.pathPrefix}.${index}.${field}`);
   return `is-${field}-${slug.value}-${index}`;
+}
+
+// Stable local keys keep expanded/collapsed state attached to an item across
+// add/remove/move (instruction sets have no server id).
+const itemKeys = ref<string[]>([]);
+const collapsedKeys = ref<Set<string>>(new Set());
+let nextKey = 0;
+
+function makeKey(): string {
+  nextKey += 1;
+  return `set-${nextKey}`;
+}
+
+function keyFor(index: number): string {
+  return itemKeys.value[index] ?? `set-index-${index}`;
+}
+
+function ensureKeys(count: number): void {
+  if (itemKeys.value.length === count) return;
+  if (itemKeys.value.length > count) {
+    itemKeys.value = itemKeys.value.slice(0, count);
+    return;
+  }
+  const next = [...itemKeys.value];
+  const added: string[] = [];
+  while (next.length < count) {
+    const key = makeKey();
+    next.push(key);
+    added.push(key);
+  }
+  itemKeys.value = next;
+  if (props.allCollapsed && added.length > 0) {
+    collapsedKeys.value = new Set([...collapsedKeys.value, ...added]);
+  }
+}
+
+let lastEmittedAll: boolean | null = null;
+
+function applyAllCollapsed(collapsed: boolean): void {
+  if (lastEmittedAll !== null && collapsed === lastEmittedAll) {
+    lastEmittedAll = null;
+    return;
+  }
+  lastEmittedAll = null;
+  if (collapsed) collapsedKeys.value = new Set(itemKeys.value);
+  else collapsedKeys.value = new Set();
+}
+
+function emitAllCollapsed(keys: readonly string[], collapsed: ReadonlySet<string>): void {
+  const all = keys.length > 0 && keys.every((key) => collapsed.has(key));
+  lastEmittedAll = all;
+  emit('update:allCollapsed', all);
+}
+
+ensureKeys(items.value.length);
+watch(
+  () => items.value.length,
+  (count) => ensureKeys(count),
+);
+watch(
+  () => props.allCollapsed,
+  (collapsed) => applyAllCollapsed(collapsed),
+  { immediate: true },
+);
+
+function isCollapsed(index: number): boolean {
+  return collapsedKeys.value.has(keyFor(index));
+}
+
+function setCollapsed(index: number, collapsed: boolean): void {
+  const key = keyFor(index);
+  const next = new Set(collapsedKeys.value);
+  if (collapsed) next.add(key);
+  else next.delete(key);
+  collapsedKeys.value = next;
+  emitAllCollapsed(itemKeys.value, next);
 }
 
 function emitNext(next: InstructionSet[]): void {
@@ -53,6 +139,9 @@ function emitNext(next: InstructionSet[]): void {
 }
 
 function add(): void {
+  const key = makeKey();
+  itemKeys.value = [...itemKeys.value, key];
+  if (props.allCollapsed) collapsedKeys.value = new Set([...collapsedKeys.value, key]);
   emitNext([
     ...items.value,
     { name: '', instructions: '', scope: [], default_toggle: false, required: false },
@@ -64,10 +153,27 @@ function update(index: number, patch: Partial<InstructionSet>): void {
 }
 
 function remove(index: number): void {
+  if (index < 0 || index >= items.value.length) return;
+  const removedKey = keyFor(index);
+  const keys = [...itemKeys.value];
+  keys.splice(index, 1);
+  itemKeys.value = keys;
+  const collapsed = new Set(collapsedKeys.value);
+  collapsed.delete(removedKey);
+  collapsedKeys.value = collapsed;
   emitNext(removeListItem(items.value, index));
+  emitAllCollapsed(keys, collapsed);
 }
 
 function move(index: number, dir: -1 | 1): void {
+  const target = index + dir;
+  const keys = [...itemKeys.value];
+  if (index >= 0 && target >= 0 && index < keys.length && target < keys.length) {
+    const swap = keys[index] as string;
+    keys[index] = keys[target] as string;
+    keys[target] = swap;
+    itemKeys.value = keys;
+  }
   emitNext(moveListItem(items.value, index, dir));
 }
 
@@ -89,9 +195,16 @@ function setScopes(index: number, value: unknown): void {
     <p v-if="items.length === 0" class="u-muted" style="margin: 0">{{ emptyText }}</p>
     <Panel
       v-for="(item, index) in items"
-      :key="index"
-      :header="item.name || `Instruction set ${index + 1}`"
+      :key="keyFor(index)"
+      :header="item.name || `${itemNoun} ${index + 1}`"
+      :toggleable="true"
+      :collapsed="isCollapsed(index)"
+      @update:collapsed="(collapsed: boolean) => setCollapsed(index, collapsed)"
     >
+      <template #toggleicon="{ collapsed }">
+        <ChevronRightIcon v-if="collapsed" width="14" height="14" aria-hidden="true" />
+        <ChevronDownIcon v-else width="14" height="14" aria-hidden="true" />
+      </template>
       <div class="u-col u-gap-2">
         <div class="u-flex u-gap-2" style="align-items: flex-end; flex-wrap: wrap">
           <div class="u-col u-gap-1 u-grow" style="min-width: 10rem">

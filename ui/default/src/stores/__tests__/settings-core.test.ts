@@ -206,26 +206,28 @@ describe('account / backup request mapping', () => {
       password: 'secret',
     });
     expect(buildAccountUpdateRequest({}, 2)).toEqual({ expected_revision: 2 });
+    expect(buildAccountUpdateRequest({ clear_password: true }, 3)).toEqual({
+      expected_revision: 3,
+      clear_password: true,
+    });
   });
 
-  it('builds strict system-config patch bodies including single_account_id', () => {
+  it('builds strict system-config patch bodies without removed auth mode fields', () => {
     expect(
       buildSystemConfigPatchRequest(
         {
-          patch: { auth: { mode: 'single' } },
-          single_account_id: 'acc:1',
+          patch: { server: { listen: '127.0.0.1:9090' } },
+          clear: ['http.max_body_bytes'],
         },
         4,
       ),
     ).toEqual({
       expected_revision: 4,
-      patch: { auth: { mode: 'single' } },
-      single_account_id: 'acc:1',
+      patch: { server: { listen: '127.0.0.1:9090' } },
+      clear: ['http.max_body_bytes'],
     });
     expect(buildSystemConfigPatchRequest({}, 2)).toEqual({ expected_revision: 2 });
-    expect(
-      buildSystemConfigPatchRequest({ patch: {}, clear: ['server.listen'], single_account_id: '  ' }, 3),
-    ).toEqual({ expected_revision: 3, clear: ['server.listen'] });
+    expect(buildSystemConfigPatchRequest({ patch: {} }, 3)).toEqual({ expected_revision: 3 });
   });
 
   it('maps staged restore response into pending status shape', () => {

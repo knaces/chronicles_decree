@@ -9,7 +9,12 @@ import {
   Textarea,
 } from 'openvue';
 import { useCollectionsStore, useGuidedStore } from '@/stores';
-import type { CollectionEntity, GuidedMergeResult, UiError } from '@/stores';
+import {
+  canonicalDisplayError,
+  isValidIsoDate,
+  stripCanonicalPrefix,
+} from '@/stores/canonical-name';
+import type { GuidedMergeResult, UiError } from '@/stores';
 import { characterHostContext } from '../guided/guided-entry';
 import {
   asArray,
@@ -33,10 +38,10 @@ import {
   validateLoreSpec,
 } from '../lorebook/lorebook-helpers';
 import CollectionEditorShell from './CollectionEditorShell.vue';
+import CanonicalNameFields from './CanonicalNameFields.vue';
 import { useSyncedTextList } from './useSyncedTextList';
 import EntityGallery from './EntityGallery.vue';
 import ExportResultDialog from './ExportResultDialog.vue';
-import BundleImportExportDialog from './BundleImportExportDialog.vue';
 import CharacterEntryFields from './CharacterEntryFields.vue';
 import EmbeddedLoreList from './EmbeddedLoreList.vue';
 
@@ -60,7 +65,6 @@ const commandError = ref<UiError | null>(null);
 const exportOpen = ref(false);
 const exportTitle = ref('Export character');
 const exportText = ref('');
-const bundleOpen = ref(false);
 
 const ws = computed(() => collections.workspace('characters'));
 const draft = computed(() => ws.value.draft);
@@ -69,15 +73,30 @@ const data = computed<Record<string, unknown>>(() =>
   isPlainObject(value.value.data) ? (value.value.data as Record<string, unknown>) : {},
 );
 const entries = computed(() => asArray<Record<string, unknown>>(data.value.entries));
-const allItems = computed(() => collections.listFor('characters'));
+const displayName = computed(() => (typeof value.value.name === 'string' ? value.value.name : ''));
+const createdDate = computed(() =>
+  typeof value.value.created_date === 'string' ? value.value.created_date : '',
+);
+
+function setDisplayName(next: string): void {
+  collections.setField('characters', 'name', next);
+}
+
+function setCreatedDate(next: string): void {
+  collections.setField('characters', 'created_date', next);
+}
 
 const title = computed(() => {
   if (!draft.value) return 'Character';
   if (!draft.value.entityId) return 'New character';
-  const display = value.value.display_name;
-  if (typeof display === 'string' && display.trim().length > 0) return display.trim();
   const name = value.value.name;
-  if (typeof name === 'string' && name.trim().length > 0) return name.trim();
+  if (typeof name === 'string' && name.trim().length > 0) {
+    return stripCanonicalPrefix(name).trim();
+  }
+  const display = value.value.display_name;
+  if (typeof display === 'string' && display.trim().length > 0) {
+    return stripCanonicalPrefix(display).trim();
+  }
   return 'Untitled character';
 });
 
@@ -92,7 +111,19 @@ const badges = computed<RowBadge[]>(() => {
 });
 
 const issues = computed<ValidationIssue[]>(() => {
-  const list = requiredFieldIssues(value.value, [{ path: 'name', label: 'Name' }]);
+  const list = requiredFieldIssues(value.value, [{ path: 'name', label: 'Display name' }]);
+  const nameIssue = canonicalDisplayError(value.value.name);
+  if (nameIssue) list.push({ path: 'name', message: nameIssue });
+  if (
+    typeof value.value.created_date === 'string' &&
+    value.value.created_date.trim().length > 0 &&
+    !isValidIsoDate(value.value.created_date)
+  ) {
+    list.push({
+      path: 'created_date',
+      message: 'Created date must be a valid date (YYYY-MM-DD, 2000-2099)',
+    });
+  }
   if (!isPlainObject(value.value.data)) {
     list.push({ path: 'data', message: 'Sheet data must be a JSON object' });
     return list;
@@ -240,10 +271,6 @@ async function exportEntity(): Promise<void> {
   exportOpen.value = true;
 }
 
-function openBundle(): void {
-  bundleOpen.value = true;
-}
-
 const secondaryCommands = computed<EditorCommandDef[]>(() => [
   {
     id: 'export',
@@ -251,12 +278,6 @@ const secondaryCommands = computed<EditorCommandDef[]>(() => [
     disabled: !cleanPersisted.value,
     reason: cleanReason.value,
     onClick: exportEntity,
-  },
-  {
-    id: 'bundle',
-    label: 'Import / Export',
-    disabled: commandBusy.value || draft.value?.saving === true,
-    onClick: openBundle,
   },
 ]);
 
@@ -334,19 +355,14 @@ onBeforeUnmount(unbindGuidedHost);
       <div v-show="activeSection === 'general'" class="u-col u-gap-3">
         <Fieldset legend="Identity">
           <div class="u-col u-gap-3">
-            <div class="u-col u-gap-1">
-              <label :for="fieldDomId('name')">Name <span aria-hidden="true">*</span></label>
-              <InputText
-                :id="fieldDomId('name')"
-                data-field="name"
-                :model-value="String(value.name ?? '')"
-                @update:model-value="(next: string | undefined) => setField('name', next ?? '')"
-              />
-              <small class="u-muted">
-                On save the server stamps the canonical date-code name; display names never start
-                with a date code.
-              </small>
-            </div>
+            <CanonicalNameFields
+              :name="displayName"
+              :date="createdDate"
+              :name-id="fieldDomId('name')"
+              :date-id="fieldDomId('created_date')"
+              @update:name="setDisplayName"
+              @update:date="setCreatedDate"
+            />
             <div class="u-col u-gap-1">
               <label :for="fieldDomId('tags')">Tags</label>
               <InputText
@@ -449,14 +465,6 @@ onBeforeUnmount(unbindGuidedHost);
       :json="exportText"
       :filename="`character-${draft.entityId ?? 'export'}.json`"
       note="Exported by the server bundle manager."
-    />
-    <BundleImportExportDialog
-      v-model:visible="bundleOpen"
-      kind="characters"
-      bundle-kind="character"
-      :items="allItems"
-      :entity="draft.entityId ? ({ ...value, id: draft.entityId } as CollectionEntity) : null"
-      title="Characters bundle import / export"
     />
   </div>
   <p v-else class="u-muted" style="margin: 0">Select a character or create a new one to edit it.</p>

@@ -14,6 +14,7 @@ export const APIDTOSchema = z.looseObject({
   fixed_port: z.number().int(),
   id: z.string(),
   max_concurrency: z.number().int(),
+  name: z.string(),
   protocol: z.string(),
   revision: z.number().int(),
   secret_name: z.string(),
@@ -30,6 +31,7 @@ export const APIInputSchema = z.looseObject({
   fixed_host: z.string().optional(),
   fixed_port: z.number().int().optional(),
   max_concurrency: z.number().int(),
+  name: z.string(),
   protocol: z.string(),
   secret_name: z.string().optional(),
 });
@@ -44,6 +46,7 @@ export const APIInputStrictSchema = z.strictObject({
   fixed_host: z.string().optional(),
   fixed_port: z.number().int().optional(),
   max_concurrency: z.number().int(),
+  name: z.string(),
   protocol: z.string(),
   secret_name: z.string().optional(),
 });
@@ -59,6 +62,7 @@ export const APIPatchRequestSchema = z.looseObject({
   fixed_host: z.string().nullable().optional(),
   fixed_port: z.number().int().nullable().optional(),
   max_concurrency: z.number().int().nullable().optional(),
+  name: z.string().nullable().optional(),
   protocol: z.string().nullable().optional(),
   secret_name: z.string().nullable().optional(),
 });
@@ -74,6 +78,7 @@ export const APIPatchRequestStrictSchema = z.strictObject({
   fixed_host: z.string().nullable().optional(),
   fixed_port: z.number().int().nullable().optional(),
   max_concurrency: z.number().int().nullable().optional(),
+  name: z.string().nullable().optional(),
   protocol: z.string().nullable().optional(),
   secret_name: z.string().nullable().optional(),
 });
@@ -220,10 +225,12 @@ export type AttemptErrorResponse = z.infer<typeof AttemptErrorResponseSchema>;
 export const AuthStatusResponseSchema = z.looseObject({
   account: AccountSchema.nullable().optional(),
   authenticated: z.boolean(),
+  auto_login: z.boolean(),
   has_accounts: z.boolean(),
+  login_required: z.boolean(),
   mode: z.string(),
   setup_allowed: z.boolean(),
-  single_account_id: z.string().optional(),
+  user_count: z.number().int(),
 });
 export type AuthStatusResponse = z.infer<typeof AuthStatusResponseSchema>;
 
@@ -298,6 +305,7 @@ export type Block = z.infer<typeof BlockSchema>;
 export const BookSchema = z.looseObject({
   created_at: z.number().int(),
   created_by: z.string(),
+  created_date: z.string(),
   display_name: z.string(),
   home: z.string(),
   id: z.string(),
@@ -311,6 +319,7 @@ export type Book = z.infer<typeof BookSchema>;
 
 export const BookInputSchema = z.looseObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   name: z.string(),
   tags: z.array(z.string()).optional(),
   version: z.string().optional(),
@@ -319,6 +328,7 @@ export type BookInput = z.infer<typeof BookInputSchema>;
 
 export const BookInputStrictSchema = z.strictObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   name: z.string(),
   tags: z.array(z.string()).optional(),
   version: z.string().optional(),
@@ -662,6 +672,7 @@ export type CardDataStrict = z.infer<typeof CardDataStrictSchema>;
 export const CardSchema = z.looseObject({
   created_at: z.number().int(),
   created_by: z.string(),
+  created_date: z.string(),
   data: CardDataSchema,
   display_name: z.string(),
   fingerprint: z.string(),
@@ -676,6 +687,7 @@ export type Card = z.infer<typeof CardSchema>;
 
 export const CardInputSchema = z.looseObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   data: CardDataSchema,
   name: z.string(),
   tags: z.array(z.string()).optional(),
@@ -685,6 +697,7 @@ export type CardInput = z.infer<typeof CardInputSchema>;
 
 export const CardInputStrictSchema = z.strictObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   data: CardDataStrictSchema,
   name: z.string(),
   tags: z.array(z.string()).optional(),
@@ -762,6 +775,7 @@ export type SheetDataStrict = z.infer<typeof SheetDataStrictSchema>;
 export const SheetSchema = z.looseObject({
   created_at: z.number().int(),
   created_by: z.string(),
+  created_date: z.string(),
   data: SheetDataSchema,
   display_name: z.string(),
   fingerprint: z.string(),
@@ -782,6 +796,7 @@ export type CharacterResponse = z.infer<typeof CharacterResponseSchema>;
 
 export const CharacterUpdateRequestSchema = z.looseObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   data: SheetDataSchema,
   expected_revision: z.number().int(),
   name: z.string(),
@@ -793,6 +808,7 @@ export type CharacterUpdateRequest = z.infer<typeof CharacterUpdateRequestSchema
 
 export const CharacterUpdateRequestStrictSchema = z.strictObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   data: SheetDataStrictSchema,
   expected_revision: z.number().int(),
   name: z.string(),
@@ -1234,6 +1250,16 @@ export const ChatUpdateRequestStrictSchema = z.strictObject({
 });
 export type ChatUpdateRequestStrict = z.infer<typeof ChatUpdateRequestStrictSchema>;
 
+export const ClearPasswordRequestSchema = z.looseObject({
+  current_password: z.string().optional(),
+});
+export type ClearPasswordRequest = z.infer<typeof ClearPasswordRequestSchema>;
+
+export const ClearPasswordRequestStrictSchema = z.strictObject({
+  current_password: z.string().optional(),
+});
+export type ClearPasswordRequestStrict = z.infer<typeof ClearPasswordRequestStrictSchema>;
+
 export const CommandsResultSchema = z.looseObject({
   data: z.record(z.string(), z.unknown()).optional(),
   kind: z.string(),
@@ -1381,13 +1407,19 @@ export const ConnectionsResponseSchema = z.looseObject({
 export type ConnectionsResponse = z.infer<typeof ConnectionsResponseSchema>;
 
 export const CreateAccountRequestSchema = z.looseObject({
+  actor_password: z.string().optional(),
+  invite: z.boolean().optional(),
   is_admin: z.boolean(),
+  password: z.string().optional(),
   username: z.string(),
 });
 export type CreateAccountRequest = z.infer<typeof CreateAccountRequestSchema>;
 
 export const CreateAccountRequestStrictSchema = z.strictObject({
+  actor_password: z.string().optional(),
+  invite: z.boolean().optional(),
   is_admin: z.boolean(),
+  password: z.string().optional(),
   username: z.string(),
 });
 export type CreateAccountRequestStrict = z.infer<typeof CreateAccountRequestStrictSchema>;
@@ -1655,6 +1687,18 @@ export const LorebookDetailResponseSchema = z.looseObject({
 });
 export type LorebookDetailResponse = z.infer<typeof LorebookDetailResponseSchema>;
 
+export const LorebookEntriesReorderRequestSchema = z.looseObject({
+  entry_ids: z.array(z.string()),
+  expected_revision: z.number().int(),
+});
+export type LorebookEntriesReorderRequest = z.infer<typeof LorebookEntriesReorderRequestSchema>;
+
+export const LorebookEntriesReorderRequestStrictSchema = z.strictObject({
+  entry_ids: z.array(z.string()),
+  expected_revision: z.number().int(),
+});
+export type LorebookEntriesReorderRequestStrict = z.infer<typeof LorebookEntriesReorderRequestStrictSchema>;
+
 export const LorebookEntriesResponseSchema = z.looseObject({
   entries: z.array(EntryRecordSchema),
 });
@@ -1688,6 +1732,7 @@ export type LorebookResponse = z.infer<typeof LorebookResponseSchema>;
 
 export const LorebookUpdateRequestSchema = z.looseObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   expected_revision: z.number().int(),
   name: z.string(),
   tags: z.array(z.string()).optional(),
@@ -1697,6 +1742,7 @@ export type LorebookUpdateRequest = z.infer<typeof LorebookUpdateRequestSchema>;
 
 export const LorebookUpdateRequestStrictSchema = z.strictObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   expected_revision: z.number().int(),
   name: z.string(),
   tags: z.array(z.string()).optional(),
@@ -2452,6 +2498,7 @@ export type SharedFilesResponse = z.infer<typeof SharedFilesResponseSchema>;
 
 export const SheetInputSchema = z.looseObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   data: SheetDataSchema,
   name: z.string(),
   persona: z.boolean().optional(),
@@ -2462,6 +2509,7 @@ export type SheetInput = z.infer<typeof SheetInputSchema>;
 
 export const SheetInputStrictSchema = z.strictObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   data: SheetDataStrictSchema,
   name: z.string(),
   persona: z.boolean().optional(),
@@ -2594,7 +2642,6 @@ export const SystemConfigPatchRequestSchema = z.looseObject({
   clear: z.array(z.string()).optional(),
   expected_revision: z.number().int(),
   patch: z.record(z.string(), z.unknown()).optional(),
-  single_account_id: z.string().optional(),
 });
 export type SystemConfigPatchRequest = z.infer<typeof SystemConfigPatchRequestSchema>;
 
@@ -2602,7 +2649,6 @@ export const SystemConfigPatchRequestStrictSchema = z.strictObject({
   clear: z.array(z.string()).optional(),
   expected_revision: z.number().int(),
   patch: z.record(z.string(), z.unknown()).optional(),
-  single_account_id: z.string().optional(),
 });
 export type SystemConfigPatchRequestStrict = z.infer<typeof SystemConfigPatchRequestStrictSchema>;
 
@@ -2744,6 +2790,7 @@ export type UniverseResponse = z.infer<typeof UniverseResponseSchema>;
 
 export const UniverseUpdateRequestSchema = z.looseObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   data: CardDataSchema,
   expected_revision: z.number().int(),
   name: z.string(),
@@ -2754,6 +2801,7 @@ export type UniverseUpdateRequest = z.infer<typeof UniverseUpdateRequestSchema>;
 
 export const UniverseUpdateRequestStrictSchema = z.strictObject({
   created_by: z.string().optional(),
+  created_date: z.string().optional(),
   data: CardDataStrictSchema,
   expected_revision: z.number().int(),
   name: z.string(),
@@ -2769,6 +2817,7 @@ export type UniversesResponse = z.infer<typeof UniversesResponseSchema>;
 
 export const UpdateAccountRequestSchema = z.looseObject({
   active: z.boolean().nullable().optional(),
+  clear_password: z.boolean().optional(),
   expected_revision: z.number().int(),
   is_admin: z.boolean().nullable().optional(),
   password: z.string().nullable().optional(),
@@ -2778,6 +2827,7 @@ export type UpdateAccountRequest = z.infer<typeof UpdateAccountRequestSchema>;
 
 export const UpdateAccountRequestStrictSchema = z.strictObject({
   active: z.boolean().nullable().optional(),
+  clear_password: z.boolean().optional(),
   expected_revision: z.number().int(),
   is_admin: z.boolean().nullable().optional(),
   password: z.string().nullable().optional(),

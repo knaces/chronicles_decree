@@ -32,6 +32,7 @@ type Book struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
 	DisplayName string   `json:"display_name"`
+	CreatedDate string   `json:"created_date"`
 	Home        string   `json:"home"`
 	CreatedBy   string   `json:"created_by"`
 	Version     string   `json:"version"`
@@ -43,10 +44,11 @@ type Book struct {
 
 // BookInput is the create/update/import surface for a lorebook.
 type BookInput struct {
-	Name      string   `json:"name"`
-	CreatedBy string   `json:"created_by,omitempty"`
-	Version   string   `json:"version,omitempty"`
-	Tags      []string `json:"tags,omitempty"`
+	Name        string   `json:"name"`
+	CreatedDate string   `json:"created_date,omitempty"`
+	CreatedBy   string   `json:"created_by,omitempty"`
+	Version     string   `json:"version,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
 }
 
 // EntryRecord is one stored lorebook entry.
@@ -182,6 +184,11 @@ func (m *Manager) prepareBook(in BookInput) (BookInput, error) {
 	if err := identity.ValidateDisplay(identity.DisplayName(in.Name)); err != nil {
 		return BookInput{}, err
 	}
+	if strings.TrimSpace(in.CreatedDate) != "" {
+		if _, err := identity.ParseDate(in.CreatedDate); err != nil {
+			return BookInput{}, err
+		}
+	}
 	in.CreatedBy = strings.TrimSpace(in.CreatedBy)
 	version, err := identity.NormalizeVersion(in.Version)
 	if err != nil {
@@ -213,7 +220,10 @@ func (m *Manager) PrepareBookImport(in BookInput) (BookInput, error) {
 	if raw == "" {
 		return BookInput{}, apperr.Validation("lorebook name is required", "name")
 	}
-	canonical, display := identity.EnsureCanonical(m.clock(), raw)
+	canonical, display, err := identity.EnsureCanonicalOn(m.clock(), raw, in.CreatedDate)
+	if err != nil {
+		return BookInput{}, err
+	}
 	if err := identity.ValidateDisplay(display); err != nil {
 		return BookInput{}, err
 	}
@@ -251,7 +261,10 @@ func (m *Manager) PrepareBundleItem(item BundleItem) (PreparedBundleItem, error)
 	if raw == "" {
 		return PreparedBundleItem{}, apperr.Validation("lorebook name is required", "name")
 	}
-	canonical, display := identity.EnsureCanonical(m.clock(), raw)
+	canonical, display, err := identity.EnsureCanonicalOn(m.clock(), raw, "")
+	if err != nil {
+		return PreparedBundleItem{}, err
+	}
 	if err := identity.ValidateDisplay(display); err != nil {
 		return PreparedBundleItem{}, err
 	}
@@ -345,6 +358,13 @@ func (m *Manager) CreateBookTx(ctx context.Context, tx storage.Tx, in BookInput)
 		return Book{}, err
 	}
 	code := identity.Prefix(m.clock())
+	if strings.TrimSpace(in.CreatedDate) != "" {
+		var err error
+		code, err = identity.CodeForDate(in.CreatedDate)
+		if err != nil {
+			return Book{}, err
+		}
+	}
 	taken := func(candidate string) bool {
 		_, err := m.getBookByNameTx(ctx, tx, candidate)
 		return err == nil
@@ -370,7 +390,8 @@ func (m *Manager) insertBookTx(ctx context.Context, tx storage.Tx, in BookInput)
 	now := m.clock().UnixMilli()
 	book := Book{
 		ID: library.NewID(), Name: in.Name, DisplayName: identity.DisplayName(in.Name),
-		Home: Home, CreatedBy: in.CreatedBy, Version: in.Version,
+		CreatedDate: identity.CreatedDate(in.Name),
+		Home:        Home, CreatedBy: in.CreatedBy, Version: in.Version,
 		Tags: in.Tags, CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
 	if book.Tags == nil {
@@ -494,6 +515,7 @@ func (m *Manager) ReplaceBookWithEntriesTx(ctx context.Context, tx storage.Tx, i
 	}
 	updated := current
 	updated.Name, updated.DisplayName = item.Name, identity.DisplayName(item.Name)
+	updated.CreatedDate = identity.CreatedDate(item.Name)
 	updated.CreatedBy, updated.Version, updated.Tags = item.CreatedBy, item.Version, item.Tags
 	if updated.Tags == nil {
 		updated.Tags = []string{}
@@ -610,7 +632,10 @@ func (m *Manager) UpdateBookTx(ctx context.Context, tx storage.Tx, id string, ex
 	if err := identity.ValidateDisplay(display); err != nil {
 		return Book{}, err
 	}
-	code := identity.KeepCode(identity.CodeOf(current.Name), m.clock())
+	code, err := identity.UpdateCode(current.Name, in.CreatedDate, m.clock())
+	if err != nil {
+		return Book{}, err
+	}
 	canonical := identity.Canonical(code, display)
 	prepared, err := m.prepareBook(in)
 	if err != nil {
@@ -647,6 +672,7 @@ func (m *Manager) UpdateBookTx(ctx context.Context, tx storage.Tx, id string, ex
 	}
 	updated := current
 	updated.Name, updated.DisplayName = prepared.Name, identity.DisplayName(prepared.Name)
+	updated.CreatedDate = identity.CreatedDate(prepared.Name)
 	updated.CreatedBy, updated.Version, updated.Tags = prepared.CreatedBy, prepared.Version, prepared.Tags
 	updated.UpdatedAt, updated.Revision = now, current.Revision+1
 	return updated, nil
@@ -1130,6 +1156,7 @@ func scanBook(row storage.Row) (Book, error) {
 	if book.Tags == nil {
 		book.Tags = []string{}
 	}
+	book.CreatedDate = identity.CreatedDate(book.Name)
 	return book, nil
 }
 

@@ -60,13 +60,15 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/auth
 
+- TestActivationRequiresPasswordWhenMultipleAccounts
 - TestAdminAccountRules
-- TestApplyModeSwitchMultiToSingleAndBack
-- TestApplyModeSwitchSingleToMultiGuards
 - TestAuditCoversExistingSecurityOperations
 - TestAuditFailureDoesNotFailPrimaryOperations
-- TestCanSwitchToMulti
+- TestAutoEnterMatrix
 - TestChangePassword
+- TestCreateAccountActorPasswordAtomicAndSessionPreserved
+- TestDeleteAccountSelfAndLastAdminGuards
+- TestDerivedAuthSummaryMatrix
 - TestGraceZeroDisablesReplay
 - TestIPPrefix
 - TestInvitations
@@ -75,7 +77,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestLogout
 - TestOpenSigningKeyAndDefaults
 - TestPasswordHashing
-- TestPasswordlessSingleAdminStepUpAndInitialPassword
+- TestPasswordlessStepUpInitialPasswordAndClear
 - TestRefreshDeviceBinding
 - TestRefreshOldGenerationAndHashMismatch
 - TestRefreshRotationGraceAndReuse
@@ -84,13 +86,12 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRevokeSessionOwnershipIdempotencyAndCAS
 - TestRotateSigningKey
 - TestSetupAndLogin
-- TestSetupPasswordRulesByMode
-- TestSingleModeDesignatedAdminGuardsAndAccess
-- TestSingleModeSetupPasswordlessAutoEnterAndLogout
+- TestSetupPasswordOptionalAndLoginRules
 - TestStepUpSignalDrift
 - TestThrottle
 - TestThrottleMapIsBounded
 - TestTokenEnvelope
+- TestUpdateAccountLockoutGuards
 
 ## internal/backup
 
@@ -150,6 +151,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 ## internal/character
 
 - TestCharacterCRUDAndIdentity
+- TestCharacterCreatedDate
 - TestCharacterNotifierAndAssetCleaner
 - TestCharacterValidationHooksAndLore
 
@@ -501,6 +503,7 @@ No test functions.
 
 ## internal/httpapi
 
+- TestAPITestRouteHealthFailureMissingAndMetadata
 - TestAccountDeleteRefusesBusySpaceAndPreservesFiles
 - TestAccountSessionIntegrationFlow
 - TestActionPayloadStrictDecodeRoute
@@ -512,6 +515,7 @@ No test functions.
 - TestAdminStatusAndBackupIntegrationFlow
 - TestArchiveImportRawBodyRoutes
 - TestAuthStatusSetupLoopbackOnly
+- TestBrowserHTMLNavigationServesSPABeforeAPIRoutes
 - TestChangePasswordClearsCookiesAndRevokesSessions
 - TestChatCRUDAndLifecycle
 - TestChatImageRoutesProductionIntegration
@@ -524,11 +528,13 @@ No test functions.
 - TestChatStarredRoutes
 - TestChatStateImagesActionsJobsAndHistoryLimit
 - TestChatStrictDecodeAndErrorEnvelopes
+- TestCreateAccountPasswordActorPasswordAndInvitationLifecycle
 - TestDefaultPromptDepsCommandRoutes
 - TestDefaultPromptDepsCompressionRoutes
 - TestDefaultPromptDepsPreviewRoutes
 - TestDefaultPromptDepsTokensRoute
 - TestDefaultRouteModulesRegisterWithoutDuplicates
+- TestDerivedAuthStatusOptionalSetupAndLoopbackAutoEnter
 - TestEmptyBodyOptionalRoutes
 - TestEntityMediaLifecycleAndBytes
 - TestEntityMediaRouteRegistrationMetadata
@@ -558,11 +564,12 @@ No test functions.
 - TestHealthCapabilitiesAndSecurityHeaders
 - TestImageRouteRegistrationMetadata
 - TestInvitationAcceptFlow
+- TestLibraryCreatedDateHTTP
 - TestLibraryDeleteReferenceGuardsHTTP
 - TestLibraryIntegrationFlow
+- TestLockoutGuardsAndAccountDeletionHTTP
+- TestLorebookEntriesReorderHTTP
 - TestMethodNotAllowedJSONWithAllow
-- TestMultiModeSetupRequiresPasswordAndInvitationsWork
-- TestMultiToSingleSelectionRevocationDormantRestore
 - TestNoStaticHostReturnsJSON404
 - TestOriginCheck
 - TestPartyRouteRegistrationMetadata
@@ -592,16 +599,14 @@ No test functions.
 - TestSSEWriterWriteCommentAndValidation
 - TestSessionCookieFlowRefreshRotationLogout
 - TestSharedFileCacheHeadersAndNameValidation
-- TestSingleModeAdminGuardsAndInvitationGating
-- TestSingleModePasswordlessSetupLoopbackAutoEnter
-- TestSingleToMultiRejectionAndRemediation
+- TestSingleUserSetAndClearPasswordLoginSwitching
 - TestStaleConfigKeysHTTPRejectAndClear
 - TestStepUpGateSignalDrift
 - TestStepUpSpaceLessAndSpaceOpenFailures503
 - TestStrictDecodeErrors
 - TestStrictDecodeOversize
-- TestSystemConfigPatchRequiresAdminActor
 - TestSystemConfigPatchRestartAndAuthMode
+- TestSystemConfigRejectsAuthModeSwitchAndAdminActor
 - TestSystemConfigRuntimeEffectsAndAtomicAuthMode
 - TestTransparentAccessRefreshOnSessionRoutes
 - TestTrustedProxyConfigAndBehavior
@@ -616,9 +621,11 @@ No test functions.
 - TestCanUpgrade
 - TestCompareVersions
 - TestCreatedAt
+- TestCreatedDateCodeParity
 - TestDateCode
 - TestDisplayAndPrefix
 - TestEnsureCanonical
+- TestEnsureCanonicalOnAndUpdateCode
 - TestFingerprint
 - TestNextVersion
 - TestNormalizeVersion
@@ -692,6 +699,7 @@ No test functions.
 
 - TestBookAssetCleanerReceivesTx
 - TestBookCRUDAndCascade
+- TestBookCreatedDate
 - TestBookFingerprintAndBundleItem
 - TestEntriesUpdateReorderLoreViews
 
@@ -835,6 +843,7 @@ No test functions.
 - TestSnapshotExcludesSecretPlaintext
 - TestStoredClientEndpointModeFailsLoud
 - TestStoredEndpointModeValidation
+- TestTestAPIHealthAndConfigErrors
 - TestTestConnectionAndListProviders
 - TestUpstreamBaseAllowsLocalResult
 - TestUpstreamErrorSanitizationInProvider
@@ -1050,12 +1059,14 @@ No test functions.
 - TestSpacePartyHookErrors
 - TestSpacePartyProfilePersonaInitialization
 - TestSpacePartyWiringAndChatHooks
+- TestSpaceSeedsShippedTemplatesOnceAndRestoresOnReset
 - TestSpaceWiresW3EntityHooks
 - TestUniverseEntityImageSpaceHooksAndHints
 - TestValidateShippedTemplatesAtStartup
 
 ## internal/statichost
 
+- TestAcceptsHTML
 - TestAssetsNeverFallbackToIndex
 - TestCacheHeaders
 - TestDefaultThemeRouting
@@ -1084,6 +1095,7 @@ No test functions.
 - TestOpenBaselineAndReopen
 - TestOpenUnknownTier
 - TestPragmas
+- TestProfileAPINameMigrationBackfill
 - TestProfileSchemaEntities
 - TestReadQueryOnlyRejectsWritesAndRestores
 - TestRowsAffectedCASAwareness
@@ -1124,6 +1136,7 @@ No test functions.
 - TestMalformedStoredExtensionDefinitionsPreservedRaw
 - TestStoredScenarioScopeAndPartyExampleIgnored
 - TestUniverseCRUDAndIdentity
+- TestUniverseCreatedDate
 - TestUniverseLoreEntriesHomes
 - TestUniverseNotifierAndAssetCleaner
 - TestUniverseValidationAndHooks

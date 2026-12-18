@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -46,12 +45,47 @@ func (m *Manager) ListAccounts(ctx context.Context) ([]Account, error) {
 	return out, nil
 }
 
-// CreateAccount creates an active passwordless account (invitation pending).
+// CreateAccountParams configures admin account creation. Password is required
+// for an active account (Invite false) and empty for an invited account
+// (Invite true, creates an inactive passwordless account). ActorPassword
+// sets the acting admin's own password in the same transaction when the actor
+// has none; it must be empty when the actor already has a password.
+type CreateAccountParams struct {
+	Username      string
+	IsAdmin       bool
+	Password      string
+	Invite        bool
+	ActorPassword string
+}
+
+// CreateAccount creates an account on behalf of an active admin. Active
+// accounts always require a password; invited accounts start inactive and
+// passwordless until invitation acceptance. Adding any account row makes the
+// installation multi-user, so an acting admin without a password must supply
+// actor_password, which is set atomically in the same transaction (revoking
+// the actor's other families while preserving the current session family).
 // Usernames are trimmed, lowercased, and unique case-insensitively.
-func (m *Manager) CreateAccount(ctx context.Context, username string, isAdmin bool) (Account, error) {
-	uname, err := validateUsername(username)
+func (m *Manager) CreateAccount(ctx context.Context, actor AuthContext, params CreateAccountParams) (Account, error) {
+	uname, err := validateUsername(params.Username)
 	if err != nil {
 		return Account{}, err
+	}
+	var newPasswordHash string
+	if params.Invite {
+		if params.Password != "" {
+			return Account{}, apperr.Validation("password is not allowed for an invited account", "password")
+		}
+	} else {
+		if params.Password == "" {
+			return Account{}, apperr.Validation("password is required for an active account", "password")
+		}
+		if err := validatePassword(params.Password, m.policy.PasswordMinLength); err != nil {
+			return Account{}, err
+		}
+		newPasswordHash, err = hashPassword(params.Password, m.policy.PBKDF2Iterations)
+		if err != nil {
+			return Account{}, apperr.Internal(err)
+		}
 	}
 	id, err := randomHex(randomIDBytes)
 	if err != nil {
@@ -60,9 +94,79 @@ func (m *Manager) CreateAccount(ctx context.Context, username string, isAdmin bo
 	nowMs := m.now().UnixMilli()
 	var out Account
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		if err := requireActiveAdmin(ctx, tx, actor.Account.ID); err != nil {
+			return err
+		}
+		actorAcct, err := loadAccount(ctx, tx, actor.Account.ID)
+		if errors.Is(err, storage.ErrNoRows) {
+			return apperr.Forbidden("admin required")
+		}
+		if err != nil {
+			return err
+		}
+		actorPasswordSet := false
+		if actorAcct.HasPassword {
+			if params.ActorPassword != "" {
+				return apperr.Validation("actor_password must be empty when the acting admin has a password", "actor_password")
+			}
+		} else {
+			if params.ActorPassword == "" {
+				return apperr.Validation("actor_password is required because the acting admin has no password", "actor_password")
+			}
+			if err := validatePasswordField(params.ActorPassword, m.policy.PasswordMinLength, "actor_password"); err != nil {
+				return err
+			}
+			actorHash, err := hashPassword(params.ActorPassword, m.policy.PBKDF2Iterations)
+			if err != nil {
+				return apperr.Internal(err)
+			}
+			matched, err := storage.ExecCAS(ctx, tx,
+				`UPDATE account SET password_hash = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
+				actorHash, nowMs, actorAcct.ID, actorAcct.Revision)
+			if err != nil {
+				return err
+			}
+			if !matched {
+				cur, lerr := loadAccount(ctx, tx, actorAcct.ID)
+				if lerr != nil {
+					if errors.Is(lerr, storage.ErrNoRows) {
+						return apperr.Forbidden("admin required")
+					}
+					return lerr
+				}
+				return apperr.Conflict("account was modified", cur.Account)
+			}
+			// Preserve the acting admin's current session family when the
+			// caller exposes it; revoke the actor's other families only. With
+			// no family id no actor families are revoked so the actor stays
+			// signed in.
+			var revoked int64
+			if actor.FamilyID != "" {
+				res, err := tx.Exec(ctx,
+					`UPDATE session_family SET revoked_at = ?, updated_at = ?, revision = revision + 1 WHERE account_id = ? AND revoked_at = 0 AND id <> ?`,
+					nowMs, nowMs, actorAcct.ID, actor.FamilyID)
+				if err != nil {
+					return err
+				}
+				revoked, err = res.RowsAffected()
+				if err != nil {
+					return err
+				}
+			}
+			m.auditTx(ctx, tx, actorAcct.ID, AuditEventPasswordChanged, map[string]any{
+				"source":            "account_created",
+				"families_revoked":  revoked,
+				"current_family_id": actor.FamilyID,
+			})
+			actorPasswordSet = true
+		}
+		active := 1
+		if params.Invite {
+			active = 0
+		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO account (id, username, is_admin, active, password_hash, created_at, updated_at, revision) VALUES (?,?,?,1,'',?,?,1)`,
-			id, uname, boolInt(isAdmin), nowMs, nowMs); err != nil {
+			`INSERT INTO account (id, username, is_admin, active, password_hash, created_at, updated_at, revision) VALUES (?,?,?,?,?,?,?,1)`,
+			id, uname, boolInt(params.IsAdmin), active, newPasswordHash, nowMs, nowMs); err != nil {
 			if errors.Is(err, storage.ErrConstraint) {
 				return apperr.Conflict("username already exists", nil)
 			}
@@ -74,8 +178,13 @@ func (m *Manager) CreateAccount(ctx context.Context, username string, isAdmin bo
 		}
 		out = a.Account
 		m.auditTx(ctx, tx, id, AuditEventAccountCreated, map[string]any{
-			"username": uname,
-			"is_admin": isAdmin,
+			"actor_id":           actor.Account.ID,
+			"username":           uname,
+			"is_admin":           params.IsAdmin,
+			"active":             a.Active,
+			"has_password":       a.HasPassword,
+			"invite":             params.Invite,
+			"actor_password_set": actorPasswordSet,
 		})
 		return nil
 	})
@@ -112,13 +221,34 @@ func hasAnotherActiveAdmin(ctx context.Context, tx storage.Tx, id string) (bool,
 	return count > 0, nil
 }
 
+// checkClearPasswordTx enforces the sole-account guard for clearing a password.
+func checkClearPasswordTx(ctx context.Context, tx storage.Tx, target accountRow) error {
+	total, err := accountCountTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if total != 1 {
+		return apperr.Conflict("remove all other users before clearing the password", target.Account)
+	}
+	if !target.HasPassword {
+		return apperr.Conflict("account has no password", target.Account)
+	}
+	return nil
+}
+
 // UpdateAccount applies a CAS account patch. The actor must be an active
-// admin. Password reset and deactivation revoke every family of the account;
-// a password reset also drops pending invitations. The last active admin
-// cannot be demoted or deactivated.
+// admin. The actor cannot change their own is_admin or active flag or delete
+// themselves; another active admin must do it. The last active admin cannot
+// be demoted or deactivated. clear_password is allowed only when the target
+// is the sole account row and is mutually exclusive with password. Password
+// reset and deactivation revoke every family of the account; a password reset
+// also drops pending invitations. Clearing the password keeps the session.
 func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id string, expectedRevision int64, patch AccountPatch) (Account, error) {
 	if id == "" {
 		return Account{}, apperr.NotFound("account not found")
+	}
+	if patch.ClearPassword && patch.Password != nil {
+		return Account{}, apperr.Validation("clear_password is mutually exclusive with password", "clear_password")
 	}
 	var newUsername string
 	if patch.Username != nil {
@@ -139,13 +269,9 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 		}
 		newPasswordHash = h
 	}
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return Account{}, err
-	}
 	nowMs := m.now().UnixMilli()
 	var out Account
-	err = m.db.Write(ctx, func(tx storage.Tx) error {
+	err := m.db.Write(ctx, func(tx storage.Tx) error {
 		if err := requireActiveAdmin(ctx, tx, actor.Account.ID); err != nil {
 			return err
 		}
@@ -159,17 +285,17 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 		if target.Revision != expectedRevision {
 			return apperr.Conflict("account was modified", target.Account)
 		}
-		if mode == ModeSingle {
-			designated, err := isDesignatedSingleTx(ctx, tx, target.ID)
-			if err != nil {
-				return err
+		if target.ID == actor.Account.ID {
+			if patch.IsAdmin != nil && *patch.IsAdmin != target.IsAdmin {
+				return apperr.Conflict("cannot change your own admin status; another admin must change it", target.Account)
 			}
-			if designated && patch.IsAdmin != nil && !*patch.IsAdmin {
-				return apperr.Conflict("cannot demote the single-mode admin", target.Account)
+			if patch.Active != nil && *patch.Active != target.Active {
+				return apperr.Conflict("cannot change your own active status; another admin must change it", target.Account)
 			}
-			if designated && patch.Active != nil && !*patch.Active {
-				return apperr.Conflict("cannot deactivate the single-mode admin", target.Account)
-			}
+		}
+		total, err := accountCountTx(ctx, tx)
+		if err != nil {
+			return err
 		}
 		next := target
 		if patch.Username != nil {
@@ -185,6 +311,13 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 		if passwordChanged {
 			next.passwordHash = newPasswordHash
 		}
+		passwordCleared := patch.ClearPassword
+		if passwordCleared {
+			if err := checkClearPasswordTx(ctx, tx, target); err != nil {
+				return err
+			}
+			next.passwordHash = ""
+		}
 		next.HasPassword = next.passwordHash != ""
 		if target.Active && target.IsAdmin && (!next.IsAdmin || !next.Active) {
 			another, err := hasAnotherActiveAdmin(ctx, tx, target.ID)
@@ -194,6 +327,9 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 			if !another {
 				return apperr.Conflict("cannot remove the last active admin", target.Account)
 			}
+		}
+		if next.Active && !next.HasPassword && total > 1 {
+			return apperr.Conflict("account must have a password before activation", target.Account)
 		}
 		matched, err := storage.ExecCAS(ctx, tx,
 			`UPDATE account SET username = ?, is_admin = ?, active = ?, password_hash = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
@@ -235,7 +371,13 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 			"is_admin":         next.IsAdmin,
 			"active":           next.Active,
 			"password_changed": passwordChanged,
+			"password_cleared": passwordCleared,
 		})
+		if passwordCleared {
+			m.auditTx(ctx, tx, target.ID, AuditEventPasswordCleared, map[string]any{
+				"actor_id": actor.Account.ID,
+			})
+		}
 		return nil
 	})
 	if err != nil {
@@ -245,24 +387,21 @@ func (m *Manager) UpdateAccount(ctx context.Context, actor AuthContext, id strin
 }
 
 // CheckDeleteAccount validates the actor, CAS revision, and last-active-admin
-// rules without deleting anything. Callers that must remove external
-// resources (such as a profile space directory) run it before DeleteAccount.
+// and self-delete rules without deleting anything. Callers that must remove
+// external resources (such as a profile space directory) run it before
+// DeleteAccount.
 func (m *Manager) CheckDeleteAccount(ctx context.Context, actor AuthContext, id string, expectedRevision int64) error {
 	if id == "" {
 		return apperr.NotFound("account not found")
 	}
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return err
-	}
-	err = m.db.Read(ctx, func(tx storage.Tx) error {
-		_, err := validateDeleteAccountTx(ctx, tx, actor, id, expectedRevision, mode)
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		_, err := validateDeleteAccountTx(ctx, tx, actor, id, expectedRevision)
 		return err
 	})
 	return normalizeErr(err)
 }
 
-func validateDeleteAccountTx(ctx context.Context, tx storage.Tx, actor AuthContext, id string, expectedRevision int64, mode string) (accountRow, error) {
+func validateDeleteAccountTx(ctx context.Context, tx storage.Tx, actor AuthContext, id string, expectedRevision int64) (accountRow, error) {
 	if err := requireActiveAdmin(ctx, tx, actor.Account.ID); err != nil {
 		return accountRow{}, err
 	}
@@ -276,14 +415,8 @@ func validateDeleteAccountTx(ctx context.Context, tx storage.Tx, actor AuthConte
 	if target.Revision != expectedRevision {
 		return accountRow{}, apperr.Conflict("account was modified", target.Account)
 	}
-	if mode == ModeSingle {
-		designated, err := isDesignatedSingleTx(ctx, tx, target.ID)
-		if err != nil {
-			return accountRow{}, err
-		}
-		if designated {
-			return accountRow{}, apperr.Conflict("cannot delete the single-mode admin", target.Account)
-		}
+	if target.ID == actor.Account.ID {
+		return accountRow{}, apperr.Conflict("cannot delete your own account; another admin must delete it", target.Account)
 	}
 	if target.Active && target.IsAdmin {
 		another, err := hasAnotherActiveAdmin(ctx, tx, target.ID)
@@ -299,23 +432,17 @@ func validateDeleteAccountTx(ctx context.Context, tx storage.Tx, actor AuthConte
 
 // DeleteAccount deletes an account with CAS, cascading invitations and
 // session families explicitly in the same transaction. The actor must be an
-// active admin and the last active admin cannot be deleted.
+// active admin; the actor cannot delete themselves and the last active admin
+// cannot be deleted.
 func (m *Manager) DeleteAccount(ctx context.Context, actor AuthContext, id string, expectedRevision int64) error {
 	if id == "" {
 		return apperr.NotFound("account not found")
 	}
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return err
-	}
-	err = m.db.Write(ctx, func(tx storage.Tx) error {
-		if _, err := validateDeleteAccountTx(ctx, tx, actor, id, expectedRevision, mode); err != nil {
+	err := m.db.Write(ctx, func(tx storage.Tx) error {
+		if _, err := validateDeleteAccountTx(ctx, tx, actor, id, expectedRevision); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM invitation WHERE account_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM auth_dormant WHERE account_id = ?`, id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM session_family WHERE account_id = ?`, id); err != nil {
@@ -343,10 +470,11 @@ func (m *Manager) DeleteAccount(ctx context.Context, actor AuthContext, id strin
 	return normalizeErr(err)
 }
 
-// CreateInvitation creates a single pending invitation for a passwordless
-// account, replacing any prior pending invitation. The raw token is returned
-// once; only its SHA-256 hex hash is stored.
-func (m *Manager) CreateInvitation(ctx context.Context, accountID string) (Invitation, error) {
+// CreateInvitation creates a single pending invitation for an inactive
+// passwordless account, replacing any prior pending invitation. The acting
+// admin must have a password. The raw token is returned once; only its
+// SHA-256 hex hash is stored.
+func (m *Manager) CreateInvitation(ctx context.Context, actor AuthContext, accountID string) (Invitation, error) {
 	raw, err := randomToken()
 	if err != nil {
 		return Invitation{}, apperr.Internal(err)
@@ -356,15 +484,24 @@ func (m *Manager) CreateInvitation(ctx context.Context, accountID string) (Invit
 	if err != nil {
 		return Invitation{}, apperr.Internal(err)
 	}
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return Invitation{}, err
-	}
 	now := m.now()
 	nowMs := now.UnixMilli()
 	expiresAt := now.Add(m.policy.InviteTTL).UnixMilli()
 	var out Invitation
 	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		if err := requireActiveAdmin(ctx, tx, actor.Account.ID); err != nil {
+			return err
+		}
+		actorAcct, err := loadAccount(ctx, tx, actor.Account.ID)
+		if errors.Is(err, storage.ErrNoRows) {
+			return apperr.Forbidden("admin required")
+		}
+		if err != nil {
+			return err
+		}
+		if !actorAcct.HasPassword {
+			return apperr.Conflict("acting admin must have a password before creating invitations", nil)
+		}
 		acct, err := loadAccount(ctx, tx, accountID)
 		if errors.Is(err, storage.ErrNoRows) {
 			return apperr.NotFound("account not found")
@@ -375,14 +512,8 @@ func (m *Manager) CreateInvitation(ctx context.Context, accountID string) (Invit
 		if acct.HasPassword {
 			return apperr.Conflict("account already has a password", nil)
 		}
-		if mode == ModeSingle {
-			designated, err := isDesignatedSingleTx(ctx, tx, acct.ID)
-			if err != nil {
-				return err
-			}
-			if !designated {
-				return apperr.Forbidden("invitations are limited to the single-mode admin in single mode")
-			}
+		if acct.Active {
+			return apperr.Conflict("account must be inactive until invitation acceptance", acct.Account)
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM invitation WHERE account_id = ? AND accepted_at = 0`, accountID); err != nil {
 			return err
@@ -395,6 +526,7 @@ func (m *Manager) CreateInvitation(ctx context.Context, accountID string) (Invit
 		out = Invitation{ID: id, AccountID: accountID, Token: raw, ExpiresAt: expiresAt}
 		m.auditTx(ctx, tx, accountID, AuditEventInvitationCreated, map[string]any{
 			"invitation_id": id,
+			"actor_id":      actor.Account.ID,
 		})
 		return nil
 	})
@@ -405,33 +537,23 @@ func (m *Manager) CreateInvitation(ctx context.Context, accountID string) (Invit
 }
 
 // AcceptInvitation consumes a pending invitation, sets the account password,
-// and creates a bound session in one transaction. Throttled by account+ip
-// (unknown tokens are keyed by token-hash prefix+ip) before any PBKDF2 work.
+// activates the account, and creates a bound session in one transaction.
+// Throttled by account+ip (unknown tokens are keyed by token-hash prefix+ip)
+// before any PBKDF2 work.
 func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, ci ClientInfo) (Session, error) {
 	if strings.TrimSpace(token) == "" {
 		return Session{}, apperr.Unauthorized("invitation is invalid or expired")
 	}
-	mode, err := m.mode(ctx)
-	if err != nil {
-		return Session{}, err
-	}
 	tokenHash := sha256Hex(token)
 	var accountID string
 	var found bool
-	err = m.db.Read(ctx, func(tx storage.Tx) error {
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
 		inv, err := loadInvitationByHash(ctx, tx, tokenHash)
 		if errors.Is(err, storage.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return err
-		}
-		allowed, err := singleAccountAllowedTx(ctx, tx, mode, inv.AccountID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return apperr.Forbidden("account is not available in single mode")
 		}
 		accountID = inv.AccountID
 		found = true
@@ -489,21 +611,20 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 		if err != nil {
 			return err
 		}
-		if !acct.Active {
-			return apperr.Forbidden("account is inactive")
-		}
-		allowed, err := singleAccountAllowedTx(ctx, tx, mode, acct.ID)
-		if err != nil {
-			return err
-		}
-		if !allowed {
-			return apperr.Forbidden("account is not available in single mode")
-		}
 		if acct.HasPassword {
 			return apperr.Conflict("account already has a password", nil)
 		}
+		var otherActivePasswordless int64
+		if err := tx.QueryRow(ctx,
+			`SELECT COUNT(*) FROM account WHERE active = 1 AND password_hash = '' AND id <> ?`,
+			acct.ID).Scan(&otherActivePasswordless); err != nil {
+			return err
+		}
+		if otherActivePasswordless > 0 {
+			return apperr.Conflict("cannot activate account while another active account has no password", acct.Account)
+		}
 		matched, err := storage.ExecCAS(ctx, tx,
-			`UPDATE account SET password_hash = ?, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
+			`UPDATE account SET password_hash = ?, active = 1, updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
 			passwordHash, nowMs, acct.ID, acct.Revision)
 		if err != nil {
 			return err
@@ -522,6 +643,7 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 		}
 		acct.passwordHash = passwordHash
 		acct.HasPassword = true
+		acct.Active = true
 		acct.UpdatedAt = nowMs
 		acct.Revision++
 		fam, err := m.createFamilyTx(ctx, tx, acct, ci, deviceID, now)
@@ -545,39 +667,71 @@ func (m *Manager) AcceptInvitation(ctx context.Context, token, password string, 
 	return session, nil
 }
 
-// CanSwitchToMulti requires every active account to have a password and no
-// pending invitation for an active account.
-func (m *Manager) CanSwitchToMulti(ctx context.Context) error {
-	var err error
-	readErr := m.db.Read(ctx, func(tx storage.Tx) error {
-		err = m.CanSwitchToMultiTx(ctx, tx)
-		return err
-	})
-	if readErr != nil {
-		return normalizeErr(readErr)
+// ClearPassword clears the caller's password when the caller is the only
+// account row. CurrentPassword must match when the account has a password;
+// an already-passwordless account is rejected. The current session family is
+// kept and the clear is audited as password_cleared.
+func (m *Manager) ClearPassword(ctx context.Context, ac AuthContext, currentPassword string, ci ClientInfo) error {
+	if ac.Account.ID == "" {
+		return apperr.Unauthorized("missing session")
 	}
-	return normalizeErr(err)
-}
-
-// CanSwitchToMultiTx is the transaction-scoped switch check used by system
-// config patch validators so the check and the mode write are atomic.
-func (m *Manager) CanSwitchToMultiTx(ctx context.Context, tx storage.Tx) error {
-	nowMs := m.now().UnixMilli()
-	// Accounts dormant from a previous multi -> single switch do not block the
-	// return to multi; they were a valid multi state before being dormant.
-	var passwordless, pending int64
-	if err := tx.QueryRow(ctx,
-		`SELECT COUNT(*) FROM account WHERE active = 1 AND password_hash = '' AND id NOT IN (SELECT account_id FROM auth_dormant)`,
-	).Scan(&passwordless); err != nil {
-		return err
-	}
-	if err := tx.QueryRow(ctx,
-		`SELECT COUNT(*) FROM invitation i JOIN account a ON a.id = i.account_id WHERE i.accepted_at = 0 AND i.expires_at > ? AND a.active = 1 AND i.account_id NOT IN (SELECT account_id FROM auth_dormant)`,
-		nowMs).Scan(&pending); err != nil {
-		return err
-	}
-	if passwordless == 0 && pending == 0 {
+	var acct accountRow
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		a, err := loadAccount(ctx, tx, ac.Account.ID)
+		if errors.Is(err, storage.ErrNoRows) {
+			return apperr.Unauthorized("invalid session")
+		}
+		if err != nil {
+			return err
+		}
+		if !a.Active {
+			return apperr.Forbidden("account is inactive")
+		}
+		if err := checkClearPasswordTx(ctx, tx, a); err != nil {
+			return err
+		}
+		acct = a
 		return nil
+	})
+	if err != nil {
+		return normalizeErr(err)
 	}
-	return apperr.Conflict(fmt.Sprintf("cannot switch to multi mode: %d active account(s) have no password and %d pending invitation(s) remain", passwordless, pending), nil)
+	key := throttleKey(actionClearPassword, ac.Account.ID, ci.IP)
+	if err := m.throttle.Allow(key); err != nil {
+		return err
+	}
+	if !verifyPassword(acct.passwordHash, currentPassword) {
+		m.throttle.RecordFailure(key)
+		return apperr.Unauthorized("current password is incorrect")
+	}
+	nowMs := m.nowMs()
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		matched, err := storage.ExecCAS(ctx, tx,
+			`UPDATE account SET password_hash = '', updated_at = ?, revision = revision + 1 WHERE id = ? AND revision = ?`,
+			nowMs, acct.ID, acct.Revision)
+		if err != nil {
+			return err
+		}
+		if !matched {
+			cur, lerr := loadAccount(ctx, tx, acct.ID)
+			if lerr != nil {
+				if errors.Is(lerr, storage.ErrNoRows) {
+					return apperr.Unauthorized("invalid session")
+				}
+				return lerr
+			}
+			return apperr.Conflict("account was modified concurrently", cur.Account)
+		}
+		detail := map[string]any{"self": true}
+		if ac.FamilyID != "" {
+			detail["family_id"] = ac.FamilyID
+		}
+		m.auditTx(ctx, tx, acct.ID, AuditEventPasswordCleared, detail)
+		return nil
+	})
+	if err != nil {
+		return normalizeErr(err)
+	}
+	m.throttle.Reset(key)
+	return nil
 }

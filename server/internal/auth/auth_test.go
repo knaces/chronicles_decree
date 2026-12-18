@@ -56,20 +56,13 @@ func testPolicy() Policy {
 
 func openTestManager(t *testing.T, policy Policy) (*Manager, *storage.DB, *fakeClock) {
 	t.Helper()
-	return openTestManagerMode(t, policy, ModeMulti)
-}
-
-func openTestManagerMode(t *testing.T, policy Policy, mode string) (*Manager, *storage.DB, *fakeClock) {
-	t.Helper()
 	db, err := storage.Open(context.Background(), filepath.Join(t.TempDir(), "system.db"), storage.System)
 	if err != nil {
 		t.Fatalf("open storage: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	clock := newFakeClock(testBaseTime)
-	m, err := Open(db, policy, clock.Now, func(context.Context) (string, error) {
-		return mode, nil
-	})
+	m, err := Open(db, policy, clock.Now)
 	if err != nil {
 		t.Fatalf("open auth: %v", err)
 	}
@@ -148,15 +141,16 @@ func requireCode(t *testing.T, err error, code apperr.Code) *apperr.Error {
 	return e
 }
 
-// inviteAndAccept creates a passwordless account, invites it, and accepts with
-// password, returning the accepted session and the resulting account id.
-func inviteAndAccept(t *testing.T, m *Manager, username, password string, isAdmin bool, ci ClientInfo) (Session, string) {
+// inviteAndAccept creates an inactive invited account on behalf of actor,
+// invites it, and accepts with password, returning the accepted session and
+// the resulting account id.
+func inviteAndAccept(t *testing.T, m *Manager, actor AuthContext, username, password string, isAdmin bool, ci ClientInfo) (Session, string) {
 	t.Helper()
-	acct, err := m.CreateAccount(ctx(), username, isAdmin)
+	acct, err := m.CreateAccount(ctx(), actor, CreateAccountParams{Username: username, IsAdmin: isAdmin, Invite: true})
 	if err != nil {
 		t.Fatalf("create account %s: %v", username, err)
 	}
-	inv, err := m.CreateInvitation(ctx(), acct.ID)
+	inv, err := m.CreateInvitation(ctx(), actor, acct.ID)
 	if err != nil {
 		t.Fatalf("create invitation %s: %v", username, err)
 	}
@@ -192,9 +186,7 @@ func TestOpenSigningKeyAndDefaults(t *testing.T) {
 		t.Fatalf("active key id mismatch: %q vs %q", m.activeSigningKeyID(), keyID)
 	}
 	// Re-open on the same DB reuses the active key (no new row).
-	m2, err := Open(m.db, testPolicy(), clock.Now, func(context.Context) (string, error) {
-		return ModeMulti, nil
-	})
+	m2, err := Open(m.db, testPolicy(), clock.Now)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
@@ -779,23 +771,43 @@ func TestAdminAccountRules(t *testing.T) {
 	sAdmin := setupAdmin(t, m, ci)
 	adminAc := authenticate(t, m, sAdmin, ci)
 
-	// CreateAccount normalizes username and creates passwordless active row.
-	bob, err := m.CreateAccount(ctx(), "  BoB ", false)
+	// Invite creates an inactive passwordless row; active creation requires a
+	// password; actor_password is rejected when the actor has a password.
+	bob, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "  BoB ", Invite: true})
 	if err != nil {
 		t.Fatalf("create bob: %v", err)
 	}
-	if bob.Username != "bob" || bob.IsAdmin || !bob.Active || bob.HasPassword || bob.Revision != 1 {
-		t.Fatalf("unexpected created account: %+v", bob)
+	if bob.Username != "bob" || bob.IsAdmin || bob.Active || bob.HasPassword || bob.Revision != 1 {
+		t.Fatalf("unexpected invited account: %+v", bob)
 	}
-	if _, err := m.CreateAccount(ctx(), "BOB", false); !apperr.Is(err, apperr.CodeConflict) {
+	if _, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "BOB", Invite: true}); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("duplicate username should conflict: %v", err)
 	}
-	if _, err := m.CreateAccount(ctx(), "", false); !apperr.Is(err, apperr.CodeValidation) {
+	if _, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "", Invite: true}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("empty username should validate: %v", err)
+	}
+	if _, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "nopass"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("active account without password should validate: %v", err)
+	}
+	if _, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "shortpass", Password: "short"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("short active password should validate: %v", err)
+	}
+	if _, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "invitewithpass", Invite: true, Password: "whatever1"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("invite with password should validate: %v", err)
+	}
+	if _, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "actorextra", Invite: true, ActorPassword: "whatever1"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("actor_password with passworded actor should validate: %v", err)
+	}
+	active, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "active", Password: "activepass1"})
+	if err != nil {
+		t.Fatalf("create active account: %v", err)
+	}
+	if !active.Active || !active.HasPassword || active.IsAdmin {
+		t.Fatalf("unexpected active account: %+v", active)
 	}
 
 	// Non-admin actor cannot update or delete accounts.
-	carolSess, carolID := inviteAndAccept(t, m, "carol", "carolpass1", false, ci)
+	carolSess, carolID := inviteAndAccept(t, m, adminAc, "carol", "carolpass1", false, ci)
 	carolAc := authenticate(t, m, carolSess, ci)
 	if _, err := m.UpdateAccount(ctx(), carolAc, bob.ID, bob.Revision, AccountPatch{IsAdmin: ptrBool(true)}); !apperr.Is(err, apperr.CodeForbidden) {
 		t.Fatalf("non-admin update should be forbidden: %v", err)
@@ -832,23 +844,27 @@ func TestAdminAccountRules(t *testing.T) {
 		t.Fatalf("missing account should not be found: %v", err)
 	}
 
-	// Last active admin guards: self demote, self deactivate, self delete.
+	// Self guards: self demote, self deactivate, self delete are rejected.
 	if _, err := m.UpdateAccount(ctx(), adminAc, sAdmin.Account.ID, sAdmin.Account.Revision, AccountPatch{IsAdmin: ptrBool(false)}); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("demoting last admin should conflict: %v", err)
+		t.Fatalf("self demote should conflict: %v", err)
 	}
 	if _, err := m.UpdateAccount(ctx(), adminAc, sAdmin.Account.ID, sAdmin.Account.Revision, AccountPatch{Active: ptrBool(false)}); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("deactivating last admin should conflict: %v", err)
+		t.Fatalf("self deactivate should conflict: %v", err)
 	}
 	if err := m.DeleteAccount(ctx(), adminAc, sAdmin.Account.ID, sAdmin.Account.Revision); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("deleting last admin should conflict: %v", err)
+		t.Fatalf("self delete should conflict: %v", err)
 	}
-	// Password reset revokes families and drops pending invitations.
+	// Password reset revokes families; activation requires a password.
 	bobNow, err := m.UpdateAccount(ctx(), adminAc, bob.ID, updated.Revision, AccountPatch{Password: ptrString("bobpassword1"), Username: nil, IsAdmin: ptrBool(false)})
 	if err != nil {
 		t.Fatalf("reset bob password: %v", err)
 	}
-	if !bobNow.HasPassword || bobNow.Revision != 3 {
+	if !bobNow.HasPassword || bobNow.Active || bobNow.Revision != 3 {
 		t.Fatalf("unexpected bob after password reset: %+v", bobNow)
+	}
+	bobOn, err := m.UpdateAccount(ctx(), adminAc, bob.ID, bobNow.Revision, AccountPatch{Active: ptrBool(true)})
+	if err != nil || !bobOn.Active || bobOn.Revision != 4 {
+		t.Fatalf("activate bob = %+v, %v", bobOn, err)
 	}
 	bobSess, err := m.Login(ctx(), "robert", "bobpassword1", ci)
 	if err != nil {
@@ -856,7 +872,7 @@ func TestAdminAccountRules(t *testing.T) {
 	}
 	// Deactivation revokes families and blocks login.
 	bobAc := authenticate(t, m, bobSess, ci)
-	bobOff, err := m.UpdateAccount(ctx(), adminAc, bob.ID, bobNow.Revision, AccountPatch{Active: ptrBool(false)})
+	bobOff, err := m.UpdateAccount(ctx(), adminAc, bob.ID, bobOn.Revision, AccountPatch{Active: ptrBool(false)})
 	if err != nil {
 		t.Fatalf("deactivate bob: %v", err)
 	}
@@ -870,16 +886,17 @@ func TestAdminAccountRules(t *testing.T) {
 		t.Fatalf("deactivated account login should be unauthorized: %v", err)
 	}
 	// Reactivate.
-	if _, err := m.UpdateAccount(ctx(), adminAc, bob.ID, bobOff.Revision, AccountPatch{Active: ptrBool(true)}); err != nil {
-		t.Fatalf("reactivate bob: %v", err)
+	bobOn2, err := m.UpdateAccount(ctx(), adminAc, bob.ID, bobOff.Revision, AccountPatch{Active: ptrBool(true)})
+	if err != nil || !bobOn2.Active {
+		t.Fatalf("reactivate bob = %+v, %v", bobOn2, err)
 	}
 
 	// Pending invitation is dropped by admin password reset.
-	erin, err := m.CreateAccount(ctx(), "erin", false)
+	erin, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "erin", Invite: true})
 	if err != nil {
 		t.Fatalf("create erin: %v", err)
 	}
-	erinInv, err := m.CreateInvitation(ctx(), erin.ID)
+	erinInv, err := m.CreateInvitation(ctx(), adminAc, erin.ID)
 	if err != nil {
 		t.Fatalf("invite erin: %v", err)
 	}
@@ -902,8 +919,7 @@ func TestAdminAccountRules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("login robert: %v", err)
 	}
-	bobRev := dbInt(t, m, `SELECT revision FROM account WHERE id = ?`, bob.ID)
-	promoted, err := m.UpdateAccount(ctx(), adminAc, bob.ID, bobRev, AccountPatch{IsAdmin: ptrBool(true)})
+	promoted, err := m.UpdateAccount(ctx(), adminAc, bob.ID, bobOn2.Revision, AccountPatch{IsAdmin: ptrBool(true)})
 	if err != nil {
 		t.Fatalf("promote robert: %v", err)
 	}
@@ -918,7 +934,7 @@ func TestAdminAccountRules(t *testing.T) {
 	if demoted.IsAdmin {
 		t.Fatal("original admin was not demoted")
 	}
-	// Now robert is the last active admin; cannot delete self.
+	// Now robert is the last active admin; self delete is rejected.
 	lastRev := dbInt(t, m, `SELECT revision FROM account WHERE id = ?`, bob.ID)
 	if err := m.DeleteAccount(ctx(), robertAc, bob.ID, lastRev); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("deleting last admin should conflict: %v", err)
@@ -959,20 +975,54 @@ func TestInvitations(t *testing.T) {
 	m, _, clock := openTestManager(t, testPolicy())
 	ci := testCI()
 
-	if _, err := m.CreateInvitation(ctx(), "missing"); !apperr.Is(err, apperr.CodeNotFound) {
-		t.Fatalf("invite missing account: %v", err)
+	// Passwordless acting admin cannot create invitations.
+	mPwless, _, _ := openTestManager(t, testPolicy())
+	pwlessSess, err := mPwless.Setup(ctx(), "local", "", ci)
+	if err != nil {
+		t.Fatalf("passwordless setup: %v", err)
 	}
-	// Account with password cannot be invited.
-	adminSess := setupAdmin(t, m, ci)
-	if _, err := m.CreateInvitation(ctx(), adminSess.Account.ID); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("invite account with password should conflict: %v", err)
+	pwlessAc := authenticate(t, mPwless, pwlessSess, ci)
+	if _, err := mPwless.CreateInvitation(ctx(), pwlessAc, pwlessSess.Account.ID); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("invite by passwordless admin = %v, want conflict", err)
 	}
 
-	acct, err := m.CreateAccount(ctx(), "bob", false)
+	adminSess := setupAdmin(t, m, ci)
+	adminAc := authenticate(t, m, adminSess, ci)
+	if _, err := m.CreateInvitation(ctx(), adminAc, "missing"); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("invite missing account: %v", err)
+	}
+	// Active or passworded accounts cannot be invited.
+	if _, err := m.CreateInvitation(ctx(), adminAc, adminSess.Account.ID); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("invite account with password should conflict: %v", err)
+	}
+	activePwless, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "activepwless", Invite: true})
+	if err != nil {
+		t.Fatalf("create activepwless: %v", err)
+	}
+	if err := m.db.Write(ctx(), func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx(), `UPDATE account SET active = 1 WHERE id = ?`, activePwless.ID)
+		return err
+	}); err != nil {
+		t.Fatalf("activate passwordless account: %v", err)
+	}
+	if _, err := m.CreateInvitation(ctx(), adminAc, activePwless.ID); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("invite active passwordless account should conflict: %v", err)
+	}
+	if err := m.db.Write(ctx(), func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx(), `DELETE FROM account WHERE id = ?`, activePwless.ID)
+		return err
+	}); err != nil {
+		t.Fatalf("cleanup activepwless: %v", err)
+	}
+
+	acct, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "bob", Invite: true})
 	if err != nil {
 		t.Fatalf("create bob: %v", err)
 	}
-	inv1, err := m.CreateInvitation(ctx(), acct.ID)
+	if acct.Active || acct.HasPassword {
+		t.Fatalf("invited account should be inactive passwordless: %+v", acct)
+	}
+	inv1, err := m.CreateInvitation(ctx(), adminAc, acct.ID)
 	if err != nil {
 		t.Fatalf("invite bob: %v", err)
 	}
@@ -991,7 +1041,7 @@ func TestInvitations(t *testing.T) {
 	}
 
 	// Creating another invitation replaces the prior pending one.
-	inv2, err := m.CreateInvitation(ctx(), acct.ID)
+	inv2, err := m.CreateInvitation(ctx(), adminAc, acct.ID)
 	if err != nil {
 		t.Fatalf("second invite: %v", err)
 	}
@@ -1020,8 +1070,8 @@ func TestInvitations(t *testing.T) {
 		t.Fatal("expired invitation should not be consumed")
 	}
 
-	// Fresh invitation accepted atomically.
-	inv3, err := m.CreateInvitation(ctx(), acct.ID)
+	// Fresh invitation accepted atomically: sets password and activates.
+	inv3, err := m.CreateInvitation(ctx(), adminAc, acct.ID)
 	if err != nil {
 		t.Fatalf("third invite: %v", err)
 	}
@@ -1029,7 +1079,7 @@ func TestInvitations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("accept invitation: %v", err)
 	}
-	if sess.Account.ID != acct.ID || !sess.Account.HasPassword || sess.DeviceID == "" {
+	if sess.Account.ID != acct.ID || !sess.Account.HasPassword || !sess.Account.Active || sess.DeviceID == "" {
 		t.Fatalf("unexpected accepted session: %+v", sess)
 	}
 	if sess.Account.Username != "bob" || sess.Account.IsAdmin {
@@ -1050,28 +1100,41 @@ func TestInvitations(t *testing.T) {
 		t.Fatalf("accepted session failed authenticate: %v", err)
 	}
 
-	// Invitation for inactive account is forbidden and not consumed.
-	carol, err := m.CreateAccount(ctx(), "carol", false)
+	// Invited inactive account accepts and activates; another active
+	// passwordless account blocks activation as a safety guard.
+	carol, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "carol", Invite: true})
 	if err != nil {
 		t.Fatalf("create carol: %v", err)
 	}
-	adminSess2, err := m.Login(ctx(), "admin", "password123", ci)
-	if err != nil {
-		t.Fatalf("login admin: %v", err)
-	}
-	adminAc := authenticate(t, m, adminSess2, ci)
-	if _, err := m.UpdateAccount(ctx(), adminAc, carol.ID, carol.Revision, AccountPatch{Active: ptrBool(false)}); err != nil {
-		t.Fatalf("deactivate carol: %v", err)
-	}
-	carolInv, err := m.CreateInvitation(ctx(), carol.ID)
+	carolInv, err := m.CreateInvitation(ctx(), adminAc, carol.ID)
 	if err != nil {
 		t.Fatalf("invite carol: %v", err)
 	}
-	if _, err := m.AcceptInvitation(ctx(), carolInv.Token, "carolpassword", ci); !apperr.Is(err, apperr.CodeForbidden) {
-		t.Fatalf("inactive invitation acceptance should be forbidden: %v", err)
+	dave, err := m.CreateAccount(ctx(), adminAc, CreateAccountParams{Username: "dave", Invite: true})
+	if err != nil {
+		t.Fatalf("create dave: %v", err)
+	}
+	if err := m.db.Write(ctx(), func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx(), `UPDATE account SET active = 1 WHERE id = ?`, dave.ID)
+		return err
+	}); err != nil {
+		t.Fatalf("force dave active passwordless: %v", err)
+	}
+	if _, err := m.AcceptInvitation(ctx(), carolInv.Token, "carolpassword", ci); !apperr.Is(err, apperr.CodeConflict) {
+		t.Fatalf("accept with another active passwordless account = %v, want conflict", err)
 	}
 	if n := dbCount(t, m, `SELECT COUNT(*) FROM invitation WHERE id = ? AND accepted_at = 0`, carolInv.ID); n != 1 {
-		t.Fatal("forbidden acceptance consumed invitation")
+		t.Fatal("conflicting acceptance consumed invitation")
+	}
+	if err := m.db.Write(ctx(), func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx(), `UPDATE account SET active = 0 WHERE id = ?`, dave.ID)
+		return err
+	}); err != nil {
+		t.Fatalf("deactivate dave: %v", err)
+	}
+	acceptedCarol, err := m.AcceptInvitation(ctx(), carolInv.Token, "carolpassword", ci)
+	if err != nil || !acceptedCarol.Account.Active || !acceptedCarol.Account.HasPassword {
+		t.Fatalf("carol acceptance = %+v, %v", acceptedCarol.Account, err)
 	}
 
 	// Invitation record surviving for an account that already has a password
@@ -1089,61 +1152,6 @@ func TestInvitations(t *testing.T) {
 	}
 	if _, err := m.AcceptInvitation(ctx(), dupToken, "anotherpassword", ci); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("accept for passworded account should conflict: %v", err)
-	}
-}
-
-func TestCanSwitchToMulti(t *testing.T) {
-	m, _, _ := openTestManager(t, testPolicy())
-	ci := testCI()
-	if err := m.CanSwitchToMulti(ctx()); err != nil {
-		t.Fatalf("empty install should allow multi: %v", err)
-	}
-	setupAdmin(t, m, ci)
-	if err := m.CanSwitchToMulti(ctx()); err != nil {
-		t.Fatalf("passworded admin should allow multi: %v", err)
-	}
-	pending, err := m.CreateAccount(ctx(), "pending", false)
-	if err != nil {
-		t.Fatalf("create pending: %v", err)
-	}
-	err = m.CanSwitchToMulti(ctx())
-	if !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("passwordless active account should block multi: %v", err)
-	}
-	if !strings.Contains(err.Error(), "no password") {
-		t.Fatalf("error should explain passwordless account: %v", err)
-	}
-	inv, err := m.CreateInvitation(ctx(), pending.ID)
-	if err != nil {
-		t.Fatalf("invite pending: %v", err)
-	}
-	if _, err := m.AcceptInvitation(ctx(), inv.Token, "pendingpass1", ci); err != nil {
-		t.Fatalf("accept pending: %v", err)
-	}
-	if err := m.CanSwitchToMulti(ctx()); err != nil {
-		t.Fatalf("all passworded should allow multi: %v", err)
-	}
-	// A passwordless inactive account with a pending invitation does not block.
-	inactive, err := m.CreateAccount(ctx(), "inactive", false)
-	if err != nil {
-		t.Fatalf("create inactive: %v", err)
-	}
-	if err := m.CanSwitchToMulti(ctx()); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("passwordless active account should block: %v", err)
-	}
-	adminSess, err := m.Login(ctx(), "admin", "password123", ci)
-	if err != nil {
-		t.Fatalf("login admin: %v", err)
-	}
-	adminAc := authenticate(t, m, adminSess, ci)
-	if _, err := m.UpdateAccount(ctx(), adminAc, inactive.ID, inactive.Revision, AccountPatch{Active: ptrBool(false)}); err != nil {
-		t.Fatalf("deactivate inactive: %v", err)
-	}
-	if _, err := m.CreateInvitation(ctx(), inactive.ID); err != nil {
-		t.Fatalf("invite inactive: %v", err)
-	}
-	if err := m.CanSwitchToMulti(ctx()); err != nil {
-		t.Fatalf("inactive passwordless account should not block multi: %v", err)
 	}
 }
 
@@ -1240,11 +1248,11 @@ func TestThrottle(t *testing.T) {
 	clock.Advance(2*time.Minute + time.Second)
 
 	// Invitation acceptance is throttled keyed by account+ip.
-	acct, err := m.CreateAccount(ctx(), "invitee", false)
+	acct, err := m.CreateAccount(ctx(), ac, CreateAccountParams{Username: "invitee", Invite: true})
 	if err != nil {
 		t.Fatalf("create invitee: %v", err)
 	}
-	inv, err := m.CreateInvitation(ctx(), acct.ID)
+	inv, err := m.CreateInvitation(ctx(), ac, acct.ID)
 	if err != nil {
 		t.Fatalf("invite: %v", err)
 	}

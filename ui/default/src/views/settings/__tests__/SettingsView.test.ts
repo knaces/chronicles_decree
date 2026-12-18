@@ -160,17 +160,28 @@ describe('SettingsView close affordance and dirty guard', () => {
 
 describe('SettingsView vendor navigation and overlay shell', () => {
   it('renders the grouped settings navigation with vendor PanelMenu', async () => {
-    h.route.params = { tab: 'profile' };
-    h.route.path = '/settings/profile';
+    h.route.params = { tab: 'defaults' };
+    h.route.path = '/settings/defaults';
     const wrapper = mount(SettingsView, { global: { plugins: [openVueTestPlugin] } });
     await flushPromises();
     const nav = wrapper.find('[aria-label="Settings sections"]');
     expect(nav.exists()).toBe(true);
-    for (const label of ['Profile', 'Generation', 'Data', 'Account']) {
+    for (const label of ['Behavior', 'Generation', 'Data', 'Info']) {
       expect(nav.text()).toContain(label);
     }
     expect(nav.text()).not.toContain('Admin');
-    expect(nav.text()).toContain('Chat & Appearance');
+    expect(nav.text()).toContain('Defaults');
+    expect(nav.text()).toContain('Compression');
+    expect(nav.text()).toContain('Scroll');
+    expect(nav.text()).not.toContain('Chat & Appearance');
+    expect(nav.text()).not.toContain('Connections');
+    expect(wrapper.find('h1').text()).toBe('Defaults');
+  });
+
+  it('redirects unknown settings tabs to the defaults route', async () => {
+    mountSettings();
+    await flushPromises();
+    expect(h.replace).toHaveBeenCalledWith('/settings/defaults');
   });
 
   it('opens overlay mode without navigating routes and emits close when clean', async () => {
@@ -187,13 +198,14 @@ describe('SettingsView vendor navigation and overlay shell', () => {
     expect(h.push).not.toHaveBeenCalled();
   });
 
-  it('navigates overlay tabs locally through the PanelMenu command', async () => {
-    h.route.params = { tab: 'profile' };
+  it('defaults the overlay to the Defaults page and navigates tabs locally', async () => {
+    h.route.params = { tab: 'unknown' };
     const wrapper = mount(SettingsView, {
-      props: { overlay: true, initialTab: 'profile' },
+      props: { overlay: true },
       global: { plugins: [openVueTestPlugin] },
     });
     await flushPromises();
+    expect(wrapper.find('h1').text()).toBe('Defaults');
     const link = wrapper
       .findAll('a')
       .find((anchor) => anchor.text().trim() === 'Scroll');
@@ -215,9 +227,9 @@ describe('SettingsView vendor navigation and overlay shell', () => {
       },
     });
     try {
-      h.route.params = { tab: 'profile' };
+      h.route.params = { tab: 'defaults' };
       const wrapper = mount(SettingsView, {
-        props: { overlay: true, initialTab: 'profile' },
+        props: { overlay: true, initialTab: 'defaults' },
         global: { plugins: [openVueTestPlugin] },
       });
       await flushPromises();

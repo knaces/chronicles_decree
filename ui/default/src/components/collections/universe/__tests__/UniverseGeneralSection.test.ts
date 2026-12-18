@@ -98,8 +98,42 @@ describe('UniverseGeneralSection scenario expansion', () => {
     await removeFirst.trigger('click');
     await wrapper.vm.$nextTick();
 
-    expect(wrapper.findAll('button[aria-expanded]')).toHaveLength(1);
+    const scenarioToggles = wrapper
+      .findAll('button[aria-expanded]')
+      .filter((button) => ['A', 'B'].includes(button.attributes('aria-label') ?? ''));
+    expect(scenarioToggles).toHaveLength(1);
     expect(scenarioToggle(wrapper, 'A').attributes('aria-expanded')).toBe('true');
     expect(scenarioContent(wrapper, 'A').attributes('style') ?? '').not.toContain('display: none');
+  });
+
+  it('toggles all instruction set panels from the section header controls', async () => {
+    const draft = h.draft as Record<string, unknown>;
+    draft.data = {
+      scenarios: [],
+      instructions: [{ name: 'Set A', instructions: 'A instruction', scope: [] }],
+      post_instructions: [{ name: 'Post A', instructions: 'Post instruction', scope: [] }],
+    };
+    const wrapper = mount(UniverseGeneralSection, {
+      global: { plugins: [openVueTestPlugin] },
+    });
+    const panelToggle = (label: string) =>
+      wrapper
+        .findAll('button[aria-expanded]')
+        .find((button) => button.attributes('aria-label') === label);
+    expect(panelToggle('Set A')?.attributes('aria-expanded')).toBe('true');
+    expect(panelToggle('Post A')?.attributes('aria-expanded')).toBe('true');
+
+    const collapseSets = wrapper.find('button[aria-label="Collapse all instruction sets"]');
+    expect(collapseSets.exists()).toBe(true);
+    await collapseSets.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(panelToggle('Set A')?.attributes('aria-expanded')).toBe('false');
+    expect(panelToggle('Post A')?.attributes('aria-expanded')).toBe('true');
+
+    const expandSets = wrapper.find('button[aria-label="Expand all instruction sets"]');
+    expect(expandSets.exists()).toBe(true);
+    await expandSets.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(panelToggle('Set A')?.attributes('aria-expanded')).toBe('true');
   });
 });

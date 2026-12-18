@@ -60,6 +60,7 @@ import type {
   CollectionWorkspaceState,
   DirtyDraftSummary,
 } from './collections-core';
+import { normalizeCanonicalDraftValue } from './canonical-name';
 import { buildAccountUpdateRequest, expectedRevisionOf } from './settings-core';
 import type { AccountPatchInput } from './settings-core';
 import { asJsonObject, isConflictError, isRecord, toUiError } from './helpers';
@@ -183,7 +184,15 @@ const API_INPUT_KEYS = [
   'max_concurrency',
 ] as const;
 
-const SHEET_UPDATE_KEYS = ['name', 'data', 'persona', 'tags', 'created_by', 'version'] as const;
+const SHEET_UPDATE_KEYS = [
+  'name',
+  'data',
+  'persona',
+  'tags',
+  'created_by',
+  'created_date',
+  'version',
+] as const;
 
 function buildCardCreate(raw: Record<string, unknown>): CardInputStrict {
   const body: Record<string, unknown> = {
@@ -194,6 +203,8 @@ function buildCardCreate(raw: Record<string, unknown>): CardInputStrict {
   if (tags) body.tags = tags;
   const createdBy = optionalString(raw.created_by);
   if (createdBy) body.created_by = createdBy;
+  const createdDate = optionalString(raw.created_date);
+  if (createdDate) body.created_date = createdDate;
   const version = optionalString(raw.version);
   if (version) body.version = version;
   return body as unknown as CardInputStrict;
@@ -218,6 +229,8 @@ function buildSheetCreate(raw: Record<string, unknown>): SheetInputStrict {
   if (tags) body.tags = tags;
   const createdBy = optionalString(raw.created_by);
   if (createdBy) body.created_by = createdBy;
+  const createdDate = optionalString(raw.created_date);
+  if (createdDate) body.created_date = createdDate;
   const version = optionalString(raw.version);
   if (version) body.version = version;
   return body as unknown as SheetInputStrict;
@@ -240,6 +253,8 @@ function buildBookCreate(raw: Record<string, unknown>): BookInputStrict {
   const body: Record<string, unknown> = { name: str(raw.name) };
   const tags = optionalStringArray(raw.tags);
   if (tags) body.tags = tags;
+  const createdDate = optionalString(raw.created_date);
+  if (createdDate) body.created_date = createdDate;
   const version = optionalString(raw.version);
   if (version) body.version = version;
   return body as unknown as BookInputStrict;
@@ -456,6 +471,13 @@ const ADAPTERS: Partial<Record<CollectionKind, CollectionAdapter>> = {
         username: str(raw.username),
         is_admin: raw.is_admin === true,
       };
+      if (raw.invite === true) body.invite = true;
+      else if (typeof raw.password === 'string' && raw.password.length > 0) {
+        body.password = raw.password;
+      }
+      if (typeof raw.actor_password === 'string' && raw.actor_password.length > 0) {
+        body.actor_password = raw.actor_password;
+      }
       return sync.admin.accounts.create(body);
     },
     update: async (id, input) => {
@@ -465,6 +487,7 @@ const ADAPTERS: Partial<Record<CollectionKind, CollectionAdapter>> = {
       if (typeof raw.is_admin === 'boolean') patch.is_admin = raw.is_admin;
       if (typeof raw.active === 'boolean') patch.active = raw.active;
       if (typeof raw.password === 'string') patch.password = raw.password;
+      if (raw.clear_password === true) patch.clear_password = true;
       return sync.admin.accounts.update(
         id,
         buildAccountUpdateRequest(patch, input.expectedRevision),
@@ -681,7 +704,10 @@ export const useCollectionsStore = defineStore('collections', () => {
     }
     ws.creating = false;
     ws.selectedId = entity.id;
-    ws.draft = createDraft(entity.id, entity);
+    ws.draft = createDraft(
+      entity.id,
+      normalizeCanonicalDraftValue(kind, entity as Record<string, unknown>) as CollectionEntity,
+    );
     return ws.draft;
   }
 
@@ -692,7 +718,11 @@ export const useCollectionsStore = defineStore('collections', () => {
     const ws = workspace(kind);
     ws.creating = true;
     ws.selectedId = null;
-    ws.draft = createDraft(null, null, initial ?? {});
+    ws.draft = createDraft(
+      null,
+      null,
+      normalizeCanonicalDraftValue(kind, initial ?? {}, { isNew: true }),
+    );
     return ws.draft;
   }
 
@@ -761,7 +791,10 @@ export const useCollectionsStore = defineStore('collections', () => {
           if (typeof value === 'string' && value.trim().length > 0) body[key] = value;
         }
         const raw = await adapter.create(body);
-        saved = normalizeAdapterEntity(adapter, raw);
+        saved = normalizeCanonicalDraftValue(
+          kind,
+          normalizeAdapterEntity(adapter, raw) as Record<string, unknown>,
+        ) as CollectionEntity;
       } else {
         if (!adapter.update) {
           throw { message: `Updating ${kind} is not supported`, code: 'not_supported' } as UiError;
@@ -785,7 +818,10 @@ export const useCollectionsStore = defineStore('collections', () => {
           baseline,
           expectedRevision: entityRevision(draft.baseline),
         });
-        saved = normalizeAdapterEntity(adapter, raw);
+        saved = normalizeCanonicalDraftValue(
+          kind,
+          normalizeAdapterEntity(adapter, raw) as Record<string, unknown>,
+        ) as CollectionEntity;
       }
 
       if (ws.draft === draftRef) {
@@ -802,7 +838,13 @@ export const useCollectionsStore = defineStore('collections', () => {
       if (ws.draft === draftRef) {
         if (isConflictError(err)) {
           const ui = toUiError(err);
-          const current = asEntity(ui.current) ?? null;
+          const currentRaw = asEntity(ui.current) ?? null;
+          const current = currentRaw
+            ? (normalizeCanonicalDraftValue(
+                kind,
+                currentRaw as Record<string, unknown>,
+              ) as CollectionEntity)
+            : null;
           ws.draft = applySaveConflict(draftRef, err, current);
           resultError = ws.draft.error ?? ui;
         } else {
@@ -849,7 +891,11 @@ export const useCollectionsStore = defineStore('collections', () => {
       ws.error = ui;
       return false;
     }
-    if (ws.draft === draft) ws.draft = applyReloadFromCurrent(draft, current);
+    const normalizedCurrent = normalizeCanonicalDraftValue(
+      kind,
+      current as Record<string, unknown>,
+    ) as CollectionEntity;
+    if (ws.draft === draft) ws.draft = applyReloadFromCurrent(draft, normalizedCurrent);
     ws.error = null;
     return true;
   }

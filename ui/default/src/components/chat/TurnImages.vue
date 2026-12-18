@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Button, Message, Panel, Skeleton, useToast } from 'openvue';
-import { EyeIcon, RefreshIcon } from '@/design';
+import { ChevronDownIcon, ChevronRightIcon, EyeIcon, RefreshIcon } from '@/design';
 import { useChatStore, useMediaStore, type ImageRow } from '@/stores';
 
 const props = defineProps<{
@@ -102,6 +102,10 @@ function statusLabel(status: ImageRow['status']): string {
     :toggle-button-props="{ ariaLabel: expanded ? 'Collapse images' : 'Expand images' }"
     @update:collapsed="(collapsed: boolean) => { expanded = !collapsed; }"
   >
+    <template #toggleicon="{ collapsed }">
+      <ChevronRightIcon v-if="collapsed" width="14" height="14" aria-hidden="true" />
+      <ChevronDownIcon v-else width="14" height="14" aria-hidden="true" />
+    </template>
     <template #header>
       <div class="u-col u-gap-2" style="min-width: 0">
         <span style="font-size: 0.85rem; font-weight: 600">Images ({{ sortedImages.length }})</span>

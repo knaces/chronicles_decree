@@ -8,17 +8,25 @@ import type {
   Account,
   AuthStatusResponse,
   CapabilitiesResponse,
+  ClearPasswordRequestStrict,
   LoginRequestStrict,
   SetupRequestStrict,
   StepUpResponse,
 } from '../contracts/wire.generated';
+import {
+  autoLoginOf,
+  loginRequiredOf,
+  normalizeAuthMode,
+  userCountOf,
+} from './auth-modes';
 import { toUiError } from './helpers';
 import type { UiError } from './types';
 
 // Session/auth store: wraps sync status (worker-pushed), auth RPCs, and
 // capability/API mismatch errors. Subscribes to sync.status$ exactly once.
 // Server truth: SyncStatus carries account/authStatus/authMode/hasAccounts/
-// setupAllowed/needsSetup; there is no separate `user` shape.
+// setupAllowed/needsSetup; auth mode/loginRequired/autoLogin/userCount are
+// derived from account rows in AuthStatusResponse (never configured).
 
 const BOOTING_STATUS: SyncStatus = {
   state: 'booting',
@@ -60,9 +68,16 @@ export const useSessionStore = defineStore('session', () => {
   const account = computed<Account | null>(() => syncStatus.value.account);
   const authStatus = computed<AuthStatusResponse | null>(() => syncStatus.value.authStatus);
   const authenticated = computed(() => syncStatus.value.state === 'authenticated');
-  /** Auth mode; falls back to 'single' only until the first status arrives. */
-  const authMode = computed<string>(() => syncStatus.value.authMode ?? 'single');
-  const singleAccountId = computed<string>(() => syncStatus.value.authStatus?.single_account_id ?? '');
+  /** Auth mode derived from account rows; 'single' only until the first status arrives. */
+  const authMode = computed(() =>
+    normalizeAuthMode(
+      syncStatus.value.authStatus?.mode ?? syncStatus.value.authMode ?? 'single',
+    ),
+  );
+  // Derived-auth flags mirror AuthStatusResponse (never configured).
+  const loginRequired = computed(() => loginRequiredOf(authStatus.value));
+  const autoLogin = computed(() => autoLoginOf(authStatus.value));
+  const userCount = computed(() => userCountOf(authStatus.value));
   const hasAccounts = computed(() => syncStatus.value.hasAccounts);
   const setupAllowed = computed(() => syncStatus.value.setupAllowed);
   const needsSetup = computed(() => syncStatus.value.needsSetup);
@@ -149,7 +164,7 @@ export const useSessionStore = defineStore('session', () => {
     return ok !== null;
   }
 
-  /** First-account setup; single mode omits an empty password. */
+  /** First-account setup; blank password is omitted (passwordless auto-login admin). */
   async function setup(username: string, password: string): Promise<Account | null> {
     const body: SetupRequestStrict = password.length > 0 ? { username, password } : { username };
     const session = await runAuth(() => sync.auth.setup(body));
@@ -163,6 +178,17 @@ export const useSessionStore = defineStore('session', () => {
     const session = await runAuth(() => sync.auth.inviteAccept(body));
     if (session) sync.nudgeOutbox();
     return session ? session.account : null;
+  }
+
+  /** Clear the current account's password (sole-account auto-login); keeps the session. */
+  async function clearPassword(currentPassword: string): Promise<boolean> {
+    const body: ClearPasswordRequestStrict =
+      currentPassword.length > 0 ? { current_password: currentPassword } : {};
+    const ok = await runAuth(async () => {
+      await sync.account.password.clear(body);
+      return true;
+    });
+    return ok === true;
   }
 
   /** Re-authenticate the current session for step-up protected actions. */
@@ -182,7 +208,9 @@ export const useSessionStore = defineStore('session', () => {
     authStatus,
     authenticated,
     authMode,
-    singleAccountId,
+    loginRequired,
+    autoLogin,
+    userCount,
     hasAccounts,
     setupAllowed,
     needsSetup,
@@ -203,6 +231,7 @@ export const useSessionStore = defineStore('session', () => {
     logout,
     setup,
     inviteAccept,
+    clearPassword,
     stepUp,
     clearError,
   };

@@ -12,6 +12,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
 )
 
@@ -21,6 +22,13 @@ type templateItem struct {
 	display   string
 	universe  universe.PreparedCard
 	character character.PreparedSheet
+}
+
+func (t templateItem) fingerprint() string {
+	if t.kind == kindUniverse {
+		return t.universe.Fingerprint
+	}
+	return t.character.Fingerprint
 }
 
 // ValidateTemplates strictly loads every shipped universe/character template
@@ -200,4 +208,118 @@ func (s *Service) ImportTemplates(ctx context.Context, req TemplateImportRequest
 	}
 	warnings := []string{}
 	return TemplateImportResult{Tally: result.Tally, Unresolved: result.Unresolved, Warnings: warnings}, nil
+}
+
+// EnsureTemplatesSeeded materializes every shipped template not yet recorded
+// in the template seed store into the profile through the owning managers.
+// Existing entities are left untouched; each shipped template is recorded once
+// so a later user delete is never undone by reopening the space.
+func (s *Service) EnsureTemplatesSeeded(ctx context.Context) ([]Result, error) {
+	if len(s.templates) == 0 {
+		return nil, nil
+	}
+	if s.templateSeeds == nil {
+		return nil, fmt.Errorf("catalog: template seed store is required")
+	}
+	pending := make([]templateItem, 0, len(s.templates))
+	for _, tpl := range s.templates {
+		seeded, err := s.templateSeeds.TemplateSeeded(ctx, tpl.kind, tpl.name)
+		if err != nil {
+			return nil, err
+		}
+		if !seeded {
+			pending = append(pending, tpl)
+		}
+	}
+	if len(pending) == 0 {
+		return nil, nil
+	}
+	results := make([]Result, 0, len(pending))
+	err := s.db.Write(ctx, func(tx storage.Tx) error {
+		results = results[:0]
+		for i, tpl := range pending {
+			res, err := s.seedTemplateTx(ctx, tx, tpl, i)
+			if err != nil {
+				return err
+			}
+			results = append(results, res)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for i, res := range results {
+		if res.Action == library.ActionAdded && res.ID != "" {
+			s.publishItem(pending[i].kind, res.ID)
+		}
+	}
+	return results, nil
+}
+
+// ResetTemplatesTx re-imports every shipped template inside tx after the
+// profile reset hooks cleared libraries, recording each as seeded.
+func (s *Service) ResetTemplatesTx(ctx context.Context, tx storage.Tx) error {
+	if len(s.templates) == 0 {
+		return nil
+	}
+	if s.templateSeeds == nil {
+		return fmt.Errorf("catalog: template seed store is required")
+	}
+	for i, tpl := range s.templates {
+		if _, err := s.seedTemplateTx(ctx, tx, tpl, i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) seedTemplateTx(ctx context.Context, tx storage.Tx, tpl templateItem, index int) (Result, error) {
+	result := Result{Index: index, Name: tpl.name}
+	switch tpl.kind {
+	case kindUniverse:
+		card, err := s.universes.GetByNameTx(ctx, tx, tpl.name)
+		if err == nil {
+			result.Action = library.ActionDuplicate
+			result.ID = card.ID
+			if err := s.templateSeeds.MarkTemplateSeededTx(ctx, tx, tpl.kind, tpl.name, tpl.fingerprint()); err != nil {
+				return Result{}, err
+			}
+			return result, nil
+		}
+		if !apperr.Is(err, apperr.CodeNotFound) {
+			return Result{}, err
+		}
+		card, err = s.universes.CreateNamedTx(ctx, tx, tpl.universe)
+		if err != nil {
+			return Result{}, err
+		}
+		result.Action = library.ActionAdded
+		result.ID = card.ID
+	case kindCharacter:
+		sheet, err := s.characters.GetByNameTx(ctx, tx, tpl.name)
+		if err == nil {
+			result.Action = library.ActionDuplicate
+			result.ID = sheet.ID
+			if err := s.templateSeeds.MarkTemplateSeededTx(ctx, tx, tpl.kind, tpl.name, tpl.fingerprint()); err != nil {
+				return Result{}, err
+			}
+			return result, nil
+		}
+		if !apperr.Is(err, apperr.CodeNotFound) {
+			return Result{}, err
+		}
+		sheet, err = s.characters.CreateNamedTx(ctx, tx, tpl.character)
+		if err != nil {
+			return Result{}, err
+		}
+		result.Action = library.ActionAdded
+		result.ID = sheet.ID
+	default:
+		return Result{}, apperr.Validation("invalid template kind", tpl.kind)
+	}
+	if err := s.templateSeeds.MarkTemplateSeededTx(ctx, tx, tpl.kind, tpl.name, tpl.fingerprint()); err != nil {
+		return Result{}, err
+	}
+	return result, nil
 }

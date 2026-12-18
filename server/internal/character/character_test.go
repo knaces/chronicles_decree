@@ -9,6 +9,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/storage"
@@ -106,6 +107,54 @@ func TestCharacterCRUDAndIdentity(t *testing.T) {
 	}
 	if _, err := m.Get(ctx, sheet.ID); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("Get deleted = %v", err)
+	}
+}
+
+func TestCharacterCreatedDate(t *testing.T) {
+	t.Parallel()
+	m := newManager(t, character.Hooks{})
+	ctx := context.Background()
+
+	code2024, err := identity.CodeForDate("2024-02-29")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dated, err := m.Create(ctx, character.SheetInput{Name: "Dated", CreatedDate: "2024-02-29"})
+	if err != nil || dated.Name != code2024+"_Dated" || dated.DisplayName != "Dated" || dated.CreatedDate != "2024-02-29" {
+		t.Fatalf("dated create = %+v, %v", dated, err)
+	}
+	today, err := m.Create(ctx, character.SheetInput{Name: "Today"})
+	if err != nil || today.Name != "7L7_Today" || today.CreatedDate != "2026-11-15" {
+		t.Fatalf("today create = %+v, %v", today, err)
+	}
+	if got, err := m.Get(ctx, dated.ID); err != nil || got.CreatedDate != "2024-02-29" {
+		t.Fatalf("Get created_date = %+v, %v", got, err)
+	}
+	code2025, err := identity.CodeForDate("2025-01-02")
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := m.Update(ctx, dated.ID, 1, character.SheetInput{Name: "Dated", CreatedDate: "2025-01-02"})
+	if err != nil || moved.Name != code2025+"_Dated" || moved.CreatedDate != "2025-01-02" {
+		t.Fatalf("update date = %+v, %v", moved, err)
+	}
+	kept, err := m.Update(ctx, dated.ID, 2, character.SheetInput{Name: "7L7_Dated Renamed"})
+	if err != nil || kept.Name != code2025+"_Dated Renamed" || kept.DisplayName != "Dated Renamed" || kept.CreatedDate != "2025-01-02" {
+		t.Fatalf("update keep code = %+v, %v", kept, err)
+	}
+	if _, err := m.Create(ctx, character.SheetInput{Name: "  ", CreatedDate: "2026-03-04"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("blank create = %v", err)
+	}
+	if _, err := m.Update(ctx, dated.ID, 3, character.SheetInput{Name: " ", CreatedDate: "2026-03-04"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("blank update = %v", err)
+	}
+	for _, bad := range []string{"2024-02-30", "2024-1-2", "1999-12-31", "2100-01-01", "nope"} {
+		if _, err := m.Create(ctx, character.SheetInput{Name: "Bad Date", CreatedDate: bad}); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("create invalid date %q = %v, want validation", bad, err)
+		}
+		if _, err := m.Update(ctx, dated.ID, 3, character.SheetInput{Name: "Dated", CreatedDate: bad}); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("update invalid date %q = %v, want validation", bad, err)
+		}
 	}
 }
 

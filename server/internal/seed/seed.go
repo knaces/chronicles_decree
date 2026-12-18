@@ -101,6 +101,41 @@ type provRow struct {
 
 const promptbookUnitID = "promptbook"
 
+const templatesUnitID = "templates"
+
+func templateSeedPath(kind, name string) string {
+	return templatesUnitID + "." + kind + "." + name
+}
+
+// TemplateSeeded reports whether a shipped template was materialized into the
+// profile by the one-time template seeding pass.
+func (m *Manager) TemplateSeeded(ctx context.Context, kind, name string) (bool, error) {
+	found := false
+	path := templateSeedPath(kind, name)
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		var one int
+		err := tx.QueryRow(ctx,
+			`SELECT 1 FROM seed_provenance WHERE unit = ? AND path = ?`, templatesUnitID, path,
+		).Scan(&one)
+		if errors.Is(err, storage.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		return nil
+	})
+	return found, err
+}
+
+// MarkTemplateSeededTx records a shipped template as materialized inside tx so
+// later opens skip it even if the user deletes the resulting entity.
+func (m *Manager) MarkTemplateSeededTx(ctx context.Context, tx storage.Tx, kind, name, fingerprint string) error {
+	return m.upsertProvenanceTx(ctx, tx, templatesUnitID, templateSeedPath(kind, name),
+		"seeded", "shipped", fingerprint, m.clock().UnixMilli())
+}
+
 type promptbookSeedPlan struct {
 	seed     defaults.PromptbookSeed
 	path     string

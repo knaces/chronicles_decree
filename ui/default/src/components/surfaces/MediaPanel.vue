@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { Button, Message, Panel, Skeleton } from 'openvue';
+import { ChevronDownIcon, ChevronRightIcon } from '@/design';
 import { useChatStore, useMediaStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces';
 import ImageCard from '../media/ImageCard.vue';
@@ -150,6 +151,10 @@ watch(
           :collapsed="isCollapsed(group.key)"
           @update:collapsed="(collapsed: boolean) => setGroupCollapsed(group.key, collapsed)"
         >
+          <template #toggleicon="{ collapsed }">
+            <ChevronRightIcon v-if="collapsed" width="14" height="14" aria-hidden="true" />
+            <ChevronDownIcon v-else width="14" height="14" aria-hidden="true" />
+          </template>
           <template #header>
             <div class="u-flex u-gap-2" style="align-items: baseline; min-width: 0">
               <strong class="u-truncate" style="font-size: 0.85rem">{{ groupTitle(group) }}</strong>

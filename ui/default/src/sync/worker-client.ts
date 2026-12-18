@@ -11,6 +11,7 @@ import type {
   TabToWorkerMessage,
   WorkerToTabMessage,
 } from './worker-rpc';
+import { toCloneSafe } from './worker-core';
 
 // Tab-side SharedWorker connection: request/response correlation with timeout,
 // status push subscription, and worker recreation on transport errors.
@@ -190,6 +191,22 @@ export class WorkerClient {
   /** Send one RPC; recreates the worker after an error on the next call. */
   rpc<T = unknown>(method: string, params?: unknown): Promise<T> {
     return new Promise<T>((resolve, reject) => {
+      let safeParams: unknown;
+      try {
+        safeParams = toCloneSafe(params, 'params');
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        reject(
+          new ApiError({
+            status: 0,
+            code: 'invalid_params',
+            message: `Sync worker request "${method}" has non-serializable params: ${message}`,
+            retryable: false,
+            network: false,
+          }),
+        );
+        return;
+      }
       let port: MessagePort;
       try {
         port = this.ensureConnected();
@@ -217,7 +234,7 @@ export class WorkerClient {
         reject,
         timer,
       });
-      const request: RpcRequest = { kind: 'rpc', id, method, params };
+      const request: RpcRequest = { kind: 'rpc', id, method, params: safeParams };
       try {
         port.postMessage(request);
       } catch (err) {
@@ -227,6 +244,21 @@ export class WorkerClient {
           this.pending.delete(id);
         }
         const message = err instanceof Error ? err.message : String(err);
+        const errorName =
+          typeof err === 'object' && err !== null ? (err as { name?: unknown }).name : undefined;
+        if (errorName === 'DataCloneError') {
+          // Never tear down the port for a payload the sanitizer could not convert.
+          reject(
+            new ApiError({
+              status: 0,
+              code: 'invalid_params',
+              message: `Sync worker request "${method}" params could not be cloned: ${message}`,
+              retryable: false,
+              network: false,
+            }),
+          );
+          return;
+        }
         const failure = new ApiError({
           status: 0,
           code: 'worker_error',

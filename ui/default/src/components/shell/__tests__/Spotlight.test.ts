@@ -26,7 +26,20 @@ vi.mock('vue-router', () => {
 vi.mock('@/stores', () => {
   const chats = { sortedChats: [] };
   const jobs = { toggleDock: vi.fn() };
-  const session = { isAdmin: false, authMode: 'single', account: null };
+  const session = {
+    isAdmin: false,
+    authMode: 'single',
+    authStatus: {
+      mode: 'single',
+      has_accounts: true,
+      user_count: 1,
+      login_required: false,
+      auto_login: true,
+      setup_allowed: false,
+      authenticated: true,
+    },
+    account: null,
+  };
   const ui = reactive({
     layout: { leftRailOpen: true, rightRailOpen: true },
     toggleRail: vi.fn(async () => undefined),
@@ -62,14 +75,25 @@ vi.mock('@/app/settings-overlay', () => ({
   openSettingsOverlay: vi.fn(),
 }));
 
-vi.mock('@/components/shell/navigation', () => ({
-  PRIMARY_DESTINATIONS: [
+vi.mock('@/components/shell/navigation', () => {
+  const destinations = [
     { id: 'home', label: 'Home', description: 'Landing', keywords: 'home', to: '/' },
     { id: 'library', label: 'Library', description: 'Library', keywords: 'library', to: '/library/universes' },
-  ],
-  NAV_ACTIONS: [],
-  settingsNavTabs: () => [],
-}));
+    { id: 'new-chat', label: 'New chat', description: 'Start a new chat', keywords: 'new', to: { path: '/', query: { new: '1' } } },
+  ];
+  return {
+    NAV_DESTINATIONS: destinations,
+    PRIMARY_DESTINATIONS: destinations.slice(1),
+    navDestinationsFor: () => destinations,
+    NAV_ACTIONS: [],
+    settingsNavTabs: () => [],
+    settingsOverlaySlug: (path: string) => {
+      if (path === '/settings') return '';
+      const match = /^\/settings\/([^/?#]+)/.exec(path);
+      return match ? match[1] : null;
+    },
+  };
+});
 
 import Spotlight from '../Spotlight.vue';
 import { openVueTestPlugin } from '@/components/chat/__tests__/a11y-fixtures';

@@ -17,6 +17,7 @@ import type { JsonObject } from '@/contracts/common';
 import type { UiError } from '@/stores';
 import { useAppTheme } from '@/composables/useAppTheme';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
+import { derivedAuthSummary } from '@/app/auth-modes';
 import SeedBadge from '@/components/settings/SeedBadge.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
@@ -410,12 +411,12 @@ onMounted(() => {
             <dd>{{ session.displayName || 'n/a' }} ({{ session.account?.username ?? 'n/a' }})</dd>
             <dt>Role</dt>
             <dd>{{ session.account ? (session.account.is_admin ? 'admin' : 'user') : 'none' }}</dd>
-            <dt>Auth mode</dt>
-            <dd>{{ session.authMode === 'multi' ? 'Multi-user mode' : 'Single-user mode' }}</dd>
+            <dt>Auth</dt>
+            <dd>{{ derivedAuthSummary(session) }}</dd>
           </dl>
           <span class="u-muted" style="font-size: 0.8rem">
             Password, sessions, and profile reset live on the
-            <RouterLink to="/settings/account">Account page</RouterLink>. Profile regex rules live on
+            <RouterLink to="/account">Account page</RouterLink>. Profile regex rules live on
             the <RouterLink to="/settings/regex">Regex page</RouterLink>.
           </span>
         </div>

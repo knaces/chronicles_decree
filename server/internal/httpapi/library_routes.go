@@ -72,6 +72,8 @@ func RegisterLibraryRoutes(reg *Registry, deps Deps) {
 		"Update a lorebook entry with revision CAS", AccessSession, h.updateLorebookEntry)
 	Register[LibraryDeleteRequest, Empty](reg, http.MethodDelete, "/lorebooks/{id}/entries/{entryId}",
 		"Delete a lorebook entry with revision CAS", AccessSession, h.deleteLorebookEntry)
+	Register[LorebookEntriesReorderRequest, LorebookEntriesResponse](reg, http.MethodPost, "/lorebooks/{id}/entries/reorder",
+		"Reorder a lorebook's entries (complete id permutation with book revision CAS)", AccessSession, h.reorderLorebookEntries)
 
 	// Promptbook.
 	Register[NoRequest, PromptbookEntriesResponse](reg, http.MethodGet, "/promptbook",
@@ -287,6 +289,51 @@ func (h *handlers) deleteLorebookEntry(c *Call, req LibraryDeleteRequest) (Empty
 		return Empty{}, err
 	}
 	return Empty{}, nil
+}
+
+func (h *handlers) reorderLorebookEntries(c *Call, req LorebookEntriesReorderRequest) (LorebookEntriesResponse, error) {
+	bookID := c.Params["id"]
+	book, err := c.Space.Lorebooks.GetBook(c.Context, bookID)
+	if err != nil {
+		return LorebookEntriesResponse{}, err
+	}
+	if book.Revision != req.ExpectedRevision {
+		return LorebookEntriesResponse{}, apperr.Conflict("lorebook revision conflict", book)
+	}
+	entries, err := c.Space.Lorebooks.ListEntries(c.Context, book.ID)
+	if err != nil {
+		return LorebookEntriesResponse{}, err
+	}
+	if err := validateEntryReorder(req.EntryIDs, entries); err != nil {
+		return LorebookEntriesResponse{}, err
+	}
+	updated, err := c.Space.Lorebooks.ReorderEntries(c.Context, book.ID, req.EntryIDs, req.ExpectedRevision)
+	if err != nil {
+		return LorebookEntriesResponse{}, err
+	}
+	return LorebookEntriesResponse{Entries: updated}, nil
+}
+
+func validateEntryReorder(ids []string, entries []lorebook.EntryRecord) error {
+	if len(ids) != len(entries) {
+		return apperr.Validation("entry_ids must list every entry id exactly once", "entry_ids")
+	}
+	known := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		known[entry.ID] = true
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" || !known[id] {
+			return apperr.Validation("unknown lorebook entry id", raw)
+		}
+		if seen[id] {
+			return apperr.Validation("duplicate lorebook entry id", id)
+		}
+		seen[id] = true
+	}
+	return nil
 }
 
 func (h *handlers) listPromptbook(c *Call, _ NoRequest) (PromptbookEntriesResponse, error) {

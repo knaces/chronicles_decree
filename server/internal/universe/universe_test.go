@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
@@ -124,6 +125,73 @@ func TestUniverseCRUDAndIdentity(t *testing.T) {
 	}
 	if _, err := m.Get(ctx, card.ID); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("Get deleted = %v", err)
+	}
+}
+
+func TestUniverseCreatedDate(t *testing.T) {
+	t.Parallel()
+	m := newManager(t, universe.Hooks{})
+	ctx := context.Background()
+
+	dated, err := m.Create(ctx, universe.CardInput{Name: "Dated", CreatedDate: "2024-02-29"})
+	if err != nil {
+		t.Fatalf("Create custom date: %v", err)
+	}
+	code2024, err := identity.CodeForDate("2024-02-29")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dated.Name != code2024+"_Dated" || dated.DisplayName != "Dated" || dated.CreatedDate != "2024-02-29" {
+		t.Fatalf("dated create = %+v", dated)
+	}
+	slot, err := m.Create(ctx, universe.CardInput{Name: "Dated", CreatedDate: "2024-02-29"})
+	if err != nil || slot.Name != code2024+"0_Dated" || slot.CreatedDate != "2024-02-29" {
+		t.Fatalf("dated slot create = %+v, %v", slot, err)
+	}
+	today, err := m.Create(ctx, universe.CardInput{Name: "Today"})
+	if err != nil || today.Name != "7L7_Today" || today.CreatedDate != "2026-11-15" {
+		t.Fatalf("today create = %+v, %v", today, err)
+	}
+	if got, err := m.Get(ctx, dated.ID); err != nil || got.CreatedDate != "2024-02-29" {
+		t.Fatalf("Get created_date = %+v, %v", got, err)
+	}
+
+	// Update with created_date recomputes the code; absent preserves it.
+	code2025, err := identity.CodeForDate("2025-01-02")
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := m.Update(ctx, dated.ID, 1, universe.CardInput{Name: "Dated", CreatedDate: "2025-01-02"})
+	if err != nil || moved.Name != code2025+"_Dated" || moved.DisplayName != "Dated" || moved.CreatedDate != "2025-01-02" {
+		t.Fatalf("update date = %+v, %v", moved, err)
+	}
+	kept, err := m.Update(ctx, dated.ID, 2, universe.CardInput{Name: "Dated Renamed"})
+	if err != nil || kept.Name != code2025+"_Dated Renamed" || kept.CreatedDate != "2025-01-02" {
+		t.Fatalf("update keep date = %+v, %v", kept, err)
+	}
+	code2026, err := identity.CodeForDate("2026-03-04")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefixed, err := m.Update(ctx, dated.ID, 3, universe.CardInput{Name: "7L7_Prefixed Name", CreatedDate: "2026-03-04"})
+	if err != nil || prefixed.Name != code2026+"_Prefixed Name" || prefixed.DisplayName != "Prefixed Name" || prefixed.CreatedDate != "2026-03-04" {
+		t.Fatalf("update prefixed name = %+v, %v", prefixed, err)
+	}
+
+	// Blank display and invalid dates are rejected on create and update.
+	if _, err := m.Create(ctx, universe.CardInput{Name: "  ", CreatedDate: "2026-03-05"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("blank create = %v", err)
+	}
+	if _, err := m.Update(ctx, dated.ID, 4, universe.CardInput{Name: " ", CreatedDate: "2026-03-05"}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("blank update = %v", err)
+	}
+	for _, bad := range []string{"2024-02-30", "2024-1-2", "2024/01/02", "1999-12-31", "2100-01-01", "nope"} {
+		if _, err := m.Create(ctx, universe.CardInput{Name: "Bad Date", CreatedDate: bad}); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("create invalid date %q = %v, want validation", bad, err)
+		}
+		if _, err := m.Update(ctx, dated.ID, 4, universe.CardInput{Name: "Dated", CreatedDate: bad}); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("update invalid date %q = %v, want validation", bad, err)
+		}
 	}
 }
 

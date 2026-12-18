@@ -900,8 +900,6 @@ export function systemConfigEffects(before, after) {
     ['server.listen', 'listen', 11],
     ['http.max_body_bytes', '', 19],
     ['http.trusted_proxies', 'http', 19],
-    ['auth.mode', '', 9],
-    ['auth.', 'auth', 5],
     ['compression.server.', '', 17],
     ['companion.', 'companion', 9],
   ];

@@ -8,6 +8,7 @@ import SurfaceHost from '@/surfaces/SurfaceHost.vue';
 import ErrorAlert from '@/components/settings/ErrorAlert.vue';
 import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
 import type { UiError } from '@/stores';
+import { derivedAuthSummary } from '@/app/auth-modes';
 
 // Debug page: UI debug toggles (ui.prefs.debug), diagnostics open action,
 // sync/health summary, and admin-only notes.
@@ -136,11 +137,12 @@ const activeChatId = computed(() => chat.activeChatId);
           <dd>{{ session.state }} (online: {{ session.syncStatus.online ? 'yes' : 'no' }})</dd>
           <dt>Browser online</dt>
           <dd>{{ health.isOnline ? 'yes' : `no (${Math.round(health.offlineForMs / 1000)}s)` }}</dd>
-          <dt>Auth mode</dt>
+          <dt>Auth</dt>
           <dd>
-            {{ session.authMode === 'multi' ? 'Multi-user mode' : 'Single-user mode' }}
-            <template v-if="session.singleAccountId"> (single admin: {{ session.singleAccountId }})</template>
-            (needs setup: {{ session.needsSetup ? 'yes' : 'no' }})
+            {{ derivedAuthSummary(session) }} (mode: {{ session.authMode }}, users:
+            {{ session.userCount }}, login required: {{ session.loginRequired ? 'yes' : 'no' }},
+            auto-login: {{ session.autoLogin ? 'yes' : 'no' }}, needs setup:
+            {{ session.needsSetup ? 'yes' : 'no' }})
           </dd>
           <dt>Active chat</dt>
           <dd>{{ activeChatId ?? 'none' }}</dd>

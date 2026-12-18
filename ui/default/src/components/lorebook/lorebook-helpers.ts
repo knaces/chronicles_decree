@@ -38,10 +38,7 @@ export const PROBABILITY_HELP =
   'Blank leaves the probability method unset; 0 explicitly disables the probability method (never falls back to always-on).';
 
 export const PRIORITY_HELP =
-  'Prompt ordering: lower numbers run earlier (default 1000). Not the same as the entry list Position.';
-
-export const POSITION_HELP =
-  'Entry list order in this book (ordered by position, then key). Not prompt ordering; see Priority.';
+  'Prompt ordering and trimming rank: lower numbers run earlier (default 1000). Entry list order is independent UI order controlled by reordering the entry list.';
 
 export const IGNORE_BUDGET_LABEL = 'Ignore lore budget (force into context)';
 

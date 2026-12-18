@@ -41,8 +41,8 @@ const (
 	// the space pin: a drifted session must reach it to rebind signals even
 	// when the profile space cannot open.
 	stepUpPath = "/auth/step-up"
-	// authStatusPath is the public route that may auto-enter the designated
-	// passwordless single-mode admin for loopback clients.
+	// authStatusPath is the public route that may auto-enter the sole active
+	// passwordless admin for loopback clients.
 	authStatusPath = "/auth/status"
 )
 
@@ -584,8 +584,16 @@ func isLoopbackIP(raw string) bool {
 	return ip.IsLoopback()
 }
 
-// dispatch routes the request to an API route or the static host.
+// dispatch routes the request to an API route or the static host. Browser
+// HTML navigations (GET/HEAD, extensionless path, explicit text/html Accept)
+// delegate to the static host before API route lookup, so direct navigation
+// to a path that matches or shares an API prefix receives the SPA shell when
+// a static host is configured; API clients keep API routes and JSON errors.
 func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID string, ci auth.ClientInfo) {
+	if s.staticHandler != nil && isHTMLNavigation(r) {
+		s.staticHandler.ServeHTTP(w, r)
+		return
+	}
 	match, allowed, knownPath := s.registry.lookup(r.Method, r.URL.Path)
 	if match == nil {
 		if knownPath {
@@ -682,6 +690,30 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 	writeJSON(w, res)
 }
 
+// isHTMLNavigation reports whether r is a browser HTML navigation: GET or
+// HEAD, an extensionless path, and an Accept header explicitly accepting
+// text/html with a non-zero quality value.
+func isHTMLNavigation(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	if !extensionlessPath(r.URL.Path) {
+		return false
+	}
+	return statichost.AcceptsHTML(strings.Join(r.Header.Values("Accept"), ","))
+}
+
+// extensionlessPath reports whether the last path segment has no dot; "/" and
+// empty paths are extensionless.
+func extensionlessPath(path string) bool {
+	trimmed := strings.Trim(path, "/")
+	if trimmed == "" {
+		return true
+	}
+	last := trimmed[strings.LastIndexByte(trimmed, '/')+1:]
+	return !strings.Contains(last, ".")
+}
+
 // wroteResponse reports whether the status writer already sent headers.
 func (c *Call) wroteResponse() bool {
 	if w, ok := c.ResponseWriter.(interface{ Wrote() bool }); ok {
@@ -755,9 +787,9 @@ func (s *Server) authenticateViaRefresh(c *Call, allowSignalDrift, hadAccess boo
 }
 
 // authenticateSession authenticates a session/admin request and, on an
-// unauthenticated loopback single-mode request, auto-enters the designated
-// passwordless admin with a real session family and cookies. Hard credential
-// failures (forbidden device/origin, conflicts) never auto-enter.
+// unauthenticated loopback request in the sole active passwordless admin
+// state, auto-enters through a real session family and cookies. Hard
+// credential failures (forbidden device/origin, conflicts) never auto-enter.
 func (s *Server) authenticateSession(c *Call, allowSignalDrift bool) error {
 	err := s.authenticate(c, allowSignalDrift)
 	if err == nil {
@@ -775,8 +807,9 @@ func (s *Server) authenticateSession(c *Call, allowSignalDrift bool) error {
 	return err
 }
 
-// tryAutoEnter asks the auth manager for an explicit single-mode loopback
-// auto-enter session and installs its cookies + caller identity.
+// tryAutoEnter asks the auth manager for an automatic loopback session for
+// the sole active passwordless admin and installs its cookies + caller
+// identity.
 func (s *Server) tryAutoEnter(c *Call) error {
 	if s.deps.Auth == nil {
 		return apperr.Internal(errors.New("httpapi: auth manager is not configured"))

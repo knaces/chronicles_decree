@@ -14,6 +14,7 @@ func TestProviderIntegrationFlow(t *testing.T) {
 
 	// Strict decode rejects unknown fields before any write.
 	resp := h.jsonReq(t, client, http.MethodPost, "/apis", map[string]any{
+		"name":            "OpenAI",
 		"protocol":        "openai",
 		"base_url":        "http://127.0.0.1:9999/v1",
 		"endpoint_mode":   "api",
@@ -46,6 +47,7 @@ func TestProviderIntegrationFlow(t *testing.T) {
 
 	// API create.
 	resp = h.jsonReq(t, client, http.MethodPost, "/apis", map[string]any{
+		"name":            "OpenAI",
 		"protocol":        "openai",
 		"base_url":        "http://127.0.0.1:9999/v1",
 		"endpoint_mode":   "api",
@@ -176,11 +178,18 @@ func TestLibraryIntegrationFlow(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	var list struct {
 		Universes []struct {
-			ID string `json:"id"`
+			ID   string `json:"id"`
+			Name string `json:"name"`
 		} `json:"universes"`
 	}
 	resp.decode(t, &list)
-	if len(list.Universes) != 1 || list.Universes[0].ID != created.Universe.ID {
+	foundCreated := false
+	for _, card := range list.Universes {
+		if card.ID == created.Universe.ID {
+			foundCreated = true
+		}
+	}
+	if !foundCreated || len(list.Universes) <= 1 {
 		t.Fatalf("universes = %+v", list.Universes)
 	}
 
@@ -220,8 +229,24 @@ func TestLibraryIntegrationFlow(t *testing.T) {
 
 	resp = h.jsonReq(t, client, http.MethodGet, "/universes", nil)
 	resp.expect(t, http.StatusOK)
-	if !strings.Contains(string(resp.Body), `"universes":[]`) {
-		t.Fatalf("universes after delete = %s", string(resp.Body))
+	var remaining struct {
+		Universes []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"universes"`
+	}
+	resp.decode(t, &remaining)
+	shippedPresent := false
+	for _, card := range remaining.Universes {
+		if card.ID == created.Universe.ID {
+			t.Fatalf("deleted universe still listed: %+v", remaining.Universes)
+		}
+		if card.Name == "7L7_Direct Chat" {
+			shippedPresent = true
+		}
+	}
+	if !shippedPresent {
+		t.Fatalf("universes after delete missing shipped templates: %+v", remaining.Universes)
 	}
 
 	resp = h.jsonReq(t, client, http.MethodGet, "/library/templates", nil)
@@ -491,7 +516,6 @@ func TestAdminStatusAndBackupIntegrationFlow(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	admin := newJarClient(t)
 	h.setupAdmin(t, admin)
-	h.switchToMulti(t, admin)
 
 	resp := h.jsonReq(t, newRawClient(), http.MethodGet, "/admin/status", nil)
 	resp.expect(t, http.StatusUnauthorized)
@@ -500,6 +524,7 @@ func TestAdminStatusAndBackupIntegrationFlow(t *testing.T) {
 	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{
 		"username": "bob",
 		"is_admin": false,
+		"invite":   true,
 	})
 	resp.expect(t, http.StatusOK)
 	var created accountEnvelope
@@ -638,6 +663,7 @@ func TestProfileResetIntegrationFlow(t *testing.T) {
 	})
 	resp.expect(t, http.StatusOK)
 	resp = h.jsonReq(t, client, http.MethodPost, "/apis", map[string]any{
+		"name":            "Reset API",
 		"protocol":        "openai",
 		"base_url":        "http://127.0.0.1:9999/v1",
 		"endpoint_mode":   "api",
@@ -720,11 +746,27 @@ func TestProfileResetIntegrationFlow(t *testing.T) {
 	resp = h.jsonReq(t, client, http.MethodGet, "/ui-state/ui1/layout/panel", nil)
 	resp.expect(t, http.StatusNotFound)
 
-	// Library content is cleared.
+	// User library content is cleared; shipped templates are restored.
 	resp = h.jsonReq(t, client, http.MethodGet, "/universes", nil)
 	resp.expect(t, http.StatusOK)
-	if !strings.Contains(string(resp.Body), `"universes":[]`) {
-		t.Fatalf("universes after reset = %s", string(resp.Body))
+	var resetList struct {
+		Universes []struct {
+			DisplayName string `json:"display_name"`
+			Name        string `json:"name"`
+		} `json:"universes"`
+	}
+	resp.decode(t, &resetList)
+	shippedRestored := false
+	for _, card := range resetList.Universes {
+		if card.DisplayName == "Reset World" {
+			t.Fatalf("user universe survived reset: %+v", resetList.Universes)
+		}
+		if card.Name == "7L7_Direct Chat" {
+			shippedRestored = true
+		}
+	}
+	if !shippedRestored || len(resetList.Universes) == 0 {
+		t.Fatalf("universes after reset missing shipped templates: %+v", resetList.Universes)
 	}
 
 	// Provenance is re-seeded.

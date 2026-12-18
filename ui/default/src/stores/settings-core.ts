@@ -427,6 +427,7 @@ export interface AccountPatchInput {
   is_admin?: boolean | null;
   active?: boolean | null;
   password?: string | null;
+  clear_password?: boolean;
   expected_revision?: number;
 }
 
@@ -443,6 +444,7 @@ export function buildAccountUpdateRequest(
       (body as Record<string, unknown>)[key] = patch[key];
     }
   }
+  if (patch.clear_password === true) body.clear_password = true;
   return body;
 }
 
@@ -455,10 +457,9 @@ export interface SystemConfigPatchShape {
   patch?: JsonObject;
   clear?: string[];
   expected_revision?: number;
-  single_account_id?: string;
 }
 
-/** Build the strict PATCH /admin/system-config body (mode switch target included). */
+/** Build the strict PATCH /admin/system-config body. */
 export function buildSystemConfigPatchRequest(
   input: SystemConfigPatchShape,
   fallbackRevision: number,
@@ -470,8 +471,6 @@ export function buildSystemConfigPatchRequest(
     body.patch = cloneValue(input.patch) as JsonObject;
   }
   if (input.clear && input.clear.length > 0) body.clear = [...input.clear];
-  const singleAccountId = typeof input.single_account_id === 'string' ? input.single_account_id.trim() : '';
-  if (singleAccountId.length > 0) body.single_account_id = singleAccountId;
   return body;
 }
 

@@ -103,6 +103,7 @@ func int64Ptr(v int64) *int64       { return &v }
 
 func validAPIInput() provider.APIInput {
 	return provider.APIInput{
+		Name:           "Test API",
 		Protocol:       api.ProtocolOpenAI,
 		BaseURL:        "https://api.example.test/v1",
 		EndpointMode:   "api",
@@ -132,6 +133,8 @@ func TestAPIValidationAndClosedProtocol(t *testing.T) {
 		name string
 		in   provider.APIInput
 	}{
+		{"empty name", func() provider.APIInput { a := validAPIInput(); a.Name = ""; return a }()},
+		{"whitespace name", func() provider.APIInput { a := validAPIInput(); a.Name = " \t "; return a }()},
 		{"unknown protocol", func() provider.APIInput { a := validAPIInput(); a.Protocol = "bogus"; return a }()},
 		{"bad base url", func() provider.APIInput { a := validAPIInput(); a.BaseURL = "not-a-url"; return a }()},
 		{"fixed missing host", func() provider.APIInput {
@@ -173,6 +176,16 @@ func TestAPIValidationAndClosedProtocol(t *testing.T) {
 			t.Errorf("%s: err = %v, want validation", tc.name, err)
 		}
 	}
+	// Required name validation reports the missing field clearly.
+	for _, rawName := range []string{"", " \t "} {
+		missingName := validAPIInput()
+		missingName.Name = rawName
+		_, err := env.m.CreateAPI(ctx, missingName)
+		ae, ok := apperr.From(err)
+		if !ok || !apperr.Is(err, apperr.CodeValidation) || ae.Message != "name is required" || ae.Details["detail"] != "name" {
+			t.Fatalf("create name %q err = %v, want validation name is required", rawName, err)
+		}
+	}
 
 	fixed := validAPIInput()
 	fixed.EndpointMode = "fixed"
@@ -187,6 +200,7 @@ func TestAPIValidationAndClosedProtocol(t *testing.T) {
 		t.Fatalf("client api err = %v, want validation", err)
 	}
 	header := validAPIInput()
+	header.Name = "  Header API  "
 	header.AuthMode = "header"
 	header.AuthHeader = "X-Api-Key"
 	header.ExtraHeaders = map[string]string{"X-Trace": "1"}
@@ -194,7 +208,7 @@ func TestAPIValidationAndClosedProtocol(t *testing.T) {
 	if err != nil {
 		t.Fatalf("header api: %v", err)
 	}
-	if created.ID == "" || created.Revision != 1 || created.CreatedAt == 0 || created.CreatedAt != created.UpdatedAt {
+	if created.ID == "" || created.Name != "Header API" || created.Revision != 1 || created.CreatedAt == 0 || created.CreatedAt != created.UpdatedAt {
 		t.Fatalf("created api = %+v", created)
 	}
 	if created.AuthHeader != "X-Api-Key" || created.ExtraHeaders["X-Trace"] != "1" {
@@ -202,7 +216,7 @@ func TestAPIValidationAndClosedProtocol(t *testing.T) {
 	}
 	// Unknown stored protocol never falls back on read paths.
 	if _, err := env.m.CreateAPI(ctx, provider.APIInput{
-		Protocol: "bogus", EndpointMode: "api", BaseURL: "https://api.example.test/v1",
+		Name: "Bogus API", Protocol: "bogus", EndpointMode: "api", BaseURL: "https://api.example.test/v1",
 		AuthMode: "bearer", MaxConcurrency: 1,
 	}); !apperr.Is(err, apperr.CodeValidation) {
 		t.Fatalf("unknown protocol write err = %v", err)
@@ -388,11 +402,15 @@ func TestApiCRUDCASDeleteGuardsAndSecrets(t *testing.T) {
 		t.Fatalf("secret Set: %v", err)
 	}
 	input := validAPIInput()
+	input.Name = "  Primary API  "
 	input.SecretName = "api-key"
 	input.ExtraHeaders = map[string]string{"X-Org": "acme"}
 	created, err := env.m.CreateAPI(ctx, input)
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
+	}
+	if created.Name != "Primary API" {
+		t.Fatalf("created api name = %q, want trimmed", created.Name)
 	}
 	conn, err := env.m.CreateConnection(ctx, validConnectionInput(created.ID))
 	if err != nil {
@@ -411,7 +429,7 @@ func TestApiCRUDCASDeleteGuardsAndSecrets(t *testing.T) {
 
 	// API list never contains secret plaintext.
 	apis, err := env.m.ListAPIs(ctx)
-	if err != nil || len(apis) != 1 {
+	if err != nil || len(apis) != 1 || apis[0].Name != "Primary API" {
 		t.Fatalf("ListAPIs = %+v %v", apis, err)
 	}
 	blob, _ := json.Marshal(apis)
@@ -441,6 +459,26 @@ func TestApiCRUDCASDeleteGuardsAndSecrets(t *testing.T) {
 	if updated.Revision != created.Revision+1 || updated.BaseURL != newBase {
 		t.Fatalf("updated api = %+v", updated)
 	}
+	// Omitted name in a patch preserves the stored name.
+	if updated.Name != "Primary API" {
+		t.Fatalf("patch without name changed name = %q", updated.Name)
+	}
+	blankName := " \t "
+	if _, err := env.m.UpdateAPI(ctx, created.ID, updated.Revision, provider.APIPatch{Name: &blankName}); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("blank name patch err = %v, want validation", err)
+	}
+	renamed := "  Renamed API  "
+	renamedRow, err := env.m.UpdateAPI(ctx, created.ID, updated.Revision, provider.APIPatch{Name: &renamed})
+	if err != nil {
+		t.Fatalf("rename api: %v", err)
+	}
+	if renamedRow.Name != "Renamed API" || renamedRow.Revision != updated.Revision+1 {
+		t.Fatalf("renamed api = %+v", renamedRow)
+	}
+	reloaded, err := env.m.GetAPI(ctx, created.ID)
+	if err != nil || reloaded.Name != "Renamed API" {
+		t.Fatalf("GetAPI after rename = %+v %v", reloaded, err)
+	}
 
 	// API delete blocked while connection references it.
 	if err := env.m.DeleteAPI(ctx, created.ID); !apperr.Is(err, apperr.CodeConflict) {
@@ -451,12 +489,12 @@ func TestApiCRUDCASDeleteGuardsAndSecrets(t *testing.T) {
 	}
 	// Unlink secret then delete secret succeeds.
 	empty := ""
-	unlinked, err := env.m.UpdateAPI(ctx, created.ID, updated.Revision, provider.APIPatch{SecretName: &empty})
+	unlinked, err := env.m.UpdateAPI(ctx, created.ID, renamedRow.Revision, provider.APIPatch{SecretName: &empty})
 	if err != nil {
 		t.Fatalf("unlink secret: %v", err)
 	}
-	if unlinked.SecretName != "" {
-		t.Fatalf("secret name not cleared: %+v", unlinked)
+	if unlinked.SecretName != "" || unlinked.Name != "Renamed API" {
+		t.Fatalf("unlink secret api = %+v", unlinked)
 	}
 	if referenced, _ := env.m.SecretReferenced(ctx, "api-key"); referenced {
 		t.Fatal("secret still referenced after unlink")
@@ -1247,5 +1285,92 @@ func TestTestConnectionAndListProviders(t *testing.T) {
 	// Missing API -> not_found.
 	if _, err := env.m.ListAPIProviders(ctx, "missing"); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("missing api providers err = %v", err)
+	}
+}
+
+func TestTestAPIHealthAndConfigErrors(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, nil)
+	ctx := context.Background()
+	var failHealth atomic.Bool
+	var calls int32
+	var gotAuth string
+	var gotTrace string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		if !strings.HasSuffix(r.URL.Path, "/models") {
+			http.NotFound(w, r)
+			return
+		}
+		gotAuth = r.Header.Get("Authorization")
+		gotTrace = r.Header.Get("X-Trace")
+		if failHealth.Load() {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"error":{"message":"bad key"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[{"id":"a"},{"id":"b"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	if _, err := env.sec.Set(ctx, "api-key", "sk-api", "work"); err != nil {
+		t.Fatalf("secret Set: %v", err)
+	}
+	input := validAPIInput()
+	input.Name = "Direct API"
+	input.BaseURL = srv.URL
+	input.SecretName = "api-key"
+	input.ExtraHeaders = map[string]string{"X-Trace": "trace-1"}
+	apiRow, err := env.m.CreateAPI(ctx, input)
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+
+	health, err := env.m.TestAPI(ctx, apiRow.ID)
+	if err != nil {
+		t.Fatalf("TestAPI: %v", err)
+	}
+	if !health.OK || !health.Reachable || health.Models != 2 || health.Error != "" || health.LatencyMS < 0 {
+		t.Fatalf("api health = %+v", health)
+	}
+	if gotAuth != "Bearer sk-api" {
+		t.Fatalf("api test auth header = %q", gotAuth)
+	}
+	if gotTrace != "trace-1" {
+		t.Fatalf("api test extra header = %q", gotTrace)
+	}
+
+	failHealth.Store(true)
+	badHealth, err := env.m.TestAPI(ctx, apiRow.ID)
+	if err != nil {
+		t.Fatalf("TestAPI auth fail: %v", err)
+	}
+	if badHealth.OK || !badHealth.Reachable || !strings.Contains(badHealth.Error, "401") {
+		t.Fatalf("bad api health = %+v", badHealth)
+	}
+
+	// Missing secret reference is a config error result, not a transport call.
+	if err := env.db.Write(ctx, func(tx storage.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE api_config SET secret_name = ? WHERE id = ?`, "missing-secret", apiRow.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	callsBefore := atomic.LoadInt32(&calls)
+	missingSecret, err := env.m.TestAPI(ctx, apiRow.ID)
+	if err != nil {
+		t.Fatalf("TestAPI missing secret: %v", err)
+	}
+	if missingSecret.OK || missingSecret.Error == "" || !strings.Contains(missingSecret.Error, "not configured") {
+		t.Fatalf("missing secret health = %+v", missingSecret)
+	}
+	if got := atomic.LoadInt32(&calls); got != callsBefore {
+		t.Fatalf("health probe ran with missing secret: calls = %d, want %d", got, callsBefore)
+	}
+
+	// Unknown API id returns the standard not_found error.
+	if _, err := env.m.TestAPI(ctx, "missing-api"); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("missing api test err = %v, want not_found", err)
 	}
 }

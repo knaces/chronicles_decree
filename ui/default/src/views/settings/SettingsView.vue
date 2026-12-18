@@ -5,26 +5,19 @@ import {
   defineComponent,
   h,
   nextTick,
-  onBeforeUnmount,
-  onMounted,
   ref,
   shallowRef,
   watch,
 } from 'vue';
 import type { Component } from 'vue';
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { Button, Message, PanelMenu, Select, Skeleton } from 'openvue';
 import type { MenuItem } from 'openvue/menuitem';
-import { AngleLeftIcon } from '@/design';
 import { useSessionStore } from '@/stores';
 import { useMediaQuery } from '@/composables/useMediaQuery';
 import { useViewState } from '@/composables/useViewState';
-import {
-  discardDirtySettingsDrafts,
-  hasDirtySettingsDrafts,
-  saveDirtySettingsDrafts,
-  settingsGuardSummaries,
-} from '@/composables/useSettingsDraftGuard';
+import { usePageLeaveGuard } from '@/composables/usePageLeaveGuard';
+import PageTopbar from '@/components/shell/PageTopbar.vue';
 import SettingsGuardDialog from '@/components/settings/SettingsGuardDialog.vue';
 import {
   resolveSettingsTab,
@@ -34,33 +27,30 @@ import {
 } from '@/components/settings/settings-helpers';
 import type { SettingsTabSlug } from '@/components/settings/settings-helpers';
 
-// Settings IA shell (functional spec section 7): grouped navigation (Profile,
-// Generation, Data, Account, Admin), admin gating, and fallback redirect for
-// unknown/unauthorized tabs to the first visible page. Each page is a lazy
-// async chunk kept alive per tab so local state/drafts survive tab switches;
-// scroll position is remembered per tab slug. A persistent top-right close
-// control and route-leave dirty guard protect drafts across settings pages.
+// Settings IA shell (functional spec section 7): grouped engine/admin
+// navigation (Behavior, Generation, Data, Info, Admin), admin gating, and
+// fallback redirect for unknown/unauthorized tabs to the first visible page.
+// Top-level pages (Connections, Quick replies, Profile, Account, Users) are
+// separate routes. Each page is a lazy async chunk kept alive per tab so local
+// state/drafts survive tab switches; scroll position is remembered per tab
+// slug. A persistent top-right close control and route-leave dirty guard
+// protect drafts across settings pages.
 
 const PAGE_LOADERS: Record<SettingsTabSlug, () => Promise<{ default: Component }>> = {
-  profile: () => import('./pages/ProfilePage.vue'),
   defaults: () => import('./pages/DefaultsPage.vue'),
   compression: () => import('./pages/CompressionPage.vue'),
   scroll: () => import('./pages/ScrollPage.vue'),
-  connections: () => import('./pages/ConnectionsPage.vue'),
   roles: () => import('./pages/RolesPage.vue'),
   queue: () => import('./pages/QueuePage.vue'),
   images: () => import('./pages/ImagesPage.vue'),
-  'quick-replies': () => import('./pages/QuickRepliesPage.vue'),
   regex: () => import('./pages/RegexPage.vue'),
   shared: () => import('./pages/SharedPage.vue'),
-  account: () => import('./pages/AccountPage.vue'),
   about: () => import('./pages/AboutPage.vue'),
   debug: () => import('./pages/DebugPage.vue'),
   system: () => import('./pages/SystemPage.vue'),
   'compression-server': () => import('./pages/CompressionServerPage.vue'),
   companion: () => import('./pages/CompanionPage.vue'),
   backup: () => import('./pages/BackupPage.vue'),
-  users: () => import('./pages/UsersPage.vue'),
   audit: () => import('./pages/AuditPage.vue'),
 };
 
@@ -117,7 +107,7 @@ const session = useSessionStore();
 const narrow = useMediaQuery('(max-width: 760px)');
 
 const overlayTab = ref<SettingsTabSlug>(
-  resolveSettingsTab(props.initialTab || 'profile', session.isAdmin).tab,
+  resolveSettingsTab(props.initialTab || 'defaults', session.isAdmin).tab,
 );
 const rawTab = computed(() => (props.overlay ? overlayTab.value : route.params.tab));
 const resolved = computed(() => resolveSettingsTab(rawTab.value, session.isAdmin));
@@ -278,102 +268,30 @@ watch(
 
 // --- Close/back + route-leave dirty guard ----------------------------------
 
-const guardOpen = ref(false);
-const guardBusy = ref(false);
-const guardError = ref<string | null>(null);
-const guardActionLabel = ref('Leaving settings');
-const guardSummaries = computed(() => settingsGuardSummaries());
-let pendingAction: (() => void | Promise<void>) | null = null;
-let bypassLeaveGuard = false;
-
-function requestLeave(
-  action: () => void | Promise<void>,
-  label = 'Leaving settings',
-): void {
-  if (!hasDirtySettingsDrafts()) {
-    void action();
-    return;
-  }
-  pendingAction = action;
-  guardActionLabel.value = label;
-  guardError.value = null;
-  guardOpen.value = true;
-}
-
-async function runPendingAction(): Promise<void> {
-  const action = pendingAction;
-  pendingAction = null;
-  guardOpen.value = false;
-  guardBusy.value = false;
-  guardError.value = null;
-  if (action) await action();
-}
-
-async function guardSave(): Promise<void> {
-  if (guardBusy.value) return;
-  guardBusy.value = true;
-  guardError.value = null;
-  const failures = await saveDirtySettingsDrafts();
-  if (failures.length > 0) {
-    guardBusy.value = false;
-    guardError.value = failures
-      .map((entry) => `${entry.label}: ${entry.message}`)
-      .join('; ');
-    return;
-  }
-  await runPendingAction();
-}
-
-function guardDiscard(): void {
-  if (guardBusy.value) return;
-  discardDirtySettingsDrafts();
-  void runPendingAction();
-}
-
-function guardStay(): void {
-  pendingAction = null;
-  guardOpen.value = false;
-  guardError.value = null;
-}
-
-function closeSettings(): void {
-  requestLeave(() => {
+const {
+  guardOpen,
+  guardBusy,
+  guardError,
+  guardActionLabel,
+  guardSummaries,
+  closePage: closeSettings,
+  saveAndContinue: guardSave,
+  discardAndContinue: guardDiscard,
+  stay: guardStay,
+} = usePageLeaveGuard({
+  close: () => {
     if (props.overlay) {
       emit('close');
       return;
     }
     void router.push('/');
-  }, 'Closing settings');
-}
+  },
+  closeLabel: 'Closing settings',
+  leaveLabel: 'Leaving settings',
+  skipRouteLeave: props.overlay,
+});
 
 defineExpose({ requestClose: closeSettings });
-
-onBeforeRouteLeave((to) => {
-  if (props.overlay) return true;
-  if (bypassLeaveGuard) return true;
-  if (!hasDirtySettingsDrafts()) return true;
-  requestLeave(() => {
-    bypassLeaveGuard = true;
-    void router.push(to.fullPath).finally(() => {
-      bypassLeaveGuard = false;
-    });
-  }, 'Leaving settings');
-  return false;
-});
-
-function onBeforeUnload(event: BeforeUnloadEvent): void {
-  if (!hasDirtySettingsDrafts()) return;
-  event.preventDefault();
-  event.returnValue = '';
-}
-
-onMounted(() => {
-  if (typeof window !== 'undefined') window.addEventListener('beforeunload', onBeforeUnload);
-});
-
-onBeforeUnmount(() => {
-  if (typeof window !== 'undefined') window.removeEventListener('beforeunload', onBeforeUnload);
-});
 </script>
 
 <template>
@@ -411,29 +329,13 @@ onBeforeUnmount(() => {
     </aside>
 
     <main class="settings-pane u-col">
-      <header class="settings-topbar u-flex u-gap-2">
-        <div class="u-col u-grow" style="min-width: 0">
-          <template v-if="resolved.redirect">
-            <Skeleton width="40%" height="1.4rem" />
-            <Skeleton width="60%" height="0.9rem" />
-          </template>
-          <template v-else>
-            <h1 class="settings-topbar__title">{{ activeDef.label }}</h1>
-            <p class="settings-topbar__description u-muted">{{ activeDef.description }}</p>
-          </template>
-        </div>
-        <Button
-          class="settings-close"
-          size="small"
-          severity="secondary"
-          outlined
-          aria-label="Close settings"
-          @click="closeSettings"
-        >
-          <template #icon><AngleLeftIcon width="14" height="14" aria-hidden="true" /></template>
-          <span>Close settings</span>
-        </Button>
-      </header>
+      <PageTopbar
+        :title="activeDef.label"
+        :description="activeDef.description"
+        :loading="resolved.redirect"
+        close-label="Close settings"
+        @close="closeSettings"
+      />
 
       <div
         ref="scrollEl"
@@ -544,25 +446,6 @@ onBeforeUnmount(() => {
 .settings-pane {
   min-width: 0;
   min-height: 0;
-}
-.settings-topbar {
-  flex: none;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding-bottom: 0.6rem;
-  border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  margin-bottom: 0.25rem;
-}
-.settings-topbar__title {
-  margin: 0;
-  font-size: 1.35rem;
-}
-.settings-topbar__description {
-  margin: 0;
-  font-size: 0.88rem;
-}
-.settings-close {
-  flex: none;
 }
 .settings-main {
   padding-bottom: 1rem;

@@ -6,6 +6,7 @@
 
 import http from 'node:http';
 import { createMockHandler, resetMockState, registeredRouteIds } from './mock-api.mjs';
+import { state as mockState } from './mock-state.mjs';
 import {
   routeTable,
   getSchema,
@@ -291,6 +292,29 @@ async function main() {
   base = `http://127.0.0.1:${server.address().port}`;
   console.log(`mock-smoke: listening on ${base}`);
 
+  // Browser HTML navigations must fall through to the static/Vite SPA
+  // fallback even when the path shares or matches an API first segment; API
+  // Accept values still reach the mock API.
+  check(
+    'browser HTML navigation to /connections is not intercepted by mock API',
+    mockHandler(
+      {
+        method: 'GET',
+        url: '/connections',
+        headers: { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' },
+        socket: { remoteAddress: '127.0.0.1' },
+      },
+      {},
+    ) === false,
+  );
+  const apiAcceptNav = await fetch(`${base}/connections`, { headers: { Accept: 'application/json' } });
+  const apiAcceptBody = await apiAcceptNav.json().catch(() => null);
+  check(
+    'JSON Accept on /connections still reaches mock API',
+    apiAcceptNav.status === 401 && apiAcceptBody?.code === 'unauthorized',
+    `status=${apiAcceptNav.status} body=${JSON.stringify(apiAcceptBody)}`,
+  );
+
   // 1. Contract coverage + public handshake ----------------------------------
   const ids = registeredRouteIds();
   const tableIds = new Set(routeTable.map((r) => r.id));
@@ -342,13 +366,16 @@ async function main() {
   assertSchema('CapabilitiesResponseSchema', caps.body);
   const status0 = await request('GET', '/auth/status');
   check(
-    'GET /auth/status public logged out (single mode, designated admin)',
+    'GET /auth/status public logged out (multi derived, login required)',
     status0.status === 200 &&
-      status0.body.mode === 'single' &&
+      status0.body.mode === 'multi' &&
       status0.body.has_accounts === true &&
+      status0.body.user_count === 2 &&
+      status0.body.login_required === true &&
+      status0.body.auto_login === false &&
       status0.body.setup_allowed === false &&
       status0.body.authenticated === false &&
-      status0.body.single_account_id === 'u1' &&
+      !('single_account_id' in status0.body) &&
       status0.body.account === undefined,
   );
   assertSchema('AuthStatusResponseSchema', status0.body);
@@ -378,7 +405,16 @@ async function main() {
   );
   assertSchema('SessionResponseSchema', login.body);
   const status1 = await request('GET', '/auth/status');
-  check('auth status authenticated after login', status1.status === 200 && status1.body.authenticated === true && status1.body.account.id === 'u1');
+  check(
+    'auth status authenticated after login',
+    status1.status === 200 &&
+      status1.body.authenticated === true &&
+      status1.body.account.id === 'u1' &&
+      status1.body.mode === 'multi' &&
+      status1.body.login_required === true &&
+      status1.body.auto_login === false &&
+      status1.body.user_count === 2,
+  );
   const account = await request('GET', '/account');
   check('GET /account returns current account', account.status === 200 && account.body.account.username === 'admin');
   assertSchema('AccountResponseSchema', account.body);
@@ -678,10 +714,35 @@ async function main() {
   expectError('DELETE referenced secret -> 409 conflict', delRefSecret, 409, 'conflict');
 
   const apis0 = await request('GET', '/apis');
-  check('GET /apis lists API rows', apis0.status === 200 && apis0.body.apis.length === 1 && apis0.body.apis[0].id === 'api1');
+  check(
+    'GET /apis lists API rows with names',
+    apis0.status === 200 && apis0.body.apis.length === 1 && apis0.body.apis[0].id === 'api1' && apis0.body.apis[0].name === 'OpenAI',
+  );
   assertSchema('APIsResponseSchema', apis0.body);
+  const apiCreateMissingName = await request('POST', '/apis', {
+    body: {
+      protocol: 'openai',
+      base_url: 'https://example.test/v1',
+      endpoint_mode: 'api',
+      auth_mode: 'bearer',
+      max_concurrency: 2,
+    },
+  });
+  expectError('POST /apis missing name -> 400', apiCreateMissingName, 400, 'validation');
+  const apiCreateBlankName = await request('POST', '/apis', {
+    body: {
+      name: '   ',
+      protocol: 'openai',
+      base_url: 'https://example.test/v1',
+      endpoint_mode: 'api',
+      auth_mode: 'bearer',
+      max_concurrency: 2,
+    },
+  });
+  expectError('POST /apis blank name -> 400', apiCreateBlankName, 400, 'validation');
   const apiCreate = await request('POST', '/apis', {
     body: {
+      name: '  Smoke API  ',
       protocol: 'openai',
       base_url: 'https://example.test/v1',
       endpoint_mode: 'api',
@@ -690,20 +751,70 @@ async function main() {
       secret_name: 'smoke-key',
     },
   });
-  check('POST /apis creates API row', apiCreate.status === 200 && apiCreate.body.api.id && apiCreate.body.api.base_url === 'https://example.test/v1');
+  check(
+    'POST /apis creates named API row',
+    apiCreate.status === 200 &&
+      apiCreate.body.api.id &&
+      apiCreate.body.api.name === 'Smoke API' &&
+      apiCreate.body.api.base_url === 'https://example.test/v1',
+  );
   assertSchema('APIResponseSchema', apiCreate.body);
   const apiId = apiCreate.body.api.id;
   const apiGet = await request('GET', `/apis/${apiId}`);
-  check('GET /apis/{id} returns API', apiGet.status === 200 && apiGet.body.api.id === apiId);
+  check('GET /apis/{id} returns API', apiGet.status === 200 && apiGet.body.api.id === apiId && apiGet.body.api.name === 'Smoke API');
   const apiPatchStale = await request('PATCH', `/apis/${apiId}`, { body: { expected_revision: 9, max_concurrency: 4 } });
   expectError('PATCH /apis/{id} stale -> 409 conflict', apiPatchStale, 409, 'conflict');
   const apiPatch = await request('PATCH', `/apis/${apiId}`, { body: { expected_revision: 1, max_concurrency: 4 } });
-  check('PATCH /apis/{id} updates revision', apiPatch.status === 200 && apiPatch.body.api.revision === 2 && apiPatch.body.api.max_concurrency === 4);
+  check(
+    'PATCH /apis/{id} updates revision and preserves name',
+    apiPatch.status === 200 &&
+      apiPatch.body.api.revision === 2 &&
+      apiPatch.body.api.max_concurrency === 4 &&
+      apiPatch.body.api.name === 'Smoke API',
+  );
   assertSchema('APIResponseSchema', apiPatch.body, 'patched');
+  const apiRename = await request('PATCH', `/apis/${apiId}`, { body: { expected_revision: 2, name: '  Renamed API  ' } });
+  check('PATCH /apis/{id} updates trimmed name', apiRename.status === 200 && apiRename.body.api.name === 'Renamed API' && apiRename.body.api.revision === 3);
+  const apiRenameBlank = await request('PATCH', `/apis/${apiId}`, { body: { expected_revision: 3, name: '  ' } });
+  expectError('PATCH /apis/{id} blank name -> 400', apiRenameBlank, 400, 'validation');
   const apiDelStale = await request('DELETE', `/apis/${apiId}`, { body: { expected_revision: 1 } });
   expectError('DELETE /apis/{id} stale -> 409', apiDelStale, 409, 'conflict');
-  const apiDel = await request('DELETE', `/apis/${apiId}`, { body: { expected_revision: 2 } });
+  const apiDel = await request('DELETE', `/apis/${apiId}`, { body: { expected_revision: 3 } });
   check('DELETE /apis/{id} ok', apiDel.status === 200 && apiDel.body && Object.keys(apiDel.body).length === 0);
+  const apiOnly = await request('GET', '/apis');
+  check('GET /apis after delete lists seed API only', apiOnly.status === 200 && apiOnly.body.apis.length === 1);
+  const apiTest = await request('POST', '/apis/api1/test', { body: {} });
+  check('POST /apis/{id}/test returns ok + latency', apiTest.status === 200 && apiTest.body.ok === true && Number.isInteger(apiTest.body.latency_ms) && !('error' in apiTest.body));
+  assertSchema('TestConnectionResponseSchema', apiTest.body, 'api test');
+  const apiTestUnknown = await request('POST', '/apis/api-nope/test', { body: {} });
+  expectError('POST /apis/{id}/test unknown id -> 404', apiTestUnknown, 404, 'not_found');
+  mockState.apis.push({
+    id: 'api-missing-secret',
+    name: 'Missing Secret API',
+    protocol: 'openai',
+    base_url: 'https://example.test/v1',
+    endpoint_mode: 'api',
+    fixed_host: '',
+    fixed_port: 0,
+    auth_mode: 'bearer',
+    auth_header: '',
+    secret_name: 'gone-secret',
+    extra_headers: {},
+    max_concurrency: 1,
+    created_at: Date.now(),
+    updated_at: Date.now(),
+    revision: 1,
+  });
+  const apiTestMissingSecret = await request('POST', '/apis/api-missing-secret/test', { body: {} });
+  mockState.apis = mockState.apis.filter((api) => api.id !== 'api-missing-secret');
+  check(
+    'POST /apis/{id}/test missing secret returns ok false',
+    apiTestMissingSecret.status === 200 &&
+      apiTestMissingSecret.body.ok === false &&
+      apiTestMissingSecret.body.latency_ms === 0 &&
+      apiTestMissingSecret.body.error === 'secret not found',
+  );
+  assertSchema('TestConnectionResponseSchema', apiTestMissingSecret.body, 'missing secret');
   const apiConns = await request('GET', '/apis/api1/connections');
   check('GET /apis/{id}/connections', apiConns.status === 200 && apiConns.body.connections.length === 3);
   assertSchema('ConnectionsResponseSchema', apiConns.body);
@@ -731,6 +842,7 @@ async function main() {
   assertSchema('ConnectionResponseSchema', connGet.body);
   const apiBadClient = await request('POST', '/apis', {
     body: {
+      name: 'Bad Client API',
       protocol: 'openai',
       base_url: 'https://example.test/v1',
       endpoint_mode: 'client',
@@ -817,11 +929,25 @@ async function main() {
   const universes = await request('GET', '/universes');
   check('GET /universes includes seeded cards', universes.status === 200 && universes.body.universes.length === 2 && universes.body.universes.some((u) => u.id === 'u1'));
   assertSchema('UniversesResponseSchema', universes.body);
+  const seedUniverse = universes.body.universes.find((u) => u.id === 'u1');
+  check(
+    'seeded universe exposes canonical name + derived created_date',
+    /^[0-9A-Z@]{3,4}_.+/.test(seedUniverse.name) &&
+      seedUniverse.name.endsWith('_' + seedUniverse.display_name) &&
+      seedUniverse.display_name === 'The Ember Tavern' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(seedUniverse.created_date),
+  );
   const universeGet = await request('GET', '/universes/u1');
-  check('GET /universes/u1', universeGet.status === 200 && universeGet.body.universe.id === 'u1');
+  check(
+    'GET /universes/u1 includes created_date',
+    universeGet.status === 200 &&
+      universeGet.body.universe.id === 'u1' &&
+      universeGet.body.universe.created_date === seedUniverse.created_date,
+  );
   const uCreate = await request('POST', '/universes', {
     body: {
       name: 'smoke-universe',
+      created_date: '2024-02-29',
       data: {
         instructions: [{ name: 'Setting', instructions: 'A quiet harbor at dawn.', scope: ['user', 'party', 'universe'] }],
         post_instructions: [],
@@ -841,7 +967,14 @@ async function main() {
       tags: ['smoke'],
     },
   });
-  check('POST /universes creates card', uCreate.status === 200 && uCreate.body.universe.name === 'smoke-universe' && uCreate.body.universe.revision === 1);
+  check(
+    'POST /universes creates canonical dated card',
+    uCreate.status === 200 &&
+      uCreate.body.universe.name === '6TO_smoke-universe' &&
+      uCreate.body.universe.display_name === 'smoke-universe' &&
+      uCreate.body.universe.created_date === '2024-02-29' &&
+      uCreate.body.universe.revision === 1,
+  );
   assertSchema('UniverseResponseSchema', uCreate.body);
   const uId = uCreate.body.universe.id;
   const uBadRegex = await request('POST', '/universes', {
@@ -885,27 +1018,97 @@ async function main() {
     },
   });
   expectError('POST /universes legacy cast description.content rejected -> 400', uBadCastShape, 400, 'validation');
-  const uDup = await request('POST', '/universes', { body: uCreate.body ? { name: 'smoke-universe', data: { instructions: [] } } : {} });
-  expectError('POST /universes duplicate name -> 409', uDup, 409, 'conflict');
+  const uBadDate = await request('POST', '/universes', {
+    body: { name: 'bad-date-card', created_date: '2024-02-30', data: { instructions: [] } },
+  });
+  expectError('POST /universes invalid created_date -> 400', uBadDate, 400, 'validation');
+  const uBadDateRange = await request('POST', '/universes', {
+    body: { name: 'bad-range-card', created_date: '1999-12-31', data: { instructions: [] } },
+  });
+  expectError('POST /universes out-of-range created_date -> 400', uBadDateRange, 400, 'validation');
+  const uBadNamePrefix = await request('POST', '/universes', {
+    body: { name: '6TO_Prefixed', data: { instructions: [] } },
+  });
+  expectError('POST /universes reserved prefix name -> 400', uBadNamePrefix, 400, 'validation');
+  const uSlot = await request('POST', '/universes', {
+    body: { name: 'smoke-universe', created_date: '2024-02-29', data: { instructions: [] } },
+  });
+  check(
+    'POST /universes duplicate display allocates identity slot',
+    uSlot.status === 200 &&
+      uSlot.body.universe.name === '6TO0_smoke-universe' &&
+      uSlot.body.universe.display_name === 'smoke-universe' &&
+      uSlot.body.universe.created_date === '2024-02-29',
+  );
+  const uSlotId = uSlot.body.universe.id;
+  const uSlotDel = await request('DELETE', `/universes/${uSlotId}`, { body: { expected_revision: 1 } });
+  check('DELETE identity-slot card ok', uSlotDel.status === 200);
   const uPatchStale = await request('PUT', `/universes/${uId}`, { body: { expected_revision: 9, name: 'smoke-universe', data: { instructions: [] } } });
   expectError('PUT /universes/{id} stale -> 409', uPatchStale, 409, 'conflict');
   const uUpdate = await request('PUT', `/universes/${uId}`, {
     body: { expected_revision: 1, name: 'smoke-universe-2', data: { instructions: [{ name: 'Setting', instructions: 'A lively harbor at noon.' }] }, tags: ['smoke', 'updated'] },
   });
-  check('PUT /universes/{id} updates card', uUpdate.status === 200 && uUpdate.body.universe.revision === 2 && uUpdate.body.universe.name === 'smoke-universe-2');
+  check(
+    'PUT /universes/{id} keeps code/created_date and updates display name',
+    uUpdate.status === 200 &&
+      uUpdate.body.universe.revision === 2 &&
+      uUpdate.body.universe.name === '6TO_smoke-universe-2' &&
+      uUpdate.body.universe.display_name === 'smoke-universe-2' &&
+      uUpdate.body.universe.created_date === '2024-02-29',
+  );
+  const uRecode = await request('PUT', `/universes/${uId}`, {
+    body: { expected_revision: 2, name: 'smoke-universe-2', created_date: '2025-01-02', data: { instructions: [{ name: 'Setting', instructions: 'A harbor at dusk.' }] } },
+  });
+  check(
+    'PUT /universes/{id} created_date recomputes code and preserves display',
+    uRecode.status === 200 &&
+      uRecode.body.universe.revision === 3 &&
+      uRecode.body.universe.name === '728_smoke-universe-2' &&
+      uRecode.body.universe.display_name === 'smoke-universe-2' &&
+      uRecode.body.universe.created_date === '2025-01-02',
+  );
+  const uBadDateUpdate = await request('PUT', `/universes/${uId}`, {
+    body: { expected_revision: 3, name: 'smoke-universe-2', created_date: '2024-13-01', data: { instructions: [] } },
+  });
+  expectError('PUT /universes/{id} invalid created_date -> 400', uBadDateUpdate, 400, 'validation');
+  const uConflictOther = await request('POST', '/universes', {
+    body: { name: 'smoke-other', created_date: '2025-01-02', data: { instructions: [] } },
+  });
+  check('POST /universes other card at same code', uConflictOther.status === 200 && uConflictOther.body.universe.name === '728_smoke-other');
+  const uConflictOtherId = uConflictOther.body.universe.id;
+  const uRenameConflict = await request('PUT', `/universes/${uId}`, {
+    body: { expected_revision: 3, name: 'smoke-other', created_date: '2025-01-02', data: { instructions: [] } },
+  });
+  expectError('PUT /universes rename onto occupied canonical -> 409', uRenameConflict, 409, 'conflict');
+  const uConflictOtherDel = await request('DELETE', `/universes/${uConflictOtherId}`, { body: { expected_revision: 1 } });
+  check('DELETE conflicting card ok', uConflictOtherDel.status === 200);
   const uDelStale = await request('DELETE', `/universes/${uId}`, { body: { expected_revision: 1 } });
   expectError('DELETE /universes/{id} stale -> 409', uDelStale, 409, 'conflict');
-  const uDel = await request('DELETE', `/universes/${uId}`, { body: { expected_revision: 2 } });
+  const uDel = await request('DELETE', `/universes/${uId}`, { body: { expected_revision: 3 } });
   check('DELETE /universes/{id} ok', uDel.status === 200);
 
   const characters = await request('GET', '/characters');
   check('GET /characters includes seeded sheets', characters.status === 200 && characters.body.characters.length === 2);
   assertSchema('CharactersResponseSchema', characters.body);
+  const seedCharacter = characters.body.characters.find((c) => c.id === 'ch1');
+  check(
+    'seeded character exposes canonical name + derived created_date',
+    /^[0-9A-Z@]{3,4}_.+/.test(seedCharacter.name) &&
+      seedCharacter.name.endsWith('_' + seedCharacter.display_name) &&
+      seedCharacter.display_name === 'Mara Vell' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(seedCharacter.created_date),
+  );
   const charGet = await request('GET', '/characters/ch1');
-  check('GET /characters/ch1', charGet.status === 200 && charGet.body.character.id === 'ch1');
+  check(
+    'GET /characters/ch1 includes created_date',
+    charGet.status === 200 &&
+      charGet.body.character.id === 'ch1' &&
+      charGet.body.character.created_date === seedCharacter.created_date,
+  );
   const chCreate = await request('POST', '/characters', {
     body: {
       name: 'Smoke Hero',
+      created_date: '2024-02-29',
       data: {
         description: { description: 'A traveler looking for work.' },
         notes: { description: 'Keeps a small knife.' },
@@ -913,9 +1116,19 @@ async function main() {
       },
     },
   });
-  check('POST /characters creates sheet', chCreate.status === 200 && chCreate.body.character.name === 'Smoke Hero');
+  check(
+    'POST /characters creates canonical dated sheet',
+    chCreate.status === 200 &&
+      chCreate.body.character.name === '6TO_Smoke Hero' &&
+      chCreate.body.character.display_name === 'Smoke Hero' &&
+      chCreate.body.character.created_date === '2024-02-29',
+  );
   assertSchema('CharacterResponseSchema', chCreate.body);
   const chId = chCreate.body.character.id;
+  const chBadDate = await request('POST', '/characters', {
+    body: { name: 'Bad Date Hero', created_date: '2024-02-30', data: { description: { description: 'x' }, notes: { description: 'y' } } },
+  });
+  expectError('POST /characters invalid created_date -> 400', chBadDate, 400, 'validation');
   const chUpdStale = await request('PUT', `/characters/${chId}`, {
     body: { expected_revision: 4, name: 'Smoke Hero', data: { description: { description: 'x' }, notes: { description: 'y' } } },
   });
@@ -923,46 +1136,177 @@ async function main() {
   const chUpdate = await request('PUT', `/characters/${chId}`, {
     body: { expected_revision: 1, name: 'Smoke Hero', data: { description: { description: 'Updated description.' }, notes: { description: 'Updated notes.' } } },
   });
-  check('PUT /characters/{id} updates sheet', chUpdate.status === 200 && chUpdate.body.character.revision === 2);
+  check(
+    'PUT /characters/{id} updates sheet and preserves identity',
+    chUpdate.status === 200 &&
+      chUpdate.body.character.revision === 2 &&
+      chUpdate.body.character.name === '6TO_Smoke Hero' &&
+      chUpdate.body.character.display_name === 'Smoke Hero' &&
+      chUpdate.body.character.created_date === '2024-02-29',
+  );
+  const chRecode = await request('PUT', `/characters/${chId}`, {
+    body: { expected_revision: 2, name: 'Smoke Hero', created_date: '2025-01-02', data: { description: { description: 'Updated description.' }, notes: { description: 'Updated notes.' } } },
+  });
+  check(
+    'PUT /characters/{id} created_date recomputes code',
+    chRecode.status === 200 &&
+      chRecode.body.character.revision === 3 &&
+      chRecode.body.character.name === '728_Smoke Hero' &&
+      chRecode.body.character.display_name === 'Smoke Hero' &&
+      chRecode.body.character.created_date === '2025-01-02',
+  );
   const chBadEntry = await request('POST', '/characters', {
     body: { name: 'Bad Entry Hero', data: { description: { description: 'x' }, notes: { description: 'y' }, entries: [{ key: 'E', position: 0, spec: { description: 'x', bogus: 1 } }] } },
   });
   expectError('POST /characters unknown lore spec field -> 400', chBadEntry, 400, 'validation');
   const chDelStale = await request('DELETE', `/characters/${chId}`, { body: { expected_revision: 1 } });
   expectError('DELETE /characters/{id} stale -> 409', chDelStale, 409, 'conflict');
-  const chDel = await request('DELETE', `/characters/${chId}`, { body: { expected_revision: 2 } });
+  const chDel = await request('DELETE', `/characters/${chId}`, { body: { expected_revision: 3 } });
   check('DELETE /characters/{id} ok', chDel.status === 200);
 
   const lorebooks = await request('GET', '/lorebooks');
   check('GET /lorebooks lists user books', lorebooks.status === 200 && lorebooks.body.lorebooks.length === 2);
   assertSchema('LorebooksResponseSchema', lorebooks.body);
+  const seedBook = lorebooks.body.lorebooks.find((b) => b.id === 'lb1');
+  check(
+    'seeded lorebook exposes canonical name + derived created_date',
+    /^[0-9A-Z@]{3,4}_.+/.test(seedBook.name) &&
+      seedBook.name.endsWith('_' + seedBook.display_name) &&
+      seedBook.display_name === 'Ember Tavern Lore' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(seedBook.created_date),
+  );
   const lbDetail = await request('GET', '/lorebooks/lb1');
-  check('GET /lorebooks/lb1 includes entries', lbDetail.status === 200 && lbDetail.body.lorebook.id === 'lb1' && lbDetail.body.entries.length === 2);
+  check(
+    'GET /lorebooks/lb1 includes entries + created_date',
+    lbDetail.status === 200 &&
+      lbDetail.body.lorebook.id === 'lb1' &&
+      lbDetail.body.lorebook.created_date === seedBook.created_date &&
+      lbDetail.body.entries.length === 2,
+  );
   assertSchema('LorebookDetailResponseSchema', lbDetail.body);
-  const lbCreate = await request('POST', '/lorebooks', { body: { name: 'smoke-lore', tags: ['smoke'] } });
-  check('POST /lorebooks creates book', lbCreate.status === 200 && lbCreate.body.lorebook.id);
+  const lbCreate = await request('POST', '/lorebooks', {
+    body: { name: 'smoke-lore', created_date: '2024-02-29', tags: ['smoke'] },
+  });
+  check(
+    'POST /lorebooks creates canonical dated book',
+    lbCreate.status === 200 &&
+      lbCreate.body.lorebook.id &&
+      lbCreate.body.lorebook.name === '6TO_smoke-lore' &&
+      lbCreate.body.lorebook.display_name === 'smoke-lore' &&
+      lbCreate.body.lorebook.created_date === '2024-02-29' &&
+      lbCreate.body.lorebook.revision === 1,
+  );
   assertSchema('LorebookResponseSchema', lbCreate.body);
   const lbId = lbCreate.body.lorebook.id;
+  const lbBadDate = await request('POST', '/lorebooks', { body: { name: 'bad-lore', created_date: '2024-02-30' } });
+  expectError('POST /lorebooks invalid created_date -> 400', lbBadDate, 400, 'validation');
+  const lbSlot = await request('POST', '/lorebooks', { body: { name: 'smoke-lore', created_date: '2024-02-29' } });
+  check(
+    'POST /lorebooks duplicate display allocates slot',
+    lbSlot.status === 200 && lbSlot.body.lorebook.name === '6TO0_smoke-lore' && lbSlot.body.lorebook.created_date === '2024-02-29',
+  );
+  const lbSlotDel = await request('DELETE', `/lorebooks/${lbSlot.body.lorebook.id}`, { body: { expected_revision: 1 } });
+  check('DELETE identity-slot lorebook ok', lbSlotDel.status === 200);
   const lbEntryCreate = await request('POST', `/lorebooks/${lbId}/entries`, {
-    body: { key: 'Entry One', spec: { description: 'Smoke entry text.' } },
+    body: { key: 'Entry One', position: 0, spec: { description: 'Smoke entry text.' } },
   });
-  check('POST /lorebooks/{id}/entries creates entry', lbEntryCreate.status === 200 && lbEntryCreate.body.entry.key === 'Entry One');
+  check('POST /lorebooks/{id}/entries creates entry', lbEntryCreate.status === 200 && lbEntryCreate.body.entry.key === 'Entry One' && lbEntryCreate.body.entry.position === 0);
   assertSchema('LorebookEntryResponseSchema', lbEntryCreate.body);
   const lbEntryId = lbEntryCreate.body.entry.id;
-  const lbEntries = await request('GET', `/lorebooks/${lbId}/entries`);
-  check('GET /lorebooks/{id}/entries lists entries', lbEntries.status === 200 && lbEntries.body.entries.length === 1);
-  assertSchema('LorebookEntriesResponseSchema', lbEntries.body);
-  const lbEntryUpd = await request('PUT', `/lorebooks/${lbId}/entries/${lbEntryId}`, {
-    body: { expected_revision: 1, key: 'Entry One', spec: { description: 'Updated smoke entry.' } },
+  const lbEntry2Create = await request('POST', `/lorebooks/${lbId}/entries`, {
+    body: { key: 'Entry Two', position: 1, spec: { description: 'Second smoke entry.' } },
   });
-  check('PUT lorebook entry updates revision', lbEntryUpd.status === 200 && lbEntryUpd.body.entry.revision === 2);
-  const lbEntryDelStale = await request('DELETE', `/lorebooks/${lbId}/entries/${lbEntryId}`, { body: { expected_revision: 1 } });
+  check('POST /lorebooks/{id}/entries creates second entry', lbEntry2Create.status === 200 && lbEntry2Create.body.entry.key === 'Entry Two');
+  const lbEntry2Id = lbEntry2Create.body.entry.id;
+  const lbEntries = await request('GET', `/lorebooks/${lbId}/entries`);
+  check(
+    'GET /lorebooks/{id}/entries lists entries in position order',
+    lbEntries.status === 200 &&
+      lbEntries.body.entries.length === 2 &&
+      lbEntries.body.entries.map((e) => e.id).join(',') === `${lbEntryId},${lbEntry2Id}`,
+  );
+  assertSchema('LorebookEntriesResponseSchema', lbEntries.body);
+  const lbReorderMissing = await request('POST', `/lorebooks/${lbId}/entries/reorder`, {
+    body: { expected_revision: 1, entry_ids: [lbEntryId] },
+  });
+  expectError('POST reorder incomplete entry_ids -> 400', lbReorderMissing, 400, 'validation');
+  const lbReorderUnknown = await request('POST', `/lorebooks/${lbId}/entries/reorder`, {
+    body: { expected_revision: 1, entry_ids: [lbEntryId, 'missing-entry'] },
+  });
+  expectError('POST reorder unknown entry id -> 400', lbReorderUnknown, 400, 'validation');
+  const lbReorderDup = await request('POST', `/lorebooks/${lbId}/entries/reorder`, {
+    body: { expected_revision: 1, entry_ids: [lbEntryId, lbEntryId] },
+  });
+  expectError('POST reorder duplicate entry id -> 400', lbReorderDup, 400, 'validation');
+  const lbReorder = await request('POST', `/lorebooks/${lbId}/entries/reorder`, {
+    body: { expected_revision: 1, entry_ids: [lbEntry2Id, lbEntryId] },
+  });
+  check(
+    'POST /lorebooks/{id}/entries/reorder reorders + bumps revisions',
+    lbReorder.status === 200 &&
+      lbReorder.body.entries.map((e) => e.id).join(',') === `${lbEntry2Id},${lbEntryId}` &&
+      lbReorder.body.entries[0].position === 0 &&
+      lbReorder.body.entries[0].revision === 2 &&
+      lbReorder.body.entries[1].position === 1 &&
+      lbReorder.body.entries[1].revision === 2,
+  );
+  assertSchema('LorebookEntriesResponseSchema', lbReorder.body, 'reorder');
+  const lbAfterReorder = await request('GET', `/lorebooks/${lbId}`);
+  check(
+    'reorder bumps book revision and preserves created_date',
+    lbAfterReorder.status === 200 &&
+      lbAfterReorder.body.lorebook.revision === 2 &&
+      lbAfterReorder.body.lorebook.created_date === '2024-02-29' &&
+      lbAfterReorder.body.entries.map((e) => e.id).join(',') === `${lbEntry2Id},${lbEntryId}`,
+  );
+  const lbReorderStale = await request('POST', `/lorebooks/${lbId}/entries/reorder`, {
+    body: { expected_revision: 1, entry_ids: [lbEntryId, lbEntry2Id] },
+  });
+  expectError('POST reorder stale book revision -> 409', lbReorderStale, 409, 'conflict');
+  const lbReorderSame = await request('POST', `/lorebooks/${lbId}/entries/reorder`, {
+    body: { expected_revision: 2, entry_ids: [lbEntry2Id, lbEntryId] },
+  });
+  check(
+    'POST reorder same order is a no-op',
+    lbReorderSame.status === 200 &&
+      lbReorderSame.body.entries[0].revision === 2 &&
+      lbReorderSame.body.entries[1].revision === 2,
+  );
+  const lbEntryUpd = await request('PUT', `/lorebooks/${lbId}/entries/${lbEntryId}`, {
+    body: { expected_revision: 2, key: 'Entry One', spec: { description: 'Updated smoke entry.' } },
+  });
+  check('PUT lorebook entry updates revision', lbEntryUpd.status === 200 && lbEntryUpd.body.entry.revision === 3);
+  const lbEntryDelStale = await request('DELETE', `/lorebooks/${lbId}/entries/${lbEntry2Id}`, { body: { expected_revision: 1 } });
   expectError('DELETE lorebook entry stale -> 409', lbEntryDelStale, 409, 'conflict');
-  const lbEntryDel = await request('DELETE', `/lorebooks/${lbId}/entries/${lbEntryId}`, { body: { expected_revision: 2 } });
+  const lbEntryDel = await request('DELETE', `/lorebooks/${lbId}/entries/${lbEntry2Id}`, { body: { expected_revision: 2 } });
   check('DELETE lorebook entry ok', lbEntryDel.status === 200);
-  const lbUpdate = await request('PUT', `/lorebooks/${lbId}`, { body: { expected_revision: 1, name: 'smoke-lore-2', tags: ['smoke'] } });
-  check('PUT /lorebooks/{id} updates', lbUpdate.status === 200 && lbUpdate.body.lorebook.revision === 2 && lbUpdate.body.lorebook.name === 'smoke-lore-2');
-  const lbDel = await request('DELETE', `/lorebooks/${lbId}`, { body: { expected_revision: 2 } });
+  const lbUpdate = await request('PUT', `/lorebooks/${lbId}`, { body: { expected_revision: 2, name: 'smoke-lore-2', tags: ['smoke'] } });
+  check(
+    'PUT /lorebooks/{id} keeps code/created_date and updates display name',
+    lbUpdate.status === 200 &&
+      lbUpdate.body.lorebook.revision === 3 &&
+      lbUpdate.body.lorebook.name === '6TO_smoke-lore-2' &&
+      lbUpdate.body.lorebook.display_name === 'smoke-lore-2' &&
+      lbUpdate.body.lorebook.created_date === '2024-02-29',
+  );
+  const lbRecode = await request('PUT', `/lorebooks/${lbId}`, {
+    body: { expected_revision: 3, name: 'smoke-lore-2', created_date: '2025-01-02', tags: ['smoke'] },
+  });
+  check(
+    'PUT /lorebooks/{id} created_date recomputes code',
+    lbRecode.status === 200 &&
+      lbRecode.body.lorebook.revision === 4 &&
+      lbRecode.body.lorebook.name === '728_smoke-lore-2' &&
+      lbRecode.body.lorebook.display_name === 'smoke-lore-2' &&
+      lbRecode.body.lorebook.created_date === '2025-01-02',
+  );
+  const lbBadDateUpdate = await request('PUT', `/lorebooks/${lbId}`, {
+    body: { expected_revision: 4, name: 'smoke-lore-2', created_date: '2024-02-30' },
+  });
+  expectError('PUT /lorebooks/{id} invalid created_date -> 400', lbBadDateUpdate, 400, 'validation');
+  const lbDelStale = await request('DELETE', `/lorebooks/${lbId}`, { body: { expected_revision: 3 } });
+  expectError('DELETE /lorebooks/{id} stale -> 409', lbDelStale, 409, 'conflict');
+  const lbDel = await request('DELETE', `/lorebooks/${lbId}`, { body: { expected_revision: 4 } });
   check('DELETE /lorebooks/{id} ok', lbDel.status === 200);
   const lbMissing = await request('GET', `/lorebooks/${lbId}`);
   expectError('GET missing lorebook -> 404', lbMissing, 404, 'not_found');
@@ -2344,32 +2688,83 @@ async function main() {
   const adminAccounts = await request('GET', '/admin/accounts');
   check('GET /admin/accounts lists accounts', adminAccounts.status === 200 && adminAccounts.body.accounts.length === 2);
   assertSchema('AccountsResponseSchema', adminAccounts.body);
-  const accCreate = await request('POST', '/admin/accounts', { body: { username: 'smoke-user', is_admin: false } });
+  const accNoPass = await request('POST', '/admin/accounts', { body: { username: 'no-pass', is_admin: false } });
+  expectError('POST /admin/accounts active account without password -> 400', accNoPass, 400, 'validation');
+  const accActorPw = await request('POST', '/admin/accounts', {
+    body: { username: 'smoke-user', is_admin: false, password: 'smokepass1', actor_password: 'unexpected1' },
+  });
+  expectError('POST /admin/accounts actor_password rejected when actor has password -> 400', accActorPw, 400, 'validation');
+  const accCreate = await request('POST', '/admin/accounts', {
+    body: { username: 'smoke-user', is_admin: false, password: 'smokepass1' },
+  });
   check(
-    'POST /admin/accounts creates passwordless account',
+    'POST /admin/accounts creates active passworded account',
     accCreate.status === 200 &&
       accCreate.body.account.username === 'smoke-user' &&
-      accCreate.body.account.has_password === false &&
+      accCreate.body.account.active === true &&
+      accCreate.body.account.has_password === true &&
       accCreate.body.account.revision === 1,
   );
   assertSchema('AccountResponseSchema', accCreate.body);
   const newAccId = accCreate.body.account.id;
+  const accInvitePw = await request('POST', '/admin/accounts', {
+    body: { username: 'invite-pw', is_admin: false, invite: true, password: 'notallowed1' },
+  });
+  expectError('POST /admin/accounts invite with password -> 400', accInvitePw, 400, 'validation');
+  const accInvite = await request('POST', '/admin/accounts', {
+    body: { username: 'smoke-invite', is_admin: false, invite: true },
+  });
+  check(
+    'POST /admin/accounts invite creates inactive passwordless account',
+    accInvite.status === 200 &&
+      accInvite.body.account.username === 'smoke-invite' &&
+      accInvite.body.account.active === false &&
+      accInvite.body.account.has_password === false &&
+      accInvite.body.account.revision === 1,
+  );
+  assertSchema('AccountResponseSchema', accInvite.body, 'invite');
+  const inviteAccId = accInvite.body.account.id;
   const accPatchStale = await request('PATCH', `/admin/accounts/${newAccId}`, { body: { expected_revision: 9, active: true } });
   expectError('PATCH /admin/accounts stale -> 409 conflict', accPatchStale, 409, 'conflict');
   const accPatch = await request('PATCH', `/admin/accounts/${newAccId}`, { body: { expected_revision: 1, username: 'smoke-user-2' } });
   check('PATCH /admin/accounts updates username', accPatch.status === 200 && accPatch.body.account.username === 'smoke-user-2' && accPatch.body.account.revision === 2);
-  const inviteForbidden = await request('POST', `/admin/accounts/${newAccId}/invitations`, { body: {} });
-  expectError('POST single-mode invitation for non-designated account -> 403', inviteForbidden, 403, 'forbidden');
-  const singleDemote = await request('PATCH', '/admin/accounts/u1', { body: { expected_revision: 1, is_admin: false } });
-  expectError('PATCH single-mode admin demote -> 409', singleDemote, 409, 'conflict');
-  const singleDeactivate = await request('PATCH', '/admin/accounts/u1', { body: { expected_revision: 1, active: false } });
-  expectError('PATCH single-mode admin deactivate -> 409', singleDeactivate, 409, 'conflict');
-  const singleDelete = await request('DELETE', '/admin/accounts/u1', { body: { expected_revision: 1 } });
-  expectError('DELETE single-mode admin -> 409', singleDelete, 409, 'conflict');
+  const inviteForActive = await request('POST', `/admin/accounts/${newAccId}/invitations`, { body: {} });
+  expectError('POST invitation for active account -> 409', inviteForActive, 409, 'conflict');
+  const inviteCreate = await request('POST', `/admin/accounts/${inviteAccId}/invitations`, { body: {} });
+  check(
+    'POST invitation for inactive account -> 200 token',
+    inviteCreate.status === 200 && typeof inviteCreate.body.token === 'string' && inviteCreate.body.expires_at > Date.now(),
+  );
+  assertSchema('InvitationResponseSchema', inviteCreate.body);
+  const inviteAccept = await request('POST', '/invitations/accept', {
+    jar: new Map(),
+    body: { token: inviteCreate.body.token, password: 'invitepass1' },
+  });
+  check(
+    'POST /invitations/accept activates invited account',
+    inviteAccept.status === 200 &&
+      inviteAccept.body.account.id === inviteAccId &&
+      inviteAccept.body.account.active === true &&
+      inviteAccept.body.account.has_password === true &&
+      inviteAccept.body.account.revision === 2,
+  );
+  assertSchema('SessionResponseSchema', inviteAccept.body, 'accept');
+  const inviteAcceptAgain = await request('POST', '/invitations/accept', {
+    body: { token: inviteCreate.body.token, password: 'otherpass1' },
+  });
+  expectError('POST /invitations/accept used token -> 401', inviteAcceptAgain, 401, 'unauthorized');
+  const selfDemote = await request('PATCH', '/admin/accounts/u1', { body: { expected_revision: 1, is_admin: false } });
+  expectError('PATCH own is_admin -> 409 conflict', selfDemote, 409, 'conflict');
+  const selfDeactivate = await request('PATCH', '/admin/accounts/u1', { body: { expected_revision: 1, active: false } });
+  expectError('PATCH own active -> 409 conflict', selfDeactivate, 409, 'conflict');
+  const selfDelete = await request('DELETE', '/admin/accounts/u1', { body: { expected_revision: 1 } });
+  expectError('DELETE own account -> 409 conflict', selfDelete, 409, 'conflict');
   const accDelStale = await request('DELETE', `/admin/accounts/${newAccId}`, { body: { expected_revision: 1 } });
   expectError('DELETE admin account stale -> 409', accDelStale, 409, 'conflict');
   const accDel = await request('DELETE', `/admin/accounts/${newAccId}`, { body: { expected_revision: 2 } });
   check('DELETE admin account ok', accDel.status === 200);
+  const accInviteDel = await request('DELETE', `/admin/accounts/${inviteAccId}`, { body: { expected_revision: 2 } });
+  check('DELETE invited account ok', accInviteDel.status === 200);
   const audit = await request('GET', '/admin/audit?limit=5');
   check('GET /admin/audit newest first limited', audit.status === 200 && audit.body.events.length > 0 && audit.body.events.length <= 5);
   assertSchema('AdminAuditResponseSchema', audit.body);
@@ -2556,42 +2951,55 @@ async function main() {
   const pwNewLogin = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'admin', password: 'newadminpass' } });
   check('login with new password works', pwNewLogin.status === 200 && pwNewLogin.body.account.id === 'u1');
 
-  // Auth modes: passwordless single setup, loopback auto-enter, invitations, mode switches
+  // Derived auth modes: optional setup password, auto-enter, actor_password, guards, invitations, clear
   resetMockState({ emptyAccounts: true });
   const freshJar = new Map();
   const emptyStatus = await request('GET', '/auth/status', { jar: freshJar });
   check(
-    'fresh single mode allows passwordless setup',
+    'empty install status allows passwordless setup',
     emptyStatus.status === 200 &&
       emptyStatus.body.mode === 'single' &&
       emptyStatus.body.has_accounts === false &&
+      emptyStatus.body.user_count === 0 &&
       emptyStatus.body.setup_allowed === true &&
+      emptyStatus.body.login_required === false &&
+      emptyStatus.body.auto_login === false &&
       emptyStatus.body.authenticated === false &&
+      !('account' in emptyStatus.body) &&
       !('single_account_id' in emptyStatus.body),
   );
+  assertSchema('AuthStatusResponseSchema', emptyStatus.body, 'empty');
   const pwdSetup = await request('POST', '/auth/setup', { jar: freshJar, body: { username: 'local' } });
   check(
-    'single mode setup creates passwordless admin + session',
+    'single setup with blank optional password creates passwordless admin + session',
     pwdSetup.status === 200 &&
       pwdSetup.body.account.username === 'local' &&
       pwdSetup.body.account.is_admin === true &&
+      pwdSetup.body.account.active === true &&
       pwdSetup.body.account.has_password === false &&
       freshJar.has('cd_access') &&
       freshJar.has('cd_refresh') &&
       freshJar.has('cd_device'),
   );
+  assertSchema('SessionResponseSchema', pwdSetup.body, 'setup');
   const localId = pwdSetup.body.account.id;
   const afterSetupStatus = await request('GET', '/auth/status', { jar: freshJar });
   check(
-    'single mode status reports designated admin',
+    'status reports single mode auto-login after passwordless setup',
     afterSetupStatus.status === 200 &&
+      afterSetupStatus.body.mode === 'single' &&
+      afterSetupStatus.body.has_accounts === true &&
+      afterSetupStatus.body.user_count === 1 &&
+      afterSetupStatus.body.login_required === false &&
+      afterSetupStatus.body.auto_login === true &&
+      afterSetupStatus.body.setup_allowed === false &&
       afterSetupStatus.body.authenticated === true &&
-      afterSetupStatus.body.single_account_id === localId,
+      afterSetupStatus.body.account.id === localId,
   );
   const autoJar = new Map();
   const autoStatus = await request('GET', '/auth/status', { jar: autoJar });
   check(
-    'loopback auto-enter creates session cookies for passwordless single admin',
+    'loopback auto-enter creates session cookies for passwordless sole admin',
     autoStatus.status === 200 &&
       autoStatus.body.authenticated === true &&
       autoStatus.body.account.id === localId &&
@@ -2602,83 +3010,214 @@ async function main() {
   check('auto-entered session can call session routes', autoAccount.status === 200 && autoAccount.body.account.id === localId);
   const passwordlessLogin = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'local', password: '' } });
   expectError('passwordless login rejected -> 401', passwordlessLogin, 401, 'unauthorized');
-  const blockedSwitch = await request('PATCH', '/admin/system-config', {
+  const setupAgain = await request('POST', '/auth/setup', { body: { username: 'again', password: 'password123' } });
+  expectError('setup with existing account -> 409', setupAgain, 409, 'conflict');
+
+  // Initial password set on sole passwordless admin (no current password required)
+  const initialSet = await request('POST', '/account/password', {
     jar: freshJar,
-    body: { expected_revision: 0, patch: { auth: { mode: 'multi' } } },
+    body: { current_password: '', new_password: 'localpass123' },
   });
-  expectError('single->multi blocked while passwordless admin exists -> 409', blockedSwitch, 409, 'conflict');
-  const setLocalPassword = await request('PATCH', `/admin/accounts/${localId}`, {
-    jar: freshJar,
-    body: { expected_revision: 1, password: 'localpass123' },
+  check('POST /account/password initial set for passwordless sole admin', initialSet.status === 200 && freshJar.size === 0);
+  const loginReqJar = new Map();
+  const loginLocal = await request('POST', '/auth/login', { jar: loginReqJar, body: { username: 'local', password: 'localpass123' } });
+  check('login with initial password works', loginLocal.status === 200 && loginLocal.body.account.has_password === true && loginLocal.body.account.revision === 2);
+  const statusWithPw = await request('GET', '/auth/status', { jar: loginReqJar });
+  check(
+    'sole passworded admin derives login-required status',
+    statusWithPw.status === 200 &&
+      statusWithPw.body.mode === 'single' &&
+      statusWithPw.body.login_required === true &&
+      statusWithPw.body.auto_login === false &&
+      statusWithPw.body.user_count === 1,
+  );
+
+  // Clear password route (sole account only) keeps the session
+  const clearWrong = await request('POST', '/account/password/clear', {
+    jar: loginReqJar,
+    body: { current_password: 'wrong-password' },
   });
-  check('admin patch sets password on designated single admin', setLocalPassword.status === 200 && setLocalPassword.body.account.has_password === true);
-  const afterPwJar = new Map();
-  const relogin = await request('POST', '/auth/login', { jar: afterPwJar, body: { username: 'local', password: 'localpass123' } });
-  check('login with new single-admin password works', relogin.status === 200 && relogin.body.account.id === localId);
-  const switchMulti = await request('PATCH', '/admin/system-config', {
-    jar: afterPwJar,
-    body: { expected_revision: 0, patch: { auth: { mode: 'multi' } } },
+  expectError('POST /account/password/clear wrong current -> 401', clearWrong, 401, 'unauthorized');
+  const clearOk = await request('POST', '/account/password/clear', {
+    jar: loginReqJar,
+    body: { current_password: 'localpass123' },
   });
   check(
-    'single->multi switch clears designation',
-    switchMulti.status === 200 && switchMulti.body.values.auth.mode === 'multi',
+    'POST /account/password/clear clears sole account password and keeps session',
+    clearOk.status === 200 && Object.keys(clearOk.body).length === 0 && loginReqJar.has('cd_access'),
   );
-  const multiStatus = await request('GET', '/auth/status', { jar: afterPwJar });
-  check('multi mode status omits single_account_id', multiStatus.status === 200 && multiStatus.body.mode === 'multi' && !('single_account_id' in multiStatus.body));
-  const bobCreate = await request('POST', '/admin/accounts', { jar: afterPwJar, body: { username: 'bob', is_admin: false } });
-  const bobId = bobCreate.body.account.id;
-  const bobInvite = await request('POST', `/admin/accounts/${bobId}/invitations`, { jar: afterPwJar, body: {} });
-  const bobJar = new Map();
-  const bobAccept = await request('POST', '/invitations/accept', {
-    jar: bobJar,
-    body: { token: bobInvite.body.token, password: 'bobpass123' },
+  const afterClearAccount = await request('GET', '/account', { jar: loginReqJar });
+  check(
+    'session survives password clear',
+    afterClearAccount.status === 200 && afterClearAccount.body.account.has_password === false && afterClearAccount.body.account.revision === 3,
+  );
+  const afterClearStatus = await request('GET', '/auth/status', { jar: loginReqJar });
+  check(
+    'status returns to auto-login after sole password clear',
+    afterClearStatus.status === 200 &&
+      afterClearStatus.body.login_required === false &&
+      afterClearStatus.body.auto_login === true &&
+      afterClearStatus.body.authenticated === true &&
+      afterClearStatus.body.account.has_password === false,
+  );
+  const clearAgain = await request('POST', '/account/password/clear', { jar: loginReqJar, body: {} });
+  expectError('POST /account/password/clear without password -> 409', clearAgain, 409, 'conflict');
+  const clearAudit = await request('GET', `/admin/audit?account_id=${localId}&limit=20`);
+  check('audit records password_cleared', clearAudit.status === 200 && clearAudit.body.events.some((ev) => ev.event === 'password_cleared'));
+
+  // Adding a second account while actor is passwordless requires actor_password atomically
+  const missingActorPw = await request('POST', '/admin/accounts', {
+    jar: loginReqJar,
+    body: { username: 'admin2', is_admin: true, password: 'admin2pass' },
   });
-  check('multi invitation acceptance opens session', bobAccept.status === 200 && bobAccept.body.account.id === bobId);
-  const carolCreate = await request('POST', '/admin/accounts', { jar: afterPwJar, body: { username: 'carol', is_admin: false } });
-  const carolId = carolCreate.body.account.id;
-  const carolInvite = await request('POST', `/admin/accounts/${carolId}/invitations`, { jar: afterPwJar, body: {} });
-  const missingTarget = await request('PATCH', '/admin/system-config', {
-    jar: afterPwJar,
-    body: { expected_revision: 1, patch: { auth: { mode: 'single' } } },
+  expectError('POST /admin/accounts while actor passwordless missing actor_password -> 400', missingActorPw, 400, 'validation');
+  const shortActorPw = await request('POST', '/admin/accounts', {
+    jar: loginReqJar,
+    body: { username: 'admin2', is_admin: true, password: 'admin2pass', actor_password: 'short' },
   });
-  expectError('multi->single requires single_account_id -> 400', missingTarget, 400, 'validation');
-  const badTarget = await request('PATCH', '/admin/system-config', {
-    jar: afterPwJar,
-    body: { expected_revision: 1, patch: { auth: { mode: 'single' } }, single_account_id: bobId },
-  });
-  expectError('multi->single non-admin target -> 409 conflict', badTarget, 409, 'conflict');
-  const switchSingle = await request('PATCH', '/admin/system-config', {
-    jar: afterPwJar,
-    body: { expected_revision: 1, patch: { auth: { mode: 'single' } }, single_account_id: localId },
+  expectError('POST /admin/accounts short actor_password -> 400', shortActorPw, 400, 'validation');
+  const secondAdmin = await request('POST', '/admin/accounts', {
+    jar: loginReqJar,
+    body: { username: 'admin2', is_admin: true, password: 'admin2pass', actor_password: 'localpass' },
   });
   check(
-    'multi->single switch designates active admin and revokes others',
-    switchSingle.status === 200 &&
-      switchSingle.body.values.auth.mode === 'single',
+    'POST /admin/accounts sets actor_password in same transaction',
+    secondAdmin.status === 200 &&
+      secondAdmin.body.account.username === 'admin2' &&
+      secondAdmin.body.account.is_admin === true &&
+      secondAdmin.body.account.active === true &&
+      secondAdmin.body.account.has_password === true &&
+      secondAdmin.body.account.revision === 1,
   );
-  const singleStatus = await request('GET', '/auth/status', { jar: afterPwJar });
-  check('single status after switch exposes designated id', singleStatus.status === 200 && singleStatus.body.single_account_id === localId);
-  const bobAfterSingle = await request('GET', '/account', { jar: bobJar });
-  expectError('dormant account session rejected in single mode -> 401', bobAfterSingle, 401, 'unauthorized');
-  const bobLoginSingle = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'bob', password: 'bobpass123' } });
-  expectError('dormant account login rejected in single mode -> 401', bobLoginSingle, 401, 'unauthorized');
-  const carolAcceptSingle = await request('POST', '/invitations/accept', {
+  assertSchema('AccountResponseSchema', secondAdmin.body, 'second admin');
+  const admin2Id = secondAdmin.body.account.id;
+  const actorAfter = await request('GET', '/account', { jar: loginReqJar });
+  check(
+    'actor session preserved after actor_password and actor now has password',
+    actorAfter.status === 200 &&
+      actorAfter.body.account.id === localId &&
+      actorAfter.body.account.has_password === true &&
+      actorAfter.body.account.revision === 4,
+  );
+  const statusMulti = await request('GET', '/auth/status', { jar: loginReqJar });
+  check(
+    'adding second account derives multi/login-required mode',
+    statusMulti.status === 200 &&
+      statusMulti.body.mode === 'multi' &&
+      statusMulti.body.user_count === 2 &&
+      statusMulti.body.login_required === true &&
+      statusMulti.body.auto_login === false &&
+      statusMulti.body.authenticated === true,
+  );
+  const actorPwForbidden = await request('POST', '/admin/accounts', {
+    jar: loginReqJar,
+    body: { username: 'extra', is_admin: false, password: 'extrapass1', actor_password: 'unexpected1' },
+  });
+  expectError('actor_password rejected once actor has a password -> 400', actorPwForbidden, 400, 'validation');
+  const actorLoginJar = new Map();
+  const actorLogin = await request('POST', '/auth/login', { jar: actorLoginJar, body: { username: 'local', password: 'localpass' } });
+  check('login with actor_password-set password works', actorLogin.status === 200 && actorLogin.body.account.id === localId);
+  const actorLogout = await request('POST', '/auth/logout', { jar: actorLoginJar, body: {} });
+  check('logout clears session cookies', actorLogout.status === 200 && actorLoginJar.size === 0);
+
+  // Invitations: inactive passwordless account -> accept sets password + activates
+  const invited = await request('POST', '/admin/accounts', {
+    jar: loginReqJar,
+    body: { username: 'invitee', is_admin: false, invite: true },
+  });
+  check(
+    'invite creates inactive passwordless account',
+    invited.status === 200 &&
+      invited.body.account.active === false &&
+      invited.body.account.has_password === false &&
+      invited.body.account.revision === 1,
+  );
+  const invitedAccId = invited.body.account.id;
+  const inviteActive = await request('POST', `/admin/accounts/${admin2Id}/invitations`, { jar: loginReqJar, body: {} });
+  expectError('invitation for active account -> 409', inviteActive, 409, 'conflict');
+  const invitation = await request('POST', `/admin/accounts/${invitedAccId}/invitations`, { jar: loginReqJar, body: {} });
+  check('invitation for inactive passwordless account -> 200', invitation.status === 200 && typeof invitation.body.token === 'string');
+  const acceptJar = new Map();
+  const accepted = await request('POST', '/invitations/accept', {
+    jar: acceptJar,
+    body: { token: invitation.body.token, password: 'invitepass1' },
+  });
+  check(
+    'invitation acceptance sets password + activates + opens session',
+    accepted.status === 200 &&
+      accepted.body.account.id === invitedAccId &&
+      accepted.body.account.active === true &&
+      accepted.body.account.has_password === true &&
+      accepted.body.account.revision === 2 &&
+      acceptJar.has('cd_access'),
+  );
+  const acceptReuse = await request('POST', '/invitations/accept', {
     jar: new Map(),
-    body: { token: carolInvite.body.token, password: 'carolpass123' },
+    body: { token: invitation.body.token, password: 'anotherpass1' },
   });
-  expectError('dormant pending invitation rejected in single mode -> 403', carolAcceptSingle, 403, 'forbidden');
-  const backMulti = await request('PATCH', '/admin/system-config', {
-    jar: afterPwJar,
-    body: { expected_revision: 2, patch: { auth: { mode: 'multi' } } },
+  expectError('invitation reuse -> 401', acceptReuse, 401, 'unauthorized');
+
+  // clear_password / clear route are blocked while another account row exists
+  const clearBlockedRoute = await request('POST', '/account/password/clear', {
+    jar: loginReqJar,
+    body: { current_password: 'localpass' },
   });
-  check('single->multi switch restores dormant accounts', backMulti.status === 200 && backMulti.body.values.auth.mode === 'multi');
-  const bobLoginMulti = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'bob', password: 'bobpass123' } });
-  check('dormant account login works after returning to multi', bobLoginMulti.status === 200 && bobLoginMulti.body.account.id === bobId);
-  const carolAcceptMulti = await request('POST', '/invitations/accept', {
-    jar: new Map(),
-    body: { token: carolInvite.body.token, password: 'carolpass123' },
+  expectError('POST /account/password/clear with multiple accounts -> 409', clearBlockedRoute, 409, 'conflict');
+  const clearPwMutex = await request('PATCH', `/admin/accounts/${localId}`, {
+    jar: loginReqJar,
+    body: { expected_revision: 4, clear_password: true, password: 'newlocalpass' },
   });
-  check('dormant invitation accepted after returning to multi', carolAcceptMulti.status === 200 && carolAcceptMulti.body.account.id === carolId);
+  expectError('PATCH clear_password with password -> 400', clearPwMutex, 400, 'validation');
+  const clearBlockedPatch = await request('PATCH', `/admin/accounts/${localId}`, {
+    jar: loginReqJar,
+    body: { expected_revision: 4, clear_password: true },
+  });
+  expectError('PATCH clear_password with multiple accounts -> 409', clearBlockedPatch, 409, 'conflict');
+
+  // Self-demote/self-deactivate/self-delete rejected (sole-admin multi flow)
+  const localSelfDemote = await request('PATCH', `/admin/accounts/${localId}`, {
+    jar: loginReqJar,
+    body: { expected_revision: 4, is_admin: false },
+  });
+  expectError('PATCH own is_admin rejected -> 409', localSelfDemote, 409, 'conflict');
+  const localSelfDeactivate = await request('PATCH', `/admin/accounts/${localId}`, {
+    jar: loginReqJar,
+    body: { expected_revision: 4, active: false },
+  });
+  expectError('PATCH own active rejected -> 409', localSelfDeactivate, 409, 'conflict');
+  const localSelfDelete = await request('DELETE', `/admin/accounts/${localId}`, {
+    jar: loginReqJar,
+    body: { expected_revision: 4 },
+  });
+  expectError('DELETE own account rejected -> 409', localSelfDelete, 409, 'conflict');
+
+  // Another active admin can demote and delete
+  const admin2Jar = new Map();
+  const admin2Login = await request('POST', '/auth/login', { jar: admin2Jar, body: { username: 'admin2', password: 'admin2pass' } });
+  check('second admin login works', admin2Login.status === 200 && admin2Login.body.account.id === admin2Id);
+  const admin2SelfDelete = await request('DELETE', `/admin/accounts/${admin2Id}`, {
+    jar: admin2Jar,
+    body: { expected_revision: 1 },
+  });
+  expectError('second admin self-delete rejected -> 409', admin2SelfDelete, 409, 'conflict');
+  const admin2Demote = await request('PATCH', `/admin/accounts/${localId}`, {
+    jar: admin2Jar,
+    body: { expected_revision: 4, is_admin: false },
+  });
+  check(
+    'second active admin demotes first admin',
+    admin2Demote.status === 200 &&
+      admin2Demote.body.account.id === localId &&
+      admin2Demote.body.account.is_admin === false &&
+      admin2Demote.body.account.revision === 5,
+  );
+  const admin2Delete = await request('DELETE', `/admin/accounts/${localId}`, {
+    jar: admin2Jar,
+    body: { expected_revision: 5 },
+  });
+  check('second active admin deletes demoted account', admin2Delete.status === 200);
+  const localAfterDelete = await request('GET', '/account', { jar: loginReqJar });
+  expectError('deleted account session rejected -> 401', localAfterDelete, 401, 'unauthorized');
 
   // Unknown route / method envelopes
   const unknownRoute = await request('GET', '/chats/c1/not-a-route');

@@ -6,6 +6,7 @@ import { useSessionStore } from '@/stores';
 import {
   DEFAULT_LIBRARY_KIND,
   normalizeLibraryKind,
+  resolveAdminRedirect,
   resolveAuthRedirect,
 } from './guards';
 
@@ -15,6 +16,8 @@ declare module 'vue-router' {
     public?: boolean;
     /** Auth view to render on public auth routes: login, setup, or invite. */
     authMode?: 'login' | 'setup' | 'invite';
+    /** Admin-only route; non-admin authenticated users redirect to the explorer. */
+    adminOnly?: boolean;
     title?: string;
   }
 }
@@ -47,6 +50,36 @@ const routes: RouteRecordRaw[] = [
         replace: true,
       };
     },
+  },
+  {
+    path: '/connections',
+    name: 'connections',
+    component: () => import('@/views/ConnectionsView.vue'),
+    meta: { layout: 'shell', title: 'Connections' },
+  },
+  {
+    path: '/quick-replies',
+    name: 'quickReplies',
+    component: () => import('@/views/QuickRepliesView.vue'),
+    meta: { layout: 'shell', title: 'Quick replies' },
+  },
+  {
+    path: '/profile',
+    name: 'profile',
+    component: () => import('@/views/ProfileView.vue'),
+    meta: { layout: 'shell', title: 'Profile' },
+  },
+  {
+    path: '/account',
+    name: 'account',
+    component: () => import('@/views/AccountView.vue'),
+    meta: { layout: 'shell', title: 'Account' },
+  },
+  {
+    path: '/users',
+    name: 'users',
+    component: () => import('@/views/UsersView.vue'),
+    meta: { layout: 'shell', title: 'Users', adminOnly: true },
   },
   {
     path: '/settings/:tab?',
@@ -120,7 +153,9 @@ router.beforeEach(async (to) => {
     needsSetup: session.needsSetup,
     state: session.state,
   });
-  return redirect === null ? true : redirect;
+  if (redirect !== null) return redirect;
+  const adminRedirect = resolveAdminRedirect(to, session.authenticated, session.isAdmin);
+  return adminRedirect === null ? true : adminRedirect;
 });
 
 const APP_NAME = 'Chronicles Decree';

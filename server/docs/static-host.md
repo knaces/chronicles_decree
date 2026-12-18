@@ -8,7 +8,7 @@
 - **Routing:**
   - `/` and unmatched normal paths serve the default theme (with its index resolution and optional HTML fallback).
   - `/<theme>/...` serves that theme folder when the first path segment matches an existing theme directory; a theme directory path resolves its `index.html`.
-  - API routes always win over theme paths; unknown API paths/methods keep JSON error behavior. A theme folder named like an API first segment is simply unreachable (naming convention, not a reserved list in code).
+  - API requests win over theme paths: unknown API paths, wrong-method API requests, and extensioned/unsafe requests keep JSON error behavior. Browser HTML navigations (GET/HEAD, extensionless path, Accept explicitly accepting `text/html` with q>0) delegate to the static host before API route lookup, so direct navigation to a path matching or sharing an API segment serves the theme index when fallback is enabled.
 - **Direct file access + index:** request paths map directly to files under the selected theme root; GET/HEAD only (others 405); reject traversal (`.`, `..`, backslash, NUL); no directory listings; missing themes root or default returns a clear non-200 message naming the path.
 - **Optional generic HTML fallback:** when enabled, an extensionless navigation request accepting `text/html` serves the selected theme's root `index.html`; any missing asset (`.js`, `.css`, `.json`, worker, image, font) returns 404 and never index. Static-only mode disables fallback. No UI route table is known.
 - **Assets are real files:** scripts, modules, workers, and metadata are served at their real same-origin paths under the theme base with correct MIME types; never inlined or rewritten (no blob/data URL). The UI project's router/asset base matches its serving base (`/` or `/<theme>/`).
@@ -21,7 +21,7 @@
 |---|---|---|
 | Static mapping, theme-prefix resolution, index, optional fallback, cache headers | static host handler | generic; no UI project/framework/route knowledge |
 | Build outputs | UI projects (`ui/<theme>/` builds) collected under the themes root | default/primary included with the server; server config only points at root + default id |
-| API routing precedence | httpapi router | API routes first; 405 before static |
+| API routing precedence | httpapi router | API requests resolve API routes first (405 before static); browser HTML navigation delegates to static host before lookup |
 | Security headers | edge middleware | applied to static responses too |
 | UI project design/docs | each UI project (e.g. `ui/default/`) | separate project; server docs never define its routes, framework, or state implementation |
 
@@ -35,7 +35,7 @@
 ## Failure modes
 
 - Missing themes root/default -> non-200 explanatory response naming the path; API still runs.
-- Unknown first segment: HTML navigation gets the default theme's index if fallback is enabled, otherwise 404; missing assets return 404 in their theme.
+- Unknown first segment (including one sharing an API prefix) for browser HTML navigation gets the selected theme's index if fallback is enabled, otherwise 404; API Accept requests keep JSON routing/errors; missing assets return 404 in their theme.
 - Corrupt/missing bundled worker or asset -> 404 (the UI project reports its own failure); the server never substitutes content.
 - Traversal attempt -> 400/404 rejection.
 

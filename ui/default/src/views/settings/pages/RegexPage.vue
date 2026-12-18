@@ -8,7 +8,6 @@ import {
   Fieldset,
   InlineMessage,
   InputText,
-  Listbox,
   Message,
   MultiSelect,
   Select,
@@ -18,6 +17,7 @@ import {
   Tabs,
   Textarea,
   Toolbar,
+  VirtualScroller,
 } from 'openvue';
 import { normalizeRuleSet, useSettingsStore } from '@/stores';
 import type { RegexRuleSet, RegexSection, UiError } from '@/stores';
@@ -26,17 +26,21 @@ import { useConfirmAction } from '@/composables/useConfirmAction';
 import { useSettingsDraftGuard } from '@/composables/useSettingsDraftGuard';
 import { copyToClipboard } from '@/components/collections';
 import SettingsEditorShell from '@/components/settings/SettingsEditorShell.vue';
+import RegexRuleRow from '@/components/settings/RegexRuleRow.vue';
 import {
   REQUEST_BLOCK_GROUPS,
   REQUEST_TARGET_OPTIONS,
   RESPONSE_TARGET_OPTIONS,
   deepEqual,
+  filterRegexRules,
   formatJsonText,
   isConflictUiError,
   isPlainObject,
   parseOptionalNumber,
+  sortRegexRules,
   validateRegexDraft,
 } from '@/components/settings/settings-helpers';
+import type { RegexRuleSort } from '@/components/settings/settings-helpers';
 
 // Regex page (Profile regex rules): whole-set editing over the wire Rule
 // schema (`{request: Rule[], response: Rule[]}`). One local draft set is saved
@@ -46,8 +50,14 @@ import {
 const settings = useSettingsStore();
 const confirmAction = useConfirmAction();
 
+const REGEX_VIRTUALIZE_ABOVE = 50;
+const REGEX_VIRTUAL_ROW_HEIGHT = 64;
+
 const section = ref<RegexSection>('request');
 const selectedId = ref<string | null>(null);
+const ruleSearch = ref('');
+const ruleSort = ref<RegexRuleSort>('order');
+const expandedRuleIds = ref<string[]>([]);
 const draft = ref<RegexRuleSet>(cloneSet(settings.regexRuleSet));
 const baseline = ref<RegexRuleSet>(cloneSet(settings.regexRuleSet));
 const saving = ref(false);
@@ -87,6 +97,10 @@ const error = computed<UiError | null>(() => localError.value ?? settings.errorF
 const loading = computed(() => !settings.loaded && settings.loading);
 
 const rules = computed(() => draft.value[section.value]);
+const filteredRules = computed(() =>
+  sortRegexRules(filterRegexRules(rules.value, ruleSearch.value), ruleSort.value),
+);
+const virtualRules = computed(() => filteredRules.value.length > REGEX_VIRTUALIZE_ABOVE);
 const selectedRule = computed<Rule | null>(
   () => rules.value.find((rule) => rule.id === selectedId.value) ?? null,
 );
@@ -127,12 +141,27 @@ const selectedValidation = computed(
 const selectedErrors = computed(() => selectedValidation.value?.errors ?? []);
 const selectedWarnings = computed(() => selectedValidation.value?.warnings ?? []);
 
-function onRuleSelect(value: unknown): void {
-  if (typeof value === 'string' && selectedId.value !== value) selectedId.value = value;
+function selectRule(rule: Rule): void {
+  if (rule.id && selectedId.value !== rule.id) selectedId.value = rule.id;
 }
 
-function ruleLabel(rule: Rule): string {
-  return rule.name || rule.id || 'Untitled rule';
+function isRuleExpanded(rule: Rule): boolean {
+  return typeof rule.id === 'string' && expandedRuleIds.value.includes(rule.id);
+}
+
+function toggleRuleExpanded(rule: Rule): void {
+  if (!rule.id) return;
+  expandedRuleIds.value = isRuleExpanded(rule)
+    ? expandedRuleIds.value.filter((id) => id !== rule.id)
+    : [...expandedRuleIds.value, rule.id];
+}
+
+function clearRuleSearch(): void {
+  ruleSearch.value = '';
+}
+
+function onRuleSortChange(value: string | null | undefined): void {
+  ruleSort.value = value === 'name' ? 'name' : 'order';
 }
 
 function newRuleId(): string {
@@ -438,8 +467,8 @@ onMounted(() => {
     <div class="u-col u-gap-1">
       <Tabs :value="section" @update:value="onSectionChange">
         <TabList>
-          <Tab value="request">Request rules</Tab>
-          <Tab value="response">Response rules</Tab>
+          <Tab value="request">Request rules ({{ draft.request.length }})</Tab>
+          <Tab value="response">Response rules ({{ draft.response.length }})</Tab>
         </TabList>
       </Tabs>
       <p class="u-muted" style="margin: 0; font-size: 0.8rem">
@@ -489,9 +518,6 @@ onMounted(() => {
               :disabled="saving"
               @click="reload"
             />
-            <span class="u-muted" style="font-size: 0.78rem">
-              Revision {{ settings.regexRevision }} - {{ rules.length }} {{ section }} rule{{ rules.length === 1 ? '' : 's' }}
-            </span>
           </div>
         </template>
       </Toolbar>
@@ -499,49 +525,97 @@ onMounted(() => {
       <div class="regex-layout">
         <Card class="regex-list-card">
           <template #content>
-            <div v-if="rules.length === 0" class="u-muted">
-              No {{ section }} rules yet. Use Add rule to create one.
-            </div>
-            <Listbox
-              v-else
-              class="regex-list"
-              :model-value="selectedId"
-              :options="rules"
-              :option-label="ruleLabel"
-              option-value="id"
-              data-key="id"
-              :meta-key-selection="true"
-              :aria-label="`${section} regex rules`"
-              scroll-height="32rem"
-              @update:model-value="onRuleSelect"
-            >
-              <template #option="{ option: rule }">
-                <div
-                  class="regex-row u-flex u-gap-2"
-                  :class="{ 'regex-row--active': rule.id === selectedId }"
-                  style="width: 100%"
-                  @click.stop="selectedId = rule.id ?? null"
-                >
-                  <span @click.stop>
-                    <Checkbox
-                      :input-id="`regex-enabled-${rule.id}`"
-                      :model-value="rule.enabled !== false"
-                      binary
-                      :aria-label="`Enable ${rule.name || rule.id}`"
-                      @update:model-value="(next: unknown) => toggleRuleEnabled(rule, next)"
-                    />
-                  </span>
-                  <div class="regex-row-main u-col u-gap-1 u-grow">
-                    <span style="font-weight: 600">{{ rule.name || 'Untitled rule' }}</span>
-                    <span class="u-muted regex-preview">/{{ rule.find }}/{{ rule.flags ?? '' }}</span>
-                    <span class="u-muted regex-preview">
-                      {{ (rule.targets ?? []).join(', ') || 'no targets' }}
-                      <template v-if="rule.note"> - {{ rule.note }}</template>
-                    </span>
-                  </div>
+            <div class="u-col u-gap-2">
+              <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+                <InputText
+                  v-model="ruleSearch"
+                  size="small"
+                  placeholder="Search rules"
+                  aria-label="Search rules"
+                  style="flex: 1 1 9rem; min-width: 0"
+                />
+                <Button
+                  v-if="ruleSearch.trim().length > 0"
+                  label="Clear"
+                  size="small"
+                  severity="secondary"
+                  text
+                  @click="clearRuleSearch"
+                />
+                <Select
+                  input-id="regex-rule-sort"
+                  :model-value="ruleSort"
+                  :options="[
+                    { label: 'Order', value: 'order' },
+                    { label: 'Name A-Z', value: 'name' },
+                  ]"
+                  option-label="label"
+                  option-value="value"
+                  aria-label="Sort rules"
+                  size="small"
+                  style="width: 8rem"
+                  @update:model-value="onRuleSortChange"
+                />
+              </div>
+              <span class="u-muted" style="font-size: 0.78rem" role="status" aria-live="polite">
+                {{ filteredRules.length }} of {{ rules.length }} rule{{ rules.length === 1 ? '' : 's' }}
+              </span>
+              <div v-if="rules.length === 0" class="u-muted">
+                No {{ section }} rules yet. Use Add rule to create one.
+              </div>
+              <div v-else-if="filteredRules.length === 0" class="u-col u-gap-2">
+                <p style="margin: 0"><strong>No matches</strong></p>
+                <p class="u-muted" style="margin: 0">No {{ section }} rules match the search.</p>
+                <div>
+                  <Button
+                    label="Clear search"
+                    size="small"
+                    severity="secondary"
+                    outlined
+                    @click="clearRuleSearch"
+                  />
                 </div>
-              </template>
-            </Listbox>
+              </div>
+              <VirtualScroller
+                v-else-if="virtualRules"
+                :items="filteredRules"
+                :item-size="REGEX_VIRTUAL_ROW_HEIGHT"
+                scroll-height="22rem"
+                style="width: 100%"
+                role="list"
+                :aria-label="`${section} regex rules`"
+              >
+                <template #item="{ item }">
+                  <div style="padding-bottom: 0.25rem">
+                    <RegexRuleRow
+                      :rule="item"
+                      :selected="item.id === selectedId"
+                      :show-expand-toggle="false"
+                      @select="selectRule"
+                      @toggle-enabled="toggleRuleEnabled"
+                    />
+                  </div>
+                </template>
+              </VirtualScroller>
+              <div
+                v-else
+                class="regex-rows u-col u-gap-1"
+                role="list"
+                :aria-label="`${section} regex rules`"
+              >
+                <RegexRuleRow
+                  v-for="rule in filteredRules"
+                  :key="rule.id"
+                  role="listitem"
+                  :rule="rule"
+                  :selected="rule.id === selectedId"
+                  :expanded="isRuleExpanded(rule)"
+                  @select="selectRule"
+                  @toggle-enabled="toggleRuleEnabled"
+                  @toggle-expand="toggleRuleExpanded"
+                />
+              </div>
+            </div>
           </template>
         </Card>
 
@@ -832,6 +906,7 @@ onMounted(() => {
   display: grid;
   grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr);
   gap: 0.75rem;
+  align-items: start;
   min-height: 0;
 }
 @media (max-width: 900px) {
@@ -839,43 +914,8 @@ onMounted(() => {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.regex-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  max-height: 32rem;
-  overflow-y: auto;
-}
-.regex-list > * {
-  flex: 0 0 auto;
-}
-.regex-row {
-  align-items: flex-start;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  border-radius: 6px;
-  padding: 0.3rem 0.4rem;
-}
-.regex-row--active {
-  background: var(--p-highlight-background, rgba(127, 127, 127, 0.14));
-  border-color: var(--p-primary-color, currentColor);
-}
-.regex-row-main {
-  background: transparent;
-  border: none;
-  padding: 0.15rem;
-  text-align: left;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+.regex-rows {
   min-width: 0;
-}
-.regex-preview {
-  font-size: 0.76rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  overflow-wrap: anywhere;
 }
 .regex-editor-card {
   min-width: 0;

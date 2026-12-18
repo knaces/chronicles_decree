@@ -83,6 +83,11 @@ func fingerprintSheet(in SheetInput) (string, error) {
 
 // prepareFields normalizes metadata and validates data/hooks. Name is untouched.
 func (m *Manager) prepareFields(in SheetInput) (SheetInput, error) {
+	if strings.TrimSpace(in.CreatedDate) != "" {
+		if _, err := identity.ParseDate(in.CreatedDate); err != nil {
+			return SheetInput{}, err
+		}
+	}
 	in.CreatedBy = strings.TrimSpace(in.CreatedBy)
 	version, err := identity.NormalizeVersion(in.Version)
 	if err != nil {
@@ -133,7 +138,10 @@ func (m *Manager) PrepareImport(in SheetInput) (PreparedSheet, error) {
 	if raw == "" {
 		return PreparedSheet{}, apperr.Validation("character name is required", "name")
 	}
-	canonical, display := identity.EnsureCanonical(m.now(), raw)
+	canonical, display, err := identity.EnsureCanonicalOn(m.now(), raw, in.CreatedDate)
+	if err != nil {
+		return PreparedSheet{}, err
+	}
 	if err := identity.ValidateDisplay(display); err != nil {
 		return PreparedSheet{}, err
 	}
@@ -184,6 +192,13 @@ func (m *Manager) CreateTx(ctx context.Context, tx storage.Tx, in SheetInput) (S
 		return Sheet{}, err
 	}
 	code := identity.Prefix(m.now())
+	if strings.TrimSpace(in.CreatedDate) != "" {
+		var err error
+		code, err = identity.CodeForDate(in.CreatedDate)
+		if err != nil {
+			return Sheet{}, err
+		}
+	}
 	taken := func(candidate string) bool {
 		_, err := m.getByNameTx(ctx, tx, candidate)
 		return err == nil
@@ -212,7 +227,8 @@ func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, in SheetInput, fp
 	now := m.now().UnixMilli()
 	sheet := Sheet{
 		ID: library.NewID(), Name: in.Name, DisplayName: identity.DisplayName(in.Name),
-		CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags, Persona: in.Persona,
+		CreatedDate: identity.CreatedDate(in.Name),
+		CreatedBy:   in.CreatedBy, Version: in.Version, Tags: in.Tags, Persona: in.Persona,
 		Data: in.Data, Fingerprint: fp, CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
 	tagsJSON, dataJSON, err := marshalSheetParts(sheet)
@@ -343,7 +359,10 @@ func (m *Manager) UpdateTx(ctx context.Context, tx storage.Tx, id string, expect
 	if err := identity.ValidateDisplay(display); err != nil {
 		return Sheet{}, err
 	}
-	code := identity.KeepCode(identity.CodeOf(current.Name), m.now())
+	code, err := identity.UpdateCode(current.Name, in.CreatedDate, m.now())
+	if err != nil {
+		return Sheet{}, err
+	}
 	canonical := identity.Canonical(code, display)
 	prepared, err := m.prepareFields(in)
 	if err != nil {
@@ -391,7 +410,8 @@ func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Sheet,
 	now := m.now().UnixMilli()
 	updated := Sheet{
 		ID: current.ID, Name: in.Name, DisplayName: identity.DisplayName(in.Name),
-		CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags, Persona: in.Persona,
+		CreatedDate: identity.CreatedDate(in.Name),
+		CreatedBy:   in.CreatedBy, Version: in.Version, Tags: in.Tags, Persona: in.Persona,
 		Data: in.Data, Fingerprint: fp, CreatedAt: current.CreatedAt, UpdatedAt: now, Revision: current.Revision + 1,
 	}
 	tagsJSON, dataJSON, err := marshalSheetParts(updated)
@@ -544,6 +564,7 @@ func scanSheet(row storage.Row) (Sheet, error) {
 	if err := json.Unmarshal([]byte(dataJSON), &sheet.Data); err != nil {
 		return Sheet{}, apperr.Internal(fmt.Errorf("character data: %w", err))
 	}
+	sheet.CreatedDate = identity.CreatedDate(sheet.Name)
 	return sheet, nil
 }
 

@@ -28,28 +28,37 @@ type AssetPort interface {
 	ImportAssetsTx(ctx context.Context, tx storage.Tx, kind, id string, files []bundle.File) error
 }
 
+// TemplateSeedStore records which shipped templates were materialized into the
+// profile so deleted shipped cards are never re-added by later opens.
+type TemplateSeedStore interface {
+	TemplateSeeded(ctx context.Context, kind, name string) (bool, error)
+	MarkTemplateSeededTx(ctx context.Context, tx storage.Tx, kind, name, fingerprint string) error
+}
+
 // Deps are the managers and configuration a catalog service needs.
 type Deps struct {
-	DB           *storage.DB
-	Universes    *universe.Manager
-	Characters   *character.Manager
-	Lorebooks    *lorebook.Manager
-	Promptbook   *promptbook.Manager
-	Clock        func() time.Time
-	DefaultsRoot string
-	Assets       AssetPort
+	DB            *storage.DB
+	Universes     *universe.Manager
+	Characters    *character.Manager
+	Lorebooks     *lorebook.Manager
+	Promptbook    *promptbook.Manager
+	Clock         func() time.Time
+	DefaultsRoot  string
+	Assets        AssetPort
+	TemplateSeeds TemplateSeedStore
 }
 
 // Service wraps the profile entity managers plus the template catalog.
 type Service struct {
-	db         *storage.DB
-	universes  *universe.Manager
-	characters *character.Manager
-	lorebooks  *lorebook.Manager
-	promptbook *promptbook.Manager
-	clock      func() time.Time
-	assets     AssetPort
-	templates  []templateItem
+	db            *storage.DB
+	universes     *universe.Manager
+	characters    *character.Manager
+	lorebooks     *lorebook.Manager
+	promptbook    *promptbook.Manager
+	clock         func() time.Time
+	assets        AssetPort
+	templateSeeds TemplateSeedStore
+	templates     []templateItem
 }
 
 // New builds the catalog service and strictly validates every present
@@ -66,13 +75,14 @@ func New(deps Deps) (*Service, error) {
 		clock = time.Now
 	}
 	s := &Service{
-		db:         deps.DB,
-		universes:  deps.Universes,
-		characters: deps.Characters,
-		lorebooks:  deps.Lorebooks,
-		promptbook: deps.Promptbook,
-		clock:      clock,
-		assets:     deps.Assets,
+		db:            deps.DB,
+		universes:     deps.Universes,
+		characters:    deps.Characters,
+		lorebooks:     deps.Lorebooks,
+		promptbook:    deps.Promptbook,
+		clock:         clock,
+		assets:        deps.Assets,
+		templateSeeds: deps.TemplateSeeds,
 	}
 	templates, err := loadTemplates(deps.DefaultsRoot, s.universes, s.characters)
 	if err != nil {

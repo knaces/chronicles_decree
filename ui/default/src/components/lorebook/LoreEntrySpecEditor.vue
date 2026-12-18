@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { Checkbox, Fieldset, InputText, Message, MultiSelect, Select, Tag, Textarea } from 'openvue';
+import { computed, ref, watch } from 'vue';
+import { Checkbox, Fieldset, InputText, Message, MultiSelect, Panel, Select, Tag, Textarea } from 'openvue';
+import { ChevronDownIcon, ChevronRightIcon } from '@/design';
 import {
   PROMPT_SCOPE_SELECT_OPTIONS,
   applyPromptScopeSelection,
@@ -69,6 +70,21 @@ const bm25 = computed<Record<string, unknown>>(() =>
 );
 const surfaceSelection = computed<string[]>(() => promptScopeSelection(spec.value.surfaces));
 const scoreConfigured = computed(() => hasScoreMatchConfig(spec.value));
+const bm25Expanded = ref(hasScoreMatchConfig(props.modelValue ?? {}));
+// Local toggle state: a user collapse/expand is independent of stored config,
+// but the section opens whenever config appears (or the entry loads with it).
+watch(scoreConfigured, (configured, wasConfigured) => {
+  if (configured && !wasConfigured) bm25Expanded.value = true;
+});
+const bm25Summary = computed(() => {
+  if (!scoreConfigured.value) return 'Not configured';
+  if (scoreMatch.value.enabled === false) return 'Configured - disabled';
+  const parts: string[] = [];
+  if (typeof bm25.value.k === 'number') parts.push(`k=${bm25.value.k}`);
+  if (typeof bm25.value.b === 'number') parts.push(`b=${bm25.value.b}`);
+  if (typeof bm25.value.tk === 'number') parts.push(`top-k=${bm25.value.tk}`);
+  return parts.length > 0 ? `Configured - ${parts.join(', ')}` : 'Configured';
+});
 const compressed = computed(() =>
   typeof spec.value.compressed === 'string' ? spec.value.compressed : '',
 );
@@ -171,6 +187,25 @@ function setScoreEnabled(next: unknown): void {
 
 <template>
   <div class="u-col u-gap-3">
+    <Fieldset legend="Prompt priority">
+      <div class="u-col u-gap-1">
+        <div class="u-col u-gap-1" style="width: 8rem">
+          <label :for="fid('priority')">Priority</label>
+          <InputText
+            :id="fid('priority')"
+            :data-field="`${prefix}.priority`"
+            type="number"
+            size="small"
+            placeholder="1000"
+            :model-value="numberText(spec.priority)"
+            :disabled="disabled"
+            @update:model-value="(next: string | undefined) => setNumberAt(['priority'], next, { integer: true })"
+          />
+        </div>
+        <small class="u-muted">{{ PRIORITY_HELP }}</small>
+      </div>
+    </Fieldset>
+
     <Fieldset legend="Content">
       <div class="u-col u-gap-3">
         <div class="u-col u-gap-1">
@@ -239,21 +274,7 @@ function setScoreEnabled(next: unknown): void {
               @update:model-value="setTurnType"
             />
           </div>
-          <div class="u-col u-gap-1" style="width: 8rem">
-            <label :for="fid('priority')">Priority</label>
-            <InputText
-              :id="fid('priority')"
-              :data-field="`${prefix}.priority`"
-              type="number"
-              size="small"
-              placeholder="1000"
-              :model-value="numberText(spec.priority)"
-              :disabled="disabled"
-              @update:model-value="(next: string | undefined) => setNumberAt(['priority'], next, { integer: true })"
-            />
-          </div>
         </div>
-        <small class="u-muted">{{ PRIORITY_HELP }}</small>
 
         <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: center">
           <label class="u-flex u-gap-2" style="align-items: center">
@@ -416,11 +437,22 @@ function setScoreEnabled(next: unknown): void {
           </div>
         </div>
 
-        <Fieldset
-          legend="Score match fallback (BM25)"
-          toggleable
-          :collapsed="!scoreConfigured"
+        <Panel
+          header="Score match fallback (BM25)"
+          :toggleable="true"
+          :collapsed="!bm25Expanded"
+          @update:collapsed="(collapsed: boolean) => (bm25Expanded = !collapsed)"
         >
+          <template #toggleicon="{ collapsed }">
+            <ChevronRightIcon v-if="collapsed" width="14" height="14" aria-hidden="true" />
+            <ChevronDownIcon v-else width="14" height="14" aria-hidden="true" />
+          </template>
+          <template #header>
+            <span class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+              <span>Score match fallback (BM25)</span>
+              <span class="u-muted" style="font-size: 0.8rem">{{ bm25Summary }}</span>
+            </span>
+          </template>
           <div class="u-col u-gap-2">
             <label class="u-flex u-gap-2" style="align-items: center">
               <Checkbox
@@ -473,11 +505,11 @@ function setScoreEnabled(next: unknown): void {
               </div>
             </div>
             <small class="u-muted">
-              BM25 runs in pass 0 only on a keyword miss; recursion re-tests keywords only. The
-              fallback is expanded by default when configured.
+              BM25 runs in pass 0 only on a keyword miss; recursion re-tests keywords only. Opens
+              automatically when this fallback is configured.
             </small>
           </div>
-        </Fieldset>
+        </Panel>
       </div>
     </Fieldset>
 

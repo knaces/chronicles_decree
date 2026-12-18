@@ -87,7 +87,7 @@ func TestSystemConfigPatchValidatorRunsInTransaction(t *testing.T) {
 	db := openDB(t, storage.System)
 	sc := config.NewSystemConfig(db, fixedClock, appSchema())
 	calls := 0
-	blockErr := apperr.Conflict("cannot switch mode", nil)
+	blockErr := apperr.Conflict("blocked by policy", nil)
 	var sawCurrent, sawProspective map[string]any
 	var sawRows int
 	blocked := true
@@ -99,40 +99,40 @@ func TestSystemConfigPatchValidatorRunsInTransaction(t *testing.T) {
 		sawCurrent = current
 		sawProspective = prospective
 		if blocked {
-			if v, _ := config.GetPath(prospective, "auth.mode"); v == "multi" {
+			if v, _ := config.GetPath(prospective, "server.listen"); v == ":9999" {
 				return blockErr
 			}
 		}
 		return nil
 	})
-	if _, err := sc.Patch(ctx, 0, map[string]any{"auth.mode": "multi"}, nil); err != blockErr {
+	if _, err := sc.Patch(ctx, 0, map[string]any{"server.listen": ":9999"}, nil); err != blockErr {
 		t.Fatalf("blocked patch err = %v, want typed conflict", err)
 	}
 	if calls != 1 || sawRows != 0 {
 		t.Fatalf("validator calls=%d rows=%d", calls, sawRows)
 	}
-	if v, _ := config.GetPath(sawProspective, "auth.mode"); v != "multi" {
+	if v, _ := config.GetPath(sawProspective, "server.listen"); v != ":9999" {
 		t.Fatalf("prospective = %#v", sawProspective)
 	}
 	rev, err := sc.Revision(ctx)
 	if err != nil || rev != 0 {
 		t.Fatalf("blocked patch changed revision: %d %v", rev, err)
 	}
-	if _, err := sc.Patch(ctx, 0, map[string]any{"auth.mode": "single"}, nil); err != nil {
+	if _, err := sc.Patch(ctx, 0, map[string]any{"server.listen": ":1111"}, nil); err != nil {
 		t.Fatalf("allowed patch: %v", err)
 	}
 	if calls != 2 || sawRows != 0 {
 		t.Fatalf("second validator calls=%d rows=%d", calls, sawRows)
 	}
 	blocked = false
-	snap, err := sc.Patch(ctx, 1, map[string]any{"auth.mode": "multi"}, nil)
+	snap, err := sc.Patch(ctx, 1, map[string]any{"server.listen": ":2222"}, nil)
 	if err != nil {
 		t.Fatalf("unblocked patch: %v", err)
 	}
-	if v, _ := config.GetPath(snap.Values, "auth.mode"); v != "multi" {
-		t.Fatalf("auth.mode = %v", v)
+	if v, _ := config.GetPath(snap.Values, "server.listen"); v != ":2222" {
+		t.Fatalf("server.listen = %v", v)
 	}
-	if v, _ := config.GetPath(sawCurrent, "auth.mode"); v != "single" {
+	if v, _ := config.GetPath(sawCurrent, "server.listen"); v != ":1111" {
 		t.Fatalf("validator current = %#v", sawCurrent)
 	}
 }
@@ -147,7 +147,6 @@ func TestSystemConfigEffectsClassification(t *testing.T) {
 		{path: "server.listen", reasons: []string{"listen"}},
 		{path: "http.max_body_bytes", live: true},
 		{path: "http.trusted_proxies", reasons: []string{"http"}},
-		{path: "auth.mode", live: true},
 		{path: "auth.access_ttl_seconds", reasons: []string{"auth"}},
 		{path: "auth.throttle.max_attempts", reasons: []string{"auth"}},
 		{path: "compression.server.max_per_scan", live: true},
@@ -161,8 +160,8 @@ func TestSystemConfigEffectsClassification(t *testing.T) {
 		}
 	}
 	changed := config.ChangedLeafPaths(
-		map[string]any{"server": map[string]any{"listen": ":1"}, "auth": map[string]any{"mode": "single"}},
-		map[string]any{"server": map[string]any{"listen": ":2"}, "auth": map[string]any{"mode": "single"}, "http": map[string]any{"max_body_bytes": float64(1)}},
+		map[string]any{"server": map[string]any{"listen": ":1"}, "auth": map[string]any{"password_min_length": float64(8)}},
+		map[string]any{"server": map[string]any{"listen": ":2"}, "auth": map[string]any{"password_min_length": float64(8)}, "http": map[string]any{"max_body_bytes": float64(1)}},
 	)
 	if strings.Join(changed, ",") != "http.max_body_bytes,server.listen" {
 		t.Fatalf("changed leaves = %v", changed)

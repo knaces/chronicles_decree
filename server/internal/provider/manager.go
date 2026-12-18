@@ -22,7 +22,7 @@ import (
 	vals "chronicles-decree/server/internal/values"
 )
 
-const apiColumns = `id, protocol, base_url, endpoint_mode, fixed_host, fixed_port,
+const apiColumns = `id, name, protocol, base_url, endpoint_mode, fixed_host, fixed_port,
 	auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency,
 	created_at, updated_at, revision`
 
@@ -108,7 +108,7 @@ func scanAPI(row storage.Row) (API, error) {
 	var out API
 	var headersJSON string
 	if err := row.Scan(
-		&out.ID, &out.Protocol, &out.BaseURL, &out.EndpointMode,
+		&out.ID, &out.Name, &out.Protocol, &out.BaseURL, &out.EndpointMode,
 		&out.FixedHost, &out.FixedPort, &out.AuthMode, &out.AuthHeader,
 		&out.SecretName, &headersJSON, &out.MaxConcurrency,
 		&out.CreatedAt, &out.UpdatedAt, &out.Revision,
@@ -177,6 +177,10 @@ func validateHost(host string) error {
 }
 
 func validateAPIFields(ctx context.Context, m *Manager, a *API) error {
+	a.Name = strings.TrimSpace(a.Name)
+	if a.Name == "" {
+		return apperr.Validation("name is required", "name")
+	}
 	protocol, ok := m.reg.Get(a.Protocol)
 	if !ok {
 		return apperr.Validation("unknown protocol", a.Protocol)
@@ -301,6 +305,7 @@ func (m *Manager) checkSecretExistsTx(ctx context.Context, tx storage.Tx, secret
 func (m *Manager) CreateAPI(ctx context.Context, in APIInput) (API, error) {
 	candidate := API{
 		ID:             uuid.NewString(),
+		Name:           in.Name,
 		Protocol:       in.Protocol,
 		BaseURL:        in.BaseURL,
 		EndpointMode:   in.EndpointMode,
@@ -328,11 +333,11 @@ func (m *Manager) CreateAPI(ctx context.Context, in APIInput) (API, error) {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO api_config
-			(id, protocol, base_url, endpoint_mode, fixed_host, fixed_port,
+			(id, name, protocol, base_url, endpoint_mode, fixed_host, fixed_port,
 			 auth_mode, auth_header, secret_name, extra_headers_json, max_concurrency,
 			 created_at, updated_at, revision)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			candidate.ID, candidate.Protocol, candidate.BaseURL, candidate.EndpointMode,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			candidate.ID, candidate.Name, candidate.Protocol, candidate.BaseURL, candidate.EndpointMode,
 			candidate.FixedHost, candidate.FixedPort, candidate.AuthMode, candidate.AuthHeader,
 			candidate.SecretName, headersJSON, candidate.MaxConcurrency,
 			candidate.CreatedAt, candidate.UpdatedAt, candidate.Revision)
@@ -410,6 +415,9 @@ func (m *Manager) UpdateAPI(ctx context.Context, id string, expectedRevision int
 	}
 	candidate := current
 	candidate.ExtraHeaders = vals.CloneMapNonNil(current.ExtraHeaders)
+	if patch.Name != nil {
+		candidate.Name = *patch.Name
+	}
 	if patch.Protocol != nil {
 		candidate.Protocol = *patch.Protocol
 	}
@@ -454,11 +462,11 @@ func (m *Manager) UpdateAPI(ctx context.Context, id string, expectedRevision int
 			return err
 		}
 		matched, err := storage.ExecCAS(ctx, tx, `UPDATE api_config SET
-			protocol = ?, base_url = ?, endpoint_mode = ?, fixed_host = ?, fixed_port = ?,
+			name = ?, protocol = ?, base_url = ?, endpoint_mode = ?, fixed_host = ?, fixed_port = ?,
 			auth_mode = ?, auth_header = ?, secret_name = ?, extra_headers_json = ?,
 			max_concurrency = ?, updated_at = ?, revision = revision + 1
 			WHERE id = ? AND revision = ?`,
-			candidate.Protocol, candidate.BaseURL, candidate.EndpointMode,
+			candidate.Name, candidate.Protocol, candidate.BaseURL, candidate.EndpointMode,
 			candidate.FixedHost, candidate.FixedPort, candidate.AuthMode, candidate.AuthHeader,
 			candidate.SecretName, headersJSON, candidate.MaxConcurrency, now,
 			id, expectedRevision)

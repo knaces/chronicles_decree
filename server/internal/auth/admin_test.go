@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -141,7 +140,7 @@ func TestRevokeSessionOwnershipIdempotencyAndCAS(t *testing.T) {
 	adminAc := authenticate(t, m, s1, ci)
 
 	clock.Advance(time.Second)
-	carolSess, carolID := inviteAndAccept(t, m, "carol", "carolpass1", false, ci)
+	carolSess, carolID := inviteAndAccept(t, m, adminAc, "carol", "carolpass1", false, ci)
 	carolAc := authenticate(t, m, carolSess, ci)
 
 	// Ownership isolation: another account's family is not found and untouched.
@@ -260,7 +259,7 @@ func TestRevokeOtherSessionsKeepsCurrent(t *testing.T) {
 		t.Fatalf("login s3: %v", err)
 	}
 	ac3 := authenticate(t, m, s3, ci)
-	carolSess, _ := inviteAndAccept(t, m, "carol", "carolpass1", false, ci)
+	carolSess, _ := inviteAndAccept(t, m, ac1, "carol", "carolpass1", false, ci)
 	carolAc := authenticate(t, m, carolSess, ci)
 
 	// Already-revoked families are not counted.
@@ -341,7 +340,7 @@ func TestRevokeAllSessions(t *testing.T) {
 	}
 	ac2 := authenticate(t, m, s2, ci)
 	clock.Advance(time.Second)
-	carolSess, _ := inviteAndAccept(t, m, "carol", "carolpass1", false, ci)
+	carolSess, _ := inviteAndAccept(t, m, ac1, "carol", "carolpass1", false, ci)
 
 	// One already-revoked family is not counted.
 	if _, err := m.RevokeSession(ctx(), ac1, ac2.FamilyID); err != nil {
@@ -463,9 +462,7 @@ func TestRotateSigningKey(t *testing.T) {
 
 	// Reopen loads keys and preserves the active id; the retired-kid token is
 	// still rejected under the reopened manager.
-	m2, err := Open(db, testPolicy(), clock.Now, func(context.Context) (string, error) {
-		return ModeMulti, nil
-	})
+	m2, err := Open(db, testPolicy(), clock.Now)
 	if err != nil {
 		t.Fatalf("reopen after rotation: %v", err)
 	}
@@ -566,12 +563,12 @@ func TestListAuditFilteringLimitOrderAndSecrets(t *testing.T) {
 		t.Fatalf("logout: %v", err)
 	}
 	clock.Advance(time.Second)
-	carol, err := m.CreateAccount(ctx(), "carol", false)
+	carol, err := m.CreateAccount(ctx(), ac, CreateAccountParams{Username: "carol", Invite: true})
 	if err != nil {
 		t.Fatalf("create carol: %v", err)
 	}
 	clock.Advance(time.Second)
-	inv, err := m.CreateInvitation(ctx(), carol.ID)
+	inv, err := m.CreateInvitation(ctx(), ac, carol.ID)
 	if err != nil {
 		t.Fatalf("invite carol: %v", err)
 	}
@@ -735,7 +732,7 @@ func TestAuditCoversExistingSecurityOperations(t *testing.T) {
 		t.Fatalf("step-up: %v", err)
 	}
 	clock.Advance(time.Second)
-	bob, err := m.CreateAccount(ctx(), "bob", false)
+	bob, err := m.CreateAccount(ctx(), ac, CreateAccountParams{Username: "bob", Invite: true})
 	if err != nil {
 		t.Fatalf("create bob: %v", err)
 	}

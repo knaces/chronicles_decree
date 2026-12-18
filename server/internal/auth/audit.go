@@ -12,11 +12,11 @@ import (
 const (
 	AuditEventSetup               = "setup"
 	AuditEventAutoEnter           = "auto_enter"
-	AuditEventAuthModeSwitched    = "auth_mode_switched"
 	AuditEventLogin               = "login"
 	AuditEventLoginFailed         = "login_failed"
 	AuditEventLogout              = "logout"
 	AuditEventPasswordChanged     = "password_changed"
+	AuditEventPasswordCleared     = "password_cleared"
 	AuditEventInvitationCreated   = "invitation_created"
 	AuditEventInvitationAccepted  = "invitation_accepted"
 	AuditEventStepUp              = "step_up"

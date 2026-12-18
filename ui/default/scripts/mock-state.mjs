@@ -2,11 +2,14 @@
 // Tooling only: never imported by src/. Shapes follow the server HTTP
 // contract (snake_case, int64 unix-ms timestamps, integer revisions).
 
-import { makePngBuffer, deepMerge } from './mock-util.mjs';
+import { makePngBuffer, deepMerge, identityDateCode, identityFormatDate } from './mock-util.mjs';
 import { defaultsSnapshot, schemaValueError, validateProfileValues } from './mock-contract.mjs';
 
 function makeSeedState({ emptyAccounts = false } = {}) {
   const BASE = Date.now() - 6 * 3600 * 1000;
+  const seedDateTime = new Date(BASE);
+  const seedCode = identityDateCode(seedDateTime);
+  const seedDate = identityFormatDate(seedDateTime);
   let t = 0;
   const ts = () => BASE + ++t * 1000;
   const days = (n) => BASE + n * 86400000;
@@ -26,10 +29,10 @@ function makeSeedState({ emptyAccounts = false } = {}) {
   const userGuest = {
     id: 'u2',
     username: 'guest',
-    password: '',
+    password: 'guestpass',
     is_admin: false,
     active: true,
-    has_password: false,
+    has_password: true,
     created_at: ts(),
     updated_at: ts(),
     revision: 1,
@@ -103,6 +106,7 @@ function makeSeedState({ emptyAccounts = false } = {}) {
   const apis = [
     {
       id: 'api1',
+      name: 'OpenAI',
       protocol: 'openai',
       base_url: 'https://api.openai.com/v1',
       endpoint_mode: 'api',
@@ -278,8 +282,9 @@ function makeSeedState({ emptyAccounts = false } = {}) {
   const universes = [
     {
       id: 'u1',
-      name: 'ember-tavern',
+      name: `${seedCode}_The Ember Tavern`,
       display_name: 'The Ember Tavern',
+      created_date: seedDate,
       data: {
         instructions: [
           {
@@ -375,8 +380,9 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     },
     {
       id: 'u2',
-      name: 'starfall-station',
+      name: `${seedCode}_Starfall Station`,
       display_name: 'Starfall Station',
+      created_date: seedDate,
       data: {
         instructions: [
           {
@@ -434,8 +440,9 @@ function makeSeedState({ emptyAccounts = false } = {}) {
   const characters = [
     {
       id: 'ch1',
-      name: 'mara-vell',
+      name: `${seedCode}_Mara Vell`,
       display_name: 'Mara Vell',
+      created_date: seedDate,
       persona: false,
       data: {
         description: { description: 'Innkeeper of the Ember Tavern, steady-handed and sharper than she lets on.' },
@@ -464,8 +471,9 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     },
     {
       id: 'ch2',
-      name: 'dorn-the-wanderer',
+      name: `${seedCode}_Dorn the Wanderer`,
       display_name: 'Dorn the Wanderer',
+      created_date: seedDate,
       persona: false,
       data: {
         description: { description: 'A weathered mapmaker who has walked the river road for twenty years.' },
@@ -497,7 +505,9 @@ function makeSeedState({ emptyAccounts = false } = {}) {
   const lorebooks = [
     {
       id: 'lb1',
-      name: 'ember-tavern-lore',
+      name: `${seedCode}_Ember Tavern Lore`,
+      display_name: 'Ember Tavern Lore',
+      created_date: seedDate,
       home: 'user',
       created_by: 'admin',
       version: '1.0',
@@ -508,7 +518,9 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     },
     {
       id: 'lb2',
-      name: 'wanderer-notes',
+      name: `${seedCode}_Wanderer Notes`,
+      display_name: 'Wanderer Notes',
+      created_date: seedDate,
       home: 'user',
       created_by: 'admin',
       version: '1.0',
@@ -1007,7 +1019,6 @@ function makeSeedState({ emptyAccounts = false } = {}) {
   };
 
   const accounts = emptyAccounts ? [] : [userAdmin, userGuest];
-  const singleAccountId = emptyAccounts ? '' : 'u1';
   if (!emptyAccounts) {
     const profileErr = validateProfileValues(profile.values, { connections });
     if (profileErr) throw new Error(`mock-state: seeded profile config invalid: ${profileErr}`);
@@ -1015,9 +1026,6 @@ function makeSeedState({ emptyAccounts = false } = {}) {
 
   return {
     clockMs: Math.max(Date.now() + 1000, BASE + (t + 10) * 1000),
-    authMode: 'single',
-    singleAccountId,
-    dormantAccounts: emptyAccounts ? [] : ['u2'],
     accounts,
     sessions: [],
     signingKeys,

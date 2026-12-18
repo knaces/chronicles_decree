@@ -60,20 +60,16 @@ const (
 	actionLogin              = "login"
 	actionStepUp             = "step_up"
 	actionChangePassword     = "change_password"
+	actionClearPassword      = "clear_password"
 	actionAcceptInvitation   = "accept_invitation"
 )
 
-// Auth modes. Single is the local-first default (one designated admin,
-// loopback auto-enter while passwordless); multi enables accounts/invitations.
+// Auth modes are derived from account rows, never stored or configured:
+// single means zero or one account row; multi means more than one.
 const (
 	ModeSingle = "single"
 	ModeMulti  = "multi"
 )
-
-// ModeReader resolves the effective auth.mode from application config. It is
-// injected by the process owner so auth operations stay mode-aware without
-// importing config.
-type ModeReader func(ctx context.Context) (string, error)
 
 // ThrottlePolicy configures the in-memory verification limiter.
 type ThrottlePolicy struct {
@@ -178,19 +174,21 @@ type Invitation struct {
 }
 
 // AccountPatch is a nullable account update. Nil fields are unchanged.
+// ClearPassword clears the password hash and is mutually exclusive with
+// Password.
 type AccountPatch struct {
-	Username *string
-	IsAdmin  *bool
-	Active   *bool
-	Password *string
+	Username      *string
+	IsAdmin       *bool
+	Active        *bool
+	Password      *string
+	ClearPassword bool
 }
 
 // Manager owns all auth tables in the system database.
 type Manager struct {
-	db       *storage.DB
-	policy   Policy
-	now      func() time.Time
-	modeRead ModeReader
+	db     *storage.DB
+	policy Policy
+	now    func() time.Time
 
 	keysMu       sync.RWMutex
 	keys         map[string][]byte
@@ -201,24 +199,19 @@ type Manager struct {
 }
 
 // Open constructs a Manager over the system database and ensures an active
-// signing key row exists. clock is injectable for tests (nil = time.Now);
-// modeRead resolves the effective auth.mode and is required.
-func Open(db *storage.DB, policy Policy, clock func() time.Time, modeRead ModeReader) (*Manager, error) {
+// signing key row exists. clock is injectable for tests (nil = time.Now).
+func Open(db *storage.DB, policy Policy, clock func() time.Time) (*Manager, error) {
 	if db == nil {
 		return nil, errors.New("auth: nil database")
 	}
 	if clock == nil {
 		clock = time.Now
 	}
-	if modeRead == nil {
-		return nil, errors.New("auth: mode reader is required")
-	}
 	policy = policy.withDefaults()
 	m := &Manager{
 		db:       db,
 		policy:   policy,
 		now:      clock,
-		modeRead: modeRead,
 		throttle: newThrottle(policy.Throttle, clock),
 	}
 	if err := m.loadOrCreateSigningKey(context.Background()); err != nil {
@@ -387,8 +380,12 @@ func validateUsername(raw string) (string, error) {
 }
 
 func validatePassword(password string, minLength int) error {
+	return validatePasswordField(password, minLength, "password")
+}
+
+func validatePasswordField(password string, minLength int, field string) error {
 	if utf8.RuneCountInString(password) < minLength {
-		return apperr.Validation(fmt.Sprintf("password must be at least %d characters", minLength), "password")
+		return apperr.Validation(fmt.Sprintf("password must be at least %d characters", minLength), field)
 	}
 	return nil
 }

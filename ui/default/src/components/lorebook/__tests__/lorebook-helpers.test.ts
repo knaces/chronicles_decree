@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   IGNORE_BUDGET_HELP,
   IGNORE_BUDGET_LABEL,
-  POSITION_HELP,
   PRIORITY_HELP,
   PROBABILITY_HELP,
   PROBABILITY_PLACEHOLDER,
@@ -302,7 +301,8 @@ describe('entry summaries and defaults', () => {
     expect(PROBABILITY_PLACEHOLDER).not.toBe('Off');
     expect(PROBABILITY_HELP).toContain('0 explicitly');
     expect(PRIORITY_HELP).toContain('lower numbers');
-    expect(POSITION_HELP).toContain('list order');
+    expect(PRIORITY_HELP).toContain('Entry list order is independent');
+    expect(PRIORITY_HELP).not.toContain('Position');
     expect(IGNORE_BUDGET_LABEL).toContain('force into context');
     expect(IGNORE_BUDGET_HELP).toContain('Hard insert');
   });

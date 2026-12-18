@@ -64,6 +64,69 @@ func TestCreatedAt(t *testing.T) {
 	}
 }
 
+func TestCreatedDateCodeParity(t *testing.T) {
+	t.Parallel()
+	for _, date := range []string{"2000-01-01", "2024-02-29", "2026-11-15", "2096-12-31", "2099-12-31"} {
+		code, err := identity.CodeForDate(date)
+		if err != nil {
+			t.Fatalf("CodeForDate(%s): %v", date, err)
+		}
+		parsed, err := time.Parse("2006-01-02", date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := identity.DateCode(parsed); code != want {
+			t.Fatalf("CodeForDate(%s) = %q, want %q", date, code, want)
+		}
+		name := identity.Canonical(code, "Mira")
+		if got := identity.CreatedDate(name); got != date {
+			t.Fatalf("CreatedDate(%s) = %q, want %q", name, got, date)
+		}
+	}
+	if got := identity.CreatedDate("plain"); got != "" {
+		t.Fatalf("CreatedDate(plain) = %q, want empty", got)
+	}
+	for _, bad := range []string{"", "2024-02-30", "2024-1-2", "2024/01/02", "1999-12-31", "2100-01-01", "not-a-date", "2024-13-01"} {
+		if _, err := identity.CodeForDate(bad); !apperr.Is(err, apperr.CodeValidation) {
+			t.Errorf("CodeForDate(%q) = %v, want validation", bad, err)
+		}
+	}
+}
+
+func TestEnsureCanonicalOnAndUpdateCode(t *testing.T) {
+	t.Parallel()
+	now, err := time.Parse("2006-01-02", "2026-11-21")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := identity.CodeForDate("2025-01-02")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, display, err := identity.EnsureCanonicalOn(now, "Mira", "2025-01-02")
+	if err != nil || name != code+"_Mira" || display != "Mira" {
+		t.Fatalf("EnsureCanonicalOn = %q, %q, %v", name, display, err)
+	}
+	if name, display, err := identity.EnsureCanonicalOn(now, "7L7_Mira", "2025-01-02"); err != nil || name != "7L7_Mira" || display != "Mira" {
+		t.Fatalf("EnsureCanonicalOn prefixed = %q, %q, %v", name, display, err)
+	}
+	if _, _, err := identity.EnsureCanonicalOn(now, "Mira", "2025-02-30"); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("EnsureCanonicalOn invalid date = %v", err)
+	}
+	if got, err := identity.UpdateCode("7L7_Mira", "2025-01-02", now); err != nil || got != code {
+		t.Fatalf("UpdateCode explicit = %q, %v", got, err)
+	}
+	if got, err := identity.UpdateCode("7L7_Mira", "", now); err != nil || got != "7L7" {
+		t.Fatalf("UpdateCode keep = %q, %v", got, err)
+	}
+	if got, err := identity.UpdateCode("", "", now); err != nil || got != identity.Prefix(now) {
+		t.Fatalf("UpdateCode fallback = %q, %v", got, err)
+	}
+	if _, err := identity.UpdateCode("7L7_Mira", "2025-02-30", now); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("UpdateCode invalid = %v", err)
+	}
+}
+
 func TestEnsureCanonical(t *testing.T) {
 	t.Parallel()
 	now, err := time.Parse("2006-01-02", "2026-11-21")

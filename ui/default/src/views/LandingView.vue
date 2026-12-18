@@ -611,7 +611,7 @@ function rowMeta(chat: Chat): string {
                   />
                   <Message v-if="noChatConnection" severity="warn" :closable="false">
                     No chat connection is configured.
-                    <RouterLink to="/settings/connections">Configure connections</RouterLink>
+                    <RouterLink to="/connections">Configure connections</RouterLink>
                     or
                     <RouterLink to="/settings/roles">Connection roles</RouterLink>
                   </Message>

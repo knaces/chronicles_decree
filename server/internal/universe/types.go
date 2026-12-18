@@ -132,6 +132,7 @@ type Card struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
 	DisplayName string   `json:"display_name"`
+	CreatedDate string   `json:"created_date"`
 	CreatedBy   string   `json:"created_by"`
 	Version     string   `json:"version"`
 	Tags        []string `json:"tags"`
@@ -144,11 +145,12 @@ type Card struct {
 
 // CardInput is the create/update/import/export surface for a universe card.
 type CardInput struct {
-	Name      string   `json:"name"`
-	CreatedBy string   `json:"created_by,omitempty"`
-	Version   string   `json:"version,omitempty"`
-	Tags      []string `json:"tags,omitempty"`
-	Data      CardData `json:"data"`
+	Name        string   `json:"name"`
+	CreatedDate string   `json:"created_date,omitempty"`
+	CreatedBy   string   `json:"created_by,omitempty"`
+	Version     string   `json:"version,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	Data        CardData `json:"data"`
 }
 
 // PreparedCard is a normalized and validated card import input.

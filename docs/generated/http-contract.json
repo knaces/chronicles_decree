@@ -37,6 +37,23 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/account/password/clear",
+      "access": "session",
+      "summary": "Clear the current account password when it is the only account",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ClearPasswordRequest",
+        "shape": "ClearPasswordRequest"
+      },
+      "response": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      }
+    },
+    {
       "method": "GET",
       "path": "/account/sessions",
       "access": "session",
@@ -108,7 +125,7 @@
       "method": "POST",
       "path": "/admin/accounts",
       "access": "admin",
-      "summary": "Create a passwordless account pending invitation",
+      "summary": "Create an active passworded account or an inactive invited account",
       "stream": false,
       "request": {
         "kind": "json",
@@ -142,7 +159,7 @@
       "method": "PATCH",
       "path": "/admin/accounts/{id}",
       "access": "admin",
-      "summary": "Update an account (username, admin flag, active flag, password reset)",
+      "summary": "Update an account (username, admin flag, active flag, password reset/clear)",
       "stream": false,
       "request": {
         "kind": "json",
@@ -159,7 +176,7 @@
       "method": "POST",
       "path": "/admin/accounts/{id}/invitations",
       "access": "admin",
-      "summary": "Create an invitation for a passwordless account",
+      "summary": "Create an invitation for an inactive passwordless account",
       "stream": false,
       "request": {
         "kind": "empty",
@@ -565,6 +582,23 @@
     },
     {
       "method": "POST",
+      "path": "/apis/{id}/test",
+      "access": "session",
+      "summary": "Probe a stored API configuration",
+      "stream": false,
+      "request": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "TestConnectionResponse",
+        "shape": "TestConnectionResponse"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/auth/login",
       "access": "public",
       "summary": "Log in with username and password",
@@ -635,7 +669,7 @@
       "method": "GET",
       "path": "/auth/status",
       "access": "public",
-      "summary": "Auth mode, setup availability, and current session state",
+      "summary": "Derived auth state, setup availability, and current session state",
       "stream": false,
       "request": {
         "kind": "none",
@@ -2060,6 +2094,23 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/lorebooks/{id}/entries/reorder",
+      "access": "session",
+      "summary": "Reorder a lorebook's entries (complete id permutation with book revision CAS)",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "LorebookEntriesReorderRequest",
+        "shape": "LorebookEntriesReorderRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "LorebookEntriesResponse",
+        "shape": "LorebookEntriesResponse"
+      }
+    },
+    {
       "method": "DELETE",
       "path": "/lorebooks/{id}/entries/{entryId}",
       "access": "session",
@@ -2918,6 +2969,13 @@
           "nested": []
         },
         {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "protocol",
           "go": "Protocol",
           "type": "string",
@@ -3008,6 +3066,13 @@
           "nested": []
         },
         {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "protocol",
           "go": "Protocol",
           "type": "string",
@@ -3087,6 +3152,13 @@
           "json": "max_concurrency",
           "go": "MaxConcurrency",
           "type": "*int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "*string",
           "required": false,
           "nested": []
         },
@@ -3560,8 +3632,22 @@
           "nested": []
         },
         {
+          "json": "auto_login",
+          "go": "AutoLogin",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "has_accounts",
           "go": "HasAccounts",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "login_required",
+          "go": "LoginRequired",
           "type": "bool",
           "required": true,
           "nested": []
@@ -3581,10 +3667,10 @@
           "nested": []
         },
         {
-          "json": "single_account_id",
-          "go": "SingleAccountID",
-          "type": "string",
-          "required": false,
+          "json": "user_count",
+          "go": "UserCount",
+          "type": "int64",
+          "required": true,
           "nested": []
         }
       ]
@@ -3765,6 +3851,13 @@
         {
           "json": "created_by",
           "go": "CreatedBy",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "created_date",
+          "go": "CreatedDate",
           "type": "string",
           "required": false,
           "nested": []
@@ -5008,6 +5101,19 @@
         }
       ]
     },
+    "ClearPasswordRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "current_password",
+          "go": "CurrentPassword",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
     "CompanionActionResponse": {
       "custom": false,
       "empty": false,
@@ -5372,10 +5478,31 @@
       "empty": false,
       "fields": [
         {
+          "json": "actor_password",
+          "go": "ActorPassword",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "invite",
+          "go": "Invite",
+          "type": "bool",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "is_admin",
           "go": "IsAdmin",
           "type": "bool",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "password",
+          "go": "Password",
+          "type": "string",
+          "required": false,
           "nested": []
         },
         {
@@ -6361,6 +6488,26 @@
         }
       ]
     },
+    "LorebookEntriesReorderRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "entry_ids",
+          "go": "EntryIDs",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "expected_revision",
+          "go": "ExpectedRevision",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "LorebookEntriesResponse": {
       "custom": false,
       "empty": false,
@@ -6447,6 +6594,13 @@
         {
           "json": "created_by",
           "go": "CreatedBy",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "created_date",
+          "go": "CreatedDate",
           "type": "string",
           "required": false,
           "nested": []
@@ -8679,13 +8833,6 @@
           "type": "map[string]any",
           "required": false,
           "nested": []
-        },
-        {
-          "json": "single_account_id",
-          "go": "SingleAccountID",
-          "type": "string",
-          "required": false,
-          "nested": []
         }
       ]
     },
@@ -9147,6 +9294,13 @@
           "nested": []
         },
         {
+          "json": "created_date",
+          "go": "CreatedDate",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "data",
           "go": "Data",
           "type": "universe.CardData",
@@ -9208,6 +9362,13 @@
           "json": "active",
           "go": "Active",
           "type": "*bool",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "clear_password",
+          "go": "ClearPassword",
+          "type": "bool",
           "required": false,
           "nested": []
         },
@@ -9628,6 +9789,13 @@
           "nested": []
         },
         {
+          "json": "created_date",
+          "go": "CreatedDate",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "data",
           "go": "Data",
           "type": "character.SheetData",
@@ -9755,6 +9923,13 @@
         {
           "json": "created_by",
           "go": "CreatedBy",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "created_date",
+          "go": "CreatedDate",
           "type": "string",
           "required": false,
           "nested": []
@@ -10227,6 +10402,13 @@
           "nested": []
         },
         {
+          "json": "created_date",
+          "go": "CreatedDate",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "display_name",
           "go": "DisplayName",
           "type": "string",
@@ -10291,6 +10473,13 @@
         {
           "json": "created_by",
           "go": "CreatedBy",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "created_date",
+          "go": "CreatedDate",
           "type": "string",
           "required": false,
           "nested": []
@@ -11698,6 +11887,13 @@
           "nested": []
         },
         {
+          "json": "created_date",
+          "go": "CreatedDate",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "data",
           "go": "Data",
           "type": "universe.CardData",
@@ -11852,6 +12048,13 @@
         {
           "json": "created_by",
           "go": "CreatedBy",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "created_date",
+          "go": "CreatedDate",
           "type": "string",
           "required": false,
           "nested": []

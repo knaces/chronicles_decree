@@ -134,6 +134,9 @@ const stateDump = computed(() => {
             authenticated: status.authStatus.authenticated,
             mode: status.authStatus.mode,
             has_accounts: status.authStatus.has_accounts,
+            user_count: status.authStatus.user_count,
+            login_required: status.authStatus.login_required,
+            auto_login: status.authStatus.auto_login,
             setup_allowed: status.authStatus.setup_allowed,
           }
         : null,
