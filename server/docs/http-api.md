@@ -32,8 +32,8 @@
 |---|---|
 | Global | `GET /healthz` (liveness), `GET /capabilities` (API version, feature flags, build version), static fallback |
 | Auth / account / admin | derived `/auth/status` (`mode`, `user_count`, `login_required`, `auto_login`, `setup_allowed`), login, refresh, logout, step-up, password change/clear, sessions; users, invitations (inactive until accept), system config, backups, admin controls |
-| Profile / authoring | profile identity/config, defaults/seeds, `GET /profile/effective`, guided, promptbook, quick replies, regex, tokens/preview, search |
-| Providers | API rows, connections, secrets (write-only), model catalog/lookup, provider health, client info |
+| Profile / authoring | profile config/effective/regex/reset/seeds, defaults, guided, promptbook, quick replies, tokens/preview, search |
+| Providers | API rows, connections, secrets (write-only), model catalog/lookup, API/connection tests |
 | Entities | universes, characters, lorebooks (books/entries), gallery media |
 | Chat | chats, settings, rows/turns, images (`GET /chats/{id}/images`, `GET /chats/{id}/images/{imageID}/bytes`), party, favorites/starred notes, search, state snapshot (`ChatStateResponse` includes `images`, `actions`, `jobs`), actions, jobs |
 | Entity media | `GET/POST /characters/{id}/media`, `PUT/DELETE /characters/{id}/media/{assetID}`, `GET /characters/{id}/media/{assetID}/bytes`; same family under `/universes/{id}/media...`; POST accepts multipart `file`/`image` + tags/note or raw image body + query (<= 8 MiB, closed image MIME set); private cache header on bytes |
@@ -41,7 +41,7 @@
 | Extensions / extension store | card extension definitions (card content) and per-chat extension records keyed `(ext_uid, namespace, entry)` with revision CAS ([extensions.md](extensions.md)) |
 | Sharing | export/import (JSON bundle, tar.zst), shared folders (validated names, root-symlink/TOCTOU-safe reads, `Cache-Control: private, no-store` on shared file responses) |
 | UI state | generic namespaced datastore reads/writes and change feed ([ui-datastore.md](ui-datastore.md)) |
-| Actions / streaming | `POST /chats/{id}/actions`, `POST /characters/{id}/actions`, `POST /guided/actions` (strict `{type,payload}` + required `Idempotency-Key`; SSE or `202 ActionResponse`); `GET /jobs/{jobID}` (`JobResponse`), `GET /jobs/{jobID}/events` (`Last-Event-ID` resume); no cancel route; `/universes/{name}/actions` not registered in W5 ([streaming.md](streaming.md)) |
+| Actions / streaming | `POST /chats/{id}/actions`, `POST /characters/{id}/actions`, `POST /guided/actions` (strict `{type,payload}` + required `Idempotency-Key`; SSE or `202 ActionResponse`); `GET /jobs/{jobID}` (`JobResponse`), `GET /jobs/{jobID}/events` (`Last-Event-ID` resume); no cancel route; `/universes/{name}/actions` is not registered ([streaming.md](streaming.md)) |
 
 - Route registration is literal-path based so the docs generator can extract route, request type, and response type for every route, including job/stream endpoints (no hand-maintained request-shape lists); action/job/image/guided/entity-media modules register through `DefaultRouteModules` with docsgen metadata. Raw/multipart upload routes carry upload-body docsgen metadata (content-type shapes) instead of `NoRequest`.
 - `GET /capabilities` is the single handshake: API version, feature flags (streaming, UI state, features that are gated), build version. UI-specific discovery routes and per-UI ids are not part of the API.

@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import { Button, Toolbar, useConfirm, useToast } from 'openvue';
 import { AngleDoubleDownIcon, RefreshIcon, TrashIcon } from '@/design';
 import { useChatStore } from '@/stores';
+import type { TurnVM } from '@/stores';
 import TurnBlock from './TurnBlock.vue';
 import TurnErrorNotice from './TurnErrorNotice.vue';
 import { groupImagesByTurn, rangeBetween, selectionInfo } from './chatHelpers';
@@ -33,6 +34,7 @@ let seenLiveLen = 0;
 let liveCounted = false;
 const selectedIds = ref<string[]>([]);
 const missingTarget = ref<string | null>(null);
+const activeTurnKey = ref<string | null>(null);
 
 let observer: IntersectionObserver | null = null;
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -117,16 +119,71 @@ async function loadOlder(): Promise<void> {
   if (el) el.scrollTop = prevTop + (el.scrollHeight - prevHeight);
 }
 
-function jumpToLatest(): void {
-  const el = scroller.value;
-  if (!el) return;
+function pinToLatest(): void {
   pinned.value = true;
   newBelowCount.value = 0;
   snapshotCounted();
-  scrollToBottom();
+  void nextTick(() => {
+    scrollToBottom();
+  });
 }
 
-defineExpose({ jumpToLatest, newCount: newBelowCount });
+function jumpToLatest(): void {
+  const turns = chat.turns;
+  activeTurnKey.value = turns[turns.length - 1]?.key ?? null;
+  pinToLatest();
+}
+
+function lastTurn(): TurnVM | null {
+  const turns = chat.turns;
+  return turns[turns.length - 1] ?? null;
+}
+
+/** Active turn for stepping; falls back to (and repairs to) the last turn. */
+function resolveActiveTurn(): TurnVM | null {
+  const turns = chat.turns;
+  if (turns.length === 0) return null;
+  const key = activeTurnKey.value;
+  const found = key ? turns.find((turn) => turn.key === key) : undefined;
+  const resolved = found ?? lastTurn();
+  if (resolved && activeTurnKey.value !== resolved.key) activeTurnKey.value = resolved.key;
+  return resolved;
+}
+
+function stepTurn(delta: -1 | 1): void {
+  const turns = chat.turns;
+  if (turns.length === 0) return;
+  const active = resolveActiveTurn();
+  const currentIndex = active ? turns.findIndex((turn) => turn.key === active.key) : -1;
+  const base = currentIndex >= 0 ? currentIndex : turns.length - 1;
+  const next = turns[Math.min(turns.length - 1, Math.max(0, base + delta))];
+  if (!next) return;
+  activeTurnKey.value = next.key;
+  void scrollToHistoryTarget({ turn: next.key });
+}
+
+async function stepVariant(delta: -1 | 1): Promise<void> {
+  const turn = resolveActiveTurn();
+  if (!turn) return;
+  for (const row of turn.tailRows) {
+    const info = chat.variantsForTurnRow(turn, row.id);
+    if (!info || info.total <= 1 || !info.group.stage) continue;
+    const next = chat.nextVariantIndex(row.id, delta);
+    if (next === null) return;
+    const ok = await chat.selectStageCandidate(info.group.stage, next);
+    if (!ok) {
+      toast.add({
+        severity: 'error',
+        summary: 'Could not switch variant',
+        detail: chat.actionError?.message ?? 'Unknown error',
+        life: 4000,
+      });
+    }
+    return;
+  }
+}
+
+defineExpose({ jumpToLatest, stepTurn, stepVariant, newCount: newBelowCount });
 
 watch(contentKey, async () => {
   if (pinned.value) {
@@ -162,9 +219,17 @@ watch(contentKey, async () => {
 });
 
 watch(
+  () => chat.sendSeq,
+  () => {
+    pinToLatest();
+  },
+);
+
+watch(
   () => chat.activeChatId,
   async () => {
     clearSelection();
+    activeTurnKey.value = null;
     pinned.value = true;
     newBelowCount.value = 0;
     snapshotCounted();
@@ -271,35 +336,27 @@ function highlightElement(el: HTMLElement): void {
   }, 2600);
 }
 
-async function scrollToTarget(force = false): Promise<void> {
-  const query = targetKey.value;
-  if (!query.turn && !query.row) {
-    missingTarget.value = null;
-    return;
-  }
-  if (!force && lastScrolledKey === query.key) return;
-  await nextTick();
-  const root = scroller.value;
-  if (!root) return;
-  const find = (attr: string, value: string): HTMLElement | null => {
+function findScrollTarget(
+  root: HTMLElement,
+  lookup: { row?: string; turn?: string },
+): HTMLElement | null {
+  const find = (attr: string, value: string | undefined): HTMLElement | null => {
     if (!value) return null;
     return root.querySelector<HTMLElement>(`[${attr}="${escapeSelector(value)}"]`);
   };
-  let target: HTMLElement | null = null;
-  if (query.row) target = find('data-row-id', query.row);
-  if (!target && query.turn) {
+  let target = find('data-row-id', lookup.row);
+  if (!target && lookup.turn) {
     target =
-      find('data-turn-ordinal', query.turn) ??
-      find('data-boundary-id', query.turn) ??
-      find('data-turn-key', query.turn) ??
-      find('data-row-id', query.turn);
+      find('data-turn-ordinal', lookup.turn) ??
+      find('data-boundary-id', lookup.turn) ??
+      find('data-turn-key', lookup.turn) ??
+      find('data-row-id', lookup.turn);
   }
-  lastScrolledKey = query.key;
-  if (!target) {
-    missingTarget.value = query.row || query.turn;
-    return;
-  }
-  missingTarget.value = null;
+  return target;
+}
+
+/** Shared reveal: center-scroll, highlight, and sync the pinned state. */
+function revealTarget(target: HTMLElement): void {
   const reduce =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -314,6 +371,32 @@ async function scrollToTarget(force = false): Promise<void> {
       snapshotCounted();
     }
   }
+}
+
+async function scrollToHistoryTarget(lookup: { row?: string; turn?: string }): Promise<boolean> {
+  await nextTick();
+  const root = scroller.value;
+  if (!root) return false;
+  const target = findScrollTarget(root, lookup);
+  if (!target) return false;
+  revealTarget(target);
+  return true;
+}
+
+async function scrollToTarget(force = false): Promise<void> {
+  const query = targetKey.value;
+  if (!query.turn && !query.row) {
+    missingTarget.value = null;
+    return;
+  }
+  if (!force && lastScrolledKey === query.key) return;
+  const found = await scrollToHistoryTarget({ row: query.row, turn: query.turn });
+  lastScrolledKey = query.key;
+  if (!found) {
+    missingTarget.value = query.row || query.turn;
+    return;
+  }
+  missingTarget.value = null;
 }
 
 watch(targetKey, () => {

@@ -226,17 +226,18 @@ export function allowsInput(entry: ShortcutEntry): boolean {
 }
 
 /**
- * Decide whether a keyboard event should dispatch a registry entry in the
- * shell. Guards: global scope only, IME composition, already handled, key
- * repeat (single-flight), and text-entry targets (except Ctrl/Cmd combos).
+ * Decide whether a keyboard event should dispatch a registry entry for one
+ * scope. Guards: matching scope, IME composition, already handled, key repeat
+ * (single-flight), and text-entry targets (except Ctrl/Cmd combos).
  */
 export function shouldHandleShortcut(
   event: KeyEventLike,
   entry: ShortcutEntry,
   editable: boolean,
   platform: Platform = 'other',
+  scope: ShortcutScope = 'global',
 ): boolean {
-  if (entry.scope !== 'global') return false;
+  if (entry.scope !== scope) return false;
   if (event.defaultPrevented === true) return false;
   if (event.isComposing === true) return false;
   if (event.repeat === true && entry.allowRepeat !== true) return false;
@@ -249,6 +250,7 @@ export function shouldIgnoreShortcut(
   entry: ShortcutEntry,
   editable: boolean,
   platform: Platform = 'other',
+  scope: ShortcutScope = 'global',
 ): boolean {
-  return !shouldHandleShortcut(event, entry, editable, platform);
+  return !shouldHandleShortcut(event, entry, editable, platform, scope);
 }

@@ -159,21 +159,3 @@ export function imagesForTurnIds(
     .filter((image) => image.anchor_turn_id != null && turnRowIds.has(image.anchor_turn_id))
     .sort(compareImages);
 }
-
-/** Pending/error counts for a strip summary (never fabricated progress). */
-export function imageStatusCounts(images: readonly ImageRow[]): {
-  total: number;
-  ready: number;
-  pending: number;
-  failed: number;
-} {
-  let ready = 0;
-  let pending = 0;
-  let failed = 0;
-  for (const image of images) {
-    if (image.status === 'ready') ready += 1;
-    else if (image.status === 'queued' || image.status === 'generating') pending += 1;
-    else if (image.status === 'error') failed += 1;
-  }
-  return { total: images.length, ready, pending, failed };
-}

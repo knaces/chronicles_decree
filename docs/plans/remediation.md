@@ -166,7 +166,7 @@ Verdict: core CRUD/CAS/import-conflict/registry/store/extension/lease/ownership 
 
 ## Phase 6 - Deferred / low priority
 
-- First-launch guided tour (design note + low-priority implementation plan in [guided-tour.md](guided-tour.md)).
+- First-launch guided tour: implemented and archived in [../archive/plans/guided-tour.md](../archive/plans/guided-tour.md).
 - Stored-request capture/replay (D-083) if scoped; deferred admin affordances remain in the decision register.
 
 ## Verification

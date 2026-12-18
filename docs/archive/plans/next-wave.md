@@ -1,6 +1,6 @@
 # Next wave: post-U parallel sessions
 
-**Status:** active. **Scope decided:** ready-now parallel wave (UI chat-scoped lorebooks, W5 server debt, W9 release assembly + packaging assets, Playwright happy-path smoke); W9 packaging assumes Linux installer/systemd + container + portable archives; design-ambiguous hidden affordances stay in the decision register below until their contracts are frozen.
+**Status:** complete (archived); S1-S6 landed; design-gated deferred items remain in the decision register. **Scope decided:** ready-now parallel wave (UI chat-scoped lorebooks, W5 server debt, W9 release assembly + packaging assets, Playwright happy-path smoke); W9 packaging assumes Linux installer/systemd + container + portable archives; design-ambiguous hidden affordances stay in the decision register below until their contracts are frozen.
 
 **Coordination rule for parallel sessions:** each session owns only its listed files. Do not edit `docs/plans/PLAN.md`, `docs/plans/next-wave.md`, `docs/changelog/`, generated contract files, or another session's area while Wave 1 runs; the orchestrator/S6 batches those updates. Each session updates only the owning project docs named in its brief and reports touched files + verification in its receipt.
 

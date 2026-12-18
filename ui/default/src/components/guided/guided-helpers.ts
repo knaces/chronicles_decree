@@ -152,6 +152,19 @@ export function buildGuidedPreviewBody(input: GuidedInputSnapshot): GuidedPrevie
   return body;
 }
 
+/**
+ * Preferred Guided connection: the profile `guided.connection_id` role default
+ * only when it names a loaded chat connection; otherwise null (no fallbacks).
+ */
+export function preferredGuidedConnection(
+  connections: readonly { id: string }[],
+  profileDefaultId: string | null | undefined,
+): string | null {
+  const id = typeof profileDefaultId === 'string' ? profileDefaultId.trim() : '';
+  if (id.length === 0) return null;
+  return connections.some((connection) => connection.id === id) ? id : null;
+}
+
 export interface GuidedPreviewSnapshot {
   loading: boolean;
   data: GuidedPreviewResponse | null;

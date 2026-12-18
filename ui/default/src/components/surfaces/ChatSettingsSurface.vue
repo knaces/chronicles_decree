@@ -6,7 +6,7 @@ import type { SurfaceContext } from '@/surfaces';
 import { useSurfaceChat } from './useSurfaceChat';
 
 // Chat settings surface: flat host for the chat-scoped settings editor
-// (General/Party/Images/History/Regex/Compression tabs, one draft + Save).
+// (General/Party/Images/History/Regex tabs, one draft + Save).
 // The popout surface is a passive peer; the editor's popout-ability guard is
 // disabled here because this surface is already the popped-out host.
 

@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   connectionUpdate: vi.fn(),
   connectionDelete: vi.fn(),
   connectionList: vi.fn(async () => []),
+  stepUp: vi.fn(),
   manifest: {},
 }));
 
@@ -32,6 +33,7 @@ vi.mock('@/sync', async () => {
   const ok = async () => ({});
   const sync = {
     status$: of(null),
+    auth: { stepUp: mocks.stepUp, account: vi.fn(async () => ({})) },
     observeRecords: (kind: string) => {
       let subject = mocks.subjects.get(kind) as unknown as
         | InstanceType<typeof BehaviorSubject<unknown[]>>
@@ -132,6 +134,11 @@ vi.mock('@/sync', async () => {
 });
 
 import { useSettingsStore } from '../settings';
+import { useSessionStore } from '../session';
+
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+}
 
 function seedRecord(kind: string, data: unknown, revision?: number): void {
   const docs = [{ kind, id: 'default', data, updatedAt: 1 }];
@@ -616,5 +623,96 @@ describe('settings store provider tests and invalidation', () => {
     mocks.connectionList.mockResolvedValueOnce([]);
     await settings.refreshConnections();
     expect(settings.connectionTests).toEqual({});
+  });
+});
+
+describe('settings store step-up retry', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.clearAllMocks();
+    mocks.records = {};
+    mocks.subjects.clear();
+    mocks.stepUp.mockReset();
+    mocks.stepUp.mockResolvedValue({ step_up: true });
+  });
+
+  it('retries a step_up_required write once after verified step-up', async () => {
+    seedRecord('profile_config', {
+      revision: 3,
+      values: { image: { connection_id: 'conn:1' } },
+    });
+    const settings = useSettingsStore();
+    const session = useSessionStore();
+    await nextTick();
+    mocks.configPatch
+      .mockRejectedValueOnce({
+        status: 403,
+        code: 'step_up_required',
+        message: 'verify your session',
+      })
+      .mockResolvedValueOnce({
+        revision: 4,
+        values: { image: { connection_id: null } },
+      });
+
+    const pending = settings.saveRoles({ 'image.connection_id': null });
+    await flushMicrotasks();
+    expect(session.stepUpOpen).toBe(true);
+    expect(settings.errorFor('roles')).toBeNull();
+
+    await expect(session.submitStepUp('localpass1')).resolves.toBe(true);
+    const roles = await pending;
+    expect(mocks.stepUp).toHaveBeenCalledWith({ password: 'localpass1' });
+    expect(mocks.configPatch).toHaveBeenCalledTimes(2);
+    expect(mocks.configPatch).toHaveBeenLastCalledWith({
+      expected_revision: 3,
+      patch: { image: { connection_id: null } },
+    });
+    expect(roles?.['image.connection_id']).toBeNull();
+    expect(settings.errorFor('roles')).toBeNull();
+  });
+
+  it('surfaces the step_up_required error when the prompt is cancelled', async () => {
+    seedRecord('profile_config', {
+      revision: 3,
+      values: { image: { connection_id: 'conn:1' } },
+    });
+    const settings = useSettingsStore();
+    const session = useSessionStore();
+    await nextTick();
+    mocks.configPatch.mockRejectedValueOnce({
+      status: 403,
+      code: 'step_up_required',
+      message: 'verify your session',
+    });
+
+    const pending = settings.saveRoles({ 'image.connection_id': null });
+    await flushMicrotasks();
+    expect(session.stepUpOpen).toBe(true);
+    session.cancelStepUp();
+    expect(await pending).toBeNull();
+    expect(mocks.configPatch).toHaveBeenCalledTimes(1);
+    expect(mocks.stepUp).not.toHaveBeenCalled();
+    expect(settings.errorFor('roles')?.code).toBe('step_up_required');
+  });
+
+  it('wraps track-based reads with the same retry path', async () => {
+    const settings = useSettingsStore();
+    const session = useSessionStore();
+    mocks.connectionList
+      .mockRejectedValueOnce({
+        status: 403,
+        code: 'step_up_required',
+        message: 'verify your session',
+      })
+      .mockResolvedValueOnce([]);
+
+    const pending = settings.refreshConnections();
+    await flushMicrotasks();
+    expect(session.stepUpOpen).toBe(true);
+    await expect(session.submitStepUp('localpass1')).resolves.toBe(true);
+    await expect(pending).resolves.toEqual([]);
+    expect(mocks.connectionList).toHaveBeenCalledTimes(2);
+    expect(settings.errorFor('connections')).toBeNull();
   });
 });

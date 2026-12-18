@@ -46,14 +46,21 @@ function acceptedRequest(
   return guidedRequestReducer(req, { type: 'accept' });
 }
 
-function makeState(host: GuidedHostContext | null) {
+interface MakeStateOptions {
+  connectionId?: string | null;
+  connectionTouched?: boolean;
+  guidedRoleDefault?: string | null;
+}
+
+function makeState(host: GuidedHostContext | null, options: MakeStateOptions = {}) {
+  const roleBox = { value: options.guidedRoleDefault ?? null };
   const guided = reactive({
     activeHost: host,
     activeBindingId: null as string | null,
     inputs: reactive({
       kind: 'universe',
-      connectionId: 'conn1',
-      connectionTouched: true,
+      connectionId: options.connectionId !== undefined ? options.connectionId : 'conn1',
+      connectionTouched: options.connectionTouched ?? true,
       brief: 'a city',
       template: '',
       schema: '',
@@ -75,7 +82,7 @@ function makeState(host: GuidedHostContext | null) {
     loaded: true,
     loading: false,
     connections: [{ id: 'conn1', type: 'chat', name: 'Main', model: 'gpt-test' }],
-    connectionRoles: {},
+    connectionRoles: {} as Record<string, string | null>,
     guidedCatalog: {
       scopes: [
         { kind: 'universe', label: 'Universe', description: 'Generate universe', next_kinds: ['scenario'] },
@@ -84,14 +91,14 @@ function makeState(host: GuidedHostContext | null) {
         { kind: 'character', label: 'Character', description: 'Generate character' },
       ],
     },
-    defaultConnectionForRole: () => null,
+    defaultConnectionForRole: (_role: string): string | null => roleBox.value,
     ensureLoaded: vi.fn(async () => true),
   });
   (globalThis as unknown as { __guidedPanelState: { guided: typeof guided; settings: typeof settings } }).__guidedPanelState = {
     guided,
     settings,
   };
-  return { guided, settings };
+  return { guided, settings, roleBox };
 }
 
 function syncCounts(guided: ReturnType<typeof makeState>['guided']): void {
@@ -204,6 +211,55 @@ describe('GuidedPanel stepper gating and host lifecycle', () => {
     await nextTick();
     expect(wrapper.text()).toContain('Host draft changed');
     expect(buttonByText(wrapper, 'Finish and merge').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('leaves the connection unselected with no Guided role, shows the hint, and skips preview', async () => {
+    const host: GuidedHostContext = {
+      surface: 'library:universes',
+      entityKind: 'universes',
+      entityId: 'u1',
+      draft: { name: 'Old', tags: [], data: {} },
+    };
+    const { guided } = makeState(host, {
+      connectionId: null,
+      connectionTouched: false,
+      guidedRoleDefault: null,
+    });
+    const wrapper = mount(GuidedPanel, { global: { plugins: [openVueTestPlugin] } });
+    await nextTick();
+    expect(guided.inputs.connectionId).toBeNull();
+    expect(wrapper.text()).toContain('No Guided default is set');
+    expect(wrapper.text()).toContain('Pick a connection for this run or set the Guided role');
+    expect(buttonByText(wrapper, 'Generate').attributes('disabled')).toBeDefined();
+    expect(wrapper.text()).toContain('Select a connection');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(guided.previewRequest).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('selects the Guided role default and clears a stale selection when the role is removed', async () => {
+    const host: GuidedHostContext = {
+      surface: 'library:universes',
+      entityKind: 'universes',
+      entityId: 'u1',
+      draft: { name: 'Old', tags: [], data: {} },
+    };
+    const { guided, settings, roleBox } = makeState(host, {
+      connectionId: null,
+      connectionTouched: false,
+      guidedRoleDefault: 'conn1',
+    });
+    const wrapper = mount(GuidedPanel, { global: { plugins: [openVueTestPlugin] } });
+    await nextTick();
+    expect(guided.inputs.connectionId).toBe('conn1');
+    expect(wrapper.text()).not.toContain('No Guided default is set');
+
+    roleBox.value = null;
+    settings.connectionRoles = { 'guided.connection_id': null };
+    await nextTick();
+    expect(guided.inputs.connectionId).toBeNull();
+    expect(wrapper.text()).toContain('No Guided default is set');
     wrapper.unmount();
   });
 });

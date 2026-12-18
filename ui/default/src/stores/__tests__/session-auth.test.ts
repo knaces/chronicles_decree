@@ -237,3 +237,158 @@ describe('session store derived auth payloads', () => {
     expect(mocks.logout).toHaveBeenCalledTimes(1);
   });
 });
+
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+}
+
+describe('session store step-up prompt', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.clearAllMocks();
+    mocks.stepUp.mockReset();
+    pushStatus({});
+  });
+
+  it('derives password requirements from the account has_password flag', () => {
+    const session = useSessionStore();
+    expect(session.stepUpPasswordRequired).toBe(false);
+    pushStatus({
+      account: {
+        id: 'acc:1',
+        username: 'local',
+        is_admin: true,
+        active: true,
+        has_password: true,
+        created_at: 1,
+        updated_at: 1,
+        revision: 1,
+      },
+    });
+    expect(session.stepUpPasswordRequired).toBe(true);
+  });
+
+  it('opens one prompt and resolves all concurrent waiters on verified submit', async () => {
+    const session = useSessionStore();
+    const first = session.requireStepUp();
+    const second = session.requireStepUp();
+    expect(session.stepUpOpen).toBe(true);
+    expect(session.stepUpBusy).toBe(false);
+    expect(session.stepUpError).toBeNull();
+
+    mocks.stepUp.mockResolvedValueOnce({ step_up: true });
+    await expect(session.submitStepUp('')).resolves.toBe(true);
+    expect(mocks.stepUp).toHaveBeenCalledTimes(1);
+    expect(mocks.stepUp).toHaveBeenCalledWith({ password: '' });
+    expect(session.stepUpOpen).toBe(false);
+    expect(session.stepUpBusy).toBe(false);
+    expect(session.stepUpError).toBeNull();
+    await expect(first).resolves.toBe(true);
+    await expect(second).resolves.toBe(true);
+  });
+
+  it('keeps the prompt open with stepUpError on a wrong password', async () => {
+    const session = useSessionStore();
+    const waiting = session.requireStepUp();
+    let settled: boolean | null = null;
+    void waiting.then((value) => {
+      settled = value;
+    });
+    mocks.stepUp.mockRejectedValueOnce({
+      status: 403,
+      code: 'forbidden',
+      message: 'Wrong password',
+    });
+    await expect(session.submitStepUp('bad')).resolves.toBe(false);
+    expect(session.stepUpOpen).toBe(true);
+    expect(session.stepUpBusy).toBe(false);
+    expect(session.stepUpError).toMatchObject({ code: 'forbidden', message: 'Wrong password' });
+    await flushMicrotasks();
+    expect(settled).toBeNull();
+
+    mocks.stepUp.mockResolvedValueOnce({ step_up: true });
+    await expect(session.submitStepUp('right')).resolves.toBe(true);
+    await expect(waiting).resolves.toBe(true);
+    expect(session.stepUpError).toBeNull();
+  });
+
+  it('ignores reentrant submits while a verification is busy', async () => {
+    const session = useSessionStore();
+    let release!: (value: unknown) => void;
+    mocks.stepUp.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const pending = session.submitStepUp('secret');
+    expect(session.stepUpBusy).toBe(true);
+    await expect(session.submitStepUp('secret')).resolves.toBe(false);
+    expect(mocks.stepUp).toHaveBeenCalledTimes(1);
+    release({ step_up: true });
+    await expect(pending).resolves.toBe(true);
+    expect(session.stepUpBusy).toBe(false);
+  });
+
+  it('cancels the prompt resolving waiting callers false', async () => {
+    const session = useSessionStore();
+    const waiting = session.requireStepUp();
+    session.cancelStepUp();
+    await expect(waiting).resolves.toBe(false);
+    expect(session.stepUpOpen).toBe(false);
+    expect(session.stepUpError).toBeNull();
+  });
+
+  it('runWithStepUp retries exactly once after verified step-up', async () => {
+    const session = useSessionStore();
+    const stepError = { status: 403, code: 'step_up_required', message: 'Verify your session' };
+    const fn = vi.fn().mockRejectedValueOnce(stepError).mockResolvedValueOnce('done');
+    const promise = session.runWithStepUp(fn);
+    await flushMicrotasks();
+    expect(session.stepUpOpen).toBe(true);
+    mocks.stepUp.mockResolvedValueOnce({ step_up: true });
+    await expect(session.submitStepUp('secret')).resolves.toBe(true);
+    await expect(promise).resolves.toBe('done');
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(mocks.stepUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('runWithStepUp rethrows the original error when step-up is cancelled', async () => {
+    const session = useSessionStore();
+    const stepError = { status: 403, code: 'step_up_required', message: 'Verify your session' };
+    const fn = vi.fn().mockRejectedValue(stepError);
+    const promise = session.runWithStepUp(fn);
+    await flushMicrotasks();
+    expect(session.stepUpOpen).toBe(true);
+    session.cancelStepUp();
+    await expect(promise).rejects.toBe(stepError);
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(mocks.stepUp).not.toHaveBeenCalled();
+  });
+
+  it('runWithStepUp propagates a second failure without re-prompting', async () => {
+    const session = useSessionStore();
+    const secondError = { status: 403, code: 'step_up_required', message: 'Verify again' };
+    const fn = vi
+      .fn()
+      .mockRejectedValueOnce({ status: 403, code: 'step_up_required', message: 'Verify' })
+      .mockRejectedValueOnce(secondError);
+    const promise = session.runWithStepUp(fn);
+    await flushMicrotasks();
+    mocks.stepUp.mockResolvedValueOnce({ step_up: true });
+    await expect(session.submitStepUp('secret')).resolves.toBe(true);
+    await expect(promise).rejects.toBe(secondError);
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(session.stepUpOpen).toBe(false);
+    expect(mocks.stepUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('runWithStepUp rethrows non-step-up errors without prompting', async () => {
+    const session = useSessionStore();
+    const conflict = { status: 409, code: 'conflict', message: 'conflict' };
+    const fn = vi.fn().mockRejectedValue(conflict);
+    await expect(session.runWithStepUp(fn)).rejects.toBe(conflict);
+    expect(session.stepUpOpen).toBe(false);
+    expect(mocks.stepUp).not.toHaveBeenCalled();
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+});

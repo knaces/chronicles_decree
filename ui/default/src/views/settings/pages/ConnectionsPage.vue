@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Tab, TabList, Tabs } from 'openvue';
 import { useSessionStore, useSettingsStore } from '@/stores';
+import { CONNECTION_ROLE_DEFS } from '@/components/settings/connection-helpers';
 import SecretsPanel from '@/components/settings/connections/SecretsPanel.vue';
 import ApisPanel from '@/components/settings/connections/ApisPanel.vue';
 import ConnectionsPanel from '@/components/settings/connections/ConnectionsPanel.vue';
@@ -9,15 +10,19 @@ import DefaultRolesPanel from '@/components/settings/connections/DefaultRolesPan
 
 // Top-level Connections page (rendered inside PageScaffold): tabbed contained
 // tables for Connections, API endpoints, Secrets, and Default roles. Counts are
-// live store counts; panels stay mounted across tab switches so open dialogs
-// and scroll state survive. Lists refresh per signed-in session so cached lists
-// never leak across accounts.
+// live store counts (Default roles counts assigned role definitions); panels
+// stay mounted across tab switches so open dialogs and scroll state survive.
+// Lists refresh per signed-in session so cached lists never leak across accounts.
 
 type Section = 'connections' | 'apis' | 'secrets' | 'roles';
 
 const settings = useSettingsStore();
 const session = useSessionStore();
 const section = ref<Section>('connections');
+const assignedRoleCount = computed(
+  () =>
+    CONNECTION_ROLE_DEFS.filter((def) => Boolean(settings.connectionRoles?.[def.value])).length,
+);
 
 const SECTIONS: readonly Section[] = ['connections', 'apis', 'secrets', 'roles'];
 
@@ -51,7 +56,7 @@ watch(
         <Tab value="connections">Connections ({{ settings.connections.length }})</Tab>
         <Tab value="apis">API endpoints ({{ settings.apis.length }})</Tab>
         <Tab value="secrets">Secrets ({{ settings.secrets.length }})</Tab>
-        <Tab value="roles">Default roles</Tab>
+        <Tab value="roles">Default roles ({{ assignedRoleCount }})</Tab>
       </TabList>
     </Tabs>
 

@@ -11,7 +11,6 @@ import type {
   ClearPasswordRequestStrict,
   LoginRequestStrict,
   SetupRequestStrict,
-  StepUpResponse,
 } from '../contracts/wire.generated';
 import {
   autoLoginOf,
@@ -19,7 +18,7 @@ import {
   normalizeAuthMode,
   userCountOf,
 } from './auth-modes';
-import { toUiError } from './helpers';
+import { isStepUpRequiredUiError, toUiError } from './helpers';
 import type { UiError } from './types';
 
 // Session/auth store: wraps sync status (worker-pushed), auth RPCs, and
@@ -48,6 +47,10 @@ export const useSessionStore = defineStore('session', () => {
   const initialized = ref(false);
   const supported = ref(true);
   const bootStatus = ref<SyncStatus | null>(null);
+  const stepUpOpen = ref(false);
+  const stepUpBusy = ref(false);
+  const stepUpError = ref<UiError | null>(null);
+  const stepUpWaiters: Array<(ok: boolean) => void> = [];
 
   const liveStatus = useObservable(sync.status$, {
     initialValue: BOOTING_STATUS as SyncStatus,
@@ -88,6 +91,8 @@ export const useSessionStore = defineStore('session', () => {
   );
   const isAdmin = computed(() => account.value?.is_admin === true);
   const displayName = computed(() => account.value?.username ?? '');
+  /** Passwordless accounts may verify step-up with an empty password. */
+  const stepUpPasswordRequired = computed(() => account.value?.has_password !== false);
 
   let bootstrapPromise: Promise<SyncStatus | null> | null = null;
 
@@ -142,7 +147,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Re-fetch GET /account (worker status refreshes via the sync layer). */
   async function refreshAccount(): Promise<Account | null> {
-    return runAuth(() => sync.auth.account());
+    return runAuth(() => runWithStepUp(() => sync.auth.account()));
   }
 
   /** Re-fetch GET /auth/status through the worker. */
@@ -185,7 +190,7 @@ export const useSessionStore = defineStore('session', () => {
     const body: ClearPasswordRequestStrict =
       currentPassword.length > 0 ? { current_password: currentPassword } : {};
     const ok = await runAuth(async () => {
-      await sync.account.password.clear(body);
+      await runWithStepUp(() => sync.account.password.clear(body));
       return true;
     });
     return ok === true;
@@ -193,8 +198,80 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Re-authenticate the current session for step-up protected actions. */
   async function stepUp(password: string): Promise<boolean> {
-    const res = await runAuth<StepUpResponse>(() => sync.auth.stepUp({ password }));
-    return res?.step_up === true;
+    stepUpBusy.value = true;
+    stepUpError.value = null;
+    try {
+      const res = await sync.auth.stepUp({ password });
+      if (res?.step_up === true) return true;
+      stepUpError.value = {
+        message: 'Step-up verification failed. Try again.',
+        code: 'unauthorized',
+      };
+      return false;
+    } catch (err) {
+      stepUpError.value = toUiError(err);
+      return false;
+    } finally {
+      stepUpBusy.value = false;
+    }
+  }
+
+  function resolveStepUpWaiters(ok: boolean): void {
+    const waiters = stepUpWaiters.splice(0, stepUpWaiters.length);
+    for (const resolve of waiters) resolve(ok);
+  }
+
+  /**
+   * Open the step-up prompt once and wait for its outcome. Concurrent callers
+   * share the same prompt and waiters (single-flight).
+   */
+  function requireStepUp(): Promise<boolean> {
+    if (!stepUpOpen.value) {
+      stepUpOpen.value = true;
+      stepUpError.value = null;
+    }
+    return new Promise<boolean>((resolve) => {
+      stepUpWaiters.push(resolve);
+    });
+  }
+
+  /**
+   * Submit the step-up prompt. Success closes the prompt, clears the error,
+   * and resolves all waiting callers true; wrong password keeps it open with
+   * `stepUpError`.
+   */
+  async function submitStepUp(password: string): Promise<boolean> {
+    if (stepUpBusy.value) return false;
+    const ok = await stepUp(password);
+    if (!ok) return false;
+    stepUpOpen.value = false;
+    stepUpError.value = null;
+    resolveStepUpWaiters(true);
+    return true;
+  }
+
+  /** Cancel the step-up prompt (ignored while a verification is in flight). */
+  function cancelStepUp(): void {
+    if (stepUpBusy.value) return;
+    stepUpOpen.value = false;
+    stepUpError.value = null;
+    resolveStepUpWaiters(false);
+  }
+
+  /**
+   * Run a step-up protected call: on 403 step_up_required prompt once, retry
+   * exactly once after verified step-up; cancel rethrows the original error;
+   * a second failure propagates without re-prompting.
+   */
+  async function runWithStepUp<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!isStepUpRequiredUiError(err)) throw err;
+      const verified = await requireStepUp();
+      if (!verified) throw err;
+    }
+    return fn();
   }
 
   function clearError(): void {
@@ -223,6 +300,10 @@ export const useSessionStore = defineStore('session', () => {
     loading,
     error,
     initialized,
+    stepUpOpen,
+    stepUpBusy,
+    stepUpError,
+    stepUpPasswordRequired,
     // actions
     bootstrap,
     refreshAccount,
@@ -233,6 +314,10 @@ export const useSessionStore = defineStore('session', () => {
     inviteAccept,
     clearPassword,
     stepUp,
+    requireStepUp,
+    submitStepUp,
+    cancelStepUp,
+    runWithStepUp,
     clearError,
   };
 });

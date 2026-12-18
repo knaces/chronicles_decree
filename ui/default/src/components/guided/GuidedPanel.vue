@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   Button,
   Fieldset,
+  InlineMessage,
   Message,
   Select,
   SelectButton,
@@ -23,6 +24,7 @@ import {
   guidedScenarioTargets,
   guidedStatusLabel,
   parseJsonObjectInput,
+  preferredGuidedConnection,
   projectGuidedHostContext,
   stepHasAcceptedResult,
   summarizeGuidedHostContext,
@@ -130,21 +132,22 @@ const connectionOptions = computed(() =>
 );
 
 function defaultConnectionId(): string | null {
-  const chatIds = new Set(chatConnectionList.value.map((connection) => connection.id));
-  const roleDefault = settings.defaultConnectionForRole('guided.connection_id');
-  if (roleDefault && chatIds.has(roleDefault)) return roleDefault;
-  const catalogDefault = settings.guidedCatalog?.connection_id;
-  if (catalogDefault && chatIds.has(catalogDefault)) return catalogDefault;
-  return chatConnectionList.value[0]?.id ?? null;
+  return preferredGuidedConnection(
+    chatConnectionList.value,
+    settings.defaultConnectionForRole('guided.connection_id'),
+  );
 }
+
+const noGuidedConnection = computed(
+  () => connectionOptions.value.length > 0 && !connectionId.value,
+);
 
 watch(
   () => [settings.loaded, settings.connections.map((c) => `${c.id}:${c.type}`).join(','), settings.connectionRoles],
   () => {
     const chatIds = new Set(chatConnectionList.value.map((connection) => connection.id));
     if (!guided.inputs.connectionTouched) {
-      const preferred = defaultConnectionId();
-      if (preferred) connectionId.value = preferred;
+      connectionId.value = defaultConnectionId();
       return;
     }
     if (connectionId.value && !chatIds.has(connectionId.value)) {
@@ -277,10 +280,20 @@ function clearPreviewTimer(): void {
   }
 }
 
+function previewBlocked(): boolean {
+  return !schemaParse.value.ok || !connectionId.value;
+}
+
+function invalidatePreview(): void {
+  previewRequestSeq += 1;
+  guided.clearPreview();
+  previewPending.value = false;
+}
+
 async function runPreview(seq: number): Promise<void> {
   try {
-    if (!schemaParse.value.ok) {
-      guided.clearPreview();
+    if (previewBlocked()) {
+      invalidatePreview();
       return;
     }
     await guided.previewRequest(buildGuidedPreviewBody(snapshot.value));
@@ -291,10 +304,8 @@ async function runPreview(seq: number): Promise<void> {
 
 function schedulePreview(): void {
   clearPreviewTimer();
-  if (!schemaParse.value.ok) {
-    previewRequestSeq += 1;
-    guided.clearPreview();
-    previewPending.value = false;
+  if (previewBlocked()) {
+    invalidatePreview();
     return;
   }
   previewPending.value = true;
@@ -307,10 +318,8 @@ function schedulePreview(): void {
 
 function onPreview(): void {
   clearPreviewTimer();
-  if (!schemaParse.value.ok) {
-    previewRequestSeq += 1;
-    guided.clearPreview();
-    previewPending.value = false;
+  if (previewBlocked()) {
+    invalidatePreview();
     return;
   }
   previewPending.value = true;
@@ -497,6 +506,10 @@ const briefDisplay = computed(() => truncateText(brief.value, 140));
           <span v-if="connectionOptions.length === 0" class="u-muted guided-hint">
             No connections configured. Add one in Settings > Connections.
           </span>
+          <InlineMessage v-else-if="noGuidedConnection" severity="warn">
+            No Guided default is set. Pick a connection for this run or set the Guided role in
+            Settings > Roles.
+          </InlineMessage>
         </div>
 
         <div class="u-col u-gap-1">

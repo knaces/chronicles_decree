@@ -189,3 +189,37 @@ function shouldShouldIgnore(
 ): boolean {
   return shouldIgnoreShortcut(event, entry, editable, OTHER);
 }
+
+describe('shortcut scope dispatch', () => {
+  it('defaults to global scope and rejects entries outside the requested scope', () => {
+    const chatPrev = getShortcut('chat.prevTurn');
+    const leftRail = getShortcut('global.toggleLeftRail');
+    expect(chatPrev).toBeDefined();
+    expect(leftRail).toBeDefined();
+    if (!chatPrev || !leftRail) return;
+    const altUp = keyEvent({ key: 'ArrowUp', altKey: true });
+    const ctrlB = keyEvent({ key: 'b', ctrlKey: true });
+
+    // Default scope is global: chat entries are rejected unless chat scope is requested.
+    expect(shouldHandleShortcut(altUp, chatPrev, false, OTHER)).toBe(false);
+    expect(shouldHandleShortcut(altUp, chatPrev, false, OTHER, 'chat')).toBe(true);
+    expect(shouldHandleShortcut(altUp, chatPrev, false, OTHER, 'composer')).toBe(false);
+
+    expect(shouldHandleShortcut(ctrlB, leftRail, false, OTHER)).toBe(true);
+    expect(shouldHandleShortcut(ctrlB, leftRail, false, OTHER, 'global')).toBe(true);
+    expect(shouldHandleShortcut(ctrlB, leftRail, false, OTHER, 'chat')).toBe(false);
+
+    expect(shouldIgnoreShortcut(altUp, chatPrev, false, OTHER)).toBe(true);
+    expect(shouldIgnoreShortcut(altUp, chatPrev, false, OTHER, 'chat')).toBe(false);
+    expect(shouldIgnoreShortcut(ctrlB, leftRail, false, OTHER, 'chat')).toBe(true);
+
+    // Input/IME/repeat guards still apply within a matching scope.
+    expect(shouldHandleShortcut(altUp, chatPrev, true, OTHER, 'chat')).toBe(false);
+    expect(
+      shouldHandleShortcut({ ...altUp, isComposing: true }, chatPrev, false, OTHER, 'chat'),
+    ).toBe(false);
+    expect(
+      shouldHandleShortcut({ ...altUp, repeat: true }, chatPrev, false, OTHER, 'chat'),
+    ).toBe(false);
+  });
+});

@@ -21,6 +21,8 @@ import type { UiError } from '@/stores';
 import { closeOverlay } from '@/surfaces';
 import { routeLayout, safeRedirectTarget } from '@/app/guards';
 import ShellLayout from '@/app/ShellLayout.vue';
+import StepUpDialog from '@/components/shell/StepUpDialog.vue';
+import OutboxRecoveryBanner from '@/components/shell/OutboxRecoveryBanner.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -234,6 +236,8 @@ const showShell = computed(
 
   <Toast position="top-right" />
   <ConfirmDialog />
+  <StepUpDialog />
+  <OutboxRecoveryBanner />
 </template>
 
 <style scoped>

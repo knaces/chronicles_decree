@@ -29,11 +29,11 @@ describe('UI-state defaults', () => {
       quickReplySend: 'send',
       debug: { payloadPreview: false, showRaw: false },
       lastChatId: null,
-      lastConnectionId: null,
       tourSeen: false,
     });
     expect(DEFAULT_LAYOUT).toEqual({ leftRailOpen: true, rightRailOpen: true });
     expect(PREF_KEYS).toContain('tourSeen');
+    expect(PREF_KEYS as readonly string[]).not.toContain('lastConnectionId');
   });
 
   it('mergePrefs reads overrides over defaults without mutating defaults', () => {
@@ -50,7 +50,6 @@ describe('UI-state defaults', () => {
       historyFilters: { role: 'user', origin: 'party', bogus: 'x' },
       debug: { payloadPreview: true, extra: 5 },
       lastChatId: 'chat:1',
-      lastConnectionId: 'conn:2',
       tourSeen: true,
     });
     expect(merged.theme).toBe('dark');
@@ -59,8 +58,14 @@ describe('UI-state defaults', () => {
     expect(merged.historyFilters).toEqual({ role: 'user', origin: 'party' });
     expect(merged.debug).toEqual({ payloadPreview: true, showRaw: false, extra: 5 });
     expect(merged.lastChatId).toBe('chat:1');
-    expect(merged.lastConnectionId).toBe('conn:2');
     expect(merged.tourSeen).toBe(true);
+  });
+
+  it('ignores a persisted legacy lastConnectionId row', () => {
+    const merged = mergePrefs({ lastConnectionId: 'conn:legacy', theme: 'dark' });
+    expect(merged.theme).toBe('dark');
+    expect('lastConnectionId' in merged).toBe(false);
+    expect(merged).toEqual({ ...DEFAULT_PREFS, theme: 'dark' });
   });
 
   it('mergePrefs falls back to defaults for invalid row values', () => {
@@ -71,7 +76,6 @@ describe('UI-state defaults', () => {
       historyFilters: 'nope' as never,
       debug: false as never,
       lastChatId: 42 as never,
-      lastConnectionId: 7 as never,
       tourSeen: 'yes' as never,
     });
     expect(merged).toEqual(DEFAULT_PREFS);

@@ -175,7 +175,7 @@ describe('ConnectionsPage tabbed tables and dialogs', () => {
     expect(text).toContain('Connections (2)');
     expect(text).toContain('API endpoints (1)');
     expect(text).toContain('Secrets (1)');
-    expect(text).toContain('Default roles');
+    expect(text).toContain('Default roles (2)');
 
     expect(wrapper.find('[role="tablist"]').exists()).toBe(true);
     expect(wrapper.findAll('[role="tab"]').length).toBe(4);

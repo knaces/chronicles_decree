@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import ToastEventBus from 'openvue/toasteventbus';
 import ChatView from '@/views/ChatView.vue';
 import ChatHistory from '../ChatHistory.vue';
 import {
@@ -66,6 +67,10 @@ vi.mock('@/stores', async () => {
     textJobs: [] as unknown[],
     connectionOverrideId: null as string | null,
     normalChatDefaultConnectionId: null as string | null,
+    sendSeq: 0,
+    variantsForTurnRow: vi.fn(() => null as unknown),
+    nextVariantIndex: vi.fn(() => null as number | null),
+    selectStageCandidate: vi.fn(async () => true),
     setConnection: vi.fn(async () => true),
     openChat: vi.fn(async (_id: string) => null),
     closeChat: vi.fn(),
@@ -139,7 +144,8 @@ vi.mock('@/components/chat/TurnBlock.vue', () => ({
     name: 'TurnBlock',
     props: ['turn', 'images', 'selectionMode', 'selectedIds'],
     emits: ['toggle-select'],
-    template: '<div />',
+    template:
+      '<section class="turn-block" :data-turn-key="turn.key" :data-turn-ordinal="String(turn.turnOrdinal)" :data-boundary-id="turn.boundary?.id ?? \'\'"><span class="turn-block__key">{{ turn.key }}</span></section>',
   },
 }));
 vi.mock('@/components/chat/TurnErrorNotice.vue', () => ({
@@ -157,8 +163,14 @@ class NoopIntersectionObserver {
   }
 }
 
+const originalScrollIntoView = Element.prototype.scrollIntoView;
+let scrollIntoViewSpy: ReturnType<typeof vi.fn>;
+
 beforeEach(() => {
   vi.clearAllMocks();
+  scrollIntoViewSpy = vi.fn();
+  Element.prototype.scrollIntoView =
+    scrollIntoViewSpy as unknown as typeof Element.prototype.scrollIntoView;
   Object.assign(h.chat, {
     activeChatId: 'c1',
     chat: { name: 'The Tavern' },
@@ -176,6 +188,10 @@ beforeEach(() => {
     chatHealth: 'ok',
     party: { members: [] },
     starred: [],
+    sendSeq: 0,
+    variantsForTurnRow: vi.fn(() => null),
+    nextVariantIndex: vi.fn(() => null),
+    selectStageCandidate: vi.fn(async () => true),
   });
   h.jobs.queuedJobs = [];
   h.jobs.activeCount = 0;
@@ -190,6 +206,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  Element.prototype.scrollIntoView = originalScrollIntoView;
   vi.unstubAllGlobals();
 });
 
@@ -422,5 +439,203 @@ describe('ChatHistory landmarks, selection, and notices', () => {
       .find((node) => node.text().includes('nonexistent-turn'));
     expect(notice).toBeDefined();
     expect(notice?.text()).toContain('is not in the loaded history');
+  });
+});
+
+// --- Chat-scope keyboard shortcuts, variant stepping, and send re-pin -------
+
+function keydown(init: KeyboardEventInit, target: EventTarget = window): void {
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+  );
+}
+
+function altKey(key: string): KeyboardEventInit {
+  return { key, altKey: true };
+}
+
+function turnsFixture() {
+  const row1 = makeRow({ id: 'row-1', position: 1 });
+  const row2 = makeRow({ id: 'row-2', position: 2 });
+  const row3 = makeRow({ id: 'row-3', position: 3 });
+  return {
+    rows: [row1, row2, row3],
+    turns: [makeTurn('turn-1', [row1]), makeTurn('turn-2', [row2]), makeTurn('turn-3', [row3])],
+  };
+}
+
+describe('ChatView chat-scope shortcuts', () => {
+  it('steps turns through ChatHistory and clamps at the ends', async () => {
+    const { rows, turns } = turnsFixture();
+    h.chat.rows = rows;
+    h.chat.turns = turns;
+    const wrapper = mount(ChatView, { global: { plugins: [openVueTestPlugin] } });
+    await nextTick();
+
+    keydown(altKey('ArrowUp'));
+    await flushPromises();
+    expect(wrapper.find('.chat-target').attributes('data-turn-key')).toBe('turn-2');
+    expect(scrollIntoViewSpy).toHaveBeenCalledTimes(1);
+
+    keydown(altKey('ArrowUp'));
+    await flushPromises();
+    expect(wrapper.find('.chat-target').attributes('data-turn-key')).toBe('turn-1');
+
+    keydown(altKey('ArrowUp'));
+    await flushPromises();
+    expect(wrapper.find('.chat-target').attributes('data-turn-key')).toBe('turn-1');
+
+    keydown(altKey('ArrowDown'));
+    await flushPromises();
+    expect(wrapper.find('.chat-target').attributes('data-turn-key')).toBe('turn-2');
+  });
+
+  it('Alt+End jumps to latest and syncs the active turn', async () => {
+    const { rows, turns } = turnsFixture();
+    h.chat.rows = rows;
+    h.chat.turns = turns;
+    const wrapper = mount(ChatView, { global: { plugins: [openVueTestPlugin] } });
+    await nextTick();
+
+    keydown(altKey('ArrowUp'));
+    await flushPromises();
+    keydown(altKey('ArrowUp'));
+    await flushPromises();
+    expect(wrapper.find('.chat-target').attributes('data-turn-key')).toBe('turn-1');
+
+    keydown(altKey('End'));
+    await flushPromises();
+    keydown(altKey('ArrowUp'));
+    await flushPromises();
+    expect(wrapper.find('.chat-target').attributes('data-turn-key')).toBe('turn-2');
+  });
+
+  it('dispatches variant shortcuts to stage candidate selection', async () => {
+    const row = makeRow({ id: 'row-a', position: 1 });
+    h.chat.rows = [row];
+    h.chat.turns = [makeTurn('turn-1', [row])];
+    h.chat.variantsForTurnRow = vi.fn((_turn: unknown, rowId: string) =>
+      rowId === 'row-a'
+        ? { group: { stage: 'stage-1' }, total: 2, index: 0 }
+        : null,
+    );
+    h.chat.nextVariantIndex = vi.fn(() => 1);
+    h.chat.selectStageCandidate = vi.fn(async () => true);
+    mount(ChatView, { global: { plugins: [openVueTestPlugin] } });
+    await nextTick();
+
+    keydown(altKey('ArrowRight'));
+    await flushPromises();
+    expect(h.chat.nextVariantIndex).toHaveBeenCalledWith('row-a', 1);
+    expect(h.chat.selectStageCandidate).toHaveBeenCalledWith('stage-1', 1);
+
+    keydown(altKey('ArrowLeft'));
+    await flushPromises();
+    expect(h.chat.nextVariantIndex).toHaveBeenCalledWith('row-a', -1);
+  });
+
+  it('toasts when switching variant fails and no-ops without a variant group', async () => {
+    const row = makeRow({ id: 'row-a', position: 1 });
+    h.chat.rows = [row];
+    h.chat.turns = [makeTurn('turn-1', [row])];
+    h.chat.actionError = { message: 'Conflict', code: 'conflict' };
+    const added: Array<Record<string, unknown>> = [];
+    const listener = (message: unknown) => {
+      added.push(message as Record<string, unknown>);
+    };
+    ToastEventBus.on('add', listener);
+    try {
+      mount(ChatView, { global: { plugins: [openVueTestPlugin] } });
+      await nextTick();
+      // No variant group yet: no stage calls, no toast.
+      keydown(altKey('ArrowRight'));
+      await flushPromises();
+      expect(h.chat.nextVariantIndex).not.toHaveBeenCalled();
+      expect(added).toEqual([]);
+
+      h.chat.variantsForTurnRow = vi.fn(() => ({
+        group: { stage: 'stage-1' },
+        total: 2,
+        index: 0,
+      }));
+      h.chat.nextVariantIndex = vi.fn(() => 1);
+      h.chat.selectStageCandidate = vi.fn(async () => false);
+      keydown(altKey('ArrowRight'));
+      await flushPromises();
+      expect(added).toEqual([
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Could not switch variant',
+          detail: 'Conflict',
+          life: 4000,
+        }),
+      ]);
+    } finally {
+      ToastEventBus.off('add', listener);
+    }
+  });
+
+  it('skips shortcuts for editable targets and when a modal dialog is open', async () => {
+    const { rows, turns } = turnsFixture();
+    h.chat.rows = rows;
+    h.chat.turns = turns;
+    const wrapper = mount(ChatView, { global: { plugins: [openVueTestPlugin] } });
+    await nextTick();
+
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { ...altKey('ArrowUp'), bubbles: true, cancelable: true }),
+    );
+    await flushPromises();
+    expect(wrapper.find('.chat-target').exists()).toBe(false);
+    expect(scrollIntoViewSpy).not.toHaveBeenCalled();
+    input.remove();
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.appendChild(dialog);
+    keydown(altKey('ArrowUp'));
+    await flushPromises();
+    expect(wrapper.find('.chat-target').exists()).toBe(false);
+    expect(scrollIntoViewSpy).not.toHaveBeenCalled();
+    dialog.remove();
+
+    keydown(altKey('ArrowUp'));
+    await flushPromises();
+    expect(wrapper.find('.chat-target').attributes('data-turn-key')).toBe('turn-2');
+  });
+});
+
+describe('ChatHistory send re-pin', () => {
+  it('re-pins the stream and hides the jump pill when sendSeq bumps', async () => {
+    const row1 = makeRow({ id: 'row-1', position: 1 });
+    h.chat.rows = [row1];
+    h.chat.turns = [makeTurn('turn-1', [row1])];
+    const wrapper = mountHistory();
+    await nextTick();
+    const scroller = wrapper.find('.chat-history');
+    Object.defineProperty(scroller.element, 'scrollHeight', { value: 1000, configurable: true });
+    Object.defineProperty(scroller.element, 'clientHeight', { value: 300, configurable: true });
+    Object.defineProperty(scroller.element, 'scrollTop', {
+      value: 100,
+      writable: true,
+      configurable: true,
+    });
+    await scroller.trigger('scroll');
+
+    const row2 = makeRow({ id: 'row-2', position: 2 });
+    h.chat.rows = [row1, row2];
+    h.chat.turns = [makeTurn('turn-1', [row1]), makeTurn('turn-2', [row2])];
+    await nextTick();
+    await nextTick();
+    expect(wrapper.find('.chat-history__jump').exists()).toBe(true);
+
+    h.chat.sendSeq = 1;
+    await nextTick();
+    await flushPromises();
+    expect(wrapper.find('.chat-history__jump').exists()).toBe(false);
+    expect((scroller.element as HTMLElement).scrollTop).toBe(1000);
   });
 });

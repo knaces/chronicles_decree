@@ -17,6 +17,7 @@ import {
 } from '@/surfaces';
 import { RAIL_TAB_SETS } from '@/surfaces/registry';
 import { useMediaQuery } from '@/composables/useMediaQuery';
+import { useHotkeys } from '@/composables/useHotkeys';
 import { drawerSide, toggleDrawerSide } from '@/app/shell-state';
 import { railSignals, railSideCount, railSideLive } from '@/components/shell/rail-helpers';
 import ChatHistory from '@/components/chat/ChatHistory.vue';
@@ -53,10 +54,39 @@ onBeforeUnmount(() => {
   chat.closeChat();
 });
 
+interface ChatHistoryHandle {
+  jumpToLatest?: () => void;
+  stepTurn?: (delta: -1 | 1) => void;
+  stepVariant?: (delta: -1 | 1) => void;
+  newCount?: number;
+}
+
 const selectionMode = ref(false);
 const searchOpen = ref(false);
 const searchSeed = ref('');
-const historyRef = ref<{ jumpToLatest?: () => void; newCount?: number } | null>(null);
+const historyRef = ref<ChatHistoryHandle | null>(null);
+
+function modalDialogOpen(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.querySelector('[role="dialog"][aria-modal="true"]') !== null;
+}
+
+function chatHotkey(action: (history: ChatHistoryHandle) => void): void {
+  if (modalDialogOpen()) return;
+  const history = historyRef.value;
+  if (history) action(history);
+}
+
+useHotkeys(
+  {
+    'chat.prevTurn': () => chatHotkey((history) => history.stepTurn?.(-1)),
+    'chat.nextTurn': () => chatHotkey((history) => history.stepTurn?.(1)),
+    'chat.latestTurn': () => chatHotkey((history) => history.jumpToLatest?.()),
+    'chat.prevVariant': () => chatHotkey((history) => history.stepVariant?.(-1)),
+    'chat.nextVariant': () => chatHotkey((history) => history.stepVariant?.(1)),
+  },
+  { scope: 'chat' },
+);
 const jumpCount = computed(() => {
   const value = historyRef.value?.newCount;
   return typeof value === 'number' && value > 0 ? value : 0;

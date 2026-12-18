@@ -10,6 +10,7 @@ import {
 } from '@/design';
 import { useChatStore, useMediaStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces';
+import { isEditableTarget } from '@/composables/shortcuts';
 import {
   ZOOM_STEP,
   clampZoom,
@@ -131,17 +132,10 @@ function onPointerUp(event: PointerEvent): void {
   activePointer = null;
 }
 
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-}
-
 function onKeydown(event: KeyboardEvent): void {
   if (!media.lightbox.open) return;
   if (media.inspector.open) return;
-  if (isTypingTarget(event.target)) return;
+  if (isEditableTarget(event.target)) return;
   // Escape closes the topmost Dialog layer; leave it to the Dialog component.
   if (event.key === '+' || event.key === '=') {
     event.preventDefault();

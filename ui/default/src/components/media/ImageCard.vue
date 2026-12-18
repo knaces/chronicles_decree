@@ -8,7 +8,6 @@ import {
   imageAspectRatio,
   imageStatusLabel,
   imageStatusSeverity,
-  variantGroupFor,
   wrapIndex,
 } from './media-helpers';
 

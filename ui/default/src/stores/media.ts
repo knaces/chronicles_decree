@@ -172,20 +172,6 @@ export const useMediaStore = defineStore('media', () => {
     resetTransform();
   }
 
-  function nextImage(): void {
-    const total = lightbox.images.length;
-    if (total <= 1) return;
-    lightbox.index = (lightbox.index + 1) % total;
-    resetTransform();
-  }
-
-  function prevImage(): void {
-    const total = lightbox.images.length;
-    if (total <= 1) return;
-    lightbox.index = (lightbox.index - 1 + total) % total;
-    resetTransform();
-  }
-
   function setZoom(zoom: number): void {
     if (!Number.isFinite(zoom)) return;
     lightbox.zoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
@@ -227,40 +213,6 @@ export const useMediaStore = defineStore('media', () => {
     (next as Record<string, unknown>)[key] = value;
     inspector.draft = next;
     inspector.error = null;
-  }
-
-  /**
-   * Submit the edited overrides as an `image.regenerate` action. Image rows have
-   * no update route (D-110), so edits only apply as a new variant.
-   */
-  async function saveInspector(
-    opts: { regenerate?: boolean } = {},
-  ): Promise<ActionResult<string>> {
-    const imageId = inspector.imageId;
-    if (!imageId) return { ok: false, reason: 'No image open' };
-    if (opts.regenerate === false) {
-      return {
-        ok: false,
-        reason: 'Image rows cannot be edited in place (no update route); apply edits as regenerate',
-      };
-    }
-    const chat = useChatStore();
-    inspector.saving = true;
-    inspector.error = null;
-    try {
-      const res = await chat.regenerateImage(imageId, draftToOverrides(inspector.draft));
-      if (!res.ok) {
-        inspector.error =
-          res.error ?? { message: res.reason ?? 'Regenerate failed', code: 'error' };
-      }
-      return res;
-    } catch (err) {
-      const ui = toUiError(err);
-      inspector.error = ui;
-      return { ok: false, error: ui };
-    } finally {
-      inspector.saving = false;
-    }
   }
 
   /** Regenerate an image (variant) via the chat `image.regenerate` action. */
@@ -492,8 +444,6 @@ export const useMediaStore = defineStore('media', () => {
     openLightbox,
     closeLightbox,
     setIndex,
-    nextImage,
-    prevImage,
     setZoom,
     pan,
     resetTransform,
@@ -501,7 +451,6 @@ export const useMediaStore = defineStore('media', () => {
     openInspector,
     closeInspector,
     setInspectorField,
-    saveInspector,
     regenerate,
     imageUrl,
     // gallery

@@ -17,7 +17,7 @@ import {
   Tag,
 } from 'openvue';
 import { PlusIcon, RefreshIcon, TrashIcon } from '@/design';
-import { useChatsStore, useCollectionsStore, useGuidedStore, useSettingsStore, useUiStateStore } from '@/stores';
+import { useChatsStore, useCollectionsStore, useGuidedStore, useSettingsStore } from '@/stores';
 import type {
   Card as UniverseCard,
   Chat,
@@ -50,7 +50,6 @@ const router = useRouter();
 const chats = useChatsStore();
 const collections = useCollectionsStore();
 const settings = useSettingsStore();
-const uiState = useUiStateStore();
 const guided = useGuidedStore();
 const confirmAction = useConfirmAction();
 
@@ -229,11 +228,17 @@ const noUniverse = computed(() => universesLoaded.value && universes.value.lengt
 const noChatConnection = computed(
   () => settings.loaded && chatConnectionsList.value.length === 0,
 );
+const normalChatRoleDefault = computed(() =>
+  preselectLandingConnection({
+    connections: chatConnectionsList.value,
+    profileDefaultId: settings.defaultConnectionForRole('chat.connection_id'),
+  }),
+);
 const noNormalChatRole = computed(
   () =>
     settings.loaded &&
     chatConnectionsList.value.length > 0 &&
-    !settings.defaultConnectionForRole('chat.connection_id'),
+    normalChatRoleDefault.value === '',
 );
 
 watch(selectedUniverseId, () => {
@@ -252,18 +257,15 @@ watch(
   },
 );
 
-// Preselect: profile Normal chat role default, else single connection, else
-// last used, else first. The explicit choice is posted on chat creation.
+// Preselect once: the profile Normal chat role default only (empty when
+// missing or invalid). Explicit user selections are preserved afterward; the
+// explicit choice is posted on chat creation.
 const connectionDefaultsApplied = ref(false);
 watch(
-  [() => settings.loaded, chatConnectionsList, () => uiState.prefs.lastConnectionId],
+  [() => settings.loaded, chatConnectionsList],
   () => {
     if (settings.loaded && !connectionDefaultsApplied.value) {
-      selectedConnectionId.value = preselectLandingConnection({
-        connections: chatConnectionsList.value,
-        profileDefaultId: settings.defaultConnectionForRole('chat.connection_id'),
-        lastUsedId: uiState.prefs.lastConnectionId,
-      });
+      selectedConnectionId.value = normalChatRoleDefault.value;
       connectionDefaultsApplied.value = true;
     }
     if (
@@ -344,7 +346,6 @@ async function createChat(): Promise<void> {
     createError.value = chats.error?.message ?? 'Unable to create the chat. Check the fields and try again.';
     return;
   }
-  void uiState.setPref('lastConnectionId', connection.id);
   try {
     await router.push(`/chat/${encodeURIComponent(info.id)}`);
   } catch (err) {
@@ -615,9 +616,9 @@ function rowMeta(chat: Chat): string {
                     or
                     <RouterLink to="/settings/roles">Connection roles</RouterLink>
                   </Message>
-                  <Message v-else-if="noNormalChatRole" severity="info" :closable="false">
-                    No profile Normal chat default is set; the selection for this chat is stored as
-                    its connection override.
+                  <Message v-else-if="noNormalChatRole" severity="warn" :closable="false">
+                    No valid profile Normal chat default is set; the selection for this chat is
+                    stored as its connection override.
                     <RouterLink to="/settings/roles">Set Normal chat role</RouterLink>
                   </Message>
                 </div>

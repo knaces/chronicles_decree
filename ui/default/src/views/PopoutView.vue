@@ -1,23 +1,28 @@
 <script setup lang="ts">
 import {
   defineAsyncComponent,
+  onBeforeUnmount,
   onErrorCaptured,
+  onMounted,
   ref,
   shallowRef,
 } from 'vue';
 import type { Component } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { Button, Message, Skeleton } from 'openvue';
-import { dockSurfaceWindow, getSurface } from '@/surfaces';
+import { useUiStateStore } from '@/stores';
+import { buildWindowRecord, canHostSurface, dockSurfaceWindow, getSurface } from '@/surfaces';
 import type { SurfaceContext } from '@/surfaces';
 
 // Minimal popout host for /popout/:surface. Resolves the surface definition
 // once (context pinned from the initial route query; navigating never
-// retargets the surface) and lazy-loads the body with Suspense + Skeleton and
+// retargets the surface), self-registers its ui.windows record and closes it
+// on pagehide/unmount, and lazy-loads the body with Suspense + Skeleton and
 // an error fallback with Retry.
 
 const route = useRoute();
 const router = useRouter();
+const ui = useUiStateStore();
 
 function firstQueryValue(
   query: typeof route.query,
@@ -82,9 +87,7 @@ const surfaceId = Array.isArray(rawSurface)
   : String(rawSurface ?? '');
 const resolvedDefinition = getSurface(surfaceId);
 const definition =
-  resolvedDefinition && resolvedDefinition.hosts.includes('window')
-    ? resolvedDefinition
-    : undefined;
+  resolvedDefinition && canHostSurface(surfaceId, 'window') ? resolvedDefinition : undefined;
 const ctx: SurfaceContext = buildSurfaceContext(surfaceId);
 
 function surfaceTitle(): string {
@@ -98,6 +101,48 @@ function surfaceTitle(): string {
 
 const title = surfaceTitle();
 const instanceKey = definition ? definition.instanceKey(ctx) : '';
+// Window lifecycle record: only a valid window-hosted surface self-registers.
+const record = definition ? buildWindowRecord(definition.id, ctx, instanceKey) : null;
+let closed = false;
+
+function registerWindow(): void {
+  if (!record) return;
+  closed = false;
+  void ui.recordWindowOpen(record);
+}
+
+// Single close guard shared by pagehide (non-persisted) and unmount.
+function closeWindow(): void {
+  if (!record || closed) return;
+  closed = true;
+  void ui.recordWindowClosed(record.surface, record.instanceKey);
+}
+
+function onPageHide(event: PageTransitionEvent): void {
+  if (event.persisted) return;
+  closeWindow();
+}
+
+function onPageShow(event: PageTransitionEvent): void {
+  if (!event.persisted) return;
+  registerWindow();
+}
+
+onMounted(() => {
+  if (typeof window === 'undefined') return;
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
+  registerWindow();
+});
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('pageshow', onPageShow);
+  }
+  closeWindow();
+});
+
 // Dock is a declared transfer: only surfaces whose registry hosts include a
 // rail/overlay host can be returned to the main app from the window chrome.
 const canDock = definition
@@ -148,6 +193,8 @@ onErrorCaptured((err) => {
 
 function dockToApp(): void {
   if (!definition || !canDock) return;
+  // Dock marks closed through dockSurfaceWindow; skip the close guard write.
+  closed = true;
   void dockSurfaceWindow(definition.id, instanceKey);
   if (ctx.chatId) {
     void router.push(`/chat/${encodeURIComponent(ctx.chatId)}`).catch(() => undefined);

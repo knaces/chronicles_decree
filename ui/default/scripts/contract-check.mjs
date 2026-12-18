@@ -18,14 +18,16 @@
 //   `response` is the JSON fallback (e.g. `202 {action}`).
 //
 // The script also verifies every contract module that owns a referenced schema
-// is imported by `endpoints.ts`. When the server docsgen output exists at
-// `docs/generated/http-contract.json`:
+// is imported by `endpoints.ts`. The server docsgen output at
+// `docs/generated/http-contract.json` is required:
 // - Freshness: `src/contracts/wire.generated.ts` must be byte-identical to a
 //   fresh `generateWireContract(serverContract)` ("run npm run contracts:gen").
 // - Parity: every server route must appear in route-table.json and every
 //   route-table entry must match a server route (no UI/mock-only extras); the
 //   `stream` flag and request/response-kind presence rules must agree.
-// When the server output is absent those two checks are skipped.
+// A missing server contract fails the check; isolated UI work can opt out
+// explicitly with `--allow-missing-server-contract` or
+// `CONTRACT_ALLOW_MISSING=1` (never set by package scripts or CI).
 //
 // Exit 0 on a valid setup, 1 on any violation.
 
@@ -220,9 +222,18 @@ const serverContractPath = resolve(
   'generated',
   'http-contract.json',
 );
-let serverContractNote = 'server contract not generated (skipped)';
+const allowMissingServerContract =
+  process.argv.includes('--allow-missing-server-contract') ||
+  process.env.CONTRACT_ALLOW_MISSING === '1';
+let serverContractNote = 'server contract not generated (explicitly skipped)';
 
-if (existsSync(serverContractPath)) {
+if (!existsSync(serverContractPath)) {
+  if (!allowMissingServerContract) {
+    fail(
+      'missing docs/generated/http-contract.json; run server docsgen (or pass --allow-missing-server-contract / CONTRACT_ALLOW_MISSING=1 for isolated UI work)',
+    );
+  }
+} else {
   let serverJson = null;
   try {
     serverJson = JSON.parse(readFileSync(serverContractPath, 'utf8'));

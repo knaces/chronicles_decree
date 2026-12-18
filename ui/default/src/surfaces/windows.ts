@@ -2,6 +2,7 @@
 // Real browser windows are peers over the shared sync layer; this module only
 // opens/focuses them, records instances in ui.windows, and builds popout URLs.
 import { useUiStateStore } from '@/stores';
+import type { JsonValue } from '../contracts/common';
 import { canHostSurface, canMoveSurfaceToRail, getSurface } from './registry';
 import {
   surfaceContextFromJson,
@@ -27,6 +28,28 @@ function withSurfaceId(surfaceId: string, context?: SurfaceContext): SurfaceCont
   return { ...(context ?? {}), surfaceId };
 }
 
+export interface WindowRecordInput {
+  surface: string;
+  instanceKey: string;
+  host: 'window';
+  context?: JsonValue;
+}
+
+/** Shared `ui.windows` record input for a window-hosted surface instance. */
+export function buildWindowRecord(
+  surfaceId: string,
+  ctx: SurfaceContext,
+  instanceKey: string,
+): WindowRecordInput {
+  const context = surfaceContextToJson(ctx);
+  return {
+    surface: surfaceId,
+    instanceKey,
+    host: 'window',
+    ...(context !== undefined ? { context } : {}),
+  };
+}
+
 /**
  * Open a surface in its own browser window (or focus the tracked instance).
  * Persists the open instance in ui.windows so rails show a popped-out slot and
@@ -43,13 +66,7 @@ export function openSurfaceWindow(surfaceId: string, context?: SurfaceContext): 
   const instanceKey = def.instanceKey(ctx);
   const name = windowNameForSurface(surfaceId, instanceKey);
   const ui = useUiStateStore();
-  const ctxJson = surfaceContextToJson(ctx);
-  const record = {
-    surface: surfaceId,
-    instanceKey,
-    host: 'window',
-    ...(ctxJson !== undefined ? { context: ctxJson } : {}),
-  };
+  const record = buildWindowRecord(surfaceId, ctx, instanceKey);
 
   const existing = tracked.get(name);
   if (existing && !existing.closed) {

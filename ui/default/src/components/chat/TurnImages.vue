@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Button, Message, Panel, Skeleton, useToast } from 'openvue';
 import { ChevronDownIcon, ChevronRightIcon, EyeIcon, RefreshIcon } from '@/design';
 import { useChatStore, useMediaStore, type ImageRow } from '@/stores';
+import { variantGroupFor } from '../media/media-helpers';
 
 const props = defineProps<{
   images: ImageRow[];
@@ -17,10 +18,6 @@ const brokenIds = ref<Record<string, boolean>>({});
 const retryNonce = ref<Record<string, number>>({});
 
 const sortedImages = computed(() => props.images);
-
-const readyImages = computed(() =>
-  sortedImages.value.filter((image) => image.status === 'ready' && !brokenIds.value[image.id]),
-);
 
 function urlFor(image: ImageRow): string | null {
   const base = media.imageUrl(image, chat.activeChatId);
@@ -51,9 +48,12 @@ function retryLoad(imageId: string): void {
 
 function openLightbox(image: ImageRow): void {
   if (image.status !== 'ready' || isBroken(image.id)) return;
-  const index = readyImages.value.findIndex((candidate) => candidate.id === image.id);
+  // Variant-only arrows: the lightbox group is the image's variant group across
+  // every status in the turn scope, matching ImageCard-opened lightboxes.
+  const group = variantGroupFor(image, props.images);
+  const index = group.findIndex((candidate) => candidate.id === image.id);
   if (index < 0) return;
-  media.openLightbox(readyImages.value, index);
+  media.openLightbox(group, index);
 }
 
 async function regenerate(image: ImageRow): Promise<void> {

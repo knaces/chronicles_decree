@@ -392,7 +392,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function track<T>(key: string, fn: () => Promise<T>): Promise<T | null> {
     try {
-      const value = await fn();
+      const value = await sessionStore.runWithStepUp(fn);
       clearError(key);
       return value;
     } catch (err) {
@@ -487,7 +487,7 @@ export const useSettingsStore = defineStore('settings', () => {
       opts.expectedRevision ?? profileConfigRevision.value ?? 0,
     );
     try {
-      const res = await sync.profile.config.patch(body);
+      const res = await sessionStore.runWithStepUp(() => sync.profile.config.patch(body));
       clearError('profileConfig');
       void refreshEffective();
       return res;
@@ -502,10 +502,12 @@ export const useSettingsStore = defineStore('settings', () => {
     keepSecrets = true,
   ): Promise<boolean> {
     try {
-      await sync.profile.reset({
-        keep_connections: keepConnections,
-        keep_secrets: keepSecrets,
-      });
+      await sessionStore.runWithStepUp(() =>
+        sync.profile.reset({
+          keep_connections: keepConnections,
+          keep_secrets: keepSecrets,
+        }),
+      );
       clearError();
       await loadCore();
       return true;
@@ -530,7 +532,7 @@ export const useSettingsStore = defineStore('settings', () => {
       profileConfigRevision.value ?? 0,
     );
     try {
-      const res = await sync.profile.config.patch(body);
+      const res = await sessionStore.runWithStepUp(() => sync.profile.config.patch(body));
       clearError(errorKey);
       void refreshEffective();
       return res;
@@ -592,7 +594,7 @@ export const useSettingsStore = defineStore('settings', () => {
       profileConfigRevision.value ?? 0,
     );
     try {
-      const res = await sync.profile.config.patch(body);
+      const res = await sessionStore.runWithStepUp(() => sync.profile.config.patch(body));
       clearError('roles');
       void refreshEffective();
       return connectionRolesFromValues(res.values);
@@ -611,7 +613,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function createConnection(body: ConnectionInputStrict): Promise<ConnectionDTO | null> {
     try {
-      const res = await sync.providers.connections.create(body);
+      const res = await sessionStore.runWithStepUp(() => sync.providers.connections.create(body));
       clearError('connections');
       return res;
     } catch (err) {
@@ -631,7 +633,9 @@ export const useSettingsStore = defineStore('settings', () => {
       expected_revision: expectedRevisionOf(existing, patch.expected_revision ?? expectedRevision),
     };
     try {
-      const res = await sync.providers.connections.update(id, body);
+      const res = await sessionStore.runWithStepUp(() =>
+        sync.providers.connections.update(id, body),
+      );
       clearError(`connection:${id}`);
       invalidateConnectionTest(id);
       return res;
@@ -644,7 +648,9 @@ export const useSettingsStore = defineStore('settings', () => {
   async function deleteConnection(id: string, expectedRevision?: number): Promise<boolean> {
     const expected = expectedRevisionOf(connectionById(id), expectedRevision);
     try {
-      await sync.providers.connections.delete(id, { expected_revision: expected });
+      await sessionStore.runWithStepUp(() =>
+        sync.providers.connections.delete(id, { expected_revision: expected }),
+      );
       clearError(`connection:${id}`);
       invalidateConnectionTest(id);
       return true;
@@ -656,7 +662,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function testConnection(id: string): Promise<TestConnectionResponse | null> {
     try {
-      const res = await sync.providers.connections.test(id);
+      const res = await sessionStore.runWithStepUp(() => sync.providers.connections.test(id));
       connectionTests.value = { ...connectionTests.value, [id]: res };
       clearError(`connectionTest:${id}`);
       return res;
@@ -672,7 +678,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function createApi(body: APIInputStrict): Promise<APIDTO | null> {
     try {
-      const res = await sync.providers.apis.create(body);
+      const res = await sessionStore.runWithStepUp(() => sync.providers.apis.create(body));
       clearError('apis');
       return res;
     } catch (err) {
@@ -692,7 +698,7 @@ export const useSettingsStore = defineStore('settings', () => {
       expected_revision: expectedRevisionOf(existing, patch.expected_revision ?? expectedRevision),
     };
     try {
-      const res = await sync.providers.apis.update(id, body);
+      const res = await sessionStore.runWithStepUp(() => sync.providers.apis.update(id, body));
       clearError(`api:${id}`);
       invalidateApiTest(id);
       return res;
@@ -705,7 +711,9 @@ export const useSettingsStore = defineStore('settings', () => {
   async function deleteApi(id: string, expectedRevision?: number): Promise<boolean> {
     const expected = expectedRevisionOf(apiById(id), expectedRevision);
     try {
-      await sync.providers.apis.delete(id, { expected_revision: expected });
+      await sessionStore.runWithStepUp(() =>
+        sync.providers.apis.delete(id, { expected_revision: expected }),
+      );
       clearError(`api:${id}`);
       invalidateApiTest(id);
       return true;
@@ -717,7 +725,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function testApi(id: string): Promise<TestConnectionResponse | null> {
     try {
-      const res = await sync.providers.apis.test(id);
+      const res = await sessionStore.runWithStepUp(() => sync.providers.apis.test(id));
       apiTests.value = { ...apiTests.value, [id]: res };
       clearError(`apiTest:${id}`);
       return res;
@@ -748,7 +756,9 @@ export const useSettingsStore = defineStore('settings', () => {
     body: PutSecretRequestStrict,
   ): Promise<SecretDTO | null> {
     try {
-      const res = await sync.providers.secrets.put(name, body);
+      const res = await sessionStore.runWithStepUp(() =>
+        sync.providers.secrets.put(name, body),
+      );
       clearError(`secret:${name}`);
       return res;
     } catch (err) {
@@ -759,7 +769,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function deleteSecret(name: string): Promise<boolean> {
     try {
-      await sync.providers.secrets.delete(name);
+      await sessionStore.runWithStepUp(() => sync.providers.secrets.delete(name));
       clearError(`secret:${name}`);
       return true;
     } catch (err) {
@@ -774,7 +784,7 @@ export const useSettingsStore = defineStore('settings', () => {
     const query: Record<string, string> = { model };
     if (provider && provider.length > 0) query.provider = provider;
     try {
-      const res = await sync.providers.models.lookup(query);
+      const res = await sessionStore.runWithStepUp(() => sync.providers.models.lookup(query));
       modelLookup.value = res;
       clearError('modelLookup');
       return res;
@@ -794,7 +804,7 @@ export const useSettingsStore = defineStore('settings', () => {
     if (unitIds && unitIds.length > 0) body.units = unitIds;
     if (leafPaths && leafPaths.length > 0) body.leaves = leafPaths;
     try {
-      const res = await sync.profile.seeds.reimport(body);
+      const res = await sessionStore.runWithStepUp(() => sync.profile.seeds.reimport(body));
       clearError('defaults');
       await Promise.all([refreshProfileConfig(), refreshEffective(), refreshDefaults()]);
       return res as SeedsReimportResponse;
@@ -806,7 +816,9 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function applyMissingSeeds(): Promise<SeedsApplyResponse | null> {
     try {
-      const res = (await sync.profile.seeds.apply()) as SeedsApplyResponse;
+      const res = (await sessionStore.runWithStepUp(() =>
+        sync.profile.seeds.apply(),
+      )) as SeedsApplyResponse;
       clearError('defaults');
       await Promise.all([refreshProfileConfig(), refreshEffective(), refreshDefaults()]);
       return res;
@@ -818,7 +830,9 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function skipDefaults(): Promise<SeedsSkipResponse | null> {
     try {
-      const res = (await sync.profile.seeds.skip()) as SeedsSkipResponse;
+      const res = (await sessionStore.runWithStepUp(() =>
+        sync.profile.seeds.skip(),
+      )) as SeedsSkipResponse;
       clearError('defaults');
       await refreshDefaults();
       return res;
@@ -840,14 +854,16 @@ export const useSettingsStore = defineStore('settings', () => {
       rules: toRuleSetPayload(normalized),
     };
     try {
-      const res = await sync.profile.regex.put(body);
+      const res = await sessionStore.runWithStepUp(() => sync.profile.regex.put(body));
       clearError('regex');
       return res;
     } catch (err) {
       setError('regex', err);
       if (isConflictError(err)) {
         // Conflict reload: refresh the mirrored set without clearing the error banner.
-        void sync.profile.regex.get().catch(() => undefined);
+        void sessionStore
+          .runWithStepUp(() => sync.profile.regex.get())
+          .catch(() => undefined);
       }
       return null;
     }
@@ -946,7 +962,7 @@ export const useSettingsStore = defineStore('settings', () => {
   async function previewContext(chatId: string): Promise<PromptContextResponse | null> {
     if (!chatId) return null;
     try {
-      const res = await sync.chats.contextPreview(chatId);
+      const res = await sessionStore.runWithStepUp(() => sync.chats.contextPreview(chatId));
       contextPreviewResult.value = res;
       clearError('contextPreview');
       return res;
@@ -962,7 +978,9 @@ export const useSettingsStore = defineStore('settings', () => {
   ): Promise<PromptPayloadResponse | null> {
     if (!chatId) return null;
     try {
-      const res = await sync.chats.payloadPreview(chatId, body);
+      const res = await sessionStore.runWithStepUp(() =>
+        sync.chats.payloadPreview(chatId, body),
+      );
       payloadPreviewResult.value = res;
       clearError('payloadPreview');
       return res;
@@ -976,7 +994,7 @@ export const useSettingsStore = defineStore('settings', () => {
     body: ShareDraftRequestStrict,
   ): Promise<ShareDraftResponse | null> {
     try {
-      const res = await sync.prompting.shares(body);
+      const res = await sessionStore.runWithStepUp(() => sync.prompting.shares(body));
       shareDraftResult.value = res;
       clearError('scrollShares');
       return res;
@@ -1100,7 +1118,9 @@ export const useSettingsStore = defineStore('settings', () => {
       systemConfig.value?.revision ?? 0,
     );
     try {
-      const res = await sync.admin.systemConfig.update(body);
+      const res = await sessionStore.runWithStepUp(() =>
+        sync.admin.systemConfig.update(body),
+      );
       adminRestartRequired.value = res.restart_required;
       clearError('systemConfig');
       return res;
@@ -1217,7 +1237,9 @@ export const useSettingsStore = defineStore('settings', () => {
 
   async function downloadSharedFile(scope: SharedScope, name: string): Promise<Blob | null> {
     try {
-      const blob = await sync.library.shared.download(name, scope);
+      const blob = await sessionStore.runWithStepUp(() =>
+        sync.library.shared.download(name, scope),
+      );
       clearError(`sharedFiles:${scope}`);
       return blob;
     } catch (err) {

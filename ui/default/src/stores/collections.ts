@@ -64,6 +64,7 @@ import { normalizeCanonicalDraftValue } from './canonical-name';
 import { buildAccountUpdateRequest, expectedRevisionOf } from './settings-core';
 import type { AccountPatchInput } from './settings-core';
 import { asJsonObject, isConflictError, isRecord, toUiError } from './helpers';
+import { useSessionStore } from './session';
 import type { ActionResult, UiError } from './types';
 
 // Generic collection workspace store: list/detail/draft/conflict/commands/bulk
@@ -333,6 +334,10 @@ function buildSecretBody(raw: Record<string, unknown>): PutSecretRequestStrict {
   return body;
 }
 
+function withStepUp<T>(fn: () => Promise<T>): Promise<T> {
+  return useSessionStore().runWithStepUp(fn);
+}
+
 const ADAPTERS: Partial<Record<CollectionKind, CollectionAdapter>> = {
   universes: {
     kind: 'universes',
@@ -465,7 +470,7 @@ const ADAPTERS: Partial<Record<CollectionKind, CollectionAdapter>> = {
   users: {
     kind: 'users',
     observeKind: 'account',
-    list: () => sync.admin.accounts.list(),
+    list: () => withStepUp(() => sync.admin.accounts.list()),
     create: async (raw) => {
       const body: CreateAccountRequestStrict = {
         username: str(raw.username),
@@ -478,7 +483,7 @@ const ADAPTERS: Partial<Record<CollectionKind, CollectionAdapter>> = {
       if (typeof raw.actor_password === 'string' && raw.actor_password.length > 0) {
         body.actor_password = raw.actor_password;
       }
-      return sync.admin.accounts.create(body);
+      return withStepUp(() => sync.admin.accounts.create(body));
     },
     update: async (id, input) => {
       const raw = input.value;
@@ -488,26 +493,30 @@ const ADAPTERS: Partial<Record<CollectionKind, CollectionAdapter>> = {
       if (typeof raw.active === 'boolean') patch.active = raw.active;
       if (typeof raw.password === 'string') patch.password = raw.password;
       if (raw.clear_password === true) patch.clear_password = true;
-      return sync.admin.accounts.update(
-        id,
-        buildAccountUpdateRequest(patch, input.expectedRevision),
+      return withStepUp(() =>
+        sync.admin.accounts.update(
+          id,
+          buildAccountUpdateRequest(patch, input.expectedRevision),
+        ),
       );
     },
     remove: (id, input) =>
-      sync.admin.accounts.delete(id, { expected_revision: input.expectedRevision }),
+      withStepUp(() =>
+        sync.admin.accounts.delete(id, { expected_revision: input.expectedRevision }),
+      ),
     normalizeItem: withId,
     normalizeEntity: withId,
   },
   backups: {
     kind: 'backups',
     observeKind: 'backup',
-    list: () => sync.admin.backups.list(),
+    list: () => withStepUp(() => sync.admin.backups.list()),
     get: async (id) => {
-      const detail = await sync.admin.backups.get(id);
+      const detail = await withStepUp(() => sync.admin.backups.get(id));
       return detail.backup;
     },
-    create: async () => withId(await sync.admin.backups.create()),
-    remove: (id) => sync.admin.backups.delete(id),
+    create: async () => withId(await withStepUp(() => sync.admin.backups.create())),
+    remove: (id) => withStepUp(() => sync.admin.backups.delete(id)),
     normalizeItem: withId,
     normalizeEntity: withId,
   },

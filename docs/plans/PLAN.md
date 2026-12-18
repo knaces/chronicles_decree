@@ -1,7 +1,7 @@
 # Active plans
 
 ## Active
-- Clean-room remediation + design reconciliation: [remediation.md](remediation.md) -- design anchors reconciled; executing UI defect-class fixes, then insertion/guided/connections/auth/sync/mock enforcement.
+- Clean-room remediation + design reconciliation: [remediation.md](remediation.md) -- implementation milestones complete; residual items are low-priority/deferred (allowlisted UI list migrations, mock simplifications, universe image.generate route pending design, TTS/release tag).
 
 ## Deferred
 - TTS execution (job kind priority/media path reserved only); release tag/publish decision.

@@ -456,6 +456,8 @@ export const useChatStore = defineStore('chat', () => {
   // --- Pending sends + outbox processing ------------------------------------
 
   const pendingSends = ref<PendingSend[]>([]);
+  /** Monotonic bump after a new pending send is enqueued (re-pins the stream). */
+  const sendSeq = ref(0);
   const reportedActionFailures = reactive(new Set<string>());
   /** messageKeys already tracked/processed in this window (prevents re-tracking). */
   const seenPendingKeys = new Set<string>();
@@ -471,6 +473,7 @@ export const useChatStore = defineStore('chat', () => {
     ];
     outboxDirty = true;
     void processOutbox();
+    sendSeq.value += 1;
   }
 
   /** Rebuild pending-send tracking from unresolved outbox rows after reload. */
@@ -1800,6 +1803,7 @@ export const useChatStore = defineStore('chat', () => {
     sendDisabledReason,
     isGenerating,
     pendingSends,
+    sendSeq,
     // search
     searchQuery,
     searchHits,

@@ -464,4 +464,51 @@ describe('drainOutbox state machine', () => {
     expect(row?.state).toBe('failed');
     expect(row?.error?.code).toBe('job_lost');
   });
+
+  it('classifies 403 step_up_required as a permanent failure that pauses its group', async () => {
+    const first = await enqueueIntent({
+      messageKey: 'ui:ui.prefs:theme:ui',
+      group: 'ui:ui.prefs',
+      intentKind: 'uistate-patch',
+      method: 'PUT',
+      path: '/ui-state/default/ui.prefs/theme?scope=ui',
+    });
+    const second = await enqueueIntent({
+      messageKey: 'ui:ui.prefs:locale:ui',
+      group: 'ui:ui.prefs',
+      intentKind: 'uistate-patch',
+      method: 'PUT',
+      path: '/ui-state/default/ui.prefs/locale?scope=ui',
+    });
+    let failFirst = true;
+    const executor = successExecutor(async (row) => {
+      if (failFirst && row.messageKey === 'ui:ui.prefs:theme:ui') {
+        failFirst = false;
+        throw new ApiError({
+          status: 403,
+          code: 'step_up_required',
+          message: 'verify your session',
+        });
+      }
+      return { result: { revision: 2, value: row.body } };
+    });
+    const firstDrain = await drainOutbox(executor);
+    expect(firstDrain.failed).toBe(1);
+    const rows = await db.outbox.orderBy('seq').toArray();
+    const failedRow = rows.find((row) => row.messageKey === 'ui:ui.prefs:theme:ui');
+    const nextRow = rows.find((row) => row.messageKey === 'ui:ui.prefs:locale:ui');
+    expect(failedRow?.seq).toBe(first.seq);
+    expect(failedRow?.state).toBe('failed');
+    expect(failedRow?.error?.code).toBe('step_up_required');
+    expect(nextRow?.seq).toBe(second.seq);
+    expect(nextRow?.state).toBe('pending');
+
+    // The failed row pauses its group until retried or discarded.
+    const paused = await drainOutbox(executor);
+    expect(paused.claimed).toBe(0);
+
+    expect(await retryFailed(failedRow?.seq ?? 0)).toBe(true);
+    const resumed = await drainOutbox(executor);
+    expect(resumed.done).toBe(2);
+  });
 });

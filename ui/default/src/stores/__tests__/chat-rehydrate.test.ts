@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   setDraft: vi.fn(async () => {}),
   clearDraft: vi.fn(async () => {}),
   getDraft: vi.fn(async () => ''),
+  sendChat: vi.fn(async () => ({ messageKey: 'mk-send-1' })),
   writeUiStateValue: vi.fn(async () => ({ row: {}, outbox: {} })),
   retryFailed: vi.fn(async () => true),
   discardFailed: vi.fn(async () => true),
@@ -90,7 +91,17 @@ vi.mock('@/sync', async () => {
     observeOutbox: () => outbox$.asObservable(),
     observeUiState: () => of([]),
     observeUiStateHydrated: () => of(false),
-    observeRecords: () => of([]),
+    observeRecords: (kind: string) =>
+      kind === 'connection'
+        ? of([
+            {
+              kind: 'connection',
+              id: 'conn-1',
+              data: { id: 'conn-1', type: 'chat', name: 'Chat' },
+              updatedAt: 1,
+            },
+          ])
+        : of([]),
     observeRecord: (kind: string) => {
       if (kind === 'party') return party$.asObservable();
       if (kind === 'starred') return starred$.asObservable();
@@ -103,6 +114,7 @@ vi.mock('@/sync', async () => {
     getDraft: mocks.getDraft,
     setDraft: mocks.setDraft,
     clearDraft: mocks.clearDraft,
+    sendChat: mocks.sendChat,
     writeUiStateValue: mocks.writeUiStateValue,
     retryFailed: mocks.retryFailed,
     discardFailed: mocks.discardFailed,
@@ -146,6 +158,7 @@ vi.mock('@/sync', async () => {
 });
 
 import { useChatStore } from '../chat';
+import { useSettingsStore } from '../settings';
 
 function outboxRow(overrides: Partial<OutboxRow> = {}): OutboxRow {
   return {
@@ -275,5 +288,47 @@ describe('pending send rehydration from outbox', () => {
     await vi.waitFor(() =>
       expect(chat.starred.map((note) => note.id)).toEqual(['sn1', 'sn2']),
     );
+  });
+});
+
+describe('sendSeq', () => {
+  it('increments on an accepted send but not on rehydrated pending sends', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    expect(chat.sendSeq).toBe(0);
+
+    mocks.outbox$.next([
+      outboxRow({ state: 'pending', messageKey: 'chat:c1:send:rehydrated' }),
+    ]);
+    await nextTick();
+    expect(chat.pendingSends.some((entry) => entry.messageKey === 'chat:c1:send:rehydrated')).toBe(
+      true,
+    );
+    expect(chat.sendSeq).toBe(0);
+
+    // Accept the rehydrated send so the composer is idle again.
+    mocks.outbox$.next([outboxRow({ state: 'done', messageKey: 'chat:c1:send:rehydrated' })]);
+    await nextTick();
+    await vi.waitFor(() => expect(chat.pendingSends).toEqual([]));
+    expect(chat.sendSeq).toBe(0);
+
+    // A chat connection override + loaded profile settings make send state 'text'.
+    await vi.waitFor(() => expect(useSettingsStore().loaded).toBe(true));
+    mocks.chat$.next({
+      id: 'c1',
+      name: 'Chat 1',
+      settings: { values: { connection_id: 'conn-1' }, revision: 0, updated_at: 1 },
+      has_more_rows: false,
+      has_more_images: false,
+      synced_at: 1,
+    });
+    await nextTick();
+    chat.setDraft('hello');
+    expect(chat.sendState).toBe('text');
+
+    const result = await chat.send();
+    expect(result).toEqual({ ok: true, messageKey: 'mk-send-1' });
+    expect(mocks.sendChat).toHaveBeenCalledTimes(1);
+    expect(chat.sendSeq).toBe(1);
   });
 });

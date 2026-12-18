@@ -86,7 +86,13 @@ export const useUiStateStore = defineStore('uiState', () => {
 
   async function discardFailedWrite(seq: number): Promise<boolean> {
     const ok = await sync.discardFailed(seq);
-    if (ok) clearError('_outbox');
+    if (!ok) return false;
+    clearError('_outbox');
+    try {
+      await sync.readUiState({ replace: true });
+    } catch (err) {
+      errors.value = { ...errors.value, _outbox: toUiError(err) };
+    }
     return ok;
   }
 
@@ -447,8 +453,16 @@ export const useUiStateStore = defineStore('uiState', () => {
     });
   }
 
-  function recordWindowClosed(surface: string, instanceKey: string): Promise<boolean> {
-    return removeRow(UI_NAMESPACE_NAMES.windows, windowRecordKey(surface, instanceKey), 'ui');
+  /**
+   * Idempotent tombstone close: absent rows are a no-op success; existing
+   * rows stay in place with `open:false` so peers restore/hydrate skip them
+   * without a delete/NotFound race.
+   */
+  async function recordWindowClosed(surface: string, instanceKey: string): Promise<boolean> {
+    const key = windowRecordKey(surface, instanceKey);
+    const existing = getRow(UI_NAMESPACE_NAMES.windows, key, 'ui');
+    if (!existing) return true;
+    return markWindowOpen(surface, instanceKey, false);
   }
 
   function markWindowOpen(

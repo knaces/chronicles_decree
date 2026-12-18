@@ -93,6 +93,11 @@ export function isBusyError(error: unknown): boolean {
   return ui.code === 'busy' || (ui.status === 409 && ui.code !== 'conflict');
 }
 
+/** True when the server requires a fresh password step-up (403 step_up_required). */
+export function isStepUpRequiredUiError(error: unknown): boolean {
+  return toUiError(error).code === 'step_up_required';
+}
+
 /**
  * True for definitive client-side failures (4xx): retrying the same request
  * cannot succeed without changing inputs. Network/5xx/429 are not definitive.

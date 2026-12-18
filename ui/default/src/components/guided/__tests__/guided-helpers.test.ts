@@ -20,6 +20,7 @@ import {
   guidedStatusLabel,
   guidedStatusSeverity,
   parseJsonObjectInput,
+  preferredGuidedConnection,
   projectGuidedHostContext,
   requestCanAccept,
   requestCanCancel,
@@ -146,6 +147,19 @@ describe('guided input parsing and request body builder', () => {
     });
     expect(preview.context).toBe(card.context);
     expect(preview.context).toBe(summary);
+  });
+});
+
+describe('guided connection default', () => {
+  it('accepts only a valid profile Guided role default among chat connections', () => {
+    const connections = [{ id: 'conn1' }, { id: 'conn2' }];
+    expect(preferredGuidedConnection(connections, 'conn2')).toBe('conn2');
+    expect(preferredGuidedConnection(connections, '  conn1  ')).toBe('conn1');
+    expect(preferredGuidedConnection(connections, 'missing')).toBeNull();
+    expect(preferredGuidedConnection(connections, null)).toBeNull();
+    expect(preferredGuidedConnection(connections, undefined)).toBeNull();
+    expect(preferredGuidedConnection(connections, '   ')).toBeNull();
+    expect(preferredGuidedConnection([], 'conn1')).toBeNull();
   });
 });
 

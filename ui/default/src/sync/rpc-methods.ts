@@ -555,8 +555,11 @@ export function createRpcMethods(): (
         await ctx.refreshAuth();
         return session;
       }
-      case 'auth.stepUp':
-        return requestRoute<StepUpResponse>('auth.stepUp', { body: reqBody(p) });
+      case 'auth.stepUp': {
+        const res = await requestRoute<StepUpResponse>('auth.stepUp', { body: reqBody(p) });
+        if (res.step_up === true) await ctx.refreshAuth();
+        return res;
+      }
       case 'auth.refresh': {
         const session = await requestRoute<SessionResponse>('auth.refresh', { body: {} });
         await ctx.refreshAuth();

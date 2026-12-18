@@ -32,19 +32,24 @@ describe('landing greeting helpers', () => {
     expect(clampGreetingIndex(1, 0)).toBe(0);
   });
 
-  it('preselects profile default, else single, else last used, else first', () => {
+  it('preselects only a valid profile default and never falls back', () => {
     const many = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }];
-    expect(
-      preselectLandingConnection({ connections: many, profileDefaultId: 'c2', lastUsedId: 'c3' }),
-    ).toBe('c2');
-    expect(
-      preselectLandingConnection({ connections: many, profileDefaultId: 'missing', lastUsedId: 'c3' }),
-    ).toBe('c3');
-    expect(preselectLandingConnection({ connections: many, lastUsedId: 'c3' })).toBe('c3');
-    expect(preselectLandingConnection({ connections: many })).toBe('c1');
-    expect(preselectLandingConnection({ connections: [{ id: 'only' }], lastUsedId: 'other' })).toBe(
+    expect(preselectLandingConnection({ connections: many, profileDefaultId: 'c2' })).toBe('c2');
+    expect(preselectLandingConnection({ connections: many, profileDefaultId: '  c3  ' })).toBe(
+      'c3',
+    );
+    expect(preselectLandingConnection({ connections: many, profileDefaultId: 'missing' })).toBe('');
+    expect(preselectLandingConnection({ connections: many, profileDefaultId: null })).toBe('');
+    expect(preselectLandingConnection({ connections: many, profileDefaultId: '   ' })).toBe('');
+    expect(preselectLandingConnection({ connections: many })).toBe('');
+    expect(preselectLandingConnection({ connections: [{ id: 'only' }] })).toBe('');
+    expect(preselectLandingConnection({ connections: [{ id: 'only' }], profileDefaultId: 'only' })).toBe(
       'only',
     );
+    expect(preselectLandingConnection({ connections: [{ id: 'only' }], profileDefaultId: 'other' })).toBe(
+      '',
+    );
+    expect(preselectLandingConnection({ connections: [], profileDefaultId: 'c1' })).toBe('');
     expect(preselectLandingConnection({ connections: [] })).toBe('');
   });
 

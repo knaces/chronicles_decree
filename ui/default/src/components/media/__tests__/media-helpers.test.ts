@@ -6,7 +6,6 @@ import {
   clampZoom,
   groupImagesByTurn,
   imageAspectRatio,
-  imageStatusCounts,
   imageStatusLabel,
   imageStatusSeverity,
   variantGroupFor,
@@ -146,17 +145,5 @@ describe('media panel turn grouping', () => {
     expect(groups[2]?.turnKey).toBeNull();
     expect(groups[3]?.anchorTurnId).toBeNull();
     expect(groups[3]?.images.map((image) => image.id)).toEqual(['i4']);
-  });
-
-  it('counts statuses for strip summaries', () => {
-    expect(
-      imageStatusCounts([
-        makeImage({ id: 'a', status: 'ready' }),
-        makeImage({ id: 'b', status: 'queued' }),
-        makeImage({ id: 'c', status: 'generating' }),
-        makeImage({ id: 'd', status: 'error' }),
-        makeImage({ id: 'e', status: 'cancelled' }),
-      ]),
-    ).toEqual({ total: 5, ready: 1, pending: 2, failed: 1 });
   });
 });
