@@ -16,26 +16,19 @@ import {
   validateCompressionDraft,
 } from '@/components/settings/settings-helpers';
 
-// Compression page (Profile): browser-worker compression and opt-in server
-// compression knobs from the profile `compression.*` settings section. Server
-// compression policy is admin-only.
+// Compression page (Profile): server-side compression opt-in, allowed
+// server options, and scan thresholds from the profile `compression.*`
+// settings section. Server compression policy is admin-only.
 
 interface CompressionDraft {
-  enabled: boolean;
-  profile: string;
-  rate: string;
-  keep_turns: string;
-  min_chars: string;
-  chunk_size: string;
-  chunk_overlap: string;
-  model: string;
-  quantize: string;
   use_server: boolean;
   server_profile: string;
   server_rate: string;
+  keep_turns: string;
+  min_chars: string;
 }
 
-type NumericKey = 'rate' | 'keep_turns' | 'min_chars' | 'chunk_size' | 'chunk_overlap' | 'server_rate';
+type NumericKey = 'server_rate' | 'keep_turns' | 'min_chars';
 
 const PROFILE_OPTIONS = [
   { label: 'Off', value: 'off' },
@@ -43,12 +36,6 @@ const PROFILE_OPTIONS = [
   { label: 'Balanced', value: 'balanced' },
   { label: 'Strong', value: 'strong' },
   { label: 'Custom', value: 'custom' },
-];
-
-const QUANTIZE_OPTIONS = [
-  { label: 'Auto', value: 'auto' },
-  { label: 'INT8', value: 'int8' },
-  { label: 'FP16', value: 'fp16' },
 ];
 
 const NUMERIC_FIELDS: ReadonlyArray<{
@@ -59,12 +46,9 @@ const NUMERIC_FIELDS: ReadonlyArray<{
   max?: number;
   step: string;
 }> = [
-  { key: 'rate', label: 'Rate', integer: false, min: 0, max: 1, step: '0.05' },
+  { key: 'server_rate', label: 'Server rate', integer: false, min: 0, max: 1, step: '0.05' },
   { key: 'keep_turns', label: 'Keep turns', integer: true, min: 0, step: '1' },
   { key: 'min_chars', label: 'Min chars', integer: true, min: 0, step: '1' },
-  { key: 'chunk_size', label: 'Chunk size', integer: true, min: 1, step: '1' },
-  { key: 'chunk_overlap', label: 'Chunk overlap (%)', integer: true, min: 0, max: 100, step: '1' },
-  { key: 'server_rate', label: 'Server rate', integer: false, min: 0, max: 1, step: '0.05' },
 ];
 
 const settings = useSettingsStore();
@@ -75,18 +59,11 @@ function fromValues(values: Record<string, unknown>): CompressionDraft {
   const num = (value: unknown): string =>
     typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
   return {
-    enabled: values.enabled !== false,
-    profile: text(values.profile) || 'balanced',
-    rate: num(values.rate),
-    keep_turns: num(values.keep_turns),
-    min_chars: num(values.min_chars),
-    chunk_size: num(values.chunk_size),
-    chunk_overlap: num(values.chunk_overlap),
-    model: text(values.model),
-    quantize: text(values.quantize) || 'auto',
     use_server: values.use_server === true,
     server_profile: text(values.server_profile) || 'balanced',
     server_rate: num(values.server_rate),
+    keep_turns: num(values.keep_turns),
+    min_chars: num(values.min_chars),
   };
 }
 
@@ -145,19 +122,13 @@ const fieldErrors = computed<Record<string, string>>(() => {
 });
 
 const parsedValues = computed(() => {
-  const rate = parseOptionalNumber(draft.rate, { min: 0, max: 1 });
+  const serverRate = parseOptionalNumber(draft.server_rate, { min: 0, max: 1 });
   const keep = parseOptionalNumber(draft.keep_turns, { integer: true, min: 0 });
   const minChars = parseOptionalNumber(draft.min_chars, { integer: true, min: 0 });
-  const chunkSize = parseOptionalNumber(draft.chunk_size, { integer: true, min: 1 });
-  const overlap = parseOptionalNumber(draft.chunk_overlap, { integer: true, min: 0, max: 100 });
-  const serverRate = parseOptionalNumber(draft.server_rate, { min: 0, max: 1 });
   return {
-    rate: rate.ok ? rate.value : null,
+    server_rate: serverRate.ok ? serverRate.value : null,
     keep_turns: keep.ok ? keep.value : null,
     min_chars: minChars.ok ? minChars.value : null,
-    chunk_size: chunkSize.ok ? chunkSize.value : null,
-    chunk_overlap: overlap.ok ? overlap.value : null,
-    server_rate: serverRate.ok ? serverRate.value : null,
   };
 });
 
@@ -167,12 +138,6 @@ const validationErrors = computed(() => [
 
 function buildPatch(): JsonObject {
   const patch: JsonObject = {};
-  if (draft.enabled !== baseline.value.enabled) patch.enabled = draft.enabled;
-  if (draft.profile !== baseline.value.profile) patch.profile = draft.profile;
-  if (draft.quantize !== baseline.value.quantize) patch.quantize = draft.quantize;
-  if (draft.model !== baseline.value.model) {
-    patch.model = draft.model.trim().length > 0 ? draft.model.trim() : null;
-  }
   if (draft.use_server !== baseline.value.use_server) patch.use_server = draft.use_server;
   if (draft.server_profile !== baseline.value.server_profile) {
     patch.server_profile = draft.server_profile;
@@ -258,8 +223,9 @@ onMounted(() => {
     </div>
     <template v-else>
       <Message severity="info" :closable="false">
-        These are profile-level compression settings: browser worker defaults, model knobs, and
-        opt-in server compression within the admin scope. Server compression policy is admin-only.
+        Compression runs server-side (LLMLingua-2 companion when available, otherwise the pure-Go
+        heuristic). These profile settings opt this profile in and tune scan thresholds within
+        admin policy; server compression policy is admin-only.
         <template v-if="session.isAdmin">
           <RouterLink to="/settings/compression-server" style="margin-left: 0.35rem">
             Open Compression server settings
@@ -276,118 +242,7 @@ onMounted(() => {
         <template #title>Compression settings</template>
         <template #content>
           <div class="u-col u-gap-3">
-            <Fieldset legend="General">
-              <div class="u-col u-gap-3">
-                <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                  <label for="compression-enabled" class="u-flex u-gap-2" style="align-items: center">
-                    <Checkbox
-                      input-id="compression-enabled"
-                      :model-value="draft.enabled"
-                      binary
-                      @update:model-value="(value: unknown) => { draft.enabled = Boolean(value); }"
-                    />
-                    Enable compression
-                  </label>
-                  <SeedBadge
-                    :entry="settings.provenanceFor('compression.enabled')"
-                    field-label="Enable compression"
-                    :busy="api.saving.value"
-                    @reset="resetField('enabled')"
-                  />
-                </div>
-                <div class="u-grid-fields">
-                  <div class="u-col u-gap-1">
-                    <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                      <label for="compression-profile">Profile</label>
-                      <SeedBadge
-                        :entry="settings.provenanceFor('compression.profile')"
-                        field-label="Profile"
-                        :busy="api.saving.value"
-                        @reset="resetField('profile')"
-                      />
-                    </div>
-                    <Select
-                      input-id="compression-profile"
-                      :model-value="draft.profile"
-                      :options="PROFILE_OPTIONS"
-                      option-label="label"
-                      option-value="value"
-                      style="width: 100%"
-                      @update:model-value="(value: string | null | undefined) => { draft.profile = value || 'balanced'; }"
-                    />
-                  </div>
-                  <div class="u-col u-gap-1">
-                    <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                      <label for="compression-model">Browser model</label>
-                      <SeedBadge
-                        :entry="settings.provenanceFor('compression.model')"
-                        field-label="Browser model"
-                        :busy="api.saving.value"
-                        @reset="resetField('model')"
-                      />
-                    </div>
-                    <InputText
-                      id="compression-model"
-                      v-model="draft.model"
-                      placeholder="Default model"
-                      style="width: 100%"
-                    />
-                  </div>
-                  <div class="u-col u-gap-1">
-                    <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                      <label for="compression-quantize">Quantize</label>
-                      <SeedBadge
-                        :entry="settings.provenanceFor('compression.quantize')"
-                        field-label="Quantize"
-                        :busy="api.saving.value"
-                        @reset="resetField('quantize')"
-                      />
-                    </div>
-                    <Select
-                      input-id="compression-quantize"
-                      :model-value="draft.quantize"
-                      :options="QUANTIZE_OPTIONS"
-                      option-label="label"
-                      option-value="value"
-                      style="width: 100%"
-                      @update:model-value="(value: string | null | undefined) => { draft.quantize = value || 'auto'; }"
-                    />
-                  </div>
-                </div>
-                <div class="u-grid-fields">
-                  <div v-for="field in NUMERIC_FIELDS.filter((entry) => entry.key !== 'server_rate')" :key="field.key" class="u-col u-gap-1">
-                    <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                      <label :for="`compression-${field.key}`">{{ field.label }}</label>
-                      <SeedBadge
-                        :entry="settings.provenanceFor(`compression.${field.key}`)"
-                        :field-label="field.label"
-                        :busy="api.saving.value"
-                        @reset="resetField(field.key)"
-                      />
-                    </div>
-                    <InputText
-                      :id="`compression-${field.key}`"
-                      v-model="draft[field.key]"
-                      type="number"
-                      :min="field.min"
-                      :max="field.max"
-                      :step="field.step"
-                      :invalid="attempted && Boolean(fieldErrors[field.key])"
-                      style="width: 100%"
-                    />
-                    <small class="u-muted">
-                      <template v-if="field.key === 'rate'">Compression rate between 0 and 1.</template>
-                      <template v-else-if="field.key === 'chunk_overlap'">Percentage of chunk size (0-100).</template>
-                    </small>
-                    <small v-if="fieldErrors[field.key]" class="field-error" role="alert">
-                      {{ fieldErrors[field.key] }}
-                    </small>
-                  </div>
-                </div>
-              </div>
-            </Fieldset>
-
-            <Fieldset legend="Server compression (within admin scope)">
+            <Fieldset legend="Server compression (within admin policy)">
               <div class="u-col u-gap-3">
                 <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
                   <label for="compression-use-server" class="u-flex u-gap-2" style="align-items: center">
@@ -427,29 +282,39 @@ onMounted(() => {
                       @update:model-value="(value: string | null | undefined) => { draft.server_profile = value || 'balanced'; }"
                     />
                   </div>
-                  <div class="u-col u-gap-1">
+                  <div v-for="field in NUMERIC_FIELDS" :key="field.key" class="u-col u-gap-1">
                     <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-                      <label for="compression-server-rate">Server rate</label>
+                      <label :for="`compression-${field.key}`">{{ field.label }}</label>
                       <SeedBadge
-                        :entry="settings.provenanceFor('compression.server_rate')"
-                        field-label="Server rate"
+                        :entry="settings.provenanceFor(`compression.${field.key}`)"
+                        :field-label="field.label"
                         :busy="api.saving.value"
-                        @reset="resetField('server_rate')"
+                        @reset="resetField(field.key)"
                       />
                     </div>
                     <InputText
-                      id="compression-server-rate"
-                      v-model="draft.server_rate"
+                      :id="`compression-${field.key}`"
+                      v-model="draft[field.key]"
                       type="number"
-                      min="0"
-                      max="1"
-                      step="0.05"
-                      placeholder="0 - 1"
-                      :invalid="attempted && Boolean(fieldErrors.server_rate)"
+                      :min="field.min"
+                      :max="field.max"
+                      :step="field.step"
+                      :invalid="attempted && Boolean(fieldErrors[field.key])"
                       style="width: 100%"
                     />
-                    <small v-if="fieldErrors.server_rate" class="field-error" role="alert">
-                      {{ fieldErrors.server_rate }}
+                    <small class="u-muted">
+                      <template v-if="field.key === 'server_rate'">
+                        Compression rate between 0 and 1 (custom profile only).
+                      </template>
+                      <template v-else-if="field.key === 'keep_turns'">
+                        Newest turns always skipped by the compression scan.
+                      </template>
+                      <template v-else>
+                        Minimum turn length scanned for compression.
+                      </template>
+                    </small>
+                    <small v-if="fieldErrors[field.key]" class="field-error" role="alert">
+                      {{ fieldErrors[field.key] }}
                     </small>
                   </div>
                 </div>

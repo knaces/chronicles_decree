@@ -143,7 +143,7 @@ describe('job actions and targets', () => {
 
     expect(canStopJob(running)).toBe(true);
     expect(canStopJob(doneImage)).toBe(false);
-    expect(canStopJob(universeJob)).toBe(false);
+    expect(canStopJob(universeJob)).toBe(true);
     expect(canStopJob(guidedJob)).toBe(true);
     expect(canStopJob(characterJob)).toBe(true);
     expect(canDismissJob(doneImage)).toBe(true);

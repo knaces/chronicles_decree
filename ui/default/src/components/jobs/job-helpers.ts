@@ -192,8 +192,8 @@ export function retryLabel(
 
 /**
  * Cancel availability mirrors the jobs store routing: chat jobs cancel via
- * stopChat, guided via guided cancel, character-owned jobs via the character
- * action queue; universe-owned jobs have no cancel route.
+ * stopChat, guided via guided cancel, character/universe-owned jobs via the
+ * owning entity's action queue.
  */
 export function canStopJob(
   job: Pick<JobLike, 'state' | 'kind' | 'owner' | 'chat_id' | 'chatId'>,
@@ -203,7 +203,7 @@ export function canStopJob(
   const ownerKind = job.owner?.kind ?? '';
   const ownerId = job.owner?.id ?? '';
   if (job.kind === 'guided' || ownerKind === 'guided') return true;
-  if (ownerKind === 'character' && ownerId.length > 0) return true;
+  if ((ownerKind === 'character' || ownerKind === 'universe') && ownerId.length > 0) return true;
   return false;
 }
 

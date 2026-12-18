@@ -315,7 +315,6 @@ export function addChatRow(chat, fields) {
     _compressed_text: '',
     _compressed_at: 0,
     _compressed_model: '',
-    _lease: null,
   };
   chat.rows.push(row);
   deriveChatRows(chat);
@@ -402,6 +401,7 @@ const TEXT_ACTION_TYPES = new Set(['send', 'regenerate', 'continue', 'party']);
 const ACTION_TYPES_BY_OWNER = {
   chat: new Set(['send', 'regenerate', 'continue', 'party', 'cancel', 'image', 'image.regenerate']),
   character: new Set(['image.generate', 'cancel']),
+  universe: new Set(['image.generate', 'cancel']),
   guided: new Set(['card', 'cancel']),
 };
 const IMAGE_MODES = new Set(['scene', 'focus', 'raw', 'edit']);
@@ -578,18 +578,18 @@ function analyzePayload(owner, type, payload) {
         throw badPayload('unknown action type', `action type "${type}" is not allowed for owner "chat"`);
     }
   }
-  if (owner.kind === 'character') {
+  if (owner.kind === 'character' || owner.kind === 'universe') {
     if (type === 'image.generate') {
       const fields = validateImagePayload(payload);
       return {
         kind: 'entity_image',
         priority: 2,
         textAction: false,
-        lock: { chat_id: `character:${owner.id}`, type: 'entity_image' },
+        lock: { chat_id: `${owner.kind}:${owner.id}`, type: 'entity_image' },
         image: fields,
       };
     }
-    throw badPayload('unknown action type', `action type "${type}" is not allowed for owner "character"`);
+    throw badPayload('unknown action type', `action type "${type}" is not allowed for owner "${owner.kind}"`);
   }
   if (owner.kind === 'guided') {
     if (type === 'card') {
@@ -813,6 +813,11 @@ function validateImageAdmission(owner, type, spec) {
     if (owner.kind === 'character') {
       if (!state.characters.some((c) => c.id === owner.id)) {
         throw new HttpError(404, 'not_found', 'character not found');
+      }
+    }
+    if (owner.kind === 'universe') {
+      if (!state.universes.some((u) => u.id === owner.id)) {
+        throw new HttpError(404, 'not_found', 'universe not found');
       }
     }
   }
@@ -1345,7 +1350,6 @@ function runTextPlan(job, action, initial) {
       const targetIndex = rows.findIndex((row) => row.id === target.id);
       const deleted = rows.slice(targetIndex + 1);
       chat.rows = chat.rows.filter((row) => !deleted.some((d) => d.id === row.id));
-      for (const row of deleted) delete state.leases[row.id];
       deriveChatRows(chat);
       let primaryPosition;
       if (boundary) {
@@ -1634,22 +1638,29 @@ function resolveUniverseDisplayName(chat) {
 }
 
 function runEntityImageJob(job, action, spec) {
-  const character = state.characters.find((c) => c.id === job.owner.id);
-  if (!character) {
+  const isUniverse = job.owner.kind === 'universe';
+  const entity = isUniverse
+    ? state.universes.find((u) => u.id === job.owner.id)
+    : state.characters.find((c) => c.id === job.owner.id);
+  if (!entity) {
     scheduleStep(job, 10, () => {
-      throw new HttpError(404, 'not_found', 'character not found');
+      throw new HttpError(404, 'not_found', isUniverse ? 'universe not found' : 'character not found');
     });
     return;
   }
   const fields = spec.image ?? {};
   const connectionId = resolveImageConnectionId(fields, null);
   const conn = state.connections.find((c) => c.id === connectionId);
+  const name = entity.display_name || entity.name || (isUniverse ? 'the world' : 'the subject');
+  const note = isUniverse
+    ? entity.data?.note || 'a world worth exploring'
+    : entity.data?.description?.content || 'a memorable figure';
   const prompt =
     typeof fields.prompt === 'string' && fields.prompt.trim()
       ? fields.prompt.trim()
-      : `Portrait of ${character.display_name || character.name || 'the subject'}: ${
-          character.data?.description?.content || 'a memorable figure'
-        }`;
+      : isUniverse
+        ? `Illustration of ${name}: ${note}`
+        : `Portrait of ${name}: ${note}`;
   const bytes = makePngBuffer();
   job.phase = 'generating';
   scheduleStep(job, 15, () => {
@@ -1668,15 +1679,16 @@ function runEntityImageJob(job, action, spec) {
         revision: 1,
         _bytes: Buffer.from(bytes),
       };
-      const bucket = (state.media.character[job.owner.id] ??= []);
+      const buckets = isUniverse ? state.media.universe : state.media.character;
+      const bucket = (buckets[job.owner.id] ??= []);
       bucket.push(asset);
       job.image_id = asset.id;
       jobEmit(job, 'artifact', { kind: 'entity_image', row: entityMediaAssetDto(asset) });
       scheduleStep(job, 10, () => {
         jobDone(job, {
           asset_id: asset.id,
-          entity_kind: 'character',
-          entity_id: character.id,
+          entity_kind: job.owner.kind,
+          entity_id: entity.id,
           prompt,
           status: 'ready',
           provider: conn ? state.apis.find((a) => a.id === conn.api_id)?.protocol || 'mock' : 'mock',
@@ -2102,6 +2114,9 @@ export function submitOwnerAction(ctx, owner, body) {
   if (owner.kind === 'chat') requireChat(owner.id);
   if (owner.kind === 'character' && !state.characters.some((c) => c.id === owner.id)) {
     throw new HttpError(404, 'not_found', 'character not found');
+  }
+  if (owner.kind === 'universe' && !state.universes.some((u) => u.id === owner.id)) {
+    throw new HttpError(404, 'not_found', 'universe not found');
   }
   const bodyHash = bodyHashFor(owner, type, payload);
   const streamResponse = acceptsEventStream(ctx.req);

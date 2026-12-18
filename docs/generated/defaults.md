@@ -4,14 +4,14 @@
 
 Shipped catalogs, seed units, define metadata, and the catalog hash. No profile overrides are applied.
 
-Catalog hash: `647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da`
+Catalog hash: `44072e755812b43aaff2bdedd457a171e2b07d1472e2380d7428c1875571ce2c`
 
 ## Catalogs
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
 | app | 4 | application | configs/app.jsonc |
-| profile | 7 | profile | configs/profile.jsonc |
+| profile | 8 | profile | configs/profile.jsonc |
 | scroll | 2 | profile | configs/scroll.jsonc |
 
 ## Catalog: app
@@ -50,8 +50,6 @@ Catalog hash: `647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da`
 | compression.server.endpoint | string | yes | - |
 | compression.server.force_tokens | array(string) | yes | - |
 | compression.server.limits | object | yes | additionalProperties: false |
-| compression.server.limits.max_chunk_overlap | integer | yes | minimum: 0, maximum: 100 |
-| compression.server.limits.max_chunk_size | integer | yes | minimum: 1 |
 | compression.server.limits.max_keep_turns | integer | yes | minimum: 0 |
 | compression.server.limits.max_min_chars | integer | yes | minimum: 0 |
 | compression.server.max_per_scan | integer | yes | minimum: 1 |
@@ -94,8 +92,6 @@ Catalog hash: `647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da`
 | compression.server.enabled | true |
 | compression.server.endpoint | "" |
 | compression.server.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they"] |
-| compression.server.limits.max_chunk_overlap | 30 |
-| compression.server.limits.max_chunk_size | 512 |
 | compression.server.limits.max_keep_turns | 64 |
 | compression.server.limits.max_min_chars | 4000 |
 | compression.server.max_per_scan | 4 |
@@ -113,7 +109,7 @@ Catalog hash: `647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da`
 
 ## Catalog: profile
 
-- Version: 7
+- Version: 8
 - Scope: profile
 - Source: configs/profile.jsonc
 
@@ -124,15 +120,8 @@ Catalog hash: `647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da`
 | chat | object | yes | additionalProperties: false |
 | chat.connection_id | string | yes | - |
 | compression | object | yes | additionalProperties: false |
-| compression.chunk_overlap | integer | yes | minimum: 0, maximum: 100 |
-| compression.chunk_size | integer | yes | minimum: 1 |
-| compression.enabled | boolean | yes | - |
 | compression.keep_turns | integer | yes | minimum: 0 |
 | compression.min_chars | integer | yes | minimum: 0 |
-| compression.model | string | yes | - |
-| compression.profile | string | yes | enum: ["off", "light", "balanced", "strong", "custom"] |
-| compression.quantize | string | yes | - |
-| compression.rate | number | yes | minimum: 0, maximum: 1 |
 | compression.server_profile | string | yes | enum: ["off", "light", "balanced", "strong", "custom"] |
 | compression.server_rate | number | yes | minimum: 0, maximum: 1 |
 | compression.use_server | boolean | yes | - |
@@ -266,15 +255,8 @@ Catalog hash: `647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da`
 | Path | Value |
 |---|---|
 | chat.connection_id | "" |
-| compression.chunk_overlap | 20 |
-| compression.chunk_size | 256 |
-| compression.enabled | true |
 | compression.keep_turns | 8 |
 | compression.min_chars | 80 |
-| compression.model | "Xenova/distilroberta-base" |
-| compression.profile | "balanced" |
-| compression.quantize | "auto" |
-| compression.rate | 0.65 |
 | compression.server_profile | "balanced" |
 | compression.server_rate | 0.65 |
 | compression.use_server | true |
@@ -423,14 +405,14 @@ Catalog hash: `647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da`
 
 | Unit | Version | Provenance paths |
 |---|---|---|
-| chat | 7 | chat.connection_id |
-| compression | 7 | compression.chunk_overlap, compression.chunk_size, compression.enabled, compression.keep_turns, compression.min_chars, compression.model, compression.profile, compression.quantize, compression.rate, compression.server_profile, compression.server_rate, compression.use_server |
-| generation | 7 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
-| guided | 7 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
-| history | 7 | history.main_images, history.main_turns, history.older_images, history.older_turns |
-| image | 7 | image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
-| party | 7 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
-| prompting | 7 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
+| chat | 8 | chat.connection_id |
+| compression | 8 | compression.keep_turns, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
+| generation | 8 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
+| guided | 8 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
+| history | 8 | history.main_images, history.main_turns, history.older_images, history.older_turns |
+| image | 8 | image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
+| party | 8 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
+| prompting | 8 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
 | scroll | 2 | scroll.connection.budget.compression, scroll.connection.budget.current_turn_percent, scroll.connection.budget.current_turn_tokens, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.ramp_max, scroll.connection.budget.ramp_min, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.death_secs, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.turn_grouping |
 
 ## Defines

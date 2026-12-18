@@ -14,8 +14,9 @@ import (
 )
 
 // Config is the resolved server-side compression configuration for one profile
-// scan. Values come from app compression.server.* policy and profile
-// compression.* server opt-in keys through ConfigFromEffective.
+// scan. Values come from app compression.server.* policy, the profile
+// compression.* opt-in/server-option keys, and the profile scan thresholds
+// (keep_turns/min_chars) through ConfigFromEffective.
 type Config struct {
 	Enabled         bool
 	Rate            float64
@@ -111,7 +112,7 @@ func CompanionEndpointFromApp(appValues map[string]any) (string, error) {
 // allowed only when scope.allow_opt_out is true (else validation error);
 // server_profile must be in scope.allowed_profiles unless opting out; custom
 // rate must be within scope.custom_rate_min..custom_rate_max; profile
-// keep_turns/min_chars are capped by the server limits.
+// keep_turns/min_chars scan thresholds are capped by the server limits.
 func ConfigFromEffective(appValues, profileValues map[string]any) (Config, error) {
 	server, err := nestedSection(appValues, "compression", "server")
 	if err != nil {
@@ -180,20 +181,6 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 	}
 	if maxMinChars < 0 {
 		return Config{}, validationErr(limitsPath+".max_min_chars", "must be >= 0")
-	}
-	maxChunkSize, err := reqInt(limits, limitsPath, "max_chunk_size")
-	if err != nil {
-		return Config{}, err
-	}
-	if maxChunkSize < 1 {
-		return Config{}, validationErr(limitsPath+".max_chunk_size", "must be >= 1")
-	}
-	maxChunkOverlap, err := reqInt(limits, limitsPath, "max_chunk_overlap")
-	if err != nil {
-		return Config{}, err
-	}
-	if maxChunkOverlap < 0 || maxChunkOverlap > 100 {
-		return Config{}, validationErr(limitsPath+".max_chunk_overlap", "must be between 0 and 100")
 	}
 
 	provider, err := reqString(server, sp, "provider")

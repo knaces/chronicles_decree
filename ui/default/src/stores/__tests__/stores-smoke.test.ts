@@ -6,7 +6,7 @@ import type { ChatImageResponse } from '../../contracts/wire.generated';
 // setup stores create cleanly outside components (observables bind in the
 // store effect scope) and pure getters/defaults are wired.
 
-const { status } = vi.hoisted(() => {
+const { status, imageSpies } = vi.hoisted(() => {
   const account = {
     id: 'acc:1',
     username: 'admin',
@@ -39,7 +39,13 @@ const { status } = vi.hoisted(() => {
     online: true,
     updatedAt: 10,
   };
-  return { status };
+  return {
+    status,
+    imageSpies: {
+      characterImage: null as null | ReturnType<typeof vi.fn>,
+      universeImage: null as null | ReturnType<typeof vi.fn>,
+    },
+  };
 });
 
 vi.mock('@/sync', async () => {
@@ -61,11 +67,17 @@ vi.mock('@/sync', async () => {
     return base;
   };
   const empty = () => of([]);
+  const characterImage = vi.fn(async () => ({ messageKey: 'mk:character' }));
+  const universeImage = vi.fn(async () => ({ messageKey: 'mk:universe' }));
+  imageSpies.characterImage = characterImage;
+  imageSpies.universeImage = universeImage;
   const sync = {
     isSupported: () => true,
     connect: vi.fn(async () => status),
     status$: of(status),
     nudgeOutbox: vi.fn(),
+    characterImage,
+    universeImage,
     observeChats: empty,
     observeChat: () => of(undefined),
     observeChatRows: empty,
@@ -347,6 +359,27 @@ describe('store construction smoke', () => {
     expect(media.isTurnCollapsed('turn:1')).toBe(true);
     media.toggleTurnGroup('turn:1');
     expect(media.isTurnCollapsed('turn:1')).toBe(false);
+  });
+
+  it('media store entity image generation routes universes to universeImage', async () => {
+    const media = useMediaStore();
+    imageSpies.universeImage?.mockClear();
+    imageSpies.characterImage?.mockClear();
+    const result = await media.generate('universes', 'u1', { prompt: 'Storm over the tavern' });
+    expect(result).toEqual({ ok: true, value: 'mk:universe' });
+    expect(imageSpies.universeImage).toHaveBeenCalledWith(
+      'u1',
+      { prompt: 'Storm over the tavern' },
+      { group: 'universe:u1:actions' },
+    );
+    expect(imageSpies.characterImage).not.toHaveBeenCalled();
+    const characterResult = await media.generate('characters', 'ch1', {});
+    expect(characterResult).toEqual({ ok: true, value: 'mk:character' });
+    expect(imageSpies.characterImage).toHaveBeenCalledWith(
+      'ch1',
+      {},
+      { group: 'character:ch1:actions' },
+    );
   });
 
   it('extensions store viewer opens with nothing selected and tolerates raw definitions', () => {

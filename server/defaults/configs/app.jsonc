@@ -74,9 +74,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "max_keep_turns": { "type": "integer", "minimum": 0 },
-                  "max_min_chars": { "type": "integer", "minimum": 0 },
-                  "max_chunk_size": { "type": "integer", "minimum": 1 },
-                  "max_chunk_overlap": { "type": "integer", "minimum": 0, "maximum": 100 }
+                  "max_min_chars": { "type": "integer", "minimum": 0 }
                 }
               },
               "provider": { "type": "string", "enum": ["auto", "heuristic", "llmlingua2"] },
@@ -144,9 +142,7 @@
         },
         "limits": {
           "max_keep_turns": 64,
-          "max_min_chars": 4000,
-          "max_chunk_size": 512,
-          "max_chunk_overlap": 30
+          "max_min_chars": 4000
         },
         "provider": "auto",
         "endpoint": "",

@@ -1,6 +1,6 @@
 # Universe actions route and D-110 image row editing (frozen contract)
 
-**Status:** ready (Wave C implementation plan; contracts frozen in Wave B). **Scope:** server + contract + mock + UI; no new dependencies. Part A: expose `POST /universes/{id}/actions` and universe UI image generation. Part B: D-110 chat image row edit/delete/move/anchor/group-delete routes with UI wiring. Regenerate-in-place is deferred (keep variant `image.regenerate`).
+**Status:** completed (archived). **Scope:** server + contract + mock + UI; no new dependencies. Part A: expose `POST /universes/{id}/actions` and universe UI image generation. Part B: D-110 chat image row edit/delete/move/anchor/group-delete routes with UI wiring. Regenerate-in-place is deferred (keep variant `image.regenerate`).
 
 ## A. Universe entity actions route
 

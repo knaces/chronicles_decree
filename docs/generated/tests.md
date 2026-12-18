@@ -192,6 +192,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDeleteRangeBoundsAndTurnRules
 - TestDeleteWaitsForLockRemovesFilesAndIsIdempotent
 - TestDirtySelectionFlushPublishesAfterSessionRelease
+- TestEnsureHistoryPositionFreeTx
 - TestExecuteDataBackRoleOriginOwnerAndTurnFilters
 - TestExecuteDataCompressedTextSuccessAndNoOps
 - TestExecuteDataLastReplySelectorsByOwner
@@ -208,6 +209,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestLiveActionGuardsAndOwnerBypass
 - TestManagerAllocatorImageSourceSessionHelpersAndCollisions
 - TestManagerCloseAndOverlayVanishOnDelete
+- TestMaxHistoryPositionExport
 - TestOverlayAddDropSerializeThroughChatSession
 - TestOverlayReserveCommitSettleAndDrop
 - TestPatchSettingsGreetingLiveAndSelectionGuards
@@ -232,6 +234,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRowDerivationBoundariesTurnsAndPages
 - TestRowEditCASCompressionLeaseAndFTS
 - TestRowMoveSemanticsAndValidation
+- TestRowPositionTx
 - TestScenarioSwitchGreetingSemantics
 - TestSearchChatDerivationLimitsAndReadOnly
 - TestSearchProfileIsolationAndOrdering
@@ -519,6 +522,10 @@ No test functions.
 - TestChangePasswordClearsCookiesAndRevokesSessions
 - TestChatCRUDAndLifecycle
 - TestChatImageRoutesProductionIntegration
+- TestChatImageRowActiveGuardRoutes
+- TestChatImageRowDeleteAndGroupDeleteRoutes
+- TestChatImageRowMoveRoutes
+- TestChatImageRowUpdateAndAnchorRoutes
 - TestChatLorebookRoutes
 - TestChatRouteRegistrationMetadata
 - TestChatRowsOlderTurnsPagingDefaultAndClamp
@@ -530,7 +537,7 @@ No test functions.
 - TestChatStrictDecodeAndErrorEnvelopes
 - TestCreateAccountPasswordActorPasswordAndInvitationLifecycle
 - TestDefaultPromptDepsCommandRoutes
-- TestDefaultPromptDepsCompressionRoutes
+- TestDefaultPromptDepsCompressionClearPath
 - TestDefaultPromptDepsPreviewRoutes
 - TestDefaultPromptDepsTokensRoute
 - TestDefaultRouteModulesRegisterWithoutDuplicates
@@ -578,8 +585,6 @@ No test functions.
 - TestProfileConfigDefaultsAndSeedsFlow
 - TestProfileResetIntegrationFlow
 - TestPromptCommandsRoute
-- TestPromptCompressedWriteRoute
-- TestPromptCompressionLeaseRoutes
 - TestPromptPayloadPreviewRejectsInvalidInputs
 - TestPromptPreviewRoutes
 - TestPromptProfileRegexRoute
@@ -611,6 +616,7 @@ No test functions.
 - TestTransparentAccessRefreshOnSessionRoutes
 - TestTrustedProxyConfigAndBehavior
 - TestUIStateIntegrationFlow
+- TestUniverseActionRouteSubmission
 - TestUnknownAPIPathJSON404AndStaticFallback
 - TestWriteErrorSanitizesAndBoundsLoggedCause
 - TestWriteErrorUpstreamLogKeepsStatusDiagnosticsNoBody
@@ -641,6 +647,10 @@ No test functions.
 - TestBranchHookErrorCompensatesDestinationDir
 - TestCapTextgenSnapshot
 - TestCleanupCanceledEntityAssetSurfacesFailure
+- TestDeleteImageGroup
+- TestDeleteImageGroupRollsBackBytes
+- TestDeleteImageRow
+- TestDeleteImageRowStoreReadErrorKeepsRow
 - TestExecutorChatFailureCancelAndLateTransitions
 - TestExecutorChatRawExplicitPersistsBeforeProvider
 - TestExecutorChatSceneTextgenAndExplicitSkip
@@ -651,12 +661,15 @@ No test functions.
 - TestExecutorUnsupportedProviderImageTypesRejectedTyped
 - TestImagePayloadValidationParity
 - TestLayeredImageStylePrecedence
+- TestMoveImageRow
 - TestPositionSourceRegistrationAndAllocator
 - TestReadsPagingAndOpenBytes
 - TestRecoverMarksInterruptedImagesJobLost
+- TestSetAnchorImageRow
 - TestTargetLockCanonicalDefaultAndExplicitAnchor
 - TestTargetLockVariantGroupRegenerateAndImage
 - TestUniverseEntityImageValidationAndTargetLock
+- TestUpdateImageRow
 - TestValidateActionTypedAndBackendSelection
 
 ## internal/jsonschema

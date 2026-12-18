@@ -523,6 +523,13 @@ function parseActionPath(path: string): {
       chatId: null,
     };
   }
+  const universe = /^\/universes\/([^/]+)\/actions$/.exec(pathname);
+  if (universe?.[1]) {
+    return {
+      owner: { kind: 'universe', id: decodeURIComponent(universe[1]) },
+      chatId: null,
+    };
+  }
   if (pathname === '/guided/actions') {
     return { owner: { kind: 'guided', id: '' }, chatId: null };
   }

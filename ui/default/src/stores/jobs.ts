@@ -203,7 +203,7 @@ export const useJobsStore = defineStore('jobs', () => {
 
   // --- Job actions -----------------------------------------------------------
 
-  /** Route cancel by job owner: chat -> cancel action; guided/character -> owner actions. */
+  /** Route cancel by job owner: chat -> cancel action; guided/character/universe -> owner actions. */
   async function cancelJob(job: CancelableJob): Promise<ActionResult> {
     const ownerKind = job.owner?.kind ?? '';
     const ownerId = job.owner?.id ?? '';
@@ -220,12 +220,14 @@ export const useJobsStore = defineStore('jobs', () => {
         await sync.guidedCancel({ group: 'guided:cancel' });
         return { ok: true };
       }
-      if (ownerKind === 'character' && ownerId) {
+      if ((ownerKind === 'character' || ownerKind === 'universe') && ownerId) {
+        const routeId =
+          ownerKind === 'universe' ? 'universes.actions.submit' : 'characters.actions.submit';
         await sync.submitAction(
-          'characters.actions.submit',
+          routeId,
           { id: ownerId },
           { type: 'cancel', payload: {} },
-          { group: `character:${ownerId}:actions` },
+          { group: `${ownerKind}:${ownerId}:actions` },
         );
         return { ok: true };
       }

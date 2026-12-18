@@ -64,19 +64,26 @@ describe('transport requestRoute', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('returns undefined for 204 no-content routes and sends the JSON request body', async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }));
+  it('rejects stream routes in requestRoute', async () => {
+    await expect(
+      requestRoute('chats.images.bytes', { params: { id: 'c1', imageID: 'i1' } }),
+    ).rejects.toMatchObject({ name: 'ContractError', kind: 'route' });
+  });
+
+  it('sends the JSON request body for routes with a request schema', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ counts: [3], encoding: 'test-enc' }));
     vi.stubGlobal('fetch', fetchMock);
-    const result = await requestRoute('chats.turns.compressed.write', {
-      params: { id: 'c1', turnID: 't1' },
-      body: { source: 'manual', text: 'compressed' },
+    const result = await requestRoute<{ counts: number[]; encoding: string }>('prompting.tokens', {
+      body: { connection_id: 'conn-1', texts: ['abc'] },
     });
-    expect(result).toBeUndefined();
+    expect(result.counts).toEqual([3]);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('/chats/c1/turns/t1/compressed');
-    expect(init.method).toBe('PUT');
+    expect(url).toBe('/prompting/tokens');
+    expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
-    expect(JSON.parse(String(init.body))).toEqual({ source: 'manual', text: 'compressed' });
+    expect(JSON.parse(String(init.body))).toEqual({ connection_id: 'conn-1', texts: ['abc'] });
   });
 
   it('parses error envelopes into typed ApiError with flattened extras', async () => {

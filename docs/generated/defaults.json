@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "647ac632871882229738a99cc8faf308d94023a7d5b9e054fecba37bf16ca1da",
+  "catalog_hash": "44072e755812b43aaff2bdedd457a171e2b07d1472e2380d7428c1875571ce2c",
   "catalogs": [
     {
       "id": "app",
@@ -114,15 +114,6 @@
                   "limits": {
                     "additionalProperties": false,
                     "properties": {
-                      "max_chunk_overlap": {
-                        "maximum": 100,
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "max_chunk_size": {
-                        "minimum": 1,
-                        "type": "integer"
-                      },
                       "max_keep_turns": {
                         "minimum": 0,
                         "type": "integer"
@@ -268,8 +259,6 @@
               "they"
             ],
             "limits": {
-              "max_chunk_overlap": 30,
-              "max_chunk_size": 512,
               "max_keep_turns": 64,
               "max_min_chars": 4000
             },
@@ -302,7 +291,7 @@
     },
     {
       "id": "profile",
-      "version": "7",
+      "version": "8",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -320,18 +309,6 @@
           "compression": {
             "additionalProperties": false,
             "properties": {
-              "chunk_overlap": {
-                "maximum": 100,
-                "minimum": 0,
-                "type": "integer"
-              },
-              "chunk_size": {
-                "minimum": 1,
-                "type": "integer"
-              },
-              "enabled": {
-                "type": "boolean"
-              },
               "keep_turns": {
                 "minimum": 0,
                 "type": "integer"
@@ -339,27 +316,6 @@
               "min_chars": {
                 "minimum": 0,
                 "type": "integer"
-              },
-              "model": {
-                "type": "string"
-              },
-              "profile": {
-                "enum": [
-                  "off",
-                  "light",
-                  "balanced",
-                  "strong",
-                  "custom"
-                ],
-                "type": "string"
-              },
-              "quantize": {
-                "type": "string"
-              },
-              "rate": {
-                "maximum": 1,
-                "minimum": 0,
-                "type": "number"
               },
               "server_profile": {
                 "enum": [
@@ -908,15 +864,8 @@
           "connection_id": ""
         },
         "compression": {
-          "chunk_overlap": 20,
-          "chunk_size": 256,
-          "enabled": true,
           "keep_turns": 8,
           "min_chars": 80,
-          "model": "Xenova/distilroberta-base",
-          "profile": "balanced",
-          "quantize": "auto",
-          "rate": 0.65,
           "server_profile": "balanced",
           "server_rate": 0.65,
           "use_server": true
@@ -1302,18 +1251,6 @@
       "compression": {
         "additionalProperties": false,
         "properties": {
-          "chunk_overlap": {
-            "maximum": 100,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "chunk_size": {
-            "minimum": 1,
-            "type": "integer"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
           "keep_turns": {
             "minimum": 0,
             "type": "integer"
@@ -1321,27 +1258,6 @@
           "min_chars": {
             "minimum": 0,
             "type": "integer"
-          },
-          "model": {
-            "type": "string"
-          },
-          "profile": {
-            "enum": [
-              "off",
-              "light",
-              "balanced",
-              "strong",
-              "custom"
-            ],
-            "type": "string"
-          },
-          "quantize": {
-            "type": "string"
-          },
-          "rate": {
-            "maximum": 1,
-            "minimum": 0,
-            "type": "number"
           },
           "server_profile": {
             "enum": [
@@ -2059,15 +1975,8 @@
       "connection_id": ""
     },
     "compression": {
-      "chunk_overlap": 20,
-      "chunk_size": 256,
-      "enabled": true,
       "keep_turns": 8,
       "min_chars": 80,
-      "model": "Xenova/distilroberta-base",
-      "profile": "balanced",
-      "quantize": "auto",
-      "rate": 0.65,
       "server_profile": "balanced",
       "server_rate": 0.65,
       "use_server": true
@@ -2256,7 +2165,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "7",
+      "version": "8",
       "values": {
         "connection_id": ""
       },
@@ -2272,17 +2181,10 @@
     },
     {
       "id": "compression",
-      "version": "7",
+      "version": "8",
       "values": {
-        "chunk_overlap": 20,
-        "chunk_size": 256,
-        "enabled": true,
         "keep_turns": 8,
         "min_chars": 80,
-        "model": "Xenova/distilroberta-base",
-        "profile": "balanced",
-        "quantize": "auto",
-        "rate": 0.65,
         "server_profile": "balanced",
         "server_rate": 0.65,
         "use_server": true
@@ -2290,18 +2192,6 @@
       "schema": {
         "additionalProperties": false,
         "properties": {
-          "chunk_overlap": {
-            "maximum": 100,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "chunk_size": {
-            "minimum": 1,
-            "type": "integer"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
           "keep_turns": {
             "minimum": 0,
             "type": "integer"
@@ -2309,27 +2199,6 @@
           "min_chars": {
             "minimum": 0,
             "type": "integer"
-          },
-          "model": {
-            "type": "string"
-          },
-          "profile": {
-            "enum": [
-              "off",
-              "light",
-              "balanced",
-              "strong",
-              "custom"
-            ],
-            "type": "string"
-          },
-          "quantize": {
-            "type": "string"
-          },
-          "rate": {
-            "maximum": 1,
-            "minimum": 0,
-            "type": "number"
           },
           "server_profile": {
             "enum": [
@@ -2355,7 +2224,7 @@
     },
     {
       "id": "generation",
-      "version": "7",
+      "version": "8",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -2434,7 +2303,7 @@
     },
     {
       "id": "guided",
-      "version": "7",
+      "version": "8",
       "values": {
         "character": {
           "schema": "",
@@ -2514,7 +2383,7 @@
     },
     {
       "id": "history",
-      "version": "7",
+      "version": "8",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -2546,7 +2415,7 @@
     },
     {
       "id": "image",
-      "version": "7",
+      "version": "8",
       "values": {
         "cfg": 6.5,
         "connection_id": "",
@@ -2596,7 +2465,7 @@
     },
     {
       "id": "party",
-      "version": "7",
+      "version": "8",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -2628,7 +2497,7 @@
     },
     {
       "id": "prompting",
-      "version": "7",
+      "version": "8",
       "values": {
         "image": {
           "focus": "free",
@@ -3939,8 +3808,6 @@
           "they"
         ],
         "limits": {
-          "max_chunk_overlap": 30,
-          "max_chunk_size": 512,
           "max_keep_turns": 64,
           "max_min_chars": 4000
         },

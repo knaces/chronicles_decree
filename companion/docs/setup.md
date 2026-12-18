@@ -34,7 +34,7 @@
 | uv-managed Python | `uv` only | `setup-windows.ps1 -Uv` downloads CPython 3.12 and builds the venv |
 | Portable Python | Embeddable/portable Python 3.12 | Create `companion\.venv` with it or set `app.companion.python` |
 | Sidecar elsewhere | Host with Python 3.10-3.12 | Run `compressor_server.py` remotely, set `app.companion.autolaunch: false`, point the profile endpoint at it |
-| No sidecar | Nothing | Pure-Go heuristic and in-browser worker keep compressing; set `app.companion.autolaunch: false` |
+| No sidecar | Nothing | Pure-Go heuristic keeps compressing; set `app.companion.autolaunch: false` |
 | Frozen/bundled runtime | Packaging work | Deferred as D-087 |
 
 ## Model cache

@@ -893,6 +893,49 @@ export const ChatExtensionsResponseSchema = z.looseObject({
 });
 export type ChatExtensionsResponse = z.infer<typeof ChatExtensionsResponseSchema>;
 
+export const ChatImageAnchorRequestSchema = z.looseObject({
+  anchor_turn_id: z.string().nullable(),
+  expected_revision: z.number().int(),
+});
+export type ChatImageAnchorRequest = z.infer<typeof ChatImageAnchorRequestSchema>;
+
+export const ChatImageAnchorRequestStrictSchema = z.strictObject({
+  anchor_turn_id: z.string().nullable(),
+  expected_revision: z.number().int(),
+});
+export type ChatImageAnchorRequestStrict = z.infer<typeof ChatImageAnchorRequestStrictSchema>;
+
+export const ChatImageGroupDeleteResponseSchema = z.looseObject({
+  deleted_ids: z.array(z.string()),
+});
+export type ChatImageGroupDeleteResponse = z.infer<typeof ChatImageGroupDeleteResponseSchema>;
+
+export const ChatImageMoveNeighborSchema = z.looseObject({
+  id: z.string(),
+  kind: z.string(),
+});
+export type ChatImageMoveNeighbor = z.infer<typeof ChatImageMoveNeighborSchema>;
+
+export const ChatImageMoveNeighborStrictSchema = z.strictObject({
+  id: z.string(),
+  kind: z.string(),
+});
+export type ChatImageMoveNeighborStrict = z.infer<typeof ChatImageMoveNeighborStrictSchema>;
+
+export const ChatImageMoveRequestSchema = z.looseObject({
+  after: ChatImageMoveNeighborSchema.nullable().optional(),
+  before: ChatImageMoveNeighborSchema.nullable().optional(),
+  expected_revision: z.number().int(),
+});
+export type ChatImageMoveRequest = z.infer<typeof ChatImageMoveRequestSchema>;
+
+export const ChatImageMoveRequestStrictSchema = z.strictObject({
+  after: ChatImageMoveNeighborStrictSchema.nullable().optional(),
+  before: ChatImageMoveNeighborStrictSchema.nullable().optional(),
+  expected_revision: z.number().int(),
+});
+export type ChatImageMoveRequestStrict = z.infer<typeof ChatImageMoveRequestStrictSchema>;
+
 export const ChatImageResponseSchema = z.looseObject({
   anchor_turn_id: z.string().nullable(),
   cfg: z.number(),
@@ -917,6 +960,22 @@ export const ChatImageResponseSchema = z.looseObject({
   width: z.number().int(),
 });
 export type ChatImageResponse = z.infer<typeof ChatImageResponseSchema>;
+
+export const ChatImageUpdateRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  focus: z.string(),
+  negative: z.string(),
+  prompt: z.string(),
+});
+export type ChatImageUpdateRequest = z.infer<typeof ChatImageUpdateRequestSchema>;
+
+export const ChatImageUpdateRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  focus: z.string(),
+  negative: z.string(),
+  prompt: z.string(),
+});
+export type ChatImageUpdateRequestStrict = z.infer<typeof ChatImageUpdateRequestStrictSchema>;
 
 export const ChatImagesResponseSchema = z.looseObject({
   has_more: z.boolean(),
@@ -2057,50 +2116,6 @@ export const PromptCommandsRequestStrictSchema = z.strictObject({
   text: z.string(),
 });
 export type PromptCommandsRequestStrict = z.infer<typeof PromptCommandsRequestStrictSchema>;
-
-export const PromptCompressedWriteRequestSchema = z.looseObject({
-  lease_token: z.string().optional(),
-  model: z.string().optional(),
-  source: z.string(),
-  text: z.string(),
-});
-export type PromptCompressedWriteRequest = z.infer<typeof PromptCompressedWriteRequestSchema>;
-
-export const PromptCompressedWriteRequestStrictSchema = z.strictObject({
-  lease_token: z.string().optional(),
-  model: z.string().optional(),
-  source: z.string(),
-  text: z.string(),
-});
-export type PromptCompressedWriteRequestStrict = z.infer<typeof PromptCompressedWriteRequestStrictSchema>;
-
-export const PromptCompressionLeaseRequestSchema = z.looseObject({
-  owner: z.string(),
-  ttl_ms: z.number().int(),
-});
-export type PromptCompressionLeaseRequest = z.infer<typeof PromptCompressionLeaseRequestSchema>;
-
-export const PromptCompressionLeaseRequestStrictSchema = z.strictObject({
-  owner: z.string(),
-  ttl_ms: z.number().int(),
-});
-export type PromptCompressionLeaseRequestStrict = z.infer<typeof PromptCompressionLeaseRequestStrictSchema>;
-
-export const PromptCompressionLeaseResponseSchema = z.looseObject({
-  expires_at: z.number().int(),
-  token: z.string(),
-});
-export type PromptCompressionLeaseResponse = z.infer<typeof PromptCompressionLeaseResponseSchema>;
-
-export const PromptCompressionReleaseRequestSchema = z.looseObject({
-  token: z.string(),
-});
-export type PromptCompressionReleaseRequest = z.infer<typeof PromptCompressionReleaseRequestSchema>;
-
-export const PromptCompressionReleaseRequestStrictSchema = z.strictObject({
-  token: z.string(),
-});
-export type PromptCompressionReleaseRequestStrict = z.infer<typeof PromptCompressionReleaseRequestStrictSchema>;
 
 export const PromptLoreActivationSchema = z.looseObject({
   appends: z.array(z.string()),

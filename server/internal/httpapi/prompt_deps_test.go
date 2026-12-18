@@ -437,80 +437,47 @@ func TestDefaultPromptDepsCommandRoutes(t *testing.T) {
 	}
 }
 
-func TestDefaultPromptDepsCompressionRoutes(t *testing.T) {
+func TestDefaultPromptDepsCompressionClearPath(t *testing.T) {
 	fx := setupPromptProductionFixture(t)
-	h, client, sp, chatID := fx.h, fx.client, fx.sp, fx.chatID
-	leasePath := "/chats/" + chatID + "/turns/" + fx.assistantRow.ID + "/compression-lease"
-	writePath := "/chats/" + chatID + "/turns/" + fx.assistantRow.ID + "/compressed"
+	h, client, sp, ctx, chatID := fx.h, fx.client, fx.sp, fx.ctx, fx.chatID
 
-	// Acquire a lease -> token.
-	resp := h.jsonReq(t, client, http.MethodPost, leasePath, map[string]any{
-		"owner": "worker-a", "ttl_ms": 60000,
+	// Compression writes go through the server-internal compress pipeline;
+	// the HTTP surface only exposes the /compress command path.
+	resp := h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/commands", map[string]any{
+		"text": "/compress " + fx.assistantRow.ID + " Compressed assistant reply",
 	})
 	resp.expect(t, http.StatusOK)
-	var lease httpapi.PromptCompressionLeaseResponse
-	resp.decode(t, &lease)
-	if lease.Token == "" || lease.ExpiresAt <= 0 {
-		t.Fatalf("lease response = %+v", lease)
+	var result commands.Result
+	resp.decode(t, &result)
+	if result.Kind != commands.ResultRowChange || result.Data["row_id"] != fx.assistantRow.ID ||
+		result.Data["field"] != "compressed_text" || result.Data["written"] != true {
+		t.Fatalf("/compress result = %+v", result)
+	}
+	if row := chatRowByID(t, sp, chatID, fx.assistantRow.ID); row.CompressedText != "Compressed assistant reply" ||
+		row.CompressedAt <= 0 || row.CompressedModel != "" || row.Revision != fx.assistantRow.Revision+1 {
+		t.Fatalf("compressed row = %+v", row)
 	}
 
-	// Active lease without matching token is a no-op 204.
-	resp = h.jsonReq(t, client, http.MethodPut, writePath, map[string]any{
-		"source": fx.assistantRow.Text, "text": "Compressed assistant reply",
+	// A second /compress is a no-op toast (already compressed).
+	resp = h.jsonReq(t, client, http.MethodPost, "/chats/"+chatID+"/commands", map[string]any{
+		"text": "/compress " + fx.assistantRow.ID + " Another compressed reply",
 	})
-	resp.expect(t, http.StatusNoContent)
-	if len(resp.Body) != 0 {
-		t.Fatalf("204 body = %q, want empty", string(resp.Body))
+	resp.expect(t, http.StatusOK)
+	var again commands.Result
+	resp.decode(t, &again)
+	if again.Kind != commands.ResultToast || again.Data["written"] != false {
+		t.Fatalf("second /compress result = %+v", again)
+	}
+
+	// Clear path works through the chat manager owner wrappers without a
+	// provider call and leaves the row uncompressed.
+	cleared, err := sp.ClearCompressionTurn(ctx, chatID, fx.assistantRow.ID)
+	if err != nil || !cleared {
+		t.Fatalf("ClearCompressionTurn = %v, %v; want true, nil", cleared, err)
 	}
 	if row := chatRowByID(t, sp, chatID, fx.assistantRow.ID); row.CompressedText != "" ||
-		row.Revision != fx.assistantRow.Revision {
-		t.Fatalf("unleased write mutated row: %+v", row)
-	}
-
-	// Matching lease token writes compressed columns (model empty).
-	resp = h.jsonReq(t, client, http.MethodPut, writePath, map[string]any{
-		"source": fx.assistantRow.Text, "text": "Compressed assistant reply",
-		"lease_token": lease.Token,
-	})
-	resp.expect(t, http.StatusNoContent)
-	if len(resp.Body) != 0 {
-		t.Fatalf("204 body = %q, want empty", string(resp.Body))
-	}
-	written := chatRowByID(t, sp, chatID, fx.assistantRow.ID)
-	if written.CompressedText != "Compressed assistant reply" ||
-		written.CompressedAt <= 0 || written.CompressedModel != "" ||
-		written.Revision != fx.assistantRow.Revision+1 {
-		t.Fatalf("compressed row = %+v", written)
-	}
-
-	// Release with the token -> 200 {}.
-	resp = h.jsonReq(t, client, http.MethodDelete, leasePath, map[string]any{"token": lease.Token})
-	resp.expect(t, http.StatusOK)
-	if strings.TrimSpace(string(resp.Body)) != "{}" {
-		t.Fatalf("release body = %q, want {}", string(resp.Body))
-	}
-
-	// Stale/wrong source is a 204 no-op.
-	userWritePath := "/chats/" + chatID + "/turns/" + fx.userRow.ID + "/compressed"
-	resp = h.jsonReq(t, client, http.MethodPut, userWritePath, map[string]any{
-		"source": "wrong source", "text": "should not write",
-	})
-	resp.expect(t, http.StatusNoContent)
-	if row := chatRowByID(t, sp, chatID, fx.userRow.ID); row.CompressedText != "" ||
-		row.Revision != fx.userRow.Revision {
-		t.Fatalf("stale source write mutated row: %+v", row)
-	}
-
-	// No active lease + matching source + empty token writes.
-	resp = h.jsonReq(t, client, http.MethodPut, userWritePath, map[string]any{
-		"source": fx.userRow.Text, "text": "Compressed user text",
-	})
-	resp.expect(t, http.StatusNoContent)
-	compressedUser := chatRowByID(t, sp, chatID, fx.userRow.ID)
-	if compressedUser.CompressedText != "Compressed user text" ||
-		compressedUser.CompressedAt <= 0 || compressedUser.CompressedModel != "" ||
-		compressedUser.Revision != fx.userRow.Revision+1 {
-		t.Fatalf("compressed user row = %+v", compressedUser)
+		row.CompressedAt != 0 || row.CompressedModel != "" {
+		t.Fatalf("cleared row = %+v", row)
 	}
 }
 

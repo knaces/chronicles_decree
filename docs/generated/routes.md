@@ -74,7 +74,12 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | GET | `/chats/{id}/context` | session | Preview the effective prompt context for a chat (read-only) |
 | GET | `/chats/{id}/extensions` | session | List active card extension definitions and chat extension records |
 | GET | `/chats/{id}/images` | session | List one ascending page of chat images (?before_position, ?limit) |
+| DELETE | `/chats/{id}/images/{imageID}` | session | Delete one chat image row (root-with-variants requires group delete) with revision CAS |
+| PUT | `/chats/{id}/images/{imageID}` | session | Update a chat image row's editable metadata with revision CAS |
+| PUT | `/chats/{id}/images/{imageID}/anchor` | session | Set or detach a chat image row's anchor boundary turn with revision CAS |
 | GET | `/chats/{id}/images/{imageID}/bytes` | session | Stream a chat image's bytes with private cache headers |
+| POST | `/chats/{id}/images/{imageID}/group-delete` | session | Delete a chat image variant group with target revision CAS |
+| POST | `/chats/{id}/images/{imageID}/move` | session | Move a chat image row before or after a row/image neighbor with revision CAS |
 | GET | `/chats/{id}/lorebooks` | session | List chat lorebooks |
 | POST | `/chats/{id}/lorebooks` | session | Create a chat lorebook |
 | DELETE | `/chats/{id}/lorebooks/{bookID}` | session | Delete a chat lorebook and its entries with revision CAS |
@@ -103,9 +108,6 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/chats/{id}/starred/{noteID}` | session | Delete a starred note reference with revision CAS |
 | PATCH | `/chats/{id}/starred/{noteID}` | session | Patch a starred note with revision CAS |
 | GET | `/chats/{id}/state` | session | Get chat state: registry row, settings, newest rows, newest image page, active actions and jobs (?limit) |
-| PUT | `/chats/{id}/turns/{turnID}/compressed` | session | Write compressed text with source/lease CAS (204; stale write is a no-op) |
-| DELETE | `/chats/{id}/turns/{turnID}/compression-lease` | session | Release a compression lease when the token matches |
-| POST | `/chats/{id}/turns/{turnID}/compression-lease` | session | Acquire or refresh a compression lease for a committed turn |
 | GET | `/connections` | session | List connections (optional api_id filter) |
 | POST | `/connections` | session | Create a connection |
 | DELETE | `/connections/{id}` | session | Delete a connection |
@@ -171,6 +173,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/universes/{id}` | session | Delete a universe card with revision CAS |
 | GET | `/universes/{id}` | session | Get a universe card by id |
 | PUT | `/universes/{id}` | session | Update a universe card with revision CAS |
+| POST | `/universes/{id}/actions` | session | Submit a universe owner action (202 JSON or SSE with Accept: text/event-stream) |
 | GET | `/universes/{id}/media` | session | List a universe's gallery media assets |
 | POST | `/universes/{id}/media` | session | Upload a universe gallery image (multipart file/image + tags/note, or raw image body + query) |
 | DELETE | `/universes/{id}/media/{assetID}` | session | Delete a universe gallery asset with revision CAS |

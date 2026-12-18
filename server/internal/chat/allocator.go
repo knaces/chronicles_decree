@@ -30,6 +30,10 @@ const chatRowSourceName = "chat_row"
 // and history allocators. Positions above it are rejected as overflow.
 const maxPosition int64 = (1 << 62) - PositionGap
 
+// MaxHistoryPosition is the exported highest position accepted by the shared
+// history allocator and move math (aliases maxPosition for cross-owner use).
+const MaxHistoryPosition int64 = maxPosition
+
 // PositionSource reports one history position source (committed chat rows, W5
 // image rows). Max reports the maximum existing position and whether the
 // source has any rows; Occupied reports whether any row of the source occupies

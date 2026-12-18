@@ -269,7 +269,7 @@ const deletedContent = computed(() => {
   const items = [
     'profile config overrides, guided overrides, and seeded defaults (missing seeds are reapplied)',
     'libraries: universes, characters, lorebooks, promptbook entries, and quick replies (shipped templates are reapplied)',
-    'browser compression, image, scroll, queue, and UI-state rows for this profile',
+    'compression, image, scroll, queue, and UI-state rows for this profile',
   ];
   if (!keepConnections.value) {
     items.push('all API connections and connection role assignments');

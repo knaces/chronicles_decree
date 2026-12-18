@@ -159,10 +159,6 @@ function empty() {
   return { status: 200, body: {} };
 }
 
-function noContent() {
-  return { __noContent: true };
-}
-
 function parseQueryInt(query, name, { min = 0, def = null } = {}) {
   const raw = query.get(name);
   if (raw === null || raw === undefined || String(raw).trim() === '') return def;
@@ -4566,8 +4562,6 @@ handlers['chats.rows.update'] = (ctx) => {
   row._compressed_text = '';
   row._compressed_at = 0;
   row._compressed_model = '';
-  row._lease = null;
-  delete state.leases[row.id];
   row.updated_at = tick();
   row.revision += 1;
   touchChat(chat);
@@ -4595,7 +4589,6 @@ handlers['chats.rows.delete'] = (ctx) => {
     while (end < sorted.length && !isBoundaryRow(sorted[end])) end += 1;
   }
   const deletedIds = new Set(sorted.slice(idx, end).map((r) => r.id));
-  for (const id of deletedIds) delete state.leases[id];
   chat.rows = chat.rows.filter((r) => !deletedIds.has(r.id));
   deriveChatRows(chat);
   touchChat(chat);
@@ -4634,7 +4627,6 @@ handlers['chats.rows.deleteRange'] = (ctx) => {
     }
   }
   const deletedIds = new Set(sorted.slice(delStart, delEnd).map((r) => r.id));
-  for (const id of deletedIds) delete state.leases[id];
   chat.rows = chat.rows.filter((r) => !deletedIds.has(r.id));
   deriveChatRows(chat);
   touchChat(chat);
@@ -4719,7 +4711,7 @@ handlers['chats.branch'] = (ctx) => {
         r.position < through.position ||
         (r.position === through.position && r.id <= through.id),
     )
-    .map((r) => cloneJson({ ...chatRowDto(r), _summary: r._summary ?? '', _compressed_text: r._compressed_text ?? '', _compressed_at: r._compressed_at ?? 0, _compressed_model: r._compressed_model ?? '', _lease: null }));
+    .map((r) => cloneJson({ ...chatRowDto(r), _summary: r._summary ?? '', _compressed_text: r._compressed_text ?? '', _compressed_at: r._compressed_at ?? 0, _compressed_model: r._compressed_model ?? '' }));
   const entriesClone = {};
   for (const [bookId, list] of Object.entries(source.entries ?? {})) {
     entriesClone[bookId] = cloneJson(list);
@@ -5478,6 +5470,207 @@ handlers['chats.images.bytes'] = (ctx) => {
   return undefined;
 };
 
+// --- Chat image row editing (D-110) --------------------------------------------
+
+const IMAGE_MOVE_GAP = 1000;
+const MAX_HISTORY_POSITION = 2 ** 62 - IMAGE_MOVE_GAP;
+
+function chatImageById(chat, imageId) {
+  return (chat.images ?? []).find((img) => img.id === imageId) ?? null;
+}
+
+function isActiveImageRow(image) {
+  return image.status === 'queued' || image.status === 'generating';
+}
+
+function requireMutableImage(chat, imageId, expectedRevision) {
+  const image = chatImageById(chat, imageId);
+  if (!image) throw notFound('image not found');
+  if (expectedRevision !== image.revision) {
+    throw conflict('chat image revision conflict', chatImageDto(image));
+  }
+  if (isActiveImageRow(image)) {
+    throw conflict('image row is still generating', chatImageDto(image));
+  }
+  return image;
+}
+
+function chatImageParam(ctx) {
+  return chatParam(ctx, 'imageID', 'image id');
+}
+
+handlers['chats.images.update'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const imageId = chatImageParam(ctx);
+  const image = requireMutableImage(chat, imageId, ctx.body.expected_revision);
+  image.prompt = String(ctx.body.prompt ?? '').trim();
+  image.negative = String(ctx.body.negative ?? '').trim();
+  image.focus = String(ctx.body.focus ?? '').trim();
+  image.updated_at = tick();
+  image.revision += 1;
+  touchChat(chat);
+  return ok(chatImageDto(image));
+};
+
+handlers['chats.images.anchor'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const imageId = chatImageParam(ctx);
+  const rawAnchor = ctx.body.anchor_turn_id;
+  const detach = rawAnchor === undefined || rawAnchor === null;
+  let explicit = '';
+  if (!detach) {
+    explicit = String(rawAnchor).trim();
+    if (!explicit) {
+      throw bad('invalid image anchor', 'anchor_turn_id must not be empty');
+    }
+  }
+  const image = requireMutableImage(chat, imageId, ctx.body.expected_revision);
+  let anchor = null;
+  if (!detach) {
+    const row = findRow(chat, explicit);
+    if (!row) throw notFound('chat row not found');
+    if (!isBoundaryRow(row)) {
+      throw new HttpError(400, 'validation', 'invalid boundary row', {
+        detail: 'row is not a turn boundary',
+      });
+    }
+    anchor = row.id;
+  }
+  image.anchor_turn_id = anchor;
+  image.updated_at = tick();
+  image.revision += 1;
+  touchChat(chat);
+  return ok(chatImageDto(image));
+};
+
+function normalizeImageMoveNeighbor(raw) {
+  if (raw === undefined || raw === null) return null;
+  const kind = String(raw.kind ?? '').trim();
+  const id = String(raw.id ?? '').trim();
+  if (kind !== 'row' && kind !== 'image') {
+    throw bad('invalid image move', 'neighbor kind must be row or image');
+  }
+  if (!id) throw bad('invalid image move', 'neighbor id is required');
+  return { kind, id };
+}
+
+handlers['chats.images.move'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const imageId = chatImageParam(ctx).trim();
+  const before = normalizeImageMoveNeighbor(ctx.body.before);
+  const after = normalizeImageMoveNeighbor(ctx.body.after);
+  if (!before && !after) {
+    throw bad('invalid image move', 'before or after neighbor is required');
+  }
+  if (before && before.kind === 'image' && before.id === imageId) {
+    throw bad('invalid image move', 'neighbors must differ from the moved image');
+  }
+  if (after && after.kind === 'image' && after.id === imageId) {
+    throw bad('invalid image move', 'neighbors must differ from the moved image');
+  }
+  if (before && after && before.kind === after.kind && before.id === after.id) {
+    throw bad('invalid image move', 'before and after neighbors must differ');
+  }
+  const target = requireMutableImage(chat, imageId, ctx.body.expected_revision);
+  const resolveNeighbor = (neighbor) => {
+    if (neighbor.kind === 'row') {
+      const row = findRow(chat, neighbor.id);
+      if (!row) throw notFound('chat row not found');
+      return { position: row.position, id: row.id };
+    }
+    const image = chatImageById(chat, neighbor.id);
+    if (!image) throw notFound('image not found');
+    return { position: image.position, id: image.id };
+  };
+  const beforeRes = before ? resolveNeighbor(before) : null;
+  const afterRes = after ? resolveNeighbor(after) : null;
+  let newPos;
+  if (!beforeRes) {
+    newPos = afterRes.position - IMAGE_MOVE_GAP;
+  } else if (!afterRes) {
+    newPos = beforeRes.position + IMAGE_MOVE_GAP;
+  } else {
+    const beforeLess =
+      beforeRes.position < afterRes.position ||
+      (beforeRes.position === afterRes.position && beforeRes.id < afterRes.id);
+    if (!beforeLess) {
+      throw bad('invalid image move', 'before neighbor must precede after neighbor');
+    }
+    const gap = afterRes.position - beforeRes.position;
+    if (gap <= 1) throw bad('invalid image move', 'no position gap between neighbors');
+    newPos = beforeRes.position + Math.floor(gap / 2);
+    if (newPos <= beforeRes.position || newPos >= afterRes.position) {
+      throw bad('invalid image move', 'no position gap between neighbors');
+    }
+  }
+  if (newPos < 0) throw bad('invalid image move', 'computed position must be >= 0');
+  if (newPos > MAX_HISTORY_POSITION) {
+    throw bad('invalid image move', 'computed position overflow');
+  }
+  if (newPos === target.position) {
+    throw bad('invalid image move', 'computed position equals current position');
+  }
+  const rowConflict = (chat.rows ?? []).find((row) => row.position === newPos);
+  if (rowConflict) {
+    throw new HttpError(409, 'conflict', 'stage position unavailable', {
+      position: newPos,
+      existing_row: rowConflict.id,
+    });
+  }
+  const imageConflict = (chat.images ?? []).find((img) => img.position === newPos);
+  if (imageConflict) {
+    throw new HttpError(409, 'conflict', 'stage position unavailable', {
+      position: newPos,
+      existing_source: 'chat_image',
+    });
+  }
+  target.position = newPos;
+  target.updated_at = tick();
+  target.revision += 1;
+  touchChat(chat);
+  return ok(chatImageDto(target));
+};
+
+handlers['chats.images.delete'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const imageId = chatImageParam(ctx);
+  const image = requireMutableImage(chat, imageId, ctx.body.expected_revision);
+  if (String(image.variant_of ?? '').trim() === '') {
+    const hasVariants = (chat.images ?? []).some(
+      (entry) => entry.id !== image.id && String(entry.variant_of ?? '') === image.id,
+    );
+    if (hasVariants) {
+      throw conflict('image has variants; use group-delete', chatImageDto(image));
+    }
+  }
+  chat.images = (chat.images ?? []).filter((entry) => entry.id !== image.id);
+  touchChat(chat);
+  return empty();
+};
+
+handlers['chats.images.groupDelete'] = (ctx) => {
+  const chat = requireChat(ctx.params.id);
+  const imageId = chatImageParam(ctx);
+  const target = requireMutableImage(chat, imageId, ctx.body.expected_revision);
+  const root = String(target.variant_of ?? '').trim() || target.id;
+  const members = (chat.images ?? [])
+    .filter(
+      (entry) => entry.id === root || String(entry.variant_of ?? '') === root,
+    )
+    .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  if (members.length === 0) throw notFound('image not found');
+  for (const member of members) {
+    if (isActiveImageRow(member)) {
+      throw conflict('image row is still generating', chatImageDto(member));
+    }
+  }
+  const deletedIds = members.map((member) => member.id);
+  const removed = new Set(deletedIds);
+  chat.images = (chat.images ?? []).filter((entry) => !removed.has(entry.id));
+  touchChat(chat);
+  return ok({ deleted_ids: deletedIds });
+};
+
 // --- Prompt context / payload / commands / compression -----------------------
 
 function promptBlock(section, source, name, role, text, extra = {}) {
@@ -5864,15 +6057,8 @@ function selectCommittedRow(chat, cmd) {
   throw notFound('turn not found');
 }
 
-function writeCompressedRow(chat, row, source, text, leaseToken, model) {
+function writeCompressedRow(chat, row, source, text, model) {
   const nowMs = Date.now();
-  const lease = state.leases[row.id];
-  const active = lease && lease.expires_at > nowMs;
-  if (active) {
-    if (!leaseToken || leaseToken !== lease.token) return false;
-  } else if (leaseToken) {
-    return false;
-  }
   if (row.text !== source || row._compressed_text !== '') return false;
   row._compressed_text = text;
   row._compressed_at = nowMs;
@@ -5906,7 +6092,7 @@ function executeDataCommand(chat, cmd) {
       field: 'summary',
     });
   }
-  const written = writeCompressedRow(chat, row, row.text, cmd.value, '', '');
+  const written = writeCompressedRow(chat, row, row.text, cmd.value, '');
   if (written) {
     return chatCommandResult('row_change', 'row compressed text updated', {
       row_id: row.id,
@@ -6195,65 +6381,6 @@ handlers['chats.commands.run'] = (ctx) => {
   }
 };
 
-// --- Compression lease / compressed write ------------------------------------
-
-handlers['chats.turns.compressionLease.acquire'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  const turnId = String(ctx.params.turnID ?? '').trim();
-  if (!turnId) throw bad('invalid turn id', 'turnID is required');
-  const owner = String(ctx.body.owner ?? '').trim();
-  if (!owner) throw bad('lease owner is required', 'owner');
-  if (!Number.isInteger(ctx.body.ttl_ms) || ctx.body.ttl_ms <= 0) {
-    throw bad('lease ttl_ms must be positive', 'ttl_ms');
-  }
-  if (!findRow(chat, turnId)) throw notFound('turn not found');
-  const now = Date.now();
-  const existing = state.leases[turnId];
-  if (existing && existing.expires_at > now && existing.owner !== owner) {
-    throw conflict('turn is leased', cloneJson(existing));
-  }
-  const grantedAt = tick();
-  const token = randomHex(16);
-  const lease = {
-    turn_id: turnId,
-    owner,
-    token,
-    granted_at: grantedAt,
-    expires_at: grantedAt + ctx.body.ttl_ms,
-  };
-  state.leases[turnId] = lease;
-  return ok({ token, expires_at: lease.expires_at });
-};
-
-handlers['chats.turns.compressionLease.release'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  const turnId = String(ctx.params.turnID ?? '').trim();
-  if (!turnId) throw bad('invalid turn id', 'turnID is required');
-  const token = String(ctx.body.token ?? '').trim();
-  if (!token) throw bad('lease token is required', 'token');
-  const lease = state.leases[turnId];
-  if (lease && lease.token === token) delete state.leases[turnId];
-  return empty();
-};
-
-handlers['chats.turns.compressed.write'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  const turnId = String(ctx.params.turnID ?? '').trim();
-  if (!turnId) throw bad('invalid turn id', 'turnID is required');
-  if (!String(ctx.body.text ?? '').trim()) throw bad('compressed text is required', 'text');
-  const row = findRow(chat, turnId);
-  if (!row) throw notFound('turn not found');
-  writeCompressedRow(
-    chat,
-    row,
-    String(ctx.body.source ?? ''),
-    ctx.body.text,
-    ctx.body.lease_token ?? '',
-    ctx.body.model ?? '',
-  );
-  return noContent();
-};
-
 // --- Chat state / actions / jobs / ui-state / boot ---------------------------
 
 handlers['chats.actions.submit'] = (ctx) =>
@@ -6261,6 +6388,9 @@ handlers['chats.actions.submit'] = (ctx) =>
 
 handlers['characters.actions.submit'] = (ctx) =>
   submitOwnerAction(ctx, { kind: 'character', id: chatParam(ctx, 'id', 'character id') }, ctx.body);
+
+handlers['universes.actions.submit'] = (ctx) =>
+  submitOwnerAction(ctx, { kind: 'universe', id: chatParam(ctx, 'id', 'universe id') }, ctx.body);
 
 handlers['guided.actions.submit'] = (ctx) =>
   submitOwnerAction(ctx, { kind: 'guided', id: '' }, ctx.body);
@@ -6459,13 +6589,6 @@ export function createMockHandler() {
         if (result === undefined) {
           if (!res.writableEnded && !res.headersSent) {
             sendError(res, 500, reqId, 'internal error', 'internal');
-          }
-          return;
-        }
-        if (result && result.__noContent === true) {
-          if (!res.writableEnded) {
-            res.writeHead(204);
-            res.end();
           }
           return;
         }

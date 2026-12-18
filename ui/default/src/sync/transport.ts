@@ -574,7 +574,7 @@ export async function requestRoute<T = unknown>(
   const response = await fetchWithRefresh(url, init, !NO_REFRESH_ROUTES.has(routeId));
   if (!response.ok) throw await toApiError(response);
   if (route.response === null) {
-    // 204 no-content route (e.g. PUT /chats/{id}/turns/{turnID}/compressed).
+    // 204 no-content route (no JSON response schema).
     await response.body?.cancel().catch(() => undefined);
     return undefined as T;
   }
@@ -955,6 +955,7 @@ export async function startActionStreamByPath(
 export type ActionRouteId =
   | 'chats.actions.submit'
   | 'characters.actions.submit'
+  | 'universes.actions.submit'
   | 'guided.actions.submit';
 
 export function startActionStream(

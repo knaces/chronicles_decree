@@ -27,7 +27,12 @@ import type {
   ChatCreateRequestStrict,
   ChatDeleteRequestStrict,
   ChatExtensionsResponse,
+  ChatImageAnchorRequestStrict,
+  ChatImageGroupDeleteResponse,
+  ChatImageMoveNeighbor,
+  ChatImageMoveRequestStrict,
   ChatImageResponse,
+  ChatImageUpdateRequestStrict,
   ChatImagesResponse,
   ChatLorebook,
   ChatLorebookCreateRequestStrict,
@@ -612,6 +617,14 @@ function characterImage(
   return submitAction('characters.actions.submit', { id: characterId }, { type: 'image.generate', payload }, options);
 }
 
+function universeImage(
+  universeId: string,
+  payload: JsonObject = {},
+  options: ChatActionOptions = {},
+): Promise<ActionSubmitResult> {
+  return submitAction('universes.actions.submit', { id: universeId }, { type: 'image.generate', payload }, options);
+}
+
 function guidedCancel(options: ChatActionOptions = {}): Promise<ActionSubmitResult> {
   return rpc<ActionSubmitResult>('guided.cancel', {
     idempotencyKey: options.idempotencyKey,
@@ -824,6 +837,32 @@ const chatsApi = {
     });
     return new Blob([res.bytes], { type: res.contentType });
   },
+  updateImage: (
+    chatId: string,
+    imageId: string,
+    body: ChatImageUpdateRequestStrict,
+  ): Promise<ChatImageResponse> => rpc('images.update', { chatId, imageId, body }),
+  deleteImage: (
+    chatId: string,
+    imageId: string,
+    body: LibraryDeleteRequestStrict,
+  ): Promise<EmptyResponse> => rpc('images.delete', { chatId, imageId, body }),
+  deleteImageGroup: (
+    chatId: string,
+    imageId: string,
+    body: LibraryDeleteRequestStrict,
+  ): Promise<ChatImageGroupDeleteResponse> =>
+    rpc('images.groupDelete', { chatId, imageId, body }),
+  moveImage: (
+    chatId: string,
+    imageId: string,
+    body: ChatImageMoveRequestStrict,
+  ): Promise<ChatImageResponse> => rpc('images.move', { chatId, imageId, body }),
+  reanchorImage: (
+    chatId: string,
+    imageId: string,
+    body: ChatImageAnchorRequestStrict,
+  ): Promise<ChatImageResponse> => rpc('images.anchor', { chatId, imageId, body }),
   lorebooks: chatLorebooksApi,
 };
 
@@ -1331,6 +1370,7 @@ export const sync = {
   imageChat,
   imageRegenerateChat,
   characterImage,
+  universeImage,
   stopChat,
   cancelChat: stopChat,
   stopAndSendChat,
@@ -1421,6 +1461,11 @@ export type { ChatStateResponse as ChatState } from '../contracts/wire.generated
 export type {
   Chat,
   ChatRow,
+  ChatImageUpdateRequestStrict,
+  ChatImageAnchorRequestStrict,
+  ChatImageMoveRequestStrict,
+  ChatImageMoveNeighbor,
+  ChatImageGroupDeleteResponse,
   ChatImageResponse,
   ChatImagesResponse,
   ChatRowsResponse,

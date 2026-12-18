@@ -6,9 +6,9 @@ import (
 	"chronicles-decree/server/internal/generation"
 )
 
-// ActionRequest is POST /chats/{id}/actions, POST /characters/{id}/actions, and
-// POST /guided/actions. Payload must be a JSON object validated by the
-// generation manager.
+// ActionRequest is POST /chats/{id}/actions, POST /characters/{id}/actions,
+// POST /universes/{id}/actions, and POST /guided/actions. Payload must be a
+// JSON object validated by the generation manager.
 type ActionRequest struct {
 	Type    string          `json:"type"`
 	Payload json.RawMessage `json:"payload"`

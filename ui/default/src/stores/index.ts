@@ -64,6 +64,8 @@ export type {
   GalleryUploadRequest,
   ImageDraftPatch,
   ImageInspectorState,
+  ImageMetadataPatch,
+  ImageMoveNeighbors,
   LightboxState,
 } from './media';
 export { useExtensionsStore } from './extensions';

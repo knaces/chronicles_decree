@@ -170,7 +170,13 @@ describe('settings store profile-config section mapping', () => {
         image: { width: 1024, height: 1024, cfg: 6.5, connection_id: '' },
         scroll: { turn_grouping: 'full_round', lore: { percent: 25 } },
         generation: { max_global_jobs: 32, adaptive: { enabled: true } },
-        compression: { enabled: true, profile: 'balanced', rate: 0.65 },
+        compression: {
+          keep_turns: 8,
+          min_chars: 80,
+          use_server: true,
+          server_profile: 'balanced',
+          server_rate: 0.65,
+        },
       },
     });
     mocks.configPatch.mockResolvedValue({
@@ -179,7 +185,13 @@ describe('settings store profile-config section mapping', () => {
         image: { width: 2048, height: 1024, cfg: 6.5, connection_id: '' },
         scroll: { turn_grouping: 'party_rows', lore: { percent: 25 } },
         generation: { max_chat_jobs: 8, max_global_jobs: 32 },
-        compression: { enabled: false, rate: 0.5 },
+        compression: {
+          keep_turns: 12,
+          min_chars: 80,
+          use_server: false,
+          server_profile: 'strong',
+          server_rate: 0.55,
+        },
       },
     });
 
@@ -211,10 +223,10 @@ describe('settings store profile-config section mapping', () => {
       patch: { generation: { max_chat_jobs: 8 } },
     });
 
-    await settings.saveCompressionSettings({ enabled: false, rate: 0.5 });
+    await settings.saveCompressionSettings({ use_server: false, server_profile: 'strong' });
     expect(mocks.configPatch).toHaveBeenLastCalledWith({
       expected_revision: 5,
-      patch: { compression: { enabled: false, rate: 0.5 } },
+      patch: { compression: { use_server: false, server_profile: 'strong' } },
     });
   });
 

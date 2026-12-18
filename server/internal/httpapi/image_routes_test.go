@@ -63,6 +63,13 @@ func configureTestImageConnection(t *testing.T, sp *space.Space) provider.Connec
 
 func TestImageRouteRegistrationMetadata(t *testing.T) {
 	noReq := reflect.TypeOf(httpapi.NoRequest{})
+	empty := reflect.TypeOf(httpapi.Empty{})
+	updateReq := reflect.TypeOf(httpapi.ChatImageUpdateRequest{})
+	anchorReq := reflect.TypeOf(httpapi.ChatImageAnchorRequest{})
+	moveReq := reflect.TypeOf(httpapi.ChatImageMoveRequest{})
+	deleteReq := reflect.TypeOf(httpapi.LibraryDeleteRequest{})
+	imageRes := reflect.TypeOf(httpapi.ChatImageResponse{})
+	groupRes := reflect.TypeOf(httpapi.ChatImageGroupDeleteResponse{})
 	listRes := reflect.TypeOf(httpapi.ChatImagesResponse{})
 	bytesRes := reflect.TypeOf([]byte(nil))
 
@@ -85,6 +92,11 @@ func TestImageRouteRegistrationMetadata(t *testing.T) {
 	}
 	wants := []wantRoute{
 		{http.MethodGet, "/chats/{id}/images", noReq, listRes, false},
+		{http.MethodPut, "/chats/{id}/images/{imageID}", updateReq, imageRes, false},
+		{http.MethodDelete, "/chats/{id}/images/{imageID}", deleteReq, empty, false},
+		{http.MethodPost, "/chats/{id}/images/{imageID}/move", moveReq, imageRes, false},
+		{http.MethodPut, "/chats/{id}/images/{imageID}/anchor", anchorReq, imageRes, false},
+		{http.MethodPost, "/chats/{id}/images/{imageID}/group-delete", deleteReq, groupRes, false},
 		{http.MethodGet, "/chats/{id}/images/{imageID}/bytes", noReq, bytesRes, true},
 	}
 	expected := make(map[string]wantRoute, len(wants))

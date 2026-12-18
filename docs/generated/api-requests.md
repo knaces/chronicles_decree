@@ -1513,6 +1513,115 @@ Type: `ChatImagesResponse`
 | `images` | Images | `[]ChatImageResponse` | yes | nested shape: ChatImageResponse |
 | `next_before_position` | NextBeforePosition | `int64` | no | - |
 
+## DELETE /chats/{id}/images/{imageID}
+
+- Access: `session`
+- Summary: Delete one chat image row (root-with-variants requires group delete) with revision CAS
+- Request type: `LibraryDeleteRequest`
+- Response type: `Empty`
+
+### Request
+
+Type: `LibraryDeleteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+
+### Response
+
+Empty JSON object `{}`.
+
+## PUT /chats/{id}/images/{imageID}
+
+- Access: `session`
+- Summary: Update a chat image row's editable metadata with revision CAS
+- Request type: `ChatImageUpdateRequest`
+- Response type: `ChatImageResponse`
+
+### Request
+
+Type: `ChatImageUpdateRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+| `focus` | Focus | `string` | yes | - |
+| `negative` | Negative | `string` | yes | - |
+| `prompt` | Prompt | `string` | yes | - |
+
+### Response
+
+Type: `ChatImageResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `anchor_turn_id` | AnchorTurnID | `*string` | yes | - |
+| `cfg` | Cfg | `float64` | yes | - |
+| `created_at` | CreatedAt | `int64` | yes | - |
+| `error` | Error | `string` | yes | - |
+| `focus` | Focus | `string` | yes | - |
+| `height` | Height | `int` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `mime` | Mime | `string` | yes | - |
+| `model` | Model | `string` | yes | - |
+| `negative` | Negative | `string` | yes | - |
+| `origin` | Origin | `string` | yes | - |
+| `position` | Position | `int64` | yes | - |
+| `prompt` | Prompt | `string` | yes | - |
+| `provider` | Provider | `string` | yes | - |
+| `revision` | Revision | `int64` | yes | - |
+| `seed` | Seed | `int64` | yes | - |
+| `status` | Status | `string` | yes | - |
+| `steps` | Steps | `int` | yes | - |
+| `updated_at` | UpdatedAt | `int64` | yes | - |
+| `variant_of` | VariantOf | `string` | yes | - |
+| `width` | Width | `int` | yes | - |
+
+## PUT /chats/{id}/images/{imageID}/anchor
+
+- Access: `session`
+- Summary: Set or detach a chat image row's anchor boundary turn with revision CAS
+- Request type: `ChatImageAnchorRequest`
+- Response type: `ChatImageResponse`
+
+### Request
+
+Type: `ChatImageAnchorRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `anchor_turn_id` | AnchorTurnID | `*string` | yes | - |
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+
+### Response
+
+Type: `ChatImageResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `anchor_turn_id` | AnchorTurnID | `*string` | yes | - |
+| `cfg` | Cfg | `float64` | yes | - |
+| `created_at` | CreatedAt | `int64` | yes | - |
+| `error` | Error | `string` | yes | - |
+| `focus` | Focus | `string` | yes | - |
+| `height` | Height | `int` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `mime` | Mime | `string` | yes | - |
+| `model` | Model | `string` | yes | - |
+| `negative` | Negative | `string` | yes | - |
+| `origin` | Origin | `string` | yes | - |
+| `position` | Position | `int64` | yes | - |
+| `prompt` | Prompt | `string` | yes | - |
+| `provider` | Provider | `string` | yes | - |
+| `revision` | Revision | `int64` | yes | - |
+| `seed` | Seed | `int64` | yes | - |
+| `status` | Status | `string` | yes | - |
+| `steps` | Steps | `int` | yes | - |
+| `updated_at` | UpdatedAt | `int64` | yes | - |
+| `variant_of` | VariantOf | `string` | yes | - |
+| `width` | Width | `int` | yes | - |
+
 ## GET /chats/{id}/images/{imageID}/bytes
 
 - Access: `session`
@@ -1528,6 +1637,74 @@ No request body (`NoRequest`).
 
 Type: `[]uint8`
 
+
+## POST /chats/{id}/images/{imageID}/group-delete
+
+- Access: `session`
+- Summary: Delete a chat image variant group with target revision CAS
+- Request type: `LibraryDeleteRequest`
+- Response type: `ChatImageGroupDeleteResponse`
+
+### Request
+
+Type: `LibraryDeleteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+
+### Response
+
+Type: `ChatImageGroupDeleteResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `deleted_ids` | DeletedIDs | `[]string` | yes | - |
+
+## POST /chats/{id}/images/{imageID}/move
+
+- Access: `session`
+- Summary: Move a chat image row before or after a row/image neighbor with revision CAS
+- Request type: `ChatImageMoveRequest`
+- Response type: `ChatImageResponse`
+
+### Request
+
+Type: `ChatImageMoveRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `after` | After | `*ChatImageMoveNeighbor` | no | nested shape: ChatImageMoveNeighbor |
+| `before` | Before | `*ChatImageMoveNeighbor` | no | nested shape: ChatImageMoveNeighbor |
+| `expected_revision` | ExpectedRevision | `int64` | yes | - |
+
+### Response
+
+Type: `ChatImageResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `anchor_turn_id` | AnchorTurnID | `*string` | yes | - |
+| `cfg` | Cfg | `float64` | yes | - |
+| `created_at` | CreatedAt | `int64` | yes | - |
+| `error` | Error | `string` | yes | - |
+| `focus` | Focus | `string` | yes | - |
+| `height` | Height | `int` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `mime` | Mime | `string` | yes | - |
+| `model` | Model | `string` | yes | - |
+| `negative` | Negative | `string` | yes | - |
+| `origin` | Origin | `string` | yes | - |
+| `position` | Position | `int64` | yes | - |
+| `prompt` | Prompt | `string` | yes | - |
+| `provider` | Provider | `string` | yes | - |
+| `revision` | Revision | `int64` | yes | - |
+| `seed` | Seed | `int64` | yes | - |
+| `status` | Status | `string` | yes | - |
+| `steps` | Steps | `int` | yes | - |
+| `updated_at` | UpdatedAt | `int64` | yes | - |
+| `variant_of` | VariantOf | `string` | yes | - |
+| `width` | Width | `int` | yes | - |
 
 ## GET /chats/{id}/lorebooks
 
@@ -2183,72 +2360,6 @@ Type: `ChatStateResponse`
 | `rows` | Rows | `[]ChatRow` | yes | nested shape: ChatRow |
 | `settings` | Settings | `ChatSettings` | yes | nested shape: ChatSettings |
 | `stages` | Stages | `[]ChatStage` | yes | nested shape: ChatStage |
-
-## PUT /chats/{id}/turns/{turnID}/compressed
-
-- Access: `session`
-- Summary: Write compressed text with source/lease CAS (204; stale write is a no-op)
-- Request type: `PromptCompressedWriteRequest`
-- Response type: `PromptNoContent`
-
-### Request
-
-Type: `PromptCompressedWriteRequest`
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `lease_token` | LeaseToken | `string` | no | - |
-| `model` | Model | `string` | no | - |
-| `source` | Source | `string` | yes | - |
-| `text` | Text | `string` | yes | - |
-
-### Response
-
-No content (`204 No Content`); the response has no body.
-
-## DELETE /chats/{id}/turns/{turnID}/compression-lease
-
-- Access: `session`
-- Summary: Release a compression lease when the token matches
-- Request type: `PromptCompressionReleaseRequest`
-- Response type: `Empty`
-
-### Request
-
-Type: `PromptCompressionReleaseRequest`
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `token` | Token | `string` | yes | - |
-
-### Response
-
-Empty JSON object `{}`.
-
-## POST /chats/{id}/turns/{turnID}/compression-lease
-
-- Access: `session`
-- Summary: Acquire or refresh a compression lease for a committed turn
-- Request type: `PromptCompressionLeaseRequest`
-- Response type: `PromptCompressionLeaseResponse`
-
-### Request
-
-Type: `PromptCompressionLeaseRequest`
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `owner` | Owner | `string` | yes | - |
-| `ttl_ms` | TTLMs | `int64` | yes | - |
-
-### Response
-
-Type: `PromptCompressionLeaseResponse`
-
-| JSON field | Go field | Go type | Required | Notes |
-|---|---|---|---|---|
-| `expires_at` | ExpiresAt | `int64` | yes | - |
-| `token` | Token | `string` | yes | - |
 
 ## GET /connections
 
@@ -3787,6 +3898,43 @@ Type: `UniverseResponse`
 |---|---|---|---|---|
 | `universe` | Universe | `universe.Card` | yes | nested shape: universe.Card |
 
+## POST /universes/{id}/actions
+
+- Access: `session`
+- Summary: Submit a universe owner action (202 JSON or SSE with Accept: text/event-stream)
+- Request type: `ActionRequest`
+- Response type: `ActionResponse`
+
+### Request
+
+Type: `ActionRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `payload` | Payload | `json.RawMessage` | yes | - |
+| `type` | Type | `string` | yes | - |
+
+### Response
+
+Type: `ActionResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `body_hash` | BodyHash | `string` | no | - |
+| `created_at` | CreatedAt | `int64` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `idempotency_key` | IdempotencyKey | `string` | no | - |
+| `job_id` | JobID | `string` | yes | - |
+| `outcome` | Outcome | `map[string]any` | no | - |
+| `owner` | Owner | `ActionOwner` | yes | nested shape: ActionOwner |
+| `payload` | Payload | `json.RawMessage` | yes | - |
+| `revision` | Revision | `int64` | yes | - |
+| `seq` | Seq | `int64` | yes | - |
+| `state` | State | `string` | yes | - |
+| `terminal_at` | TerminalAt | `int64` | no | - |
+| `type` | Type | `string` | yes | - |
+| `updated_at` | UpdatedAt | `int64` | yes | - |
+
 ## GET /universes/{id}/media
 
 - Access: `session`
@@ -4000,6 +4148,13 @@ Nested struct shapes referenced by route request and response field tables.
 | `name` | Name | `string` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+
+### ChatImageMoveNeighbor
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `id` | ID | `string` | yes | - |
+| `kind` | Kind | `string` | yes | - |
 
 ### ChatImageResponse
 

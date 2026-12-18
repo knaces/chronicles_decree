@@ -160,6 +160,14 @@ func (h *handlers) submitCharacterAction(c *Call, req ActionRequest) error {
 	return h.submitAction(c, req, generation.Owner{Kind: generation.OwnerCharacter, ID: characterID})
 }
 
+func (h *handlers) submitUniverseAction(c *Call, req ActionRequest) error {
+	universeID, err := chatParam(c, "id", "universe id")
+	if err != nil {
+		return err
+	}
+	return h.submitAction(c, req, generation.Owner{Kind: generation.OwnerUniverse, ID: universeID})
+}
+
 func (h *handlers) submitGuidedAction(c *Call, req ActionRequest) error {
 	return h.submitAction(c, req, generation.Owner{Kind: generation.OwnerGuided})
 }

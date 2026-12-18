@@ -25,10 +25,8 @@ func effectiveFixture() (map[string]any, map[string]any) {
 					"custom_rate_max":  1.0,
 				},
 				"limits": map[string]any{
-					"max_keep_turns":    float64(64),
-					"max_min_chars":     float64(4000),
-					"max_chunk_size":    float64(512),
-					"max_chunk_overlap": float64(30),
+					"max_keep_turns": float64(64),
+					"max_min_chars":  float64(4000),
 				},
 				"provider":         "auto",
 				"endpoint":         "",
@@ -43,9 +41,6 @@ func effectiveFixture() (map[string]any, map[string]any) {
 	}
 	profile := map[string]any{
 		"compression": map[string]any{
-			"enabled":        true,
-			"profile":        "balanced",
-			"rate":           0.65,
 			"keep_turns":     float64(8),
 			"min_chars":      float64(80),
 			"use_server":     true,
@@ -351,8 +346,6 @@ func TestConfigFromEffectiveStrictMissingAndTypes(t *testing.T) {
 		{"compression.server.scope.custom_rate_max", func(app, profile map[string]any) { delete(scopeSection(app), "custom_rate_max") }},
 		{"compression.server.limits.max_keep_turns", func(app, profile map[string]any) { delete(limitsSection(app), "max_keep_turns") }},
 		{"compression.server.limits.max_min_chars", func(app, profile map[string]any) { delete(limitsSection(app), "max_min_chars") }},
-		{"compression.server.limits.max_chunk_size", func(app, profile map[string]any) { delete(limitsSection(app), "max_chunk_size") }},
-		{"compression.server.limits.max_chunk_overlap", func(app, profile map[string]any) { delete(limitsSection(app), "max_chunk_overlap") }},
 		{"compression", func(app, profile map[string]any) { delete(profile, "compression") }},
 		{"compression.use_server", func(app, profile map[string]any) { delete(profileSection(profile), "use_server") }},
 		{"compression.server_profile", func(app, profile map[string]any) { delete(profileSection(profile), "server_profile") }},
@@ -393,8 +386,6 @@ func TestConfigFromEffectiveStrictMissingAndTypes(t *testing.T) {
 		{"custom max range", func(app, p map[string]any) { scopeSection(app)["custom_rate_max"] = -1.0 }, "custom_rate_max"},
 		{"limits keep negative", func(app, p map[string]any) { limitsSection(app)["max_keep_turns"] = -1 }, "max_keep_turns"},
 		{"limits minchars type", func(app, p map[string]any) { limitsSection(app)["max_min_chars"] = 1.5 }, "max_min_chars"},
-		{"limits chunk size zero", func(app, p map[string]any) { limitsSection(app)["max_chunk_size"] = 0 }, "max_chunk_size"},
-		{"limits overlap high", func(app, p map[string]any) { limitsSection(app)["max_chunk_overlap"] = 101 }, "max_chunk_overlap"},
 		{"provider type", func(app, p map[string]any) { serverSection(app)["provider"] = 1 }, "compression.server.provider"},
 		{"provider enum", func(app, p map[string]any) { serverSection(app)["provider"] = "remote" }, "compression.server.provider"},
 		{"endpoint type", func(app, p map[string]any) { serverSection(app)["endpoint"] = 5 }, "compression.server.endpoint"},

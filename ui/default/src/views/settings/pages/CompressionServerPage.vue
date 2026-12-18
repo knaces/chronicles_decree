@@ -63,8 +63,6 @@ interface CompressionServerDraft {
   force_tokens_json: string;
   max_keep_turns: string;
   max_min_chars: string;
-  max_chunk_size: string;
-  max_chunk_overlap: string;
   allow_opt_out: boolean;
   allowed_profiles: string[];
   custom_rate_min: string;
@@ -103,8 +101,6 @@ function fromValues(serverConfig: Record<string, unknown> | null): CompressionSe
     force_tokens_json: JSON.stringify(Array.isArray(server.force_tokens) ? server.force_tokens : [], null, 2),
     max_keep_turns: num(limits.max_keep_turns),
     max_min_chars: num(limits.max_min_chars),
-    max_chunk_size: num(limits.max_chunk_size),
-    max_chunk_overlap: num(limits.max_chunk_overlap),
     allow_opt_out: scope.allow_opt_out !== false,
     allowed_profiles: Array.isArray(scope.allowed_profiles)
       ? scope.allowed_profiles.filter((entry): entry is string => typeof entry === 'string')
@@ -159,8 +155,6 @@ const NUMERIC_FIELDS: readonly NumericField[] = [
   { key: 'max_per_scan', label: 'Max per scan', min: 1, integer: true, target: 'server', apiKey: 'max_per_scan' },
   { key: 'max_keep_turns', label: 'Max keep turns', min: 0, integer: true, target: 'limits', apiKey: 'max_keep_turns' },
   { key: 'max_min_chars', label: 'Max min chars', min: 0, integer: true, target: 'limits', apiKey: 'max_min_chars' },
-  { key: 'max_chunk_size', label: 'Max chunk size', min: 1, integer: true, target: 'limits', apiKey: 'max_chunk_size' },
-  { key: 'max_chunk_overlap', label: 'Max chunk overlap', min: 0, max: 100, integer: true, target: 'limits', apiKey: 'max_chunk_overlap' },
   { key: 'custom_rate_min', label: 'Custom rate min', min: 0, max: 1, integer: false, target: 'scope', apiKey: 'custom_rate_min' },
   { key: 'custom_rate_max', label: 'Custom rate max', min: 0, max: 1, integer: false, target: 'scope', apiKey: 'custom_rate_max' },
 ];

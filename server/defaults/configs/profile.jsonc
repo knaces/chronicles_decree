@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "7",
+  "version": "8",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -129,18 +129,10 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          // Browser worker knobs (profile-owned).
-          "enabled": { "type": "boolean" },
-          "profile": { "type": "string", "enum": ["off", "light", "balanced", "strong", "custom"] },
-          "rate": { "type": "number", "minimum": 0, "maximum": 1 },
+          // Server compression opt-in, allowed per-user server options, and
+          // scan thresholds (within the admin-set application policy).
           "keep_turns": { "type": "integer", "minimum": 0 },
           "min_chars": { "type": "integer", "minimum": 0 },
-          "chunk_size": { "type": "integer", "minimum": 1 },
-          "chunk_overlap": { "type": "integer", "minimum": 0, "maximum": 100 },
-          "model": { "type": "string" },
-          "quantize": { "type": "string" },
-          // Server-compression opt-in and allowed per-user server options
-          // (within the admin-set application scope).
           "use_server": { "type": "boolean" },
           "server_profile": { "type": "string", "enum": ["off", "light", "balanced", "strong", "custom"] },
           "server_rate": { "type": "number", "minimum": 0, "maximum": 1 }
@@ -337,15 +329,8 @@
       "character": { "template": "", "schema": "" }
     },
     "compression": {
-      "enabled": true,
-      "profile": "balanced",
-      "rate": 0.65,
       "keep_turns": 8,
       "min_chars": 80,
-      "chunk_size": 256,
-      "chunk_overlap": 20,
-      "model": "Xenova/distilroberta-base",
-      "quantize": "auto",
       "use_server": true,
       "server_profile": "balanced",
       "server_rate": 0.65

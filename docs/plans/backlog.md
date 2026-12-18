@@ -7,8 +7,8 @@
 | Topic | Decision | State |
 |---|---|---|
 | Outbox scope | Outbox covers action streams and UI-state writes/deletes; other mutations (records/library/profile/admin/media/settings CRUD, uploads) are validated direct RPCs through the facade. Full-CRUD outbox requires a result-wait contract and stays unscheduled. `blueprint.md` reconciled. | Decided (doc reconciled) |
-| Browser compression worker | Retract; server-side compression (companion/heuristic) only. Remove browser profile knobs, UI fields, browser-only HTTP lease/write routes; keep server-internal lease/CAS and profile opt-in/threshold keys. Stale stored profile leaves need unit reimport/reset (no shim). | Frozen -> [compression-retraction.md](compression-retraction.md) |
-| Universe entity image action + D-110 image row edits | Freeze `POST /universes/{id}/actions` and the five chat image row routes/methods/semantics/UI wiring. Defaults: only prompt/negative/focus editable; root-with-variants single delete 409 (use group-delete); queued/generating row mutations 409; mixed row/image move neighbors; nullable anchor detach; group-delete target revision; regenerate-in-place deferred. | Frozen -> [universe-actions-image-rows.md](universe-actions-image-rows.md) |
+| Browser compression worker | Retracted; server-side compression (companion/heuristic) only. Browser profile knobs, UI fields, browser-only HTTP lease/write routes removed; server-internal lease/CAS and profile opt-in/threshold keys kept; profile catalog v8 (stale stored compression leaves need unit reimport/reset; no shim). | Implemented -> [compression-retraction.md](../archive/plans/compression-retraction.md) |
+| Universe entity image action + D-110 image row edits | Implemented `POST /universes/{id}/actions` + universe UI image generation/cancel, and the five chat image row routes/managers (prompt/negative/focus metadata, anchor set/detach, move by row/image neighbor, leaf delete, group delete) with CAS/active-row/root-with-variants guards + bytes compensation; regenerate-in-place deferred. | Implemented -> [universe-actions-image-rows.md](../archive/plans/universe-actions-image-rows.md) |
 | Shared-folder writes | Drop; shared drop folders stay read-only (list/read); no write/import/export routes. | Dropped (`docs/dropped.md`) |
 | PWA / mobile packaging | Drop; desktop multi-window SharedWorker app, no manifest/service worker. | Dropped (`docs/dropped.md`) |
 | Shared label-help copy system | Drop; per-field inline help + vendor tooltips + tour/shortcut help cover it. | Dropped (`docs/dropped.md`) |
@@ -21,10 +21,7 @@
 
 ## Ready plans
 
-| Plan | Scope |
-|---|---|
-| [universe-actions-image-rows.md](universe-actions-image-rows.md) | Universe `POST /universes/{id}/actions` + UI entity image generate; D-110 chat image update/delete/group-delete/move/anchor routes, methods, UI. |
-| [compression-retraction.md](compression-retraction.md) | Remove browser compression worker profile knobs/UI/HTTP routes; keep server pipeline. |
+- none; pick the next item below and freeze its contract first.
 
 ## Backlog (unscheduled)
 
@@ -44,6 +41,7 @@
 | Favorites/tags/sorts (D-164/D-165) | Entity favorites model/routes, list query params/filter/sort, UI. |
 | Gallery UX (D-088) | Bulk import, bulk tags/presets, reorder, history. |
 | Static image host/links (D-113) | Public/static assets + stable shareable URL contract (private bytes routes exist). |
+| Image regenerate-in-place (D-110 remaining) | True in-place overwrite preserving/rebuilding variant semantics; variant rows via `image.regenerate` remain the current path. |
 | Entity CRUD affordances | Entity duplicate/reset; quick-reply bundle kind/import-export; connection duplicate; account display name/note; admin backup download/restore-cancel/SQLite summary. |
 | Party target-flow seams (`party.md` unverified) | Grouped-reaction ordered `parent_ids`, empty/suppressed-main reaction suppression, stage progress counts. |
 | Lore compression writer | Lore entries have `Compressed` render field but no server writer (compressor scans chat rows only). |
@@ -56,7 +54,7 @@
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
 | Release tag/publish | Deferred until user requests. |
-| Remediation residual | Intentional allowlisted UI list migrations (2 hand-rolled listboxes), mock simplifications, universe image route (now frozen above). |
+| Remediation residual | Intentional allowlisted UI list migrations (2 hand-rolled listboxes), mock simplifications. |
 
 ## Dropped / retracted (not planned)
 

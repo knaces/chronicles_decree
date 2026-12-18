@@ -70,4 +70,28 @@ describe('EntityGallery vendor FileUpload', () => {
       note: '',
     });
   });
+
+  it('enables image generation for universes and submits through the media store', async () => {
+    h.media!.generate = vi.fn(async () => ({ ok: true, value: 'mk:1' }));
+    const wrapper = mount(EntityGallery, {
+      props: { kind: 'universes', entityId: 'u1' },
+      global: { plugins: [openVueTestPlugin] },
+    });
+    await nextTick();
+    const promptInput = wrapper.find('#gallery-gen-u1');
+    expect(promptInput.exists()).toBe(true);
+    await promptInput.setValue('A lantern-lit tavern exterior');
+
+    const generateButtons = wrapper
+      .findAll('button')
+      .filter((button) => button.text().trim() === 'Generate image');
+    const generateButton = generateButtons[generateButtons.length - 1];
+    expect(generateButton).toBeTruthy();
+    await generateButton!.trigger('click');
+    await nextTick();
+
+    expect(h.media!.generate).toHaveBeenCalledWith('universes', 'u1', {
+      prompt: 'A lantern-lit tavern exterior',
+    });
+  });
 });

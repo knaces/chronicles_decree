@@ -7,6 +7,7 @@
 import http from 'node:http';
 import { createMockHandler, resetMockState, registeredRouteIds } from './mock-api.mjs';
 import { state as mockState } from './mock-state.mjs';
+import { addChatRow } from './mock-chat.mjs';
 import {
   routeTable,
   getSchema,
@@ -279,6 +280,54 @@ async function waitForJob(jobId, timeoutMs = 5000) {
   throw new Error(`job ${jobId} did not settle`);
 }
 
+async function newFixtureChat(name) {
+  const res = await request('POST', '/chats', {
+    body: {
+      name,
+      universe_id: 'u1',
+      scenario: 'A Rainy Evening',
+      connection_id: 'conn1',
+      promptbook_refs: [],
+      greeting_index: 0,
+    },
+  });
+  if (res.status !== 200 || !res.body?.chat?.id) {
+    throw new Error(`fixture chat create failed: ${res.status} ${res.text.slice(0, 200)}`);
+  }
+  return mockState.chats[res.body.chat.id];
+}
+
+function pushFixtureImage(chat, id, position, bytes, overrides = {}) {
+  const now = Date.now();
+  const image = {
+    id,
+    position,
+    anchor_turn_id: chat.rows[0]?.id ?? null,
+    variant_of: '',
+    status: 'ready',
+    origin: 'scene',
+    prompt: `fixture prompt ${id}`,
+    negative: '',
+    focus: '',
+    width: 256,
+    height: 256,
+    seed: 1,
+    steps: 4,
+    cfg: 7,
+    provider: 'mock',
+    model: 'mock-image',
+    mime: 'image/png',
+    error: '',
+    created_at: now,
+    updated_at: now,
+    revision: 1,
+    _bytes: Buffer.from(bytes),
+    ...overrides,
+  };
+  chat.images.push(image);
+  return image;
+}
+
 const server = http.createServer((req, res) => {
   if (mockHandler(req, res)) return;
   res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -450,7 +499,7 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.provider === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '7' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '8' &&
       defaults.body.defines.length === 5 &&
       Array.isArray(defaults.body.provenance) &&
       defaults.body.provenance.length > 0 &&
@@ -466,7 +515,7 @@ async function main() {
       effective.body.values.chat.connection_id === 'conn1' &&
       effective.body.values.image.connection_id === 'conn3' &&
       effective.body.values.guided.connection_id === 'conn2' &&
-      effective.body.values.compression.profile === 'balanced',
+      effective.body.values.compression.server_profile === 'balanced',
   );
   assertSchema('ProfileEffectiveResponseSchema', effective.body);
   const profile0 = await request('GET', '/profile/config');
@@ -2025,7 +2074,7 @@ async function main() {
   });
   check('DELETE missing starred note ok', starDelMissing.status === 200);
 
-  // 8. Commands + compression lease/write ------------------------------------
+  // 8. Commands ---------------------------------------------------------------
   const storeGet = await request('POST', '/chats/c1/commands', { body: { text: '/store demo.stats stats hero get' } });
   check(
     '/store get returns seeded record',
@@ -2051,28 +2100,24 @@ async function main() {
   check('/search command is ui_only', cmdUi.status === 200 && cmdUi.body.kind === 'ui_only');
   const cmdLastreply = await request('POST', '/chats/c1/commands', { body: { text: '/lastreply universe text' } });
   expectError('/lastreply composer -> 403 forbidden', cmdLastreply, 403, 'forbidden');
-
-  const c1Now = await request('GET', '/chats/c1/state');
-  const r2Text = c1Now.body.rows.find((r) => r.id === 'r2').text;
-  const lease = await request('POST', '/chats/c1/turns/r2/compression-lease', { body: { owner: 'worker-a', ttl_ms: 60000 } });
-  check('POST compression-lease grants token', lease.status === 200 && typeof lease.body.token === 'string' && lease.body.expires_at > Date.now());
-  assertSchema('PromptCompressionLeaseResponseSchema', lease.body);
-  const leaseConflict = await request('POST', '/chats/c1/turns/r2/compression-lease', { body: { owner: 'worker-b', ttl_ms: 60000 } });
-  expectError('POST compression-lease other owner -> 409', leaseConflict, 409, 'conflict');
-  const leaseRefresh = await request('POST', '/chats/c1/turns/r2/compression-lease', { body: { owner: 'worker-a', ttl_ms: 60000 } });
-  check('POST compression-lease same owner refreshes token', leaseRefresh.status === 200 && leaseRefresh.body.token !== lease.body.token);
-  const compressedWrong = await request('PUT', '/chats/c1/turns/r2/compressed', {
-    body: { source: r2Text, text: 'Compressed text', lease_token: 'wrong' },
-  });
-  check('PUT compressed wrong lease -> 204 no-op', compressedWrong.status === 204 && compressedWrong.text === '');
-  const compressed = await request('PUT', '/chats/c1/turns/r2/compressed', {
-    body: { source: r2Text, text: 'Compressed text', lease_token: leaseRefresh.body.token, model: 'mock' },
-  });
-  check('PUT compressed valid lease -> 204', compressed.status === 204 && compressed.text === '');
-  const compressCmd = await request('POST', '/chats/c1/commands', { body: { text: '/compress r2 Another compressed' } });
-  check('compress command on compressed row is toast not written', compressCmd.status === 200 && compressCmd.body.kind === 'toast' && compressCmd.body.data.written === false);
-  const release = await request('DELETE', '/chats/c1/turns/r2/compression-lease', { body: { token: leaseRefresh.body.token } });
-  check('DELETE compression-lease releases', release.status === 200 && release.body && Object.keys(release.body).length === 0);
+  const compressCmd = await request('POST', '/chats/c1/commands', { body: { text: '/compress r2 First compressed' } });
+  check(
+    '/compress writes committed row compressed text',
+    compressCmd.status === 200 &&
+      compressCmd.body.kind === 'row_change' &&
+      compressCmd.body.data.row_id === 'r2' &&
+      compressCmd.body.data.field === 'compressed_text' &&
+      compressCmd.body.data.written === true,
+  );
+  assertSchema('CommandsResultSchema', compressCmd.body);
+  const compressAgain = await request('POST', '/chats/c1/commands', { body: { text: '/compress r2 Another compressed' } });
+  check(
+    '/compress on already compressed row is toast not written',
+    compressAgain.status === 200 &&
+      compressAgain.body.kind === 'toast' &&
+      compressAgain.body.data.written === false,
+  );
+  assertSchema('CommandsResultSchema', compressAgain.body);
 
   // 9. Actions / jobs / SSE --------------------------------------------------
   const missingKey = await request('POST', '/chats/c1/actions', { body: { type: 'send', payload: { text: 'no key' } } });
@@ -2434,6 +2479,69 @@ async function main() {
     charMediaAfter.status === 200 && charMediaAfter.body.assets.some((a) => a.id === charImageFrames[charImageFrames.length - 1].data.outcome.asset_id),
   );
 
+  // Universe owner actions SSE + gallery asset (Part A)
+  const universeMissingAction = await request('POST', '/universes/missing/actions', {
+    headers: { 'Idempotency-Key': 'smoke-universe-missing' },
+    body: { type: 'image.generate', payload: { prompt: 'x' } },
+  });
+  expectError('POST universe action missing universe -> 404', universeMissingAction, 404, 'not_found');
+  const universeBogusAction = await request('POST', '/universes/u1/actions', {
+    headers: { 'Idempotency-Key': 'smoke-universe-bogus' },
+    body: { type: 'bogus', payload: {} },
+  });
+  expectError('POST universe action unknown type -> 400', universeBogusAction, 400, 'validation');
+  const universeImageStart = await fetchSse('/universes/u1/actions', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'smoke-universe-image-1' },
+    body: { type: 'image.generate', payload: { width: 128, height: 128 } },
+  });
+  check('POST /universes/u1/actions SSE status 200', universeImageStart.response.status === 200 && universeImageStart.reader);
+  const universeImageFrames = await universeImageStart.reader.all(8000);
+  assertEventSequence('universe image stream', universeImageFrames);
+  const universeArtifact = universeImageFrames.find((f) => f.event === 'artifact' && f.data.kind === 'entity_image');
+  const universeDone = universeImageFrames[universeImageFrames.length - 1];
+  check(
+    'universe image stream emits entity_image artifact + universe job outcome',
+    universeImageFrames[0].event === 'start' &&
+      universeImageFrames[0].data.operation === 'entity_image' &&
+      Boolean(universeArtifact) &&
+      universeArtifact.data.row.mime === 'image/png' &&
+      universeDone.event === 'job_done' &&
+      universeDone.data.outcome.entity_kind === 'universe' &&
+      universeDone.data.outcome.entity_id === 'u1' &&
+      universeDone.data.outcome.prompt === 'Illustration of The Ember Tavern: Seed demo universe' &&
+      typeof universeDone.data.outcome.asset_id === 'string',
+  );
+  const universeMediaAfter = await request('GET', '/universes/u1/media');
+  check(
+    'universe image job adds universe media asset',
+    universeMediaAfter.status === 200 &&
+      universeMediaAfter.body.assets.some((a) => a.id === universeDone.data.outcome.asset_id),
+  );
+  const universeJob = await request('GET', `/jobs/${universeDone.data.job_id}`);
+  check(
+    'universe image job view kind entity_image owner universe',
+    universeJob.status === 200 &&
+      universeJob.body.kind === 'entity_image' &&
+      universeJob.body.state === 'done' &&
+      universeJob.body.owner.kind === 'universe' &&
+      universeJob.body.owner.id === 'u1',
+  );
+  assertSchema('JobResponseSchema', universeJob.body, 'universe entity image');
+  const universeCancel = await request('POST', '/universes/u1/actions', {
+    headers: { 'Idempotency-Key': 'smoke-universe-cancel-1' },
+    body: { type: 'cancel', payload: {} },
+  });
+  check(
+    'universe cancel noop returns 202 ActionResponse',
+    universeCancel.status === 202 &&
+      universeCancel.body.type === 'cancel' &&
+      universeCancel.body.owner.kind === 'universe' &&
+      universeCancel.body.state === 'done' &&
+      universeCancel.body.outcome.noop === true,
+  );
+  assertSchema('ActionResponseSchema', universeCancel.body, 'universe cancel');
+
   // JSON 202 action submission + branching + row ops + chat delete
   const rowChat = await request('POST', '/chats', {
     body: {
@@ -2489,6 +2597,368 @@ async function main() {
   check('DELETE chat row removes greeting boundary turn', rowDel.status === 200);
   const rowState3 = await request('GET', `/chats/${rowChatId}/state`);
   check('row delete left empty row list', rowState3.body.rows.length === 0);
+
+  // D-110 chat image row routes: update/anchor/move/delete/group-delete
+  const imgChat = await newFixtureChat('Image Row Ops Chat');
+  const imgChatId = imgChat.id;
+  const imgRowR0 = addChatRow(imgChat, { position: 500, role: 'user', author: 'Traveller', text: 'r0 boundary' });
+  const imgRowR1 = addChatRow(imgChat, { position: 1500, role: 'user', author: 'Traveller', text: 'r1 boundary' });
+  const imgRowA2 = addChatRow(imgChat, { position: 2500, role: 'assistant', author: 'Assistant', text: 'a2 non-boundary' });
+  const imgRowTop = addChatRow(imgChat, { position: 10000, role: 'assistant', author: 'Assistant', text: 'rTop' });
+  const imgRoot = pushFixtureImage(imgChat, 'img-root', 3500, pngBytes);
+  const imgRootAnchor = imgRoot.anchor_turn_id;
+  const imgOther = pushFixtureImage(imgChat, 'img-other', 4500, pngBytes);
+  const imgVariant = pushFixtureImage(imgChat, 'img-variant', 5500, pngBytes, { variant_of: 'img-root' });
+  const imgPath = (id) => `/chats/${imgChatId}/images/${id}`;
+
+  const imgUpdate = await request('PUT', imgPath('img-root'), {
+    body: { expected_revision: 1, prompt: '  new prompt  ', negative: ' new neg ', focus: ' new focus ' },
+  });
+  check(
+    'PUT chat image replaces trimmed metadata + bumps revision',
+    imgUpdate.status === 200 &&
+      imgUpdate.body.id === 'img-root' &&
+      imgUpdate.body.prompt === 'new prompt' &&
+      imgUpdate.body.negative === 'new neg' &&
+      imgUpdate.body.focus === 'new focus' &&
+      imgUpdate.body.revision === 2 &&
+      imgUpdate.body.position === 3500 &&
+      imgUpdate.body.anchor_turn_id === imgRootAnchor,
+  );
+  assertSchema('ChatImageResponseSchema', imgUpdate.body, 'image update');
+  const imgUpdateStale = await request('PUT', imgPath('img-root'), {
+    body: { expected_revision: 1, prompt: 'stale', negative: '', focus: '' },
+  });
+  expectError('PUT chat image stale -> 409 conflict', imgUpdateStale, 409, 'conflict');
+  check(
+    'stale chat image update carries current row',
+    imgUpdateStale.body.current &&
+      imgUpdateStale.body.current.id === 'img-root' &&
+      imgUpdateStale.body.current.revision === 2 &&
+      imgUpdateStale.body.current.prompt === 'new prompt',
+  );
+  const imgUpdateUnknown = await request('PUT', imgPath('img-root'), {
+    body: { expected_revision: 2, prompt: 'x', negative: '', focus: '', width: 512 },
+  });
+  expectError('PUT chat image immutable/unknown field -> 400', imgUpdateUnknown, 400, 'validation');
+  const imgUpdateMissing = await request('PUT', imgPath('missing'), {
+    body: { expected_revision: 1, prompt: 'x', negative: '', focus: '' },
+  });
+  expectError('PUT missing chat image -> 404', imgUpdateMissing, 404, 'not_found');
+  const imgUpdateMissingChat = await request('PUT', '/chats/missing/images/img-root', {
+    body: { expected_revision: 2, prompt: 'x', negative: '', focus: '' },
+  });
+  expectError('PUT chat image missing chat -> 404', imgUpdateMissingChat, 404, 'not_found');
+
+  const imgAnchorPath = `${imgPath('img-root')}/anchor`;
+  const imgAnchorNonBoundary = await request('PUT', imgAnchorPath, {
+    body: { expected_revision: 2, anchor_turn_id: imgRowA2.id },
+  });
+  expectError('PUT chat image non-boundary anchor -> 400', imgAnchorNonBoundary, 400, 'validation');
+  const imgAnchorMissingRow = await request('PUT', imgAnchorPath, {
+    body: { expected_revision: 2, anchor_turn_id: 'missing-row' },
+  });
+  expectError('PUT chat image missing anchor row -> 404', imgAnchorMissingRow, 404, 'not_found');
+  const imgAnchorEmpty = await request('PUT', imgAnchorPath, {
+    body: { expected_revision: 2, anchor_turn_id: '   ' },
+  });
+  expectError('PUT chat image empty anchor -> 400', imgAnchorEmpty, 400, 'validation');
+  const imgAnchorUnknown = await request('PUT', imgAnchorPath, {
+    body: { expected_revision: 2, anchor_turn_id: imgRowR0.id, extra: true },
+  });
+  expectError('PUT chat image anchor unknown field -> 400', imgAnchorUnknown, 400, 'validation');
+  const imgAnchorDetach = await request('PUT', imgAnchorPath, {
+    body: { expected_revision: 2, anchor_turn_id: null },
+  });
+  check(
+    'PUT chat image detach anchor writes null + bumps revision',
+    imgAnchorDetach.status === 200 &&
+      imgAnchorDetach.body.anchor_turn_id === null &&
+      imgAnchorDetach.body.revision === 3,
+  );
+  assertSchema('ChatImageResponseSchema', imgAnchorDetach.body, 'image anchor detach');
+  const imgAnchorSet = await request('PUT', imgAnchorPath, {
+    body: { expected_revision: 3, anchor_turn_id: imgRowR1.id },
+  });
+  check(
+    'PUT chat image re-anchor to boundary row',
+    imgAnchorSet.status === 200 &&
+      imgAnchorSet.body.anchor_turn_id === imgRowR1.id &&
+      imgAnchorSet.body.revision === 4,
+  );
+  const imgAnchorStale = await request('PUT', imgAnchorPath, {
+    body: { expected_revision: 3, anchor_turn_id: imgRowR0.id },
+  });
+  expectError('PUT chat image anchor stale -> 409', imgAnchorStale, 409, 'conflict');
+  check(
+    'stale anchor conflict carries current row',
+    imgAnchorStale.body.current &&
+      imgAnchorStale.body.current.revision === 4 &&
+      imgAnchorStale.body.current.anchor_turn_id === imgRowR1.id,
+  );
+
+  const imgMovePath = `${imgPath('img-root')}/move`;
+  const imgMoveNoNeighbor = await request('POST', imgMovePath, { body: { expected_revision: 4 } });
+  expectError('POST chat image move missing neighbors -> 400', imgMoveNoNeighbor, 400, 'validation');
+  const imgMoveSelf = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, before: { kind: 'image', id: 'img-root' } },
+  });
+  expectError('POST chat image move self neighbor -> 400', imgMoveSelf, 400, 'validation');
+  const imgMoveSame = await request('POST', imgMovePath, {
+    body: {
+      expected_revision: 4,
+      before: { kind: 'row', id: imgRowR0.id },
+      after: { kind: 'row', id: imgRowR0.id },
+    },
+  });
+  expectError('POST chat image move same neighbors -> 400', imgMoveSame, 400, 'validation');
+  const imgMoveBogusKind = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, before: { kind: 'bogus', id: imgRowR0.id } },
+  });
+  expectError('POST chat image move bogus kind -> 400', imgMoveBogusKind, 400, 'validation');
+  const imgMoveBlankId = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, before: { kind: 'row', id: '   ' } },
+  });
+  expectError('POST chat image move blank neighbor id -> 400', imgMoveBlankId, 400, 'validation');
+  const imgMoveUnknown = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, before: { kind: 'row', id: imgRowR0.id, extra: 1 } },
+  });
+  expectError('POST chat image move unknown field -> 400', imgMoveUnknown, 400, 'validation');
+  const imgMoveMissingRow = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, before: { kind: 'row', id: 'missing-row' } },
+  });
+  expectError('POST chat image move missing row neighbor -> 404', imgMoveMissingRow, 404, 'not_found');
+  const imgMoveMissingImage = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, before: { kind: 'image', id: 'missing-image' } },
+  });
+  expectError('POST chat image move missing image neighbor -> 404', imgMoveMissingImage, 404, 'not_found');
+  const imgMoveMissingTarget = await request('POST', imgPath('missing') + '/move', {
+    body: { expected_revision: 1, before: { kind: 'row', id: imgRowR0.id } },
+  });
+  expectError('POST chat image move missing target -> 404', imgMoveMissingTarget, 404, 'not_found');
+  const imgMoveStale = await request('POST', imgMovePath, {
+    body: { expected_revision: 3, before: { kind: 'row', id: imgRowTop.id } },
+  });
+  expectError('POST chat image move stale -> 409', imgMoveStale, 409, 'conflict');
+  check(
+    'stale move conflict carries current row',
+    imgMoveStale.body.current &&
+      imgMoveStale.body.current.revision === 4 &&
+      imgMoveStale.body.current.position === 3500,
+  );
+  const imgMoveRowCollision = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, before: { kind: 'row', id: imgRowR1.id } },
+  });
+  expectError('POST chat image move chat-row collision -> 409', imgMoveRowCollision, 409, 'conflict');
+  check(
+    'chat-row collision exposes position + existing_row only',
+    imgMoveRowCollision.body.position === 2500 &&
+      imgMoveRowCollision.body.existing_row === imgRowA2.id &&
+      !('existing_source' in imgMoveRowCollision.body) &&
+      !('current' in imgMoveRowCollision.body),
+  );
+  const imgMoveImageCollision = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, after: { kind: 'image', id: 'img-variant' } },
+  });
+  expectError('POST chat image move image collision -> 409', imgMoveImageCollision, 409, 'conflict');
+  check(
+    'image collision exposes position + existing_source chat_image only',
+    imgMoveImageCollision.body.position === 4500 &&
+      imgMoveImageCollision.body.existing_source === 'chat_image' &&
+      !('existing_row' in imgMoveImageCollision.body) &&
+      !('current' in imgMoveImageCollision.body),
+  );
+  const imgMoveNegative = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, after: { kind: 'row', id: imgRowR0.id } },
+  });
+  expectError('POST chat image move negative computed position -> 400', imgMoveNegative, 400, 'validation');
+  const imgMoveOrder = await request('POST', imgMovePath, {
+    body: {
+      expected_revision: 4,
+      before: { kind: 'image', id: 'img-variant' },
+      after: { kind: 'row', id: imgRowA2.id },
+    },
+  });
+  expectError('POST chat image move unordered neighbors -> 400', imgMoveOrder, 400, 'validation');
+  const imgRowGapA = addChatRow(imgChat, { position: 20000, role: 'assistant', author: 'Assistant', text: 'gap A' });
+  const imgRowGapB = addChatRow(imgChat, { position: 20001, role: 'assistant', author: 'Assistant', text: 'gap B' });
+  const imgMoveGap = await request('POST', imgMovePath, {
+    body: {
+      expected_revision: 4,
+      before: { kind: 'row', id: imgRowGapA.id },
+      after: { kind: 'row', id: imgRowGapB.id },
+    },
+  });
+  expectError('POST chat image move gap <= 1 -> 400', imgMoveGap, 400, 'validation');
+  const imgMoveEqualCurrent = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, before: { kind: 'row', id: imgRowA2.id } },
+  });
+  expectError('POST chat image move equal to current -> 400', imgMoveEqualCurrent, 400, 'validation');
+
+  const imgMoveBefore = await request('POST', imgMovePath, {
+    body: { expected_revision: 4, before: { kind: 'row', id: imgRowTop.id } },
+  });
+  check(
+    'POST chat image move before neighbor sets +1000 position',
+    imgMoveBefore.status === 200 &&
+      imgMoveBefore.body.position === 11000 &&
+      imgMoveBefore.body.revision === 5 &&
+      imgMoveBefore.body.anchor_turn_id === imgRowR1.id,
+  );
+  assertSchema('ChatImageResponseSchema', imgMoveBefore.body, 'image move before');
+  const imgMoveAfter = await request('POST', imgMovePath, {
+    body: { expected_revision: 5, after: { kind: 'row', id: imgRowTop.id } },
+  });
+  check(
+    'POST chat image move after neighbor sets -1000 position',
+    imgMoveAfter.status === 200 && imgMoveAfter.body.position === 9000 && imgMoveAfter.body.revision === 6,
+  );
+  const imgMoveMidpoint = await request('POST', imgMovePath, {
+    body: {
+      expected_revision: 6,
+      before: { kind: 'row', id: imgRowA2.id },
+      after: { kind: 'image', id: 'img-other' },
+    },
+  });
+  check(
+    'POST chat image move both neighbors uses mixed midpoint',
+    imgMoveMidpoint.status === 200 &&
+      imgMoveMidpoint.body.position === 3500 &&
+      imgMoveMidpoint.body.revision === 7 &&
+      imgMoveMidpoint.body.anchor_turn_id === imgRowR1.id,
+  );
+  assertSchema('ChatImageResponseSchema', imgMoveMidpoint.body, 'image move midpoint');
+  const imgMovedBytes = await request('GET', imgPath('img-root') + '/bytes');
+  check(
+    'chat image move keeps bytes served',
+    imgMovedBytes.status === 200 && String(imgMovedBytes.headers.get('content-type') ?? '').startsWith('image/png'),
+  );
+  check(
+    'chat image move leaves neighbors untouched',
+    imgOther.position === 4500 && imgOther.revision === 1 && imgVariant.position === 5500 && imgVariant.revision === 1,
+  );
+
+  const delChat = await newFixtureChat('Image Delete Ops Chat');
+  const delChatId = delChat.id;
+  const delPath = (id) => `/chats/${delChatId}/images/${id}`;
+  const delRoot = pushFixtureImage(delChat, 'del-root', 1000, pngBytes);
+  const delV1 = pushFixtureImage(delChat, 'del-v1', 2000, pngBytes, { variant_of: 'del-root' });
+  const delV2 = pushFixtureImage(delChat, 'del-v2', 3000, pngBytes, { variant_of: 'del-root' });
+  const delOther = pushFixtureImage(delChat, 'del-other', 4000, pngBytes);
+
+  delOther.status = 'generating';
+  const activeUpdate = await request('PUT', delPath('del-other'), {
+    body: { expected_revision: 1, prompt: 'x', negative: '', focus: '' },
+  });
+  expectError('PUT active chat image -> 409', activeUpdate, 409, 'conflict');
+  check(
+    'active update conflict carries current generating row',
+    activeUpdate.body.current &&
+      activeUpdate.body.current.id === 'del-other' &&
+      activeUpdate.body.current.status === 'generating',
+  );
+  const activeDelete = await request('DELETE', delPath('del-other'), { body: { expected_revision: 1 } });
+  expectError('DELETE active chat image -> 409', activeDelete, 409, 'conflict');
+  check('active delete conflict carries current row', activeDelete.body.current && activeDelete.body.current.id === 'del-other');
+  const activeAnchor = await request('PUT', delPath('del-other') + '/anchor', {
+    body: { expected_revision: 1, anchor_turn_id: null },
+  });
+  expectError('PUT active chat image anchor -> 409', activeAnchor, 409, 'conflict');
+  const activeMove = await request('POST', delPath('del-other') + '/move', {
+    body: { expected_revision: 1, before: { kind: 'row', id: delChat.rows[0].id } },
+  });
+  expectError('POST active chat image move -> 409', activeMove, 409, 'conflict');
+  delRoot.status = 'queued';
+  const activeGroup = await request('POST', delPath('del-v1') + '/group-delete', {
+    body: { expected_revision: 1 },
+  });
+  expectError('POST group-delete with active member -> 409', activeGroup, 409, 'conflict');
+  check(
+    'active group-delete conflict carries the active member row',
+    activeGroup.body.current && activeGroup.body.current.id === 'del-root' && activeGroup.body.current.status === 'queued',
+  );
+  delRoot.status = 'ready';
+  delOther.status = 'ready';
+
+  const rootWithVariants = await request('DELETE', delPath('del-root'), {
+    body: { expected_revision: 1 },
+  });
+  expectError('DELETE root with variants -> 409', rootWithVariants, 409, 'conflict');
+  check(
+    'root-with-variants conflict carries current root',
+    rootWithVariants.body.current &&
+      rootWithVariants.body.current.id === 'del-root' &&
+      rootWithVariants.body.current.revision === 1,
+  );
+  const delStale = await request('DELETE', delPath('del-other'), { body: { expected_revision: 99 } });
+  expectError('DELETE chat image stale -> 409', delStale, 409, 'conflict');
+  check(
+    'stale delete conflict carries current row',
+    delStale.body.current && delStale.body.current.id === 'del-other' && delStale.body.current.revision === 1,
+  );
+  const delUnknown = await request('DELETE', delPath('del-other'), {
+    body: { expected_revision: 1, extra: true },
+  });
+  expectError('DELETE chat image unknown field -> 400', delUnknown, 400, 'validation');
+  const delNoBody = await request('DELETE', delPath('del-other'));
+  expectError('DELETE chat image missing body -> 400', delNoBody, 400, 'validation');
+  const delMissing = await request('DELETE', delPath('missing'), { body: { expected_revision: 1 } });
+  expectError('DELETE missing chat image -> 404', delMissing, 404, 'not_found');
+  const delMissingChat = await request('DELETE', '/chats/missing/images/del-other', {
+    body: { expected_revision: 1 },
+  });
+  expectError('DELETE chat image missing chat -> 404', delMissingChat, 404, 'not_found');
+
+  const delVariantOk = await request('DELETE', delPath('del-v1'), { body: { expected_revision: 1 } });
+  check('DELETE variant child image ok', delVariantOk.status === 200);
+  const delVariantBytes = await request('GET', delPath('del-v1') + '/bytes');
+  expectError('deleted chat image child bytes gone -> 404', delVariantBytes, 404, 'not_found');
+  const delRootBytes = await request('GET', delPath('del-root') + '/bytes');
+  check('variant child delete keeps root bytes', delRootBytes.status === 200);
+
+  const groupStale = await request('POST', delPath('del-other') + '/group-delete', {
+    body: { expected_revision: 99 },
+  });
+  expectError('POST group-delete stale target -> 409', groupStale, 409, 'conflict');
+  check(
+    'stale group-delete conflict carries target current row',
+    groupStale.body.current && groupStale.body.current.id === 'del-other' && groupStale.body.current.revision === 1,
+  );
+  const groupUnknown = await request('POST', delPath('del-other') + '/group-delete', {
+    body: { expected_revision: 1, extra: true },
+  });
+  expectError('POST group-delete unknown field -> 400', groupUnknown, 400, 'validation');
+  const groupMissing = await request('POST', delPath('missing') + '/group-delete', {
+    body: { expected_revision: 1 },
+  });
+  expectError('POST group-delete missing target -> 404', groupMissing, 404, 'not_found');
+  const groupMissingChat = await request('POST', '/chats/missing/images/del-v2/group-delete', {
+    body: { expected_revision: 1 },
+  });
+  expectError('POST group-delete missing chat -> 404', groupMissingChat, 404, 'not_found');
+  const groupOk = await request('POST', delPath('del-v2') + '/group-delete', {
+    body: { expected_revision: 1 },
+  });
+  check(
+    'POST group-delete returns deterministic deleted_ids order',
+    groupOk.status === 200 &&
+      Array.isArray(groupOk.body.deleted_ids) &&
+      groupOk.body.deleted_ids.join(',') === 'del-root,del-v2',
+  );
+  assertSchema('ChatImageGroupDeleteResponseSchema', groupOk.body, 'group delete');
+  const groupRootBytes = await request('GET', delPath('del-root') + '/bytes');
+  expectError('group-deleted root bytes gone -> 404', groupRootBytes, 404, 'not_found');
+  const groupV2Bytes = await request('GET', delPath('del-v2') + '/bytes');
+  expectError('group-deleted variant bytes gone -> 404', groupV2Bytes, 404, 'not_found');
+  const delOtherBytes = await request('GET', delPath('del-other') + '/bytes');
+  check('group-delete keeps unrelated image bytes', delOtherBytes.status === 200);
+  const delRemaining = await request('GET', `/chats/${delChatId}/images`);
+  check(
+    'group-delete leaves only unrelated image row',
+    delRemaining.status === 200 &&
+      delRemaining.body.images.length === 1 &&
+      delRemaining.body.images[0].id === 'del-other',
+  );
 
   const branch = await request('POST', '/chats/c1/branch', { body: { through_row_id: 'r5', name: 'Smoke Branch' } });
   check('POST /chats/c1/branch creates branch chat', branch.status === 200 && branch.body.chat.id && branch.body.chat.name === 'Smoke Branch' && branch.body.chat.revision === 1);

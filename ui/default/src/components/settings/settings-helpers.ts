@@ -61,7 +61,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
     slug: 'compression',
     label: 'Compression',
     group: 'behavior',
-    description: 'Browser compression worker settings.',
+    description: 'Server compression profile opt-in, server options, and scan thresholds.',
   },
   {
     slug: 'scroll',
@@ -905,46 +905,26 @@ export function sharedScopeLabel(scope: SharedScope | string): string {
 // --- Compression / image / queue validation ---------------------------------
 
 export function validateCompressionDraft(values: {
-  rate?: number | null;
   keep_turns?: number | null;
   min_chars?: number | null;
-  chunk_size?: number | null;
-  chunk_overlap?: number | null;
   server_rate?: number | null;
 }): string[] {
   const errors: string[] = [];
+  const rate = values.server_rate;
+  if (rate !== undefined && rate !== null) {
+    if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0 || rate > 1) {
+      errors.push('Server rate must be between 0 and 1');
+    }
+  }
   for (const [key, label] of [
-    ['rate', 'Rate'],
-    ['server_rate', 'Server rate'],
+    ['keep_turns', 'Keep turns'],
+    ['min_chars', 'Min chars'],
   ] as const) {
     const value = values[key];
     if (value === undefined || value === null) continue;
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
-      errors.push(`${label} must be between 0 and 1`);
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+      errors.push(`${label} must be zero or a positive whole number`);
     }
-  }
-  for (const [key, label, min] of [
-    ['keep_turns', 'Keep turns', 0],
-    ['min_chars', 'Min chars', 0],
-    ['chunk_size', 'Chunk size', 1],
-    ['chunk_overlap', 'Chunk overlap', 0],
-  ] as const) {
-    const value = values[key];
-    if (value === undefined || value === null) continue;
-    if (typeof value !== 'number' || !Number.isInteger(value) || value < min) {
-      errors.push(
-        min === 1
-          ? `${label} must be a positive whole number`
-          : `${label} must be zero or a positive whole number`,
-      );
-    }
-  }
-  if (
-    typeof values.chunk_overlap === 'number' &&
-    Number.isInteger(values.chunk_overlap) &&
-    values.chunk_overlap > 100
-  ) {
-    errors.push('Chunk overlap must be at most 100');
   }
   return errors;
 }

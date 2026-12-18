@@ -266,7 +266,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "4", "profile": "7", "scroll": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "4", "profile": "8", "scroll": "2"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -392,8 +392,11 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, scroll.Values, "scroll.connection.budget.mode", "simple")
 	assertPathValue(t, scroll.Values, "scroll.connection.budget.preset", "balanced")
 	assertPathValue(t, scroll.Values, "scroll.connection.cache.ttl_secs", float64(86400))
-	assertPathValue(t, profile.Values, "compression.profile", "balanced")
+	assertPathValue(t, profile.Values, "compression.keep_turns", float64(8))
+	assertPathValue(t, profile.Values, "compression.min_chars", float64(80))
 	assertPathValue(t, profile.Values, "compression.use_server", true)
+	assertPathValue(t, profile.Values, "compression.server_profile", "balanced")
+	assertPathValue(t, profile.Values, "compression.server_rate", 0.65)
 	assertPathValue(t, profile.Values, "party.user_character_id", "")
 	if book, ok := profile.Values["prompting"].(map[string]any)["promptbook"].([]any); !ok || len(book) != 0 {
 		t.Errorf("prompting.promptbook = %#v, want empty array", profile.Values["prompting"])
@@ -427,7 +430,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if u.ID != wantUnitIDs[i] {
 			t.Errorf("unit[%d] = %q, want %q", i, u.ID, wantUnitIDs[i])
 		}
-		wantVersion := "7"
+		wantVersion := "8"
 		if u.ID == "scroll" {
 			wantVersion = "2"
 		}

@@ -22,8 +22,9 @@ import {
 // Entity gallery section (universes / characters) over the real media store:
 // lists EntityMediaAssetResponse assets (`{id, mime, tags, note, size_bytes,
 // revision, ...}`), uploads files, edits tags/note with expected_revision,
-// deletes with confirm, and (characters only) queues an image.generate job.
-// Previews use galleryAssetUrl and fall back to a placeholder on load error.
+// deletes with confirm, and queues an image.generate job on the entity's
+// owner actions route. Previews use galleryAssetUrl and fall back to a
+// placeholder on load error.
 
 const props = defineProps<{
   kind: GalleryKind;
@@ -52,7 +53,9 @@ const assets = computed<GalleryAsset[]>(() => (active.value ? media.gallery.asse
 const loading = computed(() => active.value && media.gallery.loading);
 const busy = computed(() => active.value && media.gallery.busy);
 const title = computed(() => (props.kind === 'universes' ? 'Universe gallery' : 'Character gallery'));
-const canGenerate = computed(() => props.kind === 'characters');
+const canGenerate = computed(
+  () => props.kind === 'characters' || props.kind === 'universes',
+);
 const displayError = computed<string | null>(() => {
   if (uploadError.value) return uploadError.value;
   if (active.value && media.gallery.error) return media.gallery.error.message;

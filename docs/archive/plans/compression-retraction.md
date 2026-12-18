@@ -1,6 +1,6 @@
 # Browser compression worker retraction (frozen plan)
 
-**Status:** ready (Wave C implementation plan; decision frozen in Wave B). **Decision:** retract the unimplemented browser compression worker. Server-side compression (LLMLingua-2 companion sidecar when healthy, else pure-Go heuristic) is the only compression path. Remove browser-only profile knobs, UI fields, and the browser-only HTTP lease/compressed-write routes; keep the server-internal lease/CAS pipeline and the profile opt-in/scan-threshold keys.
+**Status:** completed (archived). **Decision:** retract the unimplemented browser compression worker. Server-side compression (LLMLingua-2 companion sidecar when healthy, else pure-Go heuristic) is the only compression path. Remove browser-only profile knobs, UI fields, and the browser-only HTTP lease/compressed-write routes; keep the server-internal lease/CAS pipeline and the profile opt-in/scan-threshold keys.
 
 ## Keep vs remove
 

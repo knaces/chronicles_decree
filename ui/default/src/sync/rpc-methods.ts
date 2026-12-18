@@ -6,6 +6,7 @@ import type {
   AdminAuditResponse,
   BundleImportResponse,
   ChatExtensionsResponse,
+  ChatImageGroupDeleteResponse,
   ChatImageResponse,
   ChatLorebook,
   ChatLorebookEntry,
@@ -223,6 +224,7 @@ export interface ActionSubmitResult {
 const ACTION_ROUTE_IDS = new Set([
   'chats.actions.submit',
   'characters.actions.submit',
+  'universes.actions.submit',
   'guided.actions.submit',
 ]);
 
@@ -243,6 +245,9 @@ function defaultActionGroup(
   }
   if (routeId === 'characters.actions.submit') {
     return `character:${String(routeParams.id ?? 'unknown')}:actions`;
+  }
+  if (routeId === 'universes.actions.submit') {
+    return `universe:${String(routeParams.id ?? 'unknown')}:actions`;
   }
   return `actions:${routeId}`;
 }
@@ -665,6 +670,54 @@ export function createRpcMethods(): (
           bytes,
           contentType: response.headers.get('content-type') ?? 'application/octet-stream',
         };
+      }
+      case 'images.update': {
+        const chatId = reqString(p, 'chatId');
+        const imageId = reqString(p, 'imageId');
+        const res = await requestRoute<ChatImageResponse>('chats.images.update', {
+          params: { id: chatId, imageID: imageId },
+          body: reqBody(p),
+        });
+        return mirrorSingleImage(res, chatId);
+      }
+      case 'images.move': {
+        const chatId = reqString(p, 'chatId');
+        const imageId = reqString(p, 'imageId');
+        const res = await requestRoute<ChatImageResponse>('chats.images.move', {
+          params: { id: chatId, imageID: imageId },
+          body: reqBody(p),
+        });
+        return mirrorSingleImage(res, chatId);
+      }
+      case 'images.anchor': {
+        const chatId = reqString(p, 'chatId');
+        const imageId = reqString(p, 'imageId');
+        const res = await requestRoute<ChatImageResponse>('chats.images.anchor', {
+          params: { id: chatId, imageID: imageId },
+          body: reqBody(p),
+        });
+        return mirrorSingleImage(res, chatId);
+      }
+      case 'images.delete': {
+        const chatId = reqString(p, 'chatId');
+        const imageId = reqString(p, 'imageId');
+        const res = await requestRoute('chats.images.delete', {
+          params: { id: chatId, imageID: imageId },
+          body: reqBody(p),
+        });
+        await db.images.delete([chatId, imageId]);
+        return res;
+      }
+      case 'images.groupDelete': {
+        const chatId = reqString(p, 'chatId');
+        const imageId = reqString(p, 'imageId');
+        const res = await requestRoute<ChatImageGroupDeleteResponse>('chats.images.groupDelete', {
+          params: { id: chatId, imageID: imageId },
+          body: reqBody(p),
+        });
+        const keys: Array<[string, string]> = res.deleted_ids.map((id) => [chatId, id]);
+        if (keys.length > 0) await db.images.bulkDelete(keys);
+        return res;
       }
       case 'rows.update': {
         const chatId = reqString(p, 'chatId');

@@ -1,7 +1,7 @@
 # Active plans
 
 ## Active
-- Wave C (frozen contracts, ready to implement): [universe-actions-image-rows.md](universe-actions-image-rows.md) -- `POST /universes/{id}/actions` + universe UI image generation and D-110 chat image row update/delete/group-delete/move/anchor routes/UI; [compression-retraction.md](compression-retraction.md) -- retract the browser compression worker (profile knobs, UI fields, browser-only HTTP lease/write routes) and keep server-side compression.
+- (none; pick the next item from [backlog.md](backlog.md).)
 
 ## Deferred
 - TTS execution (job kind priority/media path reserved only); release tag/publish decision.

@@ -5,7 +5,12 @@ import type { MediaRawUploadRequest, MediaUploadRequest } from '@/sync';
 import type { JsonObject, JsonValue } from '../contracts/common';
 import { routePath } from '../contracts/endpoints';
 import type {
+  ChatImageAnchorRequestStrict,
+  ChatImageGroupDeleteResponse,
+  ChatImageMoveNeighbor,
+  ChatImageMoveRequestStrict,
   ChatImageResponse,
+  ChatImageUpdateRequestStrict,
   EntityMediaAssetResponse,
   EntityMediaUpdateRequestStrict,
 } from '../contracts/wire.generated';
@@ -24,6 +29,12 @@ export type GalleryAsset = EntityMediaAssetResponse;
 export type ImageRow = ChatImageResponse;
 export type GalleryUploadRequest = MediaUploadRequest;
 export type GalleryRawUploadRequest = MediaRawUploadRequest;
+/** Editable image metadata fields written through `PUT /chats/{id}/images/{imageID}`. */
+export type ImageMetadataPatch = Partial<Pick<ImageRow, 'prompt' | 'negative' | 'focus'>>;
+export interface ImageMoveNeighbors {
+  before?: ChatImageMoveNeighbor | null;
+  after?: ChatImageMoveNeighbor | null;
+}
 
 export interface LightboxState {
   open: boolean;
@@ -230,6 +241,195 @@ export const useMediaStore = defineStore('media', () => {
     return res;
   }
 
+  function resolveChatTarget(
+    chatId?: string | null,
+  ): { chat: ReturnType<typeof useChatStore>; chatId: string } | null {
+    const chat = useChatStore();
+    const targetId = chatId ?? chat.activeChatId;
+    if (!targetId || chat.activeChatId !== targetId) return null;
+    return { chat, chatId: targetId };
+  }
+
+  function inspectorTargetError(
+    message = "Image is not available in this window's chat data",
+  ): UiError {
+    const ui: UiError = { message, code: 'not_found' };
+    inspector.error = ui;
+    return ui;
+  }
+
+  function recordInspectorFailure(
+    err: unknown,
+    chat: { resyncChat: () => Promise<unknown> } | null,
+  ): UiError {
+    const ui = toUiError(err);
+    inspector.error = ui;
+    if (ui.status === 409 && chat) void chat.resyncChat();
+    return ui;
+  }
+
+  /** Remove deleted ids from the lightbox snapshot and close a stale inspector. */
+  function pruneDeletedImages(ids: readonly string[]): void {
+    if (ids.length === 0) return;
+    const removed = new Set(ids);
+    if (inspector.imageId && removed.has(inspector.imageId)) closeInspector();
+    if (lightbox.images.length === 0) return;
+    const currentId = lightbox.images[lightbox.index]?.id ?? null;
+    const next = lightbox.images.filter((entry) => !removed.has(entry.id));
+    if (next.length === lightbox.images.length) return;
+    if (next.length === 0) {
+      closeLightbox();
+      return;
+    }
+    const keptIndex = currentId ? next.findIndex((entry) => entry.id === currentId) : -1;
+    if (keptIndex >= 0) {
+      lightbox.images = next;
+      lightbox.index = keptIndex;
+      return;
+    }
+    lightbox.images = next;
+    lightbox.index = clamp(lightbox.index, 0, next.length - 1);
+    resetTransform();
+  }
+
+  function clearInspectorError(): void {
+    inspector.error = null;
+  }
+
+  /** Replace editable metadata (prompt/negative/focus) with row-revision CAS. */
+  async function updateImage(
+    imageId: string,
+    patch: ImageMetadataPatch = {},
+    chatId?: string | null,
+  ): Promise<ActionResult<ImageRow>> {
+    const target = resolveChatTarget(chatId);
+    const row = target?.chat.images.find((entry) => entry.id === imageId);
+    if (!target || !row) return { ok: false, error: inspectorTargetError() };
+    const body: ChatImageUpdateRequestStrict = {
+      expected_revision: row.revision,
+      prompt: patch.prompt ?? row.prompt,
+      negative: patch.negative ?? row.negative,
+      focus: patch.focus ?? row.focus,
+    };
+    inspector.saving = true;
+    inspector.error = null;
+    try {
+      const updated = await sync.chats.updateImage(target.chatId, imageId, body);
+      if (inspector.imageId === updated.id) {
+        inspector.chatId = target.chatId;
+        inspector.draft = inspectorDraftFromImage(updated);
+      }
+      return { ok: true, value: updated };
+    } catch (err) {
+      return { ok: false, error: recordInspectorFailure(err, target.chat) };
+    } finally {
+      inspector.saving = false;
+    }
+  }
+
+  /** Set or detach (`null`) the row's boundary turn anchor with row-revision CAS. */
+  async function reanchorImage(
+    imageId: string,
+    anchorTurnId: string | null,
+    chatId?: string | null,
+  ): Promise<ActionResult<ImageRow>> {
+    const target = resolveChatTarget(chatId);
+    const row = target?.chat.images.find((entry) => entry.id === imageId);
+    if (!target || !row) return { ok: false, error: inspectorTargetError() };
+    const body: ChatImageAnchorRequestStrict = {
+      expected_revision: row.revision,
+      anchor_turn_id: anchorTurnId === null ? null : anchorTurnId.trim(),
+    };
+    inspector.saving = true;
+    inspector.error = null;
+    try {
+      const updated = await sync.chats.reanchorImage(target.chatId, imageId, body);
+      if (inspector.imageId === updated.id) {
+        inspector.chatId = target.chatId;
+        inspector.draft = { ...inspector.draft, anchor_turn_id: updated.anchor_turn_id ?? null };
+      }
+      return { ok: true, value: updated };
+    } catch (err) {
+      return { ok: false, error: recordInspectorFailure(err, target.chat) };
+    } finally {
+      inspector.saving = false;
+    }
+  }
+
+  /** Reposition one image row relative to a row or image neighbor with revision CAS. */
+  async function moveImage(
+    imageId: string,
+    neighbors: ImageMoveNeighbors,
+    chatId?: string | null,
+  ): Promise<ActionResult<ImageRow>> {
+    const target = resolveChatTarget(chatId);
+    const row = target?.chat.images.find((entry) => entry.id === imageId);
+    if (!target || !row) return { ok: false, error: inspectorTargetError() };
+    const body: ChatImageMoveRequestStrict = { expected_revision: row.revision };
+    if (neighbors.before) body.before = { kind: neighbors.before.kind, id: neighbors.before.id };
+    if (neighbors.after) body.after = { kind: neighbors.after.kind, id: neighbors.after.id };
+    inspector.saving = true;
+    inspector.error = null;
+    try {
+      const updated = await sync.chats.moveImage(target.chatId, imageId, body);
+      if (inspector.imageId === updated.id) inspector.chatId = target.chatId;
+      return { ok: true, value: updated };
+    } catch (err) {
+      return { ok: false, error: recordInspectorFailure(err, target.chat) };
+    } finally {
+      inspector.saving = false;
+    }
+  }
+
+  /** Delete one image row with explicit target revision CAS; prune local views. */
+  async function deleteImage(
+    imageId: string,
+    expectedRevision: number,
+    chatId?: string | null,
+  ): Promise<ActionResult<string>> {
+    const target = resolveChatTarget(chatId);
+    if (!target) return { ok: false, error: inspectorTargetError() };
+    inspector.saving = true;
+    inspector.error = null;
+    try {
+      await sync.chats.deleteImage(target.chatId, imageId, {
+        expected_revision: expectedRevision,
+      });
+      pruneDeletedImages([imageId]);
+      return { ok: true, value: imageId };
+    } catch (err) {
+      return { ok: false, error: recordInspectorFailure(err, target.chat) };
+    } finally {
+      inspector.saving = false;
+    }
+  }
+
+  /** Delete a variant group with target revision CAS; prune all returned ids. */
+  async function deleteImageGroup(
+    imageId: string,
+    expectedRevision: number,
+    chatId?: string | null,
+  ): Promise<ActionResult<string[]>> {
+    const target = resolveChatTarget(chatId);
+    if (!target) return { ok: false, error: inspectorTargetError() };
+    inspector.saving = true;
+    inspector.error = null;
+    try {
+      const res: ChatImageGroupDeleteResponse = await sync.chats.deleteImageGroup(
+        target.chatId,
+        imageId,
+        { expected_revision: expectedRevision },
+      );
+      const deleted = [...(res.deleted_ids ?? [])];
+      pruneDeletedImages(deleted);
+      return { ok: true, value: deleted };
+    } catch (err) {
+      return { ok: false, error: recordInspectorFailure(err, target.chat) };
+    } finally {
+      inspector.saving = false;
+    }
+  }
+
   // --- Entity gallery --------------------------------------------------------
 
   async function loadGallery(kind: GalleryKind, id: string): Promise<GalleryAsset[] | null> {
@@ -359,33 +559,28 @@ export const useMediaStore = defineStore('media', () => {
   }
 
   /**
-   * Submit an entity image.generate action. Only character owners register an
-   * action route (`characters.actions.submit`); universe image generation is
-   * not available on the server contract.
+   * Submit an entity image.generate action (`image.generate` on the entity's
+   * owner actions route, grouped `character:<id>:actions` / `universe:<id>:actions`).
    */
   async function generate(
     kind: GalleryKind,
     id: string,
     params: GalleryGenerateParams = {},
   ): Promise<ActionResult<string>> {
-    if (kind !== 'characters') {
-      const ui: UiError = {
-        message: 'Universe image generation is not available (no universe actions route)',
-        code: 'not_supported',
-      };
-      gallery.error = ui;
-      return { ok: false, error: ui };
-    }
     const payload: JsonObject = {};
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined) payload[key] = value;
     }
+    const isCharacter = kind === 'characters';
+    const options = {
+      group: `${isCharacter ? 'character' : 'universe'}:${id}:actions`,
+    };
     gallery.busy = true;
     gallery.error = null;
     try {
-      const res = await sync.characterImage(id, payload, {
-        group: `character:${id}:actions`,
-      });
+      const res = isCharacter
+        ? await sync.characterImage(id, payload, options)
+        : await sync.universeImage(id, payload, options);
       return { ok: true, value: res.messageKey };
     } catch (err) {
       const ui = toUiError(err);
@@ -452,6 +647,12 @@ export const useMediaStore = defineStore('media', () => {
     closeInspector,
     setInspectorField,
     regenerate,
+    updateImage,
+    reanchorImage,
+    moveImage,
+    deleteImage,
+    deleteImageGroup,
+    clearInspectorError,
     imageUrl,
     // gallery
     loadGallery,

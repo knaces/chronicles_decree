@@ -327,16 +327,15 @@ describe('guided override validation and form parsing', () => {
   });
 
   it('validates compression and queue drafts', () => {
-    expect(validateCompressionDraft({ rate: 2 })).toContain('Rate must be between 0 and 1');
-    expect(validateCompressionDraft({ rate: 0.5, server_rate: 0.4 })).toEqual([]);
+    expect(validateCompressionDraft({})).toEqual([]);
+    expect(validateCompressionDraft({ server_rate: null, keep_turns: null, min_chars: null })).toEqual([]);
+    expect(validateCompressionDraft({ server_rate: 2 })).toContain('Server rate must be between 0 and 1');
+    expect(validateCompressionDraft({ server_rate: 0.4, keep_turns: 8, min_chars: 80 })).toEqual([]);
     expect(validateCompressionDraft({ keep_turns: -1 })).toContain(
       'Keep turns must be zero or a positive whole number',
     );
-    expect(validateCompressionDraft({ chunk_size: 0 })).toContain(
-      'Chunk size must be a positive whole number',
-    );
-    expect(validateCompressionDraft({ chunk_size: 1, chunk_overlap: 120 })).toContain(
-      'Chunk overlap must be at most 100',
+    expect(validateCompressionDraft({ min_chars: 1.5 })).toContain(
+      'Min chars must be zero or a positive whole number',
     );
     expect(
       validateQueueDraft({

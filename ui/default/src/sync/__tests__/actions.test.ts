@@ -96,7 +96,7 @@ describe('action submission via rpc methods', () => {
       call(
         'action.submit',
         {
-          routeId: 'universes.actions.submit',
+          routeId: 'bogus.actions.submit',
           params: { id: 'u1' },
           envelope: { type: 'send', payload: {} },
           idempotencyKey: 'k',
@@ -105,6 +105,37 @@ describe('action submission via rpc methods', () => {
       ),
     ).rejects.toMatchObject({ name: 'ContractError', kind: 'params' });
     expect(await db.outbox.count()).toBe(0);
+  });
+
+  it('submits universe image actions on /universes/{id}/actions with the universe group', async () => {
+    const { ctx, kickDrain } = makeCtx();
+    const call = createRpcMethods();
+    const result = await call(
+      'action.submit',
+      {
+        routeId: 'universes.actions.submit',
+        params: { id: 'u1' },
+        envelope: { type: 'image.generate', payload: { prompt: 'realm art' } },
+        idempotencyKey: 'universe:u1:image.generate:1',
+      },
+      ctx,
+    );
+    expect(result).toMatchObject({
+      messageKey: 'universe:u1:image.generate:1',
+      group: 'universe:u1:actions',
+      idempotencyKey: 'universe:u1:image.generate:1',
+    });
+    expect(kickDrain).toHaveBeenCalledTimes(1);
+    const rows = await db.outbox.toArray();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      group: 'universe:u1:actions',
+      intentKind: 'action-stream',
+      method: 'POST',
+      path: '/universes/u1/actions',
+      actionType: 'image.generate',
+      payload: { prompt: 'realm art' },
+    });
   });
 
   it('submits cancel as an immediate separate-group action on the chat actions route', async () => {

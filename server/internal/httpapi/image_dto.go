@@ -51,3 +51,43 @@ func chatImagesFrom(list []images.Image) []ChatImageResponse {
 	}
 	return out
 }
+
+// ChatImageUpdateRequest is PUT /chats/{id}/images/{imageID}: full replacement
+// of the editable metadata fields with revision CAS. Generation provenance
+// (dimensions, seed, steps, cfg, provider, model, status, anchor, variant,
+// origin) is immutable here.
+type ChatImageUpdateRequest struct {
+	ExpectedRevision int64  `json:"expected_revision"`
+	Prompt           string `json:"prompt"`
+	Negative         string `json:"negative"`
+	Focus            string `json:"focus"`
+}
+
+// ChatImageAnchorRequest is PUT /chats/{id}/images/{imageID}/anchor: sets the
+// anchor boundary row id or detaches (null/omitted) with revision CAS. A
+// detached anchor stays SQL NULL and never re-resolves the latest boundary.
+type ChatImageAnchorRequest struct {
+	ExpectedRevision int64   `json:"expected_revision"`
+	AnchorTurnID     *string `json:"anchor_turn_id"`
+}
+
+// ChatImageMoveNeighbor is one positional neighbor for an image row move: a
+// committed chat row or a chat image row id (kind row|image).
+type ChatImageMoveNeighbor struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
+// ChatImageMoveRequest is POST /chats/{id}/images/{imageID}/move: repositions
+// an image row before and/or after a row or image neighbor with revision CAS.
+type ChatImageMoveRequest struct {
+	ExpectedRevision int64                  `json:"expected_revision"`
+	Before           *ChatImageMoveNeighbor `json:"before,omitempty"`
+	After            *ChatImageMoveNeighbor `json:"after,omitempty"`
+}
+
+// ChatImageGroupDeleteResponse is POST /chats/{id}/images/{imageID}/group-delete:
+// deleted row ids in deterministic (position, id) ascending order.
+type ChatImageGroupDeleteResponse struct {
+	DeletedIDs []string `json:"deleted_ids"`
+}

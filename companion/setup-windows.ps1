@@ -199,8 +199,8 @@ if (-not $base -and -not $useUv) {
     Write-Host "  2. Let uv manage Python (no admin rights, no system change):"
     Write-Host "       winget install --id astral-sh.uv"
     Write-Host "       companion\setup-windows.ps1 -Uv"
-    Write-Host "  3. Skip the sidecar: the built-in heuristic and the browser worker keep"
-    Write-Host "     working (set app.companion.autolaunch=false to stop the launch attempts)."
+    Write-Host "  3. Skip the sidecar: the built-in heuristic keeps working"
+    Write-Host "     (set app.companion.autolaunch=false to stop the launch attempts)."
     Write-Host ""
     Write-Host "Interpreter probes:"
     foreach ($info in $infos) {

@@ -6,25 +6,21 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/commands"
-	"chronicles-decree/server/internal/compress"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/space"
 	vals "chronicles-decree/server/internal/values"
 )
 
 // DefaultPromptDeps returns the production PromptDeps closures backed by the
-// open account space: tokenizer counts, read-only scroll previews, command
-// execution, and compression lease/CAS routes. Every closure guards a nil
-// space or manager with a typed error and never panics.
+// open account space: tokenizer counts, read-only scroll previews, and
+// command execution. Every closure guards a nil space or manager with a typed
+// error and never panics.
 func DefaultPromptDeps() *PromptDeps {
 	return &PromptDeps{
-		CountTexts:      defaultCountTexts,
-		ContextPreview:  defaultContextPreview,
-		PayloadPreview:  defaultPayloadPreview,
-		Command:         defaultPromptCommand,
-		AcquireLease:    defaultAcquireLease,
-		ReleaseLease:    defaultReleaseLease,
-		WriteCompressed: defaultWriteCompressed,
+		CountTexts:     defaultCountTexts,
+		ContextPreview: defaultContextPreview,
+		PayloadPreview: defaultPayloadPreview,
+		Command:        defaultPromptCommand,
 	}
 }
 
@@ -83,36 +79,6 @@ func defaultPromptCommand(ctx context.Context, sp *space.Space, chatID, text str
 		ChatID:  chatID,
 		Context: commands.ContextComposer,
 	})
-}
-
-func defaultAcquireLease(ctx context.Context, sp *space.Space, chatID, turnID, owner string, ttlMs int64) (compress.Lease, error) {
-	if sp == nil {
-		return compress.Lease{}, apperr.Internal(errors.New("compression lease: space is not configured"))
-	}
-	if sp.Chat == nil {
-		return compress.Lease{}, apperr.NotConfigured("compression lease manager is not configured")
-	}
-	return sp.Chat.AcquireCompressionLease(ctx, chatID, turnID, owner, ttlMs)
-}
-
-func defaultReleaseLease(ctx context.Context, sp *space.Space, chatID, turnID, token string) error {
-	if sp == nil {
-		return apperr.Internal(errors.New("compression lease release: space is not configured"))
-	}
-	if sp.Chat == nil {
-		return apperr.NotConfigured("compression lease release is not configured")
-	}
-	return sp.Chat.ReleaseCompressionLease(ctx, chatID, turnID, token)
-}
-
-func defaultWriteCompressed(ctx context.Context, sp *space.Space, chatID, turnID, source, text, leaseToken, model string) (bool, error) {
-	if sp == nil {
-		return false, apperr.Internal(errors.New("compressed write: space is not configured"))
-	}
-	if sp.Chat == nil {
-		return false, apperr.NotConfigured("compressed write is not configured")
-	}
-	return sp.Chat.WriteCompressed(ctx, chatID, turnID, source, text, leaseToken, model)
 }
 
 func promptContextResponseFrom(src space.PromptContextPreview) PromptContextResponse {

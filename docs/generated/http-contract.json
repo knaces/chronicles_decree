@@ -1159,6 +1159,57 @@
       }
     },
     {
+      "method": "DELETE",
+      "path": "/chats/{id}/images/{imageID}",
+      "access": "session",
+      "summary": "Delete one chat image row (root-with-variants requires group delete) with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "LibraryDeleteRequest",
+        "shape": "LibraryDeleteRequest"
+      },
+      "response": {
+        "kind": "empty",
+        "type": "Empty",
+        "shape": null
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/chats/{id}/images/{imageID}",
+      "access": "session",
+      "summary": "Update a chat image row's editable metadata with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ChatImageUpdateRequest",
+        "shape": "ChatImageUpdateRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatImageResponse",
+        "shape": "ChatImageResponse"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/chats/{id}/images/{imageID}/anchor",
+      "access": "session",
+      "summary": "Set or detach a chat image row's anchor boundary turn with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ChatImageAnchorRequest",
+        "shape": "ChatImageAnchorRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatImageResponse",
+        "shape": "ChatImageResponse"
+      }
+    },
+    {
       "method": "GET",
       "path": "/chats/{id}/images/{imageID}/bytes",
       "access": "session",
@@ -1173,6 +1224,40 @@
         "kind": "json",
         "type": "[]uint8",
         "shape": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/chats/{id}/images/{imageID}/group-delete",
+      "access": "session",
+      "summary": "Delete a chat image variant group with target revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "LibraryDeleteRequest",
+        "shape": "LibraryDeleteRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatImageGroupDeleteResponse",
+        "shape": "ChatImageGroupDeleteResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/chats/{id}/images/{imageID}/move",
+      "access": "session",
+      "summary": "Move a chat image row before or after a row/image neighbor with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ChatImageMoveRequest",
+        "shape": "ChatImageMoveRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatImageResponse",
+        "shape": "ChatImageResponse"
       }
     },
     {
@@ -1649,57 +1734,6 @@
         "kind": "json",
         "type": "ChatStateResponse",
         "shape": "ChatStateResponse"
-      }
-    },
-    {
-      "method": "PUT",
-      "path": "/chats/{id}/turns/{turnID}/compressed",
-      "access": "session",
-      "summary": "Write compressed text with source/lease CAS (204; stale write is a no-op)",
-      "stream": false,
-      "request": {
-        "kind": "json",
-        "type": "PromptCompressedWriteRequest",
-        "shape": "PromptCompressedWriteRequest"
-      },
-      "response": {
-        "kind": "no_content",
-        "type": "PromptNoContent",
-        "shape": null
-      }
-    },
-    {
-      "method": "DELETE",
-      "path": "/chats/{id}/turns/{turnID}/compression-lease",
-      "access": "session",
-      "summary": "Release a compression lease when the token matches",
-      "stream": false,
-      "request": {
-        "kind": "json",
-        "type": "PromptCompressionReleaseRequest",
-        "shape": "PromptCompressionReleaseRequest"
-      },
-      "response": {
-        "kind": "empty",
-        "type": "Empty",
-        "shape": null
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/chats/{id}/turns/{turnID}/compression-lease",
-      "access": "session",
-      "summary": "Acquire or refresh a compression lease for a committed turn",
-      "stream": false,
-      "request": {
-        "kind": "json",
-        "type": "PromptCompressionLeaseRequest",
-        "shape": "PromptCompressionLeaseRequest"
-      },
-      "response": {
-        "kind": "json",
-        "type": "PromptCompressionLeaseResponse",
-        "shape": "PromptCompressionLeaseResponse"
       }
     },
     {
@@ -2805,6 +2839,23 @@
         "kind": "json",
         "type": "UniverseResponse",
         "shape": "UniverseResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/universes/{id}/actions",
+      "access": "session",
+      "summary": "Submit a universe owner action (202 JSON or SSE with Accept: text/event-stream)",
+      "stream": true,
+      "request": {
+        "kind": "json",
+        "type": "ActionRequest",
+        "shape": "ActionRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ActionResponse",
+        "shape": "ActionResponse"
       }
     },
     {
@@ -4074,6 +4125,90 @@
         }
       ]
     },
+    "ChatImageAnchorRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "anchor_turn_id",
+          "go": "AnchorTurnID",
+          "type": "*string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "expected_revision",
+          "go": "ExpectedRevision",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ChatImageGroupDeleteResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "deleted_ids",
+          "go": "DeletedIDs",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ChatImageMoveNeighbor": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "kind",
+          "go": "Kind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ChatImageMoveRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "after",
+          "go": "After",
+          "type": "*ChatImageMoveNeighbor",
+          "required": false,
+          "nested": [
+            "ChatImageMoveNeighbor"
+          ]
+        },
+        {
+          "json": "before",
+          "go": "Before",
+          "type": "*ChatImageMoveNeighbor",
+          "required": false,
+          "nested": [
+            "ChatImageMoveNeighbor"
+          ]
+        },
+        {
+          "json": "expected_revision",
+          "go": "ExpectedRevision",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "ChatImageResponse": {
       "custom": false,
       "empty": false,
@@ -4222,6 +4357,40 @@
           "json": "width",
           "go": "Width",
           "type": "int",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "ChatImageUpdateRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "expected_revision",
+          "go": "ExpectedRevision",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "focus",
+          "go": "Focus",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "negative",
+          "go": "Negative",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "prompt",
+          "go": "Prompt",
+          "type": "string",
           "required": true,
           "nested": []
         }
@@ -7302,93 +7471,6 @@
         {
           "json": "text",
           "go": "Text",
-          "type": "string",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
-    "PromptCompressedWriteRequest": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "lease_token",
-          "go": "LeaseToken",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "model",
-          "go": "Model",
-          "type": "string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "source",
-          "go": "Source",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "text",
-          "go": "Text",
-          "type": "string",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
-    "PromptCompressionLeaseRequest": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "owner",
-          "go": "Owner",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "ttl_ms",
-          "go": "TTLMs",
-          "type": "int64",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
-    "PromptCompressionLeaseResponse": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "expires_at",
-          "go": "ExpiresAt",
-          "type": "int64",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "token",
-          "go": "Token",
-          "type": "string",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
-    "PromptCompressionReleaseRequest": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "token",
-          "go": "Token",
           "type": "string",
           "required": true,
           "nested": []

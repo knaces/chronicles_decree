@@ -25,14 +25,6 @@ func chatIDParam(c *Call) (string, error) {
 	return id, nil
 }
 
-func turnIDParam(c *Call) (string, error) {
-	id := c.Params["turnID"]
-	if strings.TrimSpace(id) == "" {
-		return "", apperr.Validation("invalid turn id", "turnID is required")
-	}
-	return id, nil
-}
-
 func promptSpace(c *Call) (*space.Space, error) {
 	if c.Space == nil {
 		return nil, apperr.Internal(errors.New("httpapi: space is not available"))
@@ -237,84 +229,4 @@ func regexSliceToAny(rules []regex.Rule) ([]any, error) {
 		out = []any{}
 	}
 	return out, nil
-}
-
-func (h *handlers) promptAcquireLease(c *Call, req PromptCompressionLeaseRequest) (PromptCompressionLeaseResponse, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return PromptCompressionLeaseResponse{}, err
-	}
-	turnID, err := turnIDParam(c)
-	if err != nil {
-		return PromptCompressionLeaseResponse{}, err
-	}
-	owner := strings.TrimSpace(req.Owner)
-	if owner == "" {
-		return PromptCompressionLeaseResponse{}, apperr.Validation("lease owner is required", "owner")
-	}
-	if req.TTLMs <= 0 {
-		return PromptCompressionLeaseResponse{}, apperr.Validation("lease ttl_ms must be positive", "ttl_ms")
-	}
-	pd := h.deps.Prompt
-	if pd == nil || pd.AcquireLease == nil {
-		return PromptCompressionLeaseResponse{}, apperr.NotConfigured("compression lease manager is not configured")
-	}
-	sp, err := promptSpace(c)
-	if err != nil {
-		return PromptCompressionLeaseResponse{}, err
-	}
-	lease, err := pd.AcquireLease(c.Context, sp, chatID, turnID, owner, req.TTLMs)
-	if err != nil {
-		return PromptCompressionLeaseResponse{}, err
-	}
-	return PromptCompressionLeaseResponse{Token: lease.Token, ExpiresAt: lease.ExpiresAt}, nil
-}
-
-func (h *handlers) promptReleaseLease(c *Call, req PromptCompressionReleaseRequest) (Empty, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return Empty{}, err
-	}
-	turnID, err := turnIDParam(c)
-	if err != nil {
-		return Empty{}, err
-	}
-	if strings.TrimSpace(req.Token) == "" {
-		return Empty{}, apperr.Validation("lease token is required", "token")
-	}
-	pd := h.deps.Prompt
-	if pd == nil || pd.ReleaseLease == nil {
-		return Empty{}, apperr.NotConfigured("compression lease release is not configured")
-	}
-	sp, err := promptSpace(c)
-	if err != nil {
-		return Empty{}, err
-	}
-	if err := pd.ReleaseLease(c.Context, sp, chatID, turnID, req.Token); err != nil {
-		return Empty{}, err
-	}
-	return Empty{}, nil
-}
-
-func (h *handlers) promptWriteCompressed(c *Call, req PromptCompressedWriteRequest) (PromptNoContent, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return PromptNoContent{}, err
-	}
-	turnID, err := turnIDParam(c)
-	if err != nil {
-		return PromptNoContent{}, err
-	}
-	pd := h.deps.Prompt
-	if pd == nil || pd.WriteCompressed == nil {
-		return PromptNoContent{}, apperr.NotConfigured("compressed write is not configured")
-	}
-	sp, err := promptSpace(c)
-	if err != nil {
-		return PromptNoContent{}, err
-	}
-	if _, err := pd.WriteCompressed(c.Context, sp, chatID, turnID, req.Source, req.Text, req.LeaseToken, req.Model); err != nil {
-		return PromptNoContent{}, err
-	}
-	return PromptNoContent{}, nil
 }

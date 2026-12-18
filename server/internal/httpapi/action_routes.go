@@ -11,6 +11,8 @@ func RegisterActionRoutes(reg *Registry, deps Deps) {
 		"Submit a chat owner action (202 JSON or SSE with Accept: text/event-stream)", AccessSession, h.submitChatAction)
 	RegisterStream[ActionRequest, ActionResponse](reg, http.MethodPost, "/characters/{id}/actions",
 		"Submit a character owner action (202 JSON or SSE with Accept: text/event-stream)", AccessSession, h.submitCharacterAction)
+	RegisterStream[ActionRequest, ActionResponse](reg, http.MethodPost, "/universes/{id}/actions",
+		"Submit a universe owner action (202 JSON or SSE with Accept: text/event-stream)", AccessSession, h.submitUniverseAction)
 	RegisterStream[ActionRequest, ActionResponse](reg, http.MethodPost, "/guided/actions",
 		"Submit a guided owner action (202 JSON or SSE with Accept: text/event-stream)", AccessSession, h.submitGuidedAction)
 	Register[NoRequest, JobResponse](reg, http.MethodGet, "/jobs/{jobID}",

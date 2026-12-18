@@ -114,15 +114,8 @@ export interface GenerationSettingsValues {
 }
 
 export interface CompressionSettingsValues {
-  enabled?: boolean;
-  profile?: string;
-  rate?: number;
   keep_turns?: number;
   min_chars?: number;
-  chunk_size?: number;
-  chunk_overlap?: number;
-  model?: string;
-  quantize?: string;
   use_server?: boolean;
   server_profile?: string;
   server_rate?: number;

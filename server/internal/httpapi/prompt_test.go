@@ -16,7 +16,6 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/auth"
 	"chronicles-decree/server/internal/commands"
-	"chronicles-decree/server/internal/compress"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/httpapi"
@@ -104,9 +103,6 @@ func TestPromptRouteRegistrationMetadata(t *testing.T) {
 		"POST /chats/{id}/commands",
 		"GET /profile/regex",
 		"PUT /profile/regex",
-		"POST /chats/{id}/turns/{turnID}/compression-lease",
-		"DELETE /chats/{id}/turns/{turnID}/compression-lease",
-		"PUT /chats/{id}/turns/{turnID}/compressed",
 	}
 
 	baseReg := httpapi.NewRegistry()
@@ -152,10 +148,6 @@ func TestPromptRouteRegistrationMetadata(t *testing.T) {
 	if !httpapi.IsNoRequest(seen["GET /chats/{id}/context"].Request) {
 		t.Fatal("GET /chats/{id}/context should use NoRequest")
 	}
-	if seen["PUT /chats/{id}/turns/{turnID}/compressed"].Response != reflect.TypeOf(httpapi.PromptNoContent{}) {
-		t.Fatal("compressed write should respond with PromptNoContent")
-	}
-	var _ interface{ NoContent() bool } = httpapi.PromptNoContent{}
 }
 
 func TestPromptScrollSharesRoute(t *testing.T) {
@@ -728,181 +720,6 @@ func TestPromptPayloadPreviewRejectsInvalidInputs(t *testing.T) {
 	}
 }
 
-func TestPromptCompressionLeaseRoutes(t *testing.T) {
-	type acquireCall struct {
-		chatID, turnID, owner string
-		ttl                   int64
-	}
-	type releaseCall struct {
-		chatID, turnID, token string
-	}
-	var gotAcquire acquireCall
-	var gotRelease releaseCall
-	acquireCalls := 0
-	releaseCalls := 0
-	deps := &httpapi.PromptDeps{
-		AcquireLease: func(_ context.Context, sp *space.Space, chatID, turnID, owner string, ttlMs int64) (compress.Lease, error) {
-			acquireCalls++
-			if sp == nil {
-				t.Error("AcquireLease received nil space")
-			}
-			gotAcquire = acquireCall{chatID: chatID, turnID: turnID, owner: owner, ttl: ttlMs}
-			return compress.Lease{
-				TurnID: turnID, Owner: owner, Token: "tok-1", ExpiresAt: 123456789,
-			}, nil
-		},
-		ReleaseLease: func(_ context.Context, sp *space.Space, chatID, turnID, token string) error {
-			releaseCalls++
-			if sp == nil {
-				t.Error("ReleaseLease received nil space")
-			}
-			gotRelease = releaseCall{chatID: chatID, turnID: turnID, token: token}
-			return nil
-		},
-	}
-	h := newPromptHarness(t, deps)
-	client := newJarClient(t)
-	h.setupAdmin(t, client)
-
-	resp := h.jsonReq(t, client, http.MethodPost,
-		"/chats/chat-1/turns/turn-1/compression-lease", map[string]any{
-			"owner":  "worker-a",
-			"ttl_ms": 30000,
-		})
-	resp.expect(t, http.StatusOK)
-	var leaseResp httpapi.PromptCompressionLeaseResponse
-	resp.decode(t, &leaseResp)
-	if leaseResp.Token != "tok-1" || leaseResp.ExpiresAt != 123456789 {
-		t.Fatalf("lease response = %+v", leaseResp)
-	}
-	wantAcquire := acquireCall{chatID: "chat-1", turnID: "turn-1", owner: "worker-a", ttl: 30000}
-	if acquireCalls != 1 || gotAcquire != wantAcquire {
-		t.Fatalf("AcquireLease recorded calls=%d call=%+v", acquireCalls, gotAcquire)
-	}
-
-	for _, body := range []map[string]any{
-		{"owner": "", "ttl_ms": 1000},
-		{"owner": "   ", "ttl_ms": 1000},
-		{"owner": "worker-a", "ttl_ms": 0},
-		{"owner": "worker-a", "ttl_ms": -5},
-	} {
-		resp = h.jsonReq(t, client, http.MethodPost,
-			"/chats/chat-1/turns/turn-1/compression-lease", body)
-		resp.expect(t, http.StatusBadRequest)
-		if e := resp.errorBody(t); e.Code != "validation" {
-			t.Fatalf("lease validation %v code = %q, want validation", body, e.Code)
-		}
-	}
-	if acquireCalls != 1 {
-		t.Fatalf("AcquireLease called %d times after validation errors, want 1", acquireCalls)
-	}
-
-	// Blank turn id path segment is rejected.
-	resp = h.jsonReq(t, client, http.MethodPost,
-		"/chats/chat-1/turns/%20/compression-lease", map[string]any{"owner": "worker-a", "ttl_ms": 1000})
-	resp.expect(t, http.StatusBadRequest)
-	if e := resp.errorBody(t); e.Code != "validation" {
-		t.Fatalf("blank turn id code = %q, want validation", e.Code)
-	}
-	if acquireCalls != 1 {
-		t.Fatalf("AcquireLease called %d times after blank turn id, want 1", acquireCalls)
-	}
-
-	resp = h.jsonReq(t, client, http.MethodDelete,
-		"/chats/chat-1/turns/turn-1/compression-lease", map[string]any{"token": "tok-1"})
-	resp.expect(t, http.StatusOK)
-	if strings.TrimSpace(string(resp.Body)) != "{}" {
-		t.Fatalf("release body = %q, want {}", string(resp.Body))
-	}
-	wantRelease := releaseCall{chatID: "chat-1", turnID: "turn-1", token: "tok-1"}
-	if releaseCalls != 1 || gotRelease != wantRelease {
-		t.Fatalf("ReleaseLease recorded calls=%d call=%+v", releaseCalls, gotRelease)
-	}
-
-	resp = h.jsonReq(t, client, http.MethodDelete,
-		"/chats/chat-1/turns/turn-1/compression-lease", map[string]any{"token": ""})
-	resp.expect(t, http.StatusBadRequest)
-	if e := resp.errorBody(t); e.Code != "validation" {
-		t.Fatalf("empty token code = %q, want validation", e.Code)
-	}
-	if releaseCalls != 1 {
-		t.Fatalf("ReleaseLease called %d times after empty token, want 1", releaseCalls)
-	}
-}
-
-func TestPromptCompressedWriteRoute(t *testing.T) {
-	type writeCall struct {
-		chatID, turnID, source, text, leaseToken, model string
-	}
-	var got writeCall
-	calls := 0
-	written := true
-	var writeErr error
-	deps := &httpapi.PromptDeps{
-		WriteCompressed: func(_ context.Context, sp *space.Space, chatID, turnID, source, text, leaseToken, model string) (bool, error) {
-			calls++
-			if sp == nil {
-				t.Error("WriteCompressed received nil space")
-			}
-			got = writeCall{chatID: chatID, turnID: turnID, source: source, text: text, leaseToken: leaseToken, model: model}
-			return written, writeErr
-		},
-	}
-	h := newPromptHarness(t, deps)
-	client := newJarClient(t)
-	h.setupAdmin(t, client)
-
-	resp := h.jsonReq(t, client, http.MethodPut,
-		"/chats/chat-1/turns/turn-1/compressed", map[string]any{
-			"source":      "original",
-			"text":        "compressed",
-			"lease_token": "tok-1",
-			"model":       "provider-model",
-		})
-	resp.expect(t, http.StatusNoContent)
-	if len(resp.Body) != 0 {
-		t.Fatalf("204 body = %q, want empty", string(resp.Body))
-	}
-	if strings.Contains(resp.Header.Get("Content-Type"), "application/json") {
-		t.Fatalf("204 Content-Type = %q", resp.Header.Get("Content-Type"))
-	}
-	wantWrite := writeCall{chatID: "chat-1", turnID: "turn-1", source: "original", text: "compressed", leaseToken: "tok-1", model: "provider-model"}
-	if calls != 1 || got != wantWrite {
-		t.Fatalf("WriteCompressed recorded calls=%d call=%+v", calls, got)
-	}
-
-	// Stale/already-compressed write returns (false, nil) -> still 204 empty.
-	written = false
-	resp = h.jsonReq(t, client, http.MethodPut,
-		"/chats/chat-1/turns/turn-1/compressed", map[string]any{
-			"source": "original",
-			"text":   "compressed",
-		})
-	resp.expect(t, http.StatusNoContent)
-	if len(resp.Body) != 0 {
-		t.Fatalf("stale 204 body = %q, want empty", string(resp.Body))
-	}
-	if calls != 2 || got.leaseToken != "" || got.model != "" {
-		t.Fatalf("stale WriteCompressed calls=%d call=%+v", calls, got)
-	}
-
-	// Provider apperr.NotFound passes through.
-	writeErr = apperr.NotFound("turn not found")
-	resp = h.jsonReq(t, client, http.MethodPut,
-		"/chats/chat-1/turns/turn-1/compressed", map[string]any{
-			"source":      "original",
-			"text":        "compressed",
-			"lease_token": "tok-1",
-		})
-	resp.expect(t, http.StatusNotFound)
-	if e := resp.errorBody(t); e.Code != "not_found" {
-		t.Fatalf("not found code = %q, want not_found", e.Code)
-	}
-	if calls != 3 {
-		t.Fatalf("WriteCompressed called %d times, want 3", calls)
-	}
-}
-
 func TestPromptRoutesNotConfigured(t *testing.T) {
 	h := newPromptHarness(t, &httpapi.PromptDeps{})
 	client := newJarClient(t)
@@ -917,9 +734,6 @@ func TestPromptRoutesNotConfigured(t *testing.T) {
 		{http.MethodPost, "/chats/chat-1/payload", map[string]any{"profile": "scene"}},
 		{http.MethodPost, "/prompting/tokens", map[string]any{"connection_id": "conn-1", "texts": []string{"x"}}},
 		{http.MethodPost, "/chats/chat-1/commands", map[string]any{"text": "/roll 1d6"}},
-		{http.MethodPost, "/chats/chat-1/turns/turn-1/compression-lease", map[string]any{"owner": "w", "ttl_ms": 1000}},
-		{http.MethodDelete, "/chats/chat-1/turns/turn-1/compression-lease", map[string]any{"token": "t"}},
-		{http.MethodPut, "/chats/chat-1/turns/turn-1/compressed", map[string]any{"source": "s", "text": "t"}},
 	}
 	for _, tc := range cases {
 		resp := h.jsonReq(t, client, tc.method, tc.path, tc.body)

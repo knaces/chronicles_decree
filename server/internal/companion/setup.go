@@ -294,8 +294,8 @@ func planSetup(infos []InterpreterStatus, uvPath string, venvReady bool, opts Se
 		"      Advanced app settings -> App execution aliases)",
 		"  2. winget install --id astral-sh.uv",
 		"     chronicles-server -companion-setup -companion-uv",
-		"  3. Skip the sidecar: the built-in heuristic and the browser worker keep",
-		"     working (set app.companion.autolaunch=false to stop launch attempts).",
+		"  3. Skip the sidecar: the built-in heuristic keeps working",
+		"     (set app.companion.autolaunch=false to stop launch attempts).",
 	}, "\n")
 	return plan
 }

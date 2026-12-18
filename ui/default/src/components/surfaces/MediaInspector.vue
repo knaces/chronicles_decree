@@ -1,27 +1,78 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Button, Dialog, InputText, Message, Tag, Textarea, useToast } from 'openvue';
+import { Button, Dialog, InputText, Message, Tag, Textarea, useConfirm, useToast } from 'openvue';
 import { useChatStore, useMediaStore } from '@/stores';
-import type { ImageDraftPatch } from '@/stores';
+import type { ImageDraftPatch, ImageMoveNeighbors, ImageRow } from '@/stores';
 import type { SurfaceContext } from '@/surfaces';
 import { copyText, formatTimestamp } from './surface-utils';
-import { imageStatusLabel, imageStatusSeverity } from '../media/media-helpers';
+import {
+  imageStatusLabel,
+  imageStatusSeverity,
+  variantGroupFor,
+} from '../media/media-helpers';
 
-// Overlay image inspector (own Dialog bound to media.inspector). Generation
-// override fields feed the single `image.regenerate` action (image rows have
-// no in-place update/delete route); read-only metadata shows provider/model/
-// status/anchor/variant/revision info.
+// Overlay image inspector (own Dialog bound to media.inspector). Prompt,
+// negative, and focus feed both Save metadata (PUT image row with revision
+// CAS) and Regenerate overrides; width/height/seed/steps/cfg feed Regenerate
+// only. Anchor, move, delete, and group delete target the committed image row.
 
 defineProps<{ context?: SurfaceContext }>();
 
 const chat = useChatStore();
 const media = useMediaStore();
 const toast = useToast();
+const confirm = useConfirm();
 
 const image = computed(() => {
   const id = media.inspector.imageId;
   if (!id) return null;
   return chat.images.find((entry) => entry.id === id) ?? null;
+});
+
+const sortedImages = computed<ImageRow[]>(() =>
+  [...chat.images].sort(
+    (a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  ),
+);
+
+const imageIndex = computed(() => {
+  const id = image.value?.id;
+  if (!id) return -1;
+  return sortedImages.value.findIndex((entry) => entry.id === id);
+});
+
+// Move one slot earlier/later in (position, id) order using image neighbors:
+// place between the new predecessor/successor (midpoint) or before/after the
+// edge neighbor when the slot is at the boundary.
+const moveEarlierNeighbors = computed<ImageMoveNeighbors | null>(() => {
+  const index = imageIndex.value;
+  if (index <= 0) return null;
+  const successor = sortedImages.value[index - 1];
+  if (!successor) return null;
+  const predecessor = sortedImages.value[index - 2];
+  if (predecessor) {
+    return {
+      before: { kind: 'image', id: predecessor.id },
+      after: { kind: 'image', id: successor.id },
+    };
+  }
+  return { after: { kind: 'image', id: successor.id } };
+});
+
+const moveLaterNeighbors = computed<ImageMoveNeighbors | null>(() => {
+  const index = imageIndex.value;
+  const list = sortedImages.value;
+  if (index < 0 || index >= list.length - 1) return null;
+  const predecessor = list[index + 1];
+  if (!predecessor) return null;
+  const successor = list[index + 2];
+  if (successor) {
+    return {
+      before: { kind: 'image', id: predecessor.id },
+      after: { kind: 'image', id: successor.id },
+    };
+  }
+  return { before: { kind: 'image', id: predecessor.id } };
 });
 
 const previewUrl = computed<string | null>(() => {
@@ -97,6 +148,49 @@ function setNumberField(
 }
 
 const busy = ref(false);
+const saving = computed(() => busy.value || media.inspector.saving);
+const activeRow = computed(() => {
+  const status = image.value?.status;
+  return status === 'queued' || status === 'generating';
+});
+const mutationsDisabled = computed(() => activeRow.value || saving.value);
+
+const variantGroup = computed<ImageRow[]>(() => {
+  const current = image.value;
+  if (!current) return [];
+  return variantGroupFor(current, sortedImages.value);
+});
+const variantCount = computed(() => variantGroup.value.length);
+const isGroupRoot = computed(() => {
+  const current = image.value;
+  if (!current) return false;
+  return (current.variant_of ?? '') === '' && variantCount.value > 1;
+});
+const metadataDirty = computed(() => {
+  const current = image.value;
+  if (!current) return false;
+  return (
+    draftString('prompt') !== current.prompt ||
+    draftString('negative') !== current.negative ||
+    draftString('focus') !== current.focus
+  );
+});
+const canApplyAnchor = computed(
+  () =>
+    Boolean(image.value) &&
+    !mutationsDisabled.value &&
+    draftAnchor().trim().length > 0,
+);
+const canDetachAnchor = computed(
+  () =>
+    Boolean(image.value) &&
+    !mutationsDisabled.value &&
+    image.value?.anchor_turn_id != null,
+);
+
+function resolveActionChatId(): string | null {
+  return media.inspector.chatId ?? chat.activeChatId;
+}
 
 async function copyImageId(): Promise<void> {
   const id = image.value?.id ?? media.inspector.imageId;
@@ -139,6 +233,140 @@ async function onRegenerate(): Promise<void> {
   }
 }
 
+async function onSaveMetadata(): Promise<void> {
+  const current = image.value;
+  if (!current || mutationsDisabled.value || !metadataDirty.value) return;
+  const result = await media.updateImage(
+    current.id,
+    {
+      prompt: draftString('prompt'),
+      negative: draftString('negative'),
+      focus: draftString('focus'),
+    },
+    resolveActionChatId(),
+  );
+  if (result.ok) {
+    toast.add({
+      severity: 'success',
+      summary: 'Image metadata saved',
+      detail: result.value?.id ?? current.id,
+      life: 2000,
+      group: 'media',
+    });
+  }
+}
+
+async function onApplyAnchor(): Promise<void> {
+  const current = image.value;
+  const anchor = draftAnchor().trim();
+  if (!current || mutationsDisabled.value || !anchor) return;
+  const result = await media.reanchorImage(current.id, anchor, resolveActionChatId());
+  if (result.ok) {
+    toast.add({
+      severity: 'success',
+      summary: 'Image anchor updated',
+      detail: anchor,
+      life: 2000,
+      group: 'media',
+    });
+  }
+}
+
+async function onDetachAnchor(): Promise<void> {
+  const current = image.value;
+  if (!current || mutationsDisabled.value) return;
+  const result = await media.reanchorImage(current.id, null, resolveActionChatId());
+  if (result.ok) {
+    toast.add({
+      severity: 'success',
+      summary: 'Image anchor detached',
+      detail: current.id,
+      life: 2000,
+      group: 'media',
+    });
+  }
+}
+
+async function onMove(direction: 'earlier' | 'later'): Promise<void> {
+  const current = image.value;
+  const neighbors =
+    direction === 'earlier' ? moveEarlierNeighbors.value : moveLaterNeighbors.value;
+  if (!current || !neighbors || mutationsDisabled.value) return;
+  const result = await media.moveImage(current.id, neighbors, resolveActionChatId());
+  if (result.ok) {
+    toast.add({
+      severity: 'success',
+      summary: direction === 'earlier' ? 'Image moved earlier' : 'Image moved later',
+      detail: current.id,
+      life: 1800,
+      group: 'media',
+    });
+  }
+}
+
+function onDeleteImage(): void {
+  const current = image.value;
+  if (!current || mutationsDisabled.value || isGroupRoot.value) return;
+  confirm.require({
+    header: 'Delete image',
+    message: `Delete image ${current.id}? This removes its row and stored bytes and cannot be undone.`,
+    acceptProps: { label: 'Delete image', severity: 'danger' },
+    rejectProps: { label: 'Cancel', severity: 'secondary', text: true },
+    accept: async () => {
+      const result = await media.deleteImage(
+        current.id,
+        current.revision,
+        resolveActionChatId(),
+      );
+      if (result.ok) {
+        toast.add({
+          severity: 'success',
+          summary: 'Image deleted',
+          detail: result.value ?? current.id,
+          life: 2000,
+          group: 'media',
+        });
+      }
+    },
+  });
+}
+
+function onDeleteGroup(): void {
+  const current = image.value;
+  if (!current || mutationsDisabled.value) return;
+  const count = variantCount.value;
+  const label = `${count} image${count === 1 ? '' : 's'}`;
+  confirm.require({
+    header: 'Delete image group',
+    message: `Delete ${label} in this variant group? This removes the root and all variants with their stored bytes and cannot be undone.`,
+    acceptProps: { label: `Delete ${label}`, severity: 'danger' },
+    rejectProps: { label: 'Cancel', severity: 'secondary', text: true },
+    accept: async () => {
+      const result = await media.deleteImageGroup(
+        current.id,
+        current.revision,
+        resolveActionChatId(),
+      );
+      if (result.ok) {
+        toast.add({
+          severity: 'success',
+          summary: 'Image group deleted',
+          detail: `${result.value?.length ?? count} removed`,
+          life: 2500,
+          group: 'media',
+        });
+      }
+    },
+  });
+}
+
+async function reloadInspector(): Promise<void> {
+  media.clearInspectorError();
+  const chatId = resolveActionChatId();
+  if (!chatId) return;
+  await chat.resyncChat();
+}
+
 async function copyRequestId(): Promise<void> {
   const requestId = media.inspector.error?.requestId;
   if (!requestId) return;
@@ -151,8 +379,6 @@ async function copyRequestId(): Promise<void> {
     group: 'media',
   });
 }
-
-const saving = computed(() => busy.value || media.inspector.saving);
 </script>
 
 <template>
@@ -180,11 +406,18 @@ const saving = computed(() => busy.value || media.inspector.saving);
               :alt="image.prompt || 'Image preview'"
               @error="imgFailed = true"
             />
-            <div v-else class="u-col" style="align-items: center; justify-content: center; gap: 0.35rem; padding: 0.5rem; height: 100%">
+            <div
+              v-else
+              class="u-col"
+              style="align-items: center; justify-content: center; gap: 0.35rem; padding: 0.5rem; height: 100%"
+            >
               <span class="u-muted" style="font-size: 0.78rem; text-align: center">
                 {{ image.status === 'ready' ? 'Preview unavailable' : imageStatusLabel(image.status) }}
               </span>
-              <span v-if="image.status === 'error' && image.error" style="font-size: 0.75rem; text-align: center">
+              <span
+                v-if="image.status === 'error' && image.error"
+                style="font-size: 0.75rem; text-align: center"
+              >
                 {{ image.error }}
               </span>
             </div>
@@ -227,7 +460,13 @@ const saving = computed(() => busy.value || media.inspector.saving);
           </div>
         </div>
 
+        <Message v-if="activeRow" severity="info" :closable="false">
+          This image is still {{ imageStatusLabel(image.status).toLowerCase() }}. Wait for it to
+          finish or cancel the generating job before editing, moving, or deleting it.
+        </Message>
+
         <div class="u-col u-gap-2">
+          <span class="media-inspector-label">Editable metadata</span>
           <label class="media-inspector-label" for="media-inspector-prompt">Prompt</label>
           <Textarea
             id="media-inspector-prompt"
@@ -258,17 +497,50 @@ const saving = computed(() => busy.value || media.inspector.saving);
             fluid
             @update:model-value="setStringField('focus', $event)"
           />
+          <div>
+            <Button
+              label="Save metadata"
+              size="small"
+              :loading="media.inspector.saving"
+              :disabled="mutationsDisabled || !metadataDirty"
+              @click="onSaveMetadata"
+            />
+          </div>
+        </div>
 
+        <div class="u-col u-gap-2">
           <label class="media-inspector-label" for="media-inspector-anchor">Anchor turn id</label>
           <InputText
             id="media-inspector-anchor"
             aria-label="Image anchor turn id"
             :model-value="draftAnchor()"
-            placeholder="Optional row id to anchor the generated image"
+            placeholder="Boundary row id to anchor this image"
             fluid
             @update:model-value="setAnchorField"
           />
+          <div class="u-flex u-gap-2" style="flex-wrap: wrap; align-items: center">
+            <Button
+              label="Apply anchor"
+              size="small"
+              :disabled="!canApplyAnchor"
+              @click="onApplyAnchor"
+            />
+            <Button
+              label="Detach anchor"
+              size="small"
+              severity="secondary"
+              outlined
+              :disabled="!canDetachAnchor"
+              @click="onDetachAnchor"
+            />
+            <span class="u-muted" style="font-size: 0.75rem">
+              Current anchor: {{ image.anchor_turn_id ?? 'none' }}
+            </span>
+          </div>
+        </div>
 
+        <div class="u-col u-gap-2">
+          <span class="media-inspector-label">Generation overrides (Regenerate)</span>
           <div class="media-inspector-grid">
             <div class="u-col u-gap-1">
               <label class="media-inspector-label" for="media-inspector-width">Width</label>
@@ -339,11 +611,49 @@ const saving = computed(() => busy.value || media.inspector.saving);
         </Message>
 
         <div class="u-flex u-gap-2" style="flex-wrap: wrap; align-items: center">
-          <Button label="Regenerate" size="small" :loading="saving" @click="onRegenerate" />
+          <Button label="Reload chat" size="small" severity="secondary" text :loading="chat.resyncing" @click="reloadInspector" />
+          <Button label="Regenerate" size="small" :loading="busy" :disabled="saving && !busy" @click="onRegenerate" />
+          <Button
+            label="Move earlier"
+            size="small"
+            severity="secondary"
+            outlined
+            :disabled="mutationsDisabled || !moveEarlierNeighbors"
+            @click="onMove('earlier')"
+          />
+          <Button
+            label="Move later"
+            size="small"
+            severity="secondary"
+            outlined
+            :disabled="mutationsDisabled || !moveLaterNeighbors"
+            @click="onMove('later')"
+          />
+          <Button
+            label="Delete image"
+            size="small"
+            severity="danger"
+            outlined
+            :disabled="mutationsDisabled || isGroupRoot"
+            @click="onDeleteImage"
+          />
+          <Button
+            v-if="variantCount > 1"
+            :label="`Delete group (${variantCount})`"
+            size="small"
+            severity="danger"
+            :disabled="mutationsDisabled"
+            @click="onDeleteGroup"
+          />
         </div>
         <p class="u-muted" style="font-size: 0.75rem; margin: 0">
-          Regenerate submits a new variant using these generation overrides. Image rows cannot be
-          edited or deleted in place.
+          Prompt, negative, and focus also feed Regenerate overrides together with the generation
+          fields above. Regenerate submits a new variant; Save metadata updates only this row's
+          editable metadata.
+        </p>
+        <p v-if="isGroupRoot" class="u-muted" style="font-size: 0.75rem; margin: 0">
+          This image is the root of a variant group ({{ variantCount }} images). Delete the group
+          to remove the root and all variants.
         </p>
       </template>
     </div>

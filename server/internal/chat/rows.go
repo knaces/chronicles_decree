@@ -218,6 +218,38 @@ func (m *Manager) PositionOccupiedTx(ctx context.Context, chatID string, tx stor
 	return false, nil
 }
 
+// RowPositionTx returns the committed position of one chat row inside the
+// caller's transaction. Missing rows return typed NotFound. Callers hold the
+// per-chat session lock like other tx-scoped owner helpers.
+func (m *Manager) RowPositionTx(ctx context.Context, tx storage.Tx, rowID string) (int64, error) {
+	if tx == nil {
+		return 0, apperr.Internal(errors.New("chat: transaction is required"))
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	row, err := m.getRowTx(ctx, tx, rowID)
+	if err != nil {
+		return 0, err
+	}
+	return row.Position, nil
+}
+
+// EnsureHistoryPositionFreeTx rejects position when a committed chat row
+// (other than ignoreRowID) or any other registered position source occupies it
+// inside the caller's transaction. Chat-row collisions carry the existing_row
+// detail; other source collisions carry the typed existing_source detail
+// (PositionConflictDetailSource).
+func (m *Manager) EnsureHistoryPositionFreeTx(ctx context.Context, tx storage.Tx, position int64, ignoreRowID string) error {
+	if tx == nil {
+		return apperr.Internal(errors.New("chat: transaction is required"))
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return m.ensurePositionFreeTx(ctx, tx, position, strings.TrimSpace(ignoreRowID))
+}
+
 // ensurePositionFreeTx rejects a position occupied by a committed chat row
 // (other than ignoreRowID) or any other registered position source using the
 // shared allocator conflict shape: chat-row collisions carry existing_row and

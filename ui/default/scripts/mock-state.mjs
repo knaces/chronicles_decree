@@ -706,7 +706,6 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     _compressed_text: '',
     _compressed_at: 0,
     _compressed_model: '',
-    _lease: null,
   });
   const mkNote = (over) => ({
     id: over.id,
@@ -1059,7 +1058,6 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     jobs: {},
     idempotency: {},
     activeByOwner: {},
-    leases: {},
     counters: {
       u: 2,
       ch: 2,

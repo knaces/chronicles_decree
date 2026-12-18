@@ -100,34 +100,3 @@ type ProfileRegexPutRequest struct {
 	ExpectedRevision int64         `json:"expected_revision"`
 	Rules            regex.RuleSet `json:"rules"`
 }
-
-// PromptCompressionLeaseRequest is POST /chats/{id}/turns/{turnID}/compression-lease.
-type PromptCompressionLeaseRequest struct {
-	Owner string `json:"owner"`
-	TTLMs int64  `json:"ttl_ms"`
-}
-
-// PromptCompressionLeaseResponse is the granted or refreshed lease token.
-type PromptCompressionLeaseResponse struct {
-	Token     string `json:"token"`
-	ExpiresAt int64  `json:"expires_at"`
-}
-
-// PromptCompressionReleaseRequest is DELETE /chats/{id}/turns/{turnID}/compression-lease.
-type PromptCompressionReleaseRequest struct {
-	Token string `json:"token"`
-}
-
-// PromptCompressedWriteRequest is PUT /chats/{id}/turns/{turnID}/compressed.
-type PromptCompressedWriteRequest struct {
-	Source     string `json:"source"`
-	Text       string `json:"text"`
-	LeaseToken string `json:"lease_token,omitempty"`
-	Model      string `json:"model,omitempty"`
-}
-
-// PromptNoContent is the response for a 204 route that writes no JSON body.
-type PromptNoContent struct{}
-
-// NoContent tells the edge to respond with 204 and an empty body.
-func (PromptNoContent) NoContent() bool { return true }

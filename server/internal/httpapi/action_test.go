@@ -91,6 +91,7 @@ func TestActionRouteRegistrationMetadata(t *testing.T) {
 	wants := []want{
 		{http.MethodPost, "/chats/{id}/actions", actionReq, actionRes, true},
 		{http.MethodPost, "/characters/{id}/actions", actionReq, actionRes, true},
+		{http.MethodPost, "/universes/{id}/actions", actionReq, actionRes, true},
 		{http.MethodPost, "/guided/actions", actionReq, actionRes, true},
 		{http.MethodGet, "/jobs/{jobID}", noReq, jobRes, false},
 		{http.MethodGet, "/jobs/{jobID}/events", noReq, jobEventRes, true},
@@ -561,5 +562,96 @@ func TestChatStateImagesActionsJobsAndHistoryLimit(t *testing.T) {
 			t.Fatalf("job %s did not settle cancelled", submitted.JobID)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestUniverseActionRouteSubmission(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	client := newJarClient(t)
+	sess := h.setupAdmin(t, client)
+	sp := chatTestSpace(t, h, sess.Account.ID)
+	configureTestImageConnection(t, sp)
+
+	exec := testExecutor{run: func(ctx context.Context, job *generation.JobHandle) (map[string]any, error) {
+		return map[string]any{"ok": true}, nil
+	}}
+	if err := sp.Generation.ReplaceExecutor(generation.KindEntityImage, exec); err != nil {
+		t.Fatalf("ReplaceExecutor entity image: %v", err)
+	}
+
+	// Unknown universe owner is 404 before any action is recorded.
+	resp := h.jsonReq(t, client, http.MethodPost, "/universes/missing/actions",
+		map[string]any{"type": "cancel", "payload": map[string]any{}},
+		map[string]string{"Idempotency-Key": "universe-missing"})
+	resp.expect(t, http.StatusNotFound)
+	if e := resp.errorBody(t); e.Code != "not_found" {
+		t.Fatalf("missing universe code = %q", e.Code)
+	}
+
+	resp = h.jsonReq(t, client, http.MethodPost, "/universes", map[string]any{
+		"name": "Action Realm",
+		"data": map[string]any{},
+	})
+	resp.expect(t, http.StatusOK)
+	var created struct {
+		Universe struct {
+			ID string `json:"id"`
+		} `json:"universe"`
+	}
+	resp.decode(t, &created)
+	if created.Universe.ID == "" {
+		t.Fatalf("universe create body = %s", string(resp.Body))
+	}
+	universePath := "/universes/" + created.Universe.ID + "/actions"
+
+	// Unknown type for universe owner is validation.
+	resp = h.jsonReq(t, client, http.MethodPost, universePath,
+		map[string]any{"type": "bogus", "payload": map[string]any{}},
+		map[string]string{"Idempotency-Key": "universe-bogus"})
+	resp.expect(t, http.StatusBadRequest)
+	if e := resp.errorBody(t); e.Code != "validation" {
+		t.Fatalf("unknown universe action type code = %q", e.Code)
+	}
+
+	// Valid image.generate action runs on the universe owner.
+	resp = h.jsonReq(t, client, http.MethodPost, universePath,
+		map[string]any{"type": "image.generate", "payload": map[string]any{"mode": "raw", "prompt": "realm art"}},
+		map[string]string{"Idempotency-Key": "universe-image-1"})
+	resp.expect(t, http.StatusAccepted)
+	var act httpapi.ActionResponse
+	resp.decode(t, &act)
+	if act.ID == "" || act.JobID == "" || act.Type != "image.generate" ||
+		act.Owner.Kind != "universe" || act.Owner.ID != created.Universe.ID {
+		t.Fatalf("universe image action = %+v", act)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	var job httpapi.JobResponse
+	for {
+		respJob := h.jsonReq(t, client, http.MethodGet, "/jobs/"+act.JobID, nil)
+		respJob.expect(t, http.StatusOK)
+		respJob.decode(t, &job)
+		if job.State == "done" || job.State == "error" || job.State == "cancelled" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("universe image job %s did not finish: %+v", act.JobID, job)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if job.State != "done" || job.Kind != "entity_image" ||
+		job.Owner.Kind != "universe" || job.Owner.ID != created.Universe.ID || job.ChatID != "" {
+		t.Fatalf("universe image job = %+v", job)
+	}
+
+	// Cancel is accepted on the universe owner queue (no active job -> noop).
+	resp = h.jsonReq(t, client, http.MethodPost, universePath,
+		map[string]any{"type": "cancel", "payload": map[string]any{}},
+		map[string]string{"Idempotency-Key": "universe-cancel-1"})
+	resp.expect(t, http.StatusAccepted)
+	var cancel httpapi.ActionResponse
+	resp.decode(t, &cancel)
+	if cancel.Type != "cancel" || cancel.Owner.Kind != "universe" || cancel.Owner.ID != created.Universe.ID ||
+		cancel.Outcome["noop"] != true {
+		t.Fatalf("universe cancel action = %+v", cancel)
 	}
 }

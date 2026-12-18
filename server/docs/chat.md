@@ -80,7 +80,6 @@
 ## Future hooks
 
 - **D-116 same-group continuation:** extend the current tail group instead of appending a new row; same overlay/commit seam.
-- **D-110 image placement editing:** insert/move/group-delete on the shared position allocator; images anchor to turns by id.
 - **D-134** image textgen prefix reuse; **D-113** image delivery; **D-083** stored-request replay.
 - **D-112** view transform never touches chat rows; it transforms prompt/display views.
 
