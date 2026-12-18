@@ -21,6 +21,7 @@ import type {
   ChatLorebookUpdateRequestStrict,
 } from '../contracts/wire.generated';
 import { toUiError } from './helpers';
+import { withStepUp } from './step-up';
 import type { UiError } from './types';
 
 // Chat-scoped lorebooks: books/entries live in Dexie `records` under scoped
@@ -176,7 +177,7 @@ export const useChatLorebooksStore = defineStore('chatLorebooks', () => {
     listLoading[chatId] = true;
     listErrors[chatId] = null;
     try {
-      const books = await sync.chats.lorebooks.list(chatId);
+      const books = await withStepUp(() => sync.chats.lorebooks.list(chatId));
       loadedChats.add(chatId);
       return books;
     } catch (err) {
@@ -198,7 +199,7 @@ export const useChatLorebooksStore = defineStore('chatLorebooks', () => {
     const body: ChatLorebookCreateRequestStrict = { name };
     listErrors[chatId] = null;
     try {
-      const book = await sync.chats.lorebooks.create(chatId, body);
+      const book = await withStepUp(() => sync.chats.lorebooks.create(chatId, body));
       // Record observation inserts the book; mark the list current so a
       // subsequent ensureBooks does not refetch for this chat.
       loadedChats.add(chatId);
@@ -221,7 +222,7 @@ export const useChatLorebooksStore = defineStore('chatLorebooks', () => {
     };
     listErrors[chatId] = null;
     try {
-      return await sync.chats.lorebooks.update(chatId, bookId, body);
+      return await withStepUp(() => sync.chats.lorebooks.update(chatId, bookId, body));
     } catch (err) {
       listErrors[chatId] = toUiError(err);
       return null;
@@ -240,7 +241,7 @@ export const useChatLorebooksStore = defineStore('chatLorebooks', () => {
     };
     listErrors[chatId] = null;
     try {
-      await sync.chats.lorebooks.delete(chatId, bookId, body);
+      await withStepUp(() => sync.chats.lorebooks.delete(chatId, bookId, body));
       loadedBookScopes.delete(chatBookKey(chatId, bookId));
       return true;
     } catch (err) {
@@ -269,7 +270,7 @@ export const useChatLorebooksStore = defineStore('chatLorebooks', () => {
     bookLoading[key] = true;
     bookErrors[key] = null;
     try {
-      const res = await sync.chats.lorebooks.get(chatId, bookId);
+      const res = await withStepUp(() => sync.chats.lorebooks.get(chatId, bookId));
       loadedBookScopes.add(key);
       return res;
     } catch (err) {
@@ -308,7 +309,7 @@ export const useChatLorebooksStore = defineStore('chatLorebooks', () => {
     };
     bookErrors[key] = null;
     try {
-      return await sync.chats.lorebooks.entries.create(chatId, bookId, body);
+      return await withStepUp(() => sync.chats.lorebooks.entries.create(chatId, bookId, body));
     } catch (err) {
       bookErrors[key] = toUiError(err);
       return null;
@@ -332,7 +333,9 @@ export const useChatLorebooksStore = defineStore('chatLorebooks', () => {
     };
     bookErrors[key] = null;
     try {
-      return await sync.chats.lorebooks.entries.update(chatId, bookId, entryId, body);
+      return await withStepUp(() =>
+        sync.chats.lorebooks.entries.update(chatId, bookId, entryId, body),
+      );
     } catch (err) {
       bookErrors[key] = toUiError(err);
       return null;
@@ -353,7 +356,9 @@ export const useChatLorebooksStore = defineStore('chatLorebooks', () => {
     };
     bookErrors[key] = null;
     try {
-      await sync.chats.lorebooks.entries.delete(chatId, bookId, entryId, body);
+      await withStepUp(() =>
+        sync.chats.lorebooks.entries.delete(chatId, bookId, entryId, body),
+      );
       return true;
     } catch (err) {
       const ui = toUiError(err);

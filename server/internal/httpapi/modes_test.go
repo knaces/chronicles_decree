@@ -45,8 +45,9 @@ func setupPasswordless(t *testing.T, h *testHarness, client *http.Client, userna
 func assertAuthStatus(t *testing.T, body map[string]any, mode string, userCount float64, hasAccounts, loginRequired, autoLogin bool) {
 	t.Helper()
 	if body["mode"] != mode || body["user_count"] != userCount || body["has_accounts"] != hasAccounts ||
-		body["login_required"] != loginRequired || body["auto_login"] != autoLogin {
-		t.Fatalf("auth status = %v, want mode=%s user_count=%v has_accounts=%v login_required=%v auto_login=%v",
+		body["login_required"] != loginRequired || body["auto_login"] != autoLogin ||
+		body["step_up_required"] != false {
+		t.Fatalf("auth status = %v, want mode=%s user_count=%v has_accounts=%v login_required=%v auto_login=%v step_up_required=false",
 			body, mode, userCount, hasAccounts, loginRequired, autoLogin)
 	}
 	if _, ok := body["single_account_id"]; ok {

@@ -64,8 +64,10 @@ type ChatImageUpdateRequest struct {
 }
 
 // ChatImageAnchorRequest is PUT /chats/{id}/images/{imageID}/anchor: sets the
-// anchor boundary row id or detaches (null/omitted) with revision CAS. A
-// detached anchor stays SQL NULL and never re-resolves the latest boundary.
+// anchor boundary row id or detaches with explicit null (`anchor_turn_id` is
+// required by the generated strict Zod request; Go nil also accepts omitted)
+// with revision CAS. A detached anchor stays SQL NULL and never re-resolves
+// the latest boundary.
 type ChatImageAnchorRequest struct {
 	ExpectedRevision int64   `json:"expected_revision"`
 	AnchorTurnID     *string `json:"anchor_turn_id"`

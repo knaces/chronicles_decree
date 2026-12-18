@@ -11,6 +11,7 @@ import type {
 import { toUiError } from './helpers';
 import { useChatLorebooksStore } from './chatLorebooks';
 import { useSessionStore } from './session';
+import { withStepUp } from './step-up';
 import { useUiStateStore } from './uiState';
 import type { UiError } from './types';
 
@@ -76,7 +77,7 @@ export const useChatsStore = defineStore('chats', () => {
     loading.value = true;
     error.value = null;
     try {
-      const res = await sync.chats.list();
+      const res = await withStepUp(() => sync.chats.list());
       return res.chats;
     } catch (err) {
       error.value = toUiError(err);
@@ -89,7 +90,7 @@ export const useChatsStore = defineStore('chats', () => {
   async function create(payload: ChatCreateRequestStrict): Promise<Chat | null> {
     error.value = null;
     try {
-      return await sync.chats.create(payload);
+      return await withStepUp(() => sync.chats.create(payload));
     } catch (err) {
       error.value = toUiError(err);
       return null;
@@ -106,7 +107,7 @@ export const useChatsStore = defineStore('chats', () => {
     const body: ChatUpdateRequestStrict = { expected_revision: expected, name };
     error.value = null;
     try {
-      return await sync.chats.update(id, body);
+      return await withStepUp(() => sync.chats.update(id, body));
     } catch (err) {
       error.value = toUiError(err);
       return null;
@@ -118,7 +119,7 @@ export const useChatsStore = defineStore('chats', () => {
     const expected = expectedRevision ?? get(id)?.revision ?? 0;
     error.value = null;
     try {
-      await sync.chats.delete(id, { expected_revision: expected });
+      await withStepUp(() => sync.chats.delete(id, { expected_revision: expected }));
       useChatLorebooksStore().invalidateChat(id);
       if (uiState.prefs.lastChatId === id) void clearLastChat();
       return true;

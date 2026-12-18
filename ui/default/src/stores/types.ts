@@ -59,6 +59,7 @@ export type ChatHealth = 'ok' | 'stale' | 'resyncing' | 'offline';
 /** Sync connection states copied structurally from sync/worker-rpc SyncState. */
 export type SyncConnectionState =
   | 'booting'
+  | 'step_up'
   | 'authenticated'
   | 'anonymous'
   | 'needs_setup'

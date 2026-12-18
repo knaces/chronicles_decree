@@ -23,7 +23,20 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/sync', async () => {
-  const { Subject } = await import('rxjs');
+  const { Subject, of } = await import('rxjs');
+  const status = {
+    state: 'authenticated',
+    capabilities: null,
+    authStatus: null,
+    account: null,
+    authMode: 'single',
+    hasAccounts: true,
+    setupAllowed: false,
+    needsSetup: false,
+    error: null,
+    online: true,
+    updatedAt: 1,
+  };
   const bookDocs$ = new Subject<RecordDoc<ChatLorebook>[]>();
   const entryDocs$ = new Subject<RecordDoc<ChatLorebookEntry>[]>();
   mocks.bookDocs$ = bookDocs$;
@@ -47,6 +60,7 @@ vi.mock('@/sync', async () => {
   };
 
   const sync = {
+    status$: of(status),
     observeRecords: (kind: string) =>
       kind === 'chat_lorebook'
         ? bookDocs$.asObservable()

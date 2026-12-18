@@ -44,7 +44,7 @@ Outputs:
 #### Open items carried to implementation
 
 - Phase 0 UI: icon package (prefer vendor icon set) and form approach (bounded draft controllers over core inputs; `@openvue/forms` removed in U) spike; exact pins + lockfiles installed in W0 per [implementation-roadmap.md](implementation-roadmap.md).
-- Server plans that already reserve seams: D-117 security hardening (unified throttling, refresh overlap returns winning credential, sessions/audit), D-141, D-162 + context-size backfill, D-144/D-158 guided, D-110/D-088/D-113/D-134/D-153 images, D-005 TTS, D-083 replay, D-106, D-038/D-107, D-111/D-052/D-056 actions, D-119/D-031 retrieval, D-163/D-168/D-170 companion/admin/compression split, D-164/D-165 universe tags/sorts.
+- Unscheduled seams and deferred decisions are indexed in [backlog.md](backlog.md).
 
 ### Phase 1 - Project bootstrap
 

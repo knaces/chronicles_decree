@@ -12,7 +12,20 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/sync', async () => {
-  const { BehaviorSubject } = await import('rxjs');
+  const { BehaviorSubject, of } = await import('rxjs');
+  const status = {
+    state: 'authenticated',
+    capabilities: null,
+    authStatus: null,
+    account: null,
+    authMode: 'single',
+    hasAccounts: true,
+    setupAllowed: false,
+    needsSetup: false,
+    error: null,
+    online: true,
+    updatedAt: 1,
+  };
   const extensions = new BehaviorSubject<unknown[]>([]);
   mocks.extensions = extensions;
   const records = (kind: string) => {
@@ -32,6 +45,7 @@ vi.mock('@/sync', async () => {
     return subject;
   };
   const sync = {
+    status$: of(status),
     observeRecords: (kind: string) => records(kind).asObservable(),
     observeRecord: (kind: string, id: string) =>
       record(`${kind}:${id}`).asObservable(),

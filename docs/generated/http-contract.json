@@ -3752,6 +3752,13 @@
           "nested": []
         },
         {
+          "json": "step_up_required",
+          "go": "StepUpRequired",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "user_count",
           "go": "UserCount",
           "type": "int64",

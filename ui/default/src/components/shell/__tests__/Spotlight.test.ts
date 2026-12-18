@@ -37,6 +37,7 @@ vi.mock('@/stores', () => {
       auto_login: true,
       setup_allowed: false,
       authenticated: true,
+      step_up_required: false,
     },
     account: null,
   };

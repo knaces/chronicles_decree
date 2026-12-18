@@ -256,6 +256,7 @@ type Call struct {
 	Context        context.Context
 	Auth           auth.AuthContext
 	Authenticated  bool
+	StepUpRequired bool
 	Space          *space.Space
 	Client         auth.ClientInfo
 	RequestID      string
@@ -628,8 +629,12 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 
 	switch rt.Access {
 	case AccessPublic:
-		s.tryAuthenticate(c)
-		if !c.Authenticated && rt.Path == authStatusPath {
+		if rt.Path == authStatusPath {
+			s.tryStatusSession(c)
+		} else {
+			s.tryAuthenticate(c)
+		}
+		if !c.Authenticated && !c.StepUpRequired && rt.Path == authStatusPath {
 			if err := s.tryAutoEnter(c); err != nil {
 				s.writeError(w, r, requestID, err)
 				return
@@ -767,15 +772,9 @@ func (s *Server) authenticateViaRefresh(c *Call, allowSignalDrift, hadAccess boo
 		}
 		return apperr.Unauthorized("authentication required")
 	}
-	deviceID := cookieValue(c.Request, cookieDevice)
-	sess, err := s.deps.Auth.Refresh(c.Context, refreshToken, deviceID, c.Client)
+	ac, stepUpRequired, err := s.viaRefresh(c)
 	if err != nil {
 		c.ClearSessionCookies()
-		return err
-	}
-	c.SetSessionCookies(sess)
-	ac, stepUpRequired, err := s.deps.Auth.ResolveSession(c.Context, sess.AccessToken, sess.DeviceID, c.Client)
-	if err != nil {
 		return err
 	}
 	if stepUpRequired && !allowSignalDrift {
@@ -784,6 +783,20 @@ func (s *Server) authenticateViaRefresh(c *Call, allowSignalDrift, hadAccess boo
 	c.Auth = ac
 	c.Authenticated = true
 	return nil
+}
+
+// viaRefresh rotates the caller's session family through the refresh cookie,
+// writes the replacement cookies, and resolves the new access token, reporting
+// signal drift. Callers decide whether drift rejects or only marks step-up.
+func (s *Server) viaRefresh(c *Call) (auth.AuthContext, bool, error) {
+	refreshToken := cookieValue(c.Request, cookieRefresh)
+	deviceID := cookieValue(c.Request, cookieDevice)
+	sess, err := s.deps.Auth.Refresh(c.Context, refreshToken, deviceID, c.Client)
+	if err != nil {
+		return auth.AuthContext{}, false, err
+	}
+	c.SetSessionCookies(sess)
+	return s.deps.Auth.ResolveSession(c.Context, sess.AccessToken, sess.DeviceID, c.Client)
 }
 
 // authenticateSession authenticates a session/admin request and, on an
@@ -825,6 +838,53 @@ func (s *Server) tryAutoEnter(c *Call) error {
 	c.Auth = auth.AuthContext{Account: sess.Account, FamilyID: sess.FamilyID}
 	c.Authenticated = true
 	return nil
+}
+
+// tryStatusSession resolves the caller's own session cookies for GET
+// /auth/status. A valid family whose UA/IP-prefix signals drifted sets
+// Call.StepUpRequired without authenticating the caller or exposing account
+// data, so the public status response can report step-up. When the access
+// cookie is missing or expired but a valid refresh cookie exists, the family
+// rotates like session routes (writing replacement cookies) and is resolved
+// again so drift after access expiry still reports step-up. Failures leave the
+// caller anonymous; loopback auto-enter is handled by the dispatcher and never
+// runs for a drifted family.
+func (s *Server) tryStatusSession(c *Call) {
+	if s.deps.Auth == nil {
+		return
+	}
+	access := cookieValue(c.Request, cookieAccess)
+	if access != "" {
+		device := cookieValue(c.Request, cookieDevice)
+		ac, stepUpRequired, err := s.deps.Auth.ResolveSession(c.Context, access, device, c.Client)
+		if err == nil {
+			if stepUpRequired {
+				c.StepUpRequired = true
+				return
+			}
+			c.Auth = ac
+			c.Authenticated = true
+			return
+		}
+		if !apperr.Is(err, apperr.CodeUnauthorized) {
+			// Hard credential verdicts (for example device mismatch) stay
+			// anonymous and never trigger refresh-side revocation here.
+			return
+		}
+	}
+	if cookieValue(c.Request, cookieRefresh) == "" {
+		return
+	}
+	ac, stepUpRequired, err := s.viaRefresh(c)
+	if err != nil {
+		return
+	}
+	if stepUpRequired {
+		c.StepUpRequired = true
+		return
+	}
+	c.Auth = ac
+	c.Authenticated = true
 }
 
 // tryAuthenticate populates Call.Auth when cookies resolve, ignoring failures.

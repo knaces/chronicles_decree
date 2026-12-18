@@ -5,7 +5,7 @@
 | Universe | Scope-agnostic instruction anchor (micro to macro: single NPC/event up to world simulation): instruction sets, post-instructions, scenarios (with greetings), optional lorebook/regex/tags, cast, gallery. Core composable primitive. |
 | Scenario | Selectable overlay on a universe; carries its own instructions, post text, greetings, and image style (layered image-style bias); applies to the chat it is selected in (no scenario scope); switching appends the opener as a boundary or replaces the tail, never stacks. |
 | Greeting | Prefilled boundary message of a scenario; initial choice picked at chat creation (`greeting_index`); variants live in chat settings (`greetings` + `greeting_index`); only the current scenario's newest greeting is variant-selectable; never a regenerate target. |
-| Character | Reusable cast entity: specialized sheet (description, notes, extra lore entries, party-only personality/example text, gallery) plus config; also usable as a user persona. |
+| Character | Reusable cast entity: specialized sheet (description, notes, extra lore entries, party-only personality/example text, gallery); also usable as a user persona. |
 | Insertion foundation | One entry spec shared by lorebook entries, character sheet blocks, and starred notes: text, keywords/triggers, priority/order, surfaces/scope, transient/budget, recursion; per-variant defaults + hidden advanced overrides; instruction sets are structural instructions, not entries. |
 | Persona | Character marked as the user's self in a chat; controls `{{user}}` identity and the chat define. |
 | Cast | Universe-local character folder (`characters/<key>.json`) embedded in a universe card; seeds a new-chat party roster. |
@@ -29,7 +29,7 @@
 | Boundary | A `user` row or greeting row that opens a turn. |
 | Turn | A boundary plus all rows ordered after it until the next boundary; ordinal derived from boundary count. |
 | Current turn / tail | Transient overlay over rows after the last boundary plus live candidates; never holds a user row. |
-| Stage | Generation phase in a turn: `universe_primary`, `party:<id>`, `universe_followup`. |
+| Stage | Generation phase in a turn: `main`, `party:<memberId>`, `party:group`, `universe:<n>`. |
 | Candidate | One generated alternative for a stage/message; only the selected one is persisted; live candidates are memory-only. |
 | Main slot | The single payload slot carrying new user text (`MainText`), turn refs (`MainTurnRefs`), or continuation (`MainContinue`). |
 | Job | Server-owned async operation (reply, regenerate, continue, image, entity image, guided, future TTS) with a state and one event log. |
@@ -47,7 +47,7 @@
 | Prefix hash | Hash over static blocks + scroll blocks (summary/middle/verbatim/lore appends) + request-rule revision; never includes transient lore, action writer, volatile turns, post instructions, or main. |
 | Prompt cache key / MainKey | Prompt cache key = `cd-`(chat, cache identity, prefix hash), shared on equal prefix; MainKey hashes the main message and gates response-id reuse only. |
 | Sticky presence / OFFSTAGE | Sticky-mode party member stays present until an `OFFSTAGE` output or removal; normal mode triggers per turn. |
-| Action queue / message key | Per-owner FIFO queue for queued LLM operations (`send`, `regenerate`, `continue`, `party`, `cancel`, image, guided); unique message key (`Idempotency-Key`) dedupes, group/owner lock serializes; one active generation action, cancel applied immediately; mirrored by the UI outbox; distinct from commands/action tags. |
+| Action queue / message key | Per-owner FIFO queue for queued LLM operations (`send`, `regenerate`, `continue`, `party`, `cancel`, `image`, `image.regenerate`, entity `image.generate`, guided); unique message key (`Idempotency-Key`) dedupes, group/owner lock serializes; one active generation action, cancel applied immediately; mirrored by the UI outbox; distinct from commands/action tags. |
 | Command | Deterministic fire-and-forget `/name args` control (composer, quick reply, response rule, or action tag) parsed/executed once; no tool protocol. |
 | Action tag | Registered in-band tag hidden during streaming, stripped from stored text, and dispatched after streaming; unknown tags stay visible. |
 | Surface host / window | Where a UI surface runs: rail/panel, overlay, page, or a real browser window (`/popout/<surface>`); OS windows provide multi-monitor use and are peers, pin context, transfer hosts with state intact, and closing a window/popout restores the prior host. |

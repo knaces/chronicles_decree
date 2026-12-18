@@ -230,6 +230,7 @@ export const AuthStatusResponseSchema = z.looseObject({
   login_required: z.boolean(),
   mode: z.string(),
   setup_allowed: z.boolean(),
+  step_up_required: z.boolean(),
   user_count: z.number().int(),
 });
 export type AuthStatusResponse = z.infer<typeof AuthStatusResponseSchema>;

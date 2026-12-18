@@ -10,13 +10,28 @@ const h = vi.hoisted(() => ({
   importUpload: null as ReturnType<typeof vi.fn> | null,
 }));
 
-vi.mock('@/sync', () => {
+vi.mock('@/sync', async () => {
+  const { of } = await import('rxjs');
   const preview = vi.fn();
   const importUpload = vi.fn();
   h.preview = preview;
   h.importUpload = importUpload;
+  const status = {
+    state: 'authenticated',
+    capabilities: null,
+    authStatus: null,
+    account: null,
+    authMode: 'single',
+    hasAccounts: true,
+    setupAllowed: false,
+    needsSetup: false,
+    error: null,
+    online: true,
+    updatedAt: 1,
+  };
   return {
     sync: {
+      status$: of(status),
       library: {
         sillyTavern: { preview, import: importUpload },
       },

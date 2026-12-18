@@ -4,6 +4,7 @@
 // Requests/responses are decoded/validated against the generated contract.
 
 import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 import { crc32, inflateSync } from 'node:zlib';
 import { state, tick, allocId, resetMockState } from './mock-state.mjs';
 import {
@@ -327,10 +328,45 @@ function clearSessionCookies(ctx) {
   clearCookie(ctx.res, 'cd_device');
 }
 
+function requestUserAgent(req) {
+  return String(req.headers?.['user-agent'] ?? 'mock-agent');
+}
+
+function requestUserAgentHash(req) {
+  return createHash('sha256').update(requestUserAgent(req)).digest('hex');
+}
+
+// Session IP-prefix signal (IPv4 /24, IPv6 /48). Loopback forms normalize to
+// the seeded '127.0.0.0/24' prefix so localhost IPv4/IPv6 sockets stay stable.
+function requestIpPrefix(req) {
+  let addr = String(req.socket?.remoteAddress ?? '').trim();
+  if (addr.startsWith('::ffff:')) addr = addr.slice(7);
+  if (!addr || addr === 'localhost' || addr === '::1' || addr.startsWith('127.')) {
+    return '127.0.0.0/24';
+  }
+  const family = isIP(addr);
+  if (family === 4) {
+    const parts = addr.split('.');
+    return `${parts[0]}.${parts[1]}.${parts[2]}.0/24`;
+  }
+  if (family === 6) {
+    const groups = addr.split(':');
+    return `${groups.slice(0, 3).join(':')}::/48`;
+  }
+  return addr;
+}
+
+function sessionSignalDrift(session, req) {
+  return (
+    requestUserAgentHash(req) !== session.bound_user_agent_hash ||
+    requestIpPrefix(req) !== session.bound_ip_prefix
+  );
+}
+
 function createSessionFamily(account, ctx) {
   const now = tick();
   const deviceId = randomHex(12);
-  const uaHash = createHash('sha256').update(String(ctx.req.headers['user-agent'] ?? 'mock-agent')).digest('hex');
+  const uaHash = requestUserAgentHash(ctx.req);
   const session = {
     id: allocId('s'),
     account_id: account.id,
@@ -341,7 +377,7 @@ function createSessionFamily(account, ctx) {
     refresh_token: randomHex(24),
     prev_refresh_token: '',
     bound_user_agent_hash: uaHash,
-    bound_ip_prefix: '127.0.0.0/24',
+    bound_ip_prefix: requestIpPrefix(ctx.req),
     issued_at: now,
     access_expires_at: now + 15 * 60 * 1000,
     refresh_expires_at: now + 30 * 86400 * 1000,
@@ -357,7 +393,10 @@ function createSessionFamily(account, ctx) {
   return session;
 }
 
-function resolveSession(ctx, { allowInvalid = false } = {}) {
+// Resolve the caller's access cookies. Signal drift (UA hash / IP prefix) is a
+// soft verdict: it throws 403 step_up_required unless allowDrift (step-up and
+// status routes rebind/report it); the sole passwordless admin is waived.
+function resolveSession(ctx, { allowInvalid = false, allowDrift = false } = {}) {
   const access = ctx.cookies.cd_access;
   if (!access) return null;
   const session = state.sessions.find((s) => s.access_token === access);
@@ -383,7 +422,14 @@ function resolveSession(ctx, { allowInvalid = false } = {}) {
     if (allowInvalid) return null;
     throw forbidden('account is inactive');
   }
-  return { session, account };
+  let stepUpRequired = sessionSignalDrift(session, ctx.req);
+  if (stepUpRequired && account.has_password !== true && solePasswordlessAdmin(account)) {
+    stepUpRequired = false;
+  }
+  if (stepUpRequired && !allowDrift) {
+    throw new HttpError(403, 'step_up_required', 'session signals changed; password step-up required');
+  }
+  return { session, account, stepUpRequired };
 }
 
 function revokeSessionFamily(session) {
@@ -1060,6 +1106,7 @@ handlers['auth.status'] = (ctx) => {
     auto_login: summary.autoLogin,
     user_count: summary.userCount,
     authenticated: Boolean(ctx.auth),
+    step_up_required: ctx.stepUpRequired === true,
   };
   if (ctx.auth) out.account = accountDto(ctx.auth.account);
   return ok(out);
@@ -1220,13 +1267,24 @@ handlers['invitations.accept'] = (ctx) => {
 
 handlers['auth.stepUp'] = (ctx) => {
   const { session, account } = ctx.auth;
-  if (account.password !== ctx.body.password) {
+  let waived = false;
+  if (account.has_password !== true) {
+    if (!solePasswordlessAdmin(account)) {
+      throw new HttpError(401, 'unauthorized', 'account has no password');
+    }
+    waived = true;
+  } else if (account.password !== ctx.body.password) {
     throw new HttpError(401, 'unauthorized', 'invalid password');
   }
-  session.step_up_at = tick();
-  session.updated_at = session.step_up_at;
+  const now = tick();
+  session.step_up_at = now;
+  session.bound_user_agent_hash = requestUserAgentHash(ctx.req);
+  session.bound_ip_prefix = requestIpPrefix(ctx.req);
+  session.updated_at = now;
   session.revision += 1;
-  addAudit(account.id, 'step_up', { family_id: session.id });
+  const detail = { family_id: session.id };
+  if (waived) detail.waived = true;
+  addAudit(account.id, 'step_up', detail);
   return ok({ step_up: true });
 };
 
@@ -7652,21 +7710,39 @@ export function createMockHandler() {
           contentType: contentType === undefined ? '' : String(contentType),
           body: undefined,
           auth: null,
+          stepUpRequired: false,
         };
 
         const access = routeAccess(route);
         if (access === 'public') {
-          try {
-            ctx.auth = resolveSession(ctx, { allowInvalid: true });
-          } catch {
-            ctx.auth = null;
+          if (route.id === 'auth.status') {
+            let resolved = null;
+            try {
+              resolved = resolveSession(ctx, { allowInvalid: true, allowDrift: true });
+            } catch {
+              resolved = null;
+            }
+            if (resolved) {
+              if (resolved.stepUpRequired) ctx.stepUpRequired = true;
+              else ctx.auth = resolved;
+            }
+            if (!ctx.auth && !ctx.stepUpRequired) tryAutoEnter(ctx);
+          } else {
+            try {
+              const resolved = resolveSession(ctx, { allowInvalid: true });
+              ctx.auth = resolved && !resolved.stepUpRequired ? resolved : null;
+            } catch {
+              ctx.auth = null;
+            }
           }
-          if (!ctx.auth && route.id === 'auth.status') tryAutoEnter(ctx);
         } else {
+          // Step-up is the only session route that resolves a drifted session
+          // (so it can verify the password and rebind signals).
+          const allowSignalDrift = route.id === 'auth.stepUp';
           let resolved = null;
           let authError = null;
           try {
-            resolved = resolveSession(ctx);
+            resolved = resolveSession(ctx, { allowDrift: allowSignalDrift });
           } catch (error) {
             if (!(error instanceof HttpError) || error.status !== 401) throw error;
             authError = error;

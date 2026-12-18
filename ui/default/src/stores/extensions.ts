@@ -9,6 +9,7 @@ import type { ExtensionDoc, RecordDoc } from '@/sync';
 import type { ExtensionRecordView } from '../contracts/wire.generated';
 import { isRecord, toUiError } from './helpers';
 import { useChatStore } from './chat';
+import { withStepUp } from './step-up';
 import type { UiError } from './types';
 
 // Card extension data (extension store) per chat: definitions from
@@ -268,7 +269,7 @@ export const useExtensionsStore = defineStore('extensions', () => {
     loading.value = true;
     error.value = null;
     try {
-      const res = await sync.chats.extensionsList(id);
+      const res = await withStepUp(() => sync.chats.extensionsList(id));
       if (id === activeChatId.value) {
         loadedChatId.value = id;
         const normalized = normalizeExtensionDefinitions(

@@ -429,6 +429,7 @@ async function main() {
       status0.body.auto_login === false &&
       status0.body.setup_allowed === false &&
       status0.body.authenticated === false &&
+      status0.body.step_up_required === false &&
       !('single_account_id' in status0.body) &&
       status0.body.account === undefined,
   );
@@ -463,6 +464,7 @@ async function main() {
     'auth status authenticated after login',
     status1.status === 200 &&
       status1.body.authenticated === true &&
+      status1.body.step_up_required === false &&
       status1.body.account.id === 'u1' &&
       status1.body.mode === 'multi' &&
       status1.body.login_required === true &&
@@ -484,6 +486,80 @@ async function main() {
   const stepOk = await request('POST', '/auth/step-up', { body: { password: 'admin' } });
   check('POST /auth/step-up ok', stepOk.status === 200 && stepOk.body.step_up === true);
   assertSchema('StepUpResponseSchema', stepOk.body);
+
+  // Auth-signal drift: a changed UA hash rejects session routes until step-up
+  // rebinds the session; public status reports step_up_required without account.
+  const driftHeaders = { 'User-Agent': 'smoke-drifted-agent/1.0' };
+  const driftStatus = await request('GET', '/auth/status', { headers: driftHeaders });
+  check(
+    'drifted auth status reports step-up without account',
+    driftStatus.status === 200 &&
+      driftStatus.body.authenticated === false &&
+      driftStatus.body.step_up_required === true &&
+      !('account' in driftStatus.body),
+  );
+  assertSchema('AuthStatusResponseSchema', driftStatus.body, 'drifted');
+  const driftSession = await request('GET', '/account', { headers: driftHeaders });
+  expectError('drifted session route -> 403 step_up_required', driftSession, 403, 'step_up_required');
+  const driftAdmin = await request('GET', '/admin/accounts', { headers: driftHeaders });
+  expectError('drifted admin route -> 403 step_up_required', driftAdmin, 403, 'step_up_required');
+  const driftStepBad = await request('POST', '/auth/step-up', {
+    headers: driftHeaders,
+    body: { password: 'nope' },
+  });
+  expectError('drifted step-up wrong password -> 401', driftStepBad, 401, 'unauthorized');
+  const driftStill = await request('GET', '/auth/status', { headers: driftHeaders });
+  check(
+    'failed drifted step-up does not rebind signals',
+    driftStill.status === 200 &&
+      driftStill.body.authenticated === false &&
+      driftStill.body.step_up_required === true,
+  );
+  const driftStepOk = await request('POST', '/auth/step-up', {
+    headers: driftHeaders,
+    body: { password: 'admin' },
+  });
+  check(
+    'drifted step-up ok rebinds signals',
+    driftStepOk.status === 200 && driftStepOk.body.step_up === true,
+  );
+  assertSchema('StepUpResponseSchema', driftStepOk.body, 'drift');
+  const driftResolved = await request('GET', '/auth/status', { headers: driftHeaders });
+  check(
+    'post-step-up status authenticated + step_up_required false',
+    driftResolved.status === 200 &&
+      driftResolved.body.authenticated === true &&
+      driftResolved.body.step_up_required === false &&
+      driftResolved.body.account.id === 'u1',
+  );
+  assertSchema('AuthStatusResponseSchema', driftResolved.body, 'post-step-up');
+  const driftResumed = await request('GET', '/account', { headers: driftHeaders });
+  check(
+    'rebound session route ok',
+    driftResumed.status === 200 && driftResumed.body.account.id === 'u1',
+  );
+  const restoreStatus = await request('GET', '/auth/status');
+  check(
+    'original UA now drifts after rebind; status reports step-up',
+    restoreStatus.status === 200 &&
+      restoreStatus.body.authenticated === false &&
+      restoreStatus.body.step_up_required === true &&
+      !('account' in restoreStatus.body),
+  );
+  assertSchema('AuthStatusResponseSchema', restoreStatus.body, 'restore drift');
+  const restoreStep = await request('POST', '/auth/step-up', { body: { password: 'admin' } });
+  check(
+    'step-up rebinds back to original UA',
+    restoreStep.status === 200 && restoreStep.body.step_up === true,
+  );
+  assertSchema('StepUpResponseSchema', restoreStep.body, 'restore');
+  const restoreStatusOk = await request('GET', '/auth/status');
+  check(
+    'restored status authenticated + step_up_required false',
+    restoreStatusOk.status === 200 &&
+      restoreStatusOk.body.authenticated === true &&
+      restoreStatusOk.body.step_up_required === false,
+  );
 
   const oldRefresh = cookieJar.get('cd_refresh');
   const oldAccess = cookieJar.get('cd_access');
@@ -3737,6 +3813,7 @@ async function main() {
       emptyStatus.body.login_required === false &&
       emptyStatus.body.auto_login === false &&
       emptyStatus.body.authenticated === false &&
+      emptyStatus.body.step_up_required === false &&
       !('account' in emptyStatus.body) &&
       !('single_account_id' in emptyStatus.body),
   );
@@ -3774,12 +3851,33 @@ async function main() {
     'loopback auto-enter creates session cookies for passwordless sole admin',
     autoStatus.status === 200 &&
       autoStatus.body.authenticated === true &&
+      autoStatus.body.step_up_required === false &&
       autoStatus.body.account.id === localId &&
       autoJar.has('cd_access') &&
       autoJar.has('cd_refresh'),
   );
   const autoAccount = await request('GET', '/account', { jar: autoJar });
   check('auto-entered session can call session routes', autoAccount.status === 200 && autoAccount.body.account.id === localId);
+  const autoDriftStatus = await request('GET', '/auth/status', {
+    jar: autoJar,
+    headers: { 'User-Agent': 'drifted-loopback-agent' },
+  });
+  check(
+    'passwordless sole-admin drift is waived on status',
+    autoDriftStatus.status === 200 &&
+      autoDriftStatus.body.authenticated === true &&
+      autoDriftStatus.body.step_up_required === false &&
+      autoDriftStatus.body.account.id === localId,
+  );
+  assertSchema('AuthStatusResponseSchema', autoDriftStatus.body, 'auto drift waived');
+  const autoDriftAccount = await request('GET', '/account', {
+    jar: autoJar,
+    headers: { 'User-Agent': 'drifted-loopback-agent' },
+  });
+  check(
+    'passwordless sole-admin drifted session route stays ok',
+    autoDriftAccount.status === 200 && autoDriftAccount.body.account.id === localId,
+  );
   const passwordlessLogin = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'local', password: '' } });
   expectError('passwordless login rejected -> 401', passwordlessLogin, 401, 'unauthorized');
   const setupAgain = await request('POST', '/auth/setup', { body: { username: 'again', password: 'password123' } });

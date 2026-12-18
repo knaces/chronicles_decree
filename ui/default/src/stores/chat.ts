@@ -80,7 +80,9 @@ import { isConflictError, randomId, toUiError } from './helpers';
 import { useChatLorebooksStore } from './chatLorebooks';
 import { useChatsStore } from './chats';
 import { useHealthStore } from './health';
+import { useSessionStore } from './session';
 import { useSettingsStore } from './settings';
+import { withStepUp } from './step-up';
 import type {
   ActionResult,
   ChatHealth,
@@ -296,7 +298,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!id) return false;
     actionError.value = null;
     try {
-      await sync.chats.selectStage(id, stage, { index });
+      await withStepUp(() => sync.chats.selectStage(id, stage, { index }));
       return true;
     } catch (err) {
       const ui = normalizeChatActionError(err);
@@ -312,7 +314,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!id) return false;
     actionError.value = null;
     try {
-      await sync.chats.removeStageCandidate(id, stage, { index });
+      await withStepUp(() => sync.chats.removeStageCandidate(id, stage, { index }));
       return true;
     } catch (err) {
       const ui = normalizeChatActionError(err);
@@ -327,7 +329,7 @@ export const useChatStore = defineStore('chat', () => {
     const id = activeChatId.value;
     if (!id) return false;
     try {
-      await sync.chats.flushStages(id);
+      await withStepUp(() => sync.chats.flushStages(id));
       return true;
     } catch (err) {
       const ui = normalizeChatActionError(err);
@@ -522,6 +524,10 @@ export const useChatStore = defineStore('chat', () => {
   /** Requeue one failed outbox row (retry) and clear its reported error state. */
   async function retryFailedAction(seq: number): Promise<boolean> {
     const row = outboxRows.value.find((candidate) => candidate.seq === seq);
+    if (row?.error?.code === 'step_up_required') {
+      const verified = await useSessionStore().requireStepUp();
+      if (!verified) return false;
+    }
     if (row) {
       reportedActionFailures.delete(row.messageKey);
       // Let the refreshed pending outbox row rehydrate pending-send tracking.
@@ -818,7 +824,7 @@ export const useChatStore = defineStore('chat', () => {
     loading.value = true;
     error.value = null;
     try {
-      const state = await sync.open(id);
+      const state = await withStepUp(() => sync.open(id));
       if (activeChatId.value !== id) return state;
       outOfSync.value = false;
       resyncNeeded.value = false;
@@ -858,7 +864,7 @@ export const useChatStore = defineStore('chat', () => {
     health.markResyncing(id);
     const run = (async (): Promise<ChatState | null> => {
       try {
-        const state = await sync.resync(id);
+        const state = await withStepUp(() => sync.resync(id));
         if (activeChatId.value !== id) return state;
         outOfSync.value = false;
         resyncNeeded.value = false;
@@ -908,7 +914,7 @@ export const useChatStore = defineStore('chat', () => {
     olderRowsLoading.value = true;
     const before = rows.value[0]?.position;
     try {
-      const res = await sync.chats.loadOlderRows(id, before, limit);
+      const res = await withStepUp(() => sync.chats.loadOlderRows(id, before, limit));
       return res.rows;
     } catch (err) {
       recordChatError(err);
@@ -924,7 +930,7 @@ export const useChatStore = defineStore('chat', () => {
     olderImagesLoading.value = true;
     const before = images.value[0]?.position;
     try {
-      const res = await sync.chats.loadOlderImages(id, before, limit);
+      const res = await withStepUp(() => sync.chats.loadOlderImages(id, before, limit));
       return res.images;
     } catch (err) {
       recordChatError(err);
@@ -953,7 +959,7 @@ export const useChatStore = defineStore('chat', () => {
     setRowError(rowId, null);
     const body: ChatRowEditRequestStrict = { expected_revision: expected, text };
     try {
-      return await sync.chats.updateRow(id, rowId, body);
+      return await withStepUp(() => sync.chats.updateRow(id, rowId, body));
     } catch (err) {
       setRowError(rowId, normalizeChatActionError(err).message);
       return null;
@@ -974,7 +980,7 @@ export const useChatStore = defineStore('chat', () => {
     setRowError(rowId, null);
     const body: ChatRowDeleteRequestStrict = { expected_revision: current.revision };
     try {
-      await sync.chats.deleteRow(id, rowId, body);
+      await withStepUp(() => sync.chats.deleteRow(id, rowId, body));
       return true;
     } catch (err) {
       setRowError(rowId, normalizeChatActionError(err).message);
@@ -1005,7 +1011,7 @@ export const useChatStore = defineStore('chat', () => {
     };
     resetSaving('rows:range', true);
     try {
-      await sync.chats.deleteRowsRange(id, body);
+      await withStepUp(() => sync.chats.deleteRowsRange(id, body));
       return true;
     } catch (err) {
       recordChatError(err);
@@ -1029,7 +1035,7 @@ export const useChatStore = defineStore('chat', () => {
       after_row_id: afterRowId ?? '',
     };
     try {
-      return await sync.chats.moveRow(id, rowId, body);
+      return await withStepUp(() => sync.chats.moveRow(id, rowId, body));
     } catch (err) {
       setRowError(rowId, normalizeChatActionError(err).message);
       return null;
@@ -1050,7 +1056,7 @@ export const useChatStore = defineStore('chat', () => {
           : 'Branch';
     const body: ChatBranchRequestStrict = { through_row_id: rowId, name: branchName };
     try {
-      return await sync.chats.branch(id, body);
+      return await withStepUp(() => sync.chats.branch(id, body));
     } catch (err) {
       recordChatError(err);
       return null;
@@ -1084,7 +1090,7 @@ export const useChatStore = defineStore('chat', () => {
     searchError.value = null;
     try {
       const queryParams = searchQueryParams({ q: trimmed, limit: opts.limit });
-      const res = await sync.chats.search(id, queryParams);
+      const res = await withStepUp(() => sync.chats.search(id, queryParams));
       if (seq !== searchSeq) return res.hits;
       searchHits.value = res.hits;
       return res.hits;
@@ -1132,7 +1138,7 @@ export const useChatStore = defineStore('chat', () => {
     globalSearch.searching = true;
     globalSearch.error = null;
     try {
-      const res = await sync.searchGlobal(searchQueryParams(query));
+      const res = await withStepUp(() => sync.searchGlobal(searchQueryParams(query)));
       if (seq !== globalSearchSeq) return res;
       globalSearch.hits = res.hits;
       return res;
@@ -1157,7 +1163,7 @@ export const useChatStore = defineStore('chat', () => {
     state.searching = true;
     state.error = null;
     try {
-      const res = await sync.search(chatId, searchQueryParams(query));
+      const res = await withStepUp(() => sync.search(chatId, searchQueryParams(query)));
       if (chatSearchSeqs.get(chatId) !== seq) return res;
       state.hits = res.hits;
       return res;
@@ -1442,7 +1448,7 @@ export const useChatStore = defineStore('chat', () => {
     if (hasPatch) body.patch = patch;
     if (clear.length > 0) body.clear = clear;
     try {
-      const res = await sync.chats.updateSettings(id, body);
+      const res = await withStepUp(() => sync.chats.updateSettings(id, body));
       error.value = null;
       return res;
     } catch (err) {
@@ -1503,7 +1509,7 @@ export const useChatStore = defineStore('chat', () => {
     partyLoading.value = true;
     partyError.value = null;
     try {
-      return await sync.chats.partyGet(id);
+      return await withStepUp(() => sync.chats.partyGet(id));
     } catch (err) {
       if (id === activeChatId.value) partyError.value = toUiError(err);
       return null;
@@ -1526,7 +1532,7 @@ export const useChatStore = defineStore('chat', () => {
     };
     partyError.value = null;
     try {
-      return await sync.chats.partyUpdate(id, body);
+      return await withStepUp(() => sync.chats.partyUpdate(id, body));
     } catch (err) {
       const ui = toUiError(err);
       partyError.value = ui;
@@ -1572,7 +1578,7 @@ export const useChatStore = defineStore('chat', () => {
     starredLoading.value = true;
     starredError.value = null;
     try {
-      const res = await sync.chats.starredList(id);
+      const res = await withStepUp(() => sync.chats.starredList(id));
       return res.notes;
     } catch (err) {
       if (id === activeChatId.value) starredError.value = toUiError(err);
@@ -1587,7 +1593,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!id) return null;
     starredError.value = null;
     try {
-      const note = await sync.chats.starredCreate(id, payload);
+      const note = await withStepUp(() => sync.chats.starredCreate(id, payload));
       useChatLorebooksStore().invalidateChat(id);
       return note;
     } catch (err) {
@@ -1609,7 +1615,7 @@ export const useChatStore = defineStore('chat', () => {
     };
     starredError.value = null;
     try {
-      const note = await sync.chats.starredUpdate(id, noteId, body);
+      const note = await withStepUp(() => sync.chats.starredUpdate(id, noteId, body));
       useChatLorebooksStore().invalidateChat(id);
       return note;
     } catch (err) {
@@ -1627,7 +1633,9 @@ export const useChatStore = defineStore('chat', () => {
     const expected = expectedRevision ?? existing?.revision ?? 0;
     starredError.value = null;
     try {
-      await sync.chats.starredDelete(id, noteId, { expected_revision: expected });
+      await withStepUp(() =>
+        sync.chats.starredDelete(id, noteId, { expected_revision: expected }),
+      );
       useChatLorebooksStore().invalidateChat(id);
       return true;
     } catch (err) {
@@ -1642,7 +1650,7 @@ export const useChatStore = defineStore('chat', () => {
     const body: StarredReorderRequestStrict = { ids };
     starredError.value = null;
     try {
-      const res = await sync.chats.starredReorder(id, body);
+      const res = await withStepUp(() => sync.chats.starredReorder(id, body));
       useChatLorebooksStore().invalidateChat(id);
       return res.notes;
     } catch (err) {
@@ -1664,7 +1672,7 @@ export const useChatStore = defineStore('chat', () => {
     const id = activeChatId.value;
     if (!id) return null;
     try {
-      const res = await sync.chats.runCommand(id, { text });
+      const res = await withStepUp(() => sync.chats.runCommand(id, { text }));
       commandResult.value = res;
       if (res.kind === 'error') {
         commandError.value = {
@@ -1695,7 +1703,7 @@ export const useChatStore = defineStore('chat', () => {
       try {
         const body: { texts: string[]; connection_id?: string } = { texts: [text] };
         if (connectionId) body.connection_id = connectionId;
-        const res = await sync.prompting.tokens.count(body);
+        const res = await withStepUp(() => sync.prompting.tokens.count(body));
         if (seq !== tokenSeq) return;
         tokenCount.value = res.counts[0] ?? 0;
         tokenError.value = null;

@@ -37,7 +37,6 @@ import type {
   PromptContextResponse,
   PromptPayloadRequestStrict,
   PromptPayloadResponse,
-  ProvidersResponse,
   PutSecretRequestStrict,
   RestoreStagedResponse,
   RevokeOtherSessionsResponse,
@@ -743,14 +742,6 @@ export const useSettingsStore = defineStore('settings', () => {
     return track(`apiModels:${apiId}`, () => sync.providers.apis.models(apiId));
   }
 
-  async function listApiProviders(apiId: string): Promise<ProvidersResponse | null> {
-    return track(`apiProviders:${apiId}`, () => sync.providers.apis.providers(apiId));
-  }
-
-  async function listApiConnections(apiId: string): Promise<ConnectionDTO[] | null> {
-    return track(`apiConnections:${apiId}`, () => sync.providers.apis.connections(apiId));
-  }
-
   async function putSecret(
     name: string,
     body: PutSecretRequestStrict,
@@ -1235,19 +1226,6 @@ export const useSettingsStore = defineStore('settings', () => {
     return track(`sharedFiles:${scope}`, () => sync.library.shared.list(scope));
   }
 
-  async function downloadSharedFile(scope: SharedScope, name: string): Promise<Blob | null> {
-    try {
-      const blob = await sessionStore.runWithStepUp(() =>
-        sync.library.shared.download(name, scope),
-      );
-      clearError(`sharedFiles:${scope}`);
-      return blob;
-    } catch (err) {
-      setError(`sharedFiles:${scope}`, err);
-      return null;
-    }
-  }
-
   /** Origin-root download path for a shared file (for anchor hrefs). */
   function sharedFileDownloadUrl(scope: SharedScope, name: string): string {
     return `${routePath('shared.files.download', { name })}?root=${encodeURIComponent(scope)}`;
@@ -1335,8 +1313,6 @@ export const useSettingsStore = defineStore('settings', () => {
     deleteApi,
     testApi,
     listApiModels,
-    listApiProviders,
-    listApiConnections,
     putSecret,
     deleteSecret,
     lookupModel,
@@ -1390,7 +1366,6 @@ export const useSettingsStore = defineStore('settings', () => {
     // shared files
     sharedFilesFor,
     refreshSharedFiles,
-    downloadSharedFile,
     sharedFileDownloadUrl,
     clearError,
   };

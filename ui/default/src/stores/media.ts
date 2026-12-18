@@ -16,6 +16,7 @@ import type {
 } from '../contracts/wire.generated';
 import { toUiError } from './helpers';
 import { useChatStore } from './chat';
+import { withStepUp } from './step-up';
 import type { ActionResult, UiError } from './types';
 
 // Media store: lightbox transform state, image regenerate inspector,
@@ -314,7 +315,9 @@ export const useMediaStore = defineStore('media', () => {
     inspector.saving = true;
     inspector.error = null;
     try {
-      const updated = await sync.chats.updateImage(target.chatId, imageId, body);
+      const updated = await withStepUp(() =>
+        sync.chats.updateImage(target.chatId, imageId, body),
+      );
       if (inspector.imageId === updated.id) {
         inspector.chatId = target.chatId;
         inspector.draft = inspectorDraftFromImage(updated);
@@ -343,7 +346,9 @@ export const useMediaStore = defineStore('media', () => {
     inspector.saving = true;
     inspector.error = null;
     try {
-      const updated = await sync.chats.reanchorImage(target.chatId, imageId, body);
+      const updated = await withStepUp(() =>
+        sync.chats.reanchorImage(target.chatId, imageId, body),
+      );
       if (inspector.imageId === updated.id) {
         inspector.chatId = target.chatId;
         inspector.draft = { ...inspector.draft, anchor_turn_id: updated.anchor_turn_id ?? null };
@@ -371,7 +376,9 @@ export const useMediaStore = defineStore('media', () => {
     inspector.saving = true;
     inspector.error = null;
     try {
-      const updated = await sync.chats.moveImage(target.chatId, imageId, body);
+      const updated = await withStepUp(() =>
+        sync.chats.moveImage(target.chatId, imageId, body),
+      );
       if (inspector.imageId === updated.id) inspector.chatId = target.chatId;
       return { ok: true, value: updated };
     } catch (err) {
@@ -392,9 +399,11 @@ export const useMediaStore = defineStore('media', () => {
     inspector.saving = true;
     inspector.error = null;
     try {
-      await sync.chats.deleteImage(target.chatId, imageId, {
-        expected_revision: expectedRevision,
-      });
+      await withStepUp(() =>
+        sync.chats.deleteImage(target.chatId, imageId, {
+          expected_revision: expectedRevision,
+        }),
+      );
       pruneDeletedImages([imageId]);
       return { ok: true, value: imageId };
     } catch (err) {
@@ -415,10 +424,10 @@ export const useMediaStore = defineStore('media', () => {
     inspector.saving = true;
     inspector.error = null;
     try {
-      const res: ChatImageGroupDeleteResponse = await sync.chats.deleteImageGroup(
-        target.chatId,
-        imageId,
-        { expected_revision: expectedRevision },
+      const res: ChatImageGroupDeleteResponse = await withStepUp(() =>
+        sync.chats.deleteImageGroup(target.chatId, imageId, {
+          expected_revision: expectedRevision,
+        }),
       );
       const deleted = [...(res.deleted_ids ?? [])];
       pruneDeletedImages(deleted);
@@ -438,7 +447,7 @@ export const useMediaStore = defineStore('media', () => {
     gallery.loading = true;
     gallery.error = null;
     try {
-      const assets = await sync.media.list(kind, id);
+      const assets = await withStepUp(() => sync.media.list(kind, id));
       gallery.assets = assets;
       if (gallery.selectedId && !gallery.assets.some((asset) => asset.id === gallery.selectedId)) {
         gallery.selectedId = null;
@@ -472,7 +481,7 @@ export const useMediaStore = defineStore('media', () => {
     gallery.busy = true;
     gallery.error = null;
     try {
-      const asset = await sync.media.upload(kind, id, input);
+      const asset = await withStepUp(() => sync.media.upload(kind, id, input));
       if (gallery.entityId === id && gallery.kind === kind) {
         gallery.assets = [...gallery.assets, asset];
         gallery.selectedId = asset.id;
@@ -496,7 +505,7 @@ export const useMediaStore = defineStore('media', () => {
     gallery.busy = true;
     gallery.error = null;
     try {
-      const asset = await sync.media.uploadRaw(kind, id, input);
+      const asset = await withStepUp(() => sync.media.uploadRaw(kind, id, input));
       if (gallery.entityId === id && gallery.kind === kind) {
         gallery.assets = [...gallery.assets, asset];
         gallery.selectedId = asset.id;
@@ -526,7 +535,7 @@ export const useMediaStore = defineStore('media', () => {
     gallery.busy = true;
     gallery.error = null;
     try {
-      const asset = await sync.media.update(kind, id, assetId, body);
+      const asset = await withStepUp(() => sync.media.update(kind, id, assetId, body));
       gallery.assets = gallery.assets.map((entry) => (entry.id === assetId ? asset : entry));
       return asset;
     } catch (err) {
@@ -546,7 +555,7 @@ export const useMediaStore = defineStore('media', () => {
     gallery.busy = true;
     gallery.error = null;
     try {
-      await sync.media.delete(kind, id, assetId, body);
+      await withStepUp(() => sync.media.delete(kind, id, assetId, body));
       gallery.assets = gallery.assets.filter((asset) => asset.id !== assetId);
       if (gallery.selectedId === assetId) gallery.selectedId = null;
       return true;
@@ -615,11 +624,6 @@ export const useMediaStore = defineStore('media', () => {
     else collapsedTurns.add(turnKey);
   }
 
-  function setTurnCollapsed(turnKey: string, collapsed: boolean): void {
-    if (collapsed) collapsedTurns.add(turnKey);
-    else collapsedTurns.delete(turnKey);
-  }
-
   function isTurnCollapsed(turnKey: string): boolean {
     return collapsedTurns.has(turnKey);
   }
@@ -664,7 +668,6 @@ export const useMediaStore = defineStore('media', () => {
     galleryAssetUrl,
     // media panel
     toggleTurnGroup,
-    setTurnCollapsed,
     isTurnCollapsed,
   };
 });

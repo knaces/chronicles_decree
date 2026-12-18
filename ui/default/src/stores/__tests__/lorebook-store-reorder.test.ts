@@ -10,10 +10,24 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/sync', async () => {
-  const { Subject } = await import('rxjs');
+  const { Subject, of } = await import('rxjs');
   const entryDocs$ = new Subject<RecordDoc<EntryRecord>[]>();
   mocks.entryDocs$ = entryDocs$;
+  const status = {
+    state: 'authenticated',
+    capabilities: null,
+    authStatus: null,
+    account: null,
+    authMode: 'single',
+    hasAccounts: true,
+    setupAllowed: false,
+    needsSetup: false,
+    error: null,
+    online: true,
+    updatedAt: 1,
+  };
   const sync = {
+    status$: of(status),
     observeRecords: (kind: string) =>
       kind === 'lorebook_entry' ? entryDocs$.asObservable() : new Subject().asObservable(),
     library: {

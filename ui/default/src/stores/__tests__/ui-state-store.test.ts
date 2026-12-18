@@ -13,11 +13,23 @@ const mocks = vi.hoisted(() => ({
   writeUiStateValue: vi.fn(),
   writeUiStatePatch: vi.fn(),
   deleteUiStateRow: vi.fn(),
-  deleteUiStateNamespace: vi.fn(),
 }));
 
 vi.mock('@/sync', async () => {
-  const { BehaviorSubject } = await import('rxjs');
+  const { BehaviorSubject, of } = await import('rxjs');
+  const status = {
+    state: 'authenticated',
+    capabilities: null,
+    authStatus: null,
+    account: null,
+    authMode: 'single',
+    hasAccounts: true,
+    setupAllowed: false,
+    needsSetup: false,
+    error: null,
+    online: true,
+    updatedAt: 1,
+  };
   const outbox$ = new BehaviorSubject<OutboxRow[]>([]);
   const docs$ = new BehaviorSubject<UiStateDoc[]>([]);
   const hydrated$ = new BehaviorSubject<boolean>(true);
@@ -40,6 +52,7 @@ vi.mock('@/sync', async () => {
     return base;
   };
   const sync = {
+    status$: of(status),
     observeUiState: () => docs$.asObservable(),
     observeOutbox: () => outbox$.asObservable(),
     observeUiStateHydrated: () => hydrated$.asObservable(),
@@ -49,7 +62,6 @@ vi.mock('@/sync', async () => {
     writeUiStateValue: mocks.writeUiStateValue,
     writeUiStatePatch: mocks.writeUiStatePatch,
     deleteUiStateRow: mocks.deleteUiStateRow,
-    deleteUiStateNamespace: mocks.deleteUiStateNamespace,
   };
   return { applyMergePatch, sync };
 });

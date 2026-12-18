@@ -1029,12 +1029,16 @@ async function refreshAuth(opts: { forceResync?: boolean } = {}): Promise<void> 
     const prev = status;
     const wasAuthenticated = prev.state === 'authenticated';
     const authenticated = authStatus.authenticated;
-    const needsSetup = !authenticated && !authStatus.has_accounts && authStatus.setup_allowed;
+    const stepUpRequired = !authenticated && authStatus.step_up_required === true;
+    const needsSetup =
+      !authenticated && !stepUpRequired && !authStatus.has_accounts && authStatus.setup_allowed;
     const nextState: SyncState = authenticated
       ? 'authenticated'
-      : needsSetup
-        ? 'needs_setup'
-        : 'anonymous';
+      : stepUpRequired
+        ? 'step_up'
+        : needsSetup
+          ? 'needs_setup'
+          : 'anonymous';
 
     // AuthStatusResponse carries derived mode/login_required/auto_login/
     // user_count from account rows; status mirrors only summary fields while
@@ -1051,6 +1055,8 @@ async function refreshAuth(opts: { forceResync?: boolean } = {}): Promise<void> 
       online: true,
     });
 
+    // Step-up: stop feed/jobs, drop profile caches and the hydration marker,
+    // keep the outbox paused; successful auth.stepUp -> refreshAuth rehydrates.
     if (!authenticated) {
       stopFeed();
       stopAllJobTasks();

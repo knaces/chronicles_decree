@@ -70,6 +70,7 @@ beforeEach(() => {
       auto_login: false,
       setup_allowed: false,
       authenticated: true,
+      step_up_required: false,
     },
     authMode: 'single',
     loginRequired: true,

@@ -291,20 +291,20 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		}
 		return nil
 	})
-	seeds.RegisterResetHook("libraries", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
-		var errs []error
-		for _, reset := range []func(context.Context, storage.Tx) error{
-			lorebooks.ResetTx,
-			universes.ResetTx,
-			characters.ResetTx,
-			promptbookMgr.ResetTx,
-			quickReplies.ResetTx,
-		} {
-			if err := reset(ctx, tx); err != nil {
-				errs = append(errs, err)
-			}
-		}
-		return errors.Join(errs...)
+	seeds.RegisterResetHook("lorebooks", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
+		return lorebooks.ResetTx(ctx, tx)
+	})
+	seeds.RegisterResetHook("universes", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
+		return universes.ResetTx(ctx, tx)
+	})
+	seeds.RegisterResetHook("characters", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
+		return characters.ResetTx(ctx, tx)
+	})
+	seeds.RegisterResetHook("promptbook", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
+		return promptbookMgr.ResetTx(ctx, tx)
+	})
+	seeds.RegisterResetHook("quickreplies", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
+		return quickReplies.ResetTx(ctx, tx)
 	})
 	seeds.RegisterResetHook("templates", func(ctx context.Context, tx storage.Tx, _ seed.ResetOptions) error {
 		return catalogSvc.ResetTemplatesTx(ctx, tx)

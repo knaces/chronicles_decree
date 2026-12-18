@@ -848,6 +848,7 @@ Type: `AuthStatusResponse`
 | `login_required` | LoginRequired | `bool` | yes | - |
 | `mode` | Mode | `string` | yes | - |
 | `setup_allowed` | SetupAllowed | `bool` | yes | - |
+| `step_up_required` | StepUpRequired | `bool` | yes | - |
 | `user_count` | UserCount | `int64` | yes | - |
 
 ## POST /auth/step-up

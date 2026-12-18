@@ -37,7 +37,13 @@ export interface RpcResultFailure {
 
 export type RpcResponse = RpcResultSuccess | RpcResultFailure;
 
-export type SyncState = 'booting' | 'authenticated' | 'anonymous' | 'needs_setup' | 'error';
+export type SyncState =
+  | 'booting'
+  | 'step_up'
+  | 'authenticated'
+  | 'anonymous'
+  | 'needs_setup'
+  | 'error';
 
 export interface SyncStatus {
   state: SyncState;

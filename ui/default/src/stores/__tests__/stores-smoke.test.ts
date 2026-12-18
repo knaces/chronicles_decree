@@ -29,6 +29,7 @@ const { status, imageSpies } = vi.hoisted(() => {
       auto_login: false,
       mode: 'single',
       setup_allowed: false,
+      step_up_required: false,
     },
     account,
     authMode: 'single',

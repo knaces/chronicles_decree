@@ -29,6 +29,7 @@ import type {
   GuidedScopeKind,
 } from './guided-core';
 import { randomId, toUiError } from './helpers';
+import { withStepUp } from './step-up';
 import type { ActionResult, UiError } from './types';
 
 // Guided generation store: session-local requests (never persisted), frozen
@@ -640,7 +641,7 @@ export const useGuidedStore = defineStore('guided', () => {
     preview.loading = true;
     preview.error = null;
     try {
-      const res = await sync.guided.preview(body);
+      const res = await withStepUp(() => sync.guided.preview(body));
       if (seq !== previewSeq) return res;
       preview.data = res;
       return res;

@@ -46,14 +46,15 @@ type CapabilitiesResponse struct {
 // AuthStatusResponse is GET /auth/status. Mode, login_required, and auto_login
 // are derived from account rows, never stored.
 type AuthStatusResponse struct {
-	Mode          string   `json:"mode"`
-	HasAccounts   bool     `json:"has_accounts"`
-	UserCount     int64    `json:"user_count"`
-	LoginRequired bool     `json:"login_required"`
-	AutoLogin     bool     `json:"auto_login"`
-	SetupAllowed  bool     `json:"setup_allowed"`
-	Authenticated bool     `json:"authenticated"`
-	Account       *Account `json:"account,omitempty"`
+	Mode           string   `json:"mode"`
+	HasAccounts    bool     `json:"has_accounts"`
+	UserCount      int64    `json:"user_count"`
+	LoginRequired  bool     `json:"login_required"`
+	AutoLogin      bool     `json:"auto_login"`
+	SetupAllowed   bool     `json:"setup_allowed"`
+	Authenticated  bool     `json:"authenticated"`
+	StepUpRequired bool     `json:"step_up_required"`
+	Account        *Account `json:"account,omitempty"`
 }
 
 // SetupRequest is POST /auth/setup. Password is optional; empty creates a

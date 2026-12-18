@@ -44,13 +44,14 @@ func (h *handlers) authStatus(c *Call, _ NoRequest) (AuthStatusResponse, error) 
 		return AuthStatusResponse{}, err
 	}
 	resp := AuthStatusResponse{
-		Mode:          summary.Mode,
-		HasAccounts:   summary.HasAccounts,
-		UserCount:     summary.UserCount,
-		LoginRequired: summary.LoginRequired,
-		AutoLogin:     summary.AutoLogin,
-		SetupAllowed:  c.Client.Loopback && !summary.HasAccounts,
-		Authenticated: c.Authenticated,
+		Mode:           summary.Mode,
+		HasAccounts:    summary.HasAccounts,
+		UserCount:      summary.UserCount,
+		LoginRequired:  summary.LoginRequired,
+		AutoLogin:      summary.AutoLogin,
+		SetupAllowed:   c.Client.Loopback && !summary.HasAccounts,
+		Authenticated:  c.Authenticated,
+		StepUpRequired: c.StepUpRequired,
 	}
 	if c.Authenticated {
 		acct := accountFromAuth(c.Auth.Account)

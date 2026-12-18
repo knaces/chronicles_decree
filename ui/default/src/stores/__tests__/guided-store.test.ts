@@ -24,7 +24,20 @@ interface GuidedSyncMock {
 }
 
 vi.mock('@/sync', async () => {
-  const { BehaviorSubject } = await import('rxjs');
+  const { BehaviorSubject, of } = await import('rxjs');
+  const status = {
+    state: 'authenticated',
+    capabilities: null,
+    authStatus: null,
+    account: null,
+    authMode: 'single',
+    hasAccounts: true,
+    setupAllowed: false,
+    needsSetup: false,
+    error: null,
+    online: true,
+    updatedAt: 1,
+  };
   const jobs$ = new BehaviorSubject<unknown[]>([]);
   const outbox$ = new BehaviorSubject<unknown[]>([]);
   const live$ = new BehaviorSubject<unknown>(undefined);
@@ -42,6 +55,7 @@ vi.mock('@/sync', async () => {
   (globalThis as unknown as { __guidedSyncMock?: GuidedSyncMock }).__guidedSyncMock = mock;
   return {
     sync: {
+      status$: of(status),
       observeJobs: () => jobs$.asObservable(),
       observeOutbox: () => outbox$.asObservable(),
       observeLive: () => live$.asObservable(),

@@ -8,7 +8,6 @@ import type {
   Account,
   AuthStatusResponse,
   CapabilitiesResponse,
-  ClearPasswordRequestStrict,
   LoginRequestStrict,
   SetupRequestStrict,
 } from '../contracts/wire.generated';
@@ -71,6 +70,12 @@ export const useSessionStore = defineStore('session', () => {
   const account = computed<Account | null>(() => syncStatus.value.account);
   const authStatus = computed<AuthStatusResponse | null>(() => syncStatus.value.authStatus);
   const authenticated = computed(() => syncStatus.value.state === 'authenticated');
+  /** Drifted session must verify its password (step-up screen) before resuming. */
+  const stepUpRequired = computed(
+    () =>
+      syncStatus.value.state === 'step_up' ||
+      syncStatus.value.authStatus?.step_up_required === true,
+  );
   /** Auth mode derived from account rows; 'single' only until the first status arrives. */
   const authMode = computed(() =>
     normalizeAuthMode(
@@ -145,11 +150,6 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
-  /** Re-fetch GET /account (worker status refreshes via the sync layer). */
-  async function refreshAccount(): Promise<Account | null> {
-    return runAuth(() => runWithStepUp(() => sync.auth.account()));
-  }
-
   /** Re-fetch GET /auth/status through the worker. */
   async function refreshStatus(): Promise<AuthStatusResponse | null> {
     return runAuth(() => sync.auth.status());
@@ -183,17 +183,6 @@ export const useSessionStore = defineStore('session', () => {
     const session = await runAuth(() => sync.auth.inviteAccept(body));
     if (session) sync.nudgeOutbox();
     return session ? session.account : null;
-  }
-
-  /** Clear the current account's password (sole-account auto-login); keeps the session. */
-  async function clearPassword(currentPassword: string): Promise<boolean> {
-    const body: ClearPasswordRequestStrict =
-      currentPassword.length > 0 ? { current_password: currentPassword } : {};
-    const ok = await runAuth(async () => {
-      await runWithStepUp(() => sync.account.password.clear(body));
-      return true;
-    });
-    return ok === true;
   }
 
   /** Re-authenticate the current session for step-up protected actions. */
@@ -278,12 +267,18 @@ export const useSessionStore = defineStore('session', () => {
     error.value = null;
   }
 
+  /** Clear the step-up failure (typing in the step-up form). */
+  function clearStepUpError(): void {
+    stepUpError.value = null;
+  }
+
   return {
     // state
     syncStatus,
     account,
     authStatus,
     authenticated,
+    stepUpRequired,
     authMode,
     loginRequired,
     autoLogin,
@@ -306,18 +301,17 @@ export const useSessionStore = defineStore('session', () => {
     stepUpPasswordRequired,
     // actions
     bootstrap,
-    refreshAccount,
     refreshStatus,
     login,
     logout,
     setup,
     inviteAccept,
-    clearPassword,
     stepUp,
     requireStepUp,
     submitStepUp,
     cancelStepUp,
     runWithStepUp,
     clearError,
+    clearStepUpError,
   };
 });

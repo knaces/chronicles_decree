@@ -15,6 +15,7 @@ const READY: GuardSessionState = {
   supported: true,
   authenticated: false,
   needsSetup: false,
+  stepUpRequired: false,
   state: 'anonymous',
 };
 
@@ -85,6 +86,58 @@ describe('resolveAuthRedirect', () => {
       resolveAuthRedirect({ path: '/invite/tok', fullPath: '/invite/tok', meta: { public: true } }, AUTHED),
     ).toBe('/');
     expect(resolveAuthRedirect(PRIVATE_ROUTE, AUTHED)).toBeNull();
+  });
+
+  it('allows the step-up screen only while step-up is required', () => {
+    const stepUpRoute: GuardRouteLike = {
+      path: '/step-up',
+      fullPath: '/step-up',
+      meta: { layout: 'minimal', public: true, authMode: 'step_up' },
+    };
+    const stepUpState: GuardSessionState = { ...READY, stepUpRequired: true, state: 'step_up' };
+    expect(resolveAuthRedirect(stepUpRoute, stepUpState)).toBeNull();
+    expect(resolveAuthRedirect(stepUpRoute, READY)).toBe('/login');
+  });
+
+  it('redirects drifted sessions to step-up with the attempted route', () => {
+    const stepUpState: GuardSessionState = { ...READY, stepUpRequired: true, state: 'step_up' };
+    expect(resolveAuthRedirect(PRIVATE_ROUTE, stepUpState)).toEqual({
+      path: '/step-up',
+      query: { redirect: '/chat/c1?turn=2' },
+    });
+    expect(resolveAuthRedirect({ path: '/', fullPath: '/', meta: {} }, stepUpState)).toBe(
+      '/step-up',
+    );
+    expect(resolveAuthRedirect(PUBLIC_ROUTE, stepUpState)).toEqual({
+      path: '/step-up',
+      query: { redirect: '/login' },
+    });
+  });
+
+  it('routes an authenticated user off the step-up screen to the safe redirect or explorer', () => {
+    const stepUpRoute: GuardRouteLike = {
+      path: '/step-up',
+      fullPath: '/step-up?redirect=/chat/c1',
+      meta: { layout: 'minimal', public: true, authMode: 'step_up' },
+      query: { redirect: '/chat/c1' },
+    };
+    expect(resolveAuthRedirect(stepUpRoute, AUTHED)).toBe('/chat/c1');
+    expect(resolveAuthRedirect({ ...stepUpRoute, fullPath: '/step-up', query: {} }, AUTHED)).toBe(
+      '/',
+    );
+    expect(
+      resolveAuthRedirect({ ...stepUpRoute, query: { redirect: '/step-up' } }, AUTHED),
+    ).toBe('/');
+  });
+
+  it('keeps setup routing ahead of login redirects when no step-up is required', () => {
+    expect(
+      resolveAuthRedirect(PRIVATE_ROUTE, {
+        ...READY,
+        needsSetup: true,
+        state: 'needs_setup',
+      }),
+    ).toBe('/setup');
   });
 });
 

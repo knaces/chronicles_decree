@@ -16,7 +16,6 @@ import type {
   BookInputStrict,
   BundleImportRequestStrict,
   BundleImportResponse,
-  CapabilitiesResponse,
   Card,
   CardInputStrict,
   ChangePasswordRequestStrict,
@@ -75,7 +74,6 @@ import type {
   GuidedPreviewResponse,
   HealthResponse,
   InvitationResponse,
-  JobResponse,
   JSONBundle,
   KickAllSessionsResponse,
   LibraryDeleteRequestStrict,
@@ -105,7 +103,6 @@ import type {
   PromptbookEntry,
   PromptbookInputStrict,
   PromptbookUpdateRequestStrict,
-  ProvidersResponse,
   PutSecretRequestStrict,
   QuickReply,
   QuickReplyReorderRequestStrict,
@@ -156,7 +153,6 @@ import type {
 } from './db';
 import { db, META_SYNC_STATUS, META_UI_STATE_HYDRATED } from './db';
 import {
-  deleteUiStateNamespace as localDeleteUiStateNamespace,
   deleteUiStateRow as localDeleteUiStateRow,
   writeUiStatePatch as localWriteUiStatePatch,
   writeUiStateValue as localWriteUiStateValue,
@@ -196,12 +192,10 @@ function nudgeOutbox(): void {
 }
 
 /**
- * Outbox coverage: chat/owner actions (`action-stream` intents) and UI-state
- * writes (optimistic `uistate-patch`/`uistate-put` plus UI-state deletes) are
- * enqueued through the outbox. Read-only snapshots and immediate-response CRUD
- * RPCs (records/library/profile/admin/media/commands) are validated direct
- * requests for now; routing them through the outbox requires a result-wait
- * contract and is tracked for follow-up.
+ * Outbox coverage: action-stream intents and UI-state writes/deletes only.
+ * Other mutations (records, library, profile, admin, media, settings CRUD/
+ * uploads) are validated direct RPCs through this facade; full-CRUD outbox
+ * awaits a result-wait contract.
  */
 async function retryFailedOutbox(seq: number): Promise<boolean> {
   const retried = await outboxRetryFailed(seq);
@@ -348,10 +342,6 @@ function observeOutbox() {
   return fromLiveQuery(() => db.outbox.orderBy('seq').toArray());
 }
 
-function observeOutboxGroup(group: string) {
-  return fromLiveQuery(() => db.outbox.filter((row) => row.group === group).sortBy('seq'));
-}
-
 function observeUiState(namespace?: string): Observable<UiStateDoc[]> {
   return fromLiveQuery(async () => {
     const rows = await db.uiState.filter((row) => row.ui === UI_OWNER_ID).toArray();
@@ -451,10 +441,6 @@ async function setDraft(chatId: string, text: string): Promise<void> {
   await db.drafts.put({ key: draftKey(chatId), chatId, text, updatedAt: Date.now() });
 }
 
-async function getDraftDoc(chatId: string): Promise<DraftDoc | undefined> {
-  return db.drafts.get(draftKey(chatId));
-}
-
 async function getDraft(chatId: string): Promise<string> {
   const doc = await db.drafts.get(draftKey(chatId));
   return doc?.text ?? '';
@@ -496,12 +482,6 @@ async function writeUiStatePatch(
 
 async function deleteUiStateRow(address: UiStateAddress) {
   const result = await localDeleteUiStateRow(address);
-  nudgeOutbox();
-  return result;
-}
-
-async function deleteUiStateNamespace(namespace: string, scope?: string) {
-  const result = await localDeleteUiStateNamespace(namespace, scope);
   nudgeOutbox();
   return result;
 }
@@ -634,50 +614,6 @@ function guidedCancel(options: ChatActionOptions = {}): Promise<ActionSubmitResu
   });
 }
 
-// --- Records ----------------------------------------------------------------
-
-async function listRecords<T = unknown>(
-  kind: RecordKind,
-  query?: Record<string, QueryValue | QueryValue[]>,
-): Promise<T[]> {
-  const res = await rpc<{ items: T[] }>('records.list', { kind, query });
-  return res.items;
-}
-
-function getRecord<T = unknown>(
-  kind: RecordKind,
-  id: string,
-  params?: Record<string, string | number>,
-): Promise<T> {
-  return rpc<T>('records.get', { kind, id, params });
-}
-
-function createRecord<T = unknown>(
-  kind: RecordKind,
-  body: unknown,
-  params?: Record<string, string | number>,
-): Promise<T> {
-  return rpc<T>('records.create', { kind, body, params });
-}
-
-function updateRecord<T = unknown>(
-  kind: RecordKind,
-  id: string,
-  body: unknown,
-  params?: Record<string, string | number>,
-): Promise<T> {
-  return rpc<T>('records.update', { kind, id, body, params });
-}
-
-function deleteRecord<T = unknown>(
-  kind: RecordKind,
-  id: string,
-  body?: unknown,
-  params?: Record<string, string | number>,
-): Promise<T> {
-  return rpc<T>('records.delete', { kind, id, body, params });
-}
-
 // --- Chats / rows / jobs wrappers ------------------------------------------
 
 function queryOf(
@@ -806,10 +742,6 @@ const chatsApi = {
     rpc('chats.party.update', { chatId, body }),
   extensionsList: (chatId: string): Promise<ChatExtensionsResponse> =>
     rpc('chats.extensions.list', { chatId }),
-  getSettings: async (chatId: string): Promise<ChatSettings> => {
-    const res = await rpc<{ settings: ChatSettings }>('chats.settings.get', { chatId });
-    return res.settings;
-  },
   updateSettings: (
     chatId: string,
     body: ChatSettingsPatchRequestStrict,
@@ -832,13 +764,6 @@ const chatsApi = {
     body: ChatStageIndexRequestStrict,
   ): Promise<ChatStage> => rpc('stages.remove', { chatId, stage, body }),
   flushStages: (chatId: string): Promise<ChatStage[]> => rpc('stages.flush', { chatId }),
-  imageBytes: async (chatId: string, imageId: string): Promise<Blob> => {
-    const res = await rpc<{ bytes: ArrayBuffer; contentType: string }>('chats.imageBytes', {
-      chatId,
-      imageId,
-    });
-    return new Blob([res.bytes], { type: res.contentType });
-  },
   updateImage: (
     chatId: string,
     imageId: string,
@@ -908,13 +833,8 @@ const providersApi = {
       rpc('providers.apis.delete', { id, body }),
     test: (apiId: string): Promise<TestConnectionResponse> =>
       rpc('providers.apis.test', { id: apiId }),
-    connections: async (apiId: string): Promise<ConnectionDTO[]> =>
-      (await rpc<{ connections: ConnectionDTO[] }>('providers.apis.connections.list', { apiId }))
-        .connections,
     models: (apiId: string): Promise<ModelsResponse> =>
       rpc('providers.apis.models.list', { apiId }),
-    providers: (apiId: string): Promise<ProvidersResponse> =>
-      rpc('providers.apis.providers.list', { apiId }),
   },
   secrets: {
     list: async (): Promise<SecretDTO[]> =>
@@ -964,10 +884,6 @@ const promptedTokensApi = {
     rpc('prompting.tokens', { body }),
 };
 
-const settingsApi = {
-  tokens: promptedTokensApi,
-};
-
 const guidedApi = {
   get: (): Promise<GuidedCatalogResponse> => rpc('guided.get'),
   preview: (body: GuidedPreviewRequestStrict): Promise<GuidedPreviewResponse> =>
@@ -999,10 +915,6 @@ const libraryApi = {
       (await rpc<{ universe: Card }>('library.universes.update', { id, body })).universe,
     delete: (id: string, body: LibraryDeleteRequestStrict): Promise<EmptyResponse> =>
       rpc('library.universes.delete', { id, body }),
-    media: {
-      list: (id: string): Promise<EntityMediaAssetResponse[]> =>
-        rpc('library.universes.media.list', { id }),
-    },
   },
   characters: {
     list: async (): Promise<Sheet[]> =>
@@ -1015,10 +927,6 @@ const libraryApi = {
       (await rpc<{ character: Sheet }>('library.characters.update', { id, body })).character,
     delete: (id: string, body: LibraryDeleteRequestStrict): Promise<EmptyResponse> =>
       rpc('library.characters.delete', { id, body }),
-    media: {
-      list: (id: string): Promise<EntityMediaAssetResponse[]> =>
-        rpc('library.characters.media.list', { id }),
-    },
   },
   lorebooks: {
     list: async (): Promise<Book[]> =>
@@ -1093,13 +1001,6 @@ const libraryApi = {
   shared: {
     list: async (root?: string): Promise<FileInfo[]> =>
       (await rpc<{ items: FileInfo[] }>('library.shared.list', { root })).items,
-    download: async (name: string, root?: string): Promise<Blob> => {
-      const res = await rpc<{ bytes: ArrayBuffer; contentType: string }>('library.shared.download', {
-        name,
-        root,
-      });
-      return new Blob([res.bytes], { type: res.contentType });
-    },
   },
   bundles: {
     importBundle: (body: BundleImportRequestStrict): Promise<BundleImportResponse> =>
@@ -1241,7 +1142,6 @@ const accountApi = {
 
 const authApi = {
   status: (): Promise<AuthStatusResponse> => rpc('auth.status'),
-  account: (): Promise<Account> => rpc('auth.account'),
   login: (body: LoginRequestStrict): Promise<SessionResponse> => rpc('auth.login', { body }),
   logout: (): Promise<EmptyResponse> => rpc('auth.logout'),
   setup: (body: SetupRequestStrict): Promise<SessionResponse> => rpc('auth.setup', { body }),
@@ -1249,9 +1149,7 @@ const authApi = {
     rpc('auth.inviteAccept', { body }),
   stepUp: (body: StepUpRequestStrict): Promise<StepUpResponse> =>
     rpc('auth.stepUp', { body }),
-  refresh: (): Promise<SessionResponse> => rpc('auth.refresh'),
   ping: (): Promise<HealthResponse> => rpc('health.ping'),
-  capabilities: (): Promise<CapabilitiesResponse> => rpc('capabilities.get'),
 };
 
 export type EntityMediaKind = 'characters' | 'universes';
@@ -1334,22 +1232,6 @@ const mediaApi = {
     assetId: string,
     body: LibraryDeleteRequestStrict,
   ): Promise<EmptyResponse> => rpc('media.delete', { kind, id, assetId, body }),
-  bytes: async (kind: EntityMediaKind, id: string, assetId: string): Promise<Blob> => {
-    const res = await rpc<{ bytes: ArrayBuffer; contentType: string }>('media.bytes', {
-      kind,
-      id,
-      assetId,
-    });
-    return new Blob([res.bytes], { type: res.contentType });
-  },
-};
-
-const recordsApi = {
-  list: listRecords,
-  get: getRecord,
-  create: createRecord,
-  update: updateRecord,
-  delete: deleteRecord,
 };
 
 const BOOTING_STATUS: SyncStatus = {
@@ -1416,29 +1298,15 @@ export const sync = {
   characterImage,
   universeImage,
   stopChat,
-  cancelChat: stopChat,
   stopAndSendChat,
   submitAction,
   guidedCancel,
-
-  // jobs
-  getJob: (jobId: string): Promise<JobResponse> => rpc('jobs.get', { jobId }),
-  attachJob: (jobId: string): Promise<JobResponse> => rpc('jobs.attach', { jobId }),
 
   // ui-state
   readUiState,
   writeUiStateValue,
   writeUiStatePatch,
   deleteUiStateRow,
-  deleteUiStateNamespace,
-
-  // records
-  listRecords,
-  getRecord,
-  createRecord,
-  updateRecord,
-  deleteRecord,
-  records: recordsApi,
 
   // grouped wrappers
   providers: providersApi,
@@ -1449,7 +1317,6 @@ export const sync = {
     shares: (body: ShareDraftRequestStrict): Promise<ShareDraftResponse> =>
       rpc('scroll.shares', { body }),
   },
-  settings: settingsApi,
   guided: guidedApi,
   library: libraryApi,
   admin: adminApi,
@@ -1458,7 +1325,6 @@ export const sync = {
   // drafts (local-only)
   setDraft,
   getDraft,
-  getDraftDoc,
   clearDraft,
 
   // observables
@@ -1472,7 +1338,6 @@ export const sync = {
   observeChatJobs,
   observeJob,
   observeOutbox,
-  observeOutboxGroup,
   observeUiState,
   observeUiStateRow,
   observeRecords,

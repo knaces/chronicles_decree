@@ -66,7 +66,7 @@ import { normalizeCanonicalDraftValue } from './canonical-name';
 import { buildAccountUpdateRequest, expectedRevisionOf } from './settings-core';
 import type { AccountPatchInput } from './settings-core';
 import { asJsonObject, isConflictError, isRecord, toUiError } from './helpers';
-import { useSessionStore } from './session';
+import { withStepUp } from './step-up';
 import type { ActionResult, UiError } from './types';
 
 // Generic collection workspace store: list/detail/draft/conflict/commands/bulk
@@ -336,127 +336,167 @@ function buildSecretBody(raw: Record<string, unknown>): PutSecretRequestStrict {
   return body;
 }
 
-function withStepUp<T>(fn: () => Promise<T>): Promise<T> {
-  return useSessionStore().runWithStepUp(fn);
-}
-
 const ADAPTERS: Partial<Record<CollectionKind, CollectionAdapter>> = {
   universes: {
     kind: 'universes',
     observeKind: 'universe',
-    list: () => sync.library.universes.list(),
-    get: (id) => sync.library.universes.get(id),
-    create: async (raw) => sync.library.universes.create(buildCardCreate(raw)),
+    list: () => withStepUp(() => sync.library.universes.list()),
+    get: (id) => withStepUp(() => sync.library.universes.get(id)),
+    create: async (raw) =>
+      withStepUp(() => sync.library.universes.create(buildCardCreate(raw))),
     update: async (id, input) =>
-      sync.library.universes.update(id, buildUniverseUpdate(input.value, input.expectedRevision)),
-    remove: (id, input) => sync.library.universes.delete(id, { expected_revision: input.expectedRevision }),
-    export: (id) => sync.library.bundles.exportBundle('universe', id),
-    exportArchive: (id) => sync.library.bundles.exportArchive('universe', id),
+      withStepUp(() =>
+        sync.library.universes.update(id, buildUniverseUpdate(input.value, input.expectedRevision)),
+      ),
+    remove: (id, input) =>
+      withStepUp(() =>
+        sync.library.universes.delete(id, { expected_revision: input.expectedRevision }),
+      ),
+    export: (id) => withStepUp(() => sync.library.bundles.exportBundle('universe', id)),
+    exportArchive: (id) => withStepUp(() => sync.library.bundles.exportArchive('universe', id)),
   },
   characters: {
     kind: 'characters',
     observeKind: 'character',
-    list: () => sync.library.characters.list(),
-    get: (id) => sync.library.characters.get(id),
-    create: async (raw) => sync.library.characters.create(buildSheetCreate(raw)),
+    list: () => withStepUp(() => sync.library.characters.list()),
+    get: (id) => withStepUp(() => sync.library.characters.get(id)),
+    create: async (raw) =>
+      withStepUp(() => sync.library.characters.create(buildSheetCreate(raw))),
     update: async (id, input) =>
-      sync.library.characters.update(id, buildCharacterUpdate(input.value, input.expectedRevision)),
+      withStepUp(() =>
+        sync.library.characters.update(id, buildCharacterUpdate(input.value, input.expectedRevision)),
+      ),
     remove: (id, input) =>
-      sync.library.characters.delete(id, { expected_revision: input.expectedRevision }),
-    export: (id) => sync.library.bundles.exportBundle('character', id),
-    exportArchive: (id) => sync.library.bundles.exportArchive('character', id),
+      withStepUp(() =>
+        sync.library.characters.delete(id, { expected_revision: input.expectedRevision }),
+      ),
+    export: (id) => withStepUp(() => sync.library.bundles.exportBundle('character', id)),
+    exportArchive: (id) => withStepUp(() => sync.library.bundles.exportArchive('character', id)),
   },
   lorebooks: {
     kind: 'lorebooks',
     observeKind: 'lorebook',
-    list: () => sync.library.lorebooks.list(),
-    get: (id) => sync.library.lorebooks.get(id),
-    create: async (raw) => sync.library.lorebooks.create(buildBookCreate(raw)),
+    list: () => withStepUp(() => sync.library.lorebooks.list()),
+    get: (id) => withStepUp(() => sync.library.lorebooks.get(id)),
+    create: async (raw) =>
+      withStepUp(() => sync.library.lorebooks.create(buildBookCreate(raw))),
     update: async (id, input) =>
-      sync.library.lorebooks.update(id, buildLorebookUpdate(input.value, input.expectedRevision)),
+      withStepUp(() =>
+        sync.library.lorebooks.update(id, buildLorebookUpdate(input.value, input.expectedRevision)),
+      ),
     remove: (id, input) =>
-      sync.library.lorebooks.delete(id, { expected_revision: input.expectedRevision }),
-    export: (id) => sync.library.bundles.exportBundle('lorebook', id),
-    exportArchive: (id) => sync.library.bundles.exportArchive('lorebook', id),
+      withStepUp(() =>
+        sync.library.lorebooks.delete(id, { expected_revision: input.expectedRevision }),
+      ),
+    export: (id) => withStepUp(() => sync.library.bundles.exportBundle('lorebook', id)),
+    exportArchive: (id) => withStepUp(() => sync.library.bundles.exportArchive('lorebook', id)),
   },
   promptbook: {
     kind: 'promptbook',
     observeKind: 'promptbook',
-    list: () => sync.library.promptbook.list(),
-    get: (id) => sync.library.promptbook.get(id),
-    create: async (raw) => sync.library.promptbook.create(buildPromptbookCreate(raw)),
+    list: () => withStepUp(() => sync.library.promptbook.list()),
+    get: (id) => withStepUp(() => sync.library.promptbook.get(id)),
+    create: async (raw) =>
+      withStepUp(() => sync.library.promptbook.create(buildPromptbookCreate(raw))),
     update: async (id, input) =>
-      sync.library.promptbook.update(id, buildPromptbookUpdate(input.value, input.expectedRevision)),
+      withStepUp(() =>
+        sync.library.promptbook.update(
+          id,
+          buildPromptbookUpdate(input.value, input.expectedRevision),
+        ),
+      ),
     remove: (id, input) =>
-      sync.library.promptbook.delete(id, { expected_revision: input.expectedRevision }),
-    export: (id) => sync.library.bundles.exportBundle('promptbook', id),
-    exportArchive: (id) => sync.library.bundles.exportArchive('promptbook', id),
+      withStepUp(() =>
+        sync.library.promptbook.delete(id, { expected_revision: input.expectedRevision }),
+      ),
+    export: (id) => withStepUp(() => sync.library.bundles.exportBundle('promptbook', id)),
+    exportArchive: (id) => withStepUp(() => sync.library.bundles.exportArchive('promptbook', id)),
   },
   quickReplies: {
     kind: 'quickReplies',
     observeKind: 'quick_reply',
-    list: () => sync.library.quickReplies.list(),
-    get: (id) => sync.library.quickReplies.get(id),
-    create: async (raw) => sync.library.quickReplies.create(buildQuickReplyCreate(raw)),
+    list: () => withStepUp(() => sync.library.quickReplies.list()),
+    get: (id) => withStepUp(() => sync.library.quickReplies.get(id)),
+    create: async (raw) =>
+      withStepUp(() => sync.library.quickReplies.create(buildQuickReplyCreate(raw))),
     update: async (id, input) =>
-      sync.library.quickReplies.update(id, buildQuickReplyUpdate(input.value, input.expectedRevision)),
+      withStepUp(() =>
+        sync.library.quickReplies.update(
+          id,
+          buildQuickReplyUpdate(input.value, input.expectedRevision),
+        ),
+      ),
     remove: (id, input) =>
-      sync.library.quickReplies.delete(id, { expected_revision: input.expectedRevision }),
-    reorder: (ids) => sync.library.quickReplies.reorder({ ids }),
+      withStepUp(() =>
+        sync.library.quickReplies.delete(id, { expected_revision: input.expectedRevision }),
+      ),
+    reorder: (ids) => withStepUp(() => sync.library.quickReplies.reorder({ ids })),
     bulkItem: async (action, id, entity) => {
       if (action !== 'delete') throw new Error(`Unsupported quick reply bulk action "${action}"`);
-      await sync.library.quickReplies.delete(id, { expected_revision: entityRevision(entity) });
+      await withStepUp(() =>
+        sync.library.quickReplies.delete(id, { expected_revision: entityRevision(entity) }),
+      );
     },
   },
   connections: {
     kind: 'connections',
     observeKind: 'connection',
-    list: () => sync.providers.connections.list(),
-    get: (id) => sync.providers.connections.get(id),
+    list: () => withStepUp(() => sync.providers.connections.list()),
+    get: (id) => withStepUp(() => sync.providers.connections.get(id)),
     create: async (raw) =>
-      sync.providers.connections.create(
-        pickFields(raw, CONNECTION_INPUT_KEYS) as unknown as ConnectionInputStrict,
+      withStepUp(() =>
+        sync.providers.connections.create(
+          pickFields(raw, CONNECTION_INPUT_KEYS) as unknown as ConnectionInputStrict,
+        ),
       ),
     update: async (id, input) => {
       const body = {
         ...pickFields(input.value, CONNECTION_INPUT_KEYS),
         expected_revision: input.expectedRevision,
       } as unknown as ConnectionPatchRequestStrict;
-      return sync.providers.connections.update(id, body);
+      return withStepUp(() => sync.providers.connections.update(id, body));
     },
     remove: (id, input) =>
-      sync.providers.connections.delete(id, { expected_revision: input.expectedRevision }),
-    test: (id) => sync.providers.connections.test(id),
+      withStepUp(() =>
+        sync.providers.connections.delete(id, { expected_revision: input.expectedRevision }),
+      ),
+    test: (id) => withStepUp(() => sync.providers.connections.test(id)),
   },
   apis: {
     kind: 'apis',
     observeKind: 'api',
-    list: () => sync.providers.apis.list(),
-    get: (id) => sync.providers.apis.get(id),
+    list: () => withStepUp(() => sync.providers.apis.list()),
+    get: (id) => withStepUp(() => sync.providers.apis.get(id)),
     create: async (raw) =>
-      sync.providers.apis.create(pickFields(raw, API_INPUT_KEYS) as unknown as APIInputStrict),
+      withStepUp(() =>
+        sync.providers.apis.create(pickFields(raw, API_INPUT_KEYS) as unknown as APIInputStrict),
+      ),
     update: async (id, input) => {
       const body = {
         ...pickFields(input.value, API_INPUT_KEYS),
         expected_revision: input.expectedRevision,
       } as unknown as APIPatchRequestStrict;
-      return sync.providers.apis.update(id, body);
+      return withStepUp(() => sync.providers.apis.update(id, body));
     },
     remove: (id, input) =>
-      sync.providers.apis.delete(id, { expected_revision: input.expectedRevision }),
+      withStepUp(() =>
+        sync.providers.apis.delete(id, { expected_revision: input.expectedRevision }),
+      ),
   },
   secrets: {
     kind: 'secrets',
     observeKind: 'secret',
-    list: () => sync.providers.secrets.list(),
+    list: () => withStepUp(() => sync.providers.secrets.list()),
     create: async (raw) => {
       const name = str(raw.name).trim();
       if (!name) throw new Error('Secret name is required');
-      return withId(await sync.providers.secrets.put(name, buildSecretBody(raw)));
+      return withId(await withStepUp(() => sync.providers.secrets.put(name, buildSecretBody(raw))));
     },
     update: async (id, input) =>
-      withId(await sync.providers.secrets.put(id, buildSecretBody(input.value))),
-    remove: (id) => sync.providers.secrets.delete(id),
+      withId(
+        await withStepUp(() => sync.providers.secrets.put(id, buildSecretBody(input.value))),
+      ),
+    remove: (id) => withStepUp(() => sync.providers.secrets.delete(id)),
     normalizeItem: withId,
     normalizeEntity: withId,
   },
@@ -465,7 +505,7 @@ const ADAPTERS: Partial<Record<CollectionKind, CollectionAdapter>> = {
     observeKind: 'shared',
     list: (query) => {
       const root = query?.root ?? query?.scope ?? 'public';
-      return sync.library.shared.list(root);
+      return withStepUp(() => sync.library.shared.list(root));
     },
     normalizeItem: withId,
   },
@@ -1035,7 +1075,7 @@ export const useCollectionsStore = defineStore('collections', () => {
     const ws = workspace('connections');
     ws.error = null;
     try {
-      const result = await sync.providers.connections.test(id);
+      const result = await withStepUp(() => sync.providers.connections.test(id));
       testResults.value = { ...testResults.value, [id]: result };
       return result;
     } catch (err) {
@@ -1048,7 +1088,7 @@ export const useCollectionsStore = defineStore('collections', () => {
     const ws = workspace('quickReplies');
     ws.error = null;
     try {
-      const items = await sync.library.quickReplies.reorder({ ids });
+      const items = await withStepUp(() => sync.library.quickReplies.reorder({ ids }));
       const normalized = items.map((item) => requireEntity(item, 'quickReplies'));
       records.quickReplies = normalized;
       return normalized;
@@ -1070,7 +1110,7 @@ export const useCollectionsStore = defineStore('collections', () => {
         bundle: bundle as JSONBundleStrict,
         mode,
       };
-      return await sync.library.bundles.importBundle(body);
+      return await withStepUp(() => sync.library.bundles.importBundle(body));
     } catch (err) {
       libraryError.value = toUiError(err);
       return null;
@@ -1084,7 +1124,7 @@ export const useCollectionsStore = defineStore('collections', () => {
   ): Promise<BundleImportResponse | null> {
     libraryError.value = null;
     try {
-      return await sync.library.bundles.importArchive(data, mode, contentType);
+      return await withStepUp(() => sync.library.bundles.importArchive(data, mode, contentType));
     } catch (err) {
       libraryError.value = toUiError(err);
       return null;
@@ -1098,7 +1138,9 @@ export const useCollectionsStore = defineStore('collections', () => {
   ): Promise<SillyTavernPreviewResponse | null> {
     libraryError.value = null;
     try {
-      return await sync.library.sillyTavern.preview(data, contentType, opts);
+      return await withStepUp(() =>
+        sync.library.sillyTavern.preview(data, contentType, opts),
+      );
     } catch (err) {
       libraryError.value = toUiError(err);
       return null;
@@ -1112,7 +1154,7 @@ export const useCollectionsStore = defineStore('collections', () => {
   ): Promise<SillyTavernImportResponse | null> {
     libraryError.value = null;
     try {
-      return await sync.library.sillyTavern.import(data, contentType, opts);
+      return await withStepUp(() => sync.library.sillyTavern.import(data, contentType, opts));
     } catch (err) {
       libraryError.value = toUiError(err);
       return null;
@@ -1122,7 +1164,7 @@ export const useCollectionsStore = defineStore('collections', () => {
   async function listTemplates(): Promise<TemplatesResponse | null> {
     libraryError.value = null;
     try {
-      return await sync.library.templates.list();
+      return await withStepUp(() => sync.library.templates.list());
     } catch (err) {
       libraryError.value = toUiError(err);
       return null;
@@ -1134,7 +1176,7 @@ export const useCollectionsStore = defineStore('collections', () => {
   ): Promise<TemplatesImportResponse | null> {
     libraryError.value = null;
     try {
-      return await sync.library.templates.import(body);
+      return await withStepUp(() => sync.library.templates.import(body));
     } catch (err) {
       libraryError.value = toUiError(err);
       return null;

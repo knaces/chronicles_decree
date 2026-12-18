@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   inviteAccept: vi.fn(),
   status: vi.fn(),
   stepUp: vi.fn(),
-  clear: vi.fn(),
   statusSubject: null as null | { next: (value: any) => void },
 }));
 
@@ -35,6 +34,7 @@ vi.mock('@/sync', async () => {
       auto_login: true,
       setup_allowed: false,
       authenticated: true,
+      step_up_required: false,
       account,
     },
     account,
@@ -62,6 +62,7 @@ vi.mock('@/sync', async () => {
           auto_login: false,
           setup_allowed: true,
           authenticated: false,
+          step_up_required: false,
         },
         account: null,
         authMode: 'single',
@@ -74,12 +75,6 @@ vi.mock('@/sync', async () => {
       })),
       status$: subject.asObservable(),
       nudgeOutbox: vi.fn(),
-      account: {
-        password: {
-          change: vi.fn(async () => ({})),
-          clear: mocks.clear,
-        },
-      },
       auth: {
         setup: mocks.setup,
         login: mocks.login,
@@ -87,8 +82,6 @@ vi.mock('@/sync', async () => {
         inviteAccept: mocks.inviteAccept,
         status: mocks.status,
         stepUp: mocks.stepUp,
-        account: vi.fn(async () => account),
-        refresh: vi.fn(),
       },
     },
   };
@@ -135,6 +128,7 @@ function pushStatus(overrides: Record<string, unknown>): void {
       auto_login: true,
       setup_allowed: false,
       authenticated: true,
+      step_up_required: false,
       account,
     },
     account,
@@ -186,6 +180,7 @@ describe('session store derived auth payloads', () => {
         auto_login: false,
         setup_allowed: false,
         authenticated: true,
+        step_up_required: false,
         account,
       },
       account,
@@ -197,6 +192,38 @@ describe('session store derived auth payloads', () => {
     expect(session.loginRequired).toBe(true);
     expect(session.autoLogin).toBe(false);
     expect(session.userCount).toBe(2);
+  });
+
+  it('derives stepUpRequired from the step_up state or the authStatus flag', () => {
+    const session = useSessionStore();
+    expect(session.stepUpRequired).toBe(false);
+
+    pushStatus({ state: 'step_up' });
+    expect(session.stepUpRequired).toBe(true);
+
+    const drifted = {
+      mode: 'single',
+      has_accounts: true,
+      user_count: 1,
+      login_required: true,
+      auto_login: false,
+      setup_allowed: false,
+      authenticated: false,
+      step_up_required: true,
+    };
+    pushStatus({ state: 'step_up', authStatus: drifted, account: null });
+    expect(session.stepUpRequired).toBe(true);
+    expect(session.stepUpPasswordRequired).toBe(true);
+
+    pushStatus({ state: 'anonymous', authStatus: drifted, account: null });
+    expect(session.stepUpRequired).toBe(true);
+
+    pushStatus({
+      state: 'anonymous',
+      authStatus: { ...drifted, step_up_required: false },
+      account: null,
+    });
+    expect(session.stepUpRequired).toBe(false);
   });
 
   it('omits the password field for blank setup and sends it when provided', async () => {
@@ -219,15 +246,6 @@ describe('session store derived auth payloads', () => {
     expect(mocks.login).toHaveBeenCalledWith({ username: 'admin', password: 'password123' });
     await session.inviteAccept('tok', 'bobpassword');
     expect(mocks.inviteAccept).toHaveBeenCalledWith({ token: 'tok', password: 'bobpassword' });
-  });
-
-  it('clears the current password through the account RPC', async () => {
-    mocks.clear.mockResolvedValue({});
-    const session = useSessionStore();
-    expect(await session.clearPassword('currentpass')).toBe(true);
-    expect(mocks.clear).toHaveBeenCalledWith({ current_password: 'currentpass' });
-    expect(await session.clearPassword('')).toBe(true);
-    expect(mocks.clear).toHaveBeenLastCalledWith({});
   });
 
   it('keeps logout wired through the worker RPC', async () => {

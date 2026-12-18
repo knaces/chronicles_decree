@@ -19,7 +19,6 @@ import type {
   ChatSettingsResponse,
   ChatStateResponse,
   CommandsResult,
-  ConnectionsResponse,
   EntityMediaAssetResponse,
   EntityMediaListResponse,
   EntryRecord,
@@ -35,7 +34,6 @@ import type {
   PromptContextResponse,
   PromptPayloadResponse,
   PromptTokensResponse,
-  ProvidersResponse,
   LookupResponse,
   SecretDTO,
   SecretResponse,
@@ -529,16 +527,9 @@ export function createRpcMethods(): (
         return ctx.ready();
       case 'health.ping':
         return requestRoute('health.get');
-      case 'capabilities.get':
-        return requestRoute('capabilities.get');
       case 'auth.status': {
         await ctx.refreshAuth();
         return ctx.getStatus().authStatus;
-      }
-      case 'auth.account': {
-        const res = await requestRoute<AccountResponse>('account.get');
-        await putRecord('account', res.account.id, res.account);
-        return res.account;
       }
       case 'auth.login': {
         const session = await requestRoute<SessionResponse>('auth.login', { body: reqBody(p) });
@@ -567,12 +558,6 @@ export function createRpcMethods(): (
         if (res.step_up === true) await ctx.refreshAuth();
         return res;
       }
-      case 'auth.refresh': {
-        const session = await requestRoute<SessionResponse>('auth.refresh', { body: {} });
-        await ctx.refreshAuth();
-        return session;
-      }
-
       case 'account.get': {
         const res = await requestRoute<AccountResponse>('account.get');
         await putRecord('account', res.account.id, res.account);
@@ -660,18 +645,6 @@ export function createRpcMethods(): (
       case 'chats.loadOlderImages': {
         const chatId = reqString(p, 'chatId');
         return loadOlderImages(chatId, optNumber(p, 'beforePosition'), optNumber(p, 'limit'));
-      }
-      case 'chats.imageBytes': {
-        const chatId = reqString(p, 'chatId');
-        const imageId = reqString(p, 'imageId');
-        const response = await requestRaw('chats.images.bytes', {
-          params: { id: chatId, imageID: imageId },
-        });
-        const bytes = await response.arrayBuffer();
-        return {
-          bytes,
-          contentType: response.headers.get('content-type') ?? 'application/octet-stream',
-        };
       }
       case 'images.update': {
         const chatId = reqString(p, 'chatId');
@@ -905,12 +878,6 @@ export function createRpcMethods(): (
         });
         await putRecord('chat_extensions', chatId, { definitions: res.definitions });
         return res;
-      }
-      case 'chats.settings.get': {
-        const chatId = reqString(p, 'chatId');
-        return requestRoute<ChatSettingsResponse>('chats.settings.get', {
-          params: { id: chatId },
-        });
       }
       case 'chats.settings.update': {
         const chatId = reqString(p, 'chatId');
@@ -1159,12 +1126,6 @@ export function createRpcMethods(): (
           },
         };
       }
-      case 'jobs.get': {
-        const jobId = reqString(p, 'jobId');
-        const job = await requestRoute<JobResponse>('jobs.get', { params: { jobID: jobId } });
-        await mirrorJob(job);
-        return job;
-      }
       case 'jobs.attach': {
         const jobId = reqString(p, 'jobId');
         const job = await requestRoute<JobResponse>('jobs.get', { params: { jobID: jobId } });
@@ -1175,42 +1136,6 @@ export function createRpcMethods(): (
         return job;
       }
 
-      // --- Records ----------------------------------------------------------
-      case 'records.list': {
-        const kind = reqString(p, 'kind');
-        const query = optRecord(p, 'query');
-        const items = await fetchRecordList(kind, query as RequestOptions['query']);
-        return { items };
-      }
-      case 'records.get': {
-        const kind = reqString(p, 'kind');
-        const id = reqString(p, 'id');
-        return fetchRecord(kind, id, optRecord(p, 'params') ? stringRecord(p.params) : {});
-      }
-      case 'records.create': {
-        const kind = reqString(p, 'kind');
-        return createRecord(kind, reqBody(p), optRecord(p, 'params') ? stringRecord(p.params) : {});
-      }
-      case 'records.update': {
-        const kind = reqString(p, 'kind');
-        const id = reqString(p, 'id');
-        return updateRecord(
-          kind,
-          id,
-          reqBody(p),
-          optRecord(p, 'params') ? stringRecord(p.params) : {},
-        );
-      }
-      case 'records.delete': {
-        const kind = reqString(p, 'kind');
-        const id = reqString(p, 'id');
-        return deleteRecord(
-          kind,
-          id,
-          p.body,
-          optRecord(p, 'params') ? stringRecord(p.params) : {},
-        );
-      }
       // --- UI state ---------------------------------------------------------
       case 'uiState.read': {
         const scopes = p.scopes;
@@ -1306,12 +1231,6 @@ export function createRpcMethods(): (
           body: optBody(p) ?? {},
         });
       }
-      case 'providers.apis.connections.list': {
-        const apiId = reqString(p, 'apiId');
-        return requestRoute<ConnectionsResponse>('apis.connections.list', {
-          params: { id: apiId },
-        });
-      }
       case 'providers.apis.models.list': {
         const apiId = reqString(p, 'apiId');
         const res = await requestRoute<ModelsResponse>('apis.models.list', {
@@ -1319,12 +1238,6 @@ export function createRpcMethods(): (
         });
         await mirrorSingleton('models', res, apiId);
         return res;
-      }
-      case 'providers.apis.providers.list': {
-        const apiId = reqString(p, 'apiId');
-        return requestRoute<ProvidersResponse>('apis.providers.list', {
-          params: { id: apiId },
-        });
       }
       case 'providers.secrets.list': {
         const res = await requestRoute<SecretsResponse>('secrets.list');
@@ -1691,20 +1604,6 @@ export function createRpcMethods(): (
         );
         return { items: res.files };
       }
-      case 'library.shared.download': {
-        const name = reqString(p, 'name');
-        const root = optString(p, 'root');
-        const response = await requestRaw('shared.files.download', {
-          params: { name },
-          query: root ? { root } : undefined,
-        });
-        const bytes = await response.arrayBuffer();
-        return {
-          bytes,
-          contentType: response.headers.get('content-type') ?? 'application/octet-stream',
-        };
-      }
-
       // --- Entity media -----------------------------------------------------
       case 'media.upload': {
         const kind = reqString(p, 'kind');
@@ -1759,20 +1658,6 @@ export function createRpcMethods(): (
           body: reqBody(p),
         });
       }
-      case 'media.bytes': {
-        const kind = reqString(p, 'kind');
-        const id = reqString(p, 'id');
-        const assetId = reqString(p, 'assetId');
-        const response = await requestRaw(`${kind}.media.bytes`, {
-          params: { id, assetID: assetId },
-        });
-        const bytes = await response.arrayBuffer();
-        return {
-          bytes,
-          contentType: response.headers.get('content-type') ?? 'application/octet-stream',
-        };
-      }
-
       // --- Admin ------------------------------------------------------------
       case 'admin.accounts.list': {
         const res = await requestRoute<import('../contracts/wire.generated').AccountsResponse>(

@@ -37,7 +37,7 @@
 
 - Image rows never enter the chat log, prompt, or scroll; they anchor to a turn by id and interleave by position only.
 - Settings are snapshotted at admission; execution never re-reads later edits.
-- Per-row status transitions have one writer (conditional update): a cancelled row is never overwritten by a late finish/error; deleting a row cancels its live job.
+- Per-row status transitions have one writer (conditional update): a cancelled row is never overwritten by a late finish/error; deleting a row is refused while `queued|generating` (409 `{current}`); a queued `image.regenerate` targeting a deletable source row is not cancelled and fails `not_found` until an active-target guard lands.
 - Prompt text is persisted before the provider call; a failed generation still records what was attempted.
 - Backend selection is a closed set; no silent fallback between native and two-step modes.
 

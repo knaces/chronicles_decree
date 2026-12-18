@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Auth screens (login, first-account setup, invitation accept) selected by
-// route meta authMode. Validation is UX-only; the server is authoritative.
+// Auth screens (login, first-account setup, invitation accept, session
+// step-up) selected by route meta authMode. Validation is UX-only; the server
+// is authoritative.
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { Button, Card, InputText, Message, Password } from 'openvue';
@@ -10,7 +11,7 @@ import { safeRedirectTarget } from '@/app/guards';
 import { PASSWORD_MIN_LENGTH, passwordLengthError } from '@/app/auth-modes';
 import { useAppTheme } from '@/composables/useAppTheme';
 
-type AuthMode = 'login' | 'setup' | 'invite';
+type AuthMode = 'login' | 'setup' | 'invite' | 'step_up';
 
 const route = useRoute();
 const router = useRouter();
@@ -19,7 +20,7 @@ const { mode: themeMode, toggle: toggleTheme } = useAppTheme();
 
 const mode = computed<AuthMode>(() => {
   const meta = route.meta.authMode;
-  if (meta === 'setup' || meta === 'invite') return meta;
+  if (meta === 'setup' || meta === 'invite' || meta === 'step_up') return meta;
   return 'login';
 });
 
@@ -37,6 +38,7 @@ const token = computed(() => {
 const heading = computed(() => {
   if (mode.value === 'setup') return 'Set up Chronicles Decree';
   if (mode.value === 'invite') return 'Accept invitation';
+  if (mode.value === 'step_up') return 'Verify your session';
   return 'Log in';
 });
 
@@ -47,12 +49,16 @@ const description = computed(() => {
   if (mode.value === 'invite') {
     return 'Choose a password to activate your account.';
   }
+  if (mode.value === 'step_up') {
+    return 'Your browser or network details changed since you signed in. Enter your password to verify this device and continue.';
+  }
   return 'Sign in to your local Chronicles Decree library.';
 });
 
 const submitLabel = computed(() => {
   if (mode.value === 'setup') return 'Create account';
   if (mode.value === 'invite') return 'Activate account';
+  if (mode.value === 'step_up') return 'Verify session';
   return 'Log in';
 });
 
@@ -75,24 +81,40 @@ function retryAfterSeconds(error: UiError): number | null {
   return null;
 }
 
+function throttleMessage(error: UiError): string | null {
+  if (error.code !== 'throttled' && error.status !== 429) return null;
+  const wait = retryAfterSeconds(error);
+  if (wait !== null) {
+    return `Too many attempts. Try again in ${Math.max(1, Math.ceil(wait))} seconds.`;
+  }
+  return error.message || 'Too many attempts. Try again later.';
+}
+
 const displayError = computed<string | null>(() => {
   if (localError.value) return localError.value;
+  if (mode.value === 'step_up') {
+    const error = session.stepUpError;
+    if (!error) return null;
+    const throttled = throttleMessage(error);
+    if (throttled) return throttled;
+    if (error.status === 401 || error.code === 'unauthorized') {
+      return 'Incorrect password. Try again.';
+    }
+    return error.message || 'Verification failed.';
+  }
   const error = session.error;
   if (!error) return null;
-  if (error.code === 'throttled' || error.status === 429) {
-    const wait = retryAfterSeconds(error);
-    if (wait !== null) {
-      return `Too many attempts. Try again in ${Math.max(1, Math.ceil(wait))} seconds.`;
-    }
-    return error.message || 'Too many attempts. Try again later.';
-  }
+  const throttled = throttleMessage(error);
+  if (throttled) return throttled;
   if (mode.value === 'login' && (error.status === 401 || error.code === 'unauthorized')) {
     return 'Invalid username or password.';
   }
   return error.message || 'Request failed.';
 });
 
-const busy = computed(() => submitting.value || session.loading);
+const busy = computed(
+  () => submitting.value || session.loading || session.stepUpBusy === true,
+);
 
 watch(
   () => route.fullPath,
@@ -101,15 +123,21 @@ watch(
     password.value = '';
     confirmPassword.value = '';
     session.clearError();
+    session.clearStepUpError();
   },
 );
 
 watch([username, password, confirmPassword], () => {
   if (localError.value) localError.value = null;
   if (session.error) session.clearError();
+  if (mode.value === 'step_up' && session.stepUpError) session.clearStepUpError();
 });
 
 function validate(): string | null {
+  if (mode.value === 'step_up') {
+    if (password.value.length === 0) return 'Enter a password.';
+    return null;
+  }
   if (mode.value !== 'invite' && username.value.trim().length === 0) {
     return 'Enter a username.';
   }
@@ -156,12 +184,38 @@ function waitForAuthenticated(timeoutMs = 2000): Promise<boolean> {
   });
 }
 
+async function navigateAfterAuth(): Promise<void> {
+  const target = safeRedirectTarget(route.query.redirect);
+  try {
+    await router.replace(target);
+  } catch (err) {
+    localError.value = err instanceof Error ? err.message : 'Unable to open the app after sign-in.';
+  }
+}
+
 async function submit(): Promise<void> {
-  if (submitting.value) return;
+  if (busy.value) return;
   localError.value = validate();
   if (localError.value) return;
   session.clearError();
+  if (mode.value === 'step_up') session.clearStepUpError();
   submitting.value = true;
+  if (mode.value === 'step_up') {
+    const verified = await session.submitStepUp(password.value);
+    if (!verified) {
+      submitting.value = false;
+      return;
+    }
+    const authed = await waitForAuthenticated();
+    submitting.value = false;
+    if (!authed) {
+      localError.value =
+        session.stepUpError?.message ?? 'Verified, but the session did not resume. Try again.';
+      return;
+    }
+    await navigateAfterAuth();
+    return;
+  }
   let me = null;
   if (mode.value === 'login') {
     me = await session.login(username.value.trim(), password.value);
@@ -182,11 +236,25 @@ async function submit(): Promise<void> {
       session.error?.message ?? 'Signed in, but the session did not become ready. Try again.';
     return;
   }
-  const target = safeRedirectTarget(route.query.redirect);
+  await navigateAfterAuth();
+}
+
+async function useDifferentAccount(): Promise<void> {
+  if (busy.value) return;
+  submitting.value = true;
   try {
-    await router.replace(target);
+    const ok = await session.logout();
+    if (!ok) {
+      localError.value = session.error?.message ?? 'Unable to sign out. Try again.';
+      return;
+    }
+    localError.value = null;
+    session.clearStepUpError();
+    await router.replace('/login');
   } catch (err) {
-    localError.value = err instanceof Error ? err.message : 'Unable to open the app after sign-in.';
+    localError.value = err instanceof Error ? err.message : 'Unable to sign out.';
+  } finally {
+    submitting.value = false;
   }
 }
 </script>
@@ -223,7 +291,7 @@ async function submit(): Promise<void> {
               <RouterLink to="/setup">Set up the first account</RouterLink>
             </Message>
 
-            <div v-if="mode !== 'invite'" class="u-col u-gap-1">
+            <div v-if="mode !== 'invite' && mode !== 'step_up'" class="u-col u-gap-1">
               <label for="auth-username">Username</label>
               <InputText
                 id="auth-username"
@@ -247,7 +315,8 @@ async function submit(): Promise<void> {
                 toggleMask
                 :disabled="busy"
                 :inputProps="{
-                  autocomplete: mode === 'login' ? 'current-password' : 'new-password',
+                  autocomplete:
+                    mode === 'login' || mode === 'step_up' ? 'current-password' : 'new-password',
                 }"
                 style="width: 100%"
               />
@@ -284,6 +353,17 @@ async function submit(): Promise<void> {
               :loading="submitting"
               :disabled="busy"
               fluid
+            />
+
+            <Button
+              v-if="mode === 'step_up'"
+              type="button"
+              label="Use a different account"
+              severity="secondary"
+              text
+              :disabled="busy"
+              fluid
+              @click="useDifferentAccount"
             />
           </form>
         </template>

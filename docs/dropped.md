@@ -13,7 +13,7 @@ Pre-1.0 fresh rebuild: old data is not an upgrade source. Everything below is re
 
 - Persisted partial/stop markers and generation state; same-row regenerate path; legacy `origin: continue` rows; dual event writers and rings; inline party mode with a user row.
 - Optimistic canonical rows; two-scroller history; the old local-only multi-queue send model (replaced by draft + Stop & Send).
-- Image row full-record rewrites from finish/cancel/error; re-anchor/placement behaviors not in D-110.
+- Image row full-record rewrites from finish/cancel/error; legacy re-anchor/placement behaviors outside the implemented D-110 row ops.
 
 ## Prompting and lore
 
@@ -24,8 +24,9 @@ Pre-1.0 fresh rebuild: old data is not an upgrade source. Everything below is re
 ## Data, config, auth
 
 - Runtime legacy migrations and folder-era storage fallbacks (universe dirs/JSON fallbacks, legacy image arrays, old asset dirs); dead tables; second SQLite handle outside storage; marker keys (`defaults_imported`, ...) and the second preset-seed path; lenient single-file defaults loader and legacy snapshot conversions; legacy session schema/wrappers; login-only throttling; access-only grace replay; profile-owned server compression fields; blocking Python resolution at boot; duplicate health/status caches.
+- Card/scenario legacy fields removed by the rebuild: scenario scope/filter, card `party_example`, character `SheetData.Config`, connection `cache_hints`.
 - Unimplemented `bridge` endpoint mode; opaque params merging; automatic OpenAI fallback on unknown write protocols; model metadata with multiple owners.
-- Shared-folder write/import/export endpoints (shared drop folders stay read-only exchange).
+- Shared-folder write/import/export endpoints (shared drop folders stay read-only exchange); admin backup download endpoint (backups restore via staged server-side restore, no client download).
 
 ## Tooling and packaging
 

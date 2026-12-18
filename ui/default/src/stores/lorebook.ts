@@ -18,6 +18,7 @@ import type {
   LorebookBulkResult,
 } from './lorebook-core';
 import { isRecord, toUiError } from './helpers';
+import { withStepUp } from './step-up';
 import type { UiError } from './types';
 
 // Per-book lorebook entries cache + CRUD + bulk commands. Entries are kept in
@@ -96,7 +97,7 @@ export const useLorebookStore = defineStore('lorebook', () => {
     loading[bookId] = true;
     errors[bookId] = null;
     try {
-      const items = await sync.library.lorebooks.entries.list(bookId);
+      const items = await withStepUp(() => sync.library.lorebooks.entries.list(bookId));
       loadedBooks.add(bookId);
       return sortLorebookEntries(items);
     } catch (err) {
@@ -115,7 +116,9 @@ export const useLorebookStore = defineStore('lorebook', () => {
     if (!bookId) return null;
     errors[bookId] = null;
     try {
-      const entry = await sync.library.lorebooks.entries.create(bookId, body);
+      const entry = await withStepUp(() =>
+        sync.library.lorebooks.entries.create(bookId, body),
+      );
       if (!loadedBooks.has(bookId)) {
         // Keep the cache authoritative when not yet loaded.
         await loadEntries(bookId, true);
@@ -147,7 +150,9 @@ export const useLorebookStore = defineStore('lorebook', () => {
     if (body.spec !== undefined) payload.spec = body.spec;
     errors[bookId] = null;
     try {
-      const entry = await sync.library.lorebooks.entries.update(bookId, entryId, payload);
+      const entry = await withStepUp(() =>
+        sync.library.lorebooks.entries.update(bookId, entryId, payload),
+      );
       return entry;
     } catch (err) {
       noteError(bookId, err);
@@ -172,7 +177,9 @@ export const useLorebookStore = defineStore('lorebook', () => {
     };
     errors[bookId] = null;
     try {
-      const entries = await sync.library.lorebooks.entries.reorder(bookId, body);
+      const entries = await withStepUp(() =>
+        sync.library.lorebooks.entries.reorder(bookId, body),
+      );
       return sortLorebookEntries(entries);
     } catch (err) {
       noteError(bookId, err);
@@ -191,9 +198,11 @@ export const useLorebookStore = defineStore('lorebook', () => {
     const expected = expectedRevision ?? existing?.revision ?? 0;
     errors[bookId] = null;
     try {
-      await sync.library.lorebooks.entries.delete(bookId, entryId, {
-        expected_revision: expected,
-      });
+      await withStepUp(() =>
+        sync.library.lorebooks.entries.delete(bookId, entryId, {
+          expected_revision: expected,
+        }),
+      );
       return true;
     } catch (err) {
       if (isNotFound(err)) {
@@ -265,9 +274,11 @@ export const useLorebookStore = defineStore('lorebook', () => {
         run: async (id) => {
           const existing = entryById(bookId, id);
           try {
-            await sync.library.lorebooks.entries.delete(bookId, id, {
-              expected_revision: existing?.revision ?? 0,
-            });
+            await withStepUp(() =>
+              sync.library.lorebooks.entries.delete(bookId, id, {
+                expected_revision: existing?.revision ?? 0,
+              }),
+            );
           } catch (err) {
             if (!isNotFound(err)) throw err;
           }
@@ -318,10 +329,12 @@ export const useLorebookStore = defineStore('lorebook', () => {
           } as UiError;
         }
         const nextSpec = { ...existing.spec, enabled };
-        await sync.library.lorebooks.entries.update(bookId, id, {
-          expected_revision: existing.revision,
-          spec: nextSpec,
-        });
+        await withStepUp(() =>
+          sync.library.lorebooks.entries.update(bookId, id, {
+            expected_revision: existing.revision,
+            spec: nextSpec,
+          }),
+        );
       },
       onProgress: (done, count) => {
         if (bulkProgress.value) {

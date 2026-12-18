@@ -14,8 +14,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     layout?: 'shell' | 'minimal';
     public?: boolean;
-    /** Auth view to render on public auth routes: login, setup, or invite. */
-    authMode?: 'login' | 'setup' | 'invite';
+    /** Auth view to render on public auth routes: login, setup, invite, or step-up. */
+    authMode?: 'login' | 'setup' | 'invite' | 'step_up';
     /** Admin-only route; non-admin authenticated users redirect to the explorer. */
     adminOnly?: boolean;
     title?: string;
@@ -112,6 +112,12 @@ const routes: RouteRecordRaw[] = [
     meta: { layout: 'minimal', public: true, authMode: 'invite', title: 'Accept invitation' },
   },
   {
+    path: '/step-up',
+    name: 'stepUp',
+    component: () => import('@/views/AuthView.vue'),
+    meta: { layout: 'minimal', public: true, authMode: 'step_up', title: 'Verify your session' },
+  },
+  {
     path: '/kitchen-sink',
     name: 'kitchenSink',
     component: () => import('@/views/KitchenSinkView.vue'),
@@ -151,6 +157,7 @@ router.beforeEach(async (to) => {
     supported: session.supported,
     authenticated: session.authenticated,
     needsSetup: session.needsSetup,
+    stepUpRequired: session.stepUpRequired,
     state: session.state,
   });
   if (redirect !== null) return redirect;

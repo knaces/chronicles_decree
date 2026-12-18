@@ -45,7 +45,7 @@ describe('facade observables over liveQuery', () => {
     expect(images.map((i) => i.id)).toEqual(['i1', 'i2']);
   });
 
-  it('observes chats, outbox groups, ui state, records, extensions and meta', async () => {
+  it('observes chats, outbox, ui state, records, extensions and meta', async () => {
     await db.chats.bulkPut([chat('c1', 1_700_000_000_000), chat('c2', 1_700_000_100_000)]);
     const chats = await firstValueFrom(sync.observeChats());
     expect(chats.map((c) => c.id)).toEqual(['c2', 'c1']);
@@ -55,8 +55,8 @@ describe('facade observables over liveQuery', () => {
       { seq: 2, messageKey: 'b', group: 'g2', intentKind: 'request', state: 'pending', attempts: 0, createdAt: 2, updatedAt: 2 },
       { seq: 3, messageKey: 'c', group: 'g1', intentKind: 'request', state: 'pending', attempts: 0, createdAt: 3, updatedAt: 3 },
     ]);
-    const group = await firstValueFrom(sync.observeOutboxGroup('g1'));
-    expect(group.map((r) => r.messageKey)).toEqual(['a', 'c']);
+    const outbox = await firstValueFrom(sync.observeOutbox());
+    expect(outbox.map((r) => r.messageKey)).toEqual(['a', 'b', 'c']);
 
     await db.uiState.put({
       ui: 'default',

@@ -17,6 +17,7 @@
 | Editor token counters | Schedule backlog (UI-only): reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). | Backlog |
 | Ranked FTS search | Schedule backlog: FTS5 `bm25()` ordering + snippet fields (contract + UI) and profile-wide ordering rules. | Backlog |
 | SillyTavern card/world-info import (D-106) | Implemented: stdlib PNG chunk/JSON V1-V3 card parser + world-info JSON, mapping to universe cards (instructions/scenario+greetings/example/note/tags/embedded or user lorebook) and user lorebooks, preview (read-only) + atomic import through the shared decision contract; review dialog in Library/lorebook workspaces; docs/contracts/mocks/tests updated. | Implemented -> [sillytavern-import.md](../archive/plans/sillytavern-import.md) |
+| Step-up reload + store wrapping (Wave E) | Implemented: `/auth/status` `step_up_required` for drifted valid sessions (no account leakage; passwordless sole-admin waived), worker `step_up` state with feed/outbox paused, `/step-up` AuthView screen + guards, mock UA/IP drift parity + 403/step-up rebind, shared `withStepUp` helper wrapping all direct store RPCs, chat failed-action retry step-up gate, dead wrapper/sync cleanup, per-owner reset hooks, doc drift sweep. | Implemented -> [wave-e-shoring.md](../archive/plans/wave-e-shoring.md) |
 | ID hygiene | D-162 = model metadata fallback chain only (context-size backfill is landed current behavior); D-170 = compression split (landed/retracted browser part); sidecar residency/eviction loses D-170 and stays open; D-140 has no definition/reference and is dropped. D-161/D-144/D-117/D-168/D-084/D-163/D-015 landed hooks removed from design Future hooks. | Reconciled |
 | Browser metadata drift | `readme.md` client endpoint wording fixed (`client` rejected); README future list drops landed admin/session/audit surfaces. | Reconciled |
 
@@ -42,10 +43,10 @@
 | Gallery UX (D-088) | Bulk import, bulk tags/presets, reorder, history. |
 | Static image host/links (D-113) | Public/static assets + stable shareable URL contract (private bytes routes exist). |
 | Image regenerate-in-place (D-110 remaining) | True in-place overwrite preserving/rebuilding variant semantics; variant rows via `image.regenerate` remain the current path. |
-| Entity CRUD affordances | Entity duplicate/reset; quick-reply bundle kind/import-export; connection duplicate; account display name/note; admin backup download/restore-cancel/SQLite summary. |
+| Image active-target guard | Deleting a source row targeted by a queued `image.regenerate` is not cancelled (job fails `not_found`); add active-target/cancel guard. |
+| Entity CRUD affordances | Entity duplicate/reset; quick-reply bundle kind/import-export; connection duplicate; account display name/note; admin backup restore-cancel and SQLite summary (backup download stays dropped/not offered). |
 | Party target-flow seams (`party.md` unverified) | Grouped-reaction ordered `parent_ids`, empty/suppressed-main reaction suppression, stage progress counts. |
 | Lore compression writer | Lore entries have `Compressed` render field but no server writer (compressor scans chat rows only). |
-| Step-up reload drift | `/auth/status` reports anonymous after UA/IP drift; needs server auth-status/worker gate contract so reload prompts step-up instead of login. Extend store `runWithStepUp` wrapping to chat/library/guided/media stores in the same change. |
 | Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
 | Staged restore apply endpoint | Restore applies on restart only. |
 | Sidecar residency/eviction policy | Companion manager allowed models/max resident/LRU/preload/device (CLI preload/device + lazy cache only today). |
@@ -54,7 +55,7 @@
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
 | Release tag/publish | Deferred until user requests. |
-| Remediation residual | Intentional allowlisted UI list migrations (2 hand-rolled listboxes), mock simplifications. |
+| Remediation residual | Intentional allowlisted UI list migrations (2 hand-rolled listboxes: CollectionWorkspace/LorebookWorkspace); dev-mock simplifications (verification throttling, transparent access refresh; auth-signal drift/step-up gate implemented). |
 
 ## Dropped / retracted (not planned)
 

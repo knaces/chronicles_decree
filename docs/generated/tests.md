@@ -614,6 +614,8 @@ No test functions.
 - TestSillyTavernRoutesAuthContentTypeAndErrors
 - TestSingleUserSetAndClearPasswordLoginSwitching
 - TestStaleConfigKeysHTTPRejectAndClear
+- TestStatusPasswordlessAdminDriftWaived
+- TestStatusRefreshCookieDriftReportsStepUp
 - TestStepUpGateSignalDrift
 - TestStepUpSpaceLessAndSpaceOpenFailures503
 - TestStrictDecodeErrors

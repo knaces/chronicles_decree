@@ -38,9 +38,24 @@ vi.mock('../chat', async () => {
   return { useChatStore: () => chat };
 });
 
-vi.mock('@/sync', () => {
+vi.mock('@/sync', async () => {
+  const { of } = await import('rxjs');
+  const status = {
+    state: 'authenticated',
+    capabilities: null,
+    authStatus: null,
+    account: null,
+    authMode: 'single',
+    hasAccounts: true,
+    setupAllowed: false,
+    needsSetup: false,
+    error: null,
+    online: true,
+    updatedAt: 1,
+  };
   const mock = () => vi.fn();
   const sync = {
+    status$: of(status),
     media: { list: mock(), upload: mock(), uploadRaw: mock(), update: mock(), delete: mock() },
     chats: {
       updateImage: mock(),

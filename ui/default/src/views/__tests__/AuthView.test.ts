@@ -36,14 +36,22 @@ vi.mock('@/stores', async () => {
     authenticated: false,
     loading: false,
     error: null as null | { message: string; code?: string; status?: number },
+    stepUpError: null as null | { message: string; code?: string; status?: number },
+    stepUpBusy: false,
     needsSetup: false,
     clearError: vi.fn(),
+    clearStepUpError: vi.fn(),
     login: vi.fn(async () => null),
+    logout: vi.fn(async () => true),
     setup: vi.fn(async () => null),
     inviteAccept: vi.fn(async () => null),
+    submitStepUp: vi.fn(async () => false),
   });
   session.clearError = vi.fn(() => {
     session.error = null;
+  });
+  session.clearStepUpError = vi.fn(() => {
+    session.stepUpError = null;
   });
   h.session = session;
   return { useSessionStore: () => session };
@@ -77,9 +85,9 @@ function account(hasPassword: boolean) {
   };
 }
 
-function mountAuth(mode: 'setup' | 'login' | 'invite', token?: string) {
+function mountAuth(mode: 'setup' | 'login' | 'invite' | 'step_up', token?: string) {
   h.route.meta.authMode = mode;
-  h.route.fullPath = token ? `/invite/${token}` : `/${mode}`;
+  h.route.fullPath = token ? `/invite/${token}` : mode === 'step_up' ? '/step-up' : `/${mode}`;
   h.route.params = token ? { token } : {};
   h.route.query = {};
   return mount(AuthView, { global: { plugins: [openVueTestPlugin] } });
@@ -92,10 +100,17 @@ beforeEach(() => {
   h.session.authenticated = false;
   h.session.loading = false;
   h.session.error = null;
+  h.session.stepUpError = null;
+  h.session.stepUpBusy = false;
   h.session.needsSetup = false;
   h.session.clearError = vi.fn(() => {
     h.session.error = null;
   });
+  h.session.clearStepUpError = vi.fn(() => {
+    h.session.stepUpError = null;
+  });
+  h.session.logout = vi.fn(async () => true);
+  h.session.submitStepUp = vi.fn(async () => false);
   h.session.setup.mockImplementation(async () => {
     h.session.authenticated = true;
     return account(false);
@@ -210,5 +225,64 @@ describe('AuthView auth screens', () => {
     await wrapper.find('form').trigger('submit.prevent');
     await flushPromises();
     expect(h.session.inviteAccept).toHaveBeenCalledWith('tok', 'invitepass');
+  });
+
+  it('verifies the session in step-up mode without username or confirmation', async () => {
+    h.session.submitStepUp.mockImplementation(async (password: string) => {
+      if (password !== 'secret123') return false;
+      h.session.authenticated = true;
+      return true;
+    });
+    const wrapper = mountAuth('step_up');
+    h.route.query = { redirect: '/chat/c1' };
+    expect(wrapper.find('#auth-username').exists()).toBe(false);
+    expect(wrapper.find('#auth-confirm-password').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Verify your session');
+    expect(wrapper.text()).toContain('browser or network');
+    expect(wrapper.text()).toContain('Use a different account');
+
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(h.session.submitStepUp).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('Enter a password.');
+
+    await wrapper.find('#auth-password').setValue('secret123');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(h.session.submitStepUp).toHaveBeenCalledWith('secret123');
+    expect(h.session.login).not.toHaveBeenCalled();
+    expect(h.session.setup).not.toHaveBeenCalled();
+    expect(h.replace).toHaveBeenCalledWith('/chat/c1');
+  });
+
+  it('shows inline step-up errors and clears them on input', async () => {
+    h.session.submitStepUp.mockImplementation(async () => {
+      h.session.stepUpError = { status: 401, code: 'unauthorized', message: 'invalid password' };
+      return false;
+    });
+    const wrapper = mountAuth('step_up');
+    await wrapper.find('#auth-password').setValue('wrong');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(h.session.submitStepUp).toHaveBeenCalledWith('wrong');
+    expect(wrapper.text()).toContain('Incorrect password. Try again.');
+    expect(h.session.login).not.toHaveBeenCalled();
+
+    await wrapper.find('#auth-password').setValue('wrong-again');
+    await flushPromises();
+    expect(h.session.clearStepUpError).toHaveBeenCalled();
+    expect(wrapper.text()).not.toContain('Incorrect password. Try again.');
+  });
+
+  it('signs out and returns to login from the step-up screen', async () => {
+    const wrapper = mountAuth('step_up');
+    const different = wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Use a different account');
+    expect(different).toBeDefined();
+    await different!.trigger('click');
+    await flushPromises();
+    expect(h.session.logout).toHaveBeenCalledTimes(1);
+    expect(h.replace).toHaveBeenCalledWith('/login');
   });
 });

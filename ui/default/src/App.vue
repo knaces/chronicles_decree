@@ -107,6 +107,19 @@ watch(
   (state) => {
     if (!session.initialized) return;
     const current = router.currentRoute.value;
+    if (state === 'step_up') {
+      if (current.meta.authMode === 'step_up' || current.path === '/step-up') return;
+      const fullPath = current.fullPath;
+      const query =
+        fullPath.length > 0 &&
+        fullPath.startsWith('/') &&
+        !fullPath.startsWith('//') &&
+        fullPath !== '/'
+          ? { redirect: fullPath }
+          : {};
+      replaceSafe({ path: '/step-up', query });
+      return;
+    }
     if (state === 'anonymous' || state === 'needs_setup') {
       if (current.meta.public === true) return;
       if (state === 'needs_setup') {
@@ -125,7 +138,9 @@ watch(
       return;
     }
     if (state === 'authenticated' && current.meta.public === true) {
-      replaceSafe(safeRedirectTarget(current.query.redirect));
+      const target = safeRedirectTarget(current.query.redirect);
+      if (target === '/step-up' || target.startsWith('/step-up?')) return;
+      replaceSafe(target);
     }
   },
 );

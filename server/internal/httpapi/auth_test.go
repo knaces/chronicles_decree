@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"chronicles-decree/server/internal/auth"
 )
 
 func TestAuthStatusSetupLoopbackOnly(t *testing.T) {
@@ -19,7 +21,8 @@ func TestAuthStatusSetupLoopbackOnly(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	status := resp.mapBody(t)
 	if status["mode"] != "single" || status["has_accounts"] != false ||
-		status["setup_allowed"] != true || status["authenticated"] != false {
+		status["setup_allowed"] != true || status["authenticated"] != false ||
+		status["step_up_required"] != false {
 		t.Fatalf("fresh status = %v", status)
 	}
 	if _, ok := status["account"]; ok {
@@ -92,7 +95,8 @@ func TestAuthStatusSetupLoopbackOnly(t *testing.T) {
 	resp = h.jsonReq(t, jarClient, http.MethodGet, "/auth/status", nil)
 	resp.expect(t, http.StatusOK)
 	status = resp.mapBody(t)
-	if status["has_accounts"] != true || status["setup_allowed"] != false || status["authenticated"] != true {
+	if status["has_accounts"] != true || status["setup_allowed"] != false || status["authenticated"] != true ||
+		status["step_up_required"] != false {
 		t.Fatalf("authenticated status = %v", status)
 	}
 	acct, ok := status["account"].(map[string]any)
@@ -224,11 +228,40 @@ func TestStepUpGateSignalDrift(t *testing.T) {
 	resp := h.jsonReq(t, jarClient, http.MethodGet, "/account", nil, agentA)
 	resp.expect(t, http.StatusOK)
 
+	// Bound status is authenticated with no step-up flag.
+	resp = h.jsonReq(t, jarClient, http.MethodGet, "/auth/status", nil, agentA)
+	resp.expect(t, http.StatusOK)
+	status := resp.mapBody(t)
+	if status["authenticated"] != true || status["step_up_required"] != false {
+		t.Fatalf("bound status = %v", status)
+	}
+	if _, ok := status["account"].(map[string]any); !ok {
+		t.Fatalf("bound status missing account: %v", status)
+	}
+
 	// User-agent drift on a session route requires step-up.
 	resp = h.jsonReq(t, jarClient, http.MethodGet, "/account", nil, agentB)
 	resp.expect(t, http.StatusForbidden)
 	if e := resp.errorBody(t); e.Code != "step_up_required" {
 		t.Fatalf("drift code = %q", e.Code)
+	}
+	// Admin routes keep the same step-up gate.
+	resp = h.jsonReq(t, jarClient, http.MethodGet, "/admin/accounts", nil, agentB)
+	resp.expect(t, http.StatusForbidden)
+	if e := resp.errorBody(t); e.Code != "step_up_required" {
+		t.Fatalf("drift admin code = %q", e.Code)
+	}
+
+	// Drifted status is public: unauthenticated with the step-up flag and no
+	// account data.
+	resp = h.jsonReq(t, jarClient, http.MethodGet, "/auth/status", nil, agentB)
+	resp.expect(t, http.StatusOK)
+	status = resp.mapBody(t)
+	if status["authenticated"] != false || status["step_up_required"] != true {
+		t.Fatalf("drifted status = %v", status)
+	}
+	if _, ok := status["account"]; ok {
+		t.Fatalf("drifted status leaked account: %v", status)
 	}
 
 	// Original signals still authenticate (no family revocation on drift).
@@ -255,12 +288,126 @@ func TestStepUpGateSignalDrift(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	resp = h.jsonReq(t, jarClient, http.MethodGet, "/account", nil, agentB)
 	resp.expect(t, http.StatusOK)
+	resp = h.jsonReq(t, jarClient, http.MethodGet, "/auth/status", nil, agentB)
+	resp.expect(t, http.StatusOK)
+	status = resp.mapBody(t)
+	if status["authenticated"] != true || status["step_up_required"] != false {
+		t.Fatalf("post step-up status = %v", status)
+	}
+	if _, ok := status["account"].(map[string]any); !ok {
+		t.Fatalf("post step-up status missing account: %v", status)
+	}
 
 	// The old signal now requires step-up.
 	resp = h.jsonReq(t, jarClient, http.MethodGet, "/account", nil, agentA)
 	resp.expect(t, http.StatusForbidden)
 	if e := resp.errorBody(t); e.Code != "step_up_required" {
 		t.Fatalf("old signal drift code = %q", e.Code)
+	}
+	resp = h.jsonReq(t, jarClient, http.MethodGet, "/auth/status", nil, agentA)
+	resp.expect(t, http.StatusOK)
+	status = resp.mapBody(t)
+	if status["authenticated"] != false || status["step_up_required"] != true {
+		t.Fatalf("old signal drifted status = %v", status)
+	}
+}
+
+func TestStatusPasswordlessAdminDriftWaived(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	jarClient := newJarClient(t)
+	agentA := map[string]string{"User-Agent": "AgentA/1.0"}
+	agentB := map[string]string{"User-Agent": "AgentB/2.0"}
+
+	resp := h.jsonReq(t, jarClient, http.MethodPost, "/auth/setup", map[string]any{
+		"username": "local",
+	}, agentA)
+	resp.expect(t, http.StatusOK)
+	var sess testSession
+	resp.decode(t, &sess)
+
+	// Passwordless sole-admin drift stays waived: status remains
+	// auto-authenticated with no step-up flag and session routes still work.
+	for _, agent := range []map[string]string{agentA, agentB} {
+		resp = h.jsonReq(t, jarClient, http.MethodGet, "/auth/status", nil, agent)
+		resp.expect(t, http.StatusOK)
+		status := resp.mapBody(t)
+		if status["authenticated"] != true || status["step_up_required"] != false {
+			t.Fatalf("passwordless drift status = %v", status)
+		}
+		acct, ok := status["account"].(map[string]any)
+		if !ok || acct["id"] != sess.Account.ID {
+			t.Fatalf("passwordless drift account = %v", status["account"])
+		}
+		resp = h.jsonReq(t, jarClient, http.MethodGet, "/account", nil, agent)
+		resp.expect(t, http.StatusOK)
+	}
+}
+
+func TestStatusRefreshCookieDriftReportsStepUp(t *testing.T) {
+	clk := &testClock{now: time.Now()}
+	policy := auth.Policy{
+		AccessTTL:         15 * time.Minute,
+		RefreshTTL:        30 * 24 * time.Hour,
+		Grace:             30 * time.Second,
+		GraceSet:          true,
+		PasswordMinLength: 8,
+		PBKDF2Iterations:  500,
+	}
+	h := newHarness(t, harnessOptions{clock: clk.Now, authPolicy: &policy})
+	client := newRawClient()
+	agentA := map[string]string{"User-Agent": "AgentA/1.0"}
+	agentB := map[string]string{"User-Agent": "AgentB/2.0"}
+
+	resp := h.jsonReq(t, client, http.MethodPost, "/auth/setup", map[string]any{
+		"username": "admin", "password": "password123",
+	}, agentA)
+	resp.expect(t, http.StatusOK)
+	var sess testSession
+	resp.decode(t, &sess)
+	original := cookieValues(resp)
+
+	clk.Advance(16 * time.Minute)
+	// Expired access + valid refresh cookie with drifted UA reports step-up
+	// instead of anonymous and rotates the cookies like a normal refresh.
+	resp = h.jsonReq(t, client, http.MethodGet, "/auth/status", nil, agentB, map[string]string{
+		"Cookie": fmtCookieHeader(original),
+	})
+	resp.expect(t, http.StatusOK)
+	status := resp.mapBody(t)
+	if status["authenticated"] != false || status["step_up_required"] != true {
+		t.Fatalf("refresh drift status = %v", status)
+	}
+	if _, ok := status["account"]; ok {
+		t.Fatalf("refresh drift status leaked account: %v", status)
+	}
+	rotated := cookieValues(resp)
+	if rotated["cd_access"] == "" || rotated["cd_access"] == original["cd_access"] {
+		t.Fatal("status refresh drift did not rotate access token")
+	}
+	if rotated["cd_refresh"] == "" || rotated["cd_refresh"] == original["cd_refresh"] {
+		t.Fatal("status refresh drift did not rotate refresh token")
+	}
+	if rotated["cd_device"] != original["cd_device"] {
+		t.Fatalf("status refresh drift changed device id: %q -> %q", original["cd_device"], rotated["cd_device"])
+	}
+
+	// The rotated cookies reach step-up and rebind the drifted signals.
+	resp = h.jsonReq(t, client, http.MethodPost, "/auth/step-up", map[string]any{
+		"password": "password123",
+	}, agentB, map[string]string{
+		"Cookie": fmtCookieHeader(rotated),
+	})
+	resp.expect(t, http.StatusOK)
+	resp = h.jsonReq(t, client, http.MethodGet, "/auth/status", nil, agentB, map[string]string{
+		"Cookie": fmtCookieHeader(rotated),
+	})
+	resp.expect(t, http.StatusOK)
+	status = resp.mapBody(t)
+	if status["authenticated"] != true || status["step_up_required"] != false {
+		t.Fatalf("post step-up status = %v", status)
+	}
+	if acct, ok := status["account"].(map[string]any); !ok || acct["id"] != sess.Account.ID {
+		t.Fatalf("post step-up account = %v", status["account"])
 	}
 }
 

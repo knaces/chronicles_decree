@@ -15,6 +15,7 @@ export interface GuardSessionState {
   supported: boolean;
   authenticated: boolean;
   needsSetup: boolean;
+  stepUpRequired: boolean;
   state: string;
 }
 
@@ -24,6 +25,7 @@ export interface GuardRouteLike {
   name?: unknown;
   meta?: { public?: boolean; authMode?: string; layout?: string; adminOnly?: boolean };
   params?: Record<string, unknown>;
+  query?: Record<string, unknown>;
 }
 
 export type GuardRedirect = string | { path: string; query?: Record<string, string> };
@@ -42,14 +44,38 @@ export function resolveAuthRedirect(
   if (session.state === 'booting' || session.state === 'error') return null;
 
   const isPublic = to.meta?.public === true;
+  const stepUpRoute = to.meta?.authMode === 'step_up' || isStepUpPath(to.path);
+  const fullPath = to.fullPath ?? to.path;
+
   if (isPublic) {
-    return session.authenticated ? '/' : null;
+    if (session.authenticated) {
+      if (!stepUpRoute) return '/';
+      const target = safeRedirectTarget(to.query?.redirect);
+      return isStepUpPath(target) ? '/' : target;
+    }
+    if (stepUpRoute) {
+      return session.stepUpRequired ? null : '/login';
+    }
+    if (session.stepUpRequired) {
+      return { path: '/step-up', query: { redirect: fullPath } };
+    }
+    return null;
   }
   if (session.authenticated) return null;
 
+  if (session.stepUpRequired) {
+    const canRedirect =
+      fullPath.length > 0 &&
+      fullPath.startsWith('/') &&
+      !fullPath.startsWith('//') &&
+      fullPath !== '/' &&
+      !isStepUpPath(fullPath);
+    if (!canRedirect) return '/step-up';
+    return { path: '/step-up', query: { redirect: fullPath } };
+  }
+
   if (session.needsSetup || session.state === 'needs_setup') return '/setup';
 
-  const fullPath = to.fullPath ?? to.path;
   const canRedirect =
     fullPath.length > 0 &&
     fullPath.startsWith('/') &&
@@ -85,6 +111,10 @@ export function safeRedirectTarget(raw: unknown): string {
   if (!value.startsWith('/') || value.startsWith('//')) return '/';
   if (value.includes('\\')) return '/';
   return value;
+}
+
+function isStepUpPath(path: string): boolean {
+  return path === '/step-up' || path.startsWith('/step-up?');
 }
 
 /** Layout selected for a route: minimal for auth/popout/not-found or anonymous viewers. */

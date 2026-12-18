@@ -6,6 +6,7 @@ import type { OutboxRow, UiStateDoc } from '@/sync';
 import type { JsonObject, JsonValue } from '../contracts/common';
 import type { UiStateAddress } from '@/sync';
 import { isConflictError, toJsonValue, toUiError } from './helpers';
+import { withStepUp } from './step-up';
 import {
   DEFAULT_LAYOUT,
   LAYOUT_ROW_KEY,
@@ -89,7 +90,7 @@ export const useUiStateStore = defineStore('uiState', () => {
     if (!ok) return false;
     clearError('_outbox');
     try {
-      await sync.readUiState({ replace: true });
+      await withStepUp(() => sync.readUiState({ replace: true }));
     } catch (err) {
       errors.value = { ...errors.value, _outbox: toUiError(err) };
     }
