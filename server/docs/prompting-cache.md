@@ -59,7 +59,6 @@
 
 ## Future hooks
 
-- **D-161** lore surfaces use the entry's surface dimension; per-surface eval, budget, and prefix hash.
 - **D-112** view transform reuses macro/regex definitions; never touches cache entries.
 - **D-134** image textgen may reuse the chat payload prefix when truly derived from it; then prefix hashes match and the response chain stays separate.
 - **D-083** stored replay bypasses scroll and cache hints.

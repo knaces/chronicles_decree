@@ -32,8 +32,8 @@
 2. Each member/group runs its profile call and streams into its slot; final text is stripped/parsed and committed at the reserved position. Every started stage emits exactly one terminal event: `done` (row committed/updated), `remove` (nothing committed, placeholder dropped), or `error` (failed with no row; settlement drops the placeholder without a second `remove` event).
 3. Grouped parse policy: an empty block is silence (drop that member, no row); non-blank grouped text that parses to zero valid sections commits as one generic party row plus a forward-facing attempt error (never fabricate a speaker, never drop silently); untagged single replies are accepted.
 4. Universe reaction runs when configured and after the party (`user` mode only adds the deferred notice; only when members are selected). Party/universe failure never removes the committed main; failures are attempt events on the stage.
-5. W5 runner contract: reserve party then universe slots via `ReserveStageSlots` (rollback on failure), run calls, and settle/drop stages through the chat overlay stage helpers (`Stages`/`DropStages`, owned by chat); persist entering sticky presence through `ApplyPresence` and `OFFSTAGE` through `ApplyOffstage` then `SetPresent(false)`. Party and flow writes publish one `ChangeParty` only after releasing the chat session; same-value `RecordLastSpoke`/`SetToggleState`/`SetPresent`/`ApplyPresence` are no-ops (no revision/updated_at bump, no publish). `party.enabled` is sparse: absent defaults enabled (opt-out), only explicit false disables.
-6. Target flow details pending implementation: ordered grouped-reaction `parent_ids`, empty/suppressed main suppressing reactions, and stage progress counts (stages with candidate/committed row) -- `unverified` (`server/internal/generation`, `server/internal/party`).
+5. Runner contract: reserve party then universe slots via `ReserveStageSlots` (rollback on failure), run calls, and settle/drop stages through the chat overlay stage helpers (`Stages`/`DropStages`, owned by chat); persist entering sticky presence through `ApplyPresence` and `OFFSTAGE` through `ApplyOffstage` then `SetPresent(false)`. Party and flow writes publish one `ChangeParty` only after releasing the chat session; same-value `RecordLastSpoke`/`SetToggleState`/`SetPresent`/`ApplyPresence` are no-ops (no revision/updated_at bump, no publish). `party.enabled` is sparse: absent defaults enabled (opt-out), only explicit false disables.
+6. Open seam (unverified): ordered grouped-reaction `parent_ids`, empty/suppressed main suppressing reactions, and stage progress counts (stages with candidate/committed row) -- `server/internal/generation`, `server/internal/party`.
 
 ## Ownership
 
@@ -65,7 +65,7 @@
 
 ## Future hooks
 
-- **D-084** party block regeneration is R3; **D-116** same-group continuation extends the tail group; **D-056** expressions via command/action registry; **D-005** TTS per member shares stages; **D-110** image anchors per member/turn; **D-153** image stages; **D-161** surfaces apply to party prompts; **D-134** and other profiles reuse cache rules.
+- **D-116** same-group continuation extends the tail group; **D-056** expressions via command/action registry; **D-005** TTS per member shares stages; **D-110** image anchors per member/turn; **D-153** image stages; **D-134** and other profiles reuse cache rules.
 
 ## Dropped legacy
 

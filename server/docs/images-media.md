@@ -55,7 +55,7 @@
 - **D-110 placement editing:** insert/move/group-delete/regenerate-in-place on the shared history scale; detach option (null anchor).
 - **D-153 image stage:** explicit native/two-step stage with hooks in the prompt builder.
 - **D-088 gallery UX:** bulk import, in-place edit, bulk tags/presets, reorder, history.
-- **D-113 delivery/hosting:** static image host/links; each asset keeps a stable URL contract.
+- **D-113 static host/links:** public/static image hosting and shareable links; byte delivery routes already keep stable URL contracts (private cache).
 - **D-134 textgen piggyback:** derive the prompt-writing call from the chat payload prefix without sharing response ids unless the payload is truly shared.
 - **D-005 audio assets** share the media store (`audio/<chat>/...`).
 

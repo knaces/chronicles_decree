@@ -75,10 +75,9 @@ Every write to `user.config` goes through the profile-config manager (seed, prom
 
 ## Future hooks
 
-- **D-170 compression split:** admin/system config owns server compression policy and its scope; the profile owns default chat client compression settings (browser worker) and whether to accept/use server compression plus options within that scope (may opt out entirely); profile writes of server policy fields are rejected at the API; compression settings stay separate from scroll buckets (scroll reads only its own budget mode/preset/shares; a zero bucket suppresses stored compressed/summary text even if compression data exists).
-- **D-162** model metadata and context-size requirements live with providers/config: an explicit default or error, never a silent number.
+- **D-162** model metadata fallback chain (snapshot -> LiteLLM -> models.dev -> explicit surfaced default) with documented precedence and one owner; context-size requirement is explicit and landed.
 - New domains register an owner and a seed unit; reset and listing derive from the registry.
-- Future plans (lore surfaces, actions, image stages) add keys by owner + reader entries, not ad hoc reads.
+- New domains (e.g. image stage hooks) add keys by owner + reader entries, not ad hoc reads.
 
 ## Dropped legacy
 

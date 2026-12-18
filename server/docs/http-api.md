@@ -75,9 +75,8 @@
 
 ## Future hooks
 
-- **D-015** is resolved by generating request and response shapes for all routes, including stream/job operations.
 - **Connect-Go/RPC:** if added later, it must sit behind the same edge guard, decode, error mapping, and space resolution rather than a parallel resolver.
-- **D-117/D-168:** new auth/admin/session endpoints join the same edge and error contract.
+- New auth/admin/session endpoints join the same edge and error contract.
 - Capabilities list can advertise optional feature modules without versioning routes.
 
 ## Dropped legacy

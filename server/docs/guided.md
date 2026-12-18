@@ -54,8 +54,6 @@
 ## Future hooks
 
 - **D-158:** add lorebook kind and chain character generation from a universe result inside the same template/schema/parser registry.
-- **D-144:** surface 422 raw tail in the dialog, distinguish truncation causes, expose finish reason/response id, offer copy/retry.
-- Guided generation runs as `card` actions/jobs on the shared owner queue/stream; previews stay synchronous; the guided manager interface stays.
 
 ## Dropped legacy
 

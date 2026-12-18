@@ -65,9 +65,8 @@
 - **Tool calling (optional):** tool-call finish responses currently fail typed unsupported; a future adapter maps tool calls into the command registry, never the primary mechanism.
 - **D-141:** export/import connection + API rows + options with secret references only; unresolved secrets reported; reuse library identity/validation.
 - **D-162:** model metadata fallback chain (snapshot -> litellm -> models.dev -> explicit surfaced default) with documented precedence and one owner.
-- **Context-size backfill/server requirement:** fill blank context sizes explicitly from model max or an explicit fallback, reject blank at the API, remove the old fallback constant.
 - **D-005 TTS:** add a `tts` connection type and protocol adapter behind the same registry/options/secret contract.
-- **D-083** raw captured request replay via an explicit raw-body seam; **D-153/D-134** image stage/textgen hooks; provider capabilities (vision, reasoning, tools) exposed as metadata.
+- **D-083** raw captured request replay via an explicit raw-body seam; **D-153/D-134** image stage/textgen hooks; provider capabilities metadata exposes vision/reasoning today; tool-calling capability metadata/detection remains open (tool-call finishes fail typed `tool_calls`).
 
 ## Dropped legacy
 

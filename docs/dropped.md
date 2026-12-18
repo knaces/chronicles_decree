@@ -19,11 +19,13 @@ Pre-1.0 fresh rebuild: old data is not an upgrade source. Everything below is re
 
 - Legacy 48000 context fallback and implicit unlimited handling; legacy compression aliases/config migrations; two assembly paths; transient blocks ahead of volatile history (moved to the volatile tail); inert vector/score config; unused placement enum; flat matcher fallback; rebuild/append corpus mismatch; fake transport-boundary regex ownership.
 - Loose prompt anchor/preset tables (user-placed insertion anchors): fixed contributors + scoped blocks + connection/profile model settings replace them; author notes use starred transient ignore-budget lorebook entries (chat quick-note view), not a separate block.
+- Legacy delimiter formatting (`formatting.json` / `instruct_grouping`); per-rule profile regex HTTP CRUD (rule editing is client-side over the whole-set PUT).
 
 ## Data, config, auth
 
 - Runtime legacy migrations and folder-era storage fallbacks (universe dirs/JSON fallbacks, legacy image arrays, old asset dirs); dead tables; second SQLite handle outside storage; marker keys (`defaults_imported`, ...) and the second preset-seed path; lenient single-file defaults loader and legacy snapshot conversions; legacy session schema/wrappers; login-only throttling; access-only grace replay; profile-owned server compression fields; blocking Python resolution at boot; duplicate health/status caches.
 - Unimplemented `bridge` endpoint mode; opaque params merging; automatic OpenAI fallback on unknown write protocols; model metadata with multiple owners.
+- Shared-folder write/import/export endpoints (shared drop folders stay read-only exchange).
 
 ## Tooling and packaging
 
@@ -32,6 +34,7 @@ Pre-1.0 fresh rebuild: old data is not an upgrade source. Everything below is re
 ## UI implementations dropped
 
 - Mantine/React and Lit UI implementations (functional intent carried into `ui/default/docs/functional-spec.md`); floating in-app windows, geometry/z-order, surface registry of window kinds; expected-fail annotations and visual baselines; zustand per-row localStorage mirror with BroadcastChannel-only sync; legacy multi-UI control plane; job queue model that fights the server job state; theme designer/custom CSS; WebRTC/Web Locks/lease election for sync; visual-baseline parity parities.
+- Browser compression worker (profile browser knobs and client lease/compressed-write routes; server-side companion/heuristic compression is the only path); PWA/mobile shell packaging (no manifest or service worker); shared label-help copy system (inline help + vendor tooltips + tour/shortcut help replace it); live debug activity terminal (diagnostics surface + per-job streams; events are mutation notifications, not a view log).
 
 ## Kept (for clarity)
 

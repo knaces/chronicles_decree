@@ -62,8 +62,6 @@
 
 ## Future hooks
 
-- **D-117:** unified verification throttling, refresh overlap returning the winning credential, family revocation on self password change by default, device strictness, key rotation/key ids, session/device management, audit surface.
-- **D-168:** admin restart, re-listen, kick-all, companion controls over the shared status owner; restart supervision semantics.
 - 1.0 gates: backup/restore, migrations, previous-format import become compatibility contracts.
 - Single-user variants of admin/banner visibility use the same account/space manager.
 

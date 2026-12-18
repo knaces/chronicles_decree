@@ -45,9 +45,7 @@
 
 ## Future hooks
 
-- **D-163** non-blocking startup status surfaced to the admin (the status model is already non-blocking).
-- **D-170** sidecar model residency/eviction policy (allowed models, max resident, LRU/preload/device) owned by the companion manager.
-- **D-168** admin controls (restart, apply, companion controls) share the status owner.
+- Companion sidecar model residency/eviction policy (allowed models, max resident, LRU/preload/device) owned by the companion manager; currently only `--preload`/`--device` flags and a lazy per-model cache exist.
 - **D-087** packaging options (embedded Python, venv zip, frozen exe).
 
 ## Dropped legacy

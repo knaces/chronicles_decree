@@ -51,7 +51,6 @@
 ## Future hooks
 
 - **D-116** same-group continuation: extend the current tail group inside the commit stage.
-- **D-084** party block regeneration: stages mask on regenerate (R3).
 - **D-153** image stage and **D-134** textgen piggyback: extra stages invoked from the same pipeline hooks.
 - **D-083** stored-request replay: resend through the provider layer's raw-body seam without persisting.
 - **D-056** character expressions and **D-111** `/db ext`: action hooks that never touch commit.

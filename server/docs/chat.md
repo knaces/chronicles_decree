@@ -65,7 +65,7 @@
 - One overlay writer: commit, debounced selection flush, edit, delete, and move serialize through the chat owner; selection flushes on seal/stop/new generation/close and before any conflicting mutation; dirty-selection flush publishes only after session release (no-op flush publishes nothing; callers publish pending changes once).
 - Streams, jobs, and clients never own canonical chat state.
 - A candidate never becomes a row unless selected; unchosen candidates are never persisted.
-- History positions have one allocator; W5 image rows allocate through `NextHistoryPositionTx`/`PositionOccupiedTx` inside a held chat transaction, and every registered position source participates in allocation maxima and occupancy conflicts: row insert/move/stage conflicts return 409 `{position, existing_row}` for chat rows or `{position, existing_source}` for other sources.
+- History positions have one allocator; image rows allocate through `NextHistoryPositionTx`/`PositionOccupiedTx` inside a held chat transaction, and every registered position source participates in allocation maxima and occupancy conflicts: row insert/move/stage conflicts return 409 `{position, existing_row}` for chat rows or `{position, existing_source}` for other sources.
 - Preview party/universe scopes reuse the connection precedence resolver and propagate its typed `not_configured`/`validation` errors; a missing profile default blocks with explicit error (no silent substitute).
 
 ## Failure modes
@@ -82,7 +82,7 @@
 - **D-116 same-group continuation:** extend the current tail group instead of appending a new row; same overlay/commit seam.
 - **D-110 image placement editing:** insert/move/group-delete on the shared position allocator; images anchor to turns by id.
 - **D-134** image textgen prefix reuse; **D-113** image delivery; **D-083** stored-request replay.
-- **D-112** view transform and **D-161** lore surfaces never touch chat rows; they transform prompt/display views.
+- **D-112** view transform never touches chat rows; it transforms prompt/display views.
 
 ## Dropped legacy
 

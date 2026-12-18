@@ -1,0 +1,70 @@
+# Backlog and deferred decisions (authoritative index)
+
+**Purpose:** single owner for open, deferred, scheduled-backlog, and dropped-or-retracted items so design pages keep only genuinely future hooks. Design pages own current behavior; this page owns what is not built yet.
+
+## Decisions made (Wave B)
+
+| Topic | Decision | State |
+|---|---|---|
+| Outbox scope | Outbox covers action streams and UI-state writes/deletes; other mutations (records/library/profile/admin/media/settings CRUD, uploads) are validated direct RPCs through the facade. Full-CRUD outbox requires a result-wait contract and stays unscheduled. `blueprint.md` reconciled. | Decided (doc reconciled) |
+| Browser compression worker | Retract; server-side compression (companion/heuristic) only. Remove browser profile knobs, UI fields, browser-only HTTP lease/write routes; keep server-internal lease/CAS and profile opt-in/threshold keys. Stale stored profile leaves need unit reimport/reset (no shim). | Frozen -> [compression-retraction.md](compression-retraction.md) |
+| Universe entity image action + D-110 image row edits | Freeze `POST /universes/{id}/actions` and the five chat image row routes/methods/semantics/UI wiring. Defaults: only prompt/negative/focus editable; root-with-variants single delete 409 (use group-delete); queued/generating row mutations 409; mixed row/image move neighbors; nullable anchor detach; group-delete target revision; regenerate-in-place deferred. | Frozen -> [universe-actions-image-rows.md](universe-actions-image-rows.md) |
+| Shared-folder writes | Drop; shared drop folders stay read-only (list/read); no write/import/export routes. | Dropped (`docs/dropped.md`) |
+| PWA / mobile packaging | Drop; desktop multi-window SharedWorker app, no manifest/service worker. | Dropped (`docs/dropped.md`) |
+| Shared label-help copy system | Drop; per-field inline help + vendor tooltips + tour/shortcut help cover it. | Dropped (`docs/dropped.md`) |
+| Live debug activity terminal | Drop; debug surface + per-job streams/documents are the model (events are mutation notifications, not a stored view log). | Dropped (`docs/dropped.md`) |
+| Reasoning display | Schedule backlog (not dropped): provider parses reasoning deltas; needs a stream event contract, provisional memory-only display (never rows/history/prompt/prefix), UI channel, resume/snapshot. | Backlog |
+| Editor token counters | Schedule backlog (UI-only): reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). | Backlog |
+| Ranked FTS search | Schedule backlog: FTS5 `bm25()` ordering + snippet fields (contract + UI) and profile-wide ordering rules. | Backlog |
+| ID hygiene | D-162 = model metadata fallback chain only (context-size backfill is landed current behavior); D-170 = compression split (landed/retracted browser part); sidecar residency/eviction loses D-170 and stays open; D-140 has no definition/reference and is dropped. D-161/D-144/D-117/D-168/D-084/D-163/D-015 landed hooks removed from design Future hooks. | Reconciled |
+| Browser metadata drift | `readme.md` client endpoint wording fixed (`client` rejected); README future list drops landed admin/session/audit surfaces. | Reconciled |
+
+## Ready plans
+
+| Plan | Scope |
+|---|---|
+| [universe-actions-image-rows.md](universe-actions-image-rows.md) | Universe `POST /universes/{id}/actions` + UI entity image generate; D-110 chat image update/delete/group-delete/move/anchor routes, methods, UI. |
+| [compression-retraction.md](compression-retraction.md) | Remove browser compression worker profile knobs/UI/HTTP routes; keep server pipeline. |
+
+## Backlog (unscheduled)
+
+| Item | Area / notes |
+|---|---|
+| SillyTavern card/world-info import (D-106) | Server parser + review payload + UI import/review dialog; high adoption leverage. |
+| Chat export/share + chat lorebook copy/export (D-038/D-107/D-121) | Chat bundle kind, deterministic shared filenames, G1 chat book copy/export; UI Export action already gated on route. |
+| Guided lorebook kind + chained character (D-158) | Registry kind/define/schema + stepper/merge target UI. |
+| Retrieval/vector/websearch contributor (D-119/D-031) | Embedding/index owner, corpus source for score triggers, top-N/threshold, websearch adapter; large. |
+| Image stage + textgen prefix reuse (D-153/D-134) | Declarative scene image stage in reply/prompt profiles; shared chat prefix for image textgen. |
+| Lore/extension power | D-124 transient cooldown state; D-111 `/db ext` + prompt exposure; runnable definition-declared commands; D-116 same-group continuation; D-112 read-only view transform; D-052/D-056 scripting/expression seams. |
+| Provider ecosystem | D-141 connection export/import (secret refs only); D-162 model metadata fallback chain (snapshot -> LiteLLM -> models.dev -> explicit surfaced default); optional tool-calling adapter; tool capability metadata. |
+| Reasoning display (scheduled from Wave B) | Stream event contract + provisional memory-only live reasoning lane; never chat rows/history/prefix. |
+| Editor token counters (scheduled from Wave B) | Reuse `/prompting/tokens`; editor context decision. |
+| Ranked FTS search (scheduled from Wave B) | `bm25()`/snippet server query + contract + UI display; profile-wide ordering. |
+| Search/history browse | Empty-query browse paging (`q`+`limit` today only). |
+| Favorites/tags/sorts (D-164/D-165) | Entity favorites model/routes, list query params/filter/sort, UI. |
+| Gallery UX (D-088) | Bulk import, bulk tags/presets, reorder, history. |
+| Static image host/links (D-113) | Public/static assets + stable shareable URL contract (private bytes routes exist). |
+| Entity CRUD affordances | Entity duplicate/reset; quick-reply bundle kind/import-export; connection duplicate; account display name/note; admin backup download/restore-cancel/SQLite summary. |
+| Party target-flow seams (`party.md` unverified) | Grouped-reaction ordered `parent_ids`, empty/suppressed-main reaction suppression, stage progress counts. |
+| Lore compression writer | Lore entries have `Compressed` render field but no server writer (compressor scans chat rows only). |
+| Step-up reload drift | `/auth/status` reports anonymous after UA/IP drift; needs server auth-status/worker gate contract so reload prompts step-up instead of login. Extend store `runWithStepUp` wrapping to chat/library/guided/media stores in the same change. |
+| Outbox full-CRUD coverage (deferred decision) | Optional result-wait contract for records/library/settings/media mutations; currently blueprint narrowed to actual split. |
+| Staged restore apply endpoint | Restore applies on restart only. |
+| Sidecar residency/eviction policy | Companion manager allowed models/max resident/LRU/preload/device (CLI preload/device + lazy cache only today). |
+| Packaging options (D-087) | Embedded Python/venv zip/frozen exe; Docker + Windows zip CI coverage. |
+| TTS execution (D-005) | Connection type/protocol, chat action, executor, `audio/<chatID>/...` media path, stream events; deferred. |
+| Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
+| Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
+| Release tag/publish | Deferred until user requests. |
+| Remediation residual | Intentional allowlisted UI list migrations (2 hand-rolled listboxes), mock simplifications, universe image route (now frozen above). |
+
+## Dropped / retracted (not planned)
+
+Shared-folder writes; PWA/mobile packaging; shared label-help copy system; live debug activity terminal; browser compression worker (retracted); loose prompt anchors/preset tables and legacy delimiter formatting; per-rule profile regex HTTP CRUD (client-side whole-set PUT); legacy multi-UI control plane, Mantine/Lit UIs, floating in-app window manager, custom CSS/theme designer (see `docs/dropped.md`).
+
+## Ambiguous / cleaned IDs
+
+- D-140: no definition or reference; dropped.
+- D-162: reserved for model metadata fallback chain; context-size backfill is landed behavior, not a future hook.
+- D-170: reserved for the compression ownership split (decision executed by retraction plan); sidecar residency/eviction is a separate open backlog item without D-170.
+- D-161, D-144, D-117, D-168, D-084, D-163, D-015: landed; removed from Future hooks sections.

@@ -48,7 +48,7 @@
 
 ## Future hooks
 
-- Guided jobs (D-144/D-158): same queue, event log, idempotency, cancel.
+- New guided kinds (D-158) reuse the same queue, event log, idempotency, cancel.
 - TTS jobs (D-005): priority between text and image; media store; audio events on the same stream.
 - Image placement/stage (D-110/D-153): image jobs emit events and commit rows on the shared position scale.
 - D-083 stored-request replay: resend captured provider bodies outside job persistence.

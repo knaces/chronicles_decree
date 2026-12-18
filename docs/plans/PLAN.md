@@ -1,8 +1,9 @@
 # Active plans
 
 ## Active
-- Clean-room remediation + design reconciliation: [remediation.md](remediation.md) -- implementation milestones complete; residual items are low-priority/deferred (allowlisted UI list migrations, mock simplifications, universe image.generate route pending design, TTS/release tag).
+- Wave C (frozen contracts, ready to implement): [universe-actions-image-rows.md](universe-actions-image-rows.md) -- `POST /universes/{id}/actions` + universe UI image generation and D-110 chat image row update/delete/group-delete/move/anchor routes/UI; [compression-retraction.md](compression-retraction.md) -- retract the browser compression worker (profile knobs, UI fields, browser-only HTTP lease/write routes) and keep server-side compression.
 
 ## Deferred
 - TTS execution (job kind priority/media path reserved only); release tag/publish decision.
-- Design-gated affordances: archived decision register (`../archive/plans/next-wave.md` section "Decision register") -- image rows, entity image action, admin backup download/restore-cancel/SQLite summary, account display name/note, shared-folder writes, entity duplicate/reset, quick-reply import/export, connection duplicate/client-info.
+- Remediation residual: [remediation.md](remediation.md) -- implementation milestones complete; only low-priority residual notes remain.
+- Backlog / decision register: [backlog.md](backlog.md) -- authoritative index of deferred, scheduled-backlog, and dropped/retracted items with Wave B decisions.

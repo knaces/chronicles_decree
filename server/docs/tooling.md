@@ -47,7 +47,6 @@
 
 ## Future hooks
 
-- **D-015** is solved by generating request and response shapes for all routes including job/stream handlers.
 - New generated sections (stream event catalogue, capability matrix) follow the generate-and-check contract.
 - **D-087** packaging options stay in `packaging/`.
 
