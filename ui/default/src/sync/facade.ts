@@ -1,5 +1,5 @@
 import { liveQuery } from 'dexie';
-import { Observable, distinctUntilChanged } from 'rxjs';
+import { Observable, distinctUntilChanged, map } from 'rxjs';
 import { UI_OWNER_ID } from '../contracts/uistate';
 import type { EmptyResponse, JsonObject, JsonValue } from '../contracts/common';
 import type {
@@ -147,7 +147,7 @@ import type {
   RowDoc,
   UiStateDoc,
 } from './db';
-import { db, META_SYNC_STATUS } from './db';
+import { db, META_SYNC_STATUS, META_UI_STATE_HYDRATED } from './db';
 import {
   deleteUiStateNamespace as localDeleteUiStateNamespace,
   deleteUiStateRow as localDeleteUiStateRow,
@@ -415,6 +415,13 @@ function observeMeta<T>(key: string): Observable<T | undefined> {
     const row = await db.meta.get(key);
     return row ? (row.value as T) : undefined;
   }).pipe(distinctUntilChanged((a, b) => sameMetaValue(a, b)));
+}
+
+/** True while the worker's initial UI-state hydration marker is present and numeric. */
+function observeUiStateHydrated(): Observable<boolean> {
+  return observeMeta<number>(META_UI_STATE_HYDRATED).pipe(
+    map((value) => typeof value === 'number'),
+  );
 }
 
 function observeDraft(chatId: string): Observable<DraftDoc | undefined> {
@@ -1388,6 +1395,7 @@ export const sync = {
   observeRecord,
   observeExtensions,
   observeMeta,
+  observeUiStateHydrated,
   observeDraft,
 };
 

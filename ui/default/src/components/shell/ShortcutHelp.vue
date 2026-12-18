@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Keyboard shortcuts help generated from the single shortcut registry.
 import { computed } from 'vue';
-import { Dialog, Divider } from 'openvue';
+import { Button, Dialog, Divider } from 'openvue';
 import {
   SHORTCUT_SCOPES,
   SHORTCUT_SCOPE_LABELS,
@@ -11,7 +11,10 @@ import {
 } from '@/composables/shortcuts';
 
 const props = defineProps<{ visible: boolean }>();
-const emit = defineEmits<{ (e: 'update:visible', value: boolean): void }>();
+const emit = defineEmits<{
+  (e: 'update:visible', value: boolean): void;
+  (e: 'replay-tour'): void;
+}>();
 
 const platform = detectPlatform();
 
@@ -54,6 +57,17 @@ function onVisible(value: boolean): void {
           </dl>
         </section>
       </template>
+      <Divider />
+      <div class="u-flex u-gap-2 shortcut-help__actions">
+        <span class="u-grow" />
+        <Button
+          severity="secondary"
+          outlined
+          size="small"
+          label="Replay tour"
+          @click="emit('replay-tour')"
+        />
+      </div>
     </div>
   </Dialog>
 </template>
@@ -80,5 +94,8 @@ function onVisible(value: boolean): void {
   font-family: inherit;
   font-size: 0.8125rem;
   white-space: nowrap;
+}
+.shortcut-help__actions {
+  justify-content: flex-end;
 }
 </style>

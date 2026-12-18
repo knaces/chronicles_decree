@@ -76,6 +76,7 @@ vi.mock('@/sync', async () => {
     observeJobs: empty,
     observeOutbox: empty,
     observeUiState: empty,
+    observeUiStateHydrated: () => of(false),
     observeRecords: empty,
     observeRecord: () => of(undefined),
     observeExtensions: empty,
@@ -188,6 +189,8 @@ describe('store construction smoke', () => {
   it('uiState store serves in-memory defaults without creating rows', () => {
     const ui = useUiStateStore();
     ui.init();
+    expect(ui.hydrated).toBe(false);
+    expect(ui.prefs.tourSeen).toBe(false);
     expect(ui.prefs.theme).toBe('light');
     expect(ui.prefs.confirmStop).toBe(true);
     expect(ui.prefs.quickReplySend).toBe('send');

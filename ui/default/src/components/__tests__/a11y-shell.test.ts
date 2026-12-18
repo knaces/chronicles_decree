@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   chats: null as any,
   jobs: null as any,
   session: null as any,
+  tour: null as any,
   route: null as any,
   narrow: null as any,
   compact: null as any,
@@ -65,17 +66,24 @@ vi.mock('@/stores', async () => {
     isAdmin: false,
     logout: vi.fn(async () => true),
   });
+  const tour = reactive({
+    active: false,
+    dismiss: vi.fn(async () => true),
+    start: vi.fn(),
+  });
   h.ui = ui;
   h.chat = chat;
   h.chats = chats;
   h.jobs = jobs;
   h.session = session;
+  h.tour = tour;
   return {
     useUiStateStore: () => ui,
     useChatStore: () => chat,
     useChatsStore: () => chats,
     useJobsStore: () => jobs,
     useSessionStore: () => session,
+    useTourStore: () => tour,
   };
 });
 
@@ -139,7 +147,14 @@ vi.mock('@/components/shell/Spotlight.vue', () => ({
   default: { name: 'Spotlight', template: '<div />' },
 }));
 vi.mock('@/components/shell/ShortcutHelp.vue', () => ({
-  default: { name: 'ShortcutHelp', template: '<div />' },
+  default: {
+    name: 'ShortcutHelp',
+    emits: ['update:visible', 'replay-tour'],
+    template: '<div />',
+  },
+}));
+vi.mock('@/components/shell/TourOverlay.vue', () => ({
+  default: { name: 'TourOverlay', template: '<div />' },
 }));
 vi.mock('@/components/jobs/JobDock.vue', () => ({
   default: { name: 'JobDock', template: '<div />' },
@@ -154,6 +169,7 @@ beforeEach(() => {
   h.ui.openWindows.splice(0);
   h.chat.activeChatId = 'c1';
   h.chat.chat = { name: 'The Tavern' };
+  h.tour.active = false;
   h.narrow.value = false;
   h.compact.value = false;
   h.route.name = 'chat';
@@ -265,6 +281,25 @@ describe('ShellLayout landmarks and skip links', () => {
     expect(wrapper.find('aside[aria-label="Right rail"]').exists()).toBe(false);
     expect(wrapper.find('a[href="#app-rail-right"]').exists()).toBe(false);
     expect(wrapper.find('main#app-main').exists()).toBe(true);
+  });
+});
+
+describe('ShellLayout tour wiring', () => {
+  it('mounts the tour overlay and replays from shortcut help on tour routes', async () => {
+    const wrapper = mountShell({ routeName: 'chat', routePath: '/chat/c1' });
+    expect(wrapper.findComponent({ name: 'TourOverlay' }).exists()).toBe(true);
+    wrapper.findComponent({ name: 'ShortcutHelp' }).vm.$emit('replay-tour');
+    await nextTick();
+    expect(h.push).not.toHaveBeenCalled();
+    expect(h.tour.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('replays from shortcut help after navigating to landing when out of scope', async () => {
+    const wrapper = mountShell({ routeName: 'settings', routePath: '/settings/defaults' });
+    wrapper.findComponent({ name: 'ShortcutHelp' }).vm.$emit('replay-tour');
+    await nextTick();
+    expect(h.push).toHaveBeenCalledWith('/');
+    expect(h.tour.start).toHaveBeenCalledTimes(1);
   });
 });
 

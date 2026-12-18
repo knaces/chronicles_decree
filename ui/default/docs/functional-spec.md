@@ -4,7 +4,7 @@
 
 ## 1. Shell, surfaces, windows
 - **Destinations:** Landing/explorer, Workspace (chat open), Library, Connections, Quick replies, Profile, Account, Users (admin), Settings; auth screens before the shell. Workspace is context bar + stream + composer + rails.
-- **Shell:** header (brand, active chat menu, spotlight), left/right rails as tab sets, main slot, narrow drawers, overlay host, job dock, shortcut help.
+- **Shell:** header (brand, active chat menu, spotlight), left/right rails as tab sets, main slot, narrow drawers, overlay host, job dock, shortcut help, contextual first-launch tour (non-modal, highlights real controls over landing/chat without blocking; pref `ui.prefs.tourSeen` auto-starts once after hydration when unseen; Back/Next/Done/Skip, Esc dismisses, Skip/Done persist seen; replay from the Shortcuts/Help dialog).
 - **Rail tab sets:** left = Party, Lore, Queue; right = Notifications, Media; badges/counts, single instance, keep-alive tab state, popped-out placeholder slot (title, "Popped out", Focus, Dock).
 - **Context bar:** turn ordinal and sync state (branch metadata only when the chat contract exposes it), history/turn count, jump-to-latest with new-content count, rail toggles with badges.
 - **Main bar and global menu:** chat actions (Search, Branch, Chat settings, history; Export only when a chat export route exists) and one global menu trigger; primary nav = Chats, Universes, Characters, Lorebooks, Promptbook, Connections, Quick replies, Settings; New chat is a top-right primary button (`/?new=1`); user menu = Profile, Account, Users (admin), Shortcuts, Restore open windows, Log out; no duplicate Settings/Shortcuts/theme/logout surfaces (single nav destination registry feeds header/menu/spotlight/hotkeys).

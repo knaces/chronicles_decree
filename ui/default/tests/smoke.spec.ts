@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 // One happy-path smoke against the dev mock: login -> seeded chat -> send/stream/stop -> settings save -> popout load.
 // The mock streams a reply in ~170 ms, so a locator poll for the transient Stop control can miss it.
@@ -8,11 +9,21 @@ const MESSAGE_TEXT = 'Playwright smoke message';
 
 type SmokeState = { sawLive: boolean; sawStop: boolean };
 
+async function dismissTourIfPresent(page: Page): Promise<void> {
+  const skip = page.getByRole('button', { name: 'Skip tour' });
+  try {
+    await skip.click({ timeout: 2000 });
+  } catch {
+    // The first-launch tour is optional; absence (pref already seen) is fine.
+  }
+}
+
 test('happy path: login, send/stream/stop, settings save, popout load', async ({ page, context }) => {
   await page.goto('/login');
   await page.locator('#auth-username').fill('admin');
   await page.locator('#auth-password').fill('admin');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await dismissTourIfPresent(page);
 
   const chatRow = page.locator('li.chat-row', { hasText: 'The Tavern Meeting' });
   await expect(chatRow).toBeVisible();

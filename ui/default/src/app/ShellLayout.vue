@@ -5,11 +5,12 @@
 import { computed, defineAsyncComponent, ref, watch, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Dialog, Drawer } from 'openvue';
-import { useChatStore, useChatsStore, useJobsStore, useUiStateStore } from '@/stores';
+import { useChatStore, useChatsStore, useJobsStore, useTourStore, useUiStateStore } from '@/stores';
 import { closeOverlay, overlayState } from '@/surfaces';
 import { useHotkeys } from '@/composables/useHotkeys';
 import { useMediaQuery } from '@/composables/useMediaQuery';
 import { settingsDestinationTarget } from '@/components/shell/navigation';
+import { tourScopeOfRoute } from '@/components/shell/tour-steps';
 import { closeDrawerSide, drawerSide, toggleDrawerSide } from '@/app/shell-state';
 import type { RailSide } from '@/app/shell-state';
 import {
@@ -22,6 +23,7 @@ import RailPanel from '@/components/shell/RailPanel.vue';
 import OverlayHost from '@/components/shell/OverlayHost.vue';
 import Spotlight from '@/components/shell/Spotlight.vue';
 import ShortcutHelp from '@/components/shell/ShortcutHelp.vue';
+import TourOverlay from '@/components/shell/TourOverlay.vue';
 import JobDock from '@/components/jobs/JobDock.vue';
 
 const SettingsView = defineAsyncComponent(() => import('@/views/settings/SettingsView.vue'));
@@ -32,6 +34,7 @@ const ui = useUiStateStore();
 const jobs = useJobsStore();
 const chatStore = useChatStore();
 const chats = useChatsStore();
+const tour = useTourStore();
 
 const narrow = useMediaQuery('(max-width: 900px)');
 const spotlightOpen = ref(false);
@@ -110,6 +113,17 @@ function openHelp(): void {
   helpOpen.value = true;
 }
 
+function startTourReplay(): void {
+  helpOpen.value = false;
+  spotlightOpen.value = false;
+  if (settingsOverlayOpen.value) closeSettingsOverlay();
+  const routeName = typeof route.name === 'string' ? route.name : null;
+  if (tourScopeOfRoute(routeName) === null) {
+    void router.push('/');
+  }
+  tour.start();
+}
+
 useHotkeys({
   'global.spotlight': openSpotlight,
   'global.settings': openGlobalSettings,
@@ -123,6 +137,7 @@ useHotkeys({
     else if (settingsOverlayOpen.value) requestSettingsClose();
     else if (drawerSide.value) closeDrawerSide();
     else if (overlayState.value) closeOverlay();
+    else if (tour.active) void tour.dismiss();
   },
 });
 
@@ -243,7 +258,8 @@ watchEffect(() => {
     </Dialog>
 
     <Spotlight v-model:visible="spotlightOpen" @open-shortcuts="openHelp" />
-    <ShortcutHelp v-model:visible="helpOpen" />
+    <ShortcutHelp v-model:visible="helpOpen" @replay-tour="startTourReplay" />
+    <TourOverlay />
   </div>
 </template>
 

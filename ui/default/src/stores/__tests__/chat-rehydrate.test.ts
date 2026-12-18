@@ -89,6 +89,7 @@ vi.mock('@/sync', async () => {
     observeDraft: () => draft$.asObservable(),
     observeOutbox: () => outbox$.asObservable(),
     observeUiState: () => of([]),
+    observeUiStateHydrated: () => of(false),
     observeRecords: () => of([]),
     observeRecord: (kind: string) => {
       if (kind === 'party') return party$.asObservable();

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LAYOUT,
   DEFAULT_PREFS,
+  PREF_KEYS,
   UI_SCOPE_RE,
   UI_KEY_RE,
   editorStateKey,
@@ -29,8 +30,10 @@ describe('UI-state defaults', () => {
       debug: { payloadPreview: false, showRaw: false },
       lastChatId: null,
       lastConnectionId: null,
+      tourSeen: false,
     });
     expect(DEFAULT_LAYOUT).toEqual({ leftRailOpen: true, rightRailOpen: true });
+    expect(PREF_KEYS).toContain('tourSeen');
   });
 
   it('mergePrefs reads overrides over defaults without mutating defaults', () => {
@@ -48,6 +51,7 @@ describe('UI-state defaults', () => {
       debug: { payloadPreview: true, extra: 5 },
       lastChatId: 'chat:1',
       lastConnectionId: 'conn:2',
+      tourSeen: true,
     });
     expect(merged.theme).toBe('dark');
     expect(merged.confirmStop).toBe(false);
@@ -56,6 +60,7 @@ describe('UI-state defaults', () => {
     expect(merged.debug).toEqual({ payloadPreview: true, showRaw: false, extra: 5 });
     expect(merged.lastChatId).toBe('chat:1');
     expect(merged.lastConnectionId).toBe('conn:2');
+    expect(merged.tourSeen).toBe(true);
   });
 
   it('mergePrefs falls back to defaults for invalid row values', () => {
@@ -67,8 +72,10 @@ describe('UI-state defaults', () => {
       debug: false as never,
       lastChatId: 42 as never,
       lastConnectionId: 7 as never,
+      tourSeen: 'yes' as never,
     });
     expect(merged).toEqual(DEFAULT_PREFS);
+    expect(merged.tourSeen).toBe(false);
   });
 
   it('mergeLayout merges values and ignores null surfaces', () => {

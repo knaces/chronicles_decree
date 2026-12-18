@@ -5,6 +5,7 @@ export { useSessionStore } from './session';
 export { useHealthStore } from './health';
 export { useUiStateStore } from './uiState';
 export type { RailSide } from './uiState';
+export { useTourStore } from './tour';
 export { useChatsStore } from './chats';
 export { useChatStore } from './chat';
 export type {

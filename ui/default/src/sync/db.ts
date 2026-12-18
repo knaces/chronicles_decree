@@ -176,6 +176,7 @@ export const META_AUTH_STATUS = 'auth:status';
 export const META_ACCOUNT = 'auth:account';
 export const META_SYNC_STATUS = 'sync:status';
 export const META_UI_STATE_CURSOR = 'uiState:cursor';
+export const META_UI_STATE_HYDRATED = 'uiState:hydrated';
 
 export function jobCursorKey(jobId: string): string {
   return `jobCursor:${jobId}`;

@@ -63,6 +63,10 @@ export const useUiStateStore = defineStore('uiState', () => {
     },
   });
 
+  const hydratedObs = useObservable(sync.observeUiStateHydrated(), { initialValue: false });
+  /** True once the sync worker's initial UI-state read has completed. */
+  const hydrated = computed<boolean>(() => hydratedObs.value ?? false);
+
   /** Failed UI-state outbox rows (paused group; recover via retry/discard). */
   const failedOutboxRows = computed<OutboxRow[]>(() =>
     (outboxObs.value ?? []).filter(
@@ -492,6 +496,7 @@ export const useUiStateStore = defineStore('uiState', () => {
   return {
     // state
     initialized,
+    hydrated,
     pendingKeys,
     errors,
     conflictErrors,

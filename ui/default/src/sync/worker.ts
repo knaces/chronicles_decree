@@ -13,6 +13,7 @@ import {
   META_CAPABILITIES,
   META_SYNC_STATUS,
   META_UI_STATE_CURSOR,
+  META_UI_STATE_HYDRATED,
   db,
   deleteMeta,
   getMeta,
@@ -1050,6 +1051,7 @@ async function refreshAuth(opts: { forceResync?: boolean } = {}): Promise<void> 
         await clearProfileCaches();
         await deleteMeta(META_UI_STATE_CURSOR);
       }
+      await deleteMeta(META_UI_STATE_HYDRATED);
       return;
     }
 
@@ -1058,7 +1060,9 @@ async function refreshAuth(opts: { forceResync?: boolean } = {}): Promise<void> 
       stopFeed();
       stopAllJobTasks();
       try {
+        await deleteMeta(META_UI_STATE_HYDRATED);
         await readUiState({ replace: true });
+        await setMeta(META_UI_STATE_HYDRATED, Date.now());
       } catch (err) {
         await setStatus({
           online: err instanceof ApiError ? !err.network : status.online,

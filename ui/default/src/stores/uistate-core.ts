@@ -36,6 +36,8 @@ export interface PrefsState {
   lastChatId: string | null;
   /** Last used new-chat connection id (landing preselection fallback). */
   lastConnectionId: string | null;
+  /** First-launch guided tour dismissed or finished. */
+  tourSeen: boolean;
 }
 
 export const PREF_KEYS = [
@@ -46,6 +48,7 @@ export const PREF_KEYS = [
   'debug',
   'lastChatId',
   'lastConnectionId',
+  'tourSeen',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
@@ -57,6 +60,7 @@ export const DEFAULT_PREFS: PrefsState = {
   debug: { payloadPreview: false, showRaw: false },
   lastChatId: null,
   lastConnectionId: null,
+  tourSeen: false,
 };
 
 export interface LayoutState {
@@ -179,10 +183,12 @@ export function mergePrefs(rowValues: Record<string, JsonValue | undefined>): Pr
     debug: { ...DEFAULT_PREFS.debug },
     lastChatId: null,
     lastConnectionId: null,
+    tourSeen: DEFAULT_PREFS.tourSeen,
   };
   const theme = rowValues.theme;
   if (theme === 'light' || theme === 'dark') out.theme = theme;
   if (typeof rowValues.confirmStop === 'boolean') out.confirmStop = rowValues.confirmStop;
+  if (typeof rowValues.tourSeen === 'boolean') out.tourSeen = rowValues.tourSeen;
   if (rowValues.quickReplySend === 'insert' || rowValues.quickReplySend === 'send') {
     out.quickReplySend = rowValues.quickReplySend;
   }
