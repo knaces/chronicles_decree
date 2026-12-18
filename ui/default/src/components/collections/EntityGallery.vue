@@ -4,6 +4,7 @@ import {
   Button,
   Dialog,
   Fieldset,
+  FileUpload,
   InputText,
   Message,
   Skeleton,
@@ -31,7 +32,6 @@ const props = defineProps<{
 
 const media = useMediaStore();
 
-const fileInput = ref<HTMLInputElement | null>(null);
 const pendingFile = ref<File | null>(null);
 const uploadTagsText = ref('');
 const uploadNote = ref('');
@@ -78,9 +78,9 @@ function onPreviewError(assetId: string): void {
   previewFailed.value = { ...previewFailed.value, [assetId]: true };
 }
 
-function onFileChange(event: Event): void {
-  const input = event.target as HTMLInputElement | null;
-  pendingFile.value = input?.files?.[0] ?? null;
+function onFileSelect(event: { files?: unknown }): void {
+  const files = Array.isArray(event.files) ? (event.files as File[]) : [];
+  pendingFile.value = files[0] ?? null;
   uploadError.value = null;
 }
 
@@ -107,7 +107,6 @@ async function uploadFile(): Promise<void> {
   pendingFile.value = null;
   uploadTagsText.value = '';
   uploadNote.value = '';
-  if (fileInput.value) fileInput.value.value = '';
   actionMessage.value = `Uploaded asset ${asset.id} (${formatByteSize(asset.size_bytes)})`;
 }
 
@@ -291,17 +290,21 @@ watch(
           {{ actionMessage }}
         </span>
 
-        <details>
-          <summary style="cursor: pointer">Upload image</summary>
-          <div class="u-col u-gap-2" style="margin-top: 0.5rem">
+        <Fieldset legend="Upload image" :toggleable="true" :collapsed="true">
+          <div class="u-col u-gap-2">
             <div class="u-col u-gap-1">
               <label :for="`gallery-file-${entityId}`">Image file (PNG, JPEG, WebP, GIF)</label>
-              <input
-                ref="fileInput"
-                :id="`gallery-file-${entityId}`"
-                type="file"
+              <FileUpload
+                mode="basic"
+                :input-id="`gallery-file-${entityId}`"
+                choose-label="Choose image"
                 accept="image/png,image/jpeg,image/webp,image/gif"
-                @change="onFileChange"
+                :multiple="false"
+                :auto="false"
+                custom-upload
+                :show-upload-button="false"
+                :disabled="busy"
+                @select="onFileSelect"
               />
               <small v-if="pendingFileLabel" class="u-muted">{{ pendingFileLabel }}</small>
             </div>
@@ -334,7 +337,7 @@ watch(
               />
             </div>
           </div>
-        </details>
+        </Fieldset>
 
         <div v-if="canGenerate" class="u-col u-gap-1">
           <label :for="`gallery-gen-${entityId}`">Generate image (Imagine)</label>

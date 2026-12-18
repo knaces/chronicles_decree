@@ -49,14 +49,18 @@ vi.mock('@/stores', () => {
   };
 });
 
-function scenarioCards(wrapper: ReturnType<typeof mount>) {
-  return wrapper
-    .findAll('button')
-    .filter((button) => ['Expand', 'Collapse'].includes(button.text().trim()))
-    .map((button) => ({
-      button,
-      cardText: button.element.parentElement?.parentElement?.textContent ?? '',
-    }));
+function scenarioToggle(wrapper: ReturnType<typeof mount>, name: string) {
+  const found = wrapper
+    .findAll('button[aria-expanded]')
+    .find((button) => button.attributes('aria-label') === name);
+  if (!found) throw new Error(`scenario toggle not found: ${name}`);
+  return found;
+}
+
+function scenarioContent(wrapper: ReturnType<typeof mount>, name: string) {
+  const toggle = scenarioToggle(wrapper, name);
+  const id = toggle.attributes('aria-controls') ?? '';
+  return wrapper.find(`[id="${id}"]`);
 }
 
 describe('UniverseGeneralSection scenario expansion', () => {
@@ -76,32 +80,26 @@ describe('UniverseGeneralSection scenario expansion', () => {
     const wrapper = mount(UniverseGeneralSection, {
       global: { plugins: [openVueTestPlugin] },
     });
-    let cards = scenarioCards(wrapper);
-    expect(cards).toHaveLength(2);
-    const expandedBefore = cards.find((card) => card.button.text().trim() === 'Collapse');
-    expect(expandedBefore?.cardText).toContain('A');
+    expect(scenarioToggle(wrapper, 'A').attributes('aria-expanded')).toBe('true');
+    expect(scenarioToggle(wrapper, 'B').attributes('aria-expanded')).toBe('false');
+    expect(scenarioContent(wrapper, 'A').attributes('style') ?? '').not.toContain('display: none');
+    expect(scenarioContent(wrapper, 'B').attributes('style') ?? '').toContain('display: none');
 
-    const moveDown = wrapper
-      .findAll('button')
-      .find((button) => button.attributes('aria-label') === 'Move scenario 1 down');
-    expect(moveDown).toBeTruthy();
-    await moveDown!.trigger('click');
+    const moveDown = wrapper.find('button[aria-label="Move scenario 1 down"]');
+    expect(moveDown.exists()).toBe(true);
+    await moveDown.trigger('click');
     await wrapper.vm.$nextTick();
 
-    cards = scenarioCards(wrapper);
-    const expandedAfterMove = cards.find((card) => card.button.text().trim() === 'Collapse');
-    expect(expandedAfterMove?.cardText).toContain('A');
+    expect(scenarioToggle(wrapper, 'A').attributes('aria-expanded')).toBe('true');
+    expect(scenarioToggle(wrapper, 'B').attributes('aria-expanded')).toBe('false');
 
     // Remove the non-expanded scenario B (now first); A stays expanded.
-    const removeFirst = wrapper
-      .findAll('button')
-      .find((button) => button.attributes('aria-label') === 'Remove scenario 1');
-    await removeFirst!.trigger('click');
+    const removeFirst = wrapper.find('button[aria-label="Remove scenario 1"]');
+    await removeFirst.trigger('click');
     await wrapper.vm.$nextTick();
 
-    cards = scenarioCards(wrapper);
-    expect(cards).toHaveLength(1);
-    expect(cards[0]?.button.text().trim()).toBe('Collapse');
-    expect(cards[0]?.cardText).toContain('A');
+    expect(wrapper.findAll('button[aria-expanded]')).toHaveLength(1);
+    expect(scenarioToggle(wrapper, 'A').attributes('aria-expanded')).toBe('true');
+    expect(scenarioContent(wrapper, 'A').attributes('style') ?? '').not.toContain('display: none');
   });
 });

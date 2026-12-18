@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Button, ProgressSpinner, Skeleton, Tag, useToast } from 'openvue';
+import { Button, Message, ProgressSpinner, Skeleton, Tag, useToast } from 'openvue';
 import { AngleLeftIcon, AngleRightIcon } from '@/design';
 import { useChatStore, useMediaStore, type ImageRow } from '@/stores';
 import {
@@ -181,11 +181,15 @@ async function regenerate(): Promise<void> {
           />
           <Skeleton v-if="!imgLoaded" class="image-card-skeleton" width="100%" height="100%" />
         </button>
-        <div v-else class="image-card-placeholder image-card-placeholder--error" role="alert">
-          <span class="u-muted">Image unavailable (missing or failed to load).</span>
-          <div class="u-flex u-gap-1">
-            <Button label="Retry load" size="small" text @click="retryLoad" />
-          </div>
+        <div v-else class="image-card-placeholder">
+          <Message severity="error" :closable="false" size="small" role="alert">
+            <div class="u-col u-gap-1" style="align-items: center">
+              <span class="u-muted">Image unavailable (missing or failed to load).</span>
+              <div class="u-flex u-gap-1">
+                <Button label="Retry load" size="small" text @click="retryLoad" />
+              </div>
+            </div>
+          </Message>
         </div>
       </template>
 
@@ -205,17 +209,17 @@ async function regenerate(): Promise<void> {
         </span>
       </div>
 
-      <div
-        v-else-if="selectedImage.status === 'error'"
-        class="image-card-placeholder image-card-placeholder--error"
-        role="alert"
-      >
-        <span style="font-size: 0.78rem; overflow-wrap: anywhere">
-          {{ selectedImage.error ?? 'Image generation failed' }}
-        </span>
-        <div class="u-flex u-gap-1">
-          <Button label="Regenerate" size="small" text :loading="busy" @click="regenerate" />
-        </div>
+      <div v-else-if="selectedImage.status === 'error'" class="image-card-placeholder">
+        <Message severity="error" :closable="false" size="small" role="alert">
+          <div class="u-col u-gap-1" style="align-items: center">
+            <span style="font-size: 0.78rem; overflow-wrap: anywhere">
+              {{ selectedImage.error ?? 'Image generation failed' }}
+            </span>
+            <div class="u-flex u-gap-1">
+              <Button label="Regenerate" size="small" text :loading="busy" @click="regenerate" />
+            </div>
+          </div>
+        </Message>
       </div>
 
       <div v-else class="image-card-placeholder">
@@ -260,7 +264,9 @@ async function regenerate(): Promise<void> {
       </span>
       <Button label="Inspect" size="small" text @click="openInspector" />
     </div>
-    <div v-if="actionError" class="image-card-error" role="alert">{{ actionError }}</div>
+    <Message v-if="actionError" severity="error" :closable="false" size="small" role="alert">
+      {{ actionError }}
+    </Message>
   </article>
 </template>
 
@@ -318,10 +324,6 @@ async function regenerate(): Promise<void> {
   width: 100%;
   height: 100%;
 }
-.image-card-placeholder--error {
-  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
-  color: var(--p-message-error-color, inherit);
-}
 .image-card-variants {
   position: absolute;
   bottom: 0.35rem;
@@ -332,13 +334,6 @@ async function regenerate(): Promise<void> {
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
-}
-.image-card-error {
-  padding: 0.3rem 0.45rem;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
-  overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: reduce) {
   .image-card-img {

@@ -92,15 +92,14 @@ function extensionUid(ext: unknown): string {
         >
           Card regex must be a JSON object (regex.RuleSet).
         </Message>
-        <details>
-          <summary style="cursor: pointer; font-size: 0.85rem">Rule set shape reference</summary>
+        <Fieldset legend="Rule set shape reference" :toggleable="true" :collapsed="true">
           <pre style="overflow: auto; font-size: 0.78rem; margin: 0.5rem 0 0">{{
             formatJson({
               request: [{ id: 'r1', name: 'example', find: 'a', replace: 'b', targets: ['user_message'] }],
               response: [{ id: 'r2', name: 'example', find: 'a', replace: 'b', targets: ['to_user_response'] }],
             })
           }}</pre>
-        </details>
+        </Fieldset>
       </div>
     </Fieldset>
 

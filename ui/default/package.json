@@ -10,13 +10,14 @@
     "test": "vitest run --passWithNoTests",
     "check:boundaries": "node scripts/boundary-lint.mjs",
     "check:allowlist": "node scripts/check-allowlist.mjs",
+    "check:vendor": "node scripts/check-vendor.mjs",
     "check:deps": "node scripts/check-dependencies.mjs",
     "check:contract": "node scripts/contract-check.mjs",
     "contracts:gen": "node scripts/gen-contracts.mjs",
     "mock:smoke": "node scripts/mock-smoke.mjs",
     "mock:server": "node scripts/mock-server.mjs",
     "smoke:browser": "playwright test",
-    "verify": "npm run typecheck && npm run test && npm run check:boundaries && npm run check:allowlist && npm run check:deps && npm run check:contract && npm run mock:smoke"
+    "verify": "npm run typecheck && npm run test && npm run check:boundaries && npm run check:allowlist && npm run check:vendor && npm run check:deps && npm run check:contract && npm run mock:smoke"
   },
   "dependencies": {
     "@openvue/icons": "1.2.0",

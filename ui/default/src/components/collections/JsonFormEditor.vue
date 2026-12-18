@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { Button, Message, Textarea } from 'openvue';
+import { Message, SelectButton, Textarea } from 'openvue';
 import {
   deepEqualJson,
   formatJson,
@@ -32,6 +32,10 @@ const emit = defineEmits<{
 }>();
 
 const mode = ref<'form' | 'json'>('form');
+const modeOptions = [
+  { label: 'Form', value: 'form' as const },
+  { label: 'JSON', value: 'json' as const },
+];
 const jsonText = ref(formatJson(props.modelValue));
 const parseError = ref<string | null>(null);
 let lastEmitted: Record<string, unknown> | null = null;
@@ -89,6 +93,10 @@ function setMode(next: 'form' | 'json'): void {
   mode.value = 'form';
 }
 
+function onModeSelect(value: unknown): void {
+  if (value === 'form' || value === 'json') setMode(value);
+}
+
 function onJsonInput(value: string | undefined): void {
   jsonText.value = value ?? '';
   const result = parseJsonObject(jsonText.value);
@@ -105,30 +113,17 @@ function onJsonInput(value: string | undefined): void {
 <template>
   <div class="u-col u-gap-2">
     <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-      <div
-        class="u-flex u-gap-1"
-        role="group"
+      <SelectButton
+        :model-value="mode"
+        :options="modeOptions"
+        option-label="label"
+        option-value="value"
+        :allow-empty="false"
+        :disabled="disabled"
+        size="small"
         aria-label="Editor mode"
-      >
-        <Button
-          label="Form"
-          size="small"
-          :severity="mode === 'form' ? undefined : 'secondary'"
-          :outlined="mode !== 'form'"
-          :aria-pressed="mode === 'form'"
-          :disabled="disabled"
-          @click="setMode('form')"
-        />
-        <Button
-          label="JSON"
-          size="small"
-          :severity="mode === 'json' ? undefined : 'secondary'"
-          :outlined="mode !== 'json'"
-          :aria-pressed="mode === 'json'"
-          :disabled="disabled"
-          @click="setMode('json')"
-        />
-      </div>
+        @update:model-value="onModeSelect"
+      />
       <span v-if="hint" class="u-muted" style="font-size: 0.85rem">{{ hint }}</span>
       <span v-else-if="mode === 'json'" class="u-muted" style="font-size: 0.85rem">
         Valid JSON applies live; invalid text is never applied.

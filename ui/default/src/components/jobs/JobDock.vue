@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Button, Menu, Tag, useToast } from 'openvue';
+import { Button, Menu, Panel, Tag, useToast } from 'openvue';
 import { useChatStore, useGuidedStore, useJobsStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces';
 import { openOverlay } from '@/surfaces';
@@ -75,6 +75,10 @@ function toggleOverflow(event: MouseEvent): void {
   overflowMenu.value?.toggle(event);
 }
 
+function onCollapsedChange(collapsed: boolean): void {
+  if (collapsed === jobs.dockExpanded) jobs.toggleDock();
+}
+
 function openNotifications(): void {
   const ctx: SurfaceContext = { surfaceId: 'notifications' };
   const chatId = chat.activeChatId;
@@ -136,45 +140,28 @@ watch(
   <section class="job-dock" aria-label="Jobs">
     <div class="u-sr-only" role="status" aria-live="polite">{{ announcement }}</div>
 
-    <div v-if="!jobs.dockExpanded" class="job-dock-collapsed">
-      <button
-        type="button"
-        class="job-dock-pill"
-        :aria-expanded="false"
-        aria-controls="job-dock-panel"
-        :aria-label="`Open jobs dock: ${pill}`"
-        @click="jobs.toggleDock()"
-      >
-        <span class="u-truncate">{{ pill }}</span>
-        <Tag :value="jobs.dockWorstStatus === 'idle' ? 'Idle' : jobs.dockWorstStatus" :severity="worstSeverity" />
-      </button>
-    </div>
-
-    <div
-      v-else
-      id="job-dock-panel"
-      class="job-dock-panel u-col u-gap-2"
-      role="region"
-      aria-label="Jobs dock"
+    <Panel
+      class="job-dock-panel"
+      :header="`Jobs: ${pill}`"
+      :toggleable="true"
+      :collapsed="!jobs.dockExpanded"
+      :toggle-button-props="{ ariaLabel: jobs.dockExpanded ? 'Collapse jobs dock' : `Open jobs dock: ${pill}` }"
+      @update:collapsed="onCollapsedChange"
     >
-      <header class="u-flex u-gap-2" style="align-items: center; justify-content: space-between">
-        <div class="u-flex u-gap-2" style="align-items: center; min-width: 0">
+      <template #header="{ collapsed }">
+        <div v-if="collapsed" class="u-flex u-gap-2" style="align-items: center; min-width: 0">
+          <span class="u-truncate">{{ pill }}</span>
+          <Tag :value="jobs.dockWorstStatus === 'idle' ? 'Idle' : jobs.dockWorstStatus" :severity="worstSeverity" />
+        </div>
+        <div v-else class="u-flex u-gap-2" style="align-items: center; min-width: 0; flex-wrap: wrap">
           <strong class="u-truncate">Jobs</strong>
           <Tag :value="`${jobs.activeCount} active`" severity="info" />
           <Tag v-if="jobs.completedCount > 0" :value="`${jobs.completedCount} recent`" severity="secondary" />
         </div>
-        <div class="u-flex u-gap-1" style="align-items: center">
-          <Button label="Notifications" size="small" text @click="openNotifications" />
-          <Button
-            label="Collapse"
-            size="small"
-            text
-            :aria-expanded="true"
-            aria-controls="job-dock-panel"
-            @click="jobs.toggleDock()"
-          />
-        </div>
-      </header>
+      </template>
+      <template #icons>
+        <Button v-if="jobs.dockExpanded" label="Notifications" size="small" text @click="openNotifications" />
+      </template>
 
       <div v-if="jobs.dockJobs.length === 0" class="u-muted job-dock-empty">
         No active or recent jobs.
@@ -193,7 +180,7 @@ watch(
         />
         <Menu ref="overflowMenu" :model="overflowItems" popup append-to="body" />
       </div>
-    </div>
+    </Panel>
   </section>
 </template>
 
@@ -201,39 +188,6 @@ watch(
 .job-dock {
   min-width: 0;
   position: relative;
-}
-.job-dock-collapsed {
-  display: flex;
-  justify-content: flex-start;
-  padding: 0.25rem 0.5rem;
-}
-.job-dock-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 2.25rem;
-  max-width: 100%;
-  padding: 0.3rem 0.6rem;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.3));
-  border-radius: 999px;
-  background: var(--p-content-background, transparent);
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.82rem;
-}
-.job-dock-pill:focus-visible {
-  outline: 2px solid var(--p-primary-color, currentColor);
-  outline-offset: 2px;
-}
-.job-dock-panel {
-  padding: 0.5rem;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  border-radius: 10px;
-  background: var(--p-content-background, transparent);
-  max-height: 60vh;
-  overflow-y: auto;
-  min-height: 0;
 }
 .job-dock-empty {
   padding: 0.5rem 0.25rem;

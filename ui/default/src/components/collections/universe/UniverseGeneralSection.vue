@@ -5,6 +5,7 @@ import {
   Fieldset,
   InputText,
   Message,
+  Panel,
   Textarea,
 } from 'openvue';
 import { useCollectionsStore, useGuidedStore } from '@/stores';
@@ -99,9 +100,13 @@ watch(
   (count) => ensureScenarioKeys(count),
 );
 
-function toggleScenario(index: number): void {
+function onScenarioCollapsed(index: number, collapsed: boolean): void {
   const key = scenarioKey(index);
-  expandedKey.value = expandedKey.value === key ? null : key;
+  if (collapsed) {
+    if (expandedKey.value === key) expandedKey.value = null;
+  } else {
+    expandedKey.value = key;
+  }
 }
 
 function setScenarios(next: Scenario[]): void {
@@ -294,22 +299,18 @@ function openGuided(hint?: GuidedHostHint): void {
           No scenarios yet. The universe instructions serve chats started without a scenario.
         </p>
 
-        <div
+        <Panel
           v-for="(scenario, scenarioIndex) in scenarios"
           :key="scenarioKey(scenarioIndex)"
-          class="u-col u-gap-2"
-          style="border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25)); border-radius: 8px; padding: 0.5rem"
+          :header="scenario.name || `Scenario ${scenarioIndex + 1}`"
+          :toggleable="true"
+          :collapsed="expandedKey !== scenarioKey(scenarioIndex)"
+          @update:collapsed="(collapsed: boolean) => onScenarioCollapsed(scenarioIndex, collapsed)"
         >
-          <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-            <Button
-              :label="expandedKey === scenarioKey(scenarioIndex) ? 'Collapse' : 'Expand'"
-              size="small"
-              severity="secondary"
-              text
-              :aria-expanded="expandedKey === scenarioKey(scenarioIndex)"
-              @click="toggleScenario(scenarioIndex)"
-            />
+          <template #header>
             <strong class="u-truncate u-grow">{{ scenario.name || `Scenario ${scenarioIndex + 1}` }}</strong>
+          </template>
+          <template #icons>
             <Button
               label="Up"
               size="small"
@@ -336,9 +337,9 @@ function openGuided(hint?: GuidedHostHint): void {
               :aria-label="`Remove scenario ${scenarioIndex + 1}`"
               @click="removeScenario(scenarioIndex)"
             />
-          </div>
+          </template>
 
-          <div v-if="expandedKey === scenarioKey(scenarioIndex)" class="u-col u-gap-3">
+          <div class="u-col u-gap-3">
             <div class="u-col u-gap-1">
               <label :for="fieldDomId(`data.scenarios.${scenarioIndex}.name`)">Scenario name <span aria-hidden="true">*</span></label>
               <InputText
@@ -470,7 +471,7 @@ function openGuided(hint?: GuidedHostHint): void {
               </div>
             </Fieldset>
           </div>
-        </div>
+        </Panel>
       </div>
     </Fieldset>
 

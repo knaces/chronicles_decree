@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { Button, Tag, useToast } from 'openvue';
+import { Button, Message, Tag, useToast } from 'openvue';
 import { useChatStore, useGuidedStore, useJobsStore } from '@/stores';
 import { copyText, errorMessage } from '../surfaces/surface-utils';
 import {
@@ -190,20 +190,24 @@ function onDismiss(): void {
       <span v-if="retry" class="u-muted" role="status">{{ retry }}</span>
     </div>
 
-    <div v-if="errorText" class="job-card-error" role="alert">
-      <span>{{ errorText }}</span>
-      <Button
-        v-if="job.request_id"
-        label="Copy request id"
-        size="small"
-        text
-        @click="copyRequestId"
-      />
-    </div>
+    <Message v-if="errorText" severity="error" :closable="false" size="small" role="alert">
+      <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+        <span style="overflow-wrap: anywhere">{{ errorText }}</span>
+        <Button
+          v-if="job.request_id"
+          label="Copy request id"
+          size="small"
+          text
+          @click="copyRequestId"
+        />
+      </div>
+    </Message>
     <ul v-if="attemptErrors.length > 0" class="job-card-attempts">
       <li v-for="(line, index) in attemptErrors" :key="index">{{ line }}</li>
     </ul>
-    <div v-if="actionError" class="job-card-error" role="alert">{{ actionError }}</div>
+    <Message v-if="actionError" severity="error" :closable="false" size="small" role="alert">
+      {{ actionError }}
+    </Message>
 
     <footer class="u-flex u-gap-1" style="flex-wrap: wrap; align-items: center">
       <Button
@@ -245,14 +249,6 @@ function onDismiss(): void {
 }
 .job-card--compact {
   padding: 0.45rem 0.55rem;
-}
-.job-card-error {
-  padding: 0.35rem 0.5rem;
-  border-radius: 6px;
-  font-size: 0.78rem;
-  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
-  color: var(--p-message-error-color, inherit);
-  overflow-wrap: anywhere;
 }
 .job-card-attempts {
   margin: 0;

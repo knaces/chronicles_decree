@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Button, Message, ProgressSpinner, Tag, Textarea, useToast } from 'openvue';
+import { Button, Fieldset, Message, ProgressSpinner, Tag, Textarea, useToast } from 'openvue';
 import { useGuidedStore } from '@/stores';
 import type { GuidedRequest } from '@/stores';
 import { copyText, prettyJson, truncateText } from '../surfaces/surface-utils';
@@ -209,10 +209,15 @@ async function onCancel(): Promise<void> {
             @click="onEditStart"
           />
         </div>
-        <details v-if="rawResult" class="guided-details">
-          <summary>Raw result JSON</summary>
+        <Fieldset
+          v-if="rawResult"
+          legend="Raw result JSON"
+          :toggleable="true"
+          :collapsed="true"
+          class="guided-details"
+        >
           <pre>{{ rawResult }}</pre>
-        </details>
+        </Fieldset>
       </template>
       <div v-else class="u-col u-gap-2">
         <label class="guided-line-label" :for="`guided-edit-${request.id}`">Edit result JSON</label>
@@ -312,12 +317,13 @@ async function onCancel(): Promise<void> {
       </Message>
     </template>
 
-    <div v-if="actionError" class="guided-card-error" role="alert">{{ actionError }}</div>
+    <Message v-if="actionError" severity="error" :closable="false" size="small" role="alert">
+      {{ actionError }}
+    </Message>
 
-    <details class="guided-details">
-      <summary>Frozen request body</summary>
+    <Fieldset legend="Frozen request body" :toggleable="true" :collapsed="true" class="guided-details">
       <pre>{{ bodyText }}</pre>
-    </details>
+    </Fieldset>
 
     <footer class="u-flex u-gap-1" style="flex-wrap: wrap; align-items: center">
       <Button
@@ -406,9 +412,6 @@ async function onCancel(): Promise<void> {
   font-size: 0.76rem;
   min-width: 0;
 }
-.guided-details summary {
-  cursor: pointer;
-}
 .guided-details pre {
   margin: 0.3rem 0 0;
   padding: 0.45rem;
@@ -443,12 +446,5 @@ async function onCancel(): Promise<void> {
   max-height: 8rem;
   overflow-y: auto;
   font-size: 0.72rem;
-}
-.guided-card-error {
-  padding: 0.3rem 0.45rem;
-  border-radius: 6px;
-  font-size: 0.76rem;
-  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
-  overflow-wrap: anywhere;
 }
 </style>

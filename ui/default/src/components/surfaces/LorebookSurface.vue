@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { Button, Dialog, InputText, Message, Skeleton, Tag } from 'openvue';
+import { Button, Dialog, InputText, Listbox, Message, Skeleton, Tag } from 'openvue';
 import { chatBookKey, useChatLorebooksStore } from '@/stores';
 import type { UiError } from '@/stores';
 import type { EntryRecord } from '@/contracts/wire.generated';
@@ -353,6 +353,14 @@ function applyBookSwitch(bookId: string | null): void {
   if (chatId && bookId) void chatLorebooks.ensureBook(chatId, bookId);
 }
 
+function bookLabel(book: { id: string; name?: string }): string {
+  return book.name || book.id;
+}
+
+function onBookListSelect(value: unknown): void {
+  if (typeof value === 'string') selectBook(value);
+}
+
 function selectBook(bookId: string): void {
   if (bookId === selectedBookId.value) return;
   actionError.value = null;
@@ -565,24 +573,35 @@ function openLibrary(): void {
         <div v-else-if="books.length === 0" class="u-muted chat-lore-hint">
           No chat lorebooks yet.
         </div>
-        <ul v-else class="u-col u-gap-1" style="list-style: none; margin: 0; padding: 0" aria-label="Chat lorebook list">
-          <li
-            v-for="book in books"
-            :key="book.id"
-            class="chat-lore-book u-flex u-gap-2"
-            style="align-items: center; flex-wrap: wrap"
-          >
-            <Button
-              :label="book.name || book.id"
-              size="small"
-              :severity="book.id === selectedBookId ? 'primary' : 'secondary'"
-              :text="book.id !== selectedBookId"
-              :aria-pressed="book.id === selectedBookId ? 'true' : 'false'"
-              @click="selectBook(book.id)"
-            />
-            <span class="u-muted chat-lore-hint">rev {{ book.revision }}</span>
-          </li>
-        </ul>
+        <Listbox
+          v-else
+          class="chat-lore-books"
+          :model-value="selectedBookId"
+          :options="books"
+          :option-label="bookLabel"
+          option-value="id"
+          data-key="id"
+          :meta-key-selection="true"
+          aria-label="Chat lorebook list"
+          scroll-height="14rem"
+          @update:model-value="onBookListSelect"
+        >
+          <template #option="{ option: book }">
+            <div
+              class="chat-lore-book u-flex u-gap-2"
+              style="align-items: center; flex-wrap: wrap; width: 100%"
+            >
+              <Button
+                :label="book.name || book.id"
+                size="small"
+                :severity="book.id === selectedBookId ? 'primary' : 'secondary'"
+                :text="book.id !== selectedBookId"
+                @click.stop="selectBook(book.id)"
+              />
+              <span class="u-muted chat-lore-hint">rev {{ book.revision }}</span>
+            </div>
+          </template>
+        </Listbox>
 
         <div
           v-if="selectedBook"

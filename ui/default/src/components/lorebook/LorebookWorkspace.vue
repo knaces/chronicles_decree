@@ -10,11 +10,13 @@ import {
   Message,
   ProgressBar,
   Select,
+  SelectButton,
   Skeleton,
   Splitter,
   SplitterPanel,
   Tag,
   ToggleSwitch,
+  Toolbar,
 } from 'openvue';
 import {
   MAX_BULK,
@@ -46,6 +48,7 @@ import ExportResultDialog from '../collections/ExportResultDialog.vue';
 import BundleImportExportDialog from '../collections/BundleImportExportDialog.vue';
 import LoreEntrySpecEditor from './LoreEntrySpecEditor.vue';
 import { useLorebookEntryDraft } from './useLorebookEntryDraft';
+import { useConfirmAction } from '@/composables/useConfirmAction';
 import {
   POSITION_HELP,
   bookHomeLabel,
@@ -71,6 +74,7 @@ const collections = useCollectionsStore();
 const lorebook = useLorebookStore();
 const draftCtl = useLorebookEntryDraft();
 const router = useRouter();
+const confirmAction = useConfirmAction();
 
 // --- Books ------------------------------------------------------------------
 
@@ -228,34 +232,38 @@ async function exportBook(book: Book): Promise<void> {
   exportOpen.value = true;
 }
 
-const bookDeleteTarget = ref<Book | null>(null);
-const bookDeleteError = ref<string | null>(null);
 const bookDeleting = ref(false);
 
 function openDeleteBook(book: Book): void {
-  bookDeleteError.value = null;
-  bookDeleteTarget.value = book;
-}
-
-async function confirmDeleteBook(): Promise<void> {
-  const target = bookDeleteTarget.value;
-  if (!target || bookDeleting.value) return;
-  bookDeleting.value = true;
-  bookDeleteError.value = null;
-  const result = await collections.deleteEntity('lorebooks', target.id);
-  bookDeleting.value = false;
-  if (!result.ok) {
-    bookDeleteError.value = result.error?.message ?? result.reason ?? 'Delete failed';
-    return;
-  }
-  bookDeleteTarget.value = null;
-  const next =
-    filteredBooks.value.find((book) => book.id !== target.id) ??
-    booksAll.value.find((book) => book.id !== target.id);
-  if (selectedBookId.value === target.id) {
-    if (next) requestBookSwitch(next.id);
-    else applyBookSwitch(null);
-  }
+  bookNotice.value = '';
+  bookNoticeError.value = null;
+  confirmAction({
+    header: 'Delete lorebook',
+    message: `Delete "${bookTitle(book)}" and its ${entryCountLabel(book)}? Deletion is refused while a profile default or chat lorebook attachment references this book. Entries in the book are removed with it once references are cleared. This cannot be undone.`,
+    acceptLabel: 'Delete book',
+    destructive: true,
+    accept: async () => {
+      if (bookDeleting.value) return;
+      bookDeleting.value = true;
+      bookNoticeError.value = null;
+      try {
+        const result = await collections.deleteEntity('lorebooks', book.id);
+        if (!result.ok) {
+          bookNoticeError.value = result.error?.message ?? result.reason ?? 'Delete failed';
+          return;
+        }
+        const next =
+          filteredBooks.value.find((candidate) => candidate.id !== book.id) ??
+          booksAll.value.find((candidate) => candidate.id !== book.id);
+        if (selectedBookId.value === book.id) {
+          if (next) requestBookSwitch(next.id);
+          else applyBookSwitch(null);
+        }
+      } finally {
+        bookDeleting.value = false;
+      }
+    },
+  });
 }
 
 // --- Book switch guard ------------------------------------------------------
@@ -361,12 +369,20 @@ function openBookMenu(event: Event, book: Book): void {
 
 const entrySearch = ref('');
 const entryFilter = ref<'all' | 'enabled' | 'disabled'>('all');
+const entryFilterOptions = [
+  { value: 'all' as const, label: 'All' },
+  { value: 'enabled' as const, label: 'Enabled' },
+  { value: 'disabled' as const, label: 'Disabled' },
+];
 const entrySort = ref<'default' | 'key' | 'priority'>('default');
 const selectedEntryId = ref<string | null>(null);
 const entrySelection = ref<string[]>([]);
 const entryBulkResult = ref<LorebookBulkResult | null>(null);
-const entryBulkDeleteOpen = ref(false);
 const entryCommandError = ref<UiError | null>(null);
+
+function onEntryFilterSelect(value: unknown): void {
+  if (value === 'all' || value === 'enabled' || value === 'disabled') entryFilter.value = value;
+}
 
 const entriesAll = computed<EntryRecord[]>(() =>
   selectedBookId.value ? lorebook.getEntries(selectedBookId.value) : [],
@@ -515,15 +531,18 @@ function requestEntryBulk(action: LorebookBulkAction): void {
   if (entrySelection.value.length === 0) return;
   if (entryBulkBlockedReason.value) return;
   if (action === 'delete') {
-    entryBulkDeleteOpen.value = true;
+    confirmAction({
+      header: 'Delete selected entries',
+      message: `Delete ${entrySelection.value.length} selected entr${entrySelection.value.length === 1 ? 'y' : 'ies'}? This cannot be undone.`,
+      acceptLabel: 'Delete selected',
+      destructive: true,
+      accept: () => {
+        void executeEntryBulk('delete');
+      },
+    });
     return;
   }
   void executeEntryBulk(action);
-}
-
-function confirmEntryBulkDelete(): void {
-  entryBulkDeleteOpen.value = false;
-  void executeEntryBulk('delete');
 }
 
 function retryEntryBulkFailures(): void {
@@ -581,28 +600,40 @@ function startCreateEntry(): void {
   }, 'Creating new entry');
 }
 
-const entryDeleteTarget = ref<EntryRecord | null>(null);
 const entryDeleting = ref(false);
 
-async function confirmDeleteEntryRow(): Promise<void> {
-  const target = entryDeleteTarget.value;
+function requestDeleteEntryRow(entry: EntryRecord): void {
+  confirmAction({
+    header: 'Delete lorebook entry',
+    message: `Delete entry "${entryTitle(entry as unknown as Record<string, unknown>)}"? This cannot be undone.`,
+    acceptLabel: 'Delete entry',
+    destructive: true,
+    accept: async () => {
+      await deleteEntryRow(entry);
+    },
+  });
+}
+
+async function deleteEntryRow(target: EntryRecord): Promise<void> {
   const bookId = selectedBookId.value;
-  if (!target || !bookId || entryDeleting.value) return;
+  if (!bookId || entryDeleting.value) return;
   entryDeleting.value = true;
   entryCommandError.value = null;
-  const ok = await lorebook.deleteEntry(bookId, target.id);
-  entryDeleting.value = false;
-  entryDeleteTarget.value = null;
-  if (!ok) {
-    entryCommandError.value = lorebook.errors[bookId] ?? {
-      message: 'Delete failed',
-      code: 'error',
-    };
-    return;
+  try {
+    const ok = await lorebook.deleteEntry(bookId, target.id);
+    if (!ok) {
+      entryCommandError.value = lorebook.errors[bookId] ?? {
+        message: 'Delete failed',
+        code: 'error',
+      };
+      return;
+    }
+    entrySelection.value = entrySelection.value.filter((id) => id !== target.id);
+    if (selectedEntryId.value === target.id) selectedEntryId.value = null;
+    if (draftCtl.draft.value?.entityId === target.id) draftCtl.discard();
+  } finally {
+    entryDeleting.value = false;
   }
-  entrySelection.value = entrySelection.value.filter((id) => id !== target.id);
-  if (selectedEntryId.value === target.id) selectedEntryId.value = null;
-  if (draftCtl.draft.value?.entityId === target.id) draftCtl.discard();
 }
 
 const entryMenuRef = ref<InstanceType<typeof Menu> | null>(null);
@@ -612,7 +643,7 @@ function openEntryMenu(event: Event, entry: EntryRecord): void {
   entryMenuItems.value = [
     { label: 'Open', command: () => openEntry(entry.id) },
     { label: '', separator: true },
-    { label: 'Delete', command: () => { entryDeleteTarget.value = entry; } },
+    { label: 'Delete', command: () => requestDeleteEntryRow(entry) },
   ];
   entryMenuRef.value?.toggle(event);
 }
@@ -989,18 +1020,17 @@ onBeforeUnmount(() => {
               style="flex: 1 1 auto; min-width: 0"
             />
           </div>
-          <div class="u-flex u-gap-1" role="group" aria-label="Filter entries" style="flex-wrap: wrap">
-            <button
-              v-for="option in [{ value: 'all', label: 'All' }, { value: 'enabled', label: 'Enabled' }, { value: 'disabled', label: 'Disabled' }]"
-              :key="option.value"
-              type="button"
-              class="lb-chip"
-              :class="{ 'lb-chip--active': entryFilter === option.value }"
-              :aria-pressed="entryFilter === option.value"
-              @click="entryFilter = option.value as 'all' | 'enabled' | 'disabled'"
-            >
-              {{ option.label }}
-            </button>
+          <div class="u-flex u-gap-1" style="flex-wrap: wrap; align-items: center">
+            <SelectButton
+              :model-value="entryFilter"
+              :options="entryFilterOptions"
+              option-label="label"
+              option-value="value"
+              :allow-empty="false"
+              size="small"
+              aria-label="Filter entries"
+              @update:model-value="onEntryFilterSelect"
+            />
             <Select
               input-id="lb-entry-sort"
               v-model="entrySort"
@@ -1032,38 +1062,42 @@ onBeforeUnmount(() => {
           </Message>
 
           <div v-if="entrySelection.length > 0" class="u-col u-gap-1">
-            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap" role="region" aria-label="Bulk entry actions">
-              <strong style="font-size: 0.82rem">{{ entrySelection.length }} selected</strong>
-              <Button
-                label="Enable"
-                size="small"
-                severity="success"
-                outlined
-                :disabled="Boolean(entryBulkBlockedReason)"
-                :title="entryBulkBlockedReason || undefined"
-                @click="requestEntryBulk('enable')"
-              />
-              <Button
-                label="Disable"
-                size="small"
-                severity="warn"
-                outlined
-                :disabled="Boolean(entryBulkBlockedReason)"
-                :title="entryBulkBlockedReason || undefined"
-                @click="requestEntryBulk('disable')"
-              />
-              <Button
-                label="Delete"
-                size="small"
-                severity="danger"
-                outlined
-                :disabled="Boolean(entryBulkBlockedReason)"
-                :title="entryBulkBlockedReason || undefined"
-                @click="requestEntryBulk('delete')"
-              />
-              <Button label="Select visible" size="small" severity="secondary" text @click="selectAllVisibleEntries" />
-              <Button label="Clear" size="small" severity="secondary" text @click="clearEntrySelection" />
-            </div>
+            <Toolbar aria-label="Bulk entry actions">
+              <template #start>
+                <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+                  <strong style="font-size: 0.82rem">{{ entrySelection.length }} selected</strong>
+                  <Button
+                    label="Enable"
+                    size="small"
+                    severity="success"
+                    outlined
+                    :disabled="Boolean(entryBulkBlockedReason)"
+                    :title="entryBulkBlockedReason || undefined"
+                    @click="requestEntryBulk('enable')"
+                  />
+                  <Button
+                    label="Disable"
+                    size="small"
+                    severity="warn"
+                    outlined
+                    :disabled="Boolean(entryBulkBlockedReason)"
+                    :title="entryBulkBlockedReason || undefined"
+                    @click="requestEntryBulk('disable')"
+                  />
+                  <Button
+                    label="Delete"
+                    size="small"
+                    severity="danger"
+                    outlined
+                    :disabled="Boolean(entryBulkBlockedReason)"
+                    :title="entryBulkBlockedReason || undefined"
+                    @click="requestEntryBulk('delete')"
+                  />
+                  <Button label="Select visible" size="small" severity="secondary" text @click="selectAllVisibleEntries" />
+                  <Button label="Clear" size="small" severity="secondary" text @click="clearEntrySelection" />
+                </div>
+              </template>
+            </Toolbar>
             <small v-if="entryBulkBlockedReason" class="u-muted" role="note">{{ entryBulkBlockedReason }}</small>
             <div v-if="entrySelectionInfo.hidden > 0" class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
               <small class="u-muted">{{ entrySelectionInfo.hidden }} selected hidden by current search or filters.</small>
@@ -1303,75 +1337,6 @@ onBeforeUnmount(() => {
       </template>
     </Dialog>
 
-    <!-- Book delete confirm -->
-    <Dialog
-      :visible="bookDeleteTarget !== null"
-      modal
-      header="Delete lorebook"
-      :style="{ width: 'min(32rem, 94vw)' }"
-      @update:visible="(value: boolean) => { if (!value) bookDeleteTarget = null; }"
-    >
-      <div class="u-col u-gap-2">
-        <p v-if="bookDeleteTarget" style="margin: 0">
-          Delete "<strong>{{ bookTitle(bookDeleteTarget) }}</strong>" and its
-          {{ entryCountLabel(bookDeleteTarget) }}?
-        </p>
-        <p class="u-muted" style="margin: 0">
-          Deletion is refused while a profile default or chat lorebook attachment references this
-          book. Entries in the book are removed with it once references are cleared. This cannot be
-          undone.
-        </p>
-        <Message v-if="bookDeleteError" severity="error" :closable="false" role="alert">{{ bookDeleteError }}</Message>
-      </div>
-      <template #footer>
-        <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">
-          <Button label="Cancel" severity="secondary" text :disabled="bookDeleting" @click="bookDeleteTarget = null" />
-          <Button label="Delete book" severity="danger" :loading="bookDeleting" @click="confirmDeleteBook" />
-        </div>
-      </template>
-    </Dialog>
-
-    <!-- Entry row delete confirm -->
-    <Dialog
-      :visible="entryDeleteTarget !== null"
-      modal
-      header="Delete lorebook entry"
-      :style="{ width: 'min(32rem, 94vw)' }"
-      @update:visible="(value: boolean) => { if (!value) entryDeleteTarget = null; }"
-    >
-      <p v-if="entryDeleteTarget" style="margin: 0">
-        Delete entry
-        "<strong>{{ entryTitle(entryDeleteTarget as unknown as Record<string, unknown>) }}</strong>"?
-        This cannot be undone.
-      </p>
-      <template #footer>
-        <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">
-          <Button label="Cancel" severity="secondary" text :disabled="entryDeleting" @click="entryDeleteTarget = null" />
-          <Button label="Delete entry" severity="danger" :loading="entryDeleting" @click="confirmDeleteEntryRow" />
-        </div>
-      </template>
-    </Dialog>
-
-    <!-- Bulk delete confirm -->
-    <Dialog
-      :visible="entryBulkDeleteOpen"
-      modal
-      header="Delete selected entries"
-      :style="{ width: 'min(32rem, 94vw)' }"
-      @update:visible="(value: boolean) => { entryBulkDeleteOpen = value; }"
-    >
-      <p style="margin: 0">
-        Delete {{ entrySelection.length }} selected entr{{ entrySelection.length === 1 ? 'y' : 'ies' }}?
-        This cannot be undone.
-      </p>
-      <template #footer>
-        <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">
-          <Button label="Cancel" severity="secondary" text @click="entryBulkDeleteOpen = false" />
-          <Button label="Delete selected" severity="danger" @click="confirmEntryBulkDelete" />
-        </div>
-      </template>
-    </Dialog>
-
     <!-- Local draft guard -->
     <Dialog
       :visible="entryGuardOpen"
@@ -1458,19 +1423,5 @@ onBeforeUnmount(() => {
 .lb-row-main:hover {
   background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
   border-radius: 6px;
-}
-.lb-chip {
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.3));
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  padding: 0.1rem 0.55rem;
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-.lb-chip--active {
-  background: var(--p-highlight-background, rgba(127, 127, 127, 0.18));
-  border-color: var(--p-primary-color, currentColor);
-  font-weight: 600;
 }
 </style>

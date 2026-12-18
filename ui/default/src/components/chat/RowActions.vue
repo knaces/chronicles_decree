@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { Button, Dialog, Select, useConfirm, useToast } from 'openvue';
+import { Button, Dialog, Message, Select, useConfirm, useToast } from 'openvue';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -308,7 +308,9 @@ function onMoveInput(value: string | null | undefined): void {
           :disabled="moving"
           @update:model-value="onMoveInput"
         />
-        <p v-if="moveError" class="row-actions__error" role="alert">{{ moveError }}</p>
+        <Message v-if="moveError" severity="error" :closable="false" size="small" role="alert">
+          {{ moveError }}
+        </Message>
       </div>
       <template #footer>
         <div class="u-flex u-gap-2 row-actions__dialog-footer">
@@ -345,11 +347,6 @@ function onMoveInput(value: string | null | undefined): void {
 }
 .row-actions__label {
   font-size: 0.8rem;
-}
-.row-actions__error {
-  margin: 0;
-  color: var(--p-message-error-color, #b91c1c);
-  font-size: 0.85rem;
 }
 .row-actions__dialog-footer {
   justify-content: flex-end;

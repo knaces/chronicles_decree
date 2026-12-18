@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import { Listbox } from 'openvue';
 import type { SlashMenuItem } from './commands';
 
 const props = defineProps<{
@@ -12,6 +14,8 @@ const emit = defineEmits<{
   (e: 'hover', index: number): void;
 }>();
 
+const activeId = computed(() => props.items[props.activeIndex]?.id ?? null);
+
 function select(item: SlashMenuItem): void {
   emit('select', item);
 }
@@ -19,32 +23,47 @@ function select(item: SlashMenuItem): void {
 function hover(index: number): void {
   emit('hover', index);
 }
+
+function onValueChange(value: unknown): void {
+  if (typeof value !== 'string') return;
+  const item = props.items.find((candidate) => candidate.id === value);
+  if (item) select(item);
+}
 </script>
 
 <template>
-  <div v-if="props.items.length > 0" class="slash-menu" role="presentation">
-    <ul
-      :id="props.listId"
-      class="slash-menu__list"
-      role="listbox"
+  <div
+    v-if="props.items.length > 0"
+    :id="props.listId"
+    class="slash-menu"
+    role="presentation"
+    @mousedown.prevent
+  >
+    <Listbox
+      :model-value="activeId"
+      :options="props.items"
+      option-label="label"
+      option-value="id"
+      data-key="id"
+      :meta-key-selection="true"
       aria-label="Commands and quick replies"
+      scroll-height="16rem"
+      @update:model-value="onValueChange"
     >
-      <li
-        v-for="(item, index) in props.items"
-        :id="`${props.listId}-${index}`"
-        :key="item.id"
-        class="slash-menu__item"
-        :class="{ 'slash-menu__item--active': index === props.activeIndex }"
-        role="option"
-        :aria-selected="index === props.activeIndex"
-        @mousedown.prevent="select(item)"
-        @mouseenter="hover(index)"
-      >
-        <span class="slash-menu__label">{{ item.label }}</span>
-        <span class="slash-menu__kind u-muted">{{ item.kind === 'command' ? 'command' : 'quick reply' }}</span>
-        <span class="slash-menu__detail u-muted u-truncate">{{ item.detail }}</span>
-      </li>
-    </ul>
+      <template #option="{ option, index }">
+        <span
+          class="slash-menu__item"
+          :class="{ 'slash-menu__item--active': index === props.activeIndex }"
+          style="width: 100%"
+          @mouseenter="hover(index)"
+          @click.stop="select(option)"
+        >
+          <span class="slash-menu__label">{{ option.label }}</span>
+          <span class="slash-menu__kind u-muted">{{ option.kind === 'command' ? 'command' : 'quick reply' }}</span>
+          <span class="slash-menu__detail u-muted u-truncate">{{ option.detail }}</span>
+        </span>
+      </template>
+    </Listbox>
   </div>
 </template>
 
@@ -56,18 +75,9 @@ function hover(index: number): void {
   right: 0;
   margin-bottom: 0.25rem;
   z-index: 1200;
-  background: var(--p-content-background, #fff);
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.3));
   border-radius: 6px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
   overflow: hidden;
-}
-.slash-menu__list {
-  list-style: none;
-  margin: 0;
-  padding: 0.25rem;
-  max-height: 16rem;
-  overflow-y: auto;
 }
 .slash-menu__item {
   display: grid;

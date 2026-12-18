@@ -4,6 +4,7 @@ import {
   Button,
   InlineMessage,
   InputText,
+  Listbox,
   Select,
   Skeleton,
   Textarea,
@@ -77,6 +78,12 @@ function show(api: APIDTO): void {
   localError.value = null;
   baseline.value = { ...api };
   Object.assign(draft, createApiDraft(api));
+}
+
+function onApiSelect(value: unknown): void {
+  if (typeof value !== 'string') return;
+  const api = settings.apis.find((entry) => entry.id === value);
+  if (api) show(api);
 }
 
 function startCreate(): void {
@@ -238,35 +245,43 @@ onMounted(() => {
       <div v-if="!loading && settings.apis.length === 0" class="u-muted">
         No API endpoints yet. Add one before creating connections.
       </div>
-      <ul v-if="settings.apis.length > 0" class="conn-items" role="listbox" aria-label="API endpoints">
-        <li
-          v-for="api in settings.apis"
-          :key="api.id"
-          class="conn-item u-flex u-gap-2"
-          :class="{ 'conn-item--active': selectedId === api.id }"
-        >
-          <button
-            type="button"
-            class="conn-item-main u-col u-gap-1 u-grow"
-            :aria-current="selectedId === api.id ? 'true' : undefined"
-            @click="show(api)"
+      <Listbox
+        v-if="settings.apis.length > 0"
+        class="conn-items"
+        :model-value="selectedId"
+        :options="settings.apis"
+        :option-label="endpointSummary"
+        option-value="id"
+        data-key="id"
+        :meta-key-selection="true"
+        aria-label="API endpoints"
+        scroll-height="26rem"
+        @update:model-value="onApiSelect"
+      >
+        <template #option="{ option: api }">
+          <div
+            class="conn-item u-flex u-gap-2"
+            style="align-items: center; width: 100%"
+            @click.stop="show(api)"
           >
-            <span style="font-weight: 600">{{ endpointSummary(api) }}</span>
-            <span class="u-muted conn-meta">
-              {{ api.protocol }} - {{ api.auth_mode }}<template v-if="api.secret_name"> - {{ api.secret_name }}</template>
-            </span>
-          </button>
-          <Button
-            label="Delete"
-            size="small"
-            severity="danger"
-            text
-            :aria-label="`Delete API ${endpointSummary(api)}`"
-            :disabled="deleting"
-            @click="confirmDelete(api)"
-          />
-        </li>
-      </ul>
+            <div class="conn-item-main u-col u-gap-1 u-grow">
+              <span style="font-weight: 600">{{ endpointSummary(api) }}</span>
+              <span class="u-muted conn-meta">
+                {{ api.protocol }} - {{ api.auth_mode }}<template v-if="api.secret_name"> - {{ api.secret_name }}</template>
+              </span>
+            </div>
+            <Button
+              label="Delete"
+              size="small"
+              severity="danger"
+              text
+              :aria-label="`Delete API ${endpointSummary(api)}`"
+              :disabled="deleting"
+              @click.stop="confirmDelete(api)"
+            />
+          </div>
+        </template>
+      </Listbox>
     </section>
 
     <section class="conn-editor u-col u-gap-2" aria-label="API endpoint editor">
@@ -464,27 +479,11 @@ onMounted(() => {
   padding-right: 0.75rem;
 }
 .conn-items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  max-height: 26rem;
-  overflow-y: auto;
-}
-.conn-items > * {
-  flex: 0 0 auto;
+  min-width: 0;
 }
 .conn-item {
   align-items: center;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  border-radius: 6px;
-  padding: 0.25rem 0.4rem;
-}
-.conn-item--active {
-  background: var(--p-highlight-background, rgba(127, 127, 127, 0.14));
-  border-color: var(--p-primary-color, currentColor);
+  width: 100%;
 }
 .conn-item-main {
   background: transparent;

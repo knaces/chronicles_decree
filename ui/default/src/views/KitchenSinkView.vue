@@ -5,6 +5,10 @@
 // example below covers that role.
 import { computed, ref } from 'vue';
 import {
+  Accordion,
+  AccordionContent,
+  AccordionHeader,
+  AccordionPanel,
   AutoComplete,
   Avatar,
   Badge,
@@ -20,19 +24,27 @@ import {
   Dialog,
   Divider,
   Drawer,
+  Fieldset,
   FileUpload,
   InlineMessage,
+  InputNumber,
   InputText,
+  Listbox,
+  Menubar,
   Menu,
   Message,
   MultiSelect,
   Paginator,
   Panel,
+  PanelMenu,
   Password,
   Popover,
   ProgressBar,
   ProgressSpinner,
+  RadioButton,
+  ScrollPanel,
   Select,
+  SelectButton,
   Skeleton,
   Splitter,
   SplitterPanel,
@@ -43,10 +55,12 @@ import {
   Tabs,
   Tag,
   Textarea,
+  TieredMenu,
   ToggleSwitch,
   Toolbar,
   Tree,
   TreeTable,
+  VirtualScroller,
   useConfirm,
   useToast,
 } from 'openvue';
@@ -246,6 +260,58 @@ const paginatorFirst = ref(0);
 function onPaginatorPage(event: { first?: number }): void {
   paginatorFirst.value = event.first ?? 0;
 }
+
+const accordionValue = ref<string | number>('general');
+const fieldsetCollapsed = ref(false);
+const listboxValue = ref<string | null>(null);
+const listboxOptions = [
+  { label: 'The Cellar Door', value: 'cellar' },
+  { label: 'The Silver Key', value: 'key' },
+  { label: 'Mara the Innkeeper', value: 'mara' },
+  { label: 'Rain on the Trade Road', value: 'rain' },
+];
+const selectButtonValue = ref('form');
+const selectButtonOptions = [
+  { label: 'Form', value: 'form' },
+  { label: 'JSON', value: 'json' },
+];
+const numberValue = ref<number | null>(24);
+const radioValue = ref('scene');
+const navMenuItems: MenuItem[] = [
+  { label: 'Chats', command: () => notify('info', 'Chats') },
+  { label: 'Universes', command: () => notify('info', 'Universes') },
+  { label: 'Characters', command: () => notify('info', 'Characters') },
+  { label: 'Settings', command: () => notify('info', 'Settings') },
+];
+const panelMenuItems: MenuItem[] = [
+  {
+    key: 'profile',
+    label: 'Profile',
+    items: [
+      { label: 'Profile', command: () => notify('info', 'Profile') },
+      { label: 'Connections', command: () => notify('info', 'Connections') },
+    ],
+  },
+  {
+    key: 'system',
+    label: 'System',
+    items: [{ label: 'Backup', command: () => notify('info', 'Backup') }],
+  },
+];
+const tieredMenuItems: MenuItem[] = [
+  {
+    label: 'Entry',
+    items: [
+      { label: 'Edit', command: () => notify('info', 'Edit') },
+      { label: 'Duplicate', command: () => notify('info', 'Duplicate') },
+    ],
+  },
+  { label: 'Delete', command: () => notify('warn', 'Delete') },
+];
+const virtualRows = Array.from({ length: 40 }, (_, index) => ({
+  id: `v${index + 1}`,
+  label: `Virtual row ${index + 1}`,
+}));
 
 const breadcrumbItems: MenuItem[] = [
   { label: 'Library' },
@@ -593,6 +659,94 @@ const breadcrumbHome: MenuItem = { label: 'Home', command: () => notify('info', 
               Selected: {{ selectedFileNames.join(', ') }}
             </span>
             <span v-else class="u-muted">No file selected.</span>
+          </div>
+        </template>
+      </Card>
+
+      <!-- Shell navigation menus -->
+      <Card>
+        <template #title>Menubar, PanelMenu, TieredMenu (shell/library nav)</template>
+        <template #content>
+          <div class="u-col u-gap-3">
+            <Menubar :model="navMenuItems" />
+            <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: flex-start">
+              <PanelMenu :model="panelMenuItems" :multiple="true" style="min-width: 12rem" />
+              <TieredMenu :model="tieredMenuItems" style="min-width: 10rem" />
+            </div>
+          </div>
+        </template>
+      </Card>
+
+      <!-- Disclosures / collections / inputs -->
+      <Card>
+        <template #title>Accordion, Fieldset, ScrollPanel, Listbox, SelectButton, InputNumber, RadioButton, VirtualScroller</template>
+        <template #content>
+          <div class="u-col u-gap-3">
+            <Accordion v-model:value="accordionValue">
+              <AccordionPanel value="general">
+                <AccordionHeader>General</AccordionHeader>
+                <AccordionContent>
+                  <p style="margin: 0.5rem 0">Accordion panel content for the general section.</p>
+                </AccordionContent>
+              </AccordionPanel>
+              <AccordionPanel value="party">
+                <AccordionHeader>Party</AccordionHeader>
+                <AccordionContent>
+                  <p style="margin: 0.5rem 0">Accordion panel content for the party section.</p>
+                </AccordionContent>
+              </AccordionPanel>
+            </Accordion>
+
+            <Fieldset legend="Collapsible fieldset" :toggleable="true" v-model:collapsed="fieldsetCollapsed">
+              <p style="margin: 0">Fieldset disclosure for grouped settings.</p>
+            </Fieldset>
+
+            <ScrollPanel style="width: 100%; height: 7rem">
+              <div v-for="n in 12" :key="n" style="padding: 0.35rem 0.5rem">
+                ScrollPanel row {{ n }}
+              </div>
+            </ScrollPanel>
+
+            <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: flex-start">
+              <Listbox
+                v-model="listboxValue"
+                :options="listboxOptions"
+                option-label="label"
+                option-value="value"
+                aria-label="Sample entries"
+                scroll-height="10rem"
+                style="width: 14rem"
+              />
+              <div class="u-col u-gap-2">
+                <SelectButton
+                  v-model="selectButtonValue"
+                  :options="selectButtonOptions"
+                  option-label="label"
+                  option-value="value"
+                  :allow-empty="false"
+                  aria-label="Editor mode"
+                />
+                <InputNumber v-model="numberValue" input-id="ks-number" :min="0" :max="999" show-buttons />
+                <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+                  <div class="u-flex u-gap-1" style="align-items: center">
+                    <RadioButton v-model="radioValue" input-id="ks-radio-a" name="ks-radio" value="scene" />
+                    <label for="ks-radio-a">Scene</label>
+                  </div>
+                  <div class="u-flex u-gap-1" style="align-items: center">
+                    <RadioButton v-model="radioValue" input-id="ks-radio-b" name="ks-radio" value="focus" />
+                    <label for="ks-radio-b">Focus</label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <VirtualScroller :items="virtualRows" :item-size="40" scroll-height="160px" style="width: 100%">
+              <template #item="{ item }">
+                <div style="height: 40px; display: flex; align-items: center; padding: 0 0.5rem">
+                  {{ item.label }}
+                </div>
+              </template>
+            </VirtualScroller>
           </div>
         </template>
       </Card>

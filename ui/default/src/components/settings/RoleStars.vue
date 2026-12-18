@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Button, Message } from 'openvue';
+import { Message, ProgressSpinner, ToggleButton } from 'openvue';
 import { StarFillIcon, StarIcon } from '@/design';
 import { useSettingsStore } from '@/stores';
 import {
@@ -69,26 +69,25 @@ async function toggleRole(role: ConnectionRoleKey): Promise<void> {
 <template>
   <div class="u-col u-gap-1">
     <div class="u-flex u-gap-1" style="align-items: center; flex-wrap: wrap" role="group" :aria-label="`Default roles for ${connectionName || connectionId}`">
-      <Button
+      <ToggleButton
         v-for="role in CONNECTION_ROLE_DEFS"
         :key="role.value"
+        :model-value="isAssigned(role.value)"
         size="small"
-        :text="!isAssigned(role.value)"
-        :outlined="isAssigned(role.value)"
-        :severity="isAssigned(role.value) ? 'warn' : 'secondary'"
         :aria-label="labelFor(role.value, role.label)"
-        :aria-pressed="isAssigned(role.value)"
         v-tooltip.top="labelFor(role.value, role.label) + (role.pair ? ' (party reply + generation written together)' : '')"
-        :loading="busyRole === role.value"
         :disabled="busyRole !== null && busyRole !== role.value"
-        @click="toggleRole(role.value)"
+        @update:model-value="() => toggleRole(role.value)"
       >
-        <template #icon>
-          <StarFillIcon v-if="isAssigned(role.value)" aria-hidden="true" />
-          <StarIcon v-else aria-hidden="true" />
-        </template>
+        <ProgressSpinner
+          v-if="busyRole === role.value"
+          style="width: 0.85rem; height: 0.85rem"
+          stroke-width="3"
+        />
+        <StarFillIcon v-else-if="isAssigned(role.value)" width="14" height="14" aria-hidden="true" />
+        <StarIcon v-else width="14" height="14" aria-hidden="true" />
         <span v-if="!compact" style="margin-left: 0.25rem">{{ role.label }}</span>
-      </Button>
+      </ToggleButton>
     </div>
     <Message v-if="errorText" severity="error" :closable="false" size="small" role="alert">
       {{ errorText }}

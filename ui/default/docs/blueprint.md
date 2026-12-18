@@ -14,7 +14,7 @@
 | `contracts/` | `zod` only | app code |
 | `components/ui/` | openvue packages, `design/` | `sync/`, `stores/`, `views/` |
 
-- **Checks (project `scripts/` via `npm run verify`):** boundary lint; wrapper allowlist; inverted dependency manifest (every runtime dependency imported under `src/`); contract check (`contract-check.mjs` verifies generated contracts from `docs/generated/http-contract.json` via `gen-contracts.mjs` -> `src/contracts/wire.generated.ts`, route/query/stream parity, strict request schemas; TS types `z.infer` from Zod); mock smoke (`mock-smoke.mjs` strict request/response + fixture/validator negative checks).
+- **Checks (project `scripts/` via `npm run verify`):** boundary lint; wrapper allowlist; vendor primitive guard (`check-vendor.mjs` flags raw details/select/textarea/input/file and hand-rolled `role="listbox"` outside `scripts/vendor-allowlist.json`); inverted dependency manifest (every runtime dependency imported under `src/`); contract check (`contract-check.mjs` verifies generated contracts from `docs/generated/http-contract.json` via `gen-contracts.mjs` -> `src/contracts/wire.generated.ts`, route/query/stream parity, strict request schemas; TS types `z.infer` from Zod); mock smoke (`mock-smoke.mjs` strict request/response + fixture/validator negative checks).
 
 ## 2. Folder tree
 

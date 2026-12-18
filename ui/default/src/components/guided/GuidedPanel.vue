@@ -567,10 +567,15 @@ const briefDisplay = computed(() => truncateText(brief.value, 140));
                 Context includes {{ guided.acceptedCount }} accepted result(s) projected into the
                 host draft.
               </span>
-              <details v-if="host.draft" class="guided-raw-details">
-                <summary>Host draft JSON</summary>
+              <Fieldset
+                v-if="host.draft"
+                legend="Host draft JSON"
+                :toggleable="true"
+                :collapsed="true"
+                class="guided-raw-details"
+              >
                 <pre>{{ hostDraftText }}</pre>
-              </details>
+              </Fieldset>
             </template>
             <span v-else class="u-muted">Finish requires a host draft to merge into.</span>
           </div>
@@ -670,18 +675,22 @@ const briefDisplay = computed(() => truncateText(brief.value, 140));
               Template: {{ guided.preview.data.template_source }} - Schema:
               {{ guided.preview.data.schema_source }}
             </span>
-            <details
+            <Fieldset
               v-if="guided.preview.data.prompt"
+              legend="Rendered prompt"
+              :toggleable="true"
+              :collapsed="true"
               class="guided-raw-details"
             >
-              <summary>Rendered prompt</summary>
               <pre>{{ guided.preview.data.prompt }}</pre>
-            </details>
-            <details
+            </Fieldset>
+            <Fieldset
               v-if="guided.preview.data.blocks && guided.preview.data.blocks.length > 0"
+              :legend="`Preview blocks (${guided.preview.data.blocks.length})`"
+              :toggleable="true"
+              :collapsed="true"
               class="guided-raw-details"
             >
-              <summary>Preview blocks ({{ guided.preview.data.blocks.length }})</summary>
               <ul class="guided-block-list">
                 <li
                   v-for="(block, index) in guided.preview.data.blocks"
@@ -695,7 +704,7 @@ const briefDisplay = computed(() => truncateText(brief.value, 140));
                   <div v-if="block.text" class="guided-block-text">{{ block.text }}</div>
                 </li>
               </ul>
-            </details>
+            </Fieldset>
           </div>
         </div>
 
@@ -813,9 +822,6 @@ const briefDisplay = computed(() => truncateText(brief.value, 140));
 .guided-raw-details {
   font-size: 0.75rem;
   min-width: 0;
-}
-.guided-raw-details summary {
-  cursor: pointer;
 }
 .guided-raw-details pre {
   margin: 0.3rem 0 0;

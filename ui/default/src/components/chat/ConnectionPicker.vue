@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
-import { Select, useToast } from 'openvue';
+import { Message, Select, useToast } from 'openvue';
 import { useChatStore, useSettingsStore } from '@/stores';
 import { chatConnections } from '@/components/collections/collection-helpers';
 import {
@@ -97,28 +97,31 @@ function onWarningKeydown(event: KeyboardEvent): void {
     >
       {{ resolution.lockReason }}
     </div>
-    <div
+    <Message
       v-if="resolution.warning"
-      class="connection-picker__warning"
+      severity="warn"
+      :closable="false"
+      size="small"
       role="alert"
-      @keydown="onWarningKeydown"
     >
-      <span>{{ resolution.warning }}</span>
-      <RouterLink
-        v-if="resolution.validity === 'missing'"
-        :to="rolesLink"
-        class="connection-picker__link"
-      >
-        Configure Normal chat role
-      </RouterLink>
-      <RouterLink
-        v-else
-        :to="effectiveLink"
-        class="connection-picker__link"
-      >
-        Open connection editor
-      </RouterLink>
-    </div>
+      <div class="u-flex u-gap-2" style="flex-wrap: wrap; align-items: center" @keydown="onWarningKeydown">
+        <span>{{ resolution.warning }}</span>
+        <RouterLink
+          v-if="resolution.validity === 'missing'"
+          :to="rolesLink"
+          class="connection-picker__link"
+        >
+          Configure Normal chat role
+        </RouterLink>
+        <RouterLink
+          v-else
+          :to="effectiveLink"
+          class="connection-picker__link"
+        >
+          Open connection editor
+        </RouterLink>
+      </div>
+    </Message>
   </div>
 </template>
 
@@ -135,16 +138,5 @@ function onWarningKeydown(event: KeyboardEvent): void {
 }
 .connection-picker__lock {
   font-size: 0.72rem;
-}
-.connection-picker__warning {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  align-items: center;
-  padding: 0.25rem 0.4rem;
-  border-radius: 6px;
-  border: 1px solid var(--p-message-warn-border-color, rgba(180, 130, 20, 0.45));
-  background: var(--p-message-warn-background, rgba(180, 130, 20, 0.12));
-  font-size: 0.76rem;
 }
 </style>

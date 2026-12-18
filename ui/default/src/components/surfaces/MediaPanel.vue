@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { Button, Message, Skeleton } from 'openvue';
+import { Button, Message, Panel, Skeleton } from 'openvue';
 import { useChatStore, useMediaStore } from '@/stores';
 import type { SurfaceContext } from '@/surfaces';
 import ImageCard from '../media/ImageCard.vue';
@@ -38,6 +38,10 @@ function isCollapsed(key: string): boolean {
 
 function toggleGroup(key: string): void {
   media.toggleTurnGroup(key);
+}
+
+function setGroupCollapsed(key: string, collapsed: boolean): void {
+  if (isCollapsed(key) !== collapsed) toggleGroup(key);
 }
 
 function openTurn(group: ReturnType<typeof groupImagesByTurn>[number]): void {
@@ -137,25 +141,24 @@ watch(
       </div>
 
       <template v-else>
-        <section
+        <Panel
           v-for="group in groups"
           :key="group.key"
-          class="media-panel-group u-col u-gap-2"
-          :aria-label="groupTitle(group)"
+          class="media-panel-group"
+          :header="groupTitle(group)"
+          :toggleable="true"
+          :collapsed="isCollapsed(group.key)"
+          @update:collapsed="(collapsed: boolean) => setGroupCollapsed(group.key, collapsed)"
         >
-          <header class="u-flex u-gap-2" style="align-items: center; justify-content: space-between">
-            <button
-              type="button"
-              class="media-panel-toggle u-flex u-gap-2"
-              :aria-expanded="!isCollapsed(group.key)"
-              :aria-label="`${isCollapsed(group.key) ? 'Expand' : 'Collapse'} ${groupTitle(group)}`"
-              @click="toggleGroup(group.key)"
-            >
+          <template #header>
+            <div class="u-flex u-gap-2" style="align-items: baseline; min-width: 0">
               <strong class="u-truncate" style="font-size: 0.85rem">{{ groupTitle(group) }}</strong>
               <span class="u-muted" style="font-size: 0.75rem">
                 {{ group.images.length }} image{{ group.images.length === 1 ? '' : 's' }}
               </span>
-            </button>
+            </div>
+          </template>
+          <template #icons>
             <Button
               v-if="group.turnOrdinal !== null"
               label="Open turn"
@@ -163,9 +166,9 @@ watch(
               text
               @click="openTurn(group)"
             />
-          </header>
+          </template>
 
-          <div v-if="!isCollapsed(group.key)" class="media-panel-grid">
+          <div class="media-panel-grid">
             <ImageCard
               v-for="image in group.images"
               :key="image.id"
@@ -174,7 +177,7 @@ watch(
               :group="variantGroupFor(image, group.images)"
             />
           </div>
-        </section>
+        </Panel>
 
         <div v-if="chat.hasMoreImages" ref="sentinel" class="u-flex u-gap-2" style="justify-content: center; padding: 0.5rem">
           <Skeleton v-if="chat.olderImagesLoading" width="6rem" height="1rem" />
@@ -202,25 +205,7 @@ watch(
   font-size: 0.85rem;
 }
 .media-panel-group {
-  padding: 0.5rem;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  border-radius: 8px;
   min-width: 0;
-}
-.media-panel-toggle {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  padding: 0.25rem;
-  min-height: 2rem;
-  align-items: center;
-  font: inherit;
-  min-width: 0;
-}
-.media-panel-toggle:focus-visible {
-  outline: 2px solid var(--p-primary-color, currentColor);
-  outline-offset: 2px;
 }
 .media-panel-grid {
   display: grid;

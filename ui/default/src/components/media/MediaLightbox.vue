@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Button, Dialog, ProgressSpinner, Skeleton } from 'openvue';
+import { Button, Dialog, Message, ProgressSpinner, Skeleton } from 'openvue';
 import {
   AngleLeftIcon,
   AngleRightIcon,
@@ -313,12 +313,16 @@ watch(
               border-radius="8px"
             />
           </div>
-          <div v-else class="media-lightbox-placeholder u-col" role="alert">
-            <span>Image unavailable (missing or failed to load).</span>
-            <div class="u-flex u-gap-2">
-              <Button label="Retry load" size="small" @click="retryLoad" />
-              <Button label="Inspect" size="small" text @click="openInspector" />
-            </div>
+          <div v-else class="media-lightbox-placeholder u-col">
+            <Message severity="error" :closable="false" role="alert">
+              <div class="u-col u-gap-2" style="align-items: center">
+                <span>Image unavailable (missing or failed to load).</span>
+                <div class="u-flex u-gap-2">
+                  <Button label="Retry load" size="small" @click="retryLoad" />
+                  <Button label="Inspect" size="small" text @click="openInspector" />
+                </div>
+              </div>
+            </Message>
           </div>
         </template>
 
@@ -336,11 +340,15 @@ watch(
           <span>{{ imageStatusLabel(current.status) }}...</span>
         </div>
 
-        <div v-else-if="current.status === 'error'" class="media-lightbox-placeholder u-col" role="alert">
-          <span>{{ current.error ?? 'Image generation failed' }}</span>
-          <div class="u-flex u-gap-2">
-            <Button label="Inspect" size="small" @click="openInspector" />
-          </div>
+        <div v-else-if="current.status === 'error'" class="media-lightbox-placeholder u-col">
+          <Message severity="error" :closable="false" role="alert">
+            <div class="u-col u-gap-2" style="align-items: center">
+              <span>{{ current.error ?? 'Image generation failed' }}</span>
+              <div class="u-flex u-gap-2">
+                <Button label="Inspect" size="small" @click="openInspector" />
+              </div>
+            </div>
+          </Message>
         </div>
 
         <div v-else class="media-lightbox-placeholder u-col">

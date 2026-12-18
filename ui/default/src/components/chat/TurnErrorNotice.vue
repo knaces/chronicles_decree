@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Button, useToast } from 'openvue';
+import { Button, Message, useToast } from 'openvue';
 import { ExclamationTriangleIcon, RefreshIcon, TimesIcon } from '@/design';
 import { useChatStore } from '@/stores';
 
@@ -77,132 +77,146 @@ async function discardFailed(seq: number | undefined): Promise<void> {
 
 <template>
   <div class="turn-errors u-col u-gap-2" aria-live="polite">
-    <div v-if="busyError" class="turn-error turn-error--busy u-flex u-gap-2" role="alert">
-      <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="turn-error__icon" />
-      <div class="u-col u-gap-1 u-grow">
-        <strong>Generation in progress</strong>
-        <span class="turn-error__detail">
-          Another generation is active for this chat. Refresh to sync the latest state.
-        </span>
-      </div>
-      <div class="u-flex u-gap-1 turn-error__actions">
-        <Button size="small" text label="Refresh" :loading="chat.resyncing" @click="refresh">
-          <template #icon>
-            <RefreshIcon width="14" height="14" aria-hidden="true" />
-          </template>
-        </Button>
-        <Button
-          size="small"
-          text
-          aria-label="Dismiss generation in progress notice"
-          v-tooltip.top="'Dismiss'"
-          @click="dismissActionError"
-        >
-          <TimesIcon width="14" height="14" aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
-
-    <div v-if="jobError" class="turn-error u-flex u-gap-2" role="alert">
-      <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="turn-error__icon" />
-      <div class="u-col u-gap-1 u-grow">
-        <strong>Generation failed</strong>
-        <span class="turn-error__detail">{{ jobError.message }}</span>
-        <span class="u-flex u-gap-2 turn-error__meta">
-          <span v-if="jobError.code" class="u-muted">code: {{ jobError.code }}</span>
-          <span v-if="jobError.retryAttempt > 1" class="u-muted">
-            attempt: {{ jobError.retryAttempt }}
+    <Message v-if="busyError" severity="warn" :closable="false" role="alert">
+      <div class="u-flex u-gap-2" style="align-items: flex-start">
+        <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="turn-error__icon" />
+        <div class="u-col u-gap-1 u-grow">
+          <strong>Generation in progress</strong>
+          <span class="turn-error__detail">
+            Another generation is active for this chat. Refresh to sync the latest state.
           </span>
-          <span v-if="jobError.requestId" class="u-flex u-gap-1 turn-error__request">
-            <span class="u-muted">request: <code>{{ jobError.requestId }}</code></span>
-            <Button
-              size="small"
-              text
-              aria-label="Copy request id"
-              v-tooltip.top="'Copy request id'"
-              @click="copyRequestId(jobError.requestId)"
-            >
-              Copy
-            </Button>
-          </span>
-        </span>
-        <ul v-if="jobError.attemptErrors.length > 0" class="turn-error__attempts">
-          <li v-for="(entry, index) in jobError.attemptErrors" :key="index">
-            {{ entry.stage }}<template v-if="entry.code"> ({{ entry.code }})</template>:
-            {{ entry.message || 'attempt failed' }}
-          </li>
-        </ul>
-      </div>
-      <div class="u-flex u-gap-1 turn-error__actions">
-        <Button size="small" text label="Refresh" :loading="chat.resyncing" @click="refresh">
-          <template #icon>
-            <RefreshIcon width="14" height="14" aria-hidden="true" />
-          </template>
-        </Button>
-        <Button
-          size="small"
-          text
-          label="Dismiss"
-          aria-label="Dismiss generation error"
-          @click="dismissJobError"
-        >
-          <template #icon>
+        </div>
+        <div class="u-flex u-gap-1 turn-error__actions">
+          <Button size="small" text label="Refresh" :loading="chat.resyncing" @click="refresh">
+            <template #icon>
+              <RefreshIcon width="14" height="14" aria-hidden="true" />
+            </template>
+          </Button>
+          <Button
+            size="small"
+            text
+            aria-label="Dismiss generation in progress notice"
+            v-tooltip.top="'Dismiss'"
+            @click="dismissActionError"
+          >
             <TimesIcon width="14" height="14" aria-hidden="true" />
-          </template>
-        </Button>
+          </Button>
+        </div>
       </div>
-    </div>
+    </Message>
 
-    <div v-for="row in failedRows" :key="row.seq ?? row.messageKey" class="turn-error u-flex u-gap-2" role="alert">
-      <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="turn-error__icon" />
-      <div class="u-col u-gap-1 u-grow">
-        <strong>Pending {{ row.actionType ?? 'request' }} paused</strong>
-        <span class="turn-error__detail">
-          {{ row.error?.message ?? 'The request failed permanently; the queue is paused until retried or discarded.' }}
-        </span>
-        <span v-if="row.error?.code" class="u-muted" style="font-size: 0.78rem">
-          code: {{ row.error.code }}
-        </span>
-      </div>
-      <div class="u-flex u-gap-1 turn-error__actions">
-        <Button size="small" label="Retry" @click="retryFailed(row.seq)" />
-        <Button size="small" severity="secondary" outlined label="Discard" @click="discardFailed(row.seq)" />
-      </div>
-    </div>
-
-    <div v-if="actionError" class="turn-error u-flex u-gap-2" role="alert">
-      <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="turn-error__icon" />
-      <div class="u-col u-gap-1 u-grow">
-        <strong>Action failed</strong>
-        <span class="turn-error__detail">{{ actionError.message }}</span>
-        <span v-if="actionError.code || actionError.requestId" class="u-flex u-gap-2 turn-error__meta">
-          <span v-if="actionError.code" class="u-muted">code: {{ actionError.code }}</span>
-          <span v-if="actionError.requestId" class="u-flex u-gap-1 turn-error__request">
-            <span class="u-muted">request: <code>{{ actionError.requestId }}</code></span>
-            <Button
-              size="small"
-              text
-              aria-label="Copy request id"
-              v-tooltip.top="'Copy request id'"
-              @click="copyRequestId(actionError.requestId)"
-            >
-              Copy
-            </Button>
+    <Message v-if="jobError" severity="error" :closable="false" role="alert">
+      <div class="u-flex u-gap-2" style="align-items: flex-start">
+        <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="turn-error__icon" />
+        <div class="u-col u-gap-1 u-grow">
+          <strong>Generation failed</strong>
+          <span class="turn-error__detail">{{ jobError.message }}</span>
+          <span class="u-flex u-gap-2 turn-error__meta">
+            <span v-if="jobError.code" class="u-muted">code: {{ jobError.code }}</span>
+            <span v-if="jobError.retryAttempt > 1" class="u-muted">
+              attempt: {{ jobError.retryAttempt }}
+            </span>
+            <span v-if="jobError.requestId" class="u-flex u-gap-1 turn-error__request">
+              <span class="u-muted">request: <code>{{ jobError.requestId }}</code></span>
+              <Button
+                size="small"
+                text
+                aria-label="Copy request id"
+                v-tooltip.top="'Copy request id'"
+                @click="copyRequestId(jobError.requestId)"
+              >
+                Copy
+              </Button>
+            </span>
           </span>
-        </span>
+          <ul v-if="jobError.attemptErrors.length > 0" class="turn-error__attempts">
+            <li v-for="(entry, index) in jobError.attemptErrors" :key="index">
+              {{ entry.stage }}<template v-if="entry.code"> ({{ entry.code }})</template>:
+              {{ entry.message || 'attempt failed' }}
+            </li>
+          </ul>
+        </div>
+        <div class="u-flex u-gap-1 turn-error__actions">
+          <Button size="small" text label="Refresh" :loading="chat.resyncing" @click="refresh">
+            <template #icon>
+              <RefreshIcon width="14" height="14" aria-hidden="true" />
+            </template>
+          </Button>
+          <Button
+            size="small"
+            text
+            label="Dismiss"
+            aria-label="Dismiss generation error"
+            @click="dismissJobError"
+          >
+            <template #icon>
+              <TimesIcon width="14" height="14" aria-hidden="true" />
+            </template>
+          </Button>
+        </div>
       </div>
-      <div class="u-flex u-gap-1 turn-error__actions">
-        <Button
-          size="small"
-          text
-          aria-label="Dismiss action error"
-          v-tooltip.top="'Dismiss'"
-          @click="dismissActionError"
-        >
-          <TimesIcon width="14" height="14" aria-hidden="true" />
-        </Button>
+    </Message>
+
+    <Message
+      v-for="row in failedRows"
+      :key="row.seq ?? row.messageKey"
+      severity="error"
+      :closable="false"
+      role="alert"
+    >
+      <div class="u-flex u-gap-2" style="align-items: flex-start">
+        <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="turn-error__icon" />
+        <div class="u-col u-gap-1 u-grow">
+          <strong>Pending {{ row.actionType ?? 'request' }} paused</strong>
+          <span class="turn-error__detail">
+            {{ row.error?.message ?? 'The request failed permanently; the queue is paused until retried or discarded.' }}
+          </span>
+          <span v-if="row.error?.code" class="u-muted" style="font-size: 0.78rem">
+            code: {{ row.error.code }}
+          </span>
+        </div>
+        <div class="u-flex u-gap-1 turn-error__actions">
+          <Button size="small" label="Retry" @click="retryFailed(row.seq)" />
+          <Button size="small" severity="secondary" outlined label="Discard" @click="discardFailed(row.seq)" />
+        </div>
       </div>
-    </div>
+    </Message>
+
+    <Message v-if="actionError" severity="error" :closable="false" role="alert">
+      <div class="u-flex u-gap-2" style="align-items: flex-start">
+        <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="turn-error__icon" />
+        <div class="u-col u-gap-1 u-grow">
+          <strong>Action failed</strong>
+          <span class="turn-error__detail">{{ actionError.message }}</span>
+          <span v-if="actionError.code || actionError.requestId" class="u-flex u-gap-2 turn-error__meta">
+            <span v-if="actionError.code" class="u-muted">code: {{ actionError.code }}</span>
+            <span v-if="actionError.requestId" class="u-flex u-gap-1 turn-error__request">
+              <span class="u-muted">request: <code>{{ actionError.requestId }}</code></span>
+              <Button
+                size="small"
+                text
+                aria-label="Copy request id"
+                v-tooltip.top="'Copy request id'"
+                @click="copyRequestId(actionError.requestId)"
+              >
+                Copy
+              </Button>
+            </span>
+          </span>
+        </div>
+        <div class="u-flex u-gap-1 turn-error__actions">
+          <Button
+            size="small"
+            text
+            aria-label="Dismiss action error"
+            v-tooltip.top="'Dismiss'"
+            @click="dismissActionError"
+          >
+            <TimesIcon width="14" height="14" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+    </Message>
   </div>
 </template>
 
@@ -210,25 +224,10 @@ async function discardFailed(seq: number | undefined): Promise<void> {
 .turn-errors {
   padding: 0.25rem 0;
 }
-.turn-error {
-  align-items: flex-start;
-  padding: 0.5rem 0.75rem;
-  border-radius: 6px;
-  border: 1px solid var(--p-message-error-border-color, rgba(220, 38, 38, 0.4));
-  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
-  font-size: 0.875rem;
-}
-.turn-error--busy {
-  border-color: var(--p-message-warn-border-color, rgba(202, 138, 4, 0.45));
-  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
-}
 .turn-error__icon {
   flex: none;
   margin-top: 0.15rem;
   color: var(--p-message-error-color, #b91c1c);
-}
-.turn-error--busy .turn-error__icon {
-  color: var(--p-message-warn-color, #a16207);
 }
 .turn-error__detail {
   word-break: break-word;

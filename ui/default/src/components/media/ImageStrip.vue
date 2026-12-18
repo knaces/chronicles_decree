@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { Button, Tag } from 'openvue';
+import { Panel, Tag } from 'openvue';
 import { useChatStore, useMediaStore, type ImageRow } from '@/stores';
 import ImageCard from './ImageCard.vue';
 import {
@@ -75,15 +75,17 @@ watch(
 </script>
 
 <template>
-  <div v-if="items.length > 0" class="image-strip u-col u-gap-2">
-    <div v-if="!expanded" class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-      <button
-        type="button"
-        class="image-strip-toggle u-flex u-gap-1"
-        :aria-expanded="false"
-        :aria-label="`Show ${summaryText}`"
-        @click="expanded = true"
-      >
+  <Panel
+    v-if="items.length > 0"
+    class="image-strip"
+    :header="`Images: ${summaryText}`"
+    :toggleable="true"
+    :collapsed="!expanded"
+    :toggle-button-props="{ ariaLabel: expanded ? `Collapse images: ${summaryText}` : `Show ${summaryText}` }"
+    @update:collapsed="(collapsed: boolean) => { expanded = !collapsed; }"
+  >
+    <template #header>
+      <div v-if="!expanded" class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
         <span v-for="image in visibleThumbs" :key="image.id" class="image-strip-thumb">
           <img
             v-if="thumbUrl(image)"
@@ -93,21 +95,12 @@ watch(
           <span v-else class="image-strip-thumb-status">{{ imageStatusLabel(image.status) }}</span>
         </span>
         <span v-if="extraCount > 0" class="image-strip-more">+{{ extraCount }}</span>
-      </button>
-      <span class="u-muted" style="font-size: 0.78rem">{{ summaryText }}</span>
-    </div>
-
-    <div v-else class="image-strip-expanded u-col u-gap-2">
-      <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between">
-        <span class="u-muted" style="font-size: 0.8rem">{{ summaryText }}</span>
-        <Button
-          label="Collapse images"
-          size="small"
-          text
-          :aria-expanded="true"
-          @click="expanded = false"
-        />
+        <span class="u-muted" style="font-size: 0.78rem">{{ summaryText }}</span>
       </div>
+      <span v-else class="u-muted" style="font-size: 0.8rem">{{ summaryText }}</span>
+    </template>
+
+    <div v-if="expanded" class="image-strip-expanded u-col u-gap-2">
       <div class="image-strip-grid">
         <ImageCard
           v-for="image in items"
@@ -126,28 +119,12 @@ watch(
         <Tag v-if="counts.failed > 0" :value="`${counts.failed} failed`" severity="danger" />
       </div>
     </div>
-  </div>
+  </Panel>
 </template>
 
 <style scoped>
 .image-strip {
   min-width: 0;
-}
-.image-strip-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.2rem;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  border-radius: 8px;
-  background: var(--p-content-background, transparent);
-  color: inherit;
-  cursor: pointer;
-  min-height: 2.5rem;
-}
-.image-strip-toggle:focus-visible {
-  outline: 2px solid var(--p-primary-color, currentColor);
-  outline-offset: 2px;
 }
 .image-strip-thumb {
   width: 2.25rem;

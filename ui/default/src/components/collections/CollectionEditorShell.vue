@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Button, Dialog, Message, Tag } from 'openvue';
+import { useConfirmAction } from '@/composables/useConfirmAction';
 import type { CollectionDraft, UiError } from '@/stores';
 import {
   focusFirstInvalid,
@@ -69,12 +70,12 @@ const emit = defineEmits<{
   (event: 'update:activeSection', section: string): void;
 }>();
 
+const confirmAction = useConfirmAction();
 const now = ref(Date.now());
 let clock: ReturnType<typeof setInterval> | null = null;
 const attempted = ref(false);
 const cancelGuardOpen = ref(false);
 const closeAfterSave = ref(false);
-const deleteOpen = ref(false);
 const copiedRequestId = ref(false);
 
 const status = computed(() => saveStatusFor(props.draft, now.value));
@@ -153,9 +154,16 @@ function onEscape(): void {
   if (props.draft.dirty && !props.draft.saving) requestCancel();
 }
 
-function confirmDelete(): void {
-  deleteOpen.value = false;
-  emit('delete');
+function requestDelete(): void {
+  const destructive = props.destructive;
+  if (!destructive || destructive.disabled || props.commandBusy) return;
+  confirmAction({
+    header: destructive.confirmTitle,
+    message: [destructive.confirmMessage, destructive.note].filter(Boolean).join(' '),
+    acceptLabel: destructive.label,
+    destructive: true,
+    accept: () => emit('delete'),
+  });
 }
 
 async function copyRequestId(): Promise<void> {
@@ -364,7 +372,7 @@ onBeforeUnmount(() => {
           outlined
           :disabled="destructive.disabled || commandBusy"
           :title="destructive.disabledReason"
-          @click="deleteOpen = true"
+          @click="requestDelete"
         />
       </div>
 
@@ -408,30 +416,6 @@ onBeforeUnmount(() => {
       </template>
     </Dialog>
 
-    <Dialog
-      v-if="destructive"
-      :visible="deleteOpen"
-      modal
-      :header="destructive.confirmTitle"
-      :style="{ width: 'min(32rem, 92vw)' }"
-      @update:visible="(value: boolean) => { deleteOpen = value; }"
-    >
-      <div class="u-col u-gap-2">
-        <p style="margin: 0">{{ destructive.confirmMessage }}</p>
-        <p v-if="destructive.note" class="u-muted" style="margin: 0">{{ destructive.note }}</p>
-      </div>
-      <template #footer>
-        <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">
-          <Button label="Cancel" severity="secondary" text @click="deleteOpen = false" />
-          <Button
-            :label="destructive.label"
-            severity="danger"
-            :loading="commandBusy"
-            @click="confirmDelete"
-          />
-        </div>
-      </template>
-    </Dialog>
   </div>
 </template>
 

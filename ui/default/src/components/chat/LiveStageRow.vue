@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Avatar, Badge, Skeleton } from 'openvue';
+import { Avatar, Badge, Message, Skeleton } from 'openvue';
 import type { LiveStageVM } from '@/stores';
 import { useChatStore } from '@/stores';
 import { renderMarkdown } from './markdown';
@@ -112,10 +112,10 @@ function sectionCaret(index: number, complete: boolean): boolean {
       </div>
     </template>
 
-    <div v-if="isError" class="live-row__error" role="alert">
+    <Message v-if="isError" severity="error" :closable="false" size="small" role="alert">
       {{ props.stage.error || 'This response stage failed.' }}
       <span v-if="props.stage.code" class="u-muted"> ({{ props.stage.code }})</span>
-    </div>
+    </Message>
   </article>
 </template>
 
@@ -155,13 +155,5 @@ function sectionCaret(index: number, complete: boolean): boolean {
 .live-row__section-speaker {
   font-size: 0.8rem;
   font-weight: 600;
-}
-.live-row__error {
-  padding: 0.4rem 0.5rem;
-  border-radius: 4px;
-  border: 1px solid var(--p-message-error-border-color, rgba(220, 38, 38, 0.4));
-  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
-  color: var(--p-message-error-color, #991b1b);
-  font-size: 0.85rem;
 }
 </style>

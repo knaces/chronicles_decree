@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
-import { Avatar, Badge, Button, Checkbox, Popover, Textarea } from 'openvue';
+import { Avatar, Badge, Button, Checkbox, Message, Popover, Textarea } from 'openvue';
 import { useChatStore, type Row } from '@/stores';
 import { renderMarkdown } from './markdown';
 import {
@@ -191,9 +191,9 @@ function onEditKeydown(event: KeyboardEvent): void {
         />
         <span class="u-muted message-card__edit-hint">Ctrl+Enter saves, Esc cancels</span>
       </div>
-      <p v-if="editError || rowError" class="message-card__error" role="alert">
+      <Message v-if="editError || rowError" severity="error" :closable="false" size="small" role="alert">
         {{ editError || rowError }}
-      </p>
+      </Message>
     </div>
     <div v-else class="chat-md message-card__body" v-html="bodyHtml" />
 
@@ -209,7 +209,9 @@ function onEditKeydown(event: KeyboardEvent): void {
       @step-variant="(delta: -1 | 1) => emit('step-variant', delta)"
       @remove-variant="() => emit('remove-variant')"
     />
-    <p v-if="!editing && rowError" class="message-card__error" role="alert">{{ rowError }}</p>
+    <Message v-if="!editing && rowError" severity="error" :closable="false" size="small" role="alert">
+      {{ rowError }}
+    </Message>
   </article>
 </template>
 
@@ -279,11 +281,6 @@ function onEditKeydown(event: KeyboardEvent): void {
 }
 .message-card__edit-hint {
   font-size: 0.72rem;
-}
-.message-card__error {
-  margin: 0;
-  color: var(--p-message-error-color, #b91c1c);
-  font-size: 0.82rem;
 }
 .message-card__select-hint {
   font-size: 0.72rem;

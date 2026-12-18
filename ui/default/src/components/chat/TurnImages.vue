@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Button, Skeleton, useToast } from 'openvue';
-import { ChevronDownIcon, ChevronRightIcon, EyeIcon, RefreshIcon } from '@/design';
+import { Button, Message, Panel, Skeleton, useToast } from 'openvue';
+import { EyeIcon, RefreshIcon } from '@/design';
 import { useChatStore, useMediaStore, type ImageRow } from '@/stores';
 
 const props = defineProps<{
@@ -70,10 +70,6 @@ async function regenerate(image: ImageRow): Promise<void> {
   }
 }
 
-function toggleExpanded(): void {
-  expanded.value = !expanded.value;
-}
-
 function expand(): void {
   expanded.value = true;
 }
@@ -97,54 +93,53 @@ function statusLabel(status: ImageRow['status']): string {
 </script>
 
 <template>
-  <section v-if="sortedImages.length > 0" class="turn-images" aria-label="Turn images">
-    <div class="u-flex u-gap-2 turn-images__header">
-      <Button
-        size="small"
-        text
-        :aria-expanded="expanded"
-        :aria-label="expanded ? 'Collapse images' : 'Expand images'"
-        @click="toggleExpanded"
-      >
-        <ChevronDownIcon v-if="expanded" width="14" height="14" aria-hidden="true" />
-        <ChevronRightIcon v-else width="14" height="14" aria-hidden="true" />
-        <span>Images ({{ sortedImages.length }})</span>
-      </Button>
-    </div>
-
-    <div v-if="!expanded" class="turn-images__strip u-flex u-gap-2" role="list">
-      <div
-        v-for="image in sortedImages"
-        :key="image.id"
-        class="turn-images__thumb"
-        role="listitem"
-      >
-        <template v-if="image.status === 'ready' && !isBroken(image.id)">
-          <img
-            v-if="urlFor(image)"
-            :src="urlFor(image) ?? ''"
-            :alt="image.prompt || 'Generated image'"
-            class="turn-images__thumb-img"
-            @click="openLightbox(image)"
-            @error="onImageError(image.id)"
-          />
-        </template>
-        <template v-else-if="image.status === 'queued' || image.status === 'generating'">
-          <Skeleton width="3rem" height="3rem" border-radius="4px" />
-        </template>
-        <button
-          v-else
-          type="button"
-          class="turn-images__thumb-placeholder"
-          :aria-label="`Image ${statusLabel(image.status)}`"
-          @click="expand"
-        >
-          {{ image.status === 'error' ? '!' : image.status === 'cancelled' ? '-' : '?' }}
-        </button>
+  <Panel
+    v-if="sortedImages.length > 0"
+    class="turn-images"
+    :header="`Images (${sortedImages.length})`"
+    :toggleable="true"
+    :collapsed="!expanded"
+    :toggle-button-props="{ ariaLabel: expanded ? 'Collapse images' : 'Expand images' }"
+    @update:collapsed="(collapsed: boolean) => { expanded = !collapsed; }"
+  >
+    <template #header>
+      <div class="u-col u-gap-2" style="min-width: 0">
+        <span style="font-size: 0.85rem; font-weight: 600">Images ({{ sortedImages.length }})</span>
+        <div v-if="!expanded" class="turn-images__strip u-flex u-gap-2" role="list">
+          <div
+            v-for="image in sortedImages"
+            :key="image.id"
+            class="turn-images__thumb"
+            role="listitem"
+          >
+            <template v-if="image.status === 'ready' && !isBroken(image.id)">
+              <img
+                v-if="urlFor(image)"
+                :src="urlFor(image) ?? ''"
+                :alt="image.prompt || 'Generated image'"
+                class="turn-images__thumb-img"
+                @click="openLightbox(image)"
+                @error="onImageError(image.id)"
+              />
+            </template>
+            <template v-else-if="image.status === 'queued' || image.status === 'generating'">
+              <Skeleton width="3rem" height="3rem" border-radius="4px" />
+            </template>
+            <button
+              v-else
+              type="button"
+              class="turn-images__thumb-placeholder"
+              :aria-label="`Image ${statusLabel(image.status)}`"
+              @click="expand"
+            >
+              {{ image.status === 'error' ? '!' : image.status === 'cancelled' ? '-' : '?' }}
+            </button>
+          </div>
+        </div>
       </div>
-    </div>
+    </template>
 
-    <div v-else class="turn-images__grid">
+    <div class="turn-images__grid">
       <article
         v-for="image in sortedImages"
         :key="image.id"
@@ -186,23 +181,26 @@ function statusLabel(status: ImageRow['status']): string {
           </div>
           <div
             v-else
-            class="turn-images__placeholder turn-images__placeholder--error u-col u-gap-2"
-            role="alert"
+            class="turn-images__placeholder u-col u-gap-2"
           >
-            <span>
-              {{
-                image.status === 'error'
-                  ? image.error || 'Image generation failed.'
-                  : 'Image was cancelled.'
-              }}
-            </span>
-            <div class="u-flex u-gap-2">
-              <Button size="small" text label="Regenerate" @click="regenerate(image)">
-                <template #icon>
-                  <RefreshIcon width="14" height="14" aria-hidden="true" />
-                </template>
-              </Button>
-            </div>
+            <Message severity="error" :closable="false" size="small" role="alert">
+              <div class="u-col u-gap-2">
+                <span>
+                  {{
+                    image.status === 'error'
+                      ? image.error || 'Image generation failed.'
+                      : 'Image was cancelled.'
+                  }}
+                </span>
+                <div class="u-flex u-gap-2">
+                  <Button size="small" text label="Regenerate" @click="regenerate(image)">
+                    <template #icon>
+                      <RefreshIcon width="14" height="14" aria-hidden="true" />
+                    </template>
+                  </Button>
+                </div>
+              </div>
+            </Message>
           </div>
         </div>
 
@@ -228,13 +226,13 @@ function statusLabel(status: ImageRow['status']): string {
               </template>
             </Button>
           </div>
-          <span v-if="imageError(image.id)" class="turn-images__error" role="alert">
+          <Message v-if="imageError(image.id)" severity="error" :closable="false" size="small" role="alert">
             {{ imageError(image.id) }}
-          </span>
+          </Message>
         </div>
       </article>
     </div>
-  </section>
+  </Panel>
 </template>
 
 <style scoped>
@@ -306,18 +304,10 @@ function statusLabel(status: ImageRow['status']): string {
   font-size: 0.85rem;
   text-align: center;
 }
-.turn-images__placeholder--error {
-  border: 1px solid var(--p-message-error-border-color, rgba(220, 38, 38, 0.4));
-  color: var(--p-message-error-color, #991b1b);
-}
 .turn-images__meta {
   font-size: 0.78rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.turn-images__error {
-  color: var(--p-message-error-color, #b91c1c);
-  font-size: 0.8rem;
 }
 </style>

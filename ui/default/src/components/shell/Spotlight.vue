@@ -6,7 +6,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Dialog, InputText, Message } from 'openvue';
+import { Dialog, InputText, Listbox, Message } from 'openvue';
 import { useChatsStore, useJobsStore, useSessionStore, useUiStateStore } from '@/stores';
 import {
   openPageWindow,
@@ -243,6 +243,21 @@ const items = computed<SpotlightItem[]>(() => {
 const filtered = computed(() => filterSpotlightItems(items.value, query.value));
 const sections = computed(() => groupSpotlightItems(filtered.value));
 const flat = computed(() => flattenSpotlightSections(sections.value));
+const listOptions = computed(() =>
+  sections.value.map((section) => ({ group: section.group, items: section.items })),
+);
+const selectedId = computed(() => flat.value[selectedIndex.value]?.id ?? null);
+
+function onListValue(value: unknown): void {
+  if (typeof value !== 'string') return;
+  const item = flat.value.find((entry) => entry.id === value);
+  if (item) runItem(item);
+}
+
+function hoverItem(item: SpotlightItem): void {
+  const index = flat.value.findIndex((entry) => entry.id === item.id);
+  if (index >= 0) selectedIndex.value = index;
+}
 
 watch(query, () => {
   selectedIndex.value = 0;
@@ -289,6 +304,7 @@ function runItem(item: SpotlightItem): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (event.defaultPrevented) return;
   if (event.key === 'ArrowDown') {
     event.preventDefault();
     selectedIndex.value = moveSelection(selectedIndex.value, 1, flat.value.length);
@@ -332,30 +348,41 @@ function onKeydown(event: KeyboardEvent): void {
         autofocus
         style="width: 100%"
       />
-      <div class="spotlight-list u-col" role="listbox" aria-label="Spotlight results">
-        <Message v-if="flat.length === 0" severity="info" :closable="false">
-          No matches for "{{ query }}".
-        </Message>
-        <template v-for="section in sections" :key="section.group">
-          <div class="spotlight-group u-muted">{{ section.group }}</div>
-          <button
-            v-for="item in section.items"
-            :key="item.id"
-            type="button"
-            role="option"
-            class="spotlight-item"
-            :class="{ 'spotlight-item--active': flat.indexOf(item) === selectedIndex }"
-            :aria-selected="flat.indexOf(item) === selectedIndex"
-            @mouseenter="selectedIndex = flat.indexOf(item)"
-            @click="runItem(item)"
-          >
-            <span class="u-truncate">{{ item.label }}</span>
-            <span v-if="item.detail" class="u-muted u-truncate spotlight-detail">
-              {{ item.detail }}
-            </span>
-          </button>
+      <Listbox
+        v-if="flat.length > 0"
+        class="spotlight-list"
+        :model-value="selectedId"
+        :options="listOptions"
+        option-group-label="group"
+        option-group-children="items"
+        option-label="label"
+        option-value="id"
+        data-key="id"
+        :meta-key-selection="true"
+        aria-label="Spotlight results"
+        scroll-height="55vh"
+        @update:model-value="onListValue"
+      >
+        <template #optiongroup="{ option }">
+          <div class="spotlight-group u-muted">{{ option }}</div>
         </template>
-      </div>
+        <template #option="{ option }">
+          <div
+            class="spotlight-item"
+            :class="{ 'spotlight-item--active': flat.indexOf(option) === selectedIndex }"
+            @mouseenter="hoverItem(option)"
+            @click.stop="runItem(option)"
+          >
+            <span class="u-truncate">{{ option.label }}</span>
+            <span v-if="option.detail" class="u-muted u-truncate spotlight-detail">
+              {{ option.detail }}
+            </span>
+          </div>
+        </template>
+      </Listbox>
+      <Message v-else severity="info" :closable="false">
+        No matches for "{{ query }}".
+      </Message>
       <div class="u-flex u-gap-2 u-muted spotlight-footer">
         <span>Up/Down navigate, Enter select, Esc close</span>
         <span>{{ flat.length }} result{{ flat.length === 1 ? '' : 's' }}</span>
@@ -366,12 +393,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 <style scoped>
 .spotlight-list {
-  max-height: 55vh;
-  overflow-y: auto;
-  gap: 0.125rem;
-}
-.spotlight-list > * {
-  flex: 0 0 auto;
+  min-width: 0;
 }
 .spotlight-group {
   padding: 0.5rem 0.5rem 0.25rem;
@@ -386,12 +408,7 @@ function onKeydown(event: KeyboardEvent): void {
   gap: 0.125rem;
   width: 100%;
   padding: 0.45rem 0.5rem;
-  border: 0;
   border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  font: inherit;
   cursor: pointer;
 }
 .spotlight-item:hover,

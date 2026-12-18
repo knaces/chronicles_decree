@@ -244,22 +244,24 @@ function openPayloadPreview(): void {
       <Message v-if="!lastError" severity="info" :closable="false">
         No recorded error in this window.
       </Message>
-      <div v-else class="debug-error u-col u-gap-1">
-        <span style="font-size: 0.82rem; overflow-wrap: anywhere">{{ lastError.message }}</span>
-        <span class="u-muted" style="font-size: 0.75rem">
-          Code: {{ lastError.code }}
-          <template v-if="lastError.status"> - status {{ lastError.status }}</template>
-        </span>
-        <div v-if="lastRequestId" class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-          <span class="u-muted" style="font-size: 0.75rem">Request id: {{ lastRequestId }}</span>
-          <Button
-            label="Copy request id"
-            size="small"
-            text
-            @click="copyValue(lastRequestId, 'Request id')"
-          />
+      <Message v-else severity="error" :closable="false" role="alert">
+        <div class="u-col u-gap-1" style="min-width: 0">
+          <span style="font-size: 0.82rem; overflow-wrap: anywhere">{{ lastError.message }}</span>
+          <span class="u-muted" style="font-size: 0.75rem">
+            Code: {{ lastError.code }}
+            <template v-if="lastError.status"> - status {{ lastError.status }}</template>
+          </span>
+          <div v-if="lastRequestId" class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+            <span class="u-muted" style="font-size: 0.75rem">Request id: {{ lastRequestId }}</span>
+            <Button
+              label="Copy request id"
+              size="small"
+              text
+              @click="copyValue(lastRequestId, 'Request id')"
+            />
+          </div>
         </div>
-      </div>
+      </Message>
     </section>
 
     <section class="u-col u-gap-2" aria-label="Active state dump">
@@ -320,13 +322,6 @@ function openPayloadPreview(): void {
 .debug-dl dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-.debug-error {
-  padding: 0.45rem 0.55rem;
-  border-radius: 7px;
-  border: 1px solid var(--p-message-error-color, rgba(220, 38, 38, 0.5));
-  background: var(--p-message-error-background, rgba(220, 38, 38, 0.06));
-  min-width: 0;
 }
 .debug-json {
   margin: 0;

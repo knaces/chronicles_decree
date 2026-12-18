@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Button, Fieldset, InputText, Tag } from 'openvue';
+import { Button, Fieldset, InputText, Panel, Tag } from 'openvue';
 import { useCollectionsStore } from '@/stores';
 import type { CollectionKind } from '@/stores';
 import type { UniverseLoreEntry } from '@/contracts/wire.generated';
@@ -109,8 +109,12 @@ function moveEntry(index: number, dir: -1 | 1): void {
   expanded.value = null;
 }
 
-function toggle(index: number): void {
-  expanded.value = expanded.value === index ? null : index;
+function onEntryCollapsed(index: number, collapsed: boolean): void {
+  if (collapsed) {
+    if (expanded.value === index) expanded.value = null;
+  } else {
+    expanded.value = index;
+  }
 }
 </script>
 
@@ -123,35 +127,33 @@ function toggle(index: number): void {
       </div>
       <p v-if="entries.length === 0" class="u-muted" style="margin: 0">{{ emptyText }}</p>
 
-      <div
+      <Panel
         v-for="(entry, index) in entries"
         :key="index"
-        class="u-col u-gap-2"
-        style="border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25)); border-radius: 8px; padding: 0.5rem"
+        :header="typeof entry.key === 'string' && entry.key.trim() ? entry.key : `Entry ${index + 1}`"
+        :toggleable="true"
+        :collapsed="expanded !== index"
+        @update:collapsed="(collapsed: boolean) => onEntryCollapsed(index, collapsed)"
       >
-        <div class="u-flex u-gap-2" style="align-items: flex-end; flex-wrap: wrap">
-          <Button
-            :label="expanded === index ? 'Collapse' : 'Expand'"
-            size="small"
-            severity="secondary"
-            text
-            :aria-expanded="expanded === index"
-            @click="toggle(index)"
-          />
-          <div class="u-col u-gap-1 u-grow" style="min-width: 9rem">
-            <label :for="fieldDomId(`${pathPrefix}.${index}.key`)">
-              Entry key <span aria-hidden="true">*</span>
-            </label>
-            <InputText
-              :id="fieldDomId(`${pathPrefix}.${index}.key`)"
-              :data-field="`${pathPrefix}.${index}.key`"
-              :model-value="typeof entry.key === 'string' ? entry.key : ''"
-              size="small"
-              placeholder="unique key"
-              @update:model-value="(next: string | undefined) => setKey(index, next)"
-            />
+        <template #header>
+          <div class="u-flex u-gap-2 u-grow" style="align-items: flex-end; flex-wrap: wrap">
+            <div class="u-col u-gap-1 u-grow" style="min-width: 9rem">
+              <label :for="fieldDomId(`${pathPrefix}.${index}.key`)">
+                Entry key <span aria-hidden="true">*</span>
+              </label>
+              <InputText
+                :id="fieldDomId(`${pathPrefix}.${index}.key`)"
+                :data-field="`${pathPrefix}.${index}.key`"
+                :model-value="typeof entry.key === 'string' ? entry.key : ''"
+                size="small"
+                placeholder="unique key"
+                @update:model-value="(next: string | undefined) => setKey(index, next)"
+              />
+            </div>
+            <Tag :value="summaryFor(entry)" severity="secondary" />
           </div>
-          <Tag :value="summaryFor(entry)" severity="secondary" />
+        </template>
+        <template #icons>
           <div class="u-flex u-gap-1">
             <Button
               label="Up"
@@ -180,15 +182,13 @@ function toggle(index: number): void {
               @click="removeEntry(index)"
             />
           </div>
-        </div>
-        <div v-if="expanded === index" class="u-col u-gap-2">
-          <LoreEntrySpecEditor
-            :model-value="specFor(entry)"
-            :path-prefix="`${pathPrefix}.${index}.spec`"
-            @update:model-value="(next) => setSpec(index, next)"
-          />
-        </div>
-      </div>
+        </template>
+        <LoreEntrySpecEditor
+          :model-value="specFor(entry)"
+          :path-prefix="`${pathPrefix}.${index}.spec`"
+          @update:model-value="(next) => setSpec(index, next)"
+        />
+      </Panel>
     </div>
   </Fieldset>
 </template>

@@ -3,14 +3,15 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import {
   Button,
   Checkbox,
-  Dialog,
   InputText,
   Menu,
   Message,
   ProgressBar,
   Select,
+  SelectButton,
   Skeleton,
   Tag,
+  Toolbar,
 } from 'openvue';
 import { MAX_BULK, useCollectionsStore } from '@/stores';
 import type {
@@ -36,6 +37,7 @@ import type {
 } from './collection-helpers';
 import DirtyGuardDialog from './DirtyGuardDialog.vue';
 import { useCollectionGuard } from './useCollectionGuard';
+import { useConfirmAction } from '@/composables/useConfirmAction';
 
 // Reusable collection workspace template:
 // - left: search (debounced), filter chips, sort, count, add, pinned New row,
@@ -96,6 +98,7 @@ const props = withDefaults(
 
 const collections = useCollectionsStore();
 const guard = useCollectionGuard();
+const confirmAction = useConfirmAction();
 
 const ws = computed(() => collections.workspace(props.kind));
 const filteredItems = computed<CollectionEntity[]>(
@@ -205,6 +208,10 @@ function setFilterValue(key: string, value: string | null): void {
   collections.setFilter(props.kind, key, value);
 }
 
+function filterSelectOptions(chip: FilterChipDef): Array<{ label: string; value: string }> {
+  return [{ label: 'All', value: '' }, ...chip.options];
+}
+
 function clearFilters(): void {
   clearSearchTimer();
   searchText.value = '';
@@ -298,7 +305,6 @@ const bulkProgress = computed(() =>
 );
 const bulkResult = ref<BulkRunResult | null>(null);
 const bulkLastAction = ref<string | null>(null);
-const bulkConfirmAction = ref<BulkActionDef | null>(null);
 
 async function executeBulk(actionId: string, ids: string[]): Promise<void> {
   bulkLastAction.value = actionId;
@@ -308,16 +314,17 @@ async function executeBulk(actionId: string, ids: string[]): Promise<void> {
 function requestBulk(action: BulkActionDef): void {
   if (bulkBlockedReason.value || selection.value.length === 0) return;
   if (action.confirm) {
-    bulkConfirmAction.value = action;
+    confirmAction({
+      header: 'Confirm bulk action',
+      message: action.confirm(selection.value.length),
+      acceptLabel: action.label,
+      destructive: true,
+      accept: () => {
+        void executeBulk(action.id, [...selection.value]);
+      },
+    });
     return;
   }
-  void executeBulk(action.id, [...selection.value]);
-}
-
-function confirmBulk(): void {
-  const action = bulkConfirmAction.value;
-  bulkConfirmAction.value = null;
-  if (!action) return;
   void executeBulk(action.id, [...selection.value]);
 }
 
@@ -396,33 +403,37 @@ function openRowMenu(event: Event, entity: CollectionEntity): void {
   rowMenuRef.value?.toggle(event);
 }
 
-const deleteTarget = ref<CollectionEntity | null>(null);
 const deleteError = ref<string | null>(null);
 const deleting = ref(false);
 
 function openDelete(entity: CollectionEntity): void {
   deleteError.value = null;
-  deleteTarget.value = entity;
+  confirmAction({
+    header: 'Delete item',
+    message: deleteMessage(entity),
+    acceptLabel: 'Delete',
+    destructive: true,
+    accept: async () => {
+      if (deleting.value) return;
+      deleting.value = true;
+      deleteError.value = null;
+      try {
+        const result = await collections.deleteEntity(props.kind, entity.id);
+        if (!result.ok) {
+          deleteError.value = result.error?.message ?? result.reason ?? 'Delete failed';
+          return;
+        }
+        if (bulkResult.value) bulkResult.value = null;
+      } finally {
+        deleting.value = false;
+      }
+    },
+  });
 }
 
 function deleteMessage(entity: CollectionEntity): string {
   if (props.deleteNote) return props.deleteNote(entity);
   return `Delete "${rowTitle(entity)}" (${entity.id})? This cannot be undone.`;
-}
-
-async function confirmDelete(): Promise<void> {
-  const target = deleteTarget.value;
-  if (!target || deleting.value) return;
-  deleting.value = true;
-  deleteError.value = null;
-  const result = await collections.deleteEntity(props.kind, target.id);
-  deleting.value = false;
-  if (!result.ok) {
-    deleteError.value = result.error?.message ?? result.reason ?? 'Delete failed';
-    return;
-  }
-  if (bulkResult.value) bulkResult.value = null;
-  deleteTarget.value = null;
 }
 
 function retryLoad(): void {
@@ -500,32 +511,20 @@ function clearResult(): void {
         <div
           v-for="chip in filterChips"
           :key="chip.key"
-          class="u-flex u-gap-1"
+          class="u-flex u-gap-2"
           style="align-items: center; flex-wrap: wrap"
-          role="group"
-          :aria-label="`Filter by ${chip.label}`"
         >
-          <span class="u-muted" style="font-size: 0.78rem">{{ chip.label }}</span>
-          <button
-            type="button"
-            class="cw-chip"
-            :class="{ 'cw-chip--active': !activeFilterValue(chip.key) }"
-            :aria-pressed="!activeFilterValue(chip.key)"
-            @click="setFilterValue(chip.key, null)"
-          >
-            All
-          </button>
-          <button
-            v-for="option in chip.options"
-            :key="option.value"
-            type="button"
-            class="cw-chip"
-            :class="{ 'cw-chip--active': activeFilterValue(chip.key) === option.value }"
-            :aria-pressed="activeFilterValue(chip.key) === option.value"
-            @click="setFilterValue(chip.key, option.value)"
-          >
-            {{ option.label }}
-          </button>
+          <span :id="`cw-filter-${chip.key}`" class="u-muted" style="font-size: 0.78rem">{{ chip.label }}</span>
+          <SelectButton
+            :model-value="activeFilterValue(chip.key) ?? ''"
+            :options="filterSelectOptions(chip)"
+            option-label="label"
+            option-value="value"
+            :allow-empty="false"
+            size="small"
+            :aria-labelledby="`cw-filter-${chip.key}`"
+            @update:model-value="(value: unknown) => setFilterValue(chip.key, typeof value === 'string' && value.length > 0 ? value : null)"
+          />
         </div>
       </div>
 
@@ -556,23 +555,34 @@ function clearResult(): void {
         </div>
       </Message>
 
-      <div v-if="bulkActions.length > 0 && selection.length > 0" class="u-col u-gap-1">
-        <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap" role="region" aria-label="Bulk actions">
-          <strong style="font-size: 0.85rem">{{ selection.length }} selected</strong>
-          <Button
-            v-for="action in bulkActions"
-            :key="action.id"
-            :label="action.label"
-            size="small"
-            :severity="action.severity ?? 'secondary'"
-            outlined
-            :disabled="Boolean(bulkBlockedReason)"
-            :title="bulkBlockedReason || undefined"
-            @click="requestBulk(action)"
-          />
-          <Button label="Clear" size="small" severity="secondary" text @click="clearSelection" />
-          <Button label="Select visible" size="small" severity="secondary" text @click="selectVisible" />
+      <Message v-if="deleteError" severity="error" :closable="false" role="alert">
+        <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+          <span>{{ deleteError }}</span>
+          <Button label="Dismiss" size="small" severity="secondary" text @click="deleteError = null" />
         </div>
+      </Message>
+
+      <div v-if="bulkActions.length > 0 && selection.length > 0" class="u-col u-gap-1">
+        <Toolbar aria-label="Bulk actions">
+          <template #start>
+            <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+              <strong style="font-size: 0.85rem">{{ selection.length }} selected</strong>
+              <Button
+                v-for="action in bulkActions"
+                :key="action.id"
+                :label="action.label"
+                size="small"
+                :severity="action.severity ?? 'secondary'"
+                outlined
+                :disabled="Boolean(bulkBlockedReason)"
+                :title="bulkBlockedReason || undefined"
+                @click="requestBulk(action)"
+              />
+              <Button label="Clear" size="small" severity="secondary" text @click="clearSelection" />
+              <Button label="Select visible" size="small" severity="secondary" text @click="selectVisible" />
+            </div>
+          </template>
+        </Toolbar>
         <small v-if="bulkBlockedReason" class="u-muted" role="note">{{ bulkBlockedReason }}</small>
         <div v-if="selectionInfo.hidden > 0" class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
           <small class="u-muted">{{ selectionInfo.hidden }} selected hidden by current search or filters.</small>
@@ -760,49 +770,6 @@ function clearResult(): void {
 
     <Menu ref="rowMenuRef" :model="rowMenuItems" popup />
 
-    <Dialog
-      :visible="deleteTarget !== null"
-      modal
-      header="Delete item"
-      :style="{ width: 'min(32rem, 92vw)' }"
-      @update:visible="(value: boolean) => { if (!value) deleteTarget = null; }"
-    >
-      <div class="u-col u-gap-2">
-        <p v-if="deleteTarget" style="margin: 0">{{ deleteMessage(deleteTarget) }}</p>
-        <Message v-if="deleteError" severity="error" :closable="false" role="alert">
-          {{ deleteError }}
-        </Message>
-      </div>
-      <template #footer>
-        <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">
-          <Button label="Cancel" severity="secondary" text :disabled="deleting" @click="deleteTarget = null" />
-          <Button label="Delete" severity="danger" :loading="deleting" @click="confirmDelete" />
-        </div>
-      </template>
-    </Dialog>
-
-    <Dialog
-      :visible="bulkConfirmAction !== null"
-      modal
-      header="Confirm bulk action"
-      :style="{ width: 'min(32rem, 92vw)' }"
-      @update:visible="(value: boolean) => { if (!value) bulkConfirmAction = null; }"
-    >
-      <p style="margin: 0">
-        {{ bulkConfirmAction ? bulkConfirmAction.confirm?.(selection.length) : '' }}
-      </p>
-      <template #footer>
-        <div class="u-flex u-gap-2" style="justify-content: flex-end; flex-wrap: wrap">
-          <Button label="Cancel" severity="secondary" text @click="bulkConfirmAction = null" />
-          <Button
-            :label="bulkConfirmAction?.label ?? 'Confirm'"
-            severity="danger"
-            @click="confirmBulk"
-          />
-        </div>
-      </template>
-    </Dialog>
-
     <DirtyGuardDialog
       :visible="guard.open.value"
       :summaries="guard.summaries.value"
@@ -871,19 +838,5 @@ function clearResult(): void {
 .cw-row-main:hover {
   background: var(--p-content-hover-background, rgba(127, 127, 127, 0.08));
   border-radius: 6px;
-}
-.cw-chip {
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.3));
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  padding: 0.1rem 0.55rem;
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-.cw-chip--active {
-  background: var(--p-highlight-background, rgba(127, 127, 127, 0.18));
-  border-color: var(--p-primary-color, currentColor);
-  font-weight: 600;
 }
 </style>

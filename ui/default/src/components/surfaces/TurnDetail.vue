@@ -266,9 +266,9 @@ function stageTextLength(text: string): number {
               job {{ stage.jobId }} - position {{ stage.position ?? 'unset' }} -
               {{ stageTextLength(stage.text) }} chars
             </span>
-            <div v-if="stage.error" class="turn-row-error" role="alert">
+            <Message v-if="stage.error" severity="error" :closable="false" size="small" role="alert">
               {{ stage.error }}<template v-if="stage.code"> ({{ stage.code }})</template>
-            </div>
+            </Message>
             <pre v-if="stage.text" class="turn-pre">{{ livePreview(stage.text) }}</pre>
           </article>
         </section>
@@ -323,13 +323,6 @@ function stageTextLength(text: string): number {
 }
 .turn-row-meta dd {
   margin: 0;
-  overflow-wrap: anywhere;
-}
-.turn-row-error {
-  padding: 0.3rem 0.45rem;
-  border-radius: 5px;
-  font-size: 0.76rem;
-  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
   overflow-wrap: anywhere;
 }
 .turn-sublabel {

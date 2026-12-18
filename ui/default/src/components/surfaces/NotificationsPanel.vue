@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { Button, Message, Tag, useToast } from 'openvue';
+import { Button, Message, SelectButton, Tag, useToast } from 'openvue';
 import { useGuidedStore, useJobsStore } from '@/stores';
 import type { NotificationFilter } from '@/stores';
 import type { SurfaceContext } from '@/surfaces';
@@ -49,6 +49,10 @@ const filters: Array<{ value: NotificationFilter; label: string }> = [
   { value: 'chat', label: 'Chat' },
   { value: 'images', label: 'Images' },
 ];
+
+function onFilterSelect(value: unknown): void {
+  if (value === 'all' || value === 'chat' || value === 'images') setFilter(value);
+}
 
 const groups = computed(() => jobs.notifications);
 const totalCount = computed(() => groups.value.active.length + groups.value.completed.length);
@@ -138,17 +142,16 @@ function dismissJob(job: JobView): void {
       />
     </header>
 
-    <div class="u-flex u-gap-1" role="group" aria-label="Filter notifications">
-      <Button
-        v-for="filter in filters"
-        :key="filter.value"
-        :label="filter.label"
-        size="small"
-        :variant="jobs.notificationFilter === filter.value ? undefined : 'text'"
-        :aria-pressed="jobs.notificationFilter === filter.value"
-        @click="setFilter(filter.value)"
-      />
-    </div>
+    <SelectButton
+      :model-value="jobs.notificationFilter"
+      :options="filters"
+      option-label="label"
+      option-value="value"
+      :allow-empty="false"
+      size="small"
+      aria-label="Filter notifications"
+      @update:model-value="onFilterSelect"
+    />
 
     <Message v-if="totalCount === 0" severity="info" :closable="false">
       No {{ jobs.notificationFilter === 'all' ? '' : `${jobs.notificationFilter} ` }}notifications.

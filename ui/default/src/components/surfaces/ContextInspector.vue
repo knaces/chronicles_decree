@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { Button, Message, Skeleton, Tag, useToast } from 'openvue';
+import { Button, Fieldset, Message, Skeleton, Tag, useToast } from 'openvue';
 import { useChatStore, useSettingsStore } from '@/stores';
 import type { Block, PromptContextResponse, PromptLoreActivation } from '@/contracts/wire.generated';
 import type { SurfaceContext } from '@/surfaces';
@@ -415,17 +415,14 @@ function blockPreview(text: string): string {
 
         <section v-if="partyPrompts.length > 0" class="u-col u-gap-2" aria-label="Party prompts">
           <h3 class="context-heading">Party prompts ({{ partyPrompts.length }})</h3>
-          <details
+          <Fieldset
             v-for="entry in partyPrompts"
             :key="entry.key"
+            :legend="`${entry.key} - ${entry.blockCount} blocks${entry.tokenEstimate !== undefined ? ` - ~${entry.tokenEstimate} tokens` : ''}`"
+            :toggleable="true"
+            :collapsed="true"
             class="context-details"
           >
-            <summary>
-              {{ entry.key }} - {{ entry.blockCount }} blocks
-              <template v-if="entry.tokenEstimate !== undefined">
-                - ~{{ entry.tokenEstimate }} tokens
-              </template>
-            </summary>
             <div class="u-col u-gap-1" style="margin-top: 0.3rem">
               <span
                 v-if="entry.prefixHash"
@@ -439,7 +436,7 @@ function blockPreview(text: string): string {
               </ul>
               <pre>{{ entry.json }}</pre>
             </div>
-          </details>
+          </Fieldset>
         </section>
 
         <p class="u-muted context-note">
@@ -533,9 +530,6 @@ function blockPreview(text: string): string {
 }
 .context-details {
   font-size: 0.76rem;
-}
-.context-details summary {
-  cursor: pointer;
 }
 .context-details pre {
   margin: 0.3rem 0 0;

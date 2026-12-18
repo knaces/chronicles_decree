@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { Button, InputText } from 'openvue';
+import { Button, InputText, Message } from 'openvue';
 import { SearchIcon, TimesIcon, WindowMaximizeIcon } from '@/design';
 import { useChatStore, type UiError } from '@/stores';
 import type { ChatSearchHit } from '@/contracts/wire.generated';
@@ -154,10 +154,10 @@ watch(
     </div>
 
     <div v-if="chat.searching" class="u-muted search-strip__status" role="status">Searching...</div>
-    <div v-else-if="error" class="search-strip__error" role="alert">
+    <Message v-else-if="error" severity="error" :closable="false" size="small" role="alert">
       {{ error.message }}
       <template v-if="error.requestId"> (request {{ error.requestId }})</template>
-    </div>
+    </Message>
     <div
       v-else-if="chat.searchQuery"
       class="u-muted search-strip__status"
@@ -223,10 +223,6 @@ watch(
 }
 .search-strip__status {
   font-size: 0.8rem;
-}
-.search-strip__error {
-  color: var(--p-message-error-color, #b91c1c);
-  font-size: 0.85rem;
 }
 .search-strip__results {
   list-style: none;

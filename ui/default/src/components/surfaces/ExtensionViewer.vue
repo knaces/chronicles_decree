@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { Button, Column, DataTable, Message, Select, Skeleton, Tag, useToast } from 'openvue';
+import { Button, Column, DataTable, Fieldset, Message, Select, SelectButton, Skeleton, Tag, useToast } from 'openvue';
 import { useExtensionsStore } from '@/stores';
 import type { ExtensionDefinitionView, ExtensionNamespaceDef, ExtensionRecord } from '@/stores';
 import type { JsonValue } from '@/contracts/common';
@@ -216,6 +216,19 @@ function setMode(modeValue: 'table' | 'raw'): void {
   ext.setMode(modeValue);
 }
 
+const modeOptions = [
+  { label: 'Table', value: 'table' as const },
+  { label: 'Raw JSON', value: 'raw' as const },
+];
+
+function isModeDisabled(option: { value: string }): boolean {
+  return option.value === 'table' && (missingDefinition.value || undefinedNamespace.value);
+}
+
+function onModeSelect(value: unknown): void {
+  if (value === 'table' || value === 'raw') setMode(value);
+}
+
 function cellValue(row: unknown, key: string): string {
   if (!row || typeof row !== 'object') return '';
   const cells = (row as ExtensionTableRow).cells;
@@ -335,20 +348,16 @@ async function copyJson(): Promise<void> {
         </div>
 
         <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-          <Button
-            label="Table"
+          <SelectButton
+            :model-value="activeMode"
+            :options="modeOptions"
+            option-label="label"
+            option-value="value"
+            :option-disabled="isModeDisabled"
+            :allow-empty="false"
             size="small"
-            :variant="activeMode === 'table' ? undefined : 'text'"
-            :aria-pressed="activeMode === 'table'"
-            :disabled="missingDefinition || undefinedNamespace"
-            @click="setMode('table')"
-          />
-          <Button
-            label="Raw JSON"
-            size="small"
-            :variant="activeMode === 'raw' ? undefined : 'text'"
-            :aria-pressed="activeMode === 'raw'"
-            @click="setMode('raw')"
+            aria-label="Extension view mode"
+            @update:model-value="onModeSelect"
           />
           <span v-if="selectedExt" class="u-muted" style="font-size: 0.75rem">
             {{ ext.recordsFor(selectedExt, selectedNamespace ?? '').length }} record(s)
@@ -395,16 +404,26 @@ async function copyJson(): Promise<void> {
               :severity="ns.name === selectedNamespace ? 'info' : 'secondary'"
             />
           </div>
-          <details v-if="rawDefinitionJson" class="ext-details">
-            <summary>Raw definition JSON</summary>
+          <Fieldset
+            v-if="rawDefinitionJson"
+            legend="Raw definition JSON"
+            :toggleable="true"
+            :collapsed="true"
+            class="ext-details"
+          >
             <pre class="ext-raw">{{ rawDefinitionJson }}</pre>
-          </details>
+          </Fieldset>
         </div>
 
-        <details v-if="missingDefinition && rawDefinitionsJson" class="ext-details">
-          <summary>Raw definitions payload</summary>
+        <Fieldset
+          v-if="missingDefinition && rawDefinitionsJson"
+          legend="Raw definitions payload"
+          :toggleable="true"
+          :collapsed="true"
+          class="ext-details"
+        >
           <pre class="ext-raw">{{ rawDefinitionsJson }}</pre>
-        </details>
+        </Fieldset>
 
         <div v-if="entries.length === 0" class="u-muted ext-viewer-empty">
           No records in this namespace yet. Records update through /store commands.
@@ -419,10 +438,15 @@ async function copyJson(): Promise<void> {
             <Button label="Copy JSON" size="small" text @click="copyJson" />
           </div>
           <pre class="ext-raw">{{ rawTextView }}</pre>
-          <details v-if="rawTarget" class="ext-details">
-            <summary>Value only</summary>
+          <Fieldset
+            v-if="rawTarget"
+            legend="Value only"
+            :toggleable="true"
+            :collapsed="true"
+            class="ext-details"
+          >
             <pre class="ext-raw">{{ rawSingleValue }}</pre>
-          </details>
+          </Fieldset>
         </div>
 
         <template v-else>
@@ -529,9 +553,6 @@ async function copyJson(): Promise<void> {
 }
 .ext-details {
   font-size: 0.75rem;
-}
-.ext-details summary {
-  cursor: pointer;
 }
 .ext-table {
   min-width: 0;

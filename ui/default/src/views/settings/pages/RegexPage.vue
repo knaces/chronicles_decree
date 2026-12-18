@@ -8,6 +8,7 @@ import {
   Fieldset,
   InlineMessage,
   InputText,
+  Listbox,
   Message,
   MultiSelect,
   Select,
@@ -16,6 +17,7 @@ import {
   TabList,
   Tabs,
   Textarea,
+  Toolbar,
 } from 'openvue';
 import { normalizeRuleSet, useSettingsStore } from '@/stores';
 import type { RegexRuleSet, RegexSection, UiError } from '@/stores';
@@ -124,6 +126,14 @@ const selectedValidation = computed(
 );
 const selectedErrors = computed(() => selectedValidation.value?.errors ?? []);
 const selectedWarnings = computed(() => selectedValidation.value?.warnings ?? []);
+
+function onRuleSelect(value: unknown): void {
+  if (typeof value === 'string' && selectedId.value !== value) selectedId.value = value;
+}
+
+function ruleLabel(rule: Rule): string {
+  return rule.name || rule.id || 'Untitled rule';
+}
 
 function newRuleId(): string {
   return `rule-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -448,39 +458,43 @@ onMounted(() => {
       <Skeleton width="100%" height="10rem" border-radius="8px" />
     </div>
     <template v-else>
-      <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
-        <Button label="Add rule" size="small" @click="addRule" />
-        <Button
-          label="Import"
-          size="small"
-          severity="secondary"
-          outlined
-          :disabled="dirty || saving"
-          :title="dirty ? 'Save or discard edits before importing' : undefined"
-          @click="openImport"
-        />
-        <Button
-          label="Export"
-          size="small"
-          severity="secondary"
-          outlined
-          :disabled="dirty"
-          :title="dirty ? 'Save or discard edits before exporting' : undefined"
-          @click="openExport"
-        />
-        <Button
-          label="Refresh"
-          size="small"
-          severity="secondary"
-          text
-          :loading="settings.loading"
-          :disabled="saving"
-          @click="reload"
-        />
-        <span class="u-muted" style="font-size: 0.78rem">
-          Revision {{ settings.regexRevision }} - {{ rules.length }} {{ section }} rule{{ rules.length === 1 ? '' : 's' }}
-        </span>
-      </div>
+      <Toolbar aria-label="Regex actions">
+        <template #start>
+          <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+            <Button label="Add rule" size="small" @click="addRule" />
+            <Button
+              label="Import"
+              size="small"
+              severity="secondary"
+              outlined
+              :disabled="dirty || saving"
+              :title="dirty ? 'Save or discard edits before importing' : undefined"
+              @click="openImport"
+            />
+            <Button
+              label="Export"
+              size="small"
+              severity="secondary"
+              outlined
+              :disabled="dirty"
+              :title="dirty ? 'Save or discard edits before exporting' : undefined"
+              @click="openExport"
+            />
+            <Button
+              label="Refresh"
+              size="small"
+              severity="secondary"
+              text
+              :loading="settings.loading"
+              :disabled="saving"
+              @click="reload"
+            />
+            <span class="u-muted" style="font-size: 0.78rem">
+              Revision {{ settings.regexRevision }} - {{ rules.length }} {{ section }} rule{{ rules.length === 1 ? '' : 's' }}
+            </span>
+          </div>
+        </template>
+      </Toolbar>
 
       <div class="regex-layout">
         <Card class="regex-list-card">
@@ -488,35 +502,46 @@ onMounted(() => {
             <div v-if="rules.length === 0" class="u-muted">
               No {{ section }} rules yet. Use Add rule to create one.
             </div>
-            <ul v-else class="regex-list" role="listbox" :aria-label="`${section} regex rules`">
-              <li
-                v-for="rule in rules"
-                :key="rule.id"
-                class="regex-row u-flex u-gap-2"
-                :class="{ 'regex-row--active': rule.id === selectedId }"
-              >
-                <Checkbox
-                  :input-id="`regex-enabled-${rule.id}`"
-                  :model-value="rule.enabled !== false"
-                  binary
-                  :aria-label="`Enable ${rule.name || rule.id}`"
-                  @update:model-value="(next: unknown) => toggleRuleEnabled(rule, next)"
-                />
-                <button
-                  type="button"
-                  class="regex-row-main u-col u-gap-1 u-grow"
-                  :aria-current="rule.id === selectedId ? 'true' : undefined"
-                  @click="selectedId = rule.id ?? null"
+            <Listbox
+              v-else
+              class="regex-list"
+              :model-value="selectedId"
+              :options="rules"
+              :option-label="ruleLabel"
+              option-value="id"
+              data-key="id"
+              :meta-key-selection="true"
+              :aria-label="`${section} regex rules`"
+              scroll-height="32rem"
+              @update:model-value="onRuleSelect"
+            >
+              <template #option="{ option: rule }">
+                <div
+                  class="regex-row u-flex u-gap-2"
+                  :class="{ 'regex-row--active': rule.id === selectedId }"
+                  style="width: 100%"
+                  @click.stop="selectedId = rule.id ?? null"
                 >
-                  <span style="font-weight: 600">{{ rule.name || 'Untitled rule' }}</span>
-                  <span class="u-muted regex-preview">/{{ rule.find }}/{{ rule.flags ?? '' }}</span>
-                  <span class="u-muted regex-preview">
-                    {{ (rule.targets ?? []).join(', ') || 'no targets' }}
-                    <template v-if="rule.note"> - {{ rule.note }}</template>
+                  <span @click.stop>
+                    <Checkbox
+                      :input-id="`regex-enabled-${rule.id}`"
+                      :model-value="rule.enabled !== false"
+                      binary
+                      :aria-label="`Enable ${rule.name || rule.id}`"
+                      @update:model-value="(next: unknown) => toggleRuleEnabled(rule, next)"
+                    />
                   </span>
-                </button>
-              </li>
-            </ul>
+                  <div class="regex-row-main u-col u-gap-1 u-grow">
+                    <span style="font-weight: 600">{{ rule.name || 'Untitled rule' }}</span>
+                    <span class="u-muted regex-preview">/{{ rule.find }}/{{ rule.flags ?? '' }}</span>
+                    <span class="u-muted regex-preview">
+                      {{ (rule.targets ?? []).join(', ') || 'no targets' }}
+                      <template v-if="rule.note"> - {{ rule.note }}</template>
+                    </span>
+                  </div>
+                </div>
+              </template>
+            </Listbox>
           </template>
         </Card>
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { Button, useConfirm, useToast } from 'openvue';
+import { Button, Toolbar, useConfirm, useToast } from 'openvue';
 import { AngleDoubleDownIcon, RefreshIcon, TrashIcon } from '@/design';
 import { useChatStore } from '@/stores';
 import TurnBlock from './TurnBlock.vue';
@@ -373,32 +373,37 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="chat-history-host u-col u-grow">
-    <div v-if="props.selectionMode" class="selection-bar u-flex u-gap-2" role="toolbar" aria-label="Selection actions">
-      <span class="selection-bar__count" role="status" aria-live="polite">
-        {{ selectedIds.length }} selected
-      </span>
-      <Button
-        size="small"
-        severity="danger"
-        :disabled="selectedIds.length === 0 || chat.isGenerating"
-        label="Delete selected"
-        @click="deleteSelected"
-      >
-        <template #icon>
-          <TrashIcon width="14" height="14" aria-hidden="true" />
-        </template>
-      </Button>
-      <Button
-        size="small"
-        text
-        severity="secondary"
-        :disabled="selectedIds.length === 0"
-        label="Clear"
-        @click="clearSelection"
-      />
-      <span class="u-grow" />
-      <Button size="small" text label="Exit selection" @click="exitSelection" />
-    </div>
+    <Toolbar v-if="props.selectionMode" class="selection-bar" aria-label="Selection actions">
+      <template #start>
+        <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+          <span class="selection-bar__count" role="status" aria-live="polite">
+            {{ selectedIds.length }} selected
+          </span>
+          <Button
+            size="small"
+            severity="danger"
+            :disabled="selectedIds.length === 0 || chat.isGenerating"
+            label="Delete selected"
+            @click="deleteSelected"
+          >
+            <template #icon>
+              <TrashIcon width="14" height="14" aria-hidden="true" />
+            </template>
+          </Button>
+          <Button
+            size="small"
+            text
+            severity="secondary"
+            :disabled="selectedIds.length === 0"
+            label="Clear"
+            @click="clearSelection"
+          />
+        </div>
+      </template>
+      <template #end>
+        <Button size="small" text label="Exit selection" @click="exitSelection" />
+      </template>
+    </Toolbar>
 
     <div
       ref="scroller"
@@ -535,7 +540,6 @@ onBeforeUnmount(() => {
   font-size: 0.7rem;
 }
 .selection-bar {
-  align-items: center;
   flex-wrap: wrap;
   padding: 0.4rem 0.75rem;
   border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));

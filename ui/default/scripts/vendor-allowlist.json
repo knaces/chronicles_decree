@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "file": "src/components/collections/CollectionWorkspace.vue",
+      "patterns": ["hand-rolled-listbox"],
+      "reason": "Left row list is a virtualized multi-select list with per-row checkbox and kebab menu controls; keeping manual windowing and nested-control interaction preserves selection and virtualization semantics until a dedicated vendor-composed list migration."
+    },
+    {
+      "file": "src/components/lorebook/LorebookWorkspace.vue",
+      "patterns": ["hand-rolled-listbox"],
+      "reason": "Book and entry lists embed per-row checkbox, enable ToggleSwitch, and action menu buttons; vendor Listbox options cannot host independent interactive controls without breaking selection/keyboard semantics."
+    }
+  ]
+}

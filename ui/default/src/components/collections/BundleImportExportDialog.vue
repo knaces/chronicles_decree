@@ -4,6 +4,7 @@ import {
   Button,
   Checkbox,
   Dialog,
+  FileUpload,
   Message,
   Select,
   Tab,
@@ -248,9 +249,9 @@ async function runImportBundle(): Promise<void> {
   }
 }
 
-function onArchiveChange(event: Event): void {
-  const input = event.target as HTMLInputElement | null;
-  archiveFile.value = input?.files?.[0] ?? null;
+function onArchiveSelect(event: { files?: unknown }): void {
+  const files = Array.isArray(event.files) ? (event.files as File[]) : [];
+  archiveFile.value = files[0] ?? null;
   importError.value = '';
 }
 
@@ -479,12 +480,19 @@ async function runImportTemplates(): Promise<void> {
 
           <div v-if="archiveSupported" class="u-col u-gap-1">
             <label for="bundle-import-archive">tar.zst archive ({{ bundleKind }})</label>
-            <input
-              id="bundle-import-archive"
-              type="file"
+            <FileUpload
+              mode="basic"
+              input-id="bundle-import-archive"
+              choose-label="Choose archive"
               accept=".zst,.tar.zst,application/zstd"
-              @change="onArchiveChange"
+              :multiple="false"
+              :auto="false"
+              custom-upload
+              :show-upload-button="false"
+              :disabled="importBusy"
+              @select="onArchiveSelect"
             />
+            <small v-if="archiveFile" class="u-muted">{{ archiveFile.name }}</small>
             <div>
               <Button
                 label="Import archive"

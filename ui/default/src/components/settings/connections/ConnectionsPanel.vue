@@ -8,11 +8,13 @@ import {
   Fieldset,
   InlineMessage,
   InputText,
+  Listbox,
   Message,
   Select,
   Skeleton,
   Tag,
   Textarea,
+  ToggleButton,
 } from 'openvue';
 import { useSettingsStore } from '@/stores';
 import type { ConnectionDTO } from '@/contracts/wire.generated';
@@ -191,6 +193,12 @@ function show(connection: ConnectionDTO, updateRoute = true): void {
   apiModels.value = [];
   Object.assign(draft, createConnectionDraft(connection));
   if (updateRoute) syncRouteSelection(connection.id);
+}
+
+function onConnectionSelect(value: unknown): void {
+  if (typeof value !== 'string') return;
+  const connection = settings.connectionById(value);
+  if (connection) show(connection);
 }
 
 function startCreate(): void {
@@ -446,14 +454,13 @@ onMounted(() => {
         <h2 style="margin: 0; font-size: 1rem">Connections</h2>
         <div class="u-flex u-gap-1" style="flex-wrap: wrap">
           <Button label="New connection" size="small" @click="startCreate" />
-          <Button
-            :label="cacheMode ? `List (${settings.connections.length})` : `Cache (${cacheGrouping.count})`"
+          <ToggleButton
+            :model-value="cacheMode"
+            :on-label="`List (${settings.connections.length})`"
+            :off-label="`Cache (${cacheGrouping.count})`"
             size="small"
-            :outlined="cacheMode"
-            :aria-pressed="cacheMode"
-            severity="secondary"
             :title="cacheMode ? 'Show flat list' : 'Group connections by cache identity (session-only)'"
-            @click="cacheMode = !cacheMode"
+            @update:model-value="(value: boolean) => { cacheMode = value; }"
           />
           <Button
             label="Refresh"
@@ -480,7 +487,7 @@ onMounted(() => {
       <div v-if="!loading && settings.connections.length === 0" class="u-muted">
         No connections yet. Add an API endpoint, then create a connection profile.
       </div>
-      <div v-if="settings.connections.length > 0" class="u-col u-gap-2" role="listbox" aria-label="Connections">
+      <div v-if="settings.connections.length > 0" class="u-col u-gap-2">
         <div v-for="group in displayGroups" :key="group.identity" class="cache-group u-col u-gap-1">
           <div
             v-if="showCacheGroupHeaders"
@@ -493,41 +500,48 @@ onMounted(() => {
               :severity="group.separateCache ? 'warn' : group.sameCache ? 'success' : 'secondary'"
             />
           </div>
-          <ul class="conn-items u-col u-gap-1" style="list-style: none; margin: 0; padding: 0">
-            <li
-              v-for="connection in group.connections"
-              :key="connection.id"
-              class="conn-item u-flex u-gap-2"
-              :class="{ 'conn-item--active': selectedId === connection.id }"
-            >
-              <button
-                type="button"
-                class="conn-item-main u-col u-gap-1 u-grow"
-                :aria-current="selectedId === connection.id ? 'true' : undefined"
-                @click="show(connection)"
+          <Listbox
+            :model-value="selectedId"
+            :options="group.connections"
+            option-label="name"
+            option-value="id"
+            data-key="id"
+            :meta-key-selection="true"
+            :aria-label="showCacheGroupHeaders ? `Connections ${group.baseLabel}` : 'Connections'"
+            scroll-height="26rem"
+            class="conn-items"
+            @update:model-value="onConnectionSelect"
+          >
+            <template #option="{ option: connection }">
+              <div
+                class="conn-item u-flex u-gap-2"
+                style="align-items: center; width: 100%"
+                @click.stop="show(connection)"
               >
-                <span class="u-flex u-gap-1" style="align-items: center; flex-wrap: wrap">
-                  <span style="font-weight: 600">{{ connection.name }}</span>
-                  <Tag
-                    v-for="label in roleLabels(connection.id)"
-                    :key="label"
-                    :value="label"
-                    severity="warn"
-                  />
-                </span>
-                <span class="u-muted conn-meta">{{ connectionSummary(connection) }}</span>
-              </button>
-              <Button
-                label="Delete"
-                size="small"
-                severity="danger"
-                text
-                :aria-label="`Delete connection ${connection.name}`"
-                :disabled="deleting"
-                @click="confirmDelete(connection)"
-              />
-            </li>
-          </ul>
+                <div class="conn-item-main u-col u-gap-1 u-grow">
+                  <span class="u-flex u-gap-1" style="align-items: center; flex-wrap: wrap">
+                    <span style="font-weight: 600">{{ connection.name }}</span>
+                    <Tag
+                      v-for="label in roleLabels(connection.id)"
+                      :key="label"
+                      :value="label"
+                      severity="warn"
+                    />
+                  </span>
+                  <span class="u-muted conn-meta">{{ connectionSummary(connection) }}</span>
+                </div>
+                <Button
+                  label="Delete"
+                  size="small"
+                  severity="danger"
+                  text
+                  :aria-label="`Delete connection ${connection.name}`"
+                  :disabled="deleting"
+                  @click.stop="confirmDelete(connection)"
+                />
+              </div>
+            </template>
+          </Listbox>
         </div>
       </div>
       <InlineMessage severity="info">
@@ -867,27 +881,11 @@ onMounted(() => {
   min-width: 0;
 }
 .conn-items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  max-height: 26rem;
-  overflow-y: auto;
-}
-.conn-items > * {
-  flex: 0 0 auto;
+  min-width: 0;
 }
 .conn-item {
   align-items: center;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  border-radius: 6px;
-  padding: 0.25rem 0.4rem;
-}
-.conn-item--active {
-  background: var(--p-highlight-background, rgba(127, 127, 127, 0.14));
-  border-color: var(--p-primary-color, currentColor);
+  width: 100%;
 }
 .conn-item-main {
   background: transparent;

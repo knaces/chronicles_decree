@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { Button, InlineMessage, InputText, Password, Skeleton } from 'openvue';
+import { Button, InlineMessage, InputText, Listbox, Password, Skeleton } from 'openvue';
 import { useSettingsStore } from '@/stores';
 import type { SecretDTO } from '@/contracts/wire.generated';
 import type { UiError } from '@/stores';
@@ -51,6 +51,12 @@ function show(secret: SecretDTO): void {
   attempted.value = false;
   localError.value = null;
   Object.assign(draft, createSecretDraft(secret));
+}
+
+function onSecretSelect(value: unknown): void {
+  if (typeof value !== 'string') return;
+  const secret = settings.secrets.find((entry) => entry.name === value);
+  if (secret) show(secret);
 }
 
 function startCreate(): void {
@@ -150,36 +156,44 @@ onMounted(() => {
       <div v-if="!loading && settings.secrets.length === 0" class="u-muted">
         No secrets yet. Create one to reference from an API endpoint.
       </div>
-      <ul v-if="settings.secrets.length > 0" class="conn-items" role="listbox" aria-label="Secrets">
-        <li
-          v-for="secret in settings.secrets"
-          :key="secret.name"
-          class="conn-item u-flex u-gap-2"
-          :class="{ 'conn-item--active': selectedName === secret.name }"
-        >
-          <button
-            type="button"
-            class="conn-item-main u-col u-gap-1 u-grow"
-            :aria-current="selectedName === secret.name ? 'true' : undefined"
-            @click="show(secret)"
+      <Listbox
+        v-if="settings.secrets.length > 0"
+        class="conn-items"
+        :model-value="selectedName"
+        :options="settings.secrets"
+        option-label="name"
+        option-value="name"
+        data-key="name"
+        :meta-key-selection="true"
+        aria-label="Secrets"
+        scroll-height="26rem"
+        @update:model-value="onSecretSelect"
+      >
+        <template #option="{ option: secret }">
+          <div
+            class="conn-item u-flex u-gap-2"
+            style="align-items: center; width: 100%"
+            @click.stop="show(secret)"
           >
-            <span style="font-weight: 600">{{ secret.name }}</span>
-            <span class="u-muted conn-meta">
-              {{ secret.account || 'no account' }}
-              <template v-if="secret.updated_at"> - updated {{ formatDateTime(secret.updated_at) }}</template>
-            </span>
-          </button>
-          <Button
-            label="Delete"
-            size="small"
-            severity="danger"
-            text
-            :aria-label="`Delete secret ${secret.name}`"
-            :disabled="deleting"
-            @click="confirmDelete(secret)"
-          />
-        </li>
-      </ul>
+            <div class="conn-item-main u-col u-gap-1 u-grow">
+              <span style="font-weight: 600">{{ secret.name }}</span>
+              <span class="u-muted conn-meta">
+                {{ secret.account || 'no account' }}
+                <template v-if="secret.updated_at"> - updated {{ formatDateTime(secret.updated_at) }}</template>
+              </span>
+            </div>
+            <Button
+              label="Delete"
+              size="small"
+              severity="danger"
+              text
+              :aria-label="`Delete secret ${secret.name}`"
+              :disabled="deleting"
+              @click.stop="confirmDelete(secret)"
+            />
+          </div>
+        </template>
+      </Listbox>
     </section>
 
     <section class="conn-editor u-col u-gap-2" aria-label="Secret editor">
@@ -269,27 +283,11 @@ onMounted(() => {
   padding-right: 0.75rem;
 }
 .conn-items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  max-height: 26rem;
-  overflow-y: auto;
-}
-.conn-items > * {
-  flex: 0 0 auto;
+  min-width: 0;
 }
 .conn-item {
   align-items: center;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.2));
-  border-radius: 6px;
-  padding: 0.25rem 0.4rem;
-}
-.conn-item--active {
-  background: var(--p-highlight-background, rgba(127, 127, 127, 0.14));
-  border-color: var(--p-primary-color, currentColor);
+  width: 100%;
 }
 .conn-item-main {
   background: transparent;

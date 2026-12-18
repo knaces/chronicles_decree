@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Button } from 'openvue';
+import { Button, Message } from 'openvue';
 import { ExclamationTriangleIcon, RefreshIcon } from '@/design';
 import { useChatStore } from '@/stores';
 
@@ -38,45 +38,38 @@ function refresh(): void {
 </script>
 
 <template>
-  <div
-    v-if="visible"
-    class="stale-banner u-flex u-gap-2"
-    role="status"
-    aria-live="polite"
-    aria-label="Chat sync status"
-  >
-    <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="stale-banner__icon" />
-    <div class="u-col u-gap-1 u-grow">
-      <span>{{ message }}</span>
-      <span v-if="errorText" class="u-muted stale-banner__detail">
-        {{ errorText }}
-        <template v-if="requestId"> (request {{ requestId }})</template>
-      </span>
-    </div>
-    <Button
-      size="small"
-      severity="warn"
-      outlined
-      :loading="chat.resyncing"
-      :disabled="chat.resyncing"
-      label="Refresh"
-      @click="refresh"
-    >
-      <template #icon>
-        <RefreshIcon width="14" height="14" aria-hidden="true" />
-      </template>
-    </Button>
+  <div v-if="visible" class="stale-banner" role="status" aria-live="polite" aria-label="Chat sync status">
+    <Message severity="warn" :closable="false" role="status">
+      <div class="u-flex u-gap-2" style="align-items: center">
+        <ExclamationTriangleIcon width="16" height="16" aria-hidden="true" class="stale-banner__icon" />
+        <div class="u-col u-gap-1 u-grow">
+          <span>{{ message }}</span>
+          <span v-if="errorText" class="u-muted stale-banner__detail">
+            {{ errorText }}
+            <template v-if="requestId"> (request {{ requestId }})</template>
+          </span>
+        </div>
+        <Button
+          size="small"
+          severity="warn"
+          outlined
+          :loading="chat.resyncing"
+          :disabled="chat.resyncing"
+          label="Refresh"
+          @click="refresh"
+        >
+          <template #icon>
+            <RefreshIcon width="14" height="14" aria-hidden="true" />
+          </template>
+        </Button>
+      </div>
+    </Message>
   </div>
 </template>
 
 <style scoped>
 .stale-banner {
-  align-items: center;
-  padding: 0.4rem 0.75rem;
-  border-bottom: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
-  color: var(--p-text-color, inherit);
-  font-size: 0.875rem;
+  padding: 0.3rem 0.75rem;
 }
 .stale-banner__icon {
   flex: none;

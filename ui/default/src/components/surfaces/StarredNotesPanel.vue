@@ -6,6 +6,7 @@ import {
   Fieldset,
   InputText,
   Message,
+  Panel,
   Select,
   Skeleton,
   Tag,
@@ -743,8 +744,14 @@ function noteTextPreview(note: StarredNote): string {
       </div>
 
       <div v-else class="u-col u-gap-2">
-        <article v-for="(note, index) in notes" :key="note.id" class="starred-note u-col u-gap-2">
-          <div class="u-flex u-gap-2" style="align-items: flex-start; justify-content: space-between">
+        <Panel
+          v-for="(note, index) in notes"
+          :key="note.id"
+          class="starred-note"
+          role="article"
+          :header="note.title || 'Quick Note'"
+        >
+          <template #header>
             <div class="u-col" style="min-width: 0; gap: 0.1rem">
               <strong class="u-truncate" style="font-size: 0.84rem">
                 {{ note.title || 'Quick Note' }}
@@ -753,93 +760,96 @@ function noteTextPreview(note: StarredNote): string {
                 {{ noteEntrySummary(note) }}
               </span>
             </div>
+          </template>
+          <template #icons>
             <ToggleSwitch
               :model-value="note.enabled"
               :disabled="readOnly || busy || isMissing(note)"
               :aria-label="`Enable ${note.title || note.id}`"
               @update:model-value="onToggleEnabled(note, $event)"
             />
-          </div>
+          </template>
+          <div class="u-col u-gap-2">
+            <p v-if="noteTextPreview(note)" class="starred-text">{{ noteTextPreview(note) }}</p>
+            <p v-if="note.comment" class="u-muted starred-comment">{{ note.comment }}</p>
 
-          <p v-if="noteTextPreview(note)" class="starred-text">{{ noteTextPreview(note) }}</p>
-          <p v-if="note.comment" class="u-muted starred-comment">{{ note.comment }}</p>
+            <div class="u-flex u-gap-1" style="flex-wrap: wrap; align-items: center">
+              <Tag
+                :value="note.enabled ? 'Enabled' : 'Disabled'"
+                :severity="note.enabled ? 'success' : 'secondary'"
+              />
+              <Tag v-if="isMissing(note)" value="Missing" severity="danger" />
+              <Tag :value="note.book_scope || 'entry'" severity="secondary" />
+              <Tag
+                v-if="note.entry_id"
+                :value="`entry ${note.entry_id}`"
+                severity="secondary"
+              />
+              <Tag
+                v-if="noteSpecTags(note).transient"
+                value="Transient"
+                severity="info"
+              />
+              <Tag
+                v-if="noteSpecTags(note).ignoreBudget"
+                value="Ignore budget"
+                severity="warn"
+              />
+            </div>
 
-          <div class="u-flex u-gap-1" style="flex-wrap: wrap; align-items: center">
-            <Tag
-              :value="note.enabled ? 'Enabled' : 'Disabled'"
-              :severity="note.enabled ? 'success' : 'secondary'"
-            />
-            <Tag v-if="isMissing(note)" value="Missing" severity="danger" />
-            <Tag :value="note.book_scope || 'entry'" severity="secondary" />
-            <Tag
-              v-if="note.entry_id"
-              :value="`entry ${note.entry_id}`"
-              severity="secondary"
-            />
-            <Tag
-              v-if="noteSpecTags(note).transient"
-              value="Transient"
-              severity="info"
-            />
-            <Tag
-              v-if="noteSpecTags(note).ignoreBudget"
-              value="Ignore budget"
-              severity="warn"
-            />
+            <div class="u-flex u-gap-1" style="flex-wrap: wrap; align-items: center">
+              <Button
+                v-if="canPromote(note)"
+                label="Promote to lore"
+                size="small"
+                text
+                :disabled="readOnly || busy"
+                :aria-label="`Promote ${note.title || note.id} to normal lore`"
+                @click="promoteNote(note)"
+              />
+              <Button
+                label="Edit"
+                size="small"
+                text
+                :disabled="readOnly || busy || isMissing(note)"
+                :aria-label="`Edit ${note.title || note.id}`"
+                @click="openEdit(note)"
+              />
+              <Button
+                label="Fields"
+                size="small"
+                text
+                :aria-label="`Show lorebook fields for ${note.title || note.id}`"
+                @click="openFields(note)"
+              />
+              <Button
+                label="Move up"
+                size="small"
+                text
+                :disabled="readOnly || busy || isMissing(note) || index === 0"
+                :aria-label="`Move ${note.title || note.id} up`"
+                @click="moveNote(note, -1)"
+              />
+              <Button
+                label="Move down"
+                size="small"
+                text
+                :disabled="readOnly || busy || isMissing(note) || index === notes.length - 1"
+                :aria-label="`Move ${note.title || note.id} down`"
+                @click="moveNote(note, 1)"
+              />
+              <Button
+                label="Remove"
+                size="small"
+                text
+                severity="danger"
+                :disabled="readOnly || busy"
+                :aria-label="`Remove ${note.title || note.id}`"
+                @click="removeNote(note)"
+              />
+            </div>
           </div>
-
-          <div class="u-flex u-gap-1" style="flex-wrap: wrap; align-items: center">
-            <Button
-              v-if="canPromote(note)"
-              label="Promote to lore"
-              size="small"
-              text
-              :disabled="readOnly || busy"
-              :aria-label="`Promote ${note.title || note.id} to normal lore`"
-              @click="promoteNote(note)"
-            />
-            <Button
-              label="Edit"
-              size="small"
-              text
-              :disabled="readOnly || busy || isMissing(note)"
-              :aria-label="`Edit ${note.title || note.id}`"
-              @click="openEdit(note)"
-            />
-            <Button
-              label="Fields"
-              size="small"
-              text
-              :aria-label="`Show lorebook fields for ${note.title || note.id}`"
-              @click="openFields(note)"
-            />
-            <Button
-              label="Move up"
-              size="small"
-              text
-              :disabled="readOnly || busy || isMissing(note) || index === 0"
-              :aria-label="`Move ${note.title || note.id} up`"
-              @click="moveNote(note, -1)"
-            />
-            <Button
-              label="Move down"
-              size="small"
-              text
-              :disabled="readOnly || busy || isMissing(note) || index === notes.length - 1"
-              :aria-label="`Move ${note.title || note.id} down`"
-              @click="moveNote(note, 1)"
-            />
-            <Button
-              label="Remove"
-              size="small"
-              text
-              severity="danger"
-              :disabled="readOnly || busy"
-              :aria-label="`Remove ${note.title || note.id}`"
-              @click="removeNote(note)"
-            />
-          </div>
-        </article>
+        </Panel>
       </div>
 
       <Fieldset legend="Add note" :toggleable="true">
@@ -1061,9 +1071,6 @@ function noteTextPreview(note: StarredNote): string {
   font-size: 0.84rem;
 }
 .starred-note {
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.22));
-  border-radius: 8px;
   min-width: 0;
 }
 .starred-text {

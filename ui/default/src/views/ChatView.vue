@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { Button, Skeleton, Tag, useToast } from 'openvue';
+import { Button, Message, Skeleton, Tag, useToast } from 'openvue';
 import {
   ExclamationTriangleIcon,
   RefreshIcon,
@@ -281,24 +281,26 @@ watch(
       </Button>
     </header>
 
-    <div v-if="openError" class="chat-view__error u-col u-gap-2" role="alert">
-      <div class="u-flex u-gap-2 chat-view__error-title">
-        <ExclamationTriangleIcon width="18" height="18" aria-hidden="true" />
-        <strong>Could not open this chat</strong>
+    <Message v-if="openError" severity="error" :closable="false" role="alert" class="chat-view__error">
+      <div class="u-col u-gap-2">
+        <div class="u-flex u-gap-2 chat-view__error-title">
+          <ExclamationTriangleIcon width="18" height="18" aria-hidden="true" />
+          <strong>Could not open this chat</strong>
+        </div>
+        <p class="chat-view__error-message">
+          {{ openError.message }}
+          <template v-if="openError.requestId"> (request {{ openError.requestId }})</template>
+        </p>
+        <div class="u-flex u-gap-2 chat-view__error-actions">
+          <Button label="Retry" :loading="chat.loading" @click="retryOpen">
+            <template #icon>
+              <RefreshIcon width="14" height="14" aria-hidden="true" />
+            </template>
+          </Button>
+          <RouterLink to="/" class="chat-view__link">Back to explorer</RouterLink>
+        </div>
       </div>
-      <p class="chat-view__error-message">
-        {{ openError.message }}
-        <template v-if="openError.requestId"> (request {{ openError.requestId }})</template>
-      </p>
-      <div class="u-flex u-gap-2 chat-view__error-actions">
-        <Button label="Retry" :loading="chat.loading" @click="retryOpen">
-          <template #icon>
-            <RefreshIcon width="14" height="14" aria-hidden="true" />
-          </template>
-        </Button>
-        <RouterLink to="/" class="chat-view__link">Back to explorer</RouterLink>
-      </div>
-    </div>
+    </Message>
 
     <template v-else>
       <StaleBanner />
@@ -494,13 +496,8 @@ watch(
   overflow: hidden;
 }
 .chat-view__error {
-  align-items: flex-start;
-  padding: 1.5rem 1rem;
   margin: 1rem auto;
   max-width: 34rem;
-  border-radius: 8px;
-  border: 1px solid var(--p-message-error-border-color, rgba(220, 38, 38, 0.4));
-  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
 }
 .chat-view__error-title {
   align-items: center;

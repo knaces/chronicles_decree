@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { Button, Dialog, Menu, useToast } from 'openvue';
+import { Button, Dialog, Menu, Message, useToast } from 'openvue';
 import {
   AngleRightIcon,
   BlankIcon,
@@ -451,9 +451,9 @@ async function branchTurn(): Promise<void> {
     >
       <div v-if="confirmState" class="u-col u-gap-2">
         <p class="turn-actions__message">{{ confirmDialogMessage }}</p>
-        <p v-if="confirmState.message" class="turn-actions__abort" role="alert">
+        <Message v-if="confirmState.message" severity="error" :closable="false" size="small" role="alert">
           {{ confirmState.message }}
-        </p>
+        </Message>
       </div>
       <template #footer>
         <div class="u-flex u-gap-2 turn-actions__footer">
@@ -485,14 +485,6 @@ async function branchTurn(): Promise<void> {
 .turn-actions__message {
   margin: 0;
   font-size: 0.9rem;
-}
-.turn-actions__abort {
-  margin: 0;
-  padding: 0.4rem 0.5rem;
-  border-radius: 4px;
-  border: 1px solid var(--p-message-warn-border-color, rgba(202, 138, 4, 0.45));
-  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
-  font-size: 0.82rem;
 }
 .turn-actions__footer {
   justify-content: flex-end;

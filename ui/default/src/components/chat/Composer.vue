@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { Button, Dialog, Menu, Select, Textarea, useConfirm, useToast } from 'openvue';
+import { Button, Dialog, Menu, Message, Select, Textarea, useConfirm, useToast } from 'openvue';
 import {
   AngleDownIcon,
   ArrowUpIcon,
@@ -894,37 +894,39 @@ onMounted(() => {
 <template>
   <section class="composer u-col u-gap-2" aria-label="Message composer">
     <!-- Restore chip for a pre-seal failure attempt -->
-    <div v-if="restoreChip" class="restore-chip u-flex u-gap-2" role="status">
-      <span class="u-grow restore-chip__text">
-        Unsent message available:
-        <span class="u-muted u-truncate restore-chip__preview">{{ restoreChip.text }}</span>
-      </span>
-      <div class="u-flex u-gap-1 restore-chip__actions">
-        <Button
-          v-if="hasText"
-          size="small"
-          text
-          label="Insert"
-          @click="restoreInsert"
-        />
-        <Button
-          size="small"
-          text
-          :label="hasText ? 'Replace' : 'Restore'"
-          @click="restoreReplace"
-        />
-        <Button
-          size="small"
-          text
-          rounded
-          aria-label="Dismiss restore suggestion"
-          v-tooltip.top="'Dismiss'"
-          @click="restoreDismiss"
-        >
-          <TimesIcon width="14" height="14" aria-hidden="true" />
-        </Button>
+    <Message v-if="restoreChip" severity="warn" :closable="false" role="status" class="restore-chip">
+      <div class="u-flex u-gap-2" style="align-items: center; flex-wrap: wrap">
+        <span class="u-grow restore-chip__text">
+          Unsent message available:
+          <span class="u-muted u-truncate restore-chip__preview">{{ restoreChip.text }}</span>
+        </span>
+        <div class="u-flex u-gap-1 restore-chip__actions">
+          <Button
+            v-if="hasText"
+            size="small"
+            text
+            label="Insert"
+            @click="restoreInsert"
+          />
+          <Button
+            size="small"
+            text
+            :label="hasText ? 'Replace' : 'Restore'"
+            @click="restoreReplace"
+          />
+          <Button
+            size="small"
+            text
+            rounded
+            aria-label="Dismiss restore suggestion"
+            v-tooltip.top="'Dismiss'"
+            @click="restoreDismiss"
+          >
+            <TimesIcon width="14" height="14" aria-hidden="true" />
+          </Button>
+        </div>
       </div>
-    </div>
+    </Message>
 
     <!-- Quick reply chips -->
     <div
@@ -978,25 +980,27 @@ onMounted(() => {
       />
     </div>
 
-    <div v-if="displayedError" class="composer__error u-flex u-gap-2" role="alert">
-      <span class="u-grow">
-        {{ displayedError }}
-        <template v-if="displayedRequestId"> (request {{ displayedRequestId }})</template>
-      </span>
-      <Button
-        size="small"
-        text
-        rounded
-        aria-label="Dismiss error"
-        @click="dismissError"
-      >
-        <TimesIcon width="14" height="14" aria-hidden="true" />
-      </Button>
-    </div>
+    <Message v-if="displayedError" severity="error" :closable="false" role="alert" class="composer__error">
+      <div class="u-flex u-gap-2" style="align-items: flex-start">
+        <span class="u-grow">
+          {{ displayedError }}
+          <template v-if="displayedRequestId"> (request {{ displayedRequestId }})</template>
+        </span>
+        <Button
+          size="small"
+          text
+          rounded
+          aria-label="Dismiss error"
+          @click="dismissError"
+        >
+          <TimesIcon width="14" height="14" aria-hidden="true" />
+        </Button>
+      </div>
+    </Message>
 
-    <div v-if="composerInfo" class="composer__info" role="status">
+    <Message v-if="composerInfo" severity="info" :closable="false" role="status">
       {{ composerInfo }}
-    </div>
+    </Message>
 
     <ConnectionPicker />
 
@@ -1181,9 +1185,9 @@ onMounted(() => {
             @update:model-value="onImageDialogPromptInput"
           />
         </div>
-        <p v-if="imageDialogError" class="composer__error-text" role="alert">
+        <Message v-if="imageDialogError" severity="error" :closable="false" role="alert" size="small">
           {{ imageDialogError }}
-        </p>
+        </Message>
       </div>
       <template #footer>
         <div class="u-flex u-gap-2 composer__dialog-footer">
@@ -1242,42 +1246,6 @@ onMounted(() => {
   min-width: 8rem;
   justify-content: center;
 }
-.composer__error {
-  align-items: flex-start;
-  padding: 0.4rem 0.55rem;
-  border-radius: 6px;
-  border: 1px solid var(--p-message-error-border-color, rgba(220, 38, 38, 0.4));
-  background: var(--p-message-error-background, rgba(220, 38, 38, 0.08));
-  color: var(--p-message-error-color, #991b1b);
-  font-size: 0.85rem;
-}
-.composer__error-text {
-  margin: 0;
-  color: var(--p-message-error-color, #b91c1c);
-  font-size: 0.85rem;
-}
-.composer__info {
-  padding: 0.4rem 0.55rem;
-  border-radius: 6px;
-  border: 1px solid var(--p-content-border-color, rgba(127, 127, 127, 0.25));
-  background: var(--p-content-hover-background, rgba(127, 127, 127, 0.05));
-  font-size: 0.82rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.composer__warning {
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 0.4rem 0.55rem;
-  border-radius: 6px;
-  border: 1px solid var(--p-message-warn-border-color, rgba(202, 138, 4, 0.45));
-  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
-  font-size: 0.82rem;
-}
-.composer__link {
-  color: var(--p-primary-color, #3b82f6);
-  text-decoration: underline;
-}
 .composer__reason {
   font-size: 0.78rem;
 }
@@ -1291,15 +1259,6 @@ onMounted(() => {
 .composer__dialog-footer {
   justify-content: flex-end;
   width: 100%;
-}
-.restore-chip {
-  align-items: center;
-  padding: 0.4rem 0.55rem;
-  border-radius: 6px;
-  border: 1px solid var(--p-message-warn-border-color, rgba(202, 138, 4, 0.45));
-  background: var(--p-message-warn-background, rgba(234, 179, 8, 0.12));
-  font-size: 0.82rem;
-  flex-wrap: wrap;
 }
 .restore-chip__text {
   min-width: 0;
