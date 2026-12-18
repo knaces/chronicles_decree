@@ -10,6 +10,7 @@ import UniverseEditor from '@/components/collections/UniverseEditor.vue';
 import CharacterEditor from '@/components/collections/CharacterEditor.vue';
 import PromptbookEditor from '@/components/collections/PromptbookEditor.vue';
 import BundleImportExportDialog from '@/components/collections/BundleImportExportDialog.vue';
+import SillyTavernImportDialog from '@/components/collections/SillyTavernImportDialog.vue';
 import DirtyGuardDialog from '@/components/collections/DirtyGuardDialog.vue';
 import { useCollectionGuard } from '@/components/collections/useCollectionGuard';
 import {
@@ -317,6 +318,10 @@ async function createWithGuided(): Promise<void> {
 // --- Bundle dialog ----------------------------------------------------------
 
 const bundleOpen = ref(false);
+const sillyTavernOpen = ref(false);
+const canImportSillyTavern = computed(
+  () => section.value === 'universes' || section.value === 'lorebook',
+);
 const bundleCollectionKind = computed<CollectionKind | null>(() => {
   if (section.value === 'universes') return 'universes';
   if (section.value === 'characters') return 'characters';
@@ -416,6 +421,14 @@ onBeforeRouteLeave((to) => {
             @click="createWithGuided"
           />
           <Button
+            v-if="canImportSillyTavern"
+            label="Import SillyTavern"
+            size="small"
+            severity="secondary"
+            outlined
+            @click="sillyTavernOpen = true"
+          />
+          <Button
             v-if="bundleKind"
             label="Import / Export"
             size="small"
@@ -441,6 +454,8 @@ onBeforeRouteLeave((to) => {
       :entity="bundleEntity"
       :title="`${pageTitle} bundle import / export`"
     />
+
+    <SillyTavernImportDialog v-model:visible="sillyTavernOpen" title="Import SillyTavern" />
 
     <DirtyGuardDialog
       :visible="guard.open.value"

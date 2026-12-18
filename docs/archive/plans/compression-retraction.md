@@ -6,7 +6,7 @@
 
 - **Keep (server-consumed):** profile `compression.use_server`, `server_profile`, `server_rate`, `keep_turns`, `min_chars`; `server/internal/compress/**`, `chat/compress_store.go` methods, `space/compress_worker.go`, `compression_lease` table, `/compress` command, row-edit compression clears; profile catalog version bumps `"7"` -> `"8"`; app `limits.max_keep_turns`/`max_min_chars`.
 - **Remove (browser-only):** profile keys `enabled`, `profile`, `rate`, `chunk_size`, `chunk_overlap`, `model`, `quantize`; UI browser fields/copy/validator/options; HTTP routes `POST/DELETE /chats/{id}/turns/{turnID}/compression-lease` and `PUT /chats/{id}/turns/{turnID}/compressed` plus their `PromptDeps` closures/handlers/DTOs (`PromptNoContent` only used there); route-table entries `chats.turns.compressionLease.acquire/release` and `chats.turns.compressed.write`; mock handlers/lease state/mock-smoke block; dead app `limits.max_chunk_size`/`max_chunk_overlap` validation + admin UI limit fields; docs/readme browser-worker claims.
-- **No auto-migration (pre-1.0):** stale stored profile leaves fail read validation after schema drop; remediation is `POST /profile/seeds/reimport` unit `compression`, clearing stale leaves, or profile reset. Document this in the changelog/plan receipt; do not add silent migration shims.
+- **Pre-1.0 clean break:** no deployments or migration path; the profile catalog version bumps to v8 and old stored profile compression keys are not carried forward.
 
 ## Server steps
 

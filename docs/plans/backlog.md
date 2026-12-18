@@ -7,7 +7,7 @@
 | Topic | Decision | State |
 |---|---|---|
 | Outbox scope | Outbox covers action streams and UI-state writes/deletes; other mutations (records/library/profile/admin/media/settings CRUD, uploads) are validated direct RPCs through the facade. Full-CRUD outbox requires a result-wait contract and stays unscheduled. `blueprint.md` reconciled. | Decided (doc reconciled) |
-| Browser compression worker | Retracted; server-side compression (companion/heuristic) only. Browser profile knobs, UI fields, browser-only HTTP lease/write routes removed; server-internal lease/CAS and profile opt-in/threshold keys kept; profile catalog v8 (stale stored compression leaves need unit reimport/reset; no shim). | Implemented -> [compression-retraction.md](../archive/plans/compression-retraction.md) |
+| Browser compression worker | Retracted; server-side compression (companion/heuristic) only. Browser profile knobs, UI fields, browser-only HTTP lease/write routes removed; server-internal lease/CAS and profile opt-in/threshold keys kept; profile catalog v8. | Implemented -> [compression-retraction.md](../archive/plans/compression-retraction.md) |
 | Universe entity image action + D-110 image row edits | Implemented `POST /universes/{id}/actions` + universe UI image generation/cancel, and the five chat image row routes/managers (prompt/negative/focus metadata, anchor set/detach, move by row/image neighbor, leaf delete, group delete) with CAS/active-row/root-with-variants guards + bytes compensation; regenerate-in-place deferred. | Implemented -> [universe-actions-image-rows.md](../archive/plans/universe-actions-image-rows.md) |
 | Shared-folder writes | Drop; shared drop folders stay read-only (list/read); no write/import/export routes. | Dropped (`docs/dropped.md`) |
 | PWA / mobile packaging | Drop; desktop multi-window SharedWorker app, no manifest/service worker. | Dropped (`docs/dropped.md`) |
@@ -16,6 +16,7 @@
 | Reasoning display | Schedule backlog (not dropped): provider parses reasoning deltas; needs a stream event contract, provisional memory-only display (never rows/history/prompt/prefix), UI channel, resume/snapshot. | Backlog |
 | Editor token counters | Schedule backlog (UI-only): reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). | Backlog |
 | Ranked FTS search | Schedule backlog: FTS5 `bm25()` ordering + snippet fields (contract + UI) and profile-wide ordering rules. | Backlog |
+| SillyTavern card/world-info import (D-106) | Implemented: stdlib PNG chunk/JSON V1-V3 card parser + world-info JSON, mapping to universe cards (instructions/scenario+greetings/example/note/tags/embedded or user lorebook) and user lorebooks, preview (read-only) + atomic import through the shared decision contract; review dialog in Library/lorebook workspaces; docs/contracts/mocks/tests updated. | Implemented -> [sillytavern-import.md](../archive/plans/sillytavern-import.md) |
 | ID hygiene | D-162 = model metadata fallback chain only (context-size backfill is landed current behavior); D-170 = compression split (landed/retracted browser part); sidecar residency/eviction loses D-170 and stays open; D-140 has no definition/reference and is dropped. D-161/D-144/D-117/D-168/D-084/D-163/D-015 landed hooks removed from design Future hooks. | Reconciled |
 | Browser metadata drift | `readme.md` client endpoint wording fixed (`client` rejected); README future list drops landed admin/session/audit surfaces. | Reconciled |
 
@@ -27,7 +28,6 @@
 
 | Item | Area / notes |
 |---|---|
-| SillyTavern card/world-info import (D-106) | Server parser + review payload + UI import/review dialog; high adoption leverage. |
 | Chat export/share + chat lorebook copy/export (D-038/D-107/D-121) | Chat bundle kind, deterministic shared filenames, G1 chat book copy/export; UI Export action already gated on route. |
 | Guided lorebook kind + chained character (D-158) | Registry kind/define/schema + stepper/merge target UI. |
 | Retrieval/vector/websearch contributor (D-119/D-031) | Embedding/index owner, corpus source for score triggers, top-N/threshold, websearch adapter; large. |

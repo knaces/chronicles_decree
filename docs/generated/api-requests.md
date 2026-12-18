@@ -2735,6 +2735,64 @@ Type: `JobEventResponse`
 | `event` | Event | `string` | yes | - |
 | `seq` | Seq | `int64` | yes | - |
 
+## POST /library/sillytavern/import
+
+- Access: `session`
+- Summary: Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=&lorebook=&name=)
+- Request type: raw upload body (handler-parsed; not JSON)
+- Response type: `SillyTavernImportResponse`
+
+### Request
+
+Raw upload body (the handler parses the raw request; not `NoRequest` semantics).
+
+- Body is a SillyTavern character card PNG (`Content-Type: image/png`, <= 16 MiB; PNG text chunks `tEXt`/`iTXt`/`zTXt` with keyword `ccv3` preferred then `chara`, base64 JSON) or JSON (`application/json`) containing a V1/V2/V3 character card or a standalone world-info object (`{entries:...}` or `{name?,entries:[...]}`).
+- Allowed `Content-Type`: `image/png`, `application/json`, `application/octet-stream`, or absent; other types return 415.
+- Body limit is `min(http.max_body_bytes, 16 MiB)`; oversize returns 413.
+- Query: `mode=skip|overwrite|copy` (default `skip`); `lorebook=embedded|user|none` (card default `embedded`, world-info always `user`); optional `name` fallback for standalone world-info lorebook names.
+
+### Response
+
+Type: `SillyTavernImportResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `results` | Results | `[]catalog.Result` | yes | nested shape: catalog.Result |
+| `tally` | Tally | `library.Tally` | yes | nested shape: library.Tally |
+| `unresolved` | Unresolved | `[]string` | yes | - |
+| `warnings` | Warnings | `[]string` | yes | - |
+
+## POST /library/sillytavern/preview
+
+- Access: `session`
+- Summary: Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=&lorebook=&name=)
+- Request type: raw upload body (handler-parsed; not JSON)
+- Response type: `SillyTavernPreviewResponse`
+
+### Request
+
+Raw upload body (the handler parses the raw request; not `NoRequest` semantics).
+
+- Body is a SillyTavern character card PNG (`Content-Type: image/png`, <= 16 MiB; PNG text chunks `tEXt`/`iTXt`/`zTXt` with keyword `ccv3` preferred then `chara`, base64 JSON) or JSON (`application/json`) containing a V1/V2/V3 character card or a standalone world-info object (`{entries:...}` or `{name?,entries:[...]}`).
+- Allowed `Content-Type`: `image/png`, `application/json`, `application/octet-stream`, or absent; other types return 415.
+- Body limit is `min(http.max_body_bytes, 16 MiB)`; oversize returns 413.
+- Query: `mode=skip|overwrite|copy` (default `skip`); `lorebook=embedded|user|none` (card default `embedded`, world-info always `user`); optional `name` fallback for standalone world-info lorebook names.
+
+### Response
+
+Type: `SillyTavernPreviewResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `canonical_name` | CanonicalName | `string` | yes | - |
+| `display_name` | DisplayName | `string` | yes | - |
+| `existing` | Existing | `[]SillyTavernExisting` | yes | nested shape: SillyTavernExisting |
+| `lorebook` | Lorebook | `*lorebook.BundleItem` | yes | nested shape: lorebook.BundleItem |
+| `source` | Source | `SillyTavernSource` | yes | nested shape: SillyTavernSource |
+| `universe` | Universe | `*universe.CardInput` | yes | nested shape: universe.CardInput |
+| `unresolved` | Unresolved | `[]string` | yes | - |
+| `warnings` | Warnings | `[]string` | yes | - |
+
 ## GET /library/templates
 
 - Access: `session`
@@ -4530,6 +4588,24 @@ Nested struct shapes referenced by route request and response field tables.
 | `step_up_at` | StepUpAt | `int64` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 
+### SillyTavernExisting
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `action` | Action | `library.Action` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `kind` | Kind | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `revision` | Revision | `int64` | yes | - |
+
+### SillyTavernSource
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `format` | Format | `string` | yes | - |
+| `kind` | Kind | `string` | yes | - |
+| `spec` | Spec | `string` | yes | - |
+
 ### StarredNote
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -4793,6 +4869,24 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `version` | Version | `string` | yes | - |
 
+### lorebook.BundleItem
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `created_by` | CreatedBy | `string` | no | - |
+| `entries` | Entries | `[]lorebook.EntryInput` | no | nested shape: lorebook.EntryInput |
+| `name` | Name | `string` | yes | - |
+| `tags` | Tags | `[]string` | no | - |
+| `version` | Version | `string` | no | - |
+
+### lorebook.EntryInput
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `key` | Key | `string` | yes | - |
+| `position` | Position | `*int` | no | - |
+| `spec` | Spec | `json.RawMessage` | yes | - |
+
 ### lorebook.EntryRecord
 
 | JSON field | Go field | Go type | Required | Notes |
@@ -5044,6 +5138,17 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `post_instructions` | PostInstructions | `[]universe.InstructionSet` | no | nested shape: universe.InstructionSet |
 | `regex` | Regex | `json.RawMessage` | no | - |
 | `scenarios` | Scenarios | `[]universe.Scenario` | no | nested shape: universe.Scenario |
+
+### universe.CardInput
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `created_by` | CreatedBy | `string` | no | - |
+| `created_date` | CreatedDate | `string` | no | - |
+| `data` | Data | `universe.CardData` | yes | nested shape: universe.CardData |
+| `name` | Name | `string` | yes | - |
+| `tags` | Tags | `[]string` | no | - |
+| `version` | Version | `string` | no | - |
 
 ### universe.CastRow
 

@@ -2,6 +2,7 @@
 // Tooling only: never imported by src/.
 
 import { randomBytes } from 'node:crypto';
+import { crc32 } from 'node:zlib';
 
 export class HttpError extends Error {
   constructor(status, code, message, extras = {}, headers = {}) {
@@ -318,6 +319,69 @@ export const PNG_1X1_BASE64 =
 export function makePngBuffer() {
   return Buffer.from(PNG_1X1_BASE64, 'base64');
 }
+
+function pngChunkBuffer(type, data) {
+  const body = Buffer.isBuffer(data) ? data : Buffer.from(data);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(body.length, 0);
+  const typeBytes = Buffer.from(type, 'ascii');
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([typeBytes, body])) >>> 0, 0);
+  return Buffer.concat([length, typeBytes, body, crc]);
+}
+
+/** Build a valid 1x1 PNG carrying one tEXt chunk with keyword + text. */
+export function makePngWithTextChunk(keyword, text) {
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = pngChunkBuffer('IHDR', Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]));
+  const textChunk = pngChunkBuffer(
+    'tEXt',
+    Buffer.concat([Buffer.from(String(keyword), 'latin1'), Buffer.from([0]), Buffer.from(String(text), 'utf8')]),
+  );
+  const iend = pngChunkBuffer('IEND', Buffer.alloc(0));
+  return Buffer.concat([signature, ihdr, textChunk, iend]);
+}
+
+/** Build a SillyTavern PNG card (base64 JSON card in tEXt `chara`/`ccv3`). */
+export function makeSillyTavernPng(card, keyword = 'chara') {
+  const encoded = Buffer.from(JSON.stringify(card), 'utf8').toString('base64');
+  return makePngWithTextChunk(keyword, encoded);
+}
+
+export const SILLYTAVERN_CARD_FIXTURE = {
+  spec: 'chara_card_v2',
+  spec_version: '2.0',
+  data: {
+    name: 'Mira',
+    description: 'A steady scout.',
+    personality: 'Calm and observant.',
+    scenario: 'At the camp gate.',
+    first_mes: 'Hello there.',
+    alternate_greetings: ['Alt greeting.'],
+    creator_notes: 'Card note.',
+    mes_example: '<START> example',
+    system_prompt: 'Stay in character.',
+    post_history_instructions: 'Keep replies short.',
+    creator: 'Alice',
+    character_version: '1.2',
+    tags: ['scout', 'fantasy'],
+    character_book: {
+      name: 'Mira Lore',
+      entries: [
+        { comment: 'Sword', keys: ['sword'], content: 'Sword lore', insertion_order: 1 },
+        { comment: 'Camp', keys: ['camp'], content: 'Camp lore', insertion_order: 0 },
+      ],
+    },
+  },
+};
+
+export const SILLYTAVERN_WORLDINFO_FIXTURE = {
+  name: 'WInfo',
+  entries: {
+    0: { comment: 'North Gate', key: ['gate'], content: 'The north gate is guarded.' },
+    1: { comment: 'Pier', key: ['pier'], content: 'Old timber pier.', insertion_order: -1 },
+  },
+};
 
 export function detectImageMime(data) {
   if (!Buffer.isBuffer(data) || data.length === 0) return null;

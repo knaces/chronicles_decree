@@ -115,6 +115,8 @@
   { "id": "invitations.accept", "method": "POST", "path": "/invitations/accept", "request": "AcceptInvitationRequestStrictSchema", "response": "SessionResponseSchema" },
   { "id": "jobs.get", "method": "GET", "path": "/jobs/{jobID}", "response": "JobResponseSchema" },
   { "id": "jobs.events", "method": "GET", "path": "/jobs/{jobID}/events", "response": "JobEventResponseSchema", "stream": true },
+  { "id": "library.sillyTavern.import", "method": "POST", "path": "/library/sillytavern/import", "query": ["mode", "lorebook", "name"], "response": "SillyTavernImportResponseSchema" },
+  { "id": "library.sillyTavern.preview", "method": "POST", "path": "/library/sillytavern/preview", "query": ["mode", "lorebook", "name"], "response": "SillyTavernPreviewResponseSchema" },
   { "id": "library.templates.list", "method": "GET", "path": "/library/templates", "response": "TemplatesResponseSchema" },
   { "id": "library.templates.import", "method": "POST", "path": "/library/templates/import", "request": "TemplatesImportRequestStrictSchema", "response": "TemplatesImportResponseSchema" },
   { "id": "lorebooks.list", "method": "GET", "path": "/lorebooks", "response": "LorebooksResponseSchema" },

@@ -9,6 +9,11 @@ import { createMockHandler, resetMockState, registeredRouteIds } from './mock-ap
 import { state as mockState } from './mock-state.mjs';
 import { addChatRow } from './mock-chat.mjs';
 import {
+  SILLYTAVERN_CARD_FIXTURE,
+  SILLYTAVERN_WORLDINFO_FIXTURE,
+  makeSillyTavernPng,
+} from './mock-util.mjs';
+import {
   routeTable,
   getSchema,
   defaultsSnapshot,
@@ -1508,6 +1513,303 @@ async function main() {
     contentType: 'application/octet-stream',
   });
   expectError('POST /bundles/import-archive invalid archive -> 400', importArchiveBad, 400, 'validation');
+
+  // 5b. SillyTavern card / world-info import ----------------------------------
+  const stPng = makeSillyTavernPng(SILLYTAVERN_CARD_FIXTURE);
+  const cardsBeforeStPreview = await request('GET', '/universes');
+  const stPreviewPng = await request('POST', '/library/sillytavern/preview?mode=skip', {
+    rawBody: stPng,
+    contentType: 'image/png',
+  });
+  check(
+    'POST /library/sillytavern/preview PNG card preview',
+    stPreviewPng.status === 200 &&
+      stPreviewPng.body.source.format === 'png' &&
+      stPreviewPng.body.source.spec === 'v2' &&
+      stPreviewPng.body.source.kind === 'character_card' &&
+      stPreviewPng.body.display_name === 'Mira' &&
+      stPreviewPng.body.canonical_name.endsWith('_Mira') &&
+      stPreviewPng.body.universe &&
+      stPreviewPng.body.universe.data.instructions?.length === 2 &&
+      stPreviewPng.body.universe.data.scenarios?.[0]?.greetings?.length === 2 &&
+      stPreviewPng.body.universe.data.lorebook?.length === 2 &&
+      stPreviewPng.body.lorebook === null &&
+      Array.isArray(stPreviewPng.body.existing) &&
+      stPreviewPng.body.existing.length === 0 &&
+      Array.isArray(stPreviewPng.body.warnings) &&
+      Array.isArray(stPreviewPng.body.unresolved) &&
+      stPreviewPng.body.unresolved.length === 0,
+    `status=${stPreviewPng.status} body=${stPreviewPng.text.slice(0, 300)}`,
+  );
+  assertSchema('SillyTavernPreviewResponseSchema', stPreviewPng.body, 'png preview');
+  const cardsAfterStPreview = await request('GET', '/universes');
+  check(
+    'SillyTavern preview is read-only',
+    cardsAfterStPreview.body.universes.length === cardsBeforeStPreview.body.universes.length,
+  );
+  const importPngResult = await request('POST', '/library/sillytavern/import', {
+    rawBody: stPng,
+    contentType: 'image/png',
+  });
+  check(
+    'POST /library/sillytavern/import PNG card adds one universe',
+    importPngResult.status === 200 &&
+      importPngResult.body.tally.added === 1 &&
+      importPngResult.body.results.length === 1 &&
+      importPngResult.body.results[0].index === 0 &&
+      importPngResult.body.results[0].action === 'added' &&
+      importPngResult.body.results[0].name === stPreviewPng.body.canonical_name &&
+      Array.isArray(importPngResult.body.warnings) &&
+      Array.isArray(importPngResult.body.unresolved),
+    `status=${importPngResult.status} body=${importPngResult.text.slice(0, 300)}`,
+  );
+  assertSchema('SillyTavernImportResponseSchema', importPngResult.body, 'png import');
+  const cardsAfterStImport = await request('GET', '/universes');
+  check(
+    'SillyTavern import adds to universe list',
+    cardsAfterStImport.body.universes.length === cardsBeforeStPreview.body.universes.length + 1 &&
+      cardsAfterStImport.body.universes.some((u) => u.name === stPreviewPng.body.canonical_name),
+  );
+  const stRePreview = await request('POST', '/library/sillytavern/preview?mode=overwrite', {
+    rawBody: stPng,
+    contentType: 'image/png',
+  });
+  check(
+    'SillyTavern preview reports existing duplicate collision',
+    stRePreview.status === 200 &&
+      stRePreview.body.existing.length === 1 &&
+      stRePreview.body.existing[0].kind === 'universe' &&
+      stRePreview.body.existing[0].action === 'duplicate' &&
+      stRePreview.body.existing[0].id === importPngResult.body.results[0].id &&
+      stRePreview.body.existing[0].name === stPreviewPng.body.canonical_name,
+    JSON.stringify(stRePreview.body?.existing),
+  );
+  assertSchema('SillyTavernPreviewResponseSchema', stRePreview.body, 'existing preview');
+  const stImportDup = await request('POST', '/library/sillytavern/import?mode=copy', {
+    rawBody: stPng,
+    contentType: 'image/png',
+  });
+  check(
+    'SillyTavern identical re-import is duplicate under every mode',
+    stImportDup.status === 200 &&
+      stImportDup.body.tally.duplicate === 1 &&
+      stImportDup.body.results.length === 1 &&
+      stImportDup.body.results[0].action === 'duplicate',
+  );
+
+  const stUserPreview = await request('POST', '/library/sillytavern/preview?lorebook=user', {
+    rawBody: stPng,
+    contentType: 'application/octet-stream',
+  });
+  check(
+    'SillyTavern card lorebook=user previews a user lorebook',
+    stUserPreview.status === 200 &&
+      stUserPreview.body.universe &&
+      stUserPreview.body.lorebook &&
+      stUserPreview.body.lorebook.name.endsWith('_Mira Lore') &&
+      stUserPreview.body.lorebook.entries?.length === 2,
+  );
+  assertSchema('SillyTavernPreviewResponseSchema', stUserPreview.body, 'user target preview');
+  const stUserImport = await request('POST', '/library/sillytavern/import?lorebook=user&mode=overwrite', {
+    rawBody: stPng,
+    contentType: 'image/png',
+  });
+  check(
+    'SillyTavern lorebook=user import returns ordered universe + lorebook results',
+    stUserImport.status === 200 &&
+      stUserImport.body.results.length === 2 &&
+      stUserImport.body.results[0].index === 0 &&
+      stUserImport.body.results[0].action === 'overwritten' &&
+      stUserImport.body.results[0].id === importPngResult.body.results[0].id &&
+      stUserImport.body.results[1].index === 1 &&
+      stUserImport.body.results[1].action === 'added' &&
+      stUserImport.body.results[1].name === stUserPreview.body.lorebook.name &&
+      stUserImport.body.tally.added === 1 &&
+      stUserImport.body.tally.overwritten === 1,
+    `status=${stUserImport.status} body=${stUserImport.text.slice(0, 300)}`,
+  );
+  assertSchema('SillyTavernImportResponseSchema', stUserImport.body, 'user target import');
+  const stNonePreview = await request('POST', '/library/sillytavern/preview?lorebook=none', {
+    rawBody: stPng,
+    contentType: 'image/png',
+  });
+  check(
+    'SillyTavern lorebook=none drops the book with a warning',
+    stNonePreview.status === 200 &&
+      stNonePreview.body.lorebook === null &&
+      stNonePreview.body.universe &&
+      !stNonePreview.body.universe.data.lorebook &&
+      stNonePreview.body.warnings.some((warning) => warning.includes('none')),
+  );
+
+  const stJsonCard = {
+    name: 'Json Card',
+    description: 'JSON card desc.',
+    creator: 'Bob',
+    character_version: '1.0',
+    tags: ['json'],
+    character_book: {
+      entries: [{ comment: 'Entry', keys: ['key'], content: 'Body' }],
+    },
+  };
+  const stJsonCardRaw = Buffer.from(JSON.stringify(stJsonCard), 'utf8');
+  const stJsonCardPreview = await request('POST', '/library/sillytavern/preview?lorebook=user', {
+    rawBody: stJsonCardRaw,
+    contentType: 'application/json',
+  });
+  check(
+    'SillyTavern V1 JSON card preview maps card + user lorebook',
+    stJsonCardPreview.status === 200 &&
+      stJsonCardPreview.body.source.format === 'json' &&
+      stJsonCardPreview.body.source.spec === 'v1' &&
+      stJsonCardPreview.body.source.kind === 'character_card' &&
+      stJsonCardPreview.body.canonical_name.endsWith('_Json Card') &&
+      stJsonCardPreview.body.universe &&
+      stJsonCardPreview.body.lorebook?.name.endsWith('_Json Card Lorebook') &&
+      stJsonCardPreview.body.lorebook.entries?.length === 1,
+  );
+  assertSchema('SillyTavernPreviewResponseSchema', stJsonCardPreview.body, 'json card preview');
+
+  const stWorldRaw = Buffer.from(JSON.stringify(SILLYTAVERN_WORLDINFO_FIXTURE), 'utf8');
+  const stWorldPreview = await request('POST', '/library/sillytavern/preview?lorebook=embedded', {
+    rawBody: stWorldRaw,
+    contentType: 'application/json',
+  });
+  check(
+    'SillyTavern world-info preview always targets a user lorebook',
+    stWorldPreview.status === 200 &&
+      stWorldPreview.body.source.spec === 'world_info' &&
+      stWorldPreview.body.source.kind === 'world_info' &&
+      stWorldPreview.body.universe === null &&
+      stWorldPreview.body.canonical_name.endsWith('_WInfo') &&
+      stWorldPreview.body.lorebook?.entries?.length === 2 &&
+      stWorldPreview.body.lorebook.entries[0].key === 'Pier' &&
+      stWorldPreview.body.lorebook.entries[1].key === 'North Gate',
+    `status=${stWorldPreview.status} body=${stWorldPreview.text.slice(0, 300)}`,
+  );
+  assertSchema('SillyTavernPreviewResponseSchema', stWorldPreview.body, 'world preview');
+  const stWorldImport = await request('POST', '/library/sillytavern/import', {
+    rawBody: stWorldRaw,
+  });
+  check(
+    'POST /library/sillytavern/import world-info adds a user lorebook',
+    stWorldImport.status === 200 &&
+      stWorldImport.body.tally.added === 1 &&
+      stWorldImport.body.results.length === 1 &&
+      stWorldImport.body.results[0].action === 'added' &&
+      stWorldImport.body.results[0].name === stWorldPreview.body.canonical_name,
+    `status=${stWorldImport.status} body=${stWorldImport.text.slice(0, 300)}`,
+  );
+  assertSchema('SillyTavernImportResponseSchema', stWorldImport.body, 'world import');
+  const stWorldRePreview = await request('POST', '/library/sillytavern/preview', {
+    rawBody: stWorldRaw,
+    contentType: 'application/json',
+  });
+  check(
+    'SillyTavern world-info duplicate preview reports existing lorebook',
+    stWorldRePreview.status === 200 &&
+      stWorldRePreview.body.existing.length === 1 &&
+      stWorldRePreview.body.existing[0].kind === 'lorebook' &&
+      stWorldRePreview.body.existing[0].action === 'duplicate' &&
+      stWorldRePreview.body.existing[0].id === stWorldImport.body.results[0].id,
+  );
+  const stWorldChanged = Buffer.from(
+    JSON.stringify({
+      name: 'WInfo',
+      entries: { 0: { comment: 'North Gate', key: ['gate'], content: 'Changed lore.' } },
+    }),
+    'utf8',
+  );
+  const stWorldSkipPreview = await request('POST', '/library/sillytavern/preview?mode=skip', {
+    rawBody: stWorldChanged,
+    contentType: 'application/json',
+  });
+  check(
+    'SillyTavern changed world-info preview follows mode skip',
+    stWorldSkipPreview.status === 200 &&
+      stWorldSkipPreview.body.existing.length === 1 &&
+      stWorldSkipPreview.body.existing[0].action === 'skipped',
+  );
+  const stWorldCopyPreview = await request('POST', '/library/sillytavern/preview?mode=copy', {
+    rawBody: stWorldChanged,
+    contentType: 'application/json',
+  });
+  check(
+    'SillyTavern changed world-info preview follows mode copy',
+    stWorldCopyPreview.status === 200 &&
+      stWorldCopyPreview.body.existing.length === 1 &&
+      stWorldCopyPreview.body.existing[0].action === 'renamed',
+  );
+  const stWorldSkipImport = await request('POST', '/library/sillytavern/import?mode=skip', {
+    rawBody: stWorldChanged,
+    contentType: 'application/json',
+  });
+  check(
+    'SillyTavern skip import leaves existing lorebook untouched',
+    stWorldSkipImport.status === 200 &&
+      stWorldSkipImport.body.tally.skipped === 1 &&
+      stWorldSkipImport.body.results[0].action === 'skipped' &&
+      stWorldSkipImport.body.results[0].id === stWorldImport.body.results[0].id,
+  );
+  const stWorldOverwriteImport = await request(
+    'POST',
+    '/library/sillytavern/import?mode=overwrite',
+    { rawBody: stWorldChanged, contentType: 'application/json' },
+  );
+  check(
+    'SillyTavern overwrite import updates existing lorebook in place',
+    stWorldOverwriteImport.status === 200 &&
+      stWorldOverwriteImport.body.tally.overwritten === 1 &&
+      stWorldOverwriteImport.body.results[0].action === 'overwritten' &&
+      stWorldOverwriteImport.body.results[0].id === stWorldImport.body.results[0].id,
+  );
+  const stNamedFallback = Buffer.from(
+    JSON.stringify({ entries: { 0: { comment: 'Only', key: ['x'], content: 'Fallback body' } } }),
+    'utf8',
+  );
+  const stNamedPreview = await request('POST', '/library/sillytavern/preview?name=QueryBook', {
+    rawBody: stNamedFallback,
+    contentType: 'application/json',
+  });
+  check(
+    'SillyTavern world-info name falls back to ?name=',
+    stNamedPreview.status === 200 &&
+      stNamedPreview.body.display_name === 'QueryBook' &&
+      stNamedPreview.body.canonical_name.endsWith('_QueryBook') &&
+      stNamedPreview.body.lorebook?.name.endsWith('_QueryBook'),
+    `status=${stNamedPreview.status} body=${stNamedPreview.text.slice(0, 300)}`,
+  );
+
+  const stBadCt = await request('POST', '/library/sillytavern/preview', {
+    rawBody: stPng,
+    contentType: 'text/plain',
+  });
+  expectError('POST /library/sillytavern/preview wrong content-type -> 415', stBadCt, 415, 'validation');
+  const stBadMode = await request('POST', '/library/sillytavern/preview?mode=bogus', {
+    rawBody: stPng,
+    contentType: 'image/png',
+  });
+  expectError('POST /library/sillytavern/preview invalid mode -> 400', stBadMode, 400, 'validation');
+  const stBadTarget = await request('POST', '/library/sillytavern/import?lorebook=bogus', {
+    rawBody: stPng,
+    contentType: 'image/png',
+  });
+  expectError('POST /library/sillytavern/import invalid lorebook target -> 400', stBadTarget, 400, 'validation');
+  const stBadJson = await request('POST', '/library/sillytavern/import', {
+    rawBody: Buffer.from('not json'),
+    contentType: 'application/json',
+  });
+  expectError('POST /library/sillytavern/import invalid JSON -> 400', stBadJson, 400, 'validation');
+  const stBadPng = await request('POST', '/library/sillytavern/import', {
+    rawBody: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]),
+    contentType: 'image/png',
+  });
+  expectError('POST /library/sillytavern/import truncated PNG -> 400', stBadPng, 400, 'validation');
+  const stEmpty = await request('POST', '/library/sillytavern/preview', {
+    rawBody: Buffer.alloc(0),
+    contentType: 'application/json',
+  });
+  expectError('POST /library/sillytavern/preview empty body -> 400', stEmpty, 400, 'validation');
 
   // 6. Chats CRUD / state / search / settings / party / extensions / media ---
   const chats0 = await request('GET', '/chats');

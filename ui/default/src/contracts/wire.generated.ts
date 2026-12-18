@@ -446,6 +446,29 @@ export const BundleImportResponseSchema = z.looseObject({
 });
 export type BundleImportResponse = z.infer<typeof BundleImportResponseSchema>;
 
+export const EntryInputSchema = z.looseObject({
+  key: z.string(),
+  position: z.number().int().nullable().optional(),
+  spec: z.unknown(),
+});
+export type EntryInput = z.infer<typeof EntryInputSchema>;
+
+export const EntryInputStrictSchema = z.strictObject({
+  key: z.string(),
+  position: z.number().int().nullable().optional(),
+  spec: z.unknown(),
+});
+export type EntryInputStrict = z.infer<typeof EntryInputStrictSchema>;
+
+export const BundleItemSchema = z.looseObject({
+  created_by: z.string().optional(),
+  entries: z.array(EntryInputSchema).optional(),
+  name: z.string(),
+  tags: z.array(z.string()).optional(),
+  version: z.string().optional(),
+});
+export type BundleItem = z.infer<typeof BundleItemSchema>;
+
 export const CapabilitiesResponseSchema = z.looseObject({
   api_version: z.string(),
   build_version: z.string(),
@@ -1559,20 +1582,6 @@ export const EntityMediaUpdateRequestStrictSchema = z.strictObject({
 });
 export type EntityMediaUpdateRequestStrict = z.infer<typeof EntityMediaUpdateRequestStrictSchema>;
 
-export const EntryInputSchema = z.looseObject({
-  key: z.string(),
-  position: z.number().int().nullable().optional(),
-  spec: z.unknown(),
-});
-export type EntryInput = z.infer<typeof EntryInputSchema>;
-
-export const EntryInputStrictSchema = z.strictObject({
-  key: z.string(),
-  position: z.number().int().nullable().optional(),
-  spec: z.unknown(),
-});
-export type EntryInputStrict = z.infer<typeof EntryInputStrictSchema>;
-
 export const EntryRecordSchema = z.looseObject({
   book_id: z.string(),
   created_at: z.number().int(),
@@ -2532,6 +2541,42 @@ export const SheetInputStrictSchema = z.strictObject({
   version: z.string().optional(),
 });
 export type SheetInputStrict = z.infer<typeof SheetInputStrictSchema>;
+
+export const SillyTavernExistingSchema = z.looseObject({
+  action: z.string(),
+  id: z.string(),
+  kind: z.string(),
+  name: z.string(),
+  revision: z.number().int(),
+});
+export type SillyTavernExisting = z.infer<typeof SillyTavernExistingSchema>;
+
+export const SillyTavernImportResponseSchema = z.looseObject({
+  results: z.array(CatalogResultSchema),
+  tally: TallySchema,
+  unresolved: z.array(z.string()),
+  warnings: z.array(z.string()),
+});
+export type SillyTavernImportResponse = z.infer<typeof SillyTavernImportResponseSchema>;
+
+export const SillyTavernSourceSchema = z.looseObject({
+  format: z.string(),
+  kind: z.string(),
+  spec: z.string(),
+});
+export type SillyTavernSource = z.infer<typeof SillyTavernSourceSchema>;
+
+export const SillyTavernPreviewResponseSchema = z.looseObject({
+  canonical_name: z.string(),
+  display_name: z.string(),
+  existing: z.array(SillyTavernExistingSchema),
+  lorebook: BundleItemSchema.nullable(),
+  source: SillyTavernSourceSchema,
+  universe: CardInputSchema.nullable(),
+  unresolved: z.array(z.string()),
+  warnings: z.array(z.string()),
+});
+export type SillyTavernPreviewResponse = z.infer<typeof SillyTavernPreviewResponseSchema>;
 
 export const StarredCreateRequestSchema = z.looseObject({
   book_scope: z.string(),

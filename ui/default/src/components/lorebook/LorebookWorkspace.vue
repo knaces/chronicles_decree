@@ -55,6 +55,7 @@ import CollectionEditorShell from '../collections/CollectionEditorShell.vue';
 import CanonicalNameFields from '../collections/CanonicalNameFields.vue';
 import ExportResultDialog from '../collections/ExportResultDialog.vue';
 import BundleImportExportDialog from '../collections/BundleImportExportDialog.vue';
+import SillyTavernImportDialog from '../collections/SillyTavernImportDialog.vue';
 import LoreEntrySpecEditor from './LoreEntrySpecEditor.vue';
 import { useLorebookEntryDraft } from './useLorebookEntryDraft';
 import { useConfirmAction } from '@/composables/useConfirmAction';
@@ -103,6 +104,7 @@ const bookSaving = ref(false);
 const bookNotice = ref('');
 const bookNoticeError = ref<string | null>(null);
 const bundleOpen = ref(false);
+const sillyTavernOpen = ref(false);
 
 const booksAll = computed<Book[]>(() => collections.listFor('lorebooks') as unknown as Book[]);
 const booksLoading = computed(() => collections.workspace('lorebooks').loading);
@@ -868,6 +870,15 @@ watch(
   },
 );
 
+watch(
+  () => sillyTavernOpen.value,
+  (open, wasOpen) => {
+    if (wasOpen && !open && selectedBookId.value) {
+      void lorebook.loadEntries(selectedBookId.value, true);
+    }
+  },
+);
+
 // --- Lifecycle / prefetch / guards ------------------------------------------
 
 function prefetchBookEntries(): void {
@@ -937,6 +948,7 @@ onBeforeUnmount(() => {
         <div class="u-flex u-gap-2" style="align-items: center; justify-content: space-between; flex-wrap: wrap">
           <h2 style="margin: 0; font-size: 1rem">Lorebooks</h2>
           <div class="u-flex u-gap-1">
+            <Button label="Import SillyTavern" size="small" severity="secondary" outlined @click="sillyTavernOpen = true" />
             <Button label="Import / Export" size="small" severity="secondary" outlined @click="bundleOpen = true" />
             <Button label="New" size="small" @click="openCreateBook" />
           </div>
@@ -1442,6 +1454,11 @@ onBeforeUnmount(() => {
       bundle-kind="lorebook"
       :entity="selectedBookEntity"
       title="Lorebooks bundle import / export"
+    />
+
+    <SillyTavernImportDialog
+      v-model:visible="sillyTavernOpen"
+      title="Lorebooks SillyTavern import"
     />
   </div>
 </template>

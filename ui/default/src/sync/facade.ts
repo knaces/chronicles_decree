@@ -120,6 +120,8 @@ import type {
   ShareDraftResponse,
   Sheet,
   SheetInputStrict,
+  SillyTavernImportResponse,
+  SillyTavernPreviewResponse,
   StarredCreateRequestStrict,
   StarredDeleteRequestStrict,
   StarredListResponse,
@@ -1124,7 +1126,49 @@ const libraryApi = {
       });
     },
   },
+  sillyTavern: {
+    preview: async (
+      data: Blob | ArrayBuffer | Uint8Array,
+      contentType?: string,
+      opts: SillyTavernImportOptions = {},
+    ): Promise<SillyTavernPreviewResponse> => {
+      const payload =
+        typeof Blob !== 'undefined' && data instanceof Blob ? await data.arrayBuffer() : data;
+      return rpc('library.sillyTavern.preview', {
+        data: payload,
+        contentType:
+          contentType ??
+          (typeof Blob !== 'undefined' && data instanceof Blob ? data.type || undefined : undefined),
+        mode: opts.mode,
+        lorebook: opts.lorebook,
+        name: opts.name,
+      });
+    },
+    import: async (
+      data: Blob | ArrayBuffer | Uint8Array,
+      contentType?: string,
+      opts: SillyTavernImportOptions = {},
+    ): Promise<SillyTavernImportResponse> => {
+      const payload =
+        typeof Blob !== 'undefined' && data instanceof Blob ? await data.arrayBuffer() : data;
+      return rpc('library.sillyTavern.import', {
+        data: payload,
+        contentType:
+          contentType ??
+          (typeof Blob !== 'undefined' && data instanceof Blob ? data.type || undefined : undefined),
+        mode: opts.mode,
+        lorebook: opts.lorebook,
+        name: opts.name,
+      });
+    },
+  },
 };
+
+export interface SillyTavernImportOptions {
+  mode?: string;
+  lorebook?: string;
+  name?: string;
+}
 
 const adminApi = {
   accounts: {
@@ -1502,6 +1546,8 @@ export type {
   FileInfo,
   JSONBundle,
   BundleImportResponse,
+  SillyTavernImportResponse,
+  SillyTavernPreviewResponse,
   GuidedCatalogResponse,
   GuidedPreviewResponse,
   ProfileConfigResponse,

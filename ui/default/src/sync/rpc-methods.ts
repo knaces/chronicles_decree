@@ -43,6 +43,8 @@ import type {
   SessionResponse,
   ShareDraftResponse,
   SharedFilesResponse,
+  SillyTavernImportResponse,
+  SillyTavernPreviewResponse,
   StarredListResponse,
   StarredNote,
   StarredResponse,
@@ -1625,6 +1627,27 @@ export function createRpcMethods(): (
       }
       case 'library.templates.list':
         return requestRoute<TemplatesResponse>('library.templates.list');
+      case 'library.sillyTavern.preview':
+      case 'library.sillyTavern.import': {
+        const data = p.data;
+        if (
+          !(data instanceof ArrayBuffer) &&
+          !ArrayBuffer.isView(data) &&
+          typeof data !== 'string'
+        ) {
+          throw new ContractError('params', `${method} requires binary data`);
+        }
+        const query: Record<string, string> = {};
+        for (const key of ['mode', 'lorebook', 'name']) {
+          const value = optString(p, key);
+          if (value !== undefined && value !== '') query[key] = value;
+        }
+        return requestWithRawBody<SillyTavernPreviewResponse | SillyTavernImportResponse>(method, {
+          query: Object.keys(query).length > 0 ? query : undefined,
+          body: data as BodyInit,
+          contentType: optString(p, 'contentType'),
+        });
+      }
       case 'library.templates.import':
         return requestRoute<TemplatesImportResponse>('library.templates.import', {
           body: reqBody(p),

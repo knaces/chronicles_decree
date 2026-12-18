@@ -22,6 +22,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestHTTPContractRouteKindsAndShapes
 - TestLintDocsASCII
 - TestLintDocsCatchesBudgetsAndPhrases
+- TestSillyTavernUploadRequestRendering
 - TestValidateRoutesRejectsMissingShapes
 
 ## internal/api
@@ -145,6 +146,10 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestImportPromptbookLorebookNamesAndEntries
 - TestImportValidationAndAtomicPreValidation
 - TestMediaAssetPortArchiveRoundTripAndRollback
+- TestSillyTavernAtomicValidationNoWrites
+- TestSillyTavernLorebookTargetsAndResultsOrder
+- TestSillyTavernPreviewReadOnlyAndApplyModes
+- TestSillyTavernWorldInfoStandalone
 - TestTemplateCatalogLoadListImport
 - TestTemplateCatalogMalformed
 
@@ -604,6 +609,9 @@ No test functions.
 - TestSSEWriterWriteCommentAndValidation
 - TestSessionCookieFlowRefreshRotationLogout
 - TestSharedFileCacheHeadersAndNameValidation
+- TestSillyTavernPreviewAndImportHappyPaths
+- TestSillyTavernRouteRegistration
+- TestSillyTavernRoutesAuthContentTypeAndErrors
 - TestSingleUserSetAndClearPasswordLoginSwitching
 - TestStaleConfigKeysHTTPRejectAndClear
 - TestStepUpGateSignalDrift
@@ -986,6 +994,20 @@ No test functions.
 - TestRootSymlinkRejected
 - TestSizeCapAndSymlink
 - TestValidateNameWindowsUnsafeForms
+
+## internal/sillytavern
+
+- TestLoreEntryMapping
+- TestLoreEntryUnrepresentableExtensionsAndKeyAliases
+- TestLoreKnobWarningsDedupe
+- TestLorebookTargetsAndEmptyLore
+- TestParseInvalidJSON
+- TestParseJSONV1V2V3Mapping
+- TestParseLorebookTargetHelpers
+- TestParsePNGEmbeddedWorldInfoAndCompressedTooLarge
+- TestParsePNGMalformed
+- TestParsePNGTextITXtZTXtPreference
+- TestWorldInfoMappingShapesAndNames
 
 ## internal/space
 

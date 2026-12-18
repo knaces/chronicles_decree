@@ -4,6 +4,7 @@
 // Requests/responses are decoded/validated against the generated contract.
 
 import { createHash } from 'node:crypto';
+import { crc32, inflateSync } from 'node:zlib';
 import { state, tick, allocId, resetMockState } from './mock-state.mjs';
 import {
   HttpError,
@@ -3672,13 +3673,7 @@ function findImportTarget(kind, name) {
     const book = state.lorebooks.find((b) => b.name === name);
     if (!book) return null;
     const entries = state.lorebookEntries[book.id] ?? [];
-    const fp = simpleFingerprint({
-      name: book.name,
-      created_by: book.created_by,
-      version: book.version,
-      tags: book.tags,
-      entries,
-    });
+    const fp = lorebookFingerprint(book.name, book.created_by, book.version, book.tags, entries);
     return { entity: book, id: book.id, name: book.name, fingerprint: fp };
   }
   if (kind === 'promptbook') {
@@ -3688,15 +3683,29 @@ function findImportTarget(kind, name) {
   return null;
 }
 
+function normalizeLoreEntriesForFingerprint(entries) {
+  return (Array.isArray(entries) ? entries : [])
+    .map((entry) => ({
+      key: String(entry?.key ?? ''),
+      position: Number.isInteger(entry?.position) ? entry.position : 0,
+      spec: cloneJson(entry?.spec ?? {}),
+    }))
+    .sort((a, b) => a.position - b.position || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+function lorebookFingerprint(name, createdBy, version, tags, entries) {
+  return simpleFingerprint({
+    name,
+    created_by: createdBy ?? '',
+    version: version || '1.0',
+    tags: cleanTags(tags),
+    entries: normalizeLoreEntriesForFingerprint(entries),
+  });
+}
+
 function itemFingerprint(kind, item) {
   if (kind === 'lorebook') {
-    return simpleFingerprint({
-      name: item.name,
-      created_by: item.created_by,
-      version: item.version,
-      tags: item.tags,
-      entries: item.entries.map((e) => ({ key: e.key, position: e.position, spec: e.spec })),
-    });
+    return lorebookFingerprint(item.name, item.created_by, item.version, item.tags, item.entries);
   }
   return simpleFingerprint(item);
 }
@@ -3759,7 +3768,7 @@ function applyImportItem(kind, item, mode, index) {
         name: targetName,
         display_name: identityDisplayName(targetName),
         created_date: identityCreatedDate(targetName),
-        created_by: item.created_by || 'admin',
+        created_by: item.created_by ?? 'admin',
         version: item.version || '1.0',
         tags: item.tags,
         data: validateCardData(item.data),
@@ -3777,7 +3786,7 @@ function applyImportItem(kind, item, mode, index) {
         name: targetName,
         display_name: identityDisplayName(targetName),
         created_date: identityCreatedDate(targetName),
-        created_by: item.created_by || 'admin',
+        created_by: item.created_by ?? 'admin',
         version: item.version || '1.0',
         tags: item.tags,
         persona: item.persona === true,
@@ -3797,7 +3806,7 @@ function applyImportItem(kind, item, mode, index) {
         display_name: identityDisplayName(targetName),
         created_date: identityCreatedDate(targetName),
         home: 'user',
-        created_by: item.created_by || 'admin',
+        created_by: item.created_by ?? 'admin',
         version: item.version || '1.0',
         tags: item.tags,
         created_at: now,
@@ -3824,7 +3833,7 @@ function applyImportItem(kind, item, mode, index) {
         placement: item.placement,
         text: item.text,
         scope: item.scope,
-        created_by: item.created_by || 'admin',
+        created_by: item.created_by ?? 'admin',
         version: item.version || '1.0',
         tags: item.tags,
         fingerprint: fp,
@@ -3844,7 +3853,7 @@ function applyImportItem(kind, item, mode, index) {
     target.name = identityCanonical(code, display);
     target.display_name = identityDisplayName(target.name);
     target.created_date = identityCreatedDate(target.name);
-    target.created_by = item.created_by || target.created_by;
+    target.created_by = item.created_by ?? target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
     target.data = validateCardData(item.data);
@@ -3859,7 +3868,7 @@ function applyImportItem(kind, item, mode, index) {
     target.name = identityCanonical(code, display);
     target.display_name = identityDisplayName(target.name);
     target.created_date = identityCreatedDate(target.name);
-    target.created_by = item.created_by || target.created_by;
+    target.created_by = item.created_by ?? target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
     target.persona = item.persona === true;
@@ -3875,7 +3884,7 @@ function applyImportItem(kind, item, mode, index) {
     target.name = identityCanonical(code, display);
     target.display_name = identityDisplayName(target.name);
     target.created_date = identityCreatedDate(target.name);
-    target.created_by = item.created_by || target.created_by;
+    target.created_by = item.created_by ?? target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
     target.updated_at = now;
@@ -3896,7 +3905,7 @@ function applyImportItem(kind, item, mode, index) {
     target.placement = item.placement;
     target.text = item.text;
     target.scope = item.scope;
-    target.created_by = item.created_by || target.created_by;
+    target.created_by = item.created_by ?? target.created_by;
     target.version = item.version || target.version;
     target.tags = item.tags;
     target.fingerprint = fp;
@@ -4062,6 +4071,1096 @@ handlers['bundles.importArchive'] = (ctx) => {
     throw bad('invalid archive', error instanceof Error ? error.message : String(error));
   }
   return ok(importJSONBundle(bundle, mode));
+};
+
+// --- SillyTavern card / world-info import (mirrors server/internal/sillytavern) ---
+
+const ST_MAX_INPUT_BYTES = 16 * 1024 * 1024;
+const ST_PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const ST_CARD_KEYS = [
+  'name',
+  'description',
+  'personality',
+  'scenario',
+  'first_mes',
+  'mes_example',
+  'creator_notes',
+  'system_prompt',
+  'post_history_instructions',
+  'alternate_greetings',
+  'group_only_greetings',
+  'creator',
+  'character_version',
+  'tags',
+  'character_book',
+];
+
+function stHas(obj, key) {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function stPresent(obj, key) {
+  return stHas(obj, key) && obj[key] !== null && obj[key] !== undefined;
+}
+
+function stWarningLog() {
+  const seen = new Set();
+  const list = [];
+  return {
+    add(message) {
+      const text = String(message ?? '').trim();
+      if (!text || seen.has(text)) return;
+      seen.add(text);
+      list.push(text);
+    },
+    list() {
+      return [...list];
+    },
+  };
+}
+
+function stStringField(obj, key) {
+  if (!stPresent(obj, key)) return { present: false, valid: false, value: '' };
+  if (typeof obj[key] !== 'string') return { present: true, valid: false, value: '' };
+  return { present: true, valid: true, value: obj[key] };
+}
+
+function stBoolField(obj, key) {
+  if (!stPresent(obj, key)) return { present: false, valid: false, value: false };
+  if (typeof obj[key] !== 'boolean') return { present: true, valid: false, value: false };
+  return { present: true, valid: true, value: obj[key] };
+}
+
+function stNumberField(obj, key) {
+  if (!stPresent(obj, key)) return { present: false, valid: false, value: 0 };
+  if (typeof obj[key] !== 'number' || !Number.isFinite(obj[key])) {
+    return { present: true, valid: false, value: 0 };
+  }
+  return { present: true, valid: true, value: obj[key] };
+}
+
+function stScalarStringField(obj, key) {
+  if (!stPresent(obj, key)) return '';
+  const value = obj[key];
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value).trim();
+  return '';
+}
+
+function stRawHasContent(value) {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string') return value.trim() !== '';
+  if (Array.isArray(value)) return value.length > 0;
+  if (isPlainObject(value)) return Object.keys(value).length > 0;
+  return true;
+}
+
+function stDecodeStringSlice(raw) {
+  if (raw === null || raw === undefined) return { values: [], nonStrings: 0, malformed: false };
+  if (Array.isArray(raw)) {
+    const values = [];
+    let nonStrings = 0;
+    for (const item of raw) {
+      if (typeof item === 'string') values.push(item);
+      else nonStrings += 1;
+    }
+    return { values, nonStrings, malformed: false };
+  }
+  if (typeof raw === 'string') return { values: [raw], nonStrings: 0, malformed: false };
+  return { values: [], nonStrings: 0, malformed: true };
+}
+
+function stCardString(obj, key, warn) {
+  const field = stStringField(obj, key);
+  if (field.present && !field.valid) {
+    warn.add(`ignored non-string field "${key}"`);
+    return '';
+  }
+  if (!field.valid) return '';
+  return field.value.trim();
+}
+
+function stParseVersionParts(raw) {
+  let text = String(raw ?? '').trim();
+  if (text.startsWith('v') || text.startsWith('V')) text = text.slice(1);
+  if (!text) return null;
+  const parts = text.split('.');
+  const out = [];
+  for (const part of parts) {
+    const piece = part.trim();
+    if (!piece || !/^\d+$/.test(piece)) return null;
+    out.push(Number.parseInt(piece, 10));
+  }
+  return out;
+}
+
+function stMapVersion(doc, warn) {
+  const field = stStringField(doc, 'character_version');
+  if (field.present && !field.valid) {
+    warn.add('character_version is not a string; using 1.0');
+    return '1.0';
+  }
+  const trimmed = field.valid ? field.value.trim() : '';
+  if (!field.present || trimmed === '') return '1.0';
+  if (!stParseVersionParts(trimmed)) {
+    warn.add(`character_version ${JSON.stringify(trimmed)} is not dotted numeric; using 1.0`);
+    return '1.0';
+  }
+  return trimmed;
+}
+
+function stMapTags(doc, warn) {
+  if (!stPresent(doc, 'tags')) return [];
+  if (!Array.isArray(doc.tags)) {
+    warn.add('tags is not an array; ignored');
+    return [];
+  }
+  const decoded = stDecodeStringSlice(doc.tags);
+  if (decoded.malformed) {
+    warn.add('tags is not an array; ignored');
+    return [];
+  }
+  if (decoded.nonStrings > 0) warn.add('non-string tag ignored');
+  const out = [];
+  for (const raw of decoded.values) {
+    const tag = raw.trim();
+    if (!tag) {
+      warn.add('blank tag ignored');
+      continue;
+    }
+    out.push(tag);
+  }
+  return out;
+}
+
+function stMapStringList(doc, key, label, warn) {
+  if (!stPresent(doc, key)) return [];
+  if (!Array.isArray(doc[key])) {
+    warn.add(`${key} is not an array; ignored`);
+    return [];
+  }
+  const decoded = stDecodeStringSlice(doc[key]);
+  if (decoded.malformed) {
+    warn.add(`${key} is not an array; ignored`);
+    return [];
+  }
+  if (decoded.nonStrings > 0) warn.add(`non-string ${label} ignored`);
+  const out = [];
+  for (const raw of decoded.values) {
+    const value = raw.trim();
+    if (value) out.push(value);
+  }
+  return out;
+}
+
+function stInflateText(data) {
+  let out;
+  try {
+    out = inflateSync(data);
+  } catch (error) {
+    throw bad(
+      'invalid PNG compressed text chunk',
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  if (out.length > ST_MAX_INPUT_BYTES) {
+    throw bad('PNG text data is too large', `text exceeds ${ST_MAX_INPUT_BYTES} bytes`);
+  }
+  return out;
+}
+
+function stParsePngTextChunk(type, data) {
+  const nul = data.indexOf(0);
+  if (nul <= 0) throw bad('invalid PNG text chunk', 'missing keyword separator');
+  const keyword = data.subarray(0, nul).toString('latin1');
+  let rest = data.subarray(nul + 1);
+  if (type === 'tEXt') return { keyword, text: rest };
+  if (type === 'zTXt') {
+    if (rest.length < 1) throw bad('invalid PNG zTXt chunk', 'missing compression method');
+    const method = rest[0];
+    if (method !== 0) {
+      throw bad('invalid PNG zTXt chunk', `unsupported compression method ${method}`);
+    }
+    return { keyword, text: stInflateText(rest.subarray(1)) };
+  }
+  if (type === 'iTXt') {
+    if (rest.length < 2) {
+      throw bad('invalid PNG iTXt chunk', 'missing compression flag or method');
+    }
+    const flag = rest[0];
+    const method = rest[1];
+    if (flag !== 0 && flag !== 1) {
+      throw bad('invalid PNG iTXt chunk', `invalid compression flag ${flag}`);
+    }
+    if (method !== 0) {
+      throw bad('invalid PNG iTXt chunk', `unsupported compression method ${method}`);
+    }
+    rest = rest.subarray(2);
+    const langEnd = rest.indexOf(0);
+    if (langEnd < 0) throw bad('invalid PNG iTXt chunk', 'missing language tag separator');
+    rest = rest.subarray(langEnd + 1);
+    const translatedEnd = rest.indexOf(0);
+    if (translatedEnd < 0) {
+      throw bad('invalid PNG iTXt chunk', 'missing translated keyword separator');
+    }
+    const textBytes = rest.subarray(translatedEnd + 1);
+    return { keyword, text: flag === 1 ? stInflateText(textBytes) : textBytes };
+  }
+  throw bad('invalid PNG text chunk', 'unsupported chunk type');
+}
+
+function stDecodeChunkBase64(encoded) {
+  const cleaned = String(encoded ?? '').replace(/[ \t\r\n]/g, '');
+  if (!cleaned) throw bad('invalid PNG character data', 'text chunk is empty');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned) || cleaned.length % 4 === 1) {
+    throw bad('invalid PNG character data', 'base64 decode failed: invalid base64');
+  }
+  const padded = cleaned.length % 4 === 0 ? cleaned : cleaned + '='.repeat(4 - (cleaned.length % 4));
+  try {
+    return Buffer.from(padded, 'base64');
+  } catch (error) {
+    throw bad(
+      'invalid PNG character data',
+      `base64 decode failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+function stIsPng(raw) {
+  return (
+    raw.length >= ST_PNG_SIGNATURE.length &&
+    raw.subarray(0, ST_PNG_SIGNATURE.length).equals(ST_PNG_SIGNATURE)
+  );
+}
+
+function stExtractPngJson(raw) {
+  if (raw.length > ST_MAX_INPUT_BYTES) {
+    throw bad('PNG is too large', `input exceeds ${ST_MAX_INPUT_BYTES} bytes`);
+  }
+  let ccv3Text = null;
+  let charaText = null;
+  let sawIend = false;
+  let totalText = 0;
+  let pos = ST_PNG_SIGNATURE.length;
+  while (pos < raw.length) {
+    if (raw.length - pos < 12) throw bad('invalid PNG', 'truncated chunk header');
+    const length = raw.readUInt32BE(pos);
+    if (length > raw.length || length > ST_MAX_INPUT_BYTES) {
+      throw bad('invalid PNG', 'chunk length exceeds bounds');
+    }
+    const type = raw.subarray(pos + 4, pos + 8).toString('latin1');
+    if (!/^[A-Za-z]{4}$/.test(type)) {
+      throw bad('invalid PNG', 'chunk type must be four ASCII letters');
+    }
+    const dataStart = pos + 8;
+    const crcStart = dataStart + length;
+    const next = crcStart + 4;
+    if (next > raw.length) throw bad('invalid PNG', 'truncated chunk data');
+    const data = raw.subarray(dataStart, crcStart);
+    const wantCrc = raw.readUInt32BE(crcStart);
+    const actualCrc = crc32(Buffer.concat([Buffer.from(type, 'ascii'), data])) >>> 0;
+    if (actualCrc !== wantCrc) throw bad('invalid PNG', 'chunk CRC mismatch');
+    if (type === 'tEXt' || type === 'iTXt' || type === 'zTXt') {
+      const parsed = stParsePngTextChunk(type, data);
+      totalText += parsed.text.length;
+      if (totalText > ST_MAX_INPUT_BYTES) {
+        throw bad('PNG text data is too large', `text exceeds ${ST_MAX_INPUT_BYTES} bytes`);
+      }
+      const keyword = parsed.keyword.trim().toLowerCase();
+      if (keyword === 'ccv3') ccv3Text = parsed.text;
+      else if (keyword === 'chara') charaText = parsed.text;
+    } else if (type === 'IEND') {
+      sawIend = true;
+    }
+    pos = next;
+    if (sawIend) {
+      if (pos !== raw.length) throw bad('invalid PNG', 'trailing data after IEND');
+      break;
+    }
+  }
+  if (!sawIend) throw bad('invalid PNG', 'missing IEND chunk');
+  let encoded;
+  if (ccv3Text !== null) encoded = ccv3Text;
+  else if (charaText !== null) encoded = charaText;
+  else {
+    throw bad(
+      'PNG has no SillyTavern character text chunk',
+      'expected a tEXt/iTXt/zTXt chunk with keyword ccv3 or chara',
+    );
+  }
+  return stDecodeChunkBase64(encoded.toString('utf8'));
+}
+
+function stDecodeJsonObject(raw, label) {
+  const text = Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw ?? '');
+  const trimmed = text.trim();
+  if (!trimmed) throw bad('invalid SillyTavern JSON', `${label}: empty document`);
+  if (trimmed[0] !== '{') {
+    throw bad('invalid SillyTavern JSON', `${label}: expected a JSON object`);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch (error) {
+    throw bad(
+      'invalid SillyTavern JSON',
+      `${label}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (!isPlainObject(parsed)) {
+    throw bad('invalid SillyTavern JSON', `${label}: expected a JSON object`);
+  }
+  return parsed;
+}
+
+function stWorldInfoShape(doc) {
+  if (stPresent(doc, 'entries')) return true;
+  if (stPresent(doc, 'originalData') && isPlainObject(doc.originalData)) {
+    if (stPresent(doc.originalData, 'entries')) return true;
+  }
+  return false;
+}
+
+function stLooksLikeCard(doc) {
+  return ST_CARD_KEYS.some((key) => stHas(doc, key));
+}
+
+function stClassify(doc, format) {
+  if (stPresent(doc, 'spec')) {
+    if (typeof doc.spec !== 'string') {
+      throw bad('invalid SillyTavern card spec', 'spec must be a string');
+    }
+    const spec = doc.spec.trim();
+    if (spec) {
+      if (spec === 'chara_card_v2' || spec === 'chara_card_v3') {
+        if (!stPresent(doc, 'data')) {
+          throw bad('invalid SillyTavern card', `data object is required for ${spec}`);
+        }
+        if (!isPlainObject(doc.data)) {
+          throw bad('invalid SillyTavern JSON', 'card data: expected a JSON object');
+        }
+        const combined = { ...doc };
+        for (const [key, value] of Object.entries(doc.data)) {
+          if (value === null || value === undefined) continue;
+          combined[key] = value;
+        }
+        return {
+          source: {
+            format,
+            spec: spec === 'chara_card_v3' ? 'v3' : 'v2',
+            kind: 'character_card',
+          },
+          effective: combined,
+        };
+      }
+      throw bad(
+        'unsupported SillyTavern card spec',
+        `spec ${JSON.stringify(spec)} is not supported`,
+      );
+    }
+  }
+  if (stWorldInfoShape(doc)) {
+    return {
+      source: { format, spec: 'world_info', kind: 'world_info' },
+      effective: doc,
+    };
+  }
+  if (stLooksLikeCard(doc)) {
+    return {
+      source: { format, spec: 'v1', kind: 'character_card' },
+      effective: doc,
+    };
+  }
+  throw bad('unrecognized SillyTavern JSON', 'expected a character card or world-info object');
+}
+
+function stLoreReader(entry) {
+  const ext = isPlainObject(entry.extensions) ? entry.extensions : {};
+  const lookup = (keys) => {
+    for (const key of keys) {
+      if (stPresent(entry, key)) return { found: true, value: entry[key] };
+    }
+    for (const key of keys) {
+      if (stPresent(ext, key)) return { found: true, value: ext[key] };
+    }
+    return { found: false, value: undefined };
+  };
+  return {
+    lookup,
+    has(keys) {
+      return lookup(keys).found;
+    },
+    string(keys) {
+      const hit = lookup(keys);
+      if (!hit.found) return { present: false, valid: false, value: '' };
+      if (typeof hit.value !== 'string') return { present: true, valid: false, value: '' };
+      return { present: true, valid: true, value: hit.value.trim() };
+    },
+    boolean(keys) {
+      const hit = lookup(keys);
+      if (!hit.found) return { present: false, valid: false, value: false };
+      if (typeof hit.value !== 'boolean') return { present: true, valid: false, value: false };
+      return { present: true, valid: true, value: hit.value };
+    },
+    number(keys) {
+      const hit = lookup(keys);
+      if (!hit.found) return { present: false, valid: false, value: 0 };
+      if (typeof hit.value !== 'number' || !Number.isFinite(hit.value)) {
+        return { present: true, valid: false, value: 0 };
+      }
+      return { present: true, valid: true, value: hit.value };
+    },
+    boolTrue(keys) {
+      const field = this.boolean(keys);
+      return field.present && field.valid && field.value;
+    },
+    positive(keys) {
+      const field = this.number(keys);
+      return field.present && field.valid && field.value > 0;
+    },
+  };
+}
+
+function stCollectLoreEntries(raw) {
+  if (Array.isArray(raw)) {
+    return {
+      items: raw.map((value, index) => ({ raw: value, mapKey: '', index })),
+      malformed: false,
+    };
+  }
+  if (isPlainObject(raw)) {
+    return {
+      items: Object.entries(raw).map(([mapKey, value], index) => ({
+        raw: value,
+        mapKey,
+        index,
+      })),
+      malformed: false,
+    };
+  }
+  return { items: [], malformed: true };
+}
+
+function stMapLoreEntry(entryRaw, used, warn) {
+  const { raw, mapKey, index } = entryRaw;
+  if (!isPlainObject(raw)) {
+    warn.add(`lore entry ${index} is not an object; skipped`);
+    return null;
+  }
+  let label = '';
+  for (const field of ['comment', 'name']) {
+    const value = stStringField(raw, field);
+    if (value.present && value.valid && value.value.trim()) {
+      label = value.value.trim();
+      break;
+    }
+  }
+  if (!label) label = stScalarStringField(raw, 'id');
+  if (!label && mapKey) label = mapKey.trim();
+  if (!label) label = `entry_${index}`;
+
+  const contentField = stStringField(raw, 'content');
+  const content = contentField.valid ? contentField.value.trim() : '';
+  if (!contentField.present || !contentField.valid || !content) {
+    warn.add(`lore entry ${JSON.stringify(label)} has blank content; skipped`);
+    return null;
+  }
+
+  const reader = stLoreReader(raw);
+  const constantField = reader.boolean(['constant']);
+  const constant = constantField.present && constantField.valid && constantField.value;
+  let keys = [];
+  const rawKeys = ['keys', 'key'];
+  const keysHit = reader.lookup(rawKeys);
+  if (keysHit.found) {
+    const decoded = stDecodeStringSlice(keysHit.value);
+    if (decoded.malformed) {
+      warn.add('lore entries: key list is not a string or array; ignored');
+    }
+    if (decoded.nonStrings > 0) warn.add('lore entries: non-string keyword ignored');
+    for (const value of decoded.values) {
+      const trimmed = value.trim();
+      if (trimmed) keys.push(trimmed);
+    }
+  }
+
+  const secondaryKeys = ['secondary_keys', 'keysecondary'];
+  const secondaryHit = reader.lookup(secondaryKeys);
+  if (secondaryHit.found) {
+    const decoded = stDecodeStringSlice(secondaryHit.value);
+    if (decoded.malformed || decoded.nonStrings > 0) {
+      warn.add('lore entries: secondary_keys ignored');
+    }
+    for (const value of decoded.values) {
+      if (value.trim()) {
+        warn.add('lore entries: secondary_keys ignored');
+        break;
+      }
+    }
+  }
+  if (reader.boolTrue(['selective'])) warn.add('lore entries: selective ignored');
+  if (constant) {
+    if (keys.length > 0) {
+      warn.add('constant lore entry keys ignored');
+      keys = [];
+    }
+  } else if (keys.length === 0) {
+    warn.add(`lore entry ${JSON.stringify(label)} has no keys; skipped`);
+    return null;
+  }
+
+  let enabled = true;
+  const enabledField = reader.boolean(['enabled']);
+  if (enabledField.present && enabledField.valid) {
+    enabled = enabledField.value;
+  } else {
+    const disableField = reader.boolean(['disable']);
+    if (disableField.present && disableField.valid) enabled = !disableField.value;
+  }
+  const ignoreField = reader.boolean(['ignoreBudget', 'ignore_budget']);
+  const ignoreBudget = ignoreField.present && ignoreField.valid && ignoreField.value;
+
+  let probabilitySet = false;
+  let probability = 0;
+  let useProbabilityDisabled = false;
+  const useField = reader.boolean(['useProbability']);
+  if (useField.present && useField.valid && !useField.value) useProbabilityDisabled = true;
+  const probabilityField = reader.number(['probability']);
+  if (probabilityField.present && !useProbabilityDisabled) {
+    if (!probabilityField.valid) {
+      warn.add('lore entries: probability is not numeric; ignored');
+    } else {
+      let value = probabilityField.value;
+      if (value < 0) {
+        value = 0;
+        warn.add('lore entry probability clamped to 0..100');
+      } else if (value > 100) {
+        value = 100;
+        warn.add('lore entry probability clamped to 0..100');
+      }
+      probability = value;
+      probabilitySet = true;
+    }
+  }
+
+  if (reader.has(['position'])) warn.add('ignored lore entry field "position"');
+  if (reader.boolTrue(['case_sensitive', 'caseSensitive'])) {
+    warn.add('ignored lore entry field "case_sensitive"');
+  }
+  if (reader.boolTrue(['matchWholeWords', 'match_whole_words'])) {
+    warn.add('ignored lore entry field "matchWholeWords"');
+  }
+  if (reader.boolTrue(['use_regex', 'useRegex'])) {
+    warn.add('ignored lore entry field "use_regex"');
+  }
+  if (reader.boolTrue(['exclude_recursion', 'excludeRecursion'])) {
+    warn.add('ignored lore entry field "exclude_recursion"');
+  }
+  if (reader.boolTrue(['prevent_recursion', 'preventRecursion'])) {
+    warn.add('ignored lore entry field "prevent_recursion"');
+  }
+  if (reader.boolTrue(['delay_until_recursion', 'delayUntilRecursion'])) {
+    warn.add('ignored lore entry field "delay_until_recursion"');
+  }
+  if (reader.positive(['sticky'])) warn.add('ignored lore entry field "sticky"');
+  if (reader.positive(['cooldown'])) warn.add('ignored lore entry field "cooldown"');
+  if (reader.positive(['delay'])) warn.add('ignored lore entry field "delay"');
+  const groupField = reader.string(['group']);
+  if (groupField.present && groupField.valid && groupField.value) {
+    warn.add('ignored lore entry field "group"');
+  }
+  if (reader.boolTrue(['group_override', 'groupOverride'])) {
+    warn.add('ignored lore entry field "group_override"');
+  }
+  const groupWeight = reader.number(['group_weight', 'groupWeight']);
+  if (groupWeight.present && groupWeight.valid && groupWeight.value !== 100) {
+    warn.add('ignored lore entry field "group_weight"');
+  }
+  if (reader.boolTrue(['use_group_scoring', 'useGroupScoring'])) {
+    warn.add('ignored lore entry field "use_group_scoring"');
+  }
+  if (reader.boolTrue(['vectorized'])) warn.add('ignored lore entry field "vectorized"');
+
+  let sortValue = index;
+  const insertion = reader.number(['insertion_order']);
+  if (insertion.present && insertion.valid) sortValue = insertion.value;
+  else {
+    const order = reader.number(['order']);
+    if (order.present && order.valid) sortValue = order.value;
+    else {
+      const priority = reader.number(['priority']);
+      if (priority.present && priority.valid) sortValue = priority.value;
+    }
+  }
+
+  let key = label;
+  if (used.has(key)) {
+    for (let n = 2; ; n += 1) {
+      const candidate = `${label} (${n})`;
+      if (!used.has(candidate)) {
+        warn.add(`duplicate lore entry key ${JSON.stringify(label)} renamed to ${JSON.stringify(candidate)}`);
+        key = candidate;
+        break;
+      }
+    }
+  }
+  used.add(key);
+
+  const spec = { description: content };
+  if (!enabled) spec.enabled = false;
+  if (ignoreBudget) spec.ignore_budget = true;
+  if (probabilitySet) spec.probability = probability;
+  if (!constant && keys.length > 0) spec.match = { keyword: { list: keys } };
+  return {
+    key,
+    position: 0,
+    spec: validateLoreSpec(key, spec),
+    sortValue,
+    origIndex: index,
+  };
+}
+
+function stMapLoreEntries(raws, warn) {
+  const used = new Set();
+  const mapped = [];
+  for (const raw of raws) {
+    const entry = stMapLoreEntry(raw, used, warn);
+    if (entry) mapped.push(entry);
+  }
+  if (mapped.length === 0) return [];
+  mapped.sort((a, b) =>
+    a.sortValue !== b.sortValue ? a.sortValue - b.sortValue : a.origIndex - b.origIndex,
+  );
+  mapped.forEach((entry, index) => {
+    entry.position = index;
+  });
+  return mapped;
+}
+
+function stMapCharacterBook(rawBook, cardDisplay, target, warn) {
+  if (!isPlainObject(rawBook)) {
+    warn.add('character_book is not an object; ignored');
+    warn.add('lorebook has no importable entries');
+    return { embedded: [], book: null };
+  }
+  let bookName = '';
+  const nameField = stStringField(rawBook, 'name');
+  if (nameField.present && nameField.valid) bookName = nameField.value.trim();
+  if (!bookName) bookName = `${cardDisplay} Lorebook`;
+  let rawEntries = [];
+  if (stPresent(rawBook, 'entries')) {
+    const collected = stCollectLoreEntries(rawBook.entries);
+    if (collected.malformed) warn.add('character_book entries are invalid; ignored');
+    else rawEntries = collected.items;
+  }
+  const mapped = stMapLoreEntries(rawEntries, warn);
+  if (mapped.length === 0) {
+    warn.add('lorebook has no importable entries');
+    return { embedded: [], book: null };
+  }
+  const entries = mapped.map((entry) => ({
+    key: entry.key,
+    position: entry.position,
+    spec: entry.spec,
+  }));
+  if (target === 'embedded') {
+    return { embedded: entries, book: null };
+  }
+  if (target === 'user') {
+    return { embedded: [], book: { name: bookName, entries } };
+  }
+  if (target === 'none') {
+    warn.add('character_book dropped because lorebook target is none');
+    return { embedded: [], book: null };
+  }
+  throw bad('invalid lorebook target', `lorebook target ${JSON.stringify(target)} is not supported`);
+}
+
+function stMapCard(effective, source, target, warn) {
+  const nameField = stStringField(effective, 'name');
+  const name = nameField.valid ? nameField.value.trim() : '';
+  if (!nameField.present || !nameField.valid || !name) {
+    throw bad('SillyTavern card name is required', 'name must be a non-blank string');
+  }
+  if (stPresent(effective, 'extensions') && stRawHasContent(effective.extensions)) {
+    warn.add('extensions not mapped');
+  }
+  if (source.spec === 'v3') {
+    if (stPresent(effective, 'creation_date') && stRawHasContent(effective.creation_date)) {
+      warn.add('creation_date not mapped');
+    }
+    if (stPresent(effective, 'assets') && stRawHasContent(effective.assets)) {
+      warn.add('assets not mapped');
+    }
+  }
+  const creator = stCardString(effective, 'creator', warn);
+  const version = stMapVersion(effective, warn);
+  const tags = stMapTags(effective, warn);
+  const data = {};
+  const note = stCardString(effective, 'creator_notes', warn);
+  if (note) data.note = note;
+  const example = stCardString(effective, 'mes_example', warn);
+  if (example) data.example = example;
+
+  const description = stCardString(effective, 'description', warn);
+  const personality = stCardString(effective, 'personality', warn);
+  const parts = [];
+  if (description) parts.push(description);
+  if (personality) parts.push(personality);
+  const instructions = [];
+  if (parts.length > 0) {
+    instructions.push({
+      name: 'character',
+      instructions: parts.join('\n\n'),
+      default_toggle: true,
+      required: true,
+    });
+  }
+  const systemPrompt = stCardString(effective, 'system_prompt', warn);
+  if (systemPrompt) {
+    instructions.push({ name: 'system_prompt', instructions: systemPrompt, default_toggle: true });
+  }
+  if (instructions.length > 0) data.instructions = instructions;
+  const postHistory = stCardString(effective, 'post_history_instructions', warn);
+  if (postHistory) {
+    data.post_instructions = [
+      { name: 'post_history', instructions: postHistory, default_toggle: true },
+    ];
+  }
+
+  const scenario = stCardString(effective, 'scenario', warn);
+  const greetings = [];
+  const first = stCardString(effective, 'first_mes', warn);
+  if (first) greetings.push(first);
+  greetings.push(...stMapStringList(effective, 'alternate_greetings', 'alternate greeting', warn));
+  const groupOnly = stMapStringList(
+    effective,
+    'group_only_greetings',
+    'group_only greeting',
+    warn,
+  );
+  if (groupOnly.length > 0) {
+    warn.add('group_only_greetings appended to default scenario greetings');
+    greetings.push(...groupOnly);
+  }
+  if (scenario || greetings.length > 0) {
+    const entry = { name: 'default' };
+    if (scenario) entry.instruction = scenario;
+    if (greetings.length > 0) entry.greetings = greetings;
+    data.scenarios = [entry];
+  }
+
+  let lorebook = null;
+  if (stPresent(effective, 'character_book')) {
+    const bookResult = stMapCharacterBook(effective.character_book, name, target, warn);
+    if (bookResult.embedded.length > 0) data.lorebook = bookResult.embedded;
+    lorebook = bookResult.book;
+  }
+  return {
+    displayName: name,
+    name,
+    creator,
+    version,
+    tags,
+    data,
+    lorebook,
+    warnings: warn.list(),
+  };
+}
+
+function stMapWorldInfo(doc, source, opts, warn) {
+  let name = stCardString(doc, 'name', warn);
+  let original = null;
+  if (stPresent(doc, 'originalData')) {
+    if (isPlainObject(doc.originalData)) original = doc.originalData;
+    else warn.add('originalData is not an object; ignored');
+  }
+  if (!name && original) name = stCardString(original, 'name', warn);
+  if (!name) name = String(opts.nameHint ?? '').trim();
+  if (!name) name = 'Imported Lorebook';
+  let entriesRaw = null;
+  let haveEntries = false;
+  if (stPresent(doc, 'entries')) {
+    entriesRaw = doc.entries;
+    haveEntries = true;
+  } else if (original && stPresent(original, 'entries')) {
+    entriesRaw = original.entries;
+    haveEntries = true;
+  }
+  let rawEntries = [];
+  if (haveEntries) {
+    const collected = stCollectLoreEntries(entriesRaw);
+    if (collected.malformed) warn.add('world-info entries are invalid; ignored');
+    else rawEntries = collected.items;
+  }
+  const mapped = stMapLoreEntries(rawEntries, warn);
+  let lorebook = null;
+  if (mapped.length === 0) {
+    warn.add('lorebook has no importable entries');
+  } else {
+    lorebook = {
+      name,
+      entries: mapped.map((entry) => ({
+        key: entry.key,
+        position: entry.position,
+        spec: entry.spec,
+      })),
+    };
+  }
+  return { displayName: name, name, lorebook, warnings: warn.list() };
+}
+
+function stParseLorebookTarget(raw) {
+  const trimmed = String(raw ?? '').trim().toLowerCase();
+  if (trimmed === '') return '';
+  if (trimmed === 'embedded' || trimmed === 'user' || trimmed === 'none') return trimmed;
+  throw bad(
+    'invalid lorebook target',
+    `lorebook ${JSON.stringify(String(raw ?? ''))} must be embedded, user, or none`,
+  );
+}
+
+function stPrepareCardItem(mapped) {
+  const { canonical } = normalizeImportedIdentity(
+    mapped.name,
+    '',
+    'universe name is required',
+  );
+  const display = identityDisplayName(canonical);
+  const item = {
+    name: canonical,
+    display_name: display,
+    created_date: identityCreatedDate(canonical),
+    created_by: mapped.creator,
+    version: normalizedVersion(mapped.version),
+    tags: [...mapped.tags],
+    data: validateCardData(mapped.data),
+  };
+  const view = {
+    name: item.name,
+    data: cloneJson(item.data),
+    version: item.version,
+  };
+  if (item.created_by) view.created_by = item.created_by;
+  if (item.tags.length > 0) view.tags = [...item.tags];
+  return { kind: 'universe', item, view };
+}
+
+function stPrepareLorebookItem(raw) {
+  const { canonical } = normalizeImportedIdentity(raw.name, '', 'lorebook name is required');
+  const display = identityDisplayName(canonical);
+  const seen = new Set();
+  const entries = [];
+  for (const entry of raw.entries ?? []) {
+    const key = String(entry.key ?? '').trim();
+    if (!key) throw bad('lore entry key is required', 'key');
+    if (seen.has(key)) throw bad('duplicate lore entry key', key);
+    seen.add(key);
+    const spec = validateLoreSpec(key, entry.spec);
+    entries.push({
+      key,
+      position: Number.isInteger(entry.position) ? entry.position : entries.length,
+      spec,
+    });
+  }
+  const item = {
+    name: canonical,
+    display_name: display,
+    created_by: '',
+    version: '1.0',
+    tags: [],
+    entries,
+  };
+  const view = {
+    name: item.name,
+    version: item.version,
+    entries: item.entries.map((entry) => ({
+      key: entry.key,
+      position: entry.position,
+      spec: cloneJson(entry.spec),
+    })),
+  };
+  return { kind: 'lorebook', item, view };
+}
+
+function stParseAndPrepare(rawBody, opts) {
+  if (rawBody.length === 0) {
+    throw bad('SillyTavern input is required', 'request body is empty');
+  }
+  if (rawBody.length > ST_MAX_INPUT_BYTES) {
+    throw bad('SillyTavern input is too large', `input exceeds ${ST_MAX_INPUT_BYTES} bytes`);
+  }
+  const requested = stParseLorebookTarget(opts.requestedTarget ?? '');
+  let format = 'json';
+  let jsonRaw = rawBody;
+  let label = 'request body';
+  if (stIsPng(rawBody)) {
+    jsonRaw = stExtractPngJson(rawBody);
+    format = 'png';
+    label = 'PNG character data';
+  }
+  const doc = stDecodeJsonObject(jsonRaw, label);
+  const warn = stWarningLog();
+  const classified = stClassify(doc, format);
+  const source = classified.source;
+  const target = source.kind === 'world_info' ? 'user' : requested || 'embedded';
+  const items = [];
+  let displayName = '';
+  if (source.kind === 'world_info') {
+    const mapped = stMapWorldInfo(doc, source, opts, warn);
+    displayName = mapped.displayName;
+    if (mapped.lorebook) items.push(stPrepareLorebookItem(mapped.lorebook));
+  } else {
+    const mapped = stMapCard(classified.effective, source, target, warn);
+    const cardItem = stPrepareCardItem(mapped);
+    items.push(cardItem);
+    if (mapped.lorebook) items.push(stPrepareLorebookItem(mapped.lorebook));
+    displayName = cardItem.item.display_name;
+  }
+  let canonicalName = '';
+  if (items.length > 0) {
+    displayName = identityDisplayName(items[0].item.name);
+    canonicalName = items[0].item.name;
+  }
+  return {
+    source,
+    displayName,
+    canonicalName,
+    warnings: warn.list(),
+    items,
+  };
+}
+
+function stReadUpload(ctx) {
+  const mode = importMode(ctx.query.get('mode') ?? '');
+  const requestedTarget = stParseLorebookTarget(ctx.query.get('lorebook') ?? '');
+  const ctRaw = String(ctx.contentType ?? '').trim();
+  if (ctRaw) {
+    const parts = ctRaw.split(';');
+    const mediaType = parts.shift().trim().toLowerCase();
+    let invalid = !mediaType;
+    for (const part of parts) {
+      const piece = part.trim();
+      const eq = piece.indexOf('=');
+      if (!piece || eq <= 0 || !piece.slice(0, eq).trim()) {
+        invalid = true;
+        break;
+      }
+    }
+    if (invalid) throw new HttpError(415, 'validation', 'invalid Content-Type');
+    if (!['image/png', 'application/json', 'application/octet-stream'].includes(mediaType)) {
+      throw new HttpError(
+        415,
+        'validation',
+        'Content-Type must be image/png, application/json, or application/octet-stream',
+      );
+    }
+  }
+  if (ctx.rawBody.length > ST_MAX_INPUT_BYTES) {
+    throw new HttpError(413, 'validation', 'request body is too large', {
+      limit: ST_MAX_INPUT_BYTES,
+    });
+  }
+  return {
+    mode,
+    opts: {
+      requestedTarget,
+      nameHint: String(ctx.query.get('name') ?? ''),
+    },
+    rawBody: ctx.rawBody,
+  };
+}
+
+function stFindExisting(kind, item) {
+  if (kind === 'universe') {
+    const card = state.universes.find((entry) => entry.name === item.name);
+    if (!card) return null;
+    return {
+      id: card.id,
+      name: card.name,
+      revision: card.revision,
+      fingerprint: card.fingerprint,
+      createdBy: card.created_by ?? '',
+      version: card.version ?? '1.0',
+    };
+  }
+  if (kind === 'lorebook') {
+    const book = state.lorebooks.find((entry) => entry.name === item.name);
+    if (!book) return null;
+    const entries = state.lorebookEntries[book.id] ?? [];
+    return {
+      id: book.id,
+      name: book.name,
+      revision: book.revision,
+      fingerprint: lorebookFingerprint(book.name, book.created_by, book.version, book.tags, entries),
+      createdBy: book.created_by ?? '',
+      version: book.version ?? '1.0',
+    };
+  }
+  return null;
+}
+
+function stExistingAction(kind, item, mode) {
+  const existing = stFindExisting(kind, item);
+  if (!existing) return null;
+  const same = existing.fingerprint === itemFingerprint(kind, item);
+  const upgrade =
+    String(item.created_by || '') !== '' &&
+    item.created_by === existing.createdBy &&
+    compareVersions(item.version, existing.version) > 0;
+  let action;
+  if (same) action = 'duplicate';
+  else if (upgrade) action = 'updated';
+  else if (mode === 'skip') action = 'skipped';
+  else if (mode === 'overwrite') action = 'overwritten';
+  else if (mode === 'copy') action = 'renamed';
+  else action = 'skipped';
+  return {
+    kind,
+    id: existing.id,
+    name: existing.name,
+    revision: existing.revision,
+    action,
+  };
+}
+
+handlers['library.sillyTavern.preview'] = (ctx) => {
+  const upload = stReadUpload(ctx);
+  const parsed = stParseAndPrepare(upload.rawBody, upload.opts);
+  const existing = [];
+  for (const entry of parsed.items) {
+    const collision = stExistingAction(entry.kind, entry.item, upload.mode);
+    if (collision) existing.push(collision);
+  }
+  const universeEntry = parsed.items.find((entry) => entry.kind === 'universe') ?? null;
+  const lorebookEntry = parsed.items.find((entry) => entry.kind === 'lorebook') ?? null;
+  return ok({
+    source: parsed.source,
+    display_name: parsed.displayName,
+    canonical_name: parsed.canonicalName,
+    universe: universeEntry ? cloneJson(universeEntry.view) : null,
+    lorebook: lorebookEntry ? cloneJson(lorebookEntry.view) : null,
+    existing,
+    warnings: parsed.warnings,
+    unresolved: [],
+  });
+};
+
+handlers['library.sillyTavern.import'] = (ctx) => {
+  const upload = stReadUpload(ctx);
+  const parsed = stParseAndPrepare(upload.rawBody, upload.opts);
+  const tally = emptyTally();
+  const results = parsed.items.map((entry, index) => {
+    const result = applyImportItem(entry.kind, entry.item, upload.mode, index);
+    addTally(tally, result.action);
+    return result;
+  });
+  return ok({
+    tally,
+    results,
+    warnings: parsed.warnings,
+    unresolved: [],
+  });
 };
 
 // --- Chat helpers -------------------------------------------------------------

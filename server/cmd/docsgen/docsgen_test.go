@@ -80,6 +80,49 @@ func TestEntityMediaUploadRequestRendering(t *testing.T) {
 	}
 }
 
+func TestSillyTavernUploadRequestRendering(t *testing.T) {
+	routes, err := collectRoutes()
+	if err != nil {
+		t.Fatalf("collectRoutes: %v", err)
+	}
+	md, err := renderAPIRequests(routes)
+	if err != nil {
+		t.Fatalf("renderAPIRequests: %v", err)
+	}
+	text := string(md)
+	for _, path := range []string{"POST /library/sillytavern/preview", "POST /library/sillytavern/import"} {
+		if !strings.Contains(text, "## "+path) {
+			t.Fatalf("api-requests output missing %s", path)
+		}
+	}
+	for _, want := range []string{
+		"raw upload body (handler-parsed; not JSON)",
+		"tEXt", "iTXt", "zTXt", "ccv3", "chara",
+		"lorebook=embedded|user|none", "min(http.max_body_bytes, 16 MiB)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("api-requests output missing %q", want)
+		}
+	}
+	raw, err := renderHTTPContract(routes)
+	if err != nil {
+		t.Fatalf("renderHTTPContract: %v", err)
+	}
+	var doc contractDocument
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("contract JSON: %v", err)
+	}
+	for _, path := range []string{"/library/sillytavern/preview", "/library/sillytavern/import"} {
+		rt := findContractRoute(t, doc, "POST", path)
+		if rt.Request.Kind != "raw_upload" {
+			t.Fatalf("%s request kind = %q, want raw_upload", path, rt.Request.Kind)
+		}
+		if rt.Request.Type != "NoRequest" {
+			t.Fatalf("%s request type = %q", path, rt.Request.Type)
+		}
+	}
+}
+
 func TestValidateRoutesRejectsMissingShapes(t *testing.T) {
 	route := httpapi.Route{
 		Method:   "GET",

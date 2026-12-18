@@ -6,6 +6,7 @@ export type {
   MediaUploadRequest,
   MediaRawUploadRequest,
   EntityMediaKind,
+  SillyTavernImportOptions,
 } from './facade';
 
 export {
@@ -112,6 +113,8 @@ export type {
   FileInfo,
   JSONBundle,
   BundleImportResponse,
+  SillyTavernImportResponse,
+  SillyTavernPreviewResponse,
   GuidedCatalogResponse,
   GuidedPreviewResponse,
   ProfileConfigResponse,

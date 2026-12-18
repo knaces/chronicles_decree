@@ -122,6 +122,8 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | POST | `/invitations/accept` | public | Accept an invitation by setting a password and opening a session |
 | GET | `/jobs/{jobID}` | session | Get one job view |
 | GET | `/jobs/{jobID}/events` | session | Attach to or resume a job event stream (SSE, Last-Event-ID cursor) |
+| POST | `/library/sillytavern/import` | session | Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=&lorebook=&name=) |
+| POST | `/library/sillytavern/preview` | session | Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=&lorebook=&name=) |
 | GET | `/library/templates` | session | List shipped template catalog with imported state |
 | POST | `/library/templates/import` | session | Import selected templates using the shared decision contract |
 | GET | `/lorebooks` | session | List user lorebooks |

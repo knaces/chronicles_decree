@@ -1,5 +1,9 @@
 import type { JsonObject } from '@/contracts/common';
-import type { JSONBundle, Tally } from '@/contracts/wire.generated';
+import type {
+  JSONBundle,
+  SillyTavernPreviewResponse,
+  Tally,
+} from '@/contracts/wire.generated';
 import type { CollectionDraft, CollectionKind } from '@/stores';
 
 // Pure helpers for the reusable collection workspace, editor shell, JSON/form
@@ -611,6 +615,189 @@ export function supportsBundle(kind: CollectionKind): boolean {
 
 export function supportsArchive(kind: CollectionKind): boolean {
   return ARCHIVE_KINDS.includes(kind);
+}
+
+// --- SillyTavern import helpers ---------------------------------------------
+
+export type SillyTavernMode = 'skip' | 'overwrite' | 'copy';
+export type SillyTavernLorebookTarget = 'embedded' | 'user' | 'none';
+export type SillyTavernFileKind = 'png' | 'json';
+
+export interface SillyTavernPreviewCounts {
+  instructions: number;
+  postInstructions: number;
+  scenarios: number;
+  greetings: number;
+  embeddedLore: number;
+  lorebookEntries: number;
+  warnings: number;
+  existing: number;
+}
+
+export const SILLYTAVERN_MODE_VALUES: readonly SillyTavernMode[] = [
+  'skip',
+  'overwrite',
+  'copy',
+];
+
+export const SILLYTAVERN_MODE_OPTIONS: Array<{
+  label: string;
+  value: SillyTavernMode;
+}> = [
+  { label: 'Skip existing', value: 'skip' },
+  { label: 'Overwrite existing', value: 'overwrite' },
+  { label: 'Copy (rename)', value: 'copy' },
+];
+
+export const SILLYTAVERN_LOREBOOK_TARGET_VALUES: readonly SillyTavernLorebookTarget[] = [
+  'embedded',
+  'user',
+  'none',
+];
+
+export const SILLYTAVERN_LOREBOOK_TARGET_OPTIONS: Array<{
+  label: string;
+  value: SillyTavernLorebookTarget;
+}> = [
+  { label: 'Embedded in universe card', value: 'embedded' },
+  { label: 'User lorebook', value: 'user' },
+  { label: 'Drop (none)', value: 'none' },
+];
+
+export function isSillyTavernMode(value: unknown): value is SillyTavernMode {
+  return typeof value === 'string' && (SILLYTAVERN_MODE_VALUES as readonly string[]).includes(value);
+}
+
+export function isSillyTavernLorebookTarget(
+  value: unknown,
+): value is SillyTavernLorebookTarget {
+  return (
+    typeof value === 'string' &&
+    (SILLYTAVERN_LOREBOOK_TARGET_VALUES as readonly string[]).includes(value)
+  );
+}
+
+/** World-info input always imports as a user lorebook (target is forced). */
+export function sillyTavernLorebookTargetLocked(kind: string | null | undefined): boolean {
+  return kind === 'world_info';
+}
+
+/** Default lorebook target for a source kind (embedded for cards, user for world-info). */
+export function sillyTavernLorebookDefault(
+  kind: string | null | undefined,
+): SillyTavernLorebookTarget {
+  return sillyTavernLorebookTargetLocked(kind) ? 'user' : 'embedded';
+}
+
+/** Resolve the effective target from the source kind and requested option. */
+export function resolveSillyTavernLorebookTarget(
+  kind: string | null | undefined,
+  requested: unknown,
+): SillyTavernLorebookTarget {
+  if (sillyTavernLorebookTargetLocked(kind)) return 'user';
+  return isSillyTavernLorebookTarget(requested) ? requested : 'embedded';
+}
+
+/** Lorebook target select options; world-info locks to a single user option. */
+export function sillyTavernLorebookTargetOptions(
+  kind: string | null | undefined,
+): Array<{ label: string; value: SillyTavernLorebookTarget }> {
+  if (sillyTavernLorebookTargetLocked(kind)) {
+    return [{ label: 'User lorebook', value: 'user' }];
+  }
+  return [...SILLYTAVERN_LOREBOOK_TARGET_OPTIONS];
+}
+
+export function sillyTavernExistingKindLabel(kind: string): string {
+  if (kind === 'universe') return 'Universe';
+  if (kind === 'lorebook') return 'Lorebook';
+  return kind;
+}
+
+/** Detect a supported SillyTavern upload kind from extension first, then MIME. */
+export function sillyTavernFileKind(
+  file: { name?: string; type?: string } | null | undefined,
+): SillyTavernFileKind | null {
+  if (!file) return null;
+  const name = String(file.name ?? '').trim().toLowerCase();
+  if (name.endsWith('.png')) return 'png';
+  if (name.endsWith('.json')) return 'json';
+  const mime = String(file.type ?? '').trim().toLowerCase();
+  if (mime === 'image/png') return 'png';
+  if (mime === 'application/json') return 'json';
+  return null;
+}
+
+export function sillyTavernContentType(kind: SillyTavernFileKind): string {
+  return kind === 'png' ? 'image/png' : 'application/json';
+}
+
+export function sillyTavernSourceLabel(source: {
+  format: string;
+  spec: string;
+  kind: string;
+}): string {
+  const format =
+    source.format === 'png' ? 'PNG' : source.format === 'json' ? 'JSON' : source.format;
+  const kind =
+    source.kind === 'character_card'
+      ? 'character card'
+      : source.kind === 'world_info'
+        ? 'world-info'
+        : source.kind;
+  const spec = source.spec ? ` (${source.spec})` : '';
+  return `${format} ${kind}${spec}`;
+}
+
+function arrayLength(value: unknown): number {
+  return Array.isArray(value) ? value.length : 0;
+}
+
+export function sillyTavernPreviewCounts(
+  preview: SillyTavernPreviewResponse,
+): SillyTavernPreviewCounts {
+  const data = preview.universe?.data as Record<string, unknown> | undefined;
+  const scenarios = Array.isArray(data?.scenarios) ? data.scenarios : [];
+  let greetings = 0;
+  for (const scenario of scenarios) {
+    if (isPlainObject(scenario)) greetings += arrayLength(scenario.greetings);
+  }
+  return {
+    instructions: arrayLength(data?.instructions),
+    postInstructions: arrayLength(data?.post_instructions),
+    scenarios: arrayLength(data?.scenarios),
+    greetings,
+    embeddedLore: arrayLength(data?.lorebook),
+    lorebookEntries: arrayLength(preview.lorebook?.entries),
+    warnings: arrayLength(preview.warnings),
+    existing: arrayLength(preview.existing),
+  };
+}
+
+/** Read-only review summary counts (only applicable entities produce lines). */
+export function sillyTavernSummaryLines(preview: SillyTavernPreviewResponse): string[] {
+  const counts = sillyTavernPreviewCounts(preview);
+  const lines: string[] = [];
+  if (preview.universe) {
+    lines.push(`Instruction sets: ${counts.instructions}`);
+    lines.push(`Post instructions: ${counts.postInstructions}`);
+    lines.push(`Scenarios: ${counts.scenarios}`);
+    lines.push(`Greetings: ${counts.greetings}`);
+    lines.push(`Embedded lore entries: ${counts.embeddedLore}`);
+  }
+  if (preview.lorebook) {
+    lines.push(`User lorebook entries: ${counts.lorebookEntries}`);
+  }
+  return lines;
+}
+
+/** One-line whitespace-collapsed excerpt for note/example previews. */
+export function formatPreviewExcerpt(value: unknown, max = 160): string {
+  if (typeof value !== 'string') return '';
+  const collapsed = value.replace(/\s+/g, ' ').trim();
+  if (collapsed.length <= max) return collapsed;
+  const limit = Math.max(1, max - 3);
+  return `${collapsed.slice(0, limit).trimEnd()}...`;
 }
 
 // --- Guided merge (artifacts -> draft values, pure) -------------------------

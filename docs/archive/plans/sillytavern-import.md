@@ -1,0 +1,46 @@
+# SillyTavern card / world-info import (D-106)
+
+**Status:** completed (archived). **Scope:** server parser + preview/apply through the existing entity import decision contract, contract/mock/UI review dialog, docs. No new dependencies (PNG chunk walker + zlib via stdlib). **Goal:** import SillyTavern character cards (PNG V1/V2/V3 and raw JSON) as universe cards and standalone world-info JSON as user lorebooks, with a read-only review step, explicit loss warnings, and the shared add/duplicate/overwrite/copy/skip decision contract.
+
+## Decisions (frozen)
+
+- **Targets:** character card -> universe card only (description/personality/system/post instructions -> instruction sets; scenario -> one scenario `"default"` with greetings; mes_example -> `data.example`; creator_notes -> `data.note`). Standalone ST world-info JSON -> user lorebook (library book + entries). V3 `creation_date`, assets, arbitrary ST `extensions` are not mapped (warnings). ST card raw JSON accepts V1 top-level, V2/V3 `data.*`.
+- **Lorebook placement:** card `character_book` target option `lorebook=embedded|user|none` (default `embedded`; `user` creates a second user lorebook entity in the same atomic import; `none` drops it with warning). Standalone world-info always user lorebook.
+- **Metadata:** `name` required non-blank (canonicalised by existing identity managers; reported in preview); `creator` -> `created_by` (empty allowed); `character_version` -> version when valid dotted numeric else `"1.0"` + warning; `tags` cleaned; blank/non-string tags ignored + warning.
+- **Text mapping:** `description` + `personality` joined (`\n\n`, non-blank parts) -> instruction set `{name:"character", default_toggle:true, required:true}` (omitted when both blank); non-blank `system_prompt` -> set `{name:"system_prompt", default_toggle:true}`; non-blank `post_history_instructions` -> post set `{name:"post_history", default_toggle:true}`; non-blank `scenario` or greetings -> scenario `{name:"default", instruction: scenario, greetings: [first_mes, ...alternate_greetings, ...group_only_greetings] non-blank}` (`group_only_greetings` appended with warning when present).
+- **Lore entry mapping (`character_book.entries` / world-info entries):** key = trimmed `comment` else `name` else `id` else `entry_<index>`, deduped with suffix + warning. Blank `content` entries skipped with warning. Entries mapped to strict `lore.Spec`: `description=content`, `enabled` from `enabled`/`disable`, `ignore_budget` from `ignoreBudget`/`ignore_budget`, `probability` when present and not disabled by `useProbability:false` (clamped 0..100 + warning), `constant:true` -> always-on (no keyword match; keys dropped + warning if present), otherwise `keys` -> `match.keyword.list` (primary keys only; `secondary_keys`/`selective` dropped + warning; empty keys and not constant -> skipped + warning). Sort stably by `insertion_order` (fallback `priority`, then index); emit explicit `position` 0..n-1. Unrepresentable knobs (`position`, `case_sensitive`, `matchWholeWords`, `use_regex`, recursion flags, sticky/cooldown/delay, grouping/scoring, vectorized) ignored with deduped warnings; never invent unknown spec fields. All-skipped/empty lore yields no lorebook/embedded entries (warning).
+- **Warnings vs unresolved:** `warnings` = ignored fields, fallbacks, clamped values, skipped entries (deduped stable order); `unresolved` = always empty for ST import (kept in DTO for future reference-bearing importers).
+- **Protocol:** stateless; preview is read-only (`db.Read` + decision preview); apply re-uploads the same bytes and runs the shared `catalog` `runImport` atomically (all-or-nothing) with the requested mode. Apply response uses `library.Tally` + ordered `[]catalog.Result` (index 0 = universe or lorebook main entity; index 1 = user lorebook when included). All slices non-nil in JSON.
+- **Limits/formats:** raw body <= 16 MiB (`sillytavern.MaxInputBytes`, also bounded by `http.max_body_bytes`); PNG magic + strict chunk bounds/CRC32; text chunks `tEXt`, `iTXt` (compressed/uncompressed), optional `zTXt`; prefer keyword `ccv3` then `chara`; base64 std/raw JSON object. JSON body may be world-info (`{entries:{...}}` or `{name?,entries:[...]}`), card V1/V2/V3. Content types allowed: `image/png`, `application/json`, `application/octet-stream`, or absent; else 415. Invalid parse/mapping -> 400 validation; oversize 413.
+- **Review UI:** dedicated dialog from Library toolbar for universes/lorebook sections (and lorebook workspace toolbar): FileUpload (.png/.json) -> explicit Preview -> review summary (source format/spec/kind, display + canonical name, counts/text, warnings, existing collision/action rows), mode select (skip/overwrite/copy), lorebook target select (embedded/user/none default from preview source), Confirm Import -> tally/results/warnings + refresh collections. Read-only review (edit after creation); no direct store mutation before confirm.
+
+## Server contract
+
+- New pure package `server/internal/sillytavern`: `Parse(raw []byte, opts) (Parsed, error)` + mapping to `universe.CardInput` / `lorebook.BundleItem`, warnings, limits, PNG chunk parser (stdlib only), ST structs with lenient unknown ST fields.
+- `server/internal/catalog/sillytavern.go` methods on `*Service`:
+  - `PreviewSillyTavern(ctx, raw []byte, opts sillytavern.Options, mode library.Mode) (SillyTavernPreview, error)` -- prepare via `s.universes.PrepareImport` / `s.lorebooks.PrepareBundleItem`, read-only decision preview via `s.db.Read` + import targets' existing lookup + `library.Resolve`.
+  - `ImportSillyTavern(ctx, raw []byte, opts sillytavern.Options, mode library.Mode) (SillyTavernImportResult, error)` -- build `[]preparedItem`, call `s.runImport(items, mode)`.
+- Routes (`AccessSession`, raw body via `rawBodyContentType`/`readRawBody`, registered in `DefaultRouteModules`; docsgen `rawUploadBodies` metadata added):
+  - `POST /library/sillytavern/preview` id `library.sillyTavern.preview`, query `mode`, `lorebook` -> `SillyTavernPreviewResponse`.
+  - `POST /library/sillytavern/import` id `library.sillyTavern.import`, query `mode`, `lorebook` -> `SillyTavernImportResponse`.
+- Go DTOs:
+  - `SillyTavernSource {format, spec, kind}` (`png|json`, `v1|v2|v3|world_info`, `character_card|world_info`).
+  - `SillyTavernExisting {kind, id, name, revision, action}` (`kind` `universe|lorebook`; `action` library.Action preview under mode).
+  - `SillyTavernPreviewResponse {source, display_name, canonical_name, universe *universe.CardInput, lorebook *lorebook.BundleItem, existing []SillyTavernExisting, warnings []string, unresolved []string}`.
+  - `SillyTavernImportResponse {tally library.Tally, results []catalog.Result, warnings []string, unresolved []string}`.
+- `lorebook` query: enum `embedded|user|none`; absent defaults to `embedded` for character cards and `user` for world_info; invalid 400.
+- Mapping details: card book `name` used for user lorebook name; fallback `<card display> Lorebook`; world-info name from `name` else `originalData.name` else query `?name=` (add query param `name` to both routes; optional, non-blank trimmed) else `Imported Lorebook`. `lorebook.BundleItem` created via `s.lorebooks.PrepareBundleItem` (canonical name, fingerprint). Universe via `s.universes.PrepareImport(now, input)`; plain name gets today's canonical date code.
+- Tests: parser/mapping unit tests (PNG tEXt/iTXt/zTXt V2/V3, CRC/signature/truncation/oversize/base64/JSON, V1/V2/V3 mapping, warnings, entry edge cases, world-info shapes), catalog preview/apply modes/atomicity/read-only, httpapi route metadata/raw content-type/415/413/errors/happy PNG+JSON+world-info/auth, docsgen raw upload metadata.
+
+## UI contract
+
+- `sync/facade.ts`: `library.sillyTavern.preview/import` wrappers posting raw bytes + contentType/query (mirror `bundles.importArchive` raw upload pattern); `sync/rpc-methods.ts` cases with raw body; `stores/collections.ts` `previewSillyTavern`/`importSillyTavern` with `libraryError` tracking; export wire types.
+- `route-table.json` entries for both routes (`query: ["mode","lorebook","name"]`, response schemas, no request schema, no stream) + `npm run contracts:gen`.
+- New `components/collections/SillyTavernImportDialog.vue` (vendor FileUpload/Dialog/Select/Button/Message/Tag; semantic tokens; no allowlist wrapper) + toolbar entry in `LibraryView.vue` for universes/lorebook and `LorebookWorkspace.vue` toolbar; helper functions in `components/collections/collection-helpers.ts` if needed; store/component/helper tests.
+- Mock: handlers for both routes inspecting raw body/query (PNG+JSON+world-info fixtures), applying preview/import shapes with mode/target behavior and errors; `mock-smoke.mjs` coverage happy/error paths; keep strict route coverage + existing smoke green.
+
+## Verification
+
+- Server: `go build ./...`, `go vet ./...`, targeted/full `go test ./internal/... -count=1`; root docsgen regen + `-Check`.
+- UI: `npm run contracts:gen`, `npm run verify`; root `scripts/verify.ps1` at final.
+- Docs on completion: `libraries-sharing.md` (replace D-106 hook with current mapping/route contract), `http-api.md` route list/uploads, `defaults-seed.md` future hook wording, `ui/default/docs/functional-spec.md` import/review states + remove planned/unsupported wording, `readme.md` adapter list, backlog/PLAN/changelog.

@@ -55,7 +55,7 @@
 ## Future hooks
 
 - New domains register seed units and provenance without new marker keys.
-- **D-106** template catalogs and **D-121/D-038** bundles use library formats.
+- **D-121/D-038** bundles use library formats; templates use catalog formats.
 
 ## Dropped legacy
 

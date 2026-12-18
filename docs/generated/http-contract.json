@@ -1975,6 +1975,40 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/library/sillytavern/import",
+      "access": "session",
+      "summary": "Import a SillyTavern card or world-info atomically (raw PNG/JSON body; ?mode=\u0026lorebook=\u0026name=)",
+      "stream": false,
+      "request": {
+        "kind": "raw_upload",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "SillyTavernImportResponse",
+        "shape": "SillyTavernImportResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/library/sillytavern/preview",
+      "access": "session",
+      "summary": "Preview a SillyTavern card or world-info import (raw PNG/JSON body; ?mode=\u0026lorebook=\u0026name=)",
+      "stream": false,
+      "request": {
+        "kind": "raw_upload",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "SillyTavernPreviewResponse",
+        "shape": "SillyTavernPreviewResponse"
+      }
+    },
+    {
       "method": "GET",
       "path": "/library/templates",
       "access": "session",
@@ -8595,6 +8629,182 @@
         }
       ]
     },
+    "SillyTavernExisting": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "action",
+          "go": "Action",
+          "type": "library.Action",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "kind",
+          "go": "Kind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "revision",
+          "go": "Revision",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "SillyTavernImportResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "results",
+          "go": "Results",
+          "type": "[]catalog.Result",
+          "required": true,
+          "nested": [
+            "catalog.Result"
+          ]
+        },
+        {
+          "json": "tally",
+          "go": "Tally",
+          "type": "library.Tally",
+          "required": true,
+          "nested": [
+            "library.Tally"
+          ]
+        },
+        {
+          "json": "unresolved",
+          "go": "Unresolved",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "warnings",
+          "go": "Warnings",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "SillyTavernPreviewResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "canonical_name",
+          "go": "CanonicalName",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "display_name",
+          "go": "DisplayName",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "existing",
+          "go": "Existing",
+          "type": "[]SillyTavernExisting",
+          "required": true,
+          "nested": [
+            "SillyTavernExisting"
+          ]
+        },
+        {
+          "json": "lorebook",
+          "go": "Lorebook",
+          "type": "*lorebook.BundleItem",
+          "required": true,
+          "nested": [
+            "lorebook.BundleItem"
+          ]
+        },
+        {
+          "json": "source",
+          "go": "Source",
+          "type": "SillyTavernSource",
+          "required": true,
+          "nested": [
+            "SillyTavernSource"
+          ]
+        },
+        {
+          "json": "universe",
+          "go": "Universe",
+          "type": "*universe.CardInput",
+          "required": true,
+          "nested": [
+            "universe.CardInput"
+          ]
+        },
+        {
+          "json": "unresolved",
+          "go": "Unresolved",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "warnings",
+          "go": "Warnings",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "SillyTavernSource": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "format",
+          "go": "Format",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "kind",
+          "go": "Kind",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "spec",
+          "go": "Spec",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "StarredCreateRequest": {
       "custom": false,
       "empty": false,
@@ -10565,6 +10775,49 @@
           "type": "string",
           "required": false,
           "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "tags",
+          "go": "Tags",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "version",
+          "go": "Version",
+          "type": "string",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "lorebook.BundleItem": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "created_by",
+          "go": "CreatedBy",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "entries",
+          "go": "Entries",
+          "type": "[]lorebook.EntryInput",
+          "required": false,
+          "nested": [
+            "lorebook.EntryInput"
+          ]
         },
         {
           "json": "name",

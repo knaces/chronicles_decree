@@ -123,13 +123,21 @@ func renderAPIRequests(routes []httpapi.Route) ([]byte, error) {
 // registered as NoRequest (the generic JSON decoder does not run for them).
 // Keyed by METHOD path.
 var rawUploadBodies = map[string]string{
-	"POST /characters/{id}/media": entityMediaUploadBodyDoc,
-	"POST /universes/{id}/media":  entityMediaUploadBodyDoc,
+	"POST /characters/{id}/media":       entityMediaUploadBodyDoc,
+	"POST /universes/{id}/media":        entityMediaUploadBodyDoc,
+	"POST /library/sillytavern/preview": sillyTavernUploadBodyDoc,
+	"POST /library/sillytavern/import":  sillyTavernUploadBodyDoc,
 }
 
 const entityMediaUploadBodyDoc = "Non-JSON upload body (the handler parses the raw request; not `NoRequest` semantics).\n\n" +
 	"- `Content-Type: multipart/form-data; boundary=...`: first `file` or `image` file part carries image bytes (png/jpeg/webp/gif, <= 8 MiB); optional repeated `tags` text fields (comma/newline separated) and `note` text field.\n" +
 	"- `Content-Type: image/png|image/jpeg|image/webp|image/gif` (or absent): raw image bytes body (<= 8 MiB) with optional `?tags=` and `?note=` query parameters.\n"
+
+const sillyTavernUploadBodyDoc = "Raw upload body (the handler parses the raw request; not `NoRequest` semantics).\n\n" +
+	"- Body is a SillyTavern character card PNG (`Content-Type: image/png`, <= 16 MiB; PNG text chunks `tEXt`/`iTXt`/`zTXt` with keyword `ccv3` preferred then `chara`, base64 JSON) or JSON (`application/json`) containing a V1/V2/V3 character card or a standalone world-info object (`{entries:...}` or `{name?,entries:[...]}`).\n" +
+	"- Allowed `Content-Type`: `image/png`, `application/json`, `application/octet-stream`, or absent; other types return 415.\n" +
+	"- Body limit is `min(http.max_body_bytes, 16 MiB)`; oversize returns 413.\n" +
+	"- Query: `mode=skip|overwrite|copy` (default `skip`); `lorebook=embedded|user|none` (card default `embedded`, world-info always `user`); optional `name` fallback for standalone world-info lorebook names.\n"
 
 func rawUploadBodyFor(rt httpapi.Route) (string, bool) {
 	text, ok := rawUploadBodies[rt.Method+" "+rt.Path]

@@ -3,6 +3,8 @@ import {
   ALL_SURFACES_VALUE,
   PROMPT_SCOPE_SELECT_OPTIONS,
   SAVED_FLASH_MS,
+  SILLYTAVERN_LOREBOOK_TARGET_OPTIONS,
+  SILLYTAVERN_MODE_OPTIONS,
   applyPromptScopeSelection,
   chatConnections,
   decisionActionLabel,
@@ -13,12 +15,15 @@ import {
   formatByteSize,
   formatImportTally,
   formatJson,
+  formatPreviewExcerpt,
   formatTagList,
   getPathValue,
   imageConnections,
   importActionLabel,
   importActionSeverity,
   isRecentlySaved,
+  isSillyTavernLorebookTarget,
+  isSillyTavernMode,
   lorebookRefsFromProfile,
   mergeGuidedIntoCharacter,
   mergeGuidedIntoUniverse,
@@ -32,15 +37,26 @@ import {
   promptbookRefsFromProfile,
   removeListItem,
   requiredFieldIssues,
+  resolveSillyTavernLorebookTarget,
   saveStatusFor,
   scopeSummary,
   selectionSummary,
   shouldWarnBeforeUnload,
+  sillyTavernContentType,
+  sillyTavernExistingKindLabel,
+  sillyTavernFileKind,
+  sillyTavernLorebookDefault,
+  sillyTavernLorebookTargetLocked,
+  sillyTavernLorebookTargetOptions,
+  sillyTavernPreviewCounts,
+  sillyTavernSourceLabel,
+  sillyTavernSummaryLines,
   supportsArchive,
   supportsBundle,
   updateListItem,
   windowRange,
 } from '../collection-helpers';
+import type { SillyTavernPreviewResponse } from '@/contracts/wire.generated';
 import type { CollectionDraft } from '@/stores';
 
 function draft(partial: Partial<CollectionDraft>): CollectionDraft {
@@ -550,5 +566,128 @@ describe('guided merge helpers', () => {
       'Guided character result is not a JSON object',
     ]);
     expect(mergeGuidedIntoCharacter({ name: '', data: {} }, [])).toBeNull();
+  });
+});
+
+describe('SillyTavern import helpers', () => {
+  it('detects supported upload kinds and request content types', () => {
+    expect(sillyTavernFileKind({ name: 'card.PNG', type: '' })).toBe('png');
+    expect(sillyTavernFileKind({ name: 'world.json', type: '' })).toBe('json');
+    expect(sillyTavernFileKind({ name: 'card', type: 'image/png' })).toBe('png');
+    expect(sillyTavernFileKind({ name: 'card', type: 'application/json' })).toBe('json');
+    expect(sillyTavernFileKind({ name: 'card.txt', type: 'text/plain' })).toBeNull();
+    expect(sillyTavernFileKind(null)).toBeNull();
+    expect(sillyTavernContentType('png')).toBe('image/png');
+    expect(sillyTavernContentType('json')).toBe('application/json');
+  });
+
+  it('validates mode and lorebook target options with world-info lock defaults', () => {
+    expect(SILLYTAVERN_MODE_OPTIONS.map((option) => option.value)).toEqual([
+      'skip',
+      'overwrite',
+      'copy',
+    ]);
+    expect(isSillyTavernMode('copy')).toBe(true);
+    expect(isSillyTavernMode('bogus')).toBe(false);
+    expect(isSillyTavernMode(3)).toBe(false);
+    expect(isSillyTavernLorebookTarget('user')).toBe(true);
+    expect(isSillyTavernLorebookTarget('other')).toBe(false);
+    expect(SILLYTAVERN_LOREBOOK_TARGET_OPTIONS.map((option) => option.value)).toEqual([
+      'embedded',
+      'user',
+      'none',
+    ]);
+    expect(sillyTavernLorebookDefault('character_card')).toBe('embedded');
+    expect(sillyTavernLorebookDefault('world_info')).toBe('user');
+    expect(sillyTavernLorebookTargetLocked('world_info')).toBe(true);
+    expect(sillyTavernLorebookTargetLocked('character_card')).toBe(false);
+    expect(sillyTavernLorebookTargetOptions('character_card').map((option) => option.value)).toEqual(
+      ['embedded', 'user', 'none'],
+    );
+    expect(sillyTavernLorebookTargetOptions('world_info')).toEqual([
+      { label: 'User lorebook', value: 'user' },
+    ]);
+    expect(resolveSillyTavernLorebookTarget('world_info', 'embedded')).toBe('user');
+    expect(resolveSillyTavernLorebookTarget('character_card', 'none')).toBe('none');
+    expect(resolveSillyTavernLorebookTarget('character_card', 'bogus')).toBe('embedded');
+    expect(resolveSillyTavernLorebookTarget(null, undefined)).toBe('embedded');
+  });
+
+  it('formats source labels and preview counts/summary lines', () => {
+    const preview = {
+      source: { format: 'png', spec: 'v2', kind: 'character_card' },
+      display_name: 'Mira',
+      canonical_name: '7L7_Mira',
+      universe: {
+        name: '7L7_Mira',
+        data: {
+          instructions: [
+            { name: 'character', instructions: 'A scout.' },
+            { name: 'system_prompt', instructions: 'Stay in character.' },
+          ],
+          post_instructions: [{ name: 'post_history', instructions: 'Short.' }],
+          scenarios: [
+            { name: 'default', greetings: ['Hello.', 'Alt.'] },
+            { name: 'second', greetings: ['Third.'] },
+          ],
+          lorebook: [{ key: 'Sword', position: 0, spec: { description: 'Sword lore' } }],
+          note: 'Card note.',
+          example: '<START> example',
+        },
+      },
+      lorebook: {
+        name: '7L7_Mira Lore',
+        entries: [
+          { key: 'Entry', position: 0, spec: { description: 'One' } },
+          { key: 'Other', position: 1, spec: { description: 'Two' } },
+        ],
+      },
+      existing: [
+        {
+          kind: 'universe',
+          id: 'u1',
+          name: '7L7_Mira',
+          revision: 2,
+          action: 'renamed',
+        },
+      ],
+      warnings: ['ignored field "position"', 'blank tag ignored'],
+      unresolved: [],
+    } as unknown as SillyTavernPreviewResponse;
+
+    expect(sillyTavernSourceLabel(preview.source)).toBe('PNG character card (v2)');
+    expect(sillyTavernSourceLabel({ format: 'json', spec: 'world_info', kind: 'world_info' })).toBe(
+      'JSON world-info (world_info)',
+    );
+    expect(sillyTavernPreviewCounts(preview)).toEqual({
+      instructions: 2,
+      postInstructions: 1,
+      scenarios: 2,
+      greetings: 3,
+      embeddedLore: 1,
+      lorebookEntries: 2,
+      warnings: 2,
+      existing: 1,
+    });
+    expect(sillyTavernSummaryLines(preview)).toEqual([
+      'Instruction sets: 2',
+      'Post instructions: 1',
+      'Scenarios: 2',
+      'Greetings: 3',
+      'Embedded lore entries: 1',
+      'User lorebook entries: 2',
+    ]);
+    const worldOnly = {
+      ...preview,
+      source: { format: 'json', spec: 'world_info', kind: 'world_info' },
+      universe: null,
+      lorebook: preview.lorebook,
+    } as unknown as SillyTavernPreviewResponse;
+    expect(sillyTavernSummaryLines(worldOnly)).toEqual(['User lorebook entries: 2']);
+    expect(sillyTavernExistingKindLabel('universe')).toBe('Universe');
+    expect(sillyTavernExistingKindLabel('lorebook')).toBe('Lorebook');
+    expect(formatPreviewExcerpt('  a   b\n c  ', 50)).toBe('a b c');
+    expect(formatPreviewExcerpt('abcdefghij', 7)).toBe('abcd...');
+    expect(formatPreviewExcerpt(undefined)).toBe('');
   });
 });

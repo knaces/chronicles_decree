@@ -48,6 +48,9 @@
  *   JsonFieldEditor.vue         JSON text editor for one object/array field.
  *   BundleImportExportDialog.vue  server bundle/archive export + import (mode,
  *                               tally/unresolved) and shipped template import.
+ *   SillyTavernImportDialog.vue  SillyTavern card/world-info upload, preview
+ *                               review (warnings/existing actions), mode +
+ *                               lorebook target, and atomic import result.
  *   ExportResultDialog.vue      read-only JSON result with copy/download.
  *   EntityGallery.vue           universe/character gallery via media store.
  *   EmbeddedLoreList.vue        embedded `{key, position, spec}` lore entries.
@@ -64,6 +67,7 @@ export { default as CanonicalNameFields } from './CanonicalNameFields.vue';
 export { default as JsonFormEditor } from './JsonFormEditor.vue';
 export { default as JsonFieldEditor } from './JsonFieldEditor.vue';
 export { default as BundleImportExportDialog } from './BundleImportExportDialog.vue';
+export { default as SillyTavernImportDialog } from './SillyTavernImportDialog.vue';
 export { default as ExportResultDialog } from './ExportResultDialog.vue';
 export { default as EntityGallery } from './EntityGallery.vue';
 export { default as EmbeddedLoreList } from './EmbeddedLoreList.vue';

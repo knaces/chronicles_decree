@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, onScopeDispose, reactive, ref } from 'vue';
 import { Subscription } from 'rxjs';
 import { sync } from '@/sync';
-import type { RecordKind } from '@/sync';
+import type { RecordKind, SillyTavernImportOptions } from '@/sync';
 import type { JsonValue } from '../contracts/common';
 import type {
   APIInputStrict,
@@ -11,6 +11,8 @@ import type {
   BundleImportRequestStrict,
   BundleImportResponse,
   CardInputStrict,
+  SillyTavernImportResponse,
+  SillyTavernPreviewResponse,
   CharacterUpdateRequestStrict,
   ConnectionInputStrict,
   ConnectionPatchRequestStrict,
@@ -1089,6 +1091,34 @@ export const useCollectionsStore = defineStore('collections', () => {
     }
   }
 
+  async function previewSillyTavern(
+    data: Blob | ArrayBuffer | Uint8Array,
+    contentType: string | undefined,
+    opts: SillyTavernImportOptions,
+  ): Promise<SillyTavernPreviewResponse | null> {
+    libraryError.value = null;
+    try {
+      return await sync.library.sillyTavern.preview(data, contentType, opts);
+    } catch (err) {
+      libraryError.value = toUiError(err);
+      return null;
+    }
+  }
+
+  async function importSillyTavern(
+    data: Blob | ArrayBuffer | Uint8Array,
+    contentType: string | undefined,
+    opts: SillyTavernImportOptions,
+  ): Promise<SillyTavernImportResponse | null> {
+    libraryError.value = null;
+    try {
+      return await sync.library.sillyTavern.import(data, contentType, opts);
+    } catch (err) {
+      libraryError.value = toUiError(err);
+      return null;
+    }
+  }
+
   async function listTemplates(): Promise<TemplatesResponse | null> {
     libraryError.value = null;
     try {
@@ -1266,6 +1296,8 @@ export const useCollectionsStore = defineStore('collections', () => {
     reorderQuickReplies,
     importBundle,
     importArchive,
+    previewSillyTavern,
+    importSillyTavern,
     listTemplates,
     importTemplates,
     clearLibraryError,
@@ -1276,4 +1308,9 @@ export const useCollectionsStore = defineStore('collections', () => {
 
 /** Re-exported JSON helper type for collection draft patches in UI typing. */
 export type CollectionFieldValue = JsonValue;
-export type { BundleImportResponse, TemplatesResponse } from '../contracts/wire.generated';
+export type {
+  BundleImportResponse,
+  SillyTavernImportResponse,
+  SillyTavernPreviewResponse,
+  TemplatesResponse,
+} from '../contracts/wire.generated';

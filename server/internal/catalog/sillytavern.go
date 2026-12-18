@@ -1,0 +1,178 @@
+package catalog
+
+import (
+	"context"
+
+	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/identity"
+	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/sillytavern"
+	"chronicles-decree/server/internal/storage"
+	"chronicles-decree/server/internal/universe"
+)
+
+// SillyTavernExisting is one existing entity collision in a preview response.
+type SillyTavernExisting struct {
+	Kind     string         `json:"kind"`
+	ID       string         `json:"id"`
+	Name     string         `json:"name"`
+	Revision int64          `json:"revision"`
+	Action   library.Action `json:"action"`
+}
+
+// SillyTavernPreview is the read-only preview of a SillyTavern import.
+type SillyTavernPreview struct {
+	Source        sillytavern.Source    `json:"source"`
+	DisplayName   string                `json:"display_name"`
+	CanonicalName string                `json:"canonical_name"`
+	Universe      *universe.CardInput   `json:"universe"`
+	Lorebook      *lorebook.BundleItem  `json:"lorebook"`
+	Existing      []SillyTavernExisting `json:"existing"`
+	Warnings      []string              `json:"warnings"`
+	Unresolved    []string              `json:"unresolved"`
+}
+
+// SillyTavernImportResult is the atomic import outcome.
+type SillyTavernImportResult struct {
+	Tally      library.Tally `json:"tally"`
+	Results    []Result      `json:"results"`
+	Warnings   []string      `json:"warnings"`
+	Unresolved []string      `json:"unresolved"`
+}
+
+func (s *Service) prepareSillyTavern(raw []byte, opts sillytavern.Options) (sillytavern.Parsed, []preparedItem, error) {
+	parsed, err := sillytavern.Parse(raw, opts)
+	if err != nil {
+		return sillytavern.Parsed{}, nil, err
+	}
+	items := make([]preparedItem, 0, 2)
+	if parsed.Universe != nil {
+		prepared, err := s.universes.PrepareImport(*parsed.Universe)
+		if err != nil {
+			return parsed, nil, err
+		}
+		items = append(items, preparedItem{kind: kindUniverse, index: len(items), universe: &prepared})
+	}
+	if parsed.Lorebook != nil {
+		prepared, err := s.lorebooks.PrepareBundleItem(*parsed.Lorebook)
+		if err != nil {
+			return parsed, nil, err
+		}
+		items = append(items, preparedItem{kind: kindLorebook, index: len(items), lorebook: &prepared})
+	}
+	return parsed, items, nil
+}
+
+// PreviewSillyTavern parses/maps raw and reports prepared names plus existing
+// collision actions under mode without writing rows or notifying.
+func (s *Service) PreviewSillyTavern(ctx context.Context, raw []byte, opts sillytavern.Options, mode library.Mode) (SillyTavernPreview, error) {
+	mode, err := library.ParseMode(string(mode))
+	if err != nil {
+		return SillyTavernPreview{}, err
+	}
+	parsed, items, err := s.prepareSillyTavern(raw, opts)
+	if err != nil {
+		return SillyTavernPreview{}, err
+	}
+	existing := make([]SillyTavernExisting, 0, len(items))
+	err = s.db.Read(ctx, func(tx storage.Tx) error {
+		existing = existing[:0]
+		for _, item := range items {
+			target := s.targetFor(item)
+			if target == nil {
+				return apperr.Validation("invalid import kind", item.kind)
+			}
+			existingID, existingRev, existingName, exists, same, upgrade, err := target.findExisting(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				continue
+			}
+			decision, err := library.Resolve(exists, same, upgrade, mode, func() (string, error) {
+				return target.copyCandidate(ctx, tx)
+			})
+			if err != nil {
+				return err
+			}
+			existing = append(existing, SillyTavernExisting{
+				Kind: item.kind, ID: existingID, Name: existingName,
+				Revision: existingRev, Action: decision.Action,
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		return SillyTavernPreview{}, err
+	}
+	preview := SillyTavernPreview{
+		Source:      parsed.Source,
+		DisplayName: parsed.DisplayName,
+		Existing:    existing,
+		Warnings:    parsed.Warnings,
+		Unresolved:  []string{},
+	}
+	if len(items) > 0 {
+		switch items[0].kind {
+		case kindUniverse:
+			prepared := items[0].universe
+			preview.DisplayName = prepared.Display
+			preview.CanonicalName = prepared.Input.Name
+			input := prepared.Input
+			preview.Universe = &input
+		case kindLorebook:
+			prepared := items[0].lorebook
+			preview.DisplayName = identity.DisplayName(prepared.Item.Name)
+			preview.CanonicalName = prepared.Item.Name
+			item := prepared.Item
+			preview.Lorebook = &item
+		}
+	}
+	if len(items) > 1 && items[1].kind == kindLorebook {
+		item := items[1].lorebook.Item
+		preview.Lorebook = &item
+	}
+	if preview.Warnings == nil {
+		preview.Warnings = []string{}
+	}
+	if preview.Unresolved == nil {
+		preview.Unresolved = []string{}
+	}
+	if preview.Existing == nil {
+		preview.Existing = []SillyTavernExisting{}
+	}
+	return preview, nil
+}
+
+// ImportSillyTavern parses/maps raw and applies all resulting entities in one
+// atomic runImport transaction using the shared import decision contract.
+func (s *Service) ImportSillyTavern(ctx context.Context, raw []byte, opts sillytavern.Options, mode library.Mode) (SillyTavernImportResult, error) {
+	mode, err := library.ParseMode(string(mode))
+	if err != nil {
+		return SillyTavernImportResult{}, err
+	}
+	parsed, items, err := s.prepareSillyTavern(raw, opts)
+	if err != nil {
+		return SillyTavernImportResult{}, err
+	}
+	res, err := s.runImport(ctx, items, mode)
+	if err != nil {
+		return SillyTavernImportResult{}, err
+	}
+	warnings := parsed.Warnings
+	if warnings == nil {
+		warnings = []string{}
+	}
+	unresolved := res.Unresolved
+	if unresolved == nil {
+		unresolved = []string{}
+	}
+	results := res.Results
+	if results == nil {
+		results = []Result{}
+	}
+	return SillyTavernImportResult{
+		Tally: res.Tally, Results: results, Warnings: warnings, Unresolved: unresolved,
+	}, nil
+}
