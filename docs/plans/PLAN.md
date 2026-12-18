@@ -1,7 +1,8 @@
 # Active plans
 
 ## Active
-- [Reasoning display](reasoning-display.md) -- reason stream event contract + provisional memory-only UI lane (provider reasoning deltas, job rollup/snapshot, sync/store/renderer, mocks/tests/docs).
+- [Reasoning display](reasoning-display.md) -- server contract frozen (provider OnReasoning, job reasoning event/snapshot, memory-only invariants); server Phase 1 pending; UI lane deferred to `ui/nuxtui` chat slice.
+- [Nuxt UI sister UI](nuxtui-rebuild.md) -- planning draft + design seed in `ui/nuxtui/docs/` (Nuxt UI v4/Tailwind, carried-over sync layer, container shell, chat-centric sidebar/panels/popouts); awaiting review before Phase 1; `ui/default` stays `/` until cutover.
 
 ## Deferred
 - TTS execution (job kind priority/media path reserved only); release tag/publish decision.

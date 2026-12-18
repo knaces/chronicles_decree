@@ -7,6 +7,7 @@
 | `server/build/` | Generated Go cross-build output (gitignored): `<os>-<arch>/chronicles[.exe]` | - |
 | `ui/` | UI projects container (independent projects like `companion/`): each subfolder is its own project/theme; shared theme-hosting convention only | [../ui/AGENTS.md](../ui/AGENTS.md) |
 | `ui/default/` | Primary/default UI project (Vue 3 + OpenVue + Pinia/Dexie sync); theme id `default`, served at `/`; Vite build output in `ui/default/dist/` (gitignored) | [../ui/default/AGENTS.md](../ui/default/AGENTS.md) |
+| `ui/nuxtui/` | Planned sister UI project (Nuxt UI v4 + Tailwind v4 + carried-over SharedWorker/Dexie/Pinia sync); design seed docs only (not scaffolded); theme id `nuxtui`, target serving `/nuxtui/`; `ui/default` stays default until explicit cutover | [../ui/nuxtui/docs/AGENTS.md](../ui/nuxtui/docs/AGENTS.md) |
 | `companion/` | Optional Python compression sidecar | [../companion/AGENTS.md](../companion/AGENTS.md) |
 | `scripts/` | Root orchestration/release scripts: build all projects, cross-project verify/docsgen/version/changelog, assemble `dist/` | [../scripts/AGENTS.md](../scripts/AGENTS.md) |
 | `packaging/` | Installer, container, release assets | [../packaging/AGENTS.md](../packaging/AGENTS.md) |

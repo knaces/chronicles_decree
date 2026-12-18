@@ -1,0 +1,13 @@
+# Nuxt UI project docs (`ui/nuxtui/`)
+
+Proposed design seed for the Nuxt UI sister UI project (status: planning; not yet scaffolded).
+- [functional-spec.md](functional-spec.md) - behavior contracts by surface (library-agnostic).
+- [information-architecture.md](information-architecture.md) - destinations, routes, shell chrome layers, surface registry/hosts.
+- [surface-composition.md](surface-composition.md) - per-surface region composition, ownership/duplication matrix, placement audit.
+- [design-system.md](design-system.md) - Nuxt UI + Tailwind v4 visual/interaction system, tokens, component rules, responsive/a11y.
+- [blueprint.md](blueprint.md) - implementation architecture: stack, layers, carried-over sync host/outbox/contracts, tooling/tests, banned patterns.
+
+Standards (skeleton, line budgets, ASCII, present tense): [../../../docs/AGENTS.md](../../../docs/AGENTS.md).
+Server contracts live in [../../../server/docs/index.md](../../../server/docs/index.md); link, never duplicate.
+UI-project convention: [../../AGENTS.md](../../AGENTS.md).
+Roadmap and approval gates: [../../../docs/plans/nuxtui-rebuild.md](../../../docs/plans/nuxtui-rebuild.md).

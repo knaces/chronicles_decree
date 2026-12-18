@@ -24,14 +24,11 @@ Expose provider reasoning (`reasoning` stream deltas) while a reply is being gen
 - Rollup: stage carries `reasoning` + `reasoningSeq`; `reasoning` appends; `commit` for a stage clears its provisional text and reasoning; stage terminal (`done|remove|error`) clears both. Write events never route through the stream gate.
 - `SnapshotPayload` gains `reasoning map[string]string` (`omitempty`, per stage) beside `provisional`; a gap/resume snapshot replaces job-local state including reasoning. Terminal snapshots contain no reasoning (cleared on stage terminal); minimal synthetic terminal logs contain none.
 - Memory-only invariants: reasoning never enters `commit` rows, `chatlog`/SQLite tables, prompt assembly, prefix/prompt-cache keys, regex/action transforms, search, exports, or logs. Job event log stays in memory with the existing cap/retention; terminal replay emits only the snapshot (without reasoning) plus terminal event.
-- UX defaults: `LiveStageRow` shows a collapsible reasoning lane above the stage text whenever the live stage has reasoning. It is auto-expanded while reasoning streams with no visible text yet, auto-collapses once visible text starts, and a manual toggle overrides auto behavior for that stage. Plain escaped text (no markdown/v-html), muted/pre-wrap, bounded height. Lane disappears when reasoning clears (stage terminal/commit); committed rows never show it.
+- UX defaults: `ui/nuxtui` renders reasoning as an always-precollapsed `UChatReasoning` disclosure in the live `TurnCard` (auto-open off, default-open off; a manual toggle expands while live; plain escaped text; cleared when the stage ends/commits and never shown on committed rows/history). `ui/default` is not modified for reasoning.
 
-### UI sync + store
+### UI sync + store (deferred to `ui/nuxtui`)
 
-- `src/sync/db.ts`: `LiveStageDoc` gains `reasoning?: string` (default `''`) and `reasoningSeq?: number`.
-- `src/sync/streams.ts`: `ReasoningPayload` + `ReasoningEventSchema` (loose object), union member `{event:'reasoning'} & DeltaPayload`, `STREAM_EVENT_NAMES` entry, `parseStreamFrame` case, `applyStreamEvent` case mirroring `delta` (unknown stage -> `StreamProtocolError`; terminal stage drops; sequence dedupe via `reasoningSeq`; append `stage.reasoning`), `snapshot` maps `event.reasoning?.[stage]` onto stage docs, stage terminal clears `text` and `reasoning`, terminal events drop stages; `liveStateToDoc`/`liveDocToState` carry reasoning; `StreamSession` coalesces `reasoning` like `delta` (dirty + 40 ms timer) and flushes before every other event; state derived purely from live docs so all windows/tabs share it.
-- `src/stores/chat-core.ts`: `LiveStageVM` gains `reasoning: string`; `stageToVM` copies `stage.reasoning ?? ''`.
-- `src/components/chat/LiveStageRow.vue`: render reasoning disclosure via vendor OpenVue disclosure (Accordion/Panel, compose props/slots; no hand-rolled widget) with an accessible toggle (`aria-expanded`, label), text in `{{ }}` pre-wrap, streaming indicator while active, never markdown-rendered.
+- The UI lane below lands in the Nuxt UI sister rebuild ([nuxtui-rebuild.md](nuxtui-rebuild.md) Phase 2) instead of `ui/default`; the server contract and Phase 1 remain unchanged. Mock/UI tests for reasoning move with that project's mock and chat tests. Keep this section as the frozen UI contract: `LiveStageDoc`/`LiveStageVM` reasoning field, `reasoning` event schema/union/reducer dedupe by `reasoningSeq`, snapshot `reasoning` map, stage terminal/commit clears, coalescing/flush before other events, `UChatReasoning` always precollapsed with theme override for no nested scroll, sidebar Starred/lore placement unchanged (reasoning lane only in live turn cards), never persisted.
 
 ## Phases
 
@@ -44,19 +41,16 @@ Expose provider reasoning (`reasoning` stream deltas) while a reply is being gen
 - Tests: `stream_retry_test.go` (chunk callback; post-reasoning error is terminal/no retry; pre-reasoning retry discards nothing); `stream_test.go` (reasoning rollup + sequence, coalesced flush ordering before stage terminal/commit, snapshot includes reasoning, commit/stage terminal clear reasoning, terminal replay has none); reply pipeline streaming test with a fake provider SSE emitting reasoning before text (reasoning events precede deltas, never in commit rows; stop/cancel clears reasoning). Existing `api_test.go` reasoning alias tests already cover provider parse.
 - Docs: update [streaming.md](../../server/docs/streaming.md) (event table row + snapshot `reasoning` + invariants/resume/failure notes), [generation.md](../../server/docs/generation.md) (event vocabulary/invariants), [chat-reply.md](../../server/docs/chat-reply.md) (stream + settlement clear reasoning), [providers.md](../../server/docs/providers.md) (streaming seam mentions normalized `reasoning` events + callback).
 
-### Phase 2 [ ] UI sync/store/renderer + mock contracts
+### Phase 2 [ ] Deferred: UI lane in `ui/nuxtui` chat slice
 
-- `ui/default/src/sync/db.ts`, `src/sync/streams.ts` per contract above.
-- `ui/default/src/stores/chat-core.ts`: `LiveStageVM.reasoning`; `ui/default/src/components/chat/LiveStageRow.vue`: reasoning disclosure per UX defaults (vendor-first; check OpenVue docs before choosing Accordion vs Panel props).
-- Tests: `src/sync/__tests__/streams.test.ts` (parse/reject unknown-stage reasoning, sequence dedupe, snapshot reasoning map, terminal/commit clearing, coalesce+flush before retract/stage/commit/terms); `src/stores/__tests__/chat-core.test.ts` (VM reasoning); `src/components/chat/__tests__/a11y-stream-message.test.ts` (reasoning lane renders/expands/collapses, absent on committed/done, label/aria state).
-- Mock: `ui/default/scripts/mock-chat.mjs` emits reasoning chunks before visible deltas in `deliver()` and handles `reasoning` in the job rollup/snapshot builder; `ui/default/scripts/mock-smoke.mjs` updates expected send frame ordering and adds reasoning event/snapshot assertions.
-- Docs: update [functional-spec.md](../../ui/default/docs/functional-spec.md) live tail line (replace "no reasoning channel" with provisional collapsible reasoning lane, never rows/history/prompt, cleared on commit/stage terminal) and [blueprint.md](../../ui/default/docs/blueprint.md) stream events + live doc fields.
+- Implement the frozen UI sync/store/renderer contract inside [nuxtui-rebuild.md](nuxtui-rebuild.md) Phase 2 (chat workspace core): add reasoning to `ui/nuxtui` live docs/stream reducer (`reasoning` event schema, per-stage sequence dedupe, snapshot `reasoning` map, clear on stage terminal/commit, coalescing), `TurnCard` renders `UChatReasoning` always precollapsed with no nested scroll; mock chat/module + mock smoke + UI tests added there (no `ui/default` edits).
+- Docs: reasoning behavior is already in [ui/nuxtui/docs/functional-spec.md](../../ui/nuxtui/docs/functional-spec.md) and [design-system.md](../../ui/nuxtui/docs/design-system.md); update server docs per Phase 1 only; `ui/default` docs remain unchanged.
 
 ### Phase 3 [ ] Contract/docs regeneration + handoff
 
-- Run root `scripts/docs.ps1` to regenerate `docs/generated/*` (API contract/requests) after Go struct changes; run `npm run contracts:gen` only if generated wire schemas change (stream events are hand-typed in `streams.ts`; expect no wire change, verify `check:contract`).
-- Update `docs/plans/backlog.md` (Reasoning display -> implemented/archived), `docs/plans/PLAN.md`, archive this topic on completion, append changelog line.
-- Verification: server `go vet ./...` + scoped `go test ./internal/generation ./internal/api ./internal/provider ./internal/httpapi`; root `scripts/verify.ps1` (or project verify); UI `npm run verify` from `ui/default` (typecheck, Vitest, boundary/allowlist/vendor/deps/contract checks, mock smoke). No browser smoke required (mock smoke + component tests cover wiring).
+- Run root `scripts/docs.ps1` to regenerate `docs/generated/*` after Go struct changes; run `npm run contracts:gen` in `ui/nuxtui` if generated wire schemas change (stream events are hand-typed in the new project's sync layer; expect no wire change, verify `check:contract`). Mock/UI reasoning tests are owned by `ui/nuxtui` Phase 2, not this plan.
+- Update `docs/plans/backlog.md` (Reasoning display -> implemented once server + UI lanes land), `docs/plans/PLAN.md`, archive this topic on completion, append changelog line.
+- Verification: server `go vet ./...` + scoped `go test ./internal/generation ./internal/api ./internal/provider ./internal/httpapi`; root `scripts/verify.ps1`; when UI lane lands, `ui/nuxtui` `npm run verify`. No browser smoke required for server-only phase.
 
 ## Non-goals / invariants to preserve
 

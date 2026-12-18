@@ -13,7 +13,8 @@
 | PWA / mobile packaging | Drop; desktop multi-window SharedWorker app, no manifest/service worker. | Dropped (`docs/dropped.md`) |
 | Shared label-help copy system | Drop; per-field inline help + vendor tooltips + tour/shortcut help cover it. | Dropped (`docs/dropped.md`) |
 | Live debug activity terminal | Drop; debug surface + per-job streams/documents are the model (events are mutation notifications, not a stored view log). | Dropped (`docs/dropped.md`) |
-| Reasoning display | Scheduled (not dropped): provider parses reasoning deltas; needs a stream event contract, provisional memory-only display (never rows/history/prompt/prefix), UI channel, resume/snapshot. Contract frozen in [reasoning-display.md](reasoning-display.md). | Planned -> [reasoning-display.md](reasoning-display.md) |
+| Reasoning display | Scheduled (not dropped): provider parses reasoning deltas; needs a stream event contract, provisional memory-only display (never rows/history/prompt/prefix), UI channel, resume/snapshot. Contract frozen in [reasoning-display.md](reasoning-display.md); server phase pending, UI lane deferred to `ui/nuxtui` chat slice. | Planned -> [reasoning-display.md](reasoning-display.md) |
+| Nuxt UI sister UI | New independent project `ui/nuxtui` (theme `nuxtui`, served `/nuxtui/`): Vue 3.5 + Vite + Nuxt UI v4 + Tailwind v4 + lucide; communication layer (SharedWorker/Dexie/Pinia/outbox/contracts/mock) carried over in behavior; fresh container-shell IA/design (sidebar, chat-centric workspace, collapsible panels + popouts, master-detail containers) with duplication ownership matrix. `ui/default` stays `/` until explicit cutover. | Planned -> [nuxtui-rebuild.md](nuxtui-rebuild.md) |
 | Editor token counters | Schedule backlog (UI-only): reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). | Backlog |
 | Ranked FTS search | Schedule backlog: FTS5 `bm25()` ordering + snippet fields (contract + UI) and profile-wide ordering rules. | Backlog |
 | SillyTavern card/world-info import (D-106) | Implemented: stdlib PNG chunk/JSON V1-V3 card parser + world-info JSON, mapping to universe cards (instructions/scenario+greetings/example/note/tags/embedded or user lorebook) and user lorebooks, preview (read-only) + atomic import through the shared decision contract; review dialog in Library/lorebook workspaces; docs/contracts/mocks/tests updated. | Implemented -> [sillytavern-import.md](../archive/plans/sillytavern-import.md) |
@@ -23,7 +24,8 @@
 
 ## Ready plans
 
-- [Reasoning display](reasoning-display.md) -- contract frozen; phase 1 provider/job stream, phase 2 UI/mocks, phase 3 docs regen/handoff.
+- [Nuxt UI sister UI](nuxtui-rebuild.md) -- design seed frozen in `ui/nuxtui/docs/`; full phase breakdown (foundation/skeletons -> chat -> panels -> library/guided -> connections -> settings/admin -> multiwindow/polish -> cutover); review decisions listed in plan.
+- [Reasoning display](reasoning-display.md) -- server contract frozen; Phase 1 server (provider/job stream/snapshot + docs/tests) pending; UI lane deferred to `ui/nuxtui` rebuild Phase 2.
 
 ## Backlog (unscheduled)
 
