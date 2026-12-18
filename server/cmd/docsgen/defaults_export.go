@@ -41,7 +41,6 @@ type promptbookExport struct {
 type promptbookSeed struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
-	Note      string   `json:"note"`
 	Text      string   `json:"text"`
 	Placement string   `json:"placement"`
 	Scope     []string `json:"scope"`
@@ -88,7 +87,6 @@ func generateDefaultsJSON(root string) ([]byte, error) {
 		pbSeeds = append(pbSeeds, promptbookSeed{
 			ID:        seed.ID,
 			Name:      seed.Name,
-			Note:      seed.Note,
 			Text:      seed.Text,
 			Placement: seed.Placement,
 			Scope:     append([]string{}, seed.Scope...),

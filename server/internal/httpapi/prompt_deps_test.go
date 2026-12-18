@@ -238,11 +238,21 @@ func TestDefaultPromptDepsPreviewRoutes(t *testing.T) {
 	payloadRaw := resp.mapBody(t)
 	for _, key := range []string{
 		"chat_id", "profile", "surface", "grouping", "scope_id", "blocks", "main",
-		"budget", "prefix_hash", "prompt_cache_key", "token_estimate", "total_tokens",
-		"max_window", "warnings", "cached", "rebuilt",
+		"budget", "lore_activation", "prefix_hash", "prompt_cache_key",
+		"previous_response_id", "main_key", "token_estimate", "total_tokens",
+		"max_window", "rebuild_turns", "turns_since_rebuild", "warnings", "cached", "rebuilt",
 	} {
 		if _, ok := payloadRaw[key]; !ok {
 			t.Fatalf("payload response missing %q: %s", key, string(resp.Body))
+		}
+	}
+	payloadLore, ok := payloadRaw["lore_activation"].(map[string]any)
+	if !ok {
+		t.Fatalf("payload lore_activation is not a JSON object: %s", string(resp.Body))
+	}
+	for _, key := range []string{"baked", "transient", "appends", "deferred", "dropped", "warnings"} {
+		if _, ok := payloadLore[key].([]any); !ok {
+			t.Fatalf("payload lore_activation.%s is not a JSON array: %s", key, string(resp.Body))
 		}
 	}
 	if _, ok := payloadRaw["blocks"].([]any); !ok {
@@ -261,6 +271,8 @@ func TestDefaultPromptDepsPreviewRoutes(t *testing.T) {
 		payloadResp.ScopeID != "main" || len(payloadResp.Blocks) == 0 ||
 		len(payloadResp.Main) == 0 || payloadResp.Budget == nil ||
 		payloadResp.PrefixHash == "" || payloadResp.PromptCacheKey == "" ||
+		payloadResp.MainKey == "" || payloadResp.LoreActivation == nil ||
+		payloadResp.LoreActivation.Warnings == nil || payloadResp.RebuildTurns <= 0 ||
 		payloadResp.TotalTokens <= 0 || payloadResp.TokenEstimate != payloadResp.TotalTokens ||
 		payloadResp.MaxWindow <= 0 || payloadResp.Warnings == nil {
 		t.Fatalf("payload response = %+v", payloadResp)

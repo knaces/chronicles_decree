@@ -298,6 +298,7 @@ export type Block = z.infer<typeof BlockSchema>;
 export const BookSchema = z.looseObject({
   created_at: z.number().int(),
   created_by: z.string(),
+  display_name: z.string(),
   home: z.string(),
   id: z.string(),
   name: z.string(),
@@ -1855,10 +1856,6 @@ export const PayloadSchema = z.looseObject({
   chat_id: z.string().optional(),
   grouping: z.string().optional(),
   lore_activation: LoreActivationSchema.nullable().optional(),
-  lore_baked_tokens: z.number().int().optional(),
-  lore_budget: z.number().int().optional(),
-  lore_dropped: z.array(z.string()).optional(),
-  lore_warning: z.string().optional(),
   main: z.array(BlockSchema).optional(),
   main_key: z.string().optional(),
   max_window: z.number().int(),
@@ -2112,16 +2109,21 @@ export const PromptPayloadResponseSchema = z.looseObject({
   cached: z.boolean(),
   chat_id: z.string(),
   grouping: z.string(),
+  lore_activation: PromptLoreActivationSchema.nullable().optional(),
   main: z.array(BlockSchema),
+  main_key: z.string(),
   max_window: z.number().int(),
   prefix_hash: z.string(),
+  previous_response_id: z.string(),
   profile: z.string(),
   prompt_cache_key: z.string(),
+  rebuild_turns: z.number().int(),
   rebuilt: z.boolean(),
   scope_id: z.string(),
   surface: z.string(),
   token_estimate: z.number().int(),
   total_tokens: z.number().int(),
+  turns_since_rebuild: z.number().int(),
   warnings: z.array(z.string()),
 });
 export type PromptPayloadResponse = z.infer<typeof PromptPayloadResponseSchema>;
@@ -2147,6 +2149,7 @@ export type PromptTokensResponse = z.infer<typeof PromptTokensResponseSchema>;
 export const PromptbookEntrySchema = z.looseObject({
   created_at: z.number().int(),
   created_by: z.string(),
+  display_name: z.string(),
   fingerprint: z.string(),
   id: z.string(),
   name: z.string(),
@@ -2244,13 +2247,17 @@ export type PutSecretRequestStrict = z.infer<typeof PutSecretRequestStrictSchema
 export const QuickReplySchema = z.looseObject({
   category: z.string(),
   created_at: z.number().int(),
+  created_by: z.string(),
+  display_name: z.string(),
   id: z.string(),
   name: z.string(),
   position: z.number(),
   revision: z.number().int(),
   shortcut: z.string(),
+  tags: z.array(z.string()),
   text: z.string(),
   updated_at: z.number().int(),
+  version: z.string(),
 });
 export type QuickReply = z.infer<typeof QuickReplySchema>;
 
@@ -2276,35 +2283,47 @@ export type QuickReplyResponse = z.infer<typeof QuickReplyResponseSchema>;
 
 export const QuickReplyUpdateRequestSchema = z.looseObject({
   category: z.string().optional(),
+  created_by: z.string().optional(),
   expected_revision: z.number().int(),
   name: z.string(),
   shortcut: z.string().optional(),
+  tags: z.array(z.string()).optional(),
   text: z.string(),
+  version: z.string().optional(),
 });
 export type QuickReplyUpdateRequest = z.infer<typeof QuickReplyUpdateRequestSchema>;
 
 export const QuickReplyUpdateRequestStrictSchema = z.strictObject({
   category: z.string().optional(),
+  created_by: z.string().optional(),
   expected_revision: z.number().int(),
   name: z.string(),
   shortcut: z.string().optional(),
+  tags: z.array(z.string()).optional(),
   text: z.string(),
+  version: z.string().optional(),
 });
 export type QuickReplyUpdateRequestStrict = z.infer<typeof QuickReplyUpdateRequestStrictSchema>;
 
 export const QuickreplyInputSchema = z.looseObject({
   category: z.string().optional(),
+  created_by: z.string().optional(),
   name: z.string(),
   shortcut: z.string().optional(),
+  tags: z.array(z.string()).optional(),
   text: z.string(),
+  version: z.string().optional(),
 });
 export type QuickreplyInput = z.infer<typeof QuickreplyInputSchema>;
 
 export const QuickreplyInputStrictSchema = z.strictObject({
   category: z.string().optional(),
+  created_by: z.string().optional(),
   name: z.string(),
   shortcut: z.string().optional(),
+  tags: z.array(z.string()).optional(),
   text: z.string(),
+  version: z.string().optional(),
 });
 export type QuickreplyInputStrict = z.infer<typeof QuickreplyInputStrictSchema>;
 

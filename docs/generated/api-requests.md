@@ -1735,16 +1735,21 @@ Type: `PromptPayloadResponse`
 | `cached` | Cached | `bool` | yes | - |
 | `chat_id` | ChatID | `string` | yes | - |
 | `grouping` | Grouping | `scroll.Grouping` | yes | - |
+| `lore_activation` | LoreActivation | `*PromptLoreActivation` | no | nested shape: PromptLoreActivation |
 | `main` | Main | `[]scroll.Block` | yes | nested shape: scroll.Block |
+| `main_key` | MainKey | `string` | yes | - |
 | `max_window` | MaxWindow | `int` | yes | - |
 | `prefix_hash` | PrefixHash | `string` | yes | - |
+| `previous_response_id` | PreviousResponseID | `string` | yes | - |
 | `profile` | Profile | `scroll.ProfileKind` | yes | - |
 | `prompt_cache_key` | PromptCacheKey | `string` | yes | - |
+| `rebuild_turns` | RebuildTurns | `int` | yes | - |
 | `rebuilt` | Rebuilt | `bool` | yes | - |
 | `scope_id` | ScopeID | `string` | yes | - |
 | `surface` | Surface | `promptscope.Surface` | yes | - |
 | `token_estimate` | TokenEstimate | `int` | yes | - |
 | `total_tokens` | TotalTokens | `int` | yes | - |
+| `turns_since_rebuild` | TurnsSinceRebuild | `int` | yes | - |
 | `warnings` | Warnings | `[]string` | yes | - |
 
 ## GET /chats/{id}/rows
@@ -3216,9 +3221,12 @@ Type: `quickreply.Input`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `category` | Category | `string` | no | - |
+| `created_by` | CreatedBy | `string` | no | - |
 | `name` | Name | `string` | yes | - |
 | `shortcut` | Shortcut | `string` | no | - |
+| `tags` | Tags | `[]string` | no | - |
 | `text` | Text | `string` | yes | - |
+| `version` | Version | `string` | no | - |
 
 ### Response
 
@@ -3284,10 +3292,13 @@ Type: `QuickReplyUpdateRequest`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `category` | Category | `string` | no | - |
+| `created_by` | CreatedBy | `string` | no | - |
 | `expected_revision` | ExpectedRevision | `int64` | yes | - |
 | `name` | Name | `string` | yes | - |
 | `shortcut` | Shortcut | `string` | no | - |
+| `tags` | Tags | `[]string` | no | - |
 | `text` | Text | `string` | yes | - |
+| `version` | Version | `string` | no | - |
 
 ### Response
 
@@ -4538,6 +4549,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `created_by` | CreatedBy | `string` | yes | - |
+| `display_name` | DisplayName | `string` | yes | - |
 | `home` | Home | `string` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
@@ -4565,6 +4577,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `created_at` | CreatedAt | `int64` | yes | - |
 | `created_by` | CreatedBy | `string` | yes | - |
+| `display_name` | DisplayName | `string` | yes | - |
 | `fingerprint` | Fingerprint | `string` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
@@ -4582,13 +4595,17 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `category` | Category | `string` | yes | - |
 | `created_at` | CreatedAt | `int64` | yes | - |
+| `created_by` | CreatedBy | `string` | yes | - |
+| `display_name` | DisplayName | `string` | yes | - |
 | `id` | ID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
 | `position` | Position | `float64` | yes | - |
 | `revision` | Revision | `int64` | yes | - |
 | `shortcut` | Shortcut | `string` | yes | - |
+| `tags` | Tags | `[]string` | yes | - |
 | `text` | Text | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
+| `version` | Version | `string` | yes | - |
 
 ### regex.Rule
 
@@ -4720,10 +4737,6 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `chat_id` | ChatID | `string` | no | - |
 | `grouping` | Grouping | `scroll.Grouping` | no | - |
 | `lore_activation` | LoreActivation | `*scroll.LoreActivation` | no | nested shape: scroll.LoreActivation |
-| `lore_baked_tokens` | LoreBakedTokens | `int` | no | - |
-| `lore_budget` | LoreBudget | `int` | no | - |
-| `lore_dropped` | LoreDropped | `[]string` | no | - |
-| `lore_warning` | LoreWarning | `string` | no | - |
 | `main` | Main | `[]scroll.Block` | no | nested shape: scroll.Block |
 | `main_key` | MainKey | `string` | no | - |
 | `max_window` | MaxWindow | `int` | yes | - |

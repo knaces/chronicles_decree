@@ -24,6 +24,7 @@ const kindName = "promptbook"
 type Entry struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
+	DisplayName string   `json:"display_name"`
 	Placement   string   `json:"placement"`
 	Text        string   `json:"text"`
 	Scope       []string `json:"scope"`
@@ -86,10 +87,11 @@ func (h Hooks) validatePlacement(placement string) error {
 
 // Manager owns promptbook entries in the profile promptbook_entry table.
 type Manager struct {
-	db     *storage.DB
-	clock  func() time.Time
-	hooks  Hooks
-	notify func(kind, id string)
+	db         *storage.DB
+	clock      func() time.Time
+	hooks      Hooks
+	notify     func(kind, id string)
+	deleteRefs library.DeleteReferencePreparer
 }
 
 // New creates a promptbook manager over db.
@@ -102,6 +104,12 @@ func New(db *storage.DB, clock func() time.Time, hooks Hooks) *Manager {
 
 // SetNotifier installs a post-commit change callback (kind, id).
 func (m *Manager) SetNotifier(fn func(kind, id string)) { m.notify = fn }
+
+// SetDeleteReferencePreparer installs the inbound reference guard invoked by
+// Delete before the profile write transaction and checked inside it.
+func (m *Manager) SetDeleteReferencePreparer(fn library.DeleteReferencePreparer) {
+	m.deleteRefs = fn
+}
 
 // PublishChange emits a post-commit library change notification.
 func (m *Manager) PublishChange(id string) {
@@ -137,6 +145,9 @@ func prepareInput(in Input, hooks Hooks) (Input, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" {
 		return Input{}, apperr.Validation("promptbook name is required", "name")
+	}
+	if err := identity.ValidateDisplay(identity.DisplayName(in.Name)); err != nil {
+		return Input{}, err
 	}
 	in.Text = strings.TrimSpace(in.Text)
 	if in.Text == "" {
@@ -201,12 +212,23 @@ func PrepareSeedInput(id string, in Input) (Input, error) {
 	return prepareInput(in, hooks)
 }
 
-// PrepareImport validates a promptbook input for import/export.
+// PrepareImport validates and canonicalizes a promptbook input for
+// import/export; an existing date code is kept and plain names are stamped
+// with today's code.
 func (m *Manager) PrepareImport(in Input) (PreparedEntry, error) {
+	raw := strings.TrimSpace(in.Name)
+	if raw == "" {
+		return PreparedEntry{}, apperr.Validation("promptbook name is required", "name")
+	}
+	canonical, display := identity.EnsureCanonical(m.clock(), raw)
+	if err := identity.ValidateDisplay(display); err != nil {
+		return PreparedEntry{}, err
+	}
 	prepared, err := m.prepareFields(in)
 	if err != nil {
 		return PreparedEntry{}, err
 	}
+	prepared.Name = canonical
 	fp, err := fingerprintEntry(prepared)
 	if err != nil {
 		return PreparedEntry{}, err
@@ -214,7 +236,8 @@ func (m *Manager) PrepareImport(in Input) (PreparedEntry, error) {
 	return PreparedEntry{Input: prepared, Fingerprint: fp}, nil
 }
 
-// Create inserts a new entry; duplicate names conflict.
+// Create inserts a new entry; the name is a display name stamped with today's
+// code and duplicate names allocate the next free slot.
 func (m *Manager) Create(ctx context.Context, in Input) (Entry, error) {
 	var out Entry
 	err := m.db.Write(ctx, func(tx storage.Tx) error {
@@ -231,10 +254,24 @@ func (m *Manager) Create(ctx context.Context, in Input) (Entry, error) {
 
 // CreateTx inserts a new entry inside tx without notifying.
 func (m *Manager) CreateTx(ctx context.Context, tx storage.Tx, in Input) (Entry, error) {
+	display := strings.TrimSpace(in.Name)
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Entry{}, err
+	}
+	code := identity.Prefix(m.clock())
+	taken := func(candidate string) bool {
+		_, err := m.getByNameTx(ctx, tx, candidate)
+		return err == nil
+	}
+	canonical, err := identity.Allocate(code, display, taken)
+	if err != nil {
+		return Entry{}, err
+	}
 	prepared, err := m.prepareFields(in)
 	if err != nil {
 		return Entry{}, err
 	}
+	prepared.Name = canonical
 	fp, err := fingerprintEntry(prepared)
 	if err != nil {
 		return Entry{}, err
@@ -279,10 +316,19 @@ func (m *Manager) CreateWithIDTx(ctx context.Context, tx storage.Tx, id string, 
 	if err := validateEntryID(trimmed); err != nil {
 		return Entry{}, err
 	}
+	raw := strings.TrimSpace(in.Name)
+	if raw == "" {
+		return Entry{}, apperr.Validation("promptbook name is required", "name")
+	}
+	canonical, display := identity.EnsureCanonical(m.clock(), raw)
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Entry{}, err
+	}
 	prepared, err := m.prepareFields(in)
 	if err != nil {
 		return Entry{}, err
 	}
+	prepared.Name = canonical
 	fp, err := fingerprintEntry(prepared)
 	if err != nil {
 		return Entry{}, err
@@ -307,7 +353,8 @@ func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, explicitID string
 		entryID = library.NewID()
 	}
 	entry := Entry{
-		ID: entryID, Name: in.Name, Placement: in.Placement, Text: in.Text,
+		ID: entryID, Name: in.Name, DisplayName: identity.DisplayName(in.Name),
+		Placement: in.Placement, Text: in.Text,
 		Scope: in.Scope, CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags,
 		Fingerprint: fp, CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
@@ -322,9 +369,9 @@ func (m *Manager) insertTx(ctx context.Context, tx storage.Tx, explicitID string
 		return Entry{}, err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO promptbook_entry
-		(id, name, placement, text, scope_json, created_by, version, tags_json, fingerprint, created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		entry.ID, entry.Name, entry.Placement, entry.Text, scopeJSON, entry.CreatedBy, entry.Version,
+		(id, name, display_name, placement, text, scope_json, created_by, version, tags_json, fingerprint, created_at, updated_at, revision)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		entry.ID, entry.Name, entry.DisplayName, entry.Placement, entry.Text, scopeJSON, entry.CreatedBy, entry.Version,
 		tagsJSON, entry.Fingerprint, entry.CreatedAt, entry.UpdatedAt, entry.Revision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
@@ -445,10 +492,18 @@ func (m *Manager) UpdateTx(ctx context.Context, tx storage.Tx, id string, expect
 	if current.Revision != expectedRevision {
 		return Entry{}, apperr.Conflict("promptbook revision conflict", current)
 	}
+	rawName := strings.TrimSpace(in.Name)
+	display := strings.TrimSpace(identity.DisplayName(rawName))
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Entry{}, err
+	}
+	code := identity.KeepCode(identity.CodeOf(current.Name), m.clock())
+	canonical := identity.Canonical(code, display)
 	prepared, err := m.prepareFields(in)
 	if err != nil {
 		return Entry{}, err
 	}
+	prepared.Name = canonical
 	return m.updateRowTx(ctx, tx, current, prepared, expectedRevision)
 }
 
@@ -461,7 +516,14 @@ func (m *Manager) ReplaceTx(ctx context.Context, tx storage.Tx, id string, expec
 	if current.Revision != expectedRevision {
 		return Entry{}, apperr.Conflict("promptbook revision conflict", current)
 	}
-	return m.updateRowTx(ctx, tx, current, prepared.Input, expectedRevision)
+	in := prepared.Input
+	display := strings.TrimSpace(identity.DisplayName(in.Name))
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Entry{}, err
+	}
+	code := identity.KeepCode(identity.CodeOf(current.Name), m.clock())
+	in.Name = identity.Canonical(code, display)
+	return m.updateRowTx(ctx, tx, current, in, expectedRevision)
 }
 
 func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Entry, in Input, expectedRevision int64) (Entry, error) {
@@ -478,7 +540,8 @@ func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Entry,
 	}
 	now := m.clock().UnixMilli()
 	updated := Entry{
-		ID: current.ID, Name: in.Name, Placement: in.Placement, Text: in.Text,
+		ID: current.ID, Name: in.Name, DisplayName: identity.DisplayName(in.Name),
+		Placement: in.Placement, Text: in.Text,
 		Scope: in.Scope, CreatedBy: in.CreatedBy, Version: in.Version, Tags: in.Tags,
 		Fingerprint: fp, CreatedAt: current.CreatedAt, UpdatedAt: now, Revision: current.Revision + 1,
 	}
@@ -492,10 +555,10 @@ func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Entry,
 	if err != nil {
 		return Entry{}, err
 	}
-	matched, err := storage.ExecCAS(ctx, tx, `UPDATE promptbook_entry SET name = ?, placement = ?, text = ?, scope_json = ?,
+	matched, err := storage.ExecCAS(ctx, tx, `UPDATE promptbook_entry SET name = ?, display_name = ?, placement = ?, text = ?, scope_json = ?,
 		created_by = ?, version = ?, tags_json = ?, fingerprint = ?, updated_at = ?, revision = ?
 		WHERE id = ? AND revision = ?`,
-		updated.Name, updated.Placement, updated.Text, scopeJSON, updated.CreatedBy, updated.Version,
+		updated.Name, updated.DisplayName, updated.Placement, updated.Text, scopeJSON, updated.CreatedBy, updated.Version,
 		tagsJSON, updated.Fingerprint, updated.UpdatedAt, updated.Revision, updated.ID, expectedRevision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
@@ -513,10 +576,18 @@ func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Entry,
 	return updated, nil
 }
 
-// Delete removes an entry by id with CAS on expectedRevision.
+// Delete removes an entry by id with CAS on expectedRevision after the
+// inbound reference guard passes.
 func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64) error {
-	err := m.db.Write(ctx, func(tx storage.Tx) error {
-		return m.DeleteTx(ctx, tx, id, expectedRevision)
+	check, release, err := library.PrepareDeleteReferenceCheck(ctx, m.deleteRefs, id)
+	if err != nil {
+		return err
+	}
+	if release != nil {
+		defer release()
+	}
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		return m.deleteTx(ctx, tx, id, expectedRevision, check)
 	})
 	if err != nil {
 		return err
@@ -525,14 +596,24 @@ func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64)
 	return nil
 }
 
-// DeleteTx removes an entry inside tx without notifying.
+// DeleteTx removes an entry inside tx without notifying or running the inbound
+// reference guard.
 func (m *Manager) DeleteTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64) error {
+	return m.deleteTx(ctx, tx, id, expectedRevision, nil)
+}
+
+func (m *Manager) deleteTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64, check library.ReferenceCheck) error {
 	current, err := m.GetTx(ctx, tx, id)
 	if err != nil {
 		return err
 	}
 	if current.Revision != expectedRevision {
 		return apperr.Conflict("promptbook revision conflict", current)
+	}
+	if check != nil {
+		if err := check(ctx, tx); err != nil {
+			return err
+		}
 	}
 	matched, err := storage.ExecCAS(ctx, tx, `DELETE FROM promptbook_entry WHERE id = ? AND revision = ?`, current.ID, expectedRevision)
 	if err != nil {
@@ -571,7 +652,7 @@ func (m *Manager) Resolve(ctx context.Context, ids []string) ([]Entry, error) {
 	return out, nil
 }
 
-const entryColumns = `SELECT id, name, placement, text, scope_json, created_by, version, tags_json, fingerprint, created_at, updated_at, revision`
+const entryColumns = `SELECT id, name, display_name, placement, text, scope_json, created_by, version, tags_json, fingerprint, created_at, updated_at, revision`
 
 func scanEntry(row storage.Row) (Entry, error) {
 	var (
@@ -579,7 +660,7 @@ func scanEntry(row storage.Row) (Entry, error) {
 		scopeJSON string
 		tagsJSON  string
 	)
-	if err := row.Scan(&entry.ID, &entry.Name, &entry.Placement, &entry.Text, &scopeJSON,
+	if err := row.Scan(&entry.ID, &entry.Name, &entry.DisplayName, &entry.Placement, &entry.Text, &scopeJSON,
 		&entry.CreatedBy, &entry.Version, &tagsJSON, &entry.Fingerprint,
 		&entry.CreatedAt, &entry.UpdatedAt, &entry.Revision); err != nil {
 		return Entry{}, err

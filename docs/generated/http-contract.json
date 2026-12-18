@@ -7490,6 +7490,15 @@
           "nested": []
         },
         {
+          "json": "lore_activation",
+          "go": "LoreActivation",
+          "type": "*PromptLoreActivation",
+          "required": false,
+          "nested": [
+            "PromptLoreActivation"
+          ]
+        },
+        {
           "json": "main",
           "go": "Main",
           "type": "[]scroll.Block",
@@ -7497,6 +7506,13 @@
           "nested": [
             "scroll.Block"
           ]
+        },
+        {
+          "json": "main_key",
+          "go": "MainKey",
+          "type": "string",
+          "required": true,
+          "nested": []
         },
         {
           "json": "max_window",
@@ -7513,6 +7529,13 @@
           "nested": []
         },
         {
+          "json": "previous_response_id",
+          "go": "PreviousResponseID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "profile",
           "go": "Profile",
           "type": "scroll.ProfileKind",
@@ -7523,6 +7546,13 @@
           "json": "prompt_cache_key",
           "go": "PromptCacheKey",
           "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "rebuild_turns",
+          "go": "RebuildTurns",
+          "type": "int",
           "required": true,
           "nested": []
         },
@@ -7557,6 +7587,13 @@
         {
           "json": "total_tokens",
           "go": "TotalTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "turns_since_rebuild",
+          "go": "TurnsSinceRebuild",
           "type": "int",
           "required": true,
           "nested": []
@@ -7867,6 +7904,13 @@
           "nested": []
         },
         {
+          "json": "created_by",
+          "go": "CreatedBy",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "expected_revision",
           "go": "ExpectedRevision",
           "type": "int64",
@@ -7888,10 +7932,24 @@
           "nested": []
         },
         {
+          "json": "tags",
+          "go": "Tags",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "text",
           "go": "Text",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "version",
+          "go": "Version",
+          "type": "string",
+          "required": false,
           "nested": []
         }
       ]
@@ -10169,6 +10227,13 @@
           "nested": []
         },
         {
+          "json": "display_name",
+          "go": "DisplayName",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "home",
           "go": "Home",
           "type": "string",
@@ -10361,6 +10426,13 @@
           "nested": []
         },
         {
+          "json": "display_name",
+          "go": "DisplayName",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "fingerprint",
           "go": "Fingerprint",
           "type": "string",
@@ -10499,6 +10571,13 @@
           "nested": []
         },
         {
+          "json": "created_by",
+          "go": "CreatedBy",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "name",
           "go": "Name",
           "type": "string",
@@ -10513,10 +10592,24 @@
           "nested": []
         },
         {
+          "json": "tags",
+          "go": "Tags",
+          "type": "[]string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "text",
           "go": "Text",
           "type": "string",
           "required": true,
+          "nested": []
+        },
+        {
+          "json": "version",
+          "go": "Version",
+          "type": "string",
+          "required": false,
           "nested": []
         }
       ]
@@ -10536,6 +10629,20 @@
           "json": "created_at",
           "go": "CreatedAt",
           "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "created_by",
+          "go": "CreatedBy",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "display_name",
+          "go": "DisplayName",
+          "type": "string",
           "required": true,
           "nested": []
         },
@@ -10575,6 +10682,13 @@
           "nested": []
         },
         {
+          "json": "tags",
+          "go": "Tags",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "text",
           "go": "Text",
           "type": "string",
@@ -10585,6 +10699,13 @@
           "json": "updated_at",
           "go": "UpdatedAt",
           "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "version",
+          "go": "Version",
+          "type": "string",
           "required": true,
           "nested": []
         }
@@ -11201,34 +11322,6 @@
           "nested": [
             "scroll.LoreActivation"
           ]
-        },
-        {
-          "json": "lore_baked_tokens",
-          "go": "LoreBakedTokens",
-          "type": "int",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "lore_budget",
-          "go": "LoreBudget",
-          "type": "int",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "lore_dropped",
-          "go": "LoreDropped",
-          "type": "[]string",
-          "required": false,
-          "nested": []
-        },
-        {
-          "json": "lore_warning",
-          "go": "LoreWarning",
-          "type": "string",
-          "required": false,
-          "nested": []
         },
         {
           "json": "main",

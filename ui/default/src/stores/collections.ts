@@ -263,6 +263,8 @@ function buildPromptbookCreate(raw: Record<string, unknown>): PromptbookInputStr
   if (scope) body.scope = scope;
   const tags = optionalStringArray(raw.tags);
   if (tags) body.tags = tags;
+  const createdBy = optionalString(raw.created_by);
+  if (createdBy) body.created_by = createdBy;
   const version = optionalString(raw.version);
   if (version) body.version = version;
   return body as unknown as PromptbookInputStrict;
@@ -285,6 +287,12 @@ function buildQuickReplyCreate(raw: Record<string, unknown>): QuickreplyInputStr
   if (shortcut !== undefined) body.shortcut = shortcut;
   const category = optionalString(raw.category);
   if (category !== undefined) body.category = category;
+  const createdBy = optionalString(raw.created_by);
+  if (createdBy) body.created_by = createdBy;
+  const version = optionalString(raw.version);
+  if (version) body.version = version;
+  const tags = optionalStringArray(raw.tags);
+  if (tags) body.tags = tags;
   return body as unknown as QuickreplyInputStrict;
 }
 

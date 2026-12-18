@@ -358,9 +358,8 @@ type Snapshot struct {
 	// RequestRuleRevision changes whenever the effective request rule set
 	// changes; it is part of the prefix hash input.
 	RequestRuleRevision string `json:"request_rule_revision,omitempty"`
-	// Commit metadata: newest committed row id/sequence for pending detection.
+	// Commit metadata: newest committed row id for pending detection.
 	LastCommittedRowID string `json:"last_committed_row_id,omitempty"`
-	CommitSeq          int64  `json:"commit_seq,omitempty"`
 	// LastActivityAt is the newest chat activity timestamp in unix
 	// milliseconds (W4 fills it). Zero falls back to the engine clock. A gap
 	// over 300s since the entry last saw activity forces a rebuild.
@@ -550,10 +549,6 @@ type Payload struct {
 	Budget             *BudgetReport       `json:"budget,omitempty"`
 	LoreActivation     *LoreActivation     `json:"lore_activation,omitempty"`
 	Warnings           []string            `json:"warnings,omitempty"`
-	LoreBakedTokens    int                 `json:"lore_baked_tokens,omitempty"`
-	LoreBudget         int                 `json:"lore_budget,omitempty"`
-	LoreDropped        []string            `json:"lore_dropped,omitempty"`
-	LoreWarning        string              `json:"lore_warning,omitempty"`
 	RebuildTurns       int                 `json:"rebuild_turns"`
 	TurnsSinceRebuild  int                 `json:"turns_since_rebuild"`
 	Cached             bool                `json:"cached,omitempty"`

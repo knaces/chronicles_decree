@@ -234,8 +234,8 @@ func TestPromptSourceSnapshotMapsState(t *testing.T) {
 	if snap.LastCommittedRowID != a.ID {
 		t.Fatalf("LastCommittedRowID = %q, want %q", snap.LastCommittedRowID, a.ID)
 	}
-	if snap.LastActivityAt != activity || snap.CommitSeq != activity {
-		t.Fatalf("LastActivityAt=%d CommitSeq=%d, want %d", snap.LastActivityAt, snap.CommitSeq, activity)
+	if snap.LastActivityAt != activity {
+		t.Fatalf("LastActivityAt=%d, want %d", snap.LastActivityAt, activity)
 	}
 }
 
@@ -274,8 +274,8 @@ func TestPromptSourceSkipsSystemRowsFromPromptHistory(t *testing.T) {
 	if snap.LastCommittedRowID != a.ID {
 		t.Fatalf("LastCommittedRowID = %q, want %q (system row must not advance)", snap.LastCommittedRowID, a.ID)
 	}
-	if snap.LastActivityAt != visibleActivity || snap.CommitSeq != visibleActivity {
-		t.Fatalf("LastActivityAt=%d CommitSeq=%d, want %d (system row must not advance)", snap.LastActivityAt, snap.CommitSeq, visibleActivity)
+	if snap.LastActivityAt != visibleActivity {
+		t.Fatalf("LastActivityAt=%d, want %d (system row must not advance)", snap.LastActivityAt, visibleActivity)
 	}
 
 	// Stored rows API and search still include system rows.

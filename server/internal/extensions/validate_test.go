@@ -60,12 +60,12 @@ func TestDefaultCapsAndDefinitionEnvelope(t *testing.T) {
 		"init": {"stats": {"hero": {"hp": 10, "mood": "calm"}}},
 		"display": {"table": true},
 		"surfaces": ["universe", "user"],
-		"prompt": {"enabled": false, "order": 10, "section": "volatile_tail"}
+		"prompt": {"enabled": false, "order": 10}
 	}`
 	def := mustDefinition(t, raw)
 	if def.ExtUID != "demo.stats" || def.Name != "Demo Stats" || def.Title != "Demo Title" ||
 		def.Enabled || def.Prompt.Enabled == nil || *def.Prompt.Enabled ||
-		def.Prompt.Order != 10 || def.Prompt.Section != "volatile_tail" {
+		def.Prompt.Order != 10 {
 		t.Fatalf("definition = %+v", def)
 	}
 	if len(def.Namespaces) != 1 || def.Namespaces[0].Name != "stats" || def.Namespaces[0].Label != "Stats" ||
@@ -129,6 +129,7 @@ func TestDefinitionValidationRejectsInvalidShapes(t *testing.T) {
 		{"init schema invalid", `{"ext_uid":"ok","namespaces":[{"name":"stats","schema":{"type":"object","required":["hp"],"properties":{"hp":{"type":"number"}}}}],"init":{"stats":{"hero":{}}}}`},
 		{"surfaces unknown", `{"ext_uid":"ok","surfaces":["nope"]}`},
 		{"prompt unknown field", `{"ext_uid":"ok","prompt":{"enabled":true,"extra":1}}`},
+		{"prompt removed section", `{"ext_uid":"ok","prompt":{"section":"volatile_tail"}}`},
 		{"prompt enabled wrong", `{"ext_uid":"ok","prompt":{"enabled":"yes"}}`},
 		{"prompt order wrong", `{"ext_uid":"ok","prompt":{"order":1.5}}`},
 		{"display not object", `{"ext_uid":"ok","display":"table"}`},

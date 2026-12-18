@@ -1796,7 +1796,7 @@ const EXT_DEF_KEYS = new Set([
 const EXT_NS_KEYS = new Set(['name', 'label', 'description', 'section', 'fields', 'columns', 'display', 'schema']);
 const EXT_FIELD_KEYS = new Set(['name', 'type', 'label', 'description', 'default']);
 const EXT_COMMAND_KEYS = new Set(['name', 'target', 'description', 'args_schema']);
-const EXT_PROMPT_KEYS = new Set(['enabled', 'order', 'section']);
+const EXT_PROMPT_KEYS = new Set(['enabled', 'order']);
 const EXT_FIELD_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object']);
 
 export function validateExtensionDefinitions(defs) {
@@ -1927,9 +1927,6 @@ export function validateExtensionDefinitions(defs) {
       }
       if (def.prompt.order !== undefined && !Number.isInteger(def.prompt.order)) {
         return 'extension.prompt.order: must be an integer';
-      }
-      if (def.prompt.section !== undefined && typeof def.prompt.section !== 'string') {
-        return 'extension.prompt.section: must be a string';
       }
     }
   }

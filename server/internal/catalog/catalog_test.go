@@ -326,7 +326,7 @@ func TestImportPromptbookLorebookNamesAndEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := f.service.ImportBundle(ctx, pb1, library.ModeSkip)
-	if err != nil || res.Results[0].Action != library.ActionAdded || res.Results[0].Name != "Style" {
+	if err != nil || res.Results[0].Action != library.ActionAdded || res.Results[0].Name != "7L7_Style" {
 		t.Fatalf("promptbook added = %+v, %v", res, err)
 	}
 	pb2, _ := bundle.EncodeJSON(bundle.KindPromptbook, []json.RawMessage{mustRaw(t, promptbook.Input{
@@ -337,7 +337,7 @@ func TestImportPromptbookLorebookNamesAndEntries(t *testing.T) {
 		t.Fatalf("promptbook skip = %+v, %v", res, err)
 	}
 	res, err = f.service.ImportBundle(ctx, pb2, library.ModeCopy)
-	if err != nil || res.Results[0].Action != library.ActionRenamed || res.Results[0].Name != "Style (2)" {
+	if err != nil || res.Results[0].Action != library.ActionRenamed || res.Results[0].Name != "7L70_Style" {
 		t.Fatalf("promptbook copy = %+v, %v", res, err)
 	}
 
@@ -346,7 +346,7 @@ func TestImportPromptbookLorebookNamesAndEntries(t *testing.T) {
 	}}
 	lb1, _ := bundle.EncodeJSON(bundle.KindLorebook, []json.RawMessage{mustRaw(t, book)})
 	res, err = f.service.ImportBundle(ctx, lb1, library.ModeSkip)
-	if err != nil || res.Results[0].Action != library.ActionAdded || res.Results[0].Name != "Lore" {
+	if err != nil || res.Results[0].Action != library.ActionAdded || res.Results[0].Name != "7L7_Lore" {
 		t.Fatalf("lorebook added = %+v, %v", res, err)
 	}
 	book2 := lorebook.BundleItem{Name: "Lore", Entries: []lorebook.EntryInput{
@@ -354,7 +354,7 @@ func TestImportPromptbookLorebookNamesAndEntries(t *testing.T) {
 	}}
 	lb2, _ := bundle.EncodeJSON(bundle.KindLorebook, []json.RawMessage{mustRaw(t, book2)})
 	res, err = f.service.ImportBundle(ctx, lb2, library.ModeCopy)
-	if err != nil || res.Results[0].Action != library.ActionRenamed || res.Results[0].Name != "Lore (2)" {
+	if err != nil || res.Results[0].Action != library.ActionRenamed || res.Results[0].Name != "7L70_Lore" {
 		t.Fatalf("lorebook copy = %+v, %v", res, err)
 	}
 	res, err = f.service.ImportBundle(ctx, lb2, library.ModeOverwrite)
@@ -364,7 +364,7 @@ func TestImportPromptbookLorebookNamesAndEntries(t *testing.T) {
 	books, _ := f.lorebooks.ListBooks(ctx)
 	var original lorebook.Book
 	for _, b := range books {
-		if b.Name == "Lore" {
+		if b.Name == "7L7_Lore" {
 			original = b
 		}
 	}

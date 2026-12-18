@@ -617,12 +617,15 @@ func TestDroppedSynthesizedEntryNames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dropped names pull: %v", err)
 	}
-	if !containsString(p.LoreDropped, "sheet1:description") || !containsString(p.LoreDropped, "sheet1:note:0") {
-		t.Fatalf("LoreDropped = %v, want synthesized ids", p.LoreDropped)
+	if p.Budget == nil {
+		t.Fatal("Budget is nil")
 	}
-	for _, name := range p.LoreDropped {
+	if !containsString(p.Budget.LoreDropped, "sheet1:description") || !containsString(p.Budget.LoreDropped, "sheet1:note:0") {
+		t.Fatalf("LoreDropped = %v, want synthesized ids", p.Budget.LoreDropped)
+	}
+	for _, name := range p.Budget.LoreDropped {
 		if strings.TrimSpace(name) == "" {
-			t.Fatalf("blank dropped name in %v", p.LoreDropped)
+			t.Fatalf("blank dropped name in %v", p.Budget.LoreDropped)
 		}
 	}
 }

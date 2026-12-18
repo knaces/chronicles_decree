@@ -92,7 +92,7 @@ const booksLoading = computed(() => collections.workspace('lorebooks').loading);
 const booksError = computed<UiError | null>(() => collections.workspace('lorebooks').error);
 
 function bookTitle(book: Book): string {
-  return book.name || book.id;
+  return book.display_name || book.name || book.id;
 }
 
 function entryCountLabel(book: Book): string {
@@ -107,7 +107,7 @@ const filteredBooks = computed<Book[]>(() => {
   const needle = bookSearch.value.trim().toLowerCase();
   let list = booksAll.value.filter((book) => {
     if (!needle) return true;
-    const haystack = [book.name, book.id, ...(Array.isArray(book.tags) ? book.tags : [])]
+    const haystack = [book.name, book.display_name, book.id, ...(Array.isArray(book.tags) ? book.tags : [])]
       .filter((part): part is string => typeof part === 'string')
       .join(' ')
       .toLowerCase();
@@ -143,7 +143,7 @@ function openCreateBook(): void {
 }
 
 function openRenameBook(book: Book): void {
-  bookForm.name = book.name ?? '';
+  bookForm.name = book.display_name || book.name || '';
   bookForm.tagsText = formatTagList(book.tags);
   bookDialogMode.value = 'edit';
   editingBookId.value = book.id;
@@ -1317,8 +1317,9 @@ onBeforeUnmount(() => {
           {{ entryCountLabel(bookDeleteTarget) }}?
         </p>
         <p class="u-muted" style="margin: 0">
-          Entries in the book are removed with it. Chats or profiles that reference the book lose
-          their lore link. This cannot be undone.
+          Deletion is refused while a profile default or chat lorebook attachment references this
+          book. Entries in the book are removed with it once references are cleared. This cannot be
+          undone.
         </p>
         <Message v-if="bookDeleteError" severity="error" :closable="false" role="alert">{{ bookDeleteError }}</Message>
       </div>

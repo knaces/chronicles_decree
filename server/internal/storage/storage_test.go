@@ -53,7 +53,7 @@ func TestOpenBaselineAndReopen(t *testing.T) {
 		Profile: {"api_config", "character_sheet", "chat", "connection", "entity_media", "lorebook", "lorebook_entry", "owner_action", "profile_config", "promptbook_entry", "quick_reply", "schema_migration", "secret", "seed_marker", "seed_provenance", "ui_state", "ui_state_event", "ui_state_feed", "universe"},
 		Chat:    {"chat_action", "chat_image", "chat_lorebook", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_store", "party_member", "party_state", "schema_migration", "starred_note"},
 	}
-	wantMaxVersion := map[Tier]int64{System: 3, Profile: 4, Chat: 3}
+	wantMaxVersion := map[Tier]int64{System: 3, Profile: 5, Chat: 3}
 	for tier, expected := range want {
 		t.Run(string(tier), func(t *testing.T) {
 			// Nested path verifies parent directory creation.
@@ -799,8 +799,8 @@ func TestSchemaSQL(t *testing.T) {
 		t.Error("System migration 3 missing auth_dormant")
 	}
 	prof := SchemaSQL(Profile)
-	if len(prof) != 4 {
-		t.Fatalf("Profile SchemaSQL len = %d, want 4", len(prof))
+	if len(prof) != 5 {
+		t.Fatalf("Profile SchemaSQL len = %d, want 5", len(prof))
 	}
 	for _, want := range []string{"profile_config", "seed_provenance", "seed_marker"} {
 		if !strings.Contains(prof[0], "CREATE TABLE "+want) {

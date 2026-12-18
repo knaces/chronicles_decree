@@ -33,17 +33,21 @@ func TestBookCRUDAndCascade(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateBook: %v", err)
 	}
-	if book.Name != "Lore" || book.Home != "user" || book.Version != "1.0" || book.Revision != 1 {
+	if book.Name != "7L7_Lore" || book.DisplayName != "Lore" || book.Home != "user" || book.Version != "1.0" || book.Revision != 1 {
 		t.Fatalf("book = %+v", book)
 	}
-	if _, err := m.CreateBook(ctx, lorebook.BookInput{Name: "Lore"}); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("duplicate book = %v", err)
+	slot, err := m.CreateBook(ctx, lorebook.BookInput{Name: "Lore"})
+	if err != nil || slot.Name != "7L70_Lore" || slot.DisplayName != "Lore" {
+		t.Fatalf("slot book = %+v, %v", slot, err)
+	}
+	if err := m.DeleteBook(ctx, slot.ID, 1); err != nil {
+		t.Fatalf("delete slot book: %v", err)
 	}
 	updated, err := m.UpdateBook(ctx, book.ID, 1, lorebook.BookInput{Name: "Lore 2", Version: "2.0"})
 	if err != nil {
 		t.Fatalf("UpdateBook: %v", err)
 	}
-	if updated.Name != "Lore 2" || updated.Revision != 2 {
+	if updated.Name != "7L7_Lore 2" || updated.DisplayName != "Lore 2" || updated.Revision != 2 {
 		t.Fatalf("updated = %+v", updated)
 	}
 	if _, err := m.UpdateBook(ctx, book.ID, 1, lorebook.BookInput{Name: "X"}); !apperr.Is(err, apperr.CodeConflict) {
@@ -72,7 +76,7 @@ func TestBookCRUDAndCascade(t *testing.T) {
 		t.Fatalf("second entry = %+v, %v", second, err)
 	}
 	list, err := m.ListBooks(ctx)
-	if err != nil || len(list) != 2 || list[0].Name != "Lore 2" || list[1].Name != "Other" {
+	if err != nil || len(list) != 2 || list[0].Name != "7L7_Lore 2" || list[1].Name != "7L7_Other" {
 		t.Fatalf("ListBooks = %+v, %v", list, err)
 	}
 
@@ -202,7 +206,7 @@ func TestEntriesUpdateReorderLoreViews(t *testing.T) {
 		t.Fatalf("BookLoreEntries = %+v, %v", views, err)
 	}
 	for i, view := range views {
-		if view.Home != "user" || view.BookID != book.ID || view.BookName != "Lore" || view.ID != int64(i+1) {
+		if view.Home != "user" || view.BookID != book.ID || view.BookName != "7L7_Lore" || view.ID != int64(i+1) {
 			t.Fatalf("view = %+v", view)
 		}
 	}
@@ -224,7 +228,7 @@ func TestBookFingerprintAndBundleItem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PrepareBundleItem: %v", err)
 	}
-	if item.Item.Name != "Lore" || item.Item.Version != "1.0" || item.Fingerprint == "" {
+	if item.Item.Name != "7L7_Lore" || item.Item.Version != "1.0" || item.Fingerprint == "" {
 		t.Fatalf("prepared = %+v", item)
 	}
 	if _, err := m.PrepareBundleItem(lorebook.BundleItem{Name: "Lore", Entries: []lorebook.EntryInput{

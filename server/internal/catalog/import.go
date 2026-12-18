@@ -302,7 +302,15 @@ func (t *promptbookTarget) copyCandidate(ctx context.Context, tx storage.Tx) (st
 	for _, entry := range entries {
 		taken[entry.Name] = true
 	}
-	return library.Unique(t.item.prompt.Input.Name, func(candidate string) bool { return taken[candidate] }), nil
+	name := t.item.prompt.Input.Name
+	code := identity.CodeOf(name)
+	if len(code) > 3 {
+		code = code[:3]
+	}
+	if len(code) < 3 {
+		code = identity.Prefix(t.s.now())
+	}
+	return identity.Allocate(code, identity.DisplayName(name), func(candidate string) bool { return taken[candidate] })
 }
 
 func (t *promptbookTarget) create(ctx context.Context, tx storage.Tx, name string) (string, string, error) {
@@ -359,7 +367,15 @@ func (t *lorebookTarget) copyCandidate(ctx context.Context, tx storage.Tx) (stri
 	for _, book := range books {
 		taken[book.Name] = true
 	}
-	return library.Unique(t.item.lorebook.Item.Name, func(candidate string) bool { return taken[candidate] }), nil
+	name := t.item.lorebook.Item.Name
+	code := identity.CodeOf(name)
+	if len(code) > 3 {
+		code = code[:3]
+	}
+	if len(code) < 3 {
+		code = identity.Prefix(t.s.now())
+	}
+	return identity.Allocate(code, identity.DisplayName(name), func(candidate string) bool { return taken[candidate] })
 }
 
 func (t *lorebookTarget) create(ctx context.Context, tx storage.Tx, name string) (string, string, error) {

@@ -21,7 +21,7 @@ var (
 	namespaceKeys    = keySet("name", "label", "description", "section", "fields", "columns", "display", "schema")
 	fieldKeys        = keySet("name", "type", "label", "description", "default")
 	commandKeys      = keySet("name", "target", "description", "args_schema")
-	promptKeys       = keySet("enabled", "order", "section")
+	promptKeys       = keySet("enabled", "order")
 )
 
 func keySet(keys ...string) map[string]bool {
@@ -485,9 +485,6 @@ func validateDefinition(raw json.RawMessage, caps Caps) (Definition, error) {
 				return Definition{}, err
 			}
 			def.Prompt.Order = order
-		}
-		if err := optionalString(promptFields, "section", "extension.prompt", &def.Prompt.Section); err != nil {
-			return Definition{}, err
 		}
 	}
 	return def, nil

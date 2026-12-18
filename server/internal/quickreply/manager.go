@@ -5,6 +5,7 @@ package quickreply
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/storage"
 )
@@ -20,24 +22,33 @@ const kindName = "quick_reply"
 
 // QuickReply is one stored reusable snippet.
 type QuickReply struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	Shortcut  string  `json:"shortcut"`
-	Text      string  `json:"text"`
-	Category  string  `json:"category"`
-	Position  float64 `json:"position"`
-	CreatedAt int64   `json:"created_at"`
-	UpdatedAt int64   `json:"updated_at"`
-	Revision  int64   `json:"revision"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	DisplayName string   `json:"display_name"`
+	Shortcut    string   `json:"shortcut"`
+	Text        string   `json:"text"`
+	Category    string   `json:"category"`
+	Position    float64  `json:"position"`
+	CreatedBy   string   `json:"created_by"`
+	Version     string   `json:"version"`
+	Tags        []string `json:"tags"`
+	CreatedAt   int64    `json:"created_at"`
+	UpdatedAt   int64    `json:"updated_at"`
+	Revision    int64    `json:"revision"`
 }
 
 // Input is the create/update surface for a quick reply.
 type Input struct {
-	Name     string `json:"name"`
-	Text     string `json:"text"`
-	Shortcut string `json:"shortcut,omitempty"`
-	Category string `json:"category,omitempty"`
+	Name      string   `json:"name"`
+	Text      string   `json:"text"`
+	Shortcut  string   `json:"shortcut,omitempty"`
+	Category  string   `json:"category,omitempty"`
+	CreatedBy string   `json:"created_by,omitempty"`
+	Version   string   `json:"version,omitempty"`
+	Tags      []string `json:"tags,omitempty"`
 }
+
+const quickReplyColumns = `id, name, display_name, shortcut, text, category, position, created_by, version, tags_json, created_at, updated_at, revision`
 
 // Hooks are optional W3 semantic validators wired at integration.
 type Hooks struct {
@@ -94,6 +105,16 @@ func (m *Manager) prepareFields(in Input) (Input, error) {
 	if in.Name == "" {
 		return Input{}, apperr.Validation("quick reply name is required", "name")
 	}
+	if err := identity.ValidateDisplay(identity.DisplayName(in.Name)); err != nil {
+		return Input{}, err
+	}
+	in.CreatedBy = strings.TrimSpace(in.CreatedBy)
+	version, err := identity.NormalizeVersion(in.Version)
+	if err != nil {
+		return Input{}, err
+	}
+	in.Version = version
+	in.Tags = library.CleanTags(in.Tags)
 	in.Text = strings.TrimSpace(in.Text)
 	if in.Text == "" {
 		return Input{}, apperr.Validation("quick reply text is required", "text")
@@ -123,8 +144,28 @@ func (m *Manager) List(ctx context.Context) ([]QuickReply, error) {
 	return out, err
 }
 
+func scanQuickReply(row storage.Row) (QuickReply, error) {
+	var (
+		q        QuickReply
+		tagsJSON string
+	)
+	if err := row.Scan(&q.ID, &q.Name, &q.DisplayName, &q.Shortcut, &q.Text, &q.Category, &q.Position,
+		&q.CreatedBy, &q.Version, &tagsJSON, &q.CreatedAt, &q.UpdatedAt, &q.Revision); err != nil {
+		return QuickReply{}, err
+	}
+	if strings.TrimSpace(tagsJSON) != "" {
+		if err := json.Unmarshal([]byte(tagsJSON), &q.Tags); err != nil {
+			return QuickReply{}, apperr.Internal(fmt.Errorf("quick reply tags: %w", err))
+		}
+	}
+	if q.Tags == nil {
+		q.Tags = []string{}
+	}
+	return q, nil
+}
+
 func (m *Manager) listTx(ctx context.Context, tx storage.Tx) ([]QuickReply, error) {
-	rows, err := tx.Query(ctx, `SELECT id, name, shortcut, text, category, position, created_at, updated_at, revision
+	rows, err := tx.Query(ctx, `SELECT `+quickReplyColumns+`
 		FROM quick_reply ORDER BY position, name, id`)
 	if err != nil {
 		return nil, err
@@ -132,9 +173,8 @@ func (m *Manager) listTx(ctx context.Context, tx storage.Tx) ([]QuickReply, erro
 	defer rows.Close()
 	out := []QuickReply{}
 	for rows.Next() {
-		var q QuickReply
-		if err := rows.Scan(&q.ID, &q.Name, &q.Shortcut, &q.Text, &q.Category, &q.Position,
-			&q.CreatedAt, &q.UpdatedAt, &q.Revision); err != nil {
+		q, err := scanQuickReply(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, q)
@@ -162,11 +202,8 @@ func (m *Manager) GetTx(ctx context.Context, tx storage.Tx, id string) (QuickRep
 }
 
 func (m *Manager) getTx(ctx context.Context, tx storage.Tx, id string) (QuickReply, error) {
-	var q QuickReply
-	err := tx.QueryRow(ctx, `SELECT id, name, shortcut, text, category, position, created_at, updated_at, revision
-		FROM quick_reply WHERE id = ?`, strings.TrimSpace(id)).Scan(
-		&q.ID, &q.Name, &q.Shortcut, &q.Text, &q.Category, &q.Position,
-		&q.CreatedAt, &q.UpdatedAt, &q.Revision)
+	q, err := scanQuickReply(tx.QueryRow(ctx, `SELECT `+quickReplyColumns+`
+		FROM quick_reply WHERE id = ?`, strings.TrimSpace(id)))
 	if errors.Is(err, storage.ErrNoRows) {
 		return QuickReply{}, apperr.NotFound("quick reply not found")
 	}
@@ -174,11 +211,8 @@ func (m *Manager) getTx(ctx context.Context, tx storage.Tx, id string) (QuickRep
 }
 
 func (m *Manager) getByNameTx(ctx context.Context, tx storage.Tx, name string) (QuickReply, error) {
-	var q QuickReply
-	err := tx.QueryRow(ctx, `SELECT id, name, shortcut, text, category, position, created_at, updated_at, revision
-		FROM quick_reply WHERE name = ?`, name).Scan(
-		&q.ID, &q.Name, &q.Shortcut, &q.Text, &q.Category, &q.Position,
-		&q.CreatedAt, &q.UpdatedAt, &q.Revision)
+	q, err := scanQuickReply(tx.QueryRow(ctx, `SELECT `+quickReplyColumns+`
+		FROM quick_reply WHERE name = ?`, name))
 	if errors.Is(err, storage.ErrNoRows) {
 		return QuickReply{}, apperr.NotFound("quick reply not found")
 	}
@@ -186,11 +220,8 @@ func (m *Manager) getByNameTx(ctx context.Context, tx storage.Tx, name string) (
 }
 
 func (m *Manager) findByShortcutTx(ctx context.Context, tx storage.Tx, shortcut, excludeID string) (QuickReply, error) {
-	var q QuickReply
-	err := tx.QueryRow(ctx, `SELECT id, name, shortcut, text, category, position, created_at, updated_at, revision
-		FROM quick_reply WHERE shortcut <> '' AND lower(shortcut) = lower(?) AND id <> ?`, shortcut, excludeID).Scan(
-		&q.ID, &q.Name, &q.Shortcut, &q.Text, &q.Category, &q.Position,
-		&q.CreatedAt, &q.UpdatedAt, &q.Revision)
+	q, err := scanQuickReply(tx.QueryRow(ctx, `SELECT `+quickReplyColumns+`
+		FROM quick_reply WHERE shortcut <> '' AND lower(shortcut) = lower(?) AND id <> ?`, shortcut, excludeID))
 	if errors.Is(err, storage.ErrNoRows) {
 		return QuickReply{}, apperr.NotFound("quick reply not found")
 	}
@@ -212,20 +243,30 @@ func (m *Manager) Create(ctx context.Context, in Input) (QuickReply, error) {
 	return out, nil
 }
 
-// CreateTx inserts a new quick reply inside tx.
+// CreateTx inserts a new quick reply inside tx; the name is a display name
+// stamped with today's code and duplicate names allocate the next free slot.
 func (m *Manager) CreateTx(ctx context.Context, tx storage.Tx, in Input) (QuickReply, error) {
+	display := strings.TrimSpace(in.Name)
+	if err := identity.ValidateDisplay(display); err != nil {
+		return QuickReply{}, err
+	}
+	code := identity.Prefix(m.clock())
+	taken := func(candidate string) bool {
+		_, err := m.getByNameTx(ctx, tx, candidate)
+		return err == nil
+	}
+	canonical, err := identity.Allocate(code, display, taken)
+	if err != nil {
+		return QuickReply{}, err
+	}
 	prepared, err := m.prepareFields(in)
 	if err != nil {
 		return QuickReply{}, err
 	}
-	if existing, err := m.getByNameTx(ctx, tx, prepared.Name); err == nil {
-		return QuickReply{}, apperr.Conflict(fmt.Sprintf("quick reply %q already exists", prepared.Name), existing)
-	} else if !apperr.Is(err, apperr.CodeNotFound) {
-		return QuickReply{}, err
-	}
+	prepared.Name = canonical
 	if prepared.Shortcut != "" {
 		if existing, err := m.findByShortcutTx(ctx, tx, prepared.Shortcut, ""); err == nil {
-			return QuickReply{}, apperr.Conflict(fmt.Sprintf("quick reply shortcut %q is already used by %q", prepared.Shortcut, existing.Name), existing)
+			return QuickReply{}, apperr.Conflict(fmt.Sprintf("quick reply shortcut %q is already used by %q", prepared.Shortcut, existing.DisplayName), existing)
 		} else if !apperr.Is(err, apperr.CodeNotFound) {
 			return QuickReply{}, err
 		}
@@ -236,13 +277,24 @@ func (m *Manager) CreateTx(ctx context.Context, tx storage.Tx, in Input) (QuickR
 	}
 	now := m.clock().UnixMilli()
 	q := QuickReply{
-		ID: library.NewID(), Name: prepared.Name, Shortcut: prepared.Shortcut, Text: prepared.Text,
-		Category: prepared.Category, Position: maxPos + 1, CreatedAt: now, UpdatedAt: now, Revision: 1,
+		ID: library.NewID(), Name: prepared.Name, DisplayName: identity.DisplayName(prepared.Name),
+		Shortcut: prepared.Shortcut, Text: prepared.Text,
+		Category: prepared.Category, Position: maxPos + 1,
+		CreatedBy: prepared.CreatedBy, Version: prepared.Version, Tags: prepared.Tags,
+		CreatedAt: now, UpdatedAt: now, Revision: 1,
+	}
+	if q.Tags == nil {
+		q.Tags = []string{}
+	}
+	tagsJSON, err := json.Marshal(q.Tags)
+	if err != nil {
+		return QuickReply{}, apperr.Internal(err)
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO quick_reply
-		(id, name, shortcut, text, category, position, created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		q.ID, q.Name, q.Shortcut, q.Text, q.Category, q.Position, q.CreatedAt, q.UpdatedAt, q.Revision)
+		(id, name, display_name, shortcut, text, category, position, created_by, version, tags_json, created_at, updated_at, revision)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		q.ID, q.Name, q.DisplayName, q.Shortcut, q.Text, q.Category, q.Position,
+		q.CreatedBy, q.Version, string(tagsJSON), q.CreatedAt, q.UpdatedAt, q.Revision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			return QuickReply{}, m.constraintConflict(ctx, tx, q, "")
@@ -289,10 +341,18 @@ func (m *Manager) UpdateTx(ctx context.Context, tx storage.Tx, id string, expect
 	if current.Revision != expectedRevision {
 		return QuickReply{}, apperr.Conflict("quick reply revision conflict", current)
 	}
+	rawName := strings.TrimSpace(in.Name)
+	display := strings.TrimSpace(identity.DisplayName(rawName))
+	if err := identity.ValidateDisplay(display); err != nil {
+		return QuickReply{}, err
+	}
+	code := identity.KeepCode(identity.CodeOf(current.Name), m.clock())
+	canonical := identity.Canonical(code, display)
 	prepared, err := m.prepareFields(in)
 	if err != nil {
 		return QuickReply{}, err
 	}
+	prepared.Name = canonical
 	if prepared.Name != current.Name {
 		if other, gerr := m.getByNameTx(ctx, tx, prepared.Name); gerr == nil && other.ID != current.ID {
 			return QuickReply{}, apperr.Conflict(fmt.Sprintf("quick reply %q already exists", prepared.Name), other)
@@ -309,11 +369,22 @@ func (m *Manager) UpdateTx(ctx context.Context, tx storage.Tx, id string, expect
 	}
 	now := m.clock().UnixMilli()
 	updated := current
-	updated.Name, updated.Shortcut, updated.Text, updated.Category = prepared.Name, prepared.Shortcut, prepared.Text, prepared.Category
+	updated.Name, updated.DisplayName = prepared.Name, identity.DisplayName(prepared.Name)
+	updated.Shortcut, updated.Text, updated.Category = prepared.Shortcut, prepared.Text, prepared.Category
+	updated.CreatedBy, updated.Version, updated.Tags = prepared.CreatedBy, prepared.Version, prepared.Tags
+	if updated.Tags == nil {
+		updated.Tags = []string{}
+	}
 	updated.UpdatedAt, updated.Revision = now, current.Revision+1
-	matched, err := storage.ExecCAS(ctx, tx, `UPDATE quick_reply SET name = ?, shortcut = ?, text = ?, category = ?, updated_at = ?, revision = ?
+	tagsJSON, err := json.Marshal(updated.Tags)
+	if err != nil {
+		return QuickReply{}, apperr.Internal(err)
+	}
+	matched, err := storage.ExecCAS(ctx, tx, `UPDATE quick_reply SET name = ?, display_name = ?, shortcut = ?, text = ?, category = ?,
+		created_by = ?, version = ?, tags_json = ?, updated_at = ?, revision = ?
 		WHERE id = ? AND revision = ?`,
-		updated.Name, updated.Shortcut, updated.Text, updated.Category, updated.UpdatedAt, updated.Revision, updated.ID, expectedRevision)
+		updated.Name, updated.DisplayName, updated.Shortcut, updated.Text, updated.Category,
+		updated.CreatedBy, updated.Version, string(tagsJSON), updated.UpdatedAt, updated.Revision, updated.ID, expectedRevision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			return QuickReply{}, m.constraintConflict(ctx, tx, updated, current.ID)

@@ -3503,8 +3503,7 @@
           {
             "created_by": "System",
             "id": "user_agency",
-            "name": "User agency",
-            "note": "Early instruction establishing {{user}} as the point of view and the owner of their own actions.",
+            "name": "7L7_User agency",
             "placement": "post",
             "scope": [
               "user"
@@ -3515,8 +3514,7 @@
           {
             "created_by": "System",
             "id": "image_trigger",
-            "name": "Image trigger",
-            "note": "Optional image instruction for the image_tag regex rule. Attach it to a chat to invite the model to emit \u003cimage\u003e prompts.",
+            "name": "7L7_Image trigger",
             "placement": "post",
             "scope": [
               "user"
@@ -3534,8 +3532,7 @@
     "seeds": [
       {
         "id": "image_trigger",
-        "name": "Image trigger",
-        "note": "Optional image instruction for the image_tag regex rule. Attach it to a chat to invite the model to emit \u003cimage\u003e prompts.",
+        "name": "7L7_Image trigger",
         "text": "When a visual scene adds value, include ONE \u003cimage\u003e tag with 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: \u003cimage\u003eyoung slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography\u003c/image\u003e",
         "placement": "post",
         "scope": [
@@ -3546,8 +3543,7 @@
       },
       {
         "id": "user_agency",
-        "name": "User agency",
-        "note": "Early instruction establishing {{user}} as the point of view and the owner of their own actions.",
+        "name": "7L7_User agency",
         "text": "# {{user}}: POV | User's presence and Agency\n\n{{user}} is present in the scene and controls their own words, thoughts, and actions. Never decide, narrate, or write {{user}}'s actions for them.",
         "placement": "post",
         "scope": [

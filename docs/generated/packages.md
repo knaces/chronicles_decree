@@ -30,7 +30,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/identity` | internal/apperr |
 | `internal/images` | internal/api, internal/apperr, internal/chat, internal/generation, internal/library, internal/media, internal/promptscope, internal/provider, internal/scroll, internal/storage |
 | `internal/jsonschema` | - |
-| `internal/library` | internal/apperr |
+| `internal/library` | internal/apperr, internal/storage |
 | `internal/lore` | internal/apperr, internal/library, internal/promptscope |
 | `internal/lorebook` | internal/apperr, internal/identity, internal/library, internal/storage |
 | `internal/macros` | - |
@@ -41,7 +41,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/promptbook` | internal/apperr, internal/identity, internal/library, internal/promptscope, internal/storage |
 | `internal/promptscope` | internal/apperr |
 | `internal/provider` | internal/api, internal/apperr, internal/modelinfo, internal/scroll, internal/secrets, internal/storage, internal/tokenizer, internal/values |
-| `internal/quickreply` | internal/apperr, internal/commands, internal/library, internal/storage |
+| `internal/quickreply` | internal/apperr, internal/commands, internal/identity, internal/library, internal/storage |
 | `internal/regex` | internal/macros |
 | `internal/safefs` | - |
 | `internal/scroll` | internal/apperr, internal/lore, internal/macros, internal/promptscope, internal/regex, internal/values |

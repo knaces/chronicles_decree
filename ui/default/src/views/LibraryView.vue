@@ -281,11 +281,13 @@ function deleteNote(entity: CollectionEntity): string {
   const name = rowTitle(entity);
   switch (section.value) {
     case 'universes':
-      return `Delete universe "${name}" (${entity.id})? Its scenarios, greetings, cast, embedded lore, card regex, extensions, and gallery assets are removed. Chats keep their existing history. This cannot be undone.`;
+      return `Delete universe "${name}" (${entity.id})? Refused while any chat references it. Its scenarios, greetings, cast, embedded lore, card regex, extensions, and gallery assets are removed once references are cleared. This cannot be undone.`;
     case 'characters':
-      return `Delete character "${name}" (${entity.id})? Its description/notes, extra lore entries, and gallery assets are removed. Existing chat rows stay. This cannot be undone.`;
+      return `Delete character "${name}" (${entity.id})? Refused while profile personas, universe cast rows, or chat party rosters reference it. Its description/notes, extra lore entries, and gallery assets are removed once references are cleared. This cannot be undone.`;
     case 'promptbook':
-      return `Delete promptbook entry "${name}" (${entity.id})? Chats and profiles that reference it keep a dangling reference until updated. This cannot be undone.`;
+      return `Delete promptbook entry "${name}" (${entity.id})? Refused while profile defaults or chat promptbook refs reference it. This cannot be undone.`;
+    case 'lorebook':
+      return `Delete lorebook "${name}" (${entity.id})? Refused while profile defaults or chat lorebook attachments reference it. Entries are removed with the book once references are cleared. This cannot be undone.`;
     default:
       return `Delete "${name}" (${entity.id})? This cannot be undone.`;
   }

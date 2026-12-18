@@ -263,7 +263,7 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     init: {},
     display: { table: true },
     surfaces: ['user', 'universe'],
-    prompt: { enabled: true, order: 10, section: 'volatile_tail' },
+    prompt: { enabled: true, order: 10 },
   };
   delete extensionDefinition.nonce;
 

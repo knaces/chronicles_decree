@@ -43,17 +43,22 @@ func TestPromptbookCRUDAndResolve(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if entry.Name != "Style" || entry.Text != "Write tersely." || entry.Revision != 1 || entry.Fingerprint == "" {
+	if entry.Name != "7L7_Style" || entry.DisplayName != "Style" || entry.Text != "Write tersely." || entry.Revision != 1 || entry.Fingerprint == "" {
 		t.Fatalf("entry = %+v", entry)
 	}
 	if len(entry.Scope) != 2 || entry.Scope[0] != "user" || entry.Scope[1] != "party" {
 		t.Fatalf("scope = %v", entry.Scope)
 	}
-	if _, err := m.Create(ctx, promptbook.Input{Name: "Style", Placement: "instruction", Text: "x"}); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("duplicate name = %v", err)
+	slot, err := m.Create(ctx, promptbook.Input{Name: "Style", Placement: "instruction", Text: "x"})
+	if err != nil || slot.Name != "7L70_Style" || slot.DisplayName != "Style" {
+		t.Fatalf("slot entry = %+v, %v", slot, err)
+	}
+	if err := m.Delete(ctx, slot.ID, 1); err != nil {
+		t.Fatalf("delete slot entry: %v", err)
 	}
 	for i, in := range []promptbook.Input{
 		{Name: "", Placement: "post", Text: "x"},
+		{Name: "7L7_Bad", Placement: "post", Text: "x"},
 		{Name: "n", Placement: "post", Text: " "},
 		{Name: "n", Placement: "", Text: "x"},
 		{Name: "n", Placement: "post", Text: "x", Version: "draft"},
@@ -68,17 +73,17 @@ func TestPromptbookCRUDAndResolve(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, err := m.List(ctx)
-	if err != nil || len(list) != 2 || list[0].Name != "Style" || list[1].Name != "Tone" {
+	if err != nil || len(list) != 2 || list[0].Name != "7L7_Style" || list[1].Name != "7L7_Tone" {
 		t.Fatalf("List = %+v, %v", list, err)
 	}
 	// Resolve preserves order and skips missing.
 	resolved, err := m.Resolve(ctx, []string{second.ID, "missing", entry.ID})
-	if err != nil || len(resolved) != 2 || resolved[0].Name != "Tone" || resolved[1].Name != "Style" {
+	if err != nil || len(resolved) != 2 || resolved[0].Name != "7L7_Tone" || resolved[1].Name != "7L7_Style" {
 		t.Fatalf("Resolve = %+v, %v", resolved, err)
 	}
 	// Update CAS.
 	updated, err := m.Update(ctx, entry.ID, 1, promptbook.Input{Name: "Style 2", Placement: "post", Text: "Terse."})
-	if err != nil || updated.Name != "Style 2" || updated.Revision != 2 {
+	if err != nil || updated.Name != "7L7_Style 2" || updated.DisplayName != "Style 2" || updated.Revision != 2 {
 		t.Fatalf("Update = %+v, %v", updated, err)
 	}
 	if _, err := m.Update(ctx, entry.ID, 1, promptbook.Input{Name: "X", Placement: "post", Text: "x"}); !apperr.Is(err, apperr.CodeConflict) {
@@ -142,14 +147,17 @@ func TestPromptbookPreparedAndNotifier(t *testing.T) {
 	m := newManager(t, promptbook.Hooks{})
 	ctx := context.Background()
 	prepared, err := m.PrepareImport(promptbook.Input{Name: " Style ", Placement: "post", Text: " Text. "})
-	if err != nil || prepared.Input.Name != "Style" || prepared.Input.Version != "1.0" || prepared.Fingerprint == "" {
+	if err != nil || prepared.Input.Name != "7L7_Style" || prepared.Input.Version != "1.0" || prepared.Fingerprint == "" {
 		t.Fatalf("PrepareImport = %+v, %v", prepared, err)
 	}
 	var changes []string
 	m.SetNotifier(func(kind, id string) { changes = append(changes, kind+":"+id) })
-	entry, err := m.Create(ctx, prepared.Input)
+	entry, err := m.Create(ctx, promptbook.Input{Name: " Style ", Placement: "post", Text: " Text. "})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
+	}
+	if entry.Fingerprint != prepared.Fingerprint {
+		t.Fatalf("fingerprint = %q, want %q", entry.Fingerprint, prepared.Fingerprint)
 	}
 	if len(changes) != 1 || changes[0] != "promptbook:"+entry.ID {
 		t.Fatalf("changes = %v", changes)
@@ -173,7 +181,7 @@ func TestPromptbookCreateWithIDTx(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateWithIDTx: %v", err)
 	}
-	if created.ID != "user_agency" || created.Name != "User agency" || created.Text != "Never write {{user}} actions." {
+	if created.ID != "user_agency" || created.Name != "7L7_User agency" || created.DisplayName != "User agency" || created.Text != "Never write {{user}} actions." {
 		t.Fatalf("created = %+v", created)
 	}
 	if created.Placement != "post" || len(created.Scope) != 1 || created.Scope[0] != "user" {

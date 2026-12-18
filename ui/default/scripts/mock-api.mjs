@@ -2355,6 +2355,7 @@ function bookDto(book) {
   return {
     id: book.id,
     name: book.name,
+    display_name: book.display_name ?? humanDisplayName(book.name),
     home: book.home ?? 'user',
     created_by: book.created_by ?? '',
     version: book.version ?? '1.0',
@@ -2382,6 +2383,7 @@ function promptbookDto(entry) {
   return {
     id: entry.id,
     name: entry.name,
+    display_name: entry.display_name ?? humanDisplayName(entry.name),
     placement: entry.placement,
     text: entry.text,
     scope: Array.isArray(entry.scope) ? [...entry.scope] : [],
@@ -2399,10 +2401,14 @@ function quickReplyDto(entry) {
   return {
     id: entry.id,
     name: entry.name,
+    display_name: entry.display_name ?? humanDisplayName(entry.name),
     shortcut: entry.shortcut ?? '',
     text: entry.text,
     category: entry.category ?? '',
     position: typeof entry.position === 'number' ? entry.position : 0,
+    created_by: entry.created_by ?? '',
+    version: entry.version ?? '1.0',
+    tags: cleanTags(entry.tags),
     created_at: entry.created_at,
     updated_at: entry.updated_at,
     revision: entry.revision,
@@ -2807,7 +2813,7 @@ function nextQuickReplyPosition() {
   return state.quickReplies.reduce((max, q) => Math.max(max, q.position ?? 0), -1) + 1;
 }
 
-function validateQuickReplyInput(body, { requireShortcut = false } = {}) {
+function validateQuickReplyInput(ctx, body, { requireShortcut = false } = {}) {
   const name = String(body.name ?? '').trim();
   if (!name) throw bad('quick reply name is required', 'name');
   const text = String(body.text ?? '').trim();
@@ -2815,7 +2821,10 @@ function validateQuickReplyInput(body, { requireShortcut = false } = {}) {
   const category = String(body.category ?? '').trim();
   const shortcut = normalizeShortcutInput(body.shortcut);
   if (requireShortcut && !shortcut) throw bad('quick reply shortcut is required', 'shortcut');
-  return { name, text, category, shortcut };
+  const createdBy = String(body.created_by ?? ctx.auth?.account?.username ?? 'admin').trim() || 'admin';
+  const version = String(body.version ?? '1.0').trim() || '1.0';
+  const tags = cleanTags(body.tags);
+  return { name, text, category, shortcut, created_by: createdBy, version, tags };
 }
 
 handlers['quickReplies.list'] = () =>
@@ -2826,7 +2835,7 @@ handlers['quickReplies.list'] = () =>
   });
 
 handlers['quickReplies.create'] = (ctx) => {
-  const prepared = validateQuickReplyInput(ctx.body);
+  const prepared = validateQuickReplyInput(ctx, ctx.body);
   const dupName = state.quickReplies.find((q) => q.name === prepared.name);
   if (dupName) throw conflict(`quick reply "${prepared.name}" already exists`, quickReplyDto(dupName));
   if (prepared.shortcut) {
@@ -2839,6 +2848,7 @@ handlers['quickReplies.create'] = (ctx) => {
   const entry = {
     id: allocId('qr'),
     ...prepared,
+    display_name: humanDisplayName(prepared.name),
     position: nextQuickReplyPosition(),
     created_at: now,
     updated_at: now,
@@ -2854,7 +2864,7 @@ handlers['quickReplies.update'] = (ctx) => {
   if (ctx.body.expected_revision !== current.revision) {
     throw conflict('quick reply revision conflict', quickReplyDto(current));
   }
-  const prepared = validateQuickReplyInput({
+  const prepared = validateQuickReplyInput(ctx, {
     ...ctx.body,
     category: ctx.body.category ?? current.category,
     shortcut: ctx.body.shortcut ?? current.shortcut,
@@ -2870,9 +2880,13 @@ handlers['quickReplies.update'] = (ctx) => {
     }
   }
   current.name = prepared.name;
+  current.display_name = humanDisplayName(prepared.name);
   current.text = prepared.text;
   current.category = prepared.category;
   current.shortcut = prepared.shortcut;
+  current.created_by = prepared.created_by;
+  current.version = prepared.version;
+  current.tags = prepared.tags;
   current.updated_at = tick();
   current.revision += 1;
   return ok({ entry: quickReplyDto(current) });
@@ -5310,11 +5324,16 @@ handlers['chats.payload.preview'] = (ctx) => {
     blocks,
     main,
     budget: budgetReportFor(total, maxWindow),
+    lore_activation: loreActivationFor(),
     prefix_hash: prefixHash,
     prompt_cache_key: `mock-cache-${chat.id}`,
+    previous_response_id: '',
+    main_key: `mock-main-${simpleFingerprint(mainText ?? '')}`,
     token_estimate: total,
     total_tokens: total,
     max_window: maxWindow,
+    rebuild_turns: 8,
+    turns_since_rebuild: 0,
     warnings: [],
     cached: false,
     rebuilt: false,

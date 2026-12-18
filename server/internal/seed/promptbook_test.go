@@ -18,8 +18,7 @@ const seedPromptbookFixture = `{
   "entries": [
     {
       "id": "user_agency",
-      "name": "User agency",
-      "note": "Early instruction establishing user agency.",
+      "name": "6QO_User agency",
       "text": "Never decide {{user}}'s words, thoughts, or actions.",
       "placement": "post",
       "scope": ["user"],
@@ -28,8 +27,7 @@ const seedPromptbookFixture = `{
     },
     {
       "id": "image_trigger",
-      "name": "Image trigger",
-      "note": "Optional image instruction.",
+      "name": "6QO_Image trigger",
       "text": "Include one <image> tag when visual detail helps.",
       "placement": "post",
       "scope": ["user"],
@@ -111,13 +109,13 @@ func TestApplyMissingPromptbookSeeds(t *testing.T) {
 		t.Fatalf("promptbook entries = %d, want 2: %#v", len(entries), entries)
 	}
 	ua := entries["user_agency"]
-	if ua.Name != "User agency" || ua.Text != "Never decide {{user}}'s words, thoughts, or actions." ||
+	if ua.Name != "6QO_User agency" || ua.Text != "Never decide {{user}}'s words, thoughts, or actions." ||
 		ua.Placement != "post" || !reflect.DeepEqual(ua.Scope, []string{"user"}) ||
 		ua.CreatedBy != "System" || ua.Version != "1.0.0" || ua.Revision != 1 {
 		t.Fatalf("user_agency = %+v", ua)
 	}
 	it := entries["image_trigger"]
-	if it.Name != "Image trigger" || it.Text != "Include one <image> tag when visual detail helps." ||
+	if it.Name != "6QO_Image trigger" || it.Text != "Include one <image> tag when visual detail helps." ||
 		it.Placement != "post" || !reflect.DeepEqual(it.Scope, []string{"user"}) ||
 		it.CreatedBy != "System" || it.Version != "1.0.0" || it.Revision != 1 {
 		t.Fatalf("image_trigger = %+v", it)

@@ -1242,7 +1242,7 @@ func TestPromptbookSeeds(t *testing.T) {
 	}
 	image := seeds[0]
 	agency := seeds[1]
-	if image.ID != "image_trigger" || image.Name != "Image trigger" {
+	if image.ID != "image_trigger" || image.Name != "7L7_Image trigger" {
 		t.Errorf("seeds[0] = %#v, want image_trigger", image)
 	}
 	if image.Placement != "post" || image.CreatedBy != "System" || image.Version != "1.0.0" {
@@ -1251,10 +1251,10 @@ func TestPromptbookSeeds(t *testing.T) {
 	if !slices.Equal(image.Scope, []string{"user"}) {
 		t.Errorf("image scope = %v, want [user]", image.Scope)
 	}
-	if image.Note == "" || !strings.Contains(image.Text, "<image>") {
-		t.Errorf("image seed text/note = %#v", image)
+	if !strings.Contains(image.Text, "<image>") {
+		t.Errorf("image seed text = %#v", image)
 	}
-	if agency.ID != "user_agency" || agency.Name != "User agency" {
+	if agency.ID != "user_agency" || agency.Name != "7L7_User agency" {
 		t.Errorf("seeds[1] = %#v, want user_agency", agency)
 	}
 	if agency.Placement != "post" || agency.CreatedBy != "System" || agency.Version != "1.0.0" {
@@ -1263,8 +1263,8 @@ func TestPromptbookSeeds(t *testing.T) {
 	if !slices.Equal(agency.Scope, []string{"user"}) {
 		t.Errorf("agency scope = %v, want [user]", agency.Scope)
 	}
-	if agency.Note == "" || !strings.Contains(agency.Text, "{{user}}") || !strings.Contains(agency.Text, "Never decide") {
-		t.Errorf("agency seed text/note = %#v", agency)
+	if !strings.Contains(agency.Text, "{{user}}") || !strings.Contains(agency.Text, "Never decide") {
+		t.Errorf("agency seed text = %#v", agency)
 	}
 	// Returned scopes are cloned.
 	seeds[0].Scope[0] = "mutated"
@@ -1352,8 +1352,13 @@ func TestPromptbookValidation(t *testing.T) {
 		},
 		{
 			name:     "optional field wrong type",
-			content:  `{"version":"1","entries":[{"id":"a","name":"A","text":"T","placement":"post","note":1}]}`,
-			wantSubs: []string{"defines/promptbook.jsonc", "entries[0].note", "expected string"},
+			content:  `{"version":"1","entries":[{"id":"a","name":"A","text":"T","placement":"post","created_by":1}]}`,
+			wantSubs: []string{"defines/promptbook.jsonc", "entries[0].created_by", "expected string"},
+		},
+		{
+			name:     "removed note key",
+			content:  `{"version":"1","entries":[{"id":"a","name":"A","text":"T","placement":"post","note":"x"}]}`,
+			wantSubs: []string{"defines/promptbook.jsonc", "entries[0].note", "unknown promptbook entry key"},
 		},
 		{
 			name:     "entries wrong type",

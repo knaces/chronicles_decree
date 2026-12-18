@@ -29,15 +29,16 @@ const (
 
 // Book is a stored lorebook summary.
 type Book struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	Home      string   `json:"home"`
-	CreatedBy string   `json:"created_by"`
-	Version   string   `json:"version"`
-	Tags      []string `json:"tags"`
-	CreatedAt int64    `json:"created_at"`
-	UpdatedAt int64    `json:"updated_at"`
-	Revision  int64    `json:"revision"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	DisplayName string   `json:"display_name"`
+	Home        string   `json:"home"`
+	CreatedBy   string   `json:"created_by"`
+	Version     string   `json:"version"`
+	Tags        []string `json:"tags"`
+	CreatedAt   int64    `json:"created_at"`
+	UpdatedAt   int64    `json:"updated_at"`
+	Revision    int64    `json:"revision"`
 }
 
 // BookInput is the create/update/import surface for a lorebook.
@@ -126,11 +127,12 @@ func (h Hooks) normalizeLoreSpec(key string, spec json.RawMessage) (json.RawMess
 
 // Manager owns user lorebooks and their entries.
 type Manager struct {
-	db     *storage.DB
-	clock  func() time.Time
-	hooks  Hooks
-	notify func(kind, id string)
-	assets func(ctx context.Context, tx storage.Tx, kind, id string) error
+	db         *storage.DB
+	clock      func() time.Time
+	hooks      Hooks
+	notify     func(kind, id string)
+	assets     func(ctx context.Context, tx storage.Tx, kind, id string) error
+	deleteRefs library.DeleteReferencePreparer
 }
 
 // New creates a lorebook manager over db.
@@ -148,6 +150,12 @@ func (m *Manager) SetNotifier(fn func(kind, id string)) { m.notify = fn }
 // book delete transaction with the transaction and owning entity ids.
 func (m *Manager) SetAssetCleaner(fn func(ctx context.Context, tx storage.Tx, kind, id string) error) {
 	m.assets = fn
+}
+
+// SetDeleteReferencePreparer installs the inbound reference guard invoked by
+// DeleteBook before the profile write transaction and checked inside it.
+func (m *Manager) SetDeleteReferencePreparer(fn library.DeleteReferencePreparer) {
+	m.deleteRefs = fn
 }
 
 // PublishChange emits a post-commit library change notification for a book.
@@ -170,6 +178,9 @@ func (m *Manager) prepareBook(in BookInput) (BookInput, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" {
 		return BookInput{}, apperr.Validation("lorebook name is required", "name")
+	}
+	if err := identity.ValidateDisplay(identity.DisplayName(in.Name)); err != nil {
+		return BookInput{}, err
 	}
 	in.CreatedBy = strings.TrimSpace(in.CreatedBy)
 	version, err := identity.NormalizeVersion(in.Version)
@@ -194,9 +205,24 @@ func (m *Manager) prepareEntry(in EntryInput) (EntryInput, error) {
 	return in, nil
 }
 
-// PrepareBookImport normalizes a book input for import/export.
+// PrepareBookImport normalizes and canonicalizes a book input for
+// import/export; an existing date code is kept and plain names are stamped
+// with today's code.
 func (m *Manager) PrepareBookImport(in BookInput) (BookInput, error) {
-	return m.prepareBook(in)
+	raw := strings.TrimSpace(in.Name)
+	if raw == "" {
+		return BookInput{}, apperr.Validation("lorebook name is required", "name")
+	}
+	canonical, display := identity.EnsureCanonical(m.clock(), raw)
+	if err := identity.ValidateDisplay(display); err != nil {
+		return BookInput{}, err
+	}
+	prepared, err := m.prepareBook(in)
+	if err != nil {
+		return BookInput{}, err
+	}
+	prepared.Name = canonical
+	return prepared, nil
 }
 
 // PrepareEntryImport normalizes an entry input for import/export.
@@ -219,10 +245,18 @@ func positionValue(p *int) int {
 	return *p
 }
 
-// PrepareBundleItem validates and normalizes a lorebook bundle item.
+// PrepareBundleItem validates and canonicalizes a lorebook bundle item.
 func (m *Manager) PrepareBundleItem(item BundleItem) (PreparedBundleItem, error) {
+	raw := strings.TrimSpace(item.Name)
+	if raw == "" {
+		return PreparedBundleItem{}, apperr.Validation("lorebook name is required", "name")
+	}
+	canonical, display := identity.EnsureCanonical(m.clock(), raw)
+	if err := identity.ValidateDisplay(display); err != nil {
+		return PreparedBundleItem{}, err
+	}
 	book, err := m.prepareBook(BookInput{
-		Name: item.Name, CreatedBy: item.CreatedBy, Version: item.Version, Tags: item.Tags,
+		Name: canonical, CreatedBy: item.CreatedBy, Version: item.Version, Tags: item.Tags,
 	})
 	if err != nil {
 		return PreparedBundleItem{}, err
@@ -303,12 +337,27 @@ func (m *Manager) CreateBook(ctx context.Context, in BookInput) (Book, error) {
 	return out, nil
 }
 
-// CreateBookTx inserts a new book inside tx.
+// CreateBookTx inserts a new book inside tx; the name is a display name
+// stamped with today's code and duplicate names allocate the next free slot.
 func (m *Manager) CreateBookTx(ctx context.Context, tx storage.Tx, in BookInput) (Book, error) {
+	display := strings.TrimSpace(in.Name)
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Book{}, err
+	}
+	code := identity.Prefix(m.clock())
+	taken := func(candidate string) bool {
+		_, err := m.getBookByNameTx(ctx, tx, candidate)
+		return err == nil
+	}
+	canonical, err := identity.Allocate(code, display, taken)
+	if err != nil {
+		return Book{}, err
+	}
 	prepared, err := m.prepareBook(in)
 	if err != nil {
 		return Book{}, err
 	}
+	prepared.Name = canonical
 	return m.insertBookTx(ctx, tx, prepared)
 }
 
@@ -320,7 +369,8 @@ func (m *Manager) insertBookTx(ctx context.Context, tx storage.Tx, in BookInput)
 	}
 	now := m.clock().UnixMilli()
 	book := Book{
-		ID: library.NewID(), Name: in.Name, Home: Home, CreatedBy: in.CreatedBy, Version: in.Version,
+		ID: library.NewID(), Name: in.Name, DisplayName: identity.DisplayName(in.Name),
+		Home: Home, CreatedBy: in.CreatedBy, Version: in.Version,
 		Tags: in.Tags, CreatedAt: now, UpdatedAt: now, Revision: 1,
 	}
 	if book.Tags == nil {
@@ -331,9 +381,9 @@ func (m *Manager) insertBookTx(ctx context.Context, tx storage.Tx, in BookInput)
 		return Book{}, apperr.Internal(err)
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO lorebook
-		(id, name, home, created_by, version, tags_json, created_at, updated_at, revision)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		book.ID, book.Name, book.Home, book.CreatedBy, book.Version, string(tagsJSON),
+		(id, name, display_name, home, created_by, version, tags_json, created_at, updated_at, revision)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		book.ID, book.Name, book.DisplayName, book.Home, book.CreatedBy, book.Version, string(tagsJSON),
 		book.CreatedAt, book.UpdatedAt, book.Revision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
@@ -347,11 +397,23 @@ func (m *Manager) insertBookTx(ctx context.Context, tx storage.Tx, in BookInput)
 	return book, nil
 }
 
-// CreateBookWithEntriesTx inserts a book (at an explicit prepared name) and
-// its entries inside tx; used by bundle imports.
+// CreateBookWithEntriesTx inserts a book (at an explicit prepared canonical
+// name) and its entries inside tx; used by bundle imports.
 func (m *Manager) CreateBookWithEntriesTx(ctx context.Context, tx storage.Tx, item BundleItem) (Book, []EntryRecord, error) {
+	raw := strings.TrimSpace(item.Name)
+	if raw == "" {
+		return Book{}, nil, apperr.Validation("lorebook name is required", "name")
+	}
+	display := strings.TrimSpace(identity.DisplayName(raw))
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Book{}, nil, err
+	}
+	canonical := raw
+	if !identity.HasPrefix(canonical) {
+		canonical = identity.Canonical(identity.Prefix(m.clock()), display)
+	}
 	book, err := m.insertBookTx(ctx, tx, BookInput{
-		Name: item.Name, CreatedBy: item.CreatedBy, Version: item.Version, Tags: item.Tags,
+		Name: canonical, CreatedBy: item.CreatedBy, Version: item.Version, Tags: item.Tags,
 	})
 	if err != nil {
 		return Book{}, nil, err
@@ -385,14 +447,20 @@ func (m *Manager) ReplaceBookWithEntriesTx(ctx context.Context, tx storage.Tx, i
 	if current.Revision != expectedRevision {
 		return Book{}, nil, apperr.Conflict("lorebook revision conflict", current)
 	}
+	display := strings.TrimSpace(identity.DisplayName(item.Name))
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Book{}, nil, err
+	}
+	code := identity.KeepCode(identity.CodeOf(current.Name), m.clock())
+	item.Name = identity.Canonical(code, display)
 	now := m.clock().UnixMilli()
 	tagsJSON, _ := json.Marshal(item.Tags)
 	if item.Tags == nil {
 		tagsJSON = []byte("[]")
 	}
-	matched, err := storage.ExecCAS(ctx, tx, `UPDATE lorebook SET name = ?, created_by = ?, version = ?, tags_json = ?, updated_at = ?, revision = ?
+	matched, err := storage.ExecCAS(ctx, tx, `UPDATE lorebook SET name = ?, display_name = ?, created_by = ?, version = ?, tags_json = ?, updated_at = ?, revision = ?
 		WHERE id = ? AND revision = ?`,
-		item.Name, item.CreatedBy, item.Version, string(tagsJSON), now, current.Revision+1, current.ID, expectedRevision)
+		item.Name, identity.DisplayName(item.Name), item.CreatedBy, item.Version, string(tagsJSON), now, current.Revision+1, current.ID, expectedRevision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			return Book{}, nil, apperr.Conflict(fmt.Sprintf("lorebook %q already exists", item.Name), nil)
@@ -425,6 +493,7 @@ func (m *Manager) ReplaceBookWithEntriesTx(ctx context.Context, tx storage.Tx, i
 		records = append(records, record)
 	}
 	updated := current
+	updated.Name, updated.DisplayName = item.Name, identity.DisplayName(item.Name)
 	updated.CreatedBy, updated.Version, updated.Tags = item.CreatedBy, item.Version, item.Tags
 	if updated.Tags == nil {
 		updated.Tags = []string{}
@@ -536,10 +605,18 @@ func (m *Manager) UpdateBookTx(ctx context.Context, tx storage.Tx, id string, ex
 	if current.Revision != expectedRevision {
 		return Book{}, apperr.Conflict("lorebook revision conflict", current)
 	}
+	rawName := strings.TrimSpace(in.Name)
+	display := strings.TrimSpace(identity.DisplayName(rawName))
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Book{}, err
+	}
+	code := identity.KeepCode(identity.CodeOf(current.Name), m.clock())
+	canonical := identity.Canonical(code, display)
 	prepared, err := m.prepareBook(in)
 	if err != nil {
 		return Book{}, err
 	}
+	prepared.Name = canonical
 	if prepared.Name != current.Name {
 		if other, gerr := m.getBookByNameTx(ctx, tx, prepared.Name); gerr == nil && other.ID != current.ID {
 			return Book{}, apperr.Conflict(fmt.Sprintf("lorebook %q already exists", prepared.Name), other)
@@ -552,9 +629,9 @@ func (m *Manager) UpdateBookTx(ctx context.Context, tx storage.Tx, id string, ex
 	if err != nil {
 		return Book{}, apperr.Internal(err)
 	}
-	matched, err := storage.ExecCAS(ctx, tx, `UPDATE lorebook SET name = ?, created_by = ?, version = ?, tags_json = ?, updated_at = ?, revision = ?
+	matched, err := storage.ExecCAS(ctx, tx, `UPDATE lorebook SET name = ?, display_name = ?, created_by = ?, version = ?, tags_json = ?, updated_at = ?, revision = ?
 		WHERE id = ? AND revision = ?`,
-		prepared.Name, prepared.CreatedBy, prepared.Version, string(tagsJSON), now, current.Revision+1, current.ID, expectedRevision)
+		prepared.Name, identity.DisplayName(prepared.Name), prepared.CreatedBy, prepared.Version, string(tagsJSON), now, current.Revision+1, current.ID, expectedRevision)
 	if err != nil {
 		if errors.Is(err, storage.ErrConstraint) {
 			return Book{}, apperr.Conflict(fmt.Sprintf("lorebook %q already exists", prepared.Name), nil)
@@ -569,15 +646,24 @@ func (m *Manager) UpdateBookTx(ctx context.Context, tx storage.Tx, id string, ex
 		return Book{}, apperr.Conflict("lorebook revision conflict", fresh)
 	}
 	updated := current
-	updated.Name, updated.CreatedBy, updated.Version, updated.Tags = prepared.Name, prepared.CreatedBy, prepared.Version, prepared.Tags
+	updated.Name, updated.DisplayName = prepared.Name, identity.DisplayName(prepared.Name)
+	updated.CreatedBy, updated.Version, updated.Tags = prepared.CreatedBy, prepared.Version, prepared.Tags
 	updated.UpdatedAt, updated.Revision = now, current.Revision+1
 	return updated, nil
 }
 
-// DeleteBook removes a book and cascades its entries by id with CAS.
+// DeleteBook removes a book and cascades its entries by id with CAS after the
+// inbound reference guard passes.
 func (m *Manager) DeleteBook(ctx context.Context, id string, expectedRevision int64) error {
-	err := m.db.Write(ctx, func(tx storage.Tx) error {
-		return m.DeleteBookTx(ctx, tx, id, expectedRevision)
+	check, release, err := library.PrepareDeleteReferenceCheck(ctx, m.deleteRefs, id)
+	if err != nil {
+		return err
+	}
+	if release != nil {
+		defer release()
+	}
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		return m.deleteBookTx(ctx, tx, id, expectedRevision, check)
 	})
 	if err != nil {
 		return err
@@ -586,14 +672,24 @@ func (m *Manager) DeleteBook(ctx context.Context, id string, expectedRevision in
 	return nil
 }
 
-// DeleteBookTx removes a book inside tx (entries cascade) without notifying.
+// DeleteBookTx removes a book inside tx (entries cascade) without notifying or
+// running the inbound reference guard.
 func (m *Manager) DeleteBookTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64) error {
+	return m.deleteBookTx(ctx, tx, id, expectedRevision, nil)
+}
+
+func (m *Manager) deleteBookTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64, check library.ReferenceCheck) error {
 	current, err := m.GetBookTx(ctx, tx, id)
 	if err != nil {
 		return err
 	}
 	if current.Revision != expectedRevision {
 		return apperr.Conflict("lorebook revision conflict", current)
+	}
+	if check != nil {
+		if err := check(ctx, tx); err != nil {
+			return err
+		}
 	}
 	if m.assets != nil {
 		if err := m.assets(ctx, tx, kindName, current.ID); err != nil {
@@ -1013,7 +1109,7 @@ func buildLoreViews(book Book, entries []EntryRecord, startID int64) []LoreEntry
 }
 
 const (
-	bookColumns  = `SELECT id, name, home, created_by, version, tags_json, created_at, updated_at, revision`
+	bookColumns  = `SELECT id, name, display_name, home, created_by, version, tags_json, created_at, updated_at, revision`
 	entryColumns = `SELECT id, book_id, entry_key, position, spec_json, created_at, updated_at, revision`
 )
 
@@ -1022,7 +1118,7 @@ func scanBook(row storage.Row) (Book, error) {
 		book     Book
 		tagsJSON string
 	)
-	if err := row.Scan(&book.ID, &book.Name, &book.Home, &book.CreatedBy, &book.Version,
+	if err := row.Scan(&book.ID, &book.Name, &book.DisplayName, &book.Home, &book.CreatedBy, &book.Version,
 		&tagsJSON, &book.CreatedAt, &book.UpdatedAt, &book.Revision); err != nil {
 		return Book{}, err
 	}

@@ -172,10 +172,16 @@ const quickReplyList = computed<QuickReply[]>(() => {
   return entities.map((entity) => ({
     id: String(entity.id ?? ''),
     name: String(entity.name ?? ''),
+    display_name: String(entity.display_name ?? entity.name ?? ''),
     shortcut: String(entity.shortcut ?? ''),
     text: String(entity.text ?? ''),
     category: typeof entity.category === 'string' ? entity.category : '',
     position: typeof entity.position === 'number' ? entity.position : 0,
+    created_by: typeof entity.created_by === 'string' ? entity.created_by : '',
+    version: typeof entity.version === 'string' ? entity.version : '1.0',
+    tags: Array.isArray(entity.tags)
+      ? entity.tags.filter((tag): tag is string => typeof tag === 'string')
+      : [],
     revision: typeof entity.revision === 'number' ? entity.revision : 0,
     created_at: typeof entity.created_at === 'number' ? entity.created_at : 0,
     updated_at: typeof entity.updated_at === 'number' ? entity.updated_at : 0,

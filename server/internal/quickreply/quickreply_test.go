@@ -33,7 +33,7 @@ func TestQuickReplyCRUDShortcutsReorder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if first.Name != "Greet" || first.Text != "Hello" || first.Shortcut != "/hi" || first.Category != "social" || first.Position != 0 {
+	if first.Name != "7L7_Greet" || first.DisplayName != "Greet" || first.Text != "Hello" || first.Shortcut != "/hi" || first.Category != "social" || first.Position != 0 || first.Version != "1.0" || first.Tags == nil {
 		t.Fatalf("first = %+v", first)
 	}
 	second, err := m.Create(ctx, quickreply.Input{Name: "OOC", Text: "(OOC)"})
@@ -47,11 +47,16 @@ func TestQuickReplyCRUDShortcutsReorder(t *testing.T) {
 	if _, err := m.Create(ctx, quickreply.Input{Name: "Dup", Text: "D", Shortcut: "/HI"}); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("shortcut collision = %v", err)
 	}
-	if _, err := m.Create(ctx, quickreply.Input{Name: "Greet", Text: "Dup"}); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("name collision = %v", err)
+	slot, err := m.Create(ctx, quickreply.Input{Name: "Greet", Text: "Dup"})
+	if err != nil || slot.Name != "7L70_Greet" || slot.DisplayName != "Greet" {
+		t.Fatalf("slot quick reply = %+v, %v", slot, err)
+	}
+	if err := m.Delete(ctx, slot.ID, 1); err != nil {
+		t.Fatalf("delete slot quick reply: %v", err)
 	}
 	for i, in := range []quickreply.Input{
 		{Name: "", Text: "x"},
+		{Name: "7L7_Bad", Text: "x"},
 		{Name: "n", Text: " "},
 		{Name: "n", Text: "x", Shortcut: "/two words"},
 		{Name: "n", Text: "x", Shortcut: "/"},
@@ -75,7 +80,7 @@ func TestQuickReplyCRUDShortcutsReorder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.Name != "Greet 2" || updated.Shortcut != "/yo" || updated.Position != first.Position || updated.Revision != 2 {
+	if updated.Name != "7L7_Greet 2" || updated.DisplayName != "Greet 2" || updated.Shortcut != "/yo" || updated.Position != first.Position || updated.Revision != 2 {
 		t.Fatalf("updated = %+v", updated)
 	}
 	if _, err := m.Update(ctx, first.ID, 1, quickreply.Input{Name: "X", Text: "x"}); !apperr.Is(err, apperr.CodeConflict) {
@@ -90,7 +95,7 @@ func TestQuickReplyCRUDShortcutsReorder(t *testing.T) {
 
 	// List order is position then name.
 	list, err := m.List(ctx)
-	if err != nil || len(list) != 3 || list[0].Name != "Greet 2" || list[1].Name != "OOC" || list[2].Name != "Third" {
+	if err != nil || len(list) != 3 || list[0].Name != "7L7_Greet 2" || list[1].Name != "7L7_OOC" || list[2].Name != "7L7_Third" {
 		t.Fatalf("List = %+v, %v", list, err)
 	}
 	// Reorder: listed first in order, unlisted keep relative order after.
@@ -102,7 +107,7 @@ func TestQuickReplyCRUDShortcutsReorder(t *testing.T) {
 	for _, q := range reordered {
 		got = append(got, q.Name)
 	}
-	want := []string{"Third", "Greet 2", "OOC"}
+	want := []string{"7L7_Third", "7L7_Greet 2", "7L7_OOC"}
 	for i := range want {
 		if len(got) != len(want) || got[i] != want[i] {
 			t.Fatalf("reorder = %v, want %v", got, want)
@@ -115,7 +120,7 @@ func TestQuickReplyCRUDShortcutsReorder(t *testing.T) {
 	// Delete CAS (use the post-reorder revision for the unlisted entry).
 	var ooc quickreply.QuickReply
 	for _, q := range reordered {
-		if q.Name == "OOC" {
+		if q.DisplayName == "OOC" {
 			ooc = q
 		}
 	}

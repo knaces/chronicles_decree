@@ -46,10 +46,22 @@ const issues = computed<ValidationIssue[]>(() => {
   return list;
 });
 
+const editableName = computed(() => {
+  const display = String(value.value.display_name ?? '').trim();
+  if (display.length > 0) return display;
+  return String(value.value.name ?? '');
+});
+
+function setName(next: string | undefined): void {
+  const text = next ?? '';
+  setField('name', text);
+  setField('display_name', text);
+}
+
 const title = computed(() => {
   if (!draft.value) return 'Quick reply';
   if (!draft.value.entityId) return 'New quick reply';
-  const name = String(value.value.name ?? '').trim();
+  const name = String(value.value.display_name ?? value.value.name ?? '').trim();
   const shortcut = String(value.value.shortcut ?? '').trim();
   if (name.length > 0) return name;
   if (shortcut.length > 0) return shortcut;
@@ -307,8 +319,8 @@ onMounted(async () => {
                   <label :for="fieldDomId('name')">Name <span aria-hidden="true">*</span></label>
                   <InputText
                     :id="fieldDomId('name')"
-                    :model-value="String(value.name ?? '')"
-                    @update:model-value="(next: string | undefined) => setField('name', next ?? '')"
+                    :model-value="editableName"
+                    @update:model-value="setName"
                   />
                 </div>
                 <div class="u-col u-gap-1" style="max-width: 24rem">

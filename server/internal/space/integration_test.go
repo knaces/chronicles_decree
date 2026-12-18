@@ -396,12 +396,9 @@ func TestSpaceWiresW3EntityHooks(t *testing.T) {
 		t.Fatalf("character unknown scope err = %v, want validation", err)
 	}
 
-	if _, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Hook Book"}); err != nil {
-		t.Fatalf("Lorebooks.CreateBook: %v", err)
-	}
-	book, err := sp.Lorebooks.GetBookByName(ctx, "Hook Book")
+	book, err := sp.Lorebooks.CreateBook(ctx, lorebook.BookInput{Name: "Hook Book"})
 	if err != nil {
-		t.Fatalf("Lorebooks.GetBookByName: %v", err)
+		t.Fatalf("Lorebooks.CreateBook: %v", err)
 	}
 	if _, err := sp.Lorebooks.CreateEntry(ctx, book.ID, lorebook.EntryInput{
 		Key: "bad", Spec: json.RawMessage(`{"description":""}`),

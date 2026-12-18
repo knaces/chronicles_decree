@@ -143,24 +143,45 @@ func promptContextResponseFrom(src space.PromptContextPreview) PromptContextResp
 	return out
 }
 
+func promptLoreActivationResponse(src *scroll.LoreActivation) *PromptLoreActivation {
+	if src == nil {
+		return nil
+	}
+	return &PromptLoreActivation{
+		Baked:     vals.CloneSliceNonNil(src.Baked),
+		Transient: vals.CloneSliceNonNil(src.Transient),
+		Appends:   vals.CloneSliceNonNil(src.Appends),
+		Deferred:  vals.CloneSliceNonNil(src.Deferred),
+		Dropped:   vals.CloneSliceNonNil(src.Dropped),
+		Budget:    src.Budget,
+		Used:      src.Used,
+		Warnings:  vals.CloneSliceNonNil(src.Warnings),
+	}
+}
+
 func promptPayloadResponseFrom(src scroll.Payload) PromptPayloadResponse {
 	return PromptPayloadResponse{
-		ChatID:         src.ChatID,
-		Profile:        src.Profile,
-		Surface:        src.Surface,
-		Grouping:       src.Grouping,
-		ScopeID:        src.ScopeID,
-		Blocks:         vals.CloneSliceNonNil(src.Blocks),
-		Main:           vals.CloneSliceNonNil(src.Main),
-		Budget:         src.Budget,
-		PrefixHash:     src.PrefixHash,
-		PromptCacheKey: src.PromptCacheKey,
-		TokenEstimate:  src.TotalTokens,
-		TotalTokens:    src.TotalTokens,
-		MaxWindow:      src.MaxWindow,
-		Warnings:       vals.CloneSliceNonNil(src.Warnings),
-		Cached:         src.Cached,
-		Rebuilt:        src.Rebuilt,
+		ChatID:             src.ChatID,
+		Profile:            src.Profile,
+		Surface:            src.Surface,
+		Grouping:           src.Grouping,
+		ScopeID:            src.ScopeID,
+		Blocks:             vals.CloneSliceNonNil(src.Blocks),
+		Main:               vals.CloneSliceNonNil(src.Main),
+		Budget:             src.Budget,
+		LoreActivation:     promptLoreActivationResponse(src.LoreActivation),
+		PrefixHash:         src.PrefixHash,
+		PromptCacheKey:     src.PromptCacheKey,
+		PreviousResponseID: src.PreviousResponseID,
+		MainKey:            src.MainKey,
+		TokenEstimate:      src.TotalTokens,
+		TotalTokens:        src.TotalTokens,
+		MaxWindow:          src.MaxWindow,
+		RebuildTurns:       src.RebuildTurns,
+		TurnsSinceRebuild:  src.TurnsSinceRebuild,
+		Warnings:           vals.CloneSliceNonNil(src.Warnings),
+		Cached:             src.Cached,
+		Rebuilt:            src.Rebuilt,
 	}
 }
 

@@ -77,9 +77,8 @@ type Command struct {
 
 // PromptConfig is the extension prompt contributor configuration.
 type PromptConfig struct {
-	Enabled *bool  `json:"enabled,omitempty"`
-	Order   int    `json:"order,omitempty"`
-	Section string `json:"section,omitempty"`
+	Enabled *bool `json:"enabled,omitempty"`
+	Order   int   `json:"order,omitempty"`
 }
 
 // Definition is one validated card extension definition envelope.

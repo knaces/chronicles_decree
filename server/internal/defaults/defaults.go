@@ -55,7 +55,6 @@ type Define struct {
 type PromptbookSeed struct {
 	ID        string   `json:"id"`
 	Name      string   `json:"name"`
-	Note      string   `json:"note"`
 	Text      string   `json:"text"`
 	Placement string   `json:"placement"`
 	Scope     []string `json:"scope"`
@@ -311,7 +310,6 @@ func (m *Manager) loadDefines() error {
 var promptbookEntryKeys = map[string]bool{
 	"id":         true,
 	"name":       true,
-	"note":       true,
 	"text":       true,
 	"placement":  true,
 	"scope":      true,
@@ -394,7 +392,7 @@ func validatePromptbookDefine(obj map[string]any, display string) (string, []Pro
 		seenIDs[id] = true
 		seenNames[name] = true
 		optional := map[string]string{}
-		for _, key := range []string{"note", "created_by", "version"} {
+		for _, key := range []string{"created_by", "version"} {
 			raw, exists := entry[key]
 			if !exists {
 				continue
@@ -445,7 +443,6 @@ func validatePromptbookDefine(obj map[string]any, display string) (string, []Pro
 		seeds = append(seeds, PromptbookSeed{
 			ID:        strings.TrimSpace(id),
 			Name:      prepared.Name,
-			Note:      optional["note"],
 			Text:      prepared.Text,
 			Placement: prepared.Placement,
 			CreatedBy: prepared.CreatedBy,

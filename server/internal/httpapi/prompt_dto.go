@@ -49,22 +49,27 @@ type PromptPayloadRequest struct {
 
 // PromptPayloadResponse is the read-only payload preview for one profile pull.
 type PromptPayloadResponse struct {
-	ChatID         string               `json:"chat_id"`
-	Profile        scroll.ProfileKind   `json:"profile"`
-	Surface        promptscope.Surface  `json:"surface"`
-	Grouping       scroll.Grouping      `json:"grouping"`
-	ScopeID        string               `json:"scope_id"`
-	Blocks         []scroll.Block       `json:"blocks"`
-	Main           []scroll.Block       `json:"main"`
-	Budget         *scroll.BudgetReport `json:"budget,omitempty"`
-	PrefixHash     string               `json:"prefix_hash"`
-	PromptCacheKey string               `json:"prompt_cache_key"`
-	TokenEstimate  int                  `json:"token_estimate"`
-	TotalTokens    int                  `json:"total_tokens"`
-	MaxWindow      int                  `json:"max_window"`
-	Warnings       []string             `json:"warnings"`
-	Cached         bool                 `json:"cached"`
-	Rebuilt        bool                 `json:"rebuilt"`
+	ChatID             string                `json:"chat_id"`
+	Profile            scroll.ProfileKind    `json:"profile"`
+	Surface            promptscope.Surface   `json:"surface"`
+	Grouping           scroll.Grouping       `json:"grouping"`
+	ScopeID            string                `json:"scope_id"`
+	Blocks             []scroll.Block        `json:"blocks"`
+	Main               []scroll.Block        `json:"main"`
+	Budget             *scroll.BudgetReport  `json:"budget,omitempty"`
+	LoreActivation     *PromptLoreActivation `json:"lore_activation,omitempty"`
+	PrefixHash         string                `json:"prefix_hash"`
+	PromptCacheKey     string                `json:"prompt_cache_key"`
+	PreviousResponseID string                `json:"previous_response_id"`
+	MainKey            string                `json:"main_key"`
+	TokenEstimate      int                   `json:"token_estimate"`
+	TotalTokens        int                   `json:"total_tokens"`
+	MaxWindow          int                   `json:"max_window"`
+	RebuildTurns       int                   `json:"rebuild_turns"`
+	TurnsSinceRebuild  int                   `json:"turns_since_rebuild"`
+	Warnings           []string              `json:"warnings"`
+	Cached             bool                  `json:"cached"`
+	Rebuilt            bool                  `json:"rebuilt"`
 }
 
 // PromptTokensRequest is POST /prompting/tokens.

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/character"
@@ -20,6 +21,20 @@ type templateItem struct {
 	display   string
 	universe  universe.PreparedCard
 	character character.PreparedSheet
+}
+
+// ValidateTemplates strictly loads every shipped universe/character template
+// with the supplied semantic hooks so malformed shipped content fails server
+// startup instead of waiting for the first space open.
+func ValidateTemplates(root string, universeHooks universe.Hooks, characterHooks character.Hooks) error {
+	if strings.TrimSpace(root) == "" {
+		return nil
+	}
+	clock := time.Now
+	_, err := loadTemplates(root,
+		universe.New(nil, clock, universeHooks),
+		character.New(nil, clock, characterHooks))
+	return err
 }
 
 func loadTemplates(root string, universes *universe.Manager, characters *character.Manager) ([]templateItem, error) {

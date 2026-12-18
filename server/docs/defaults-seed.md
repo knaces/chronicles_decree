@@ -51,7 +51,7 @@
 
 ## Future hooks
 
-- **D-170:** server compression policy moves to system config/seed; profile seed carries browser knobs only; profile server fields rejected.
+- **D-170:** server compression policy and scope stay in system config; profile seed carries browser knobs plus opt-in server options within admin scope; profile writes of server policy fields rejected.
 - New domains register seed units and provenance without new marker keys.
 - **D-106** template catalogs and **D-121/D-038** bundles use library formats.
 

@@ -81,6 +81,43 @@ func getDefaults(t *testing.T, h *testHarness, client *http.Client) defaultsView
 	return view
 }
 
+func TestProfileCompressionOwnershipBoundary(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	client := newJarClient(t)
+	h.setupAdmin(t, client)
+
+	snap := getProfileConfig(t, h, client)
+
+	// Server compression policy is application-owned: profile patches targeting
+	// compression.server.* are rejected, not silently honored.
+	resp := h.jsonReq(t, client, http.MethodPatch, "/profile/config", map[string]any{
+		"expected_revision": snap.Revision,
+		"patch": map[string]any{
+			"compression.server": map[string]any{"enabled": false},
+		},
+	})
+	resp.expect(t, http.StatusBadRequest)
+	if e := resp.errorBody(t); e.Code != "validation" {
+		t.Fatalf("compression.server profile patch code = %q, want validation", e.Code)
+	}
+
+	// Profile opt-in server compression options stay profile-owned within the
+	// admin scope (configuration.md profile keys).
+	resp = h.jsonReq(t, client, http.MethodPatch, "/profile/config", map[string]any{
+		"expected_revision": snap.Revision,
+		"patch": map[string]any{
+			"compression.use_server":     false,
+			"compression.server_profile": "strong",
+		},
+	})
+	resp.expect(t, http.StatusOK)
+	current := getProfileConfig(t, h, client)
+	compression, ok := current.Values["compression"].(map[string]any)
+	if !ok || compression["use_server"] != false || compression["server_profile"] != "strong" {
+		t.Fatalf("profile compression opt-in values = %#v", current.Values["compression"])
+	}
+}
+
 func TestProfileConfigDefaultsAndSeedsFlow(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	client := newJarClient(t)

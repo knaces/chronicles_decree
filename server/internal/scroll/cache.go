@@ -6,20 +6,6 @@ import (
 	"strings"
 )
 
-// PrefixHash hashes the stable prefix blocks (static + scroll sections) plus
-// the request-rule revision. Each record contributes (section, source, text)
-// separated by NUL; transient, action writer, volatile turns, extension state,
-// post instructions, and main are excluded.
-func PrefixHash(blocks []Block, requestRuleRevision string) string {
-	prefix := make([]Block, 0, len(blocks))
-	for _, b := range blocks {
-		if b.Section == SectionStatic || b.Section == SectionScroll {
-			prefix = append(prefix, b)
-		}
-	}
-	return hashBlockSequence(prefix, requestRuleRevision)
-}
-
 // hashBlockSequence hashes an explicit ordered block sequence with the request
 // rule revision prefix. It is used for profile leading-prefix boundaries.
 func hashBlockSequence(blocks []Block, requestRuleRevision string) string {

@@ -44,6 +44,7 @@ All entities carry `created_by`, a dotted content `version`, tags, timestamps, a
 ## Failure modes
 
 - Duplicate or collision on name -> decision contract picks duplicate/update/copy/skip.
+- Delete with inbound references -> 409 conflict with `references` naming profile/card/chat refs; nothing deleted.
 - Corrupt archive or manifest -> rejected before extraction/admission; limits enforced.
 - Runtime failure mid-import -> rollback or explicit nothing-applied result naming the failing item.
 - Missing reference or secret -> import proceeds with a reported unresolved reference (no silent default).

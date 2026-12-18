@@ -558,6 +558,7 @@ No test functions.
 - TestHealthCapabilitiesAndSecurityHeaders
 - TestImageRouteRegistrationMetadata
 - TestInvitationAcceptFlow
+- TestLibraryDeleteReferenceGuardsHTTP
 - TestLibraryIntegrationFlow
 - TestMethodNotAllowedJSONWithAllow
 - TestMultiModeSetupRequiresPasswordAndInvitationsWork
@@ -566,6 +567,7 @@ No test functions.
 - TestOriginCheck
 - TestPartyRouteRegistrationMetadata
 - TestPartyRoutesRoundtripAndEnvelopes
+- TestProfileCompressionOwnershipBoundary
 - TestProfileConfigDefaultsAndSeedsFlow
 - TestProfileResetIntegrationFlow
 - TestPromptCommandsRoute
@@ -1009,6 +1011,7 @@ No test functions.
 - TestInternalSpaceCombinedPartyExtensionRollbackOnCreate
 - TestInternalSpaceCommandsSummaryStoreAndOwnerActions
 - TestInternalSpaceConnectionReferenceGuardAndPartySettings
+- TestInternalSpaceEntityDeleteReferenceGuards
 - TestInternalSpaceExtensionNotifierAndEngineNoInvalidation
 - TestInternalSpaceGenerationWiringAndCommands
 - TestInternalSpaceImagesWiringAndSettings
@@ -1049,6 +1052,7 @@ No test functions.
 - TestSpacePartyWiringAndChatHooks
 - TestSpaceWiresW3EntityHooks
 - TestUniverseEntityImageSpaceHooksAndHints
+- TestValidateShippedTemplatesAtStartup
 
 ## internal/statichost
 

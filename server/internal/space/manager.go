@@ -345,6 +345,11 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		return fail(fmt.Errorf("space: register image chat settings for %q: %w", accountID, err))
 	}
 	partyMgr = party.NewManager(chats, bus, m.clock, partyHooks(chatManager, prov, characters, profile, m.defs))
+	refScanner := newEntityReferenceScanner(chatManager, partyMgr, profile, universes)
+	universes.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindUniverse))
+	characters.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindCharacter))
+	lorebooks.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindLorebook))
+	promptbookMgr.SetDeleteReferencePreparer(refScanner.deletePreparer(refKindPromptbook))
 	extMgr.SetStoreHooks(extensionStoreHooks(universes, chatManager, extMgr))
 
 	scrollEngine := scroll.NewEngine(scroll.EngineOptions{Clock: m.clock})

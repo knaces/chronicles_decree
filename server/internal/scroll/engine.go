@@ -492,41 +492,6 @@ func (e *ScrollEngine) EntryCount() int {
 	return len(e.entries)
 }
 
-// Stale marks a chat's entries stale (rebuild + fresh response chain).
-func (e *ScrollEngine) Stale(chatID string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for key, entry := range e.entries {
-		if key.ChatID != chatID {
-			continue
-		}
-		entry.built = false
-		entry.dirty = true
-		entry.response = ResponseChain{}
-		entry.prefixHash = ""
-		entry.promptCacheKey = ""
-	}
-}
-
-// RefreshActivity advances the cache clocks without a rebuild (chat keepalive).
-func (e *ScrollEngine) RefreshActivity(chatID string, activityAt int64) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	now := e.nowMs()
-	for key, entry := range e.entries {
-		if key.ChatID != chatID {
-			continue
-		}
-		if activityAt > 0 {
-			entry.lastActivity = activityAt
-		}
-		entry.cacheActivity = now
-		if entry.deathSecs > 0 {
-			entry.deathAt = now + int64(entry.deathSecs)*1000
-		}
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Pull core
 
@@ -1614,19 +1579,6 @@ func (e *ScrollEngine) buildPayload(
 	payload.PreviousResponseID = reusableResponseID(entry, cacheCfg, req.Connection, currentMainKey)
 	payload.MaxWindow = entry.maxWindow
 	payload.TotalTokens = tokensOfBlocks(payload.Blocks) + tokensOfBlocks(payload.Main)
-	payload.LoreBakedTokens = entry.loreBakedTokens
-	payload.LoreBudget = entry.loreBudget
-	payload.LoreDropped = append([]string(nil), entry.loreDropped...)
-	loreWarn := strings.Join(mergeWarnings(entry.loreWarnings), "; ")
-	if loreWarn == "" && len(entry.loreDropped) > 0 {
-		plural := "entries"
-		if len(entry.loreDropped) == 1 {
-			plural = "entry"
-		}
-		loreWarn = fmt.Sprintf("baked reference budget dropped %d %s: %s",
-			len(entry.loreDropped), plural, strings.Join(entry.loreDropped, ", "))
-	}
-	payload.LoreWarning = loreWarn
 
 	var appendWarning []string
 	if entry.loreAppendWarning != "" {

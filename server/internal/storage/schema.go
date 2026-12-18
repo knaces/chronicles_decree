@@ -610,6 +610,20 @@ var tierMigrations = map[Tier][]migration{
 				createEntityMediaOwnerIndex,
 			},
 		},
+		{
+			version: 5,
+			statements: []string{
+				`ALTER TABLE lorebook ADD COLUMN display_name TEXT NOT NULL DEFAULT ''`,
+				`ALTER TABLE promptbook_entry ADD COLUMN display_name TEXT NOT NULL DEFAULT ''`,
+				`ALTER TABLE quick_reply ADD COLUMN display_name TEXT NOT NULL DEFAULT ''`,
+				`ALTER TABLE quick_reply ADD COLUMN created_by TEXT NOT NULL DEFAULT ''`,
+				`ALTER TABLE quick_reply ADD COLUMN version TEXT NOT NULL DEFAULT '1.0'`,
+				`ALTER TABLE quick_reply ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]'`,
+				`UPDATE lorebook SET display_name = name WHERE display_name = ''`,
+				`UPDATE promptbook_entry SET display_name = name WHERE display_name = ''`,
+				`UPDATE quick_reply SET display_name = name WHERE display_name = ''`,
+			},
+		},
 	},
 	Chat: {
 		{

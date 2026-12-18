@@ -54,13 +54,25 @@ const placementOptions: Array<{ label: string; value: 'instruction' | 'post' }> 
   { label: 'Post instruction', value: 'post' },
 ];
 
+const displayName = computed(() => {
+  const display = value.value.display_name;
+  if (typeof display === 'string' && display.trim().length > 0) return display.trim();
+  const name = value.value.name;
+  if (typeof name === 'string' && name.trim().length > 0) return name.trim();
+  return '';
+});
+
 const title = computed(() => {
   if (!draft.value) return 'Promptbook entry';
   if (!draft.value.entityId) return 'New promptbook entry';
-  const name = value.value.name;
-  if (typeof name === 'string' && name.trim().length > 0) return name.trim();
-  return 'Untitled entry';
+  return displayName.value || 'Untitled entry';
 });
+
+function setName(next: string | undefined): void {
+  const text = next ?? '';
+  setField('name', text);
+  setField('display_name', text);
+}
 
 const placementLabel = computed(() =>
   value.value.placement === 'post' ? 'Post instruction' : 'Instruction',
@@ -97,6 +109,8 @@ const referenceLabels = computed<string[]>(() => {
 function setField(path: string, next: unknown): void {
   collections.setField('promptbook', path, next);
 }
+
+const editableName = computed(() => displayName.value || String(value.value.name ?? ''));
 
 function setPlacement(next: string | undefined): void {
   setField('placement', next === 'post' ? 'post' : 'instruction');
@@ -215,7 +229,7 @@ const secondaryCommands = computed<EditorCommandDef[]>(() => [
 
 function hasRefsWithNote(): string {
   const note =
-    'Chats that explicitly referenced this entry lose it; profile promptbook refs keep a dangling reference until updated.';
+    'Deletion is refused while a profile default or chat reference points at this entry.';
   return referenceLabels.value.length > 0
     ? `${note} Currently referenced by: ${referenceLabels.value.join(', ')}.`
     : note;
@@ -264,8 +278,8 @@ onMounted(() => {
               <InputText
                 :id="fieldDomId('name')"
                 data-field="name"
-                :model-value="String(value.name ?? '')"
-                @update:model-value="(next: string | undefined) => setField('name', next ?? '')"
+                :model-value="editableName"
+                @update:model-value="setName"
               />
             </div>
             <div class="u-flex u-gap-3" style="flex-wrap: wrap; align-items: flex-end">

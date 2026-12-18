@@ -21,11 +21,12 @@ const kindName = "universe"
 
 // Manager owns universe cards in the profile universe table.
 type Manager struct {
-	db     *storage.DB
-	clock  func() time.Time
-	hooks  Hooks
-	notify func(kind, id string)
-	assets func(ctx context.Context, tx storage.Tx, kind, id string) error
+	db         *storage.DB
+	clock      func() time.Time
+	hooks      Hooks
+	notify     func(kind, id string)
+	assets     func(ctx context.Context, tx storage.Tx, kind, id string) error
+	deleteRefs library.DeleteReferencePreparer
 }
 
 // New creates a universe manager over db.
@@ -43,6 +44,12 @@ func (m *Manager) SetNotifier(fn func(kind, id string)) { m.notify = fn }
 // delete transaction with the transaction and owning entity ids.
 func (m *Manager) SetAssetCleaner(fn func(ctx context.Context, tx storage.Tx, kind, id string) error) {
 	m.assets = fn
+}
+
+// SetDeleteReferencePreparer installs the inbound reference guard invoked by
+// Delete before the profile write transaction and checked inside it.
+func (m *Manager) SetDeleteReferencePreparer(fn library.DeleteReferencePreparer) {
+	m.deleteRefs = fn
 }
 
 // PublishChange emits a post-commit library change notification.
@@ -523,10 +530,18 @@ func (m *Manager) updateRowTx(ctx context.Context, tx storage.Tx, current Card, 
 	return updated, nil
 }
 
-// Delete removes a card by id with CAS on expectedRevision.
+// Delete removes a card by id with CAS on expectedRevision after the inbound
+// reference guard passes.
 func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64) error {
-	err := m.db.Write(ctx, func(tx storage.Tx) error {
-		return m.DeleteTx(ctx, tx, id, expectedRevision)
+	check, release, err := library.PrepareDeleteReferenceCheck(ctx, m.deleteRefs, id)
+	if err != nil {
+		return err
+	}
+	if release != nil {
+		defer release()
+	}
+	err = m.db.Write(ctx, func(tx storage.Tx) error {
+		return m.deleteTx(ctx, tx, id, expectedRevision, check)
 	})
 	if err != nil {
 		return err
@@ -535,14 +550,24 @@ func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64)
 	return nil
 }
 
-// DeleteTx removes a card inside tx without notifying.
+// DeleteTx removes a card inside tx without notifying or running the inbound
+// reference guard.
 func (m *Manager) DeleteTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64) error {
+	return m.deleteTx(ctx, tx, id, expectedRevision, nil)
+}
+
+func (m *Manager) deleteTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64, check library.ReferenceCheck) error {
 	current, err := m.GetTx(ctx, tx, id)
 	if err != nil {
 		return err
 	}
 	if current.Revision != expectedRevision {
 		return apperr.Conflict("universe revision conflict", current)
+	}
+	if check != nil {
+		if err := check(ctx, tx); err != nil {
+			return err
+		}
 	}
 	if m.assets != nil {
 		if err := m.assets(ctx, tx, kindName, current.ID); err != nil {

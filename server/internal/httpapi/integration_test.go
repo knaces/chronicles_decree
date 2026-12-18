@@ -242,6 +242,101 @@ func TestLibraryIntegrationFlow(t *testing.T) {
 	}
 }
 
+func TestLibraryDeleteReferenceGuardsHTTP(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	client := newJarClient(t)
+	h.setupAdmin(t, client)
+
+	postID := func(path string, body map[string]any, field, wrapper string) (string, int64) {
+		t.Helper()
+		resp := h.jsonReq(t, client, http.MethodPost, path, body)
+		resp.expect(t, http.StatusOK)
+		var out map[string]map[string]any
+		resp.decode(t, &out)
+		obj := out[wrapper]
+		id, _ := obj["id"].(string)
+		rev, _ := obj["revision"].(float64)
+		if id == "" {
+			t.Fatalf("%s response missing %s id: %s", path, field, string(resp.Body))
+		}
+		return id, int64(rev)
+	}
+
+	heroID, heroRev := postID("/characters", map[string]any{"name": "Guard Hero", "data": map[string]any{}}, "character", "character")
+	universeID, universeRev := postID("/universes", map[string]any{
+		"name": "Guard Realm",
+		"data": map[string]any{
+			"cast": []any{map[string]any{"key": "hero", "name": "Guard Hero", "character_id": heroID}},
+		},
+	}, "universe", "universe")
+	pbID, pbRev := postID("/promptbook", map[string]any{
+		"name": "Guard PB", "placement": "instruction", "text": "guard prompt",
+	}, "promptbook", "entry")
+	lbID, lbRev := postID("/lorebooks", map[string]any{"name": "Guard LB"}, "lorebook", "lorebook")
+
+	resp := h.jsonReq(t, client, http.MethodGet, "/profile/config", nil)
+	resp.expect(t, http.StatusOK)
+	var profile struct {
+		Revision int64 `json:"revision"`
+	}
+	resp.decode(t, &profile)
+	resp = h.jsonReq(t, client, http.MethodPatch, "/profile/config", map[string]any{
+		"expected_revision": profile.Revision,
+		"patch": map[string]any{
+			"party.user_character_id": heroID,
+			"prompting.promptbook":    []string{pbID},
+			"prompting.lorebook":      []string{lbID},
+		},
+	})
+	resp.expect(t, http.StatusOK)
+
+	resp = h.jsonReq(t, client, http.MethodPost, "/chats", map[string]any{
+		"name": "Guard Chat", "universe_id": universeID,
+	})
+	resp.expect(t, http.StatusOK)
+	var chatResp struct {
+		Chat struct {
+			ID string `json:"id"`
+		} `json:"chat"`
+	}
+	resp.decode(t, &chatResp)
+	if chatResp.Chat.ID == "" {
+		t.Fatal("chat create response missing id")
+	}
+
+	expectDeleteConflict := func(path string, revision int64, wants ...string) {
+		t.Helper()
+		resp := h.jsonReq(t, client, http.MethodDelete, path, map[string]any{
+			"expected_revision": revision,
+		})
+		resp.expect(t, http.StatusConflict)
+		var env struct {
+			Error      string   `json:"error"`
+			Code       string   `json:"code"`
+			References []string `json:"references"`
+		}
+		resp.decode(t, &env)
+		if env.Code != "conflict" || len(env.References) == 0 {
+			t.Fatalf("DELETE %s conflict envelope = %s", path, string(resp.Body))
+		}
+		for _, want := range wants {
+			if !strings.Contains(env.Error, want) && !strings.Contains(string(resp.Body), want) {
+				t.Fatalf("DELETE %s conflict %s missing %q", path, string(resp.Body), want)
+			}
+		}
+	}
+	expectDeleteConflict("/universes/"+universeID, universeRev, "chat:"+chatResp.Chat.ID+"(universe_id)")
+	expectDeleteConflict("/characters/"+heroID, heroRev, "universe:"+universeID+"(cast:hero)", "profile:party.user_character_id")
+	expectDeleteConflict("/promptbook/"+pbID, pbRev, "profile:prompting.promptbook", "chat:"+chatResp.Chat.ID+"(promptbook.refs)")
+	expectDeleteConflict("/lorebooks/"+lbID, lbRev, "profile:prompting.lorebook", "chat:"+chatResp.Chat.ID+"(lorebook.refs)")
+
+	// Concrete entities remain present after refused deletes.
+	for _, path := range []string{"/universes/" + universeID, "/characters/" + heroID, "/promptbook/" + pbID, "/lorebooks/" + lbID} {
+		resp := h.jsonReq(t, client, http.MethodGet, path, nil)
+		resp.expect(t, http.StatusOK)
+	}
+}
+
 func TestUIStateIntegrationFlow(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	client := newJarClient(t)

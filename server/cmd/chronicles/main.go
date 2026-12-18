@@ -129,6 +129,9 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 	if err != nil {
 		return false, err
 	}
+	if err := space.ValidateShippedTemplates(defs); err != nil {
+		return false, err
+	}
 	appCatalog, ok := defs.Catalog("app")
 	if !ok {
 		return false, errors.New("defaults: app catalog missing")

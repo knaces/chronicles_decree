@@ -187,11 +187,7 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 			ProfileRules:        profileData.ProfileRules,
 			RequestRuleRevision: profileData.RequestRuleRevision,
 			LastCommittedRowID:  lastCommittedRowID,
-			// Phase I has no persisted commit sequence and the scroll engine
-			// does not read CommitSeq; derive it from the newest committed
-			// activity timestamp without adding schema.
-			CommitSeq:      lastActivity,
-			LastActivityAt: lastActivity,
+			LastActivityAt:      lastActivity,
 		}
 		return nil
 	})
