@@ -1,7 +1,7 @@
 # Active plans
 
 ## Active
-- (none; pick the next item from [backlog.md](backlog.md).)
+- [Reasoning display](reasoning-display.md) -- reason stream event contract + provisional memory-only UI lane (provider reasoning deltas, job rollup/snapshot, sync/store/renderer, mocks/tests/docs).
 
 ## Deferred
 - TTS execution (job kind priority/media path reserved only); release tag/publish decision.

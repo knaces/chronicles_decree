@@ -13,7 +13,7 @@
 | PWA / mobile packaging | Drop; desktop multi-window SharedWorker app, no manifest/service worker. | Dropped (`docs/dropped.md`) |
 | Shared label-help copy system | Drop; per-field inline help + vendor tooltips + tour/shortcut help cover it. | Dropped (`docs/dropped.md`) |
 | Live debug activity terminal | Drop; debug surface + per-job streams/documents are the model (events are mutation notifications, not a stored view log). | Dropped (`docs/dropped.md`) |
-| Reasoning display | Schedule backlog (not dropped): provider parses reasoning deltas; needs a stream event contract, provisional memory-only display (never rows/history/prompt/prefix), UI channel, resume/snapshot. | Backlog |
+| Reasoning display | Scheduled (not dropped): provider parses reasoning deltas; needs a stream event contract, provisional memory-only display (never rows/history/prompt/prefix), UI channel, resume/snapshot. Contract frozen in [reasoning-display.md](reasoning-display.md). | Planned -> [reasoning-display.md](reasoning-display.md) |
 | Editor token counters | Schedule backlog (UI-only): reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). | Backlog |
 | Ranked FTS search | Schedule backlog: FTS5 `bm25()` ordering + snippet fields (contract + UI) and profile-wide ordering rules. | Backlog |
 | SillyTavern card/world-info import (D-106) | Implemented: stdlib PNG chunk/JSON V1-V3 card parser + world-info JSON, mapping to universe cards (instructions/scenario+greetings/example/note/tags/embedded or user lorebook) and user lorebooks, preview (read-only) + atomic import through the shared decision contract; review dialog in Library/lorebook workspaces; docs/contracts/mocks/tests updated. | Implemented -> [sillytavern-import.md](../archive/plans/sillytavern-import.md) |
@@ -23,7 +23,7 @@
 
 ## Ready plans
 
-- none; pick the next item below and freeze its contract first.
+- [Reasoning display](reasoning-display.md) -- contract frozen; phase 1 provider/job stream, phase 2 UI/mocks, phase 3 docs regen/handoff.
 
 ## Backlog (unscheduled)
 
@@ -35,7 +35,6 @@
 | Image stage + textgen prefix reuse (D-153/D-134) | Declarative scene image stage in reply/prompt profiles; shared chat prefix for image textgen. |
 | Lore/extension power | D-124 transient cooldown state; D-111 `/db ext` + prompt exposure; runnable definition-declared commands; D-116 same-group continuation; D-112 read-only view transform; D-052/D-056 scripting/expression seams. |
 | Provider ecosystem | D-141 connection export/import (secret refs only); D-162 model metadata fallback chain (snapshot -> LiteLLM -> models.dev -> explicit surfaced default); optional tool-calling adapter; tool capability metadata. |
-| Reasoning display (scheduled from Wave B) | Stream event contract + provisional memory-only live reasoning lane; never chat rows/history/prefix. |
 | Editor token counters (scheduled from Wave B) | Reuse `/prompting/tokens`; editor context decision. |
 | Ranked FTS search (scheduled from Wave B) | `bm25()`/snippet server query + contract + UI display; profile-wide ordering. |
 | Search/history browse | Empty-query browse paging (`q`+`limit` today only). |
