@@ -1,0 +1,164 @@
+<script setup lang="ts">
+// Top-bar status/health popover: connection state from the health store,
+// failed outbox writes with Retry/Discard (step_up rows gate through the
+// session prompt), and the Activity shortcut with active job count.
+import { computed, reactive } from 'vue';
+import { useRoute } from 'vue-router';
+import UBadge from '@nuxt/ui/components/Badge.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UPopover from '@nuxt/ui/components/Popover.vue';
+import { icons } from '@/design/icons';
+import {
+  useChatWorkspaceStore,
+  useHealthStore,
+  useJobsStore,
+  useSessionStore,
+  useUiStateStore,
+} from '@/stores';
+import { activityChatIdFor, openActivity } from '@/surfaces/openers';
+
+interface FailedRowLike {
+  seq?: number;
+  messageKey?: string;
+  path?: string;
+  error?: { code?: string; message?: string } | null;
+}
+
+const route = useRoute();
+const health = useHealthStore();
+const jobs = useJobsStore();
+const session = useSessionStore();
+const ui = useUiStateStore();
+const workspace = useChatWorkspaceStore();
+const busy = reactive<Record<number, boolean>>({});
+
+const failedRows = computed<FailedRowLike[]>(() => ui.failedOutboxRows);
+const onlineLabel = computed(() => (health.isOnline ? 'Online' : 'Offline'));
+
+function rowLabel(row: FailedRowLike): string {
+  return row.path ?? row.messageKey ?? 'write';
+}
+
+function isRowBusy(row: FailedRowLike): boolean {
+  return row.seq !== undefined && busy[row.seq] === true;
+}
+
+async function retryRow(row: FailedRowLike): Promise<void> {
+  if (row.seq === undefined) return;
+  const seq = row.seq;
+  if (busy[seq]) return;
+  busy[seq] = true;
+  try {
+    if (row.error?.code === 'step_up_required') {
+      const verified = await session.requireStepUp();
+      if (!verified) return;
+    }
+    await ui.retryFailedWrite(seq);
+  } finally {
+    busy[seq] = false;
+  }
+}
+
+async function discardRow(row: FailedRowLike): Promise<void> {
+  if (row.seq === undefined) return;
+  const seq = row.seq;
+  if (busy[seq]) return;
+  busy[seq] = true;
+  try {
+    await ui.discardFailedWrite(seq);
+  } finally {
+    busy[seq] = false;
+  }
+}
+
+function openActivityPanel(close?: () => void): void {
+  close?.();
+  openActivity(activityChatIdFor(route.name, workspace.activeChatId));
+}
+</script>
+
+<template>
+  <UPopover :content="{ align: 'end', side: 'bottom' }">
+    <UButton
+      :icon="icons.activity"
+      color="neutral"
+      variant="ghost"
+      square
+      class="min-h-11 min-w-11"
+      aria-label="Status and health"
+      data-status-trigger
+    />
+    <template #content="{ close }">
+      <div
+        data-status-popover-shell
+        class="flex max-h-[min(28rem,calc(100dvh-5rem))] w-72 max-w-[calc(100vw-1rem)] flex-col text-sm"
+      >
+        <div
+          data-status-popover
+          class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-highlighted">Connection</span>
+            <UBadge
+              :label="onlineLabel"
+              :color="health.isOnline ? 'success' : 'error'"
+              variant="subtle"
+              size="sm"
+            />
+          </div>
+          <p class="break-words text-muted">Sync state: {{ health.syncState }}</p>
+
+          <div v-if="failedRows.length > 0" class="flex min-w-0 flex-col gap-1" data-failed-writes>
+            <p class="font-medium text-highlighted">
+              Failed outbox writes ({{ failedRows.length }})
+            </p>
+            <div
+              v-for="row in failedRows"
+              :key="row.seq ?? row.messageKey ?? rowLabel(row)"
+              class="flex min-w-0 flex-col gap-1 rounded border border-default p-2"
+            >
+              <span class="break-words text-meta text-muted">{{ rowLabel(row) }}</span>
+              <span v-if="row.error?.message" class="break-words text-meta text-muted">
+                {{ row.error.message }}
+              </span>
+              <div class="flex flex-wrap gap-1">
+                <UButton
+                  label="Retry"
+                  size="xs"
+                  color="error"
+                  variant="outline"
+                  class="min-h-11 min-w-11"
+                  :loading="isRowBusy(row)"
+                  :disabled="row.seq === undefined || isRowBusy(row)"
+                  :aria-label="`Retry failed write ${rowLabel(row)}`"
+                  @click="retryRow(row)"
+                />
+                <UButton
+                  label="Discard"
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  class="min-h-11 min-w-11"
+                  :disabled="row.seq === undefined || isRowBusy(row)"
+                  :aria-label="`Discard failed write ${rowLabel(row)}`"
+                  @click="discardRow(row)"
+                />
+              </div>
+            </div>
+          </div>
+
+          <UButton
+            :label="`Activity (${jobs.activeCount})`"
+            size="sm"
+            color="neutral"
+            variant="soft"
+            block
+            class="min-h-11"
+            :aria-label="`Open activity (${jobs.activeCount} active jobs)`"
+            @click="openActivityPanel(close)"
+          />
+        </div>
+      </div>
+    </template>
+  </UPopover>
+</template>

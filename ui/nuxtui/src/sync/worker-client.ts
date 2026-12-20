@@ -1,0 +1,512 @@
+import {
+  ApiError,
+  errorFromShape,
+} from './transport';
+import { errorMessage } from '../shared/errors';
+import type { RpcErrorShape } from './transport';
+import type {
+  ChatDeletedPushMessage,
+  OutboxNudgeMessage,
+  PortCloseMessage,
+  ReconnectMessage,
+  RpcRequest,
+  RpcResponse,
+  StatusPushMessage,
+  SyncStatus,
+  WorkerHelloMessage,
+  WorkerToTabMessage,
+} from './worker-rpc';
+import { toCloneSafe } from './worker-core';
+import type { RpcMethodId } from './rpc-contract';
+
+// Tab-side SharedWorker connection: request/response correlation with timeout,
+// status push subscription, worker epoch/port handshake, and worker recreation
+// on transport errors.
+
+export function isSharedWorkerSupported(): boolean {
+  return typeof SharedWorker !== 'undefined';
+}
+
+export interface WorkerClientOptions {
+  requestTimeoutMs?: number;
+}
+
+interface PendingRequest {
+  resolve: (value: unknown) => void;
+  reject: (reason: unknown) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+export type StatusListener = (status: SyncStatus) => void;
+
+/** Worker port handshake observed on every new port bind (attach/reconnect). */
+export interface WorkerConnection {
+  epoch: string;
+  protocol: number;
+  schemaVersion: number;
+  /** Monotonic port-bind generation for this client (first bind = 1). */
+  generation: number;
+  /** True when the epoch differs from the previously connected worker instance. */
+  epochChanged: boolean;
+  /** True when rebinding after an earlier connection (not the first bind). */
+  reconnected: boolean;
+}
+
+export type ConnectionListener = (connection: WorkerConnection) => void;
+
+export type ChatDeletedListener = (chatId: string) => void;
+
+function sameWorkerStatus(a: SyncStatus, b: SyncStatus): boolean {
+  return (
+    a.updatedAt === b.updatedAt &&
+    a.state === b.state &&
+    a.online === b.online &&
+    a.error === b.error &&
+    a.epoch === b.epoch &&
+    a.protocol === b.protocol &&
+    a.schemaVersion === b.schemaVersion
+  );
+}
+
+export class WorkerClient {
+  private worker: SharedWorker | null = null;
+  private port: MessagePort | null = null;
+  private readonly pending = new Map<string, PendingRequest>();
+  private readonly statusListeners = new Set<StatusListener>();
+  private readonly connectionListeners = new Set<ConnectionListener>();
+  private readonly chatDeletedListeners = new Set<ChatDeletedListener>();
+  private counter = 0;
+  private readonly timeoutMs: number;
+  private currentStatus: SyncStatus | null = null;
+  private currentEpoch: string | null = null;
+  private currentProtocol: number | null = null;
+  private currentSchemaVersion: number | null = null;
+  private generation = 0;
+  private helloPort: MessagePort | null = null;
+  private pendingNudge = false;
+  private reconnectScheduled = false;
+  private explicitlyClosed = false;
+
+  constructor(options: WorkerClientOptions = {}) {
+    this.timeoutMs = options.requestTimeoutMs ?? 30_000;
+  }
+
+  /** Lazily create the SharedWorker and start the port. */
+  connect(): void {
+    this.explicitlyClosed = false;
+    this.ensureConnected();
+  }
+
+  get connected(): boolean {
+    return this.port !== null;
+  }
+
+  get latestStatus(): SyncStatus | null {
+    return this.currentStatus;
+  }
+
+  /** Epoch of the last worker instance this client handshook with. */
+  get epoch(): string | null {
+    return this.currentEpoch;
+  }
+
+  /** Protocol version announced by the last worker hello. */
+  get protocol(): number | null {
+    return this.currentProtocol;
+  }
+
+  /** Dexie schema version announced by the last worker hello. */
+  get schemaVersion(): number | null {
+    return this.currentSchemaVersion;
+  }
+
+  private ensureConnected(): MessagePort {
+    if (this.port) return this.port;
+    if (!isSharedWorkerSupported()) {
+      throw new ApiError({
+        status: 0,
+        code: 'worker_unsupported',
+        message: 'SharedWorker is not supported by this browser',
+        retryable: false,
+        network: false,
+      });
+    }
+    let worker: SharedWorker;
+    try {
+      worker = new SharedWorker(new URL('./worker.ts', import.meta.url), {
+        type: 'module',
+        name: 'nuxtui-sync',
+      });
+    } catch (err) {
+      const message = errorMessage(err);
+      throw new ApiError({
+        status: 0,
+        code: 'worker_start_failed',
+        message: `Failed to start sync worker: ${message}`,
+        retryable: true,
+        network: true,
+      });
+    }
+    this.worker = worker;
+    const port = worker.port;
+    this.port = port;
+    this.helloPort = null;
+    this.generation += 1;
+    port.onmessage = (event: MessageEvent) => {
+      this.handleMessage(port, event.data);
+    };
+    port.onmessageerror = () => {
+      if (this.port !== port) return;
+      this.handleTransportError('Sync worker port message error');
+    };
+    worker.onerror = (event: ErrorEvent) => {
+      if (this.worker !== worker || this.port !== port) return;
+      const message = event.message || 'Sync worker error';
+      this.handleTransportError(message);
+    };
+    try {
+      port.start();
+    } catch {
+      // onmessage registration already starts the port in some implementations.
+    }
+    return port;
+  }
+
+  private handleMessage(port: MessagePort, raw: unknown): void {
+    if (this.port !== port) return;
+    if (!raw || typeof raw !== 'object') return;
+    const message = raw as WorkerToTabMessage;
+    if (message.kind === 'hello') {
+      this.handleHello(port, message as WorkerHelloMessage);
+      return;
+    }
+    if (message.kind === 'status') {
+      const push = message as StatusPushMessage;
+      this.applyStatus(push.status);
+      return;
+    }
+    if (message.kind === 'chat-deleted') {
+      const push = message as ChatDeletedPushMessage;
+      if (typeof push.chatId !== 'string' || push.chatId.length === 0) return;
+      for (const listener of this.chatDeletedListeners) listener(push.chatId);
+      return;
+    }
+    if (message.kind === 'rpc-result') {
+      const response = message as RpcResponse;
+      const pending = this.pending.get(response.id);
+      if (!pending) return;
+      this.pending.delete(response.id);
+      clearTimeout(pending.timer);
+      if (response.ok) {
+        pending.resolve(response.data);
+      } else {
+        pending.reject(errorFromShape(response.error));
+      }
+    }
+  }
+
+  private handleHello(port: MessagePort, hello: WorkerHelloMessage): void {
+    if (this.port !== port) return;
+    if (this.helloPort === port) return;
+    this.helloPort = port;
+    const previousEpoch = this.currentEpoch;
+    const epochChanged = previousEpoch !== null && previousEpoch !== hello.epoch;
+    this.currentEpoch = hello.epoch;
+    this.currentProtocol = hello.protocol;
+    this.currentSchemaVersion = hello.schemaVersion;
+    // A new port bind invalidates the previously cached status; the worker
+    // replays its current status right after hello.
+    this.currentStatus = null;
+    const connection: WorkerConnection = {
+      epoch: hello.epoch,
+      protocol: hello.protocol,
+      schemaVersion: hello.schemaVersion,
+      generation: this.generation,
+      epochChanged,
+      reconnected: this.generation > 1,
+    };
+    for (const listener of this.connectionListeners) listener(connection);
+    if (this.port !== port) return;
+    if (this.pendingNudge) {
+      this.pendingNudge = false;
+      if (!this.postNudge(port)) {
+        this.pendingNudge = true;
+        this.handleTransportError('Sync worker port closed');
+        return;
+      }
+    }
+    if (connection.reconnected && !connection.epochChanged) {
+      // Explicit same-instance reattach: ask the worker for one forced auth/resync
+      // pass (a new worker epoch already refreshed during boot).
+      try {
+        const reconnect: ReconnectMessage = { kind: 'reconnect' };
+        port.postMessage(reconnect);
+      } catch {
+        this.handleTransportError('Sync worker port closed');
+        return;
+      }
+    }
+    this.requestBootStatus(port, hello.epoch);
+  }
+
+  private applyStatus(status: SyncStatus): void {
+    if (!status || typeof status !== 'object') return;
+    const previous = this.currentStatus;
+    this.currentStatus = status;
+    if (previous && sameWorkerStatus(previous, status)) return;
+    for (const listener of this.statusListeners) listener(status);
+  }
+
+  /**
+   * Re-request the worker boot status on every new port bind so the tab never
+   * depends on a pushed status that was emitted before its port attached.
+   */
+  private requestBootStatus(port: MessagePort, epoch: string): void {
+    void this.rpc<SyncStatus>('boot.status')
+      .then((status) => {
+        if (this.port !== port || this.currentEpoch !== epoch) return;
+        this.applyStatus(status);
+      })
+      .catch(() => undefined);
+  }
+
+  private handleTransportError(message: string): void {
+    if (this.explicitlyClosed) return;
+    const error = new ApiError({
+      status: 0,
+      code: 'worker_error',
+      message,
+      retryable: true,
+      network: true,
+    });
+    this.teardownPort();
+    this.rejectAll(error);
+    this.scheduleRehandshake();
+  }
+
+  /**
+   * Attach a fresh port immediately after a worker transport error so status
+   * pushes and the boot handshake resume without waiting for the next RPC.
+   */
+  private scheduleRehandshake(): void {
+    if (this.explicitlyClosed || this.reconnectScheduled) return;
+    this.reconnectScheduled = true;
+    queueMicrotask(() => {
+      this.reconnectScheduled = false;
+      if (this.explicitlyClosed || this.port || !isSharedWorkerSupported()) return;
+      try {
+        this.ensureConnected();
+      } catch {
+        // Worker still unavailable; the next explicit RPC retries.
+      }
+    });
+  }
+
+  private teardownPort(): void {
+    if (this.port) {
+      const port = this.port;
+      this.port = null;
+      this.helloPort = null;
+      this.currentStatus = null;
+      port.onmessage = null;
+      port.onmessageerror = null;
+      try {
+        const closeMessage: PortCloseMessage = { kind: 'port-close' };
+        port.postMessage(closeMessage);
+      } catch {
+        // Port already closed.
+      }
+      try {
+        port.close();
+      } catch {
+        // Port already closed.
+      }
+    }
+    if (this.worker) {
+      this.worker.onerror = null;
+      this.worker = null;
+    }
+  }
+
+  private rejectAll(error: Error): void {
+    for (const [id, pending] of this.pending) {
+      clearTimeout(pending.timer);
+      this.pending.delete(id);
+      pending.reject(error);
+    }
+  }
+
+  /** Send one RPC; recreates the worker after an error on the next call. */
+  rpc<T = unknown>(method: RpcMethodId, params?: unknown): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      let safeParams: unknown;
+      try {
+        safeParams = toCloneSafe(params, 'params');
+      } catch (err) {
+        const message = errorMessage(err);
+        reject(
+          new ApiError({
+            status: 0,
+            code: 'invalid_params',
+            message: `Sync worker request "${method}" has non-serializable params: ${message}`,
+            retryable: false,
+            network: false,
+          }),
+        );
+        return;
+      }
+      let port: MessagePort;
+      try {
+        port = this.ensureConnected();
+      } catch (err) {
+        reject(err);
+        return;
+      }
+      const id = `rpc-${++this.counter}-${Math.random().toString(36).slice(2, 8)}`;
+      const timer = setTimeout(() => {
+        const pending = this.pending.get(id);
+        if (!pending) return;
+        this.pending.delete(id);
+        reject(
+          new ApiError({
+            status: 0,
+            code: 'timeout',
+            message: `Sync worker request "${method}" timed out`,
+            retryable: true,
+            network: true,
+          }),
+        );
+      }, this.timeoutMs);
+      this.pending.set(id, {
+        resolve: resolve as (value: unknown) => void,
+        reject,
+        timer,
+      });
+      const request: RpcRequest = { kind: 'rpc', id, method, params: safeParams };
+      try {
+        port.postMessage(request);
+      } catch (err) {
+        const pending = this.pending.get(id);
+        if (pending) {
+          clearTimeout(pending.timer);
+          this.pending.delete(id);
+        }
+        const message = errorMessage(err);
+        const errorName =
+          typeof err === 'object' && err !== null ? (err as { name?: unknown }).name : undefined;
+        if (errorName === 'DataCloneError') {
+          // Never tear down the port for a payload the sanitizer could not convert.
+          reject(
+            new ApiError({
+              status: 0,
+              code: 'invalid_params',
+              message: `Sync worker request "${method}" params could not be cloned: ${message}`,
+              retryable: false,
+              network: false,
+            }),
+          );
+          return;
+        }
+        const failure = new ApiError({
+          status: 0,
+          code: 'worker_error',
+          message,
+          retryable: true,
+          network: true,
+        });
+        if (this.port === port) this.handleTransportError(message);
+        reject(failure);
+      }
+    });
+  }
+
+  private postNudge(port: MessagePort): boolean {
+    try {
+      const message: OutboxNudgeMessage = { kind: 'outbox-nudge' };
+      port.postMessage(message);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Wake the worker to drain newly enqueued outbox rows (best effort). When no
+   * port is bound, ensure the connection or queue one pending nudge (coalesced)
+   * that replays on the next port handshake instead of dropping it.
+   */
+  nudgeOutbox(): void {
+    if (this.explicitlyClosed) return;
+    let port = this.port;
+    if (!port) {
+      try {
+        port = this.ensureConnected();
+      } catch {
+        this.pendingNudge = true;
+        return;
+      }
+    }
+    if (this.postNudge(port)) {
+      this.pendingNudge = false;
+      return;
+    }
+    this.pendingNudge = true;
+    if (this.port === port) this.handleTransportError('Sync worker port closed');
+  }
+
+  /** Subscribe to status push messages; returns an unsubscribe function. */
+  onStatus(listener: StatusListener): () => void {
+    this.statusListeners.add(listener);
+    if (this.currentStatus) listener(this.currentStatus);
+    return () => {
+      this.statusListeners.delete(listener);
+    };
+  }
+
+  /** Subscribe to worker port handshakes (attach/reconnect epoch info). */
+  onConnection(listener: ConnectionListener): () => void {
+    this.connectionListeners.add(listener);
+    return () => {
+      this.connectionListeners.delete(listener);
+    };
+  }
+
+  /** Subscribe to chat-deleted broadcasts (local or server scope_removed delete). */
+  onChatDeleted(listener: ChatDeletedListener): () => void {
+    this.chatDeletedListeners.add(listener);
+    return () => {
+      this.chatDeletedListeners.delete(listener);
+    };
+  }
+
+  /** Close the port and reject pending requests (used on test teardown). */
+  disconnect(): void {
+    this.explicitlyClosed = true;
+    this.pendingNudge = false;
+    this.teardownPort();
+    this.rejectAll(
+      new ApiError({
+        status: 0,
+        code: 'worker_closed',
+        message: 'Sync worker client disconnected',
+        retryable: false,
+        network: false,
+      }),
+    );
+  }
+}
+
+let singleton: WorkerClient | null = null;
+
+export function connectWorkerClient(options?: WorkerClientOptions): WorkerClient {
+  if (!singleton) singleton = new WorkerClient(options);
+  singleton.connect();
+  return singleton;
+}
+
+export function getWorkerClient(): WorkerClient {
+  if (!singleton) return connectWorkerClient();
+  return singleton;
+}
+
+export type { RpcErrorShape };

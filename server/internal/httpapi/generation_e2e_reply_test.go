@@ -132,6 +132,198 @@ func TestGenerationE2ESendFlow(t *testing.T) {
 	}
 }
 
+func TestGenerationE2EReasoningStream(t *testing.T) {
+	f := newE2EFixture(t)
+
+	t.Run("reasoning streams before deltas and never commits", func(t *testing.T) {
+		chatID := f.newChat(t, "Reasoning Stream")
+		gate := f.fake.NewGate()
+		f.fake.Queue(e2eReply{
+			ResponseID: "resp-reasoning-1",
+			Events: []e2eEvent{
+				{Kind: "reasoning", Text: "plan "},
+				{Kind: "reasoning", Text: "B"},
+				{Kind: "text", Text: "Hello"},
+				{Kind: "text", Text: " world"},
+			},
+			AfterEvent: 2,
+			AfterGate:  gate,
+		})
+		resp, _ := f.openActionSSE(t, chatID, "send", map[string]any{"text": "Think"}, "reasoning-send-1")
+		assertE2ESSEHeaders(t, resp)
+
+		sawReasoning := false
+		frames := readE2EFrames(t, resp, func(fr actionSSEFrame) {
+			if fr.Event == "reasoning" && !sawReasoning {
+				sawReasoning = true
+				gate.Close()
+			}
+		})
+		gate.Close()
+		if !sawReasoning {
+			t.Fatalf("no reasoning frame: %v", e2eEventNames(frames))
+		}
+		e2eAssertMonotonicIDs(t, frames)
+
+		reasonText := map[string]string{}
+		reasonSeq := map[string][]int64{}
+		startIdx := e2eFindEvent(t, frames, "start")
+		firstReasoning, lastReasoning, firstDelta := -1, -1, -1
+		for i, fr := range frames {
+			switch fr.Event {
+			case "reasoning":
+				if firstReasoning < 0 {
+					firstReasoning = i
+				}
+				lastReasoning = i
+				p := e2eFrameData[generation.ReasoningPayload](t, fr)
+				if p.Stage != "main" || p.Text == "" {
+					t.Fatalf("reasoning payload = %+v", p)
+				}
+				reasonText[p.Stage] += p.Text
+				reasonSeq[p.Stage] = append(reasonSeq[p.Stage], p.Sequence)
+			case "delta":
+				if firstDelta < 0 {
+					firstDelta = i
+				}
+			}
+		}
+		if firstReasoning < 0 || firstDelta < 0 {
+			t.Fatalf("missing reasoning/delta frames: %v", e2eEventNames(frames))
+		}
+		if startIdx >= firstReasoning {
+			t.Fatalf("start index %d not before first reasoning %d", startIdx, firstReasoning)
+		}
+		if lastReasoning >= firstDelta {
+			t.Fatalf("last reasoning index %d not before first delta %d", lastReasoning, firstDelta)
+		}
+		if reasonText["main"] != "plan B" {
+			t.Fatalf("reasoning text = %q, want plan B", reasonText["main"])
+		}
+		for i, seq := range reasonSeq["main"] {
+			if seq != int64(i+1) {
+				t.Fatalf("reasoning sequences = %v, want 1..n", reasonSeq["main"])
+			}
+		}
+		provisional, deltas, _ := e2eProvisional(t, frames, "main")
+		if provisional != "Hello world" || len(deltas) == 0 {
+			t.Fatalf("provisional = %q deltas=%v, want Hello world", provisional, deltas)
+		}
+		if !e2eHasStageEvent(t, frames, "main", "done") {
+			t.Fatalf("stage events = %+v", e2eStagePayloads(t, frames))
+		}
+		if frames[len(frames)-1].Event != "job_done" {
+			t.Fatalf("last frame = %s, want job_done; frames=%v", frames[len(frames)-1].Event, e2eEventNames(frames))
+		}
+
+		for _, row := range e2eCommitRows(t, frames) {
+			if row.Text != "Think" && row.Text != "Hello world" {
+				t.Fatalf("commit row carries non-visible text: %+v", row)
+			}
+		}
+		rows := f.dbRows(t, chatID)
+		if len(rows) != 2 || rows[0].Text != "Think" || rows[1].Text != "Hello world" {
+			t.Fatalf("rows = %+v", rows)
+		}
+		if state := f.httpState(t, chatID); len(state.Rows) != 2 || state.Rows[1].Text != "Hello world" {
+			t.Fatalf("state rows = %+v", state.Rows)
+		}
+
+		var jobID string
+		for _, fr := range frames {
+			if fr.Event == "start" {
+				jobID = e2eFrameData[generation.StartPayload](t, fr).JobID
+				break
+			}
+		}
+		if jobID == "" {
+			t.Fatal("missing start job id")
+		}
+		snap := e2eTerminalSnapshot(t, f, jobID)
+		if snap.State != "done" || len(snap.Reasoning) != 0 {
+			t.Fatalf("terminal snapshot = state %s reasoning %+v", snap.State, snap.Reasoning)
+		}
+	})
+
+	t.Run("cancel clears reasoning without committing it", func(t *testing.T) {
+		chatID := f.newChat(t, "Reasoning Cancel")
+		gate := f.fake.NewGate()
+		f.fake.Queue(e2eReply{
+			ResponseID: "resp-reasoning-cancel",
+			Events: []e2eEvent{
+				{Kind: "reasoning", Text: "deep thought"},
+				{Kind: "text", Text: "never visible"},
+			},
+			AfterEvent: 1,
+			AfterGate:  gate,
+		})
+		resp, _ := f.openActionSSE(t, chatID, "send", map[string]any{"text": "Cancel thinking"}, "reasoning-cancel-1")
+
+		var cancelAct httpapi.ActionResponse
+		sawReasoning := false
+		frames := readE2EFrames(t, resp, func(fr actionSSEFrame) {
+			if fr.Event != "reasoning" || sawReasoning {
+				return
+			}
+			sawReasoning = true
+			cr := f.submitAction(t, chatID, "cancel", map[string]any{}, "reasoning-cancel-cancel")
+			cr.expect(t, http.StatusAccepted)
+			cr.decode(t, &cancelAct)
+		})
+		gate.Close()
+		if !sawReasoning {
+			t.Fatalf("no reasoning frame before cancel: %v", e2eEventNames(frames))
+		}
+		if cancelAct.Outcome["cancel_requested"] != true {
+			t.Fatalf("cancel action = %+v", cancelAct)
+		}
+		if last := frames[len(frames)-1].Event; last != "cancelled" {
+			t.Fatalf("last frame = %s, want cancelled; frames=%v", last, e2eEventNames(frames))
+		}
+		if !e2eHasStageEvent(t, frames, "main", "remove") {
+			t.Fatalf("missing main remove after reasoning cancel: %+v", e2eStagePayloads(t, frames))
+		}
+		reasonIdx := e2eFindEvent(t, frames, "reasoning")
+		stageIdx := -1
+		for i, fr := range frames {
+			if fr.Event != "stage" {
+				continue
+			}
+			p := e2eFrameData[generation.StagePayload](t, fr)
+			if p.Stage == "main" && (p.State == "remove" || p.State == "done" || p.State == "error") {
+				stageIdx = i
+				break
+			}
+		}
+		if stageIdx < 0 || reasonIdx >= stageIdx {
+			t.Fatalf("reasoning index %d not before main stage terminal %d: %v", reasonIdx, stageIdx, e2eEventNames(frames))
+		}
+		for _, row := range e2eCommitRows(t, frames) {
+			if strings.Contains(row.Text, "deep thought") || strings.Contains(row.Text, "never visible") {
+				t.Fatalf("reasoning/visible text leaked into commit row: %+v", row)
+			}
+		}
+		rows := f.dbRows(t, chatID)
+		if len(rows) != 1 || rows[0].Role != "user" || rows[0].Text != "Cancel thinking" {
+			t.Fatalf("rows after reasoning cancel = %+v", rows)
+		}
+		var jobID string
+		for _, fr := range frames {
+			if fr.Event == "start" {
+				jobID = e2eFrameData[generation.StartPayload](t, fr).JobID
+				break
+			}
+		}
+		if jobID == "" {
+			t.Fatal("missing start job id")
+		}
+		snap := e2eTerminalSnapshot(t, f, jobID)
+		if snap.State != "cancelled" || len(snap.Reasoning) != 0 {
+			t.Fatalf("terminal snapshot = state %s reasoning %+v", snap.State, snap.Reasoning)
+		}
+	})
+}
+
 func TestGenerationE2EPreDeltaFailureBoundary(t *testing.T) {
 	f := newE2EFixture(t)
 

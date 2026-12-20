@@ -1,7 +1,7 @@
 # Reasoning display (provisional live reasoning lane)
 
-**Status:** planned (contract frozen; implementation not started).
-**Owner:** server provider/reply pipeline + job event log ([streaming.md](../../server/docs/streaming.md), [generation.md](../../server/docs/generation.md), [chat-reply.md](../../server/docs/chat-reply.md)); UI sync/store/renderer ([blueprint.md](../../ui/default/docs/blueprint.md), [functional-spec.md](../../ui/default/docs/functional-spec.md)).
+**Status:** planned (contract frozen; UI lane landed in `ui/nuxtui` Phase 2; server Phase 1 landed; Phase 3 docs regeneration/handoff pending, remediation-2 R2 cutover gate).
+**Owner:** server provider/reply pipeline + job event log ([streaming.md](../../server/docs/streaming.md), [generation.md](../../server/docs/generation.md), [chat-reply.md](../../server/docs/chat-reply.md)); UI sync/store/renderer ([nuxtui functional-spec](../../ui/nuxtui/docs/functional-spec.md), [nuxtui blueprint](../../ui/nuxtui/docs/blueprint.md); `ui/default` unchanged).
 **Backlog:** [backlog.md](backlog.md) (Reasoning display; scheduled from Wave B).
 
 ## Purpose
@@ -26,13 +26,13 @@ Expose provider reasoning (`reasoning` stream deltas) while a reply is being gen
 - Memory-only invariants: reasoning never enters `commit` rows, `chatlog`/SQLite tables, prompt assembly, prefix/prompt-cache keys, regex/action transforms, search, exports, or logs. Job event log stays in memory with the existing cap/retention; terminal replay emits only the snapshot (without reasoning) plus terminal event.
 - UX defaults: `ui/nuxtui` renders reasoning as an always-precollapsed `UChatReasoning` disclosure in the live `TurnCard` (auto-open off, default-open off; a manual toggle expands while live; plain escaped text; cleared when the stage ends/commits and never shown on committed rows/history). `ui/default` is not modified for reasoning.
 
-### UI sync + store (deferred to `ui/nuxtui`)
+### UI sync + store (landed in `ui/nuxtui`)
 
-- The UI lane below lands in the Nuxt UI sister rebuild ([nuxtui-rebuild.md](nuxtui-rebuild.md) Phase 2) instead of `ui/default`; the server contract and Phase 1 remain unchanged. Mock/UI tests for reasoning move with that project's mock and chat tests. Keep this section as the frozen UI contract: `LiveStageDoc`/`LiveStageVM` reasoning field, `reasoning` event schema/union/reducer dedupe by `reasoningSeq`, snapshot `reasoning` map, stage terminal/commit clears, coalescing/flush before other events, `UChatReasoning` always precollapsed with theme override for no nested scroll, sidebar Starred/lore placement unchanged (reasoning lane only in live turn cards), never persisted.
+- The UI lane below landed in the Nuxt UI sister rebuild ([nuxtui-rebuild.md](nuxtui-rebuild.md) Phase 2) instead of `ui/default`; the server contract and Phase 1 remain unchanged. Mock/UI tests for reasoning live with that project's mock and chat tests. Keep this section as the frozen UI contract: `LiveStageDoc`/`LiveStageVM` reasoning field, `reasoning` event schema/union/reducer dedupe by `reasoningSeq`, snapshot `reasoning` map, stage terminal/commit clears, coalescing/flush before other events, `UChatReasoning` always precollapsed with theme override for no nested scroll, sidebar Starred/lore placement unchanged (reasoning lane only in live turn cards), never persisted.
 
 ## Phases
 
-### Phase 1 [ ] Server provider + job stream rollup/snapshot
+### Phase 1 [x] Server provider + job stream rollup/snapshot
 
 - `server/internal/generation/stream_retry.go`: add `OnReasoning` to `PreDeltaCall`; in `case "reasoning"` accumulate per-attempt raw reasoning (for callback chunk semantics pass chunk or diff; pick chunk callback) and emit `OnReasoning(ev.Text)`; mark `gotDelta` only for non-empty reasoning/text; update comment.
 - `server/internal/generation/provider_call.go`: wire `OnReasoning` in `streamStageMessages` to `r.j.emitReasoning(gate.stage, text)` (gate already holds the stage; nil gate is a safe no-op).
@@ -41,10 +41,9 @@ Expose provider reasoning (`reasoning` stream deltas) while a reply is being gen
 - Tests: `stream_retry_test.go` (chunk callback; post-reasoning error is terminal/no retry; pre-reasoning retry discards nothing); `stream_test.go` (reasoning rollup + sequence, coalesced flush ordering before stage terminal/commit, snapshot includes reasoning, commit/stage terminal clear reasoning, terminal replay has none); reply pipeline streaming test with a fake provider SSE emitting reasoning before text (reasoning events precede deltas, never in commit rows; stop/cancel clears reasoning). Existing `api_test.go` reasoning alias tests already cover provider parse.
 - Docs: update [streaming.md](../../server/docs/streaming.md) (event table row + snapshot `reasoning` + invariants/resume/failure notes), [generation.md](../../server/docs/generation.md) (event vocabulary/invariants), [chat-reply.md](../../server/docs/chat-reply.md) (stream + settlement clear reasoning), [providers.md](../../server/docs/providers.md) (streaming seam mentions normalized `reasoning` events + callback).
 
-### Phase 2 [ ] Deferred: UI lane in `ui/nuxtui` chat slice
+### Phase 2 [x] UI lane in `ui/nuxtui` (landed in nuxtui rebuild Phase 2)
 
-- Implement the frozen UI sync/store/renderer contract inside [nuxtui-rebuild.md](nuxtui-rebuild.md) Phase 2 (chat workspace core): add reasoning to `ui/nuxtui` live docs/stream reducer (`reasoning` event schema, per-stage sequence dedupe, snapshot `reasoning` map, clear on stage terminal/commit, coalescing), `TurnCard` renders `UChatReasoning` always precollapsed with no nested scroll; mock chat/module + mock smoke + UI tests added there (no `ui/default` edits).
-- Docs: reasoning behavior is already in [ui/nuxtui/docs/functional-spec.md](../../ui/nuxtui/docs/functional-spec.md) and [design-system.md](../../ui/nuxtui/docs/design-system.md); update server docs per Phase 1 only; `ui/default` docs remain unchanged.
+- Landed inside [nuxtui-rebuild.md](nuxtui-rebuild.md) Phase 2 (chat workspace core): `ui/nuxtui` live docs/stream reducer (`reasoning` event schema, per-stage sequence dedupe, snapshot `reasoning` map, clear on stage terminal/commit, coalescing), `TurnCard` renders `UChatReasoning` always precollapsed with no nested scroll; mock chat/module + mock smoke + UI tests added there (no `ui/default` edits); reasoning behavior is in [ui/nuxtui/docs/functional-spec.md](../../ui/nuxtui/docs/functional-spec.md) and [design-system.md](../../ui/nuxtui/docs/design-system.md); server docs update per Phase 1 only; `ui/default` docs unchanged.
 
 ### Phase 3 [ ] Contract/docs regeneration + handoff
 

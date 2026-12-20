@@ -1,0 +1,438 @@
+import { describe, expect, it } from 'vitest';
+import type { Rule, RuleSet } from '@/contracts/wire.generated';
+import {
+  PROFILE_REGEX_DRAFT_ID,
+  PROFILE_REGEX_DRAFT_KIND,
+  REGEX_FLAG_CHARS,
+  REGEX_VIRTUAL_ROW_HEIGHT,
+  REGEX_VIRTUALIZE_ABOVE,
+  REQUEST_BLOCK_GROUPS,
+  REQUEST_TARGET_OPTIONS,
+  RESPONSE_TARGET_OPTIONS,
+  addRuleToSet,
+  createDefaultRule,
+  duplicateRuleInSet,
+  emptyRuleSet,
+  filterRegexRules,
+  newRuleId,
+  normalizeRuleSet,
+  regexPatternError,
+  regexRuleMatches,
+  regexRulePreview,
+  regexValidationErrors,
+  removeRuleFromSet,
+  rulesFromConflictCurrent,
+  sortRegexRules,
+  targetsSide,
+  toRulePayload,
+  toRuleSetPayload,
+  updateRuleInSet,
+  validateRegexDraft,
+} from '../regex-core';
+
+function requestRule(overrides: Partial<Rule> = {}): Rule {
+  return {
+    id: 'req-1',
+    name: 'Alpha',
+    find: 'foo',
+    replace: '',
+    targets: ['user_message'],
+    instruction: true,
+    ...overrides,
+  };
+}
+
+function responseRule(overrides: Partial<Rule> = {}): Rule {
+  return {
+    id: 'res-1',
+    name: 'Beta',
+    find: 'bar',
+    replace: '',
+    targets: ['to_user_response'],
+    ...overrides,
+  };
+}
+
+describe('regex-core constants and normalization', () => {
+  it('exposes section targets, block groups, flags, draft key, and virtual thresholds', () => {
+    expect(PROFILE_REGEX_DRAFT_KIND).toBe('profile_regex');
+    expect(PROFILE_REGEX_DRAFT_ID).toBe('profile');
+    expect(REQUEST_TARGET_OPTIONS).toEqual([
+      'user_message',
+      'party_message',
+      'party_generation_request',
+    ]);
+    expect(RESPONSE_TARGET_OPTIONS).toEqual([
+      'to_user_response',
+      'to_party_response',
+      'to_party_generation',
+    ]);
+    expect(REQUEST_BLOCK_GROUPS).toEqual(['instruction', 'lore', 'scenario', 'history']);
+    expect(REGEX_FLAG_CHARS).toBe('imsU');
+    expect(REGEX_VIRTUALIZE_ABOVE).toBe(50);
+    expect(REGEX_VIRTUAL_ROW_HEIGHT).toBe(64);
+    expect(emptyRuleSet()).toEqual({ request: [], response: [] });
+  });
+
+  it('normalizes null/partial rule sets to two arrays with stable ids', () => {
+    expect(normalizeRuleSet(null)).toEqual({ request: [], response: [] });
+    expect(normalizeRuleSet(undefined)).toEqual({ request: [], response: [] });
+    const raw = {
+      request: [{ name: 'A', find: 'a', replace: '' }, { id: 'kept', name: 'B', find: 'b', replace: '' }],
+      response: [{ id: '  ', name: 'C', find: 'c', replace: '' }],
+    } as unknown as RuleSet;
+    const normalized = normalizeRuleSet(raw);
+    expect(normalized.request[0]?.id).toBe('legacy:request:0');
+    expect(normalized.request[1]?.id).toBe('kept');
+    expect(normalized.response[0]?.id).toBe('legacy:response:0');
+    // Defensive required strings and deep clone isolation.
+    const missing = normalizeRuleSet({ request: [{ id: 'x' }] } as unknown as RuleSet);
+    expect(missing.request[0]).toMatchObject({ id: 'x', name: '', find: '', replace: '' });
+    expect(normalized.request[0]).not.toBe((raw as { request: unknown[] }).request[0]);
+  });
+});
+
+describe('regex-core payloads and conflict snapshots', () => {
+  it('emits required strings and targets, filtering same-side target values', () => {
+    const payload = toRuleSetPayload({
+      request: [
+        requestRule({
+          id: 'req-1',
+          targets: [' user_message ', 'to_user_response', 'bogus', 'user_message'],
+          flags: 'im',
+          note: 'note text',
+          enabled: false,
+          lore: true,
+          instruction: undefined as unknown as boolean,
+          history: false,
+          older_than: 3,
+          boundary_begin: '^<',
+          boundary_end: '>$',
+          command: '/x',
+          capture_once: true,
+          replace: '',
+        }),
+      ],
+    });
+    expect(payload.request?.[0]).toEqual({
+      id: 'req-1',
+      name: 'Alpha',
+      find: 'foo',
+      replace: '',
+      targets: ['user_message'],
+      flags: 'im',
+      note: 'note text',
+      enabled: false,
+      lore: true,
+      older_than: 3,
+    });
+    expect(payload.request?.[0]?.replace).toBe('');
+
+    const emptyTargets = toRuleSetPayload({
+      request: [requestRule({ targets: ['to_user_response'], find: 'a' })],
+    });
+    expect(emptyTargets.request?.[0]?.targets).toEqual([]);
+    expect(emptyTargets.request?.[0]?.name).toBe('Alpha');
+  });
+
+  it('drops response block groups/older_than and keeps boundary/command/capture_once', () => {
+    const payload = toRuleSetPayload({
+      response: [
+        responseRule({
+          id: 'res-1',
+          note: '',
+          flags: '',
+          boundary_begin: '^<',
+          boundary_end: '>$',
+          command: '/image $1',
+          capture_once: true,
+          instruction: true,
+          history: true,
+          older_than: 2,
+          targets: ['party_message', 'to_party_generation'],
+        }),
+      ],
+    });
+    expect(payload.response?.[0]).toEqual({
+      id: 'res-1',
+      name: 'Beta',
+      find: 'bar',
+      replace: '',
+      targets: ['to_party_generation'],
+      boundary_begin: '^<',
+      boundary_end: '>$',
+      command: '/image $1',
+      capture_once: true,
+    });
+    // Request side drops response-only fields, response side drops request-only fields.
+    const requestPayload = toRulePayload(
+      'request',
+      requestRule({ instruction: true, older_than: undefined, enabled: null }),
+    );
+    expect(requestPayload.instruction).toBe(true);
+    expect(requestPayload.older_than).toBeUndefined();
+    expect(requestPayload.enabled).toBeNull();
+    expect(requestPayload.boundary_begin).toBeUndefined();
+  });
+
+  it('resolves conflict current from rules or profile values snapshots', () => {
+    const fromRules = rulesFromConflictCurrent({
+      rules: { request: [requestRule()], response: [] },
+      revision: 4,
+    });
+    expect(fromRules?.revision).toBe(4);
+    expect(fromRules?.rules.request?.[0]?.name).toBe('Alpha');
+
+    const fromValues = rulesFromConflictCurrent({
+      values: { prompting: { regex: { request: [], response: [responseRule()] } } },
+      revision: 9,
+      updated_at: 1,
+    });
+    expect(fromValues?.revision).toBe(9);
+    expect(fromValues?.rules.response?.[0]?.name).toBe('Beta');
+
+    expect(rulesFromConflictCurrent(null)).toBeNull();
+    expect(rulesFromConflictCurrent({ rules: { request: [] } })).toBeNull();
+    expect(rulesFromConflictCurrent({ revision: 1 })).toBeNull();
+  });
+});
+
+describe('regex-core rule set mutations', () => {
+  it('creates default rules and ids per section', () => {
+    expect(newRuleId(1000, 0.5)).toMatch(/^rule-[a-z0-9]+-[a-z0-9]+$/);
+    const requestDefault = createDefaultRule('request', 'rule-fixed');
+    expect(requestDefault).toEqual({
+      id: 'rule-fixed',
+      name: 'New request rule',
+      find: '',
+      replace: '',
+      enabled: true,
+      targets: ['user_message'],
+      instruction: true,
+    });
+    const responseDefault = createDefaultRule('response', 'rule-fixed');
+    expect(responseDefault.targets).toEqual(['to_user_response']);
+    expect(responseDefault.instruction).toBeUndefined();
+    expect(requestDefault.targets).toEqual(['user_message']);
+  });
+
+  it('adds, updates (including clearing fields), removes, and duplicates rules', () => {
+    const base = { request: [requestRule()], response: [responseRule()] };
+
+    const added = addRuleToSet(base, 'request', createDefaultRule('request', 'r-new'));
+    expect(added.request.map((rule) => rule.id)).toEqual(['req-1', 'r-new']);
+    expect(added.response.map((rule) => rule.id)).toEqual(['res-1']);
+    expect(base.request).toHaveLength(1);
+
+    const updated = updateRuleInSet(added, 'request', 'r-new', {
+      name: 'Renamed',
+      note: 'hello',
+      targets: ['party_message'],
+      older_than: 4,
+    });
+    const target = updated.request[1];
+    expect(target).toMatchObject({
+      id: 'r-new',
+      name: 'Renamed',
+      note: 'hello',
+      targets: ['party_message'],
+      older_than: 4,
+    });
+    const cleared = updateRuleInSet(updated, 'request', 'r-new', {
+      note: undefined,
+      older_than: undefined,
+    });
+    expect('note' in (cleared.request[1] as Record<string, unknown>)).toBe(false);
+    expect('older_than' in (cleared.request[1] as Record<string, unknown>)).toBe(false);
+    expect(cleared.request[1]?.id).toBe('r-new');
+    const missing = updateRuleInSet(updated, 'request', 'nope', { name: 'X' });
+    expect(missing).toEqual(updated);
+
+    const removed = removeRuleFromSet(added, 'request', 'r-new');
+    expect(removed.request.map((rule) => rule.id)).toEqual(['req-1']);
+    expect(removed.response).toEqual(base.response);
+
+    const dup = duplicateRuleInSet(base, 'request', 'req-1', 'r-copy');
+    expect(dup?.request.map((rule) => rule.id)).toEqual(['req-1', 'r-copy']);
+    expect(dup?.request[1]?.name).toBe('Alpha copy');
+    expect(dup?.response.map((rule) => rule.id)).toEqual(['res-1']);
+    expect(duplicateRuleInSet(base, 'request', 'nope', 'r-copy')).toBeNull();
+    const dupDefault = duplicateRuleInSet(base, 'response', 'res-1');
+    expect(dupDefault?.response).toHaveLength(2);
+    expect(dupDefault?.response[1]?.name).toBe('Beta copy');
+    expect(dupDefault?.response[1]?.id).toMatch(/^rule-/);
+  });
+});
+
+describe('regex-core search, sort, preview, and pattern checks', () => {
+  const rules = [
+    { id: 'r1', name: 'Zeta strip', find: 'foo(\\d+)', replace: '', note: 'remove tags', flags: 'im', targets: ['user_message'] },
+    { id: 'r2', name: 'alpha clean', find: '\\s+$', replace: 'cut', note: 'spaces cleanup', flags: '', targets: ['party_message'] },
+    { id: 'r3', name: 'Beta', find: 'bar', replace: '', note: '', flags: 'i', targets: ['to_user_response'] },
+  ] as unknown as Rule[];
+
+  it('filters with case-insensitive whitespace tokens across name/find/replace/note/targets/flags', () => {
+    expect(filterRegexRules(rules, '').map((rule) => rule.id)).toEqual(['r1', 'r2', 'r3']);
+    expect(filterRegexRules(rules, 'alpha').map((rule) => rule.id)).toEqual(['r2']);
+    expect(filterRegexRules(rules, 'foo(').map((rule) => rule.id)).toEqual(['r1']);
+    expect(filterRegexRules(rules, 'SPACES cut').map((rule) => rule.id)).toEqual(['r2']);
+    expect(filterRegexRules(rules, 'to_user_response').map((rule) => rule.id)).toEqual(['r3']);
+    expect(filterRegexRules(rules, 'im').map((rule) => rule.id)).toEqual(['r1']);
+    expect(filterRegexRules(rules, 'party_message spaces').map((rule) => rule.id)).toEqual(['r2']);
+    expect(filterRegexRules(rules, 'missing').map((rule) => rule.id)).toEqual([]);
+    expect(regexRuleMatches(rules[0] as Rule, 'tags')).toBe(true);
+    expect(regexRuleMatches(rules[0] as Rule, 'missing')).toBe(false);
+  });
+
+  it('sorts by order or case-insensitive name', () => {
+    expect(sortRegexRules(rules, 'order').map((rule) => rule.id)).toEqual(['r1', 'r2', 'r3']);
+    expect(sortRegexRules(rules, 'name').map((rule) => rule.id)).toEqual(['r2', 'r3', 'r1']);
+  });
+
+  it('formats previews with find/flags, optional replace, and note', () => {
+    expect(regexRulePreview(rules[0] as Rule)).toBe('/foo(\\d+)/im - remove tags');
+    expect(regexRulePreview(rules[2] as Rule)).toBe('/bar/i');
+    expect(
+      regexRulePreview({ id: 'x', name: 'x', find: 'a', replace: ' $1 ', note: 'note' }),
+    ).toBe('/a/ -> $1 - note');
+  });
+
+  it('reports pattern compile errors and target sides', () => {
+    expect(regexPatternError('foo', 'i')).toBeNull();
+    expect(regexPatternError('(?P<name>a)', 'i')).toBeNull();
+    expect(regexPatternError('(', '')).not.toBeNull();
+    expect(regexPatternError('foo', 'z')).not.toBeNull();
+    expect(regexPatternError('foo', 'U')).toBeNull();
+    expect(targetsSide(['user_message', 'party_message'])).toBe('request');
+    expect(targetsSide(['to_user_response', 'to_party_response'])).toBe('response');
+    expect(targetsSide(['user_message', 'to_user_response'])).toBe('mixed');
+    expect(targetsSide([])).toBeNull();
+  });
+});
+
+describe('regex-core validation', () => {
+  it('accepts valid request and response rules', () => {
+    expect(
+      validateRegexDraft({
+        request: [requestRule({ history: true, older_than: 4 })],
+        response: [responseRule({ boundary_begin: '^<', capture_once: true })],
+      }),
+    ).toEqual([]);
+    // -1 cutoff is allowed on request without history (server default).
+    expect(
+      validateRegexDraft({
+        request: [requestRule({ older_than: -1 })],
+        response: [],
+      }),
+    ).toEqual([]);
+  });
+
+  it('reports missing find/name/targets and target side mismatches', () => {
+    const issues = validateRegexDraft({
+      request: [
+        requestRule({ name: ' ', find: ' ', targets: [] }),
+        requestRule({ id: 'req-2', targets: ['user_message', 'to_user_response'] }),
+        requestRule({
+          id: 'req-3',
+          targets: ['to_user_response'],
+        }),
+      ],
+      response: [
+        responseRule({ targets: ['bogus_target'] }),
+        responseRule({ id: 'res-2', targets: [] }),
+      ],
+    });
+    const byField = (section: string, ruleIndex: number, field: string) =>
+      issues.filter(
+        (issue) =>
+          issue.section === section &&
+          issue.ruleIndex === ruleIndex &&
+          issue.field === field,
+      );
+    expect(byField('request', 0, 'name')[0]?.message).toBe('Rule name is required');
+    expect(byField('request', 0, 'find')[0]?.message).toBe('Find pattern is required');
+    expect(byField('request', 0, 'targets')[0]?.message).toBe('At least one target is required');
+    expect(byField('request', 1, 'targets')[0]?.message).toContain('one side only');
+    expect(byField('request', 2, 'targets')[0]?.message).toContain('response side');
+    expect(byField('response', 0, 'targets')[0]?.message).toBe(
+      'Targets must be known request or response targets',
+    );
+    expect(byField('response', 1, 'targets')[0]?.message).toBe(
+      'At least one target is required',
+    );
+    const first = issues.find((issue) => issue.section === 'request' && issue.ruleIndex === 0);
+    expect(first).toMatchObject({
+      ruleId: 'req-1',
+      severity: 'error',
+      blocking: true,
+    });
+    expect(regexValidationErrors(issues)).toEqual(issues.filter((issue) => issue.blocking));
+  });
+
+  it('enforces block groups per side and older_than history rules', () => {
+    const requestGroups = validateRegexDraft({
+      request: [requestRule({ instruction: undefined, lore: undefined, scenario: undefined, history: undefined })],
+      response: [],
+    });
+    expect(
+      requestGroups.find((issue) => issue.field === 'block_groups')?.message,
+    ).toBe('Choose at least one block group');
+
+    const responseGroups = validateRegexDraft({
+      request: [],
+      response: [responseRule({ instruction: true })],
+    });
+    expect(
+      responseGroups.find((issue) => issue.field === 'block_groups')?.message,
+    ).toBe('Block groups are request-only');
+
+    const requestOlder = validateRegexDraft({
+      request: [requestRule({ older_than: 5 })],
+      response: [],
+    });
+    expect(requestOlder.find((issue) => issue.field === 'older_than')?.message).toBe(
+      'older_than requires the history group',
+    );
+    const invalidOlder = validateRegexDraft({
+      request: [requestRule({ history: true, older_than: -2 })],
+      response: [],
+    });
+    expect(invalidOlder.find((issue) => issue.field === 'older_than')?.message).toBe(
+      'older_than must be -1 or greater',
+    );
+    const responseOlder = validateRegexDraft({
+      request: [],
+      response: [responseRule({ older_than: -1 })],
+    });
+    expect(responseOlder.find((issue) => issue.field === 'older_than')?.message).toBe(
+      'older_than requires the history group',
+    );
+    const requestBoundary = validateRegexDraft({
+      request: [requestRule({ boundary_begin: '^<' })],
+      response: [],
+    });
+    expect(requestBoundary.find((issue) => issue.field === 'boundary_begin')?.message).toBe(
+      'Boundaries are response-only',
+    );
+  });
+
+  it('keeps unknown flags and invalid regex patterns as non-blocking warnings', () => {
+    const issues = validateRegexDraft({
+      request: [],
+      response: [
+        responseRule({
+          find: '(unclosed',
+          flags: 'iz',
+          targets: ['to_user_response'],
+        }),
+      ],
+    });
+    expect(issues.filter((issue) => issue.severity === 'error')).toEqual([]);
+    expect(issues.some((issue) => issue.field === 'flags' && issue.message.includes('Unknown regex flags'))).toBe(true);
+    expect(issues.some((issue) => issue.field === 'pattern' && issue.message.includes('does not compile'))).toBe(true);
+    for (const issue of issues) {
+      expect(issue.severity).toBe('warning');
+      expect(issue.blocking).toBe(false);
+    }
+  });
+});

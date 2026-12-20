@@ -1,0 +1,213 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+/* Design tokens for ui/nuxtui. Single theme owner: src/design/theme.css +
+   src/design/theme.ts + the Vite `ui` option. Feature code uses semantic
+   utilities only (bg-default, bg-elevated, bg-muted, text-highlighted,
+   text-muted, border-default, ring-primary, the text-* type scale below,
+   rounded-* derived from --ui-radius). Raw palette utilities and hex values
+   are banned outside src/design/ (scripts/check-design.mjs). */
+
+@theme {
+  /* 4px spacing unit. Rhythm: gaps 8/12 (gap-2/3), section gaps 16/24
+     (gap-4/6), pane padding 12-16 (p-3/p-4), page padding 16/24-32
+     (p-4/p-6/p-8), row padding 8-12 (px-2/3 py-2/3). */
+  --spacing: 0.25rem;
+
+  /* System UI stack only (local-first, no font CDN). */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* Type scale: 12 meta, 13 compact chrome, 14 controls, 16 reading body,
+     20/24/32 headings. Body line-height 1.5; headings 1.25.
+     Utilities: text-meta, text-compact, text-control, text-body,
+     text-heading-sm, text-heading, text-heading-lg. */
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1.5;
+  --text-compact: 0.8125rem;
+  --text-compact--line-height: 1.5;
+  --text-control: 0.875rem;
+  --text-control--line-height: 1.5;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-heading-sm: 1.25rem;
+  --text-heading-sm--line-height: 1.25;
+  --text-heading: 1.5rem;
+  --text-heading--line-height: 1.25;
+  --text-heading-lg: 2rem;
+  --text-heading-lg--line-height: 1.25;
+
+  /* Motion: 150ms ease-out default transition; explicit durations live in
+     --ui-motion-* (120-180ms range). */
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
+}
+
+/* Radius scale single source: Nuxt UI derives rounded-xs..3xl from --ui-radius.
+   Explicit motion tokens for overlays/collapse (120-180ms ease-out). */
+:root, :host {
+  --ui-radius: 0.375rem;
+  --ui-motion-fast: 120ms;
+  --ui-motion-base: 150ms;
+  --ui-motion-slow: 180ms;
+}
+
+/* Semantic surfaces and text. Light = warm paper, dark = ink/charcoal; the
+   neutral color alias is `stone` (src/design/theme.ts ui.colors), so these
+   --ui-* aliases map onto Nuxt UI's runtime --ui-color-neutral-* palette.
+   The runtime color plugin emits its @layer theme defaults (text shade 500/400,
+   semantic shade 500 light / 400 dark); these unlayered declarations win over
+   that layer and pin the contrast contract (docs/design-system.md):
+   text >=4.5:1 on bg/bg-muted/bg-elevated/bg-accented, semantic text
+   >=4.5:1 on those solid surfaces and 10% subtle tints over
+   default/muted/elevated, text-inverted >=4.5:1 on bg-inverted and semantic
+   solids, control borders/focus >=3:1 (docs/design-system.md); alpha layers
+   composite in sRGB (src/design/contrast.ts). Light uses the lowest palette
+   shade that passes on warm paper; dark uses the lightest shade that passes
+   on ink. */
+:root, :host, .light {
+  --ui-bg: var(--ui-color-neutral-50);
+  --ui-bg-muted: var(--ui-color-neutral-100);
+  --ui-bg-elevated: #ffffff;
+  --ui-bg-accented: var(--ui-color-neutral-200);
+  --ui-bg-inverted: var(--ui-color-neutral-900);
+  --ui-border: var(--ui-color-neutral-200);
+  --ui-border-muted: var(--ui-color-neutral-200);
+  --ui-border-accented: var(--ui-color-neutral-500);
+  --ui-border-inverted: var(--ui-color-neutral-900);
+  --ui-text-dimmed: var(--ui-color-neutral-600);
+  --ui-text-muted: var(--ui-color-neutral-700);
+  --ui-text-toned: var(--ui-color-neutral-800);
+  --ui-text: var(--ui-color-neutral-900);
+  --ui-text-highlighted: var(--ui-color-neutral-950);
+  --ui-text-inverted: #ffffff;
+  --ui-primary: var(--ui-color-primary-600);
+  --ui-secondary: var(--ui-color-secondary-600);
+  --ui-success: var(--ui-color-success-800);
+  --ui-info: var(--ui-color-info-700);
+  --ui-warning: var(--ui-color-warning-800);
+  --ui-error: var(--ui-color-error-700);
+}
+
+.dark {
+  --ui-bg: var(--ui-color-neutral-950);
+  --ui-bg-muted: var(--ui-color-neutral-900);
+  --ui-bg-elevated: var(--ui-color-neutral-900);
+  --ui-bg-accented: var(--ui-color-neutral-800);
+  --ui-bg-inverted: var(--ui-color-neutral-50);
+  --ui-border: var(--ui-color-neutral-800);
+  --ui-border-muted: var(--ui-color-neutral-800);
+  --ui-border-accented: var(--ui-color-neutral-500);
+  --ui-border-inverted: var(--ui-color-neutral-50);
+  --ui-text-dimmed: var(--ui-color-neutral-400);
+  --ui-text-muted: var(--ui-color-neutral-300);
+  --ui-text-toned: var(--ui-color-neutral-200);
+  --ui-text: var(--ui-color-neutral-100);
+  --ui-text-highlighted: #ffffff;
+  --ui-text-inverted: var(--ui-color-neutral-950);
+  --ui-primary: var(--ui-color-primary-300);
+  --ui-secondary: var(--ui-color-secondary-300);
+  --ui-success: var(--ui-color-success-400);
+  --ui-info: var(--ui-color-info-300);
+  --ui-warning: var(--ui-color-warning-400);
+  --ui-error: var(--ui-color-error-300);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--ui-bg);
+  }
+
+  body {
+    line-height: 1.5;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    line-height: 1.25;
+  }
+
+  code, kbd, samp, pre {
+    font-family: var(--font-mono);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Touch-target recipe (docs/design-system.md "Responsive, states,
+   accessibility"). Scope: narrow (<md, max-width 767px) and coarse pointers
+   get >=44px (2.75rem) targets; desktop fine pointers keep compact layout
+   with >=24px (1.5rem) hit areas. Feature code applies these semantic classes
+   to listed controls instead of globally inflating xs buttons. */
+.touch-target {
+  min-height: 1.5rem;
+}
+
+.touch-square {
+  min-width: 1.5rem;
+}
+
+/* Invisible hit-slop for dense icon-only buttons: the pseudo-element grows
+   the hit area to at least the target size without changing layout. The
+   element is positioned relative so the pseudo-element tracks its box. */
+.hit-target {
+  position: relative;
+}
+
+.hit-target::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 1.5rem);
+  height: max(100%, 1.5rem);
+  transform: translate(-50%, -50%);
+}
+
+/* Separator hit-slop: widens perpendicular to the separator axis only; the
+   consumer positions the separator (relative/absolute) and owns visual
+   track thickness. The aria-orientation attribute selects the axis. */
+.hit-slop-separator::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline: -0.75rem;
+}
+
+.hit-slop-separator[aria-orientation="horizontal"]::before {
+  inset-block: -0.75rem;
+  inset-inline: 0;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .touch-target {
+    min-height: 2.75rem;
+  }
+
+  .touch-square {
+    min-width: 2.75rem;
+  }
+
+  .hit-target::before {
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+  }
+
+  .hit-slop-separator::before {
+    inset-inline: -1.25rem;
+  }
+
+  .hit-slop-separator[aria-orientation="horizontal"]::before {
+    inset-block: -1.25rem;
+    inset-inline: 0;
+  }
+}

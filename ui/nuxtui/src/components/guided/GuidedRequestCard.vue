@@ -1,0 +1,424 @@
+<script setup lang="ts">
+// One guided request card: state badge, kind/host label, phase/attempt/retry
+// countdown, collapsible frozen request body and raw artifact JSON, editable
+// artifact draft before Accept with inline JSON parse errors, per-state
+// actions (Accept/Dismiss/Retry/Cancel) with visible disabled reasons, inline
+// guided_invalid diagnostics, and inline human errors with copyable ids.
+import { computed, onBeforeUnmount, ref } from 'vue';
+import UAlert from '@nuxt/ui/components/Alert.vue';
+import UBadge from '@nuxt/ui/components/Badge.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
+import UFormField from '@nuxt/ui/components/FormField.vue';
+import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import { copyToClipboard } from '@/components/context/context-helpers';
+import { icons } from '@/design/icons';
+import GuidedDiagnostics from './GuidedDiagnostics.vue';
+import {
+  computeGuidedAcceptBlockReason,
+  computeGuidedRetryBlockReason,
+  guidedRequestStateColor,
+  guidedRequestStateLabel,
+  guidedRetryCountdownLabel,
+} from '@/stores/guided-helpers';
+import { formatUiErrorMeta } from '@/stores/helpers';
+import type { GuidedRequest } from '@/stores/guided';
+
+const props = defineProps<{
+  request: GuidedRequest;
+  nowMs: number;
+  hasLiveRequest: boolean;
+  hostBound: boolean;
+  hostMatches: boolean;
+}>();
+
+const emit = defineEmits<{
+  accept: [requestId: string];
+  dismiss: [requestId: string];
+  retry: [requestId: string];
+  cancel: [requestId: string];
+  'update-draft': [requestId: string, text: string];
+}>();
+
+const isLive = computed(
+  () => props.request.state === 'queued' || props.request.state === 'running',
+);
+const isDone = computed(() => props.request.state === 'done');
+const canShowRetry = computed(
+  () => props.request.state === 'error' || props.request.state === 'cancelled',
+);
+
+const kindLabel = computed(() => {
+  const kind = props.request.kind || 'guided';
+  return kind.charAt(0).toUpperCase() + kind.slice(1);
+});
+
+const hostLabel = computed(() => {
+  const host = props.request.host;
+  if (!host) return 'No bound host';
+  const label = host.hostKind === 'universe' ? 'Universe' : 'Character';
+  return `${label} ${host.hostId}`;
+});
+
+const stateLabel = computed(() => guidedRequestStateLabel(props.request.state));
+const stateColor = computed(() => guidedRequestStateColor(props.request.state));
+
+const progressText = computed(() => {
+  const request = props.request;
+  if (request.state === 'queued') {
+    return request.retryAfter && request.retryAfter > 0
+      ? 'Waiting to retry...'
+      : 'Queued, waiting to start...';
+  }
+  if (request.state === 'running') {
+    if (request.phase) return `Phase: ${request.phase}`;
+    if (request.retryAfter && request.retryAfter > 0) return 'Retrying...';
+    return 'Generating...';
+  }
+  return '';
+});
+
+const attemptLabel = computed(() => {
+  const attempt = props.request.retryAttempt;
+  if (attempt === null || attempt <= 1) return '';
+  return `Attempt ${attempt}`;
+});
+
+const retryCountdown = computed(() => {
+  if (!isLive.value) return null;
+  if (props.request.retryAfter !== null && props.request.retryAfter > 0) {
+    return guidedRetryCountdownLabel(props.request.retryAtMs, props.nowMs) ?? 'Retrying...';
+  }
+  return null;
+});
+
+const frozenBodyJson = computed(() => {
+  if (!props.request.frozenBody) return 'Request body unavailable for this recovered job.';
+  return JSON.stringify(props.request.frozenBody, null, 2);
+});
+
+const acceptBlock = computed(() =>
+  computeGuidedAcceptBlockReason(props.request, {
+    hasBoundHost: props.hostBound,
+    hostMatches: props.hostMatches,
+  }),
+);
+
+const retryBlock = computed(() =>
+  computeGuidedRetryBlockReason(props.request, props.hasLiveRequest),
+);
+
+const dismissBlock = computed(() =>
+  isLive.value
+    ? { code: 'live', message: 'Cancel the active request before dismissing its card.' }
+    : null,
+);
+
+const draftEditable = computed(
+  () => isDone.value && props.hostBound && props.hostMatches,
+);
+
+const frozenOpen = ref(false);
+const rawOpen = ref(false);
+
+function setFrozenOpen(value: boolean): void {
+  frozenOpen.value = value === true;
+}
+
+function setRawOpen(value: boolean): void {
+  rawOpen.value = value === true;
+}
+
+function onDraftInput(value: unknown): void {
+  emit('update-draft', props.request.id, typeof value === 'string' ? value : '');
+}
+
+const cardError = computed(() =>
+  props.request.error && !props.request.diagnostics ? props.request.error : null,
+);
+const cardErrorMeta = computed(() => formatUiErrorMeta(cardError.value));
+
+function copyRequestId(): void {
+  const requestId = cardErrorMeta.value?.requestId;
+  if (requestId) void copyValue('Request id', requestId);
+}
+
+const copyFeedback = ref('');
+let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function copyValue(label: string, value: string): Promise<void> {
+  const ok = await copyToClipboard(value);
+  copyFeedback.value = ok ? `${label} copied` : `Unable to copy ${label.toLowerCase()}`;
+  if (feedbackTimer !== null) clearTimeout(feedbackTimer);
+  feedbackTimer = setTimeout(() => {
+    feedbackTimer = null;
+    copyFeedback.value = '';
+  }, 2000);
+}
+
+onBeforeUnmount(() => {
+  if (feedbackTimer !== null) {
+    clearTimeout(feedbackTimer);
+    feedbackTimer = null;
+  }
+});
+</script>
+
+<template>
+  <article
+    :data-guided-request="props.request.id"
+    :data-guided-request-state="props.request.state"
+    :data-guided-request-kind="props.request.kind"
+    class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-2"
+    :aria-label="`${kindLabel} guided request`"
+  >
+    <div class="flex flex-wrap items-start justify-between gap-2">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <span class="text-sm font-medium text-highlighted" data-guided-card-kind>
+          {{ kindLabel }}
+        </span>
+        <UBadge
+          :label="stateLabel"
+          :color="stateColor"
+          variant="subtle"
+          size="sm"
+          data-guided-card-state
+        />
+        <UBadge
+          v-if="props.request.accepted"
+          label="Accepted"
+          color="success"
+          variant="subtle"
+          size="sm"
+          data-guided-card-accepted
+        />
+        <UBadge
+          v-if="props.request.recovered"
+          label="Recovered"
+          color="neutral"
+          variant="subtle"
+          size="sm"
+          data-guided-card-recovered
+        />
+      </div>
+      <span
+        data-guided-card-host
+        class="text-meta text-muted"
+      >
+        {{ hostLabel }}
+      </span>
+    </div>
+
+    <div
+      v-if="isLive"
+      class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted"
+    >
+      <span v-if="progressText" data-guided-card-progress role="status">{{ progressText }}</span>
+      <span v-if="attemptLabel" data-guided-card-attempt>{{ attemptLabel }}</span>
+      <span v-if="retryCountdown" data-guided-card-retry-countdown>{{ retryCountdown }}</span>
+    </div>
+
+    <div
+      v-if="props.request.responseId || props.request.finishReason"
+      class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted"
+      data-guided-card-outcome
+    >
+      <span v-if="props.request.responseId" data-guided-card-response-id>
+        Response: {{ props.request.responseId }}
+      </span>
+      <span v-if="props.request.finishReason" data-guided-card-finish-reason>
+        Finish: {{ props.request.finishReason }}
+      </span>
+    </div>
+
+    <UCollapsible :open="frozenOpen" @update:open="setFrozenOpen">
+      <template v-slot:default="{ open }">
+        <UButton
+          data-guided-card-frozen-toggle
+          :icon="open ? icons.chevronDown : icons.chevronRight"
+          :label="open ? 'Hide request body' : 'Show request body'"
+          :aria-expanded="open"
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          class="self-start touch-target"
+        />
+      </template>
+      <template #content>
+        <pre
+          data-guided-card-frozen-body
+          class="m-0 mt-1 min-w-0 whitespace-pre-wrap break-words rounded-md border border-default bg-muted p-2 font-mono text-meta text-toned"
+        >{{ frozenBodyJson }}</pre>
+      </template>
+    </UCollapsible>
+
+    <div v-if="props.request.rawJson" class="flex min-w-0 flex-col gap-2">
+      <UCollapsible :open="rawOpen" @update:open="setRawOpen">
+        <template v-slot:default="{ open }">
+          <UButton
+            data-guided-card-raw-toggle
+            :icon="open ? icons.chevronDown : icons.chevronRight"
+            :label="open ? 'Hide raw result JSON' : 'Show raw result JSON'"
+            :aria-expanded="open"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="self-start touch-target"
+          />
+        </template>
+        <template #content>
+          <pre
+            data-guided-card-raw-json
+            class="m-0 mt-1 min-w-0 whitespace-pre-wrap break-words rounded-md border border-default bg-muted p-2 font-mono text-meta text-toned"
+          >{{ props.request.rawJson }}</pre>
+        </template>
+      </UCollapsible>
+
+      <UFormField
+        label="Artifact JSON (editable before Accept)"
+        :help="
+          draftEditable
+            ? 'Edit the artifact JSON, then Accept to store the parsed result for Finish.'
+            : 'Editing is available for completed results bound to the active host.'
+        "
+      >
+        <UTextarea
+          data-guided-card-draft
+          :model-value="props.request.draftJson"
+          :rows="8"
+          :disabled="!draftEditable"
+          class="w-full font-mono text-meta"
+          @update:model-value="onDraftInput"
+        />
+      </UFormField>
+      <p
+        v-if="props.request.draftError"
+        data-guided-card-json-error
+        class="m-0 text-meta text-error"
+        role="alert"
+      >
+        {{ props.request.draftError }}
+      </p>
+    </div>
+
+    <GuidedDiagnostics
+      v-if="props.request.diagnostics"
+      :details="props.request.diagnostics"
+    />
+
+    <div
+      v-if="cardErrorMeta"
+      data-guided-card-error
+      class="flex min-w-0 flex-col gap-1"
+    >
+      <UAlert
+        color="error"
+        variant="subtle"
+        :title="cardErrorMeta.message"
+        role="alert"
+      />
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted">
+        <span v-if="cardErrorMeta.code" data-guided-card-error-code>
+          Code: {{ cardErrorMeta.code }}
+        </span>
+        <span v-if="cardErrorMeta.requestId" data-guided-card-error-request-id>
+          Request ID: {{ cardErrorMeta.requestId }}
+        </span>
+        <UButton
+          v-if="cardErrorMeta.requestId"
+          data-guided-card-copy-request-id
+          :icon="icons.copy"
+          label="Copy request id"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          class="touch-target"
+          @click="copyRequestId"
+        />
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <UButton
+        data-guided-card-accept
+        label="Accept"
+        size="xs"
+        color="primary"
+        variant="solid"
+        class="touch-target"
+        :disabled="acceptBlock !== null"
+        :aria-describedby="acceptBlock ? `${props.request.id}-accept-reason` : undefined"
+        @click="emit('accept', props.request.id)"
+      />
+      <UButton
+        v-if="canShowRetry"
+        data-guided-card-retry
+        :icon="icons.refreshCw"
+        label="Retry"
+        size="xs"
+        color="neutral"
+        variant="outline"
+        class="touch-target"
+        :disabled="retryBlock !== null"
+        :aria-describedby="retryBlock ? `${props.request.id}-retry-reason` : undefined"
+        @click="emit('retry', props.request.id)"
+      />
+      <UButton
+        data-guided-card-dismiss
+        label="Dismiss"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        class="touch-target"
+        :disabled="dismissBlock !== null"
+        :aria-describedby="dismissBlock ? `${props.request.id}-dismiss-reason` : undefined"
+        @click="emit('dismiss', props.request.id)"
+      />
+      <UButton
+        v-if="isLive"
+        data-guided-card-cancel
+        label="Cancel"
+        size="xs"
+        color="error"
+        variant="outline"
+        class="touch-target"
+        @click="emit('cancel', props.request.id)"
+      />
+    </div>
+
+    <div class="flex min-w-0 flex-col gap-1">
+      <p
+        v-if="acceptBlock"
+        :id="`${props.request.id}-accept-reason`"
+        data-guided-card-accept-reason
+        class="m-0 text-meta text-muted"
+      >
+        {{ acceptBlock.message }}
+      </p>
+      <p
+        v-if="canShowRetry && retryBlock"
+        :id="`${props.request.id}-retry-reason`"
+        data-guided-card-retry-reason
+        class="m-0 text-meta text-muted"
+      >
+        {{ retryBlock.message }}
+      </p>
+      <p
+        v-if="dismissBlock"
+        :id="`${props.request.id}-dismiss-reason`"
+        data-guided-card-dismiss-reason
+        class="m-0 text-meta text-muted"
+      >
+        {{ dismissBlock.message }}
+      </p>
+      <span
+        v-if="copyFeedback"
+        data-guided-card-copy-feedback
+        class="text-meta text-muted"
+        role="status"
+      >
+        {{ copyFeedback }}
+      </span>
+    </div>
+  </article>
+</template>

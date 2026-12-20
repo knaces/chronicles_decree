@@ -1,0 +1,855 @@
+<script setup lang="ts">
+// Chat workspace frame (/chat/:id): symmetric left/right PanelRegions over the
+// single surface registry (tab bodies are the registered surfaces, lazily
+// mounted per visited tab and kept alive across tab switch/collapse/popout so
+// dock restores state), center column (Context Bar or Search strip -> Stale
+// banner -> Chat History header -> single-scroll ChatTimeline -> ChatComposer),
+// deduped live-region announcements for generation start/finish/fail, and
+// chat timeline hotkeys dispatched from the shared shortcut registry.
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import type { Ref } from 'vue';
+import USlideover from '@nuxt/ui/components/Slideover.vue';
+import PanelRegion from '@/components/container/PanelRegion.vue';
+import type { SurfaceTab } from '@/components/container/types';
+import SurfaceHost from '@/surfaces/SurfaceHost.vue';
+import ChatComposer from '@/components/chat/ChatComposer.vue';
+import ChatContextBar from '@/components/chat/ChatContextBar.vue';
+import ChatHistoryHeader from '@/components/chat/ChatHistoryHeader.vue';
+import ChatTimeline from '@/components/chat/ChatTimeline.vue';
+import SearchStrip from '@/components/chat/SearchStrip.vue';
+import StaleBanner from '@/components/chat/StaleBanner.vue';
+import { modalDialogOpen } from '@/app/hotkeys';
+import { useChatPanelDrawer, restoreClosedDrawerFocus } from '@/components/chat/chat-panel-drawer';
+import { useChatWorkspacePanels } from '@/composables/chatWorkspace';
+import { useHotkeys } from '@/composables/hotkeys';
+import { useLiveAnnouncement } from '@/composables/use-live-announcement';
+import { DEDUPE_CAP, markBounded, pruneAbsent } from '@/shared/dedupe';
+import { useChatStore, useChatWorkspaceStore } from '@/stores';
+import type { ChatPanelSide, PanelLayout } from '@/stores';
+
+const props = defineProps<{ chatId: string }>();
+
+const chat = useChatStore();
+const workspace = useChatWorkspaceStore();
+const panelsApi = useChatWorkspacePanels();
+
+const {
+  isNarrow,
+  drawerSide,
+  openDrawer,
+  closeDrawer,
+} = useChatPanelDrawer();
+const panelSides: readonly ChatPanelSide[] = ['left', 'right'];
+
+interface TimelineHandle {
+  jumpToLatest?: () => void;
+  stepTurn?: (delta: -1 | 1) => void;
+  stepVariant?: (delta: -1 | 1) => void;
+  loadOlder?: () => void | Promise<void>;
+  /** Capability exposed by ChatTimeline so navigation shortcuts stay inert. */
+  hasTurns?: boolean;
+  canStepVariant?: (delta: -1 | 1) => boolean;
+}
+
+const timelineRef = ref<TimelineHandle | null>(null);
+
+// --- Panels ---------------------------------------------------------------
+
+const panels = computed(() => workspace.panelsFor(props.chatId));
+const left = computed(() => panels.value.left);
+const right = computed(() => panels.value.right);
+const leftTabs = computed(() => panelsApi.sideTabs(props.chatId, 'left'));
+const rightTabs = computed(() => panelsApi.sideTabs(props.chatId, 'right'));
+const availableTabs = computed(() => panelsApi.availableTabs(props.chatId));
+const leftPopped = computed(() => workspace.panelPopped(props.chatId, 'left'));
+const rightPopped = computed(() => workspace.panelPopped(props.chatId, 'right'));
+
+// Lazy visited tab bodies per side: added on first activation, pruned when a
+// tab is closed, reset when the chat changes; kept mounted (v-show) across
+// tab switch, collapse, popout and dock.
+const leftVisited = ref<string[]>([]);
+const rightVisited = ref<string[]>([]);
+
+function syncVisited(visited: Ref<string[]>, layout: PanelLayout): void {
+  const allowed = new Set(layout.tabs);
+  const next = visited.value.filter((id) => allowed.has(id));
+  if (layout.active && allowed.has(layout.active) && !next.includes(layout.active)) {
+    next.push(layout.active);
+  }
+  const current = visited.value;
+  if (next.length !== current.length || next.some((id, index) => id !== current[index])) {
+    visited.value = next;
+  }
+}
+
+watch(
+  () => props.chatId,
+  (_id, previousId) => {
+    leftVisited.value = [];
+    rightVisited.value = [];
+    // Chat context changed: close the drawer without restoring the old chat's trigger.
+    if (previousId !== undefined) closeDrawer({ restoreFocus: false });
+  },
+  { immediate: true },
+);
+
+// Ephemeral drawers are viewport-specific: wide mode restores the persisted
+// inline panels exactly and clears any local drawer state (including stale
+// state from a narrow toggle opened while this workspace was still loading).
+// Only a narrow -> wide resize restores focus to the saved trigger/fallback;
+// initial wide mount clears stale state silently.
+watch(
+  isNarrow,
+  (narrow, wasNarrow) => {
+    if (narrow) return;
+    closeDrawer({ restoreFocus: wasNarrow === true });
+  },
+  { immediate: true },
+);
+
+watch(
+  [() => props.chatId, () => left.value.tabs.join('|'), () => left.value.active],
+  () => syncVisited(leftVisited, left.value),
+  { immediate: true },
+);
+
+watch(
+  [() => props.chatId, () => right.value.tabs.join('|'), () => right.value.active],
+  () => syncVisited(rightVisited, right.value),
+  { immediate: true },
+);
+
+function onPanelActive(side: ChatPanelSide, surfaceId: string): void {
+  workspace.setPanelActive(props.chatId, side, surfaceId);
+}
+// --- Narrow overlay drawers (vendor USlideover; ephemeral local state) ------
+
+function panelLayoutFor(side: ChatPanelSide): PanelLayout {
+  return side === 'left' ? left.value : right.value;
+}
+
+function drawerTabsFor(side: ChatPanelSide): SurfaceTab[] {
+  return side === 'left' ? leftTabs.value : rightTabs.value;
+}
+
+function drawerVisitedFor(side: ChatPanelSide): string[] {
+  return side === 'left' ? leftVisited.value : rightVisited.value;
+}
+
+function drawerPoppedFor(side: ChatPanelSide): boolean {
+  return side === 'left' ? leftPopped.value : rightPopped.value;
+}
+
+function drawerTitleFor(side: ChatPanelSide): string {
+  const layout = panelLayoutFor(side);
+  const tabs = drawerTabsFor(side);
+  const active = tabs.find((tab) => tab.id === layout.active) ?? tabs[0];
+  return active?.label ?? (side === 'left' ? 'Left panel' : 'Right panel');
+}
+
+type SlideoverContentProps = NonNullable<InstanceType<typeof USlideover>['$props']['content']>;
+
+function drawerContent(side: ChatPanelSide): SlideoverContentProps {
+  // Vendor `content` forwards to the Reka DialogContent root; the data-* marker
+  // lets the shared modal guard exempt this panel drawer for rail toggles.
+  return { 'data-panel-drawer': side } as unknown as SlideoverContentProps;
+}
+
+function onDrawerOpenChange(side: ChatPanelSide, open: boolean): void {
+  if (open) {
+    if (drawerSide.value !== side) openDrawer(side);
+    return;
+  }
+  if (drawerSide.value === side) closeDrawer();
+}
+function onDrawerAfterLeave(side: ChatPanelSide): void {
+  restoreClosedDrawerFocus(side);
+}
+function onAddTab(side: ChatPanelSide, surfaceId: string): void {
+  workspace.addPanelTab(props.chatId, side, surfaceId);
+}
+function onCloseTab(side: ChatPanelSide, surfaceId: string): void {
+  workspace.closePanelTab(props.chatId, side, surfaceId);
+}
+function onMoveTab(side: ChatPanelSide, surfaceId: string): void {
+  workspace.movePanelTab(props.chatId, side, surfaceId);
+}
+function onPanelWidth(side: ChatPanelSide, width: number): void {
+  workspace.setPanelWidth(props.chatId, side, width);
+}
+function onTogglePanel(side: ChatPanelSide): void {
+  workspace.togglePanel(props.chatId, side);
+}
+function onPopout(side: ChatPanelSide): void {
+  panelsApi.popoutPanel(props.chatId, side);
+}
+function onFocus(side: ChatPanelSide): void {
+  panelsApi.focusPanel(props.chatId, side);
+}
+function onDock(side: ChatPanelSide): void {
+  panelsApi.dockPanel(props.chatId, side);
+}
+
+// --- Search strip / selection ---------------------------------------------
+
+const searchOpen = computed(() => Boolean(workspace.searchOpen));
+const searchInitialQuery = computed(() => workspace.searchInitialQuery ?? '');
+
+function closeSearch(): void {
+  workspace.closeSearch();
+}
+
+function onComposerSearch(query: string): void {
+  workspace.openSearch(props.chatId, query);
+}
+
+const selectionMode = computed(() => Boolean(workspace.selectionMode));
+const selectedIds = computed<string[]>(() => workspace.selectedIds ?? []);
+
+function setSelectionMode(value: boolean): void {
+  workspace.setSelectionMode(value);
+}
+
+// --- Timeline wiring ------------------------------------------------------
+
+function onJumpLatest(): void {
+  timelineRef.value?.jumpToLatest?.();
+}
+
+function onLoadOlder(): void {
+  // ChatTimeline owns older-history loading (prepend gate + anchor).
+  void timelineRef.value?.loadOlder?.();
+}
+
+// --- Live-region announcements (per-job settled outcomes; never per token) --
+//
+// One watcher reads a derived snapshot of every signal that can settle a text
+// job (job/active job state, committed rows keyed by meta.job_id, stop phase,
+// error notice) so same-flush mutations settle in one pass independent of
+// watcher registration order. Per-job outcome precedence:
+// error (sticky) > stop + committed written text > stop/cancelled >
+// committed > finished. Start/stop-request messages are transient pre-outcome
+// announcements and never consume the job outcome. Each job outcome is
+// announced once; jobs settle independently while another generation remains
+// active. Dedupe sets are bounded LRU sets cleared on chat switch/disposal.
+
+type OutcomeKind = 'error' | 'stopped-kept' | 'stopped' | 'committed' | 'finished';
+
+const OUTCOME_RANK: Record<OutcomeKind, number> = {
+  finished: 1,
+  committed: 2,
+  stopped: 3,
+  'stopped-kept': 4,
+  error: 5,
+};
+
+interface OutcomeJobSignal {
+  id: string;
+  state: string;
+  errorMessage: string;
+}
+
+interface OutcomeSnapshot {
+  chatId: string | null;
+  generating: boolean;
+  activeJobId: string | null;
+  jobs: OutcomeJobSignal[];
+  commits: Map<string, boolean>;
+  stopPhase: boolean;
+  errorNotice: { jobId: string; message: string } | null;
+}
+
+const { message: announcement, announce, clear: clearAnnouncement } = useLiveAnnouncement();
+
+const observedJobIds = new Set<string>();
+const startedJobIds = new Set<string>();
+const stoppingJobIds = new Set<string>();
+const stopRequestedJobIds = new Set<string>();
+const outcomeJobIds = new Set<string>();
+let liveJobIds = new Set<string>();
+let attributedJobId: string | null = null;
+let pendingGenerationStarted = false;
+let generating = false;
+let initializedForChat = false;
+let currentChatId: string | null = null;
+
+function rememberJobId(set: Set<string>, jobId: string | null | undefined): void {
+  if (!jobId) return;
+  markBounded(set, jobId, DEDUPE_CAP);
+}
+
+function firstJobId(ids: ReadonlySet<string>): string | null {
+  for (const id of ids) return id;
+  return null;
+}
+
+function jobIdOf(value: unknown): string | null {
+  if (!value || typeof value !== 'object') return null;
+  const id = (value as { id?: unknown }).id;
+  return typeof id === 'string' && id.length > 0 ? id : null;
+}
+
+function jobErrorMessageOf(value: unknown): string {
+  const raw =
+    value && typeof value === 'object' ? (value as { error?: unknown }).error : undefined;
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw : 'Generation failed';
+}
+
+function textJobSignals(): OutcomeJobSignal[] {
+  const raw = chat.textJobs;
+  const list = Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
+  const byId = new Map<string, OutcomeJobSignal>();
+  for (const job of list) {
+    const id = jobIdOf(job);
+    if (!id) continue;
+    byId.set(id, {
+      id,
+      state: String(job.state ?? ''),
+      errorMessage: jobErrorMessageOf(job),
+    });
+  }
+  const active = chat.activeTextJob;
+  const activeId = jobIdOf(active);
+  if (activeId && !byId.has(activeId)) {
+    byId.set(activeId, {
+      id: activeId,
+      state: String((active as { state?: unknown }).state ?? ''),
+      errorMessage: jobErrorMessageOf(active),
+    });
+  }
+  return [...byId.values()];
+}
+
+// Commit rows carry `meta.job_id`; announce once per job id (never per row or
+// token), only for jobs observed in this workspace (ignores load history).
+function committedJobSignals(): Map<string, boolean> {
+  const map = new Map<string, boolean>();
+  for (const row of chat.rows ?? []) {
+    const meta = row.meta as { job_id?: unknown } | undefined;
+    const jobId = typeof meta?.job_id === 'string' ? meta.job_id.trim() : '';
+    if (!jobId) continue;
+    const hasText = typeof row.text === 'string' && row.text.trim().length > 0;
+    map.set(jobId, (map.get(jobId) ?? false) || hasText);
+  }
+  return map;
+}
+
+const outcomeSnapshot = computed<OutcomeSnapshot>(() => {
+  const activeJob = jobIdOf(chat.activeTextJob);
+  const notice = chat.jobErrorNotice as { jobId?: unknown; message?: unknown } | null | undefined;
+  const noticeJobId =
+    typeof notice?.jobId === 'string' && notice.jobId.length > 0 ? notice.jobId : '';
+  const phase = String(chat.composerPhase ?? 'idle');
+  return {
+    chatId: typeof chat.activeChatId === 'string' ? chat.activeChatId : null,
+    generating: Boolean(chat.isGenerating || chat.activeTextJob),
+    activeJobId: activeJob,
+    jobs: textJobSignals(),
+    commits: committedJobSignals(),
+    stopPhase: phase === 'stopping' || phase === 'stop_and_send_pending',
+    errorNotice: noticeJobId
+      ? {
+          jobId: noticeJobId,
+          message:
+            typeof notice?.message === 'string' && notice.message.length > 0
+              ? notice.message
+              : 'Generation failed',
+        }
+      : null,
+  };
+});
+
+function liveJobIdsFor(snap: OutcomeSnapshot): Set<string> {
+  const live = new Set<string>();
+  for (const job of snap.jobs) {
+    if (job.state === 'queued' || job.state === 'running') live.add(job.id);
+  }
+  if (snap.activeJobId) live.add(snap.activeJobId);
+  return live;
+}
+
+function resetOutcomeTracking(): void {
+  observedJobIds.clear();
+  startedJobIds.clear();
+  stoppingJobIds.clear();
+  stopRequestedJobIds.clear();
+  outcomeJobIds.clear();
+  liveJobIds = new Set<string>();
+  attributedJobId = null;
+  pendingGenerationStarted = false;
+  generating = false;
+  initializedForChat = false;
+  currentChatId = null;
+  clearAnnouncement();
+}
+
+// Seed the session at mount/chat switch so existing live/terminal jobs and
+// loaded history rows never replay announcements.
+function seedOutcomeTracking(snap: OutcomeSnapshot): void {
+  const live = liveJobIdsFor(snap);
+  for (const job of snap.jobs) {
+    if (live.has(job.id) || job.state === 'running' || job.state === 'queued') {
+      rememberJobId(observedJobIds, job.id);
+      rememberJobId(startedJobIds, job.id);
+    } else if (job.state === 'done' || job.state === 'cancelled' || job.state === 'error') {
+      rememberJobId(observedJobIds, job.id);
+      rememberJobId(outcomeJobIds, job.id);
+    }
+  }
+  for (const id of live) {
+    rememberJobId(observedJobIds, id);
+    rememberJobId(startedJobIds, id);
+  }
+  if (snap.activeJobId) {
+    rememberJobId(observedJobIds, snap.activeJobId);
+    rememberJobId(startedJobIds, snap.activeJobId);
+  }
+  if (snap.errorNotice) {
+    rememberJobId(observedJobIds, snap.errorNotice.jobId);
+    rememberJobId(outcomeJobIds, snap.errorNotice.jobId);
+  }
+  for (const id of snap.commits.keys()) {
+    if (observedJobIds.has(id)) rememberJobId(outcomeJobIds, id);
+  }
+  liveJobIds = live;
+  attributedJobId = snap.activeJobId ?? firstJobId(live);
+  generating = snap.generating;
+  pendingGenerationStarted = snap.generating && !snap.activeJobId && live.size === 0;
+}
+
+function processOutcomeSnapshot(snap: OutcomeSnapshot): void {
+  const previousLive = new Set(liveJobIds);
+  const previousGenerating = generating;
+  const currentLive = liveJobIdsFor(snap);
+  const jobsById = new Map<string, OutcomeJobSignal>();
+  for (const job of snap.jobs) jobsById.set(job.id, job);
+
+  const currentJobIds = new Set<string>(jobsById.keys());
+  if (snap.activeJobId) currentJobIds.add(snap.activeJobId);
+
+  // Observe only live/active/errored jobs and ids already tracked in this
+  // workspace; historical terminal jobs and loaded commit rows stay ignored.
+  for (const job of snap.jobs) {
+    if (currentLive.has(job.id) || job.state === 'error' || observedJobIds.has(job.id)) {
+      rememberJobId(observedJobIds, job.id);
+    }
+  }
+  if (snap.activeJobId) rememberJobId(observedJobIds, snap.activeJobId);
+  if (snap.errorNotice) rememberJobId(observedJobIds, snap.errorNotice.jobId);
+
+  const generationJobId = snap.activeJobId ?? firstJobId(currentLive);
+  if (generationJobId) attributedJobId = generationJobId;
+  const stopTargetId = snap.stopPhase ? (generationJobId ?? attributedJobId) : null;
+  if (stopTargetId) {
+    rememberJobId(observedJobIds, stopTargetId);
+    rememberJobId(stopRequestedJobIds, stopTargetId);
+  }
+
+  const candidateIds = new Set<string>();
+  for (const id of currentJobIds) {
+    if (observedJobIds.has(id)) candidateIds.add(id);
+  }
+  for (const id of observedJobIds) {
+    if (
+      snap.commits.has(id) ||
+      previousLive.has(id) ||
+      currentLive.has(id) ||
+      stopRequestedJobIds.has(id) ||
+      snap.errorNotice?.jobId === id
+    ) {
+      candidateIds.add(id);
+    }
+  }
+
+  const generatingEnded = previousGenerating && !snap.generating;
+  const pendingOutcomes: Array<{ id: string; kind: OutcomeKind; message: string }> = [];
+
+  for (const id of candidateIds) {
+    if (outcomeJobIds.has(id)) continue;
+    const job = jobsById.get(id);
+    const state = job?.state ?? '';
+    const liveNow = currentLive.has(id);
+    const wasLive = previousLive.has(id);
+    const notice = snap.errorNotice?.jobId === id ? snap.errorNotice : null;
+    const errored = Boolean(notice) || state === 'error';
+    let errorMessage = '';
+    if (notice) errorMessage = notice.message;
+    else if (state === 'error') errorMessage = job?.errorMessage ?? 'Generation failed';
+    const cancelled = state === 'cancelled';
+    const stopRequested = stopRequestedJobIds.has(id) || cancelled;
+    const committed = snap.commits.has(id);
+    const committedText = snap.commits.get(id) === true;
+    let finished = wasLive && !liveNow;
+    if (!finished && generatingEnded && attributedJobId === id && !liveNow) finished = true;
+    if (!finished && state === 'done' && wasLive) finished = true;
+
+    let kind: OutcomeKind | null = null;
+    let message = '';
+    if (errored) {
+      kind = 'error';
+      message = `Generation failed: ${errorMessage}`;
+    } else if (stopRequested && committed && committedText) {
+      kind = 'stopped-kept';
+      message = 'Generation stopped; written text kept';
+    } else if (stopRequested && (cancelled || committed || !liveNow)) {
+      kind = 'stopped';
+      message = 'Generation stopped';
+    } else if (committed) {
+      kind = 'committed';
+      message = 'Response committed';
+    } else if (finished) {
+      kind = 'finished';
+      message = 'Generation finished';
+    }
+    if (kind) pendingOutcomes.push({ id, kind, message });
+  }
+
+  const outcomeThisFlush = new Set(pendingOutcomes.map((entry) => entry.id));
+  const transientMessages: string[] = [];
+
+  const startCandidates = new Set<string>(currentLive);
+  if (generationJobId) startCandidates.add(generationJobId);
+  if (startCandidates.size > 0) {
+    for (const id of startCandidates) {
+      if (outcomeJobIds.has(id) || outcomeThisFlush.has(id)) continue;
+      if (startedJobIds.has(id)) continue;
+      if (pendingGenerationStarted && id === generationJobId) {
+        rememberJobId(startedJobIds, id);
+        pendingGenerationStarted = false;
+        continue;
+      }
+      transientMessages.push('Generation started');
+      rememberJobId(startedJobIds, id);
+    }
+  } else if (snap.generating && !pendingGenerationStarted) {
+    transientMessages.push('Generation started');
+    pendingGenerationStarted = true;
+  }
+
+  if (
+    stopTargetId &&
+    !outcomeJobIds.has(stopTargetId) &&
+    !outcomeThisFlush.has(stopTargetId) &&
+    !stoppingJobIds.has(stopTargetId)
+  ) {
+    transientMessages.push('Stopping generation');
+    rememberJobId(stoppingJobIds, stopTargetId);
+  }
+
+  pendingOutcomes.sort((a, b) => {
+    const rank = OUTCOME_RANK[a.kind] - OUTCOME_RANK[b.kind];
+    if (rank !== 0) return rank;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+  const outcomeMessages: string[] = [];
+  for (const entry of pendingOutcomes) {
+    rememberJobId(outcomeJobIds, entry.id);
+    stopRequestedJobIds.delete(entry.id);
+    outcomeMessages.push(entry.message);
+  }
+  // Generation run with no job id at all (pending send start then end):
+  // finish the anonymous run without consuming any job outcome.
+  if (
+    generatingEnded &&
+    outcomeMessages.length === 0 &&
+    startCandidates.size === 0 &&
+    !attributedJobId &&
+    pendingGenerationStarted
+  ) {
+    outcomeMessages.push('Generation finished');
+  }
+
+  for (const message of transientMessages) announce(message);
+  for (const message of outcomeMessages) announce(message);
+
+  liveJobIds = currentLive;
+  if (!snap.generating) {
+    pendingGenerationStarted = false;
+    attributedJobId = currentLive.size > 0 ? firstJobId(currentLive) : null;
+  } else if (generationJobId) {
+    attributedJobId = generationJobId;
+  } else if (!attributedJobId && currentLive.size > 0) {
+    attributedJobId = firstJobId(currentLive);
+  }
+  generating = snap.generating;
+
+  const keep = new Set<string>([...currentJobIds, ...currentLive]);
+  if (snap.errorNotice) keep.add(snap.errorNotice.jobId);
+  pruneAbsent(observedJobIds, keep);
+  pruneAbsent(startedJobIds, keep);
+  pruneAbsent(stoppingJobIds, keep);
+  pruneAbsent(stopRequestedJobIds, keep);
+  pruneAbsent(outcomeJobIds, keep);
+}
+
+watch(
+  outcomeSnapshot,
+  (snap) => {
+    if (!initializedForChat) {
+      initializedForChat = true;
+      currentChatId = snap.chatId;
+      seedOutcomeTracking(snap);
+      return;
+    }
+    if (snap.chatId !== currentChatId) {
+      const nextChatId = snap.chatId;
+      resetOutcomeTracking();
+      initializedForChat = true;
+      currentChatId = nextChatId;
+      seedOutcomeTracking(snap);
+      return;
+    }
+    processOutcomeSnapshot(snap);
+  },
+  { immediate: true },
+);
+
+// --- Chat timeline hotkeys (registry scope 'chat') ---------------------------
+// Turn/variant shortcuts only become active when ChatTimeline reports a turn
+// or steppable variant; inactive or no-op keys leave the browser default
+// intact (Alt+Left/Right remain browser history navigation).
+
+function timelineHasTurns(): boolean {
+  return timelineRef.value?.hasTurns === true;
+}
+
+function canStepVariant(delta: -1 | 1): boolean {
+  return timelineRef.value?.canStepVariant?.(delta) === true;
+}
+
+function stepTurnShortcut(delta: -1 | 1): boolean {
+  const timeline = timelineRef.value;
+  if (!timeline || timeline.hasTurns !== true || typeof timeline.stepTurn !== 'function') {
+    return false;
+  }
+  timeline.stepTurn(delta);
+  return true;
+}
+
+function jumpToLatestShortcut(): boolean {
+  const timeline = timelineRef.value;
+  if (!timeline || timeline.hasTurns !== true || typeof timeline.jumpToLatest !== 'function') {
+    return false;
+  }
+  timeline.jumpToLatest();
+  return true;
+}
+
+function stepVariantShortcut(delta: -1 | 1): boolean {
+  const timeline = timelineRef.value;
+  if (!timeline || typeof timeline.stepVariant !== 'function' || !canStepVariant(delta)) {
+    return false;
+  }
+  timeline.stepVariant(delta);
+  return true;
+}
+
+useHotkeys(
+  {
+    'chat.prevTurn': {
+      active: timelineHasTurns,
+      handler: () => stepTurnShortcut(-1),
+    },
+    'chat.nextTurn': {
+      active: timelineHasTurns,
+      handler: () => stepTurnShortcut(1),
+    },
+    'chat.latestTurn': {
+      active: timelineHasTurns,
+      handler: () => jumpToLatestShortcut(),
+    },
+    'chat.prevVariant': {
+      active: () => canStepVariant(-1),
+      handler: () => stepVariantShortcut(-1),
+    },
+    'chat.nextVariant': {
+      active: () => canStepVariant(1),
+      handler: () => stepVariantShortcut(1),
+    },
+  },
+  {
+    scope: 'chat',
+    enabled: () => !modalDialogOpen(),
+  },
+);
+
+// --- Lifecycle ------------------------------------------------------------
+
+onBeforeUnmount(() => {
+  resetOutcomeTracking();
+  closeDrawer({ restoreFocus: false });
+  workspace.flushPendingWidths();
+});
+</script>
+
+<template>
+  <div data-chat-workspace class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+    <PanelRegion
+      v-if="!isNarrow"
+      side="left"
+      :tabs="leftTabs"
+      :active-id="left.active"
+      :width="left.width"
+      :collapsed="left.collapsed"
+      :popped="leftPopped"
+      :available-tabs="availableTabs"
+      data-panel-side="left"
+      @update:active-id="onPanelActive('left', $event)"
+      @update:width="onPanelWidth('left', $event)"
+      @toggle-collapse="onTogglePanel('left')"
+      @popout="onPopout('left')"
+      @focus="onFocus('left')"
+      @dock="onDock('left')"
+      @add-tab="onAddTab('left', $event)"
+      @close-tab="onCloseTab('left', $event)"
+      @move-tab="onMoveTab('left', $event)"
+    >
+      <div
+        data-panel-body="left"
+        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+      >
+        <SurfaceHost
+          v-for="surfaceId in leftVisited"
+          v-show="left.active === surfaceId && !left.collapsed && !leftPopped"
+          :key="surfaceId"
+          :surface-id="surfaceId"
+          :context="{ surfaceId, chatId }"
+          flow
+        />
+      </div>
+    </PanelRegion>
+
+    <div
+      data-chat-center
+      class="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <div
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-chat-announcements
+      >
+        {{ announcement }}
+      </div>
+
+      <SearchStrip
+        v-if="searchOpen"
+        :chat-id="chatId"
+        :initial-query="searchInitialQuery"
+        @close="closeSearch"
+      />
+      <ChatContextBar v-else :chat-id="chatId" />
+
+      <StaleBanner />
+
+      <ChatHistoryHeader
+        :chat-id="chatId"
+        @jump-latest="onJumpLatest"
+        @load-older="onLoadOlder"
+      />
+
+      <ChatTimeline
+        ref="timelineRef"
+        :selection-mode="selectionMode"
+        :selected-ids="selectedIds"
+        @toggle-select="workspace.toggleRow"
+      />
+
+      <ChatComposer
+        :selection-mode="selectionMode"
+        @update:selection-mode="setSelectionMode"
+        @open-search="onComposerSearch"
+      />
+    </div>
+
+    <PanelRegion
+      v-if="!isNarrow"
+      side="right"
+      :tabs="rightTabs"
+      :active-id="right.active"
+      :width="right.width"
+      :collapsed="right.collapsed"
+      :popped="rightPopped"
+      :available-tabs="availableTabs"
+      data-panel-side="right"
+      @update:active-id="onPanelActive('right', $event)"
+      @update:width="onPanelWidth('right', $event)"
+      @toggle-collapse="onTogglePanel('right')"
+      @popout="onPopout('right')"
+      @focus="onFocus('right')"
+      @dock="onDock('right')"
+      @add-tab="onAddTab('right', $event)"
+      @close-tab="onCloseTab('right', $event)"
+      @move-tab="onMoveTab('right', $event)"
+    >
+      <div
+        data-panel-body="right"
+        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+      >
+        <SurfaceHost
+          v-for="surfaceId in rightVisited"
+          v-show="right.active === surfaceId && !right.collapsed && !rightPopped"
+          :key="surfaceId"
+          :surface-id="surfaceId"
+          :context="{ surfaceId, chatId }"
+          flow
+        />
+      </div>
+    </PanelRegion>
+
+    <template v-if="isNarrow">
+      <USlideover
+        v-for="side in panelSides"
+        :key="`panel-drawer-${side}`"
+        :open="drawerSide === side"
+        :side="side"
+        :title="drawerTitleFor(side)"
+        :unmount-on-hide="false"
+        :content="drawerContent(side)"
+        @update:open="onDrawerOpenChange(side, $event)"
+        @after:leave="onDrawerAfterLeave(side)"
+      >
+        <template #content>
+          <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <PanelRegion
+              drawer
+              :side="side"
+              :tabs="drawerTabsFor(side)"
+              :active-id="panelLayoutFor(side).active"
+              :width="panelLayoutFor(side).width"
+              :collapsed="false"
+              :popped="drawerPoppedFor(side)"
+              :available-tabs="availableTabs"
+              :data-side="side"
+              :data-panel-side="side"
+              @update:active-id="onPanelActive(side, $event)"
+              @update:width="onPanelWidth(side, $event)"
+              @toggle-collapse="closeDrawer()"
+              @popout="onPopout(side)"
+              @focus="onFocus(side)"
+              @dock="onDock(side)"
+              @add-tab="onAddTab(side, $event)"
+              @close-tab="onCloseTab(side, $event)"
+              @move-tab="onMoveTab(side, $event)"
+            >
+              <div
+                :data-panel-body="side"
+                class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+              >
+                <SurfaceHost
+                  v-for="surfaceId in drawerVisitedFor(side)"
+                  v-show="panelLayoutFor(side).active === surfaceId && !drawerPoppedFor(side)"
+                  :key="surfaceId"
+                  :surface-id="surfaceId"
+                  :context="{ surfaceId, chatId }"
+                  flow
+                />
+              </div>
+            </PanelRegion>
+          </div>
+        </template>
+      </USlideover>
+    </template>
+  </div>
+</template>

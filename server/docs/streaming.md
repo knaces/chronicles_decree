@@ -28,22 +28,23 @@
 | `start` | job id, operation, ordered stages, reserved targets/positions | action's work started; stream log begins (no `queued` event) |
 | `commit` | canonical chat rows (id, position, parent, role, author, text, meta, turn ordinal) | rows written; replaces provisional state for those rows/positions (user boundary mid-stream, assistant/party rows at settlement) |
 | `delta` | stage/slot id, sequence, text | visible text increment; coalesced (~40 ms), flushed before commit/stage end/terminal |
+| `reasoning` | stage/slot id, sequence, text | provisional raw reasoning increment (never committed/stored/prompted); per-stage sequence independent of `delta`; coalesced (~40 ms), flushed before commit/stage end/terminal |
 | `retract` | stage/slot id, runes | remove N runes from the tail of the stage's provisional text; exact count accounts for flushed deltas |
-| `stage` | stage id, state `start|done|remove|error`, error/code when applicable | stage lifecycle; every `start` ends in exactly one `done`, `remove`, or `error` |
+| `stage` | stage id, state `start|done|remove|error`, error/code when applicable | stage lifecycle; every `start` ends in exactly one `done`, `remove`, or `error`; commit/stage terminal clears provisional text and reasoning |
 | `artifact` | kind + row (image row, guided result) | canonical artifact created/updated |
-| `snapshot` | job-local current state (stages, provisional text, committed rows, artifacts, last seq) | resume gap or terminal replay; client replaces job-local state |
+| `snapshot` | job-local current state (stages, provisional text, reasoning map, committed rows, artifacts, last seq) | resume gap or terminal replay; client replaces job-local state; terminal snapshots carry no reasoning |
 | `throttled` | attempt, retry-after, network flag | retry attempt before first delta; may precede `start` |
 | `job_done` | job id, outcome | terminal: completed |
 | `cancelled` | job id | terminal: cancelled |
 | `error` | error, code, details (e.g. `guided_invalid` raw tail; 422 mapping when pre-header/error envelope) | terminal: failed |
 
 - Exactly one terminal event per action/job; commits precede any event depending on them; `job_done` follows all stage/commit events. Unknown events are ignored by clients.
-- **Terminal replay shape:** an action/job that reached a terminal state without a live job (queued cancel, pre-start error, `job_lost` recovery, terminal action replay) synthesizes a minimal log of `snapshot` then the terminal event, both at seq 1; a finished live job replays its terminal snapshot and terminal event at the terminal seq (the synthetic snapshot is not a logged event and shares the terminal cursor seq; replay is idempotent and ignores the cursor at terminal state).
+- **Terminal replay shape:** an action/job that reached a terminal state without a live job (queued cancel, pre-start error, `job_lost` recovery, terminal action replay) synthesizes a minimal log of `snapshot` then the terminal event, both at seq 1; a finished live job replays its terminal snapshot and terminal event at the terminal seq (the synthetic snapshot is not a logged event and shares the terminal cursor seq; replay is idempotent and ignores the cursor at terminal state). Terminal snapshots and minimal synthetic logs carry no reasoning.
 - `commit` is authoritative: on `commit` the client replaces provisional text/rows with canonical row(s) and dedupes rows by id (snapshot/replay races are idempotent).
 
 ## Resume and cancellation
 
-- A dropped connection never cancels: the action/job continues. The initiator re-submits the same action (same `Idempotency-Key` and body) with `Last-Event-ID: <seq>`, or any client attaches with `GET /jobs/{jobID}/events` and `Last-Event-ID: <seq>`. Events after the cursor are replayed while retained; gap or terminal -> `snapshot` (plus terminal when applicable). A job lost to server restart returns a typed `job_lost` error before headers; the client resyncs from `GET /chats/{id}/state`.
+- A dropped connection never cancels: the action/job continues. The initiator re-submits the same action (same `Idempotency-Key` and body) with `Last-Event-ID: <seq>`, or any client attaches with `GET /jobs/{jobID}/events` and `Last-Event-ID: <seq>`. Events after the cursor are replayed while retained; gap or terminal -> `snapshot` (plus terminal when applicable; snapshot replaces job-local state including the per-stage reasoning map). A job lost to server restart returns a typed `job_lost` error before headers; the client resyncs from `GET /chats/{id}/state`.
 - Cancellation is an action: `{type:"cancel"}` submitted to the same owner action route. A client Stop aborts the local read (AbortController) and enqueues `cancel`; a plain transport abort only detaches. Cancel is idempotent; with no live action it is a no-op success; a queued action that never starts writes nothing; a running action settles (prefix commit, placeholders dropped, terminal events) before the next queued action runs.
 - Streams are projections of job/action state; they never own canonical state.
 
@@ -61,12 +62,13 @@
 - Action submission is the only way to start/steer/cancel LLM work; `cancel` is an action type on the same route (no separate cancel route).
 - One ordered event log per action/job; `commit` is canonical; streams never own state; `seq` monotonic and stable across retries.
 - Same idempotency key never creates a second action/job/turn across retries, reconnects, or restarts; queued actions behind a cancel start only after settlement.
-- Transport loss never cancels; cancellation is explicit and idempotent; delta coalescing preserves exact retraction counts and flushes before commit/stage end/terminal/cancel.
+- Transport loss never cancels; cancellation is explicit and idempotent; delta and reasoning coalescing flush before commit/stage end/terminal/cancel and preserve exact retraction counts.
+- Reasoning is provisional live-only state: never in `commit` rows, storage, prompt assembly/prefix cache, regex/action transforms, search, exports, or logs; memory-only with the job event log and dropped after terminal.
 
 ## Failure modes
 
 - Guard/conflict -> 409 naming the live action/job before headers (or an error event if streaming); nothing auto-cancelled.
-- Cancel with no live action -> idempotent no-op success; cancel race -> the terminal event reflects the winning transactional state; late deltas after terminal are dropped.
+- Cancel with no live action -> idempotent no-op success; cancel race -> the terminal event reflects the winning transactional state; late deltas/reasoning after terminal are dropped.
 - Subscriber lag past retention -> `snapshot` (replace, never merge); job lost to restart -> `job_lost`, resync via state snapshot.
 - Provider failure -> terminal `error` (or stage error then terminal); committed rows remain canonical.
 - Stream write failure -> subscriber detached; action/job continues; client resumes with cursor.

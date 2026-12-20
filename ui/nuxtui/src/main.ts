@@ -1,0 +1,17 @@
+// App bootstrap: Pinia, vendor UI plugin (icons, head, router, color-mode,
+// overlays), theme stylesheet (Tailwind CSS v4 + Nuxt UI tokens), and the app
+// router (base from import.meta.env.BASE_URL).
+import { createApp } from 'vue';
+import { createPinia } from 'pinia';
+import ui from '@nuxt/ui/vue-plugin';
+import '@/design/theme.css';
+import App from '@/App.vue';
+import { router } from '@/app/router';
+
+const app = createApp(App);
+
+app.use(createPinia());
+app.use(ui);
+app.use(router);
+
+app.mount('#app');

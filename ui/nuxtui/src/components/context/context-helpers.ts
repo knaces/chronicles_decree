@@ -1,0 +1,450 @@
+// Pure view-model/formatting helpers for the chat.context panel and its shared
+// context/payload subcomponents. No store access (only the guarded clipboard
+// helper touches a browser global) so tests can cover every rule in Node.
+import type {
+  Block,
+  BudgetReport,
+  Payload,
+  PromptContextResponse,
+  PromptLoreActivation,
+  PromptPayloadRequestStrict,
+  PromptPayloadResponse,
+} from '@/contracts/wire.generated';
+import { formatTimestamp } from '@/components/chat/helpers';
+
+export type BadgeSeverity =
+  | 'primary'
+  | 'secondary'
+  | 'success'
+  | 'info'
+  | 'warning'
+  | 'error'
+  | 'neutral';
+
+export interface BadgeVM {
+  label: string;
+  color: BadgeSeverity;
+}
+
+export interface KeyValueRow {
+  key: string;
+  label: string;
+  value: string;
+  mono?: boolean;
+  copyable?: boolean;
+}
+
+export interface BudgetSectionVM {
+  key: 'hard' | 'used' | 'targets';
+  label: string;
+  rows: KeyValueRow[];
+}
+
+export interface BudgetViewVM {
+  summary: KeyValueRow[];
+  sections: BudgetSectionVM[];
+  hardError: string | null;
+  loreDropped: string[];
+  warnings: string[];
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+}
+
+/** Antd-free safe pretty printer: `JSON.stringify(value, null, 2)` fallback. */
+export function prettyJson(value: unknown): string {
+  try {
+    const text = JSON.stringify(value, null, 2);
+    return text === undefined ? String(value) : text;
+  } catch {
+    return String(value);
+  }
+}
+
+/** Guarded clipboard write; returns false when unavailable or rejected. */
+export async function copyToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    const clipboard =
+      typeof navigator !== 'undefined' ? (navigator as Navigator).clipboard : undefined;
+    if (!clipboard || typeof clipboard.writeText !== 'function') return false;
+    await clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// --- Budget report ---------------------------------------------------------
+
+export function budgetSummaryRows(report: BudgetReport | null | undefined): KeyValueRow[] {
+  if (!report) return [];
+  const rows: KeyValueRow[] = [
+    { key: 'mcw', label: 'MCW', value: String(report.mcw) },
+    { key: 'available', label: 'Available', value: String(report.available) },
+    { key: 'mode', label: 'Mode', value: report.mode },
+    { key: 'preset', label: 'Preset', value: report.preset },
+  ];
+  if (typeof report.scale === 'number' && Number.isFinite(report.scale)) {
+    rows.push({ key: 'scale', label: 'Scale', value: String(report.scale) });
+  }
+  if (typeof report.lore_ceiling === 'number' && Number.isFinite(report.lore_ceiling)) {
+    rows.push({ key: 'lore_ceiling', label: 'Lore ceiling', value: String(report.lore_ceiling) });
+  }
+  const dropped = stringArray(report.lore_dropped);
+  if (dropped.length > 0) {
+    rows.push({ key: 'lore_dropped', label: 'Lore dropped', value: String(dropped.length) });
+  }
+  if (typeof report.compression === 'string' && report.compression.length > 0) {
+    rows.push({ key: 'compression', label: 'Compression', value: report.compression });
+  }
+  if (typeof report.summary_on === 'boolean') {
+    rows.push({ key: 'summary_on', label: 'Summary', value: report.summary_on ? 'on' : 'off' });
+  }
+  if (typeof report.at === 'number' && Number.isFinite(report.at)) {
+    rows.push({
+      key: 'at',
+      label: 'At',
+      value: formatTimestamp(report.at) || String(report.at),
+    });
+  }
+  return rows;
+}
+
+export function budgetSections(report: BudgetReport | null | undefined): BudgetSectionVM[] {
+  if (!report) return [];
+  return [
+    {
+      key: 'hard',
+      label: 'Hard limits',
+      rows: [
+        { key: 'current_turn', label: 'Current turn', value: String(report.hard.current_turn) },
+        { key: 'instructions', label: 'Instructions', value: String(report.hard.instructions) },
+        { key: 'lore', label: 'Lore', value: String(report.hard.lore) },
+        { key: 'recent_rounds', label: 'Recent rounds', value: String(report.hard.recent_rounds) },
+      ],
+    },
+    {
+      key: 'used',
+      label: 'Used',
+      rows: [
+        { key: 'compression', label: 'Compression', value: String(report.used.compression) },
+        { key: 'lore', label: 'Lore', value: String(report.used.lore) },
+        { key: 'summary', label: 'Summary', value: String(report.used.summary) },
+        { key: 'verbatim', label: 'Verbatim', value: String(report.used.verbatim) },
+      ],
+    },
+    {
+      key: 'targets',
+      label: 'Targets',
+      rows: [
+        { key: 'compression', label: 'Compression', value: String(report.targets.compression) },
+        { key: 'reserved', label: 'Reserved', value: String(report.targets.reserved) },
+        { key: 'summary', label: 'Summary', value: String(report.targets.summary) },
+        { key: 'verbatim', label: 'Verbatim', value: String(report.targets.verbatim) },
+      ],
+    },
+  ];
+}
+
+export function budgetView(report: BudgetReport | null | undefined): BudgetViewVM | null {
+  if (!report) return null;
+  return {
+    summary: budgetSummaryRows(report),
+    sections: budgetSections(report),
+    hardError:
+      typeof report.hard_error === 'string' && report.hard_error.length > 0
+        ? report.hard_error
+        : null,
+    loreDropped: stringArray(report.lore_dropped),
+    warnings: stringArray(report.warnings),
+  };
+}
+
+// --- Lore activation -------------------------------------------------------
+
+export type LoreGroupKey = 'baked' | 'transient' | 'appends' | 'deferred' | 'dropped';
+
+export interface LoreGroupVM {
+  key: LoreGroupKey;
+  label: string;
+  items: string[];
+}
+
+export interface LoreActivationView {
+  usage: string;
+  used: number;
+  budget: number;
+  warnings: string[];
+  groups: LoreGroupVM[];
+  hasItems: boolean;
+}
+
+export function loreActivationGroups(
+  activation: PromptLoreActivation | null | undefined,
+): LoreGroupVM[] {
+  if (!activation) return [];
+  return [
+    { key: 'baked', label: 'Baked', items: stringArray(activation.baked) },
+    { key: 'transient', label: 'Transient', items: stringArray(activation.transient) },
+    { key: 'appends', label: 'Appends', items: stringArray(activation.appends) },
+    { key: 'deferred', label: 'Deferred', items: stringArray(activation.deferred) },
+    { key: 'dropped', label: 'Dropped', items: stringArray(activation.dropped) },
+  ];
+}
+
+export function loreActivationView(
+  activation: PromptLoreActivation | null | undefined,
+): LoreActivationView | null {
+  if (!activation) return null;
+  const groups = loreActivationGroups(activation);
+  const used = typeof activation.used === 'number' ? activation.used : 0;
+  const budget = typeof activation.budget === 'number' ? activation.budget : 0;
+  return {
+    usage: `${used} / ${budget} tokens`,
+    used,
+    budget,
+    warnings: stringArray(activation.warnings),
+    groups,
+    hasItems: groups.some((group) => group.items.length > 0),
+  };
+}
+
+// --- Blocks ----------------------------------------------------------------
+
+export interface BlockVM {
+  key: string;
+  title: string;
+  badges: BadgeVM[];
+  text: string;
+  hasText: boolean;
+}
+
+export function blockTitle(index: number, block: Block): string {
+  const name = typeof block.name === 'string' ? block.name.trim() : '';
+  const source = typeof block.source === 'string' ? block.source.trim() : '';
+  return `${index + 1}. ${name || source || 'Block'}`;
+}
+
+export function blockBadges(block: Block): BadgeVM[] {
+  const badges: BadgeVM[] = [];
+  if (block.section) badges.push({ label: block.section, color: 'secondary' });
+  if (block.source) badges.push({ label: block.source, color: 'info' });
+  if (block.role) badges.push({ label: block.role, color: 'secondary' });
+  for (const scope of stringArray(block.scope)) {
+    if (scope) badges.push({ label: scope, color: 'neutral' });
+  }
+  if (block.member) badges.push({ label: `member ${block.member}`, color: 'neutral' });
+  if (block.turn_id) badges.push({ label: `turn ${block.turn_id}`, color: 'neutral' });
+  badges.push({ label: `${block.tokens} tokens`, color: 'info' });
+  if (block.compressed) badges.push({ label: 'Compressed', color: 'warning' });
+  return badges;
+}
+
+export function blockViews(blocks: readonly Block[] | null | undefined): BlockVM[] {
+  if (!Array.isArray(blocks)) return [];
+  return blocks.map((block, index) => ({
+    key: `${index}:${block.section}:${block.name ?? block.source ?? ''}`,
+    title: blockTitle(index, block),
+    badges: blockBadges(block),
+    text: typeof block.text === 'string' ? block.text : '',
+    hasText: typeof block.text === 'string' && block.text.length > 0,
+  }));
+}
+
+// --- Context / payload metadata rows ---------------------------------------
+
+export function contextMetaRows(
+  response: PromptContextResponse | null | undefined,
+): KeyValueRow[] {
+  if (!response) return [];
+  const rows: KeyValueRow[] = [
+    { key: 'chat_id', label: 'Chat', value: response.chat_id },
+    { key: 'token_estimate', label: 'Token estimate', value: `~${response.token_estimate} tokens` },
+  ];
+  if (response.prefix_hash) {
+    rows.push({
+      key: 'prefix_hash',
+      label: 'Prefix hash',
+      value: response.prefix_hash,
+      mono: true,
+      copyable: true,
+    });
+  }
+  if (response.prompt_cache_key) {
+    rows.push({
+      key: 'prompt_cache_key',
+      label: 'Prompt cache key',
+      value: response.prompt_cache_key,
+      mono: true,
+      copyable: true,
+    });
+  }
+  if (response.previous_response_id) {
+    rows.push({
+      key: 'previous_response_id',
+      label: 'Previous response id',
+      value: response.previous_response_id,
+      mono: true,
+      copyable: true,
+    });
+  }
+  return rows;
+}
+
+export function payloadMetaRows(
+  response: PromptPayloadResponse | null | undefined,
+): KeyValueRow[] {
+  if (!response) return [];
+  const rows: KeyValueRow[] = [];
+  if (response.prefix_hash) {
+    rows.push({
+      key: 'prefix_hash',
+      label: 'Prefix hash',
+      value: response.prefix_hash,
+      mono: true,
+      copyable: true,
+    });
+  }
+  if (response.prompt_cache_key) {
+    rows.push({
+      key: 'prompt_cache_key',
+      label: 'Prompt cache key',
+      value: response.prompt_cache_key,
+      mono: true,
+      copyable: true,
+    });
+  }
+  if (response.previous_response_id) {
+    rows.push({
+      key: 'previous_response_id',
+      label: 'Previous response id',
+      value: response.previous_response_id,
+      mono: true,
+      copyable: true,
+    });
+  }
+  if (response.main_key) {
+    rows.push({
+      key: 'main_key',
+      label: 'Main key',
+      value: response.main_key,
+      mono: true,
+      copyable: true,
+    });
+  }
+  rows.push({
+    key: 'token_estimate',
+    label: 'Token estimate',
+    value: `~${response.token_estimate} tokens`,
+  });
+  rows.push({ key: 'total_tokens', label: 'Total tokens', value: String(response.total_tokens) });
+  rows.push({ key: 'max_window', label: 'Max window', value: String(response.max_window) });
+  rows.push({
+    key: 'rebuild_turns',
+    label: 'Rebuild turns',
+    value: String(response.rebuild_turns),
+  });
+  rows.push({
+    key: 'turns_since_rebuild',
+    label: 'Turns since rebuild',
+    value: String(response.turns_since_rebuild),
+  });
+  return rows;
+}
+
+export function payloadBadges(
+  response: PromptPayloadResponse | null | undefined,
+): BadgeVM[] {
+  if (!response) return [];
+  const badges: BadgeVM[] = [];
+  if (response.profile) badges.push({ label: response.profile, color: 'secondary' });
+  if (response.surface) badges.push({ label: response.surface, color: 'secondary' });
+  if (response.grouping) badges.push({ label: response.grouping, color: 'secondary' });
+  if (response.scope_id) badges.push({ label: `scope ${response.scope_id}`, color: 'secondary' });
+  badges.push({
+    label: `${Array.isArray(response.blocks) ? response.blocks.length : 0} blocks`,
+    color: 'secondary',
+  });
+  badges.push({
+    label: `${Array.isArray(response.main) ? response.main.length : 0} main blocks`,
+    color: 'secondary',
+  });
+  if (response.cached) badges.push({ label: 'Cached', color: 'success' });
+  if (response.rebuilt) badges.push({ label: 'Rebuilt', color: 'info' });
+  return badges;
+}
+
+// --- Party prompt summaries (context preview `party_prompts`) ---------------
+
+export interface PartyPromptSummary {
+  key: string;
+  blockCount: number;
+  mainCount: number;
+  tokenEstimate: number | null;
+  totalTokens: number | null;
+  prefixHash: string;
+  warnings: string[];
+  summary: string;
+  json: string;
+}
+
+export function partyPromptSummary(
+  key: string,
+  payload: Payload | null | undefined,
+): PartyPromptSummary {
+  const blocks = Array.isArray(payload?.blocks) ? payload.blocks : [];
+  const main = Array.isArray(payload?.main) ? payload.main : [];
+  const tokenEstimate =
+    typeof payload?.token_estimate === 'number' ? payload.token_estimate : null;
+  const totalTokens = typeof payload?.total_tokens === 'number' ? payload.total_tokens : null;
+  const parts = [`${blocks.length} blocks`, `${main.length} main blocks`];
+  if (tokenEstimate !== null) parts.push(`~${tokenEstimate} tokens`);
+  if (totalTokens !== null) parts.push(`${totalTokens} total tokens`);
+  return {
+    key,
+    blockCount: blocks.length,
+    mainCount: main.length,
+    tokenEstimate,
+    totalTokens,
+    prefixHash: typeof payload?.prefix_hash === 'string' ? payload.prefix_hash : '',
+    warnings: stringArray(payload?.warnings),
+    summary: parts.join(' - '),
+    json: prettyJson(payload ?? {}),
+  };
+}
+
+export function partyPromptSummaries(
+  partyPrompts: Record<string, Payload> | null | undefined,
+): PartyPromptSummary[] {
+  if (!partyPrompts || typeof partyPrompts !== 'object') return [];
+  return Object.keys(partyPrompts)
+    .sort((a, b) => a.localeCompare(b))
+    .map((key) => partyPromptSummary(key, partyPrompts[key]));
+}
+
+// --- Payload request -------------------------------------------------------
+
+export const PAYLOAD_SURFACES = ['user', 'party', 'universe'] as const;
+export type PayloadSurface = (typeof PAYLOAD_SURFACES)[number];
+
+export const PAYLOAD_SURFACE_OPTIONS: Array<{ label: string; value: PayloadSurface }> = [
+  { label: 'User', value: 'user' },
+  { label: 'Party', value: 'party' },
+  { label: 'Universe', value: 'universe' },
+];
+
+export function isPayloadSurface(value: unknown): value is PayloadSurface {
+  return typeof value === 'string' && (PAYLOAD_SURFACES as readonly string[]).includes(value);
+}
+
+/** Minimal payload request: valid surface included, empty/invalid omitted. */
+export function buildPayloadRequest(
+  surface: string | null | undefined,
+): PromptPayloadRequestStrict {
+  if (surface && isPayloadSurface(surface)) return { surface };
+  return {};
+}

@@ -362,6 +362,14 @@ type DeltaPayload struct {
 	Text     string `json:"text"`
 }
 
+// ReasoningPayload is the provisional reasoning increment event payload.
+// Sequence is per-stage monotonic for reasoning dedupe, independent of delta.
+type ReasoningPayload struct {
+	Stage    string `json:"stage"`
+	Sequence int64  `json:"sequence"`
+	Text     string `json:"text"`
+}
+
 // RetractPayload is the retract event payload.
 type RetractPayload struct {
 	Stage string `json:"stage"`
@@ -402,6 +410,7 @@ type SnapshotPayload struct {
 	LastSeq       int64              `json:"last_seq"`
 	Stages        []StageSnapshot    `json:"stages"`
 	Provisional   map[string]string  `json:"provisional,omitempty"`
+	Reasoning     map[string]string  `json:"reasoning,omitempty"`
 	CommittedRows []EventRow         `json:"committed_rows,omitempty"`
 	Artifacts     []ArtifactSnapshot `json:"artifacts,omitempty"`
 	Outcome       map[string]any     `json:"outcome,omitempty"`

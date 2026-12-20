@@ -1,19 +1,17 @@
 # Nuxt UI information architecture
 
-**Purpose.** Owns navigation/sidebar, container shell model, routes, panel surfaces, and surface hosts for `ui/nuxtui`. Visual rules in [design-system.md](design-system.md); skeletons/ownership in [surface-composition.md](surface-composition.md); behavior in [functional-spec.md](functional-spec.md). **Status:** proposed seed pending approval.
+**Purpose.** Owns navigation/top bar, container shell model, routes, panel surfaces, and surface hosts for `ui/nuxtui`. Visual rules in [design-system.md](design-system.md); skeletons/ownership in [surface-composition.md](surface-composition.md); behavior in [functional-spec.md](functional-spec.md).
 
-## 1. Global shell: sidebar + chat-centric containers
+## 1. Global shell: top bar + symmetric chat panels
 
 - **Chat session is the heart:** chrome stays minimal; panels are optional, collapsible, resizable, and never push/overload the chat. The app shell is one shared **container system**; every page/panel/dialog/window reuses it.
-- **App Sidebar** (left, collapsible to icon rail `15rem`/`3.5rem`; becomes a slideover `<md`; visible across destinations, hidden on auth/capability screens):
-  - Header: brand/app mark, single `New chat` primary button.
-  - Destinations: Chats (`/`), Library (`/library`), Connections (`/connections`), Settings (`/settings`).
-  - Active-chat tools: when a chat is active, a `Starred` quick-access entry (badge/count) opens/focuses the chat Lore panel's Starred section for quick lore edits/notes. No composer scratchpad (old A2T) button; no composer/lore editor duplicate.
-  - Footer: Activity button (active job count; opens the Activity surface for active/completed jobs/queue/notifications), health/status popover (connection state, failed outbox writes Retry/Discard), account label + user menu (`Help & shortcuts`, `Sign out`, hidden for sole passwordless auto-login). Account/Profile/Admin live in Settings tabs; no duplicate pages/menu entries.
-- **Page containers** sit in the main region beside the sidebar: title bar (`title/context`, contextual actions, optional Close/Back or Open in Window), optional internal tabs, body, optional footer action bar. No global top menu bar.
-- **Chat workspace** keeps its own Main Bar (chat-level menu options: Search, Branch, Chat settings, Context/Inspect, Export only if route exists, Delete chat; Close chat -> Chats; chat name or Universe/Scenario name) + panel toggles; Context Bar, Chat History, timeline, and composer form the center. Panels default pending/remembered per window/chat; opening one keeps chat central.
-- **Multi-window:** any panel surface opens as a real browser window (`/popout/:surface`) that stays a peer over the shared sync layer while chat remains open in the main page; the panel slot shows a placeholder tile (title, "Popped out", Focus, Dock). Windows pin context and never retarget; restore is user-initiated.
-- **Global overlays** mount once via Nuxt UI `useOverlay`: command palette, shortcuts, dialogs, toasts (terminal-only), restore windows. No duplicated chrome/destination/theme/logout controls elsewhere.
+- **Top bar** (persistent, slim; hidden on auth/capability screens; no nav sidebar):
+  - Left: app-name button -> **Global Dropdown Menu**: destinations Chats (`/`), Library (`/library`), Connections (`/connections`), Settings (`/settings`); `New chat` primary item -> `chats.new`; command palette; Help & shortcuts; Restore windows. The landing-page menu compressed into a dropdown for deep/top-level configuration; config lives in destinations, not inline.
+  - Right: status/health popover (connection state, failed outbox writes Retry/Discard, Activity shortcut with active job count) + profile icon menu (account status, sign in/out only; sign out hidden for sole passwordless auto-login). Account/Profile/Admin management stays in Settings tabs; no duplicate pages/menu entries.
+- **Page containers** sit in the main region: title bar (`title/context`, contextual actions, optional Close/Back or Open in Window), optional internal tabs, body, optional footer action bar.
+- **Chat workspace:** the top bar IS the Main Bar here: brand/global menu at left, then chat-level menu (Search, Branch, Chat settings, Context/Inspect, Export only if route exists, Delete chat), panel toggles, Close chat -> Chats, chat name or Universe/Scenario name; Context Bar, Chat History, timeline, and composer form the center. Opening a panel keeps chat central.
+- **Multi-window:** any panel surface opens as a real browser window (`/popout/:surface`) that stays a peer over the shared sync layer while chat remains open in the main page; the panel slot keeps its header, tab switcher/overflow/move actions, and placeholder tile (title, "Popped out", Focus, Dock) while only the popped active tab's body is hidden/inert (other tabs stay selectable with normal bodies). Windows pin context and never retarget; media lightbox/inspector windows key per image (`extra.image`); restore is user-initiated, validates persisted instance keys, and closes stale orphans; popup-blocked opens show a notice and keep records actionable. Popups never self-navigate: Close/Dock await the popup drafts guard, write one `ui.windows` tombstone (`closeIntent` `close`|`dock`), and close the OS window; the main window watches post-hydration open->false transitions (ignoring pre-existing closed rows and suppressed own writes) and owns dock routing/selection/panel activation (`library.editor` -> `/library/<kind>/<id>`, `connection.editor` -> `/connections/connections` + selection, chat -> `/chat/:id`, panel surfaces -> `openPanelSurface` without redundant chat nav); close tombstones only restore the host reactively. Focus focuses the tracked popup, else reopens it from the record context (failure notice, never a silent tombstone).
+- **Global overlays** mount once at app root: command palette, shortcuts, dialogs, restore windows via `OverlayHost`/`SelfDialogHost` (flat overlays over Nuxt UI `useOverlay`: each open creates a fresh per-open `destroyOnClose` instance and close events are scoped to the opened state; route `fullPath` changes including query-only navigation dismiss flat overlays; self-dialogs bound to stores/openers over one `SurfaceHost` root; `auth.step-up` is declared-only and owned by the session-bound StepUpDialog + `/step-up` AuthView, never generically hosted), toasts (terminal-only) via `TerminalToasts`. No duplicated chrome/destination/theme/logout controls elsewhere.
 
 ## 2. Container system (one reusable shell)
 
@@ -25,34 +23,27 @@
 | `WindowContainer` | `/popout/:surface` real browser window | title + Close/Dock | optional | same surface body | optional |
 
 - Shared `AppContainer` + `ContainerHeader`, `ContainerTabs`, `ContainerBody`, `ContainerFooter` render all variants; surface bodies never know their host.
+- Headings/titles: page-root and window-hosted top-level headers render `h1`, panel/nested-detail headers `h2`; dialog/slideover/drawer visible titles are `aria-hidden` non-heading spans (`ContainerHeader` `titleDecorative`) because the vendor hidden `DialogTitle` is the sole accessible name/heading; `#title` is text-only (actions use `#actions`), `#header` replaces the header without duplicate headings/landmarks.
+- Separators: `PaneResizeHandle` exposes `role="separator"`, orientation, clamped px `aria-valuenow`/`aria-valuemin`/`aria-valuemax`, and `aria-controls` referencing unique pane ids (`PanelRegion` region id; `SplitPaneLayout` adjacent pane ids); hit-slop widens only the pointer area (desktop >=24px, narrow/coarse >=44px).
+- Narrow master-detail focus: list -> detail handoff focuses the detail root (`tabindex=-1`) only on user activation (row/Create), keeping the list inert/aria-hidden; close/Back restores the opener or row/Create fallback; nested details own separate frames/layers, while pre-selected/wide/unmount are no-ops. Narrow chat drawer close restores the saved Main Bar trigger/activeElement or matching side toggle selector; side switch and chat switch skip restoration; closed kept-mounted slideover is `display:none` + `data-state=closed`.
 - **Sizing:** min-width constraints only; larger widths scale via flex/grid/overflow. Locked viewport height at page level; only panes/list/editor scroll; no nested scroll inside turns/media/reasoning. Footer Save buttons highlight when unsaved changes exist.
 
 ## 3. Chat workspace layout and panels
 
 ```text
-Sidebar | Main Bar: [chat menu: Search, Branch, Chat settings, Context, Delete] .. [panel toggles] [Close chat] [Chat Name or Universe / Scenario]
-        +----------------------+----------------------------------+----------------------+
-        | Left Panel (optional)| Context Bar                      | Right Panel (optional)|
-        | tabs: Party, Lore    | Chat History [Browse] N Turns btn| tabs: Activity,       |
-        | placeholder tiles    | +--------------------------------+ Media, Context        |
-        | for popped surfaces  | SINGLE scroll: committed turn     | placeholder tiles     |
-        |                      | cards + current/live turn;        | for popped surfaces   |
-        |                      | bottom-aligned; no internal scroll|                       |
-        |                      +----------------------------------+                       |
-        |                      | Composer: textarea + Send/Stop    |                      |
-        |                      | row2: menu, Connection Select,    |                      |
-        |                      | quick actions, subtle token count |                      |
-        +----------------------+----------------------------------+----------------------+
+Main Bar: [brand -> global menu] [chat menu: Search, Branch, Chat settings, Context, Delete] .. [panel toggles] [Close chat] [Chat Name or Universe / Scenario]
+  Context Bar: branch .. context usage .. status pill .. Search strip | Left Panel (symmetric: Party/Lore/Activity/Media/Context; default Party else Lore)
+  SINGLE-scroll Timeline (committed + current/live; bottom-aligned) | Right Panel (symmetric; default collapsed) | popped tiles leave placeholders
+  Composer: prompt row (textarea + ~tokens + fixed action cluster with reserved Stop slot) over footer row (menu, commands, Connection Select, quick actions)
 ```
 
-- Left/right panel edges are drag sliders (resize) and click-to-collapse/expand; default state remembered per chat/window in `ui.layout` / `ui.surfaces`; panels start collapsed on a fresh workspace so chat stays primary. Main Bar toggles open the panel/tab; no persistent empty rails.
-- Panel surfaces are lazy-loaded registered applications; one definition renders in left/right panel, dialog/overlay, or real window:
+- Both PanelRegions render the same surface registry; per-chat/window tabs, width, and collapsed state persist (below). Panel surfaces are lazy-loaded registered applications; one definition renders in left/right panel, dialog/overlay, or real window:
   - `chat.party` (default left): party roster/settings.
-  - `chat.lore` (default left): Starred notes + chat lorebooks + shared entry editor (sidebar Starred entry focuses its Starred section).
-  - `chat.activity` (default right; also global dialog): active/queued/completed jobs + notifications + media-completion thumbnails with per-job controls.
+  - `chat.lore` (default left): Starred notes + chat lorebooks + shared entry editor (Starred lives only in its Starred section).
+  - `chat.activity` (default right; also global dialog): active/queued/completed jobs + notifications + media-completion thumbnails with per-job controls; the shared activity opener carries chatId only on the chat route with an active chat, else opens profile-scoped.
   - `chat.media` (default right): chat image gallery grouped by turn + media completion notifications.
   - `chat.context` (default right): context inspector, payload preview, extension data viewer, debug links.
-- Panel surface popout leaves a placeholder tile in its panel slot; "Add/open tab" comes from the registry. No duplicate job/notification panel: Activity is one surface (panel in chat, dialog elsewhere).
+- Panel surface popout leaves a placeholder tile in its panel slot (header, tabs, overflow/move actions, Focus/Dock stay visible; only the popped active tab's body is hidden/inert); "Add/open tab" comes from the registry. No duplicate job/notification panel: Activity is one surface (panel in chat, dialog elsewhere).
 - **No nested scrolls in turns:** timeline + current turn share one scroll; `TurnCard`, media, reasoning never own vertical scroll.
 
 ## 4. Routes and hosts
@@ -60,11 +51,11 @@ Sidebar | Main Bar: [chat menu: Search, Branch, Chat settings, Context, Delete] 
 | Route (relative to `/nuxtui/`) | Container | Notes |
 |---|---|---|
 | `/` | Chats PageContainer | chat list/search/sort/open/delete; empty/loading/error |
-| `/chat/:id` | Chat workspace | sidebar + Main Bar + optional panels + center + composer |
+| `/chat/:id` | Chat workspace | top bar (Main Bar) + optional panels + center + composer |
 | `/library/:kind?/:id?` | Library PageContainer | kinds `universes`, `characters`, `lorebooks`, `promptbook`, `quick-replies`; record deep links |
 | `/connections/:tab?` | Connections PageContainer | tabs `connections`, `defaults`, `global-queue`, `images` |
 | `/settings/:tab?` | Settings PageContainer | registry below; default `appearance` |
-| `/popout/:surface?chat=...&kind=...&id=...&turn=...` | WindowContainer | real window for a panel/editor/dialog surface; peers over sync |
+| `/popout/:surface?chat=...&tab=...&turn=...&entity_kind=...&entity_id=...` | WindowContainer | real window for a panel/editor/dialog surface; peers over sync (canonical query keys win and are stripped from `extra`; other non-canonical query keys pass through as `extra`) |
 | `/login`, `/setup`, `/invite`, `/step-up` | Auth page (no chrome) | derived auth; drift lands on step-up |
 
 - **Settings tabs (registry, admin/capability gated):** Appearance; Scroll; Compression; Regex; Shared; Account; Admin (System, Companion, Compression server, Backup, Users, Audit); Debug; About. Unknown/hidden tab routes to Appearance.
@@ -73,8 +64,8 @@ Sidebar | Main Bar: [chat menu: Search, Branch, Chat settings, Context, Delete] 
 
 ## 5. Surface registry and hosts
 
-- One definition per surface: `id`, `title(ctx)`, `contexts`, `hosts`, `defaultHost`, `instanceKey(ctx)`, lazy `load`, `selfDialog`. Instance keys: `singleton`, `chat`, `kind+id`, `chat+turn`.
-- Hosts: `sidebar` (destinations), `page` (route PageContainer), `panel` (chat panel tab with placeholder on popout), `overlay` (DialogContainer modal/slideover; optional draggable), `window` (real browser `/popout/:surface`). Overlay stack uses `useOverlay`; Esc closes topmost with focus trap/return; closing a window/overlay restores prior host/state.
+- One definition per surface: `id`, `title(ctx)`, `contexts`, `hosts`, `defaultHost`, `instanceKey(ctx)`, `icon` (required on panel surfaces; panel tabs read it, no separate panel icon map), lazy `load`, `selfDialog`, `declaredOnly`. Instance keys: `singleton` (`profile`), chat (`chat:<id>`), kind+id (`entity:<kind>:<id>`), chat+turn (`chat:<id>:turn:<n>`), media-per-image (`:image:<extra.image>` suffix, base fallback). Entry openers are shared in `surfaces/openers.ts` (`openNewChat` for global menu, palette, and Chats home; `openLibraryImport`; `openActivity` with `activityChatIdFor(routeName, activeChatId)` carrying chatId only on the chat route with an active chat, else profile-scoped); `library.import` flow ids/titles/type are single-owned by `LIBRARY_IMPORT_FLOWS` in `surfaces/library-import.ts` (`context.extra.flow` is the non-canonical selector). `SurfaceHost` resolves bodies through one module-scope cache per surface id (`surfaces/surface-loader.ts`): host remounts reuse the resolved component without a skeleton or loader re-run, concurrent first loads share one Promise, failed/invalid loads stay uncached for Retry, and context/extra changes remount only the keyed body.
+- Hosts: `menu` (global dropdown destination entries), `page` (route PageContainer), `panel` (chat panel tab with placeholder on popout), `overlay` (DialogContainer modal/slideover; optional draggable), `window` (real browser `/popout/:surface`). Overlay stack uses `useOverlay` with a fresh per-open `destroyOnClose` instance per open; flat overlays dismiss on route `fullPath` changes (query-only nav included); Esc closes topmost with focus trap/return; closing a window/overlay restores prior host/state. Hostability: `canHostSurface(id, host)` = definition declares `host` and is not `declaredOnly` (self-dialogs declare their owning hosts: media lightbox/inspector overlay+window, guided dialog overlay only, palette overlay only); `isFlatOverlaySurface(def)` = hosts include `overlay` and not `selfDialog`/`declaredOnly` (the `openOverlay` gate).
 - **Floating scope:** popout = real browser window (peer, multi-monitor, context-pinned). Draggable `DialogContainer` = overlay placement for transient dialogs/editors (one overlay stack, no drag/resize/z-order manager, no persistent in-page floating windows). Adding overlay as a host to a panel surface is a deliberate registry + composition change, never improvised.
 
 | Surface id | Contexts | Default host | Allowed hosts | Purpose |
@@ -89,10 +80,11 @@ Sidebar | Main Bar: [chat menu: Search, Branch, Chat settings, Context, Delete] 
 | `chat.context` | chat | panel tab | panel, window, overlay | context/payload/extension/preview diagnostics |
 | `media.lightbox` | chat/entity | overlay | overlay, window | fullscreen media/variant viewer |
 | `media.inspector` | chat image | overlay | overlay, window | image metadata/anchor/move/delete/regenerate |
-| `guided.dialog` | host-bound | overlay (fullscreen dialog) | overlay only | stepper + request cards + merge |
+| `guided.dialog` | host-bound | overlay (fullscreen dialog) | overlay only | overlay-only self-dialog: stepper + request cards + merge |
 | `library.editor` | kind+id | page pane | page, window | record editor body inside Library container |
 | `library.import` | library | overlay | overlay | bundle/archive/SillyTavern/templates flows |
 | `connection.editor` | kind+id | page pane | page pane, window | record editor body inside Connections container |
+| `app.command-palette` | profile | overlay (self-dialog) | overlay | command palette/spotlight (navigation/actions/profile search) |
 | `app.shortcuts` | profile | overlay | overlay | shortcut registry help |
 | `app.restore-windows` | profile | overlay | overlay | restore previously open windows |
-| `auth.step-up` | app | overlay or route | overlay, route | drifted-session verification dialog/route |
+| `auth.step-up` | app | overlay or route | declared only (overlay, route) | drifted-session verification owned by StepUpDialog + `/step-up` AuthView; never generically hosted |

@@ -1,0 +1,1420 @@
+import type {
+  Account,
+  AccountResponse,
+  AuthStatusResponse,
+  CapabilitiesResponse,
+  ChatStateResponse,
+} from '../contracts/wire.generated';
+import { errorMessage } from '../shared/errors';
+import { jobKindFor } from '../shared/jobs';
+import {
+  META_ACCOUNT,
+  META_AUTH_STATUS,
+  META_CAPABILITIES,
+  META_SYNC_STATUS,
+  META_UI_STATE_CURSOR,
+  META_UI_STATE_HYDRATED,
+  db,
+  deleteMeta,
+  ensureLocalSchema,
+  getMeta,
+  isLiveJobState,
+  jobChatKey,
+  jobCursorKey,
+  setMeta,
+} from './db';
+import {
+  ApiError,
+  ContractError,
+  attachJobStream,
+  errorToShape,
+  onSessionExpired,
+  requestByPath,
+  requestRoute,
+  startActionStreamByPath,
+  subscribeUiStateFeed,
+} from './transport';
+import { LeaseLostError, drainOutbox, reclaimAllInflight } from './outbox';
+import type {
+  OutboxExecutionContext,
+  OutboxExecutor,
+  OutboxRow,
+} from './outbox';
+import {
+  StreamProtocolError,
+  StreamSession,
+  parseStreamFrame,
+} from './streams';
+import type { StreamEvent, StreamTerminal } from './streams';
+import {
+  convergeUiStateSettled,
+  processUiStateFeedFrame,
+  readUiState,
+  resolveUiStateConflictRow,
+} from './ui-state';
+import { removeChatLocal, resetLocalMirror, resyncChat } from './resync';
+import { prefixedId } from '../shared/ids';
+import {
+  createRetryableBoot,
+  shouldReconcileChatOnJob,
+  toCloneSafe,
+} from './worker-core';
+import type { JobReconcileInfo } from './worker-core';
+import { createRpcMethods } from './rpc-methods';
+import type { WorkerContext } from './rpc-methods';
+import {
+  BOOTING_SYNC_STATUS,
+  SYNC_SCHEMA_VERSION,
+  WORKER_PROTOCOL_VERSION,
+} from './worker-rpc';
+import type {
+  RpcRequest,
+  RpcResponse,
+  StatusPushMessage,
+  SyncState,
+  SyncStatus,
+  TabToWorkerMessage,
+  WorkerHelloMessage,
+  WorkerToTabMessage,
+} from './worker-rpc';
+import type { ActionOwner } from '../contracts/wire.generated';
+
+// SharedWorker host: one per origin owns transport, outbox drain, stream
+// consumption, Zod validation and canonical Dexie writes. Tabs/popouts are
+// peers over MessagePorts + the shared Dexie database.
+
+const EXPECTED_API_MAJOR = '1';
+
+export function isCompatibleApiVersion(version: string | number): boolean {
+  const major = String(version).trim().split('.')[0];
+  return major === EXPECTED_API_MAJOR;
+}
+
+const ports = new Set<MessagePort>();
+const activeTokens = new Set<string>();
+/** Epoch of this worker module instance (fresh on every worker (re)start). */
+const WORKER_EPOCH = prefixedId('worker');
+let bootSettled = false;
+
+interface ActiveStreamTask {
+  chatId: string | null;
+  promise: Promise<undefined>;
+}
+
+const activeStreamAborts = new Map<AbortController, ActiveStreamTask>();
+/** Active action-stream controllers aborted because their chat is being deleted. */
+const deletedStreamAborts = new WeakSet<AbortController>();
+
+let status: SyncStatus = { ...BOOTING_SYNC_STATUS, epoch: WORKER_EPOCH };
+
+const boot = createRetryableBoot(async () => {
+  const ok = await runBootWithStatus();
+  if (ok) bootSettled = true;
+  return ok;
+});
+
+/** Post one message to a still-attached port; failed/removed ports are dropped. */
+function sendToPort(port: MessagePort, message: WorkerToTabMessage): boolean {
+  if (!ports.has(port)) return false;
+  try {
+    port.postMessage(message);
+    return true;
+  } catch {
+    removePort(port);
+    return false;
+  }
+}
+
+/** Detach a port from the broadcast set and close the worker-side handle. */
+function removePort(port: MessagePort): void {
+  ports.delete(port);
+  port.onmessage = null;
+  port.onmessageerror = null;
+  try {
+    port.close();
+  } catch {
+    // Port already closed.
+  }
+}
+
+function broadcast(message: StatusPushMessage): void {
+  for (const port of [...ports]) sendToPort(port, message);
+}
+
+/** Bounded set so a local delete plus its scope_removed echo announces once. */
+const announcedDeletedChats = new Set<string>();
+
+function broadcastChatDeleted(chatId: string): void {
+  if (!chatId || announcedDeletedChats.has(chatId)) return;
+  announcedDeletedChats.add(chatId);
+  if (announcedDeletedChats.size > 256) {
+    const oldest = announcedDeletedChats.values().next().value;
+    if (oldest !== undefined) announcedDeletedChats.delete(oldest);
+  }
+  for (const port of [...ports]) sendToPort(port, { kind: 'chat-deleted', chatId });
+}
+
+function chatIdFromScope(scope: string): string | null {
+  if (!scope.startsWith('chat:')) return null;
+  const id = scope.slice('chat:'.length);
+  return id.length > 0 ? id : null;
+}
+
+async function setStatus(patch: Partial<SyncStatus>): Promise<SyncStatus> {
+  status = { ...status, ...patch, updatedAt: Date.now() };
+  await setMeta(META_SYNC_STATUS, status);
+  broadcast({ kind: 'status', status });
+  return status;
+}
+
+function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function linkAbort(signal: AbortSignal | undefined, controller: AbortController): () => void {
+  if (!signal) return () => undefined;
+  if (signal.aborted) {
+    controller.abort();
+    return () => undefined;
+  }
+  const onAbort = (): void => controller.abort();
+  signal.addEventListener('abort', onAbort, { once: true });
+  return () => signal.removeEventListener('abort', onAbort);
+}
+
+function actionLeaseLostError(): LeaseLostError {
+  return new LeaseLostError('Outbox lease lost during action stream');
+}
+
+/** Race a shared task promise against an abort signal without cancelling the task. */
+function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(actionLeaseLostError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(actionLeaseLostError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
+function networkLossError(message: string): ApiError {
+  return new ApiError({
+    status: 0,
+    code: 'network',
+    message,
+    retryable: true,
+    network: true,
+  });
+}
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+// --- UI-state feed manager --------------------------------------------------
+
+let feedAbort: AbortController | null = null;
+let feedRunning = false;
+
+function stopFeed(): void {
+  feedAbort?.abort();
+  feedAbort = null;
+  feedRunning = false;
+}
+
+function startFeed(): void {
+  if (feedRunning || status.state !== 'authenticated') return;
+  const controller = new AbortController();
+  feedAbort = controller;
+  feedRunning = true;
+  const run = async (): Promise<void> => {
+    let backoff = 500;
+    while (!controller.signal.aborted) {
+      let streamBroken = false;
+      try {
+        const cursor = await getMeta<number>(META_UI_STATE_CURSOR);
+        const conn = await subscribeUiStateFeed(
+          cursor !== undefined && cursor > 0 ? cursor : undefined,
+          controller.signal,
+        );
+        try {
+          for await (const frame of conn.frames) {
+            if (controller.signal.aborted) break;
+            const result = await processUiStateFeedFrame(frame);
+            if (result.scopeRemoved) {
+              await handleChatScopeRemoved(result.scopeRemoved);
+            }
+          }
+        } finally {
+          conn.abort();
+        }
+        backoff = 500;
+      } catch (err) {
+        if (controller.signal.aborted) break;
+        streamBroken = true;
+        await setStatus({
+          online: err instanceof ApiError ? !err.network : status.online,
+          error: errorToShape(err),
+        });
+        if (err instanceof ContractError) {
+          try {
+            await readUiState({ replace: true });
+          } catch (readErr) {
+            await setStatus({
+              online: readErr instanceof ApiError ? !readErr.network : status.online,
+              error: errorToShape(readErr),
+            });
+          }
+        }
+        if (err instanceof ApiError && err.status === 401) break;
+      }
+      if (controller.signal.aborted) break;
+      if (!streamBroken) backoff = 500;
+      await abortableDelay(backoff, controller.signal);
+      backoff = Math.min(backoff * 2, 15_000);
+    }
+  };
+  void run().finally(() => {
+    if (feedAbort === controller) {
+      feedAbort = null;
+      feedRunning = false;
+    }
+  });
+}
+
+// --- Job stream tasks -------------------------------------------------------
+
+type JobTaskResult =
+  | { kind: 'terminal'; terminal: StreamTerminal }
+  | { kind: 'lost'; error: ApiError }
+  | { kind: 'error'; error: unknown }
+  | { kind: 'aborted' };
+
+interface JobTask {
+  promise: Promise<JobTaskResult>;
+  controller: AbortController;
+  chatId: string | null;
+  loop: boolean;
+}
+
+const jobTasks = new Map<string, JobTask>();
+
+async function resolveJobChatId(jobId: string): Promise<string | null> {
+  const job = await db.jobs.get(jobId);
+  if (job?.chatId) return job.chatId;
+  const liveDoc = await db.live.get(jobId);
+  if (liveDoc?.chatId) return liveDoc.chatId;
+  return (await getMeta<string>(jobChatKey(jobId))) ?? null;
+}
+
+async function cleanupLiveForJob(jobId: string): Promise<void> {
+  await db.transaction('rw', [db.live, db.meta], async () => {
+    await db.live.delete(jobId);
+    await db.meta.delete(jobCursorKey(jobId));
+    await db.meta.delete(jobChatKey(jobId));
+  });
+}
+
+async function handleJobLost(
+  jobId: string,
+  chatId: string | null,
+  error: ApiError,
+): Promise<void> {
+  await db.transaction('rw', [db.live, db.jobs, db.meta], async () => {
+    await db.live.delete(jobId);
+    const job = await db.jobs.get(jobId);
+    if (job) {
+      await db.jobs.put({
+        ...job,
+        state: 'error',
+        error: error.message,
+        code: error.code,
+        localUpdatedAt: Date.now(),
+      });
+    }
+    await db.meta.delete(jobCursorKey(jobId));
+    await db.meta.delete(jobChatKey(jobId));
+  });
+  if (chatId) {
+    await resyncChat(chatId);
+  }
+}
+
+function isJobLostError(err: unknown): err is ApiError {
+  return err instanceof ApiError && (err.code === 'job_lost' || err.status === 410);
+}
+
+async function attachStreamOnce(
+  jobId: string,
+  chatId: string | null,
+  signal: AbortSignal,
+): Promise<StreamTerminal> {
+  const metaCursor = await getMeta<number>(jobCursorKey(jobId));
+  const live = await db.live.get(jobId);
+  const job = await db.jobs.get(jobId);
+  const cursor = metaCursor ?? live?.cursors.job;
+  const conn = await attachJobStream(
+    jobId,
+    cursor !== undefined && cursor > 0 ? cursor : undefined,
+    signal,
+  );
+  let session: StreamSession | null = null;
+  try {
+    session = await StreamSession.open({
+      jobId,
+      chatId: chatId ?? job?.chatId ?? live?.chatId ?? null,
+      kind: job?.kind ?? live?.kind,
+      owner: job?.owner ?? live?.owner,
+    });
+    for await (const frame of conn.frames) {
+      if (signal.aborted) throw networkLossError('Job stream detached');
+      const parsed = parseStreamFrame(frame);
+      if (!parsed) continue;
+      const result = await session.apply(parsed.event, parsed.seq);
+      if (result.terminal) return result.terminal;
+    }
+  } finally {
+    conn.abort();
+    session?.dispose();
+  }
+  throw networkLossError('Job stream ended before terminal event');
+}
+
+function unwrapTaskResult(result: JobTaskResult): StreamTerminal {
+  if (result.kind === 'terminal') return result.terminal;
+  if (result.kind === 'lost') throw result.error;
+  if (result.kind === 'error') {
+    if (result.error instanceof Error) throw result.error;
+    throw new ApiError({
+      status: 0,
+      code: 'internal',
+      message: String(result.error),
+      retryable: false,
+      network: false,
+    });
+  }
+  throw networkLossError('Job stream aborted');
+}
+
+function startJobBackground(jobId: string, chatId?: string | null): void {
+  if (jobTasks.has(jobId)) return;
+  const controller = new AbortController();
+  const task = {
+    controller,
+    chatId: chatId ?? null,
+    loop: true,
+  } as JobTask;
+  const run = async (): Promise<JobTaskResult> => {
+    let backoff = 500;
+    const initialJob = await db.jobs.get(jobId);
+    const initialChatId = chatId ?? initialJob?.chatId ?? (await db.live.get(jobId))?.chatId ?? null;
+    if (task.chatId === null && initialChatId) task.chatId = initialChatId;
+    maybeReconcileDestructiveJob(jobId, initialChatId, { kind: initialJob?.kind });
+    let resolvedChatId =
+      initialChatId ??
+      (await db.jobs.get(jobId))?.chatId ??
+      (await db.live.get(jobId))?.chatId ??
+      null;
+    if (task.chatId === null && resolvedChatId) task.chatId = resolvedChatId;
+    while (!controller.signal.aborted) {
+      try {
+        const terminal = await attachStreamOnce(jobId, resolvedChatId, controller.signal);
+        return { kind: 'terminal', terminal };
+      } catch (err) {
+        if (controller.signal.aborted) return { kind: 'aborted' };
+        if (isJobLostError(err)) {
+          try {
+            await handleJobLost(jobId, resolvedChatId, err);
+          } catch (lostErr) {
+            await setStatus({ error: errorToShape(lostErr) });
+          }
+          return { kind: 'lost', error: err };
+        }
+        if (err instanceof StreamProtocolError) {
+          if (resolvedChatId) {
+            try {
+              await resyncChat(resolvedChatId);
+            } catch (resyncErr) {
+              await setStatus({ error: errorToShape(resyncErr) });
+            }
+          }
+          await cleanupLiveForJob(jobId);
+          return { kind: 'error', error: err };
+        }
+        if (err instanceof ApiError && err.retryable) {
+          await setStatus({
+            online: err.network ? false : status.online,
+            error: err.toShape(),
+          });
+          await abortableDelay(backoff, controller.signal);
+          backoff = Math.min(backoff * 2, 15_000);
+          continue;
+        }
+        if (err instanceof ApiError) {
+          const job = await db.jobs.get(jobId);
+          if (job) {
+            await db.jobs.put({
+              ...job,
+              state: 'error',
+              error: err.message,
+              code: err.code,
+              localUpdatedAt: Date.now(),
+            });
+          }
+          await cleanupLiveForJob(jobId);
+          return { kind: 'error', error: err };
+        }
+        return { kind: 'error', error: err };
+      }
+    }
+    return { kind: 'aborted' };
+  };
+  const promise = run().finally(() => {
+    if (jobTasks.get(jobId) === task) jobTasks.delete(jobId);
+  });
+  task.promise = promise;
+  jobTasks.set(jobId, task);
+}
+
+async function attachOnceForOutbox(
+  jobId: string,
+  chatId: string | null,
+  signal: AbortSignal,
+): Promise<StreamTerminal> {
+  const existing = jobTasks.get(jobId);
+  if (existing) {
+    if (existing.chatId === null && chatId) existing.chatId = chatId;
+    const result = await abortable(existing.promise, signal);
+    return unwrapTaskResult(result);
+  }
+  const controller = new AbortController();
+  const unlink = linkAbort(signal, controller);
+  const task = { controller, chatId, loop: false } as JobTask;
+  const run = async (): Promise<JobTaskResult> => {
+    try {
+      const terminal = await attachStreamOnce(jobId, chatId, controller.signal);
+      return { kind: 'terminal', terminal };
+    } catch (err) {
+      if (controller.signal.aborted) return { kind: 'aborted' };
+      if (isJobLostError(err)) {
+        return { kind: 'lost', error: err };
+      }
+      return { kind: 'error', error: err };
+    }
+  };
+  const promise = run().finally(() => {
+    unlink();
+    if (jobTasks.get(jobId) === task) jobTasks.delete(jobId);
+  });
+  task.promise = promise;
+  jobTasks.set(jobId, task);
+  const result = await promise;
+  return unwrapTaskResult(result);
+}
+
+function stopAllJobTasks(): void {
+  for (const task of jobTasks.values()) task.controller.abort();
+  jobTasks.clear();
+  for (const controller of activeStreamAborts.keys()) controller.abort();
+  activeStreamAborts.clear();
+}
+
+/**
+ * Stop every background job task and action-stream controller owned by one
+ * chat, awaiting settlement so in-flight stream persistence finishes before
+ * the caller removes local chat rows. Prunes the chat's reconciled-job keys;
+ * idempotent when the chat has no active tasks.
+ */
+async function stopChatJobs(chatId: string): Promise<void> {
+  for (const [key, mappedChatId] of reconciledJobs) {
+    if (mappedChatId === chatId) reconciledJobs.delete(key);
+  }
+  const tasks: Array<[string, JobTask]> = [];
+  for (const [jobId, task] of jobTasks) {
+    if (task.chatId === chatId) tasks.push([jobId, task]);
+  }
+  const streams: Array<[AbortController, ActiveStreamTask]> = [];
+  for (const [controller, entry] of activeStreamAborts) {
+    if (entry.chatId !== chatId) continue;
+    streams.push([controller, entry]);
+    deletedStreamAborts.add(controller);
+    controller.abort();
+  }
+  for (const [, task] of tasks) task.controller.abort();
+  await Promise.allSettled([
+    ...tasks.map(([, task]) => task.promise),
+    ...streams.map(([, entry]) => entry.promise),
+  ]);
+  for (const [jobId, task] of tasks) {
+    if (jobTasks.get(jobId) === task) jobTasks.delete(jobId);
+  }
+  for (const [controller] of streams) activeStreamAborts.delete(controller);
+}
+
+/** Record a non-fatal chat-delete cleanup failure without throwing. */
+async function reportCleanupError(err: unknown): Promise<void> {
+  try {
+    await setStatus({ error: errorToShape(err) });
+  } catch {
+    // Status mirror write failed; the deletion outcome itself is unaffected.
+  }
+}
+
+/**
+ * Server delete consumer for chat-scoped UI-state `scope_removed` events:
+ * stop worker job tasks/streams, clear the shared chat mirror idempotently,
+ * and announce the deletion to every UI port. Local cleanup errors are
+ * non-fatal (recorded in status) and never prevent remaining cleanup/broadcast.
+ */
+async function handleChatScopeRemoved(scope: string): Promise<void> {
+  const chatId = chatIdFromScope(scope);
+  if (!chatId) return;
+  try {
+    await stopChatJobs(chatId);
+  } catch (err) {
+    await reportCleanupError(err);
+  }
+  try {
+    await removeChatLocal(chatId);
+  } catch (err) {
+    await reportCleanupError(err);
+  }
+  broadcastChatDeleted(chatId);
+}
+
+async function attachActiveJobs(): Promise<void> {
+  const jobs = await db.jobs.filter((job) => isLiveJobState(job.state)).toArray();
+  const activeIds = new Set(jobs.map((job) => job.id));
+  for (const job of jobs) startJobBackground(job.id, job.chatId);
+  const liveDocs = await db.live.toArray();
+  for (const live of liveDocs) {
+    if (!activeIds.has(live.jobId)) startJobBackground(live.jobId, live.chatId);
+  }
+}
+
+// --- Outbox execution -------------------------------------------------------
+
+function parseActionPath(path: string): {
+  owner: ActionOwner;
+  chatId: string | null;
+} {
+  const pathname = path.split('?')[0] ?? path;
+  const chat = /^\/chats\/([^/]+)\/actions$/.exec(pathname);
+  if (chat?.[1]) {
+    const id = decodeURIComponent(chat[1]);
+    return { owner: { kind: 'chat', id }, chatId: id };
+  }
+  const character = /^\/characters\/([^/]+)\/actions$/.exec(pathname);
+  if (character?.[1]) {
+    return {
+      owner: { kind: 'character', id: decodeURIComponent(character[1]) },
+      chatId: null,
+    };
+  }
+  const universe = /^\/universes\/([^/]+)\/actions$/.exec(pathname);
+  if (universe?.[1]) {
+    return {
+      owner: { kind: 'universe', id: decodeURIComponent(universe[1]) },
+      chatId: null,
+    };
+  }
+  if (pathname === '/guided/actions') {
+    return { owner: { kind: 'guided', id: '' }, chatId: null };
+  }
+  return { owner: { kind: 'chat', id: '' }, chatId: null };
+}
+
+function extractEventJobId(event: StreamEvent): string | null {
+  switch (event.event) {
+    case 'start':
+      return event.job_id;
+    case 'snapshot':
+      return event.job_id;
+    case 'job_done':
+    case 'cancelled':
+      return event.job_id;
+    default:
+      return null;
+  }
+}
+
+function terminalResult(terminal: StreamTerminal): Record<string, unknown> {
+  return {
+    jobId: terminal.jobId,
+    kind: terminal.kind,
+    outcome: terminal.outcome ?? null,
+    error: terminal.error ?? null,
+    code: terminal.code ?? null,
+  };
+}
+
+function terminalFromEvent(event: StreamEvent, fallbackJobId: string): StreamTerminal | null {
+  switch (event.event) {
+    case 'job_done':
+      return { kind: 'done', jobId: event.job_id || fallbackJobId, outcome: event.outcome };
+    case 'cancelled':
+      return { kind: 'cancelled', jobId: event.job_id || fallbackJobId };
+    case 'error':
+      return {
+        kind: 'error',
+        jobId: fallbackJobId,
+        error: event.error,
+        code: event.code,
+        details: event.details,
+      };
+    default:
+      return null;
+  }
+}
+
+async function executeStreamAction(
+  row: OutboxRow,
+  outboxCtx: OutboxExecutionContext,
+): Promise<{ result?: unknown }> {
+  if (!row.path) {
+    throw new ContractError('params', 'Streaming action outbox row is missing path');
+  }
+  if (!row.actionType) {
+    throw new ContractError('params', 'Streaming action outbox row is missing actionType');
+  }
+  if (outboxCtx.signal.aborted) throw actionLeaseLostError();
+  const actionPath = row.path;
+  const actionType = row.actionType;
+  const route = parseActionPath(actionPath);
+  let chatId = row.chatId ?? route.chatId ?? null;
+  const controller = new AbortController();
+  const unlinkAbort = linkAbort(outboxCtx.signal, controller);
+  const streamSettled = createDeferred<undefined>();
+  const streamEntry: ActiveStreamTask = { chatId, promise: streamSettled.promise };
+  activeStreamAborts.set(controller, streamEntry);
+  const adoptChatId = (resolved: string | null): void => {
+    if (chatId !== null || resolved === null) return;
+    chatId = resolved;
+    streamEntry.chatId = resolved;
+  };
+  try {
+    if (row.jobId) {
+      if (chatId === null) adoptChatId(await resolveJobChatId(row.jobId));
+      maybeReconcileDestructiveJob(row.messageKey, chatId, {
+        actionType,
+        kind: jobKindForActionType(actionType),
+      });
+      const terminal = await attachOnceForOutbox(row.jobId, chatId, controller.signal);
+      return { result: terminalResult(terminal) };
+    }
+    const submission = await startActionStreamByPath(
+      actionPath,
+      { type: actionType, payload: row.payload ?? {} },
+      row.messageKey,
+      { lastEventId: row.lastEventId, signal: controller.signal },
+    );
+    if (submission.kind === 'accepted') {
+      const action = submission.action;
+      if (action.id) await outboxCtx.setActionId(action.id);
+      if (action.job_id) {
+        await outboxCtx.setJobId(action.job_id);
+        if (chatId === null) adoptChatId(await resolveJobChatId(action.job_id));
+        maybeReconcileDestructiveJob(row.messageKey, chatId, {
+          actionType,
+        });
+        const terminal = await attachOnceForOutbox(
+          action.job_id,
+          chatId,
+          controller.signal,
+        );
+        return {
+          result: { ...terminalResult(terminal), actionId: action.id },
+        };
+      }
+      return { result: action };
+    }
+    const conn = submission.connection;
+    const { owner } = route;
+    let session: StreamSession | null = null;
+    let task: JobTask | null = null;
+    let jobId: string | null = row.jobId ?? null;
+    const deferred = createDeferred<JobTaskResult>();
+    try {
+      for await (const frame of conn.frames) {
+        if (outboxCtx.signal.aborted) throw actionLeaseLostError();
+        if (controller.signal.aborted) throw networkLossError('Action stream detached');
+        const parsed = parseStreamFrame(frame);
+        if (!parsed) continue;
+        const event = parsed.event;
+        if (event.event === 'start') {
+          adoptChatId(event.chat_id ?? null);
+          maybeReconcileDestructiveJob(row.messageKey, chatId, {
+            operation: event.operation,
+            actionType,
+          });
+        }
+        const eventJobId = extractEventJobId(event);
+        const nextJobId =
+          eventJobId && eventJobId.length > 0 ? eventJobId : jobId;
+        if (!nextJobId) {
+          const terminal = terminalFromEvent(event, row.jobId ?? '');
+          if (terminal) {
+            if (parsed.seq !== null) await outboxCtx.setLastEventId(parsed.seq);
+            deferred.resolve({ kind: 'terminal', terminal });
+            return { result: terminalResult(terminal) };
+          }
+          if (event.event === 'throttled') {
+            // Pre-start retry notice (may precede `start`; no job id in payload).
+            if (parsed.seq !== null) await outboxCtx.setLastEventId(parsed.seq);
+            continue;
+          }
+          if (event.event === 'snapshot') {
+            // Terminal replay for a job-less action (e.g. cancel): nothing to mirror.
+            if (parsed.seq !== null) await outboxCtx.setLastEventId(parsed.seq);
+            continue;
+          }
+          throw new StreamProtocolError(
+            `Action stream event "${event.event}" arrived without a job id`,
+          );
+        }
+        if (jobId !== nextJobId) {
+          jobId = nextJobId;
+          await outboxCtx.setJobId(nextJobId);
+        }
+        if (chatId === null) adoptChatId(await resolveJobChatId(nextJobId));
+        if (!session) {
+          session = await StreamSession.open({
+            jobId: nextJobId,
+            chatId,
+            operation: event.event === 'start' ? event.operation : null,
+            kind: jobKindForActionType(actionType),
+            owner,
+          });
+          const registeredTask: JobTask = {
+            promise: deferred.promise,
+            controller,
+            chatId,
+            loop: false,
+          };
+          task = registeredTask;
+          if (!jobTasks.has(nextJobId)) jobTasks.set(nextJobId, registeredTask);
+        }
+        if (outboxCtx.signal.aborted) throw actionLeaseLostError();
+        const applied = await session.apply(event, parsed.seq);
+        if (parsed.seq !== null && event.event !== 'delta') {
+          await outboxCtx.setLastEventId(parsed.seq);
+        }
+        if (applied.terminal) {
+          deferred.resolve({ kind: 'terminal', terminal: applied.terminal });
+          return { result: terminalResult(applied.terminal) };
+        }
+      }
+      throw networkLossError('Action stream ended before terminal event');
+    } catch (err) {
+      if (task) deferred.resolve({ kind: 'error', error: err });
+      if (err instanceof StreamProtocolError && chatId) {
+        try {
+          await resyncChat(chatId);
+        } catch (resyncErr) {
+          await setStatus({ error: errorToShape(resyncErr) });
+        }
+      }
+      throw err;
+    } finally {
+      conn.abort();
+      session?.dispose();
+      if (task && jobId && jobTasks.get(jobId) === task) jobTasks.delete(jobId);
+    }
+  } catch (err) {
+    if (outboxCtx.signal.aborted) {
+      throw actionLeaseLostError();
+    }
+    if (deletedStreamAborts.has(controller)) {
+      // Chat deletion aborted this action stream: never retry or resync.
+      throw new ApiError({
+        status: 0,
+        code: 'chat_deleted',
+        message: 'Chat deleted during action stream',
+        retryable: false,
+        network: false,
+      });
+    }
+    throw err;
+  } finally {
+    unlinkAbort();
+    activeStreamAborts.delete(controller);
+    deletedStreamAborts.delete(controller);
+    streamSettled.resolve(undefined);
+  }
+}
+
+/** Server job kind for an outbox action row type (shared canonical table). */
+function jobKindForActionType(actionType: string): string {
+  return jobKindFor(actionType);
+}
+
+/** Reconcile keys already handled, mapped to their owning chat for pruning. */
+const reconciledJobs = new Map<string, string>();
+
+function rememberReconciledJob(key: string, chatId: string): void {
+  if (reconciledJobs.has(key)) return;
+  reconciledJobs.set(key, chatId);
+  if (reconciledJobs.size > 256) {
+    const oldest = reconciledJobs.keys().next().value;
+    if (oldest !== undefined) reconciledJobs.delete(oldest);
+  }
+}
+
+/** Diagnostics/tests: owning chat recorded for a reconcile key. */
+function reconciledJobChat(key: string): string | undefined {
+  return reconciledJobs.get(key);
+}
+
+/**
+ * Reconcile a chat snapshot when a destructive regenerate/party job starts
+ * (rows are removed server-side without deletion events). Triggered from the
+ * worker job/outbox path rather than per-window Pinia watchers.
+ */
+function maybeReconcileDestructiveJob(
+  key: string,
+  chatId: string | null,
+  info: JobReconcileInfo,
+): void {
+  if (!chatId || !shouldReconcileChatOnJob(info)) return;
+  if (reconciledJobs.has(key)) return;
+  rememberReconciledJob(key, chatId);
+  void resyncChat(chatId).catch(async (err: unknown) => {
+    await setStatus({ error: errorToShape(err) });
+  });
+}
+
+const outboxExecutor: OutboxExecutor = {
+  isPaused: () => status.state !== 'authenticated',
+  execute: async (row, ctx) => {
+    if (status.state !== 'authenticated') {
+      throw new ApiError({
+        status: 401,
+        code: 'unauthorized',
+        message: 'Session expired; outbox paused',
+        retryable: false,
+      });
+    }
+    if (row.intentKind === 'action-stream') {
+      return executeStreamAction(row, ctx);
+    }
+    if (!row.path) {
+      throw new ContractError('params', 'Outbox row is missing path');
+    }
+    const result = await requestByPath<unknown>({
+      method: row.method ?? 'GET',
+      path: row.path,
+      body: row.body,
+      headers: row.headers,
+      idempotencyKey: row.messageKey,
+      signal: ctx.signal,
+    });
+    return { result };
+  },
+  onConflict: async (row, error) => resolveUiStateConflictRow(row, error),
+  onJobLost: async (row, error) => {
+    const job = row.jobId ? await db.jobs.get(row.jobId) : undefined;
+    const chatId = row.chatId ?? job?.chatId ?? null;
+    if (row.jobId) await handleJobLost(row.jobId, chatId, error);
+    else if (chatId) await resyncChat(chatId);
+  },
+  onSettled: async (event) => {
+    await convergeUiStateSettled(event);
+  },
+  onLeaseLost: async (event) => {
+    await setStatus({ error: event.error.toShape() });
+  },
+};
+
+// --- Drain scheduling -------------------------------------------------------
+
+let activeDrainPasses = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryTimerAt = 0;
+
+async function scheduleRetryTimer(): Promise<void> {
+  if (status.state !== 'authenticated') return;
+  const pending = await db.outbox
+    .filter((row) => row.state === 'pending' && row.retryAt !== undefined)
+    .toArray();
+  let earliest = Number.POSITIVE_INFINITY;
+  for (const row of pending) {
+    if (row.retryAt !== undefined && row.retryAt < earliest) earliest = row.retryAt;
+  }
+  if (!Number.isFinite(earliest)) return;
+  if (retryTimer !== null && retryTimerAt <= earliest) return;
+  if (retryTimer !== null) clearTimeout(retryTimer);
+  retryTimerAt = earliest;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    retryTimerAt = 0;
+    kickDrain();
+  }, Math.max(0, earliest - Date.now()) + 10);
+}
+
+function scheduleSoon(): void {
+  if (retryTimer !== null && retryTimerAt <= Date.now() + 300) return;
+  if (retryTimer !== null) clearTimeout(retryTimer);
+  retryTimerAt = Date.now() + 300;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    retryTimerAt = 0;
+    kickDrain();
+  }, 300);
+}
+
+function kickDrain(): void {
+  if (status.state !== 'authenticated') return;
+  if (activeDrainPasses >= 4) {
+    scheduleSoon();
+    return;
+  }
+  activeDrainPasses++;
+  void drainOutbox(outboxExecutor, { activeTokens })
+    .catch(async (err: unknown) => {
+      await setStatus({
+        online: err instanceof ApiError ? !err.network : status.online,
+        error: errorToShape(err),
+      });
+    })
+    .finally(() => {
+      activeDrainPasses--;
+      void scheduleRetryTimer().catch((err: unknown) => {
+        void setStatus({ error: errorToShape(err) });
+      });
+    });
+}
+
+// --- Capabilities / auth / boot --------------------------------------------
+
+async function ensureCapabilities(): Promise<boolean> {
+  const capabilities = await requestRoute<CapabilitiesResponse>('capabilities.get');
+  await setMeta(META_CAPABILITIES, capabilities);
+  if (!isCompatibleApiVersion(capabilities.api_version)) {
+    await setStatus({
+      state: 'error',
+      capabilities,
+      error: {
+        name: 'Error',
+        code: 'api_incompatible',
+        message: `Server API version ${String(capabilities.api_version)} is not supported (expected ${EXPECTED_API_MAJOR}.x)`,
+      },
+    });
+    return false;
+  }
+  status = { ...status, capabilities };
+  await setStatus({ capabilities });
+  return true;
+}
+
+interface AuthRefreshOptions {
+  forceResync?: boolean;
+  /** Queue one trailing pass when a refresh pass is already in flight. */
+  rerun?: boolean;
+}
+
+interface AuthRefreshFlight {
+  promise: Promise<void>;
+  rerun: boolean;
+  rerunForceResync: boolean;
+}
+
+let authRefreshFlight: AuthRefreshFlight | null = null;
+
+async function recordAuthRefreshError(err: unknown): Promise<void> {
+  await setStatus({
+    state: status.state === 'booting' ? 'error' : status.state,
+    online: err instanceof ApiError ? !err.network : status.online,
+    error: errorToShape(err),
+  });
+}
+
+async function performAuthRefresh(forceResync: boolean): Promise<void> {
+  if (!status.capabilities) {
+    const ok = await ensureCapabilities();
+    if (!ok) return;
+  }
+  let authStatus = await requestRoute<AuthStatusResponse>('auth.status');
+  let account: Account | null = null;
+  if (authStatus.authenticated) {
+    try {
+      const res = await requestRoute<AccountResponse>('account.get');
+      account = res.account;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        authStatus = { ...authStatus, authenticated: false, account: null };
+        account = null;
+      } else {
+        throw err;
+      }
+    }
+  }
+  await setMeta(META_AUTH_STATUS, authStatus);
+
+  const prev = status;
+  const authenticated = authStatus.authenticated;
+  const stepUpRequired = !authenticated && authStatus.step_up_required === true;
+  // A drifted /auth/status response withholds account data and is not
+  // authenticated, so /account is not fetched. Carry the last known account
+  // (or a response account when one is present) into the step_up status so the
+  // client keeps has_password for the step-up hint/validation policy.
+  const statusAccount = authenticated
+    ? account
+    : stepUpRequired
+      ? (authStatus.account ?? prev.account ?? null)
+      : null;
+  if (statusAccount) await setMeta(META_ACCOUNT, statusAccount);
+  else await deleteMeta(META_ACCOUNT);
+
+  const wasAuthenticated = prev.state === 'authenticated';
+  const prevAccountId = prev.account?.id ?? null;
+  const nextAccountId = statusAccount?.id ?? null;
+  const needsSetup =
+    !authenticated && !stepUpRequired && !authStatus.has_accounts && authStatus.setup_allowed;
+  const nextState: SyncState = authenticated
+    ? 'authenticated'
+    : stepUpRequired
+      ? 'step_up'
+      : needsSetup
+        ? 'needs_setup'
+        : 'anonymous';
+
+  // AuthStatusResponse carries derived mode/login_required/auto_login/
+  // user_count from account rows; status mirrors only summary fields while
+  // authStatus keeps the full shape for store derivation.
+  await setStatus({
+    state: nextState,
+    authStatus,
+    account: statusAccount,
+    authMode: authStatus.mode,
+    hasAccounts: authStatus.has_accounts,
+    setupAllowed: authStatus.setup_allowed,
+    needsSetup,
+    error: null,
+    online: true,
+  });
+
+  // Unauthenticated (logout, auth expiry, step-up drift, anonymous boot):
+  // disposable mirror reset; nothing profile-scoped or queued survives.
+  if (!authenticated) {
+    stopFeed();
+    stopAllJobTasks();
+    await resetLocalMirror();
+    return;
+  }
+
+  const accountChanged = prevAccountId !== nextAccountId;
+  // Real switch between two authenticated accounts (initial boot null -> id
+  // and post-logout login are covered by their own hydration/reset paths).
+  const switchedAccount = wasAuthenticated && accountChanged;
+  if (!wasAuthenticated || accountChanged || forceResync) {
+    stopFeed();
+    stopAllJobTasks();
+    if (switchedAccount) await resetLocalMirror();
+    try {
+      await deleteMeta(META_UI_STATE_HYDRATED);
+      await readUiState({ replace: true });
+      await setMeta(META_UI_STATE_HYDRATED, Date.now());
+    } catch (err) {
+      await setStatus({
+        online: err instanceof ApiError ? !err.network : status.online,
+        error: errorToShape(err),
+      });
+    }
+    startFeed();
+    await attachActiveJobs();
+  } else {
+    startFeed();
+  }
+  kickDrain();
+}
+
+/**
+ * Single-flight auth status/account refresh. Concurrent callers share the
+ * in-flight pass and await its final status (including any coalesced trailing
+ * rerun); `forceResync` and the internal `rerun` signal OR-merge into at most
+ * one trailing pass that starts after the active pass settles. Errors are
+ * recorded in status.error before propagating to awaiting callers.
+ */
+function refreshAuth(opts: AuthRefreshOptions = {}): Promise<void> {
+  const forceResync = opts.forceResync === true;
+  const rerun = opts.rerun === true;
+  const flight = authRefreshFlight;
+  if (flight) {
+    if (forceResync) {
+      flight.rerun = true;
+      flight.rerunForceResync = true;
+    } else if (rerun) {
+      flight.rerun = true;
+    }
+    return flight.promise;
+  }
+  const next: AuthRefreshFlight = {
+    promise: Promise.resolve(),
+    rerun: false,
+    rerunForceResync: false,
+  };
+  const run = async (): Promise<void> => {
+    try {
+      let passForceResync = forceResync;
+      let lastError: unknown = null;
+      for (;;) {
+        const passForce = passForceResync || next.rerunForceResync;
+        next.rerun = false;
+        next.rerunForceResync = false;
+        try {
+          await performAuthRefresh(passForce);
+          lastError = null;
+        } catch (err) {
+          lastError = err;
+          await recordAuthRefreshError(err);
+        }
+        passForceResync = false;
+        if (!next.rerun) break;
+      }
+      if (lastError !== null) throw lastError;
+    } finally {
+      if (authRefreshFlight === next) authRefreshFlight = null;
+    }
+  };
+  next.promise = run();
+  authRefreshFlight = next;
+  return next.promise;
+}
+
+async function runBoot(): Promise<boolean> {
+  await db.open();
+  await ensureLocalSchema();
+  await setStatus({
+    state: 'booting',
+    online: true,
+    error: null,
+    capabilities: null,
+    authStatus: null,
+    account: null,
+    authMode: null,
+    hasAccounts: false,
+    setupAllowed: false,
+    needsSetup: false,
+  });
+  try {
+    await reclaimAllInflight();
+  } catch (err) {
+    await setStatus({ error: errorToShape(err) });
+  }
+  const compatible = await ensureCapabilities();
+  if (!compatible) return false;
+  await refreshAuth();
+  return status.state !== 'error';
+}
+
+async function runBootWithStatus(): Promise<boolean> {
+  try {
+    return await runBoot();
+  } catch (err) {
+    await setStatus({
+      state: 'error',
+      error: errorToShape(err),
+      online: err instanceof ApiError ? !err.network : status.online,
+    });
+    return false;
+  }
+}
+
+function ensureBoot(): Promise<void> {
+  return boot.ensure();
+}
+
+onSessionExpired(() => {
+  // Always refresh: an in-flight pass may predate the expiry signal, so the
+  // internal rerun latch queues one coalesced trailing pass. Errors are
+  // recorded in status.error by refreshAuth; swallow here for background use.
+  void refreshAuth({ rerun: true }).catch(() => undefined);
+});
+
+const rpcMethods = createRpcMethods();
+
+const ctx: WorkerContext = {
+  ready: async () => {
+    await ensureBoot();
+    return status;
+  },
+  getStatus: () => status,
+  refreshAuth,
+  kickDrain,
+  openChat: async (chatId: string): Promise<ChatStateResponse> => {
+    const state = await resyncChat(chatId);
+    for (const job of state.jobs) {
+      if (isLiveJobState(job.state)) {
+        // The snapshot already reconciled the chat; avoid a duplicate resync
+        // from the background attach for destructive jobs.
+        if (shouldReconcileChatOnJob({ kind: job.kind })) {
+          rememberReconciledJob(job.id, job.chat_id ?? chatId);
+        }
+        startJobBackground(job.id, job.chat_id ?? chatId);
+      }
+    }
+    return state;
+  },
+  attachJob: async (jobId: string, chatId?: string | null) => {
+    const job = await db.jobs.get(jobId);
+    maybeReconcileDestructiveJob(jobId, chatId ?? job?.chatId ?? null, {
+      kind: job?.kind,
+    });
+    startJobBackground(jobId, chatId ?? null);
+  },
+  onChatDeleted: stopChatJobs,
+  notifyChatDeleted: (chatId: string) => {
+    broadcastChatDeleted(chatId);
+  },
+  reportCleanupError,
+};
+
+// --- Port protocol ----------------------------------------------------------
+
+async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void> {
+  if (!raw || typeof raw !== 'object') return;
+  const message = raw as TabToWorkerMessage;
+  if (message.kind === 'port-close') {
+    removePort(port);
+    return;
+  }
+  if (message.kind === 'reconnect') {
+    // Explicit same-instance tab reconnect: one forced auth/resync pass once
+    // the initial boot latched. A new worker epoch already refreshes in boot;
+    // an unsettled boot retries through ensureBoot itself.
+    if (bootSettled) void refreshAuth({ forceResync: true }).catch(() => undefined);
+    return;
+  }
+  if (message.kind === 'outbox-nudge') {
+    kickDrain();
+    return;
+  }
+  if (message.kind !== 'rpc') return;
+  const request = message as RpcRequest;
+  try {
+    await ensureBoot();
+    const data = await rpcMethods(request.method, request.params, ctx);
+    const response: RpcResponse = {
+      kind: 'rpc-result',
+      id: request.id,
+      ok: true,
+      data: toCloneSafe(data, 'response'),
+    };
+    sendToPort(port, response);
+  } catch (err) {
+    const response: RpcResponse = {
+      kind: 'rpc-result',
+      id: request.id,
+      ok: false,
+      error: errorToShape(err),
+    };
+    sendToPort(port, response);
+  }
+}
+
+/**
+ * Attach a tab port: always replay hello + full status (including the worker
+ * epoch) even for a same-instance reattach, then register message handlers.
+ * Reattach auth/resync is requested explicitly by the tab's `reconnect`
+ * message so ordinary additional tabs do not force a resync pass.
+ */
+function attachPort(port: MessagePort): void {
+  ports.add(port);
+  port.onmessage = (event: MessageEvent) => {
+    void handlePortMessage(port, event.data);
+  };
+  port.onmessageerror = () => {
+    removePort(port);
+  };
+  try {
+    port.start();
+  } catch {
+    // onmessage assignment already starts the port in some implementations.
+  }
+  const hello: WorkerHelloMessage = {
+    kind: 'hello',
+    epoch: WORKER_EPOCH,
+    protocol: WORKER_PROTOCOL_VERSION,
+    schemaVersion: SYNC_SCHEMA_VERSION,
+  };
+  if (!sendToPort(port, hello)) return;
+  sendToPort(port, { kind: 'status', status } satisfies StatusPushMessage);
+}
+
+function attachedPortCount(): number {
+  return ports.size;
+}
+
+interface SharedWorkerScopeLike {
+  onconnect: ((event: MessageEvent) => void) | null;
+}
+
+function isWorkerRuntime(): boolean {
+  const g = globalThis as { importScripts?: unknown; onconnect?: unknown };
+  return (
+    typeof g.importScripts === 'function' ||
+    typeof g.onconnect === 'object' ||
+    typeof g.onconnect === 'function'
+  );
+}
+
+function bootstrapWorker(): void {
+  const scope = globalThis as unknown as SharedWorkerScopeLike;
+  scope.onconnect = (event: MessageEvent) => {
+    for (const port of event.ports) attachPort(port);
+    void ensureBoot();
+  };
+}
+
+if (isWorkerRuntime()) {
+  bootstrapWorker();
+}
+
+// Helpers exported for diagnostics/tests without starting a worker in Node.
+export {
+  attachPort,
+  attachStreamOnce,
+  attachedPortCount,
+  errorMessage as errorShapeMessage,
+  executeStreamAction,
+  handleChatScopeRemoved,
+  maybeReconcileDestructiveJob,
+  reconciledJobChat,
+  refreshAuth,
+  startJobBackground,
+  stopAllJobTasks,
+  stopChatJobs,
+  stopFeed,
+  WORKER_EPOCH as workerEpoch,
+};

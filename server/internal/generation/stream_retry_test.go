@@ -211,6 +211,106 @@ func TestStreamWithPreDeltaRetryNetworkAndPostDelta(t *testing.T) {
 	}
 }
 
+func TestStreamWithPreDeltaRetryReasoningCallback(t *testing.T) {
+	var chunks []string
+	opens := 0
+	out := StreamWithPreDeltaRetry(PreDeltaCall{
+		Context:  context.Background(),
+		Adaptive: AdaptiveSettings{MaxAttempts: 1, MaxRetryWaitSecs: 60},
+		Open: func(ctx context.Context) (PreDeltaStream, error) {
+			opens++
+			return &scriptedPreDeltaStream{events: []api.StreamEvent{
+				{Kind: "reasoning", Text: ""},
+				{Kind: "reasoning", Text: "think "},
+				{Kind: "reasoning", Text: "hard"},
+				{Kind: "text", Text: "hi"},
+				{Kind: "done"},
+			}}, nil
+		},
+		OnReasoning: func(text string) { chunks = append(chunks, text) },
+	})
+	if out.Err != nil || out.Canceled || out.Raw != "hi" || opens != 1 {
+		t.Fatalf("outcome=%+v opens=%d, want success raw=hi", out, opens)
+	}
+	if len(chunks) != 2 || chunks[0] != "think " || chunks[1] != "hard" {
+		t.Fatalf("reasoning chunks = %q, want per-chunk [think , hard] with empty skipped", chunks)
+	}
+}
+
+func TestStreamWithPreDeltaRetryPostReasoningErrorTerminal(t *testing.T) {
+	opens := 0
+	var chunks []string
+	postErr := &api.UpstreamError{Status: 500, Message: "broken after reasoning"}
+	out := StreamWithPreDeltaRetry(PreDeltaCall{
+		Context:  context.Background(),
+		Adaptive: AdaptiveSettings{MaxAttempts: 3, InitialCooldownSecs: 0, MaxRetryWaitSecs: 60},
+		Open: func(ctx context.Context) (PreDeltaStream, error) {
+			opens++
+			return &scriptedPreDeltaStream{
+				events: []api.StreamEvent{{Kind: "reasoning", Text: "thinking"}},
+				err:    postErr,
+				errAt:  1,
+				meta:   StreamMeta{ResponseID: "resp-r"},
+			}, nil
+		},
+		OnReasoning: func(text string) { chunks = append(chunks, text) },
+		OnThrottled: func(int, int64, bool) { t.Fatal("post-reasoning failure emitted throttled") },
+		NoteThrottle: func(string, time.Duration, bool) time.Duration {
+			t.Fatal("post-reasoning failure throttled pool")
+			return 0
+		},
+	})
+	if opens != 1 {
+		t.Fatalf("post-reasoning opens = %d, want 1 (no retry)", opens)
+	}
+	if !errors.Is(out.Err, postErr) || out.Canceled || out.Raw != "" || out.ResponseID != "resp-r" {
+		t.Fatalf("post-reasoning outcome = %+v, want terminal error with response id", out)
+	}
+	if len(chunks) != 1 || chunks[0] != "thinking" {
+		t.Fatalf("post-reasoning chunks = %q, want [thinking]", chunks)
+	}
+}
+
+func TestStreamWithPreDeltaRetryPreReasoningRetry(t *testing.T) {
+	opens := 0
+	var chunks []string
+	var throttled []ThrottledPayload
+	out := StreamWithPreDeltaRetry(PreDeltaCall{
+		Context:  context.Background(),
+		Adaptive: AdaptiveSettings{MaxAttempts: 3, InitialCooldownSecs: 0, MaxRetryWaitSecs: 60},
+		Open: func(ctx context.Context) (PreDeltaStream, error) {
+			opens++
+			if opens == 1 {
+				// Empty reasoning neither emits nor marks gotDelta; failure retries.
+				return &scriptedPreDeltaStream{
+					events: []api.StreamEvent{{Kind: "reasoning", Text: ""}},
+					err:    &api.UpstreamError{Status: 503, Message: "retry"},
+					errAt:  1,
+				}, nil
+			}
+			return &scriptedPreDeltaStream{events: []api.StreamEvent{
+				{Kind: "reasoning", Text: "kept"},
+				{Kind: "text", Text: "hi"},
+				{Kind: "done"},
+			}}, nil
+		},
+		OnReasoning: func(text string) { chunks = append(chunks, text) },
+		OnThrottled: func(attempt int, retryAfterSecs int64, network bool) {
+			throttled = append(throttled, ThrottledPayload{Attempt: attempt, RetryAfter: retryAfterSecs, Network: network})
+		},
+		NoteThrottle: func(string, time.Duration, bool) time.Duration { return 0 },
+	})
+	if out.Err != nil || out.Canceled || out.Raw != "hi" || opens != 2 {
+		t.Fatalf("pre-reasoning retry outcome=%+v opens=%d, want 2 with raw=hi", out, opens)
+	}
+	if len(throttled) != 1 || throttled[0].Attempt != 1 {
+		t.Fatalf("pre-reasoning throttled = %+v, want one attempt-1 retry", throttled)
+	}
+	if len(chunks) != 1 || chunks[0] != "kept" {
+		t.Fatalf("pre-reasoning chunks = %q, want only succeeded attempt [kept]", chunks)
+	}
+}
+
 func TestComputeRetryWaitBackoffAndClamp(t *testing.T) {
 	adaptive := AdaptiveSettings{
 		InitialCooldownSecs: 2,

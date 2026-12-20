@@ -1,0 +1,225 @@
+<script setup lang="ts">
+// `library.import` flow "import": choose a JSON bundle (.json) or archive
+// (.tar.zst/.zst), pick the shared decision mode (skip/overwrite/copy), read
+// bytes client-side, and call the library store (importBundle/importArchive).
+// Shows inline file/server errors and the tally/results/unresolved report.
+import { computed, onMounted, ref } from 'vue';
+import UAlert from '@nuxt/ui/components/Alert.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
+import UFormField from '@nuxt/ui/components/FormField.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
+import { useLibraryStore } from '@/stores';
+import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
+import { formatGalleryBytes } from '@/components/library/gallery-helpers';
+import ImportResults from './ImportResults.vue';
+import {
+  IMPORT_ACCEPT_ATTR,
+  IMPORT_MODE_OPTIONS,
+  detectImportFileKind,
+  importFileError,
+  normalizeImportMode,
+  parseJsonBundleText,
+} from './import-helpers';
+import type { ImportMode } from '@/stores/library';
+
+const library = useLibraryStore();
+
+const file = ref<File | null>(null);
+const fileError = ref<string | null>(null);
+const mode = ref<ImportMode>('skip');
+const preparing = ref(false);
+
+const busy = computed(() => preparing.value || library.bundleImport.loading);
+const result = computed(() => library.bundleImport.result);
+const serverError = computed(() => library.bundleImport.error);
+const fileKind = computed(() => (file.value ? detectImportFileKind(file.value) : null));
+const fileInvalid = computed(() => (file.value ? importFileError(file.value) !== null : false));
+const canImport = computed(() => file.value !== null && !fileInvalid.value && !busy.value);
+const fileKindLabel = computed(() => {
+  if (fileKind.value === 'bundle') return 'JSON bundle';
+  if (fileKind.value === 'archive') return 'Archive';
+  return 'Unknown';
+});
+const disabledReason = computed(() => {
+  if (busy.value) return 'Importing...';
+  if (!file.value) return 'Choose a bundle or archive file.';
+  if (fileInvalid.value) return 'Fix the file error before importing.';
+  return '';
+});
+
+const { target: footerTarget } = useOverlayDialogFooter(busy);
+
+onMounted(() => {
+  library.resetBundleImport();
+});
+
+function onFile(value: unknown): void {
+  fileError.value = null;
+  if (value === null || value === undefined) {
+    file.value = null;
+    return;
+  }
+  const next = value as File;
+  file.value = next;
+  library.resetBundleImport();
+  const err = importFileError(next);
+  if (err) fileError.value = err;
+}
+
+function onReject(files: File[]): void {
+  const names = files.map((item) => item.name).filter((name) => name.length > 0);
+  file.value = null;
+  library.resetBundleImport();
+  fileError.value =
+    names.length > 0
+      ? `Unsupported file: ${names.join(', ')}. Choose a JSON bundle (.json) or an archive (.tar.zst or .zst).`
+      : 'Unsupported file. Choose a JSON bundle (.json) or an archive (.tar.zst or .zst).';
+}
+
+function setMode(value: unknown): void {
+  if (busy.value) return;
+  mode.value = normalizeImportMode(value);
+  fileError.value = null;
+  library.clearBundleImportError();
+}
+
+async function submit(): Promise<void> {
+  if (!canImport.value || !file.value) return;
+  const current = file.value;
+  const err = importFileError(current);
+  fileError.value = err;
+  if (err) return;
+  const kind = detectImportFileKind(current);
+  const selectedMode = normalizeImportMode(mode.value);
+  preparing.value = true;
+  try {
+    if (kind === 'bundle') {
+      let text = '';
+      try {
+        text = await current.text();
+      } catch {
+        fileError.value = 'Unable to read the selected file.';
+        return;
+      }
+      const parsed = parseJsonBundleText(text);
+      if (parsed.error !== null || parsed.bundle === null) {
+        fileError.value = parsed.error ?? 'Bundle file is invalid.';
+        return;
+      }
+      await library.importBundle(parsed.bundle, selectedMode);
+      return;
+    }
+    if (kind === 'archive') {
+      let bytes: ArrayBuffer;
+      try {
+        bytes = await current.arrayBuffer();
+      } catch {
+        fileError.value = 'Unable to read the selected file.';
+        return;
+      }
+      await library.importArchive(bytes, selectedMode);
+    }
+  } finally {
+    preparing.value = false;
+  }
+}
+</script>
+
+<template>
+  <div data-import-flow class="flex min-w-0 flex-col gap-4">
+    <UFormField
+      label="Bundle or archive file"
+      name="file"
+      help="JSON bundle (.json) or archive (.tar.zst or .zst)."
+    >
+      <UFileUpload
+        data-import-file
+        :model-value="file"
+        :accept="IMPORT_ACCEPT_ATTR"
+        :multiple="false"
+        :preview="false"
+        variant="button"
+        label="Choose file (.json, .tar.zst, .zst)"
+        :disabled="busy"
+        @update:model-value="onFile"
+        @reject="onReject"
+      />
+    </UFormField>
+    <p
+      v-if="fileError"
+      data-import-file-error
+      class="text-xs text-error"
+      role="alert"
+    >
+      {{ fileError }}
+    </p>
+    <p v-else-if="file" data-import-file-selected class="text-xs text-muted">
+      {{ file.name }} - {{ formatGalleryBytes(file.size) }} - {{ fileKindLabel }}
+    </p>
+
+    <UFormField label="If the entity already exists" name="mode">
+      <USelect
+        data-import-mode
+        :items="IMPORT_MODE_OPTIONS"
+        :model-value="mode"
+        :disabled="busy"
+        class="w-full"
+        @update:model-value="setMode"
+      />
+    </UFormField>
+
+    <UAlert
+      v-if="serverError"
+      data-import-error
+      color="error"
+      variant="subtle"
+      :title="serverError.message"
+      role="alert"
+    >
+      <template #actions>
+        <UButton
+          data-import-retry
+          label="Retry"
+          size="xs"
+          color="error"
+          variant="outline"
+          :loading="busy"
+          :disabled="!canImport"
+          @click="submit"
+         class="min-h-11 min-w-11"/>
+      </template>
+    </UAlert>
+
+    <div v-if="result" data-import-outcome>
+      <ImportResults
+        prefix="import"
+        :tally="result.tally"
+        :results="result.results"
+        :unresolved="result.unresolved"
+      />
+    </div>
+
+    <Teleport v-if="footerTarget" :to="footerTarget">
+      <div
+        data-import-footer
+        class="flex flex-wrap items-center justify-end gap-2 border-t border-default p-2"
+      >
+        <span v-if="disabledReason" data-import-disabled-reason class="text-xs text-muted">
+          {{ disabledReason }}
+        </span>
+        <UButton
+          data-import-submit
+          type="button"
+          label="Import"
+          color="primary"
+          :loading="busy"
+          :disabled="!canImport"
+          :aria-busy="busy ? 'true' : undefined"
+          class="min-h-11"
+          @click="submit"
+        />
+      </div>
+    </Teleport>
+  </div>
+</template>

@@ -1,0 +1,961 @@
+<script setup lang="ts">
+// Shared EntityGallery for the Character and Universe editors: asset list
+// (library store `sync.media.list`), PNG/JPEG/WebP/GIF upload through
+// UFileUpload with client-side type/size/tag/note validation (server remains
+// authoritative), per-asset tag/note edit + delete with revision CAS, inline
+// conflict Reload/Overwrite, asset bytes via the library store URL accessor
+// (never fetch here), initials avatar fallback, and entity_image job indicator
+// with terminal-success refresh + failed/completed Regenerate action.
+// Asset edits and the upload form are channel-scoped draft records managed by
+// useGalleryDrafts over the shared draft binding (baseline revision CAS, never
+// the possibly newer mirror; clean drafts close on target switch or unmount).
+// Delete uses the shared useConfirmDelete controller over the draft baseline
+// revision (conflicted drafts block with a reason; failure keeps confirm open
+// with an inline error); tags edit through the shared TagListInput parser.
+import { computed, ref, watch } from 'vue';
+import UAlert from '@nuxt/ui/components/Alert.vue';
+import UBadge from '@nuxt/ui/components/Badge.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
+import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
+import TagListInput from '@/components/library/editors/TagListInput.vue';
+import { useConfirmDelete } from '@/composables/use-confirm-delete';
+import { icons } from '@/design/icons';
+import { useLibraryStore } from '@/stores';
+import type { EntityMediaAssetResponse } from '@/contracts/wire.generated';
+import { initials } from '@/components/chat/helpers';
+import {
+  GALLERY_ACCEPT_ATTR,
+  GALLERY_ACCEPTED_LABEL,
+  formatGalleryBytes,
+  galleryAssetLabel,
+  galleryEntityLabel,
+  galleryFileError,
+  galleryJobErrorText,
+  galleryJobStateLabel,
+  galleryNoteError,
+  galleryTagsError,
+  galleryUploadFileKey,
+  isGalleryJobActive,
+  isGalleryJobTerminal,
+} from '@/components/library/gallery-helpers';
+import type {
+  GalleryAssetDraftValue,
+  GalleryMediaKind,
+  GalleryUploadDraftValue,
+} from '@/components/library/gallery-helpers';
+import { useGalleryDrafts } from '@/components/library/use-gallery-drafts';
+
+const props = withDefaults(
+  defineProps<{
+    entityKind: 'character' | 'universe';
+    entityId: string;
+    entityLabel?: string;
+    entity?: { name?: unknown; display_name?: unknown } | null;
+  }>(),
+  { entityLabel: '', entity: null },
+);
+
+const library = useLibraryStore();
+
+const mediaKind = computed<GalleryMediaKind>(() =>
+  props.entityKind === 'character' ? 'characters' : 'universes',
+);
+const state = computed(() => library.galleryFor(mediaKind.value, props.entityId));
+const assets = computed(() => state.value.assets);
+const conflict = computed(() => state.value.conflict);
+const stateError = computed(() => state.value.error);
+const imageError = computed(() => state.value.imageError);
+const reloading = ref(false);
+const failedThumbs = ref<Record<string, boolean>>({});
+const thumbRetries = ref<Record<string, number>>({});
+const displayLabel = computed(() =>
+  galleryEntityLabel(props.entity, props.entityLabel, props.entityId),
+);
+
+// --- Avatar chip ------------------------------------------------------------
+
+const avatarFailed = ref(false);
+const avatarAsset = computed(() => assets.value[0] ?? null);
+const avatarUrl = computed(() =>
+  avatarAsset.value
+    ? library.entityMediaBytesUrl(mediaKind.value, props.entityId, avatarAsset.value.id)
+    : '',
+);
+const avatarInitials = computed(() => initials(displayLabel.value || 'Entity'));
+const showAvatarImage = computed(
+  () => avatarAsset.value !== null && avatarUrl.value.length > 0 && !avatarFailed.value,
+);
+
+watch(
+  () => avatarAsset.value?.id ?? '',
+  () => {
+    avatarFailed.value = false;
+  },
+);
+
+// --- Draft-backed asset edits + upload form ---------------------------------
+
+const uploadFile = ref<File | null>(null);
+const uploadRejected = ref<string | null>(null);
+const seenJobStates = new Map<string, string>();
+let jobsInitialized = false;
+
+const galleryDrafts = useGalleryDrafts({
+  mediaKind,
+  entityId: computed(() => props.entityId),
+  assets,
+  getUploadFile: () => uploadFile.value,
+  onUploadSaved: () => {
+    uploadFile.value = null;
+    uploadRejected.value = null;
+  },
+});
+
+const uploadState = galleryDrafts.upload.state;
+const uploadValue = galleryDrafts.upload.value;
+
+function assetValue(asset: EntityMediaAssetResponse): GalleryAssetDraftValue {
+  return galleryDrafts.valueFor(asset);
+}
+
+function assetSaving(asset: EntityMediaAssetResponse): boolean {
+  return galleryDrafts.saving(asset);
+}
+
+function assetConflict(asset: EntityMediaAssetResponse) {
+  return galleryDrafts.conflict(asset);
+}
+
+function assetStale(asset: EntityMediaAssetResponse): boolean {
+  return galleryDrafts.stale(asset);
+}
+
+function assetError(asset: EntityMediaAssetResponse): string {
+  return galleryDrafts.errorMessage(asset);
+}
+
+async function loadAssets(showLoading = true): Promise<void> {
+  if (!props.entityId) return;
+  if (!showLoading && reloading.value) return;
+  if (!showLoading) reloading.value = true;
+  try {
+    await library.loadEntityMedia(mediaKind.value, props.entityId);
+  } finally {
+    if (!showLoading) reloading.value = false;
+  }
+}
+
+function reloadAssets(): Promise<void> {
+  return loadAssets(false);
+}
+
+watch(
+  [mediaKind, () => props.entityId],
+  ([kind, id], old) => {
+    if (old) {
+      const [oldKind, oldId] = old as [GalleryMediaKind, string];
+      if (oldKind !== kind || oldId !== id) {
+        uploadFile.value = null;
+        uploadRejected.value = null;
+      }
+    }
+    avatarFailed.value = false;
+    failedThumbs.value = {};
+    thumbRetries.value = {};
+    seenJobStates.clear();
+    jobsInitialized = false;
+    if (!id) return;
+    const current = library.galleryFor(kind, id);
+    if (!current.loading) {
+      void library.loadEntityMedia(kind, id);
+    }
+  },
+  { immediate: true },
+);
+
+watch(uploadState, (next) => {
+  if (!next) {
+    uploadFile.value = null;
+    uploadRejected.value = null;
+  }
+});
+
+const uploadTags = computed(() => uploadValue.value.tags);
+const uploadNote = computed(() => uploadValue.value.note);
+const uploadFileError = computed(() =>
+  uploadFile.value ? galleryFileError(uploadFile.value) : null,
+);
+const uploadTagError = computed(() => galleryTagsError(uploadTags.value));
+const uploadNoteError = computed(() => galleryNoteError(uploadNote.value));
+const uploading = computed(() => uploadState.value?.saving === true);
+const uploadValid = computed(
+  () =>
+    uploadFile.value !== null &&
+    uploadFileError.value === null &&
+    uploadTagError.value === null &&
+    uploadNoteError.value === null,
+);
+const uploadCanSubmit = computed(() => uploadValid.value && !uploading.value);
+const uploadError = computed(() => uploadState.value?.error?.message ?? '');
+const galleryErrorTitle = computed(
+  () => uploadError.value || stateError.value?.message || 'Gallery request failed',
+);
+
+function updateUploadDraft(
+  mutator: (prev: GalleryUploadDraftValue) => GalleryUploadDraftValue,
+): void {
+  galleryDrafts.upload.update(mutator);
+}
+
+function onUploadFile(value: unknown): void {
+  uploadRejected.value = null;
+  if (value === null || value === undefined) {
+    uploadFile.value = null;
+    updateUploadDraft((prev) => ({ ...prev, fileKey: '' }));
+    return;
+  }
+  const file = value as File;
+  uploadFile.value = file;
+  updateUploadDraft((prev) => ({ ...prev, fileKey: galleryUploadFileKey(file) }));
+}
+
+function onUploadReject(files: File[]): void {
+  const names = files.map((file) => file.name).filter((name) => name.length > 0);
+  uploadRejected.value = names.length > 0
+    ? `Unsupported image file: ${names.join(', ')}. Use ${GALLERY_ACCEPTED_LABEL}.`
+    : `Unsupported image type. Use ${GALLERY_ACCEPTED_LABEL}.`;
+  uploadFile.value = null;
+  updateUploadDraft((prev) => ({ ...prev, fileKey: '' }));
+}
+
+function setUploadTags(value: string[]): void {
+  const next = [...value];
+  updateUploadDraft((prev) => ({ ...prev, tags: next }));
+}
+
+function setUploadNote(value: unknown): void {
+  const next = value === null || value === undefined ? '' : String(value);
+  updateUploadDraft((prev) => ({ ...prev, note: next }));
+}
+
+async function submitUpload(): Promise<void> {
+  if (!uploadCanSubmit.value || !uploadFile.value) return;
+  await galleryDrafts.upload.save();
+}
+
+// --- Asset edit / delete ----------------------------------------------------
+
+const activeAssetId = ref<string | null>(null);
+const assetReloadingId = ref<string | null>(null);
+
+function draftTags(asset: EntityMediaAssetResponse): string[] {
+  return assetValue(asset).tags;
+}
+
+function draftTagError(asset: EntityMediaAssetResponse): string | null {
+  return galleryTagsError(draftTags(asset));
+}
+
+function draftNoteError(asset: EntityMediaAssetResponse): string | null {
+  return galleryNoteError(assetValue(asset).note);
+}
+
+function assetCanSave(asset: EntityMediaAssetResponse): boolean {
+  return (
+    activeAssetId.value === null &&
+    !deleting.value &&
+    !assetSaving(asset) &&
+    galleryDrafts.dirty(asset) &&
+    draftTagError(asset) === null &&
+    draftNoteError(asset) === null
+  );
+}
+
+function assetBusy(asset: EntityMediaAssetResponse): boolean {
+  return activeAssetId.value === asset.id || assetSaving(asset);
+}
+
+function setAssetTags(asset: EntityMediaAssetResponse, value: string[]): void {
+  const nextTags = [...value];
+  galleryDrafts.updateAsset(asset, (prev) => ({ ...prev, tags: nextTags }));
+}
+
+function setAssetNote(asset: EntityMediaAssetResponse, value: unknown): void {
+  const nextNote = value === null || value === undefined ? '' : String(value);
+  galleryDrafts.updateAsset(asset, (prev) => ({ ...prev, note: nextNote }));
+}
+
+async function saveAsset(asset: EntityMediaAssetResponse): Promise<void> {
+  if (!assetCanSave(asset)) return;
+  activeAssetId.value = asset.id;
+  try {
+    await galleryDrafts.saveAsset(asset);
+  } finally {
+    activeAssetId.value = null;
+  }
+}
+
+async function reloadAsset(asset: EntityMediaAssetResponse): Promise<void> {
+  if (assetReloadingId.value !== null || assetSaving(asset)) return;
+  assetReloadingId.value = asset.id;
+  try {
+    await galleryDrafts.reloadAsset(asset);
+  } finally {
+    assetReloadingId.value = null;
+  }
+}
+
+async function overwriteAsset(asset: EntityMediaAssetResponse): Promise<void> {
+  if (assetSaving(asset) || activeAssetId.value !== null) return;
+  activeAssetId.value = asset.id;
+  try {
+    await galleryDrafts.overwriteAsset(asset);
+  } finally {
+    activeAssetId.value = null;
+  }
+}
+
+// --- Thumbnail load fallback ------------------------------------------------
+
+function thumbFailed(assetId: string): boolean {
+  return failedThumbs.value[assetId] === true;
+}
+
+function thumbKey(assetId: string): string {
+  return `${assetId}:${thumbRetries.value[assetId] ?? 0}`;
+}
+
+function onThumbError(assetId: string): void {
+  failedThumbs.value = { ...failedThumbs.value, [assetId]: true };
+}
+
+function retryThumb(assetId: string): void {
+  failedThumbs.value = { ...failedThumbs.value, [assetId]: false };
+  thumbRetries.value = {
+    ...thumbRetries.value,
+    [assetId]: (thumbRetries.value[assetId] ?? 0) + 1,
+  };
+}
+
+function forgetThumb(assetId: string): void {
+  if (failedThumbs.value[assetId]) {
+    const next = { ...failedThumbs.value };
+    delete next[assetId];
+    failedThumbs.value = next;
+  }
+  if (thumbRetries.value[assetId] !== undefined) {
+    const next = { ...thumbRetries.value };
+    delete next[assetId];
+    thumbRetries.value = next;
+  }
+}
+
+function thumbFallbackLabel(asset: EntityMediaAssetResponse): string {
+  return `${galleryAssetLabel(asset)} (image unavailable)`;
+}
+
+// --- Delete confirm (draft revision + conflict state) -----------------------
+
+interface GalleryDeletePayload {
+  assetId: string;
+  sourceRevision: number;
+}
+
+const deletion = useConfirmDelete<GalleryDeletePayload>({
+  fallbackMessage: 'Failed to delete image asset',
+  revision: (pending) => galleryDrafts.revisionFor(pending.assetId, pending.sourceRevision),
+  precondition: (pending) => galleryDrafts.deleteBlockReason(pending.assetId),
+  run: async (pending, revision) => {
+    const ok = await library.deleteEntityMedia(
+      mediaKind.value,
+      props.entityId,
+      pending.assetId,
+      revision,
+    );
+    if (ok) return true;
+    const gallery = library.galleryFor(mediaKind.value, props.entityId);
+    const conflictState = gallery.conflict;
+    if (
+      conflictState &&
+      conflictState.action === 'delete' &&
+      conflictState.assetId === pending.assetId
+    ) {
+      return {
+        ok: false,
+        error: {
+          message: conflictState.message,
+          code: conflictState.code || 'conflict',
+        },
+      };
+    }
+    return {
+      ok: false,
+      error: gallery.error ?? {
+        message: 'Failed to delete image asset',
+        code: 'delete_failed',
+      },
+    };
+  },
+  onSuccess: (pending) => {
+    galleryDrafts.closeAssetDiscard(pending.assetId);
+    forgetThumb(pending.assetId);
+  },
+});
+
+const {
+  open: deleteDialogOpen,
+  payload: deletePayload,
+  busy: deleting,
+  error: deleteError,
+  disabledReason: deleteDisabledReason,
+  confirmDisabled: deleteConfirmDisabled,
+  request: requestDeleteConfirm,
+  cancel: cancelDelete,
+  onOpen: onDeleteOpen,
+  confirm: confirmDelete,
+} = deletion;
+
+const pendingDeleteAsset = computed(() =>
+  deletePayload.value
+    ? assets.value.find((asset) => asset.id === deletePayload.value!.assetId) ?? null
+    : null,
+);
+const deleteMessage = computed(() =>
+  deletePayload.value ? 'Delete this gallery image asset? This cannot be undone.' : '',
+);
+
+function requestDeleteAsset(asset: EntityMediaAssetResponse): void {
+  if (activeAssetId.value !== null || deleting.value || assetSaving(asset)) return;
+  requestDeleteConfirm({ assetId: asset.id, sourceRevision: asset.revision });
+}
+
+// --- Entity image job indicator + regenerate -------------------------------
+
+const jobs = computed(() => library.entityImageJobsFor(props.entityKind, props.entityId));
+const latestJob = computed(() => jobs.value[0] ?? null);
+const jobActive = computed(() => isGalleryJobActive(latestJob.value));
+const showRegenerate = computed(
+  () => latestJob.value !== null && isGalleryJobTerminal(latestJob.value),
+);
+const submittingImage = computed(() => state.value.submittingImage);
+const canGenerate = computed(() => !jobActive.value && !submittingImage.value);
+const jobAlertColor = computed(() => {
+  const job = latestJob.value;
+  if (!job) return 'info';
+  if (job.state === 'error') return 'error';
+  if (job.state === 'done') return 'success';
+  if (job.state === 'cancelled') return 'warning';
+  return 'info';
+});
+const jobErrorText = computed(() => {
+  const job = latestJob.value;
+  if (!job || job.state !== 'error') return '';
+  return galleryJobErrorText(job);
+});
+
+watch(
+  () =>
+    jobs.value.map((job) => ({ id: job.id, state: job.state })),
+  (list) => {
+    let shouldRefresh = false;
+    const present = new Set<string>();
+    for (const job of list) {
+      present.add(job.id);
+      const previous = seenJobStates.get(job.id);
+      if (previous !== job.state) {
+        if (jobsInitialized && job.state === 'done' && previous !== 'done') {
+          shouldRefresh = true;
+        }
+        seenJobStates.set(job.id, job.state);
+      }
+    }
+    for (const id of [...seenJobStates.keys()]) {
+      if (!present.has(id)) seenJobStates.delete(id);
+    }
+    jobsInitialized = true;
+    if (shouldRefresh) void reloadAssets();
+  },
+  { immediate: true },
+);
+
+async function generateImage(): Promise<void> {
+  if (!canGenerate.value) return;
+  await library.submitEntityImage(props.entityKind, props.entityId, {});
+}
+
+// --- Conflict / error retry -------------------------------------------------
+
+async function handleReload(): Promise<void> {
+  if (reloading.value) return;
+  await reloadAssets();
+}
+
+function dismissError(): void {
+  galleryDrafts.upload.clearError();
+  library.clearEntityMediaError(mediaKind.value, props.entityId);
+}
+</script>
+
+<template>
+  <section
+    v-if="entityId"
+    data-entity-gallery
+    :data-gallery-kind="entityKind"
+    :data-gallery-entity-id="entityId"
+    class="flex min-w-0 flex-col gap-4"
+  >
+    <header class="flex flex-wrap items-center gap-3">
+      <span
+        data-gallery-avatar
+        :data-gallery-avatar-fallback="showAvatarImage ? 'false' : 'true'"
+        class="inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-default bg-elevated text-sm font-semibold text-highlighted"
+        :aria-label="`${displayLabel} avatar`"
+      >
+        <img
+          v-if="showAvatarImage"
+          data-gallery-avatar-image
+          :src="avatarUrl"
+          :alt="`${displayLabel} avatar`"
+          class="size-full object-cover"
+          @error="avatarFailed = true"
+        />
+        <span v-else data-gallery-avatar-initials>{{ avatarInitials }}</span>
+      </span>
+      <div class="min-w-0 flex-1">
+        <p data-gallery-entity-label class="min-w-0 truncate text-sm font-medium text-highlighted">
+          {{ displayLabel }}
+        </p>
+        <p data-gallery-count class="text-xs text-muted">
+          {{ assets.length }} {{ assets.length === 1 ? 'asset' : 'assets' }}
+        </p>
+      </div>
+      <UButton
+        v-if="!latestJob"
+        data-gallery-generate
+        label="Generate image"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        :icon="icons.plus"
+        :loading="submittingImage"
+        :disabled="!canGenerate"
+        @click="generateImage"
+       class="min-h-11 min-w-11"/>
+    </header>
+
+    <!-- Entity image job indicator -->
+    <UAlert
+      v-if="latestJob"
+      data-gallery-job
+      :data-gallery-job-state="latestJob.state"
+      :color="jobAlertColor"
+      variant="subtle"
+      :title="`Entity image: ${galleryJobStateLabel(latestJob.state)}`"
+      :description="jobErrorText"
+      role="status"
+    >
+      <template #actions>
+        <UButton
+          v-if="showRegenerate"
+          data-gallery-regenerate
+          label="Regenerate"
+          size="xs"
+          color="neutral"
+          variant="outline"
+          :loading="submittingImage"
+          :disabled="!canGenerate"
+          @click="generateImage"
+         class="min-h-11 min-w-11"/>
+      </template>
+    </UAlert>
+
+    <UAlert
+      v-if="imageError"
+      data-gallery-image-error
+      color="error"
+      variant="subtle"
+      :title="imageError.message"
+      role="alert"
+    >
+      <template #actions>
+        <UButton
+          data-gallery-image-error-retry
+          label="Retry"
+          size="xs"
+          color="error"
+          variant="outline"
+          :disabled="!canGenerate"
+          @click="generateImage"
+         class="min-h-11 min-w-11"/>
+      </template>
+    </UAlert>
+
+    <!-- Conflict / operation error (inline Reload, never toast-only) -->
+    <UAlert
+      v-if="conflict"
+      data-gallery-conflict
+      :data-gallery-conflict-action="conflict.action"
+      color="warning"
+      variant="subtle"
+      :title="conflict.message"
+      role="alert"
+    >
+      <template #actions>
+        <UButton
+          data-gallery-conflict-reload
+          label="Reload"
+          size="xs"
+          color="neutral"
+          variant="outline"
+          :loading="reloading"
+          :disabled="reloading"
+          @click="handleReload"
+         class="min-h-11 min-w-11"/>
+      </template>
+    </UAlert>
+
+    <UAlert
+      v-if="stateError || uploadError"
+      data-gallery-error
+      color="error"
+      variant="subtle"
+      :title="galleryErrorTitle"
+      role="alert"
+    >
+      <template #actions>
+        <UButton
+          data-gallery-error-retry
+          label="Retry"
+          size="xs"
+          color="error"
+          variant="outline"
+          :loading="reloading"
+          :disabled="reloading"
+          @click="handleReload"
+         class="min-h-11 min-w-11"/>
+        <UButton
+          data-gallery-error-dismiss
+          label="Dismiss"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          @click="dismissError"
+         class="min-h-11 min-w-11"/>
+      </template>
+    </UAlert>
+
+    <!-- Upload -->
+    <form
+      data-gallery-upload
+      class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-3"
+      novalidate
+      @submit.prevent="submitUpload"
+    >
+      <h3 class="text-sm font-semibold text-highlighted">Upload image</h3>
+      <UFileUpload
+        data-gallery-upload-input
+        :model-value="uploadFile"
+        :accept="GALLERY_ACCEPT_ATTR"
+        :multiple="false"
+        :preview="false"
+        variant="button"
+        :label="`Choose image (${GALLERY_ACCEPTED_LABEL}, max 8 MiB)`"
+        :disabled="uploading"
+        @update:model-value="onUploadFile"
+        @reject="onUploadReject"
+      />
+      <p
+        v-if="uploadRejected"
+        data-gallery-upload-field-error="file"
+        class="text-xs text-error"
+        role="alert"
+      >
+        {{ uploadRejected }}
+      </p>
+      <p
+        v-else-if="uploadFileError"
+        data-gallery-upload-field-error="file"
+        class="text-xs text-error"
+        role="alert"
+      >
+        {{ uploadFileError }}
+      </p>
+      <p v-if="uploadFile" data-gallery-upload-file class="text-xs text-muted">
+        {{ uploadFile.name }} - {{ formatGalleryBytes(uploadFile.size) }}
+      </p>
+      <TagListInput
+        data-gallery-upload-tags
+        :model-value="uploadTags"
+        placeholder="Tags (comma or newline separated, max 32)"
+        aria-label="Upload tags"
+        :disabled="uploading"
+        @update:model-value="setUploadTags"
+      />
+      <p
+        v-if="uploadTagError"
+        data-gallery-upload-field-error="tags"
+        class="text-xs text-error"
+        role="alert"
+      >
+        {{ uploadTagError }}
+      </p>
+      <UTextarea
+        data-gallery-upload-note
+        :model-value="uploadNote"
+        :rows="2"
+        placeholder="Note (max 500 characters)"
+        aria-label="Upload note"
+        :disabled="uploading"
+        class="w-full"
+        @update:model-value="setUploadNote"
+      />
+      <p
+        v-if="uploadNoteError"
+        data-gallery-upload-field-error="note"
+        class="text-xs text-error"
+        role="alert"
+      >
+        {{ uploadNoteError }}
+      </p>
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <UButton
+          data-gallery-upload-submit
+          type="submit"
+          label="Upload"
+          size="sm"
+          :loading="uploading"
+          :disabled="!uploadCanSubmit"
+         class="min-h-11 min-w-11"/>
+      </div>
+    </form>
+
+    <!-- Assets -->
+    <div class="flex min-w-0 flex-col gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-sm font-semibold text-highlighted">Gallery assets</h3>
+        <span
+          v-if="state.loading && assets.length > 0"
+          data-gallery-refreshing
+          class="text-xs text-muted"
+          aria-live="polite"
+        >
+          Refreshing...
+        </span>
+      </div>
+
+      <div
+        v-if="state.loading && assets.length === 0"
+        data-gallery-loading
+        aria-busy="true"
+        aria-live="polite"
+        class="flex flex-col gap-2"
+      >
+        <USkeleton class="h-20 w-full" />
+        <USkeleton class="h-20 w-full" />
+      </div>
+      <p
+        v-else-if="assets.length === 0 && !stateError"
+        data-gallery-empty
+        class="text-sm text-muted"
+      >
+        No gallery images yet. Upload a PNG, JPEG, WebP, or GIF image.
+      </p>
+
+      <article
+        v-for="asset in assets"
+        :key="asset.id"
+        :data-gallery-asset="asset.id"
+        :data-gallery-asset-id="asset.id"
+        class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-3 sm:flex-row"
+      >
+        <div
+          v-if="thumbFailed(asset.id)"
+          :data-gallery-asset-thumb-fallback="asset.id"
+          role="img"
+          :aria-label="thumbFallbackLabel(asset)"
+          class="flex size-28 shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-default bg-elevated p-2 text-center text-xs text-muted"
+        >
+          <UIcon :name="icons.alertCircle" class="size-5 shrink-0" aria-hidden="true" />
+          <span>Image unavailable</span>
+          <UButton
+            :data-gallery-asset-thumb-retry="asset.id"
+            label="Retry"
+            :aria-label="`Retry image for asset ${asset.id}`"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            @click="retryThumb(asset.id)"
+           class="min-h-11 min-w-11"/>
+        </div>
+        <img
+          v-else
+          :key="thumbKey(asset.id)"
+          :data-gallery-asset-thumb="asset.id"
+          :src="library.entityMediaBytesUrl(mediaKind, entityId, asset.id)"
+          :alt="galleryAssetLabel(asset)"
+          loading="lazy"
+          class="size-28 shrink-0 rounded-md border border-default object-cover"
+          @error="onThumbError(asset.id)"
+        />
+        <div class="flex min-w-0 flex-1 flex-col gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <UBadge :label="asset.mime" color="neutral" variant="subtle" size="sm" />
+            <span data-gallery-asset-size class="text-xs text-muted">
+              {{ formatGalleryBytes(asset.size_bytes) }}
+            </span>
+            <span data-gallery-asset-revision class="text-xs text-muted">
+              rev {{ asset.revision }}
+            </span>
+          </div>
+          <div
+            v-if="asset.tags.length > 0"
+            data-gallery-asset-tags-display
+            class="flex flex-wrap gap-1"
+          >
+            <UBadge
+              v-for="tag in asset.tags"
+              :key="tag"
+              :label="tag"
+              color="neutral"
+              variant="outline"
+              size="sm"
+            />
+          </div>
+          <TagListInput
+            :data-gallery-asset-tags="asset.id"
+            :model-value="assetValue(asset).tags"
+            placeholder="Tags (comma or newline separated, max 32)"
+            :aria-label="`Tags for asset ${asset.id}`"
+            :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+            @update:model-value="setAssetTags(asset, $event)"
+          />
+          <p
+            v-if="draftTagError(asset)"
+            :data-gallery-asset-field-error="`tags:${asset.id}`"
+            class="text-xs text-error"
+            role="alert"
+          >
+            {{ draftTagError(asset) }}
+          </p>
+          <UTextarea
+            :data-gallery-asset-note="asset.id"
+            :model-value="assetValue(asset).note"
+            :rows="2"
+            placeholder="Note (max 500 characters)"
+            :aria-label="`Note for asset ${asset.id}`"
+            :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+            class="w-full"
+            @update:model-value="setAssetNote(asset, $event)"
+          />
+          <p
+            v-if="draftNoteError(asset)"
+            :data-gallery-asset-field-error="`note:${asset.id}`"
+            class="text-xs text-error"
+            role="alert"
+          >
+            {{ draftNoteError(asset) }}
+          </p>
+          <p
+            v-if="assetStale(asset)"
+            :data-gallery-asset-stale="asset.id"
+            class="text-xs text-warning"
+            role="status"
+          >
+            This asset changed on the server since it was loaded. Save to check for conflicts.
+          </p>
+          <UAlert
+            v-if="assetConflict(asset)"
+            :data-gallery-asset-conflict="asset.id"
+            data-gallery-asset-conflict-action="update"
+            color="warning"
+            variant="subtle"
+            :title="assetConflict(asset)?.message"
+            role="alert"
+          >
+            <template #actions>
+              <UButton
+                :data-gallery-asset-conflict-reload="asset.id"
+                label="Reload"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                :loading="assetReloadingId === asset.id"
+                :disabled="assetSaving(asset) || assetReloadingId !== null"
+                @click="reloadAsset(asset)"
+               class="min-h-11 min-w-11"/>
+              <UButton
+                :data-gallery-asset-conflict-overwrite="asset.id"
+                label="Overwrite"
+                size="xs"
+                color="warning"
+                variant="outline"
+                :loading="assetSaving(asset)"
+                :disabled="assetSaving(asset) || activeAssetId !== null || deleting"
+                @click="overwriteAsset(asset)"
+               class="min-h-11 min-w-11"/>
+            </template>
+          </UAlert>
+          <UAlert
+            v-if="assetError(asset)"
+            :data-gallery-asset-error="asset.id"
+            color="error"
+            variant="subtle"
+            :title="assetError(asset)"
+            role="alert"
+          >
+            <template #actions>
+              <UButton
+                :data-gallery-asset-retry="asset.id"
+                label="Retry"
+                size="xs"
+                color="error"
+                variant="outline"
+                :loading="assetSaving(asset)"
+                :disabled="!assetCanSave(asset)"
+                @click="saveAsset(asset)"
+               class="min-h-11 min-w-11"/>
+            </template>
+          </UAlert>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <UButton
+              :data-gallery-asset-save="asset.id"
+              label="Save"
+              size="sm"
+              :loading="assetBusy(asset)"
+              :disabled="!assetCanSave(asset)"
+              @click="saveAsset(asset)"
+             class="min-h-11 min-w-11"/>
+            <UButton
+              :data-gallery-asset-delete="asset.id"
+              label="Delete"
+              size="sm"
+              color="error"
+              variant="outline"
+              :disabled="activeAssetId !== null || deleting || assetSaving(asset)"
+              @click="requestDeleteAsset(asset)"
+             class="min-h-11 min-w-11"/>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <ConfirmDialog
+      :open="deleteDialogOpen"
+      title="Delete image"
+      :message="deleteMessage"
+      confirm-label="Delete"
+      :busy="deleting"
+      :error="deleteError"
+      :confirm-disabled="deleteConfirmDisabled"
+      :confirm-disabled-reason="deleteDisabledReason"
+      destructive
+      @update:open="onDeleteOpen"
+      @confirm="confirmDelete"
+      @cancel="cancelDelete"
+    />
+  </section>
+</template>

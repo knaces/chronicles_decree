@@ -1,0 +1,284 @@
+// Single surface registry (blueprint section 9): the only surface list.
+// Openers, panels, placeholder slots, and /popout resolve through here.
+// Ids/hosts/defaultHost/instance keys follow the frozen information
+// architecture table (ui/nuxtui/docs/information-architecture.md section 5).
+import { icons } from '@/design/icons';
+import { libraryImportFlowTitle } from './library-import';
+import type { SurfaceContext, SurfaceDefinition, SurfaceHost } from './types';
+
+/** Instance key helpers: singleton/profile, chat-scoped, entity-scoped, turn-scoped. */
+export function profileInstanceKey(): string {
+  return 'profile';
+}
+
+export function chatInstanceKey(ctx?: SurfaceContext): string {
+  return ctx?.chatId ? `chat:${ctx.chatId}` : profileInstanceKey();
+}
+
+export function contextInstanceKey(ctx?: SurfaceContext): string {
+  if (ctx?.entityKind && ctx?.entityId) return `entity:${ctx.entityKind}:${ctx.entityId}`;
+  return chatInstanceKey(ctx);
+}
+
+export function turnInstanceKey(ctx?: SurfaceContext): string {
+  const base = chatInstanceKey(ctx);
+  if (ctx?.turn !== undefined && Number.isFinite(ctx.turn)) return `${base}:turn:${ctx.turn}`;
+  return base;
+}
+
+/** Per-image identity for media surfaces: append `:image:<id>` from extra.image. */
+export function imageInstanceKey(base: string, ctx?: SurfaceContext): string {
+  const image = ctx?.extra?.image;
+  return typeof image === 'string' && image.length > 0 ? `${base}:image:${image}` : base;
+}
+
+/** Phase 1 surface bodies are host-agnostic placeholders; later phases swap loaders. */
+const placeholderSurface = () => import('@/components/surfaces/SurfacePlaceholder.vue');
+const newChatDialog = () => import('@/components/chat/NewChatDialog.vue');
+const chatSettingsDialog = () => import('@/components/settings/ChatSettingsDialog.vue');
+const chatSearchStrip = () => import('@/components/chat/SearchStrip.vue');
+const chatPartyPanel = () => import('@/components/panels/PartyPanel.vue');
+const chatLorePanel = () => import('@/components/panels/LorePanel.vue');
+const chatActivityPanel = () => import('@/components/panels/ActivityPanel.vue');
+const chatMediaPanel = () => import('@/components/panels/MediaPanel.vue');
+const chatContextPanel = () => import('@/components/panels/ContextPanel.vue');
+const mediaLightbox = () => import('@/components/media/MediaLightbox.vue');
+const mediaInspector = () => import('@/components/media/MediaInspector.vue');
+const libraryEditorHost = () => import('@/components/library/LibraryEditorHost.vue');
+const connectionEditorHost = () => import('@/components/connections/ConnectionEditorHost.vue');
+const libraryImportDialog = () => import('@/components/library/LibraryImportDialog.vue');
+const guidedDialog = () => import('@/components/guided/GuidedDialog.vue');
+const commandPaletteDialog = () => import('@/components/shell/CommandPaletteDialog.vue');
+const shortcutsDialog = () => import('@/components/shell/ShortcutsDialog.vue');
+const restoreWindowsDialog = () => import('@/components/shell/RestoreWindowsDialog.vue');
+
+const SURFACE_LIST: SurfaceDefinition[] = [
+  {
+    id: 'chats.new',
+    title: () => 'New chat',
+    contexts: ['profile'],
+    hosts: ['overlay'],
+    defaultHost: 'overlay',
+    instanceKey: () => profileInstanceKey(),
+    load: newChatDialog,
+  },
+  {
+    id: 'chat.settings',
+    title: () => 'Chat settings',
+    contexts: ['chat'],
+    hosts: ['overlay', 'window'],
+    defaultHost: 'overlay',
+    instanceKey: chatInstanceKey,
+    load: chatSettingsDialog,
+  },
+  {
+    id: 'chat.search',
+    title: () => 'Search',
+    contexts: ['chat'],
+    hosts: ['inline'],
+    defaultHost: 'inline',
+    instanceKey: chatInstanceKey,
+    load: chatSearchStrip,
+  },
+  {
+    id: 'chat.party',
+    title: () => 'Party',
+    contexts: ['chat'],
+    hosts: ['panel', 'window', 'overlay'],
+    defaultHost: 'panel',
+    instanceKey: chatInstanceKey,
+    icon: icons.user,
+    load: chatPartyPanel,
+  },
+  {
+    id: 'chat.lore',
+    title: () => 'Lore',
+    contexts: ['chat'],
+    hosts: ['panel', 'window', 'overlay'],
+    defaultHost: 'panel',
+    instanceKey: chatInstanceKey,
+    icon: icons.messageSquare,
+    load: chatLorePanel,
+  },
+  {
+    id: 'chat.activity',
+    title: () => 'Activity',
+    contexts: ['profile', 'chat'],
+    hosts: ['panel', 'overlay', 'window'],
+    defaultHost: 'panel',
+    instanceKey: chatInstanceKey,
+    icon: icons.activity,
+    load: chatActivityPanel,
+  },
+  {
+    id: 'chat.media',
+    title: () => 'Media',
+    contexts: ['chat'],
+    hosts: ['panel', 'window'],
+    defaultHost: 'panel',
+    instanceKey: chatInstanceKey,
+    icon: icons.eye,
+    load: chatMediaPanel,
+  },
+  {
+    id: 'chat.context',
+    title: () => 'Context',
+    contexts: ['chat'],
+    hosts: ['panel', 'window', 'overlay'],
+    defaultHost: 'panel',
+    instanceKey: turnInstanceKey,
+    icon: icons.list,
+    load: chatContextPanel,
+  },
+  {
+    id: 'media.lightbox',
+    title: () => 'Lightbox',
+    contexts: ['chat', 'entity'],
+    hosts: ['overlay', 'window'],
+    defaultHost: 'overlay',
+    instanceKey: (ctx) => imageInstanceKey(contextInstanceKey(ctx), ctx),
+    load: mediaLightbox,
+    selfDialog: true,
+  },
+  {
+    id: 'media.inspector',
+    title: () => 'Image inspector',
+    contexts: ['chat'],
+    hosts: ['overlay', 'window'],
+    defaultHost: 'overlay',
+    instanceKey: (ctx) => imageInstanceKey(chatInstanceKey(ctx), ctx),
+    load: mediaInspector,
+    selfDialog: true,
+  },
+  {
+    id: 'guided.dialog',
+    title: () => 'Guided generation',
+    contexts: ['host-bound'],
+    hosts: ['overlay'],
+    defaultHost: 'overlay',
+    instanceKey: () => profileInstanceKey(),
+    load: guidedDialog,
+    selfDialog: true,
+  },
+  {
+    id: 'library.editor',
+    title: () => 'Editor',
+    contexts: ['kind+id'],
+    hosts: ['page', 'window'],
+    defaultHost: 'page',
+    instanceKey: contextInstanceKey,
+    load: libraryEditorHost,
+  },
+  {
+    id: 'library.import',
+    title: (ctx) => libraryImportFlowTitle(ctx?.extra?.flow),
+    contexts: ['library'],
+    hosts: ['overlay'],
+    defaultHost: 'overlay',
+    instanceKey: () => profileInstanceKey(),
+    load: libraryImportDialog,
+  },
+  {
+    id: 'connection.editor',
+    title: () => 'Connection editor',
+    contexts: ['kind+id'],
+    hosts: ['page', 'window'],
+    defaultHost: 'page',
+    instanceKey: contextInstanceKey,
+    load: connectionEditorHost,
+  },
+  {
+    id: 'app.command-palette',
+    title: () => 'Command palette',
+    contexts: ['profile'],
+    hosts: ['overlay'],
+    defaultHost: 'overlay',
+    instanceKey: () => profileInstanceKey(),
+    load: commandPaletteDialog,
+    selfDialog: true,
+  },
+  {
+    id: 'app.shortcuts',
+    title: () => 'Keyboard shortcuts',
+    contexts: ['profile'],
+    hosts: ['overlay'],
+    defaultHost: 'overlay',
+    instanceKey: () => profileInstanceKey(),
+    load: shortcutsDialog,
+  },
+  {
+    id: 'app.restore-windows',
+    title: () => 'Restore windows',
+    contexts: ['profile'],
+    hosts: ['overlay'],
+    defaultHost: 'overlay',
+    instanceKey: () => profileInstanceKey(),
+    load: restoreWindowsDialog,
+  },
+  {
+    // Declared only: the overlay host's session-bound StepUpDialog and the
+    // /step-up route (AuthView) own the verification UI. Never mount a second
+    // step-up body through SurfaceHost or the generic flat overlay dialog.
+    id: 'auth.step-up',
+    title: () => 'Verify your session',
+    contexts: ['app'],
+    hosts: ['overlay', 'route'],
+    defaultHost: 'overlay',
+    instanceKey: () => profileInstanceKey(),
+    load: placeholderSurface,
+    declaredOnly: true,
+  },
+];
+
+/** The one surface list (frozen order = display order in menus/selects). */
+export const SURFACES: readonly SurfaceDefinition[] = Object.freeze(SURFACE_LIST);
+
+const BY_ID = new Map<string, SurfaceDefinition>(SURFACES.map((def) => [def.id, def]));
+
+export function getSurface(id: string | null | undefined): SurfaceDefinition | undefined {
+  if (!id) return undefined;
+  return BY_ID.get(id);
+}
+
+/** Surfaces declaring `host`, excluding declared-only entries. */
+export function surfacesForHost(host: SurfaceHost): SurfaceDefinition[] {
+  return SURFACES.filter((def) => !def.declaredOnly && def.hosts.includes(host));
+}
+
+/** Declared panel-hosted surfaces (symmetric left/right panel registry, IA order). */
+export function panelSurfaces(): SurfaceDefinition[] {
+  return surfacesForHost('panel');
+}
+
+/** Default left panel surface: Party when the chat has members, else Lore. */
+export function defaultPanelSurface(hasMembers: boolean): string {
+  return hasMembers ? 'chat.party' : 'chat.lore';
+}
+
+/** All surfaces that can open in a real browser window. */
+export function windowSurfaces(): SurfaceDefinition[] {
+  return surfacesForHost('window');
+}
+
+/**
+ * True when the definition can mount in the generic flat overlay host: hosts
+ * include `overlay`, not a self-dialog, not declared-only.
+ */
+export function isFlatOverlaySurface(
+  def: SurfaceDefinition | null | undefined,
+): boolean {
+  if (!def) return false;
+  return !def.declaredOnly && !def.selfDialog && def.hosts.includes('overlay');
+}
+
+/**
+ * True when the definition declares `host` and is not declared-only. Includes
+ * self-dialog surfaces at the hosts their owning host renders them in (media
+ * lightbox/inspector overlay + window, guided dialog overlay only); flat
+ * overlay opening is narrower (`isFlatOverlaySurface`).
+ */
+export function canHostSurface(surfaceId: string | null | undefined, host: SurfaceHost): boolean {
+  const def = getSurface(surfaceId);
+  if (!def || def.declaredOnly) return false;
+  return def.hosts.includes(host);
+}

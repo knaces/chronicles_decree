@@ -339,6 +339,15 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	chatOpts.BranchChat = append(chatOpts.BranchChat, imgBranchHook)
 	chatOpts.RollbackBranch = append(chatOpts.RollbackBranch, imgRollbackHook)
 	chatOpts.DeleteChat = append(chatOpts.DeleteChat, imgDeleteHook)
+	// Chat-scoped UI-state rows use scope "chat:<chatID>". The delete hook runs
+	// inside chat Manager.Delete after chat files are removed and before the
+	// profile registry CAS, so a hook error aborts retryably; DeleteScope row
+	// removal is idempotent and a retry re-emits scope_removed (peers treat
+	// scope removal idempotently).
+	chatOpts.DeleteChat = append(chatOpts.DeleteChat, func(ctx context.Context, chatID string) error {
+		_, err := uiState.DeleteScope(ctx, "chat:"+chatID)
+		return err
+	})
 	chatManager = chat.NewManager(db, chats, bus, m.clock, chat.Options{
 		Hooks: chatOpts,
 	})

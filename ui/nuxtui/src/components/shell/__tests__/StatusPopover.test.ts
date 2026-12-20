@@ -1,0 +1,203 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { h, reactive } from 'vue';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import UApp from '@nuxt/ui/components/App.vue';
+
+const mocks = vi.hoisted(() => ({
+  route: null as any,
+  workspace: null as any,
+  health: null as any,
+  jobs: null as any,
+  session: null as any,
+  ui: null as any,
+  openOverlay: vi.fn((..._args: unknown[]) => true),
+}));
+
+vi.mock('@/stores', async () => {
+  const { reactive } = await import('vue');
+  const health = reactive({ isOnline: true, syncState: 'synced' });
+  const jobs = reactive({ activeCount: 2 });
+  const session = reactive({ requireStepUp: vi.fn(async () => true) });
+  const ui = reactive({
+    failedOutboxRows: [] as any[],
+    retryFailedWrite: vi.fn(async () => true),
+    discardFailedWrite: vi.fn(async () => true),
+  });
+  const workspace = reactive({ activeChatId: 'c1' as string | null });
+  mocks.health = health;
+  mocks.jobs = jobs;
+  mocks.session = session;
+  mocks.ui = ui;
+  mocks.workspace = workspace;
+  return {
+    useChatWorkspaceStore: () => workspace,
+    useHealthStore: () => health,
+    useJobsStore: () => jobs,
+    useSessionStore: () => session,
+    useUiStateStore: () => ui,
+  };
+});
+
+vi.mock('vue-router', () => ({
+  useRoute: () => mocks.route,
+}));
+
+vi.mock('@/surfaces/overlay', () => ({
+  openOverlay: (...args: unknown[]) => mocks.openOverlay(...args),
+  closeOverlay: vi.fn(),
+}));
+
+import StatusPopover from '../StatusPopover.vue';
+
+enableAutoUnmount(afterEach);
+
+async function openPopover() {
+  const app = mount(UApp, {
+    props: { toaster: null },
+    slots: { default: () => h(StatusPopover) },
+    attachTo: document.body,
+  });
+  await flushPromises();
+  const trigger = app.find('[data-status-trigger]');
+  expect(trigger.exists()).toBe(true);
+  await trigger.trigger('click');
+  await flushPromises();
+  await vi.waitFor(() => {
+    expect(document.body.querySelector('[data-status-popover]')).not.toBeNull();
+  });
+  return app;
+}
+
+function buttons(): HTMLButtonElement[] {
+  return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[data-status-popover] button'));
+}
+
+function buttonWithText(text: string): HTMLButtonElement {
+  const match = buttons().find((entry) => entry.textContent?.trim().startsWith(text));
+  expect(match, `button ${text}`).toBeDefined();
+  return match!;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  document.body.innerHTML = '';
+  mocks.route = reactive({ name: 'chat' });
+  mocks.workspace.activeChatId = 'c1';
+  mocks.session.requireStepUp.mockResolvedValue(true);
+  mocks.ui.retryFailedWrite.mockResolvedValue(true);
+  mocks.ui.discardFailedWrite.mockResolvedValue(true);
+  mocks.ui.failedOutboxRows = [];
+});
+
+describe('StatusPopover failed-write recovery', () => {
+  it('gates a step_up_required retry on session.requireStepUp before retrying', async () => {
+    mocks.ui.failedOutboxRows = [
+      {
+        seq: 1,
+        path: 'chats.c1',
+        error: { code: 'step_up_required', message: 'Verify your session' },
+      },
+    ];
+    await openPopover();
+    expect(document.body.querySelector('[data-failed-writes]')?.textContent).toContain(
+      'chats.c1',
+    );
+
+    mocks.session.requireStepUp.mockResolvedValueOnce(false);
+    buttonWithText('Retry').click();
+    await flushPromises();
+    expect(mocks.session.requireStepUp).toHaveBeenCalledTimes(1);
+    expect(mocks.ui.retryFailedWrite).not.toHaveBeenCalled();
+
+    buttonWithText('Retry').click();
+    await flushPromises();
+    expect(mocks.session.requireStepUp).toHaveBeenCalledTimes(2);
+    expect(mocks.ui.retryFailedWrite).toHaveBeenCalledWith(1);
+  });
+
+  it('retries non-step-up failures directly and discards through the ui store', async () => {
+    mocks.ui.failedOutboxRows = [
+      { seq: 2, path: 'ui.prefs.theme', error: { code: 'conflict', message: 'Revision conflict' } },
+    ];
+    await openPopover();
+
+    buttonWithText('Retry').click();
+    await flushPromises();
+    expect(mocks.session.requireStepUp).not.toHaveBeenCalled();
+    expect(mocks.ui.retryFailedWrite).toHaveBeenCalledWith(2);
+
+    buttonWithText('Discard').click();
+    await flushPromises();
+    expect(mocks.ui.discardFailedWrite).toHaveBeenCalledWith(2);
+  });
+
+  it('keeps recovery controls reachable in a viewport-constrained scroll region with 44px targets', async () => {
+    mocks.ui.failedOutboxRows = [
+      {
+        seq: 3,
+        path: 'chats.c1/very/long/failed/outbox/path/that/must/wrap/on/narrow/viewports',
+        error: {
+          code: 'conflict',
+          message:
+            'A long conflict message that must wrap instead of forcing the status popover wider than the viewport.',
+        },
+      },
+    ];
+    await openPopover();
+
+    const shell = document.body.querySelector<HTMLElement>('[data-status-popover-shell]');
+    expect(shell).not.toBeNull();
+    expect(shell!.className).toContain('max-w-[calc(100vw-1rem)]');
+    const popover = document.body.querySelector<HTMLElement>('[data-status-popover]');
+    expect(popover).not.toBeNull();
+    expect(popover!.className).toContain('overflow-y-auto');
+    expect(popover!.textContent).toContain('A long conflict message');
+    for (const label of ['Retry', 'Discard']) {
+      const button = buttonWithText(label);
+      expect(button.className).toContain('min-h-11');
+      expect(button.className).toContain('min-w-11');
+    }
+    const activity = buttonWithText('Activity');
+    expect(activity.className).toContain('min-h-11');
+  });
+});
+
+describe('StatusPopover activity opener', () => {
+  it('opens activity with the active chat only on the chat route', async () => {
+    const chatApp = await openPopover();
+    mocks.route.name = 'chat';
+    mocks.workspace.activeChatId = 'c1';
+    buttonWithText('Activity').click();
+    await flushPromises();
+    expect(mocks.openOverlay).toHaveBeenCalledWith('chat.activity', {
+      surfaceId: 'chat.activity',
+      chatId: 'c1',
+    });
+    chatApp.unmount();
+    document.body.innerHTML = '';
+
+    mocks.openOverlay.mockClear();
+    mocks.route.name = 'library';
+    mocks.workspace.activeChatId = 'c1';
+    const libraryApp = await openPopover();
+    buttonWithText('Activity').click();
+    await flushPromises();
+    expect(mocks.openOverlay).toHaveBeenCalledWith('chat.activity', {
+      surfaceId: 'chat.activity',
+    });
+    libraryApp.unmount();
+    document.body.innerHTML = '';
+
+    mocks.openOverlay.mockClear();
+    mocks.route.name = 'chat';
+    mocks.workspace.activeChatId = null;
+    const noChatApp = await openPopover();
+    buttonWithText('Activity').click();
+    await flushPromises();
+    expect(mocks.openOverlay).toHaveBeenCalledWith('chat.activity', {
+      surfaceId: 'chat.activity',
+    });
+    noChatApp.unmount();
+  });
+});

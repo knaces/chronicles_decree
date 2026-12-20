@@ -1,0 +1,51 @@
+{
+  "name": "chronicles-nuxtui-ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "check:boundaries": "node scripts/boundary-lint.mjs",
+    "check:allowlist": "node scripts/check-allowlist.mjs",
+    "check:vendor": "node scripts/check-vendor.mjs",
+    "check:design": "node scripts/check-design.mjs",
+    "check:deps": "node scripts/check-dependencies.mjs",
+    "check:contract": "node scripts/contract-check.mjs",
+    "check:selftests": "node --test scripts/check-selftests.mjs",
+    "contracts:gen": "node scripts/gen-contracts.mjs",
+    "mock:smoke": "node scripts/mock-smoke.mjs",
+    "mock:server": "node scripts/mock-server.mjs",
+    "smoke:browser": "playwright test",
+    "verify": "npm run typecheck && npm run test && npm run check:boundaries && npm run check:allowlist && npm run check:vendor && npm run check:design && npm run check:deps && npm run check:contract && npm run check:selftests && npm run build && npm run mock:smoke"
+  },
+  "dependencies": {
+    "@comark/vue": "0.10.1",
+    "@nuxt/ui": "4.13.3",
+    "@tanstack/vue-virtual": "3.14.4",
+    "@vueuse/core": "15.1.0",
+    "@vueuse/rxjs": "15.1.0",
+    "dexie": "4.4.7",
+    "pinia": "4.1.0",
+    "rxjs": "7.8.2",
+    "vue": "3.5.47",
+    "vue-router": "5.7.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@iconify-json/lucide": "1.2.168",
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "@vitejs/plugin-vue": "6.1.1",
+    "@vue/test-utils": "2.6.0",
+    "fake-indexeddb": "6.2.9",
+    "happy-dom": "21.0.4",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "8.4.4",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.1"
+  }
+}

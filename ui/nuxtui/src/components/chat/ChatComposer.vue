@@ -1,0 +1,1441 @@
+<script setup lang="ts">
+// Chat composer surface: vendor UChatPrompt form/footer shell wrapping our own
+// IME-safe UTextarea. Canonical geometry: prompt row (single-line textarea,
+// subtle draft token count near submit, fixed-width primary action cluster with
+// longest-label sizer and an always-reserved hidden/inert Stop slot) + footer
+// row (overflow menu, commands trigger, Connection Select, programmable quick
+// actions that overflow into the menu when narrow). Slash caret menu + trigger
+// palette from one buildSlashItems source, draft restore chip above the prompt,
+// and commands help / image job dialogs.
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { useMediaQuery } from '@vueuse/core';
+import UAlert from '@nuxt/ui/components/Alert.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UChatPrompt from '@nuxt/ui/components/ChatPrompt.vue';
+import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import UTooltip from '@nuxt/ui/components/Tooltip.vue';
+import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
+import type { TopBarMenuItem } from '@/components/container/types';
+import {
+  detectPlatform,
+  formatKeyCombo,
+  shortcutBlocked,
+  shortcutKeys,
+} from '@/app/hotkeys';
+import { useDisposed } from '@/composables/use-disposed';
+import { icons } from '@/design/icons';
+import {
+  useChatStore,
+  useCollectionsStore,
+  useSettingsStore,
+  useUiStateStore,
+} from '@/stores';
+import CommandsHelpDialog from './CommandsHelpDialog.vue';
+import ConnectionPicker from './ConnectionPicker.vue';
+import ImageJobDialog from './ImageJobDialog.vue';
+import SlashMenu from './SlashMenu.vue';
+import TokenMeter from './TokenMeter.vue';
+import {
+  applySlashInsertion,
+  buildSlashItems,
+  describeCommandResult,
+  findCommandDef,
+  findSlashContext,
+  insertAtCaret,
+  parseImageArgs,
+  parseSlashInput,
+  rollDice,
+  type ImageMode,
+  type ParsedSlash,
+  type SlashMenuItem,
+  type SlashQuickReply,
+} from './commands';
+
+const props = withDefaults(defineProps<{ selectionMode?: boolean }>(), {
+  selectionMode: false,
+});
+
+const emit = defineEmits<{
+  'update:selectionMode': [value: boolean];
+  'open-search': [query: string];
+}>();
+
+const WIDE_PLACEHOLDER = 'Write a message... (/ for commands)';
+// Narrow viewports (320px) leave the prompt-row textarea ~76px wide; the
+// vendor UTextarea autoresize grows `rows` when the placeholder wraps, so the
+// narrow placeholder stays on one line (full hint text remains below).
+const NARROW_PLACEHOLDER = 'Write...';
+const NO_CONNECTION_SEND_ERROR =
+  'No valid chat connection is selected. Pick a connection or configure the Normal chat role.';
+const STOP_AND_SEND_CONFIRM_MESSAGE =
+  'Stop the current generation and send this message once it settles? The draft stays until the send is accepted.';
+const IMAGE_DIALOG_PROMPT_ERROR = 'Enter a prompt for the image.';
+
+// Tailwind `md` breakpoint (matches the chat narrow breakpoint): below it the
+// inline quick actions overflow into the composer overflow menu.
+const COMPOSER_NARROW_MEDIA_QUERY = '(max-width: 767px)';
+
+// One source for every primary action label; the hidden sizer buttons render
+// the same labels so the fixed-width cluster always covers the longest.
+const PRIMARY_LABELS = {
+  send: 'Send',
+  stop: 'Stop',
+  stopping: 'Stopping...',
+  queued: 'Queued...',
+  stopAndSend: 'Stop & Send',
+} as const;
+const PRIMARY_SIZER_LABELS = [
+  PRIMARY_LABELS.stopAndSend,
+  PRIMARY_LABELS.stopping,
+  PRIMARY_LABELS.queued,
+  PRIMARY_LABELS.stop,
+  PRIMARY_LABELS.send,
+] as const;
+
+const chat = useChatStore();
+const settings = useSettingsStore();
+const uiState = useUiStateStore();
+const collections = useCollectionsStore();
+const router = useRouter();
+const guard = useDisposed();
+
+const platform = detectPlatform();
+const isNarrow = useMediaQuery(COMPOSER_NARROW_MEDIA_QUERY);
+const placeholder = computed(() =>
+  isNarrow.value ? NARROW_PLACEHOLDER : WIDE_PLACEHOLDER,
+);
+const sendKeys = shortcutKeys('composer.send');
+const newlineKeys = shortcutKeys('composer.newline');
+const forceSendKeys = shortcutKeys('composer.forceSend');
+const escapeKeys = shortcutKeys('composer.escape');
+const HINT_TEXT = `${formatKeyCombo(sendKeys, platform)} sends, ${formatKeyCombo(
+  newlineKeys,
+  platform,
+)} adds a line, ${formatKeyCombo(forceSendKeys, platform)} forces send, / opens commands and quick replies.`;
+
+// --- Element refs + caret ---------------------------------------------------
+
+interface TextareaExposed {
+  textareaRef?: HTMLTextAreaElement | null | { value?: HTMLTextAreaElement | null };
+}
+
+const textareaRef = ref<TextareaExposed | null>(null);
+const textareaAnchor = ref<HTMLDivElement | null>(null);
+const commandsAnchor = ref<HTMLSpanElement | null>(null);
+const caret = ref(0);
+const selectionEnd = ref(0);
+const composing = ref(false);
+
+function textareaElement(): HTMLTextAreaElement | null {
+  const exposed = textareaRef.value?.textareaRef;
+  const candidate = exposed as { focus?: unknown; value?: unknown } | null | undefined;
+  if (candidate && typeof candidate.focus === 'function') {
+    return candidate as unknown as HTMLTextAreaElement;
+  }
+  if (
+    candidate &&
+    typeof candidate.value === 'object' &&
+    candidate.value !== null &&
+    typeof (candidate.value as { focus?: unknown }).focus === 'function'
+  ) {
+    return candidate.value as HTMLTextAreaElement;
+  }
+  return textareaAnchor.value?.querySelector('textarea') ?? null;
+}
+
+function focusTextarea(): void {
+  try {
+    textareaElement()?.focus();
+  } catch {
+    // Focus can fail in detached/headless environments; ignore.
+  }
+}
+
+function clampIndex(value: number, text: string): number {
+  if (!Number.isFinite(value)) return text.length;
+  return Math.min(Math.max(0, Math.trunc(value)), text.length);
+}
+
+function syncCaret(): void {
+  const el = textareaElement();
+  if (el && typeof el.selectionStart === 'number') {
+    caret.value = el.selectionStart;
+    selectionEnd.value =
+      typeof el.selectionEnd === 'number' ? el.selectionEnd : el.selectionStart;
+  } else {
+    caret.value = chat.draftText.length;
+    selectionEnd.value = chat.draftText.length;
+  }
+}
+
+function draftCaretStart(): number {
+  return clampIndex(caret.value, chat.draftText);
+}
+
+function draftCaretEnd(): number {
+  const start = draftCaretStart();
+  const end = clampIndex(selectionEnd.value, chat.draftText);
+  return end >= start ? end : start;
+}
+
+function selectRangeAt(position: number): void {
+  const el = textareaElement();
+  if (!el) return;
+  try {
+    el.setSelectionRange(position, position);
+  } catch {
+    // Some environments do not support selection ranges; ignore.
+  }
+}
+
+function applyDraftWithCaret(text: string, caretPosition: number): void {
+  chat.setDraft(text);
+  caret.value = caretPosition;
+  selectionEnd.value = caretPosition;
+  slashDismissed.value = false;
+  void nextTick(() => {
+    focusTextarea();
+    selectRangeAt(caretPosition);
+    syncCaret();
+  });
+}
+
+// --- Local composer state ---------------------------------------------------
+
+const submitting = ref(false);
+const composerError = ref('');
+const composerErrorRequestId = ref<string | null>(null);
+const composerInfo = ref('');
+const hasText = computed(() => chat.draftText.trim().length > 0);
+
+function showComposerError(message: string, requestId?: string | null): void {
+  composerError.value = message;
+  composerErrorRequestId.value =
+    typeof requestId === 'string' && requestId.length > 0 ? requestId : null;
+}
+
+function clearComposerError(): void {
+  composerError.value = '';
+  composerErrorRequestId.value = null;
+}
+
+// --- Draft input + composition ---------------------------------------------
+
+function onDraftInput(value: string | number | null | undefined): void {
+  chat.setDraft(value === null || value === undefined ? '' : String(value));
+  slashDismissed.value = false;
+  composerInfo.value = '';
+  if (composerError.value || composerErrorRequestId.value) clearComposerError();
+  void nextTick(syncCaret);
+}
+
+function onCompositionStart(): void {
+  composing.value = true;
+}
+
+function onCompositionEnd(): void {
+  composing.value = false;
+  void nextTick(syncCaret);
+}
+
+// --- Draft restore chip -----------------------------------------------------
+
+const restoreChip = computed(() => chat.attemptRestore);
+
+function restoreReplace(): void {
+  const text = restoreChip.value?.text;
+  if (!text) return;
+  chat.acceptRestore();
+  caret.value = chat.draftText.length;
+  selectionEnd.value = caret.value;
+  void nextTick(() => {
+    focusTextarea();
+    selectRangeAt(caret.value);
+    syncCaret();
+  });
+}
+
+function restoreInsert(): void {
+  const text = restoreChip.value?.text;
+  if (!text) return;
+  const draft = chat.draftText;
+  const start = draftCaretStart();
+  const applied = insertAtCaret(draft, start, start, text);
+  chat.dismissRestore();
+  applyDraftWithCaret(applied.text, applied.caret);
+}
+
+function restoreDismiss(): void {
+  chat.dismissRestore();
+}
+
+// --- Quick replies ----------------------------------------------------------
+
+const quickReplyList = computed<SlashQuickReply[]>(() =>
+  (collections.quickReplies ?? []).map((reply) => ({
+    id: String(reply.id ?? ''),
+    name: String(reply.name ?? ''),
+    shortcut: String(reply.shortcut ?? ''),
+    text: String(reply.text ?? ''),
+    category: typeof reply.category === 'string' ? reply.category : '',
+    position: typeof reply.position === 'number' ? reply.position : 0,
+  })),
+);
+
+function quickReplyName(reply: SlashQuickReply): string {
+  return reply.name || reply.shortcut || 'Quick reply';
+}
+
+function quickReplyModeLabel(): string {
+  return uiState.prefs.quickReplySend === 'send' ? 'send' : 'insert';
+}
+
+function quickReplyTooltip(reply: SlashQuickReply): string {
+  const mode = quickReplyModeLabel();
+  return reply.shortcut ? `/${reply.shortcut}: ${mode}` : `Quick reply: ${mode}`;
+}
+
+function quickReplyAriaLabel(reply: SlashQuickReply): string {
+  const name = quickReplyName(reply);
+  return reply.shortcut ? `Quick reply ${name} (/${reply.shortcut})` : `Quick reply ${name}`;
+}
+
+const showInlineQuickReplies = computed(
+  () => quickReplyList.value.length > 0 && !isNarrow.value,
+);
+
+function insertQuickReplyText(text: string, range?: { start: number; end: number }): void {
+  const draft = chat.draftText;
+  const start = range ? range.start : draftCaretStart();
+  const end = range ? range.end : draftCaretEnd();
+  const applied = insertAtCaret(draft, start, end, text);
+  applyDraftWithCaret(applied.text, applied.caret);
+}
+
+function humanSendError(reason?: string, errorMessage?: string, fallback = 'Send failed'): string {
+  if (
+    chat.sendState === 'no_connection' &&
+    (!reason || reason === chat.sendDisabledReason)
+  ) {
+    return NO_CONNECTION_SEND_ERROR;
+  }
+  return reason ?? errorMessage ?? fallback;
+}
+
+async function sendTextDirect(text: string): Promise<void> {
+  if (submitting.value) return;
+  const trimmed = text.trim();
+  if (!trimmed) return;
+  const previous = chat.draftText;
+  chat.setDraft(text);
+  submitting.value = true;
+  clearComposerError();
+  composerInfo.value = '';
+  const res = await chat.send();
+  submitting.value = false;
+  if (!res.ok) {
+    if (previous !== text || previous.trim().length === 0) chat.setDraft(previous);
+    showComposerError(humanSendError(res.reason, res.error?.message), res.error?.requestId);
+    const err = res.error;
+    if (err && (err.code === 'busy' || err.status === 409)) void chat.resyncChat();
+    void nextTick(focusTextarea);
+    return;
+  }
+  // Preserve the user's prior draft; when it was empty, the store clears the
+  // attempt text on acceptance (draft stays equal to the attempt until then).
+  if (previous.trim().length > 0 && chat.draftText !== previous) {
+    chat.setDraft(previous);
+  }
+}
+
+function onQuickReplyChip(reply: SlashQuickReply): void {
+  if (uiState.prefs.quickReplySend === 'send' && !chat.isGenerating) {
+    void sendTextDirect(reply.text);
+    return;
+  }
+  insertQuickReplyText(reply.text);
+}
+
+// --- Slash menu (caret) + commands trigger palette --------------------------
+
+const slashDismissed = ref(false);
+const slashIndex = ref(0);
+
+const slashContext = computed(() =>
+  findSlashContext(chat.draftText, draftCaretStart()),
+);
+
+const slashItems = computed<SlashMenuItem[]>(() => {
+  if (!slashContext.value) return [];
+  return buildSlashItems(slashContext.value.query, quickReplyList.value);
+});
+
+const slashOpen = computed(
+  () => !slashDismissed.value && slashContext.value !== null && slashItems.value.length > 0,
+);
+
+watch(slashItems, () => {
+  slashIndex.value = 0;
+});
+
+watch(
+  () => [chat.draftText, caret.value, selectionEnd.value] as const,
+  () => {
+    slashDismissed.value = false;
+    if (slashIndex.value >= slashItems.value.length) slashIndex.value = 0;
+  },
+);
+
+watch(
+  () => chat.draftText,
+  () => {
+    void nextTick(syncCaret);
+  },
+);
+
+function moveSlash(delta: -1 | 1): void {
+  const total = slashItems.value.length;
+  if (total === 0) return;
+  slashIndex.value = (slashIndex.value + delta + total) % total;
+}
+
+function chooseActiveSlash(): void {
+  const item = slashItems.value[slashIndex.value];
+  if (item) selectSlashItem(item);
+}
+
+function onSlashHover(index: number): void {
+  slashIndex.value = index;
+}
+
+function onCaretMenuOpen(open: boolean): void {
+  if (!open) slashDismissed.value = true;
+}
+
+function selectSlashItem(item: SlashMenuItem): void {
+  const context = slashContext.value;
+  if (!context) return;
+  if (item.kind === 'command') {
+    const def = findCommandDef(item.target);
+    if (!def) return;
+    const applied = applySlashInsertion(
+      chat.draftText,
+      context.start,
+      context.end,
+      `/${def.name} `,
+    );
+    applyDraftWithCaret(applied.text, applied.caret);
+    return;
+  }
+  const reply = quickReplyList.value.find((candidate) => candidate.id === item.target);
+  if (!reply) return;
+  if (uiState.prefs.quickReplySend === 'send' && !chat.isGenerating) {
+    const applied = applySlashInsertion(chat.draftText, context.start, context.end, '');
+    chat.setDraft(applied.text);
+    caret.value = applied.caret;
+    selectionEnd.value = applied.caret;
+    void sendTextDirect(reply.text);
+    return;
+  }
+  const applied = applySlashInsertion(chat.draftText, context.start, context.end, reply.text);
+  applyDraftWithCaret(applied.text, applied.caret);
+}
+
+const commandsPaletteOpen = ref(false);
+const paletteIndex = ref(0);
+const paletteItems = computed<SlashMenuItem[]>(() =>
+  buildSlashItems('', quickReplyList.value),
+);
+
+function openCommandsPalette(): void {
+  paletteIndex.value = 0;
+  commandsPaletteOpen.value = true;
+}
+
+function onPaletteOpen(open: boolean): void {
+  commandsPaletteOpen.value = open;
+}
+
+function onPaletteHover(index: number): void {
+  paletteIndex.value = index;
+}
+
+function selectPaletteItem(item: SlashMenuItem): void {
+  commandsPaletteOpen.value = false;
+  if (item.kind === 'command') {
+    const def = findCommandDef(item.target);
+    if (!def) return;
+    const draft = chat.draftText;
+    const start = draftCaretStart();
+    const end = draftCaretEnd();
+    const applied = applySlashInsertion(draft, start, end, `/${def.name} `);
+    applyDraftWithCaret(applied.text, applied.caret);
+    return;
+  }
+  const reply = quickReplyList.value.find((candidate) => candidate.id === item.target);
+  if (!reply) return;
+  if (uiState.prefs.quickReplySend === 'send' && !chat.isGenerating) {
+    void sendTextDirect(reply.text);
+    return;
+  }
+  insertQuickReplyText(reply.text);
+}
+
+// --- Send / stop / Stop & Send ---------------------------------------------
+
+const stopDisabled = computed(
+  () =>
+    submitting.value ||
+    !chat.canStop ||
+    chat.composerPhase === 'stopping' ||
+    chat.composerPhase === 'stop_and_send_pending',
+);
+
+const stopAndSendDisabled = computed(
+  () =>
+    submitting.value ||
+    chat.composerPhase === 'stopping' ||
+    chat.composerPhase === 'stop_and_send_pending',
+);
+
+const stopLabel = computed(() => {
+  if (chat.composerPhase === 'stopping') return PRIMARY_LABELS.stopping;
+  if (chat.composerPhase === 'stop_and_send_pending') return PRIMARY_LABELS.queued;
+  return PRIMARY_LABELS.stop;
+});
+
+// Send/Stop/Stop & Send machine mapped to the canonical send states:
+// idle/empty Send disabled; idle/text Send; running/empty Stop; running/text
+// Stop & Send (+ plain Stop); queued/offline/blocked Send disabled + Stop slot.
+const primaryAction = computed<'send' | 'stop' | 'stop_and_send'>(() => {
+  if (chat.isGenerating) {
+    if (chat.sendState === 'running_with_text') return 'stop_and_send';
+    if (
+      chat.sendState === 'queued' ||
+      chat.sendState === 'offline' ||
+      chat.sendState === 'blocked' ||
+      chat.sendState === 'no_connection'
+    ) {
+      return 'send';
+    }
+    return 'stop';
+  }
+  return 'send';
+});
+
+const primaryLabel = computed(() => {
+  if (primaryAction.value === 'send') return PRIMARY_LABELS.send;
+  if (primaryAction.value === 'stop') return stopLabel.value;
+  if (chat.composerPhase === 'stop_and_send_pending') return PRIMARY_LABELS.queued;
+  if (chat.composerPhase === 'stopping') return PRIMARY_LABELS.stopping;
+  return PRIMARY_LABELS.stopAndSend;
+});
+
+const primaryDisabled = computed(() => {
+  if (primaryAction.value === 'send') {
+    return !chat.canSend || chat.isGenerating || submitting.value;
+  }
+  if (primaryAction.value === 'stop') return stopDisabled.value;
+  return stopAndSendDisabled.value;
+});
+
+const primaryLoading = computed(() => submitting.value);
+
+// The plain Stop slot is always rendered (fixed-width reserved slot) and is
+// active whenever Stop is a secondary action beside the visible primary button:
+// running with text, and queued/offline/blocked states while a job is active.
+const showStopSlot = computed(() => {
+  if (!chat.canStop) return false;
+  if (chat.composerPhase === 'stopping' || chat.composerPhase === 'stop_and_send_pending') {
+    return false;
+  }
+  if (primaryAction.value === 'stop_and_send') return true;
+  if (primaryAction.value === 'send') return chat.isGenerating;
+  return false;
+});
+
+const primarySizers = PRIMARY_SIZER_LABELS.map((label) => ({
+  label,
+  icon: label === PRIMARY_LABELS.send ? icons.send : icons.stop,
+}));
+
+const statusReason = computed(() => {
+  if (
+    chat.sendState === 'offline' ||
+    chat.sendState === 'blocked' ||
+    chat.sendState === 'queued'
+  ) {
+    return chat.sendDisabledReason;
+  }
+  if (chat.sendState === 'running_with_text') {
+    return 'Generation in progress. Enter adds a new line; Stop & Send queues your message after stopping.';
+  }
+  // no_connection guidance (with the Connections link) is owned by ConnectionPicker.
+  return null;
+});
+
+const displayedError = computed(() => composerError.value);
+
+const displayedRequestId = computed(() => {
+  if (!composerError.value) return null;
+  return composerErrorRequestId.value;
+});
+
+const requestIdCopied = ref(false);
+
+function dismissError(): void {
+  clearComposerError();
+}
+
+async function copyRequestId(): Promise<void> {
+  const id = displayedRequestId.value;
+  if (!id) return;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(id);
+    }
+    if (guard.disposed) return;
+    requestIdCopied.value = true;
+    guard.setTimeout(
+      'copied',
+      () => {
+        requestIdCopied.value = false;
+      },
+      1500,
+    );
+  } catch {
+    if (guard.disposed) return;
+    requestIdCopied.value = false;
+  }
+}
+
+async function doSend(): Promise<void> {
+  if (submitting.value) return;
+  submitting.value = true;
+  clearComposerError();
+  composerInfo.value = '';
+  const res = await chat.send();
+  submitting.value = false;
+  if (!res.ok) {
+    showComposerError(humanSendError(res.reason, res.error?.message), res.error?.requestId);
+    const err = res.error;
+    if (err && (err.code === 'busy' || err.status === 409)) void chat.resyncChat();
+    void nextTick(focusTextarea);
+  }
+}
+
+async function doStopAndSend(): Promise<void> {
+  if (submitting.value || stopAndSendDisabled.value) return;
+  if (!hasValidConnection()) return;
+  submitting.value = true;
+  clearComposerError();
+  composerInfo.value = '';
+  const res = await chat.stopAndSend();
+  submitting.value = false;
+  if (!res.ok) {
+    showComposerError(
+      humanSendError(res.reason, res.error?.message, 'Stop & Send failed'),
+      res.error?.requestId,
+    );
+    const err = res.error;
+    if (err && (err.code === 'busy' || err.status === 409)) void chat.resyncChat();
+    void nextTick(focusTextarea);
+  }
+}
+
+function hasValidConnection(): boolean {
+  if (chat.connectionValidity === 'missing' || chat.connectionValidity === 'invalid') {
+    showComposerError(NO_CONNECTION_SEND_ERROR);
+    void nextTick(focusTextarea);
+    return false;
+  }
+  return true;
+}
+
+const confirmStopOpen = ref(false);
+
+function onConfirmStopOpen(open: boolean): void {
+  confirmStopOpen.value = open;
+}
+
+function onConfirmStopConfirm(): void {
+  confirmStopOpen.value = false;
+  void doStopAndSend();
+}
+
+function confirmStopAndSend(): void {
+  if (stopAndSendDisabled.value) return;
+  if (!hasValidConnection()) return;
+  if (!uiState.prefs.confirmStop) {
+    void doStopAndSend();
+    return;
+  }
+  confirmStopOpen.value = true;
+}
+
+async function onStopClick(): Promise<void> {
+  // The reserved plain Stop slot is hidden/inert/disabled when inapplicable;
+  // the primary Stop button shares this handler in the running-empty state.
+  if (stopDisabled.value || submitting.value) return;
+  submitting.value = true;
+  clearComposerError();
+  try {
+    const res = await chat.stop();
+    if (!res.ok) {
+      showComposerError(res.reason ?? res.error?.message ?? 'Stop failed', res.error?.requestId);
+      const err = res.error;
+      if (err && (err.code === 'busy' || err.status === 409)) void chat.resyncChat();
+    }
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function sendCurrentText(): Promise<void> {
+  if (!hasText.value) return;
+  if (chat.isGenerating) {
+    confirmStopAndSend();
+    return;
+  }
+  if (!chat.canSend) {
+    showComposerError(
+      chat.sendState === 'no_connection'
+        ? NO_CONNECTION_SEND_ERROR
+        : (chat.sendDisabledReason ?? 'Cannot send right now'),
+    );
+    void nextTick(focusTextarea);
+    return;
+  }
+  await doSend();
+}
+
+// --- Slash submission -------------------------------------------------------
+
+function truncateInfo(text: string, max = 140): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat;
+}
+
+function clearIfUnchanged(originalDraft: string): void {
+  if (chat.draftText === originalDraft) chat.setDraft('');
+}
+
+const imageDialogOpen = ref(false);
+const imageDialogMode = ref<ImageMode>('scene');
+const imageDialogPrompt = ref('');
+const imageDialogError = ref('');
+let imageDialogOriginalDraft: string | null = null;
+
+function openImageDialog(modeArg: ImageMode, promptArg: string, originalDraft: string): void {
+  imageDialogMode.value = modeArg;
+  imageDialogPrompt.value = promptArg;
+  imageDialogError.value = '';
+  imageDialogOriginalDraft = originalDraft;
+  imageDialogOpen.value = true;
+}
+
+function closeImageDialog(): void {
+  if (submitting.value) return;
+  imageDialogOpen.value = false;
+  imageDialogError.value = '';
+  imageDialogOriginalDraft = null;
+}
+
+function onImageDialogOpen(open: boolean): void {
+  if (open) {
+    imageDialogOpen.value = true;
+    return;
+  }
+  closeImageDialog();
+}
+
+async function runImageJob(
+  args: { mode: ImageMode; prompt: string },
+  originalDraft: string | null,
+  surface: 'composer' | 'dialog',
+): Promise<boolean> {
+  if (submitting.value) return false;
+  const prompt = args.prompt.trim();
+  if (!prompt) {
+    if (surface === 'dialog') imageDialogError.value = IMAGE_DIALOG_PROMPT_ERROR;
+    else showComposerError(IMAGE_DIALOG_PROMPT_ERROR);
+    return false;
+  }
+  submitting.value = true;
+  if (surface === 'dialog') imageDialogError.value = '';
+  else clearComposerError();
+  const res = await chat.generateImage({ mode: args.mode, prompt });
+  submitting.value = false;
+  if (!res.ok) {
+    const message = res.reason ?? res.error?.message ?? 'Image generation failed';
+    if (surface === 'dialog') imageDialogError.value = message;
+    else showComposerError(message, res.error?.requestId);
+    if (surface === 'composer') void nextTick(focusTextarea);
+    return false;
+  }
+  if (originalDraft !== null && chat.draftText === originalDraft) {
+    chat.setDraft('');
+  }
+  composerInfo.value = 'Image generation queued';
+  return true;
+}
+
+async function onImageDialogSubmit(payload: { mode: ImageMode; prompt: string }): Promise<void> {
+  const ok = await runImageJob(payload, imageDialogOriginalDraft, 'dialog');
+  if (!ok) return;
+  imageDialogOpen.value = false;
+  imageDialogError.value = '';
+  imageDialogOriginalDraft = null;
+}
+
+async function handleSlashSubmission(parsed: ParsedSlash): Promise<void> {
+  const originalDraft = chat.draftText;
+  if (parsed.name === 'lastreply') {
+    showComposerError(
+      '/lastreply is a server/rule-only command and cannot be run from the composer.',
+    );
+    void nextTick(focusTextarea);
+    return;
+  }
+  const def = findCommandDef(parsed.name);
+  const canonical = def?.name ?? parsed.name;
+  switch (canonical) {
+    case 'image': {
+      const args = parseImageArgs(parsed.args);
+      if (!args.prompt) {
+        openImageDialog(args.mode, '', originalDraft);
+        return;
+      }
+      const ok = await runImageJob(
+        { mode: args.mode, prompt: args.prompt },
+        originalDraft,
+        'composer',
+      );
+      if (!ok) void nextTick(focusTextarea);
+      return;
+    }
+    case 'party': {
+      if (submitting.value) return;
+      submitting.value = true;
+      clearComposerError();
+      composerInfo.value = '';
+      const res = await chat.generateParty();
+      submitting.value = false;
+      if (res.ok) {
+        clearIfUnchanged(originalDraft);
+        composerInfo.value = 'Party generation queued';
+      } else {
+        showComposerError(
+          res.reason ?? res.error?.message ?? 'Party generation failed',
+          res.error?.requestId,
+        );
+        void nextTick(focusTextarea);
+      }
+      return;
+    }
+    case 'search': {
+      clearIfUnchanged(originalDraft);
+      emit('open-search', parsed.args);
+      return;
+    }
+    case 'roll': {
+      const outcome = rollDice(parsed.args);
+      if (!outcome.ok) {
+        showComposerError(outcome.error);
+        void nextTick(focusTextarea);
+        return;
+      }
+      applyDraftWithCaret(outcome.text, outcome.text.length);
+      composerInfo.value = `Roll resolved to ${outcome.text}. Press Enter to send.`;
+      return;
+    }
+    case 'db':
+    default: {
+      if (submitting.value) return;
+      submitting.value = true;
+      clearComposerError();
+      composerInfo.value = '';
+      const commandText = parsed.args ? `/${canonical} ${parsed.args}` : `/${canonical}`;
+      const res = await chat.runCommand(commandText);
+      submitting.value = false;
+      if (!res) {
+        showComposerError(
+          chat.commandError?.message ?? 'Command failed',
+          chat.commandError?.requestId,
+        );
+        void nextTick(focusTextarea);
+        return;
+      }
+      if (res.kind === 'error') {
+        showComposerError(
+          res.message ?? chat.commandError?.message ?? 'Command failed',
+          chat.commandError?.requestId,
+        );
+        void nextTick(focusTextarea);
+        return;
+      }
+      const described = describeCommandResult(res);
+      if (!described.ok) {
+        showComposerError(described.text);
+        void nextTick(focusTextarea);
+        return;
+      }
+      clearIfUnchanged(originalDraft);
+      composerInfo.value = truncateInfo(described.text);
+      return;
+    }
+  }
+}
+
+async function submitDraft(): Promise<void> {
+  if (submitting.value) return;
+  clearComposerError();
+  composerInfo.value = '';
+  const parsed = parseSlashInput(chat.draftText);
+  if (parsed) {
+    await handleSlashSubmission(parsed);
+    return;
+  }
+  await sendCurrentText();
+}
+
+async function forceSend(): Promise<void> {
+  if (submitting.value) return;
+  if (chat.isGenerating) {
+    if (
+      hasText.value &&
+      chat.sendState === 'running_with_text' &&
+      !stopAndSendDisabled.value
+    ) {
+      await doStopAndSend();
+    }
+    return;
+  }
+  await submitDraft();
+}
+
+function onPrimaryClick(): void {
+  if (primaryDisabled.value) return;
+  if (primaryAction.value === 'send') {
+    void submitDraft();
+    return;
+  }
+  if (primaryAction.value === 'stop') {
+    void onStopClick();
+    return;
+  }
+  confirmStopAndSend();
+}
+
+// --- Textarea keyboard ------------------------------------------------------
+
+function onKeydown(event: KeyboardEvent): void {
+  if (shortcutBlocked(event)) {
+    if (
+      slashOpen.value &&
+      !event.defaultPrevented &&
+      (event.key === 'Escape' || event.key === 'Esc')
+    ) {
+      // Shield the caret popover's vendor dismiss layer from IME Escape.
+      event.stopPropagation();
+    }
+    return;
+  }
+  if (composing.value) {
+    if (slashOpen.value && (event.key === 'Escape' || event.key === 'Esc')) {
+      event.stopPropagation();
+    }
+    return;
+  }
+  if (slashOpen.value) {
+    if (!shortcutBlocked(event, 'ArrowDown')) {
+      event.preventDefault();
+      moveSlash(1);
+      return;
+    }
+    if (!shortcutBlocked(event, 'ArrowUp')) {
+      event.preventDefault();
+      moveSlash(-1);
+      return;
+    }
+    if (!shortcutBlocked(event, 'Enter')) {
+      event.preventDefault();
+      chooseActiveSlash();
+      return;
+    }
+    if (!shortcutBlocked(event, 'Tab')) {
+      event.preventDefault();
+      chooseActiveSlash();
+      return;
+    }
+    if (!shortcutBlocked(event, escapeKeys, { platform })) {
+      event.preventDefault();
+      event.stopPropagation();
+      slashDismissed.value = true;
+      return;
+    }
+    if (event.key === 'Escape' || event.key === 'Esc') {
+      // Modified Escape stays native but must not dismiss the vendor popover.
+      event.stopPropagation();
+      return;
+    }
+  }
+  if (!shortcutBlocked(event, escapeKeys, { platform })) {
+    if (commandsPaletteOpen.value) commandsPaletteOpen.value = false;
+    if (composerInfo.value) composerInfo.value = '';
+    if (composerError.value) dismissError();
+    return;
+  }
+  if (!shortcutBlocked(event, newlineKeys, { platform })) return;
+  if (!shortcutBlocked(event, forceSendKeys, { platform })) {
+    event.preventDefault();
+    void forceSend();
+    return;
+  }
+  if (!shortcutBlocked(event, sendKeys, { platform })) {
+    if (chat.isGenerating) return; // Enter inserts a newline while generating.
+    event.preventDefault();
+    void submitDraft();
+  }
+}
+
+// --- Overflow + help --------------------------------------------------------
+
+const helpOpen = ref(false);
+
+const overflowItems = computed<TopBarMenuItem[]>(() => {
+  const confirmStop = uiState.prefs.confirmStop;
+  const items: TopBarMenuItem[] = [
+    {
+      label: 'Manage quick replies',
+      icon: icons.list,
+      onSelect: () => {
+        void router.push('/library/quick-replies');
+      },
+    },
+  ];
+  if (isNarrow.value && quickReplyList.value.length > 0) {
+    items.push(
+      { type: 'separator' },
+      { type: 'label', label: 'Quick replies' },
+      ...quickReplyList.value.map((reply) => ({
+        label: quickReplyName(reply),
+        icon: icons.messageSquare,
+        onSelect: () => {
+          onQuickReplyChip(reply);
+        },
+      })),
+    );
+  }
+  items.push(
+    { type: 'separator' },
+    {
+      label: `Confirm Stop & Send: ${confirmStop ? 'On' : 'Off'}`,
+      onSelect: () => {
+        void uiState.setPref('confirmStop', !confirmStop);
+      },
+    },
+    {
+      label: `Select posts: ${props.selectionMode ? 'On' : 'Off'}`,
+      onSelect: () => {
+        emit('update:selectionMode', !props.selectionMode);
+      },
+    },
+    { type: 'separator' },
+    {
+      label: 'Commands help',
+      icon: icons.circleHelp,
+      onSelect: () => {
+        helpOpen.value = true;
+      },
+    },
+  );
+  return items;
+});
+
+function onHelpOpen(open: boolean): void {
+  helpOpen.value = open;
+}
+
+// --- Chat switch reset ------------------------------------------------------
+
+watch(
+  () => chat.activeChatId,
+  () => {
+    slashDismissed.value = false;
+    commandsPaletteOpen.value = false;
+    clearComposerError();
+    composerInfo.value = '';
+    confirmStopOpen.value = false;
+    imageDialogOpen.value = false;
+    imageDialogError.value = '';
+    imageDialogOriginalDraft = null;
+    caret.value = chat.draftText.length;
+    selectionEnd.value = chat.draftText.length;
+    void nextTick(() => {
+      selectRangeAt(caret.value);
+      syncCaret();
+    });
+  },
+);
+
+onMounted(() => {
+  void collections.ensureLoaded('quickReplies');
+  void settings.ensureLoaded();
+  caret.value = chat.draftText.length;
+  selectionEnd.value = chat.draftText.length;
+  focusTextarea();
+  void nextTick(() => {
+    if (chat.draftText.length > 0) selectRangeAt(chat.draftText.length);
+    syncCaret();
+  });
+});
+</script>
+
+<template>
+  <section
+    class="flex min-w-0 flex-col gap-2 border-t border-default bg-default p-3"
+    aria-label="Message composer"
+    data-chat-composer
+  >
+    <!-- Restore chip for a pre-seal failure attempt -->
+    <UAlert
+      v-if="restoreChip"
+      color="warning"
+      variant="subtle"
+      orientation="horizontal"
+      role="status"
+      data-restore-chip
+    >
+      <template #title>Unsent message available</template>
+      <template #description>
+        <span class="block truncate">{{ restoreChip.text }}</span>
+      </template>
+      <template #actions>
+        <div class="flex flex-wrap items-center gap-1">
+          <UButton
+            v-if="hasText"
+            type="button"
+            label="Insert"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            class="min-h-11 min-w-11"
+            data-restore-insert
+            @click="restoreInsert"
+          />
+          <UButton
+            type="button"
+            :label="hasText ? 'Replace' : 'Restore'"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            class="min-h-11 min-w-11"
+            data-restore-replace
+            @click="restoreReplace"
+          />
+          <UButton
+            type="button"
+            :icon="icons.close"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            class="min-h-11 min-w-11"
+            aria-label="Dismiss restore suggestion"
+            data-restore-dismiss
+            @click="restoreDismiss"
+          />
+        </div>
+      </template>
+    </UAlert>
+
+    <!-- UChatPrompt presentation shell (form + footer); custom body holds our
+         IME-safe UTextarea; vendor queue/status/streaming are never used.
+         Prompt row: textarea + draft token count near submit + fixed-width
+         primary action cluster (longest-label sizer + reserved Stop slot).
+         Footer row: overflow menu, commands trigger, Connection Select,
+         programmable quick actions (narrow: quick actions overflow into menu). -->
+    <UChatPrompt class="w-full" :placeholder="placeholder">
+      <template #body="{ placeholder: bodyPlaceholder }">
+        <div
+          data-composer-prompt-row
+          class="flex w-full min-w-0 flex-nowrap items-end gap-1.5"
+        >
+          <div ref="textareaAnchor" class="min-w-0 flex-1">
+            <UTextarea
+              ref="textareaRef"
+              :model-value="chat.draftText"
+              :placeholder="bodyPlaceholder"
+              :rows="1"
+              autoresize
+              fixed
+              variant="none"
+              :ui="{ root: 'w-full min-w-0', base: 'rounded-none px-0' }"
+              aria-label="Message text"
+              :aria-controls="slashOpen ? 'composer-slash-menu' : undefined"
+              :aria-expanded="slashOpen ? 'true' : 'false'"
+              aria-autocomplete="list"
+              data-composer-textarea
+              @update:model-value="onDraftInput"
+              @keydown="onKeydown"
+              @keyup="syncCaret"
+              @click="syncCaret"
+              @select="syncCaret"
+              @focus="syncCaret"
+              @compositionstart="onCompositionStart"
+              @compositionend="onCompositionEnd"
+            />
+          </div>
+
+          <span class="inline-flex shrink-0 items-center" data-composer-token>
+            <TokenMeter :text="chat.draftText" :connection-id="chat.selectedConnectionId" />
+          </span>
+
+          <div class="flex shrink-0 items-center gap-1.5" data-composer-actions>
+            <span class="inline-flex shrink-0" data-composer-stop-slot>
+              <UButton
+                type="button"
+                data-composer-stop
+                label="Stop"
+                aria-label="Stop generation without sending"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                class="min-h-11 min-w-16 justify-center whitespace-nowrap"
+                :class="showStopSlot ? '' : 'pointer-events-none invisible'"
+                :inert="!showStopSlot"
+                :aria-hidden="showStopSlot ? undefined : 'true'"
+                :tabindex="showStopSlot ? undefined : -1"
+                :disabled="!showStopSlot || stopDisabled"
+                @click="onStopClick"
+              />
+            </span>
+
+            <span class="inline-grid shrink-0" data-composer-primary-slot>
+              <UButton
+                v-for="sizer in primarySizers"
+                :key="sizer.label"
+                type="button"
+                data-composer-primary-sizer
+                :data-sizer-label="sizer.label"
+                :label="sizer.label"
+                :icon="sizer.icon"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                class="invisible pointer-events-none col-start-1 row-start-1 min-h-11 min-w-28 justify-center whitespace-nowrap"
+                aria-hidden="true"
+                tabindex="-1"
+                disabled
+                inert
+              />
+              <UButton
+                type="button"
+                data-composer-primary
+                :label="primaryLabel"
+                :icon="primaryAction === 'send' ? icons.send : icons.stop"
+                :color="primaryAction === 'send' ? 'primary' : primaryAction === 'stop' ? 'neutral' : 'primary'"
+                :variant="primaryAction === 'send' ? 'solid' : primaryAction === 'stop' ? 'outline' : 'solid'"
+                :loading="primaryLoading"
+                :disabled="primaryDisabled"
+                size="sm"
+                class="col-start-1 row-start-1 min-h-11 w-full min-w-28 justify-center whitespace-nowrap"
+                @click="onPrimaryClick"
+              />
+            </span>
+          </div>
+        </div>
+      </template>
+
+      <template #footer>
+        <div
+          data-composer-footer-row
+          class="flex w-full min-w-0 flex-wrap items-center gap-1.5"
+        >
+          <UDropdownMenu :items="overflowItems" :content="{ align: 'start' }">
+            <UButton
+              type="button"
+              :icon="icons.ellipsis"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              square
+              class="min-h-11 min-w-11"
+              aria-label="More composer actions"
+              aria-haspopup="menu"
+              data-composer-overflow
+            />
+          </UDropdownMenu>
+
+          <span ref="commandsAnchor" class="inline-flex">
+            <UButton
+              type="button"
+              :icon="icons.command"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              square
+              class="min-h-11 min-w-11"
+              aria-label="Commands and quick replies"
+              :aria-expanded="commandsPaletteOpen ? 'true' : 'false'"
+              :aria-controls="commandsPaletteOpen ? 'composer-commands-palette' : undefined"
+              data-composer-commands
+              @click="openCommandsPalette"
+            />
+          </span>
+
+          <ConnectionPicker compact />
+
+          <template v-if="showInlineQuickReplies">
+            <span class="min-w-0 flex-1" />
+            <div
+              class="flex min-w-0 flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Quick replies"
+              data-quick-replies
+            >
+              <UTooltip
+                v-for="reply in quickReplyList"
+                :key="reply.id"
+                :text="quickReplyTooltip(reply)"
+              >
+                <UButton
+                  type="button"
+                  :label="quickReplyName(reply)"
+                  size="xs"
+                  color="neutral"
+                  variant="outline"
+                  class="min-h-11 min-w-11 rounded-full"
+                  :aria-label="quickReplyAriaLabel(reply)"
+                  :data-quick-reply="reply.id"
+                  @click="onQuickReplyChip(reply)"
+                />
+              </UTooltip>
+            </div>
+          </template>
+        </div>
+      </template>
+    </UChatPrompt>
+
+    <div class="flex min-w-0 flex-col gap-1.5">
+      <UAlert
+        v-if="displayedError"
+        color="error"
+        variant="subtle"
+        :icon="icons.alertCircle"
+        role="alert"
+        data-composer-error
+      >
+        <template #title>{{ displayedError }}</template>
+        <template v-if="displayedRequestId" #description>
+          Request ID: {{ displayedRequestId }}
+        </template>
+        <template #actions>
+          <div class="flex items-center gap-1">
+            <UButton
+              v-if="displayedRequestId"
+              type="button"
+              :icon="requestIdCopied ? icons.check : icons.copy"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              square
+              class="min-h-11 min-w-11"
+              :aria-label="requestIdCopied ? 'Request ID copied' : 'Copy request ID'"
+              @click="copyRequestId"
+            />
+            <UButton
+              type="button"
+              :icon="icons.close"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              square
+              class="min-h-11 min-w-11"
+              aria-label="Dismiss error"
+              data-composer-error-dismiss
+              @click="dismissError"
+            />
+          </div>
+        </template>
+      </UAlert>
+
+      <UAlert
+        v-if="composerInfo"
+        color="info"
+        variant="subtle"
+        :title="composerInfo"
+        role="status"
+        data-composer-info
+      />
+
+      <p
+        v-if="statusReason"
+        class="text-meta text-muted"
+        role="status"
+        data-composer-status
+      >
+        {{ statusReason }}
+      </p>
+
+      <p class="text-meta text-muted" data-composer-hint>
+        {{ HINT_TEXT }}
+      </p>
+    </div>
+
+    <!-- Caret slash menu (anchored to the textarea; keyboard owned by textarea) -->
+    <SlashMenu
+      :open="slashOpen"
+      :items="slashItems"
+      :active-index="slashIndex"
+      :reference="textareaAnchor"
+      list-id="composer-slash-menu"
+      side="top"
+      align="start"
+      :auto-focus="false"
+      @select="selectSlashItem"
+      @hover="onSlashHover"
+      @update:open="onCaretMenuOpen"
+    />
+
+    <!-- Commands trigger palette (same item source as the caret menu) -->
+    <SlashMenu
+      :open="commandsPaletteOpen"
+      :items="paletteItems"
+      :active-index="paletteIndex"
+      :reference="commandsAnchor"
+      list-id="composer-commands-palette"
+      side="bottom"
+      align="start"
+      :auto-focus="true"
+      @select="selectPaletteItem"
+      @hover="onPaletteHover"
+      @update:open="onPaletteOpen"
+    />
+
+    <ConfirmDialog
+      :open="confirmStopOpen"
+      title="Stop & Send"
+      :message="STOP_AND_SEND_CONFIRM_MESSAGE"
+      confirm-label="Stop & Send"
+      :busy="submitting"
+      @update:open="onConfirmStopOpen"
+      @confirm="onConfirmStopConfirm"
+    />
+
+    <CommandsHelpDialog :open="helpOpen" @update:open="onHelpOpen" />
+
+    <ImageJobDialog
+      :open="imageDialogOpen"
+      :mode="imageDialogMode"
+      :prompt="imageDialogPrompt"
+      :busy="submitting"
+      :error="imageDialogError"
+      @update:open="onImageDialogOpen"
+      @submit="onImageDialogSubmit"
+    />
+  </section>
+</template>

@@ -1,0 +1,204 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { h, nextTick } from 'vue';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import UApp from '@nuxt/ui/components/App.vue';
+
+const mocks = vi.hoisted(() => ({
+  closeOverlay: vi.fn(),
+  settings: null as any,
+  collections: null as any,
+  chats: null as any,
+}));
+
+vi.mock('@/surfaces/overlay', () => ({
+  closeOverlay: mocks.closeOverlay,
+}));
+
+vi.mock('@/stores', async () => {
+  const { reactive } = await import('vue');
+  mocks.settings = reactive({
+    loaded: true,
+    loading: false,
+    error: null,
+    chatConnections: [
+      { id: 'chat-1', name: 'Chatty', model: 'gpt-x', type: 'chat' },
+      { id: 'chat-2', name: 'Other', model: '', type: 'chat' },
+    ],
+    defaultConnectionForRole: () => '',
+    ensureLoaded: vi.fn(async () => undefined),
+    refresh: vi.fn(async () => undefined),
+  });
+  mocks.collections = reactive({
+    universes: [
+      {
+        id: 'u1',
+        display_name: 'Ember Tavern',
+        name: 'ember',
+        data: {
+          scenarios: [
+            {
+              name: 'night',
+              greetings: ['A quiet evening.', 'A loud evening.'],
+            },
+            { name: 'night' },
+            { name: '' },
+          ],
+        },
+      },
+    ],
+    promptbookEntries: [{ id: 'pb1', name: 'Core director', display_name: 'Core director' }],
+    lorebooks: [{ id: 'lb1', name: 'ember-lore', display_name: 'Ember Lore' }],
+    loaded: { universes: true, promptbook: true, lorebooks: true, quickReplies: false },
+    loading: { universes: false, promptbook: false, lorebooks: false, quickReplies: false },
+    errors: { universes: null, promptbook: null, lorebooks: null, quickReplies: null },
+    ensureLoaded: vi.fn(async () => undefined),
+    refresh: vi.fn(async () => undefined),
+    loadUniverse: vi.fn(async () => null),
+  });
+  mocks.chats = reactive({
+    error: null,
+    create: vi.fn(async () => null),
+    clearError: vi.fn(),
+  });
+  return {
+    CHAT_CONNECTION_ROLE: 'chat.connection_id',
+    useSettingsStore: () => mocks.settings,
+    useCollectionsStore: () => mocks.collections,
+    useChatsStore: () => mocks.chats,
+  };
+});
+
+import NewChatDialog from '../NewChatDialog.vue';
+
+enableAutoUnmount(afterEach);
+
+function mountDialog() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: { template: '<div />' } },
+      { path: '/chat/:id', component: { template: '<div />' } },
+    ],
+  });
+  const app = mount(UApp, {
+    props: { toaster: null },
+    global: { plugins: [router] },
+    slots: { default: () => h(NewChatDialog) },
+    attachTo: document.body,
+  });
+  return { app, router };
+}
+
+function dialogState(app: ReturnType<typeof mountDialog>['app']): any {
+  return (app.findComponent(NewChatDialog).vm as any).$.setupState;
+}
+
+describe('NewChatDialog', () => {
+  beforeEach(() => {
+    mocks.closeOverlay.mockReset();
+    mocks.chats.create.mockReset();
+    mocks.chats.create.mockResolvedValue(null);
+    mocks.chats.clearError.mockClear();
+  });
+
+  it('renders fields in spec order, shows the missing role warning, and cancels to close', async () => {
+    const { app } = mountDialog();
+    await flushPromises();
+
+    const labels = app.findAll('label').map((label) => label.text());
+    expect(labels).toEqual([
+      'Universe',
+      'Scenario',
+      'Name',
+      'Connection',
+      'Promptbook extras',
+      'Lorebook attachments',
+    ]);
+
+    expect(app.text()).toContain('No valid Normal chat default connection is set.');
+    const roleLink = app.find('a[href="/connections/defaults"]');
+    expect(roleLink.exists()).toBe(true);
+    expect(roleLink.text()).toContain('Set Normal chat role');
+
+    const createButton = app.findAll('button').find((button) =>
+      button.text().includes('Create chat'),
+    );
+    expect(createButton?.attributes('disabled')).toBeDefined();
+    expect(createButton?.classes()).toContain('touch-target');
+
+    const cancelButton = app.findAll('button').find((button) => button.text() === 'Cancel');
+    expect(cancelButton).toBeDefined();
+    expect(cancelButton?.classes()).toContain('touch-target');
+    await cancelButton!.trigger('click');
+    expect(mocks.closeOverlay).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns when no chat connection exists and links to configure connections', async () => {
+    const original = [...mocks.settings.chatConnections];
+    const previousDefault = mocks.settings.defaultConnectionForRole;
+    mocks.settings.chatConnections = [];
+    mocks.settings.defaultConnectionForRole = () => '';
+    try {
+      const { app } = mountDialog();
+      await flushPromises();
+
+      expect(app.text()).toContain('No chat connection is configured.');
+      const link = app.find('a[href="/connections/connections"]');
+      expect(link.exists()).toBe(true);
+      expect(link.text()).toContain('Configure connections');
+      expect(app.text()).toContain('Select a universe to start.');
+    } finally {
+      mocks.settings.chatConnections = [...original];
+      mocks.settings.defaultConnectionForRole = previousDefault;
+    }
+  });
+
+  it('navigates before closing the overlay on create success', async () => {
+    const { app, router } = mountDialog();
+    await flushPromises();
+    const state = dialogState(app);
+    state.selectedUniverseId = 'u1';
+    state.selectedConnectionId = 'chat-1';
+    await nextTick();
+    mocks.chats.create.mockResolvedValueOnce({ id: 'new-1', name: 'Untitled chat' });
+
+    let resolvePush!: () => void;
+    const pushSpy = vi.spyOn(router, 'push').mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePush = () => resolve();
+        }),
+    );
+
+    const submitPromise = state.submit();
+    await Promise.resolve();
+    await Promise.resolve();
+    await nextTick();
+    expect(pushSpy).toHaveBeenCalledWith('/chat/new-1');
+    expect(mocks.closeOverlay).not.toHaveBeenCalled();
+
+    resolvePush();
+    await submitPromise;
+    expect(mocks.closeOverlay).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the dialog open with an inline error when navigation fails', async () => {
+    const { app, router } = mountDialog();
+    await flushPromises();
+    const state = dialogState(app);
+    state.selectedUniverseId = 'u1';
+    state.selectedConnectionId = 'chat-1';
+    await nextTick();
+    mocks.chats.create.mockResolvedValueOnce({ id: 'new-2', name: 'Untitled chat' });
+    vi.spyOn(router, 'push').mockRejectedValueOnce(new Error('navigation failed'));
+
+    await state.submit();
+    await flushPromises();
+    expect(mocks.closeOverlay).not.toHaveBeenCalled();
+    expect(state.createError).toBe('Chat created, but opening it failed.');
+    expect(state.creating).toBe(false);
+    expect(app.text()).toContain('Chat created, but opening it failed.');
+  });
+});

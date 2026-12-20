@@ -1,0 +1,678 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
+import { enableAutoUnmount } from '@vue/test-utils';
+import type { Card } from '@/contracts/wire.generated';
+
+const guidedMock = vi.hoisted(() => ({
+  openGuidedForHost: vi.fn(async (_binding: { hostKind: string; hostId: string }) => {}),
+}));
+
+vi.mock('@/sync', async () => (await import('../../__tests__/sync-harness')).createSyncModule());
+vi.mock('@/stores', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/stores')>();
+  return { ...actual, useGuidedStore: () => guidedMock };
+});
+vi.mock('@/components/panels/EntryEditor.vue', async () => ({
+  default: (await import('./entry-editor-stub')).EntryEditorStub,
+}));
+
+import UniverseEditor from '../UniverseEditor.vue';
+import {
+  clickButton,
+  clickTab,
+  mountEditor,
+  query,
+  queryAll,
+  setInput,
+  settle,
+} from './editor-test-utils';
+import { emitRecords, harness, resetSyncHarness } from '../../__tests__/sync-harness';
+import { useDraftsStore } from '@/stores';
+import type { DraftState } from '@/stores';
+import type { UniverseDraftValue } from '../editor-helpers';
+
+enableAutoUnmount(afterEach);
+
+function cardFixture(overrides: Partial<Card> = {}): Card {
+  return {
+    id: 'u1',
+    name: '20260101_Alpha World',
+    display_name: 'Alpha World',
+    created_date: '2026-01-01',
+    created_by: 'admin',
+    version: '1.0',
+    tags: ['tavern'],
+    data: {
+      note: 'World note',
+      example: 'Example',
+      instructions: [
+        { name: 'Core', instructions: 'Be consistent', default_toggle: true, required: true, scope: ['user'] },
+      ],
+      post_instructions: [{ name: 'Wrap', instructions: 'Wrap up' }],
+      scenarios: [{ name: 'Tavern', instruction: 'At the tavern', greetings: ['Hello there'] }],
+      cast: [
+        {
+          key: 'mara',
+          name: 'Mara',
+          description: { description: 'Mara desc' },
+          notes: { description: 'Mara notes' },
+        },
+      ],
+      lorebook: [{ key: 'entry', position: 0, spec: { description: 'Lore text' } }],
+    },
+    fingerprint: 'fp-u1',
+    created_at: 1,
+    updated_at: 1,
+    revision: 1,
+    ...overrides,
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function context(entityId = 'u1') {
+  return { surfaceId: 'library.editor', entityKind: 'universe', entityId };
+}
+
+function draftOf(id = 'u1'): DraftState<UniverseDraftValue> | undefined {
+  return useDraftsStore().get<UniverseDraftValue>(`universe:${id}`);
+}
+
+beforeEach(() => {
+  resetSyncHarness();
+  guidedMock.openGuidedForHost.mockClear();
+  guidedMock.openGuidedForHost.mockResolvedValue(undefined);
+  document.body.innerHTML = '';
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('UniverseEditor', () => {
+  it('loads the draft value from display_name and saves the strict body from all tabs', async () => {
+    const source = cardFixture();
+    harness.library.universes.list.mockResolvedValueOnce([source]);
+    const echo = cardFixture({
+      name: '20240506_New Name',
+      display_name: 'New Name',
+      created_date: '2024-05-06',
+      tags: ['one', 'two'],
+      revision: 2,
+    });
+    harness.library.universes.update.mockResolvedValueOnce(echo);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+
+    expect(query('[data-universe-editor]').getAttribute('data-universe-id')).toBe('u1');
+    expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Alpha World');
+    expect(draftOf()).toMatchObject({
+      value: {
+        name: 'Alpha World',
+        created_by: 'admin',
+        created_date: '2026-01-01',
+        version: '1.0',
+        tags: ['tavern'],
+        data: {
+          instructions: [{ name: 'Core', instructions: 'Be consistent' }],
+          lorebook: [{ key: 'entry', position: 0, spec: { description: 'Lore text' } }],
+        },
+      },
+      revision: 1,
+    });
+    expect(draftOf()?.value).not.toHaveProperty('display_name');
+    expect(draftOf()?.value).not.toHaveProperty('id');
+
+    setInput('[data-universe-name]', 'New Name');
+    setInput('[data-universe-created-date]', '2024-05-06');
+    setInput('[data-universe-tags]', 'one, two\none');
+    await settle();
+
+    // One draft spans tabs: switch to Scenarios, edit a scenario, then Save.
+    await clickTab('Scenarios');
+    setInput('[data-universe-scenario-name="0"]', 'Tavern Renamed');
+    await settle();
+    // Overview is v-show hidden but still mounted and preserved.
+    expect(query('[data-universe-tab="overview"]').style.display).toBe('none');
+    expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('New Name');
+
+    clickButton('[data-footer-save]');
+    await settle();
+
+    const expectedData = {
+      ...source.data,
+      scenarios: [{ name: 'Tavern Renamed', instruction: 'At the tavern', greetings: ['Hello there'] }],
+    };
+    expect(harness.library.universes.update).toHaveBeenCalledTimes(1);
+    expect(harness.library.universes.update).toHaveBeenCalledWith('u1', {
+      expected_revision: 1,
+      name: 'New Name',
+      created_by: 'admin',
+      created_date: '2024-05-06',
+      version: '1.0',
+      tags: ['one', 'two'],
+      data: expectedData,
+    });
+    const sent = harness.library.universes.update.mock.calls[0]![1] as { name: string };
+    expect(sent.name).toBe('New Name');
+    expect(sent.name).not.toContain('_');
+    expect(draftOf()).toMatchObject({
+      revision: 2,
+      baseline: { name: 'New Name', created_date: '2024-05-06', tags: ['one', 'two'] },
+      value: { name: 'New Name', created_date: '2024-05-06', tags: ['one', 'two'] },
+    });
+    expect(useDraftsStore().isDirty('universe:u1')).toBe(false);
+    app.unmount();
+  });
+
+  it('edits instruction sets, scenarios/greetings, cast rows, and embedded lorebook EntryEditor values in the draft', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+
+    // Instructions: add, edit, reorder, scope toggle.
+    await clickTab('Instructions');
+    clickButton('[data-universe-instruction-add="instructions"]');
+    await settle();
+    expect(queryAll('[data-universe-instruction-section="instructions"] [data-universe-instruction-row]').length).toBe(2);
+    setInput('[data-universe-instruction-text="instructions:1"]', 'Keep going');
+    await settle();
+    clickButton('[data-universe-instruction-move-up="instructions:1"]');
+    await settle();
+    expect(draftOf()!.value.data.instructions![0]!).toMatchObject({
+      name: 'Instruction',
+      instructions: 'Keep going',
+    });
+    const scopeBox = query<HTMLInputElement>('[data-universe-instruction-scope="instructions:0:party"]');
+    scopeBox.click();
+    await settle();
+    expect(draftOf()!.value.data.instructions![0]!.scope).toEqual(['party']);
+
+    // Scenarios: add scenario, edit fields, add/reorder greetings.
+    await clickTab('Scenarios');
+    clickButton('[data-universe-scenario-add]');
+    await settle();
+    setInput('[data-universe-scenario-name="1"]', 'Beach');
+    await settle();
+    clickButton('[data-universe-greeting-add="1"]');
+    await settle();
+    setInput('[data-universe-greeting="1:0"]', 'Hello beach');
+    await settle();
+    clickButton('[data-universe-greeting-add="1"]');
+    await settle();
+    setInput('[data-universe-greeting="1:1"]', 'Second greeting');
+    await settle();
+    clickButton('[data-universe-greeting-move-up="1:1"]');
+    await settle();
+    expect(draftOf()!.value.data.scenarios![1]!).toMatchObject({
+      name: 'Beach',
+      greetings: ['Second greeting', 'Hello beach'],
+    });
+    setInput('[data-universe-scenario-image-style="1"]', 'painterly');
+    await settle();
+    expect(draftOf()!.value.data.scenarios![1]!.image_style).toBe('painterly');
+
+    // Cast: add row, edit fields/tags/config, add embedded entry and save via EntryEditor stub.
+    await clickTab('Cast');
+    clickButton('[data-universe-cast-add]');
+    await settle();
+    const castRows = queryAll('[data-universe-cast-row]');
+    expect(castRows.length).toBe(2);
+    setInput('[data-universe-cast-key="1"]', 'newbie');
+    setInput('[data-universe-cast-name="1"]', 'Newbie');
+    setInput('[data-universe-cast-description="1"]', 'New desc');
+    setInput('[data-universe-cast-tags="1"]', 'a\nb');
+    setInput('[data-object-json="universe-cast-1"]', '{"mode":"x"}');
+    await settle();
+    clickButton('[data-embedded-lore-prefix="universe-cast-1"] [data-embedded-lore-add]');
+    await settle();
+    const castStub = query('[data-universe-cast-row="1"] [data-entry-editor-stub]');
+    expect(castStub.getAttribute('data-stub-variant')).toBe('lorebook');
+    castStub.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
+    castStub.querySelector<HTMLButtonElement>('[data-stub-save]')!.click();
+    await settle();
+    const castRow = draftOf()!.value.data.cast![1]!;
+    expect(castRow).toMatchObject({
+      key: 'newbie',
+      name: 'Newbie',
+      description: { description: 'New desc' },
+      tags: ['a', 'b'],
+      config: { mode: 'x' },
+    });
+    expect(castRow.entries![0]!.key).toBe('Entry');
+    expect(castRow.entries![0]!.position).toBe(0);
+    expect((castRow.entries![0]!.spec as { description?: string }).description).toBe('New entry!');
+
+    // Lorebook tab: add entry, save through EntryEditor stub; position preserved.
+    await clickTab('Lorebook');
+    clickButton('[data-embedded-lore-prefix="universe-lorebook"] [data-embedded-lore-add]');
+    await settle();
+    expect(draftOf()?.value.data.lorebook).toHaveLength(2);
+    expect(draftOf()!.value.data.lorebook![1]!).toMatchObject({ key: 'Entry 2', position: 1 });
+    const loreStubs = queryAll('[data-embedded-lore-prefix="universe-lorebook"] [data-entry-editor-stub]');
+    expect(loreStubs.length).toBe(2);
+    expect(loreStubs[1]!.getAttribute('data-stub-variant')).toBe('lorebook');
+    loreStubs[1]!.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
+    loreStubs[1]!.querySelector<HTMLButtonElement>('[data-stub-save]')!.click();
+    await settle();
+    expect((draftOf()!.value.data.lorebook![1]!.spec as { description?: string }).description).toBe('New entry!');
+    // Cancel remounts the stub from the draft value.
+    loreStubs[0]!.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
+    await settle();
+    const editedStub = queryAll('[data-embedded-lore-prefix="universe-lorebook"] [data-entry-editor-stub]')[0]!;
+    expect(editedStub.getAttribute('data-stub-description')).toBe('Lore text!');
+    editedStub.querySelector<HTMLButtonElement>('[data-stub-cancel]')!.click();
+    await settle();
+    const resetStub = queryAll('[data-embedded-lore-prefix="universe-lorebook"] [data-entry-editor-stub]')[0]!;
+    expect(resetStub.getAttribute('data-stub-description')).toBe('Lore text');
+
+    app.unmount();
+  });
+
+  it('Advanced JSON validates inline, applies to the draft preserving unknown data, and deletes with CAS', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+    await clickTab('Advanced');
+
+    setInput('[data-universe-json]', '{ not json');
+    await settle();
+    expect(query('[data-universe-json-errors]').textContent).toContain('Invalid JSON');
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+
+    const changed = {
+      ...draftOf()!.value,
+      name: 'Json Name',
+      data: { note: 'json note', unknown_future: { a: 1 } },
+    };
+    setInput('[data-universe-json]', JSON.stringify(changed));
+    await settle();
+    expect(document.body.querySelector('[data-universe-json-errors]')).toBeNull();
+    expect(draftOf()?.value.name).toBe('Json Name');
+    expect(draftOf()?.value.data.unknown_future).toEqual({ a: 1 });
+    expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Json Name');
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
+
+    // Export actions live only in the Library header overflow; Advanced has none.
+    expect(document.body.querySelector('[data-universe-export-bundle]')).toBeNull();
+    expect(document.body.querySelector('[data-universe-export-archive]')).toBeNull();
+    expect(query('[data-universe-tab="advanced"]').textContent).not.toContain('Export JSON bundle');
+
+    // Delete with baseline revision CAS confirm; deleted state is not retryable.
+    clickButton('[data-footer-destructive-action]');
+    await settle();
+    harness.library.universes.delete.mockResolvedValueOnce(true);
+    clickButton('[data-confirm-dialog-confirm]');
+    await settle();
+    expect(harness.library.universes.delete).toHaveBeenCalledWith('u1', {
+      expected_revision: 1,
+    });
+    expect(document.body.querySelector('[data-editor-missing]')?.textContent).toContain(
+      'Universe was deleted',
+    );
+    expect(document.body.querySelector('[data-editor-missing-deleted="true"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-editor-missing-retry]')).toBeNull();
+    expect(document.body.querySelector('[data-editor-missing]')?.textContent).toContain(
+      'Choose another record',
+    );
+    expect(useDraftsStore().get('universe:u1')).toBeUndefined();
+    app.unmount();
+  });
+
+  it('keeps the delete confirm open with an inline error on failure', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+    clickButton('[data-footer-destructive-action]');
+    await settle();
+    expect(query('[data-confirm-dialog-confirm]')).not.toBeNull();
+
+    harness.library.universes.delete.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'universe delete conflict',
+    });
+    clickButton('[data-confirm-dialog-confirm]');
+    await settle();
+
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+    const inlineError = document.body.querySelector('[role="dialog"] [role="alert"]');
+    expect(inlineError?.textContent).toContain('universe delete conflict');
+    expect(document.body.querySelector('[data-editor-missing-deleted="true"]')).toBeNull();
+    expect(query('[data-universe-editor]').getAttribute('data-universe-id')).toBe('u1');
+    expect(draftOf()).toBeDefined();
+
+    clickButton('[data-confirm-dialog-cancel]');
+    await settle();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    app.unmount();
+  });
+
+  it('blocks Save with a footer reason while a cast config JSON draft is invalid', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+    setInput('[data-universe-name]', 'Changed');
+    await settle();
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
+
+    setInput('[data-object-json="universe-cast-0"]', '{ bad');
+    await settle();
+    expect(query('[data-object-json-errors="universe-cast-0"]').textContent).toContain(
+      'Invalid JSON',
+    );
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+    expect(query('[data-footer-error]').textContent).toContain('Cast config JSON');
+
+    setInput('[data-object-json="universe-cast-0"]', '{"mode":"ok"}');
+    await settle();
+    expect(document.body.querySelector('[data-object-json-errors="universe-cast-0"]')).toBeNull();
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
+    expect(draftOf()?.value.data.cast?.[0]?.config).toEqual({ mode: 'ok' });
+    app.unmount();
+  });
+
+  it('honors Ctrl/Cmd+S save and Esc dirty guard through the shared shell keyboard contract', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
+    harness.library.universes.update.mockResolvedValueOnce(
+      cardFixture({
+        name: '20260101_Hot Name',
+        display_name: 'Hot Name',
+        revision: 2,
+      }),
+    );
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+    const nameInput = query<HTMLInputElement>('[data-universe-name]');
+    setInput('[data-universe-name]', 'Hot Name');
+    await settle();
+
+    const saveEvent = new KeyboardEvent('keydown', {
+      key: 's',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    nameInput.dispatchEvent(saveEvent);
+    await settle();
+    expect(saveEvent.defaultPrevented).toBe(true);
+    expect(harness.library.universes.update).toHaveBeenCalledTimes(1);
+    expect(useDraftsStore().isDirty('universe:u1')).toBe(false);
+
+    setInput('[data-universe-name]', 'Dirty Name');
+    await settle();
+    const escEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    nameInput.dispatchEvent(escEvent);
+    await settle();
+    expect(escEvent.defaultPrevented).toBe(true);
+    const drafts = useDraftsStore();
+    expect(drafts.pendingGuard?.keys).toEqual(['universe:u1']);
+    drafts.guardStay();
+    await settle();
+    expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Dirty Name');
+
+    // Esc while clean is a no-op.
+    clickButton('[data-footer-cancel]');
+    await settle();
+    drafts.guardDiscard();
+    await settle();
+    expect(drafts.pendingGuard).toBeNull();
+    const cleanEsc = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    nameInput.dispatchEvent(cleanEsc);
+    await settle();
+    expect(cleanEsc.defaultPrevented).toBe(false);
+    expect(drafts.pendingGuard).toBeNull();
+    app.unmount();
+  });
+
+  it('maps 409 conflicts to footer Reload/Overwrite actions and edits during save stay dirty', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+
+    setInput('[data-universe-name]', 'Local Name');
+    await settle();
+    harness.library.universes.update.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'universe revision conflict',
+      current: cardFixture({
+        name: '20260101_Server Name',
+        display_name: 'Server Name',
+        revision: 3,
+      }),
+    });
+    clickButton('[data-footer-save]');
+    await settle();
+    expect(query('[data-footer-conflict]').textContent).toContain('universe revision conflict');
+    expect(query<HTMLButtonElement>('[data-footer-reload]').disabled).toBe(false);
+    expect(query<HTMLButtonElement>('[data-footer-overwrite]').disabled).toBe(false);
+    expect(useDraftsStore().get('universe:u1')?.conflict?.revision).toBe(3);
+
+    // Reload adopts the conflict current into the draft.
+    clickButton('[data-footer-reload]');
+    await settle();
+    expect(document.body.querySelector('[data-footer-conflict]')).toBeNull();
+    expect(draftOf()).toMatchObject({
+      revision: 3,
+      value: { name: 'Server Name' },
+      baseline: { name: 'Server Name' },
+    });
+    expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Server Name');
+    expect(useDraftsStore().isDirty('universe:u1')).toBe(false);
+
+    // Conflict again, then Overwrite resubmits using the conflict revision.
+    setInput('[data-universe-name]', 'Overwrite Name');
+    await settle();
+    harness.library.universes.update.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'universe revision conflict',
+      current: cardFixture({ name: '20260101_Other', display_name: 'Other', revision: 5 }),
+    });
+    clickButton('[data-footer-save]');
+    await settle();
+    harness.library.universes.update.mockResolvedValueOnce(
+      cardFixture({
+        name: '20260101_Overwrite Name',
+        display_name: 'Overwrite Name',
+        revision: 6,
+      }),
+    );
+    clickButton('[data-footer-overwrite]');
+    await settle();
+    expect(harness.library.universes.update).toHaveBeenCalledTimes(3);
+    expect(
+      (harness.library.universes.update.mock.calls[2] as unknown[])[1],
+    ).toMatchObject({ expected_revision: 5, name: 'Overwrite Name' });
+    expect(draftOf()?.revision).toBe(6);
+
+    // Edits while a save is in flight stay dirty against the server echo.
+    const pending = deferred<Card>();
+    harness.library.universes.update.mockReturnValueOnce(pending.promise);
+    setInput('[data-universe-name]', 'First');
+    await settle();
+    clickButton('[data-footer-save]');
+    await nextTick();
+    expect(draftOf()?.saving).toBe(true);
+    setInput('[data-universe-name]', 'Second');
+    await settle();
+    pending.resolve(
+      cardFixture({
+        name: '20260101_First',
+        display_name: 'First',
+        revision: 7,
+      }),
+    );
+    await settle();
+    expect(draftOf()).toMatchObject({
+      revision: 7,
+      baseline: { name: 'First' },
+      value: { name: 'Second' },
+      saving: false,
+    });
+    expect(useDraftsStore().isDirty('universe:u1')).toBe(true);
+    expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Second');
+    app.unmount();
+  });
+
+  it('maps foreign duplicate-name conflicts to the name field and holds/adopts mirror snapshots', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+
+    setInput('[data-universe-name]', 'Taken');
+    await settle();
+    harness.library.universes.update.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'universe "20260101_Taken" already exists',
+      current: cardFixture({ id: 'u2', name: '20260101_Taken', display_name: 'Taken' }),
+    });
+    clickButton('[data-footer-save]');
+    await settle();
+    expect(document.body.querySelector('[data-footer-conflict]')).toBeNull();
+    expect(query('[data-universe-field-error="name"]').textContent).toContain('already exists');
+    expect(useDraftsStore().get('universe:u1')?.conflict).toBeNull();
+    expect(useDraftsStore().get('universe:u1')?.error?.code).toBe('duplicate_name');
+
+    // Editing clears the duplicate error.
+    setInput('[data-universe-name]', 'Still Local');
+    await settle();
+    expect(useDraftsStore().get('universe:u1')?.error).toBeNull();
+
+    // Dirty draft holds local value and marks stale on an external revision.
+    emitRecords('universe', [
+      { id: 'u1', data: cardFixture({ name: '20260101_External', display_name: 'External', revision: 2 }) },
+    ]);
+    await settle();
+    expect(query('[data-editor-stale]').textContent).toContain('changed on the server');
+    expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Still Local');
+    expect(draftOf()?.revision).toBe(1);
+
+    // Clean draft adopts an external snapshot.
+    const app2 = mountEditor(UniverseEditor, context('u2'));
+    await settle();
+    emitRecords('universe', [
+      { id: 'u2', data: cardFixture({ id: 'u2', name: '20260101_Taken', display_name: 'Taken', revision: 1 }) },
+    ]);
+    await settle();
+    emitRecords('universe', [
+      { id: 'u2', data: cardFixture({ id: 'u2', name: '20260101_Fresh', display_name: 'Fresh', revision: 3 }) },
+    ]);
+    await settle();
+    expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Fresh');
+    expect(draftOf('u2')).toMatchObject({ revision: 3, value: { name: 'Fresh' } });
+    expect(useDraftsStore().isDirty('universe:u2')).toBe(false);
+    app2.app.unmount();
+    app.unmount();
+  });
+
+  it('launches guided generation from the single header action for the selected universe', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+
+    // Single contextual action in the EditorShell header actions slot.
+    expect(queryAll('[data-universe-guided]').length).toBe(1);
+    const button = query<HTMLButtonElement>('[data-universe-guided]');
+    expect(button.textContent).toContain('Guided');
+    expect(button.getAttribute('aria-label')).toContain('Guided');
+    expect(button.disabled).toBe(false);
+    button.click();
+    await settle();
+    expect(guidedMock.openGuidedForHost).toHaveBeenCalledTimes(1);
+    expect(guidedMock.openGuidedForHost).toHaveBeenCalledWith({
+      hostKind: 'universe',
+      hostId: 'u1',
+    });
+
+    // A dirty draft stays launchable: guided projects the current host draft.
+    setInput('[data-universe-name]', 'Dirty Name');
+    await settle();
+    expect(useDraftsStore().isDirty('universe:u1')).toBe(true);
+    const dirtyButton = query<HTMLButtonElement>('[data-universe-guided]');
+    expect(dirtyButton.disabled).toBe(false);
+    dirtyButton.click();
+    await settle();
+    expect(guidedMock.openGuidedForHost).toHaveBeenCalledTimes(2);
+
+    // While a save is in flight the launch action is disabled with a visible reason.
+    const pending = deferred<Card>();
+    harness.library.universes.update.mockReturnValueOnce(pending.promise);
+    clickButton('[data-footer-save]');
+    await nextTick();
+    const savingButton = query<HTMLButtonElement>('[data-universe-guided]');
+    expect(savingButton.disabled).toBe(true);
+    const reason = query('[data-universe-guided-reason]');
+    expect(reason.textContent).toContain('Wait for the current save to finish');
+    savingButton.click();
+    await settle();
+    expect(guidedMock.openGuidedForHost).toHaveBeenCalledTimes(2);
+    pending.resolve(cardFixture({ revision: 2, display_name: 'Dirty Name', name: '20260101_Dirty Name' }));
+    await settle();
+    expect(query<HTMLButtonElement>('[data-universe-guided]').disabled).toBe(false);
+    expect(document.body.querySelector('[data-universe-guided-reason]')).toBeNull();
+    app.unmount();
+  });
+
+  it('shows explicit missing/error load states with Retry and guards Cancel through drafts.requestLeave', async () => {
+    harness.library.universes.list
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([cardFixture()]);
+    const { app } = mountEditor(UniverseEditor, context());
+    await settle();
+    expect(query('[data-editor-missing]').textContent).toContain('was not found');
+    const missingGuided = query<HTMLButtonElement>('[data-universe-guided]');
+    expect(missingGuided.disabled).toBe(true);
+    expect(query('[data-universe-guided-reason]').textContent).toContain(
+      'unavailable until this universe is loaded',
+    );
+    missingGuided.click();
+    await settle();
+    expect(guidedMock.openGuidedForHost).not.toHaveBeenCalled();
+    clickButton('[data-editor-missing-retry]');
+    await settle();
+    expect(query('[data-universe-editor]')).not.toBeNull();
+    expect(query<HTMLButtonElement>('[data-universe-guided]').disabled).toBe(false);
+
+    // Dirty cancel opens the shared leave guard; Stay keeps the edit.
+    setInput('[data-universe-name]', 'Dirty Name');
+    await settle();
+    clickButton('[data-footer-cancel]');
+    await settle();
+    const drafts = useDraftsStore();
+    expect(drafts.pendingGuard?.keys).toEqual(['universe:u1']);
+    drafts.guardStay();
+    await settle();
+    expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Dirty Name');
+
+    // Discard resolves the guard and resets the editor to the clean baseline.
+    clickButton('[data-footer-cancel]');
+    await settle();
+    drafts.guardDiscard();
+    await settle();
+    expect(drafts.pendingGuard).toBeNull();
+    expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Alpha World');
+    expect(drafts.drafts['universe:u1']).toBeDefined();
+    expect(drafts.isDirty('universe:u1')).toBe(false);
+    app.unmount();
+  });
+});

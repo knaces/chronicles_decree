@@ -1,0 +1,78 @@
+/**
+ * Nuxt UI theme configuration (consumed by vite.config.ts -> `ui()` plugin
+ * options). One theme owner: this file, theme.css, and the Vite `ui` option.
+ *
+ * Verified @nuxt/ui 4.13.3 shapes:
+ * - `NuxtUIOptions.theme`: `{ colors, transitions, unstyled, defaultVariants, prefix }`
+ *   (dist/module.d.mts / dist/unplugin.d.mts) drives generated `#build/ui/*`
+ *   theme files and `ui.css`.
+ * - `NuxtUIOptions.ui`: AppConfigUI (`{ colors, icons, prefix, tv } & TVConfig<typeof ui>`)
+ *   merges over the default app config and is exposed at runtime through the
+ *   `#build/app.config` virtual module (dist/unplugin.mjs AppConfigPlugin +
+ *   defu `{ ui: options.ui }` over `getDefaultConfig(options.theme)`).
+ *   Components consume it as `tv({ extend: theme, ...appConfig.ui?.<component> })`
+ *   (e.g. dist/runtime/components/ChatReasoning.vue).
+ *
+ * Note: in the Vite unplugin, `options.ui` does NOT rewrite the generated
+ * `node_modules/.nuxt-ui/ui/*.ts` files (getTemplates only reads `options.theme`;
+ * `uiConfig` is used solely for the icon union in types/ui.d.ts). Component
+ * theme overrides therefore take effect at runtime through `#build/app.config`
+ * and tailwind-merge conflict resolution, never by editing generated files.
+ */
+import type { NuxtUIOptions } from '@nuxt/ui/vite';
+
+type ThemeOptions = NonNullable<NuxtUIOptions['theme']>;
+type AppConfigUI = NonNullable<NuxtUIOptions['ui']>;
+
+/**
+ * UChatReasoning body override. The vendor theme body class is
+ * `max-h-[200px] pt-2 overflow-y-auto text-sm text-dimmed whitespace-pre-wrap focus:outline-none`;
+ * max-h-none and overflow-visible win tailwind-merge conflicts against it at
+ * runtime, removing the internal max-height/scroll (single timeline scroll, no
+ * nested scroll). Reasoning is monospace per docs/design-system.md.
+ */
+export const chatReasoningUi = {
+  slots: {
+    body: 'font-mono pt-2 text-sm text-dimmed whitespace-pre-wrap focus:outline-none max-h-none overflow-visible',
+  },
+} as const;
+
+/**
+ * `theme` plugin option: color aliases exposed to components and the default
+ * variant applied to components whose own default is primary/md.
+ */
+export const theme: ThemeOptions = {
+  colors: ['primary', 'secondary', 'success', 'info', 'warning', 'error'],
+  transitions: true,
+  defaultVariants: {
+    color: 'primary',
+    size: 'md',
+  },
+};
+
+/**
+ * AppConfigUI (`ui` plugin option): palette mapping (primary = restrained
+ * violet, secondary = indigo, neutral = warm stone; standard semantic
+ * success/warning/error/info) plus component theme overrides.
+ */
+export const appConfigUi: AppConfigUI = {
+  colors: {
+    primary: 'violet',
+    secondary: 'indigo',
+    success: 'green',
+    info: 'blue',
+    warning: 'yellow',
+    error: 'red',
+    neutral: 'stone',
+  },
+  chatReasoning: chatReasoningUi,
+};
+
+/** Options passed to `ui()` from `@nuxt/ui/vite` in vite.config.ts. */
+export const nuxtUiOptions = {
+  components: false,
+  autoImport: false,
+  colorMode: true,
+  theme,
+  ui: appConfigUi,
+} satisfies NuxtUIOptions;

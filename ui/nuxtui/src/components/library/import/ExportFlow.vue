@@ -1,0 +1,339 @@
+<script setup lang="ts">
+// `library.import` flow "export": pick a bundle kind (universe/character/
+// lorebook/promptbook) and one entity from the collections catalog; download
+// the JSON bundle for every kind and the archive only for universe/character
+// (archive kinds are server-limited). Missing/unknown context or quick replies
+// render an explicit unavailable reason (no silent universe fallback).
+// Downloads use detached anchors; no server writes. Action bar teleports into
+// the host DialogContainer footer outside the body scroll.
+import { computed, onMounted, ref, watch } from 'vue';
+import UAlert from '@nuxt/ui/components/Alert.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UFormField from '@nuxt/ui/components/FormField.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
+import { useCollectionsStore, useLibraryStore } from '@/stores';
+import type { CollectionKind } from '@/stores';
+import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
+import {
+  downloadBlob,
+  downloadJson,
+  safeExportSlug,
+} from '@/components/library/editors/download';
+import {
+  ARCHIVE_DISABLED_REASON,
+  BUNDLE_KIND_COLLECTIONS,
+  BUNDLE_KIND_LABELS,
+  BUNDLE_KIND_OPTIONS,
+  EXPORT_KIND_UNAVAILABLE_REASON,
+  bundleKindForLibraryContext,
+  isArchiveExportKind,
+  isBundleExportKind,
+} from './import-helpers';
+import type { ArchiveExportKind, BundleExportKind } from '@/stores/library';
+
+const props = defineProps<{ entityKind?: string; entityId?: string }>();
+
+const collections = useCollectionsStore();
+const library = useLibraryStore();
+
+const kind = ref<BundleExportKind | null>(bundleKindForLibraryContext(props.entityKind));
+const selectedId = ref(props.entityId ?? '');
+const exporting = ref<'bundle' | 'archive' | null>(null);
+const errorMessage = ref<string | null>(null);
+const failedAction = ref<'bundle' | 'archive' | null>(null);
+
+function entitiesFor(kindValue: BundleExportKind): Array<{ label: string; value: string }> {
+  const list =
+    kindValue === 'universe'
+      ? collections.universes
+      : kindValue === 'character'
+        ? collections.characters
+        : kindValue === 'lorebook'
+          ? collections.lorebooks
+          : collections.promptbookEntries;
+  return list.map((entity) => ({
+    label: entity.display_name || entity.name || entity.id,
+    value: entity.id,
+  }));
+}
+
+const kindOptions = BUNDLE_KIND_OPTIONS;
+const kindLabel = computed(() => (kind.value ? BUNDLE_KIND_LABELS[kind.value] : ''));
+const entityOptions = computed(() => (kind.value ? entitiesFor(kind.value) : []));
+const collectionKind = computed<CollectionKind | null>(() =>
+  kind.value ? BUNDLE_KIND_COLLECTIONS[kind.value] : null,
+);
+const selectedEntity = computed(
+  () => entityOptions.value.find((option) => option.value === selectedId.value) ?? null,
+);
+const selectedLabel = computed(() => selectedEntity.value?.label ?? selectedId.value);
+const loadingEntities = computed(() =>
+  collectionKind.value ? collections.loading[collectionKind.value] : false,
+);
+const loadedEntities = computed(() =>
+  collectionKind.value ? collections.loaded[collectionKind.value] : false,
+);
+const entitiesError = computed(() =>
+  collectionKind.value ? (collections.errors[collectionKind.value]?.message ?? null) : null,
+);
+const busy = computed(() => exporting.value !== null);
+const archiveAllowed = computed(() => kind.value !== null && isArchiveExportKind(kind.value));
+const canBundle = computed(
+  () => kind.value !== null && selectedEntity.value !== null && !busy.value,
+);
+const canArchive = computed(
+  () => archiveAllowed.value && selectedEntity.value !== null && !busy.value,
+);
+const bundleDisabledReason = computed(() => {
+  if (!kind.value) return EXPORT_KIND_UNAVAILABLE_REASON;
+  if (busy.value) return 'Export in progress.';
+  if (!selectedEntity.value) return 'Select an entity to export.';
+  return '';
+});
+const archiveDisabledReason = computed(() => {
+  if (!kind.value) return EXPORT_KIND_UNAVAILABLE_REASON;
+  if (busy.value) return 'Export in progress.';
+  if (!selectedEntity.value) return 'Select an entity to export.';
+  if (!archiveAllowed.value) return ARCHIVE_DISABLED_REASON;
+  return '';
+});
+
+const { target: footerTarget } = useOverlayDialogFooter(busy);
+
+function ensureKind(kindValue: BundleExportKind): void {
+  void collections.ensureLoaded(BUNDLE_KIND_COLLECTIONS[kindValue]);
+}
+
+onMounted(() => {
+  if (kind.value) ensureKind(kind.value);
+});
+
+watch([entityOptions, loadedEntities], ([options, loaded]) => {
+  if (!selectedId.value) return;
+  if (!loaded) return;
+  if (!options.some((option) => option.value === selectedId.value)) {
+    selectedId.value = '';
+  }
+});
+
+function setKind(value: unknown): void {
+  if (busy.value) return;
+  if (!isBundleExportKind(value)) return;
+  if (value === kind.value) return;
+  kind.value = value;
+  selectedId.value = '';
+  errorMessage.value = null;
+  failedAction.value = null;
+  ensureKind(value);
+}
+
+function setEntity(value: unknown): void {
+  if (busy.value) return;
+  selectedId.value = typeof value === 'string' ? value : '';
+  errorMessage.value = null;
+  failedAction.value = null;
+}
+
+function retryEntities(): void {
+  if (collectionKind.value) void collections.refresh(collectionKind.value);
+}
+
+async function runExport(action: 'bundle' | 'archive'): Promise<void> {
+  if (busy.value) return;
+  if (action === 'bundle' ? !canBundle.value : !canArchive.value) return;
+  const currentKind = kind.value;
+  if (!currentKind) return;
+  const id = selectedId.value;
+  const slug = safeExportSlug(selectedLabel.value || id, currentKind);
+  errorMessage.value = null;
+  failedAction.value = null;
+  exporting.value = action;
+  try {
+    if (action === 'bundle') {
+      const bundle = await library.exportBundle(currentKind, id);
+      if (!bundle) {
+        failedAction.value = 'bundle';
+        errorMessage.value = library.error?.message ?? 'Failed to export the JSON bundle.';
+        return;
+      }
+      if (!downloadJson(bundle, `${slug}.json`)) {
+        failedAction.value = 'bundle';
+        errorMessage.value = 'The bundle was prepared but the browser download could not start.';
+      }
+      return;
+    }
+    if (!isArchiveExportKind(currentKind)) return;
+    const archiveKind: ArchiveExportKind = currentKind;
+    const blob = await library.exportArchive(archiveKind, id);
+    if (!blob) {
+      failedAction.value = 'archive';
+      errorMessage.value = library.error?.message ?? 'Failed to export the archive.';
+      return;
+    }
+    if (!downloadBlob(blob, `${slug}.tar.zst`)) {
+      failedAction.value = 'archive';
+      errorMessage.value = 'The archive was prepared but the browser download could not start.';
+    }
+  } finally {
+    exporting.value = null;
+  }
+}
+
+function retryFailed(): void {
+  if (failedAction.value) void runExport(failedAction.value);
+}
+</script>
+
+<template>
+  <div data-export-flow class="flex min-w-0 flex-col gap-4">
+    <UAlert
+      v-if="!kind"
+      data-export-unavailable
+      color="warning"
+      variant="subtle"
+      title="Export unavailable"
+      :description="EXPORT_KIND_UNAVAILABLE_REASON"
+      role="alert"
+    />
+
+    <template v-else>
+      <UFormField label="Kind" name="kind">
+        <USelect
+          data-export-kind
+          :items="kindOptions"
+          :model-value="kind"
+          :disabled="busy"
+          class="w-full"
+          @update:model-value="setKind"
+        />
+      </UFormField>
+
+      <UFormField
+        label="Entity"
+        name="entity"
+        :help="`Choose the ${kindLabel.toLowerCase()} to export.`"
+      >
+        <USelect
+          data-export-entity
+          :items="entityOptions"
+          :model-value="selectedId"
+          :placeholder="
+            loadingEntities && !loadedEntities
+              ? `Loading ${kindLabel.toLowerCase()}s...`
+              : `Select a ${kindLabel.toLowerCase()}`
+          "
+          :loading="loadingEntities"
+          :disabled="busy || (loadingEntities && !loadedEntities)"
+          class="w-full"
+          @update:model-value="setEntity"
+        />
+        <div v-if="entitiesError" class="mt-2">
+          <UAlert
+            data-export-entities-error
+            color="error"
+            variant="subtle"
+            :title="`${kindLabel} unavailable`"
+            :description="entitiesError"
+            role="alert"
+          >
+            <template #actions>
+              <UButton
+                data-export-entities-retry
+                label="Retry"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                :loading="loadingEntities"
+                @click="retryEntities"
+               class="min-h-11 min-w-11"/>
+            </template>
+          </UAlert>
+        </div>
+        <p
+          v-else-if="loadedEntities && entityOptions.length === 0"
+          data-export-empty
+          class="mt-2 text-xs text-muted"
+        >
+          No {{ kindLabel.toLowerCase() }}s exist to export.
+        </p>
+      </UFormField>
+
+      <UAlert
+        v-if="errorMessage"
+        data-export-error
+        color="error"
+        variant="subtle"
+        :title="errorMessage"
+        role="alert"
+      >
+        <template #actions>
+          <UButton
+            data-export-retry
+            label="Retry"
+            size="xs"
+            color="error"
+            variant="outline"
+            :loading="busy"
+            :disabled="busy"
+            @click="retryFailed"
+           class="min-h-11 min-w-11"/>
+        </template>
+      </UAlert>
+    </template>
+
+    <Teleport v-if="footerTarget" :to="footerTarget">
+      <div
+        data-export-footer
+        class="flex flex-wrap items-center justify-end gap-2 border-t border-default p-2"
+      >
+        <div data-export-actions class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+          <template v-if="kind">
+            <p
+              v-if="!archiveAllowed"
+              data-export-archive-disabled-reason
+              class="text-xs text-muted"
+            >
+              {{ ARCHIVE_DISABLED_REASON }}
+            </p>
+            <p v-else-if="bundleDisabledReason" data-export-disabled-reason class="text-xs text-muted">
+              {{ bundleDisabledReason }}
+            </p>
+            <p
+              v-else-if="archiveDisabledReason"
+              data-export-archive-disabled-reason
+              class="text-xs text-muted"
+            >
+              {{ archiveDisabledReason }}
+            </p>
+            <UButton
+              data-export-bundle
+              type="button"
+              label="Download JSON bundle"
+              color="primary"
+              :loading="exporting === 'bundle'"
+              :disabled="!canBundle"
+              :aria-busy="exporting === 'bundle' ? 'true' : undefined"
+              class="min-h-11"
+              @click="runExport('bundle')"
+            />
+            <UButton
+              data-export-archive
+              type="button"
+              label="Download archive"
+              color="neutral"
+              variant="outline"
+              :loading="exporting === 'archive'"
+              :disabled="!canArchive"
+              :aria-busy="exporting === 'archive' ? 'true' : undefined"
+              class="min-h-11"
+              @click="runExport('archive')"
+            />
+          </template>
+          <p v-else data-export-disabled-reason class="text-xs text-muted">
+            {{ EXPORT_KIND_UNAVAILABLE_REASON }}
+          </p>
+        </div>
+      </div>
+    </Teleport>
+  </div>
+</template>

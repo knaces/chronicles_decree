@@ -1,0 +1,988 @@
+import type { HttpMethod, JsonObject } from '../contracts/common';
+import { db } from './db';
+import {
+  ApiError,
+  ContractError,
+  errorFromShape,
+  errorToShape,
+} from './transport';
+import type { ApiErrorShape, RpcErrorShape } from './transport';
+
+// Outbox state machine: unique semantic messageKey (dedupe/idempotency) plus
+// group lock (one inflight row per group, lowest seq first) over Dexie.
+// IndexedDB transactions serialize claims across tabs/popouts.
+// Group vocabulary: `chat:<id>:turn`, `chat:<id>:cancel`, `chat:<id>:meta`,
+// `ui:<namespace>`, `record:<kind>:<id>` (guided/actions use owner groups).
+// A permanent 4xx/failed row pauses its group until retryFailed/discardFailed
+// (exposed through the sync facade and stores for UI recovery).
+
+export const RETRY_BASE_MS = 500;
+export const RETRY_CAP_MS = 30_000;
+export const LEASE_TTL_MS = 60_000;
+export const DONE_RETENTION_MS = 10 * 60_000;
+export const MAX_UI_STATE_CONFLICT_RETRIES = 3;
+
+export type OutboxState = 'pending' | 'inflight' | 'done' | 'failed';
+
+/**
+ * Raised when a claimed row's lease is lost (renewal sees the row changed
+ * state/token, or a claimed-row update/settle finds it no longer owned). The
+ * owning execution is aborted, the row is left untouched for its new owner,
+ * and the drain reports an explicit lease-loss outcome.
+ */
+export class LeaseLostError extends Error {
+  readonly code = 'lease_lost';
+  readonly retryable = false;
+  readonly network = false;
+
+  constructor(message = 'Outbox lease lost') {
+    super(message);
+    this.name = 'LeaseLost';
+  }
+
+  toShape(): RpcErrorShape {
+    return { name: 'Error', code: this.code, message: this.message };
+  }
+}
+
+export type OutboxIntentKind = 'request' | 'action-stream' | 'uistate-patch' | 'uistate-put';
+
+export interface OutboxRow {
+  seq?: number;
+  messageKey: string;
+  group: string;
+  intentKind: OutboxIntentKind;
+  method?: HttpMethod;
+  path?: string;
+  body?: unknown;
+  headers?: Record<string, string>;
+  actionType?: string;
+  payload?: JsonObject;
+  state: OutboxState;
+  attempts: number;
+  retryAt?: number;
+  error?: RpcErrorShape;
+  createdAt: number;
+  updatedAt: number;
+  result?: unknown;
+  leaseToken?: string;
+  leaseAt?: number;
+  /** Incremented whenever intent inputs change; detects updates while inflight. */
+  bodyVersion?: number;
+  /** Chat/owner association used by streaming actions. */
+  chatId?: string;
+  actionId?: string;
+  jobId?: string;
+  /** Last SSE seq observed for this action/job (resume cursor). */
+  lastEventId?: number;
+  /**
+   * Client-side delta metadata for a patch-derived create put: on 409 the put
+   * re-bases as a patch of this delta onto the server current row.
+   */
+  sourcePatch?: JsonObject;
+  /** UI-state CAS conflicts resolved so far (bounded separately from `attempts`). */
+  conflictAttempts?: number;
+}
+
+export interface EnqueueIntentInput {
+  messageKey: string;
+  group: string;
+  intentKind: OutboxIntentKind;
+  method?: HttpMethod;
+  path?: string;
+  body?: unknown;
+  headers?: Record<string, string>;
+  actionType?: string;
+  payload?: JsonObject;
+  chatId?: string;
+  jobId?: string;
+  /** Client-side source patch metadata for a patch-derived create put. */
+  sourcePatch?: JsonObject;
+}
+
+/** Exponential backoff with jitter (attempt starts at 1). */
+export function nextRetryDelay(attempt: number, rng: () => number = Math.random): number {
+  const exponent = Math.max(0, attempt - 1);
+  const base = Math.min(RETRY_CAP_MS, RETRY_BASE_MS * 2 ** exponent);
+  const clampedRng = Math.min(1, Math.max(0, rng()));
+  const jitter = 0.5 + 0.5 * clampedRng;
+  return Math.round(base * jitter);
+}
+
+export interface ClaimPredicateOptions {
+  leaseTtlMs?: number;
+  activeTokens?: ReadonlySet<string>;
+}
+
+/** Whether a row is currently claimable (or reclaimable when stale). */
+export function canClaim(
+  row: OutboxRow,
+  now: number,
+  options: ClaimPredicateOptions = {},
+): boolean {
+  if (row.state === 'pending') {
+    return row.retryAt === undefined || row.retryAt <= now;
+  }
+  if (row.state === 'inflight') {
+    if (row.leaseToken && options.activeTokens?.has(row.leaseToken)) return false;
+    const leaseTtlMs = options.leaseTtlMs ?? LEASE_TTL_MS;
+    const leaseAt = row.leaseAt ?? row.updatedAt;
+    return now - leaseAt >= leaseTtlMs;
+  }
+  return false;
+}
+
+function makeLeaseToken(now: number): string {
+  const random = Math.random().toString(36).slice(2, 10);
+  return `lease:${now.toString(36)}:${random}`;
+}
+
+/**
+ * Enqueue or update by semantic messageKey inside the current Dexie
+ * transaction (caller's transaction must include `db.outbox`).
+ */
+export async function enqueueIntentWithin(input: EnqueueIntentInput): Promise<OutboxRow> {
+  const now = Date.now();
+  const existing = await db.outbox.where('messageKey').equals(input.messageKey).first();
+  const baseFields = {
+    messageKey: input.messageKey,
+    group: input.group,
+    intentKind: input.intentKind,
+    method: input.method,
+    path: input.path,
+    body: input.body,
+    headers: input.headers,
+    actionType: input.actionType,
+    payload: input.payload,
+    sourcePatch: input.sourcePatch,
+  };
+  if (!existing) {
+    const row: OutboxRow = {
+      ...baseFields,
+      chatId: input.chatId,
+      jobId: input.jobId,
+      state: 'pending',
+      attempts: 0,
+      conflictAttempts: 0,
+      createdAt: now,
+      updatedAt: now,
+      bodyVersion: 1,
+    };
+    const seq = await db.outbox.add(row);
+    return { ...row, seq };
+  }
+  const wasInflight = existing.state === 'inflight';
+  const next: OutboxRow = {
+    ...existing,
+    ...baseFields,
+    chatId: input.chatId ?? existing.chatId,
+    jobId: input.jobId ?? existing.jobId,
+    state: wasInflight ? 'inflight' : 'pending',
+    attempts: wasInflight ? existing.attempts : 0,
+    // A new local write starts a fresh conflict budget even while inflight.
+    conflictAttempts: 0,
+    retryAt: wasInflight ? existing.retryAt : undefined,
+    error: undefined,
+    leaseToken: wasInflight ? existing.leaseToken : undefined,
+    leaseAt: wasInflight ? existing.leaseAt : undefined,
+    result: wasInflight ? existing.result : undefined,
+    updatedAt: now,
+    bodyVersion: (existing.bodyVersion ?? 0) + 1,
+  };
+  await db.outbox.put(next);
+  return next;
+}
+
+/** Enqueue/update an outbox intent in its own transaction. */
+export async function enqueueIntent(input: EnqueueIntentInput): Promise<OutboxRow> {
+  return db.transaction('rw', db.outbox, () => enqueueIntentWithin(input));
+}
+
+export interface ClaimOptions {
+  now: number;
+  leaseTtlMs?: number;
+  activeTokens?: ReadonlySet<string>;
+  newLeaseToken?: () => string;
+}
+
+/**
+ * Transactionally claim the lowest-seq ready pending row of each unblocked
+ * group (flipping it to inflight with a lease). A group is blocked while it
+ * has a live inflight row, a failed row, or a pending row waiting on retryAt.
+ * Stale inflight rows (dead worker/lease) are returned to pending and claimed.
+ */
+export async function claimOutboxRows(options: ClaimOptions): Promise<OutboxRow[]> {
+  const now = options.now;
+  const leaseTtlMs = options.leaseTtlMs ?? LEASE_TTL_MS;
+  const activeTokens = options.activeTokens;
+  const makeToken = options.newLeaseToken ?? (() => makeLeaseToken(now));
+
+  return db.transaction('rw', db.outbox, async () => {
+    const all = await db.outbox.orderBy('seq').toArray();
+    const groups = new Map<string, OutboxRow[]>();
+    for (const row of all) {
+      if (row.state === 'done') continue;
+      const list = groups.get(row.group);
+      if (list) list.push(row);
+      else groups.set(row.group, [row]);
+    }
+    const claimed: OutboxRow[] = [];
+    for (const rows of groups.values()) {
+      let blocked = false;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row) continue;
+        if (row.state === 'inflight') {
+          const tokenActive =
+            row.leaseToken !== undefined && activeTokens?.has(row.leaseToken) === true;
+          const leaseAt = row.leaseAt ?? row.updatedAt;
+          const fresh = leaseTtlMs > 0 && now - leaseAt < leaseTtlMs;
+          if (tokenActive || fresh) {
+            blocked = true;
+            break;
+          }
+          if (row.seq !== undefined) {
+            await db.outbox.update(row.seq, {
+              state: 'pending',
+              leaseToken: undefined,
+              leaseAt: undefined,
+              updatedAt: now,
+            });
+          }
+          rows[i] = {
+            ...row,
+            state: 'pending',
+            leaseToken: undefined,
+            leaseAt: undefined,
+            updatedAt: now,
+          };
+        }
+        if (row.state === 'failed') {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+      const pending = rows
+        .filter((row) => row.state === 'pending')
+        .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+      const first = pending[0];
+      if (!first || first.seq === undefined) continue;
+      if (first.retryAt !== undefined && first.retryAt > now) continue;
+      const leaseToken = makeToken();
+      const updated: OutboxRow = {
+        ...first,
+        state: 'inflight',
+        leaseToken,
+        leaseAt: now,
+        retryAt: undefined,
+        updatedAt: now,
+      };
+      await db.outbox.put(updated);
+      claimed.push(updated);
+    }
+    return claimed;
+  });
+}
+
+/**
+ * Reset every inflight row to pending (worker boot after a crash/restart).
+ * Live executions renew their lease via heartbeat; boot reclaim handles the
+ * dead worker case before any heartbeat can resume. `claimOutboxRows` only
+ * reclaims an inflight row whose lease expired without an active token.
+ */
+export async function reclaimAllInflight(now = Date.now()): Promise<number> {
+  return db.transaction('rw', db.outbox, async () => {
+    const rows = await db.outbox.filter((row) => row.state === 'inflight').toArray();
+    for (const row of rows) {
+      if (row.seq !== undefined) {
+        await db.outbox.update(row.seq, {
+          state: 'pending',
+          leaseToken: undefined,
+          leaseAt: undefined,
+          updatedAt: now,
+        });
+      }
+    }
+    return rows.length;
+  });
+}
+
+/**
+ * Renew an owned inflight lease (`leaseAt = now`) only while the row is still
+ * inflight under the same token. Returns false when ownership was lost; the
+ * row is left untouched for its new owner.
+ */
+export async function renewOutboxLease(
+  seq: number,
+  leaseToken: string,
+  now = Date.now(),
+): Promise<boolean> {
+  return db.transaction('rw', db.outbox, async () => {
+    const current = await db.outbox.get(seq);
+    if (!current || current.state !== 'inflight' || current.leaseToken !== leaseToken) {
+      return false;
+    }
+    await db.outbox.put({ ...current, leaseAt: now });
+    return true;
+  });
+}
+
+/** Delete done rows older than the retention window. */
+export async function pruneDone(
+  now = Date.now(),
+  retentionMs: number = DONE_RETENTION_MS,
+): Promise<number> {
+  return db.transaction('rw', db.outbox, async () => {
+    const cutoff = now - retentionMs;
+    const stale = await db.outbox
+      .filter((row) => row.state === 'done' && row.updatedAt < cutoff)
+      .toArray();
+    const seqs = stale
+      .map((row) => row.seq)
+      .filter((seq): seq is number => seq !== undefined);
+    if (seqs.length > 0) await db.outbox.bulkDelete(seqs);
+    return seqs.length;
+  });
+}
+
+// --- Drain executor contract ------------------------------------------------
+
+export interface OutboxExecutionContext {
+  leaseToken: string;
+  /** Aborted as soon as heartbeat/ownership checks detect lease loss. */
+  signal: AbortSignal;
+  /** Renew this row's lease; false (and signal abort) when ownership is lost. */
+  renewLease(): Promise<boolean>;
+  /** Record the job id discovered from the stream so retries can reattach. */
+  setJobId(jobId: string): Promise<void>;
+  setActionId(actionId: string): Promise<void>;
+  /** Record the last SSE seq so action resubmission can send Last-Event-ID. */
+  setLastEventId(lastEventId: number): Promise<void>;
+}
+
+export interface ConflictResolution {
+  retry: boolean;
+  /** Replacement body for the next attempt (e.g. updated revision/patch/value). */
+  body?: unknown;
+  /** Replacement intent kind (patch-derived create put converts to a patch). */
+  intentKind?: OutboxIntentKind;
+  /** Client-side source patch metadata: object sets, null clears, omitted keeps. */
+  sourcePatch?: JsonObject | null;
+  /** Conflict attempts consumed so far (defaults to the row's count + 1). */
+  conflictAttempts?: number;
+}
+
+export type OutboxSettledOutcome = 'done' | 'retry' | 'failed' | 'requeued';
+
+export interface OutboxSettledEvent {
+  row: OutboxRow;
+  outcome: OutboxSettledOutcome;
+  result?: unknown;
+}
+
+export interface OutboxLeaseLostEvent {
+  row: OutboxRow;
+  error: LeaseLostError;
+}
+
+export interface OutboxExecutor {
+  execute(row: OutboxRow, ctx: OutboxExecutionContext): Promise<{ result?: unknown }>;
+  onConflict?(
+    row: OutboxRow,
+    error: ApiError,
+    ctx: OutboxExecutionContext,
+  ): Promise<ConflictResolution>;
+  onJobLost?(row: OutboxRow, error: ApiError): Promise<void>;
+  onSettled?(event: OutboxSettledEvent): Promise<void>;
+  /** Report explicit lease loss (the row was not written by this execution). */
+  onLeaseLost?(event: OutboxLeaseLostEvent): Promise<void> | void;
+  /** True while dispatch must pause (e.g. session expired/logged out). */
+  isPaused?: () => boolean;
+  now?: () => number;
+  rng?: () => number;
+  leaseTtlMs?: number;
+  retentionMs?: number;
+}
+
+export interface DrainResult {
+  claimed: number;
+  done: number;
+  retried: number;
+  failed: number;
+  requeued: number;
+  leaseLost: number;
+}
+
+export interface DrainOptions {
+  maxRounds?: number;
+  activeTokens?: Set<string>;
+}
+
+function classifyError(err: unknown): { error: ApiError; shape: RpcErrorShape; jobLost: boolean } {
+  if (err instanceof ApiError) {
+    return {
+      error: err,
+      shape: err.toShape(),
+      jobLost: err.code === 'job_lost' || err.status === 410,
+    };
+  }
+  if (err instanceof ContractError) {
+    return {
+      error: new ApiError({
+        status: 0,
+        code: 'contract',
+        message: err.message,
+        retryable: false,
+        network: false,
+      }),
+      shape: err.toShape(),
+      jobLost: false,
+    };
+  }
+  const shape = errorToShape(err);
+  if (shape.name === 'ApiError') {
+    const api = errorFromShape(shape);
+    if (api instanceof ApiError) {
+      return {
+        error: api,
+        shape,
+        jobLost: api.code === 'job_lost' || api.status === 410,
+      };
+    }
+  }
+  return {
+    error: new ApiError({
+      status: 0,
+      code: shape.code || 'internal',
+      message: shape.message,
+      retryable: false,
+      network: false,
+    }),
+    shape,
+    jobLost: false,
+  };
+}
+
+function revisionOfResult(result: unknown): number | null {
+  if (result && typeof result === 'object' && !Array.isArray(result)) {
+    const revision = (result as { revision?: unknown }).revision;
+    if (typeof revision === 'number' && Number.isInteger(revision) && revision >= 0) {
+      return revision;
+    }
+  }
+  return null;
+}
+
+async function updateClaimedRow(
+  seq: number,
+  leaseToken: string,
+  update: (current: OutboxRow) => OutboxRow,
+): Promise<OutboxRow | null> {
+  return db.transaction('rw', db.outbox, async () => {
+    const current = await db.outbox.get(seq);
+    if (!current || current.state !== 'inflight' || current.leaseToken !== leaseToken) {
+      return null;
+    }
+    const next = update(current);
+    await db.outbox.put(next);
+    return next;
+  });
+}
+
+interface LeaseHeartbeat {
+  readonly signal: AbortSignal;
+  readonly error: LeaseLostError | null;
+  /** Record lease loss (idempotent): stop heartbeat and abort execution. */
+  lose(message?: string): LeaseLostError;
+  renew(): Promise<boolean>;
+  stop(): void;
+}
+
+function startLeaseHeartbeat(
+  seq: number,
+  leaseToken: string,
+  leaseTtlMs: number,
+  nowFn: () => number,
+  messageKey: string,
+): LeaseHeartbeat {
+  const controller = new AbortController();
+  let lost: LeaseLostError | null = null;
+  let stopped = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let pending: Promise<boolean> | null = null;
+
+  const stop = (): void => {
+    stopped = true;
+    if (timer !== null) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+  const lose = (message = `Outbox lease lost for "${messageKey}"`): LeaseLostError => {
+    if (lost) return lost;
+    lost = new LeaseLostError(message);
+    stop();
+    if (!controller.signal.aborted) controller.abort();
+    return lost;
+  };
+  const renew = (): Promise<boolean> => {
+    if (lost || stopped) return Promise.resolve(false);
+    if (pending) return pending;
+    pending = (async () => {
+      try {
+        const ok = await renewOutboxLease(seq, leaseToken, nowFn());
+        if (!ok && !stopped) {
+          lose(`Outbox lease lost during renewal for "${messageKey}"`);
+        }
+        return ok;
+      } catch {
+        if (!stopped) lose(`Outbox lease renewal failed for "${messageKey}"`);
+        return false;
+      } finally {
+        pending = null;
+      }
+    })();
+    return pending;
+  };
+
+  if (leaseTtlMs > 0) {
+    const intervalMs = Math.max(1, Math.floor(leaseTtlMs / 3));
+    timer = setInterval(() => {
+      void renew();
+    }, intervalMs);
+  }
+  return {
+    get signal() {
+      return controller.signal;
+    },
+    get error() {
+      return lost;
+    },
+    lose,
+    renew,
+    stop,
+  };
+}
+
+async function reportLeaseLost(
+  claimedRow: OutboxRow,
+  error: LeaseLostError,
+  executor: OutboxExecutor,
+  counts: DrainResult,
+): Promise<void> {
+  counts.leaseLost++;
+  await executor.onLeaseLost?.({ row: claimedRow, error });
+}
+
+async function executeClaimedRow(
+  claimedRow: OutboxRow,
+  executor: OutboxExecutor,
+  counts: DrainResult,
+): Promise<void> {
+  const seq = claimedRow.seq;
+  const leaseToken = claimedRow.leaseToken;
+  if (seq === undefined || leaseToken === undefined) return;
+  const nowFn = (): number => executor.now?.() ?? Date.now();
+  const leaseTtlMs = executor.leaseTtlMs ?? LEASE_TTL_MS;
+  const lease = startLeaseHeartbeat(seq, leaseToken, leaseTtlMs, nowFn, claimedRow.messageKey);
+  const updateOwned = async (
+    update: (current: OutboxRow) => OutboxRow,
+  ): Promise<OutboxRow> => {
+    if (lease.error) throw lease.error;
+    const updated = await updateClaimedRow(seq, leaseToken, update);
+    if (!updated) {
+      throw lease.lose(`Outbox lease lost while updating "${claimedRow.messageKey}"`);
+    }
+    return updated;
+  };
+  const ctx: OutboxExecutionContext = {
+    leaseToken,
+    signal: lease.signal,
+    renewLease: () => lease.renew(),
+    setJobId: async (jobId: string) => {
+      await updateOwned((current) => ({
+        ...current,
+        jobId,
+        updatedAt: nowFn(),
+      }));
+    },
+    setActionId: async (actionId: string) => {
+      await updateOwned((current) => ({
+        ...current,
+        actionId,
+        updatedAt: nowFn(),
+      }));
+    },
+    setLastEventId: async (lastEventId: number) => {
+      await updateOwned((current) => ({
+        ...current,
+        lastEventId,
+        updatedAt: nowFn(),
+      }));
+    },
+  };
+  const sentBodyVersion = claimedRow.bodyVersion ?? 1;
+
+  try {
+    let result: unknown;
+    try {
+      const outcome = await executor.execute(claimedRow, ctx);
+      result = outcome.result;
+    } catch (err) {
+      if (lease.error || err instanceof LeaseLostError) {
+        await reportLeaseLost(
+          claimedRow,
+          lease.error ?? (err as LeaseLostError),
+          executor,
+          counts,
+        );
+        return;
+      }
+      await handleExecutionError(claimedRow, err, executor, ctx, counts, lease);
+      return;
+    }
+
+    if (lease.error) {
+      await reportLeaseLost(claimedRow, lease.error, executor, counts);
+      return;
+    }
+    const settled = await updateClaimedRow(seq, leaseToken, (current) => {
+      const now = nowFn();
+      const bodyChanged = (current.bodyVersion ?? 1) !== sentBodyVersion;
+      if (bodyChanged) {
+        let nextBody = current.body;
+        if (current.intentKind === 'uistate-patch' || current.intentKind === 'uistate-put') {
+          const revision = revisionOfResult(result);
+          if (
+            revision !== null &&
+            nextBody !== null &&
+            typeof nextBody === 'object' &&
+            !Array.isArray(nextBody)
+          ) {
+            nextBody = { ...(nextBody as Record<string, unknown>), revision };
+          }
+        }
+        return {
+          ...current,
+          body: nextBody,
+          state: 'pending',
+          leaseToken: undefined,
+          leaseAt: undefined,
+          retryAt: undefined,
+          error: undefined,
+          updatedAt: now,
+        };
+      }
+      return {
+        ...current,
+        state: 'done',
+        result,
+        error: undefined,
+        retryAt: undefined,
+        leaseToken: undefined,
+        leaseAt: undefined,
+        updatedAt: now,
+      };
+    });
+    if (!settled) {
+      const error =
+        lease.error ?? lease.lose(`Outbox lease lost before settling "${claimedRow.messageKey}"`);
+      await reportLeaseLost(claimedRow, error, executor, counts);
+      return;
+    }
+    lease.stop();
+    if (settled.state === 'pending') {
+      counts.requeued++;
+      await executor.onSettled?.({ row: settled, outcome: 'requeued', result });
+    } else {
+      counts.done++;
+      await executor.onSettled?.({ row: settled, outcome: 'done', result });
+    }
+  } finally {
+    lease.stop();
+  }
+}
+
+async function handleExecutionError(
+  claimedRow: OutboxRow,
+  err: unknown,
+  executor: OutboxExecutor,
+  ctx: OutboxExecutionContext,
+  counts: DrainResult,
+  lease: LeaseHeartbeat,
+): Promise<void> {
+  const seq = claimedRow.seq;
+  const leaseToken = claimedRow.leaseToken;
+  if (seq === undefined || leaseToken === undefined) return;
+  const nowFn = (): number => executor.now?.() ?? Date.now();
+  const rng = executor.rng ?? Math.random;
+  if (err instanceof LeaseLostError) {
+    await reportLeaseLost(claimedRow, lease.error ?? err, executor, counts);
+    return;
+  }
+  const classified = classifyError(err);
+  const { error } = classified;
+
+  const fresh = await db.outbox.get(seq);
+  if (!fresh || fresh.state !== 'inflight' || fresh.leaseToken !== leaseToken) {
+    const lostError =
+      lease.error ??
+      lease.lose(`Outbox lease lost before recording failure "${claimedRow.messageKey}"`);
+    await reportLeaseLost(claimedRow, lostError, executor, counts);
+    return;
+  }
+  const reportLostUpdate = async (): Promise<void> => {
+    const lostError =
+      lease.error ?? lease.lose(`Outbox lease lost while settling "${claimedRow.messageKey}"`);
+    await reportLeaseLost(claimedRow, lostError, executor, counts);
+  };
+
+  // Session expiry/logout pauses dispatch: return the row to pending without
+  // consuming an attempt or failing it permanently.
+  if (error.status === 401 || executor.isPaused?.()) {
+    if (lease.error) {
+      await reportLeaseLost(claimedRow, lease.error, executor, counts);
+      return;
+    }
+    const updated = await updateClaimedRow(seq, leaseToken, (current) => ({
+      ...current,
+      state: 'pending',
+      error: error.toShape(),
+      retryAt: nowFn() + nextRetryDelay(1, rng),
+      leaseToken: undefined,
+      leaseAt: undefined,
+      updatedAt: nowFn(),
+    }));
+    if (updated) {
+      lease.stop();
+      counts.requeued++;
+      await executor.onSettled?.({ row: updated, outcome: 'requeued' });
+    } else {
+      await reportLostUpdate();
+    }
+    return;
+  }
+
+  const isUiStateIntent =
+    fresh.intentKind === 'uistate-patch' || fresh.intentKind === 'uistate-put';
+  const isUiStateConflict =
+    isUiStateIntent &&
+    error.status === 409 &&
+    (error.code === 'ui_state_conflict' || error.code === 'conflict');
+  const conflictAttemptsUsed = fresh.conflictAttempts ?? 0;
+
+  if (
+    isUiStateConflict &&
+    executor.onConflict &&
+    conflictAttemptsUsed < MAX_UI_STATE_CONFLICT_RETRIES
+  ) {
+    const conflictBodyVersion = fresh.bodyVersion ?? 1;
+    const resolution = await executor.onConflict(fresh, error, ctx);
+    if (lease.error) {
+      await reportLeaseLost(claimedRow, lease.error, executor, counts);
+      return;
+    }
+    if (resolution.retry) {
+      const now = nowFn();
+      const updated = await updateClaimedRow(seq, leaseToken, (current) => {
+        const bodyChanged = (current.bodyVersion ?? 1) !== conflictBodyVersion;
+        if (bodyChanged) {
+          // A local write composed new intent inputs while the conflict was
+          // resolving: requeue the latest body/metadata untouched.
+          return {
+            ...current,
+            state: 'pending',
+            retryAt: undefined,
+            leaseToken: undefined,
+            leaseAt: undefined,
+            updatedAt: now,
+          };
+        }
+        return {
+          ...current,
+          intentKind: resolution.intentKind ?? current.intentKind,
+          body: resolution.body ?? current.body,
+          sourcePatch:
+            resolution.sourcePatch === null
+              ? undefined
+              : resolution.sourcePatch ?? current.sourcePatch,
+          bodyVersion: (current.bodyVersion ?? 1) + 1,
+          state: 'pending',
+          conflictAttempts:
+            resolution.conflictAttempts ?? conflictAttemptsUsed + 1,
+          error: error.toShape(),
+          retryAt: undefined,
+          leaseToken: undefined,
+          leaseAt: undefined,
+          updatedAt: now,
+        };
+      });
+      if (updated) {
+        lease.stop();
+        counts.requeued++;
+        await executor.onSettled?.({ row: updated, outcome: 'requeued' });
+      } else {
+        await reportLostUpdate();
+      }
+      return;
+    }
+    // Conflict retry exhausted: fall through to permanent failure.
+  }
+
+  if (error.retryable) {
+    if (lease.error) {
+      await reportLeaseLost(claimedRow, lease.error, executor, counts);
+      return;
+    }
+    const now = nowFn();
+    const attempts = fresh.attempts + 1;
+    const delay = Math.max(
+      nextRetryDelay(attempts, rng),
+      error.retryAfter !== undefined ? error.retryAfter * 1000 : 0,
+    );
+    const updated = await updateClaimedRow(seq, leaseToken, (current) => ({
+      ...current,
+      state: 'pending',
+      attempts,
+      retryAt: now + delay,
+      error: error.toShape(),
+      leaseToken: undefined,
+      leaseAt: undefined,
+      updatedAt: now,
+    }));
+    if (updated) {
+      lease.stop();
+      counts.retried++;
+      await executor.onSettled?.({ row: updated, outcome: 'retry' });
+    } else {
+      await reportLostUpdate();
+    }
+    return;
+  }
+
+  if (lease.error) {
+    await reportLeaseLost(claimedRow, lease.error, executor, counts);
+    return;
+  }
+  const now = nowFn();
+  const failedShape: RpcErrorShape = error.toShape();
+  const updated = await updateClaimedRow(seq, leaseToken, (current) => ({
+    ...current,
+    state: 'failed',
+    error: failedShape,
+    retryAt: undefined,
+    leaseToken: undefined,
+    leaseAt: undefined,
+    updatedAt: now,
+  }));
+  if (updated) {
+    lease.stop();
+    counts.failed++;
+    await executor.onSettled?.({ row: updated, outcome: 'failed' });
+    if (classified.jobLost && executor.onJobLost) {
+      await executor.onJobLost(updated, error);
+    }
+  } else {
+    await reportLostUpdate();
+  }
+}
+
+/**
+ * Drain claimable rows until no more are ready. Claimed rows execute
+ * concurrently across groups (one per group); each round re-claims rows that
+ * became ready (next row in a group, conflict retries, due retries).
+ */
+export async function drainOutbox(
+  executor: OutboxExecutor,
+  options: DrainOptions = {},
+): Promise<DrainResult> {
+  const activeTokens = options.activeTokens ?? new Set<string>();
+  const counts: DrainResult = {
+    claimed: 0,
+    done: 0,
+    retried: 0,
+    failed: 0,
+    requeued: 0,
+    leaseLost: 0,
+  };
+  const maxRounds = options.maxRounds ?? 50;
+  const nowFn = (): number => executor.now?.() ?? Date.now();
+  for (let round = 0; round < maxRounds; round++) {
+    if (executor.isPaused?.()) break;
+    await pruneDone(nowFn(), executor.retentionMs);
+    const claimed = await claimOutboxRows({
+      now: nowFn(),
+      leaseTtlMs: executor.leaseTtlMs,
+      activeTokens,
+      newLeaseToken: () => makeLeaseToken(nowFn()),
+    });
+    if (claimed.length === 0) break;
+    counts.claimed += claimed.length;
+    const leaseLostBefore = counts.leaseLost;
+    await Promise.all(
+      claimed.map(async (row) => {
+        const token = row.leaseToken;
+        if (token) activeTokens.add(token);
+        try {
+          await executeClaimedRow(row, executor, counts);
+        } finally {
+          if (token) activeTokens.delete(token);
+        }
+      }),
+    );
+    // Losing a lease hands the row to another owner; do not re-claim it in this
+    // drain pass. A later scheduled drain resumes from the current state.
+    if (counts.leaseLost > leaseLostBefore) break;
+    if (executor.isPaused?.()) break;
+  }
+  return counts;
+}
+
+/** Requeue a failed row (clears attempts/error, keeps its seq order). */
+export async function retryFailed(seq: number): Promise<boolean> {
+  return db.transaction('rw', db.outbox, async () => {
+    const row = await db.outbox.get(seq);
+    if (!row || row.state !== 'failed') return false;
+    await db.outbox.put({
+      ...row,
+      state: 'pending',
+      attempts: 0,
+      conflictAttempts: 0,
+      retryAt: undefined,
+      error: undefined,
+      updatedAt: Date.now(),
+    });
+    return true;
+  });
+}
+
+/** Permanently remove a failed row. */
+export async function discardFailed(seq: number): Promise<boolean> {
+  return db.transaction('rw', db.outbox, async () => {
+    const row = await db.outbox.get(seq);
+    if (!row || row.state !== 'failed') return false;
+    await db.outbox.delete(seq);
+    return true;
+  });
+}
+
+export async function getOutboxRowByMessageKey(
+  messageKey: string,
+): Promise<OutboxRow | undefined> {
+  return db.outbox.where('messageKey').equals(messageKey).first();
+}
+
+export async function findActiveOutboxForAddress(
+  ui: string,
+  namespace: string,
+  key: string,
+  scope: string,
+): Promise<OutboxRow | undefined> {
+  const messageKey = `ui:${namespace}:${key}:${scope}`;
+  const row = await getOutboxRowByMessageKey(messageKey);
+  if (!row) return undefined;
+  return row.state === 'pending' || row.state === 'inflight' ? row : undefined;
+}
+
+export type { ApiErrorShape };

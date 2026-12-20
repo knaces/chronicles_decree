@@ -90,6 +90,11 @@ func (r *replyRun) streamStageMessages(resolved ResolvedConnection, messages []a
 				gate.Update(raw)
 			}
 		},
+		OnReasoning: func(text string) {
+			if gate != nil {
+				r.j.emitReasoning(gate.stage, text)
+			}
+		},
 		OnThrottled: func(attempt int, retryAfterSecs int64, network bool) {
 			r.j.emitThrottled(attempt, retryAfterSecs, network)
 		},

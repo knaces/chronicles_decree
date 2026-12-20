@@ -43,7 +43,7 @@ func (g *e2eGate) Wait() {
 }
 
 type e2eEvent struct {
-	Kind string // text | usage | error
+	Kind string // text | reasoning | usage | error
 	Text string
 }
 
@@ -280,6 +280,11 @@ func (f *e2eFakeUpstream) serve(w http.ResponseWriter, r *http.Request) {
 			writeSSEJSON(w, map[string]any{
 				"id":      id,
 				"choices": []any{map[string]any{"delta": map[string]any{"content": ev.Text}}},
+			})
+		case "reasoning":
+			writeSSEJSON(w, map[string]any{
+				"id":      id,
+				"choices": []any{map[string]any{"delta": map[string]any{"reasoning_content": ev.Text}}},
 			})
 		case "usage":
 			writeSSEJSON(w, map[string]any{
@@ -623,6 +628,28 @@ func e2eWaitFor(t *testing.T, timeout time.Duration, desc string, fn func() bool
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// e2eTerminalSnapshot reads the terminal replay snapshot for a finished job.
+func e2eTerminalSnapshot(t *testing.T, f *e2eFixture, jobID string) generation.SnapshotPayload {
+	t.Helper()
+	s, err := f.sp.Generation.OpenJobStream(f.ctx, jobID, 0)
+	if err != nil {
+		t.Fatalf("OpenJobStream %s: %v", jobID, err)
+	}
+	defer s.Close()
+	_, ev, data, err := s.Next(f.ctx)
+	if err != nil {
+		t.Fatalf("terminal snapshot Next: %v", err)
+	}
+	if ev != "snapshot" {
+		t.Fatalf("terminal stream first event = %s, want snapshot", ev)
+	}
+	var snap generation.SnapshotPayload
+	if err := json.Unmarshal(data, &snap); err != nil {
+		t.Fatalf("decode terminal snapshot: %v", err)
+	}
+	return snap
 }
 
 func (f *e2eFixture) patchSettings(t *testing.T, chatID string, patch map[string]any) httpapi.ChatSettingsResponse {

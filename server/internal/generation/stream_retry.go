@@ -52,6 +52,9 @@ type PreDeltaCall struct {
 	// OnText receives the cumulative raw text after each text delta and after
 	// the final-text fallback.
 	OnText func(raw string)
+	// OnReasoning receives each non-empty reasoning chunk during an attempt
+	// (chunk semantics, not cumulative; raw model text, not gate-processed).
+	OnReasoning func(text string)
 	// OnThrottled records the throttled event and job retry fields; pool
 	// accounting has already been applied by NoteThrottle.
 	OnThrottled func(attempt int, retryAfterSecs int64, network bool)
@@ -73,8 +76,9 @@ type PreDeltaOutcome struct {
 
 // StreamWithPreDeltaRetry opens a provider chat stream and retries retryable
 // pre-delta failures within adaptive.max_attempts. Errors after the first
-// text/reasoning delta are terminal and return the partial raw text. Pool
-// throttling is applied once per retry through NoteThrottle.
+// non-empty text/reasoning delta are terminal and return the partial raw text
+// (reasoning chunks are emitted raw through OnReasoning, never accumulated in
+// the outcome). Pool throttling is applied once per retry through NoteThrottle.
 func StreamWithPreDeltaRetry(call PreDeltaCall) PreDeltaOutcome {
 	ctx := call.Context
 	if ctx == nil {
@@ -153,7 +157,12 @@ func StreamWithPreDeltaRetry(call PreDeltaCall) PreDeltaOutcome {
 					}
 				}
 			case "reasoning":
-				gotDelta = true
+				if ev.Text != "" {
+					gotDelta = true
+					if call.OnReasoning != nil {
+						call.OnReasoning(ev.Text)
+					}
+				}
 			case "usage":
 				// usage carries no visible text
 			case "done":

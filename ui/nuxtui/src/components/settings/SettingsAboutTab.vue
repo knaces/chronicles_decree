@@ -1,0 +1,82 @@
+<script setup lang="ts">
+// Settings > About: read-only application name, server build/API versions, and
+// capability feature flags. No links or actions; capabilities may be absent
+// during boot, which renders an explicit absent state instead of guesses.
+import { computed } from 'vue';
+import UBadge from '@nuxt/ui/components/Badge.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
+import { APP_NAME } from '@/app/menus';
+import { useSessionStore } from '@/stores';
+
+const FEATURE_DEFS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: 'streaming', label: 'Streaming generation' },
+  { key: 'ui_state', label: 'UI state sync' },
+  { key: 'backups', label: 'Backups' },
+  { key: 'companion', label: 'Compression companion' },
+];
+
+const session = useSessionStore();
+const capabilities = computed(() => session.capabilities);
+const featureRows = computed(() => {
+  const features = capabilities.value?.features ?? {};
+  return FEATURE_DEFS.map((def) => ({
+    key: def.key,
+    label: def.label,
+    enabled: features[def.key] === true,
+  }));
+});
+</script>
+
+<template>
+  <div
+    data-settings-about
+    class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4"
+  >
+    <UCard data-about-application>
+      <template #header>
+        <h2 class="m-0 text-base font-semibold text-highlighted">Application</h2>
+      </template>
+
+      <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+        <dt class="text-muted">Application</dt>
+        <dd data-about-app-name class="m-0 break-words text-default">{{ APP_NAME }}</dd>
+        <dt class="text-muted">Build version</dt>
+        <dd data-about-build-version class="m-0 break-words text-default">
+          {{ capabilities?.build_version ?? 'n/a' }}
+        </dd>
+        <dt class="text-muted">API version</dt>
+        <dd data-about-api-version class="m-0 break-words text-default">
+          {{ capabilities?.api_version ?? 'n/a' }}
+        </dd>
+      </dl>
+    </UCard>
+
+    <UCard data-about-capabilities>
+      <template #header>
+        <h2 class="m-0 text-base font-semibold text-highlighted">Capabilities</h2>
+      </template>
+
+      <div class="flex flex-col gap-2">
+        <p v-if="!capabilities" data-about-unavailable class="m-0 text-sm text-muted">
+          Capabilities have not been reported by the server yet.
+        </p>
+        <ul v-else data-about-features class="m-0 flex list-none flex-col gap-2 p-0 text-sm">
+          <li
+            v-for="feature in featureRows"
+            :key="feature.key"
+            :data-about-feature="feature.key"
+            class="flex items-center justify-between gap-2"
+          >
+            <span class="break-words text-default">{{ feature.label }}</span>
+            <UBadge
+              :label="feature.enabled ? 'enabled' : 'disabled'"
+              :color="feature.enabled ? 'success' : 'neutral'"
+              variant="subtle"
+              size="sm"
+            />
+          </li>
+        </ul>
+      </div>
+    </UCard>
+  </div>
+</template>

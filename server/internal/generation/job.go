@@ -34,12 +34,13 @@ package generation
 //     committedMap map[string]EventRow; committedOrder []string
 //     artifacts []ArtifactSnapshot; outcome map[string]any
 //     pendingDeltas map[string]string; pendingOrder []string; deltaTimer *time.Timer
+//     pendingReasoning map[string]string; pendingReasoningOrder []string
 //
 // Internal method seam used by the reply pipeline:
 //   context, emit, emitStageStart, emitStageTerminal, emitCommit, emitDelta,
-//   emitRetract, emitThrottled, emitArtifact, flushDeltas, setPhase,
-//   setTurnID, setImageID, setRetry, addAttemptError, actionID, jobID,
-//   chatID, owner, kind, actionType, payloadMap, requestID, withJob,
+//   emitReasoning, emitRetract, emitThrottled, emitArtifact, flushDeltas,
+//   setPhase, setTurnID, setImageID, setRetry, addAttemptError, actionID,
+//   jobID, chatID, owner, kind, actionType, payloadMap, requestID, withJob,
 //   jobFromContext.
 
 import (
@@ -77,12 +78,14 @@ type logEvent struct {
 }
 
 type stageRollup struct {
-	stage       string
-	state       string
-	errMsg      string
-	code        string
-	deltaSeq    int64
-	provisional string
+	stage        string
+	state        string
+	errMsg       string
+	code         string
+	deltaSeq     int64
+	provisional  string
+	reasoningSeq int64
+	reasoning    string
 }
 
 type job struct {
@@ -105,35 +108,37 @@ type job struct {
 	holdRelease     func()
 
 	// Guarded by m.mu.
-	state          string
-	phase          string
-	turnID         string
-	imageID        string
-	errMsg         string
-	errCode        string
-	attemptErrors  []AttemptError
-	retryAttempt   int
-	retryAfter     int64
-	createdAt      int64
-	startedAt      int64
-	updatedAt      int64
-	finishedAt     int64
-	events         []logEvent
-	nextSeq        int64
-	lastSeq        int64
-	terminalSeq    int64
-	terminalEvent  string
-	terminalData   []byte
-	wait           chan struct{}
-	stageMap       map[string]*stageRollup
-	stageOrder     []string
-	committedMap   map[string]EventRow
-	committedOrder []string
-	artifacts      []ArtifactSnapshot
-	outcome        map[string]any
-	pendingDeltas  map[string]string
-	pendingOrder   []string
-	deltaTimer     *time.Timer
+	state                 string
+	phase                 string
+	turnID                string
+	imageID               string
+	errMsg                string
+	errCode               string
+	attemptErrors         []AttemptError
+	retryAttempt          int
+	retryAfter            int64
+	createdAt             int64
+	startedAt             int64
+	updatedAt             int64
+	finishedAt            int64
+	events                []logEvent
+	nextSeq               int64
+	lastSeq               int64
+	terminalSeq           int64
+	terminalEvent         string
+	terminalData          []byte
+	wait                  chan struct{}
+	stageMap              map[string]*stageRollup
+	stageOrder            []string
+	committedMap          map[string]EventRow
+	committedOrder        []string
+	artifacts             []ArtifactSnapshot
+	outcome               map[string]any
+	pendingDeltas         map[string]string
+	pendingOrder          []string
+	pendingReasoning      map[string]string
+	pendingReasoningOrder []string
+	deltaTimer            *time.Timer
 }
 
 func newJob(m *Manager, rec *actionRecord, jobID string, now int64) *job {
@@ -404,6 +409,7 @@ func (m *Manager) applyRollupLocked(j *job, event string, data []byte) {
 		if p.Stage != "" {
 			st := m.ensureStageLocked(j, p.Stage)
 			st.provisional = ""
+			st.reasoning = ""
 		}
 	case "delta":
 		var p DeltaPayload
@@ -415,6 +421,16 @@ func (m *Manager) applyRollupLocked(j *job, event string, data []byte) {
 			st.deltaSeq = p.Sequence
 		}
 		st.provisional += p.Text
+	case "reasoning":
+		var p ReasoningPayload
+		if json.Unmarshal(data, &p) != nil {
+			return
+		}
+		st := m.ensureStageLocked(j, p.Stage)
+		if p.Sequence > st.reasoningSeq {
+			st.reasoningSeq = p.Sequence
+		}
+		st.reasoning += p.Text
 	case "retract":
 		var p RetractPayload
 		if json.Unmarshal(data, &p) != nil {
@@ -443,6 +459,10 @@ func (m *Manager) applyRollupLocked(j *job, event string, data []byte) {
 		} else {
 			st.errMsg = ""
 			st.code = ""
+		}
+		if p.State == "done" || p.State == "remove" || p.State == "error" {
+			st.provisional = ""
+			st.reasoning = ""
 		}
 	case "artifact":
 		var p ArtifactPayload
@@ -484,6 +504,19 @@ func (m *Manager) flushDeltasLocked(j *job, now int64) {
 		j.deltaTimer.Stop()
 		j.deltaTimer = nil
 	}
+	if len(j.pendingReasoning) > 0 {
+		order := j.pendingReasoningOrder
+		pending := j.pendingReasoning
+		j.pendingReasoning = nil
+		j.pendingReasoningOrder = nil
+		for _, stage := range order {
+			text := pending[stage]
+			if text == "" {
+				continue
+			}
+			m.appendReasoningLocked(j, stage, text, now)
+		}
+	}
 	if len(j.pendingDeltas) == 0 {
 		return
 	}
@@ -513,6 +546,21 @@ func (m *Manager) appendDeltaLocked(j *job, stage, text string, now int64) {
 		return
 	}
 	m.appendEventLocked(j, "delta", data, true, now)
+}
+
+func (m *Manager) appendReasoningLocked(j *job, stage, text string, now int64) {
+	if text == "" {
+		return
+	}
+	seq := int64(1)
+	if st := j.stageMap[stage]; st != nil {
+		seq = st.reasoningSeq + 1
+	}
+	data, err := json.Marshal(ReasoningPayload{Stage: stage, Sequence: seq, Text: text})
+	if err != nil {
+		return
+	}
+	m.appendEventLocked(j, "reasoning", data, true, now)
 }
 
 func (m *Manager) flushJobDeltas(j *job) {
@@ -584,6 +632,33 @@ func (j *job) emitDelta(stage, text string) {
 		j.pendingOrder = append(j.pendingOrder, stage)
 	}
 	j.pendingDeltas[stage] += text
+	if j.deltaTimer == nil {
+		j.deltaTimer = time.AfterFunc(m.deltaFlushInterval, func() { m.flushJobDeltas(j) })
+	}
+}
+
+func (j *job) emitReasoning(stage, text string) {
+	if text == "" {
+		return
+	}
+	m := j.m
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if j.state != stateRunning {
+		return
+	}
+	now := m.nowMs()
+	if m.deltaFlushInterval <= 0 {
+		m.appendReasoningLocked(j, stage, text, now)
+		return
+	}
+	if j.pendingReasoning == nil {
+		j.pendingReasoning = make(map[string]string)
+	}
+	if _, ok := j.pendingReasoning[stage]; !ok {
+		j.pendingReasoningOrder = append(j.pendingReasoningOrder, stage)
+	}
+	j.pendingReasoning[stage] += text
 	if j.deltaTimer == nil {
 		j.deltaTimer = time.AfterFunc(m.deltaFlushInterval, func() { m.flushJobDeltas(j) })
 	}
@@ -739,6 +814,12 @@ func (m *Manager) buildSnapshotLocked(j *job) SnapshotPayload {
 				sp.Provisional = make(map[string]string)
 			}
 			sp.Provisional[st.stage] = st.provisional
+		}
+		if !isTerminalState(j.state) && st.reasoning != "" {
+			if sp.Reasoning == nil {
+				sp.Reasoning = make(map[string]string)
+			}
+			sp.Reasoning[st.stage] = st.reasoning
 		}
 	}
 	if len(j.committedOrder) > 0 {

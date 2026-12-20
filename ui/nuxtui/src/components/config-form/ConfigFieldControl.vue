@@ -1,0 +1,207 @@
+<script setup lang="ts">
+// Reusable typed control for string/textarea/integer/number/boolean/select/
+// string-list config leaves. Binds the current stored draft leaf (or inherited
+// effective value) and writes leaf updates/removals through the form
+// controller. Empty text/number and cleared lists remove the stored leaf so
+// the field inherits; invalid numbers/JSON are reported as local errors that
+// block Save until corrected.
+import { computed } from 'vue';
+import UInput from '@nuxt/ui/components/Input.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
+import USwitch from '@nuxt/ui/components/Switch.vue';
+import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import type { ConfigControlController, ConfigControlDef } from './types';
+import ConfigJsonTextarea from './ConfigJsonTextarea.vue';
+import ConfigNumberField from './ConfigNumberField.vue';
+
+const props = defineProps<{
+  form: ConfigControlController;
+  def: ConfigControlDef;
+  disabled?: boolean;
+  placeholder?: string;
+  min?: number;
+  max?: number;
+}>();
+
+const controlDisabled = computed(
+  () => props.disabled === true || props.form.saving,
+);
+
+const storedValue = computed(() => {
+  const leaf = props.form.leafValue(props.def.path);
+  return leaf === undefined || leaf === null ? undefined : leaf;
+});
+
+const effective = computed(() => props.form.effectiveValue(props.def.path));
+
+const placeholder = computed(() => {
+  if (typeof props.placeholder === 'string') return props.placeholder;
+  if (props.def.control === 'string-list') return 'JSON array of strings';
+  return 'Inherit';
+});
+
+const textValue = computed(() =>
+  typeof storedValue.value === 'string' ? storedValue.value : '',
+);
+
+const numberValue = computed(() =>
+  typeof storedValue.value === 'number' && Number.isFinite(storedValue.value)
+    ? storedValue.value
+    : undefined,
+);
+
+const booleanValue = computed(() => {
+  if (typeof storedValue.value === 'boolean') return storedValue.value;
+  return typeof effective.value === 'boolean' ? effective.value : false;
+});
+
+const selectOptions = computed(() =>
+  (props.def.options ?? []).map((option) => ({ label: option.label, value: option.value })),
+);
+
+const selectValue = computed(() => {
+  if (typeof storedValue.value === 'string' && storedValue.value.length > 0) {
+    return storedValue.value;
+  }
+  if (
+    typeof effective.value === 'string' &&
+    selectOptions.value.some((option) => option.value === effective.value)
+  ) {
+    return effective.value;
+  }
+  return '';
+});
+
+const listValue = computed(() => {
+  if (!Array.isArray(storedValue.value)) return undefined;
+  return storedValue.value.every((entry): entry is string => typeof entry === 'string')
+    ? storedValue.value
+    : undefined;
+});
+
+function onText(value: unknown): void {
+  if (controlDisabled.value) return;
+  const next = value === null || value === undefined ? '' : String(value);
+  if (next.length === 0) {
+    props.form.setField(props.def.path, undefined);
+    return;
+  }
+  props.form.setField(props.def.path, next);
+}
+
+function onNumber(value: number | null): void {
+  if (controlDisabled.value) return;
+  if (value === null) {
+    props.form.setField(props.def.path, undefined);
+    return;
+  }
+  props.form.setField(props.def.path, value);
+}
+
+function onNumberInvalid(message: string | null): void {
+  if (controlDisabled.value) return;
+  props.form.setLocalErrors(props.def.path, message ? [message] : []);
+}
+
+function onList(value: string[] | undefined): void {
+  if (controlDisabled.value) return;
+  props.form.setField(props.def.path, value === undefined ? undefined : value);
+}
+
+function onListInvalid(errors: string[]): void {
+  if (controlDisabled.value) return;
+  props.form.setLocalErrors(props.def.path, errors);
+}
+
+function onBoolean(value: unknown): void {
+  if (controlDisabled.value) return;
+  props.form.setField(props.def.path, Boolean(value));
+}
+
+function onSelect(value: unknown): void {
+  if (controlDisabled.value) return;
+  if (typeof value === 'string' && value.length > 0) {
+    props.form.setField(props.def.path, value);
+    return;
+  }
+  props.form.setField(props.def.path, undefined);
+}
+</script>
+
+<template>
+  <div
+    :data-profile-control-disabled="controlDisabled ? 'true' : 'false'"
+    :class="controlDisabled ? 'opacity-70' : undefined"
+    class="min-w-0"
+  >
+    <UInput
+      v-if="props.def.control === 'string'"
+      :data-profile-input="props.def.path"
+      :model-value="textValue"
+      :placeholder="placeholder"
+      :disabled="controlDisabled"
+      class="min-h-11 w-full"
+      @update:model-value="onText"
+    />
+    <UTextarea
+      v-else-if="props.def.control === 'textarea'"
+      :data-profile-input="props.def.path"
+      :model-value="textValue"
+      :rows="3"
+      :placeholder="placeholder"
+      :disabled="controlDisabled"
+      class="w-full"
+      @update:model-value="onText"
+    />
+    <ConfigNumberField
+      v-else-if="props.def.control === 'integer' || props.def.control === 'number'"
+      :data-profile-input="props.def.path"
+      :model-value="numberValue"
+      :label="props.def.label"
+      :integer="props.def.control === 'integer'"
+      :min="props.min"
+      :max="props.max"
+      :placeholder="placeholder"
+      :disabled="controlDisabled"
+      :sync-token="props.form.syncToken"
+      @update:model-value="onNumber"
+      @update:invalid="onNumberInvalid"
+    />
+    <div
+      v-else-if="props.def.control === 'boolean'"
+      class="flex min-h-11 items-center gap-2"
+    >
+      <USwitch
+        :data-profile-input="props.def.path"
+        :model-value="booleanValue"
+        :aria-label="props.def.label"
+        :disabled="controlDisabled"
+        @update:model-value="onBoolean"
+      />
+      <span class="text-xs text-muted">
+        {{ booleanValue ? 'Enabled' : 'Disabled' }}
+      </span>
+    </div>
+    <USelect
+      v-else-if="props.def.control === 'select'"
+      :data-profile-input="props.def.path"
+      :model-value="selectValue"
+      :items="selectOptions"
+      :placeholder="placeholder"
+      :disabled="controlDisabled"
+      class="min-h-11 w-full"
+      @update:model-value="onSelect"
+    />
+    <ConfigJsonTextarea
+      v-else-if="props.def.control === 'string-list'"
+      :data-profile-input="props.def.path"
+      :model-value="listValue"
+      :label="props.def.label"
+      :placeholder="placeholder"
+      :disabled="controlDisabled"
+      :sync-token="props.form.syncToken"
+      @update:model-value="onList"
+      @update:invalid="onListInvalid"
+    />
+  </div>
+</template>

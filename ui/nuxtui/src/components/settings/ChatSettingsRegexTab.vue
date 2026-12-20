@@ -1,0 +1,143 @@
+<script setup lang="ts">
+// Chat settings Regex tab: read-only list of active universe-card and profile
+// regex rules with per-chat enable/disable toggles (regex.disabled). Rule
+// authoring stays in Settings > Regex or the universe card editor.
+import { computed } from 'vue';
+import UAlert from '@nuxt/ui/components/Alert.vue';
+import UBadge from '@nuxt/ui/components/Badge.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
+import ULink from '@nuxt/ui/components/Link.vue';
+import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import {
+  hasOverride,
+  regexDisabledIds,
+  toggleRegexRuleDisabled,
+} from './chat-settings-helpers';
+import type { ChatRegexRule, ChatSettingsValues } from './chat-settings-helpers';
+
+const props = defineProps<{
+  rules: ChatRegexRule[];
+  loading: boolean;
+  error?: string | null;
+  draft: ChatSettingsValues;
+  baseline: ChatSettingsValues;
+  errors: Record<string, string>;
+}>();
+
+const emit = defineEmits<{
+  'set-value': [key: string, value: unknown];
+  'clear-value': [key: string];
+  retry: [];
+}>();
+
+const regexKey = 'regex.disabled';
+
+const disabledIds = computed(() => regexDisabledIds(props.draft));
+const regexOverride = computed(() => hasOverride(regexKey, props.draft));
+
+function toggleRule(ruleId: string, enabled: unknown): void {
+  const nextEnabled = Boolean(enabled);
+  const nextDisabled = toggleRegexRuleDisabled(disabledIds.value, ruleId, !nextEnabled);
+  // Returning to no disabled ids on an inherited chat removes the override
+  // instead of persisting an empty override array.
+  if (nextDisabled.length === 0 && !hasOverride(regexKey, props.baseline)) {
+    emit('clear-value', regexKey);
+    return;
+  }
+  emit('set-value', regexKey, nextDisabled);
+}
+</script>
+
+<template>
+  <section aria-label="Chat regex rules" class="flex flex-col gap-3">
+    <p class="text-xs text-muted">
+      Per-chat switches for the active universe card and profile regex rules. Rule authoring stays
+      in
+      <ULink to="/settings/regex" :active="true" class="underline">Settings &gt; Regex</ULink>
+      or the universe card editor.
+    </p>
+    <div
+      data-setting="regex.disabled"
+      :data-setting-override="regexOverride ? 'true' : 'false'"
+      :data-regex-inherit="regexOverride ? 'false' : 'true'"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <UBadge
+          :label="regexOverride ? 'Chat override' : 'Inherited'"
+          :color="regexOverride ? 'primary' : 'neutral'"
+          variant="subtle"
+          size="sm"
+        />
+        <UButton
+          v-if="regexOverride"
+          data-setting-clear="regex.disabled"
+          type="button"
+          label="Clear override"
+          size="xs"
+          color="neutral"
+          variant="outline"
+          @click="emit('clear-value', regexKey)"
+         class="min-h-11 min-w-11"/>
+      </div>
+
+      <div v-if="props.loading" data-regex-loading class="flex flex-col gap-2" aria-busy="true">
+        <USkeleton class="h-4 w-1/3" />
+        <USkeleton class="h-8 w-full" />
+        <USkeleton class="h-8 w-full" />
+      </div>
+      <UAlert
+        v-else-if="props.error"
+        data-regex-error
+        color="error"
+        variant="subtle"
+        title="Regex rules unavailable"
+        :description="props.error"
+        role="alert"
+      >
+        <template #actions>
+          <UButton
+            type="button"
+            label="Retry"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            @click="emit('retry')"
+           class="min-h-11 min-w-11"/>
+        </template>
+      </UAlert>
+      <p v-else-if="props.rules.length === 0" data-regex-empty class="text-sm text-muted">
+        No profile or universe-card regex rules are active.
+      </p>
+      <ul v-else class="flex flex-col gap-2">
+        <li
+          v-for="rule in props.rules"
+          :key="rule.id"
+          :data-regex-rule="rule.id"
+          class="flex flex-col gap-1 rounded border border-default p-2"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <UCheckbox
+              :data-regex-toggle="rule.id"
+              :model-value="!disabledIds.includes(rule.id)"
+              :label="rule.name"
+              @update:model-value="(checked) => toggleRule(rule.id, checked)"
+            />
+            <UBadge
+              :label="rule.set === 'request' ? 'Request' : 'Response'"
+              color="neutral"
+              variant="subtle"
+              size="sm"
+            />
+            <span class="font-mono text-xs text-muted">{{ rule.id }}</span>
+          </div>
+          <p v-if="rule.summary" class="text-xs text-muted">{{ rule.summary }}</p>
+        </li>
+      </ul>
+      <p v-if="props.errors['regex.disabled']" class="text-xs text-error" role="alert">
+        {{ props.errors['regex.disabled'] }}
+      </p>
+    </div>
+  </section>
+</template>

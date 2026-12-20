@@ -1,0 +1,277 @@
+<script setup lang="ts">
+// Single markdown owner for prose surfaces (TurnCard, later editor previews).
+// Backed by @comark/vue; raw HTML never renders through the policy module
+// (HTML/component plugins off; security plugin on; text rendered by Vue, no
+// v-html). Table + caret behavior and prose CSS live here.
+import { computed, defineComponent, h } from 'vue';
+import { Markdown } from '@comark/vue';
+import {
+  markdownEffects,
+  markdownParserOptions,
+  markdownParserPlugins,
+} from './markdown-policy';
+
+const props = withDefaults(
+  defineProps<{
+    text: string;
+    streaming?: boolean;
+  }>(),
+  { streaming: false },
+);
+
+// Keeps native table semantics while allowing wide tables to scroll
+// horizontally inside the prose column (never a nested vertical scroll).
+const MarkdownTable = defineComponent({
+  name: 'MarkdownTable',
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    return () =>
+      h('div', { class: 'markdown-table-scroll' }, [
+        h('table', attrs, slots.default?.() ?? []),
+      ]);
+  },
+});
+
+const markdownComponents = { table: MarkdownTable };
+const hasContent = computed(() => (props.text ?? '').trim().length > 0);
+</script>
+
+<template>
+  <div
+    data-markdown-prose
+    :data-streaming="props.streaming ? 'true' : 'false'"
+    class="markdown-prose max-w-[68ch] text-body text-default"
+  >
+    <!-- @comark/vue's renderer has async setup; Suspense is required to mount it. -->
+    <Suspense v-if="hasContent">
+      <Markdown
+        :value="props.text"
+        :streaming="props.streaming"
+        :options="markdownParserOptions"
+        :plugins="markdownParserPlugins"
+        :components="markdownComponents"
+        :effects="markdownEffects"
+      />
+    </Suspense>
+  </div>
+</template>
+
+<style scoped>
+.markdown-prose {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: break-word;
+  color: var(--ui-text);
+  font-family: var(--font-sans);
+}
+
+.markdown-prose :deep(.comark-content) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.markdown-prose :deep(.comark-content :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, table, hr)) {
+  margin: 0;
+}
+
+.markdown-prose :deep(.comark-content > :is(h1, h2, h3, h4, h5, h6)) {
+  margin-top: 0.5rem;
+  color: var(--ui-text-highlighted);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.markdown-prose :deep(.comark-content > :is(h1, h2, h3, h4, h5, h6):first-child) {
+  margin-top: 0;
+}
+
+.markdown-prose :deep(.comark-content h1) {
+  font-size: var(--text-heading-lg);
+}
+
+.markdown-prose :deep(.comark-content h2) {
+  font-size: var(--text-heading);
+}
+
+.markdown-prose :deep(.comark-content h3) {
+  font-size: var(--text-heading-sm);
+}
+
+.markdown-prose :deep(.comark-content h4),
+.markdown-prose :deep(.comark-content h5),
+.markdown-prose :deep(.comark-content h6) {
+  font-size: var(--text-body);
+}
+
+.markdown-prose :deep(.comark-content strong) {
+  color: var(--ui-text-highlighted);
+  font-weight: 600;
+}
+
+.markdown-prose :deep(.comark-content em) {
+  font-style: italic;
+}
+
+.markdown-prose :deep(.comark-content del),
+.markdown-prose :deep(.comark-content s) {
+  color: var(--ui-text-muted);
+  text-decoration: line-through;
+}
+
+.markdown-prose :deep(.comark-content a) {
+  color: var(--ui-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.125em;
+}
+
+.markdown-prose :deep(.comark-content a:hover) {
+  text-decoration-thickness: 0.125em;
+}
+
+.markdown-prose :deep(.comark-content a:focus-visible) {
+  border-radius: 0.125rem;
+  outline: 0.125rem solid var(--ui-primary);
+  outline-offset: 0.125rem;
+}
+
+.markdown-prose :deep(.comark-content img) {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--ui-radius);
+}
+
+.markdown-prose :deep(.comark-content ul) {
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+
+.markdown-prose :deep(.comark-content ol) {
+  padding-left: 1.25rem;
+  list-style: decimal;
+}
+
+.markdown-prose :deep(.comark-content ul ul) {
+  list-style: circle;
+}
+
+.markdown-prose :deep(.comark-content li + li) {
+  margin-top: 0.25rem;
+}
+
+.markdown-prose :deep(.comark-content li > * + *) {
+  margin-top: 0.25rem;
+}
+
+.markdown-prose :deep(.comark-content li::marker) {
+  color: var(--ui-text-muted);
+}
+
+.markdown-prose :deep(.comark-content blockquote) {
+  padding-left: 0.75rem;
+  border-left: 0.1875rem solid var(--ui-border-accented);
+  color: var(--ui-text-muted);
+}
+
+.markdown-prose :deep(.comark-content blockquote > * + *) {
+  margin-top: 0.5rem;
+}
+
+.markdown-prose :deep(.comark-content :not(pre) > code) {
+  padding: 0.125rem 0.35rem;
+  border: 1px solid var(--ui-border-muted);
+  border-radius: var(--ui-radius);
+  background-color: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.markdown-prose :deep(.comark-content pre) {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background-color: var(--ui-bg-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-control);
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+.markdown-prose :deep(.comark-content pre code) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--ui-text-highlighted);
+  font-family: inherit;
+  font-size: inherit;
+  white-space: pre;
+}
+
+.markdown-prose :deep(.markdown-table-scroll) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.markdown-prose :deep(.markdown-table-scroll > table) {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+
+.markdown-prose :deep(.comark-content th),
+.markdown-prose :deep(.comark-content td) {
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--ui-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdown-prose :deep(.comark-content th) {
+  background-color: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
+  font-weight: 600;
+}
+
+.markdown-prose :deep(.comark-content hr) {
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+}
+
+/* Streaming caret: absolute so appending it never changes line wrapping or
+   block height (zero layout shift). Animation respects reduced motion. */
+.markdown-prose :deep(.markdown-stream-caret) {
+  position: absolute;
+  display: inline-block;
+  width: 0.35em;
+  height: 1em;
+  margin-left: 0.125em;
+  border-radius: 0.125rem;
+  background-color: var(--ui-primary);
+  pointer-events: none;
+  animation: markdown-prose-caret-blink 1s steps(1, end) infinite;
+}
+
+@keyframes markdown-prose-caret-blink {
+  0%,
+  50% {
+    opacity: 0.9;
+  }
+  51%,
+  100% {
+    opacity: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markdown-prose :deep(.markdown-stream-caret) {
+    animation: none;
+    opacity: 0.75;
+  }
+}
+</style>

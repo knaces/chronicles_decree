@@ -1,0 +1,419 @@
+// Pinia stores layer: the only state surface components/views consume. Pure
+// helpers and view-model types are re-exported here for UI typing/tests.
+
+export { useSessionStore } from './session';
+export { useHealthStore } from './health';
+export { useUiStateStore } from './uiState';
+export type { RailSide } from './uiState';
+export { useChatsStore } from './chats';
+export { useChatStore } from './chat';
+export type { ComposerPhase, JobErrorNotice, MediaErrorOp, TurnRef } from './chat';
+export { useChatLoreStore } from './chatLore';
+export { useMediaStore } from './media';
+export type { MediaDialogTarget } from './media';
+export { useChatRowUiStore, COPY_FEEDBACK_MS } from './chatRowUi';
+export type {
+  ActiveRowConfirm,
+  FocusContext,
+  PruneScope,
+  RowConfirmKind,
+  RowConfirmState,
+  RowEditState,
+  RowUiState,
+  StageUiState,
+  TurnUiState,
+} from './chatRowUi';
+export {
+  CHAT_PANELS_ROW_KEY,
+  PANEL_DEFAULT_WIDTH,
+  PANEL_MAX_WIDTH,
+  PANEL_MIN_WIDTH,
+  PANEL_WIDTH_DEBOUNCE_MS,
+  mergeChatPanels,
+  useChatWorkspaceStore,
+} from './chatWorkspace';
+export type { ChatPanelSide, ChatPanelsState, PanelLayout } from './chatWorkspace';
+export { CHAT_CONNECTION_ROLE, useSettingsStore } from './settings';
+export { useAccountStore } from './account';
+export { useAdminStore } from './admin';
+export type {
+  AdminSystemConfigSnapshot,
+  AuditQuery,
+  CompanionControlAction,
+} from './admin';
+export { useSharedStore } from './shared';
+export type { SharedScope } from './shared';
+export { useConnectionsStore } from './connections';
+export type {
+  ConnectionFiltersState,
+  ConnectionSelection,
+  ConnectionsFilters,
+} from './connections';
+
+// Phase 5 pure cores: role defaults, profile form model, connections drafts.
+export {
+  CONNECTION_ROLE_KEYS,
+  EDITABLE_ROLE_KINDS,
+  PARTY_PAIR_COMBINED_LABEL,
+  PARTY_ROLE_PAIR_MESSAGE,
+  ROLE_DEFAULT_DEFS,
+  ROLE_KINDS,
+  UNIVERSE_REACTION_KIND,
+  UNIVERSE_REACTION_ROLE,
+  assignedRoleLabels,
+  connectionRoleFit,
+  overlayDraftOnEffective,
+  readRoleConnectionId,
+  resolveRoleDefault,
+  roleConnectionOptions,
+  validateRoleValues,
+} from './settings-core';
+export type {
+  ConnectionRoleKey,
+  EditableRoleKind,
+  ResolveRoleDefaultInput,
+  RoleConnectionOption,
+  RoleDefaultDef,
+  RoleDefaultResolution,
+  RoleDefaultSource,
+  RoleDefaultState,
+  RoleKind,
+  UniverseReactionRoleDef,
+} from './settings-core';
+export {
+  BUDGET_SHARE_PATHS,
+  BUDGET_SHARES_SUM_MESSAGE,
+  COMPRESSION_PROFILE_OPTIONS,
+  EFFECTIVE_SUMMARY_MAX_LENGTH,
+  FINAL_ROLE_OPTIONS,
+  IMAGE_FOCUS_OPTIONS,
+  PROFILE_CONFIG_DRAFT_KIND,
+  PROFILE_FIELD_DEFS,
+  PROFILE_FORM_TABS,
+  SCROLL_BUDGET_MODE_OPTIONS,
+  SCROLL_BUDGET_PRESET_OPTIONS,
+  SCROLL_CACHE_MODE_OPTIONS,
+  SCROLL_TURN_GROUPING_OPTIONS,
+  buildProfileTabPatch,
+  formatEffectiveSummary,
+  isLeafStored,
+  normalizeAdvancedProfileJson,
+  profileDraftFromConflictCurrent,
+  profileFieldDefs,
+  profileProspectiveValues,
+  profileSnapshotFromCurrent,
+  profileTabDraftFromValues,
+  provenanceByPath,
+  removeDraftLeaf,
+  seedStatusForPath,
+  setDraftLeaf,
+  validateProfileTab,
+} from './profile-config-core';
+export type {
+  AdvancedProfileJsonResult,
+  ProfileConflictDraft,
+  ProfileFieldControl,
+  ProfileFieldDef,
+  ProfileFieldOption,
+  ProfileFormTab,
+  ProfileSnapshot,
+  ProfileTabValidationInput,
+} from './profile-config-core';
+export {
+  API_PROTOCOLS,
+  AUTH_MODES,
+  CONNECTION_ENTITY_KINDS,
+  CONNECTION_NEW_ENTITY_IDS,
+  CONNECTION_TYPES,
+  ENDPOINT_MODES,
+  apiDisplayName,
+  apiDraftFromEntity,
+  apiDraftToInput,
+  apiDraftToPatch,
+  apiEndpointSummary,
+  buildApiCreateBody,
+  buildApiUpdateBody,
+  buildConnectionCreateBody,
+  buildConnectionUpdateBody,
+  buildSecretPutBody,
+  connectionDraftFromEntity,
+  connectionDraftToInput,
+  connectionDraftToPatch,
+  connectionNewEntityId,
+  connectionOptionLabel,
+  connectionSummary,
+  describeConnectionTest,
+  draftValueFromServer,
+  effectiveConcurrency,
+  emptyApiDraft,
+  emptyConnectionDraft,
+  emptySecretDraft,
+  filterApis,
+  filterConnections,
+  filterSecrets,
+  groupConnectionsByCache,
+  secretDraftFromEntity,
+  secretDraftToPatch,
+  validateApiDraft,
+  validateConnectionDraft,
+  validateSecretDraft,
+} from './connections-core';
+export type {
+  ApiDraftValidationOptions,
+  ApiDraftValue,
+  ApiFilterOptions,
+  ApiProtocol,
+  AuthMode,
+  CacheGroup,
+  CacheGroupingOptions,
+  CacheGroupingResult,
+  ConnectionDraftUnion,
+  ConnectionDraftValidationOptions,
+  ConnectionDraftValue,
+  ConnectionEntityKind,
+  ConnectionFilterOptions,
+  ConnectionLabelLike,
+  ConnectionSummaryLike,
+  ConnectionType,
+  EffectiveConcurrency,
+  EndpointMode,
+  SecretDraftValidationOptions,
+  SecretDraftValue,
+  SecretFilterOptions,
+} from './connections-core';
+export { COLLECTION_KINDS, useCollectionsStore } from './collections';
+export type { CollectionKind } from './collections';
+export { DEFAULT_DRAFT_CHANNEL, draftKey, useDraftsStore } from './drafts';
+export type {
+  DraftConflict,
+  DraftEcho,
+  DraftOpenInput,
+  DraftSaveReason,
+  DraftSaveResult,
+  DraftState,
+  PendingGuardState,
+} from './drafts';
+export { LIBRARY_VIEW_KINDS, sortEntryRecords, useLibraryStore } from './library';
+export type {
+  LibraryConflict,
+  LibrarySort,
+  LibraryViewKind,
+  LibraryViewState,
+} from './library';
+export { useJobsStore } from './jobs';
+export type { CancelableJob } from './jobs';
+export { useGuidedStore } from './guided';
+export type { GuidedRequest, GuidedRequestResult } from './guided';
+export {
+  GUIDED_CONNECTION_ROLE,
+  GUIDED_GREETING_KIND,
+  GUIDED_PREVIEW_DEBOUNCE_MS,
+  applyGuidedMerges,
+  buildGuidedHostContext,
+  buildGuidedPayload,
+  characterValueFromSheet,
+  computeGuidedAcceptBlockReason,
+  computeGuidedFinishBlockReason,
+  computeGuidedGenerateBlockReason,
+  computeGuidedMergeIssues,
+  computeGuidedRetryBlockReason,
+  guidedConnectionOptions,
+  guidedConnectionWarning,
+  guidedGreetingScenarioOptions,
+  guidedHostDraftKey,
+  guidedHostScenarioNames,
+  guidedInvalidReasonLabel,
+  guidedKindAppliesToHost,
+  guidedNextKinds,
+  guidedPreviewFits,
+  guidedReachableKinds,
+  guidedRequestStateColor,
+  guidedRequestStateLabel,
+  guidedRetryCountdownLabel,
+  guidedScopeForKind,
+  guidedScopeLabel,
+  guidedShortenHint,
+  guidedStartKind,
+  guidedTruncationCauseLabel,
+  isGuidedHostStale,
+  mergeCharacterIntoSheet,
+  mergeGreetingsIntoUniverse,
+  mergeScenarioIntoUniverse,
+  mergeUniverseShell,
+  parseGuidedArtifactDraft,
+  parseGuidedFitError,
+  parseGuidedInvalidDetails,
+  resolveGuidedDefaultConnection,
+  resolveGuidedHostState,
+  snapshotGuidedHost,
+  universeValueFromCard,
+  validateSchemaOverrideText,
+} from './guided-helpers';
+export type {
+  CharacterDraftValue,
+  GuidedAcceptedArtifact,
+  GuidedBlockReason,
+  GuidedContextStepInput,
+  GuidedFieldError,
+  GuidedFinishGateInput,
+  GuidedFitError,
+  GuidedGenerateGateInput,
+  GuidedGreetingMode,
+  GuidedHostBinding,
+  GuidedHostKind,
+  GuidedHostSnapshot,
+  GuidedHostState,
+  GuidedHostValue,
+  GuidedInvalidDetails,
+  GuidedInvalidReason,
+  GuidedMergeIssue,
+  GuidedRequestPayload,
+  GuidedRequestState,
+  GuidedStepInput,
+  UniverseDraftValue,
+} from './guided-helpers';
+
+// Shared view-model/result types + wire aliases.
+export * from './types';
+
+// Pure rules/constants useful to UI components and tests.
+export {
+  OFFLINE_BLOCK_MS,
+  SEND_BLOCK_REASONS,
+  chatSendBlockReason,
+  computeSendBlockReason,
+  isOfflineBlocked,
+} from './health-core';
+export { isTextJobKind } from '@/shared/jobs';
+
+export {
+  COMPLETED_CAP,
+  DOCK_CAP,
+  TOAST_CANCELLED_MS,
+  TOAST_DONE_MS,
+  activityOwnership,
+  dockWorstStatus,
+  filterByCategory,
+  groupNotifications,
+  isActiveAction,
+  isTerminalJob,
+  isJobState,
+  jobActivityOpenTarget,
+  jobCategory,
+  jobLocation,
+  notificationFilterKinds,
+  queuedActionKind,
+  selectActiveActivity,
+  selectActiveJobs,
+  selectCompletedJobs,
+  selectDockJobs,
+  selectQueuedActions,
+  selectQueuedJobs,
+  shouldToast,
+  shouldToastTerminal,
+  toastDurationMs,
+} from './jobs-core';
+export type {
+  ActivityActionItem,
+  ActivityActiveItem,
+  ActivityJobItem,
+  ActivityOwnership,
+  ActivityOwnershipContext,
+  ActivityTargetInput,
+  ChatActionsRecordLike,
+  DockWorstStatus,
+  JobActivityOpenTarget,
+  JobActivityTargetContext,
+  JobCategory,
+  JobKind,
+  JobLocation,
+  NotificationFilter,
+  QueuedActionRow,
+  TerminalToastContext,
+} from './jobs-core';
+
+export {
+  COMPOSER_REASONS,
+  allLiveStages,
+  canContinueTail,
+  canGenerateReply,
+  canGenerateReplyTurn,
+  canRegenerateParty,
+  canRegeneratePrimary,
+  canRegenerateTurn,
+  clampGreetingIndex,
+  classifyPendingSendOutbox,
+  chatSettingValue,
+  computeTailState,
+  deriveComposerBusy,
+  deriveComposerState,
+  evaluateDraftAfterSend,
+  greetingVariants,
+  isGreetingBoundary,
+  isTextOperation,
+  normalizeChatActionError,
+  parseGroupedPartyText,
+  pendingSendFromOutboxRow,
+  projectTurns,
+  searchQueryParams,
+  stepGreetingIndex,
+  stepVariantIndex,
+  variantsForRow,
+  buildContinuePayload,
+  buildGenerateReplyPayload,
+  buildPartyPayload,
+  buildRegeneratePartyPayload,
+  buildRegeneratePayload,
+  buildRegeneratePrimaryPayload,
+  buildRegenerateTurnPayload,
+  buildSendPayload,
+  regenerateCounts,
+} from './chat-core';
+export type {
+  ComposerBusy,
+  ComposerSendState,
+  ComposerState,
+  ConnectionValidity,
+  DraftOutcomeDecision,
+  GroupedPartySection,
+  LiveStageVM,
+  PendingSendOutcome,
+  Phase,
+  RegeneratePayloadOptions,
+  RegenerateStageSpec,
+  RehydratedPendingSend,
+  RowOrigin,
+  RowRole,
+  RowVariants,
+  SendOutcomeKind,
+  StageKind,
+  TailState,
+  TurnAnchor,
+  TurnVM,
+  VariantGroup,
+} from './chat-core';
+
+export {
+  DEFAULT_LAYOUT,
+  DEFAULT_PREFS,
+  PREF_KEYS,
+  UI_NAMESPACE_NAMES,
+  editorStateKey,
+  mergeLayout,
+  mergePrefs,
+  surfaceStateKey,
+  uiAddressKey,
+  windowRecordKey,
+} from './uistate-core';
+export type {
+  DebugPrefs,
+  HistoryFilters,
+  LayoutState,
+  PrefKey,
+  PrefsState,
+  WindowRecord,
+} from './uistate-core';
+export type { ThemePreference } from '@/shared/theme';
+
+export { formatUiErrorMeta, toUiError } from './helpers';
+export type { UiErrorMeta, UiErrorMetaInput } from './helpers';

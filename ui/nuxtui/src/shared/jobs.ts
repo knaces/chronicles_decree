@@ -1,0 +1,36 @@
+// Canonical action/operation -> server job kind vocabulary shared by sync,
+// stores, and activity helpers. Pure and transport-free.
+
+/** Text-generation job kinds (Activity chat filter / ownership / toasts). */
+export const TEXT_JOB_KINDS = ['reply', 'continue', 'regenerate'] as const;
+export type TextJobKind = (typeof TEXT_JOB_KINDS)[number];
+
+// Action/operation type -> job kind table. `party` is intentionally a
+// `regenerate` job (party regeneration shares the regenerate job lifecycle);
+// activity titles distinguish it by the action type label.
+// `cancel` is a job-less action: it is filtered out before job projection and
+// falls back to `reply` only as the non-job default alongside `send` and any
+// unknown type (there is no distinct cancel job kind).
+const ACTION_JOB_KIND_TABLE: Readonly<Record<string, string>> = {
+  send: 'reply',
+  regenerate: 'regenerate',
+  continue: 'continue',
+  party: 'regenerate',
+  image: 'image',
+  'image.regenerate': 'image',
+  'image.generate': 'entity_image',
+  card: 'guided',
+};
+
+/**
+ * Server job kind for an action/operation type. Unknown types (including the
+ * job-less `cancel`) fall back to the non-job default `reply`.
+ */
+export function jobKindFor(type: string): string {
+  return ACTION_JOB_KIND_TABLE[type] ?? 'reply';
+}
+
+/** True for text-generation job kinds (`reply`, `continue`, `regenerate`). */
+export function isTextJobKind(kind: string): boolean {
+  return (TEXT_JOB_KINDS as readonly string[]).includes(kind);
+}

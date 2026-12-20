@@ -1,0 +1,518 @@
+import { defineStore } from 'pinia';
+import { computed, ref } from 'vue';
+import { cloneValue, isConflictError, jsonEqual, toUiError } from './helpers';
+import type { UiError } from './types';
+
+// Shared draft controller (one draft per kind:id(:channel) in this window).
+// Generic over the edited value: consumers register the save/load/adopt
+// transforms; the store owns dirty tracking, in-flight save blocking, server
+// echo adoption, edits-during-save retention, inline error/conflict state, and
+// the single pending leave guard (Save/Save all, Discard/Discard all, Stay).
+
+export const DEFAULT_DRAFT_CHANNEL = 'main';
+
+/** Draft key: `kind:id` for the default channel, `kind:id:channel` otherwise. */
+export function draftKey(
+  kind: string,
+  id: string,
+  channel: string = DEFAULT_DRAFT_CHANNEL,
+): string {
+  return channel === DEFAULT_DRAFT_CHANNEL ? `${kind}:${id}` : `${kind}:${id}:${channel}`;
+}
+
+/** Server echo returned by a bound save/load function. */
+export interface DraftEcho<T = unknown> {
+  value: T;
+  revision: number;
+}
+
+/** Captured 409 conflict: server `current` entity plus its revision when present. */
+export interface DraftConflict {
+  current: unknown;
+  message: string;
+  code: string;
+  revision: number | null;
+}
+
+export interface DraftState<T = unknown> {
+  key: string;
+  kind: string;
+  id: string;
+  channel: string;
+  baseline: T;
+  value: T;
+  /** Server revision of the baseline snapshot (sent as expected_revision). */
+  revision: number;
+  /** Revision next normal save will submit (always equals revision today). */
+  expectedRevision: number;
+  saving: boolean;
+  saveSeq: number;
+  error: UiError | null;
+  conflict: DraftConflict | null;
+  stale: boolean;
+}
+
+export interface DraftOpenInput<T = unknown> {
+  kind: string;
+  id: string;
+  channel?: string;
+  /** Initial server entity value. */
+  value: T;
+  revision: number;
+  /** Persist a snapshot and return the server echo `{value, revision}`. */
+  save: (value: T, expectedRevision: number) => Promise<DraftEcho<T>>;
+  /** Optional refetch used by reload() when no adopt/current snapshot applies. */
+  load?: () => Promise<DraftEcho<T>>;
+  /** Optional transform from a conflict/server entity to the draft value. */
+  adopt?: (current: unknown) => DraftEcho<T> | null;
+}
+
+export type DraftSaveReason =
+  | 'missing'
+  | 'saving'
+  | 'clean'
+  | 'no-save'
+  | 'no-conflict'
+  | 'no-revision';
+
+export interface DraftSaveResult {
+  ok: boolean;
+  reason?: DraftSaveReason;
+  error?: UiError;
+  conflict?: DraftConflict;
+}
+
+export interface PendingGuardState {
+  keys: string[];
+  mode: 'single' | 'multiple';
+  busy: boolean;
+  error: UiError | null;
+}
+
+type SaveFn = (value: unknown, expectedRevision: number) => Promise<DraftEcho<unknown>>;
+type LoadFn = () => Promise<DraftEcho<unknown>>;
+type AdoptFn = (current: unknown) => DraftEcho<unknown> | null;
+interface Snapshot {
+  value: unknown;
+  revision: number;
+}
+
+function revisionOf(current: unknown): number | null {
+  if (current && typeof current === 'object' && !Array.isArray(current)) {
+    const revision = (current as { revision?: unknown }).revision;
+    if (typeof revision === 'number' && Number.isFinite(revision)) return revision;
+  }
+  return null;
+}
+
+function isDraftDirty(draft: DraftState): boolean {
+  return !jsonEqual(draft.value, draft.baseline);
+}
+
+let globalSaveSeq = 0;
+
+export const useDraftsStore = defineStore('drafts', () => {
+  const drafts = ref<Record<string, DraftState>>({});
+  const saveFns = new Map<string, SaveFn>();
+  const loadFns = new Map<string, LoadFn>();
+  const adoptFns = new Map<string, AdoptFn>();
+  const latestSnapshots = new Map<string, Snapshot>();
+
+  const pendingGuard = ref<PendingGuardState | null>(null);
+  let guardResolve: ((proceed: boolean) => void) | null = null;
+  let guardPromise: Promise<boolean> | null = null;
+
+  const dirtyKeys = computed<string[]>(() =>
+    Object.values(drafts.value)
+      .filter((draft) => isDraftDirty(draft))
+      .map((draft) => draft.key),
+  );
+  const hasDirty = computed<boolean>(() => dirtyKeys.value.length > 0);
+
+  function updateDraft(key: string, patch: Partial<DraftState>): DraftState | null {
+    const current = drafts.value[key];
+    if (!current) return null;
+    const next = { ...current, ...patch } as DraftState;
+    drafts.value = { ...drafts.value, [key]: next };
+    return next;
+  }
+
+  function externalSnapshot(key: string, value: unknown, revision: number): void {
+    const current = drafts.value[key];
+    if (!current) return;
+    const snapshotValue = cloneValue(value);
+    latestSnapshots.set(key, { value: cloneValue(snapshotValue), revision });
+    const changed =
+      !jsonEqual(snapshotValue, current.baseline) || revision !== current.revision;
+    if (!isDraftDirty(current)) {
+      if (!changed) return;
+      updateDraft(key, {
+        baseline: cloneValue(snapshotValue),
+        value: cloneValue(snapshotValue),
+        revision,
+        expectedRevision: revision,
+        stale: false,
+        error: null,
+        conflict: null,
+      });
+      return;
+    }
+    // Dirty drafts hold local value/baseline; a differing server snapshot marks stale.
+    if (changed && !current.stale) updateDraft(key, { stale: true });
+  }
+
+  function open<T>(input: DraftOpenInput<T>): string {
+    const channel = input.channel ?? DEFAULT_DRAFT_CHANNEL;
+    const key = draftKey(input.kind, input.id, channel);
+    saveFns.set(key, (value, expectedRevision) =>
+      input.save(value as T, expectedRevision),
+    );
+    if (input.load) {
+      const load = input.load;
+      loadFns.set(key, () => load() as Promise<DraftEcho<unknown>>);
+    }
+    if (input.adopt) {
+      const adopt = input.adopt;
+      adoptFns.set(key, (current) => adopt(current) as DraftEcho<unknown> | null);
+    }
+    const existing = drafts.value[key];
+    if (!existing) {
+      const cleanValue = cloneValue(input.value);
+      drafts.value = {
+        ...drafts.value,
+        [key]: {
+          key,
+          kind: input.kind,
+          id: input.id,
+          channel,
+          baseline: cloneValue(cleanValue),
+          value: cleanValue,
+          revision: input.revision,
+          expectedRevision: input.revision,
+          saving: false,
+          saveSeq: 0,
+          error: null,
+          conflict: null,
+          stale: false,
+        } satisfies DraftState<T> as DraftState,
+      };
+      latestSnapshots.set(key, { value: cloneValue(cleanValue), revision: input.revision });
+      return key;
+    }
+    externalSnapshot(key, input.value, input.revision);
+    return key;
+  }
+
+  /** Push an external/server snapshot to an open draft (mirror or refetch). */
+  function external<T = unknown>(key: string, value: T, revision: number): void {
+    externalSnapshot(key, value, revision);
+  }
+
+  function setValue<T = unknown>(key: string, next: T | ((prev: T) => T)): void {
+    const current = drafts.value[key];
+    if (!current) return;
+    const prev = current.value as T;
+    const resolved = typeof next === 'function' ? (next as (prevValue: T) => T)(prev) : next;
+    updateDraft(key, { value: cloneValue(resolved) });
+  }
+
+  function isDirty(key: string): boolean {
+    const current = drafts.value[key];
+    return current !== undefined && isDraftDirty(current);
+  }
+
+  function get<T = unknown>(key: string): DraftState<T> | undefined {
+    return drafts.value[key] as DraftState<T> | undefined;
+  }
+
+  async function runSave(key: string, expectedOverride?: number): Promise<DraftSaveResult> {
+    const draft = drafts.value[key];
+    if (!draft) return { ok: false, reason: 'missing' };
+    if (draft.saving) return { ok: false, reason: 'saving' };
+    const saveFn = saveFns.get(key);
+    if (!saveFn) {
+      const error: UiError = { message: 'This draft has no save handler.', code: 'no_save_handler' };
+      updateDraft(key, { error });
+      return { ok: false, reason: 'no-save', error };
+    }
+    if (expectedOverride === undefined && !isDraftDirty(draft)) {
+      return { ok: true, reason: 'clean' };
+    }
+    const seq = ++globalSaveSeq;
+    const payload = cloneValue(draft.value);
+    const expected = expectedOverride ?? draft.expectedRevision;
+    updateDraft(key, { saving: true, saveSeq: seq, error: null, conflict: null });
+    try {
+      const echo = await saveFn(payload, expected);
+      const current = drafts.value[key];
+      if (!current || current.saveSeq !== seq) return { ok: true };
+      const echoValue = cloneValue(echo.value);
+      const revision = echo.revision;
+      // Edits made while the save was in flight stay local and dirty against the echo.
+      const keepLocal = !jsonEqual(current.value, payload);
+      const nextValue = keepLocal ? cloneValue(current.value) : cloneValue(echoValue);
+      updateDraft(key, {
+        baseline: cloneValue(echoValue),
+        value: nextValue,
+        revision,
+        expectedRevision: revision,
+        saving: false,
+        error: null,
+        conflict: null,
+        stale: false,
+      });
+      latestSnapshots.set(key, { value: cloneValue(echoValue), revision });
+      return { ok: true };
+    } catch (err) {
+      const current = drafts.value[key];
+      if (!current || current.saveSeq !== seq) {
+        const ui = toUiError(err);
+        return { ok: false, error: ui };
+      }
+      const ui = toUiError(err);
+      if (isConflictError(err)) {
+        const conflict: DraftConflict = {
+          current: ui.current,
+          message: ui.message,
+          code: ui.code,
+          revision: revisionOf(ui.current),
+        };
+        updateDraft(key, { saving: false, error: null, conflict });
+        return { ok: false, error: ui, conflict };
+      }
+      updateDraft(key, { saving: false, error: ui, conflict: null });
+      return { ok: false, error: ui };
+    }
+  }
+
+  function save(key: string): Promise<DraftSaveResult> {
+    return runSave(key);
+  }
+
+  async function overwrite(key: string): Promise<DraftSaveResult> {
+    const draft = drafts.value[key];
+    if (!draft) return { ok: false, reason: 'missing' };
+    if (draft.saving) return { ok: false, reason: 'saving' };
+    const conflict = draft.conflict;
+    if (!conflict) return { ok: false, reason: 'no-conflict' };
+    const revision = conflict.revision ?? revisionOf(conflict.current);
+    if (revision === null) {
+      const error: UiError = {
+        message: 'The conflict response did not include a server revision to overwrite.',
+        code: 'conflict',
+      };
+      updateDraft(key, { error });
+      return { ok: false, reason: 'no-revision', error, conflict };
+    }
+    return runSave(key, revision);
+  }
+
+  function adoptConflict(key: string, conflict: DraftConflict): DraftEcho<unknown> | null {
+    const adopt = adoptFns.get(key);
+    if (adopt) {
+      const result = adopt(conflict.current);
+      return result ? { value: result.value, revision: result.revision } : null;
+    }
+    if (conflict.current === undefined || conflict.current === null) return null;
+    const revision = conflict.revision ?? revisionOf(conflict.current);
+    if (revision === null) return null;
+    return { value: conflict.current, revision };
+  }
+
+  async function reload(key: string): Promise<DraftSaveResult> {
+    const draft = drafts.value[key];
+    if (!draft) return { ok: false, reason: 'missing' };
+    if (draft.saving) return { ok: false, reason: 'saving' };
+    updateDraft(key, { error: null });
+    let adopted: DraftEcho<unknown> | null = null;
+    try {
+      if (draft.conflict) {
+        adopted = adoptConflict(key, draft.conflict);
+        if (!adopted) {
+          const loader = loadFns.get(key);
+          if (loader) adopted = await loader();
+        }
+      } else if (loadFns.has(key)) {
+        adopted = await loadFns.get(key)!();
+      }
+    } catch (err) {
+      const error = toUiError(err);
+      updateDraft(key, { error });
+      return { ok: false, error };
+    }
+    if (!adopted && !draft.conflict) {
+      const cached = latestSnapshots.get(key);
+      if (cached) adopted = { value: cached.value, revision: cached.revision };
+    }
+    if (!adopted) {
+      const error: UiError = {
+        message: 'Unable to reload the current server version.',
+        code: 'reload_failed',
+      };
+      updateDraft(key, { error });
+      return { ok: false, error };
+    }
+    const current = drafts.value[key];
+    if (!current) return { ok: false, reason: 'missing' };
+    const cleanValue = cloneValue(adopted.value);
+    latestSnapshots.set(key, { value: cloneValue(cleanValue), revision: adopted.revision });
+    updateDraft(key, {
+      baseline: cloneValue(cleanValue),
+      value: cloneValue(cleanValue),
+      revision: adopted.revision,
+      expectedRevision: adopted.revision,
+      stale: false,
+      error: null,
+      conflict: null,
+    });
+    return { ok: true };
+  }
+
+  function discard(key: string): void {
+    const draft = drafts.value[key];
+    if (!draft) return;
+    const nextSaveSeq = draft.saving ? ++globalSaveSeq : draft.saveSeq;
+    updateDraft(key, {
+      value: cloneValue(draft.baseline),
+      error: null,
+      conflict: null,
+      stale: false,
+      saving: false,
+      saveSeq: nextSaveSeq,
+    });
+  }
+
+  function close(key: string, options: { discard?: boolean } = {}): boolean {
+    const draft = drafts.value[key];
+    if (!draft) return true;
+    if (options.discard !== true && isDraftDirty(draft)) return false;
+    const next = { ...drafts.value };
+    delete next[key];
+    drafts.value = next;
+    saveFns.delete(key);
+    loadFns.delete(key);
+    adoptFns.delete(key);
+    latestSnapshots.delete(key);
+    return true;
+  }
+
+  function clearError(key: string): void {
+    if (!drafts.value[key]) return;
+    updateDraft(key, { error: null });
+  }
+
+  // --- Leave guard ----------------------------------------------------------
+
+  function finishGuard(proceed: boolean): void {
+    const resolve = guardResolve;
+    guardResolve = null;
+    guardPromise = null;
+    pendingGuard.value = null;
+    resolve?.(proceed);
+  }
+
+  /**
+   * Ask before leaving dirty drafts. No dirty targets resolve true without a
+   * guard. A second request while one is pending shares the same decision.
+   */
+  function requestLeave(keys?: string[]): Promise<boolean> {
+    const dirtyNow = dirtyKeys.value;
+    const targets =
+      keys === undefined
+        ? dirtyNow
+        : Array.from(new Set(keys)).filter((key) => dirtyNow.includes(key));
+    if (targets.length === 0) return Promise.resolve(true);
+    if (pendingGuard.value && guardPromise) return guardPromise;
+    pendingGuard.value = {
+      keys: [...targets],
+      mode: targets.length === 1 ? 'single' : 'multiple',
+      busy: false,
+      error: null,
+    };
+    guardPromise = new Promise<boolean>((resolve) => {
+      guardResolve = resolve;
+    });
+    return guardPromise;
+  }
+
+  /** Save/Save all: saves sequentially; any failure keeps the guard open inline. */
+  async function guardSave(): Promise<boolean> {
+    const state = pendingGuard.value;
+    if (!state) return true;
+    if (state.busy) return false;
+    pendingGuard.value = { ...state, busy: true, error: null };
+    let failure: UiError | null = null;
+    for (const key of state.keys) {
+      const draft = drafts.value[key];
+      if (!draft) continue;
+      const result = await save(key);
+      if (!result.ok) {
+        if (result.reason === 'saving') {
+          failure = {
+            message: 'A save is already in progress for this draft.',
+            code: 'saving',
+          };
+        } else if (result.conflict) {
+          failure = {
+            message: result.conflict.message,
+            code: result.conflict.code,
+            current: result.conflict.current,
+          };
+        } else {
+          failure = result.error ?? { message: 'Unable to save changes.', code: 'save_failed' };
+        }
+        break;
+      }
+    }
+    if (failure) {
+      const current = pendingGuard.value;
+      if (current) pendingGuard.value = { ...current, busy: false, error: failure };
+      return false;
+    }
+    if (pendingGuard.value) finishGuard(true);
+    return true;
+  }
+
+  /** Discard/Discard all: resets and removes the guarded drafts, then proceeds. */
+  function guardDiscard(): void {
+    const state = pendingGuard.value;
+    if (!state || state.busy) return;
+    for (const key of state.keys) {
+      discard(key);
+      if (drafts.value[key]) close(key, { discard: true });
+    }
+    finishGuard(true);
+  }
+
+  /** Stay: cancel the pending leave and keep drafts untouched. */
+  function guardStay(): void {
+    const state = pendingGuard.value;
+    if (!state || state.busy) return;
+    finishGuard(false);
+  }
+
+  return {
+    // state
+    drafts,
+    pendingGuard,
+    dirtyKeys,
+    hasDirty,
+    // draft lifecycle
+    open,
+    external,
+    setValue,
+    isDirty,
+    get,
+    save,
+    overwrite,
+    reload,
+    discard,
+    close,
+    clearError,
+    // leave guard
+    requestLeave,
+    guardSave,
+    guardDiscard,
+    guardStay,
+  };
+});

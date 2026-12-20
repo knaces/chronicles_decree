@@ -1,0 +1,534 @@
+// Pure media view helpers shared by chat.media, media.lightbox,
+// media.inspector, and the timeline media card. No store, DOM, or network
+// access so tests can cover every rule in Node.
+import type { TurnVM } from '@/stores';
+import type { ImageRow } from '@/stores/types';
+import type { JsonObject } from '@/contracts/common';
+
+// --- Sorting, variant groups, and aspect -------------------------------------------------
+
+function compareId(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Sort images by shared position then id. */
+export function compareImages(a: Pick<ImageRow, 'id' | 'position'>, b: Pick<ImageRow, 'id' | 'position'>): number {
+  if (a.position !== b.position) return a.position - b.position;
+  return compareId(a.id, b.id);
+}
+
+export function sortImages(images: readonly ImageRow[]): ImageRow[] {
+  return [...images].sort(compareImages);
+}
+
+/** Variant group root id: `variant_of` when set, otherwise the image id. */
+export function groupRootId(image: Pick<ImageRow, 'id' | 'variant_of'>): string {
+  return image.variant_of && image.variant_of.length > 0 ? image.variant_of : image.id;
+}
+
+export interface VariantImageGroup {
+  rootId: string;
+  images: ImageRow[];
+}
+
+/** One entry per variant root in first-appearance order; members sorted. */
+export function groupVariantImages(images: readonly ImageRow[]): VariantImageGroup[] {
+  const sorted = sortImages(images);
+  const buckets = new Map<string, ImageRow[]>();
+  for (const image of sorted) {
+    const rootId = groupRootId(image);
+    const bucket = buckets.get(rootId);
+    if (bucket) bucket.push(image);
+    else buckets.set(rootId, [image]);
+  }
+  return [...buckets.entries()].map(([rootId, members]) => ({
+    rootId,
+    images: members.sort(compareImages),
+  }));
+}
+
+export interface VariantGroupResult {
+  rootId: string;
+  images: ImageRow[];
+  /** 0-based index of the requested image in the sorted group. */
+  index: number;
+  count: number;
+}
+
+/** Sorted variant group containing `imageId` plus its 0-based index/count (n/m). */
+export function variantGroup(images: readonly ImageRow[], imageId: string): VariantGroupResult {
+  const sorted = sortImages(images);
+  const subject = sorted.find((image) => image.id === imageId);
+  if (!subject) return { rootId: '', images: [], index: 0, count: 0 };
+  const rootId = groupRootId(subject);
+  const members = sorted.filter(
+    (image) => image.id === rootId || (image.variant_of !== '' && image.variant_of === rootId),
+  );
+  return {
+    rootId,
+    images: members,
+    index: Math.max(0, members.findIndex((image) => image.id === imageId)),
+    count: members.length,
+  };
+}
+
+/** Count of images sharing the variant root of `imageId` (0 when absent). */
+export function variantGroupSize(images: readonly ImageRow[], imageId: string): number {
+  return variantGroup(images, imageId).count;
+}
+
+export function wrapIndex(index: number, total: number): number {
+  if (total <= 0) return 0;
+  const value = Number.isFinite(index) ? Math.trunc(index) : 0;
+  return ((value % total) + total) % total;
+}
+
+export function aspectRatio(image: Pick<ImageRow, 'width' | 'height'>): string {
+  const width = image.width;
+  const height = image.height;
+  if (
+    typeof width === 'number' &&
+    Number.isFinite(width) &&
+    width > 0 &&
+    typeof height === 'number' &&
+    Number.isFinite(height) &&
+    height > 0
+  ) {
+    return `${width} / ${height}`;
+  }
+  return '1 / 1';
+}
+
+// --- Status, labels, and URLs ------------------------------------------------------------
+
+export function statusLabel(status: string): string {
+  switch (status) {
+    case 'queued':
+      return 'Queued';
+    case 'generating':
+      return 'Generating';
+    case 'ready':
+      return 'Ready';
+    case 'error':
+      return 'Failed';
+    case 'cancelled':
+      return 'Cancelled';
+    default:
+      return status;
+  }
+}
+
+export function isImageActive(image: Pick<ImageRow, 'status'>): boolean {
+  return image.status === 'queued' || image.status === 'generating';
+}
+
+export function canMutateImage(image: Pick<ImageRow, 'status'>): boolean {
+  return !isImageActive(image);
+}
+
+export function imageErrorLabel(image: Pick<ImageRow, 'error'>): string {
+  const message = (image.error ?? '').trim();
+  return message.length > 0 ? message : 'Generation failed';
+}
+
+/** Alt/aria label carrying status plus a prompt/id snippet. */
+export function imageAriaLabel(image: Pick<ImageRow, 'id' | 'status' | 'prompt'>): string {
+  const prompt = (image.prompt ?? '').trim();
+  const detail = prompt.length > 0 ? (prompt.length > 80 ? `${prompt.slice(0, 79)}...` : prompt) : image.id;
+  return `Image ${statusLabel(image.status)}: ${detail}`;
+}
+
+/** Append `?retry=N` / `&retry=N` to a bytes route; retry <= 0 keeps the base. */
+export function imageUrlWithRetry(baseUrl: string | null | undefined, retry: number): string {
+  if (!baseUrl) return '';
+  if (!Number.isFinite(retry) || retry <= 0) return baseUrl;
+  const separator = baseUrl.includes('?')
+    ? baseUrl.endsWith('?') || baseUrl.endsWith('&')
+      ? ''
+      : '&'
+    : '?';
+  return `${baseUrl}${separator}retry=${Math.trunc(retry)}`;
+}
+
+// --- Turn grouping (chat.media sections) -------------------------------------------------
+
+export interface TurnOpenTarget {
+  rowId: string;
+  turnOrdinal: number;
+}
+
+export interface MediaTurnGroup {
+  /** `turn:<turn key>`, `anchor:<anchor id>`, or `unanchored`. */
+  key: string;
+  label: string;
+  turnKey: string | null;
+  turnOrdinal: number | null;
+  anchorTurnId: string | null;
+  openTurn: TurnOpenTarget | null;
+  count: number;
+  images: ImageRow[];
+}
+
+/** Turn containing a boundary or row id (null when not loaded). */
+export function turnForAnchor(turns: readonly TurnVM[], anchorId: string | null | undefined): TurnVM | null {
+  if (!anchorId) return null;
+  for (const turn of turns) {
+    if (turn.boundary?.id === anchorId) return turn;
+    if (turn.rows.some((row) => row.id === anchorId)) return turn;
+  }
+  return null;
+}
+
+/**
+ * Group images into turn sections by `anchor_turn_id` matched against turn
+ * boundary and row ids. Unmatched anchors form `anchor:<id>` groups after
+ * turns; unanchored images form `unanchored`, always last.
+ */
+export function groupImagesByTurn(
+  images: readonly ImageRow[],
+  turns: readonly TurnVM[],
+): MediaTurnGroup[] {
+  const rowTurn = new Map<string, { turn: TurnVM; order: number }>();
+  turns.forEach((turn, order) => {
+    if (turn.boundary && !rowTurn.has(turn.boundary.id)) {
+      rowTurn.set(turn.boundary.id, { turn, order });
+    }
+    for (const row of turn.rows) {
+      if (!rowTurn.has(row.id)) rowTurn.set(row.id, { turn, order });
+    }
+  });
+
+  interface WorkingGroup {
+    group: MediaTurnGroup;
+    turnOrder: number;
+  }
+  const working = new Map<string, WorkingGroup>();
+
+  function ensure(entry: WorkingGroup): WorkingGroup {
+    const existing = working.get(entry.group.key);
+    if (existing) return existing;
+    working.set(entry.group.key, entry);
+    return entry;
+  }
+
+  for (const image of sortImages(images)) {
+    const anchor = image.anchor_turn_id && image.anchor_turn_id.length > 0 ? image.anchor_turn_id : null;
+    if (anchor) {
+      const matched = rowTurn.get(anchor);
+      if (matched) {
+        const key = `turn:${matched.turn.key}`;
+        const entry = ensure({
+          turnOrder: matched.order,
+          group: {
+            key,
+            label: `Turn ${matched.turn.turnOrdinal}`,
+            turnKey: matched.turn.key,
+            turnOrdinal: matched.turn.turnOrdinal,
+            anchorTurnId: anchor,
+            openTurn: { rowId: anchor, turnOrdinal: matched.turn.turnOrdinal },
+            count: 0,
+            images: [],
+          },
+        });
+        entry.group.images.push(image);
+        continue;
+      }
+      const anchorKey = `anchor:${anchor}`;
+      const entry = ensure({
+        turnOrder: Number.POSITIVE_INFINITY,
+        group: {
+          key: anchorKey,
+          label: `Anchored to ${anchor}`,
+          turnKey: null,
+          turnOrdinal: null,
+          anchorTurnId: anchor,
+          openTurn: null,
+          count: 0,
+          images: [],
+        },
+      });
+      entry.group.images.push(image);
+      continue;
+    }
+    const entry = ensure({
+      turnOrder: Number.POSITIVE_INFINITY,
+      group: {
+        key: 'unanchored',
+        label: 'Unanchored images',
+        turnKey: null,
+        turnOrdinal: null,
+        anchorTurnId: null,
+        openTurn: null,
+        count: 0,
+        images: [],
+      },
+    });
+    entry.group.images.push(image);
+  }
+
+  const ranked = [...working.values()].map((entry) => {
+    const sorted = sortImages(entry.group.images);
+    return {
+      turnOrder: entry.turnOrder,
+      group: { ...entry.group, images: sorted, count: sorted.length },
+    };
+  });
+  const rank = (group: MediaTurnGroup): number =>
+    group.key === 'unanchored' ? 2 : group.openTurn ? 0 : 1;
+  ranked.sort((a, b) => {
+    const ra = rank(a.group);
+    const rb = rank(b.group);
+    if (ra !== rb) return ra - rb;
+    if (ra === 0 && a.turnOrder !== b.turnOrder) return a.turnOrder - b.turnOrder;
+    return compareId(a.group.key, b.group.key);
+  });
+  return ranked.map((entry) => entry.group);
+}
+
+// --- Anchor options / labels --------------------------------------------------------------
+
+export const ANCHOR_DETACHED_VALUE = '__detached__';
+
+export interface AnchorOption {
+  value: string;
+  label: string;
+}
+
+/** Boundary turn row options for the inspector anchor select (in turn order). */
+export function buildAnchorOptions(turns: readonly TurnVM[]): AnchorOption[] {
+  const options: AnchorOption[] = [];
+  const seen = new Set<string>();
+  for (const turn of turns) {
+    const boundary = turn.boundary;
+    if (!boundary || seen.has(boundary.id)) continue;
+    seen.add(boundary.id);
+    options.push({ value: boundary.id, label: `Turn ${turn.turnOrdinal} (${boundary.id})` });
+  }
+  return options;
+}
+
+/** Human label for a current anchor: matched turn label, raw id, or Detached. */
+export function anchorLabel(turns: readonly TurnVM[], anchorId: string | null | undefined): string {
+  if (!anchorId) return 'Detached';
+  const turn = turnForAnchor(turns, anchorId);
+  return turn ? `Turn ${turn.turnOrdinal}` : anchorId;
+}
+
+export function anchorSelectionValue(anchorId: string | null | undefined): string {
+  return anchorId && anchorId.length > 0 ? anchorId : ANCHOR_DETACHED_VALUE;
+}
+
+export function anchorFromSelection(selection: string | null | undefined): string | null {
+  if (!selection || selection === ANCHOR_DETACHED_VALUE) return null;
+  return selection;
+}
+
+// --- Move neighbor options ----------------------------------------------------------------
+
+export interface MoveNeighborOption {
+  /** Select value `${kind}:${id}`. */
+  value: string;
+  kind: 'row' | 'image';
+  id: string;
+  label: string;
+}
+
+export interface MoveNeighborRef {
+  kind: 'row' | 'image';
+  id: string;
+}
+
+function snippet(text: string | null | undefined, max: number): string {
+  const normalized = (text ?? '').replace(/\s+/g, ' ').trim();
+  if (normalized.length === 0) return '';
+  return normalized.length > max ? `${normalized.slice(0, max - 1)}...` : normalized;
+}
+
+export function moveNeighborValue(kind: 'row' | 'image', id: string): string {
+  return `${kind}:${id}`;
+}
+
+/**
+ * Neighbor options for the inspector move select: other images (sorted by
+ * position) followed by all boundary/row ids in position order. The self
+ * image is excluded.
+ */
+export function buildMoveNeighborOptions(
+  images: readonly ImageRow[],
+  turns: readonly TurnVM[],
+  excludeImageId: string,
+): MoveNeighborOption[] {
+  const options: MoveNeighborOption[] = [];
+  for (const image of sortImages(images)) {
+    if (image.id === excludeImageId) continue;
+    const prompt = snippet(image.prompt, 40);
+    options.push({
+      value: moveNeighborValue('image', image.id),
+      kind: 'image',
+      id: image.id,
+      label: `Image ${image.id}${prompt ? ` - ${prompt}` : ''}`,
+    });
+  }
+  const rows: { row: TurnVM['rows'][number]; ordinal: number }[] = [];
+  const seen = new Set<string>();
+  for (const turn of turns) {
+    if (turn.boundary && !seen.has(turn.boundary.id)) {
+      seen.add(turn.boundary.id);
+      rows.push({ row: turn.boundary, ordinal: turn.turnOrdinal });
+    }
+    for (const row of turn.rows) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      rows.push({ row, ordinal: turn.turnOrdinal });
+    }
+  }
+  rows.sort((a, b) =>
+    a.row.position !== b.row.position ? a.row.position - b.row.position : compareId(a.row.id, b.row.id),
+  );
+  for (const entry of rows) {
+    const text = snippet(entry.row.text, 32);
+    options.push({
+      value: moveNeighborValue('row', entry.row.id),
+      kind: 'row',
+      id: entry.row.id,
+      label: `Row ${entry.row.id} (Turn ${entry.ordinal})${text ? ` - ${text}` : ''}`,
+    });
+  }
+  return options;
+}
+
+export function parseMoveNeighborValue(value: string | null | undefined): MoveNeighborRef | null {
+  if (!value) return null;
+  const separator = value.indexOf(':');
+  if (separator <= 0) return null;
+  const kind = value.slice(0, separator);
+  const id = value.slice(separator + 1);
+  if ((kind !== 'row' && kind !== 'image') || id.length === 0) return null;
+  return { kind, id };
+}
+
+// --- Lightbox zoom/pan --------------------------------------------------------------------
+
+export const MEDIA_MIN_ZOOM = 1;
+export const MEDIA_MAX_ZOOM = 8;
+export const MEDIA_ZOOM_STEP = 1.25;
+export const MEDIA_PAN_LIMIT_PER_ZOOM = 240;
+
+export function clampZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return MEDIA_MIN_ZOOM;
+  return Math.min(MEDIA_MAX_ZOOM, Math.max(MEDIA_MIN_ZOOM, zoom));
+}
+
+/** Step zoom in (delta > 0) or out (delta < 0) by the 1.25 factor, clamped. */
+export function nextZoom(zoom: number, delta: number): number {
+  const base = clampZoom(zoom);
+  if (!Number.isFinite(delta) || delta === 0) return base;
+  return clampZoom(delta > 0 ? base * MEDIA_ZOOM_STEP : base / MEDIA_ZOOM_STEP);
+}
+
+/** Clamp pan offsets; zoom 1 always resets to zero. */
+export function clampPan(x: number, y: number, zoom: number): { x: number; y: number } {
+  const clampedZoom = clampZoom(zoom);
+  if (clampedZoom <= MEDIA_MIN_ZOOM) return { x: 0, y: 0 };
+  const limit = (clampedZoom - MEDIA_MIN_ZOOM) * MEDIA_PAN_LIMIT_PER_ZOOM;
+  const clampAxis = (value: number): number => {
+    if (!Number.isFinite(value)) return 0;
+    return Math.min(limit, Math.max(-limit, value));
+  };
+  return { x: clampAxis(x), y: clampAxis(y) };
+}
+
+// --- Regenerate overrides -----------------------------------------------------------------
+
+export interface RegenerateDraft {
+  prompt: string;
+  negative: string;
+  focus: string;
+  width: string;
+  height: string;
+  seed: string;
+  steps: string;
+  cfg: string;
+}
+
+export type RegenerateNumericField = 'width' | 'height' | 'seed' | 'steps' | 'cfg';
+
+export interface RegenerateValidation {
+  ok: boolean;
+  overrides: JsonObject;
+  errors: Partial<Record<RegenerateNumericField, string>>;
+}
+
+/** Inspector regenerate draft: metadata prefilled from the image, numerics inherit (empty). */
+export function regenDraftFromImage(image: Pick<ImageRow, 'prompt' | 'negative' | 'focus'>): RegenerateDraft {
+  return {
+    prompt: image.prompt,
+    negative: image.negative,
+    focus: image.focus,
+    width: '',
+    height: '',
+    seed: '',
+    steps: '',
+    cfg: '',
+  };
+}
+
+type ParsedNumber = { kind: 'empty' } | { kind: 'invalid' } | { kind: 'value'; value: number };
+
+function parseNumberInput(raw: string): ParsedNumber {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return { kind: 'empty' };
+  if (!/^-?\d+(?:\.\d+)?$/.test(trimmed)) return { kind: 'invalid' };
+  const value = Number(trimmed);
+  if (!Number.isFinite(value)) return { kind: 'invalid' };
+  return { kind: 'value', value };
+}
+
+interface NumericSpec {
+  field: RegenerateNumericField;
+  integer: boolean;
+  allowZero: boolean;
+  error: string;
+}
+
+const NUMERIC_SPECS: readonly NumericSpec[] = [
+  { field: 'width', integer: true, allowZero: false, error: 'Width must be a positive whole number' },
+  { field: 'height', integer: true, allowZero: false, error: 'Height must be a positive whole number' },
+  { field: 'seed', integer: true, allowZero: true, error: 'Seed must be a non-negative whole number' },
+  { field: 'steps', integer: true, allowZero: false, error: 'Steps must be a positive whole number' },
+  { field: 'cfg', integer: false, allowZero: false, error: 'CFG must be a positive number' },
+];
+
+/**
+ * Build `image.regenerate` overrides from the inspector draft. Metadata is
+ * always included; empty numeric inputs inherit (omitted); invalid numerics
+ * produce per-field errors.
+ */
+export function buildRegenerateOverrides(draft: RegenerateDraft): RegenerateValidation {
+  const errors: Partial<Record<RegenerateNumericField, string>> = {};
+  const overrides: JsonObject = {
+    prompt: draft.prompt,
+    negative: draft.negative,
+    focus: draft.focus,
+  };
+  for (const spec of NUMERIC_SPECS) {
+    const raw = draft[spec.field] ?? '';
+    if (raw.trim().length === 0) continue;
+    const parsed = parseNumberInput(raw);
+    if (parsed.kind === 'empty') continue;
+    if (parsed.kind === 'invalid') {
+      errors[spec.field] = spec.error;
+      continue;
+    }
+    if (spec.integer && !Number.isInteger(parsed.value)) {
+      errors[spec.field] = spec.error;
+      continue;
+    }
+    if (spec.allowZero ? parsed.value < 0 : parsed.value <= 0) {
+      errors[spec.field] = spec.error;
+      continue;
+    }
+    overrides[spec.field] = parsed.value;
+  }
+  return { ok: Object.keys(errors).length === 0, overrides, errors };
+}

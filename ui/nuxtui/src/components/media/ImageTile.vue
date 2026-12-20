@@ -1,0 +1,155 @@
+<script setup lang="ts">
+// Single aspect-preserving image tile shared by the chat.media panel and the
+// timeline media card. Ready images optionally open the lightbox; missing
+// bytes show a placeholder with a cache-busting retry; queued/generating show
+// a skeleton; error/cancelled render their status text. Bytes stay on the
+// server through chat.imageUrl.
+import { computed, watch } from 'vue';
+import UAlert from '@nuxt/ui/components/Alert.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import { useImageLoadState } from '@/composables/use-image-load-state';
+import { icons } from '@/design/icons';
+import { useChatStore } from '@/stores';
+import type { ImageRow } from '@/stores';
+import {
+  aspectRatio,
+  imageAriaLabel,
+  imageErrorLabel,
+  isImageActive,
+  statusLabel,
+} from './media-helpers';
+
+const props = withDefaults(
+  defineProps<{
+    image: ImageRow;
+    chatId?: string | null;
+    openable?: boolean;
+    /** Optional preview height cap (timeline cards keep fixed preview height). */
+    maxHeight?: string;
+  }>(),
+  { chatId: null, openable: false, maxHeight: '' },
+);
+
+const emit = defineEmits<{ open: [image: ImageRow] }>();
+
+const chat = useChatStore();
+
+const resolvedChatId = computed<string | null>(() => props.chatId ?? chat.activeChatId ?? null);
+const baseUrl = computed<string | null>(() => chat.imageUrl(props.image, resolvedChatId.value));
+const { src, loaded, failed, onLoad, onError, retry: retryLoad } = useImageLoadState({
+  imageId: () => props.image.id,
+  status: () => props.image.status,
+  chatId: () => resolvedChatId.value,
+  baseUrl: () => baseUrl.value,
+});
+
+const active = computed(() => isImageActive(props.image));
+const ariaLabel = computed(() => imageAriaLabel(props.image));
+const errorLabel = computed(() => imageErrorLabel(props.image));
+const frameStyle = computed<Record<string, string>>(() => ({
+  aspectRatio: aspectRatio(props.image),
+  ...(props.maxHeight ? { maxHeight: props.maxHeight } : {}),
+}));
+
+function open(): void {
+  if (!props.openable || failed.value || !src.value || props.image.status !== 'ready') return;
+  emit('open', props.image);
+}
+</script>
+
+<template>
+  <div
+    class="relative w-full overflow-hidden rounded-md border border-default bg-muted"
+    :style="frameStyle"
+    :data-image-tile="image.id"
+    :data-image-status="image.status"
+  >
+    <template v-if="image.status === 'ready'">
+      <button
+        v-if="openable && !failed && src"
+        type="button"
+        class="absolute inset-0 flex h-full w-full cursor-zoom-in items-center justify-center p-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        :aria-label="`Open in lightbox: ${ariaLabel}`"
+        @click="open"
+      >
+        <img
+          :src="src"
+          :alt="ariaLabel"
+          loading="lazy"
+          draggable="false"
+          class="block h-full w-full object-contain"
+          :class="loaded ? '' : 'opacity-0'"
+          @load="onLoad"
+          @error="onError"
+        />
+        <USkeleton v-if="!loaded" class="absolute inset-0" />
+      </button>
+      <div v-else-if="!failed && src" class="absolute inset-0 flex items-center justify-center">
+        <img
+          :src="src"
+          :alt="ariaLabel"
+          loading="lazy"
+          draggable="false"
+          class="block h-full w-full object-contain"
+          :class="loaded ? '' : 'opacity-0'"
+          @load="onLoad"
+          @error="onError"
+        />
+        <USkeleton v-if="!loaded" class="absolute inset-0" />
+      </div>
+      <div
+        v-else
+        class="absolute inset-0 flex flex-col items-center justify-center gap-1 p-2 text-center"
+        data-image-missing
+      >
+        <span class="text-meta text-muted">Image unavailable</span>
+        <UButton
+          :icon="icons.refreshCw"
+          label="Retry"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          data-image-retry
+          @click="retryLoad"
+         class="min-h-11 min-w-11"/>
+      </div>
+    </template>
+
+    <div
+      v-else-if="active"
+      class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-2"
+      role="status"
+      data-image-active
+    >
+      <USkeleton class="h-12 w-24" />
+      <span class="text-meta text-muted">{{ statusLabel(image.status) }}</span>
+    </div>
+
+    <div
+      v-else-if="image.status === 'error'"
+      class="absolute inset-0 flex items-center justify-center p-2"
+      role="alert"
+      data-image-error
+    >
+      <UAlert color="error" variant="subtle" :title="errorLabel" />
+    </div>
+
+    <div
+      v-else-if="image.status === 'cancelled'"
+      class="absolute inset-0 flex items-center justify-center p-2 text-center"
+      role="status"
+      data-image-cancelled
+    >
+      <span class="text-meta text-muted">Image was cancelled.</span>
+    </div>
+
+    <div
+      v-else
+      class="absolute inset-0 flex items-center justify-center p-2 text-center"
+      role="status"
+    >
+      <span class="text-meta text-muted">{{ statusLabel(image.status) }}</span>
+    </div>
+  </div>
+</template>

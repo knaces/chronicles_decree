@@ -1,6 +1,6 @@
 # Nuxt UI project docs (`ui/nuxtui/`)
 
-Proposed design seed for the Nuxt UI sister UI project (status: planning; not yet scaffolded).
+Design and behavior contracts for the Nuxt UI sister UI project (theme id `nuxtui`, served at `/nuxtui/`).
 - [functional-spec.md](functional-spec.md) - behavior contracts by surface (library-agnostic).
 - [information-architecture.md](information-architecture.md) - destinations, routes, shell chrome layers, surface registry/hosts.
 - [surface-composition.md](surface-composition.md) - per-surface region composition, ownership/duplication matrix, placement audit.
@@ -10,4 +10,4 @@ Proposed design seed for the Nuxt UI sister UI project (status: planning; not ye
 Standards (skeleton, line budgets, ASCII, present tense): [../../../docs/AGENTS.md](../../../docs/AGENTS.md).
 Server contracts live in [../../../server/docs/index.md](../../../server/docs/index.md); link, never duplicate.
 UI-project convention: [../../AGENTS.md](../../AGENTS.md).
-Roadmap and approval gates: [../../../docs/plans/nuxtui-rebuild.md](../../../docs/plans/nuxtui-rebuild.md).
+Roadmap and approval gates: [../../../docs/plans/nuxtui-rebuild.md](../../../docs/plans/nuxtui-rebuild.md), [../../../docs/plans/nuxtui-remediation-2.md](../../../docs/plans/nuxtui-remediation-2.md).

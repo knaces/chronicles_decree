@@ -237,6 +237,164 @@ func TestEventLogRollupStreamReplayAndTerminal(t *testing.T) {
 	}
 }
 
+func TestReasoningRollupCoalesceFlushAndClear(t *testing.T) {
+	gate := newGateRunner(false)
+	defer gate.releaseAll()
+	env := newTestEnv(t, envConfig{textRun: gate.run, deltaFlush: 15 * time.Millisecond})
+	ctx := context.Background()
+	chatID := env.newChat("reasoning")
+	res := env.mustSubmit(SubmitRequest{Owner: chatOwner(chatID), Type: "send", Payload: json.RawMessage(`{"text":"hi"}`), IdempotencyKey: "rs1"})
+	env.waitFor("job started", func() bool { return gate.count() == 1 })
+	jobID := res.JobID
+	j := env.jobPointer(jobID)
+	if j == nil {
+		t.Fatal("job missing from manager")
+	}
+
+	j.emit("start", StartPayload{
+		JobID: jobID, ActionID: res.Action.ID, ChatID: chatID, Operation: "send",
+		Stages: []StageSpec{{Stage: "main", Kind: "primary", Role: "assistant", Position: 1000}},
+	})
+	j.emitReasoning("main", "think ")
+	j.emitReasoning("main", "more")
+	env.waitFor("reasoning flushed", func() bool { return len(env.jobLog(jobID)) >= 2 })
+	log := env.jobLog(jobID)
+	if len(log) != 2 || log[1].seq != 2 || log[1].event != "reasoning" {
+		t.Fatalf("log after reasoning coalesce = %+v", log)
+	}
+	var rp ReasoningPayload
+	decodeInto(t, log[1].data, &rp)
+	if rp.Stage != "main" || rp.Sequence != 1 || rp.Text != "think more" {
+		t.Fatalf("reasoning payload = %+v", rp)
+	}
+	env.mgr.mu.Lock()
+	snap := env.mgr.buildSnapshotLocked(j)
+	env.mgr.mu.Unlock()
+	if snap.Reasoning["main"] != "think more" {
+		t.Fatalf("snapshot reasoning = %+v", snap.Reasoning)
+	}
+	if _, ok := snap.Provisional["main"]; ok {
+		t.Fatalf("reasoning leaked into provisional: %+v", snap.Provisional)
+	}
+
+	// Visible delta sequence starts at 1 independently of reasoning.
+	j.emitDelta("main", "hi")
+	env.waitFor("delta flushed", func() bool { return len(env.jobLog(jobID)) >= 3 })
+	log = env.jobLog(jobID)
+	var dp DeltaPayload
+	decodeInto(t, log[2].data, &dp)
+	if dp.Stage != "main" || dp.Sequence != 1 || dp.Text != "hi" {
+		t.Fatalf("delta payload = %+v", dp)
+	}
+
+	// Pending reasoning + delta flush before stage terminal, reasoning first.
+	j.emitReasoning("main", " tail")
+	j.emitDelta("main", "!")
+	j.emitStageTerminal("main", "done", "", "")
+	log = env.jobLog(jobID)
+	wantNames := []string{"start", "reasoning", "delta", "reasoning", "delta", "stage"}
+	if len(log) != len(wantNames) {
+		t.Fatalf("log after terminal flush = %+v", log)
+	}
+	for i, want := range wantNames {
+		if log[i].seq != int64(i+1) || log[i].event != want {
+			t.Fatalf("event %d = seq %d %s, want seq %d %s", i, log[i].seq, log[i].event, i+1, want)
+		}
+	}
+	decodeInto(t, log[3].data, &rp)
+	if rp.Stage != "main" || rp.Sequence != 2 || rp.Text != " tail" {
+		t.Fatalf("second reasoning = %+v", rp)
+	}
+	decodeInto(t, log[4].data, &dp)
+	if dp.Stage != "main" || dp.Sequence != 2 || dp.Text != "!" {
+		t.Fatalf("second delta = %+v", dp)
+	}
+	env.mgr.mu.Lock()
+	snap = env.mgr.buildSnapshotLocked(j)
+	env.mgr.mu.Unlock()
+	if _, ok := snap.Reasoning["main"]; ok {
+		t.Fatalf("stage terminal did not clear reasoning: %+v", snap.Reasoning)
+	}
+	if _, ok := snap.Provisional["main"]; ok {
+		t.Fatalf("stage terminal did not clear provisional: %+v", snap.Provisional)
+	}
+
+	// Commit flushes pending reasoning first, then clears reasoning for its stage.
+	j.emitReasoning("s2", "scratch")
+	j.emitCommit("s2", nil)
+	log = env.jobLog(jobID)
+	lastTwo := log[len(log)-2:]
+	if lastTwo[0].event != "reasoning" || lastTwo[1].event != "commit" {
+		t.Fatalf("commit ordering = %+v", lastTwo)
+	}
+	env.mgr.mu.Lock()
+	snap = env.mgr.buildSnapshotLocked(j)
+	env.mgr.mu.Unlock()
+	if _, ok := snap.Reasoning["s2"]; ok {
+		t.Fatalf("commit did not clear reasoning: %+v", snap.Reasoning)
+	}
+
+	// Per-stage reasoning sequences are independent.
+	j.emitReasoning("party:p1", "a")
+	j.flushDeltas()
+	j.emitReasoning("party:p2", "b")
+	j.flushDeltas()
+	j.emitReasoning("party:p1", "c")
+	j.flushDeltas()
+	log = env.jobLog(jobID)
+	got := make([]ReasoningPayload, 0)
+	for _, ev := range log {
+		if ev.event != "reasoning" {
+			continue
+		}
+		var p ReasoningPayload
+		decodeInto(t, ev.data, &p)
+		got = append(got, p)
+	}
+	if len(got) < 3 {
+		t.Fatalf("reasoning events = %+v", got)
+	}
+	tail := got[len(got)-3:]
+	if tail[0].Stage != "party:p1" || tail[0].Sequence != 1 ||
+		tail[1].Stage != "party:p2" || tail[1].Sequence != 1 ||
+		tail[2].Stage != "party:p1" || tail[2].Sequence != 2 {
+		t.Fatalf("per-stage reasoning sequences = %+v", tail)
+	}
+
+	// Live snapshot carries reasoning for an unterminated stage; terminal
+	// snapshot never contains reasoning.
+	j.emitReasoning("ghost", "unterminated")
+	j.flushDeltas()
+	env.mgr.mu.Lock()
+	snap = env.mgr.buildSnapshotLocked(j)
+	env.mgr.mu.Unlock()
+	if snap.Reasoning["ghost"] != "unterminated" {
+		t.Fatalf("live ghost reasoning snapshot = %+v", snap.Reasoning)
+	}
+	gate.release(0)
+	env.waitFor("job done", func() bool {
+		act, err := env.mgr.GetAction(ctx, chatOwner(chatID), res.Action.ID)
+		return err == nil && act.State == stateDone
+	})
+	ts, err := env.mgr.OpenJobStream(ctx, jobID, 0)
+	if err != nil {
+		t.Fatalf("OpenJobStream terminal: %v", err)
+	}
+	seq, ev, data := mustRead(t, env, ts)
+	if ev != "snapshot" {
+		t.Fatalf("terminal snapshot first event = %s", ev)
+	}
+	var tsSnap SnapshotPayload
+	decodeInto(t, data, &tsSnap)
+	if tsSnap.State != stateDone || tsSnap.LastSeq != seq {
+		t.Fatalf("terminal snapshot state/seq = %s/%d, want done/%d", tsSnap.State, tsSnap.LastSeq, seq)
+	}
+	if len(tsSnap.Reasoning) != 0 {
+		t.Fatalf("terminal snapshot reasoning = %+v, want none", tsSnap.Reasoning)
+	}
+	ts.Close()
+}
+
 func TestDeltaRetractRunesAndFlushOrder(t *testing.T) {
 	gate := newGateRunner(false)
 	defer gate.releaseAll()

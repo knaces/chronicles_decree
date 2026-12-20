@@ -1,0 +1,2111 @@
+import { defineStore } from 'pinia';
+import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
+import { useDebounceFn } from '@vueuse/core';
+import { useObservable } from '@vueuse/rxjs';
+import { BehaviorSubject, of, switchMap, startWith, map } from 'rxjs';
+import { sync } from '@/sync';
+import type { ActionSubmitResult, ChatState, OutboxRow } from '@/sync';
+import type {
+  ChatDoc,
+  DraftDoc,
+  ExtensionDoc,
+  ImageDoc,
+  JobDoc,
+  LiveDoc,
+  RecordDoc,
+  RowDoc,
+} from '@/sync';
+import type { JsonObject } from '../contracts/common';
+import { routePath } from '../contracts/endpoints';
+import type {
+  AttemptErrorResponse,
+  Chat,
+  ChatBranchRequestStrict,
+  ChatImageAnchorRequestStrict,
+  ChatImageMoveRequestStrict,
+  ChatImageUpdateRequestStrict,
+  ChatRowDeleteRangeRequestStrict,
+  ChatRowDeleteRequestStrict,
+  ChatRowEditRequestStrict,
+  ChatRowMoveRequestStrict,
+  ChatSearchHit,
+  ChatSettings,
+  ChatSettingsPatchRequestStrict,
+  ChatStage,
+  CommandsResult,
+  ExtensionRecordView,
+  Party,
+  PartyPutRequestStrict,
+  PromptContextResponse,
+  PromptPayloadRequestStrict,
+  PromptPayloadResponse,
+} from '../contracts/wire.generated';
+import {
+  buildContinuePayload,
+  buildGenerateReplyPayload,
+  buildPartyPayload,
+  buildRegeneratePartyPayload,
+  buildRegeneratePrimaryPayload,
+  buildRegenerateTurnPayload,
+  buildSendPayload,
+  canContinueTail,
+  canGenerateReply as canGenerateReplyTail,
+  chatSettingValue,
+  clampGreetingIndex,
+  classifyPendingSendOutbox,
+  computeTailState,
+  deriveComposerBusy,
+  deriveComposerState,
+  evaluateDraftAfterSend,
+  greetingVariants,
+  isGreetingBoundary,
+  isTextJobKind,
+  normalizeChatActionError,
+  pendingSendFromOutboxRow,
+  projectTurns,
+  searchQueryParams,
+  stepGreetingIndex,
+  stepVariantIndex,
+  variantsForRow,
+} from './chat-core';
+import type {
+  ComposerBusy,
+  ComposerSendState,
+  ComposerState,
+  ConnectionValidity,
+  ImageRow,
+  Row,
+  TailState,
+  TurnAnchor,
+  TurnVM,
+} from './chat-core';
+import { toUiError } from './helpers';
+import { prefixedId } from '@/shared/ids';
+import { markBounded, pruneAbsent } from '@/shared/dedupe';
+import { useChatsStore } from './chats';
+import { useHealthStore } from './health';
+import { runStoreMutation } from './mutation';
+import { createEchoGuard } from './persistence';
+import { useSessionStore } from './session';
+import { CHAT_CONNECTION_ROLE, useSettingsStore } from './settings';
+import type { ActionResult, ChatHealth, SendResult, UiError } from './types';
+
+// Active chat store: canonical rows/images/live/jobs projected into turns and
+// the live overlay, composer/draft state, context usage, and guarded actions.
+// All shared data is read reactively from the Dexie mirror via sync
+// observables; switching chats swaps one observable pipeline (old
+// subscriptions are unsubscribed).
+
+interface PendingSend {
+  messageKey: string;
+  chatId: string;
+  /** Exact attempt text (draft is cleared/restored relative to this). */
+  text: string;
+  createdAt: number;
+}
+
+interface DraftEmission {
+  chatId: string | null;
+  doc: DraftDoc | undefined;
+}
+
+export interface JobErrorNotice {
+  jobId: string;
+  message: string;
+  code: string | null;
+  requestId: string | null;
+  retryAttempt: number;
+  attemptErrors: AttemptErrorResponse[];
+  job: JobDoc;
+}
+
+export type ComposerPhase =
+  | 'idle'
+  | 'sending'
+  | 'running'
+  | 'stopping'
+  | 'stop_and_send_pending';
+
+/** Media paging/refresh/resync operation tracked for retry routing. */
+export type MediaErrorOp = 'older' | 'refresh' | 'resync';
+
+export type TurnRef = TurnVM | TurnAnchor | string | null | undefined;
+
+export const useChatStore = defineStore('chat', () => {
+  const health = useHealthStore();
+  const settingsStore = useSettingsStore();
+
+  // --- Active chat + observable pipeline ------------------------------------
+
+  const chatId$ = new BehaviorSubject<string | null>(null);
+  const activeChatId = ref<string | null>(null);
+
+  const loading = ref(false);
+  const error = ref<UiError | null>(null);
+  const actionError = ref<UiError | null>(null);
+  const commandError = ref<UiError | null>(null);
+  const outOfSync = ref(false);
+  const resyncNeeded = ref(false);
+  const resyncing = ref(false);
+  const rowErrors = ref<Record<string, string>>({});
+  const saving = ref<Record<string, boolean>>({});
+  const olderRowsLoading = ref(false);
+  const olderImagesLoading = ref(false);
+  // Media-scoped error + last media op (MediaPanel reads only these, never
+  // generic chat.error; loadOlder/refreshActive stay media-only while generic
+  // resyncChat also keeps chat.error for its chat-snapshot consumers).
+  const lastMediaError = ref<UiError | null>(null);
+  const lastMediaErrorOp = ref<MediaErrorOp | null>(null);
+
+  const chatDocObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id
+          ? sync.observeChat(id).pipe(startWith(undefined as ChatDoc | undefined))
+          : of(undefined as ChatDoc | undefined),
+      ),
+    ),
+    {
+      initialValue: undefined as ChatDoc | undefined,
+      onError: (err: unknown) => {
+        error.value = toUiError(err);
+      },
+    },
+  );
+  const rowsObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id ? sync.observeChatRows(id).pipe(startWith([] as RowDoc[])) : of([] as RowDoc[]),
+      ),
+    ),
+    { initialValue: [] as RowDoc[] },
+  );
+  const imagesObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id ? sync.observeChatImages(id).pipe(startWith([] as ImageDoc[])) : of([] as ImageDoc[]),
+      ),
+    ),
+    { initialValue: [] as ImageDoc[] },
+  );
+  const liveObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id ? sync.observeLiveForChat(id).pipe(startWith([] as LiveDoc[])) : of([] as LiveDoc[]),
+      ),
+    ),
+    { initialValue: [] as LiveDoc[] },
+  );
+  const jobsObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id ? sync.observeChatJobs(id).pipe(startWith([] as JobDoc[])) : of([] as JobDoc[]),
+      ),
+    ),
+    { initialValue: [] as JobDoc[] },
+  );
+  const stagesObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id
+          ? sync
+              .observeRecord<ChatStage[]>('chat_stages', id)
+              .pipe(startWith(undefined as RecordDoc<ChatStage[]> | undefined))
+          : of(undefined as RecordDoc<ChatStage[]> | undefined),
+      ),
+    ),
+    {
+      initialValue: undefined as RecordDoc<ChatStage[]> | undefined,
+      onError: (err: unknown) => {
+        error.value = toUiError(err);
+      },
+    },
+  );
+  const draftEmissionObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id
+          ? sync.observeDraft(id).pipe(
+              map((doc): DraftEmission => ({ chatId: id, doc })),
+              startWith({ chatId: id, doc: undefined } as DraftEmission),
+            )
+          : of({ chatId: null, doc: undefined } as DraftEmission),
+      ),
+    ),
+    { initialValue: { chatId: null, doc: undefined } as DraftEmission },
+  );
+  const outboxObs = useObservable(sync.observeOutbox(), {
+    initialValue: [] as OutboxRow[],
+    onError: (err: unknown) => {
+      error.value = toUiError(err);
+    },
+  });
+  const outboxRows = computed(() => outboxObs.value ?? []);
+
+  // --- Canonical + derived projections --------------------------------------
+
+  /** Active chat document (summary/info + settings snapshot) or null. */
+  const chat = computed<ChatDoc | null>(() => chatDocObs.value ?? null);
+  const settings = computed<ChatSettings | null>(() => chat.value?.settings ?? null);
+  const rows = computed<Row[]>(() => rowsObs.value ?? []);
+  const images = computed<ImageRow[]>(() => imagesObs.value ?? []);
+  const liveDocs = computed<LiveDoc[]>(() => liveObs.value ?? []);
+  const chatJobs = computed<JobDoc[]>(() => jobsObs.value ?? []);
+  const stages = computed<ChatStage[]>(() => stagesObs.value?.data ?? []);
+
+  const hasMoreRows = computed(() => chat.value?.has_more_rows ?? false);
+  const hasMoreImages = computed(() => chat.value?.has_more_images ?? false);
+
+  /** Turns = canonical rows grouped by boundary + live stage overlay + overlay stages. */
+  const turns = computed<TurnVM[]>(() => projectTurns(rows.value, liveDocs.value, stages.value));
+  const currentTurn = computed<TurnVM | null>(() => {
+    const list = turns.value;
+    return list.length > 0 ? list[list.length - 1] ?? null : null;
+  });
+  const tailRows = computed<Row[]>(() => currentTurn.value?.tailRows ?? []);
+  const tailState = computed<TailState>(() =>
+    computeTailState(rows.value, turns.value, liveDocs.value),
+  );
+
+  /** Greeting swipe variants from chat settings values. */
+  const greetingList = computed<string[]>(() => greetingVariants(settings.value));
+  const greetingIndex = computed<number>(() => {
+    const raw = chatSettingValue(settings.value, 'greeting_index');
+    return clampGreetingIndex(
+      typeof raw === 'number' ? raw : 0,
+      greetingList.value.length,
+    );
+  });
+  const currentGreeting = computed<string>(() => greetingList.value[greetingIndex.value] ?? '');
+
+  function variantsForTurnRow(turn: TurnVM, rowId: string) {
+    return variantsForRow(turn, rowId);
+  }
+
+  /** R1/R6 stage candidate select/remove (type-checked through the store). */
+  function nextVariantIndex(rowId: string, delta: -1 | 1): number | null {
+    const turn = turns.value.find((candidate) =>
+      candidate.tailRows.some((row) => row.id === rowId),
+    );
+    if (!turn) return null;
+    const info = variantsForRow(turn, rowId);
+    if (!info) return null;
+    return stepVariantIndex(info, delta);
+  }
+
+  async function selectStageCandidate(stage: string, index: number): Promise<boolean> {
+    const id = activeChatId.value;
+    if (!id) return false;
+    actionError.value = null;
+    const fail = (ui: UiError): void => {
+      const normalized = normalizeChatActionError(ui);
+      actionError.value = normalized;
+      health.noteError(normalized);
+      if (normalized.status === 409) void resyncChat();
+    };
+    const result = await runStoreMutation(
+      () => sync.chats.selectStage(id, stage, { index }),
+      { onError: fail, onConflict: fail },
+    );
+    return result.ok;
+  }
+
+  async function removeStageCandidate(stage: string, index: number): Promise<boolean> {
+    const id = activeChatId.value;
+    if (!id) return false;
+    actionError.value = null;
+    const fail = (ui: UiError): void => {
+      const normalized = normalizeChatActionError(ui);
+      actionError.value = normalized;
+      health.noteError(normalized);
+      if (normalized.status === 409) void resyncChat();
+    };
+    const result = await runStoreMutation(
+      () => sync.chats.removeStageCandidate(id, stage, { index }),
+      { onError: fail, onConflict: fail },
+    );
+    return result.ok;
+  }
+
+  async function flushChatStages(): Promise<boolean> {
+    const id = activeChatId.value;
+    if (!id) return false;
+    const fail = (ui: UiError): void => {
+      const normalized = normalizeChatActionError(ui);
+      actionError.value = normalized;
+      health.noteError(normalized);
+    };
+    const result = await runStoreMutation(() => sync.chats.flushStages(id), {
+      onError: fail,
+      onConflict: fail,
+    });
+    return result.ok;
+  }
+
+  // --- Text job / busy / composer -------------------------------------------
+
+  const textJobs = computed<JobDoc[]>(() =>
+    chatJobs.value.filter((job) => isTextJobKind(job.kind)),
+  );
+  const activeTextJob = computed<JobDoc | null>(() => {
+    const live = textJobs.value.filter((job) => job.state === 'queued' || job.state === 'running');
+    return live.find((job) => job.state === 'running') ?? live[0] ?? null;
+  });
+
+  const chatHealth = computed<ChatHealth>(() => health.getChatHealth(activeChatId.value));
+
+  /** Explicit chat connection_id override (null when inheriting). */
+  const connectionOverrideId = computed<string | null>(() => {
+    const fromSettings = chatSettingValue(settings.value, 'connection_id');
+    if (typeof fromSettings === 'string' && fromSettings.trim().length > 0) {
+      return fromSettings.trim();
+    }
+    return null;
+  });
+
+  /** Profile Normal chat capability role default (`chat.connection_id`). */
+  const normalChatDefaultConnectionId = computed<string | null>(() => {
+    const id = settingsStore.defaultConnectionForRole(CHAT_CONNECTION_ROLE);
+    return typeof id === 'string' && id.trim().length > 0 ? id.trim() : null;
+  });
+
+  /** Effective chat connection: override else profile default (no silent substitute). */
+  const selectedConnectionId = computed<string | null>(
+    () => connectionOverrideId.value ?? normalChatDefaultConnectionId.value,
+  );
+
+  const connectionValidity = computed<ConnectionValidity>(() => {
+    // Before settings are loaded, do not block on unknown connection data.
+    if (!settingsStore.loaded) return 'unknown';
+    const id = selectedConnectionId.value;
+    if (!id) return 'missing';
+    const connection = settingsStore.connectionById(id);
+    if (!connection) return 'invalid';
+    return connection.type === 'chat' ? 'ok' : 'invalid';
+  });
+
+  // --- Draft state (local-only, Dexie-backed per chat) ----------------------
+
+  const draftText = ref('');
+  const pendingRestore = ref<{ text: string } | null>(null);
+  const attemptRestore = computed(() => pendingRestore.value);
+  // Echo/persistence guard owns the latest local draft edit and in-flight
+  // write counts per chat so stale/echo emissions never overwrite local edits.
+  const draftGuard = createEchoGuard();
+
+  function reportPersistError(err: unknown): void {
+    const ui = toUiError(err);
+    health.noteError(ui);
+  }
+
+  /** Set the composer draft for the active chat (persists to Dexie immediately). */
+  function setDraft(text: string): void {
+    const id = activeChatId.value;
+    if (!id) return;
+    draftText.value = text;
+    draftGuard.setLocal(id, text);
+    const write = text.length === 0 ? sync.clearDraft(id) : sync.setDraft(id, text);
+    void draftGuard.trackWrite(id, write).catch((err: unknown) => reportPersistError(err));
+  }
+
+  function clearDraft(): void {
+    setDraft('');
+    pendingRestore.value = null;
+  }
+
+  function acceptRestore(): void {
+    const restore = pendingRestore.value;
+    if (!restore) return;
+    pendingRestore.value = null;
+    setDraft(restore.text);
+  }
+
+  function dismissRestore(): void {
+    pendingRestore.value = null;
+  }
+
+  /** Clear another (inactive) chat's draft only when it still equals the attempt text. */
+  async function clearDraftIfUnchanged(chatId: string, attemptText: string): Promise<void> {
+    try {
+      const current = await sync.getDraft(chatId);
+      if (current !== attemptText) return;
+      // A newer local edit for this chat wins over the conditional clear.
+      if (draftGuard.hasLocal(chatId) && !draftGuard.isEcho(chatId, attemptText)) return;
+      draftGuard.setLocal(chatId, '');
+      await draftGuard.trackWrite(chatId, sync.clearDraft(chatId));
+    } catch (err) {
+      reportPersistError(err);
+    }
+  }
+
+  async function restoreDraftIfEmpty(chatId: string, attemptText: string): Promise<void> {
+    try {
+      const current = await sync.getDraft(chatId);
+      if (current.trim() !== '') return;
+      if (draftGuard.hasLocal(chatId) && !draftGuard.isEcho(chatId, '')) return;
+      draftGuard.setLocal(chatId, attemptText);
+      await draftGuard.trackWrite(chatId, sync.setDraft(chatId, attemptText));
+    } catch (err) {
+      reportPersistError(err);
+    }
+  }
+
+  watch(draftEmissionObs, (emission) => {
+    const id = activeChatId.value;
+    if (!id || emission.chatId !== id) return;
+    const doc = emission.doc;
+    if (draftGuard.hasLocal(id)) {
+      if (!doc) return; // local write in flight (or local clear echo)
+      if (draftGuard.isEcho(id, doc.text)) return; // echo of our own write
+      if (draftGuard.isStale(id, doc.updatedAt)) return; // stale snapshot older than local edit
+    }
+    const next = doc?.text ?? '';
+    if (next !== draftText.value) draftText.value = next;
+  });
+
+  onScopeDispose(() => {
+    draftGuard.dispose();
+  });
+
+  // --- Pending sends + outbox processing ------------------------------------
+
+  const pendingSends = ref<PendingSend[]>([]);
+  /** Monotonic bump after a new pending send is enqueued (re-pins the stream). */
+  const sendSeq = ref(0);
+  const reportedActionFailures = reactive(new Set<string>());
+  /** Async send failure error retained per messageKey for inline clearing. */
+  const sendFailureErrors = new Map<string, UiError>();
+  /** messageKeys already tracked/processed in this window (prevents re-tracking). */
+  const seenPendingKeys = new Set<string>();
+  let processingOutbox = false;
+  let outboxDirty = false;
+
+  function registerPendingSend(messageKey: string, chatId: string, text: string): void {
+    if (pendingSends.value.some((entry) => entry.messageKey === messageKey)) return;
+    seenPendingKeys.add(messageKey);
+    pendingSends.value = [
+      ...pendingSends.value,
+      { messageKey, chatId, text, createdAt: Date.now() },
+    ];
+    outboxDirty = true;
+    void processOutbox();
+    sendSeq.value += 1;
+  }
+
+  /** Rebuild pending-send tracking from unresolved outbox rows after reload. */
+  function rehydratePendingSends(): void {
+    const id = activeChatId.value;
+    if (!id) return;
+    let added = false;
+    const next = [...pendingSends.value];
+    for (const row of outboxRows.value) {
+      if (seenPendingKeys.has(row.messageKey)) continue;
+      const entry = pendingSendFromOutboxRow(row, id);
+      if (!entry) continue;
+      seenPendingKeys.add(entry.messageKey);
+      if (next.some((candidate) => candidate.messageKey === entry.messageKey)) continue;
+      next.push(entry);
+      added = true;
+    }
+    if (added) {
+      pendingSends.value = next;
+      outboxDirty = true;
+      void processOutbox();
+    }
+  }
+
+  function removePendingSend(messageKey: string): void {
+    pendingSends.value = pendingSends.value.filter((entry) => entry.messageKey !== messageKey);
+  }
+
+  function pendingSendForChat(chatId: string | null): PendingSend | null {
+    if (!chatId) return null;
+    return pendingSends.value.find((entry) => entry.chatId === chatId) ?? null;
+  }
+
+  const failedActionRows = computed(() => {
+    const id = activeChatId.value;
+    if (!id) return [];
+    return outboxRows.value.filter(
+      (row) =>
+        row.state === 'failed' &&
+        (row.chatId === id ||
+          row.group === `chat:${id}:turn` ||
+          row.group === `chat:${id}:cancel`),
+    );
+  });
+
+  /** Remove a resolved failed send's inline error (only when it is still current). */
+  function clearSendFailureError(messageKey: string): void {
+    const recorded = sendFailureErrors.get(messageKey);
+    if (!recorded) return;
+    sendFailureErrors.delete(messageKey);
+    if (error.value === recorded) error.value = null;
+  }
+
+  /** Requeue one failed outbox row (retry) and clear its reported error state. */
+  async function retryFailedAction(seq: number): Promise<boolean> {
+    const row = outboxRows.value.find((candidate) => candidate.seq === seq);
+    if (row?.error?.code === 'step_up_required') {
+      const verified = await useSessionStore().requireStepUp();
+      if (!verified) return false;
+    }
+    if (row) {
+      reportedActionFailures.delete(row.messageKey);
+      // Let the refreshed pending outbox row rehydrate pending-send tracking.
+      seenPendingKeys.delete(row.messageKey);
+      removePendingSend(row.messageKey);
+    }
+    const ok = await sync.retryFailed(seq);
+    if (!ok) return false;
+    if (row) clearSendFailureError(row.messageKey);
+    actionError.value = null;
+    return true;
+  }
+
+  /** Permanently discard one failed outbox row (unblocks the group). */
+  async function discardFailedAction(seq: number): Promise<boolean> {
+    const row = outboxRows.value.find((candidate) => candidate.seq === seq);
+    const ok = await sync.discardFailed(seq);
+    if (!ok) return false;
+    if (row) {
+      reportedActionFailures.delete(row.messageKey);
+      removePendingSend(row.messageKey);
+      clearSendFailureError(row.messageKey);
+    }
+    actionError.value = null;
+    return true;
+  }
+
+  async function handleAcceptedSend(entry: PendingSend): Promise<void> {
+    if (entry.chatId === activeChatId.value) {
+      const decision = evaluateDraftAfterSend('accepted', entry.text, draftText.value);
+      if (decision.draft === 'clear') {
+        setDraft('');
+        pendingRestore.value = null;
+      }
+      return;
+    }
+    await clearDraftIfUnchanged(entry.chatId, entry.text);
+  }
+
+  async function handlePreSealFailureSend(entry: PendingSend, failure: UiError): Promise<void> {
+    const normalized = normalizeChatActionError(failure);
+    error.value = normalized;
+    if (error.value) sendFailureErrors.set(entry.messageKey, error.value);
+    health.noteError(normalized);
+    if (entry.chatId === activeChatId.value) {
+      const decision = evaluateDraftAfterSend('pre-seal-failure', entry.text, draftText.value);
+      if (decision.draft === 'restore') setDraft(entry.text);
+      else if (decision.restoreChip) pendingRestore.value = { text: decision.restoreChip };
+      return;
+    }
+    await restoreDraftIfEmpty(entry.chatId, entry.text);
+  }
+
+  async function processOutbox(): Promise<void> {
+    if (processingOutbox) {
+      outboxDirty = true;
+      return;
+    }
+    processingOutbox = true;
+    try {
+      do {
+        outboxDirty = false;
+        const rowsNow = outboxRows.value;
+        for (const entry of [...pendingSends.value]) {
+          const row = rowsNow.find((candidate) => candidate.messageKey === entry.messageKey);
+          const outcome = classifyPendingSendOutbox(row);
+          if (outcome.kind === 'waiting') continue;
+          removePendingSend(entry.messageKey);
+          if (outcome.kind === 'accepted') {
+            await handleAcceptedSend(entry);
+          } else if (outcome.kind === 'pre-seal-failure') {
+            reportedActionFailures.add(entry.messageKey);
+            await handlePreSealFailureSend(entry, outcome.error);
+          } else {
+            // Sealed attempt: apply acceptance rules, then surface the error.
+            reportedActionFailures.add(entry.messageKey);
+            await handleAcceptedSend(entry);
+            const normalized = normalizeChatActionError(outcome.error);
+            error.value = normalized;
+            if (error.value) sendFailureErrors.set(entry.messageKey, error.value);
+            health.noteError(normalized);
+          }
+        }
+      } while (outboxDirty);
+    } finally {
+      processingOutbox = false;
+    }
+  }
+
+  watch(
+    outboxRows,
+    () => {
+      rehydratePendingSends();
+      void processOutbox();
+      scanOutboxForActionErrors();
+    },
+    { immediate: true },
+  );
+
+  // Re-scan when the active chat changes (failed rows may already exist).
+  watch(activeChatId, () => {
+    rehydratePendingSends();
+    void processOutbox();
+    scanOutboxForActionErrors();
+  });
+
+  function scanOutboxForActionErrors(): void {
+    const id = activeChatId.value;
+    if (!id) return;
+    const group = `chat:${id}:turn`;
+    for (const row of outboxRows.value) {
+      if (row.group !== group) continue;
+      if (row.state !== 'failed') continue;
+      if (!row.actionType || row.actionType === 'cancel') continue;
+      if (reportedActionFailures.has(row.messageKey)) continue;
+      if (pendingSends.value.some((entry) => entry.messageKey === row.messageKey)) continue;
+      reportedActionFailures.add(row.messageKey);
+      const ui = normalizeChatActionError(row.error);
+      actionError.value = ui;
+      health.noteError(ui);
+      if (ui.code === 'busy' || ui.status === 409) void resyncChat();
+    }
+  }
+
+  function outboxRowsForActiveChat() {
+    const id = activeChatId.value;
+    if (!id) return [];
+    const group = `chat:${id}:turn`;
+    return outboxRows.value.filter((row) => row.group === group);
+  }
+
+  const composerBusy = computed<ComposerBusy>(() => {
+    const id = activeChatId.value;
+    const pending = pendingSendForChat(id) !== null;
+    const outboxSend = outboxRowsForActiveChat().some(
+      (row) =>
+        row.actionType === 'send' &&
+        (row.state === 'pending' || row.state === 'inflight'),
+    );
+    const active = activeTextJob.value;
+    return deriveComposerBusy({
+      activeJobState:
+        active && (active.state === 'running' || active.state === 'queued')
+          ? active.state
+          : null,
+      hasPendingSend: pending || outboxSend,
+    });
+  });
+
+  const isGenerating = computed(() => composerBusy.value !== 'idle');
+
+  const composerState = computed<ComposerState>(() =>
+    deriveComposerState({
+      draft: draftText.value,
+      busy: composerBusy.value,
+      blockReason: health.sendBlockReason(activeChatId.value),
+      offlineBlocked: health.offlineThresholdReached,
+      connection: connectionValidity.value,
+    }),
+  );
+
+  const sendState = computed<ComposerSendState>(() => composerState.value.sendState);
+  const canSend = computed(() => composerState.value.canSend);
+  const canStop = computed(() => composerState.value.canStop);
+  const sendDisabledReason = computed(() => composerState.value.sendDisabledReason);
+
+  const composerPhase = computed<ComposerPhase>(() => {
+    const id = activeChatId.value;
+    const rowsGroup = outboxRowsForActiveChat();
+    const cancelPending = outboxRows.value.some(
+      (row) =>
+        row.actionType === 'cancel' &&
+        (row.chatId === id || (id !== null && row.group === `chat:${id}:turn`)) &&
+        (row.state === 'pending' || row.state === 'inflight'),
+    );
+    const sendActive = rowsGroup.some(
+      (row) =>
+        row.actionType === 'send' &&
+        (row.state === 'pending' || row.state === 'inflight'),
+    );
+    const sendWaiting = rowsGroup.some(
+      (row) => row.actionType === 'send' && row.state === 'pending',
+    );
+    const active = activeTextJob.value;
+    if (cancelPending && sendWaiting) return 'stop_and_send_pending';
+    if (cancelPending) return 'stopping';
+    if (active?.state === 'running' && sendWaiting) return 'stop_and_send_pending';
+    if (active?.state === 'running') return 'running';
+    if (sendActive || active?.state === 'queued') return 'sending';
+    return 'idle';
+  });
+
+  const canContinue = computed(() => canContinueTail(tailState.value, isGenerating.value));
+  const canGenerateReply = computed(() =>
+    canGenerateReplyTail(tailState.value, isGenerating.value),
+  );
+
+  // --- Job error notice ------------------------------------------------------
+
+  const dismissedErrorJobIds = reactive(new Set<string>());
+  const jobErrorNotice = computed<JobErrorNotice | null>(() => {
+    const errored = textJobs.value
+      .filter((job) => job.state === 'error' && !dismissedErrorJobIds.has(job.id))
+      .sort((a, b) => b.localUpdatedAt - a.localUpdatedAt);
+    const job = errored[0];
+    if (!job) return null;
+    return {
+      jobId: job.id,
+      message: job.error ?? 'Generation failed',
+      code: job.code ?? null,
+      requestId: job.request_id ?? null,
+      retryAttempt: job.retry_attempt ?? 0,
+      attemptErrors: job.attempt_errors ?? [],
+      job,
+    };
+  });
+
+  function dismissJobError(jobId?: string): void {
+    const id = jobId ?? jobErrorNotice.value?.jobId;
+    if (id) markBounded(dismissedErrorJobIds, id);
+  }
+
+  // Prune dismissed ids once their error job disappears from the chat mirror;
+  // chat switch/logoff reset clears the set outright.
+  watch(
+    () => textJobs.value.map((job) => job.id),
+    (jobIds) => {
+      pruneAbsent(dismissedErrorJobIds, new Set(jobIds));
+    },
+  );
+
+  // --- Local reset -----------------------------------------------------------
+
+  function resetSaving(key: string, active: boolean): void {
+    const next = { ...saving.value };
+    if (active) next[key] = true;
+    else delete next[key];
+    saving.value = next;
+  }
+
+  function setRowError(key: string, message: string | null): void {
+    const next = { ...rowErrors.value };
+    if (message === null) delete next[key];
+    else next[key] = message;
+    rowErrors.value = next;
+  }
+
+  function clearRowErrors(): void {
+    rowErrors.value = {};
+  }
+
+  function resetTokenMeter(): void {
+    tokenSeq++;
+    tokenCount.value = null;
+    tokenCounting.value = false;
+    tokenError.value = null;
+  }
+
+  function clearMediaError(): void {
+    lastMediaError.value = null;
+    lastMediaErrorOp.value = null;
+  }
+
+  function recordMediaError(ui: UiError, op: MediaErrorOp): void {
+    lastMediaError.value = ui;
+    lastMediaErrorOp.value = op;
+    health.noteError(ui);
+  }
+
+  function resetChatLocalState(): void {
+    error.value = null;
+    clearMediaError();
+    actionError.value = null;
+    commandError.value = null;
+    commandResult.value = null;
+    rowErrors.value = {};
+    saving.value = {};
+    olderRowsLoading.value = false;
+    olderImagesLoading.value = false;
+    outOfSync.value = false;
+    resyncNeeded.value = false;
+    resyncing.value = false;
+    draftText.value = '';
+    pendingRestore.value = null;
+    draftGuard.reset();
+    dismissedErrorJobIds.clear();
+    reportedActionFailures.clear();
+    sendFailureErrors.clear();
+    searchSeq++;
+    searchQuery.value = '';
+    searchHits.value = [];
+    searchError.value = null;
+    searching.value = false;
+    partyLoading.value = false;
+    partyError.value = null;
+    partyLoaded.value = false;
+    imageError.value = null;
+    contextSeq++;
+    contextPreview.value = null;
+    contextLoading.value = false;
+    contextError.value = null;
+    payloadSeq++;
+    payloadPreview.value = null;
+    payloadLoading.value = false;
+    payloadError.value = null;
+    extensionsSeq++;
+    extensionsLoading.value = false;
+    extensionsError.value = null;
+    extensionsLoaded.value = false;
+    resyncPromise = null;
+    resyncChatId = null;
+    resetTokenMeter();
+  }
+
+  function recordChatError(err: unknown): UiError {
+    const ui = normalizeChatActionError(err);
+    error.value = ui;
+    health.noteError(ui);
+    return ui;
+  }
+
+  // --- Open / close / resync -------------------------------------------------
+
+  let resyncPromise: Promise<ChatState | null> | null = null;
+  let resyncChatId: string | null = null;
+
+  async function openChat(id: string): Promise<ChatState | null> {
+    if (!id) return null;
+    const switched = activeChatId.value !== id;
+    if (switched) {
+      activeChatId.value = id;
+      chatId$.next(id);
+      resetChatLocalState();
+      health.markResyncing(id);
+    }
+    loading.value = true;
+    error.value = null;
+    const fail = (ui: UiError): void => {
+      const normalized = recordChatError(ui);
+      outOfSync.value = true;
+      resyncNeeded.value = true;
+      health.setChatHealth(id, normalized.network ? 'offline' : 'stale');
+    };
+    const result = await runStoreMutation(() => sync.chats.open(id), {
+      isCurrent: () => activeChatId.value === id,
+      onSuccess: () => {
+        outOfSync.value = false;
+        resyncNeeded.value = false;
+        health.markResynced(id);
+        void useChatsStore().recordLastChat(id);
+        void settingsStore.ensureLoaded();
+        void loadParty(id);
+        void loadContextPreview(id);
+      },
+      onError: fail,
+      onConflict: fail,
+    });
+    if (activeChatId.value === id) loading.value = false;
+    return result.ok ? result.value : null;
+  }
+
+  function closeChat(): void {
+    activeChatId.value = null;
+    chatId$.next(null);
+    resetChatLocalState();
+  }
+
+  async function runResync(
+    op: 'refresh' | 'resync',
+    recordGenericError: boolean,
+  ): Promise<ChatState | null> {
+    const id = activeChatId.value;
+    if (!id) return null;
+    if (resyncPromise && resyncChatId === id) return resyncPromise;
+    resyncChatId = id;
+    resyncing.value = true;
+    health.markResyncing(id);
+    const run = (async (): Promise<ChatState | null> => {
+      try {
+        const fail = (ui: UiError): void => {
+          const normalized = normalizeChatActionError(ui);
+          if (recordGenericError) error.value = normalized;
+          recordMediaError(normalized, op);
+          outOfSync.value = true;
+          resyncNeeded.value = true;
+          health.setChatHealth(id, normalized.network ? 'offline' : 'stale');
+        };
+        const result = await runStoreMutation(() => sync.chats.resync(id), {
+          isCurrent: () => activeChatId.value === id,
+          onSuccess: () => {
+            outOfSync.value = false;
+            resyncNeeded.value = false;
+            error.value = null;
+            clearMediaError();
+            health.markResynced(id);
+            void loadParty(id);
+            void loadContextPreview(id);
+          },
+          onError: fail,
+          onConflict: fail,
+        });
+        return result.ok ? result.value : null;
+      } finally {
+        if (resyncChatId === id) {
+          resyncing.value = false;
+          resyncPromise = null;
+          resyncChatId = null;
+        }
+      }
+    })();
+    resyncPromise = run;
+    return run;
+  }
+
+  async function resyncChat(): Promise<ChatState | null> {
+    return runResync('resync', true);
+  }
+
+  /** Snapshot refresh + party/context reload for the active chat (media-scoped error). */
+  async function refreshActive(): Promise<ChatState | null> {
+    return runResync('refresh', false);
+  }
+
+  // Destructive regenerate/party reconciliation runs in the shared worker
+  // when the job starts (no per-window Pinia job watcher).
+
+  // --- History paging --------------------------------------------------------
+
+  async function loadOlderRows(limit?: number): Promise<Row[] | null> {
+    const id = activeChatId.value;
+    if (!id || olderRowsLoading.value || !hasMoreRows.value) return null;
+    olderRowsLoading.value = true;
+    const before = rows.value[0]?.position;
+    try {
+      const fail = (ui: UiError): void => {
+        recordChatError(ui);
+      };
+      const result = await runStoreMutation(
+        () => sync.chats.loadOlderRows(id, before, limit),
+        { onError: fail, onConflict: fail },
+      );
+      return result.ok ? result.value.rows : null;
+    } finally {
+      olderRowsLoading.value = false;
+    }
+  }
+
+  async function loadOlderImages(limit?: number): Promise<ImageRow[] | null> {
+    const id = activeChatId.value;
+    if (!id || olderImagesLoading.value || !hasMoreImages.value) return null;
+    olderImagesLoading.value = true;
+    const before = images.value[0]?.position;
+    try {
+      const fail = (ui: UiError): void => {
+        recordMediaError(normalizeChatActionError(ui), 'older');
+      };
+      const result = await runStoreMutation(
+        () => sync.chats.loadOlderImages(id, before, limit),
+        {
+          isCurrent: () => activeChatId.value === id,
+          onSuccess: () => {
+            clearMediaError();
+          },
+          onError: fail,
+          onConflict: fail,
+        },
+      );
+      return result.ok ? result.value.images : null;
+    } finally {
+      olderImagesLoading.value = false;
+    }
+  }
+
+  /** Clear the recorded media error and dispatch the media op that failed. */
+  async function retryMedia(): Promise<void> {
+    const op = lastMediaErrorOp.value;
+    if (!activeChatId.value || !op) return;
+    clearMediaError();
+    if (op === 'older') await loadOlderImages();
+    else if (op === 'refresh') await refreshActive();
+    else await resyncChat();
+  }
+
+  // --- Row actions -----------------------------------------------------------
+
+  async function updateRow(
+    rowId: string,
+    text: string,
+    expectedRevision?: number,
+  ): Promise<Row | null> {
+    const id = activeChatId.value;
+    if (!id) return null;
+    const current = rows.value.find((candidate) => candidate.id === rowId);
+    const expected = expectedRevision ?? current?.revision;
+    if (expected === undefined) {
+      setRowError(rowId, 'Row is no longer available');
+      return null;
+    }
+    resetSaving(`row:${rowId}`, true);
+    setRowError(rowId, null);
+    const body: ChatRowEditRequestStrict = { expected_revision: expected, text };
+    const fail = (ui: UiError): void => {
+      setRowError(rowId, normalizeChatActionError(ui).message);
+    };
+    try {
+      const result = await runStoreMutation(
+        () => sync.chats.updateRow(id, rowId, body),
+        { onError: fail, onConflict: fail },
+      );
+      return result.ok ? result.value : null;
+    } finally {
+      resetSaving(`row:${rowId}`, false);
+    }
+  }
+
+  async function deleteRow(rowId: string): Promise<boolean> {
+    const id = activeChatId.value;
+    if (!id) return false;
+    const current = rows.value.find((candidate) => candidate.id === rowId);
+    if (!current) {
+      setRowError(rowId, 'Row is no longer available');
+      return false;
+    }
+    resetSaving(`row:${rowId}`, true);
+    setRowError(rowId, null);
+    const body: ChatRowDeleteRequestStrict = { expected_revision: current.revision };
+    const fail = (ui: UiError): void => {
+      setRowError(rowId, normalizeChatActionError(ui).message);
+    };
+    try {
+      const result = await runStoreMutation(
+        () => sync.chats.deleteRow(id, rowId, body),
+        { onError: fail, onConflict: fail },
+      );
+      return result.ok;
+    } finally {
+      resetSaving(`row:${rowId}`, false);
+    }
+  }
+
+  async function deleteRowsRange(rowIds: string[]): Promise<boolean> {
+    const id = activeChatId.value;
+    if (!id || rowIds.length === 0) return false;
+    const selected: Row[] = [];
+    for (const rowId of rowIds) {
+      const row = rows.value.find((candidate) => candidate.id === rowId);
+      if (!row) {
+        recordChatError({ message: 'Selected rows are no longer available', code: 'not_found' });
+        return false;
+      }
+      selected.push(row);
+    }
+    selected.sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const start = selected[0] as Row;
+    const end = selected[selected.length - 1] as Row;
+    const body: ChatRowDeleteRangeRequestStrict = {
+      start_row_id: start.id,
+      end_row_id: end.id,
+    };
+    resetSaving('rows:range', true);
+    const fail = (ui: UiError): void => {
+      recordChatError(ui);
+    };
+    try {
+      const result = await runStoreMutation(() => sync.chats.deleteRowsRange(id, body), {
+        onError: fail,
+        onConflict: fail,
+      });
+      return result.ok;
+    } finally {
+      resetSaving('rows:range', false);
+    }
+  }
+
+  async function moveRow(
+    rowId: string,
+    beforeRowId: string | null,
+    afterRowId: string | null,
+  ): Promise<Row | null> {
+    const id = activeChatId.value;
+    if (!id) return null;
+    resetSaving(`row:${rowId}`, true);
+    setRowError(rowId, null);
+    const body: ChatRowMoveRequestStrict = {
+      before_row_id: beforeRowId ?? '',
+      after_row_id: afterRowId ?? '',
+    };
+    const fail = (ui: UiError): void => {
+      setRowError(rowId, normalizeChatActionError(ui).message);
+    };
+    try {
+      const result = await runStoreMutation(
+        () => sync.chats.moveRow(id, rowId, body),
+        { onError: fail, onConflict: fail },
+      );
+      return result.ok ? result.value : null;
+    } finally {
+      resetSaving(`row:${rowId}`, false);
+    }
+  }
+
+  async function branchFrom(rowId: string, name?: string): Promise<Chat | null> {
+    const id = activeChatId.value;
+    if (!id) return null;
+    const trimmed = name?.trim() ?? '';
+    const branchName =
+      trimmed.length > 0
+        ? trimmed
+        : chat.value?.name
+          ? `${chat.value.name} (branch)`
+          : 'Branch';
+    const body: ChatBranchRequestStrict = { through_row_id: rowId, name: branchName };
+    actionError.value = null;
+    const fail = (ui: UiError): void => {
+      const normalized = normalizeChatActionError(ui);
+      actionError.value = normalized;
+      health.noteError(normalized);
+    };
+    const result = await runStoreMutation(() => sync.chats.branch(id, body), {
+      onError: fail,
+      onConflict: fail,
+    });
+    return result.ok ? result.value : null;
+  }
+
+  // --- Search ----------------------------------------------------------------
+
+  const searchQuery = ref('');
+  const searchHits = ref<ChatSearchHit[]>([]);
+  const searching = ref(false);
+  const searchError = ref<UiError | null>(null);
+  let searchSeq = 0;
+
+  async function searchChat(
+    query: string,
+    opts: { limit?: number } = {},
+  ): Promise<ChatSearchHit[] | null> {
+    const id = activeChatId.value;
+    if (!id) return null;
+    const trimmed = query.trim();
+    searchQuery.value = trimmed;
+    const seq = ++searchSeq;
+    if (!trimmed) {
+      searchHits.value = [];
+      searchError.value = null;
+      searching.value = false;
+      return [];
+    }
+    searching.value = true;
+    searchError.value = null;
+    const removeError = (ui: UiError): void => {
+      searchError.value = ui;
+    };
+    try {
+      const queryParams = searchQueryParams({ q: trimmed, limit: opts.limit });
+      const result = await runStoreMutation(() => sync.chats.search(id, queryParams), {
+        isCurrent: () => seq === searchSeq,
+        onSuccess: (res) => {
+          searchHits.value = res.hits;
+        },
+        onError: removeError,
+        onConflict: removeError,
+      });
+      return result.ok ? result.value.hits : null;
+    } finally {
+      if (seq === searchSeq) searching.value = false;
+    }
+  }
+
+  function clearSearch(): void {
+    searchSeq++;
+    searchQuery.value = '';
+    searchHits.value = [];
+    searchError.value = null;
+    searching.value = false;
+  }
+
+  // --- Send / stop / stop&send ----------------------------------------------
+
+  function buildActionOptions(intentId: string, chatId: string, type: string) {
+    return {
+      clientIntentId: intentId,
+      idempotencyKey: `chat:${chatId}:${type}:${intentId}`,
+    };
+  }
+
+  /**
+   * Queue a send for the active chat. Blocks empty/offline/blocked/running
+   * states client-side (no rejected requests). Draft clears only on observed
+   * 2xx/stream-start acceptance when unchanged; pre-seal 4xx restores it.
+   */
+  async function send(text?: string): Promise<SendResult> {
+    const id = activeChatId.value;
+    if (!id) return { ok: false, reason: 'No active chat' };
+    const attempt = text ?? draftText.value;
+    const trimmed = attempt.trim();
+    if (!trimmed) return { ok: false, reason: 'Message is empty' };
+
+    const block = health.sendBlockReason(id);
+    if (block) {
+      error.value = { message: block, code: health.offlineThresholdReached ? 'offline' : 'blocked' };
+      return { ok: false, reason: block, error: error.value };
+    }
+    const state = composerState.value.sendState;
+    if (state !== 'text') {
+      const reason = composerState.value.sendDisabledReason ?? `Cannot send in state "${state}"`;
+      return { ok: false, reason };
+    }
+
+    const payload = buildSendPayload(trimmed);
+    const intentId = prefixedId('intent');
+    const options = buildActionOptions(intentId, id, 'send');
+    error.value = null;
+    try {
+      const result: ActionSubmitResult = await sync.sendChat(id, payload, options);
+      registerPendingSend(result.messageKey, id, attempt);
+      outboxDirty = true;
+      void processOutbox();
+      return { ok: true, messageKey: result.messageKey };
+    } catch (err) {
+      const ui = normalizeChatActionError(err);
+      error.value = ui;
+      health.noteError(ui);
+      return { ok: false, reason: ui.message, error: ui };
+    }
+  }
+
+  /** Stop: enqueue a cancel action (neutral; text jobs only; marks no rows). */
+  async function stop(): Promise<ActionResult> {
+    const id = activeChatId.value;
+    if (!id) return { ok: false, reason: 'No active chat' };
+    if (!canStop.value) return { ok: false, reason: 'Nothing to stop' };
+    try {
+      const intentId = prefixedId('intent');
+      // Separate cancel group: the turn group holds one inflight stream, so a
+      // same-group cancel would wait for the running generation to finish.
+      await sync.stopChat(id, {
+        ...buildActionOptions(intentId, id, 'cancel'),
+        group: `chat:${id}:cancel`,
+      });
+      return { ok: true };
+    } catch (err) {
+      const ui = normalizeChatActionError(err);
+      actionError.value = ui;
+      health.noteError(ui);
+      return { ok: false, error: ui };
+    }
+  }
+
+  /**
+   * Stop & Send: cancel then send in the same turn group via the facade
+   * stopAndSend intent (cancel stays queued behind the active stream; the
+   * server starts the send on settle). Draft stays until accepted.
+   */
+  async function stopAndSend(text?: string): Promise<SendResult> {
+    const id = activeChatId.value;
+    if (!id) return { ok: false, reason: 'No active chat' };
+    const phase = composerPhase.value;
+    if (phase === 'stopping' || phase === 'stop_and_send_pending') {
+      return { ok: false, reason: 'Stop and send already pending' };
+    }
+    const attempt = text ?? draftText.value;
+    const trimmed = attempt.trim();
+    if (!trimmed) return { ok: false, reason: 'Message is empty' };
+    const active = activeTextJob.value;
+    if (!active || active.state === 'done') return send(attempt);
+    const block = health.sendBlockReason(id);
+    if (block) {
+      error.value = { message: block, code: health.offlineThresholdReached ? 'offline' : 'blocked' };
+      return { ok: false, reason: block, error: error.value };
+    }
+    const payload = buildSendPayload(trimmed);
+    const intentId = prefixedId('intent');
+    const options = buildActionOptions(intentId, id, 'send');
+    error.value = null;
+    try {
+      const res = await sync.stopAndSendChat(id, payload, options);
+      registerPendingSend(res.send.messageKey, id, attempt);
+      outboxDirty = true;
+      void processOutbox();
+      return { ok: true, messageKey: res.send.messageKey };
+    } catch (err) {
+      const ui = normalizeChatActionError(err);
+      error.value = ui;
+      health.noteError(ui);
+      return { ok: false, reason: ui.message, error: ui };
+    }
+  }
+
+  // --- Turn actions ----------------------------------------------------------
+
+  function resolveTurn(refValue: TurnRef): TurnVM | TurnAnchor | null {
+    if (!refValue) return currentTurn.value;
+    if (typeof refValue === 'string') {
+      const found = turns.value.find(
+        (turn) =>
+          turn.key === refValue ||
+          turn.boundary?.id === refValue ||
+          turn.rows.some((row) => row.id === refValue),
+      );
+      return found ?? null;
+    }
+    return refValue;
+  }
+
+  async function submitChatAction(
+    call: (chatId: string, options: { clientIntentId: string; idempotencyKey: string }) => Promise<ActionSubmitResult>,
+    actionType: string,
+  ): Promise<ActionResult<string>> {
+    const id = activeChatId.value;
+    if (!id) return { ok: false, reason: 'No active chat' };
+    const intentId = prefixedId('intent');
+    const options = buildActionOptions(intentId, id, actionType);
+    actionError.value = null;
+    let normalizedError: UiError | null = null;
+    const fail = (ui: UiError): void => {
+      const normalized = normalizeChatActionError(ui);
+      normalizedError = normalized;
+      actionError.value = normalized;
+      health.noteError(normalized);
+      if (normalized.code === 'busy' || normalized.status === 409) void resyncChat();
+    };
+    const result = await runStoreMutation(() => call(id, options), {
+      onError: fail,
+      onConflict: fail,
+    });
+    return result.ok
+      ? { ok: true, value: result.value.messageKey }
+      : { ok: false, error: normalizedError ?? result.error };
+  }
+
+  /** R2: regenerate the primary reply of a turn (variants). */
+  async function regeneratePrimary(turnRef?: TurnRef): Promise<ActionResult<string>> {
+    const turn = resolveTurn(turnRef);
+    if (!turn) return { ok: false, reason: 'No turn selected' };
+    if (isGreetingBoundary(turn)) return { ok: false, reason: 'Greeting turns cannot be regenerated' };
+    const payload = buildRegeneratePrimaryPayload(turn);
+    if (!payload) return { ok: false, reason: 'Turn has no boundary row' };
+    return submitChatAction(
+      (id, options) => sync.regenerateChat(id, payload, options),
+      'regenerate',
+    );
+  }
+
+  /** R3: regenerate the party block of a turn. */
+  async function regenerateParty(turnRef?: TurnRef): Promise<ActionResult<string>> {
+    const turn = resolveTurn(turnRef);
+    if (!turn) return { ok: false, reason: 'No turn selected' };
+    if (isGreetingBoundary(turn)) return { ok: false, reason: 'Greeting turns cannot be regenerated' };
+    const payload = buildRegeneratePartyPayload(turn);
+    if (!payload) return { ok: false, reason: 'Turn has no row to keep before the party block' };
+    return submitChatAction(
+      (id, options) => sync.regenerateChat(id, payload, options),
+      'regenerate',
+    );
+  }
+
+  /** R4: regenerate the whole turn (main + party when enabled/present). */
+  async function regenerateTurn(turnRef?: TurnRef): Promise<ActionResult<string>> {
+    const turn = resolveTurn(turnRef);
+    if (!turn) return { ok: false, reason: 'No turn selected' };
+    if (isGreetingBoundary(turn)) return { ok: false, reason: 'Greeting turns cannot be regenerated' };
+    const payload = buildRegenerateTurnPayload(turn, { hasEnabledParty: hasEnabledParty.value });
+    if (!payload) return { ok: false, reason: 'Turn has no boundary row' };
+    return submitChatAction(
+      (id, options) => sync.regenerateChat(id, payload, options),
+      'regenerate',
+    );
+  }
+
+  /** R5: generate a reply on an empty (user-ended) tail. */
+  async function generateReply(turnRef?: TurnRef): Promise<ActionResult<string>> {
+    const turn = resolveTurn(turnRef);
+    if (!turn) return { ok: false, reason: 'No turn selected' };
+    if (isGreetingBoundary(turn)) {
+      return { ok: false, reason: 'Generate reply is not available on a greeting turn' };
+    }
+    const payload = buildGenerateReplyPayload(turn);
+    if (!payload) return { ok: false, reason: 'Generate reply is only available on an empty tail' };
+    return submitChatAction(
+      (id, options) => sync.regenerateChat(id, payload, options),
+      'regenerate',
+    );
+  }
+
+  /** Continue an eligible (assistant-ended) tail (`continue {}`). */
+  async function continueTail(): Promise<ActionResult<string>> {
+    if (!canContinue.value) return { ok: false, reason: 'Nothing to continue' };
+    const payload = buildContinuePayload();
+    return submitChatAction(
+      (id, options) => sync.continueChat(id, payload, options),
+      'continue',
+    );
+  }
+
+  /** Out-of-turn party generation (`party {}`; R3 block, no per-member target). */
+  async function generateParty(): Promise<ActionResult<string>> {
+    if (isGenerating.value) return { ok: false, reason: 'Generation in progress' };
+    const payload = buildPartyPayload();
+    return submitChatAction(
+      (id, options) => sync.partyChat(id, payload, options),
+      'party',
+    );
+  }
+
+  // --- Images ----------------------------------------------------------------
+
+  /** Chat `image` action with an explicit payload (validated server-side). */
+  async function generateImage(payload: JsonObject): Promise<ActionResult<string>> {
+    return submitChatAction((id, options) => sync.imageChat(id, payload, options), 'image');
+  }
+
+  /** Regenerate an image (image.regenerate; images are not blocked by text jobs). */
+  async function regenerateImage(
+    imageId: string,
+    overrides: JsonObject = {},
+  ): Promise<ActionResult<string>> {
+    const payload: JsonObject = { image_id: imageId };
+    if (Object.keys(overrides).length > 0) payload.overrides = overrides;
+    return submitChatAction(
+      (id, options) => sync.imageRegenerateChat(id, payload, options),
+      'image.regenerate',
+    );
+  }
+
+  /** URL helper for an in-chat image: `/chats/{id}/images/{imageID}/bytes`. */
+  function imageUrl(image: Pick<ImageRow, 'id'>, chatId?: string | null): string | null {
+    const resolvedChatId = chatId ?? activeChatId.value;
+    if (!resolvedChatId) return null;
+    return routePath('chats.images.bytes', { id: resolvedChatId, imageID: image.id });
+  }
+
+  // --- Image row mutations (sync owns row mirroring; 409 -> resync) ---------
+
+  const imageError = ref<UiError | null>(null);
+
+  function clearImageError(): void {
+    imageError.value = null;
+  }
+
+  /** Shared guarded image write: normalized error, 409 resync, success clears. */
+  async function runImageMutation<T>(run: (chatId: string) => Promise<T>): Promise<T | null> {
+    const id = activeChatId.value;
+    if (!id) return null;
+    imageError.value = null;
+    const fail = (ui: UiError): void => {
+      imageError.value = ui;
+    };
+    const conflict = (ui: UiError): void => {
+      imageError.value = ui;
+      void resyncChat();
+    };
+    const result = await runStoreMutation(() => run(id), {
+      isCurrent: () => activeChatId.value === id,
+      onSuccess: () => {
+        imageError.value = null;
+      },
+      onError: fail,
+      onConflict: conflict,
+    });
+    return result.ok ? result.value : null;
+  }
+
+  async function updateImage(
+    imageId: string,
+    body: ChatImageUpdateRequestStrict,
+  ): Promise<ImageRow | null> {
+    return runImageMutation((id) => sync.chats.updateImage(id, imageId, body));
+  }
+
+  async function deleteImage(imageId: string, expectedRevision: number): Promise<boolean> {
+    const result = await runImageMutation(async (id) => {
+      await sync.chats.deleteImage(id, imageId, { expected_revision: expectedRevision });
+      return true;
+    });
+    return result === true;
+  }
+
+  async function deleteImageGroup(
+    imageId: string,
+    expectedRevision: number,
+  ): Promise<string[] | null> {
+    return runImageMutation(async (id) => {
+      const res = await sync.chats.deleteImageGroup(id, imageId, {
+        expected_revision: expectedRevision,
+      });
+      return Array.isArray(res.deleted_ids) ? res.deleted_ids : [];
+    });
+  }
+
+  async function moveImage(
+    imageId: string,
+    body: ChatImageMoveRequestStrict,
+  ): Promise<ImageRow | null> {
+    return runImageMutation((id) => sync.chats.moveImage(id, imageId, body));
+  }
+
+  async function reanchorImage(
+    imageId: string,
+    body: ChatImageAnchorRequestStrict,
+  ): Promise<ImageRow | null> {
+    return runImageMutation((id) => sync.chats.reanchorImage(id, imageId, body));
+  }
+
+  // --- Settings / greeting / connection -------------------------------------
+
+  /**
+   * Patch chat settings (flat key map) with `expected_revision` CAS; `clear`
+   * removes overrides back to inheritance. On conflict resyncs the snapshot.
+   */
+  async function updateSettings(
+    patch: JsonObject,
+    opts: { clear?: string[]; expectedRevision?: number } = {},
+  ): Promise<ChatSettings | null> {
+    const id = activeChatId.value;
+    if (!id) return null;
+    const hasPatch = Object.keys(patch).length > 0;
+    const clear = (opts.clear ?? []).map((key) => key.trim()).filter((key) => key.length > 0);
+    if (!hasPatch && clear.length === 0) return settings.value;
+    const body: ChatSettingsPatchRequestStrict = {
+      expected_revision: opts.expectedRevision ?? settings.value?.revision ?? 0,
+    };
+    if (hasPatch) body.patch = patch;
+    if (clear.length > 0) body.clear = clear;
+    const fail = (ui: UiError): void => {
+      recordChatError(ui);
+    };
+    const conflict = (ui: UiError): void => {
+      recordChatError(ui);
+      void resyncChat();
+    };
+    const result = await runStoreMutation(() => sync.chats.updateSettings(id, body), {
+      onSuccess: () => {
+        error.value = null;
+      },
+      onError: fail,
+      onConflict: conflict,
+    });
+    return result.ok ? result.value : null;
+  }
+
+  async function setGreetingIndex(index: number): Promise<boolean> {
+    const total = greetingList.value.length;
+    if (total <= 0) return false;
+    const clamped = clampGreetingIndex(index, total);
+    const res = await updateSettings({ greeting_index: clamped });
+    return res !== null;
+  }
+
+  /** Swipe greeting variant by delta (wraps). */
+  async function stepGreeting(delta: -1 | 1): Promise<boolean> {
+    const total = greetingList.value.length;
+    if (total <= 1) return false;
+    return setGreetingIndex(stepGreetingIndex(greetingIndex.value, total, delta));
+  }
+
+  /** Set the chat's connection override (null clears back to the profile chat.connection_id default). */
+  async function setConnection(connectionId: string | null): Promise<boolean> {
+    if (connectionId && connectionId.trim().length > 0) {
+      const res = await updateSettings({ connection_id: connectionId.trim() });
+      return res !== null;
+    }
+    const res = await updateSettings({}, { clear: ['connection_id'] });
+    return res !== null;
+  }
+
+  // --- Party -----------------------------------------------------------------
+
+  const partyLoading = ref(false);
+  const partyError = ref<UiError | null>(null);
+  const partyLoaded = ref(false);
+  const partyObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id ? sync.observeRecord<Party>('party', id).pipe(startWith(undefined)) : of(undefined),
+      ),
+    ),
+    {
+      initialValue: undefined as RecordDoc<Party> | undefined,
+      onError: (err: unknown) => {
+        partyError.value = toUiError(err);
+      },
+    },
+  );
+  /** Active chat party roster from the shared `party` record mirror. */
+  const party = computed<Party | null>(() => partyObs.value?.data ?? null);
+  const hasEnabledParty = computed(
+    () => party.value?.members?.some((member) => member.enabled) ?? false,
+  );
+
+  watch(partyObs, (doc) => {
+    if (doc?.data) partyLoaded.value = true;
+  });
+
+  function clearPartyError(): void {
+    partyError.value = null;
+  }
+
+  /** Whole-roster PUT with aggregate CAS; conflicts adopt the current server party. */
+  async function updateParty(input: PartyPutRequestStrict): Promise<Party | null> {
+    const id = activeChatId.value;
+    if (!id) return null;
+    partyError.value = null;
+    const fail = (ui: UiError): void => {
+      partyError.value = ui;
+    };
+    const conflict = (ui: UiError): void => {
+      void loadParty(id);
+      partyError.value = ui;
+    };
+    const result = await runStoreMutation(() => sync.chats.partyUpdate(id, input), {
+      isCurrent: () => activeChatId.value === id,
+      onSuccess: () => {
+        partyError.value = null;
+        partyLoaded.value = true;
+      },
+      onError: fail,
+      onConflict: conflict,
+    });
+    return result.ok ? result.value : null;
+  }
+
+  async function loadParty(chatIdArg?: string): Promise<Party | null> {
+    const id = chatIdArg ?? activeChatId.value;
+    if (!id) return null;
+    partyLoading.value = true;
+    partyError.value = null;
+    const fail = (ui: UiError): void => {
+      partyError.value = ui;
+    };
+    const result = await runStoreMutation(() => sync.chats.partyGet(id), {
+      isCurrent: () => id === activeChatId.value,
+      onSuccess: (partyResult) => {
+        if (partyResult) partyLoaded.value = true;
+      },
+      onError: fail,
+      onConflict: fail,
+    });
+    if (id === activeChatId.value) partyLoading.value = false;
+    return result.ok ? result.value : null;
+  }
+
+  // --- Context preview -------------------------------------------------------
+
+  const contextPreview = ref<PromptContextResponse | null>(null);
+  const contextLoading = ref(false);
+  const contextError = ref<UiError | null>(null);
+  let contextSeq = 0;
+
+  /** Non-blocking context usage/block preview for the active chat (ContextBar). */
+  async function loadContextPreview(chatIdArg?: string): Promise<PromptContextResponse | null> {
+    const id = chatIdArg ?? activeChatId.value;
+    if (!id) return null;
+    const seq = ++contextSeq;
+    contextLoading.value = true;
+    contextError.value = null;
+    const current = (): boolean => seq === contextSeq && activeChatId.value === id;
+    const fail = (ui: UiError): void => {
+      contextError.value = ui;
+    };
+    try {
+      const result = await runStoreMutation(() => sync.chats.contextPreview(id), {
+        isCurrent: current,
+        onSuccess: (res) => {
+          contextPreview.value = res;
+        },
+        onError: fail,
+        onConflict: fail,
+      });
+      if (!current()) return null;
+      return result.ok ? result.value : null;
+    } finally {
+      if (current()) contextLoading.value = false;
+    }
+  }
+
+  // --- Prompt payload preview ------------------------------------------------
+
+  const payloadPreview = ref<PromptPayloadResponse | null>(null);
+  const payloadLoading = ref(false);
+  const payloadError = ref<UiError | null>(null);
+  let payloadSeq = 0;
+
+  /** Payload preview for the active chat (Context inspector, debug-gated). */
+  async function loadPayloadPreview(
+    input: PromptPayloadRequestStrict = {},
+  ): Promise<PromptPayloadResponse | null> {
+    const id = activeChatId.value;
+    if (!id) return null;
+    const seq = ++payloadSeq;
+    payloadLoading.value = true;
+    payloadError.value = null;
+    const current = (): boolean => seq === payloadSeq && activeChatId.value === id;
+    const fail = (ui: UiError): void => {
+      payloadError.value = ui;
+    };
+    try {
+      const result = await runStoreMutation(() => sync.chats.payloadPreview(id, input), {
+        isCurrent: current,
+        onSuccess: (res) => {
+          payloadPreview.value = res;
+        },
+        onError: fail,
+        onConflict: fail,
+      });
+      if (!current()) return null;
+      return result.ok ? result.value : null;
+    } finally {
+      if (current()) payloadLoading.value = false;
+    }
+  }
+
+  // --- Extension records/definitions (chat.context read-only viewer) --------
+
+  const extensionsLoading = ref(false);
+  const extensionsError = ref<UiError | null>(null);
+  const extensionsLoaded = ref(false);
+  let extensionsSeq = 0;
+
+  const extensionDocsObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id
+          ? sync.observeExtensions(id).pipe(startWith([] as ExtensionDoc[]))
+          : of([] as ExtensionDoc[]),
+      ),
+    ),
+    {
+      initialValue: [] as ExtensionDoc[],
+      onError: (err: unknown) => {
+        extensionsError.value = toUiError(err);
+      },
+    },
+  );
+  const extensionDefinitionsObs = useObservable(
+    chatId$.pipe(
+      switchMap((id) =>
+        id
+          ? sync
+              .observeRecord<{ definitions: unknown[] }>('chat_extensions', id)
+              .pipe(
+                startWith(
+                  undefined as RecordDoc<{ definitions: unknown[] }> | undefined,
+                ),
+              )
+          : of(undefined as RecordDoc<{ definitions: unknown[] }> | undefined),
+      ),
+    ),
+    {
+      initialValue: undefined as RecordDoc<{ definitions: unknown[] }> | undefined,
+      onError: (err: unknown) => {
+        extensionsError.value = toUiError(err);
+      },
+    },
+  );
+
+  /** Active chat extension data records projected to the wire record view. */
+  const extensionRecords = computed<ExtensionRecordView[]>(() =>
+    (extensionDocsObs.value ?? []).map((doc) => ({
+      ext_uid: doc.extUid,
+      namespace: doc.namespace,
+      entry: doc.entry,
+      value: doc.value,
+      revision: doc.revision,
+      created_at: doc.createdAt,
+      updated_at: doc.updatedAt,
+    })),
+  );
+
+  /** Active chat extension definition envelopes (`chat_extensions` mirror). */
+  const extensionDefinitions = computed<unknown[]>(() => {
+    const data = extensionDefinitionsObs.value?.data;
+    return data && Array.isArray(data.definitions) ? data.definitions : [];
+  });
+
+  /** Load extension definitions/records for a chat (`chats.extensions.list`). */
+  async function loadExtensions(chatIdArg?: string): Promise<void> {
+    const id = chatIdArg ?? activeChatId.value;
+    if (!id) return;
+    const seq = ++extensionsSeq;
+    if (activeChatId.value === id) {
+      extensionsLoading.value = true;
+      extensionsError.value = null;
+    }
+    const current = (): boolean => seq === extensionsSeq && activeChatId.value === id;
+    const fail = (ui: UiError): void => {
+      extensionsError.value = ui;
+    };
+    try {
+      await runStoreMutation(() => sync.chats.extensionsList(id), {
+        isCurrent: current,
+        onSuccess: () => {
+          extensionsError.value = null;
+          extensionsLoaded.value = true;
+        },
+        onError: fail,
+        onConflict: fail,
+      });
+    } finally {
+      if (current()) extensionsLoading.value = false;
+    }
+  }
+
+  // --- Commands --------------------------------------------------------------
+
+  const commandResult = ref<CommandsResult | null>(null);
+
+  /**
+   * Fire-and-forget server command text (`POST /chats/{id}/commands {text}`).
+   * UI-local commands (`/search`, `/roll`, `/image`, `/party`) are handled by
+   * the composer using store actions instead.
+   */
+  async function runCommand(text: string): Promise<CommandsResult | null> {
+    const id = activeChatId.value;
+    if (!id) return null;
+    const fail = (ui: UiError): void => {
+      commandError.value = ui;
+    };
+    const result = await runStoreMutation(() => sync.chats.runCommand(id, { text }), {
+      onSuccess: (res) => {
+        commandResult.value = res;
+        if (res.kind === 'error') {
+          commandError.value = {
+            message: res.message ?? 'Command failed',
+            code: 'command_error',
+          };
+        } else {
+          commandError.value = null;
+        }
+      },
+      onError: fail,
+      onConflict: fail,
+    });
+    return result.ok ? result.value : null;
+  }
+
+  // --- Token meter (debounced, sequence-guarded, no fabricated denominator) --
+
+  const tokenCount = ref<number | null>(null);
+  const tokenCounting = ref(false);
+  const tokenError = ref<UiError | null>(null);
+  let tokenSeq = 0;
+
+  const runTokenCount = useDebounceFn(
+    async (seq: number, text: string, connectionId: string | null) => {
+      if (seq !== tokenSeq) return;
+      const body: { texts: string[]; connection_id?: string } = { texts: [text] };
+      if (connectionId) body.connection_id = connectionId;
+      const fail = (ui: UiError): void => {
+        tokenCount.value = null;
+        tokenError.value = ui;
+        tokenCounting.value = false;
+      };
+      await runStoreMutation(() => sync.prompting.tokens.count(body), {
+        isCurrent: () => seq === tokenSeq,
+        onSuccess: (res) => {
+          tokenCount.value = res.counts[0] ?? 0;
+          tokenError.value = null;
+          tokenCounting.value = false;
+        },
+        onError: fail,
+        onConflict: fail,
+      });
+    },
+    300,
+  );
+
+  /** Debounced token count for the composer text; empty text clears the meter. */
+  function countTokens(text: string, connectionId?: string | null): void {
+    const seq = ++tokenSeq;
+    if (text.trim().length === 0) {
+      tokenCount.value = null;
+      tokenError.value = null;
+      tokenCounting.value = false;
+      return;
+    }
+    const conn = connectionId === undefined ? selectedConnectionId.value : connectionId;
+    tokenCounting.value = true;
+    void runTokenCount(seq, text, conn ?? null);
+  }
+
+  function clearTokenMeter(): void {
+    resetTokenMeter();
+  }
+
+  // --- Errors / misc clears --------------------------------------------------
+
+  function clearError(): void {
+    error.value = null;
+  }
+
+  function clearActionError(): void {
+    actionError.value = null;
+  }
+
+  function clearCommandError(): void {
+    commandError.value = null;
+  }
+
+  return {
+    // state
+    activeChatId,
+    chat,
+    settings,
+    rows,
+    images,
+    liveDocs,
+    chatJobs,
+    stages,
+    chatHealth,
+    loading,
+    error,
+    actionError,
+    commandError,
+    outOfSync,
+    resyncNeeded,
+    resyncing,
+    saving,
+    rowErrors,
+    olderRowsLoading,
+    olderImagesLoading,
+    lastMediaError,
+    lastMediaErrorOp,
+    hasMoreRows,
+    hasMoreImages,
+    // projection
+    turns,
+    currentTurn,
+    tailRows,
+    tailState,
+    canContinue,
+    canGenerateReply,
+    variantsForTurnRow,
+    nextVariantIndex,
+    selectStageCandidate,
+    removeStageCandidate,
+    flushChatStages,
+    jobErrorNotice,
+    dismissJobError,
+    // greeting
+    greetingVariants: greetingList,
+    greetingIndex,
+    currentGreeting,
+    // composer
+    draftText,
+    pendingRestore,
+    attemptRestore,
+    connectionOverrideId,
+    normalChatDefaultConnectionId,
+    selectedConnectionId,
+    connectionValidity,
+    textJobs,
+    activeTextJob,
+    composerBusy,
+    composerState,
+    composerPhase,
+    sendState,
+    canSend,
+    canStop,
+    sendDisabledReason,
+    isGenerating,
+    pendingSends,
+    sendSeq,
+    // search
+    searchQuery,
+    searchHits,
+    searching,
+    searchError,
+    // party / context / media helpers
+    party,
+    partyLoading,
+    partyError,
+    partyLoaded,
+    hasEnabledParty,
+    loadParty,
+    updateParty,
+    clearPartyError,
+    contextPreview,
+    contextLoading,
+    contextError,
+    loadContextPreview,
+    payloadPreview,
+    payloadLoading,
+    payloadError,
+    loadPayloadPreview,
+    extensionRecords,
+    extensionDefinitions,
+    extensionsLoading,
+    extensionsError,
+    extensionsLoaded,
+    loadExtensions,
+    imageUrl,
+    imageError,
+    clearImageError,
+    updateImage,
+    deleteImage,
+    deleteImageGroup,
+    moveImage,
+    reanchorImage,
+    commandResult,
+    // tokens
+    tokenCount,
+    tokenCounting,
+    tokenError,
+    // lifecycle
+    openChat,
+    closeChat,
+    resyncChat,
+    refreshActive,
+    resetChatLocalState,
+    loadOlderRows,
+    loadOlderImages,
+    retryMedia,
+    clearMediaError,
+    // rows
+    updateRow,
+    deleteRow,
+    deleteRowsRange,
+    moveRow,
+    branchFrom,
+    searchChat,
+    clearSearch,
+    // composer actions
+    setDraft,
+    clearDraft,
+    acceptRestore,
+    dismissRestore,
+    send,
+    stop,
+    stopAndSend,
+    // turn actions
+    regeneratePrimary,
+    regenerateParty,
+    regenerateTurn,
+    generateReply,
+    continueTail,
+    generateParty,
+    // images
+    generateImage,
+    regenerateImage,
+    // settings / greeting / connection / commands / tokens
+    updateSettings,
+    setGreetingIndex,
+    stepGreeting,
+    setConnection,
+    runCommand,
+    countTokens,
+    clearTokenMeter,
+    // error clears
+    clearError,
+    clearActionError,
+    clearCommandError,
+    clearRowErrors,
+    // outbox recovery
+    failedActionRows,
+    retryFailedAction,
+    discardFailedAction,
+  };
+});

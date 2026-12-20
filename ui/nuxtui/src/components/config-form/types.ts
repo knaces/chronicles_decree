@@ -1,0 +1,39 @@
+// Feature-neutral structural contracts between config-form components and the
+// domain form controllers that drive them. Keeps the shared shell/field/control
+// components independent of profile or system config domains.
+
+export interface ConfigFieldSeed {
+  readonly status?: unknown;
+}
+
+/** Read-only field frame bindings (stored/seed/effective/error display). */
+export interface ConfigFieldController {
+  readonly saving: boolean;
+  hasStoredLeaf(path: string): boolean;
+  seedFor(path: string): ConfigFieldSeed | null;
+  effectiveSummary(path: string): string;
+  fieldError(path: string): string;
+}
+
+export interface ConfigControlOption {
+  label: string;
+  value: string;
+}
+
+/** Control definition subset consumed by ConfigFieldControl. */
+export interface ConfigControlDef {
+  path: string;
+  label: string;
+  control: string;
+  options?: readonly ConfigControlOption[];
+}
+
+/** Draft leaf read/write bindings consumed by ConfigFieldControl. */
+export interface ConfigControlController {
+  readonly saving: boolean;
+  readonly syncToken: number;
+  leafValue(path: string): unknown;
+  effectiveValue(path: string): unknown;
+  setField(path: string, value: unknown): void;
+  setLocalErrors(key: string, errors: readonly string[]): void;
+}

@@ -1,0 +1,489 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount } from '@vue/test-utils';
+import type { APIDTO, ConnectionDTO } from '@/contracts/wire.generated';
+
+vi.mock('@/sync', async () => (await import('./connection-test-utils')).createConnectionSyncModule());
+
+import ConnectionEditor from '../ConnectionEditor.vue';
+import {
+  apiFixture,
+  chooseSelect,
+  clickButton,
+  connHarness,
+  connectionFixture,
+  effectiveResponse,
+  mountInApp,
+  query,
+  queryAll,
+  resetConnectionHarness,
+  settle,
+  setInput,
+} from './connection-test-utils';
+import { draftKey, useConnectionsStore, useDraftsStore, useSettingsStore } from '@/stores';
+
+enableAutoUnmount(afterEach);
+
+const connectionContext = (id: string) => ({
+  surfaceId: 'connection.editor',
+  entityKind: 'connection',
+  entityId: id,
+});
+const connectionCreateContext = {
+  surfaceId: 'connection.editor',
+  entityKind: 'connection',
+  entityId: '',
+  extra: { create: '1' },
+};
+
+const api1 = apiFixture('api1', { name: 'API One', max_concurrency: 4 });
+const api2 = apiFixture('api2', { name: 'API Two', max_concurrency: 8 });
+
+function initialConnection(overrides: Partial<ConnectionDTO> = {}): ConnectionDTO {
+  return connectionFixture('conn1', {
+    name: 'Chat One',
+    api_id: 'api1',
+    type: 'chat',
+    model: 'gpt-4o-mini',
+    tokenizer: '',
+    context_size: 8192,
+    max_concurrency: 2,
+    options: { temperature: 0.7, custom: { nested: 1, keep: 'yes' } },
+    scroll: { budget: { reserved: 100 } },
+    party: { max_window: 3 },
+    provider_config: { allow: ['openai'], sticky: true },
+    extra_headers: {},
+    cache_identity: 'cache-xyz-123',
+    revision: 3,
+    ...overrides,
+  });
+}
+
+function defaultEffective(): void {
+  connHarness.profile.effectiveGet.mockResolvedValue(
+    effectiveResponse({
+      chat: { connection_id: 'conn1' },
+      party: {
+        role: {
+          response_connection_id: 'conn1',
+          generation_connection_id: 'conn1',
+        },
+      },
+    }),
+  );
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  resetConnectionHarness();
+  connHarness.apis.list.mockResolvedValue([api1, api2]);
+  defaultEffective();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('ConnectionEditor', () => {
+  it('derives effective concurrency live, shows read-only cache identity/role stars, validates JSON, and sends the full payload', async () => {
+    const initial = initialConnection();
+    connHarness.connections.list.mockResolvedValue([initial]);
+    const { app } = mountInApp(ConnectionEditor, { context: connectionContext('conn1') });
+    await settle();
+
+    expect(query('[data-connection-editor]').getAttribute('data-connection-id')).toBe('conn1');
+    expect(query<HTMLInputElement>('[data-connection-name]').value).toBe('Chat One');
+    expect(query<HTMLInputElement>('[data-connection-model]').value).toBe('gpt-4o-mini');
+    expect(query<HTMLInputElement>('[data-connection-context-size]').value).toBe('8192');
+    expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('2');
+
+    // Options JSON label follows the connection type.
+    expect(document.body.textContent).toContain('Chat options (JSON)');
+    await chooseSelect(app, 'data-connection-type', 'image');
+    expect(document.body.textContent).toContain('Image options (JSON)');
+    await chooseSelect(app, 'data-connection-type', 'chat');
+
+    // Read-only derived displays: cache identity and assigned role labels (no pickers).
+    const cacheEl = query('[data-connection-cache-identity]');
+    expect(cacheEl.textContent).toContain('cache-xyz-123');
+    expect(cacheEl.querySelector('input, select, textarea')).toBeNull();
+    const rolesEl = query('[data-connection-role-stars]');
+    expect(rolesEl.textContent).toContain('Normal chat');
+    expect(rolesEl.textContent).toContain('Party response + generation');
+    expect(rolesEl.querySelector('select, input, button')).toBeNull();
+
+    // Effective concurrency = min(API max, live draft connection max).
+    let effectiveEl = query('[data-connection-effective-concurrency]');
+    expect(effectiveEl.getAttribute('data-value')).toBe('2');
+    expect(effectiveEl.getAttribute('data-source')).toBe('both');
+    expect(effectiveEl.textContent).toContain('min of API 4 and connection 2');
+
+    setInput('[data-connection-max-concurrency]', '6');
+    await settle();
+    effectiveEl = query('[data-connection-effective-concurrency]');
+    expect(effectiveEl.getAttribute('data-value')).toBe('4');
+    expect(effectiveEl.textContent).toContain('min of API 4 and connection 6');
+
+    await chooseSelect(app, 'data-connection-api-id', 'api2');
+    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('6');
+
+    setInput('[data-connection-max-concurrency]', '');
+    await settle();
+    effectiveEl = query('[data-connection-effective-concurrency]');
+    expect(effectiveEl.getAttribute('data-value')).toBe('8');
+    expect(effectiveEl.getAttribute('data-source')).toBe('api');
+    expect(effectiveEl.textContent).toContain('from API');
+
+    setInput('[data-connection-max-concurrency]', '2');
+    await chooseSelect(app, 'data-connection-api-id', 'api1');
+    await settle();
+    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('2');
+
+    // Invalid JSON in any object field blocks Save with inline + footer errors.
+    setInput('[data-object-json="options"]', '{"temperature":');
+    await settle();
+    expect(query('[data-object-json-errors="options"]').textContent).toContain('Invalid JSON');
+    expect(query('[data-footer-error]').textContent).toContain('Fix the invalid JSON');
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+    await app.find('[data-footer-save]').trigger('click');
+    expect(connHarness.connections.update).not.toHaveBeenCalled();
+
+    setInput(
+      '[data-object-json="options"]',
+      '{"temperature":0.5,"custom":{"nested":1,"keep":"yes","unknown":true}}',
+    );
+    await settle();
+    expect(queryAll('[data-object-json-errors="options"]')).toHaveLength(0);
+
+    // Extra headers string-map validation blocks Save inline.
+    setInput('[data-object-json="extra_headers"]', '{"X-Test": 1}');
+    await settle();
+    expect(query('[data-connection-field-error="extra_headers"]').textContent).toContain(
+      'string value',
+    );
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+    setInput('[data-object-json="extra_headers"]', '{"X-Test":"1"}');
+    await settle();
+    expect(queryAll('[data-connection-field-error="extra_headers"]')).toHaveLength(0);
+
+    // Tokenizer regex hint/validation.
+    setInput('[data-connection-tokenizer]', 'bad token!');
+    await settle();
+    expect(query('[data-connection-field-error="tokenizer"]').textContent).toContain(
+      'only contain letters',
+    );
+    setInput('[data-connection-tokenizer]', 'cl100k_base');
+    await settle();
+    expect(queryAll('[data-connection-field-error="tokenizer"]')).toHaveLength(0);
+
+    // Numeric field non-integer blocks Save inline.
+    setInput('[data-connection-context-size]', '12.5');
+    await settle();
+    expect(query('[data-connection-field-error="context_size"]').textContent).toContain(
+      'whole number',
+    );
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+    setInput('[data-connection-context-size]', '8192');
+    await settle();
+
+    await chooseSelect(app, 'data-connection-type', 'image');
+    setInput('[data-connection-name]', 'Renamed Conn');
+    await settle();
+
+    const updated = initialConnection({
+      name: 'Renamed Conn',
+      type: 'image',
+      tokenizer: 'cl100k_base',
+      max_concurrency: 2,
+      options: { temperature: 0.5, custom: { nested: 1, keep: 'yes', unknown: true } },
+      extra_headers: { 'X-Test': '1' },
+      revision: 4,
+    });
+    connHarness.connections.update.mockResolvedValueOnce(updated);
+    connHarness.connections.list.mockResolvedValueOnce([updated]);
+    await app.find('[data-footer-save]').trigger('click');
+    await settle();
+
+    expect(connHarness.connections.update).toHaveBeenCalledTimes(1);
+    const [idArg, bodyArg] = connHarness.connections.update.mock.calls[0]!;
+    expect(idArg).toBe('conn1');
+    expect(bodyArg).toEqual({
+      expected_revision: 3,
+      name: 'Renamed Conn',
+      api_id: 'api1',
+      type: 'image',
+      model: 'gpt-4o-mini',
+      tokenizer: 'cl100k_base',
+      context_size: 8192,
+      max_concurrency: 2,
+      options: { temperature: 0.5, custom: { nested: 1, keep: 'yes', unknown: true } },
+      provider_config: { allow: ['openai'], sticky: true },
+      scroll: { budget: { reserved: 100 } },
+      party: { max_window: 3 },
+      extra_headers: { 'X-Test': '1' },
+    });
+    expect('cache_identity' in bodyArg).toBe(false);
+    // Echo stays in the editor with preserved unknown nested keys and new revision.
+    expect(query('[data-connection-editor]')).toBeTruthy();
+    expect(useDraftsStore().get(draftKey('connection', 'conn1'))?.revision).toBe(4);
+    expect(useDraftsStore().get<{ options: Record<string, unknown> }>(draftKey('connection', 'conn1'))?.value.options).toEqual({
+      temperature: 0.5,
+      custom: { nested: 1, keep: 'yes', unknown: true },
+    });
+
+    // Connection test action: disabled while dirty with reason; calls testConnection when clean.
+    setInput('[data-connection-name]', 'Dirty Name');
+    await settle();
+    expect(query<HTMLButtonElement>('[data-editor-test]').disabled).toBe(true);
+    expect(query('[data-editor-test-reason]').textContent).toContain('Save changes');
+    clickButton('[data-editor-test]');
+    expect(connHarness.connections.test).not.toHaveBeenCalled();
+
+    connHarness.connections.update.mockResolvedValueOnce(
+      initialConnection({ name: 'Dirty Name', revision: 5 }),
+    );
+    connHarness.connections.list.mockResolvedValueOnce([
+      initialConnection({ name: 'Dirty Name', revision: 5 }),
+    ]);
+    await app.find('[data-footer-save]').trigger('click');
+    await settle();
+    expect(query<HTMLButtonElement>('[data-editor-test]').disabled).toBe(false);
+
+    connHarness.connections.test.mockResolvedValueOnce({ ok: true, latency_ms: 9 });
+    clickButton('[data-editor-test]');
+    await settle();
+    expect(connHarness.connections.test).toHaveBeenCalledWith('conn1');
+    expect(query('[data-editor-test-result]').textContent).toContain('Connection succeeded in 9 ms');
+  });
+
+  it('creates a connection, selects the returned id with the create draft closed, and shows derived defaults', async () => {
+    connHarness.connections.list.mockResolvedValue([]);
+    const { app } = mountInApp(ConnectionEditor, { context: connectionCreateContext });
+    await settle();
+
+    expect(query('[data-connection-cache-identity]').textContent).toContain(
+      'Assigned after save',
+    );
+    expect(query('[data-connection-role-stars]').textContent).toContain('No default roles');
+    expect(query<HTMLButtonElement>('[data-editor-test]').disabled).toBe(true);
+    expect(query('[data-editor-test-reason]').textContent).toContain(
+      'Save the connection before testing',
+    );
+    expect(queryAll('[data-footer-destructive-action]')).toHaveLength(0);
+    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('');
+
+    setInput('[data-connection-name]', 'New Conn');
+    await chooseSelect(app, 'data-connection-api-id', 'api1');
+    setInput('[data-connection-model]', 'gpt-4o');
+    setInput('[data-connection-context-size]', '4096');
+    setInput('[data-connection-max-concurrency]', '3');
+    await settle();
+    expect(queryAll('[data-connection-field-error]')).toHaveLength(0);
+    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('3');
+
+    const created = connectionFixture('conn-new', {
+      name: 'New Conn',
+      api_id: 'api1',
+      model: 'gpt-4o',
+      type: 'chat',
+      context_size: 4096,
+      max_concurrency: 3,
+      options: {},
+      scroll: {},
+      party: {},
+      provider_config: {},
+      extra_headers: {},
+      cache_identity: 'cache-new',
+      revision: 1,
+    });
+    connHarness.connections.create.mockResolvedValueOnce(created);
+    connHarness.connections.list.mockResolvedValueOnce([created]);
+    await app.find('[data-footer-save]').trigger('click');
+    await settle();
+
+    expect(connHarness.connections.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'New Conn',
+        api_id: 'api1',
+        type: 'chat',
+        model: 'gpt-4o',
+        tokenizer: '',
+        context_size: 4096,
+        max_concurrency: 3,
+        options: {},
+        scroll: {},
+        party: {},
+        provider_config: {},
+        extra_headers: {},
+      }),
+    );
+    expect(useConnectionsStore().selection).toEqual({
+      kind: 'connection',
+      id: 'conn-new',
+      creating: false,
+    });
+    expect(useDraftsStore().drafts[draftKey('connection', 'connection:__new__')]).toBeUndefined();
+    app.unmount();
+  });
+
+  it('deletes with revision CAS confirm, keeps the editor/draft on reference guard, and clears selection on success', async () => {
+    const initial = initialConnection({ revision: 6 });
+    connHarness.connections.list.mockResolvedValue([initial]);
+    const { app } = mountInApp(ConnectionEditor, { context: connectionContext('conn1') });
+    await settle();
+    const connectionsStore = useConnectionsStore();
+    connectionsStore.select('connection', 'conn1');
+
+    await app.find('[data-footer-destructive-action]').trigger('click');
+    await settle();
+    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain(
+      'Delete connection "Chat One"',
+    );
+
+    connHarness.connections.delete.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'connection is referenced',
+    });
+    clickButton('[data-confirm-dialog-confirm]');
+    await settle();
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+    const inlineError = document.body.querySelector('[role="dialog"] [role="alert"]');
+    expect(inlineError?.textContent).toContain('connection is referenced');
+    expect(document.body.querySelector('[data-editor-error]')).toBeNull();
+    expect(query('[data-connection-editor]').getAttribute('data-connection-id')).toBe('conn1');
+    expect(useDraftsStore().drafts[draftKey('connection', 'conn1')]).toBeDefined();
+    expect(connectionsStore.selection?.id).toBe('conn1');
+    clickButton('[data-confirm-dialog-cancel]');
+    await settle();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+
+    connHarness.connections.delete.mockResolvedValueOnce({});
+    connHarness.connections.list.mockResolvedValueOnce([]);
+    await app.find('[data-footer-destructive-action]').trigger('click');
+    await settle();
+    clickButton('[data-confirm-dialog-confirm]');
+    await settle();
+    expect(connHarness.connections.delete).toHaveBeenLastCalledWith('conn1', {
+      expected_revision: 6,
+    });
+    expect(useDraftsStore().drafts[draftKey('connection', 'conn1')]).toBeUndefined();
+    expect(connectionsStore.selection).toBeNull();
+  });
+
+  it('reloads conflicted connection updates from the refreshed connections/APIs lists and overwrites with the conflict revision', async () => {
+    const initial = initialConnection({ name: 'Old Conn', api_id: 'api1', revision: 3 });
+    connHarness.connections.list.mockResolvedValue([initial]);
+    const { app } = mountInApp(ConnectionEditor, { context: connectionContext('conn1') });
+    await settle();
+    setInput('[data-connection-name]', 'My Conn');
+    await settle();
+
+    connHarness.connections.update.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'connection revision conflict',
+      current: initialConnection({ name: 'Server Conn', revision: 7 }),
+    });
+    await app.find('[data-footer-save]').trigger('click');
+    await settle();
+    expect(query('[data-footer-conflict]').textContent).toContain('connection revision conflict');
+
+    const refreshed = initialConnection({ name: 'Refreshed Conn', max_concurrency: 5, revision: 8 });
+    connHarness.connections.list.mockResolvedValueOnce([refreshed]);
+    connHarness.profile.effectiveGet.mockResolvedValueOnce(
+      effectiveResponse({ chat: { connection_id: 'conn1' } }),
+    );
+    connHarness.apis.list.mockResolvedValueOnce([api1, api2]);
+    await app.find('[data-footer-reload]').trigger('click');
+    await settle();
+    expect(connHarness.connections.list).toHaveBeenCalled();
+    expect(connHarness.apis.list).toHaveBeenCalled();
+    expect(query<HTMLInputElement>('[data-connection-name]').value).toBe('Refreshed Conn');
+    expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('5');
+    expect(document.body.querySelector('[data-footer-conflict]')).toBeNull();
+    expect(useDraftsStore().get(draftKey('connection', 'conn1'))?.revision).toBe(8);
+
+    setInput('[data-connection-name]', 'Overwrite Conn');
+    await settle();
+    connHarness.connections.update.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'connection revision conflict again',
+      current: initialConnection({ name: 'Server Again', revision: 10 }),
+    });
+    await app.find('[data-footer-save]').trigger('click');
+    await settle();
+    expect(query('[data-footer-overwrite]')).toBeTruthy();
+
+    const overwritten = initialConnection({ name: 'Overwrite Conn', revision: 11 });
+    connHarness.connections.update.mockResolvedValueOnce(overwritten);
+    connHarness.connections.list.mockResolvedValueOnce([overwritten]);
+    await app.find('[data-footer-overwrite]').trigger('click');
+    await settle();
+    expect(connHarness.connections.update).toHaveBeenLastCalledWith(
+      'conn1',
+      expect.objectContaining({ expected_revision: 10, name: 'Overwrite Conn' }),
+    );
+    expect(useDraftsStore().get(draftKey('connection', 'conn1'))?.revision).toBe(11);
+    expect(useSettingsStore().connections[0]?.name).toBe('Overwrite Conn');
+  });
+
+  it('maps foreign or malformed duplicate-name conflicts to inline name errors without adopting or clearing the draft', async () => {
+    const initial = initialConnection({ name: 'Old Conn', revision: 3 });
+    connHarness.connections.list.mockResolvedValue([initial]);
+    const { app } = mountInApp(ConnectionEditor, { context: connectionContext('conn1') });
+    await settle();
+    setInput('[data-connection-name]', 'Taken Conn');
+    await settle();
+
+    connHarness.connections.update.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'connection "Taken Conn" already exists',
+      current: initialConnection({ id: 'conn2', name: 'Taken Conn', revision: 9 }),
+    });
+    await app.find('[data-footer-save]').trigger('click');
+    await settle();
+
+    expect(query('[data-connection-field-error="name"]').textContent).toContain('already exists');
+    expect(document.body.querySelector('[data-footer-conflict]')).toBeNull();
+    expect(document.body.querySelector('[data-footer-reload]')).toBeNull();
+    expect(document.body.querySelector('[data-footer-overwrite]')).toBeNull();
+    expect(query<HTMLInputElement>('[data-connection-name]').value).toBe('Taken Conn');
+    const draft = useDraftsStore().get<{ name: string }>(draftKey('connection', 'conn1'));
+    expect(draft?.revision).toBe(3);
+    expect(draft?.value.name).toBe('Taken Conn');
+    expect(draft?.conflict).toBeNull();
+    expect(draft?.error).toEqual({
+      message: 'connection "Taken Conn" already exists',
+      code: 'duplicate_name',
+    });
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+
+    // Editing the name clears the inline duplicate-name error.
+    setInput('[data-connection-name]', 'Malformed Conn');
+    await settle();
+    expect(document.body.querySelector('[data-connection-field-error="name"]')).toBeNull();
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
+
+    // A malformed conflict current is also rejected instead of offered for reload/overwrite.
+    connHarness.connections.update.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'connection conflict with unsupported current',
+      current: { id: 'conn1', revision: 12 },
+    });
+    await app.find('[data-footer-save]').trigger('click');
+    await settle();
+    expect(query('[data-connection-field-error="name"]').textContent).toContain(
+      'connection conflict with unsupported current',
+    );
+    expect(document.body.querySelector('[data-footer-conflict]')).toBeNull();
+    const preserved = useDraftsStore().get<{ name: string }>(draftKey('connection', 'conn1'));
+    expect(preserved?.revision).toBe(3);
+    expect(preserved?.value.name).toBe('Malformed Conn');
+    expect(preserved?.conflict).toBeNull();
+    expect(preserved?.error?.code).toBe('duplicate_name');
+  });
+});

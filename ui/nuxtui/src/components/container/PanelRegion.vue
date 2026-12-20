@@ -1,0 +1,392 @@
+<script setup lang="ts">
+// Dockable panel region (left/right) over one tab registry: header title = the
+// active tab, tab switcher with per-tab context menu (Move to other side /
+// Close) and `+` picker of unplaced surfaces, width-measured overflow into a
+// "More tabs" menu, drag-slider resize with min/max clamp (min 14rem),
+// click-to-collapse affordance, pop-out emission, and a compact placeholder
+// tile while the active tab is popped to a browser window. Header, tabs,
+// overflow, move, and actions stay visible while popped so users can switch to
+// another (non-popped) tab; only the popped active tab's body is hidden/inert
+// (kept mounted so state survives). Width/collapsed/active/popped state is
+// owned by the parent through props; the body slot content owns its internal
+// scroll (the region never scrolls). The drawer variant renders its visible
+// title decoratively because the providing USlideover DialogTitle owns the
+// accessible name; the resize separator passes the region id via aria-controls
+// plus clamped px value/range from the current width and bounds.
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue';
+import type { ComponentPublicInstance } from 'vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
+import UTooltip from '@nuxt/ui/components/Tooltip.vue';
+import { icons } from '@/design/icons';
+import ContainerHeader from './ContainerHeader.vue';
+import PaneResizeHandle from './PaneResizeHandle.vue';
+import {
+  PANEL_HEADER_CHROME_WIDTH,
+  PANEL_MORE_BUTTON_WIDTH,
+  computeTabOverflow,
+} from './panel-tabs';
+import { clampDimension } from './resize';
+import type { PanelSide, SurfaceTab } from './types';
+
+const props = withDefaults(
+  defineProps<{
+    side: PanelSide;
+    tabs?: SurfaceTab[];
+    activeId?: string | null;
+    width: number;
+    collapsed?: boolean;
+    popped?: boolean;
+    minWidth?: number;
+    maxWidth?: number;
+    availableTabs?: SurfaceTab[];
+    /** Ephemeral overlay-drawer presentation (fills the vendor slideover, no resize slider). */
+    drawer?: boolean;
+  }>(),
+  {
+    tabs: () => [],
+    activeId: null,
+    collapsed: false,
+    popped: false,
+    minWidth: 224,
+    maxWidth: 640,
+    availableTabs: () => [],
+    drawer: false,
+  },
+);
+
+const emit = defineEmits<{
+  'update:activeId': [id: string];
+  'update:width': [width: number];
+  'toggle-collapse': [];
+  popout: [];
+  focus: [];
+  dock: [];
+  'add-tab': [id: string];
+  'close-tab': [id: string];
+  'move-tab': [id: string];
+}>();
+
+const NUDGE_STEP = 16;
+const uid = useId();
+const regionId = `${uid}-panel-region`;
+
+const activeTab = computed(() => props.tabs.find((tab) => tab.id === props.activeId) ?? null);
+const title = computed(() => activeTab.value?.label ?? 'Panel');
+const displayWidth = computed(() => clampDimension(props.width, props.minWidth, props.maxWidth));
+const resizeMin = computed(() => props.minWidth);
+const resizeMax = computed(() => Math.max(props.minWidth, props.maxWidth));
+const collapseIcon = computed(() =>
+  props.side === 'left' ? icons.panelLeftClose : icons.panelRightClose,
+);
+const bodyHidden = computed(() => props.collapsed || props.popped);
+
+// --- Measured tab overflow --------------------------------------------------
+
+const regionRef = ref<HTMLElement | null>(null);
+const moreButtonRef = ref<ComponentPublicInstance | null>(null);
+const tabElements = new Map<string, HTMLElement>();
+const measuredWidths = reactive<Record<string, number>>({});
+const measuredPanelWidth = ref(0);
+const measuredMoreWidth = ref(0);
+
+function resolveElement(
+  target: Element | ComponentPublicInstance | null | undefined,
+): HTMLElement | null {
+  if (!target) return null;
+  if (target instanceof HTMLElement) return target;
+  const element = (target as ComponentPublicInstance).$el;
+  return element instanceof HTMLElement ? element : null;
+}
+
+function elementWidth(target: Element | ComponentPublicInstance | null | undefined): number {
+  const element = resolveElement(target);
+  if (!element) return 0;
+  const rect = element.getBoundingClientRect();
+  return Number.isFinite(rect.width) && rect.width > 0 ? rect.width : 0;
+}
+
+function assignTabElement(
+  id: string,
+  target: Element | ComponentPublicInstance | null,
+): void {
+  const element = resolveElement(target);
+  if (element) tabElements.set(id, element);
+  else tabElements.delete(id);
+}
+
+function measure(): void {
+  const width = elementWidth(regionRef.value);
+  measuredPanelWidth.value = width > 0 ? width : displayWidth.value;
+  measuredMoreWidth.value = elementWidth(moreButtonRef.value);
+  for (const tab of props.tabs) {
+    const tabWidth = elementWidth(tabElements.get(tab.id) ?? null);
+    if (tabWidth > 0) measuredWidths[tab.id] = tabWidth;
+    else if (!(tab.id in measuredWidths)) measuredWidths[tab.id] = 0;
+  }
+  const currentIds = new Set(props.tabs.map((tab) => tab.id));
+  for (const id of Object.keys(measuredWidths)) {
+    if (!currentIds.has(id)) delete measuredWidths[id];
+  }
+}
+
+const tabWidths = computed(() => props.tabs.map((tab) => measuredWidths[tab.id] ?? 0));
+const availableWidth = computed(() => {
+  const panelWidth = measuredPanelWidth.value > 0 ? measuredPanelWidth.value : displayWidth.value;
+  return Math.max(0, panelWidth - PANEL_HEADER_CHROME_WIDTH);
+});
+const visibleCount = computed(() => {
+  if (props.tabs.length === 0) return 0;
+  const moreWidth =
+    measuredMoreWidth.value > 0 ? measuredMoreWidth.value : PANEL_MORE_BUTTON_WIDTH;
+  return computeTabOverflow(tabWidths.value, availableWidth.value, moreWidth);
+});
+const visibleTabs = computed(() => props.tabs.slice(0, visibleCount.value));
+const overflowTabs = computed(() => props.tabs.slice(visibleCount.value));
+
+const tabContextItems = (tab: SurfaceTab): DropdownMenuItem[] => [
+  { label: 'Move to other side', onSelect: () => emit('move-tab', tab.id) },
+  { label: 'Close', onSelect: () => emit('close-tab', tab.id) },
+];
+
+const overflowMenuItems = computed<DropdownMenuItem[]>(() =>
+  overflowTabs.value.map((tab) => ({
+    label: tab.label,
+    icon: tab.icon,
+    onSelect: () => emit('update:activeId', tab.id),
+    children: [
+      { label: 'Move to other side', onSelect: () => emit('move-tab', tab.id) },
+      { label: 'Close', onSelect: () => emit('close-tab', tab.id) },
+    ],
+  })),
+);
+
+const addTabMenuItems = computed<DropdownMenuItem[]>(() =>
+  props.availableTabs.map((tab) => ({
+    label: tab.label,
+    icon: tab.icon,
+    onSelect: () => emit('add-tab', tab.id),
+  })),
+);
+
+let resizeObserver: ResizeObserver | null = null;
+
+watch(
+  () => props.tabs.map((tab) => tab.id).join('|'),
+  async () => {
+    await nextTick();
+    measure();
+  },
+);
+
+watch(
+  () => displayWidth.value,
+  async () => {
+    await nextTick();
+    measure();
+  },
+);
+
+onMounted(() => {
+  measure();
+  if (typeof ResizeObserver !== 'undefined' && regionRef.value) {
+    resizeObserver = new ResizeObserver(() => measure());
+    resizeObserver.observe(regionRef.value);
+  }
+});
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+});
+
+// --- Drag / keyboard resize -------------------------------------------------
+
+let dragStartWidth = 0;
+let lastEmittedWidth = 0;
+
+function clampForSide(delta: number) {
+  const raw = props.side === 'left' ? dragStartWidth + delta : dragStartWidth - delta;
+  return clampDimension(Math.round(raw), props.minWidth, props.maxWidth);
+}
+
+function onDragStart() {
+  dragStartWidth = displayWidth.value;
+  lastEmittedWidth = dragStartWidth;
+}
+
+function onDragMove(delta: number) {
+  const next = clampForSide(delta);
+  if (next !== lastEmittedWidth) {
+    lastEmittedWidth = next;
+    emit('update:width', next);
+  }
+}
+
+function onNudge(direction: -1 | 1, accept?: () => void) {
+  const step = props.side === 'left' ? direction * NUDGE_STEP : -direction * NUDGE_STEP;
+  const next = clampDimension(Math.round(displayWidth.value + step), props.minWidth, props.maxWidth);
+  if (next === displayWidth.value) return;
+  emit('update:width', next);
+  accept?.();
+}
+</script>
+
+<template>
+  <aside
+    :id="regionId"
+    ref="regionRef"
+    data-panel-region
+    :data-side="side"
+    :data-collapsed="collapsed ? 'true' : 'false'"
+    :data-popped="popped ? 'true' : 'false'"
+    :aria-hidden="collapsed ? 'true' : undefined"
+    class="relative flex min-h-0 shrink-0 flex-col border-default"
+    :class="[
+      drawer ? 'h-full w-full min-w-0 bg-default' : side === 'left' ? 'border-r' : 'border-l',
+      drawer ? '' : collapsed ? 'w-0 overflow-hidden' : 'bg-default',
+    ]"
+    :style="drawer || collapsed ? undefined : { width: `${displayWidth}px` }"
+  >
+    <ContainerHeader
+      v-if="!collapsed"
+      variant="panel"
+      :title="title"
+      :title-decorative="drawer"
+      :closable="false"
+      :allow-popout="true"
+      @popout="emit('popout')"
+    >
+      <template #actions>
+        <div class="flex min-w-0 items-center gap-1" data-panel-tabs>
+          <div
+            v-for="tab in visibleTabs"
+            :key="tab.id"
+            :ref="(el) => assignTabElement(tab.id, el)"
+            :data-panel-tab-id="tab.id"
+            class="flex items-center"
+          >
+            <UButton
+              :label="tab.label"
+              :icon="tab.icon"
+              color="neutral"
+              :variant="tab.id === activeId ? 'soft' : 'ghost'"
+              size="xs"
+              class="min-h-11"
+              :aria-pressed="tab.id === activeId ? 'true' : 'false'"
+              :aria-current="tab.id === activeId ? 'page' : undefined"
+              @click="emit('update:activeId', tab.id)"
+            />
+            <UDropdownMenu :items="tabContextItems(tab)">
+              <UButton
+                :icon="icons.ellipsis"
+                color="neutral"
+                variant="ghost"
+                square
+                size="xs"
+                class="min-h-11 min-w-11"
+                :aria-label="`Tab actions: ${tab.label}`"
+                data-tab-menu
+              />
+            </UDropdownMenu>
+          </div>
+
+          <UDropdownMenu v-if="overflowTabs.length > 0" :items="overflowMenuItems">
+            <UButton
+              ref="moreButtonRef"
+              :icon="icons.ellipsis"
+              color="neutral"
+              variant="ghost"
+              square
+              class="min-h-11 min-w-11"
+              aria-label="More tabs"
+              data-panel-more
+            />
+          </UDropdownMenu>
+
+          <UDropdownMenu v-if="availableTabs.length > 0" :items="addTabMenuItems">
+            <UButton
+              :icon="icons.plus"
+              color="neutral"
+              variant="ghost"
+              square
+              class="min-h-11 min-w-11"
+              aria-label="Add panel tab"
+              data-panel-add-tab
+            />
+          </UDropdownMenu>
+        </div>
+
+        <UTooltip :text="drawer ? 'Close panel' : 'Collapse panel'">
+          <UButton
+            :icon="drawer ? icons.close : collapseIcon"
+            color="neutral"
+            variant="ghost"
+            square
+            class="min-h-11 min-w-11"
+            :aria-label="drawer ? 'Close panel' : 'Collapse panel'"
+            @click="emit('toggle-collapse')"
+          />
+        </UTooltip>
+      </template>
+    </ContainerHeader>
+
+    <div
+      v-if="!collapsed && popped"
+      data-panel-popped
+      class="flex w-full flex-1 flex-col items-center justify-center gap-2 p-3 text-center"
+    >
+      <UIcon v-if="activeTab?.icon" :name="activeTab.icon" aria-hidden="true" class="size-5 text-muted" />
+      <span class="truncate text-sm font-medium text-highlighted">{{ title }}</span>
+      <span class="text-meta text-muted">Popped out</span>
+      <div class="flex flex-wrap items-center gap-1">
+        <UButton
+          color="neutral"
+          variant="soft"
+          size="sm"
+          label="Focus"
+          class="min-h-11"
+          data-panel-focus
+          @click="emit('focus')"
+        />
+        <UButton
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          label="Dock"
+          class="min-h-11"
+          data-panel-dock
+          @click="emit('dock')"
+        />
+      </div>
+    </div>
+
+    <div
+      v-show="!bodyHidden"
+      data-panel-body-region
+      :hidden="bodyHidden"
+      :aria-hidden="bodyHidden ? 'true' : undefined"
+      :inert="bodyHidden ? true : undefined"
+      class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+    >
+      <slot />
+    </div>
+
+    <PaneResizeHandle
+      v-if="!collapsed && !drawer"
+      :label="side === 'left' ? 'Resize left panel' : 'Resize right panel'"
+      orientation="vertical"
+      :controls="regionId"
+      :value-now="displayWidth"
+      :value-min="resizeMin"
+      :value-max="resizeMax"
+      class="absolute inset-y-0 z-10 w-3"
+      :class="side === 'left' ? '-right-1.5' : '-left-1.5'"
+      @start="onDragStart"
+      @move="onDragMove"
+      @nudge="onNudge"
+    />
+  </aside>
+</template>

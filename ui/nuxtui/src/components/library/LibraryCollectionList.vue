@@ -1,0 +1,382 @@
+<script setup lang="ts">
+// Per-kind Library collection list pane driven by one adapter registry:
+// search/filter/sort (persisted per kind in the library store view state),
+// virtualized selectable rows via ListPane's rows + scoped row slot, inline
+// loading/error/empty/filter-empty states, and the single Create action +
+// shared create dialog. Selection/navigation routing is owned by LibraryView.
+import { computed, ref, watch } from 'vue';
+import UAlert from '@nuxt/ui/components/Alert.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UInput from '@nuxt/ui/components/Input.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
+import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import ListPane from '@/components/container/ListPane.vue';
+import { icons } from '@/design/icons';
+import { useCollectionsStore, useLibraryStore } from '@/stores';
+import type { LibrarySort } from '@/stores';
+import LibraryCreateDialog from './LibraryCreateDialog.vue';
+import {
+  LIBRARY_ADAPTERS,
+  libraryEntitiesForKind,
+  libraryEntityId,
+  libraryListItems,
+  moveQuickReplyIds,
+} from './library-helpers';
+import type { LibraryEntity, LibraryRouteKind } from './library-helpers';
+
+const props = withDefaults(
+  defineProps<{
+    kind: LibraryRouteKind;
+    selectedId: string | null;
+    /** Narrow single-pane mode: list fills the container. */
+    fullWidth?: boolean;
+  }>(),
+  { fullWidth: false },
+);
+
+const emit = defineEmits<{
+  select: [id: string];
+}>();
+
+const collections = useCollectionsStore();
+const library = useLibraryStore();
+
+// Reka Select forbids an empty-string item value; map "all" through a sentinel.
+const FILTER_ALL_VALUE = '__all__';
+
+const createOpen = ref(false);
+const reorderingQuickReplies = ref(false);
+const reorderError = ref<string | null>(null);
+
+const adapter = computed(() => LIBRARY_ADAPTERS[props.kind]);
+const collectionKind = computed(() => adapter.value.collectionKind);
+const view = computed(() => library.viewFor(props.kind));
+const entities = computed(() => libraryEntitiesForKind(props.kind, collections));
+const listItems = computed(() =>
+  libraryListItems(props.kind, entities.value, {
+    search: view.value.search,
+    filter: view.value.filter,
+    sort: view.value.sort,
+  }),
+);
+
+const loading = computed(() => collections.loading[collectionKind.value]);
+const loadError = computed(() => collections.errors[collectionKind.value]?.message ?? null);
+
+const total = computed(() => entities.value.length);
+const shown = computed(() => listItems.value.length);
+const loadingFirst = computed(() => loading.value && total.value === 0 && !loadError.value);
+
+const rowsForPane = computed<readonly LibraryEntity[] | undefined>(() =>
+  listItems.value.length > 0 ? listItems.value : undefined,
+);
+
+const scrollResetKey = computed(
+  () => `${props.kind}:${view.value.search}:${view.value.filter}:${view.value.sort}`,
+);
+
+const sortItems = computed(() =>
+  adapter.value.sortOptions.map((option) => ({ label: option.label, value: option.value })),
+);
+const filterItems = computed(() => {
+  const options = adapter.value.filterOptions(entities.value);
+  const current = view.value.filter;
+  if (current && !options.some((option) => option.value === current)) {
+    options.unshift({ label: current, value: current });
+  }
+  return [{ label: 'All', value: FILTER_ALL_VALUE }, ...options];
+});
+const filterModel = computed(() => view.value.filter || FILTER_ALL_VALUE);
+
+const summaryText = computed(() => {
+  if (total.value === 0) return `0 ${adapter.value.pluralLabel.toLowerCase()}`;
+  if (shown.value === total.value) {
+    return total.value === 1
+      ? `1 ${adapter.value.singularLabel}`
+      : `${total.value} ${adapter.value.pluralLabel.toLowerCase()}`;
+  }
+  return `Showing ${shown.value} of ${total.value}`;
+});
+const createLabel = computed(() => `Create ${adapter.value.singularLabel}`);
+
+watch(
+  collectionKind,
+  (kind) => {
+    if (!collections.loaded[kind] && !collections.loading[kind]) {
+      void collections.ensureLoaded(kind);
+    }
+  },
+  { immediate: true },
+);
+
+function asEntity(item: unknown): LibraryEntity {
+  return item as LibraryEntity;
+}
+
+function rowEntityId(item: unknown): string {
+  return libraryEntityId(asEntity(item));
+}
+
+function rowSelected(item: unknown): boolean {
+  return props.selectedId === rowEntityId(item);
+}
+
+function rowKey(item: unknown): string {
+  return rowEntityId(item);
+}
+
+function onSearch(value: unknown): void {
+  library.setSearch(props.kind, value === null || value === undefined ? '' : String(value));
+}
+
+function onSort(value: unknown): void {
+  library.setSort(props.kind, String(value) as LibrarySort);
+}
+
+function onFilter(value: unknown): void {
+  if (value === null || value === undefined || value === FILTER_ALL_VALUE) {
+    library.setFilter(props.kind, '');
+    return;
+  }
+  library.setFilter(props.kind, String(value));
+}
+
+function retry(): void {
+  const kind = collectionKind.value;
+  collections.clearError(kind);
+  void collections.refresh(kind);
+}
+
+function onCreated(entity: LibraryEntity): void {
+  emit('select', libraryEntityId(entity));
+}
+
+const isQuickReplyList = computed(() => adapter.value.entityKind === 'quick_reply');
+const quickRepliesForReorder = computed(() =>
+  props.kind === 'quick-replies' ? collections.quickReplies : [],
+);
+
+function canMoveQuickReply(item: unknown, direction: 'up' | 'down'): boolean {
+  if (!isQuickReplyList.value || reorderingQuickReplies.value) return false;
+  return moveQuickReplyIds(quickRepliesForReorder.value, rowEntityId(item), direction) !== null;
+}
+
+async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<void> {
+  if (!isQuickReplyList.value || reorderingQuickReplies.value) return;
+  const id = rowEntityId(item);
+  const ids = moveQuickReplyIds(quickRepliesForReorder.value, id, direction);
+  if (!ids) return;
+  reorderError.value = null;
+  library.clearError();
+  reorderingQuickReplies.value = true;
+  try {
+    const entries = await library.reorderQuickReplies({ ids });
+    if (!entries) {
+      reorderError.value =
+        library.conflict?.message ??
+        library.error?.message ??
+        'Failed to reorder quick replies';
+      library.clearError();
+    }
+  } finally {
+    reorderingQuickReplies.value = false;
+  }
+}
+</script>
+
+<template>
+  <ListPane
+    data-library-list
+    :data-library-kind="adapter.entityKind"
+    :title="adapter.pluralLabel"
+    :rows="rowsForPane"
+    :row-height="64"
+    :row-key="rowKey"
+    :scroll-reset-key="scrollResetKey"
+    :full-width="fullWidth"
+  >
+    <template #actions>
+      <UButton
+        data-library-create
+        :icon="icons.plus"
+        label="Create"
+        size="sm"
+        :aria-label="createLabel"
+        @click="createOpen = true"
+       class="min-h-11 min-w-11"/>
+    </template>
+
+    <template #search>
+      <UInput
+        data-library-search
+        :model-value="view.search"
+        type="search"
+        :placeholder="`Search ${adapter.pluralLabel.toLowerCase()}`"
+        aria-label="Search library records"
+        class="w-full"
+        :ui="{ base: 'min-h-11' }"
+        @update:model-value="onSearch"
+      />
+    </template>
+
+    <template #filters>
+      <div class="flex min-w-0 flex-col gap-2">
+        <UAlert
+          v-if="loadError"
+          data-library-error
+          color="error"
+          variant="subtle"
+          :title="loadError"
+          role="alert"
+        >
+          <template #actions>
+            <UButton
+              data-library-error-retry
+              label="Retry"
+              size="xs"
+              color="error"
+              variant="outline"
+              @click="retry"
+             class="min-h-11 min-w-11"/>
+          </template>
+        </UAlert>
+        <UAlert
+          v-if="reorderError"
+          data-library-reorder-error
+          color="error"
+          variant="subtle"
+          :title="reorderError"
+          role="alert"
+        >
+          <template #actions>
+            <UButton
+              data-library-reorder-error-dismiss
+              label="Dismiss"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              @click="reorderError = null"
+             class="min-h-11 min-w-11"/>
+          </template>
+        </UAlert>
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <USelect
+            data-library-sort
+            :items="sortItems"
+            :model-value="view.sort"
+            aria-label="Sort by"
+            size="xs"
+            class="min-h-11 min-w-0 flex-1 basis-32"
+            @update:model-value="onSort"
+          />
+          <USelect
+            data-library-filter
+            :items="filterItems"
+            :model-value="filterModel"
+            aria-label="Filter"
+            size="xs"
+            class="min-h-11 min-w-0 flex-1 basis-32"
+            @update:model-value="onFilter"
+          />
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p data-library-summary class="text-xs text-muted">{{ summaryText }}</p>
+          <p
+            v-if="loading && total > 0"
+            data-library-refreshing
+            class="text-xs text-muted"
+            aria-live="polite"
+          >
+            Refreshing...
+          </p>
+        </div>
+      </div>
+    </template>
+
+    <template #rows>
+      <div
+        v-if="loadingFirst"
+        data-library-loading
+        aria-busy="true"
+        aria-live="polite"
+        class="flex flex-col gap-2 p-1"
+      >
+        <USkeleton class="h-10 w-full" />
+        <USkeleton class="h-10 w-full" />
+        <USkeleton class="h-10 w-full" />
+      </div>
+      <p
+        v-else-if="!loadError && total === 0"
+        data-library-empty
+        class="p-2 text-sm text-muted"
+      >
+        No {{ adapter.pluralLabel.toLowerCase() }} yet.
+      </p>
+      <p
+        v-else-if="!loadError && total > 0 && shown === 0"
+        data-library-filter-empty
+        class="p-2 text-sm text-muted"
+      >
+        No {{ adapter.pluralLabel.toLowerCase() }} match the current search or filters.
+      </p>
+      <div v-else data-library-list-idle />
+    </template>
+
+    <template #row="{ item }">
+      <div class="flex h-full min-w-0 items-center gap-1">
+        <UButton
+          :data-library-row="rowEntityId(item)"
+          :data-library-kind="adapter.entityKind"
+          :data-library-selected="rowSelected(item) ? 'true' : 'false'"
+          :data-library-row-id="rowEntityId(item)"
+          :aria-selected="rowSelected(item) ? 'true' : 'false'"
+          :aria-label="adapter.rowAccessibleLabel(asEntity(item))"
+          :color="rowSelected(item) ? 'primary' : 'neutral'"
+          :variant="rowSelected(item) ? 'soft' : 'ghost'"
+          block
+          size="sm"
+          class="h-full min-h-11 min-w-0 flex-1 justify-start text-left"
+          @click="emit('select', rowEntityId(item))"
+        >
+          <span class="flex min-w-0 flex-col items-start gap-0.5">
+            <span data-library-row-label class="max-w-full truncate text-sm font-medium">
+              {{ adapter.label(asEntity(item)) }}
+            </span>
+            <span
+              v-if="adapter.metaText(asEntity(item))"
+              class="max-w-full truncate text-xs text-muted"
+            >
+              {{ adapter.metaText(asEntity(item)) }}
+            </span>
+          </span>
+        </UButton>
+        <template v-if="isQuickReplyList">
+          <UButton
+            :data-library-row-move-up="rowEntityId(item)"
+            :icon="icons.chevronUp"
+            :aria-label="`Move ${adapter.label(asEntity(item))} up`"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            :disabled="!canMoveQuickReply(item, 'up')"
+            @click.stop="moveQuickReply(item, 'up')"
+           class="min-h-11 min-w-11"/>
+          <UButton
+            :data-library-row-move-down="rowEntityId(item)"
+            :icon="icons.chevronDown"
+            :aria-label="`Move ${adapter.label(asEntity(item))} down`"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            square
+            :disabled="!canMoveQuickReply(item, 'down')"
+            @click.stop="moveQuickReply(item, 'down')"
+           class="min-h-11 min-w-11"/>
+        </template>
+      </div>
+    </template>
+  </ListPane>
+
+  <LibraryCreateDialog v-model:open="createOpen" :kind="kind" @created="onCreated" />
+</template>

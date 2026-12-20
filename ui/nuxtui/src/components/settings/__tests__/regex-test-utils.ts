@@ -1,0 +1,89 @@
+// Shared Vitest harness for SettingsRegexTab: mocked sync facade exposing only
+// `profile.regex.get/put` (plus status$/auth.stepUp for the session store's
+// step-up wrapper) and a UApp + Pinia mount helper. Use through
+// `vi.mock('@/sync', async () => (await import('./regex-test-utils')).createRegexSyncModule())`.
+import { vi } from 'vitest';
+import { BOOTING_SYNC_STATUS } from '@/sync/worker-rpc';
+import { h, nextTick } from 'vue';
+import type { Component } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { of } from 'rxjs';
+import UApp from '@nuxt/ui/components/App.vue';
+import type { ProfileRegexResponse, RuleSet } from '@/contracts/wire.generated';
+
+function regexTestStatus() {
+  return {
+    state: 'authenticated',
+    capabilities: null,
+    authStatus: null,
+    account: null,
+    authMode: 'single',
+    hasAccounts: true,
+    setupAllowed: false,
+    needsSetup: false,
+    error: null,
+    online: true,
+    updatedAt: 1,
+  };
+}
+
+export const regexHarness = {
+  get: vi.fn(),
+  put: vi.fn(),
+};
+
+export const regexTestStatus$ = of(regexTestStatus());
+
+export function createRegexSyncModule() {
+  return {
+    BOOTING_SYNC_STATUS,
+    sync: {
+      status$: regexTestStatus$,
+      auth: { stepUp: vi.fn(async () => ({ step_up: true })) },
+      observeRecords: () => of([]),
+      observeJobs: () => of([]),
+      profile: {
+        regex: {
+          get: regexHarness.get,
+          put: regexHarness.put,
+        },
+      },
+    },
+  };
+}
+
+export function resetRegexHarness(response?: ProfileRegexResponse): void {
+  regexHarness.get.mockReset();
+  regexHarness.put.mockReset();
+  regexHarness.get.mockResolvedValue({
+    rules: response?.rules ?? { request: [], response: [] },
+    revision: response?.revision ?? 1,
+  });
+  regexHarness.put.mockImplementation(
+    async (body: { expected_revision: number; rules: RuleSet }) => ({
+      rules: body.rules,
+      revision: body.expected_revision + 1,
+    }),
+  );
+}
+
+export function mountRegexComponent(component: Component) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const app = mount(UApp, {
+    props: { toaster: null },
+    global: { plugins: [pinia] },
+    slots: { default: () => h(component) },
+    attachTo: document.body,
+  });
+  return { app, pinia };
+}
+
+export async function settleRegex(): Promise<void> {
+  await nextTick();
+  await nextTick();
+  await flushPromises();
+  await nextTick();
+  await flushPromises();
+}

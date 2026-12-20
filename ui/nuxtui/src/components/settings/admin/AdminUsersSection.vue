@@ -1,0 +1,1046 @@
+<script setup lang="ts">
+// Admin Users section: account list with role/state tags, active-passworded or
+// inactive pending-invite creation (actor_password required only while the
+// acting admin has no password), edit with self role/active/delete guards,
+// one-time invitation reveal, password reset, and delete confirmations. Server
+// guard conflicts surface inline in the owning dialog/confirm.
+import { computed, onMounted, reactive, ref } from 'vue';
+import UAlert from '@nuxt/ui/components/Alert.vue';
+import UBadge from '@nuxt/ui/components/Badge.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
+import UFormField from '@nuxt/ui/components/FormField.vue';
+import UInput from '@nuxt/ui/components/Input.vue';
+import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import USwitch from '@nuxt/ui/components/Switch.vue';
+import DialogContainer from '@/components/container/DialogContainer.vue';
+import { copyToClipboard } from '@/components/context/context-helpers';
+import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
+import type { Account, InvitationResponse } from '@/contracts/wire.generated';
+import { PASSWORD_MIN_LENGTH, actorPasswordRequired, isSelfAccount } from '@/stores/auth-modes';
+import { useAccountStore, useAdminStore, useSessionStore } from '@/stores';
+import {
+  CREATE_INVITE_NOTE,
+  EDIT_GUARD_HINT,
+  EDIT_PENDING_INVITE_HINT,
+  EDIT_SELF_HINT,
+  INVITATION_COPY_ONCE_WARNING,
+  accountDeletedFeedback,
+  accountStateTags,
+  accountUpdatedFeedback,
+  actorPasswordHelp,
+  buildCreateAccountBody,
+  buildResetPasswordBody,
+  buildUpdateAccountBody,
+  canIssueInvitation,
+  createAccountFeedback,
+  deleteAccountBlockedReason,
+  deleteAccountConfirmMessage,
+  invitationIssuedFeedback,
+  inviteConfirmMessage,
+  inviteDisabledReason,
+  resetPasswordFeedback,
+  revealFromInvitation,
+  timestampLabel,
+  validateCreateAccount,
+  validateEditAccount,
+  validateResetPassword,
+  type CreateAccountForm,
+  type EditAccountForm,
+  type InvitationReveal,
+} from './admin-core';
+
+const admin = useAdminStore();
+const session = useSessionStore();
+const accountStore = useAccountStore();
+
+const accounts = computed<Account[]>(() => admin.accounts ?? []);
+const actorAccount = computed<Account | null>(() => session.account ?? accountStore.account ?? null);
+const currentAccountId = computed(() => session.account?.id ?? '');
+const actorHasPassword = computed(() => actorAccount.value?.has_password === true);
+const actorNeedsPassword = computed(() => actorPasswordRequired(actorAccount.value?.has_password));
+const loadingAccounts = computed(() => admin.accountsLoading && accounts.value.length === 0);
+
+const actionFeedback = ref<string | null>(null);
+const actionError = ref<string | null>(null);
+
+function clearFeedback(): void {
+  actionFeedback.value = null;
+  actionError.value = null;
+}
+
+function inviteAvailable(account: Account): boolean {
+  return canIssueInvitation(account, actorHasPassword.value);
+}
+
+function inviteReason(account: Account): string | null {
+  return inviteDisabledReason(account, actorHasPassword.value);
+}
+
+function deleteReason(account: Account): string | null {
+  return deleteAccountBlockedReason(account, currentAccountId.value, accounts.value);
+}
+
+function refreshAccounts(): void {
+  actionError.value = null;
+  void admin.loadAccounts(true);
+}
+
+onMounted(() => {
+  void admin.loadAccounts();
+});
+
+// --- One-time invitation reveal ---------------------------------------------
+
+const reveal = ref<InvitationReveal | null>(null);
+const copyStatus = ref<string | null>(null);
+
+function revealInvitation(
+  title: string,
+  invitation: InvitationResponse | null | undefined,
+  username: string,
+): boolean {
+  const outcome = revealFromInvitation(title, invitation, username);
+  if (!outcome.ok) {
+    actionFeedback.value = null;
+    actionError.value = outcome.error;
+    return false;
+  }
+  copyStatus.value = null;
+  reveal.value = outcome.reveal;
+  return true;
+}
+
+async function copyRevealUrl(): Promise<void> {
+  const current = reveal.value;
+  if (!current) return;
+  const ok = await copyToClipboard(current.url);
+  copyStatus.value = ok
+    ? 'Copied to clipboard.'
+    : 'Clipboard unavailable; select and copy the link manually.';
+}
+
+function closeReveal(): void {
+  reveal.value = null;
+  copyStatus.value = null;
+}
+
+function onRevealOpen(open: boolean): void {
+  if (!open) closeReveal();
+}
+
+// --- Create account dialog ---------------------------------------------------
+
+const createOpen = ref(false);
+const createBusy = ref(false);
+const createLocalError = ref<string | null>(null);
+const createServerError = ref<string | null>(null);
+const createForm = reactive<CreateAccountForm>({
+  username: '',
+  is_admin: false,
+  invite: false,
+  password: '',
+  actor_password: '',
+});
+const createError = computed(() => createLocalError.value ?? createServerError.value);
+
+function clearCreateErrors(): void {
+  createLocalError.value = null;
+  createServerError.value = null;
+}
+
+function resetCreateForm(): void {
+  createForm.username = '';
+  createForm.is_admin = false;
+  createForm.invite = false;
+  createForm.password = '';
+  createForm.actor_password = '';
+}
+
+function closeCreate(): void {
+  if (createBusy.value) return;
+  createOpen.value = false;
+  resetCreateForm();
+  clearCreateErrors();
+}
+
+function openCreate(): void {
+  clearFeedback();
+  resetCreateForm();
+  clearCreateErrors();
+  createOpen.value = true;
+}
+
+function onCreateOpen(open: boolean): void {
+  if (open) {
+    createOpen.value = true;
+    return;
+  }
+  closeCreate();
+}
+
+function onUsernameInput(value: unknown): void {
+  createForm.username = value === null || value === undefined ? '' : String(value);
+  clearCreateErrors();
+}
+
+function onPasswordInput(value: unknown): void {
+  createForm.password = value === null || value === undefined ? '' : String(value);
+  clearCreateErrors();
+}
+
+function onActorPasswordInput(value: unknown): void {
+  createForm.actor_password = value === null || value === undefined ? '' : String(value);
+  clearCreateErrors();
+}
+
+function onCreateIsAdmin(value: unknown): void {
+  createForm.is_admin = value === true;
+  clearCreateErrors();
+}
+
+function onCreateInvite(value: unknown): void {
+  createForm.invite = value === true;
+  if (createForm.invite) createForm.password = '';
+  clearCreateErrors();
+}
+
+async function submitCreate(): Promise<void> {
+  if (createBusy.value) return;
+  clearCreateErrors();
+  const validationError = validateCreateAccount(createForm, actorNeedsPassword.value);
+  if (validationError) {
+    createLocalError.value = validationError;
+    return;
+  }
+  const wasInvite = createForm.invite;
+  const actorPasswordSupplied = actorNeedsPassword.value && createForm.actor_password.length > 0;
+  const body = buildCreateAccountBody(createForm, actorNeedsPassword.value);
+  createBusy.value = true;
+  try {
+    const created = await admin.createAccount(body);
+    if (!created.ok) {
+      createServerError.value = created.error.message;
+      return;
+    }
+    createOpen.value = false;
+    resetCreateForm();
+    clearCreateErrors();
+    actionError.value = null;
+    actionFeedback.value = createAccountFeedback(created.value.username, wasInvite);
+    if (actorPasswordSupplied) {
+      await Promise.all([session.refreshStatus(), accountStore.loadAccount(true)]);
+    }
+    if (wasInvite) {
+      const invitation = await admin.createInvitation(created.value.id);
+      if (!invitation.ok) {
+        actionError.value = `Account ${created.value.username} created, but issuing the invitation failed: ${invitation.error.message}`;
+        return;
+      }
+      actionFeedback.value = `Account ${created.value.username} created; invitation link issued.`;
+      revealInvitation('One-time invitation link', invitation.value, created.value.username);
+    }
+  } finally {
+    createBusy.value = false;
+  }
+}
+
+// --- Edit account dialog -----------------------------------------------------
+
+const editTarget = ref<Account | null>(null);
+const editBusy = ref(false);
+const editLocalError = ref<string | null>(null);
+const editServerError = ref<string | null>(null);
+const editForm = reactive<EditAccountForm>({ username: '', is_admin: false, active: true });
+const editError = computed(() => editLocalError.value ?? editServerError.value);
+const editIsSelf = computed(() => isSelfAccount(editTarget.value, currentAccountId.value));
+
+function clearEditErrors(): void {
+  editLocalError.value = null;
+  editServerError.value = null;
+}
+
+function openEdit(account: Account): void {
+  clearFeedback();
+  editTarget.value = account;
+  editForm.username = account.username;
+  editForm.is_admin = account.is_admin;
+  editForm.active = account.active;
+  clearEditErrors();
+}
+
+function closeEdit(): void {
+  if (editBusy.value) return;
+  editTarget.value = null;
+  clearEditErrors();
+}
+
+function onEditOpen(open: boolean): void {
+  if (open) return;
+  closeEdit();
+}
+
+function onEditUsername(value: unknown): void {
+  editForm.username = value === null || value === undefined ? '' : String(value);
+  clearEditErrors();
+}
+
+function onEditFlag(key: 'is_admin' | 'active', value: unknown): void {
+  editForm[key] = value === true;
+  clearEditErrors();
+}
+
+async function submitEdit(): Promise<void> {
+  const target = editTarget.value;
+  if (!target || editBusy.value) return;
+  clearEditErrors();
+  const validationError = validateEditAccount(editForm);
+  if (validationError) {
+    editLocalError.value = validationError;
+    return;
+  }
+  const body = buildUpdateAccountBody(target, editForm, editIsSelf.value);
+  editBusy.value = true;
+  try {
+    const updated = await admin.updateAccount(target.id, body);
+    if (!updated.ok) {
+      editServerError.value = updated.error.message;
+      return;
+    }
+    editTarget.value = null;
+    actionError.value = null;
+    actionFeedback.value = accountUpdatedFeedback(updated.value.username);
+  } finally {
+    editBusy.value = false;
+  }
+}
+
+// --- Reset password dialog ---------------------------------------------------
+
+const resetTarget = ref<Account | null>(null);
+const resetBusy = ref(false);
+const resetPassword = ref('');
+const resetLocalError = ref<string | null>(null);
+const resetServerError = ref<string | null>(null);
+const resetError = computed(() => resetLocalError.value ?? resetServerError.value);
+const resetTitle = computed(() =>
+  resetTarget.value ? `Reset password: ${resetTarget.value.username}` : 'Reset password',
+);
+
+function clearResetErrors(): void {
+  resetLocalError.value = null;
+  resetServerError.value = null;
+}
+
+function openReset(account: Account): void {
+  clearFeedback();
+  resetTarget.value = account;
+  resetPassword.value = '';
+  clearResetErrors();
+}
+
+function closeReset(): void {
+  if (resetBusy.value) return;
+  resetTarget.value = null;
+  resetPassword.value = '';
+  clearResetErrors();
+}
+
+function onResetOpen(open: boolean): void {
+  if (open) return;
+  closeReset();
+}
+
+function onResetPasswordInput(value: unknown): void {
+  resetPassword.value = value === null || value === undefined ? '' : String(value);
+  clearResetErrors();
+}
+
+async function submitReset(): Promise<void> {
+  const target = resetTarget.value;
+  if (!target || resetBusy.value) return;
+  clearResetErrors();
+  const validationError = validateResetPassword(resetPassword.value);
+  if (validationError) {
+    resetLocalError.value = validationError;
+    return;
+  }
+  const body = buildResetPasswordBody(target, resetPassword.value);
+  resetBusy.value = true;
+  try {
+    const updated = await admin.updateAccount(target.id, body);
+    if (!updated.ok) {
+      resetServerError.value = updated.error.message;
+      return;
+    }
+    resetTarget.value = null;
+    resetPassword.value = '';
+    actionError.value = null;
+    actionFeedback.value = resetPasswordFeedback(updated.value.username);
+  } finally {
+    resetBusy.value = false;
+  }
+}
+
+// --- Invite / delete confirmations -------------------------------------------
+
+const inviteTarget = ref<Account | null>(null);
+const invitingId = ref<string | null>(null);
+const inviteError = ref<string | null>(null);
+const inviteMessage = computed(() =>
+  inviteTarget.value ? inviteConfirmMessage(inviteTarget.value.username) : '',
+);
+
+function openInviteConfirm(account: Account): void {
+  if (!inviteAvailable(account)) return;
+  clearFeedback();
+  inviteError.value = null;
+  inviteTarget.value = account;
+}
+
+function cancelInvite(): void {
+  if (invitingId.value !== null) return;
+  inviteTarget.value = null;
+  inviteError.value = null;
+}
+
+function onInviteOpen(open: boolean): void {
+  if (open) return;
+  cancelInvite();
+}
+
+async function confirmInvite(): Promise<void> {
+  const target = inviteTarget.value;
+  if (!target || invitingId.value !== null) return;
+  const id = target.id;
+  const username = target.username;
+  invitingId.value = id;
+  inviteError.value = null;
+  try {
+    const result = await admin.createInvitation(id);
+    if (!result.ok) {
+      inviteError.value = result.error.message;
+      return;
+    }
+    inviteTarget.value = null;
+    actionError.value = null;
+    actionFeedback.value = invitationIssuedFeedback(username);
+    revealInvitation('One-time invitation link', result.value, username);
+  } finally {
+    invitingId.value = null;
+  }
+}
+
+const deleteTarget = ref<Account | null>(null);
+const deletingId = ref<string | null>(null);
+const deleteError = ref<string | null>(null);
+const deleteMessage = computed(() =>
+  deleteTarget.value ? deleteAccountConfirmMessage(deleteTarget.value) : '',
+);
+
+function openDeleteConfirm(account: Account): void {
+  if (deleteReason(account) !== null) return;
+  clearFeedback();
+  deleteError.value = null;
+  deleteTarget.value = account;
+}
+
+function cancelDelete(): void {
+  if (deletingId.value !== null) return;
+  deleteTarget.value = null;
+  deleteError.value = null;
+}
+
+function onDeleteOpen(open: boolean): void {
+  if (open) return;
+  cancelDelete();
+}
+
+async function confirmDelete(): Promise<void> {
+  const target = deleteTarget.value;
+  if (!target || deletingId.value !== null) return;
+  const id = target.id;
+  const username = target.username;
+  const expectedRevision = target.revision;
+  deletingId.value = id;
+  deleteError.value = null;
+  try {
+    const result = await admin.deleteAccount(id, { expected_revision: expectedRevision });
+    if (!result.ok) {
+      deleteError.value = result.error.message;
+      return;
+    }
+    deleteTarget.value = null;
+    actionError.value = null;
+    actionFeedback.value = accountDeletedFeedback(username);
+  } finally {
+    deletingId.value = null;
+  }
+}
+</script>
+
+<template>
+  <section data-admin-section="users" class="flex min-w-0 flex-col gap-3">
+    <UAlert
+      v-if="actionFeedback"
+      data-user-feedback
+      color="success"
+      variant="subtle"
+      :title="actionFeedback"
+      role="status"
+    />
+    <UAlert
+      v-if="actionError"
+      data-user-feedback-error
+      color="error"
+      variant="subtle"
+      :title="actionError"
+      role="alert"
+    />
+
+    <div class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="text-sm font-semibold text-highlighted">Accounts</h3>
+        <UBadge
+          :label="`${accounts.length}`"
+          color="neutral"
+          variant="subtle"
+          size="sm"
+        />
+        <div class="ml-auto flex flex-wrap items-center gap-2">
+          <UButton
+            class="min-h-11 min-w-11"
+            data-user-create
+            type="button"
+            label="New account"
+            size="sm"
+            @click="openCreate"
+          />
+          <UButton
+            class="min-h-11 min-w-11"
+            data-user-refresh
+            type="button"
+            label="Refresh"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            :loading="admin.accountsLoading"
+            :disabled="admin.accountsLoading"
+            @click="refreshAccounts"
+          />
+        </div>
+      </div>
+      <p class="text-sm text-muted">
+        Active accounts sign in with their password; invited accounts stay inactive until they
+        accept the invitation and set one. If your admin account has no password, adding a user
+        requires setting your admin password first.
+      </p>
+
+      <UAlert
+        v-if="admin.accountsError"
+        data-user-error
+        color="error"
+        variant="subtle"
+        :title="admin.accountsError.message"
+        role="alert"
+      >
+        <template #actions>
+          <UButton
+            class="min-h-11 min-w-11"
+            data-user-retry
+            type="button"
+            label="Retry"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            :loading="admin.accountsLoading"
+            @click="refreshAccounts"
+          />
+        </template>
+      </UAlert>
+
+      <div
+        v-if="loadingAccounts"
+        data-user-loading
+        class="flex flex-col gap-2"
+        aria-busy="true"
+        aria-live="polite"
+      >
+        <USkeleton class="h-12 w-full" />
+        <USkeleton class="h-12 w-full" />
+      </div>
+      <p
+        v-else-if="!admin.accountsError && accounts.length === 0"
+        data-user-empty
+        class="text-sm text-muted"
+      >
+        No accounts reported.
+      </p>
+      <ul
+        v-if="accounts.length > 0"
+        data-user-list
+        class="flex min-w-0 flex-col gap-2"
+      >
+        <li
+          v-for="account in accounts"
+          :key="account.id"
+          data-user-row
+          :data-user-id="account.id"
+          :data-username="account.username"
+          class="flex min-w-0 flex-col gap-2 rounded-md border border-default bg-elevated p-2"
+        >
+          <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              <div class="flex min-w-0 flex-wrap items-center gap-1">
+                <strong class="break-words text-sm text-highlighted">
+                  {{ account.username }}
+                </strong>
+                <UBadge
+                  data-user-role
+                  :label="account.is_admin ? 'admin' : 'user'"
+                  :color="account.is_admin ? 'warning' : 'neutral'"
+                  variant="subtle"
+                  size="sm"
+                />
+                <UBadge
+                  v-for="tag in accountStateTags(account)"
+                  :key="tag.key"
+                  :data-user-state="tag.key"
+                  :label="tag.label"
+                  :color="tag.color"
+                  variant="subtle"
+                  size="sm"
+                />
+              </div>
+              <span data-user-meta class="break-words text-xs text-muted">
+                {{ account.id }} - created {{ timestampLabel(account.created_at) }} - rev
+                {{ account.revision }}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1">
+              <UButton
+                class="min-h-11 min-w-11"
+                data-user-edit-action
+                type="button"
+                label="Edit"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                :disabled="editBusy"
+                @click="openEdit(account)"
+              />
+              <UButton
+                class="min-h-11 min-w-11"
+                data-user-reset-action
+                type="button"
+                label="Reset password"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                :disabled="resetBusy"
+                :title="
+                  account.active ? undefined : 'Set a password, then activate the account with Edit'
+                "
+                @click="openReset(account)"
+              />
+              <UButton
+                class="min-h-11 min-w-11"
+                data-user-invite
+                type="button"
+                label="Issue invite"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                :loading="invitingId === account.id"
+                :disabled="invitingId !== null || !inviteAvailable(account)"
+                :title="inviteReason(account) ?? undefined"
+                @click="openInviteConfirm(account)"
+              />
+              <UButton
+                class="min-h-11 min-w-11"
+                data-user-delete
+                type="button"
+                label="Delete"
+                size="xs"
+                color="error"
+                variant="ghost"
+                :loading="deletingId === account.id"
+                :disabled="deletingId !== null || deleteReason(account) !== null"
+                :title="deleteReason(account) ?? undefined"
+                @click="openDeleteConfirm(account)"
+              />
+            </div>
+          </div>
+          <div
+            v-if="inviteReason(account) || deleteReason(account)"
+            class="flex flex-wrap items-center gap-x-3 gap-y-1"
+          >
+            <span
+              v-if="inviteReason(account)"
+              data-user-invite-reason
+              class="text-xs text-muted"
+            >
+              {{ inviteReason(account) }}
+            </span>
+            <span
+              v-if="deleteReason(account)"
+              data-user-delete-reason
+              class="text-xs text-muted"
+            >
+              {{ deleteReason(account) }}
+            </span>
+          </div>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Create account -->
+    <DialogContainer
+      mode="modal"
+      :open="createOpen"
+      title="New account"
+      :closable="!createBusy"
+      :dismissible="!createBusy"
+      @update:open="onCreateOpen"
+    >
+      <template #body>
+        <div data-user-create-dialog class="flex flex-col gap-3 p-3">
+          <UAlert
+            v-if="createError"
+            data-user-create-error
+            color="error"
+            variant="subtle"
+            :title="createError"
+            role="alert"
+          />
+          <UFormField label="Username" name="username">
+            <UInput
+              data-user-create-username
+              :model-value="createForm.username"
+              placeholder="Username"
+              :disabled="createBusy"
+              class="w-full"
+              @update:model-value="onUsernameInput"
+            />
+          </UFormField>
+          <UCheckbox
+            data-user-create-is-admin
+            label="Administrator"
+            :model-value="createForm.is_admin"
+            :disabled="createBusy"
+            @update:model-value="onCreateIsAdmin"
+          />
+          <UCheckbox
+            data-user-create-invite
+            label="Create as pending invitation (inactive until the invitation is accepted; no password yet)"
+            :model-value="createForm.invite"
+            :disabled="createBusy"
+            @update:model-value="onCreateInvite"
+          />
+          <UFormField label="Password" name="password">
+            <UInput
+              data-user-create-password
+              type="password"
+              :model-value="createForm.password"
+              :placeholder="
+                createForm.invite ? 'Set when accepting the invitation' : 'Write-only account password'
+              "
+              :disabled="createForm.invite || createBusy"
+              class="w-full"
+              @update:model-value="onPasswordInput"
+            />
+          </UFormField>
+          <p
+            v-if="createForm.invite"
+            data-user-create-invite-note
+            class="text-xs text-muted"
+          >
+            {{ CREATE_INVITE_NOTE }}
+          </p>
+          <p v-else class="text-xs text-muted">
+            Required for an active account; at least {{ PASSWORD_MIN_LENGTH }} characters.
+          </p>
+          <div v-if="actorNeedsPassword" class="flex flex-col gap-1">
+            <UFormField label="Your admin password" name="actor_password">
+              <UInput
+                data-user-create-actor-password
+                type="password"
+                :model-value="createForm.actor_password"
+                placeholder="Your new admin password"
+                :disabled="createBusy"
+                class="w-full"
+                @update:model-value="onActorPasswordInput"
+              />
+            </UFormField>
+            <p data-user-create-actor-note class="text-xs text-muted">
+              {{ actorPasswordHelp() }}
+            </p>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
+          <UButton
+            class="min-h-11 min-w-11"
+            data-user-create-cancel
+            type="button"
+            label="Cancel"
+            color="neutral"
+            variant="ghost"
+            :disabled="createBusy"
+            @click="closeCreate"
+          />
+          <UButton
+            class="min-h-11 min-w-11"
+            data-user-create-submit
+            type="button"
+            label="Create account"
+            :loading="createBusy"
+            :disabled="createBusy"
+            @click="submitCreate"
+          />
+        </div>
+      </template>
+    </DialogContainer>
+
+    <!-- Edit account -->
+    <DialogContainer
+      mode="modal"
+      :open="editTarget !== null"
+      title="Edit account"
+      :closable="!editBusy"
+      :dismissible="!editBusy"
+      @update:open="onEditOpen"
+    >
+      <template #body>
+        <div data-user-edit class="flex flex-col gap-3 p-3">
+          <UAlert
+            v-if="editError"
+            data-user-edit-error
+            color="error"
+            variant="subtle"
+            :title="editError"
+            role="alert"
+          />
+          <UFormField label="Username" name="edit-username">
+            <UInput
+              data-user-edit-username
+              :model-value="editForm.username"
+              :disabled="editBusy"
+              class="w-full"
+              @update:model-value="onEditUsername"
+            />
+          </UFormField>
+          <USwitch
+            data-user-edit-is-admin
+            label="Administrator"
+            :model-value="editForm.is_admin"
+            :disabled="editIsSelf || editBusy"
+            @update:model-value="(value) => onEditFlag('is_admin', value)"
+          />
+          <USwitch
+            data-user-edit-active
+            label="Active"
+            :model-value="editForm.active"
+            :disabled="editIsSelf || editBusy"
+            @update:model-value="(value) => onEditFlag('active', value)"
+          />
+          <p
+            v-if="editIsSelf"
+            data-user-edit-self-hint
+            class="text-xs text-muted"
+          >
+            {{ EDIT_SELF_HINT }}
+          </p>
+          <p
+            v-if="editTarget && !editTarget.active && !editTarget.has_password"
+            data-user-edit-pending-hint
+            class="text-xs text-muted"
+          >
+            {{ EDIT_PENDING_INVITE_HINT }}
+          </p>
+          <p class="text-xs text-muted">{{ EDIT_GUARD_HINT }}</p>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
+          <UButton
+            class="min-h-11 min-w-11"
+            data-user-edit-cancel
+            type="button"
+            label="Cancel"
+            color="neutral"
+            variant="ghost"
+            :disabled="editBusy"
+            @click="closeEdit"
+          />
+          <UButton
+            class="min-h-11 min-w-11"
+            data-user-edit-submit
+            type="button"
+            label="Save account"
+            :loading="editBusy"
+            :disabled="editBusy"
+            @click="submitEdit"
+          />
+        </div>
+      </template>
+    </DialogContainer>
+
+    <!-- Reset password -->
+    <DialogContainer
+      mode="modal"
+      :open="resetTarget !== null"
+      :title="resetTitle"
+      :closable="!resetBusy"
+      :dismissible="!resetBusy"
+      @update:open="onResetOpen"
+    >
+      <template #body>
+        <div data-user-reset-dialog class="flex flex-col gap-3 p-3">
+          <UAlert
+            v-if="resetError"
+            data-user-reset-error
+            color="error"
+            variant="subtle"
+            :title="resetError"
+            role="alert"
+          />
+          <UFormField label="New password" name="reset-password">
+            <UInput
+              data-user-reset-password
+              type="password"
+              :model-value="resetPassword"
+              placeholder="Write-only replacement password"
+              :disabled="resetBusy"
+              class="w-full"
+              @update:model-value="onResetPasswordInput"
+            />
+          </UFormField>
+          <p class="text-xs text-muted">
+            Write-only; the existing password is never displayed. At least
+            {{ PASSWORD_MIN_LENGTH }} characters. Resetting revokes every session family for the
+            account and drops pending invitations.
+          </p>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
+          <UButton
+            class="min-h-11 min-w-11"
+            data-user-reset-cancel
+            type="button"
+            label="Cancel"
+            color="neutral"
+            variant="ghost"
+            :disabled="resetBusy"
+            @click="closeReset"
+          />
+          <UButton
+            class="min-h-11 min-w-11"
+            data-user-reset-submit
+            type="button"
+            label="Reset password"
+            :loading="resetBusy"
+            :disabled="resetBusy"
+            @click="submitReset"
+          />
+        </div>
+      </template>
+    </DialogContainer>
+
+    <!-- One-time invitation link reveal -->
+    <DialogContainer
+      mode="modal"
+      :open="reveal !== null"
+      :title="reveal?.title ?? 'Invitation link'"
+      @update:open="onRevealOpen"
+    >
+      <template #body>
+        <div v-if="reveal" data-invite-token class="flex flex-col gap-3 p-3">
+          <UAlert
+            data-invite-warning
+            color="warning"
+            variant="subtle"
+            :title="INVITATION_COPY_ONCE_WARNING"
+            role="status"
+          />
+          <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+            <dt class="text-muted">Account</dt>
+            <dd class="break-words">{{ reveal.username }}</dd>
+            <dt class="text-muted">Expires</dt>
+            <dd>{{ timestampLabel(reveal.expiresAt) }}</dd>
+          </dl>
+          <div class="flex min-w-0 flex-col gap-1">
+            <label for="invite-reveal-url" class="text-xs text-muted">Invitation URL</label>
+            <UInput
+              id="invite-reveal-url"
+              data-invite-url
+              :model-value="reveal.url"
+              readonly
+              class="w-full"
+            />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <UButton
+              class="min-h-11 min-w-11"
+              data-invite-copy
+              type="button"
+              label="Copy link"
+              size="sm"
+              @click="copyRevealUrl"
+            />
+            <span
+              data-invite-copy-status
+              class="text-xs text-muted"
+              role="status"
+              aria-live="polite"
+            >
+              {{ copyStatus ?? '' }}
+            </span>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
+          <UButton
+            class="min-h-11 min-w-11"
+            data-invite-close
+            type="button"
+            label="Close"
+            color="neutral"
+            variant="ghost"
+            @click="closeReveal"
+          />
+        </div>
+      </template>
+    </DialogContainer>
+
+    <ConfirmDialog
+      :open="inviteTarget !== null"
+      title="Issue invitation"
+      :message="inviteMessage"
+      confirm-label="Issue invite"
+      cancel-label="Cancel"
+      :busy="invitingId !== null"
+      :error="inviteError"
+      @update:open="onInviteOpen"
+      @confirm="confirmInvite"
+      @cancel="cancelInvite"
+    />
+
+    <ConfirmDialog
+      :open="deleteTarget !== null"
+      title="Delete account"
+      :message="deleteMessage"
+      confirm-label="Delete account"
+      cancel-label="Cancel"
+      destructive
+      :busy="deletingId !== null"
+      :error="deleteError"
+      @update:open="onDeleteOpen"
+      @confirm="confirmDelete"
+      @cancel="cancelDelete"
+    />
+  </section>
+</template>
