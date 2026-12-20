@@ -406,7 +406,7 @@ func parseOptions(args []string) (options, error) {
 	defaultsFlag := fs.String("defaults", "", "shipped defaults directory")
 	themesFlag := fs.String("themes", "", "themes root directory")
 	defaultThemeFlag := fs.String("default-theme", "", "default theme id")
-	staticFallbackFlag := fs.Bool("static-fallback", true, "serve index.html for extensionless HTML navigation")
+	staticFallbackFlag := fs.Bool("static-fallback", true, "serve index.html for non-asset HTML navigation")
 	versionFlag := fs.Bool("version", false, "print version and exit")
 	companionSetupFlag := fs.Bool("companion-setup", false, "install the companion compression environment and exit")
 	companionSetupCheckFlag := fs.Bool("companion-setup-check", false, "report companion environment readiness and exit")
@@ -431,7 +431,7 @@ func parseOptions(args []string) (options, error) {
 	opts.dataDir = resolveString("data", visited, *dataFlag, envData, defaultDataDir())
 	opts.defaultsDir = resolveString("defaults", visited, *defaultsFlag, envDefaults, defaultDir("defaults"))
 	opts.themesDir = resolveString("themes", visited, *themesFlag, envThemes, defaultDir("themes"))
-	opts.defaultTheme = resolveString("default-theme", visited, *defaultThemeFlag, envDefaultTheme, "default")
+	opts.defaultTheme = resolveString("default-theme", visited, *defaultThemeFlag, envDefaultTheme, "nuxtui")
 
 	listenVal := resolveString("listen", visited, *listenFlag, envListen, "")
 	if strings.TrimSpace(listenVal) != "" {

@@ -5,7 +5,7 @@
 ## Middleware and request pipeline
 
 1. **Wrap:** recover panics -> typed JSON 500 if headers are unwritten; assign `X-Request-ID`; set `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`; record access log (request id, method, path, status, duration); capture client info (remote addr, forwarded headers per trust policy); preserve flush/streaming interfaces.
-2. **Route:** browser HTML navigation (GET/HEAD, extensionless path, Accept explicitly accepting `text/html` with q>0) delegates to the configured static host before route lookup, so direct navigation to a path matching or sharing an API segment receives the SPA shell when fallback is enabled; all other requests run global routes (health, capabilities, auth/account/admin) -> per-space app routes -> static host. An app path with an API request and wrong method returns JSON 405 + `Allow`, never falls through to static.
+2. **Route:** browser HTML navigation (GET/HEAD, non-asset path, Accept explicitly accepting `text/html` with q>0) delegates to the configured static host before route lookup, so direct navigation to a path matching or sharing an API segment receives the SPA shell when fallback is enabled; all other requests run global routes (health, capabilities, auth/account/admin) -> per-space app routes -> static host. An app path with an API request and wrong method returns JSON 405 + `Allow`, never falls through to static.
 3. **Guard:** unsafe methods require same-origin `Origin`/`Referer` when present; authenticate against derived auth state (loopback auto-enters the sole active passwordless admin with a real session family + cookies on `/auth/status` and session/admin routes; transparent refresh: missing/expired access cookie with a valid refresh cookie rotates via the refresh rules and sets new cookies), apply step-up gate, resolve and pin the account's space (retry once on closing space, else 503; space open failure maps to typed 503; step-up is space-less). Handlers see only their space context.
 4. **Decode:** JSON body must declare `application/json` when Content-Type is present (else 415), is size-capped (default 64 MiB), disallows unknown fields, rejects trailing data, and distinguishes 400/413. Empty-body optional decode exists for commands that allow it. Exceptions with hand-written parsing: file/multipart uploads (entity gallery media uploads accept a multipart `file`/`image` part + tags/note fields or a raw image body + query), raw bytes/bundles, image byte responses, provider diagnostics, auth/account/admin flows, stream/job attach.
 5. **Handler -> manager -> storage:** handlers validate transport shape and call managers; they never touch storage directly.
@@ -68,7 +68,7 @@
 ## Failure modes
 
 - Panic -> 500 JSON with request id; no partial body after headers (streams terminate with an error event).
-- Method mismatch on an app path for a non-navigation request -> 405 JSON, never served as an index/static file; browser HTML navigation delegates to the static host first.
+- Method mismatch on an app path for a non-navigation request -> 405 JSON, never served as an index/static file; browser HTML navigation (non-asset path, including dotted route ids) delegates to the static host first; static-asset-extension navigations keep API/static 404 behavior.
 - Body decode failure -> 400/413/415 before any manager call; no partial mutation.
 - Space closing/deleted -> 503 or 404; no operation runs against a closed space.
 - Error after response headers (stream) -> error event + terminal event; connection closed cleanly.

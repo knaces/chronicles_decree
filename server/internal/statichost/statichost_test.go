@@ -207,7 +207,9 @@ func TestHTMLFallback(t *testing.T) {
 	}{
 		{"browser accept", "/some/route", map[string]string{"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}, http.StatusOK, "<html>default-index</html>"},
 		{"qualified html", "/some/route", map[string]string{"Accept": "text/html;q=0.5"}, http.StatusOK, "<html>default-index</html>"},
+		{"dotted route id", "/popout/chat.context", map[string]string{"Accept": "text/html"}, http.StatusOK, "<html>default-index</html>"},
 		{"theme scoped nav", "/alt/some/route", map[string]string{"Accept": "text/html"}, http.StatusOK, "<html>alt-index</html>"},
+		{"theme scoped dotted route id", "/alt/popout/chat.party", map[string]string{"Accept": "text/html"}, http.StatusOK, "<html>alt-index</html>"},
 		{"directory without index", "/listing", map[string]string{"Accept": "text/html"}, http.StatusOK, "<html>default-index</html>"},
 		{"json accept", "/some/route", map[string]string{"Accept": "application/json"}, http.StatusNotFound, ""},
 		{"no accept", "/some/route", nil, http.StatusNotFound, ""},
@@ -257,13 +259,14 @@ func TestAssetsNeverFallbackToIndex(t *testing.T) {
 		"/missing.js",
 		"/missing.css",
 		"/missing.json",
+		"/missing.html",
 		"/missing.woff2",
 		"/favicon.ico",
 		"/assets/missing",
 		"/assets/sub/missing",
 		"/alt/missing.js",
 		"/alt/missing.css",
-		"/alt/data.json.bak",
+		"/alt/missing.json",
 	}
 	for _, target := range targets {
 		rec := do(h, http.MethodGet, target, htmlAccept)
@@ -478,6 +481,7 @@ func TestHeadMirrorsGet(t *testing.T) {
 		{"/assets/index-AbCd1234.js", nil},
 		{"/alt/", nil},
 		{"/missing/route", map[string]string{"Accept": "text/html"}},
+		{"/popout/chat.context", map[string]string{"Accept": "text/html"}},
 		{"/missing.js", nil},
 	}
 	for _, tc := range cases {

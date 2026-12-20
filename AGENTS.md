@@ -24,13 +24,13 @@ This folder is the clean-room rebuild. Design pages define purpose, ownership, a
 | Path | What lives here | Read first |
 |---|---|---|
 | `server/` | Go API server: REST, LLM streaming, generic UI datastore, static UI host; shipped defaults in `server/defaults/` | [server/AGENTS.md](server/AGENTS.md) |
-| `ui/` | UI projects container (independent projects like companion); default project `ui/default/` (Vue 3 + OpenVue + Pinia/Dexie sync); each builds a theme folder | [ui/AGENTS.md](ui/AGENTS.md) |
+| `ui/` | UI projects container (independent projects like companion); primary project `ui/nuxtui/` (Nuxt UI v4 + Tailwind v4 + Pinia/Dexie sync); each builds a theme folder | [ui/AGENTS.md](ui/AGENTS.md) |
 | `companion/` | Optional Python compression sidecar | [companion/AGENTS.md](companion/AGENTS.md) |
 | `scripts/` | Root orchestration/release scripts (project builds live inside each project) | [scripts/AGENTS.md](scripts/AGENTS.md) |
 | `packaging/` | Installer/container/release assets | [packaging/AGENTS.md](packaging/AGENTS.md) |
 | `docs/` | Cross-cutting architecture, design rules, glossary, roadmap | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 
-`ui/` is a container of independent UI projects (default project `ui/default/`), separate projects like `companion/`: the server is UI-agnostic (REST + streaming + generic UI-state datastore + generic static host for theme folders). Additional UI projects (e.g. refactors, mobile, legacy, alternate designs) live as `ui/<theme>/` siblings and share only the API contract; the default project is served at `/`, others at `/<theme>/` by config. `build/` and `dist/` are generated output folders (gitignored); intermediates stay project-local (`server/build/`, `ui/default/dist/`) and root `dist/` holds completed packages only.
+`ui/` is a container of independent UI projects (primary project `ui/nuxtui/`, served at `/`), separate projects like `companion/`: the server is UI-agnostic (REST + streaming + generic UI-state datastore + generic static host for theme folders). Additional UI projects (e.g. refactors, mobile, legacy, alternate designs) live as `ui/<theme>/` siblings and share only the API contract; the primary project is served at `/`, others at `/<theme>/` by config. `build/` and `dist/` are generated output folders (gitignored); intermediates stay project-local (`server/build/`, `ui/nuxtui/dist/`) and root `dist/` holds completed packages only.
 
 ## Rules that apply everywhere
 

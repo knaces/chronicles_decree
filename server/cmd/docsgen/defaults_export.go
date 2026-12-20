@@ -72,7 +72,7 @@ type templateItemExport struct {
 }
 
 // generateDefaultsJSON emits the machine-readable shipped defaults snapshot
-// consumed by the dev mock (ui/default/scripts), sourced from the same
+// consumed by the dev mock (ui/nuxtui/scripts), sourced from the same
 // defaults.Load validation the server runs at startup.
 func generateDefaultsJSON(root string) ([]byte, error) {
 	dir := filepath.Join(root, "server", "defaults")

@@ -33,7 +33,8 @@ type Config struct {
 	// Default is the theme folder served at "/" and for unmatched paths.
 	Default string
 	// Fallback enables serving the selected theme's root index.html for
-	// extensionless HTML navigation requests that do not match a file.
+	// non-asset HTML navigation requests (paths whose final segment has no
+	// static asset extension and are not under assets/) that do not match a file.
 	Fallback bool
 }
 
@@ -153,7 +154,7 @@ func (h *Host) serveTheme(w http.ResponseWriter, r *http.Request, themeDir, them
 		}
 	}
 
-	if h.cfg.Fallback && isExtensionless(rel) && !underAssets(rel) && AcceptsHTML(r.Header.Get("Accept")) {
+	if h.cfg.Fallback && isNavigationPath(rel) && !underAssets(rel) && AcceptsHTML(r.Header.Get("Accept")) {
 		idx := filepath.Join(themeDir, "index.html")
 		if resolved, err := resolveRegularFile(idx, themeResolved); err == nil {
 			serveFile(w, r, resolved, []string{"index.html"})
@@ -277,11 +278,58 @@ func appendRel(rel []string, base string) []string {
 	return append(out, base)
 }
 
-func isExtensionless(rel []string) bool {
+// staticAssetExtensions lists the static file extensions this host serves; a
+// missing path whose final segment carries one of these never falls back to the
+// theme index. Dotted navigation route ids (e.g. chat.party) use unknown
+// extensions and remain navigation paths.
+var staticAssetExtensions = map[string]struct{}{
+	".html":        {},
+	".htm":         {},
+	".js":          {},
+	".mjs":         {},
+	".css":         {},
+	".json":        {},
+	".map":         {},
+	".webmanifest": {},
+	".svg":         {},
+	".wasm":        {},
+	".woff2":       {},
+	".woff":        {},
+	".ttf":         {},
+	".otf":         {},
+	".png":         {},
+	".jpg":         {},
+	".jpeg":        {},
+	".gif":         {},
+	".webp":        {},
+	".ico":         {},
+	".txt":         {},
+	".xml":         {},
+}
+
+func hasStaticAssetExtension(segment string) bool {
+	_, ok := staticAssetExtensions[strings.ToLower(filepath.Ext(segment))]
+	return ok
+}
+
+func isNavigationPath(rel []string) bool {
 	if len(rel) == 0 {
 		return true
 	}
-	return !strings.Contains(rel[len(rel)-1], ".")
+	return !hasStaticAssetExtension(rel[len(rel)-1])
+}
+
+// IsStaticAssetPath reports whether the final segment of a URL path carries a
+// static asset extension served by this host; the HTTP edge uses it to keep
+// missing asset requests on API/static error paths while letting dotted
+// navigation routes delegate to the static host.
+func IsStaticAssetPath(path string) bool {
+	trimmed := strings.Trim(path, "/")
+	if trimmed == "" {
+		return false
+	}
+	last := trimmed[strings.LastIndexByte(trimmed, '/')+1:]
+	return hasStaticAssetExtension(last)
 }
 
 func underAssets(rel []string) bool {

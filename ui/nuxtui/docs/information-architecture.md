@@ -48,7 +48,7 @@ Main Bar: [brand -> global menu] [chat menu: Search, Branch, Chat settings, Cont
 
 ## 4. Routes and hosts
 
-| Route (relative to `/nuxtui/`) | Container | Notes |
+| Route (relative to `/`) | Container | Notes |
 |---|---|---|
 | `/` | Chats PageContainer | chat list/search/sort/open/delete; empty/loading/error |
 | `/chat/:id` | Chat workspace | top bar (Main Bar) + optional panels + center + composer |
@@ -59,7 +59,7 @@ Main Bar: [brand -> global menu] [chat menu: Search, Branch, Chat settings, Cont
 | `/login`, `/setup`, `/invite`, `/step-up` | Auth page (no chrome) | derived auth; drift lands on step-up |
 
 - **Settings tabs (registry, admin/capability gated):** Appearance; Scroll; Compression; Regex; Shared; Account; Admin (System, Companion, Compression server, Backup, Users, Audit); Debug; About. Unknown/hidden tab routes to Appearance.
-- **Base:** router/assets use `import.meta.env.BASE_URL` (`/nuxtui/` sibling build; `/` dev); API calls target server origin root; UI-state owner id `nuxtui`.
+- **Base:** router/assets use `import.meta.env.BASE_URL` (`/` build and dev; `UI_BASE` prefix for a sibling theme); API calls target server origin root; UI-state owner id `nuxtui`.
 - **Non-route surfaces:** New chat (dialog), Chat settings (dialog), Guided (dialog), Media lightbox/inspector (dialogs), Command palette/shortcuts/restore windows (dialogs), import/export flows (dialogs).
 
 ## 5. Surface registry and hosts

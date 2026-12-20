@@ -24,7 +24,7 @@ Outputs:
 - Root docs: `AGENTS.md`, `docs/AGENTS.md`, `docs/{ARCHITECTURE,DESIGN,layout,verification,glossary,dropped}.md`, `docs/plans/recreation.md`; folder `AGENTS.md` files for `server/` (including `server/defaults/`), `ui/`, `companion/`, `scripts/`, `packaging/`.
 - Server design pages (`server/docs/`, index in [server/docs/index.md](../../server/docs/index.md)): storage, configuration, security, providers, prompting, prompting-scroll, prompting-lore, actions, chat, chat-reply, generation, streaming, guided, images-media, libraries-sharing, defaults-seed, http-api, static-host, ui-datastore, companion, tooling; plus [prompting-cache.md](../../server/docs/prompting-cache.md), [party.md](../../server/docs/party.md), [extensions.md](../../server/docs/extensions.md). Companion sidecar protocol in `companion/docs/protocol.md`.
 - Deliberate-drop list: [docs/dropped.md](../../docs/dropped.md).
-- UI clean-room: [ui/default/docs/functional-spec.md](../../ui/default/docs/functional-spec.md) (Pass 1), [ui/default/docs/blueprint.md](../../ui/default/docs/blueprint.md) (Pass 2), `ui/AGENTS.md` (multi-project convention), `ui/default/AGENTS.md` (stack + boundary rules).
+- UI clean-room: [archive/ui/default/docs/functional-spec.md](../../archive/ui/default/docs/functional-spec.md) (Pass 1), [archive/ui/default/docs/blueprint.md](../../archive/ui/default/docs/blueprint.md) (Pass 2), `ui/AGENTS.md` (multi-project convention), `archive/ui/default/AGENTS.md` (stack + boundary rules).
 
 #### Design decisions established in the seed
 

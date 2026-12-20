@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Root W9 build: default UI build + server cross-build per target, dist/<os>-<arch>/ assembly.
-# Intermediates are project-local: ui/default/dist/ (UI build) and server/build/<os>-<arch>/ (Go cross-build).
+# Root build: primary UI (ui/nuxtui) build + server cross-build per target, dist/<os>-<arch>/ assembly.
+# Intermediates are project-local: ui/nuxtui/dist/ (UI build) and server/build/<os>-<arch>/ (Go cross-build).
 # Completed release bundles live in dist/ (all generated output is gitignored). No network access.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SERVER_DIR="$ROOT/server"
-UI_DIR="$ROOT/ui/default"
+UI_DIR="$ROOT/ui/nuxtui"
 COMPANION_DIR="$ROOT/companion"
 PACKAGING_DIR="$ROOT/packaging"
 SERVER_BUILD_ROOT="$SERVER_DIR/build"
@@ -90,7 +90,7 @@ fi
 [ -d "$ROOT/server/defaults" ] || fail_missing "$ROOT/server/defaults"
 for req in \
   "$ROOT/server/go.mod" \
-  "$ROOT/ui/default/package.json" \
+  "$ROOT/ui/nuxtui/package.json" \
   "$COMPANION_DIR/compressor_server.py" \
   "$COMPANION_DIR/requirements.txt" \
   "$COMPANION_DIR/setup.sh" \
@@ -197,7 +197,7 @@ for CURRENT_TARGET in "${TARGETS[@]}"; do
     echo "bundle defaults must not ship AGENTS.md: $TARGET_DIST/defaults" >&2
     exit 1
   fi
-  copy_contents "$UI_DIST" "$TARGET_DIST/themes/default"
+  copy_contents "$UI_DIST" "$TARGET_DIST/themes/nuxtui"
   mkdir -p "$TARGET_DIST/companion"
   for name in compressor_server.py requirements.txt setup.sh setup-windows.ps1; do
     cp "$COMPANION_DIR/$name" "$TARGET_DIST/companion/$name"

@@ -6,6 +6,7 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
   testDir: './tests',
+  testMatch: /(^|[\\/])smoke\.spec\.ts$/,
   outputDir: './node_modules/.cache/playwright',
   fullyParallel: false,
   workers: 1,

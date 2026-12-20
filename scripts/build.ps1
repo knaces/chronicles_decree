@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
-# Root W9 build: default UI build + server cross-build per target, dist/<os>-<arch>/ assembly.
-# Intermediates are project-local: ui/default/dist/ (UI build) and server/build/<os>-<arch>/ (Go cross-build).
+# Root build: primary UI (ui/nuxtui) build + server cross-build per target, dist/<os>-<arch>/ assembly.
+# Intermediates are project-local: ui/nuxtui/dist/ (UI build) and server/build/<os>-<arch>/ (Go cross-build).
 # Completed release bundles live in dist/ (all generated output is gitignored). No network access.
 param(
     [Parameter(Position = 0)]
@@ -12,7 +12,7 @@ Set-StrictMode -Version Latest
 
 $Root = Split-Path -Parent $PSScriptRoot
 $ServerDir = Join-Path $Root 'server'
-$UiDir = Join-Path $Root 'ui/default'
+$UiDir = Join-Path $Root 'ui/nuxtui'
 $CompanionDir = Join-Path $Root 'companion'
 $PackagingDir = Join-Path $Root 'packaging'
 $ServerBuildRoot = Join-Path $ServerDir 'build'
@@ -71,7 +71,7 @@ $requiredDirs = @(
 )
 $requiredFiles = @(
     (Join-Path $Root 'server/go.mod'),
-    (Join-Path $Root 'ui/default/package.json'),
+    (Join-Path $Root 'ui/nuxtui/package.json'),
     (Join-Path $CompanionDir 'compressor_server.py'),
     (Join-Path $CompanionDir 'requirements.txt'),
     (Join-Path $CompanionDir 'setup.sh'),
@@ -232,7 +232,7 @@ foreach ($currentTarget in $targets) {
         Write-Host "bundle defaults must not ship AGENTS.md: $targetDist/defaults" -ForegroundColor Red
         exit 1
     }
-    Copy-Tree -SourceDir $uiDist -DestDir (Join-Path $targetDist 'themes/default')
+    Copy-Tree -SourceDir $uiDist -DestDir (Join-Path $targetDist 'themes/nuxtui')
     $distCompanion = Join-Path $targetDist 'companion'
     New-Item -ItemType Directory -Force -Path $distCompanion | Out-Null
     foreach ($name in $companionFiles) {

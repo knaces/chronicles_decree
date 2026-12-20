@@ -81,12 +81,12 @@ bundle_dir="$(cd "$bundle_dir" && pwd)"
 [ -f "$script_dir/$unit_name" ] || fail "missing systemd unit template: $script_dir/$unit_name"
 
 exe="chronicles"
-for rel in "$exe" VERSION defaults themes/default companion/compressor_server.py companion/setup.sh companion/requirements.txt; do
+for rel in "$exe" VERSION defaults themes/nuxtui companion/compressor_server.py companion/setup.sh companion/requirements.txt; do
   [ -e "$bundle_dir/$rel" ] || fail "missing bundle input: $bundle_dir/$rel"
 done
 [ -x "$bundle_dir/$exe" ] || fail "bundle binary is not executable: $bundle_dir/$exe"
 [ -d "$bundle_dir/defaults" ] || fail "defaults is not a directory: $bundle_dir/defaults"
-[ -d "$bundle_dir/themes/default" ] || fail "themes/default is not a directory: $bundle_dir/themes/default"
+[ -d "$bundle_dir/themes/nuxtui" ] || fail "themes/nuxtui is not a directory: $bundle_dir/themes/nuxtui"
 [ -d "$bundle_dir/companion" ] || fail "companion is not a directory: $bundle_dir/companion"
 
 version="$(head -n 1 "$bundle_dir/VERSION" | tr -d '\r')"

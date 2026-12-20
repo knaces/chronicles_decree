@@ -1,0 +1,636 @@
+import { expect } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { spawn, spawnSync } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { createWriteStream, mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { normalizeText } from './smoke-helpers';
+import { startStubProvider } from './stub-provider';
+import type { StubProvider } from './stub-provider';
+
+export {
+  clickStop,
+  expectLivePartial,
+  livePartialText,
+  liveProse,
+  liveStages,
+  normalizeText,
+  rowMarkdownText,
+} from './smoke-helpers';
+
+// Shared harness for the real-server smoke gate (`tests/real-smoke.spec.ts`):
+// spawns a fresh built Go server per test on an isolated temp data dir, seeds
+// through browser-origin fetch (session cookies/UA/loopback binding stay in the
+// real browser context), and drives the scripted local stub provider. Session
+// API calls must run from the page (`page.evaluate`) because Playwright's
+// APIRequestContext has a different User-Agent/IP binding.
+
+export const SMOKE_USERNAME = 'admin';
+export const SMOKE_PASSWORD = 'smoke-pass-1';
+export const SMOKE_NEW_PASSWORD = 'smoke-pass-2';
+export const STUB_MODEL = 'smoke-model';
+
+export interface RealServer {
+  origin: string;
+  port: number;
+  dataDir: string;
+  logPath: string;
+  stop(): Promise<void>;
+}
+
+export interface RealEnvironment {
+  stub: StubProvider;
+  server: RealServer;
+  origin: string;
+}
+
+export interface BrowserApiResponse<T> {
+  status: number;
+  data: T | null;
+  text: string;
+}
+
+export interface ChatSummary {
+  id: string;
+  name: string;
+  created_at?: number;
+  updated_at?: number;
+  revision: number;
+}
+
+export interface ChatRow {
+  id: string;
+  position?: number;
+  parent?: string;
+  role: string;
+  text: string;
+  origin?: string;
+  meta?: { phase?: string; job_id?: string } | null;
+  turn_ordinal?: number;
+}
+
+export interface JobResponse {
+  id: string;
+  action_id?: string;
+  kind?: string;
+  state: string;
+  phase?: string;
+  owner?: { kind?: string; id?: string };
+  chat_id?: string;
+  error?: string;
+  code?: string;
+  retry_attempt?: number;
+  retry_after?: number;
+  attempt_errors?: unknown[];
+}
+
+export interface ActionItem {
+  id: string;
+  type?: string;
+  state?: string;
+  job_id?: string;
+}
+
+export interface ChatStateResponse {
+  chat: ChatSummary;
+  settings?: { values?: Record<string, unknown>; revision?: number };
+  rows: ChatRow[];
+  jobs: JobResponse[];
+  actions: ActionItem[];
+  stages?: unknown[];
+}
+
+export interface SeededWorld {
+  connectionId: string;
+  universeId: string;
+  chatId: string;
+  chatRevision: number;
+}
+
+export interface SseFrame {
+  id: string;
+  event: string;
+  data: unknown;
+}
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`Missing ${name}; run the real-server smoke gate with: npm run smoke:real (from ui/nuxtui)`);
+  }
+  return value;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function killChild(child: ChildProcess): void {
+  if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  } else {
+    child.kill('SIGTERM');
+  }
+}
+
+async function waitForHealth(origin: string, logPath: string): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  let lastError = '';
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`${origin}/healthz`);
+      if (response.ok) return;
+      lastError = `status ${response.status}`;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+    await delay(25);
+  }
+  throw new Error(`real server health check failed at ${origin} (${lastError}); see ${logPath}`);
+}
+
+export async function startRealServer(): Promise<RealServer> {
+  const bin = requireEnv('SMOKE_REAL_SERVER_BIN');
+  const defaults = requireEnv('SMOKE_REAL_DEFAULTS');
+  const themes = requireEnv('SMOKE_REAL_THEMES');
+  const defaultTheme = requireEnv('SMOKE_REAL_DEFAULT_THEME');
+  const workDir = requireEnv('SMOKE_REAL_WORK_DIR');
+  const dir = mkdtempSync(join(workDir, 'srv-'));
+  const dataDir = join(dir, 'data');
+  const logPath = join(dir, 'server.log');
+  const log = createWriteStream(logPath, { flags: 'a' });
+  const child = spawn(
+    bin,
+    [
+      '-data',
+      dataDir,
+      '-defaults',
+      defaults,
+      '-themes',
+      themes,
+      '-default-theme',
+      defaultTheme,
+      '-listen',
+      '127.0.0.1:0',
+    ],
+    {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      env: process.env,
+    },
+  );
+  try {
+    const port = await new Promise<number>((resolve, reject) => {
+      let buffered = '';
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = (error: Error | null, value?: number): void => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) clearTimeout(timer);
+        if (error) reject(error);
+        else resolve(value ?? 0);
+      };
+      timer = setTimeout(
+        () => finish(new Error(`real server did not log listen addr within 20s; see ${logPath}`)),
+        20_000,
+      );
+      const onData = (chunk: Buffer): void => {
+        log.write(chunk);
+        buffered += chunk.toString('utf8');
+        const match = /addr=([0-9.]+):(\d+)/.exec(buffered);
+        if (match) finish(null, Number.parseInt(match[2], 10));
+        if (buffered.length > 16_384) buffered = buffered.slice(-8192);
+      };
+      child.stdout?.on('data', onData);
+      child.stderr?.on('data', onData);
+      child.once('error', (error) => finish(error instanceof Error ? error : new Error(String(error))));
+      child.once('exit', (code, signal) =>
+        finish(
+          new Error(
+            `real server exited before listen (code=${code ?? 'null'}, signal=${signal ?? 'null'}); see ${logPath}`,
+          ),
+        ),
+      );
+    });
+    const origin = `http://127.0.0.1:${port}`;
+    await waitForHealth(origin, logPath);
+    let stopped = false;
+    const stop = async (): Promise<void> => {
+      if (stopped) return;
+      stopped = true;
+      if (child.exitCode === null && child.signalCode === null) {
+        killChild(child);
+        if (child.exitCode === null && child.signalCode === null) {
+          await Promise.race([
+            new Promise<void>((resolve) => child.once('exit', () => resolve())),
+            delay(5000),
+          ]);
+        }
+        if (child.exitCode === null && child.signalCode === null) child.kill();
+      }
+      await new Promise<void>((resolve) => log.end(() => resolve()));
+    };
+    return { origin, port, dataDir, logPath, stop };
+  } catch (error) {
+    killChild(child);
+    await new Promise<void>((resolve) => log.end(() => resolve()));
+    throw error;
+  }
+}
+
+export async function withRealEnvironment(run: (env: RealEnvironment) => Promise<void>): Promise<void> {
+  const stub = await startStubProvider();
+  let server: RealServer | null = null;
+  try {
+    server = await startRealServer();
+    await run({ stub, server, origin: server.origin });
+  } finally {
+    if (server) await server.stop();
+    await stub.close();
+  }
+}
+
+export async function browserApi<T = unknown>(
+  page: Page,
+  method: string,
+  path: string,
+  options: { body?: unknown; headers?: Record<string, string> } = {},
+): Promise<BrowserApiResponse<T>> {
+  const hasBody = options.body !== undefined;
+  const raw = await page.evaluate(
+    async ({ method: requestMethod, path: requestPath, sendBody, requestBody, headers }) => {
+      const init: RequestInit = {
+        method: requestMethod,
+        headers: {
+          ...(sendBody ? { 'Content-Type': 'application/json' } : {}),
+          ...headers,
+        },
+        credentials: 'same-origin',
+      };
+      if (sendBody) init.body = JSON.stringify(requestBody);
+      const response = await fetch(requestPath, init);
+      const text = await response.text();
+      let data: unknown = null;
+      if (text.length > 0) {
+        try {
+          data = JSON.parse(text) as unknown;
+        } catch {
+          data = null;
+        }
+      }
+      return { status: response.status, text, data };
+    },
+    {
+      method,
+      path,
+      sendBody: hasBody,
+      requestBody: options.body ?? null,
+      headers: options.headers ?? {},
+    },
+  );
+  return { status: raw.status, text: raw.text, data: raw.data as T | null };
+}
+
+export async function apiOk<T>(
+  page: Page,
+  method: string,
+  path: string,
+  options: { body?: unknown; headers?: Record<string, string> } = {},
+): Promise<T> {
+  const response = await browserApi<T>(page, method, path, options);
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(`API ${method} ${path} -> ${response.status}: ${response.text.slice(0, 500)}`);
+  }
+  if (response.data === null) {
+    throw new Error(
+      `API ${method} ${path} -> ${response.status} with non-JSON body: ${response.text.slice(0, 500)}`,
+    );
+  }
+  return response.data;
+}
+
+export async function apiExpect(
+  page: Page,
+  method: string,
+  path: string,
+  expectedStatus: number,
+  options: { body?: unknown; headers?: Record<string, string> } = {},
+): Promise<BrowserApiResponse<unknown>> {
+  const response = await browserApi(page, method, path, options);
+  if (response.status !== expectedStatus) {
+    throw new Error(
+      `API ${method} ${path}: expected ${expectedStatus}, got ${response.status}: ${response.text.slice(0, 500)}`,
+    );
+  }
+  return { status: response.status, data: response.data, text: response.text };
+}
+
+/** Establish the local admin session through browser-origin fetch before the app boots. */
+export async function setupAccountViaApi(page: Page, origin: string): Promise<void> {
+  await page.goto(`${origin}/healthz`, { waitUntil: 'domcontentloaded' });
+  const response = await browserApi<{ account?: { username?: string } }>(page, 'POST', '/auth/setup', {
+    body: { username: SMOKE_USERNAME, password: SMOKE_PASSWORD },
+  });
+  if (response.status !== 200 || response.data?.account?.username !== SMOKE_USERNAME) {
+    throw new Error(`POST /auth/setup failed -> ${response.status}: ${response.text.slice(0, 500)}`);
+  }
+  const status = await apiOk<{ authenticated?: boolean }>(page, 'GET', '/auth/status');
+  if (status.authenticated !== true) {
+    throw new Error('browser session is not authenticated after /auth/setup');
+  }
+}
+
+/** Drive the first-account setup form through the real UI. */
+export async function setupFirstAccountViaUI(page: Page, origin: string): Promise<void> {
+  await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(page.locator('[data-view="auth"]')).toBeVisible();
+  await page.locator('input[name="username"]').fill(SMOKE_USERNAME);
+  await page.locator('input[name="password"]').fill(SMOKE_PASSWORD);
+  await page.locator('input[name="confirm-password"]').fill(SMOKE_PASSWORD);
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
+}
+
+export async function loginViaUI(
+  page: Page,
+  origin: string,
+  password: string = SMOKE_PASSWORD,
+): Promise<void> {
+  await page.goto(`${origin}/login`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('[data-view="auth"]')).toBeVisible();
+  await page.locator('input[name="username"]').fill(SMOKE_USERNAME);
+  await page.locator('input[name="password"]').fill(password);
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
+}
+
+/** Seed secret -> stub API -> chat connection -> profile adaptive/profile default -> universe -> chat. */
+export async function seedStubWorld(page: Page, stub: StubProvider): Promise<SeededWorld> {
+  await apiOk(page, 'PUT', '/secrets/skprov', { body: { value: 'sk-prov' } });
+  const api = await apiOk<{ api: { id: string } }>(page, 'POST', '/apis', {
+    body: {
+      name: 'Smoke API',
+      protocol: 'openai',
+      base_url: `${stub.url}/v1`,
+      endpoint_mode: 'api',
+      auth_mode: 'bearer',
+      secret_name: 'skprov',
+      max_concurrency: 1,
+    },
+  });
+  const connection = await apiOk<{ connection: { id: string } }>(page, 'POST', '/connections', {
+    body: {
+      name: 'Smoke Connection',
+      type: 'chat',
+      api_id: api.api.id,
+      model: STUB_MODEL,
+      context_size: 8192,
+      max_concurrency: 1,
+    },
+  });
+  const profile = await apiOk<{ revision: number }>(page, 'GET', '/profile/config');
+  await apiOk(page, 'PATCH', '/profile/config', {
+    body: {
+      expected_revision: profile.revision,
+      patch: {
+        'generation.adaptive.initial_cooldown_secs': 0,
+        'generation.adaptive.max_cooldown_secs': 0,
+        'generation.adaptive.max_retry_wait_secs': 0,
+        'chat.connection_id': connection.connection.id,
+      },
+    },
+  });
+  const universe = await apiOk<{ universe: { id: string } }>(page, 'POST', '/universes', {
+    body: { name: 'Smoke World', data: {} },
+  });
+  const chat = await apiOk<{ chat: ChatSummary }>(page, 'POST', '/chats', {
+    body: {
+      name: 'Smoke Chat',
+      universe_id: universe.universe.id,
+      scenario: '',
+      connection_id: connection.connection.id,
+      promptbook_refs: [],
+    },
+  });
+  return {
+    connectionId: connection.connection.id,
+    universeId: universe.universe.id,
+    chatId: chat.chat.id,
+    chatRevision: chat.chat.revision,
+  };
+}
+
+export async function createSmokeChat(
+  page: Page,
+  world: SeededWorld,
+  name: string,
+): Promise<ChatSummary> {
+  const created = await apiOk<{ chat: ChatSummary }>(page, 'POST', '/chats', {
+    body: {
+      name,
+      universe_id: world.universeId,
+      scenario: '',
+      connection_id: world.connectionId,
+      promptbook_refs: [],
+    },
+  });
+  return created.chat;
+}
+
+export async function gotoChat(page: Page, origin: string, chatId: string): Promise<void> {
+  await page.goto(`${origin}/chat/${chatId}`, { waitUntil: 'domcontentloaded' });
+  await expect(page).toHaveURL(new RegExp(`/chat/${escapeRegExp(chatId)}$`));
+  await expect(page.getByRole('log', { name: 'Chat history' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message text' })).toBeVisible();
+}
+
+export async function openChatFromList(
+  page: Page,
+  origin: string,
+  chatId: string,
+  name: string,
+): Promise<void> {
+  await page.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
+  const row = page.getByRole('table', { name: 'Chat list' }).locator('tbody tr').filter({ hasText: name });
+  await expect(row).toBeVisible();
+  await row.getByText(name, { exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${escapeRegExp(chatId)}$`));
+  await expect(page.getByRole('log', { name: 'Chat history' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message text' })).toBeVisible();
+}
+
+export async function sendChatMessage(page: Page, text: string): Promise<void> {
+  const composer = page.getByRole('textbox', { name: 'Message text' });
+  const primary = page.locator('[data-composer-primary]');
+  await composer.fill(text);
+  await expect(composer).toHaveValue(text);
+  await expect(primary).toBeEnabled();
+  await expect(primary).toHaveText('Send');
+  await primary.click();
+}
+
+export async function getChatState(page: Page, chatId: string): Promise<ChatStateResponse> {
+  return apiOk(page, 'GET', `/chats/${encodeURIComponent(chatId)}/state`);
+}
+
+export async function getChatRows(page: Page, chatId: string): Promise<ChatRow[]> {
+  const response = await apiOk<{ rows: ChatRow[] }>(
+    page,
+    'GET',
+    `/chats/${encodeURIComponent(chatId)}/rows`,
+  );
+  return response.rows;
+}
+
+export async function waitForRows(page: Page, chatId: string, count: number): Promise<ChatRow[]> {
+  let rows: ChatRow[] = [];
+  await expect
+    .poll(
+      async () => {
+        const state = await getChatState(page, chatId);
+        rows = state.rows;
+        return state.rows.length;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(count);
+  return rows;
+}
+
+export async function waitForActiveJob(page: Page, chatId: string): Promise<JobResponse> {
+  let found: JobResponse | null = null;
+  await expect
+    .poll(
+      async () => {
+        const state = await getChatState(page, chatId);
+        found = state.jobs.find((job) => job.state === 'running') ?? null;
+        return found ? found.id : '';
+      },
+      { timeout: 15_000 },
+    )
+    .not.toBe('');
+  if (!found) throw new Error(`no running job found for chat ${chatId}`);
+  return found;
+}
+
+export async function waitForJobState(
+  page: Page,
+  jobId: string,
+  expectedState: string,
+): Promise<JobResponse> {
+  let current: JobResponse | null = null;
+  await expect
+    .poll(
+      async () => {
+        const response = await browserApi<JobResponse>(
+          page,
+          'GET',
+          `/jobs/${encodeURIComponent(jobId)}`,
+        );
+        current = response.status === 200 ? response.data : null;
+        return current?.state ?? `status:${response.status}`;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(expectedState);
+  if (!current) throw new Error(`job ${jobId} not returned by GET /jobs/{id}`);
+  return current;
+}
+
+export async function expectCommittedRowText(
+  page: Page,
+  rowId: string,
+  expected: string,
+): Promise<void> {
+  const row = page.locator(`[data-row-id="${rowId}"]`);
+  await expect(row).toBeVisible();
+  const prose = row.locator('[data-markdown-prose]').first();
+  await expect
+    .poll(async () => normalizeText(await prose.innerText()), { timeout: 10_000 })
+    .toBe(expected);
+}
+
+export function parseSseFrames(text: string): SseFrame[] {
+  const frames: SseFrame[] = [];
+  for (const block of text.split(/\r?\n\r?\n/)) {
+    const lines = block.split(/\r?\n/);
+    let id = '';
+    let event = '';
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line === '' || line.startsWith(':')) continue;
+      const colon = line.indexOf(':');
+      const field = colon < 0 ? line : line.slice(0, colon);
+      let value = colon < 0 ? '' : line.slice(colon + 1);
+      if (value.startsWith(' ')) value = value.slice(1);
+      if (field === 'id') id = value;
+      else if (field === 'event') event = value;
+      else if (field === 'data') dataLines.push(value);
+    }
+    if (event === '' && dataLines.length === 0) continue;
+    let data: unknown = null;
+    if (dataLines.length > 0) {
+      const raw = dataLines.join('\n');
+      try {
+        data = JSON.parse(raw) as unknown;
+      } catch {
+        data = raw;
+      }
+    }
+    frames.push({ id, event, data });
+  }
+  return frames;
+}
+
+export async function readJobEventFrames(page: Page, jobId: string): Promise<SseFrame[]> {
+  const response = await page.evaluate(
+    async (id: string) => {
+      const res = await fetch(`/jobs/${encodeURIComponent(id)}/events`, {
+        headers: { Accept: 'text/event-stream' },
+        credentials: 'same-origin',
+      });
+      const text = await res.text();
+      return { status: res.status, text };
+    },
+    jobId,
+  );
+  if (response.status !== 200) {
+    throw new Error(
+      `GET /jobs/${jobId}/events -> ${response.status}: ${response.text.slice(0, 500)}`,
+    );
+  }
+  return parseSseFrames(response.text);
+}
+
+export function snapshotFromFrames(frames: SseFrame[]): Record<string, unknown> {
+  const frame = frames.find((item) => item.event === 'snapshot');
+  if (
+    !frame ||
+    frame.data === null ||
+    typeof frame.data !== 'object' ||
+    Array.isArray(frame.data)
+  ) {
+    throw new Error('job events missing a snapshot frame');
+  }
+  return frame.data as Record<string, unknown>;
+}
+
+export async function openDeleteChatDialog(page: Page): Promise<Locator> {
+  await page.locator('[data-chat-main-bar] [data-chat-menu-trigger]').click();
+  await page.getByRole('menuitem', { name: 'Delete chat', exact: true }).click();
+  const dialog = page
+    .locator('[role="dialog"]')
+    .filter({ has: page.locator('[data-confirm-dialog-confirm]') });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}

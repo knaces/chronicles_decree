@@ -1,6 +1,6 @@
 # Nuxt UI functional specification
 
-**Purpose.** Defines what `ui/nuxtui` does: surfaces, workflows, actions, states, data needs, invariants. Library-agnostic; visual/containers live in [design-system.md](design-system.md), [information-architecture.md](information-architecture.md), [surface-composition.md](surface-composition.md); implementation in [blueprint.md](blueprint.md); server behavior in [server/docs/index.md](../../../server/docs/index.md). Routes are relative to this project's serving base (`/nuxtui/` sibling theme; `/` dev).
+**Purpose.** Defines what `ui/nuxtui` does: surfaces, workflows, actions, states, data needs, invariants. Library-agnostic; visual/containers live in [design-system.md](design-system.md), [information-architecture.md](information-architecture.md), [surface-composition.md](surface-composition.md); implementation in [blueprint.md](blueprint.md); server behavior in [server/docs/index.md](../../../server/docs/index.md). Routes are relative to this project's serving base (`/`).
 
 ## 1. Shell, containers, surfaces
 

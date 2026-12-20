@@ -24,20 +24,20 @@ Spend provider cache warm-up calls only when: the user is actually active on tha
 | Reference catalog, pricing extraction, config fields, policy/decision engine, tests | modelinfo + `cachekeep` + defaults/scroll config | [phase 1](prompt-cache-keepalive-phase-1.md) |
 | Scroll warm/cold lifecycle seam, provider `max_tokens` override, generation auxiliary call lane | scroll + provider + generation | [phase 2](prompt-cache-keepalive-phase-2.md) |
 | Per-space keeper, presence/intent route, warm dispatch/hit-miss handling, scroll rebuild trigger, server docs | `cachekeep` + space + httpapi + generation/scroll callers | [phase 3](prompt-cache-keepalive-phase-3.md) |
-| UI/default presence detector + RPC + settings; nuxtui contract parity/phase deferral | ui sync/settings layer | [phase 4](prompt-cache-keepalive-phase-4.md) |
+| Primary UI (ui/nuxtui) presence detector + RPC + settings | ui sync/settings layer | [phase 4](prompt-cache-keepalive-phase-4.md) |
 
-Shared contract churn (catalog list, scroll schema bump, new route) requires regenerating server docs and both UI projects' contracts/mocks; coordinate with the active `ui/nuxtui` session.
+Shared contract churn (catalog list, scroll schema bump, new route) requires regenerating server docs and the UI project's contracts/mocks (`ui/nuxtui`).
 
 ## Roadmap
 
 - [ ] **Phase 1 - reference data, policy engine, config fields.** Pure `cachekeep` package, modelinfo typed pricing, shipped `cache` reference catalog, `scroll.connection.cache` billing/keepalive/override fields, contract/mocks parity. Exit: policy/decision/config tests green; no runtime. See [phase 1](prompt-cache-keepalive-phase-1.md).
 - [ ] **Phase 2 - scroll warm seam, provider override, generation auxiliary lane.** Read-only warm snapshot + lifecycle touch/cold, per-call `max_tokens` override, non-job auxiliary admission/provider call. Exit: seams tested, no user-facing loop. See [phase 2](prompt-cache-keepalive-phase-2.md).
 - [ ] **Phase 3 - keeper runtime, presence/intent route, scroll rebuild trigger, server docs.** Per-space keeper, ephemeral presence aggregation, intent route, dispatch + result handling, compaction = normal scroll rebuild trigger, design page/docs. Exit: server end-to-end tests incl. zero calls on inactive/subscription cases and no job/row pollution. See [phase 3](prompt-cache-keepalive-phase-3.md).
-- [ ] **Phase 4 - UI lane.** `ui/default` visibility/interaction detector + intent RPC + settings controls; `ui/nuxtui` contract parity now, UI controls deferred to its Phase 5/6 surfaces. Exit: contract/mock parity + verify + minimal smoke. See [phase 4](prompt-cache-keepalive-phase-4.md).
+- [ ] **Phase 4 - UI lane.** `ui/nuxtui` visibility/interaction detector + intent RPC + settings controls (primary UI; `ui/default` archived at cutover). Exit: contract/mock parity + verify + minimal smoke. See [phase 4](prompt-cache-keepalive-phase-4.md).
 
 ## Verification gate
 
-Server `go build ./...`, `go vet ./...`, targeted suites per phase (full `go test ./...` if practical); `scripts/docs.ps1`; both UI projects regenerate contracts, check contract parity, verify, mock smoke; minimal default-UI browser smoke. Invariant regressions in phase specs: no provider name conditionals in Go; subscription/inactive/hidden/no-interaction => zero provider calls; warm path creates no actions/jobs/rows/events and never records response ids; compact action only marks normal scroll rebuild (no compressor/provider call); concurrency enforced once.
+Server `go build ./...`, `go vet ./...`, targeted suites per phase (full `go test ./...` if practical); `scripts/docs.ps1`; the UI project regenerates contracts, checks contract parity, verifies, runs mock smoke; minimal browser smoke. Invariant regressions in phase specs: no provider name conditionals in Go; subscription/inactive/hidden/no-interaction => zero provider calls; warm path creates no actions/jobs/rows/events and never records response ids; compact action only marks normal scroll rebuild (no compressor/provider call); concurrency enforced once.
 
 ## Open risks
 
@@ -47,7 +47,7 @@ Server `go build ./...`, `go vet ./...`, targeted suites per phase (full `go tes
 - Probe hit detection depends on provider usage exposing cache-read tokens; otherwise probes disabled/cooldown.
 - Compaction is only scroll rebuild via normal Pull; no new summarizer/compression trigger; existing compressed/summary text used if present.
 - No persistent usage/cost accounting; decisions use reference prices (future: persist normalized usage to calibrate).
-- nuxtui active session: contract/mock changes need sequencing; nuxtui UI controls land with its Phase 5/6.
+- Contract/mock changes need sequencing in `ui/nuxtui`; UI controls land in its Connections/Settings surfaces.
 
 ## Out of scope / future hooks
 

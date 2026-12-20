@@ -10,6 +10,7 @@ Start at the lowest-cost signal that proves the change and stop immediately once
 1. Static Analysis: Build, typecheck, and lint commands. Proves syntax, types, and interfaces.
 2. Scoped Tests: Unit, package, or API/contract tests targeting only the changed behavior and state transitions.
 3. Minimal End-to-End / Smoke: Reserved strictly for real cross-system wiring via a small happy-path smoke suite or manual visual inspection. Forbidden: per-feature end-to-end suites, visual baselines, expected-fail registries, and back-to-back parity runs.
+- Real-server UI smoke gate: `cd ui/nuxtui; npm run smoke:real` builds the Go server + primary UI (`/`) and runs `tests/real-smoke.spec.ts` against it with a local scripted stub provider; separate from `npm run verify`; max 1 recorded run per gate, failures diagnosed from server logs and Go/Vitest/unit tests, never retried in a loop.
 4. Full Suites: Run only at milestone/slice exits and in CI--never in the inner edit loop.
 
 ## Test Value Rules

@@ -133,7 +133,7 @@ try {
       Fail "missing bundle directory: $bundle"
     }
 
-    foreach ($rel in @($exe, 'VERSION', 'defaults', 'themes/default', 'companion')) {
+    foreach ($rel in @($exe, 'VERSION', 'defaults', 'themes/nuxtui', 'companion')) {
       $p = Join-Path $bundle $rel
       if (-not (Test-Path -LiteralPath $p)) {
         Fail "missing bundle input: $p"

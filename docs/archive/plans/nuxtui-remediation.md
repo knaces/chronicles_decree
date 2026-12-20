@@ -1,6 +1,6 @@
 # Nuxt UI remediation (post-Phase 7 review)
 
-Status: [x] complete - WP1-WP15 and WP16.1-WP16.5 landed; WP16.6 deferred (non-blocking; see Outcome). Decisions D1-D16 resolved (see Decisions register). Source: full review of `ui/nuxtui` Phases 1-7 + 16 deep-dive receipts (2026-12-19). Entry: [nuxtui-rebuild.md](../../plans/nuxtui-rebuild.md) Phase 7 landed; Phase 8 cutover is gated on WP1-WP9 + WP16.1-WP16.2. Baseline `npm run verify` was green (165 files / 1627 tests + 1478 mock checks); the findings below were mostly invisible to the gate because tests mocked stores/vendor layers (see WP16).
+Status: [x] complete - WP1-WP15 and WP16.1-WP16.5 landed; WP16.6 deferred (non-blocking; see Outcome). Decisions D1-D16 resolved (see Decisions register). Source: full review of `ui/nuxtui` Phases 1-7 + 16 deep-dive receipts (2026-12-19). Entry: [nuxtui-rebuild.md](nuxtui-rebuild.md) Phase 7 landed; Phase 8 cutover is gated on WP1-WP9 + WP16.1-WP16.2. Baseline `npm run verify` was green (165 files / 1627 tests + 1478 mock checks); the findings below were mostly invisible to the gate because tests mocked stores/vendor layers (see WP16).
 
 Anchors are relative to `ui/nuxtui/` (`src/...`, `scripts/...`, `tests/...`).
 

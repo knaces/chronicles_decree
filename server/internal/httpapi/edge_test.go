@@ -75,8 +75,8 @@ func TestMethodNotAllowedJSONWithAllow(t *testing.T) {
 	}
 
 	// API clients keep JSON 405 on a GET-only-missing route; browser HTML
-	// navigation to the same extensionless path is covered by the SPA
-	// navigation test below.
+	// navigation to the same non-asset path is covered by the SPA navigation
+	// test below.
 	resp = h.request(t, client, http.MethodGet, "/auth/login", nil, "", map[string]string{
 		"Accept": "application/json",
 	})
@@ -171,10 +171,13 @@ func TestBrowserHTMLNavigationServesSPABeforeAPIRoutes(t *testing.T) {
 	// instead of JSON.
 	cases := []struct{ path, marker string }{
 		{"/connections", "default-index"},
+		{"/connections/chat.context", "default-index"},
 		{"/auth/status", "default-index"},
 		{"/profile", "default-index"},
 		{"/quick-replies", "default-index"},
+		{"/popout/chat.context", "default-index"},
 		{"/admin/does-not-exist", "admin-theme-index"},
+		{"/admin/popout/chat.party", "admin-theme-index"},
 		{"/connections/", "default-index"},
 	}
 	for _, tc := range cases {
@@ -223,12 +226,13 @@ func TestBrowserHTMLNavigationServesSPABeforeAPIRoutes(t *testing.T) {
 		t.Fatalf("*/* Accept /healthz body = %v", m)
 	}
 
-	// Extensioned paths and unsafe methods stay on API routing even with HTML
-	// Accept.
+	// Known static-asset paths and unsafe methods stay on API routing even
+	// with HTML Accept; dotted navigation routes without a served asset
+	// extension delegate to the static host like extensionless routes.
 	resp = h.jsonReq(t, client, http.MethodGet, "/healthz/foo.json", nil, htmlAccept)
 	resp.expect(t, http.StatusNotFound)
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
-		t.Fatalf("extensioned navigation content-type = %q, want JSON", ct)
+		t.Fatalf("asset-extension navigation content-type = %q, want JSON", ct)
 	}
 	// POST /connections is the API create route (not static), so an
 	// unauthenticated HTML-Accept POST still gets the API 401 envelope.

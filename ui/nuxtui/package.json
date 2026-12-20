@@ -19,6 +19,7 @@
     "mock:smoke": "node scripts/mock-smoke.mjs",
     "mock:server": "node scripts/mock-server.mjs",
     "smoke:browser": "playwright test",
+    "smoke:real": "node scripts/smoke-real.mjs",
     "verify": "npm run typecheck && npm run test && npm run check:boundaries && npm run check:allowlist && npm run check:vendor && npm run check:design && npm run check:deps && npm run check:contract && npm run check:selftests && npm run build && npm run mock:smoke"
   },
   "dependencies": {

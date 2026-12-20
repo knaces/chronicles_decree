@@ -20,21 +20,21 @@ jobs:
       - name: Verify (gofmt, vet, build, test, docsgen check)
         run: bash scripts/verify.sh
 
-  ui-default:
+  ui-nuxtui:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ui/default
+        working-directory: ui/nuxtui
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: ui/default/package-lock.json
+          cache-dependency-path: ui/nuxtui/package-lock.json
       - name: Install
         run: npm ci
-      - name: Verify (typecheck, tests, boundary/allowlist/deps/contract checks)
+      - name: Verify (typecheck, tests, boundary/allowlist/vendor/design/deps/contract checks, build, mock smoke)
         run: npm run verify
 
   release-linux:
@@ -49,9 +49,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: ui/default/package-lock.json
+          cache-dependency-path: ui/nuxtui/package-lock.json
       - name: Install UI dependencies
-        working-directory: ui/default
+        working-directory: ui/nuxtui
         run: npm ci
       - name: Build release bundle (linux-amd64)
         run: bash scripts/build.sh --target linux-amd64
@@ -62,7 +62,7 @@ jobs:
             dist/linux-amd64/chronicles \
             dist/linux-amd64/VERSION \
             dist/linux-amd64/defaults \
-            dist/linux-amd64/themes/default \
+            dist/linux-amd64/themes/nuxtui \
             dist/linux-amd64/companion \
             dist/linux-amd64/install.sh \
             dist/linux-amd64/chronicles.service; do
@@ -78,7 +78,7 @@ jobs:
             echo "bundle defaults must not ship AGENTS.md" >&2
             exit 1
           fi
-          grep -Eq '(src|href)="/assets/' dist/linux-amd64/themes/default/index.html
+          grep -Eq '(src|href)="/assets/' dist/linux-amd64/themes/nuxtui/index.html
           bash dist/linux-amd64/install.sh --check
           bash dist/linux-amd64/install.sh --dry-run >/dev/null
       - name: Create release archive

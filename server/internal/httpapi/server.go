@@ -586,7 +586,7 @@ func isLoopbackIP(raw string) bool {
 }
 
 // dispatch routes the request to an API route or the static host. Browser
-// HTML navigations (GET/HEAD, extensionless path, explicit text/html Accept)
+// HTML navigations (GET/HEAD, non-asset path, explicit text/html Accept)
 // delegate to the static host before API route lookup, so direct navigation
 // to a path that matches or shares an API prefix receives the SPA shell when
 // a static host is configured; API clients keep API routes and JSON errors.
@@ -696,27 +696,16 @@ func (s *Server) dispatch(w http.ResponseWriter, r *http.Request, requestID stri
 }
 
 // isHTMLNavigation reports whether r is a browser HTML navigation: GET or
-// HEAD, an extensionless path, and an Accept header explicitly accepting
-// text/html with a non-zero quality value.
+// HEAD, a path without a static asset extension, and an Accept header
+// explicitly accepting text/html with a non-zero quality value.
 func isHTMLNavigation(r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
-	if !extensionlessPath(r.URL.Path) {
+	if statichost.IsStaticAssetPath(r.URL.Path) {
 		return false
 	}
 	return statichost.AcceptsHTML(strings.Join(r.Header.Values("Accept"), ","))
-}
-
-// extensionlessPath reports whether the last path segment has no dot; "/" and
-// empty paths are extensionless.
-func extensionlessPath(path string) bool {
-	trimmed := strings.Trim(path, "/")
-	if trimmed == "" {
-		return true
-	}
-	last := trimmed[strings.LastIndexByte(trimmed, '/')+1:]
-	return !strings.Contains(last, ".")
 }
 
 // wroteResponse reports whether the status writer already sent headers.

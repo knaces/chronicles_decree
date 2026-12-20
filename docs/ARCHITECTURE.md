@@ -3,7 +3,7 @@
 Chronicles Decree ("ScrollCache Engine") is a local-first LLM narrative chat platform built from three cooperating processes and one domain model.
 
 ```text
-browser UI (Vue 3 + OpenVue; one SharedWorker sync host; Dexie mirror + outbox + Pinia)
+browser UI (Vue 3 + Nuxt UI; one SharedWorker sync host; Dexie mirror + outbox + Pinia)
    |  REST + modern HTTP streaming (POST text/event-stream; ids; Last-Event-ID; idempotency keys)
    v
 go server (chronicles)  --->  provider HTTP APIs (chat, images, models)
@@ -15,7 +15,7 @@ SQLite tiers: App_Core.db (system) + users/<id>/profile.db (profile) + chats/Cha
 ## Boundaries
 
 - **Server is the sole source of truth:** REST resources, LLM streaming endpoints, the three SQLite tiers, a generic namespaced UI-state datastore, and a static host for any UI build (static files or SPA). The server never parses UI routes and contains no UI-framework specifics.
-- **UI is a separate project family and sync client:** `ui/` is a container of independent UI projects (default project `ui/default/`), sibling projects like `companion/`; the server is UI-agnostic (REST + streaming + generic UI-state datastore + generic static host for theme folders: primary at `/`, others at `/<theme>/`). Alternative UI projects (refactors, mobile, legacy, alternate designs) coexist as `ui/<theme>/` and share only the API contract. In the default project one specialized layer (SharedWorker + Dexie/Pinia facade) owns transport, streaming, outbox drain, validation, and Dexie writes; components read reactive models and enqueue intents only. Tabs and popout windows are identical peers; surfaces are hosted in rails/overlays/pages or real browser windows for multi-monitor use.
+- **UI is a separate project family and sync client:** `ui/` is a container of independent UI projects (primary project `ui/nuxtui/`), sibling projects like `companion/`; the server is UI-agnostic (REST + streaming + generic UI-state datastore + generic static host for theme folders: primary at `/`, others at `/<theme>/`). Alternative UI projects (refactors, mobile, legacy, alternate designs) coexist as `ui/<theme>/` and share only the API contract. In the primary project one specialized layer (SharedWorker + Dexie/Pinia facade) owns transport, streaming, outbox drain, validation, and Dexie writes; components read reactive models and enqueue intents only. Tabs and popout windows are identical peers; surfaces are hosted in rails/overlays/pages or real browser windows for multi-monitor use.
 - **Companion is optional:** compression is reached through one interface; absence degrades quality/cost, never boot.
 - **Providers are isolated:** one provider layer speaks all upstream protocols; prompt assembly and chat never speak provider wire formats.
 
@@ -68,5 +68,5 @@ Three isolated SQLite tiers: system (`App_Core.db`: accounts, sessions, invites,
 ## Map
 
 - Server aspects: [../server/AGENTS.md](../server/AGENTS.md) and [../server/docs/index.md](../server/docs/index.md)
-- UI projects: [../ui/AGENTS.md](../ui/AGENTS.md) (default project: [../ui/default/AGENTS.md](../ui/default/AGENTS.md))
+- UI projects: [../ui/AGENTS.md](../ui/AGENTS.md) (primary project: [../ui/nuxtui/AGENTS.md](../ui/nuxtui/AGENTS.md))
 - Design principles: [DESIGN.md](DESIGN.md); layout: [layout.md](layout.md); glossary: [glossary.md](glossary.md); verification: [verification.md](verification.md); roadmap: [plans/recreation.md](plans/recreation.md)

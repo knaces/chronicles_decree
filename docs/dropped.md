@@ -34,7 +34,7 @@ Pre-1.0 fresh rebuild: old data is not an upgrade source. Everything below is re
 
 ## UI implementations dropped
 
-- Mantine/React and Lit UI implementations (functional intent carried into `ui/default/docs/functional-spec.md`); floating in-app windows, geometry/z-order, surface registry of window kinds; expected-fail annotations and visual baselines; zustand per-row localStorage mirror with BroadcastChannel-only sync; legacy multi-UI control plane; job queue model that fights the server job state; theme designer/custom CSS; WebRTC/Web Locks/lease election for sync; visual-baseline parity parities.
+- Mantine/React and Lit UI implementations (functional intent carried into `ui/nuxtui/docs/functional-spec.md`); floating in-app windows, geometry/z-order, surface registry of window kinds; expected-fail annotations and visual baselines; zustand per-row localStorage mirror with BroadcastChannel-only sync; legacy multi-UI control plane; job queue model that fights the server job state; theme designer/custom CSS; WebRTC/Web Locks/lease election for sync; visual-baseline parity parities.
 - Browser compression worker (profile browser knobs and client lease/compressed-write routes; server-side companion/heuristic compression is the only path); PWA/mobile shell packaging (no manifest or service worker); shared label-help copy system (inline help + vendor tooltips + tour/shortcut help replace it); live debug activity terminal (diagnostics surface + per-job streams; events are mutation notifications, not a view log).
 
 ## Kept (for clarity)
