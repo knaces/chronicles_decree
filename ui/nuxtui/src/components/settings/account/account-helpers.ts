@@ -42,7 +42,10 @@ export interface PasswordFormInput {
   confirm: string;
 }
 
-/** UX-only validation mirroring server policy; returns the first error or null. */
+/**
+ * UX-only validation; returns the first error or null. The `new === current`
+ * rejection is a UX guard only (the server allows it).
+ */
 export function validatePasswordForm(input: PasswordFormInput): string | null {
   if (!input.passwordless && input.current.length === 0) {
     return 'Enter your current password';

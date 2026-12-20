@@ -42,7 +42,7 @@ function row(wrapper: { find: (selector: string) => any }, id: string) {
   return wrapper.find(`[data-user-row][data-user-id="${id}"]`);
 }
 
-// Template order: create(0), edit(1), reset(2), reveal(3); confirms: invite(0), delete(1).
+// Template order: create(0), edit(1), reset(2), reveal(3); confirms: invite(0), delete(1), clear(2).
 function dialog(wrapper: { findAllComponents: (component: unknown) => any[] }, index: number) {
   return wrapper.findAllComponents(DialogContainer)[index]!;
 }
@@ -88,6 +88,37 @@ describe('AdminUsersSection listing, tags, and disabled reasons', () => {
     expect((active.find('[data-user-invite]').element as HTMLButtonElement).disabled).toBe(true);
     expect(active.find('[data-user-invite-reason]').text()).toBe('Account already has a password');
     expect((active.find('[data-user-delete]').element as HTMLButtonElement).disabled).toBe(false);
+    // Multi-account rows cannot clear a password (server sole-account guard).
+    expect((self.find('[data-user-clear-action]').element as HTMLButtonElement).disabled).toBe(true);
+    expect(self.find('[data-user-clear-reason]').text()).toBe(
+      'Remove all other users before clearing the password',
+    );
+    expect((active.find('[data-user-clear-action]').element as HTMLButtonElement).disabled).toBe(true);
+    expect(active.find('[data-user-clear-reason]').text()).toBe(
+      'Remove all other users before clearing the password',
+    );
+  });
+
+  it('blocks invites and shows the actor-password hint for an unknown actor state', async () => {
+    adminHarness.accounts.list.mockResolvedValue([BOB_PENDING]);
+    setActor(null);
+
+    const { wrapper } = await mountAdminSection(AdminUsersSection);
+    const pending = row(wrapper, 'acc-bob');
+    expect((pending.find('[data-user-invite]').element as HTMLButtonElement).disabled).toBe(true);
+    expect(pending.find('[data-user-invite-reason]').text()).toBe(
+      'Set your admin password before issuing invitations',
+    );
+  });
+
+  it('disables clear password for a sole passwordless account', async () => {
+    adminHarness.accounts.list.mockResolvedValue([ACTOR_PASSWORDLESS]);
+    setActor(ACTOR_PASSWORDLESS);
+
+    const { wrapper } = await mountAdminSection(AdminUsersSection);
+    const sole = row(wrapper, 'acc-admin');
+    expect((sole.find('[data-user-clear-action]').element as HTMLButtonElement).disabled).toBe(true);
+    expect(sole.find('[data-user-clear-reason]').text()).toBe('Account has no password');
   });
 
   it('shows actor-password invite blocking reason when the acting admin is passwordless', async () => {
@@ -173,7 +204,7 @@ describe('AdminUsersSection create account', () => {
     expect(adminHarness.authStatus).not.toHaveBeenCalled();
   });
 
-  it('shows actor_password only when the acting admin is passwordless, requires it, and refreshes session/account', async () => {
+  it('shows actor_password when the acting admin is passwordless, requires it, and refreshes session/account', async () => {
     adminHarness.accounts.list.mockResolvedValue([ACTOR_PASSWORDLESS]);
     setActor(ACTOR_PASSWORDLESS);
     const created = makeAccount('acc-new', 'bob');
@@ -220,6 +251,61 @@ describe('AdminUsersSection create account', () => {
     expect(adminHarness.accountGet).toHaveBeenCalledTimes(1);
     expect(wrapper.find('[data-user-feedback]').text()).toBe('Account bob created with a password.');
     expect(dialog(wrapper, 0).props('open')).toBe(false);
+  });
+
+  it('shows actor_password for an unknown actor state, allows empty submission without sending it or refreshing', async () => {
+    adminHarness.accounts.list.mockResolvedValue([]);
+    setActor(null);
+    const created = makeAccount('acc-new', 'bob');
+    adminHarness.accounts.create.mockResolvedValueOnce(created);
+
+    const { wrapper } = await mountAdminSection(AdminUsersSection);
+    await clickCreate(wrapper);
+    adminHarness.accounts.list.mockResolvedValueOnce([created]);
+    expect(document.body.querySelector('[data-user-create-actor-password]')).not.toBeNull();
+    expect(bodyQuery('[data-user-create-actor-note]').textContent).toContain(
+      'Required if your account has no password',
+    );
+
+    setBodyInput('[data-user-create-username]', 'bob');
+    setBodyInput('[data-user-create-password]', 'bobpass123');
+    await settle();
+    bodyQuery<HTMLButtonElement>('[data-user-create-submit]').click();
+    await settle();
+    expect(adminHarness.accounts.create).toHaveBeenCalledWith({
+      username: 'bob',
+      is_admin: false,
+      password: 'bobpass123',
+    });
+    // Empty actor_password is omitted and triggers no actor refresh.
+    expect(adminHarness.authStatus).not.toHaveBeenCalled();
+    expect(adminHarness.accountGet).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-user-feedback]').text()).toBe('Account bob created with a password.');
+  });
+
+  it('sends a non-empty actor_password for an unknown actor and refreshes session/account', async () => {
+    adminHarness.accounts.list.mockResolvedValue([]);
+    setActor(null);
+    const created = makeAccount('acc-new', 'bob');
+    adminHarness.accounts.create.mockResolvedValueOnce(created);
+
+    const { wrapper } = await mountAdminSection(AdminUsersSection);
+    await clickCreate(wrapper);
+    adminHarness.accounts.list.mockResolvedValueOnce([created]);
+    setBodyInput('[data-user-create-username]', 'bob');
+    setBodyInput('[data-user-create-password]', 'bobpass123');
+    setBodyInput('[data-user-create-actor-password]', 'localpass1');
+    await settle();
+    bodyQuery<HTMLButtonElement>('[data-user-create-submit]').click();
+    await settle();
+    expect(adminHarness.accounts.create).toHaveBeenCalledWith({
+      username: 'bob',
+      is_admin: false,
+      password: 'bobpass123',
+      actor_password: 'localpass1',
+    });
+    expect(adminHarness.authStatus).toHaveBeenCalledTimes(1);
+    expect(adminHarness.accountGet).toHaveBeenCalledTimes(1);
   });
 
   it('creates an invited account inactive, clears/disables password, issues invitation, and reveals the one-time link', async () => {
@@ -437,6 +523,68 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
       'Password reset for carol; all sessions for that account were revoked.',
     );
     expect(dialog(wrapper, 2).props('open')).toBe(false);
+  });
+
+  it('clears the sole account password through the confirm dialog, refreshes derived auth/audit, and updates the row', async () => {
+    adminHarness.accounts.list.mockResolvedValue([ACTOR]);
+    setActor(ACTOR);
+    const cleared = makeAccount('acc-admin', 'admin', {
+      has_password: false,
+      is_admin: true,
+      revision: 2,
+    });
+    adminHarness.accounts.update.mockResolvedValueOnce(cleared);
+    adminHarness.auditList.mockResolvedValueOnce([]);
+
+    const { wrapper } = await mountAdminSection(AdminUsersSection);
+    const sole = row(wrapper, 'acc-admin');
+    expect((sole.find('[data-user-clear-action]').element as HTMLButtonElement).disabled).toBe(false);
+    await sole.find('[data-user-clear-action]').trigger('click');
+    await settle();
+    adminHarness.accounts.list.mockResolvedValueOnce([cleared]);
+    expect(confirm(wrapper, 2).props('open')).toBe(true);
+    expect(confirm(wrapper, 2).props('title')).toBe('Clear password');
+    expect(bodyQuery('[data-dialog-surface]').textContent).toContain(
+      'Clear the password for "admin" (acc-admin)?',
+    );
+    bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
+    await settle();
+    expect(adminHarness.accounts.update).toHaveBeenCalledWith('acc-admin', {
+      expected_revision: 1,
+      clear_password: true,
+    });
+    expect(adminHarness.accounts.list).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('[data-user-feedback]').text()).toBe(
+      'Password cleared for admin; this machine signs in automatically while it is the sole account and sign out is hidden.',
+    );
+    expect(confirm(wrapper, 2).props('open')).toBe(false);
+    expect(adminHarness.authStatus).toHaveBeenCalledTimes(1);
+    expect(adminHarness.accountGet).toHaveBeenCalledTimes(1);
+    expect(adminHarness.auditList).toHaveBeenCalledTimes(1);
+    const updated = row(wrapper, 'acc-admin');
+    expect((updated.find('[data-user-clear-action]').element as HTMLButtonElement).disabled).toBe(true);
+    expect(updated.find('[data-user-clear-reason]').text()).toBe('Account has no password');
+  });
+
+  it('surfaces server clear-password guard conflicts inline and keeps the confirm open', async () => {
+    adminHarness.accounts.list.mockResolvedValue([ACTOR]);
+    setActor(ACTOR);
+    adminHarness.accounts.update.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'remove all other users before clearing the password',
+    });
+
+    const { wrapper } = await mountAdminSection(AdminUsersSection);
+    await row(wrapper, 'acc-admin').find('[data-user-clear-action]').trigger('click');
+    await settle();
+    bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
+    await settle();
+    expect(confirm(wrapper, 2).props('open')).toBe(true);
+    expect(confirm(wrapper, 2).props('error')).toContain(
+      'remove all other users before clearing the password',
+    );
+    expect(adminHarness.accounts.list).toHaveBeenCalledTimes(1);
   });
 
   it('issues invitations through the confirm dialog, reveals the link, and keeps guard errors inline', async () => {

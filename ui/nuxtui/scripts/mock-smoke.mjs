@@ -5,6 +5,7 @@
 // datastore + SSE feed, media, bundles, templates, and admin controls.
 
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 import { createMockHandler, resetMockState, registeredRouteIds } from './mock-api.mjs';
 import { state as mockState } from './mock-state.mjs';
 import { addChatRow } from './mock-chat.mjs';
@@ -190,6 +191,14 @@ function storeCookies(jar, headers) {
     if (expired) jar.delete(name);
     else jar.set(name, decodeURIComponent(value));
   }
+}
+
+function rawSetCookieList(res) {
+  const h = res?.headers;
+  if (!h) return [];
+  if (typeof h.getSetCookie === 'function') return h.getSetCookie();
+  const raw = h.get('set-cookie');
+  return raw ? raw.split(/,(?=[^;,]+=)/) : [];
 }
 
 function cookieHeader(jar) {
@@ -2352,21 +2361,26 @@ async function main() {
   const uPutMissingData = await request('PUT', `/universes/${uId}`, {
     body: { expected_revision: 3, name: 'smoke-universe-2' },
   });
-  expectError('PUT /universes/{id} missing required data -> 400', uPutMissingData, 400, 'validation');
+  check(
+    'PUT /universes/{id} missing data decodes Go zero CardData -> 200',
+    uPutMissingData.status === 200 &&
+      uPutMissingData.body.universe.revision === 4 &&
+      Object.keys(uPutMissingData.body.universe.data ?? {}).length === 0,
+  );
   const uConflictOther = await request('POST', '/universes', {
     body: { name: 'smoke-other', created_date: '2025-01-02', data: { instructions: [] } },
   });
   check('POST /universes other card at same code', uConflictOther.status === 200 && uConflictOther.body.universe.name === '728_smoke-other');
   const uConflictOtherId = uConflictOther.body.universe.id;
   const uRenameConflict = await request('PUT', `/universes/${uId}`, {
-    body: { expected_revision: 3, name: 'smoke-other', created_date: '2025-01-02', data: { instructions: [] } },
+    body: { expected_revision: 4, name: 'smoke-other', created_date: '2025-01-02', data: { instructions: [] } },
   });
   expectError('PUT /universes rename onto occupied canonical -> 409', uRenameConflict, 409, 'conflict');
   const uConflictOtherDel = await request('DELETE', `/universes/${uConflictOtherId}`, { body: { expected_revision: 1 } });
   check('DELETE conflicting card ok', uConflictOtherDel.status === 200);
   const uDelStale = await request('DELETE', `/universes/${uId}`, { body: { expected_revision: 1 } });
   expectError('DELETE /universes/{id} stale -> 409', uDelStale, 409, 'conflict');
-  const uDel = await request('DELETE', `/universes/${uId}`, { body: { expected_revision: 3 } });
+  const uDel = await request('DELETE', `/universes/${uId}`, { body: { expected_revision: 4 } });
   check('DELETE /universes/{id} ok', uDel.status === 200);
 
   const characters = await request('GET', '/characters');
@@ -7102,6 +7116,39 @@ async function main() {
   const rotate = await request('POST', '/admin/keys/rotate', { body: {} });
   check('POST /admin/keys/rotate returns new key', rotate.status === 200 && rotate.body.key.id && rotate.body.key.retired_at === 0);
   assertSchema('RotateSigningKeyResponseSchema', rotate.body);
+  const rotateRekeyed = mockState.sessions.filter((s) => s.revoked_at === 0);
+  check(
+    'key rotation resets grace_until + rekeys active families with re-derived refresh tokens',
+    rotateRekeyed.length > 0 &&
+      rotateRekeyed.every(
+        (s) =>
+          s.signing_key_id === rotate.body.key.id &&
+          s.grace_until === 0 &&
+          mockState.authTokens.get(s.refresh_token)?.kid === rotate.body.key.id &&
+          mockState.authTokens.get(s.refresh_token)?.gen === s.generation,
+      ),
+  );
+  const rotateOldSession = await request('GET', '/account/sessions');
+  expectError('key rotation invalidates pre-rotation session tokens -> 401', rotateOldSession, 401, 'unauthorized');
+  check(
+    'key rotation old session error is invalid session',
+    rotateOldSession.body.error === 'invalid session',
+    rotateOldSession.text,
+  );
+  const rotateRelogin = await request('POST', '/auth/login', { body: { username: 'admin', password: 'admin' } });
+  check('login under rotated signing key works', rotateRelogin.status === 200 && cookieJar.has('cd_access'));
+  const rotateAudit = await request('GET', '/admin/audit?limit=50');
+  const rotateAuditEvent = rotateAudit.body?.events?.find((ev) => ev.event === 'key_rotated');
+  check(
+    'key_rotated audit uses empty account_id and key detail keys',
+    rotateAudit.status === 200 &&
+      rotateAuditEvent &&
+      rotateAuditEvent.account_id === '' &&
+      rotateAuditEvent.detail.key_id === rotate.body.key.id &&
+      typeof rotateAuditEvent.detail.rekeyed_families === 'number' &&
+      rotateAuditEvent.detail.retired_key_id === 'key1' &&
+      Object.keys(rotateAuditEvent.detail).sort().join(',') === 'key_id,rekeyed_families,retired_key_id',
+  );
 
   // 12. Sessions revoke, profile reset, logout, kick-all, password change ---
   const jar2 = new Map();
@@ -7200,6 +7247,41 @@ async function main() {
       !('single_account_id' in emptyStatus.body),
   );
   assertSchema('AuthStatusResponseSchema', emptyStatus.body, 'empty');
+  const setupNoBody = await request('POST', '/auth/setup', { jar: freshJar, body: {} });
+  check(
+    'setup {} decodes Go zero values -> 400 username is required',
+    setupNoBody.status === 400 &&
+      setupNoBody.body.code === 'validation' &&
+      setupNoBody.body.error === 'username is required' &&
+      setupNoBody.body.detail === 'username',
+  );
+  const setupLong = await request('POST', '/auth/setup', { jar: freshJar, body: { username: 'a'.repeat(129) } });
+  check(
+    'setup username >128 bytes -> 400 username is too long',
+    setupLong.status === 400 &&
+      setupLong.body.error === 'username is too long' &&
+      setupLong.body.detail === 'username',
+  );
+  const setupCtrl = await request('POST', '/auth/setup', {
+    jar: freshJar,
+    body: { username: 'bad\u0001', password: 'password123' },
+  });
+  check(
+    'setup username control char -> 400 username contains invalid characters',
+    setupCtrl.status === 400 &&
+      setupCtrl.body.error === 'username contains invalid characters' &&
+      setupCtrl.body.detail === 'username',
+  );
+  const setupShortPw = await request('POST', '/auth/setup', {
+    jar: freshJar,
+    body: { username: 'root', password: '😀'.repeat(7) },
+  });
+  check(
+    'setup password <8 runes (emoji boundary) -> 400 password message/detail',
+    setupShortPw.status === 400 &&
+      setupShortPw.body.error === 'password must be at least 8 characters' &&
+      setupShortPw.body.detail === 'password',
+  );
   const pwdSetup = await request('POST', '/auth/setup', { jar: freshJar, body: { username: 'local' } });
   check(
     'single setup with blank optional password creates passwordless admin + session',
@@ -7260,6 +7342,30 @@ async function main() {
     'passwordless sole-admin drifted session route stays ok',
     autoDriftAccount.status === 200 && autoDriftAccount.body.account.id === localId,
   );
+  const autoAudit = await request('GET', '/admin/audit?limit=10', { jar: autoJar });
+  const autoEnterEv = autoAudit.body?.events?.find((ev) => ev.event === 'auto_enter');
+  check(
+    'auto_enter audit detail carries family_id + ip_prefix',
+    autoAudit.status === 200 &&
+      autoEnterEv &&
+      autoEnterEv.detail.family_id !== undefined &&
+      autoEnterEv.detail.ip_prefix === '127.0.0.0/24' &&
+      Object.keys(autoEnterEv.detail).sort().join(',') === 'family_id,ip_prefix',
+  );
+  const waivedStep = await request('POST', '/auth/step-up', { jar: autoJar, body: {} });
+  check(
+    'passwordless sole-admin step-up {} is waived -> 200',
+    waivedStep.status === 200 && waivedStep.body.step_up === true,
+  );
+  const waivedAudit = await request('GET', '/admin/audit?limit=5', { jar: autoJar });
+  const waivedEv = waivedAudit.body?.events?.find((ev) => ev.event === 'step_up');
+  check(
+    'waived step_up audit detail includes waived flag',
+    waivedAudit.status === 200 &&
+      waivedEv &&
+      waivedEv.detail.waived === true &&
+      typeof waivedEv.detail.family_id === 'string',
+  );
   const passwordlessLogin = await request('POST', '/auth/login', { jar: new Map(), body: { username: 'local', password: '' } });
   expectError('passwordless login rejected -> 401', passwordlessLogin, 401, 'unauthorized');
   const setupAgain = await request('POST', '/auth/setup', { body: { username: 'again', password: 'password123' } });
@@ -7290,10 +7396,35 @@ async function main() {
     body: { current_password: 'wrong-password' },
   });
   expectError('POST /account/password/clear wrong current -> 401', clearWrong, 401, 'unauthorized');
+  for (let i = 0; i < 4; i += 1) {
+    await request('POST', '/account/password/clear', {
+      jar: loginReqJar,
+      body: { current_password: 'wrong-password' },
+    });
+  }
+  const clearThrottleKey = `clear_password|${localId}|127.0.0.1`;
+  const clearLocked = await request('POST', '/account/password/clear', {
+    jar: loginReqJar,
+    body: { current_password: 'localpass123' },
+  });
+  check(
+    'clear password 5 wrong currents -> 6th 429 throttled key',
+    clearLocked.status === 429 &&
+      clearLocked.body.code === 'throttled' &&
+      clearLocked.body.error === 'too many attempts; try again later' &&
+      Number.isInteger(clearLocked.body.retry_after) &&
+      clearLocked.body.retry_after >= 1 &&
+      String(clearLocked.headers.get('retry-after')) === String(clearLocked.body.retry_after) &&
+      Boolean(mockState.authThrottle.get(clearThrottleKey)),
+    clearLocked.text,
+  );
+  const clearThrottleEntry = mockState.authThrottle.get(clearThrottleKey);
+  if (clearThrottleEntry) clearThrottleEntry.lockedUntil = Date.now() - 1;
   const clearOk = await request('POST', '/account/password/clear', {
     jar: loginReqJar,
     body: { current_password: 'localpass123' },
   });
+  check('clear password success resets throttle key', !mockState.authThrottle.has(clearThrottleKey));
   check(
     'POST /account/password/clear clears sole account password and keeps session',
     clearOk.status === 200 && Object.keys(clearOk.body).length === 0 && loginReqJar.has('cd_access'),
@@ -7328,6 +7459,11 @@ async function main() {
     body: { username: 'admin2', is_admin: true, password: 'admin2pass', actor_password: 'short' },
   });
   expectError('POST /admin/accounts short actor_password -> 400', shortActorPw, 400, 'validation');
+  check(
+    'actor_password short error/detail match server password rule',
+    shortActorPw.body.error === 'password must be at least 8 characters' &&
+      shortActorPw.body.detail === 'actor_password',
+  );
   const secondAdmin = await request('POST', '/admin/accounts', {
     jar: loginReqJar,
     body: { username: 'admin2', is_admin: true, password: 'admin2pass', actor_password: 'localpass' },
@@ -7891,9 +8027,8 @@ async function main() {
   });
   expectError('p6 POST /invitations/accept blank password -> 400', p6AcceptNoPw, 400, 'validation');
   check(
-    'p6 invitation accept validation detail requires password',
-    typeof p6AcceptNoPw.body.detail === 'string' &&
-      p6AcceptNoPw.body.detail.includes('password must be at least 8 characters'),
+    'p6 invitation accept validation error/detail match server password rule',
+    p6AcceptNoPw.body.error === 'password must be at least 8 characters' && p6AcceptNoPw.body.detail === 'password',
   );
   const p6PendingDelete = await request('DELETE', `/admin/accounts/${p6PendingId}`, {
     body: { expected_revision: 1 },
@@ -8077,6 +8212,1203 @@ async function main() {
       (f) => f.event === 'commit' && (f.data.rows ?? []).some((r) => r.role === 'assistant'),
     ) && heldFrames[heldFrames.length - 1].event === 'job_done',
   );
+
+  // 13. R4c auth/account mock parity fixes (server authority) ---------------
+  const parityJar = new Map();
+  const parityLogin = await request('POST', '/auth/login', {
+    jar: parityJar,
+    body: { username: 'admin', password: 'admin' },
+  });
+  check(
+    'parity: admin login ok',
+    parityLogin.status === 200 && parityLogin.body.account.id === 'u1' && parityJar.has('cd_access'),
+  );
+  const loginCookieWire = rawSetCookieList(parityLogin).join('\n');
+  check(
+    'parity: session cookie wire HttpOnly/SameSite=Lax/Path=/ (Secure absent on dev HTTP)',
+    ['cd_access=', 'cd_refresh=', 'cd_device='].every((name) => loginCookieWire.includes(name)) &&
+      !/;\s*Secure/i.test(loginCookieWire) &&
+      (loginCookieWire.match(/HttpOnly/gi) ?? []).length >= 3 &&
+      (loginCookieWire.match(/SameSite=Lax/gi) ?? []).length >= 3 &&
+      (loginCookieWire.match(/Path=\//g) ?? []).length >= 3 &&
+      /Expires=/i.test(loginCookieWire),
+    loginCookieWire.slice(0, 300),
+  );
+  const loginAudit = await request('GET', '/admin/audit?limit=5', { jar: parityJar });
+  const loginEv = loginAudit.body?.events?.find((ev) => ev.event === 'login');
+  check(
+    'parity: login audit detail carries family_id + ip_prefix',
+    loginAudit.status === 200 &&
+      loginEv &&
+      loginEv.account_id === 'u1' &&
+      typeof loginEv.detail.family_id === 'string' &&
+      loginEv.detail.ip_prefix === '127.0.0.0/24' &&
+      Object.keys(loginEv.detail).sort().join(',') === 'family_id,ip_prefix',
+  );
+  const failedLogin = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: 'ghost-user', password: 'wrong' },
+  });
+  expectError('parity: failed login -> 401', failedLogin, 401, 'unauthorized');
+  const failedAudit = await request('GET', '/admin/audit?limit=5', { jar: parityJar });
+  const failedEv = failedAudit.body?.events?.find((ev) => ev.event === 'login_failed');
+  check(
+    'parity: login_failed audit detail is reason + ip_prefix only (no username)',
+    failedAudit.status === 200 &&
+      failedEv &&
+      failedEv.account_id === '' &&
+      failedEv.detail.reason === 'invalid_credentials' &&
+      failedEv.detail.ip_prefix === '127.0.0.0/24' &&
+      !('username' in failedEv.detail) &&
+      Object.keys(failedEv.detail).sort().join(',') === 'ip_prefix,reason',
+  );
+  const zeroLogin = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: 'admin' },
+  });
+  expectError('parity: login omitted password decodes zero -> 401 (not 400)', zeroLogin, 401, 'unauthorized');
+  const unknownDetail = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: 'admin', password: 'admin', extra: 1 },
+  });
+  expectError('parity: unknown field -> 400', unknownDetail, 400, 'validation');
+  check(
+    'parity: unknown field detail is Go-style',
+    unknownDetail.body.detail === 'json: unknown field "extra"',
+    String(unknownDetail.body.detail),
+  );
+  const wrongType = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: 1, password: 'admin' },
+  });
+  expectError('parity: wrong field type -> 400', wrongType, 400, 'validation');
+  check(
+    'parity: wrong type detail is Go-style',
+    wrongType.body.detail === 'json: cannot unmarshal number into Go struct field LoginRequest.username of type string',
+    String(wrongType.body.detail),
+  );
+  const nonObject = await request('POST', '/auth/login', {
+    jar: new Map(),
+    rawBody: '[]',
+    contentType: 'application/json',
+  });
+  expectError('parity: non-object body -> 400', nonObject, 400, 'validation');
+  check('parity: non-object detail', nonObject.body.detail === 'request body must be a JSON object');
+  const trailingJson = await request('POST', '/auth/login', {
+    jar: new Map(),
+    rawBody: '{"username":"admin","password":"admin"} trailing',
+    contentType: 'application/json',
+  });
+  expectError('parity: trailing JSON data -> 400', trailingJson, 400, 'validation');
+  check('parity: trailing data detail is Go-style', trailingJson.body.detail === 'unexpected trailing data');
+  const eofJson = await request('POST', '/auth/login', {
+    jar: new Map(),
+    rawBody: '{"username":',
+    contentType: 'application/json',
+  });
+  expectError('parity: truncated JSON -> 400', eofJson, 400, 'validation');
+  check('parity: truncated JSON detail is Go-style', eofJson.body.detail === 'unexpected EOF');
+  const emptyBody = await request('POST', '/auth/login', { jar: new Map() });
+  expectError('parity: empty required body -> 400', emptyBody, 400, 'validation');
+  check(
+    'parity: empty body error matches server (no detail)',
+    emptyBody.body.error === 'request body is required' && !('detail' in emptyBody.body),
+  );
+
+  // D4/D10 zero-value admin create/patch/delete + username/password validation
+  const noAdminCreate = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: 'parity-no-admin', password: 'somepass1' },
+  });
+  check(
+    'parity: admin create omitted is_admin decodes false -> 200',
+    noAdminCreate.status === 200 &&
+      noAdminCreate.body.account.is_admin === false &&
+      noAdminCreate.body.account.username === 'parity-no-admin',
+  );
+  const noAdminId = noAdminCreate.body.account.id;
+  const patchNoRev = await request('PATCH', `/admin/accounts/${noAdminId}`, {
+    jar: parityJar,
+    body: { username: 'parity-no-admin-2' },
+  });
+  expectError('parity: PATCH omitted expected_revision -> 409 conflict', patchNoRev, 409, 'conflict');
+  check(
+    'parity: PATCH zero revision conflict message/current',
+    patchNoRev.body.error === 'account was modified' && patchNoRev.body.current?.id === noAdminId,
+  );
+  const deleteNoRev = await request('DELETE', `/admin/accounts/${noAdminId}`, {
+    jar: parityJar,
+    body: {},
+  });
+  expectError('parity: DELETE omitted expected_revision -> 409 conflict', deleteNoRev, 409, 'conflict');
+  check(
+    'parity: DELETE zero revision conflict message/current',
+    deleteNoRev.body.error === 'account was modified' && deleteNoRev.body.current?.id === noAdminId,
+  );
+  const cleanupNoAdmin = await request('DELETE', `/admin/accounts/${noAdminId}`, {
+    jar: parityJar,
+    body: { expected_revision: 1 },
+  });
+  check('parity: cleanup no-admin account', cleanupNoAdmin.status === 200);
+
+  const patchMutexMissing = await request('PATCH', '/admin/accounts/missing-account-id', {
+    jar: parityJar,
+    body: { clear_password: true, password: 'newpass123' },
+  });
+  const patchBadNameMissing = await request('PATCH', '/admin/accounts/missing-account-id', {
+    jar: parityJar,
+    body: { expected_revision: 1, username: 'bad\u0001' },
+  });
+  check(
+    'parity: admin PATCH validates body before target lookup -> 400 (not 404)',
+    patchMutexMissing.status === 400 &&
+      patchMutexMissing.body.error === 'clear_password is mutually exclusive with password' &&
+      patchMutexMissing.body.detail === 'clear_password' &&
+      patchBadNameMissing.status === 400 &&
+      patchBadNameMissing.body.error === 'username contains invalid characters' &&
+      patchBadNameMissing.body.detail === 'username',
+  );
+
+  const unicodeName = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: '  Zoë Temp  ', password: 'somepass1' },
+  });
+  check(
+    'parity: username allows spaces/Unicode (trim + lowercase)',
+    unicodeName.status === 200 && unicodeName.body.account.username === 'zoë temp',
+  );
+  const unicodeNameId = unicodeName.body.account.id;
+  const tooLongName = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: 'a'.repeat(129), password: 'somepass1' },
+  });
+  check(
+    'parity: username >128 -> 400 username is too long/detail username',
+    tooLongName.status === 400 &&
+      tooLongName.body.error === 'username is too long' &&
+      tooLongName.body.detail === 'username',
+  );
+  const unicodeByteLong = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: 'é'.repeat(65), password: 'somepass1' },
+  });
+  check(
+    'parity: username 128-byte Go len limit counts UTF-8 bytes',
+    unicodeByteLong.status === 400 && unicodeByteLong.body.error === 'username is too long',
+  );
+  const controlName = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: 'bad\u007fname', password: 'somepass1' },
+  });
+  check(
+    'parity: username control char -> 400 contains invalid characters',
+    controlName.status === 400 &&
+      controlName.body.error === 'username contains invalid characters' &&
+      controlName.body.detail === 'username',
+  );
+  const emptyName = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: '   ', password: 'somepass1' },
+  });
+  check(
+    'parity: username blank -> 400 username is required/detail username',
+    emptyName.status === 400 &&
+      emptyName.body.error === 'username is required' &&
+      emptyName.body.detail === 'username',
+  );
+  const sevenEmojiPw = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: 'parity-emoji-short', password: '😀'.repeat(7) },
+  });
+  check(
+    'parity: 7-emoji password fails rune min -> 400 password message/detail',
+    sevenEmojiPw.status === 400 &&
+      sevenEmojiPw.body.error === 'password must be at least 8 characters' &&
+      sevenEmojiPw.body.detail === 'password',
+  );
+  const eightEmojiPw = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: 'parity-emoji-eight', password: '😀'.repeat(8) },
+  });
+  check(
+    'parity: 8-emoji password passes rune min -> 200',
+    eightEmojiPw.status === 200 && eightEmojiPw.body.account.username === 'parity-emoji-eight',
+  );
+  const eightEmojiId = eightEmojiPw.body.account.id;
+  const delUnicodeName = await request('DELETE', `/admin/accounts/${unicodeNameId}`, {
+    jar: parityJar,
+    body: { expected_revision: 1 },
+  });
+  const delEmoji = await request('DELETE', `/admin/accounts/${eightEmojiId}`, {
+    jar: parityJar,
+    body: { expected_revision: 1 },
+  });
+  check('parity: cleanup validation accounts', delUnicodeName.status === 200 && delEmoji.status === 200);
+
+  // Duplicate-username conflict runs after clear-password/last-admin guards
+  const dupAfterClear = await request('PATCH', '/admin/accounts/u1', {
+    jar: parityJar,
+    body: { expected_revision: 1, clear_password: true, username: 'guest' },
+  });
+  check(
+    'parity: admin PATCH duplicate-username conflict after clear-password guard',
+    dupAfterClear.status === 409 &&
+      dupAfterClear.body.error === 'remove all other users before clearing the password',
+    dupAfterClear.text,
+  );
+
+  // Temp user for step-up / change-password / clear-password matrices
+  const parityUserCreate = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: 'parity-user', is_admin: false, password: 'paritypass1' },
+  });
+  check(
+    'parity: create temp user ok',
+    parityUserCreate.status === 200 && typeof parityUserCreate.body.account.id === 'string',
+  );
+  const parityUserId = parityUserCreate.body.account.id;
+  const pJar = new Map();
+  const pLogin = await request('POST', '/auth/login', {
+    jar: pJar,
+    body: { username: 'parity-user', password: 'paritypass1' },
+  });
+  check('parity: temp user login ok', pLogin.status === 200 && pJar.has('cd_access'));
+  const pSessions = await request('GET', '/account/sessions', { jar: pJar });
+  const pCurrent = pSessions.body?.sessions?.find((s) => s.current);
+  check(
+    'parity: session step_up_at set at creation',
+    pSessions.status === 200 &&
+      pCurrent &&
+      pCurrent.step_up_at > 0 &&
+      pCurrent.step_up_at === pCurrent.created_at,
+  );
+
+  const stepKey = `step_up|${parityUserId}|127.0.0.1`;
+  const zeroStep = await request('POST', '/auth/step-up', { jar: pJar, body: {} });
+  expectError('parity: step-up {} decodes zero password -> 401 invalid password', zeroStep, 401, 'unauthorized');
+  check('parity: step-up zero password message', zeroStep.body.error === 'invalid password');
+  mockState.authThrottle.delete(stepKey);
+  const stepFailures = [];
+  for (let i = 0; i < 5; i += 1) {
+    stepFailures.push(await request('POST', '/auth/step-up', { jar: pJar, body: { password: 'wrong-pass' } }));
+  }
+  check(
+    'parity: 5 wrong step-up attempts -> 401 invalid password each',
+    stepFailures.every((r) => r.status === 401 && r.body.error === 'invalid password'),
+  );
+  const stepThrottled = await request('POST', '/auth/step-up', {
+    jar: pJar,
+    body: { password: 'paritypass1' },
+  });
+  expectError('parity: step-up 6th correct attempt -> 429 throttled', stepThrottled, 429, 'throttled');
+  check(
+    'parity: step-up 429 body/header shape + lockout key',
+    stepThrottled.body.error === 'too many attempts; try again later' &&
+      Number.isInteger(stepThrottled.body.retry_after) &&
+      stepThrottled.body.retry_after >= 1 &&
+      stepThrottled.body.retry_after <= 900 &&
+      String(stepThrottled.headers.get('retry-after')) === String(stepThrottled.body.retry_after) &&
+      Boolean(mockState.authThrottle.get(stepKey)),
+    stepThrottled.text,
+  );
+  mockState.authThrottle.delete(stepKey);
+  for (let i = 0; i < 4; i += 1) {
+    await request('POST', '/auth/step-up', { jar: pJar, body: { password: 'wrong-pass' } });
+  }
+  const stepSuccess = await request('POST', '/auth/step-up', {
+    jar: pJar,
+    body: { password: 'paritypass1' },
+  });
+  check(
+    'parity: step-up success resets throttle key',
+    stepSuccess.status === 200 &&
+      stepSuccess.body.step_up === true &&
+      !mockState.authThrottle.has(stepKey),
+  );
+  // Step-up account-state error before Allow (unless waived): passwordless non-sole account
+  // returns 401 even while the throttle key is locked.
+  const parityAccount = mockState.accounts.find((a) => a.id === parityUserId);
+  const savedParityPassword = parityAccount.password;
+  parityAccount.password = '';
+  parityAccount.has_password = false;
+  mockState.authThrottle.set(stepKey, {
+    attempts: 0,
+    windowStart: 0,
+    lockedUntil: Date.now() + 60000,
+  });
+  const noPwStep = await request('POST', '/auth/step-up', { jar: pJar, body: {} });
+  check(
+    'parity: step-up account-state error precedes throttle Allow',
+    noPwStep.status === 401 && noPwStep.body.error === 'account has no password',
+  );
+  parityAccount.password = savedParityPassword;
+  parityAccount.has_password = true;
+  mockState.authThrottle.delete(stepKey);
+
+  const changeKey = `change_password|${parityUserId}|127.0.0.1`;
+  const zeroChange = await request('POST', '/account/password', {
+    jar: pJar,
+    body: { new_password: 'newpass123' },
+  });
+  expectError('parity: change {new_password} decodes zero current -> 401', zeroChange, 401, 'unauthorized');
+  check('parity: change zero current message', zeroChange.body.error === 'current password is incorrect');
+  mockState.authThrottle.delete(changeKey);
+  const changeWrongs = [];
+  for (let i = 0; i < 5; i += 1) {
+    changeWrongs.push(
+      await request('POST', '/account/password', {
+        jar: pJar,
+        body: { current_password: 'wrong-current', new_password: 'newpass123' },
+      }),
+    );
+  }
+  check(
+    'parity: 5 wrong-current change attempts -> 401 each',
+    changeWrongs.every((r) => r.status === 401 && r.body.error === 'current password is incorrect'),
+  );
+  const changeLockedShort = await request('POST', '/account/password', {
+    jar: pJar,
+    body: { current_password: 'paritypass1', new_password: 'short' },
+  });
+  expectError('parity: change Allow precedes new-password validation -> 429', changeLockedShort, 429, 'throttled');
+  check(
+    'parity: change throttle key + retry_after/Retry-After',
+    Boolean(mockState.authThrottle.get(changeKey)) &&
+      Number.isInteger(changeLockedShort.body.retry_after) &&
+      changeLockedShort.body.retry_after >= 1 &&
+      String(changeLockedShort.headers.get('retry-after')) === String(changeLockedShort.body.retry_after),
+  );
+  mockState.authThrottle.delete(changeKey);
+  for (let i = 0; i < 4; i += 1) {
+    await request('POST', '/account/password', {
+      jar: pJar,
+      body: { current_password: 'wrong-current', new_password: 'newpass123' },
+    });
+  }
+  const changeEntryAfterFour = mockState.authThrottle.get(changeKey);
+  const changeShortNew = await request('POST', '/account/password', {
+    jar: pJar,
+    body: { current_password: 'paritypass1', new_password: 'short' },
+  });
+  check(
+    'parity: short new password 400 message/detail and not counted toward throttle',
+    changeShortNew.status === 400 &&
+      changeShortNew.body.error === 'password must be at least 8 characters' &&
+      changeShortNew.body.detail === 'password' &&
+      changeEntryAfterFour &&
+      changeEntryAfterFour.attempts === 4 &&
+      mockState.authThrottle.get(changeKey)?.attempts === 4,
+  );
+  const changeOk = await request('POST', '/account/password', {
+    jar: pJar,
+    body: { current_password: 'paritypass1', new_password: 'paritypass2' },
+  });
+  check(
+    'parity: change success resets throttle counter',
+    changeOk.status === 200 &&
+      Object.keys(changeOk.body).length === 0 &&
+      pJar.size === 0 &&
+      !mockState.authThrottle.has(changeKey),
+  );
+  const pJar2 = new Map();
+  const pLogin2 = await request('POST', '/auth/login', {
+    jar: pJar2,
+    body: { username: 'parity-user', password: 'paritypass2' },
+  });
+  check('parity: login with changed temp password ok', pLogin2.status === 200 && pJar2.has('cd_access'));
+
+  // Clear-password guards precede Allow; inactive guard
+  const clearKey = `clear_password|${parityUserId}|127.0.0.1`;
+  const clearGuardRes = [];
+  for (let i = 0; i < 3; i += 1) {
+    clearGuardRes.push(
+      await request('POST', '/account/password/clear', {
+        jar: pJar2,
+        body: { current_password: 'whatever' },
+      }),
+    );
+  }
+  check(
+    'parity: clear guards precede throttle Allow (409 each, no counter key)',
+    clearGuardRes.every(
+      (r) => r.status === 409 && r.body.error === 'remove all other users before clearing the password',
+    ) && !mockState.authThrottle.has(clearKey),
+    clearGuardRes[0]?.text,
+  );
+  parityAccount.active = false;
+  const clearInactive = await request('POST', '/account/password/clear', {
+    jar: pJar2,
+    body: { current_password: 'whatever' },
+  });
+  parityAccount.active = true;
+  check(
+    'parity: self clear-password inactive account -> 403 account is inactive',
+    clearInactive.status === 403 && clearInactive.body.error === 'account is inactive',
+  );
+
+  // Invitation acceptance ordering, token trim, counting, audit detail
+  const acceptEmpty = await request('POST', '/invitations/accept', { jar: new Map(), body: {} });
+  expectError('parity: accept {} -> 401 invalid/expired (not 400)', acceptEmpty, 401, 'unauthorized');
+  check('parity: accept {} message', acceptEmpty.body.error === 'invitation is invalid or expired');
+  const invCreateAcc = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: 'parity-invitee', is_admin: false, invite: true },
+  });
+  const invAccId = invCreateAcc.body?.account?.id ?? '';
+  const invTokenRes = await request('POST', `/admin/accounts/${invAccId}/invitations`, {
+    jar: parityJar,
+    body: {},
+  });
+  const invToken = invTokenRes.body?.token ?? '';
+  check(
+    'parity: invited account + invitation token issued',
+    invCreateAcc.status === 200 && invAccId !== '' && invTokenRes.status === 200 && invToken.length > 0,
+  );
+  const paddedAccept = await request('POST', '/invitations/accept', {
+    jar: new Map(),
+    body: { token: ` ${invToken} `, password: 'invitepass1' },
+  });
+  expectError('parity: padded invite token not trimmed -> 401', paddedAccept, 401, 'unauthorized');
+  const invShortPw = await request('POST', '/invitations/accept', {
+    jar: new Map(),
+    body: { token: invToken, password: 'short' },
+  });
+  check(
+    'parity: accept short password -> 400 password message/detail before stale checks',
+    invShortPw.status === 400 &&
+      invShortPw.body.error === 'password must be at least 8 characters' &&
+      invShortPw.body.detail === 'password' &&
+      mockState.authThrottle.get(`accept_invitation|${invAccId}|127.0.0.1`)?.attempts === 1,
+  );
+  const invAcceptJar = new Map();
+  const invAcceptOk = await request('POST', '/invitations/accept', {
+    jar: invAcceptJar,
+    body: { token: invToken, password: 'invitepass1' },
+  });
+  check(
+    'parity: invite accept activates + resets account throttle key',
+    invAcceptOk.status === 200 &&
+      invAcceptOk.body.account.id === invAccId &&
+      invAcceptOk.body.account.active === true &&
+      invAcceptJar.has('cd_access') &&
+      !mockState.authThrottle.has(`accept_invitation|${invAccId}|127.0.0.1`),
+  );
+  const invAcceptAudit = await request('GET', '/admin/audit?limit=10', { jar: parityJar });
+  const invAcceptedEv = invAcceptAudit.body?.events?.find((ev) => ev.event === 'invitation_accepted');
+  check(
+    'parity: invitation_accepted audit detail is {family_id} only',
+    invAcceptAudit.status === 200 &&
+      invAcceptedEv &&
+      invAcceptedEv.account_id === invAccId &&
+      typeof invAcceptedEv.detail.family_id === 'string' &&
+      Object.keys(invAcceptedEv.detail).sort().join(',') === 'family_id',
+  );
+  const invReuseShort = await request('POST', '/invitations/accept', {
+    jar: new Map(),
+    body: { token: invToken, password: 'short' },
+  });
+  check(
+    'parity: used invite + short password validates password first -> 400',
+    invReuseShort.status === 400 && invReuseShort.body.error === 'password must be at least 8 characters',
+  );
+  const invReuseValid = await request('POST', '/invitations/accept', {
+    jar: new Map(),
+    body: { token: invToken, password: 'invitepass1' },
+  });
+  check(
+    'parity: used invite + valid password -> 401 already used',
+    invReuseValid.status === 401 && invReuseValid.body.error === 'invitation has already been used',
+  );
+  const expAccRes = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: 'parity-expired', is_admin: false, invite: true },
+  });
+  const expAccId = expAccRes.body?.account?.id ?? '';
+  const expTokenRes = await request('POST', `/admin/accounts/${expAccId}/invitations`, {
+    jar: parityJar,
+    body: {},
+  });
+  const expToken = expTokenRes.body?.token ?? '';
+  const expInv = mockState.invitations.find((i) => i.token === expToken);
+  if (expInv) expInv.expires_at = Date.now() - 1;
+  const expShort = await request('POST', '/invitations/accept', {
+    jar: new Map(),
+    body: { token: expToken, password: 'short' },
+  });
+  const expValid = await request('POST', '/invitations/accept', {
+    jar: new Map(),
+    body: { token: expToken, password: 'inviteepass1' },
+  });
+  check(
+    'parity: expired invite validates password before expiry -> 400 then 401 expired',
+    expAccId !== '' &&
+      expToken !== '' &&
+      expShort.status === 400 &&
+      expShort.body.error === 'password must be at least 8 characters' &&
+      expValid.status === 401 &&
+      expValid.body.error === 'invitation has expired',
+  );
+  const delInvitee = await request('DELETE', `/admin/accounts/${invAccId}`, {
+    jar: parityJar,
+    body: { expected_revision: 2 },
+  });
+  const delExpired = await request('DELETE', `/admin/accounts/${expAccId}`, {
+    jar: parityJar,
+    body: { expected_revision: 1 },
+  });
+  check('parity: cleanup invitee accounts', delInvitee.status === 200 && delExpired.status === 200);
+  const bogusToken = 'parity-bogus-invite-token';
+  const bogusHash16 = createHash('sha256').update(bogusToken).digest('hex').slice(0, 16);
+  const bogusFailures = [];
+  for (let i = 0; i < 5; i += 1) {
+    bogusFailures.push(
+      await request('POST', '/invitations/accept', {
+        jar: new Map(),
+        body: { token: bogusToken, password: 'whatever1' },
+      }),
+    );
+  }
+  const bogusThrottled = await request('POST', '/invitations/accept', {
+    jar: new Map(),
+    body: { token: bogusToken, password: 'whatever1' },
+  });
+  check(
+    'parity: unknown invite token 5x401 then 429 throttled by token-hash key',
+    bogusFailures.every((r) => r.status === 401 && r.body.error === 'invitation is invalid or expired') &&
+      bogusThrottled.status === 429 &&
+      bogusThrottled.body.code === 'throttled' &&
+      bogusThrottled.body.error === 'too many attempts; try again later' &&
+      Number.isInteger(bogusThrottled.body.retry_after) &&
+      bogusThrottled.body.retry_after >= 1 &&
+      String(bogusThrottled.headers.get('retry-after')) === String(bogusThrottled.body.retry_after) &&
+      Boolean(mockState.authThrottle.get(`accept_invitation|token:${bogusHash16}|127.0.0.1`)),
+    bogusThrottled.text,
+  );
+
+  // D3 login throttle matrix (defaults 5 / 300s / 900s, reset, expiry, config)
+  const loginMatrixUser = 'parity-matrix-user';
+  const matrixKey = `login|${loginMatrixUser}|127.0.0.1`;
+  const matrixFailures = [];
+  for (let i = 0; i < 5; i += 1) {
+    matrixFailures.push(
+      await request('POST', '/auth/login', {
+        jar: new Map(),
+        body: { username: loginMatrixUser, password: 'wrong-pass' },
+      }),
+    );
+  }
+  check(
+    'parity: login 5 failures -> 401 invalid username or password',
+    matrixFailures.every((r) => r.status === 401 && r.body.error === 'invalid username or password'),
+  );
+  const matrixEntry = mockState.authThrottle.get(matrixKey);
+  check(
+    'parity: login lockout defaults 5 attempts / 900s lockout in authThrottle key',
+    matrixEntry &&
+      matrixEntry.attempts === 0 &&
+      matrixEntry.lockedUntil > Date.now() + 890000 &&
+      matrixEntry.lockedUntil <= Date.now() + 900001,
+  );
+  const auditBeforeSixth = mockState.audit.length;
+  const matrixThrottled = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: loginMatrixUser, password: 'anything' },
+  });
+  check(
+    'parity: 6th login attempt 429 before lookup/failure audit',
+    matrixThrottled.status === 429 &&
+      matrixThrottled.body.code === 'throttled' &&
+      matrixThrottled.body.error === 'too many attempts; try again later' &&
+      Number.isInteger(matrixThrottled.body.retry_after) &&
+      matrixThrottled.body.retry_after >= 1 &&
+      matrixThrottled.body.retry_after <= 900 &&
+      String(matrixThrottled.headers.get('retry-after')) === String(matrixThrottled.body.retry_after) &&
+      mockState.audit.length === auditBeforeSixth,
+    matrixThrottled.text,
+  );
+  const guestLogin = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  check('parity: login throttle key is per account (guest unaffected)', guestLogin.status === 200);
+  if (matrixEntry) matrixEntry.lockedUntil = Date.now() - 1;
+  const matrixAfterLock = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: loginMatrixUser, password: 'wrong' },
+  });
+  const matrixResetEntry = mockState.authThrottle.get(matrixKey);
+  check(
+    'parity: lockout expiry resets entry (Allow clears, failure restarts at 1)',
+    matrixAfterLock.status === 401 &&
+      matrixResetEntry &&
+      matrixResetEntry.attempts === 1 &&
+      matrixResetEntry.lockedUntil === 0,
+  );
+  if (matrixResetEntry) matrixResetEntry.windowStart = Date.now() - 300001;
+  const matrixAfterWindow = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: loginMatrixUser, password: 'wrong' },
+  });
+  check(
+    'parity: window expiry (300s default) resets accumulated attempts',
+    matrixAfterWindow.status === 401 && mockState.authThrottle.get(matrixKey)?.attempts === 1,
+  );
+  for (let i = 0; i < 4; i += 1) {
+    await request('POST', '/auth/login', {
+      jar: new Map(),
+      body: { username: 'guest', password: 'wrong' },
+    });
+  }
+  const guestResetLogin = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  const guestWrongAfterReset = [];
+  for (let i = 0; i < 4; i += 1) {
+    guestWrongAfterReset.push(
+      await request('POST', '/auth/login', {
+        jar: new Map(),
+        body: { username: 'guest', password: 'wrong' },
+      }),
+    );
+  }
+  check(
+    'parity: login success resets counter (4 failures + success + 4 failures stay 401)',
+    guestResetLogin.status === 200 && guestWrongAfterReset.every((r) => r.status === 401),
+  );
+  await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  const sysConfigBeforeThrottle = JSON.parse(JSON.stringify(mockState.systemConfig));
+  mockState.systemConfig.values = {
+    auth: { throttle: { max_attempts: 2, window_seconds: 60, lockout_seconds: 30 } },
+  };
+  const cfgUser = 'parity-config-throttle';
+  const cfgKey = `login|${cfgUser}|127.0.0.1`;
+  await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: cfgUser, password: 'wrong' },
+  });
+  const cfgSecond = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: cfgUser, password: 'wrong' },
+  });
+  const cfgThird = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: cfgUser, password: 'wrong' },
+  });
+  const cfgEntry = mockState.authThrottle.get(cfgKey);
+  check(
+    'parity: auth.throttle.* effective config caps attempts/lockout',
+    cfgSecond.status === 401 &&
+      cfgThird.status === 429 &&
+      cfgThird.body.retry_after >= 1 &&
+      cfgThird.body.retry_after <= 30 &&
+      cfgEntry &&
+      cfgEntry.lockedUntil <= Date.now() + 31000 &&
+      cfgEntry.lockedUntil > Date.now() + 25000,
+  );
+  mockState.systemConfig = sysConfigBeforeThrottle;
+  mockState.authThrottle.delete(cfgKey);
+
+  // D7/D7b transparent refresh, generation/grace, reuse revocation, messages
+  const rJar = new Map();
+  const rLogin = await request('POST', '/auth/login', {
+    jar: rJar,
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  check('parity: refresh fixture login ok', rLogin.status === 200 && rJar.has('cd_access'));
+  const rOldAccess = rJar.get('cd_access');
+  const rOldRefresh = rJar.get('cd_refresh');
+  const rDevice = rJar.get('cd_device');
+  mockState.authTokens.delete(rOldAccess);
+  const rResume = await request('GET', '/account', { jar: rJar });
+  check(
+    'parity: session route transparent refresh (expired access + valid refresh) -> 200 rotated cookies',
+    rResume.status === 200 &&
+      rResume.body.account.id === 'u2' &&
+      rJar.get('cd_access') !== rOldAccess &&
+      rJar.get('cd_refresh') !== rOldRefresh &&
+      rJar.get('cd_device') === rDevice,
+    rResume.text,
+  );
+  const rRotatedAccess = rJar.get('cd_access');
+  const rRotatedRefresh = rJar.get('cd_refresh');
+  const sJar = new Map();
+  const sLogin = await request('POST', '/auth/login', {
+    jar: sJar,
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  const sOldAccess = sJar.get('cd_access');
+  const sOldRefresh = sJar.get('cd_refresh');
+  const sDevice = sJar.get('cd_device');
+  sJar.delete('cd_access');
+  const sStatus = await request('GET', '/auth/status', { jar: sJar });
+  check(
+    'parity: auth.status with refresh+device only -> 200 rotated cookies',
+    sLogin.status === 200 &&
+      sStatus.status === 200 &&
+      sStatus.body.authenticated === true &&
+      sStatus.body.account?.id === 'u2' &&
+      sJar.get('cd_access') !== sOldAccess &&
+      sJar.get('cd_refresh') !== sOldRefresh &&
+      sJar.get('cd_device') === sDevice,
+    sStatus.text,
+  );
+  const onlyRefreshJar = new Map();
+  const onlyRefreshLogin = await request('POST', '/auth/login', {
+    jar: onlyRefreshJar,
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  const onlyRefreshOldAccess = onlyRefreshJar.get('cd_access');
+  const onlyRefreshOldRefresh = onlyRefreshJar.get('cd_refresh');
+  const onlyRefreshDevice = onlyRefreshJar.get('cd_device');
+  onlyRefreshJar.delete('cd_access');
+  const onlyRefreshResume = await request('GET', '/account', { jar: onlyRefreshJar });
+  check(
+    'parity: session route with only refresh+device cookie resumes + rotates',
+    onlyRefreshLogin.status === 200 &&
+      onlyRefreshResume.status === 200 &&
+      onlyRefreshResume.body.account.id === 'u2' &&
+      onlyRefreshJar.get('cd_access') !== onlyRefreshOldAccess &&
+      onlyRefreshJar.get('cd_refresh') !== onlyRefreshOldRefresh &&
+      onlyRefreshJar.get('cd_device') === onlyRefreshDevice,
+    onlyRefreshResume.text,
+  );
+  const badJar = new Map([
+    ['cd_access', 'bad-access'],
+    ['cd_refresh', 'bad-refresh'],
+    ['cd_device', 'bad-device'],
+  ]);
+  const badResume = await request('GET', '/account', { jar: badJar });
+  const badResumeCookies = rawSetCookieList(badResume).join('\n');
+  check(
+    'parity: failed session refresh clears cookies + 401 invalid or expired refresh token',
+    badResume.status === 401 &&
+      badResume.body.code === 'unauthorized' &&
+      badResume.body.error === 'invalid or expired refresh token' &&
+      badJar.size === 0 &&
+      ['cd_access=;', 'cd_refresh=;', 'cd_device=;'].every((part) => badResumeCookies.includes(part)) &&
+      /Max-Age=0/i.test(badResumeCookies),
+    badResume.text,
+  );
+  const badStatusJar = new Map([
+    ['cd_access', 'bad-access'],
+    ['cd_refresh', 'bad-refresh'],
+    ['cd_device', 'bad-device'],
+  ]);
+  const badStatus = await request('GET', '/auth/status', { jar: badStatusJar });
+  check(
+    'parity: failed status refresh stays anonymous without clearing cookies',
+    badStatus.status === 200 &&
+      badStatus.body.authenticated === false &&
+      badStatus.body.step_up_required === false &&
+      rawSetCookieList(badStatus).length === 0 &&
+      badStatusJar.size === 3,
+  );
+  const rSessions1 = await request('GET', '/account/sessions', { jar: rJar });
+  const rFamilyId = rSessions1.body?.current_family_id;
+  const rSession1 = rSessions1.body?.sessions?.find((s) => s.id === rFamilyId);
+  check(
+    'parity: rotated session generation 2 + grace window active',
+    rSessions1.status === 200 &&
+      rSession1 &&
+      rSession1.generation === 2 &&
+      rSession1.grace_until > Date.now(),
+  );
+  const replayJar = new Map([
+    ['cd_refresh', rOldRefresh],
+    ['cd_device', rDevice],
+  ]);
+  const graceRes = await request('POST', '/auth/refresh', { jar: replayJar });
+  check(
+    'parity: grace replay re-mints fresh access token/expiry, keeps winning refresh credential',
+    graceRes.status === 200 &&
+      graceRes.body.account.id === 'u2' &&
+      replayJar.get('cd_refresh') === rRotatedRefresh &&
+      replayJar.get('cd_access') !== rRotatedAccess &&
+      Boolean(replayJar.get('cd_access')),
+    graceRes.text,
+  );
+  const rSessions2 = await request('GET', '/account/sessions', { jar: rJar });
+  const rSession2 = rSessions2.body?.sessions?.find((s) => s.id === rFamilyId);
+  check(
+    'parity: grace replay does not advance generation/revision',
+    rSession2 &&
+      rSession1 &&
+      rSession2.generation === rSession1.generation &&
+      rSession2.revision === rSession1.revision,
+  );
+  const rSessionRow = mockState.sessions.find((s) => s.id === rFamilyId);
+  if (rSessionRow) rSessionRow.grace_until = Date.now() - 1;
+  const postGraceJar = new Map([
+    ['cd_refresh', rOldRefresh],
+    ['cd_device', rDevice],
+  ]);
+  const postGrace = await request('POST', '/auth/refresh', { jar: postGraceJar });
+  check(
+    'parity: post-grace refresh reuse revokes family -> 401 refresh token is no longer valid',
+    postGrace.status === 401 &&
+      postGrace.body.code === 'unauthorized' &&
+      postGrace.body.error === 'refresh token is no longer valid' &&
+      rSessionRow &&
+      rSessionRow.revoked_at > 0 &&
+      postGraceJar.size === 0,
+    postGrace.text,
+  );
+  const revokedResume = await request('GET', '/account', { jar: rJar });
+  check(
+    'parity: revoked family session route -> 401 session has been revoked',
+    revokedResume.status === 401 && revokedResume.body.error === 'session has been revoked',
+    revokedResume.text,
+  );
+  const rndJar = new Map();
+  const rndLogin = await request('POST', '/auth/login', {
+    jar: rndJar,
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  const rndFamily = (await request('GET', '/account/sessions', { jar: rndJar })).body?.current_family_id;
+  const rndSession = mockState.sessions.find((s) => s.id === rndFamily);
+  const rndRefreshJar = new Map([
+    ['cd_refresh', 'not-a-valid-refresh-token'],
+    ['cd_device', rndJar.get('cd_device')],
+  ]);
+  const rndRefresh = await request('POST', '/auth/refresh', { jar: rndRefreshJar });
+  check(
+    'parity: random refresh token -> 401 invalid or expired refresh token, no revocation',
+    rndLogin.status === 200 &&
+      rndRefresh.status === 401 &&
+      rndRefresh.body.error === 'invalid or expired refresh token' &&
+      rndSession &&
+      rndSession.revoked_at === 0 &&
+      rndRefreshJar.size === 0,
+  );
+  const noRefreshJar = new Map();
+  const noRefresh = await request('POST', '/auth/refresh', { jar: noRefreshJar });
+  check(
+    'parity: explicit refresh with no cookie clears cookies + 401 refresh token is required',
+    noRefresh.status === 401 &&
+      noRefresh.body.error === 'refresh token is required' &&
+      ['cd_access=;', 'cd_refresh=;', 'cd_device=;'].every((part) =>
+        rawSetCookieList(noRefresh).join('\n').includes(part),
+      ),
+  );
+  const devJar = new Map();
+  await request('POST', '/auth/login', {
+    jar: devJar,
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  const devFamily = (await request('GET', '/account/sessions', { jar: devJar })).body?.current_family_id;
+  const devRefreshToken = devJar.get('cd_refresh');
+  const devSession = mockState.sessions.find((s) => s.id === devFamily);
+  const devMismatchJar = new Map([
+    ['cd_refresh', devRefreshToken],
+    ['cd_device', 'wrong-device'],
+  ]);
+  const devMismatch = await request('POST', '/auth/refresh', { jar: devMismatchJar });
+  check(
+    'parity: refresh device mismatch -> 403 device mismatch + family revoked',
+    devMismatch.status === 403 &&
+      devMismatch.body.error === 'device mismatch' &&
+      devSession &&
+      devSession.revoked_at > 0 &&
+      devMismatchJar.size === 0,
+    devMismatch.text,
+  );
+  const orderAccRes = await request('POST', '/admin/accounts', {
+    jar: parityJar,
+    body: { username: 'parity-device-order', is_admin: false, password: 'devicepass1' },
+  });
+  const orderAccId = orderAccRes.body?.account?.id ?? '';
+  const orderJar = new Map();
+  await request('POST', '/auth/login', {
+    jar: orderJar,
+    body: { username: 'parity-device-order', password: 'devicepass1' },
+  });
+  const orderFamily = (await request('GET', '/account/sessions', { jar: orderJar })).body?.current_family_id;
+  const orderRefreshToken = orderJar.get('cd_refresh');
+  const orderSession = mockState.sessions.find((s) => s.id === orderFamily);
+  mockState.accounts = mockState.accounts.filter((a) => a.id !== orderAccId);
+  const orderMismatchJar = new Map([
+    ['cd_refresh', orderRefreshToken],
+    ['cd_device', 'wrong-device'],
+  ]);
+  const orderMismatch = await request('POST', '/auth/refresh', { jar: orderMismatchJar });
+  check(
+    'parity: refresh device mismatch checked before account lookup -> 403',
+    orderAccId !== '' &&
+      orderMismatch.status === 403 &&
+      orderMismatch.body.error === 'device mismatch' &&
+      orderSession &&
+      orderSession.revoked_at > 0,
+    orderMismatch.text,
+  );
+  if (orderSession) mockState.sessions = mockState.sessions.filter((s) => s.id !== orderFamily);
+  const invSessJar = new Map();
+  await request('POST', '/auth/login', {
+    jar: invSessJar,
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  const invSessFamily = (await request('GET', '/account/sessions', { jar: invSessJar })).body?.current_family_id;
+  mockState.sessions = mockState.sessions.filter((s) => s.id !== invSessFamily);
+  const invSessResume = await request('GET', '/account', { jar: invSessJar });
+  check(
+    'parity: missing session family -> 401 invalid session (not revoked)',
+    invSessResume.status === 401 && invSessResume.body.error === 'invalid session',
+    invSessResume.text,
+  );
+  const onlyBadAccessJar = new Map([['cd_access', 'bad-access']]);
+  const onlyBadAccess = await request('GET', '/account', { jar: onlyBadAccessJar });
+  const noCookiesRes = await request('GET', '/account', { jar: new Map() });
+  check(
+    'parity: session route absent/invalid access + no refresh messages',
+    onlyBadAccess.status === 401 &&
+      onlyBadAccess.body.error === 'invalid or expired access token' &&
+      noCookiesRes.status === 401 &&
+      noCookiesRes.body.error === 'authentication required',
+  );
+  const driftRefreshJar = new Map();
+  const drLogin = await request('POST', '/auth/login', {
+    jar: driftRefreshJar,
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  const drAccess = driftRefreshJar.get('cd_access');
+  const drRefresh = driftRefreshJar.get('cd_refresh');
+  const drDevice = driftRefreshJar.get('cd_device');
+  driftRefreshJar.delete('cd_access');
+  const drStatus1 = await request('GET', '/auth/status', {
+    jar: driftRefreshJar,
+    headers: { 'User-Agent': 'parity-drifted-agent' },
+  });
+  check(
+    'parity: status refresh with drifted UA reports step-up + rotates cookies without account',
+    drLogin.status === 200 &&
+      drStatus1.status === 200 &&
+      drStatus1.body.authenticated === false &&
+      drStatus1.body.step_up_required === true &&
+      !('account' in drStatus1.body) &&
+      driftRefreshJar.get('cd_access') !== drAccess &&
+      driftRefreshJar.get('cd_refresh') !== drRefresh &&
+      driftRefreshJar.get('cd_device') === drDevice,
+    drStatus1.text,
+  );
+  const drStep = await request('POST', '/auth/step-up', {
+    jar: driftRefreshJar,
+    headers: { 'User-Agent': 'parity-drifted-agent' },
+    body: { password: 'guestpass' },
+  });
+  const drStatus2 = await request('GET', '/auth/status', {
+    jar: driftRefreshJar,
+    headers: { 'User-Agent': 'parity-drifted-agent' },
+  });
+  check(
+    'parity: drifted refresh cookies reach step-up and rebind signals',
+    drStep.status === 200 &&
+      drStep.body.step_up === true &&
+      drStatus2.status === 200 &&
+      drStatus2.body.authenticated === true &&
+      drStatus2.body.step_up_required === false,
+  );
+  const slowJar = new Map();
+  await request('POST', '/auth/login', {
+    jar: slowJar,
+    body: { username: 'guest', password: 'guestpass' },
+  });
+  const slowOldAccess = slowJar.get('cd_access');
+  const slowOldRefresh = slowJar.get('cd_refresh');
+  mockState.authTokens.delete(slowOldAccess);
+  const slowResume = await request('GET', '/account', {
+    jar: slowJar,
+    headers: { 'User-Agent': 'parity-slowed-agent' },
+  });
+  check(
+    'parity: session transparent refresh applies step-up gate on drift -> 403 step_up_required',
+    slowResume.status === 403 &&
+      slowResume.body.code === 'step_up_required' &&
+      slowJar.get('cd_access') !== slowOldAccess &&
+      slowJar.get('cd_refresh') !== slowOldRefresh,
+    slowResume.text,
+  );
+
+  // Session list tie-break id DESC
+  const tieJar1 = new Map();
+  await request('POST', '/auth/login', { jar: tieJar1, body: { username: 'guest', password: 'guestpass' } });
+  const tieJar2 = new Map();
+  await request('POST', '/auth/login', { jar: tieJar2, body: { username: 'guest', password: 'guestpass' } });
+  const tieId1 = (await request('GET', '/account/sessions', { jar: tieJar1 })).body?.current_family_id;
+  const tieId2 = (await request('GET', '/account/sessions', { jar: tieJar2 })).body?.current_family_id;
+  const tieS1 = mockState.sessions.find((s) => s.id === tieId1);
+  const tieS2 = mockState.sessions.find((s) => s.id === tieId2);
+  if (tieS1) tieS1.created_at = 1;
+  if (tieS2) tieS2.created_at = 1;
+  const tieList = await request('GET', '/account/sessions', { jar: tieJar1 });
+  const tieEqualIds = (tieList.body?.sessions ?? []).filter((s) => s.created_at === 1).map((s) => s.id);
+  const tieDesc = tieEqualIds.every((id, i) => i === 0 || tieEqualIds[i - 1] > id);
+  check(
+    'parity: session list tie-break orders equal created_at by id DESC',
+    Boolean(tieId1) &&
+      Boolean(tieId2) &&
+      tieList.status === 200 &&
+      tieEqualIds.length >= 2 &&
+      tieDesc,
+    `ids=${tieEqualIds.join(',')}`,
+  );
+
+  // Admin kick-all audit detail (empty account_id + {count})
+  const kickAllParity = await request('POST', '/admin/sessions/kick-all', {
+    jar: parityJar,
+    body: {},
+  });
+  check(
+    'parity: kick-all revokes sessions',
+    kickAllParity.status === 200 &&
+      Number.isInteger(kickAllParity.body.revoked) &&
+      kickAllParity.body.revoked >= 1,
+  );
+  const parityRelogin = new Map();
+  const parityReloginRes = await request('POST', '/auth/login', {
+    jar: parityRelogin,
+    body: { username: 'admin', password: 'admin' },
+  });
+  check('parity: relogin after kick-all ok', parityReloginRes.status === 200 && parityRelogin.has('cd_access'));
+  const kickAuditRes = await request('GET', '/admin/audit?limit=200', { jar: parityRelogin });
+  const kickEv = kickAuditRes.body?.events?.find((ev) => ev.event === 'sessions_kicked');
+  check(
+    'parity: sessions_kicked audit account_id empty + {count} detail',
+    kickAuditRes.status === 200 &&
+      kickEv &&
+      kickEv.account_id === '' &&
+      kickEv.detail.count === kickAllParity.body.revoked &&
+      Object.keys(kickEv.detail).sort().join(',') === 'count',
+  );
+
+  // D5 audit limit: default 50/0->50/+5 OK/>200 clamp/Go Atoi rejects/sliced newest first
+  const baseAuditTs = Date.now() + 1000000;
+  for (let i = 0; i < 230; i += 1) {
+    mockState.audit.push({
+      id: `aud-parity-${String(i).padStart(4, '0')}`,
+      account_id: 'u-parity-audit',
+      event: 'parity_probe',
+      detail: { idx: i },
+      created_at: baseAuditTs + i,
+    });
+  }
+  const auditAbsent = await request('GET', '/admin/audit', { jar: parityRelogin });
+  check(
+    'parity: audit limit absent -> default 50 newest-first',
+    auditAbsent.status === 200 &&
+      auditAbsent.body.events.length === 50 &&
+      auditAbsent.body.events[0].id === 'aud-parity-0229' &&
+      auditAbsent.body.events.every((ev, i, list) => i === 0 || list[i - 1].created_at >= ev.created_at),
+  );
+  const auditZero = await request('GET', '/admin/audit?limit=0', { jar: parityRelogin });
+  check(
+    'parity: audit limit 0 -> default 50',
+    auditZero.status === 200 && auditZero.body.events.length === 50,
+  );
+  const auditPlus = await request('GET', '/admin/audit?limit=%2B5', { jar: parityRelogin });
+  check(
+    'parity: audit limit +5 accepted -> sliced 5 newest-first',
+    auditPlus.status === 200 &&
+      auditPlus.body.events.map((ev) => ev.id).join(',') ===
+        'aud-parity-0229,aud-parity-0228,aud-parity-0227,aud-parity-0226,aud-parity-0225',
+  );
+  const auditClamp = await request('GET', '/admin/audit?limit=10000', { jar: parityRelogin });
+  check(
+    'parity: audit limit >200 clamps to 200',
+    auditClamp.status === 200 &&
+      auditClamp.body.events.length === 200 &&
+      auditClamp.body.events[0].id === 'aud-parity-0229' &&
+      auditClamp.body.events[199].id === 'aud-parity-0030',
+  );
+  const auditFiltered = await request('GET', '/admin/audit?account_id=u-parity-audit&limit=3', {
+    jar: parityRelogin,
+  });
+  check(
+    'parity: audit account filter + limit slices newest-first',
+    auditFiltered.status === 200 &&
+      auditFiltered.body.events.length === 3 &&
+      auditFiltered.body.events.every((ev) => ev.account_id === 'u-parity-audit') &&
+      auditFiltered.body.events.map((ev) => ev.id).join(',') ===
+        'aud-parity-0229,aud-parity-0228,aud-parity-0227',
+  );
+  const auditBadNeg = await request('GET', '/admin/audit?limit=-1', { jar: parityRelogin });
+  const auditBadAlpha = await request('GET', '/admin/audit?limit=abc', { jar: parityRelogin });
+  const auditBadOverflow = await request('GET', '/admin/audit?limit=999999999999999999999999', {
+    jar: parityRelogin,
+  });
+  const auditBadSpace = await request('GET', '/admin/audit?limit=%205', { jar: parityRelogin });
+  const auditBadPlusRaw = await request('GET', '/admin/audit?limit=+5', { jar: parityRelogin });
+  check(
+    'parity: audit limit rejects negative/alpha/overflow/space/+ as space -> 400',
+    [auditBadNeg, auditBadAlpha, auditBadOverflow, auditBadSpace, auditBadPlusRaw].every(
+      (res) =>
+        res.status === 400 &&
+        res.body.code === 'validation' &&
+        res.body.error === 'invalid limit' &&
+        res.body.detail === 'limit must be a non-negative integer',
+    ),
+  );
+
+  // Origin check precedes route match (cross-origin unknown paths -> 403)
+  const crossOrigin = await request('POST', '/auth/does-not-exist', {
+    jar: new Map(),
+    headers: { Origin: 'https://evil.example' },
+    body: {},
+  });
+  check(
+    'parity: origin check precedes route match -> cross-origin unknown API path 403',
+    crossOrigin.status === 403 &&
+      crossOrigin.body.code === 'forbidden' &&
+      crossOrigin.body.error === 'cross-origin request rejected',
+    crossOrigin.text,
+  );
+  const sameOriginUnknown = await request('POST', '/auth/does-not-exist', {
+    jar: new Map(),
+    headers: { Origin: base },
+    body: {},
+  });
+  check(
+    'parity: same-origin unknown API path -> 404',
+    sameOriginUnknown.status === 404 && sameOriginUnknown.body.code === 'not_found',
+  );
+  const crossOriginNonApi = await request('POST', '/not-an-api-path', {
+    jar: new Map(),
+    headers: { Origin: 'https://evil.example' },
+    body: {},
+  });
+  check(
+    'parity: cross-origin unknown non-API path also 403 before fallthrough',
+    crossOriginNonApi.status === 403 &&
+      crossOriginNonApi.body.code === 'forbidden' &&
+      crossOriginNonApi.body.error === 'cross-origin request rejected',
+  );
+
+  // /__mock/reset clears throttle + token registry + sessions
+  const resetLockUser = 'parity-reset-lock';
+  for (let i = 0; i < 5; i += 1) {
+    await request('POST', '/auth/login', {
+      jar: new Map(),
+      body: { username: resetLockUser, password: 'wrong' },
+    });
+  }
+  const resetLockKey = `login|${resetLockUser}|127.0.0.1`;
+  check('parity: lockout present before reset', mockState.authThrottle.has(resetLockKey));
+  const parityReset = await request('POST', '/__mock/reset', { jar: new Map(), sendAuth: false });
+  check(
+    'parity: /__mock/reset clears throttle + token registry + sessions',
+    parityReset.status === 200 &&
+      mockState.authThrottle.size === 0 &&
+      mockState.authTokens.size === 0 &&
+      mockState.sessions.length === 0 &&
+      !mockState.authThrottle.has(resetLockKey),
+  );
+  const postResetLogin = await request('POST', '/auth/login', {
+    jar: new Map(),
+    body: { username: 'admin', password: 'admin' },
+  });
+  check('parity: post-reset login succeeds', postResetLogin.status === 200);
 
   console.log(`mock-smoke: ${results.length} checks passed`);
 }

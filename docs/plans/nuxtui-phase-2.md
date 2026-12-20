@@ -34,7 +34,7 @@ showJump = !pinned && newBelowCount > 0
 ## 5. TurnCard variants + actions
 - Variants: committed | current/live | greeting (carousel) | media | user boundary. Wraps `UChatMessage` presentation (props/slots mapped from `ChatRow` + local types; loose vendor generics accepted).
 - Header: position/time, speaker/party/universe/phase badges, action menu (copy, inline edit Save/Cancel marks downstream stale, branch, delete row/turn with live count confirm, selection-range delete bar, variants prev/next n/m via candidates overlay, regenerate/continue/party per eligibility, copy id/details).
-- Body: markdown prose via the single markdown owner (§9); party stage sections; inline stage error `UAlert` (human message/recovery/copyable request id); media slots.
+- Body: markdown prose via the single markdown owner (sec. 9); party stage sections; inline stage error `UAlert` (human message/recovery/copyable request id); media slots.
 - Greeting variants = scenario greeting swipe (never regenerate); universe main offers chained regeneration of children; disabled/hidden affordances show reason and never send rejected requests.
 - Port adapted component tests: a11y-view-history (pill/landmarks/shortcuts), chat helpers (turn image grouping, selection ranges, confirm snapshots, party sections), slash menu, markdown, TurnImages.
 
@@ -81,7 +81,7 @@ offline: Send disabled with reason; Stop allowed; draft intact
 - `npm run verify` + ported/updated tests: chat-core, chat-rehydrate, a11y-view-history, a11y-stream-message, chat helpers, slash/markdown, actions, resync.
 - Mock smoke additions: live send/cancel/reconnect, Stop & Send ordering, reasoning event/snapshot.
 - Minimal browser smoke: open chat -> send -> stream -> stop -> commit; unpin/pill; reconnect resume.
-- Composition/duplication audit vs surface-composition §3 (Main Bar/Context Bar/History header/Timeline/Composer/Panels rows).
+- Composition/duplication audit vs surface-composition sec. 3 (Main Bar/Context Bar/History header/Timeline/Composer/Panels rows).
 
 ## Non-goals
 Panel interiors (Phase 3), media lightbox/inspector (Phase 3), full chat.settings tabs (Phase 3), party/lore editors (Phase 3).

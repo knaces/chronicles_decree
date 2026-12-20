@@ -395,6 +395,99 @@ func TestReasoningRollupCoalesceFlushAndClear(t *testing.T) {
 	ts.Close()
 }
 
+func TestSnapshotOmitsProvisionalForTerminalStagesAndJobs(t *testing.T) {
+	gate := newGateRunner(false)
+	defer gate.releaseAll()
+	env := newTestEnv(t, envConfig{textRun: gate.run, deltaFlush: 15 * time.Millisecond})
+	ctx := context.Background()
+	chatID := env.newChat("terminal-snapshot")
+	res := env.mustSubmit(SubmitRequest{Owner: chatOwner(chatID), Type: "send", Payload: json.RawMessage(`{"text":"hi"}`), IdempotencyKey: "ts1"})
+	env.waitFor("job started", func() bool { return gate.count() == 1 })
+	jobID := res.JobID
+	j := env.jobPointer(jobID)
+	if j == nil {
+		t.Fatal("job missing from manager")
+	}
+	snapshot := func() SnapshotPayload {
+		env.mgr.mu.Lock()
+		defer env.mgr.mu.Unlock()
+		return env.mgr.buildSnapshotLocked(j)
+	}
+
+	j.emit("start", StartPayload{
+		JobID: jobID, ActionID: res.Action.ID, ChatID: chatID, Operation: "send",
+		Stages: []StageSpec{
+			{Stage: "main", Kind: "primary", Role: "assistant", Position: 1000},
+			{Stage: "s2", Kind: "primary", Role: "assistant", Position: 1001},
+			{Stage: "s3", Kind: "primary", Role: "assistant", Position: 1002},
+		},
+	})
+	j.emitDelta("main", "main text")
+	j.emitDelta("s2", "s2 text")
+	j.emitDelta("s3", "s3 text")
+	j.emitReasoning("main", "main think")
+	j.emitReasoning("s3", "s3 think")
+	j.flushDeltas()
+
+	live := snapshot()
+	if live.Provisional["main"] != "main text" || live.Provisional["s2"] != "s2 text" || live.Provisional["s3"] != "s3 text" {
+		t.Fatalf("live provisional = %+v", live.Provisional)
+	}
+	if live.Reasoning["main"] != "main think" || live.Reasoning["s3"] != "s3 think" {
+		t.Fatalf("live reasoning = %+v", live.Reasoning)
+	}
+
+	// Stage-terminal rollups clear provisional text and reasoning for every
+	// terminal stage state before any commit.
+	for _, tc := range []struct{ stage, state string }{
+		{"main", "done"}, {"s2", "remove"}, {"s3", "error"},
+	} {
+		j.emitStageTerminal(tc.stage, tc.state, "", "")
+	}
+	afterTerminal := snapshot()
+	if len(afterTerminal.Provisional) != 0 || len(afterTerminal.Reasoning) != 0 {
+		t.Fatalf("stage terminal snapshot provisional=%+v reasoning=%+v, want none", afterTerminal.Provisional, afterTerminal.Reasoning)
+	}
+
+	// The snapshot guard itself omits provisional/reasoning for a terminal
+	// stage state even if the rollup still held text.
+	j.emitDelta("live", "leftover")
+	j.emitReasoning("live", "leftover think")
+	j.flushDeltas()
+	if snap := snapshot(); snap.Provisional["live"] != "leftover" || snap.Reasoning["live"] != "leftover think" {
+		t.Fatalf("live stage state missing = %+v / %+v", snap.Provisional, snap.Reasoning)
+	}
+	env.mgr.mu.Lock()
+	env.mgr.ensureStageLocked(j, "live").state = "done"
+	env.mgr.mu.Unlock()
+	guarded := snapshot()
+	if _, ok := guarded.Provisional["live"]; ok {
+		t.Fatalf("terminal stage provisional leaked into snapshot: %+v", guarded.Provisional)
+	}
+	if _, ok := guarded.Reasoning["live"]; ok {
+		t.Fatalf("terminal stage reasoning leaked into snapshot: %+v", guarded.Reasoning)
+	}
+
+	// Reopen the stage (non-terminal state with text) so the job reaches its
+	// terminal state with a non-terminal stage; the terminal job snapshot still
+	// carries neither provisional nor reasoning.
+	env.mgr.mu.Lock()
+	env.mgr.ensureStageLocked(j, "live").state = "start"
+	env.mgr.mu.Unlock()
+	gate.release(0)
+	env.waitFor("job done", func() bool {
+		act, err := env.mgr.GetAction(ctx, chatOwner(chatID), res.Action.ID)
+		return err == nil && act.State == stateDone
+	})
+	terminal := snapshot()
+	if terminal.State != stateDone {
+		t.Fatalf("terminal snapshot state = %s, want done", terminal.State)
+	}
+	if len(terminal.Provisional) != 0 || len(terminal.Reasoning) != 0 {
+		t.Fatalf("terminal job snapshot provisional=%+v reasoning=%+v, want none", terminal.Provisional, terminal.Reasoning)
+	}
+}
+
 func TestDeltaRetractRunesAndFlushOrder(t *testing.T) {
 	gate := newGateRunner(false)
 	defer gate.releaseAll()

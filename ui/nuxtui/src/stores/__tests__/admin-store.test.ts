@@ -573,6 +573,34 @@ describe('admin store accounts + audit', () => {
     expect(mocks.accountsList).not.toHaveBeenCalled();
   });
 
+  it('clearAccountPassword reuses the CAS update path, reloads accounts, and preserves errors', async () => {
+    const store = useAdminStore();
+    const a1 = accountFixture('a1', 'admin', true);
+    const cleared = { ...a1, has_password: false, revision: 2 };
+    const body = { expected_revision: 1, clear_password: true };
+
+    mocks.accountsUpdate.mockResolvedValueOnce(cleared);
+    mocks.accountsList.mockResolvedValueOnce([cleared]);
+    const result = await store.clearAccountPassword('a1', body);
+    expect(mocks.accountsUpdate).toHaveBeenCalledWith('a1', body);
+    expect(mocks.accountsList).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ ok: true, value: cleared });
+    expect(store.accounts).toEqual([cleared]);
+
+    mocks.accountsUpdate.mockRejectedValueOnce({
+      status: 409,
+      code: 'conflict',
+      message: 'remove all other users before clearing the password',
+    });
+    const blocked = await store.clearAccountPassword('a1', body);
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.error.status).toBe(409);
+      expect(blocked.error.message).toContain('remove all other users');
+    }
+    expect(mocks.accountsList).toHaveBeenCalledTimes(1);
+  });
+
   it('loadAudit forwards filters, stores events, and captures failures', async () => {
     const events = [auditEventFixture('e1'), auditEventFixture('e2')];
     mocks.auditList.mockResolvedValueOnce(events);

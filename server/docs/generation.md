@@ -25,6 +25,7 @@
 - Each action that runs a job has one append-only ordered event log with monotonic `seq`, replayable from `Last-Event-ID`, ending in one terminal event. A slow subscriber receives a snapshot event and resumes from it.
 - Event vocabulary: start, commit, delta/retraction, reasoning, stage terminal, artifact, snapshot, throttled, `job_done`/`cancelled`/`error`; exact names are defined by the streaming contract.
 - Reasoning is provisional live-only: `reasoning` events (`{stage, sequence, text}`, per-stage sequence independent of `delta`) and the snapshot `reasoning` map never enter commit rows, storage, prompts/prefix keys, transforms, search, exports, or logs; cleared on commit/stage terminal/cancel settlement, and terminal replay/snapshot carries none.
+- Snapshot omission: terminal stages and terminal jobs omit provisional text and reasoning from snapshots, mirroring the rollup clear and client reducer semantics.
 - Cancel is a `cancel` action on the owner queue (idempotent; no separate route); transport loss never cancels; resume reattaches by `Last-Event-ID` while the job lives (re-submit the same action with the same key, or any client via the read-only job events stream).
 - Idempotency: every action submission carries an idempotency key; replaying the same key attaches/replays the same action/job instead of creating another. Keys cover chat, entity, guided, and future TTS actions uniformly.
 - Tail writes (deltas and reasoning) are coalesced (~40 ms) on the server stream and in the UI mirror; flush before commit, stage end, terminals, and cancel.

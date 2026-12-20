@@ -242,6 +242,9 @@ export function parseCookies(req) {
   return out;
 }
 
+// Mock cookie pair mirrors server session cookies (Path=/, HttpOnly, SameSite=Lax,
+// expiry from unix ms). The real edge sets `Secure` only on TLS or trusted
+// X-Forwarded-Proto=https; the dev mock is plain HTTP, so cookies stay non-Secure.
 export function appendSetCookie(res, name, value, expiresAtMs, { clear = false } = {}) {
   if (!res) return;
   const existing = res.getHeader('Set-Cookie');

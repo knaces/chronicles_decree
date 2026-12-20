@@ -64,9 +64,9 @@ Provide an authoritative, data-driven cache-cost policy: typed provider cache pr
 
 ## Files and anchors
 
-- `server/internal/modelinfo/modelinfo.go` (+ tests) — typed pricing, lookup hint, cache version.
+- `server/internal/modelinfo/modelinfo.go` (+ tests) -- typed pricing, lookup hint, cache version.
 - `server/internal/cachekeep/*.go` (types.go, reference.go, policy.go, decision.go, presence later, tests).
-- `server/defaults/configs/cache.jsonc` new; `server/internal/defaults/defaults.go` (+ `defaults_test.go`, fixture writers in `seed`, `config`, `space` tests) — catalog spec/validation/accessors.
+- `server/defaults/configs/cache.jsonc` new; `server/internal/defaults/defaults.go` (+ `defaults_test.go`, fixture writers in `seed`, `config`, `space` tests) -- catalog spec/validation/accessors.
 - `server/defaults/configs/scroll.jsonc`, `server/internal/scroll/types.go`, `server/internal/scroll/cache.go`, `server/internal/provider/scroll_adapter.go`, `server/internal/space/connection_settings_helpers.go`/`prompt_resolve.go` (+ tests).
 - `ui/default` + `ui/nuxtui`: mock-contract scroll validation, mock-smoke assumptions, regenerated contracts.
 - Docs: `server/docs/providers.md` (modelinfo pricing), `defaults-seed.md`/`configuration.md` (new catalog + cache fields); full design page lands Phase 3.

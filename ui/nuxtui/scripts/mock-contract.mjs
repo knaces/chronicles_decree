@@ -2,6 +2,10 @@
 // Loads the single server-generated route table and the generated Zod wire
 // schemas (Node 26 native TypeScript stripping) so the mock decodes strict
 // requests and validates responses against the same contract the UI uses.
+// Request decode mirrors Go encoding/json zero values for omitted/null
+// non-pointer fields (filled before strict Zod validation) and reports
+// unknown-field/type/trailing-data details in Go wording; strict unknown-field
+// rejection and the generated contract stay authoritative.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
@@ -12,6 +16,7 @@ import {
   CUSTOM_SHAPES,
   INT_TYPES,
   SCALAR_ALIASES,
+  deriveShapeNames,
   validateContractMetadata,
 } from './contract-metadata.mjs';
 
@@ -160,11 +165,194 @@ export function firstSegment(pathname) {
 
 // --- Strict JSON request decoding (mirrors httpapi/decode.go) ---------------
 
+// Request schema export -> server contract shape (for Go zero-value decode
+// normalization and Go-style decode error details).
+const requestShapeBySchema = new Map();
+{
+  const { derived } = deriveShapeNames(httpContract.shapes);
+  for (const route of httpContract.routes) {
+    const request = route && route.request;
+    if (!request || request.kind !== 'json' || typeof request.shape !== 'string') continue;
+    const derivedName = derived.get(request.shape);
+    if (derivedName) requestShapeBySchema.set(`${derivedName}StrictSchema`, request.shape);
+  }
+}
+
+function shapeDefinition(shapeName) {
+  const shape = httpContract.shapes[shapeName];
+  if (!shape || shape.custom === true || !Array.isArray(shape.fields)) return null;
+  return shape;
+}
+
+function isRawJsonType(typeLabel) {
+  return typeLabel === 'any' || typeLabel === 'json.RawMessage';
+}
+
+function zeroValueForType(typeLabel) {
+  const t = String(typeLabel ?? '').trim();
+  if (t.startsWith('*')) return null;
+  if (t.startsWith('[]')) return [];
+  if (t.startsWith('map[')) return {};
+  if (t === 'string' || SCALAR_ALIASES.has(t)) return '';
+  if (t === 'bool') return false;
+  if (INT_TYPES.has(t) || t === 'float32' || t === 'float64') return 0;
+  if (t === 'any' || t === 'json.RawMessage') return null;
+  if (shapeDefinition(t)) return zeroObjectForShape(t);
+  return null;
+}
+
+// Go zero value of a struct shape in JSON terms: required fields only (the
+// generated strict schema already accepts omitted omitempty fields).
+function zeroObjectForShape(shapeName) {
+  const shape = shapeDefinition(shapeName);
+  if (!shape) return {};
+  const out = {};
+  for (const field of shape.fields) {
+    if (field.required) out[field.json] = zeroValueForType(field.type);
+  }
+  return out;
+}
+
+function normalizeNestedTypeValue(typeLabel, value) {
+  let t = String(typeLabel ?? '').trim();
+  while (t.startsWith('*')) t = t.slice(1);
+  if (value === null) return value;
+  if (t.startsWith('[]')) {
+    if (!Array.isArray(value)) return value;
+    const elem = t.slice(2);
+    return value.map((item) => normalizeNestedTypeValue(elem, item));
+  }
+  if (t.startsWith('map[')) {
+    if (!isPlainObject(value)) return value;
+    const valueType = t.slice('map[string]'.length);
+    const out = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] = normalizeNestedTypeValue(valueType, item);
+    }
+    return out;
+  }
+  if (shapeDefinition(t)) {
+    return isPlainObject(value) ? normalizeRequestObject(t, value) : value;
+  }
+  return value;
+}
+
+// Mirrors Go encoding/json into a struct: omitted or null non-pointer fields
+// decode to their zero values (json.RawMessage/any preserve an explicit null;
+// pointer fields keep null), and nested struct values follow the same rules.
+function normalizeRequestObject(shapeName, parsed) {
+  const shape = shapeDefinition(shapeName);
+  if (!shape || !isPlainObject(parsed)) return parsed;
+  const out = { ...parsed };
+  for (const field of shape.fields) {
+    const type = String(field.type ?? '').trim();
+    const pointer = type.startsWith('*');
+    const present = Object.prototype.hasOwnProperty.call(out, field.json);
+    if (!present) {
+      if (field.required) out[field.json] = zeroValueForType(type);
+      continue;
+    }
+    const value = out[field.json];
+    if (value === null && !pointer && !isRawJsonType(type)) {
+      if (field.required) out[field.json] = zeroValueForType(type);
+      else delete out[field.json];
+      continue;
+    }
+    out[field.json] = normalizeNestedTypeValue(type, value);
+  }
+  return out;
+}
+
+function normalizeRequestPayload(schemaName, parsed) {
+  const rootShape = requestShapeBySchema.get(schemaName);
+  if (!rootShape) return parsed;
+  return normalizeRequestObject(rootShape, parsed);
+}
+
+function valueAtPath(root, path) {
+  let cur = root;
+  for (const seg of path) {
+    if (cur === null || cur === undefined) return undefined;
+    if (Array.isArray(cur)) {
+      if (typeof seg !== 'number') return undefined;
+      cur = cur[seg];
+      continue;
+    }
+    if (typeof cur !== 'object') return undefined;
+    cur = cur[seg];
+  }
+  return cur;
+}
+
+function goJsonKind(value) {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  switch (typeof value) {
+    case 'string':
+      return 'string';
+    case 'boolean':
+      return 'bool';
+    case 'number':
+      return 'number';
+    case 'object':
+      return 'object';
+    case 'undefined':
+      return 'undefined';
+    default:
+      return typeof value;
+  }
+}
+
+function goShapeForType(typeLabel) {
+  let t = String(typeLabel ?? '').trim();
+  while (t.startsWith('*') || t.startsWith('[]')) t = t.slice(t.startsWith('*') ? 1 : 2);
+  if (t.startsWith('map[')) t = t.slice('map[string]'.length);
+  return shapeDefinition(t) ? t : '';
+}
+
+function goFieldTypeAtPath(rootShape, path) {
+  let shapeName = rootShape;
+  let lastType = '';
+  for (const seg of path) {
+    if (typeof seg === 'number' || /^\d+$/.test(String(seg))) continue;
+    const shape = shapeDefinition(shapeName);
+    if (!shape) break;
+    const field = shape.fields.find((candidate) => candidate.json === String(seg));
+    if (!field) break;
+    lastType = String(field.type ?? '').trim();
+    shapeName = goShapeForType(lastType);
+    if (!shapeName) break;
+  }
+  return lastType;
+}
+
 function formatZodIssue(error) {
   const issue = error?.issues?.[0];
   if (!issue) return 'invalid request body';
   const path = Array.isArray(issue.path) && issue.path.length > 0 ? issue.path.join('.') : '';
   return path ? `${path}: ${issue.message}` : issue.message;
+}
+
+function formatGoDecodeIssue(error, schemaName, normalizedInput) {
+  const issue = error?.issues?.[0];
+  if (!issue) return 'invalid request body';
+  if (issue.code === 'unrecognized_keys') {
+    const key = Array.isArray(issue.keys) && issue.keys.length > 0 ? String(issue.keys[0]) : '';
+    if (key) return `json: unknown field ${JSON.stringify(key)}`;
+  }
+  const rootShape = requestShapeBySchema.get(schemaName);
+  if (issue.code === 'invalid_type' && rootShape) {
+    const path = Array.isArray(issue.path) ? issue.path : [];
+    if (path.length > 0) {
+      const value = valueAtPath(normalizedInput, path);
+      if (value !== undefined) {
+        const shortName = rootShape.split('.').pop();
+        const fieldType = goFieldTypeAtPath(rootShape, path) || 'value';
+        return `json: cannot unmarshal ${goJsonKind(value)} into Go struct field ${shortName}.${path.join('.')} of type ${fieldType}`;
+      }
+    }
+  }
+  return formatZodIssue(error);
 }
 
 export function decodeJsonRequest(route, rawBody, contentType) {
@@ -183,7 +371,7 @@ export function decodeJsonRequest(route, rawBody, contentType) {
   const trimmed = text.trim();
   if (trimmed.length === 0) {
     if (optionalBody) return {};
-    throw new HttpError(400, 'validation', 'request body is required', { detail: 'request body is required' });
+    throw new HttpError(400, 'validation', 'request body is required');
   }
   if (trimmed[0] !== '{') {
     throw new HttpError(400, 'validation', 'invalid request body', {
@@ -194,19 +382,24 @@ export function decodeJsonRequest(route, rawBody, contentType) {
   try {
     parsed = JSON.parse(trimmed);
   } catch (error) {
-    throw new HttpError(400, 'validation', 'invalid request body', {
-      detail: error instanceof Error ? error.message : String(error),
-    });
+    const message = error instanceof Error ? error.message : String(error);
+    const detail = /after JSON/.test(message)
+      ? 'unexpected trailing data'
+      : /Unexpected end of JSON input/.test(message)
+        ? 'unexpected EOF'
+        : message;
+    throw new HttpError(400, 'validation', 'invalid request body', { detail });
   }
   if (!isPlainObject(parsed)) {
     throw new HttpError(400, 'validation', 'invalid request body', {
       detail: 'request body must be a JSON object',
     });
   }
-  const result = schema.safeParse(parsed);
+  const normalized = normalizeRequestPayload(schemaName, parsed);
+  const result = schema.safeParse(normalized);
   if (!result.success) {
     throw new HttpError(400, 'validation', 'invalid request body', {
-      detail: formatZodIssue(result.error),
+      detail: formatGoDecodeIssue(result.error, schemaName, normalized),
     });
   }
   return result.data;

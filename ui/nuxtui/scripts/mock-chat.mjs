@@ -3,8 +3,9 @@
 // server/internal/generation (action/job envelopes, event payloads, resume,
 // idempotency replay-before-owner-checks, busy guard, cancel, reasoning stream,
 // retract/throttled events, stage rollup with server zero-value '' stage state
-// and terminal provisional clearing, lost running-action fixed job_lost replay,
-// transport-failure double error frames) and chat DTO projections.
+// and terminal provisional clearing, lost running-action fixed job_lost replay)
+// and chat DTO projections, plus httpapi.pumpEventSource transport-failure
+// double error frames (server/internal/httpapi/action_handlers.go).
 
 import { createHash } from 'node:crypto';
 import { state, tick, allocId, registerResetHook } from './mock-state.mjs';
@@ -1339,7 +1340,7 @@ const CONTINUE_TEXT =
   'The fire pops and sends a thin ribbon of smoke toward the rafters. Outside, the rain eases to a steady hush, and somewhere in the room a chair creaks as someone leans closer to listen.';
 const PARTY_TEXT =
   'Mara leans on the bar and says, "If you mean to go down there, take a lamp. The stairs have a way of moving in the dark."';
-// Provisional per-stage reasoning text (frozen contract: docs/plans/reasoning-display.md).
+// Provisional per-stage reasoning text (frozen contract: docs/archive/plans/reasoning-display.md).
 // Emitted before visible deltas as `reasoning` events and carried in running
 // snapshots; never committed to rows, history, state, or search.
 const REASONING_SEND_TEXT =
@@ -1388,6 +1389,9 @@ function userAuthor(chat) {
 function applyPostDeltaScripts(job, rt, stage) {
   const script = rt.script;
   if (!script) return;
+  // Scripted parity (mock-only): a retract removes up to `runes` trailing
+  // provisional runes without replacement deltas; later deltas continue the
+  // monotonic sequence and the commit row still carries the full planned text.
   if (script.retract && rt.retractApplied !== true && rt.deltaSeq >= script.retract.afterChunks) {
     rt.retractApplied = true;
     const st = job.stageMap.get(stage);

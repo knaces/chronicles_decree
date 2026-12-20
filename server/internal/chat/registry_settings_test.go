@@ -457,6 +457,78 @@ func TestDeleteChatHookFailureLeavesRegistryRetryable(t *testing.T) {
 	}
 }
 
+func TestDeleteChatTxHookFailureRollsBackRegistryRetryable(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	chat := env.createChat(CreateInput{Name: "TxHookDelete"})
+
+	var txCalls, afterCalls []string
+	failHook := true
+	env.mgr.hooks.DeleteChatTx = append(env.mgr.hooks.DeleteChatTx,
+		func(ctx context.Context, tx storage.Tx, chatID string) error {
+			txCalls = append(txCalls, "tx-1")
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM chat WHERE id = ?`, chatID).Scan(&n); err != nil {
+				return err
+			}
+			if n != 0 {
+				t.Errorf("DeleteChatTx hook ran before the registry row CAS delete for %s", chatID)
+			}
+			if failHook {
+				return errString("chat delete tx hook failed")
+			}
+			return nil
+		},
+		func(ctx context.Context, tx storage.Tx, chatID string) error {
+			txCalls = append(txCalls, "tx-2")
+			return nil
+		},
+	)
+	env.mgr.hooks.AfterDeleteChat = append(env.mgr.hooks.AfterDeleteChat,
+		func(ctx context.Context, chatID string) {
+			afterCalls = append(afterCalls, "after-1")
+		},
+	)
+	ch, unsub := env.subscribeChanges()
+	defer unsub()
+
+	err := env.mgr.Delete(ctx, chat.ID, 1)
+	if err == nil || err.Error() != "chat delete tx hook failed" {
+		t.Fatalf("Delete with failing DeleteChatTx hook = %v, want hook error", err)
+	}
+	if !reflect.DeepEqual(txCalls, []string{"tx-1"}) {
+		t.Fatalf("DeleteChatTx calls after failure = %v", txCalls)
+	}
+	if len(afterCalls) != 0 {
+		t.Fatalf("AfterDeleteChat ran after failed delete: %v", afterCalls)
+	}
+	if _, err := env.mgr.Get(ctx, chat.ID); err != nil {
+		t.Fatalf("registry row lost after DeleteChatTx failure: %v", err)
+	}
+	if changes := drainChanges(ch); len(changes) != 0 {
+		t.Fatalf("DeleteChatTx-failed Delete published %+v", changes)
+	}
+
+	failHook = false
+	txCalls = nil
+	if err := env.mgr.Delete(ctx, chat.ID, 1); err != nil {
+		t.Fatalf("retry Delete after DeleteChatTx failure: %v", err)
+	}
+	if !reflect.DeepEqual(txCalls, []string{"tx-1", "tx-2"}) {
+		t.Fatalf("retry DeleteChatTx calls = %v", txCalls)
+	}
+	if !reflect.DeepEqual(afterCalls, []string{"after-1"}) {
+		t.Fatalf("AfterDeleteChat calls = %v", afterCalls)
+	}
+	if _, err := env.mgr.Get(ctx, chat.ID); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("Get after retry Delete err = %v, want not_found", err)
+	}
+	changes := drainChanges(ch)
+	if len(changes) != 1 || changes[0].Kind != scroll.ChangeDeleted || changes[0].ChatID != chat.ID {
+		t.Fatalf("retry Delete changes = %+v", changes)
+	}
+}
+
 func TestRegisteredChatWithMissingFileReturnsNotFound(t *testing.T) {
 	env := newChatEnv(t)
 	ctx := context.Background()

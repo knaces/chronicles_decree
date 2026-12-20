@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Admin Audit section: read-only newest-first event list from GET /admin/audit
-// with optional account_id and positive-integer limit filters. Refresh re-runs
-// the normalized query through the admin store; no mutation actions exist.
+// with optional account_id and non-negative whole-number limit filters (0 uses
+// the server default). Refresh re-runs the normalized query through the admin
+// store; no mutation actions exist.
 import { computed, onMounted, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -164,7 +165,8 @@ onMounted(() => {
       </div>
       <span class="text-xs text-muted">
         Events are listed newest first by the server; filters map to the audit route query
-        (account_id, limit). This page is read-only.
+        (account_id, limit). Limit is a non-negative whole number; 0 uses the server default.
+        This page is read-only.
       </span>
 
       <div

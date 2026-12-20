@@ -125,6 +125,16 @@ type Hooks struct {
 	// registration order. An error aborts the delete leaving the registry row
 	// retryable (Store.Delete is idempotent, so retries re-invoke the hooks).
 	DeleteChat []func(ctx context.Context, chatID string) error
+	// DeleteChatTx hooks run inside Delete's profile registry write
+	// transaction after the CAS DELETE row succeeds, in registration order
+	// with the transaction. An error rolls back the registry deletion so the
+	// delete stays retryable (Store.Delete is idempotent, so retries re-invoke
+	// the hooks).
+	DeleteChatTx []func(ctx context.Context, tx storage.Tx, chatID string) error
+	// AfterDeleteChat hooks run after the registry transaction commits and the
+	// ChangeDeleted publish, in registration order. Notification-only: they
+	// receive no transaction and cannot fail the delete.
+	AfterDeleteChat []func(ctx context.Context, chatID string)
 }
 
 // Options configures a chat Manager.

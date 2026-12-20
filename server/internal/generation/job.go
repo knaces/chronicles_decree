@@ -67,6 +67,10 @@ func isTerminalState(state string) bool {
 	return state == stateDone || state == stateCancelled || state == stateError
 }
 
+func isTerminalStageState(state string) bool {
+	return state == "done" || state == "remove" || state == "error"
+}
+
 func isTerminalActionState(state string) bool {
 	return state == stateDone || state == stateCancelled || state == stateError
 }
@@ -460,7 +464,7 @@ func (m *Manager) applyRollupLocked(j *job, event string, data []byte) {
 			st.errMsg = ""
 			st.code = ""
 		}
-		if p.State == "done" || p.State == "remove" || p.State == "error" {
+		if isTerminalStageState(p.State) {
 			st.provisional = ""
 			st.reasoning = ""
 		}
@@ -809,17 +813,21 @@ func (m *Manager) buildSnapshotLocked(j *job) SnapshotPayload {
 			Error: st.errMsg,
 			Code:  st.code,
 		})
-		if st.provisional != "" {
-			if sp.Provisional == nil {
-				sp.Provisional = make(map[string]string)
+		// Terminal stages and terminal jobs never expose provisional text or
+		// reasoning in a snapshot (mirrors the rollup clear and client reducer).
+		if !isTerminalState(j.state) && !isTerminalStageState(st.state) {
+			if st.provisional != "" {
+				if sp.Provisional == nil {
+					sp.Provisional = make(map[string]string)
+				}
+				sp.Provisional[st.stage] = st.provisional
 			}
-			sp.Provisional[st.stage] = st.provisional
-		}
-		if !isTerminalState(j.state) && st.reasoning != "" {
-			if sp.Reasoning == nil {
-				sp.Reasoning = make(map[string]string)
+			if st.reasoning != "" {
+				if sp.Reasoning == nil {
+					sp.Reasoning = make(map[string]string)
+				}
+				sp.Reasoning[st.stage] = st.reasoning
 			}
-			sp.Reasoning[st.stage] = st.reasoning
 		}
 	}
 	if len(j.committedOrder) > 0 {

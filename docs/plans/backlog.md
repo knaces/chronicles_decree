@@ -13,7 +13,7 @@
 | PWA / mobile packaging | Drop; desktop multi-window SharedWorker app, no manifest/service worker. | Dropped (`docs/dropped.md`) |
 | Shared label-help copy system | Drop; per-field inline help + vendor tooltips + tour/shortcut help cover it. | Dropped (`docs/dropped.md`) |
 | Live debug activity terminal | Drop; debug surface + per-job streams/documents are the model (events are mutation notifications, not a stored view log). | Dropped (`docs/dropped.md`) |
-| Reasoning display | Scheduled (not dropped): provisional live reasoning contract (memory-only, never rows/history/prompt/prefix, resume/snapshot) frozen in [reasoning-display.md](reasoning-display.md); UI lane landed in `ui/nuxtui` rebuild Phase 2; server Phase 1 landed (provider callback, reasoning events/rollup/snapshot clearing, docs/tests); Phase 3 docs regeneration/handoff pending (remediation-2 R2 cutover gate). | In progress -> [reasoning-display.md](reasoning-display.md) |
+| Reasoning display | Implemented: provisional live reasoning contract (memory-only, never rows/history/prompt/prefix, resume/snapshot) in [reasoning-display.md](../archive/plans/reasoning-display.md); UI lane landed in `ui/nuxtui` rebuild Phase 2; server Phase 1 landed (provider callback, reasoning events/rollup/snapshot clearing, docs/tests); Phase 3 docs regeneration/handoff closed (remediation-2 R2). | Implemented -> [reasoning-display.md](../archive/plans/reasoning-display.md) |
 | Nuxt UI sister UI | New independent project `ui/nuxtui` (theme `nuxtui`, served `/nuxtui/`): Nuxt UI v4 + Tailwind v4 + carried-over SharedWorker/Dexie/Pinia sync; container-shell IA/design, chat workspace, library/connections/settings containers, multi-window/overlay/keyboard/a11y; phases 1-7 landed; cutover gated on remediation-2 R1-R8 + real-server smoke + sign-off; `ui/default` stays `/` until explicit cutover. | Active -> [nuxtui-rebuild.md](nuxtui-rebuild.md) |
 | Editor token counters | Schedule backlog (UI-only): reuse `POST /prompting/tokens`; decide connection context for editors (lorebook/promptbook/character/universe/chat settings/quick replies/guided). | Backlog |
 | Ranked FTS search | Schedule backlog: FTS5 `bm25()` ordering + snippet fields (contract + UI) and profile-wide ordering rules. | Backlog |
@@ -25,7 +25,6 @@
 ## Ready plans
 
 - [Nuxt UI sister UI](nuxtui-rebuild.md) -- phases 1-7 landed; Phase 8 cutover gated on remediation-2 R1-R8 + real-server smoke + sign-off (review decisions in [nuxtui-remediation-2.md](nuxtui-remediation-2.md)).
-- [Reasoning display](reasoning-display.md) -- contract frozen; UI lane landed in `ui/nuxtui` rebuild Phase 2; server Phase 1 landed (provider callback, reasoning events/rollup/snapshot clearing, docs/tests); Phase 3 docs regeneration/handoff pending, remediation-2 R2.
 
 ## Backlog (unscheduled)
 

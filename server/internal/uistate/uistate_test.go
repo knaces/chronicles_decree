@@ -892,6 +892,125 @@ func TestFeedLiveNotifyBusAcrossManagers(t *testing.T) {
 	}
 }
 
+func TestDeleteScopeTx(t *testing.T) {
+	t.Parallel()
+	env := newEnv(t, uistate.Options{})
+	ctx := context.Background()
+	ch, unsub := env.bus.Subscribe(uistate.TopicChanged)
+	defer unsub()
+	awaitNotify := func() {
+		t.Helper()
+		select {
+		case <-ch:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for bus event")
+		}
+	}
+	expectNoNotify := func() {
+		t.Helper()
+		select {
+		case ev := <-ch:
+			t.Fatalf("DeleteScopeTx published %+v", ev)
+		default:
+		}
+	}
+
+	mustPut(t, env.m, "ui_a", "ns", "k1", "chat:7", `1`, 0)
+	mustPut(t, env.m, "ui_b", "ns", "k1", "chat:7", `2`, 0)
+	mustPut(t, env.m, "ui_a", "ns", "k2", "chat:8", `3`, 0)
+	mustPut(t, env.m, "ui_a", "ns", "k3", "ui", `4`, 0)
+	for i := 0; i < 4; i++ {
+		awaitNotify()
+	}
+
+	var removed int64
+	if err := env.db.Write(ctx, func(tx storage.Tx) error {
+		n, err := env.m.DeleteScopeTx(ctx, tx, "chat:7")
+		removed = n
+		return err
+	}); err != nil {
+		t.Fatalf("DeleteScopeTx: %v", err)
+	}
+	if removed != 2 {
+		t.Fatalf("DeleteScopeTx removed = %d, want 2", removed)
+	}
+	events := dbEvents(t, env.db)
+	if len(events) != 5 {
+		t.Fatalf("events after scope delete = %+v", events)
+	}
+	sev := events[len(events)-1]
+	if sev.Op != "scope_removed" || sev.Scope != "chat:7" || sev.UI != "" || sev.Namespace != "" ||
+		sev.Key != "" || sev.Revision != 0 || sev.Seq != 5 {
+		t.Fatalf("scope_removed event = %+v", sev)
+	}
+	for _, tc := range []struct{ ui, ns, key string }{{"ui_a", "ns", "k1"}, {"ui_b", "ns", "k1"}} {
+		if _, err := env.m.Get(ctx, tc.ui, tc.ns, tc.key, "chat:7"); !apperr.Is(err, apperr.CodeNotFound) {
+			t.Fatalf("scope row %s/%s/%s survived: %v", tc.ui, tc.ns, tc.key, err)
+		}
+	}
+	if _, err := env.m.Get(ctx, "ui_a", "ns", "k2", "chat:8"); err != nil {
+		t.Fatalf("other scope row missing: %v", err)
+	}
+	// DeleteScopeTx never publishes; the caller publishes after commit.
+	expectNoNotify()
+
+	// Zero-row scope delete still appends scope_removed and advances the feed.
+	if err := env.db.Write(ctx, func(tx storage.Tx) error {
+		n, err := env.m.DeleteScopeTx(ctx, tx, "chat:7")
+		removed = n
+		return err
+	}); err != nil {
+		t.Fatalf("zero-row DeleteScopeTx: %v", err)
+	}
+	if removed != 0 {
+		t.Fatalf("zero-row DeleteScopeTx removed = %d, want 0", removed)
+	}
+	events = dbEvents(t, env.db)
+	if len(events) != 6 {
+		t.Fatalf("events after zero-row scope delete = %+v", events)
+	}
+	if last := events[len(events)-1]; last.Op != "scope_removed" || last.Scope != "chat:7" || last.Seq != 6 {
+		t.Fatalf("zero-row scope_removed event = %+v", last)
+	}
+	expectNoNotify()
+
+	// Empty scope normalizes to the default "ui" scope.
+	if err := env.db.Write(ctx, func(tx storage.Tx) error {
+		n, err := env.m.DeleteScopeTx(ctx, tx, "")
+		removed = n
+		return err
+	}); err != nil {
+		t.Fatalf("default-scope DeleteScopeTx: %v", err)
+	}
+	if removed != 1 {
+		t.Fatalf("default-scope DeleteScopeTx removed = %d, want 1", removed)
+	}
+	events = dbEvents(t, env.db)
+	if last := events[len(events)-1]; last.Op != "scope_removed" || last.Scope != "ui" {
+		t.Fatalf("default-scope scope_removed event = %+v", last)
+	}
+	if _, err := env.m.Get(ctx, "ui_a", "ns", "k3", "ui"); !apperr.Is(err, apperr.CodeNotFound) {
+		t.Fatalf("default scope row survived: %v", err)
+	}
+	expectNoNotify()
+
+	// Validation matches DeleteScope and appends no event.
+	var badErr error
+	if err := env.db.Write(ctx, func(tx storage.Tx) error {
+		_, badErr = env.m.DeleteScopeTx(ctx, tx, "Chat:7")
+		return nil
+	}); err != nil {
+		t.Fatalf("invalid-scope DeleteScopeTx tx: %v", err)
+	}
+	if !apperr.Is(badErr, apperr.CodeValidation) {
+		t.Fatalf("invalid-scope DeleteScopeTx err = %v, want validation", badErr)
+	}
+	if len(dbEvents(t, env.db)) != len(events) {
+		t.Fatalf("invalid-scope DeleteScopeTx appended events")
+	}
+	expectNoNotify()
+}
+
 func TestNotifyBusPublish(t *testing.T) {
 	t.Parallel()
 	env := newEnv(t, uistate.Options{})

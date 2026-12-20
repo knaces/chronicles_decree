@@ -104,19 +104,19 @@ describe('AdminAuditSection', () => {
     expect(wrapper.find('[data-audit-empty]').exists()).toBe(true);
   });
 
-  it('validates the optional limit as a positive whole number before calling the API', async () => {
+  it('validates the optional limit as a non-negative whole number before calling the API', async () => {
     adminHarness.auditList.mockResolvedValue([]);
     const { wrapper } = await mountAdminSection(AdminAuditSection);
     expect(adminHarness.auditList).toHaveBeenCalledTimes(1);
 
+    // 0 is accepted (server treats it as the default cap).
     setBodyInput('[data-audit-limit]', '0');
+    adminHarness.auditList.mockResolvedValueOnce([]);
     await settle();
     await wrapper.find('[data-audit-refresh]').trigger('click');
     await settle();
-    expect(wrapper.find('[data-audit-filter-error]').text()).toContain(
-      'Limit must be a positive whole number',
-    );
-    expect(adminHarness.auditList).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-audit-filter-error]').exists()).toBe(false);
+    expect(adminHarness.auditList).toHaveBeenLastCalledWith({ limit: 0 });
 
     setBodyInput('[data-audit-limit]', '-3');
     await settle();
@@ -125,17 +125,17 @@ describe('AdminAuditSection', () => {
     await wrapper.find('[data-audit-refresh]').trigger('click');
     await settle();
     expect(wrapper.find('[data-audit-filter-error]').text()).toContain(
-      'Limit must be a positive whole number',
+      'Limit must be a non-negative whole number',
     );
-    expect(adminHarness.auditList).toHaveBeenCalledTimes(1);
+    expect(adminHarness.auditList).toHaveBeenCalledTimes(2);
 
     setBodyInput('[data-audit-limit]', '1.5');
     await wrapper.find('[data-audit-refresh]').trigger('click');
     await settle();
     expect(wrapper.find('[data-audit-filter-error]').text()).toContain(
-      'Limit must be a positive whole number',
+      'Limit must be a non-negative whole number',
     );
-    expect(adminHarness.auditList).toHaveBeenCalledTimes(1);
+    expect(adminHarness.auditList).toHaveBeenCalledTimes(2);
 
     setBodyInput('[data-audit-limit]', '10');
     adminHarness.auditList.mockResolvedValueOnce([]);

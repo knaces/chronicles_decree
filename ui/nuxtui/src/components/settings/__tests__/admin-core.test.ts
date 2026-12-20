@@ -9,13 +9,19 @@ import {
   accountDeletedFeedback,
   accountStateTags,
   accountUpdatedFeedback,
+  actorPasswordHelp,
   backupMetaLabel,
+  buildClearPasswordBody,
   buildCreateAccountBody,
   buildInviteUrl,
   buildResetPasswordBody,
   buildUpdateAccountBody,
+  canClearAccountPassword,
   canDeleteAccount,
   canIssueInvitation,
+  clearPasswordBlockedReason,
+  clearPasswordConfirmMessage,
+  clearPasswordFeedback,
   createAccountFeedback,
   deleteAccountBlockedReason,
   deleteAccountConfirmMessage,
@@ -43,6 +49,7 @@ import {
   validateResetPassword,
   type CreateAccountForm,
 } from '../admin/admin-core';
+import { actorPasswordFieldVisible, actorPasswordRequired } from '@/stores/auth-modes';
 
 function account(id: string, username: string, overrides: Partial<Account> = {}): Account {
   return {
@@ -200,8 +207,14 @@ describe('admin-core invitations and account state', () => {
     const eligible = { active: false, has_password: false };
     expect(canIssueInvitation(eligible, true)).toBe(true);
     expect(canIssueInvitation(eligible, false)).toBe(false);
+    // Invites have no actor_password path: unknown actor state stays gated.
+    expect(canIssueInvitation(eligible, null)).toBe(false);
+    expect(canIssueInvitation(eligible, undefined)).toBe(false);
     expect(inviteDisabledReason(eligible, true)).toBeNull();
     expect(inviteDisabledReason(eligible, false)).toBe(
+      'Set your admin password before issuing invitations',
+    );
+    expect(inviteDisabledReason(eligible, null)).toBe(
       'Set your admin password before issuing invitations',
     );
     expect(inviteDisabledReason({ active: true, has_password: false }, false)).toBe(
@@ -216,6 +229,22 @@ describe('admin-core invitations and account state', () => {
     expect(inviteConfirmMessage('bob')).toBe(
       'Issue an invitation link for bob? Any previous unused invitation for this account stops working; the new link is shown once. Accepting activates the account with the new password.',
     );
+  });
+
+  it('derives actor-password field visibility and requirement for known and unknown actors', () => {
+    // Known passworded actor: no field, never required.
+    expect(actorPasswordFieldVisible(true)).toBe(false);
+    expect(actorPasswordRequired(true)).toBe(false);
+    // Known passwordless actor: field shown and locally required.
+    expect(actorPasswordFieldVisible(false)).toBe(true);
+    expect(actorPasswordRequired(false)).toBe(true);
+    // Unknown actor: field shown but optional (server authoritative).
+    expect(actorPasswordFieldVisible(null)).toBe(true);
+    expect(actorPasswordFieldVisible(undefined)).toBe(true);
+    expect(actorPasswordRequired(null)).toBe(false);
+    expect(actorPasswordRequired(undefined)).toBe(false);
+    expect(actorPasswordHelp(true)).toContain('Set your admin password to add a user');
+    expect(actorPasswordHelp(false)).toContain('Required if your account has no password');
   });
 });
 
@@ -233,6 +262,7 @@ describe('admin-core create/edit/reset/delete rules', () => {
     expect(validateCreateAccount(createForm({ invite: true, password: '' }), false)).toBeNull();
     // Invited accounts ignore a leftover password field value.
     expect(validateCreateAccount(createForm({ invite: true, password: 'ignored' }), false)).toBeNull();
+    // Known passwordless actor requires actor_password with the minimum length.
     expect(validateCreateAccount(createForm({ actor_password: '' }), true)).toBe(
       'Set your admin password to add a user',
     );
@@ -241,16 +271,24 @@ describe('admin-core create/edit/reset/delete rules', () => {
     );
     expect(validateCreateAccount(createForm({ actor_password: 'localpass1' }), true)).toBeNull();
     expect(validateCreateAccount(createForm(), true)).toBe('Set your admin password to add a user');
+    // Unknown actor: empty is allowed (server authoritative), non-empty still validates length.
+    expect(validateCreateAccount(createForm({ actor_password: '' }), false)).toBeNull();
+    expect(validateCreateAccount(createForm({ actor_password: 'short' }), false)).toBe(
+      'Admin password must be at least 8 characters.',
+    );
+    expect(validateCreateAccount(createForm({ actor_password: 'localpass1' }), false)).toBeNull();
   });
 
-  it('builds create payloads: active password, invite flag, actor_password only when required', () => {
-    expect(buildCreateAccountBody(createForm({ username: ' bob ' }), false)).toEqual({
+  it('builds create payloads: active password, invite flag, actor_password only when non-empty', () => {
+    expect(buildCreateAccountBody(createForm({ username: ' bob ' }))).toEqual({
       username: 'bob',
       is_admin: false,
       password: 'bobpass123',
     });
     expect(
-      buildCreateAccountBody(createForm({ username: 'bob', password: 'bobpass123', actor_password: 'localpass1' }), true),
+      buildCreateAccountBody(
+        createForm({ username: 'bob', password: 'bobpass123', actor_password: 'localpass1' }),
+      ),
     ).toEqual({
       username: 'bob',
       is_admin: false,
@@ -260,13 +298,11 @@ describe('admin-core create/edit/reset/delete rules', () => {
     expect(
       buildCreateAccountBody(
         createForm({ username: 'carol', invite: true, password: 'ignored', actor_password: '' }),
-        false,
       ),
     ).toEqual({ username: 'carol', is_admin: false, invite: true });
     expect(
       buildCreateAccountBody(
         createForm({ username: 'carol', invite: true, is_admin: true, password: '', actor_password: 'localpass9' }),
-        true,
       ),
     ).toEqual({
       username: 'carol',
@@ -325,6 +361,36 @@ describe('admin-core create/edit/reset/delete rules', () => {
     );
   });
 
+  it('guards and builds clear password payloads with sole-account and password checks', () => {
+    const sole = account('acc-admin', 'admin', { has_password: true, is_admin: true });
+    const other = account('acc-bob', 'bob');
+    // Sole account with a password is clearable.
+    expect(clearPasswordBlockedReason(sole, [sole])).toBeNull();
+    expect(canClearAccountPassword(sole, [sole])).toBe(true);
+    expect(buildClearPasswordBody(sole)).toEqual({
+      expected_revision: sole.revision,
+      clear_password: true,
+    });
+    // Multiple accounts block first (server guard order).
+    expect(clearPasswordBlockedReason(sole, [sole, other])).toBe(
+      'Remove all other users before clearing the password',
+    );
+    expect(canClearAccountPassword(sole, [sole, other])).toBe(false);
+    expect(clearPasswordBlockedReason({ has_password: false }, [sole, other])).toBe(
+      'Remove all other users before clearing the password',
+    );
+    // Sole passwordless account cannot clear again.
+    expect(clearPasswordBlockedReason({ has_password: false }, [sole])).toBe(
+      'Account has no password',
+    );
+    expect(clearPasswordConfirmMessage(sole)).toBe(
+      'Clear the password for "admin" (acc-admin)? Allowed only while it is the only account; the current session stays signed in and this machine then signs in automatically with sign out hidden.',
+    );
+    expect(clearPasswordFeedback('admin')).toBe(
+      'Password cleared for admin; this machine signs in automatically while it is the sole account and sign out is hidden.',
+    );
+  });
+
   it('blocks self and last-active-admin deletes with server-equivalent reasons', () => {
     const self = account('acc-1', 'admin', { is_admin: true });
     const other = account('acc-2', 'carol', { is_admin: true });
@@ -369,7 +435,7 @@ describe('admin-core create/edit/reset/delete rules', () => {
 });
 
 describe('admin-core audit normalization', () => {
-  it('trims account ids and validates the limit as a positive integer', () => {
+  it('trims account ids and validates the limit as a non-negative whole number', () => {
     expect(normalizeAuditQuery({ account_id: '  acc-1  ', limit: ' 25 ' })).toEqual({
       ok: true,
       params: { account_id: 'acc-1', limit: 25 },
@@ -390,14 +456,21 @@ describe('admin-core audit normalization', () => {
       ok: true,
       params: { limit: 10 },
     });
-    for (const bad of ['0', '-1', '1.5', 'abc', 'NaN']) {
+    // Server accepts 0 (treated as the default cap); UI forwards it.
+    expect(parseAuditLimit('0')).toEqual({ ok: true, value: 0 });
+    expect(parseAuditLimit(0)).toEqual({ ok: true, value: 0 });
+    expect(normalizeAuditQuery({ account_id: ' acc-1 ', limit: '0' })).toEqual({
+      ok: true,
+      params: { account_id: 'acc-1', limit: 0 },
+    });
+    for (const bad of ['-1', '-3', '1.5', 'abc', 'NaN']) {
       expect(parseAuditLimit(bad), bad).toEqual({
         ok: false,
-        error: 'Limit must be a positive whole number',
+        error: 'Limit must be a non-negative whole number',
       });
       expect(normalizeAuditQuery({ account_id: ' acc-1 ', limit: bad }), bad).toEqual({
         ok: false,
-        error: 'Limit must be a positive whole number',
+        error: 'Limit must be a non-negative whole number',
       });
     }
     expect(parseAuditLimit(null)).toEqual({ ok: true, value: undefined });

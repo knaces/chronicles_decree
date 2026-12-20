@@ -139,8 +139,14 @@ export const EDIT_GUARD_HINT =
 export const INVITATION_COPY_ONCE_WARNING =
   'Copy this invitation link now. It is shown only once and cannot be retrieved later; issue a new invite to generate a new link.';
 
-export function actorPasswordHelp(minLength: number = PASSWORD_MIN_LENGTH): string {
-  return `Set your admin password to add a user. Your admin account has no password. Adding a user requires setting your admin password now; you stay signed in and other sessions for your account are signed out. At least ${minLength} characters.`;
+export function actorPasswordHelp(
+  actorNeedsPassword: boolean,
+  minLength: number = PASSWORD_MIN_LENGTH,
+): string {
+  if (actorNeedsPassword) {
+    return `Set your admin password to add a user. Your admin account has no password. Adding a user requires setting your admin password now; you stay signed in and other sessions for your account are signed out. At least ${minLength} characters.`;
+  }
+  return `Required if your account has no password. Adding a user while your account has no password sets your admin password now; you stay signed in and other sessions for your account are signed out. Leave empty if your account already has a password. At least ${minLength} characters.`;
 }
 
 export function normalizeInviteBase(base: string | null | undefined): string {
@@ -210,7 +216,11 @@ export function accountStateTags(
   return [{ key: 'active', label: 'active', color: 'success' }];
 }
 
-/** Invitation actions require an inactive passwordless row and a passworded actor. */
+/**
+ * Invitation actions require an inactive passwordless row and an actor known
+ * to have a password; invites carry no actor_password, so unknown actor state
+ * stays gated (server authoritative conflict for passwordless actors).
+ */
 export function canIssueInvitation(
   account: Pick<Account, 'active' | 'has_password'>,
   actorHasPassword: boolean | null | undefined,
@@ -254,8 +264,10 @@ export interface CreateAccountForm {
 
 /**
  * UX validation matching server policy: active accounts need a password of
- * the minimum length; invited accounts ignore the password; adding any account
- * while the actor is passwordless requires actor_password in the same request.
+ * the minimum length; invited accounts ignore the password. actor_password is
+ * locally required only when the actor is known to be passwordless; unknown
+ * actor state may leave it empty (server authoritative) and a non-empty value
+ * still needs the minimum length. The field is omitted when empty.
  */
 export function validateCreateAccount(
   form: CreateAccountForm,
@@ -273,13 +285,14 @@ export function validateCreateAccount(
     if (form.actor_password.length < minLength) {
       return `Admin password must be at least ${minLength} characters.`;
     }
+  } else if (form.actor_password.length > 0 && form.actor_password.length < minLength) {
+    return `Admin password must be at least ${minLength} characters.`;
   }
   return null;
 }
 
 export function buildCreateAccountBody(
   form: CreateAccountForm,
-  actorNeedsPassword: boolean,
 ): CreateAccountRequestStrict {
   const body: CreateAccountRequestStrict = {
     username: form.username.trim(),
@@ -287,7 +300,7 @@ export function buildCreateAccountBody(
   };
   if (form.invite) body.invite = true;
   else body.password = form.password;
-  if (actorNeedsPassword) body.actor_password = form.actor_password;
+  if (form.actor_password.length > 0) body.actor_password = form.actor_password;
   return body;
 }
 
@@ -346,6 +359,45 @@ export function buildResetPasswordBody(
 
 export function resetPasswordFeedback(username: string): string {
   return `Password reset for ${username}; all sessions for that account were revoked.`;
+}
+
+// --- Clear password guards + payload ----------------------------------------
+
+/**
+ * Client-side mirror of the server clear_password guards (sole account row
+ * and password present). With one row the target is necessarily the acting
+ * admin, so sole-row covers the self/last-admin cases.
+ */
+export function clearPasswordBlockedReason(
+  account: Pick<Account, 'has_password'>,
+  accounts: readonly Pick<Account, 'id'>[],
+): string | null {
+  if (accounts.length !== 1) return 'Remove all other users before clearing the password';
+  if (!account.has_password) return 'Account has no password';
+  return null;
+}
+
+export function canClearAccountPassword(
+  account: Pick<Account, 'has_password'>,
+  accounts: readonly Pick<Account, 'id'>[],
+): boolean {
+  return clearPasswordBlockedReason(account, accounts) === null;
+}
+
+export function buildClearPasswordBody(
+  target: Pick<Account, 'revision'>,
+): UpdateAccountRequestStrict {
+  return { expected_revision: target.revision, clear_password: true };
+}
+
+export function clearPasswordConfirmMessage(
+  account: Pick<Account, 'id' | 'username'>,
+): string {
+  return `Clear the password for "${account.username}" (${account.id})? Allowed only while it is the only account; the current session stays signed in and this machine then signs in automatically with sign out hidden.`;
+}
+
+export function clearPasswordFeedback(username: string): string {
+  return `Password cleared for ${username}; this machine signs in automatically while it is the sole account and sign out is hidden.`;
 }
 
 // --- Delete account guards + copy -------------------------------------------
@@ -410,8 +462,8 @@ export function parseAuditLimit(limit: string | number | null | undefined): Audi
   const trimmed = String(limit ?? '').trim();
   if (trimmed.length === 0) return { ok: true, value: undefined };
   const value = Number(trimmed);
-  if (!Number.isInteger(value) || value <= 0) {
-    return { ok: false, error: 'Limit must be a positive whole number' };
+  if (!Number.isInteger(value) || value < 0) {
+    return { ok: false, error: 'Limit must be a non-negative whole number' };
   }
   return { ok: true, value };
 }

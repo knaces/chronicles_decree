@@ -446,33 +446,47 @@ func (m *Manager) DeleteNamespace(ctx context.Context, ui, namespace, scope stri
 	return count, nil
 }
 
-// DeleteScope removes every row with one scope across all UI ids and always
-// appends one scope_removed event even when zero rows existed.
-func (m *Manager) DeleteScope(ctx context.Context, scope string) (int64, error) {
+// DeleteScopeTx removes every row with one scope across all UI ids inside the
+// supplied transaction and always appends one scope_removed event even when
+// zero rows existed. It does not publish; callers publish after their
+// transaction commits.
+func (m *Manager) DeleteScopeTx(ctx context.Context, tx storage.Tx, scope string) (int64, error) {
 	scope = normalizeScope(scope)
 	if !ValidateScope(scope) {
 		return 0, apperr.Validation("invalid ui-state address", fmt.Sprintf("invalid scope %q", scope))
 	}
-	now := m.nowMilli()
+	res, err := tx.Exec(ctx, `DELETE FROM ui_state WHERE scope = ?`, scope)
+	if err != nil {
+		return 0, internalIfUnknown(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, internalIfUnknown(err)
+	}
+	if _, err := m.appendEventTx(ctx, tx, "scope_removed", "", "", "", scope, 0, m.nowMilli()); err != nil {
+		return 0, internalIfUnknown(err)
+	}
+	return n, nil
+}
+
+// DeleteScope removes every row with one scope across all UI ids and always
+// appends one scope_removed event even when zero rows existed.
+func (m *Manager) DeleteScope(ctx context.Context, scope string) (int64, error) {
 	var (
 		count    int64
 		eventSeq int64
 	)
 	err := m.db.Write(ctx, func(tx storage.Tx) error {
-		res, err := tx.Exec(ctx, `DELETE FROM ui_state WHERE scope = ?`, scope)
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		seq, err := m.appendEventTx(ctx, tx, "scope_removed", "", "", "", scope, 0, now)
+		n, err := m.DeleteScopeTx(ctx, tx, scope)
 		if err != nil {
 			return err
 		}
 		count = n
-		eventSeq = seq
+		nextSeq, err := feedNextSeqTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		eventSeq = nextSeq - 1
 		return nil
 	})
 	if err != nil {

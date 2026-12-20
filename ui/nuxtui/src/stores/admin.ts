@@ -262,7 +262,7 @@ export const useAdminStore = defineStore('admin', () => {
   }
 
   /** CAS PATCH /admin/accounts/{id}; echoes into the list slice then reloads. */
-  async function updateAccount(
+  async function patchAccount(
     id: string,
     body: UpdateAccountRequestStrict,
   ): Promise<StoreResult<Account>> {
@@ -276,6 +276,26 @@ export const useAdminStore = defineStore('admin', () => {
     }
     await loadAccounts(true);
     return result;
+  }
+
+  /** Account edit/reset password CAS PATCH; shares the echo/reload path. */
+  function updateAccount(
+    id: string,
+    body: UpdateAccountRequestStrict,
+  ): Promise<StoreResult<Account>> {
+    return patchAccount(id, body);
+  }
+
+  /**
+   * Clear an account password (`clear_password: true`, sole-account guard on
+   * the server); server keeps the session, so only the account slice reloads
+   * here and the view refreshes derived auth state.
+   */
+  function clearAccountPassword(
+    id: string,
+    body: UpdateAccountRequestStrict,
+  ): Promise<StoreResult<Account>> {
+    return patchAccount(id, body);
   }
 
   /** DELETE /admin/accounts/{id}; removes locally then reloads accounts. */
@@ -375,6 +395,7 @@ export const useAdminStore = defineStore('admin', () => {
     restoreBackup,
     createAccount,
     updateAccount,
+    clearAccountPassword,
     deleteAccount,
     createInvitation,
   };

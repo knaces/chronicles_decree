@@ -24,7 +24,7 @@
 ## Caps and cleanup
 
 - Caps per UI and profile: maximum rows and maximum bytes per UI (checked inside the write transaction; rollback on failure), row cap (413 with caps), limits advertised in read responses.
-- Entity-scope cleanup: deleting a chat/entity removes its scope rows across UIs in the same logical operation and emits `scope_removed`; the chat delete hook clears scope `chat:<id>` before the registry CAS and a retry after hook failure re-emits `scope_removed` idempotently; profile reset clears all UI-state rows (see configuration).
+- Entity-scope cleanup: deleting a chat/entity removes its scope rows across UIs and emits one `scope_removed` event even when zero rows exist; chat delete invokes `DeleteScopeTx` inside the profile registry delete transaction after the registry CAS `DELETE` succeeds (`DeleteChatTx` hook), so rows and event commit atomically with the chat deletion and a hook failure rolls back the registry row retryably; `AfterDeleteChat` calls `PublishChanged` after commit; `DeleteScopeTx` never publishes itself, while `DeleteScope` runs it in its own write transaction and publishes the event seq after commit; profile reset clears all UI-state rows (see configuration).
 - UI folders are not a server concept; removing a UI build does not delete rows (re-adoption keeps data); reset is explicit.
 
 ## Change feed

@@ -1,6 +1,9 @@
 // Seeded in-memory state for the dev-only mock API (ui/nuxtui/scripts).
 // Tooling only: never imported by src/. Shapes follow the server HTTP
 // contract (snake_case, int64 unix-ms timestamps, integer revisions).
+// `authTokens` (mock signed-token registry keyed by opaque token) and
+// `authThrottle` (verification limit entries keyed `action|account|ip`) are
+// recreated by resetMockState like the rest of the mock state.
 
 import { makePngBuffer, deepMerge, identityDateCode, identityFormatDate } from './mock-util.mjs';
 import { defaultsSnapshot, schemaValueError, validateProfileValues } from './mock-contract.mjs';
@@ -1096,6 +1099,8 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     clockMs: Math.max(Date.now() + 1000, BASE + (t + 10) * 1000),
     accounts,
     sessions: [],
+    authTokens: new Map(),
+    authThrottle: new Map(),
     signingKeys,
     activeSigningKeyId: 'key1',
     invitations: [],

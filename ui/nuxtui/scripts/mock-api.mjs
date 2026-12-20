@@ -2,10 +2,16 @@
 // Tooling only: never imported by src/. Wired into Vite dev/preview via
 // mockApiPlugin() and into scripts/mock-server.mjs via createMockHandler().
 // Requests/responses are decoded/validated against the generated contract.
-// Parity notes: ui-state PUT mirrors Go int64 revision/schema_version decode
-// (zero-value create; lexical floats rejected); chat DELETE mirrors server
-// live-action guard, chat scope removal (`scope_removed` always emitted), and
-// chat job/stream/action cleanup.
+// Parity notes: contract requests mirror Go zero-value decoding for omitted or
+// null non-pointer fields plus Go-style unknown-field/type detail wording;
+// ui-state PUT mirrors Go int64 revision/schema_version decode (zero-value
+// create; lexical floats rejected); chat DELETE mirrors server live-action
+// guard, chat scope removal (`scope_removed` always emitted), and chat
+// job/stream/action cleanup; auth mirrors per-action throttling
+// (`auth.throttle.*`, action|account|ip keys, 429 throttled + retry_after +
+// Retry-After), token-registry sessions with transparent refresh rotation,
+// generation/grace replay + reuse revocation, validations, audit details, and
+// admin/account ordering (origin check precedes dispatch).
 
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -162,6 +168,14 @@ function forbidden(message) {
   return new HttpError(403, 'forbidden', message);
 }
 
+function unauthorized(message) {
+  return new HttpError(401, 'unauthorized', message);
+}
+
+function stepUpRequired() {
+  return new HttpError(403, 'step_up_required', 'session signals changed; password step-up required');
+}
+
 function ok(body, status = 200) {
   return { status, body };
 }
@@ -294,7 +308,10 @@ function tryAutoEnter(ctx) {
   const account = state.accounts[0];
   if (!solePasswordlessAdmin(account)) return null;
   const session = createSessionFamily(account, ctx);
-  addAudit(account.id, 'auto_enter', { family_id: session.id });
+  const detail = { family_id: session.id };
+  const prefix = requestIpPrefix(ctx.req);
+  if (prefix !== '') detail.ip_prefix = prefix;
+  addAudit(account.id, 'auto_enter', detail);
   setSessionCookies(ctx, session);
   ctx.auth = { session, account };
   return ctx.auth;
@@ -349,6 +366,163 @@ function routeAccess(route) {
   if (PUBLIC_ROUTES.has(route.id)) return 'public';
   if (route.id.startsWith('admin.')) return 'admin';
   return 'session';
+}
+
+// --- Auth policy, throttle, and signed-token registry ------------------------
+// Mirrors server/internal/auth: policy values come from the effective
+// application config (`auth.*`, defaults 15m access / 30d refresh / 30s grace /
+// 72h invite / 8 password min / 5 attempts per 300s with 900s lockout), the
+// throttle keys `action|account|ip` and keeps Allow/RecordFailure/Reset
+// semantics, and sessions issue tokens recorded with kid/sub/fam/dev/gen/iat/exp
+// (the dev mock's equivalent of HMAC-signed family tokens).
+
+const THROTTLE_PRUNE_THRESHOLD = 1024;
+
+function authPolicyConfig() {
+  const values = applicationConfigValues(state.systemConfig?.values ?? {});
+  const pick = (path, def, { allowZero = false } = {}) => {
+    const raw = getPath(values, path);
+    if (typeof raw === 'number' && Number.isInteger(raw) && (raw > 0 || (allowZero && raw === 0))) {
+      return raw;
+    }
+    return def;
+  };
+  return {
+    accessTtlMs: pick('auth.access_ttl_seconds', 15 * 60) * 1000,
+    refreshTtlMs: pick('auth.refresh_ttl_seconds', 30 * 86400) * 1000,
+    graceMs: pick('auth.refresh_grace_seconds', 30, { allowZero: true }) * 1000,
+    inviteTtlMs: pick('auth.invite_ttl_seconds', 72 * 3600) * 1000,
+    passwordMin: pick('auth.password_min_length', 8),
+    throttle: {
+      maxAttempts: pick('auth.throttle.max_attempts', 5),
+      windowMs: pick('auth.throttle.window_seconds', 300) * 1000,
+      lockoutMs: pick('auth.throttle.lockout_seconds', 900) * 1000,
+    },
+  };
+}
+
+// Bare loopback placeholder for throttle keys when the mock request has no
+// socket/remote address (dev HTTP requests map loopback here; server keys use
+// the bare remote IP).
+function requestClientIp(req) {
+  let addr = String(req.socket?.remoteAddress ?? '').trim();
+  if (addr.startsWith('::ffff:')) addr = addr.slice(7);
+  if (!addr || addr === 'localhost' || addr === '::1') return '127.0.0.1';
+  return addr;
+}
+
+function throttleKey(action, account, ip) {
+  return `${action}|${account}|${ip}`;
+}
+
+function throttleAllow(key) {
+  const entries = state.authThrottle;
+  const entry = entries.get(key);
+  if (!entry) return;
+  const now = Date.now();
+  if (entry.lockedUntil !== 0 && now < entry.lockedUntil) {
+    let retryAfter = Math.ceil((entry.lockedUntil - now) / 1000);
+    if (retryAfter < 1) retryAfter = 1;
+    throw new HttpError(429, 'throttled', 'too many attempts; try again later', {
+      retry_after: retryAfter,
+    });
+  }
+  const policy = authPolicyConfig().throttle;
+  if (
+    entry.lockedUntil !== 0 ||
+    (entry.windowStart !== 0 && now - entry.windowStart >= policy.windowMs)
+  ) {
+    entries.delete(key);
+  }
+}
+
+function throttleRecordFailure(key) {
+  const policy = authPolicyConfig().throttle;
+  const entries = state.authThrottle;
+  const now = Date.now();
+  let entry = entries.get(key);
+  if (!entry) {
+    entry = { attempts: 0, windowStart: 0, lockedUntil: 0 };
+    entries.set(key, entry);
+    if (entries.size > THROTTLE_PRUNE_THRESHOLD) throttlePruneLocked(entries, now, policy);
+  }
+  if (entry.lockedUntil !== 0) {
+    if (now < entry.lockedUntil) return;
+    entry.attempts = 0;
+    entry.windowStart = 0;
+    entry.lockedUntil = 0;
+  }
+  if (entry.windowStart === 0 || now - entry.windowStart >= policy.windowMs) {
+    entry.windowStart = now;
+    entry.attempts = 0;
+  }
+  entry.attempts += 1;
+  if (entry.attempts >= policy.maxAttempts) {
+    entry.attempts = 0;
+    entry.windowStart = 0;
+    entry.lockedUntil = now + policy.lockoutMs;
+  }
+}
+
+function throttleReset(key) {
+  state.authThrottle.delete(key);
+}
+
+function throttlePruneLocked(entries, now, policy) {
+  for (const [key, entry] of [...entries.entries()]) {
+    if (entry.lockedUntil !== 0) {
+      if (now >= entry.lockedUntil) entries.delete(key);
+      continue;
+    }
+    if (entry.windowStart !== 0 && now - entry.windowStart >= policy.windowMs) entries.delete(key);
+  }
+  if (entries.size <= THROTTLE_PRUNE_THRESHOLD) return;
+  const ages = [...entries.entries()].map(([key, entry]) => {
+    let at = entry.windowStart;
+    if (entry.lockedUntil !== 0 && (at === 0 || entry.lockedUntil < at)) at = entry.lockedUntil;
+    return { key, at };
+  });
+  ages.sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const excess = entries.size - THROTTLE_PRUNE_THRESHOLD;
+  for (let i = 0; i < excess && i < ages.length; i += 1) entries.delete(ages[i].key);
+}
+
+function registerAccessToken(session, now, ttlMs) {
+  const token = randomHex(20);
+  const exp = now + ttlMs;
+  state.authTokens.set(token, {
+    type: 'access',
+    kid: session.signing_key_id,
+    sub: session.account_id,
+    fam: session.id,
+    dev: session.device_id,
+    gen: session.generation,
+    iat: now,
+    exp,
+  });
+  session.access_token = token;
+  session.access_expires_at = exp;
+  return token;
+}
+
+function registerRefreshToken(session, now, exp) {
+  const token = randomHex(24);
+  state.authTokens.set(token, {
+    type: 'refresh',
+    kid: session.signing_key_id,
+    sub: session.account_id,
+    fam: session.id,
+    dev: session.device_id,
+    gen: session.generation,
+    iat: session.issued_at ?? now,
+    exp,
+  });
+  session.refresh_token = token;
+  return token;
+}
+
+function sha256Hex(value) {
+  return createHash('sha256').update(value).digest('hex');
 }
 
 function accountDto(account) {
@@ -440,72 +614,222 @@ function sessionSignalDrift(session, req) {
 }
 
 function createSessionFamily(account, ctx) {
-  const now = tick();
+  const policy = authPolicyConfig();
+  const now = Date.now();
+  const stamp = tick();
   const deviceId = randomHex(12);
-  const uaHash = requestUserAgentHash(ctx.req);
+  const expiresAt = now + policy.refreshTtlMs;
   const session = {
     id: allocId('s'),
     account_id: account.id,
     device_id: deviceId,
     signing_key_id: state.activeSigningKeyId,
     generation: 1,
-    access_token: randomHex(20),
-    refresh_token: randomHex(24),
-    prev_refresh_token: '',
-    bound_user_agent_hash: uaHash,
+    access_token: '',
+    refresh_token: '',
+    bound_user_agent_hash: requestUserAgentHash(ctx.req),
     bound_ip_prefix: requestIpPrefix(ctx.req),
-    issued_at: now,
-    access_expires_at: now + 15 * 60 * 1000,
-    refresh_expires_at: now + 30 * 86400 * 1000,
-    expires_at: now + 30 * 86400 * 1000,
+    issued_at: stamp,
+    access_expires_at: now + policy.accessTtlMs,
+    refresh_expires_at: expiresAt,
+    expires_at: expiresAt,
     grace_until: 0,
-    step_up_at: 0,
+    step_up_at: stamp,
     revoked_at: 0,
-    created_at: now,
-    updated_at: now,
+    created_at: stamp,
+    updated_at: stamp,
     revision: 1,
   };
   state.sessions.push(session);
+  registerAccessToken(session, now, policy.accessTtlMs);
+  registerRefreshToken(session, now, expiresAt);
   return session;
 }
 
-// Resolve the caller's access cookies. Signal drift (UA hash / IP prefix) is a
-// soft verdict: it throws 403 step_up_required unless allowDrift (step-up and
-// status routes rebind/report it); the sole passwordless admin is waived.
-function resolveSession(ctx, { allowInvalid = false, allowDrift = false } = {}) {
-  const access = ctx.cookies.cd_access;
-  if (!access) return null;
-  const session = state.sessions.find((s) => s.access_token === access);
-  if (!session || session.revoked_at !== 0) {
-    if (allowInvalid) return null;
-    throw new HttpError(401, 'unauthorized', 'invalid or expired access token');
+// Resolves an access token against the token registry and its session family.
+// Mirrors auth.Manager.ResolveSession: invalid/expired token -> invalid or
+// expired access token; missing/mismatched family -> invalid session; revoked
+// family -> session has been revoked; device mismatch/inactive account ->
+// forbidden; signal drift is returned as stepUpRequired (waived for the sole
+// passwordless admin).
+function resolveSessionTokens(accessToken, deviceOverride, ctx) {
+  const now = Date.now();
+  const rec = state.authTokens.get(accessToken);
+  if (!rec || rec.type !== 'access' || now >= rec.exp || !rec.sub || !rec.fam || rec.gen < 1) {
+    throw unauthorized('invalid or expired access token');
   }
-  if (Date.now() > session.access_expires_at) {
-    if (allowInvalid) return null;
-    throw new HttpError(401, 'unauthorized', 'invalid or expired access token');
+  const session = state.sessions.find((s) => s.id === rec.fam);
+  if (!session) throw unauthorized('invalid session');
+  if (session.revoked_at !== 0) throw unauthorized('session has been revoked');
+  if (rec.sub !== session.account_id || rec.kid !== session.signing_key_id) {
+    throw unauthorized('invalid session');
   }
-  const account = state.accounts.find((a) => a.id === session.account_id);
-  if (!account) {
-    if (allowInvalid) return null;
-    throw new HttpError(401, 'unauthorized', 'invalid session');
-  }
-  const device = ctx.cookies.cd_device ?? '';
-  if (device !== session.device_id) {
-    if (allowInvalid) return null;
+  const device = deviceOverride !== undefined ? deviceOverride : (ctx.cookies.cd_device ?? '');
+  if (
+    session.device_id !== '' &&
+    (rec.dev !== session.device_id || device === '' || device !== session.device_id)
+  ) {
     throw forbidden('device mismatch');
   }
-  if (!account.active) {
-    if (allowInvalid) return null;
-    throw forbidden('account is inactive');
-  }
+  const account = state.accounts.find((a) => a.id === session.account_id);
+  if (!account) throw unauthorized('invalid session');
+  if (account.active === false) throw forbidden('account is inactive');
   let stepUpRequired = sessionSignalDrift(session, ctx.req);
   if (stepUpRequired && account.has_password !== true && solePasswordlessAdmin(account)) {
     stepUpRequired = false;
   }
-  if (stepUpRequired && !allowDrift) {
-    throw new HttpError(403, 'step_up_required', 'session signals changed; password step-up required');
-  }
   return { session, account, stepUpRequired };
+}
+
+function resolveSession(ctx) {
+  const access = ctx.cookies.cd_access;
+  if (!access) return null;
+  return resolveSessionTokens(access, undefined, ctx);
+}
+
+// Mirrors auth.Manager.Refresh: valid current generation rotates in place
+// (generation+1, slid refresh expiry, grace window, new access+refresh tokens);
+// previous generation inside grace re-mints a fresh access token/expiry while
+// keeping the winning refresh credential; stale-generation/post-grace reuse,
+// device mismatch, inactive account, or family/account mismatch revokes the
+// family; random/expired tokens fail without revoking.
+function refreshSessionTokens(refreshToken, callerDeviceId, ctx) {
+  const now = Date.now();
+  const rec = refreshToken ? state.authTokens.get(refreshToken) : null;
+  if (!rec || rec.type !== 'refresh' || now >= rec.exp || !rec.sub || !rec.fam || rec.gen < 1) {
+    throw unauthorized('invalid or expired refresh token');
+  }
+  const session = state.sessions.find((s) => s.id === rec.fam);
+  if (!session) throw unauthorized('invalid session');
+  if (session.revoked_at !== 0) throw unauthorized('session has been revoked');
+  if (rec.sub !== session.account_id || rec.kid !== session.signing_key_id) {
+    revokeSessionFamily(session);
+    throw unauthorized('invalid session');
+  }
+  if (
+    session.device_id !== '' &&
+    (rec.dev !== session.device_id || callerDeviceId === '' || callerDeviceId !== session.device_id)
+  ) {
+    revokeSessionFamily(session);
+    throw forbidden('device mismatch');
+  }
+  const account = state.accounts.find((a) => a.id === session.account_id);
+  if (!account) {
+    revokeSessionFamily(session);
+    throw unauthorized('invalid session');
+  }
+  if (account.active === false) {
+    revokeSessionFamily(session);
+    throw forbidden('account is inactive');
+  }
+  const policy = authPolicyConfig();
+  if (rec.gen === session.generation && refreshToken === session.refresh_token) {
+    const stamp = tick();
+    session.generation += 1;
+    session.expires_at = now + policy.refreshTtlMs;
+    session.refresh_expires_at = session.expires_at;
+    session.grace_until = policy.graceMs > 0 ? now + policy.graceMs : 0;
+    session.updated_at = stamp;
+    session.revision += 1;
+    registerAccessToken(session, now, policy.accessTtlMs);
+    registerRefreshToken(session, now, session.expires_at);
+    return { session, account };
+  }
+  if (rec.gen === session.generation - 1 && session.grace_until !== 0 && now < session.grace_until) {
+    registerAccessToken(session, now, policy.accessTtlMs);
+    return { session, account };
+  }
+  revokeSessionFamily(session);
+  throw unauthorized('refresh token is no longer valid');
+}
+
+// Edge viaRefresh: rotate through the refresh cookie, write the replacement
+// cookies, then resolve the new access token (drift reported as stepUpRequired).
+function viaRefresh(ctx) {
+  const result = refreshSessionTokens(
+    ctx.cookies.cd_refresh ?? '',
+    ctx.cookies.cd_device ?? '',
+    ctx,
+  );
+  setSessionCookies(ctx, result.session);
+  return resolveSessionTokens(result.session.access_token, result.session.device_id, ctx);
+}
+
+// Edge authenticate for session/admin routes: access cookie first (hard verdicts
+// propagate), Unauthorized falls back to the refresh cookie (which clears
+// cookies on refresh failure); absent refresh keeps the original error.
+function authenticateRequest(ctx, allowSignalDrift) {
+  const access = ctx.cookies.cd_access ?? '';
+  const hadAccess = access !== '';
+  if (hadAccess) {
+    try {
+      const resolved = resolveSession(ctx);
+      if (resolved) {
+        if (resolved.stepUpRequired && !allowSignalDrift) throw stepUpRequired();
+        return resolved;
+      }
+    } catch (error) {
+      if (!(error instanceof HttpError) || error.status !== 401) throw error;
+    }
+  }
+  const refreshToken = ctx.cookies.cd_refresh ?? '';
+  if (!refreshToken) {
+    if (hadAccess) throw unauthorized('invalid or expired access token');
+    throw unauthorized('authentication required');
+  }
+  let resolved;
+  try {
+    resolved = viaRefresh(ctx);
+  } catch (error) {
+    clearSessionCookies(ctx);
+    throw error;
+  }
+  if (resolved.stepUpRequired && !allowSignalDrift) throw stepUpRequired();
+  return resolved;
+}
+
+// Edge tryStatusSession for GET /auth/status: valid access resolves (drift
+// reports step-up); an Unauthorized access verdict falls back to the refresh
+// cookie; hard credential verdicts stay anonymous; failed refresh stays
+// anonymous without clearing cookies.
+function tryStatusSession(ctx) {
+  const access = ctx.cookies.cd_access ?? '';
+  if (access !== '') {
+    try {
+      const resolved = resolveSession(ctx);
+      if (resolved) {
+        if (resolved.stepUpRequired) {
+          ctx.stepUpRequired = true;
+          return;
+        }
+        ctx.auth = resolved;
+        return;
+      }
+    } catch (error) {
+      if (!(error instanceof HttpError) || error.status !== 401) return;
+    }
+  }
+  if (!ctx.cookies.cd_refresh) return;
+  let resolved;
+  try {
+    resolved = viaRefresh(ctx);
+  } catch {
+    return;
+  }
+  if (resolved.stepUpRequired) {
+    ctx.stepUpRequired = true;
+    return;
+  }
+  ctx.auth = resolved;
+}
+
+function tryPublicAuthenticate(ctx) {
+  try {
+    const resolved = resolveSession(ctx);
+    ctx.auth = resolved && !resolved.stepUpRequired ? resolved : null;
+  } catch {
+    ctx.auth = null;
+  }
 }
 
 function revokeSessionFamily(session) {
@@ -539,20 +863,30 @@ function addAudit(accountId, event, detail = {}) {
   return entry;
 }
 
+// Mirrors auth.validateUsername: trim + lowercase, required, Go len bytes
+// <= 128, only Unicode control characters rejected (spaces/Unicode allowed);
+// messages/details match apperr.Validation.
 function validateUsername(raw) {
   const username = String(raw ?? '').trim().toLowerCase();
-  if (!username) throw bad('invalid username', 'username is required');
-  if (username.length > 64) throw bad('invalid username', 'username is too long');
-  if (!/^[a-z0-9][a-z0-9._-]*$/.test(username)) {
-    throw bad('invalid username', 'username contains invalid characters');
+  if (!username) throw bad('username is required', 'username');
+  if (Buffer.byteLength(username, 'utf8') > 128) throw bad('username is too long', 'username');
+  for (const ch of username) {
+    const cp = ch.codePointAt(0);
+    if (cp <= 0x1f || (cp >= 0x7f && cp <= 0x9f)) {
+      throw bad('username contains invalid characters', 'username');
+    }
   }
   return username;
 }
 
+// Mirrors auth.validatePasswordField: minimum counts Unicode runes (Go
+// utf8.RuneCountInString), message always names "password", detail is the
+// request field name (password or actor_password).
 function validatePassword(raw, field = 'password') {
   const password = String(raw ?? '');
-  if (password.length < 8) {
-    throw bad('invalid password', `${field} must be at least 8 characters`);
+  const min = authPolicyConfig().passwordMin;
+  if ([...password].length < min) {
+    throw bad(`password must be at least ${min} characters`, field);
   }
   return password;
 }
@@ -1253,6 +1587,8 @@ handlers['auth.setup'] = (ctx) => {
 
 handlers['auth.login'] = (ctx) => {
   const username = String(ctx.body.username ?? '').trim().toLowerCase();
+  const key = throttleKey('login', username, requestClientIp(ctx.req));
+  throttleAllow(key);
   const account = findAccountByUsername(username);
   if (
     !account ||
@@ -1260,83 +1596,50 @@ handlers['auth.login'] = (ctx) => {
     !account.has_password ||
     account.password !== ctx.body.password
   ) {
-    addAudit('', 'login_failed', { username });
-    throw new HttpError(401, 'unauthorized', 'invalid username or password');
+    throttleRecordFailure(key);
+    const detail = { reason: 'invalid_credentials' };
+    const prefix = requestIpPrefix(ctx.req);
+    if (prefix !== '') detail.ip_prefix = prefix;
+    addAudit('', 'login_failed', detail);
+    throw unauthorized('invalid username or password');
   }
   const session = createSessionFamily(account, ctx);
-  addAudit(account.id, 'login', { family_id: session.id });
+  const detail = { family_id: session.id };
+  const prefix = requestIpPrefix(ctx.req);
+  if (prefix !== '') detail.ip_prefix = prefix;
+  addAudit(account.id, 'login', detail);
   setSessionCookies(ctx, session);
+  throttleReset(key);
   return ok(sessionResponseDto(session, account));
 };
 
 handlers['auth.refresh'] = (ctx) => {
   const refreshToken = ctx.cookies.cd_refresh ?? '';
-  const deviceId = ctx.cookies.cd_device ?? '';
   if (!refreshToken) {
     clearSessionCookies(ctx);
-    throw new HttpError(401, 'unauthorized', 'refresh token is required');
+    throw unauthorized('refresh token is required');
   }
-  const session =
-    state.sessions.find((s) => s.refresh_token === refreshToken) ??
-    state.sessions.find((s) => s.prev_refresh_token && s.prev_refresh_token === refreshToken);
-  if (!session) {
+  let result;
+  try {
+    result = refreshSessionTokens(refreshToken, ctx.cookies.cd_device ?? '', ctx);
+  } catch (error) {
     clearSessionCookies(ctx);
-    throw new HttpError(401, 'unauthorized', 'invalid or expired refresh token');
+    throw error;
   }
-  if (session.revoked_at !== 0) {
-    clearSessionCookies(ctx);
-    throw new HttpError(401, 'unauthorized', 'session has been revoked');
-  }
-  const account = state.accounts.find((a) => a.id === session.account_id);
-  if (!account) {
-    revokeSessionFamily(session);
-    clearSessionCookies(ctx);
-    throw new HttpError(401, 'unauthorized', 'invalid session');
-  }
-  if (deviceId !== session.device_id) {
-    revokeSessionFamily(session);
-    clearSessionCookies(ctx);
-    throw new HttpError(403, 'forbidden', 'device mismatch');
-  }
-  if (!account.active) {
-    revokeSessionFamily(session);
-    clearSessionCookies(ctx);
-    throw new HttpError(403, 'forbidden', 'account is inactive');
-  }
-  const now = Date.now();
-  if (session.refresh_token === refreshToken) {
-    session.prev_refresh_token = session.refresh_token;
-    session.generation += 1;
-    session.access_token = randomHex(20);
-    session.refresh_token = randomHex(24);
-    session.issued_at = now;
-    session.access_expires_at = now + 15 * 60 * 1000;
-    session.refresh_expires_at = now + 30 * 86400 * 1000;
-    session.expires_at = session.refresh_expires_at;
-    session.grace_until = now + 30000;
-    session.updated_at = tick();
-    session.revision += 1;
-    setSessionCookies(ctx, session);
-    return ok(sessionResponseDto(session, account));
-  }
-  if (session.prev_refresh_token === refreshToken && now < session.grace_until) {
-    setSessionCookies(ctx, session);
-    return ok(sessionResponseDto(session, account));
-  }
-  revokeSessionFamily(session);
-  clearSessionCookies(ctx);
-  throw new HttpError(401, 'unauthorized', 'refresh token is no longer valid');
+  setSessionCookies(ctx, result.session);
+  return ok(sessionResponseDto(result.session, result.account));
 };
 
 handlers['auth.logout'] = (ctx) => {
   const refreshToken = ctx.cookies.cd_refresh ?? '';
   if (refreshToken) {
-    const session = state.sessions.find(
-      (s) => s.refresh_token === refreshToken || s.prev_refresh_token === refreshToken,
-    );
-    if (session && session.revoked_at === 0) {
-      revokeSessionFamily(session);
-      addAudit(session.account_id, 'logout', { family_id: session.id });
+    const rec = state.authTokens.get(refreshToken);
+    if (rec && rec.type === 'refresh') {
+      const session = state.sessions.find((s) => s.id === rec.fam);
+      if (session && session.revoked_at === 0) {
+        revokeSessionFamily(session);
+        addAudit(session.account_id, 'logout', { family_id: session.id });
+      }
     }
   }
   clearSessionCookies(ctx);
@@ -1344,33 +1647,47 @@ handlers['auth.logout'] = (ctx) => {
 };
 
 handlers['invitations.accept'] = (ctx) => {
-  const token = String(ctx.body.token ?? '').trim();
-  const invitation = token ? state.invitations.find((i) => i.token === token) : null;
-  if (!invitation) throw new HttpError(401, 'unauthorized', 'invitation is invalid or expired');
-  if (invitation.accepted_at !== 0) throw new HttpError(401, 'unauthorized', 'invitation has already been used');
-  if (Date.now() >= invitation.expires_at) throw new HttpError(401, 'unauthorized', 'invitation has expired');
-  const account = state.accounts.find((a) => a.id === invitation.account_id);
-  if (!account) throw new HttpError(401, 'unauthorized', 'invitation is invalid or expired');
-  const password = validatePassword(ctx.body.password);
-  if (account.has_password) {
-    throw conflict('account already has a password');
+  // Token is looked up raw (no trim): whitespace-padded or unknown tokens fail
+  // lookup. Allow runs after token resolution (keyed by account or token-hash
+  // prefix + ip); any failure after Allow is counted and success resets.
+  const token = String(ctx.body.token ?? '');
+  if (token.trim() === '') throw unauthorized('invitation is invalid or expired');
+  const tokenHash = sha256Hex(token);
+  const invitation = state.invitations.find((i) => i.token === token) ?? null;
+  const key = invitation
+    ? throttleKey('accept_invitation', invitation.account_id, requestClientIp(ctx.req))
+    : throttleKey('accept_invitation', `token:${tokenHash.slice(0, 16)}`, requestClientIp(ctx.req));
+  throttleAllow(key);
+  try {
+    if (!invitation) throw unauthorized('invitation is invalid or expired');
+    // Password validation precedes stale/used invite state checks (400 beats 401).
+    const password = validatePassword(ctx.body.password);
+    if (invitation.accepted_at !== 0) throw unauthorized('invitation has already been used');
+    if (Date.now() >= invitation.expires_at) throw unauthorized('invitation has expired');
+    const account = state.accounts.find((a) => a.id === invitation.account_id);
+    if (!account) throw unauthorized('invitation is invalid or expired');
+    if (account.has_password) throw conflict('account already has a password');
+    if (state.accounts.some((a) => a.id !== account.id && a.active && !a.has_password)) {
+      throw conflict('cannot activate account while another active account has no password', accountDto(account));
+    }
+    const now = tick();
+    account.password = password;
+    account.has_password = true;
+    account.active = true;
+    account.updated_at = now;
+    account.revision += 1;
+    invitation.accepted_at = now;
+    invitation.updated_at = now;
+    invitation.revision = (invitation.revision ?? 0) + 1;
+    const session = createSessionFamily(account, ctx);
+    addAudit(account.id, 'invitation_accepted', { family_id: session.id });
+    setSessionCookies(ctx, session);
+    throttleReset(key);
+    return ok(sessionResponseDto(session, account));
+  } catch (error) {
+    throttleRecordFailure(key);
+    throw error;
   }
-  if (state.accounts.some((a) => a.id !== account.id && a.active && !a.has_password)) {
-    throw conflict('cannot activate account while another active account has no password', accountDto(account));
-  }
-  const now = tick();
-  account.password = password;
-  account.has_password = true;
-  account.active = true;
-  account.updated_at = now;
-  account.revision += 1;
-  invitation.accepted_at = now;
-  invitation.updated_at = now;
-  invitation.revision = (invitation.revision ?? 0) + 1;
-  const session = createSessionFamily(account, ctx);
-  addAudit(account.id, 'invitation_accepted', { invitation_id: invitation.id, family_id: session.id });
-  setSessionCookies(ctx, session);
-  return ok(sessionResponseDto(session, account));
 };
 
 handlers['auth.stepUp'] = (ctx) => {
@@ -1378,11 +1695,17 @@ handlers['auth.stepUp'] = (ctx) => {
   let waived = false;
   if (account.has_password !== true) {
     if (!solePasswordlessAdmin(account)) {
-      throw new HttpError(401, 'unauthorized', 'account has no password');
+      throw unauthorized('account has no password');
     }
     waived = true;
-  } else if (account.password !== ctx.body.password) {
-    throw new HttpError(401, 'unauthorized', 'invalid password');
+  }
+  const key = throttleKey('step_up', account.id, requestClientIp(ctx.req));
+  if (!waived) {
+    throttleAllow(key);
+    if (account.password !== ctx.body.password) {
+      throttleRecordFailure(key);
+      throw unauthorized('invalid password');
+    }
   }
   const now = tick();
   session.step_up_at = now;
@@ -1393,6 +1716,7 @@ handlers['auth.stepUp'] = (ctx) => {
   const detail = { family_id: session.id };
   if (waived) detail.waived = true;
   addAudit(account.id, 'step_up', detail);
+  if (!waived) throttleReset(key);
   return ok({ step_up: true });
 };
 
@@ -1400,17 +1724,22 @@ handlers['account.get'] = (ctx) => ok({ account: accountDto(ctx.auth.account) })
 
 handlers['account.password.change'] = (ctx) => {
   const { account } = ctx.auth;
+  const key = throttleKey('change_password', account.id, requestClientIp(ctx.req));
+  throttleAllow(key);
+  // Short/invalid new passwords fail validation without counting toward the
+  // current-password throttle (Allow already passed, no RecordFailure).
   const next = validatePassword(ctx.body.new_password);
   let initialSet = false;
   if (!account.has_password) {
     if (!solePasswordlessAdmin(account)) {
-      throw new HttpError(401, 'unauthorized', 'account has no password');
+      throw unauthorized('account has no password');
     }
     initialSet = true;
   }
   if (account.active === false) throw forbidden('account is inactive');
   if (!initialSet && account.password !== ctx.body.current_password) {
-    throw new HttpError(401, 'unauthorized', 'current password is incorrect');
+    throttleRecordFailure(key);
+    throw unauthorized('current password is incorrect');
   }
   account.password = next;
   account.has_password = true;
@@ -1418,20 +1747,26 @@ handlers['account.password.change'] = (ctx) => {
   account.revision += 1;
   const revoked = revokeAllAccountSessions(account.id);
   addAudit(account.id, 'password_changed', { families_revoked: revoked });
+  throttleReset(key);
   clearSessionCookies(ctx);
   return empty();
 };
 
 handlers['account.password.clear'] = (ctx) => {
   const { account } = ctx.auth;
+  if (account.active === false) throw forbidden('account is inactive');
+  // Sole-account/no-password guards run before the throttle Allow.
   if (state.accounts.length !== 1) {
     throw conflict('remove all other users before clearing the password', accountDto(account));
   }
   if (!account.has_password) {
     throw conflict('account has no password', accountDto(account));
   }
+  const key = throttleKey('clear_password', account.id, requestClientIp(ctx.req));
+  throttleAllow(key);
   if (account.password !== ctx.body.current_password) {
-    throw new HttpError(401, 'unauthorized', 'current password is incorrect');
+    throttleRecordFailure(key);
+    throw unauthorized('current password is incorrect');
   }
   const now = tick();
   account.password = '';
@@ -1439,6 +1774,7 @@ handlers['account.password.clear'] = (ctx) => {
   account.updated_at = now;
   account.revision += 1;
   addAudit(account.id, 'password_cleared', { self: true, family_id: ctx.auth.session.id });
+  throttleReset(key);
   return empty();
 };
 
@@ -1446,7 +1782,7 @@ handlers['account.sessions.list'] = (ctx) => {
   const { account, session } = ctx.auth;
   const sessions = state.sessions
     .filter((s) => s.account_id === account.id)
-    .sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
     .map((s) => sessionInfoDto(s, session.id));
   return ok({ sessions, current_family_id: session.id });
 };
@@ -1564,25 +1900,26 @@ handlers['admin.accounts.create'] = (ctx) => {
 
 handlers['admin.accounts.update'] = (ctx) => {
   const b = ctx.body;
-  const target = state.accounts.find((a) => a.id === ctx.params.id);
-  if (!target) throw notFound('account not found');
+  // Server order: body validation (clear_password mutex, username, password)
+  // before actor/target lookup; clear-password and last-admin guards run before
+  // the unique-username conflict during CAS.
   const passwordProvided = b.password !== undefined && b.password !== null;
   const clearPassword = b.clear_password === true;
   if (clearPassword && passwordProvided) {
     throw bad('clear_password is mutually exclusive with password', 'clear_password');
   }
-  let nextUsername = target.username;
-  if (b.username !== undefined && b.username !== null) {
-    nextUsername = validateUsername(b.username);
-  }
-  let nextPassword = target.password;
-  const passwordChanged = passwordProvided;
-  if (passwordChanged) nextPassword = validatePassword(b.password);
+  const usernameProvided = b.username !== undefined && b.username !== null;
+  const nextUsername = usernameProvided ? validateUsername(b.username) : '';
+  const parsedPassword = passwordProvided ? validatePassword(b.password) : '';
+  const actor = state.accounts.find((a) => a.id === ctx.auth.account.id) ?? ctx.auth.account;
+  if (!actor.active || !actor.is_admin) throw forbidden('admin required');
+  const target = state.accounts.find((a) => a.id === ctx.params.id);
+  if (!target) throw notFound('account not found');
   if (target.revision !== b.expected_revision) {
     throw conflict('account was modified', accountDto(target));
   }
-  const actor = state.accounts.find((a) => a.id === ctx.auth.account.id) ?? ctx.auth.account;
-  if (!actor.active || !actor.is_admin) throw forbidden('admin required');
+  const resolvedUsername = usernameProvided ? nextUsername : target.username;
+  let resolvedPassword = passwordProvided ? parsedPassword : target.password;
   const nextAdmin = b.is_admin !== undefined && b.is_admin !== null ? b.is_admin : target.is_admin;
   const nextActive = b.active !== undefined && b.active !== null ? b.active : target.active;
   if (target.id === actor.id) {
@@ -1593,12 +1930,6 @@ handlers['admin.accounts.update'] = (ctx) => {
       throw conflict('cannot change your own active status; another admin must change it', accountDto(target));
     }
   }
-  if (nextUsername !== target.username) {
-    const other = state.accounts.find(
-      (a) => a.id !== target.id && a.username.toLowerCase() === nextUsername.toLowerCase(),
-    );
-    if (other) throw conflict('username already exists');
-  }
   const total = state.accounts.length;
   let passwordCleared = false;
   if (clearPassword) {
@@ -1608,10 +1939,10 @@ handlers['admin.accounts.update'] = (ctx) => {
     if (!target.has_password) {
       throw conflict('account has no password', accountDto(target));
     }
-    nextPassword = '';
+    resolvedPassword = '';
     passwordCleared = true;
   }
-  const nextHasPassword = nextPassword !== '';
+  const nextHasPassword = resolvedPassword !== '';
   if (target.active && target.is_admin && (!nextAdmin || !nextActive)) {
     const another = state.accounts.some((a) => a.id !== target.id && a.active && a.is_admin);
     if (!another) throw conflict('cannot remove the last active admin', accountDto(target));
@@ -1619,10 +1950,17 @@ handlers['admin.accounts.update'] = (ctx) => {
   if (nextActive && !nextHasPassword && total > 1) {
     throw conflict('account must have a password before activation', accountDto(target));
   }
+  if (resolvedUsername !== target.username) {
+    const other = state.accounts.find(
+      (a) => a.id !== target.id && a.username.toLowerCase() === resolvedUsername.toLowerCase(),
+    );
+    if (other) throw conflict('username already exists');
+  }
+  const passwordChanged = passwordProvided;
   const wasActive = target.active;
   const now = tick();
-  target.username = nextUsername;
-  target.password = nextPassword;
+  target.username = resolvedUsername;
+  target.password = resolvedPassword;
   target.is_admin = nextAdmin;
   target.active = nextActive;
   target.has_password = nextHasPassword;
@@ -1649,13 +1987,13 @@ handlers['admin.accounts.update'] = (ctx) => {
 };
 
 handlers['admin.accounts.delete'] = (ctx) => {
+  const actor = state.accounts.find((a) => a.id === ctx.auth.account.id) ?? ctx.auth.account;
+  if (!actor.active || !actor.is_admin) throw forbidden('admin required');
   const target = state.accounts.find((a) => a.id === ctx.params.id);
   if (!target) throw notFound('account not found');
   if (target.revision !== ctx.body.expected_revision) {
     throw conflict('account was modified', accountDto(target));
   }
-  const actor = state.accounts.find((a) => a.id === ctx.auth.account.id) ?? ctx.auth.account;
-  if (!actor.active || !actor.is_admin) throw forbidden('admin required');
   if (target.id === actor.id) {
     throw conflict('cannot delete your own account; another admin must delete it', accountDto(target));
   }
@@ -1688,7 +2026,7 @@ handlers['admin.accounts.invitations.create'] = (ctx) => {
     id: allocId('inv'),
     account_id: target.id,
     token: randomHex(16),
-    expires_at: now + 72 * 3600 * 1000,
+    expires_at: now + authPolicyConfig().inviteTtlMs,
     accepted_at: 0,
     created_at: now,
     updated_at: now,
@@ -1704,18 +2042,31 @@ handlers['admin.accounts.invitations.create'] = (ctx) => {
 
 handlers['admin.audit.list'] = (ctx) => {
   const accountId = ctx.query.get('account_id') ?? '';
-  const limitRaw = ctx.query.get('limit');
+  const rawLimit = ctx.query.get('limit') ?? '';
   let limit = 0;
-  if (limitRaw !== null && String(limitRaw).trim() !== '') {
-    if (!/^\d+$/.test(String(limitRaw).trim())) {
+  if (rawLimit !== '') {
+    // Go strconv.Atoi parity: optional +/- sign, decimal digits within int64;
+    // negative or overflow/non-numeric -> 400; zero/absent -> default 50; >200
+    // clamps to 200.
+    if (!/^[+-]?\d+$/.test(rawLimit)) {
       throw bad('invalid limit', 'limit must be a non-negative integer');
     }
-    limit = Number.parseInt(String(limitRaw).trim(), 10);
+    let big;
+    try {
+      big = BigInt(rawLimit);
+    } catch {
+      throw bad('invalid limit', 'limit must be a non-negative integer');
+    }
+    if (big < -9223372036854775808n || big > 9223372036854775807n || big < 0n) {
+      throw bad('invalid limit', 'limit must be a non-negative integer');
+    }
+    limit = big > 200n ? 200 : Number(big);
   }
-  let events = state.audit
+  if (limit <= 0) limit = 50;
+  const events = state.audit
     .filter((ev) => !accountId || ev.account_id === accountId)
-    .sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-  if (limit > 0) events = events.slice(0, limit);
+    .sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+    .slice(0, limit);
   return ok({
     events: events.map((ev) => ({
       id: ev.id,
@@ -1839,7 +2190,7 @@ handlers['admin.sessions.kickAll'] = (ctx) => {
       revoked += 1;
     }
   }
-  addAudit(ctx.auth.account.id, 'sessions_kicked', { count: revoked });
+  addAudit('', 'sessions_kicked', { count: revoked });
   return ok({ revoked });
 };
 
@@ -1851,19 +2202,22 @@ handlers['admin.keys.rotate'] = (ctx) => {
   state.signingKeys.push(next);
   state.activeSigningKeyId = next.id;
   let rekeyed = 0;
+  const stampNow = Date.now();
   for (const session of state.sessions) {
     if (session.revoked_at === 0) {
       session.signing_key_id = next.id;
+      session.grace_until = 0;
       session.updated_at = now;
       session.revision += 1;
+      // Server re-derives the winning refresh hash under the new key id; old
+      // tokens stay known but fail the family signing-key check (invalid session).
+      registerRefreshToken(session, stampNow, session.expires_at);
       rekeyed += 1;
     }
   }
-  addAudit(ctx.auth.account.id, 'key_rotated', {
-    previous_key_id: current?.id ?? '',
-    key_id: next.id,
-    rekeyed,
-  });
+  const detail = { key_id: next.id, rekeyed_families: rekeyed };
+  if (current?.id) detail.retired_key_id = current.id;
+  addAudit('', 'key_rotated', detail);
   return ok({ key: cloneJson(next) });
 };
 
@@ -7747,8 +8101,9 @@ export function registeredRouteIds() {
 // --- Dispatcher ---------------------------------------------------------------
 
 function checkOrigin(req) {
-  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return;
-  for (const raw of [req.headers.origin, req.headers.referer]) {
+  const method = String(req.method ?? '').toUpperCase();
+  if (['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) return;
+  for (const raw of [req.headers?.origin, req.headers?.referer]) {
     if (raw === undefined || raw === null || String(raw).trim() === '') continue;
     let u;
     try {
@@ -7756,7 +8111,7 @@ function checkOrigin(req) {
     } catch {
       throw forbidden('cross-origin request rejected');
     }
-    const host = String(req.headers.host ?? '').toLowerCase();
+    const host = String(req.headers?.host ?? '').toLowerCase();
     if (u.host.toLowerCase() !== host) {
       throw forbidden('cross-origin request rejected');
     }
@@ -8006,6 +8361,23 @@ export function createMockHandler() {
       // Browser navigation: let Vite/static SPA fallback serve index.html.
       return false;
     }
+    // Origin check precedes route matching / dispatch (server middleware), so
+    // cross-origin unsafe requests to unknown paths still get 403.
+    try {
+      checkOrigin(req);
+    } catch (error) {
+      const reqId = randomHex(16);
+      res.setHeader('X-Request-ID', reqId);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('X-Frame-Options', 'DENY');
+      if (error instanceof HttpError) {
+        sendError(res, error.status, reqId, error.message, error.code, error.extras ?? {});
+      } else {
+        sendError(res, 500, reqId, 'internal error', 'internal');
+      }
+      return true;
+    }
     const first = firstSegment(pathname);
     if (!apiFirstSegments.has(first)) {
       // Not an API prefix: let the caller serve static assets.
@@ -8031,7 +8403,6 @@ export function createMockHandler() {
           return;
         }
         const route = match.route;
-        checkOrigin(req);
 
         const cookies = parseCookies(req);
         let rawBody = Buffer.alloc(0);
@@ -8057,40 +8428,27 @@ export function createMockHandler() {
         const access = routeAccess(route);
         if (access === 'public') {
           if (route.id === 'auth.status') {
-            let resolved = null;
-            try {
-              resolved = resolveSession(ctx, { allowInvalid: true, allowDrift: true });
-            } catch {
-              resolved = null;
-            }
-            if (resolved) {
-              if (resolved.stepUpRequired) ctx.stepUpRequired = true;
-              else ctx.auth = resolved;
-            }
+            tryStatusSession(ctx);
             if (!ctx.auth && !ctx.stepUpRequired) tryAutoEnter(ctx);
           } else {
-            try {
-              const resolved = resolveSession(ctx, { allowInvalid: true });
-              ctx.auth = resolved && !resolved.stepUpRequired ? resolved : null;
-            } catch {
-              ctx.auth = null;
-            }
+            tryPublicAuthenticate(ctx);
           }
         } else {
           // Step-up is the only session route that resolves a drifted session
-          // (so it can verify the password and rebind signals).
+          // (so it can verify the password and rebind signals); other session
+          // and admin routes reject drift with step_up_required.
           const allowSignalDrift = route.id === 'auth.stepUp';
           let resolved = null;
           let authError = null;
           try {
-            resolved = resolveSession(ctx, { allowDrift: allowSignalDrift });
+            resolved = authenticateRequest(ctx, allowSignalDrift);
           } catch (error) {
             if (!(error instanceof HttpError) || error.status !== 401) throw error;
             authError = error;
           }
           if (!resolved) {
             resolved = tryAutoEnter(ctx);
-            if (!resolved) throw authError ?? new HttpError(401, 'unauthorized', 'authentication required');
+            if (!resolved) throw authError ?? unauthorized('authentication required');
           }
           ctx.auth = resolved;
           if (access === 'admin' && resolved.account.is_admin !== true) {

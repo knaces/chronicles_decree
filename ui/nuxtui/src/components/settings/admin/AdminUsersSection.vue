@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // Admin Users section: account list with role/state tags, active-passworded or
-// inactive pending-invite creation (actor_password required only while the
-// acting admin has no password), edit with self role/active/delete guards,
-// one-time invitation reveal, password reset, and delete confirmations. Server
-// guard conflicts surface inline in the owning dialog/confirm.
+// inactive pending-invite creation (actor_password shown unless the actor is
+// known to have a password, locally required only when known passwordless,
+// sent only when non-empty), edit with self role/active/delete guards,
+// one-time invitation reveal, password reset, sole-account clear password
+// confirmation (derived auth + audit refresh), and delete confirmations.
+// Server guard conflicts surface inline in the owning dialog/confirm.
 import { computed, onMounted, reactive, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -17,7 +19,12 @@ import DialogContainer from '@/components/container/DialogContainer.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import type { Account, InvitationResponse } from '@/contracts/wire.generated';
-import { PASSWORD_MIN_LENGTH, actorPasswordRequired, isSelfAccount } from '@/stores/auth-modes';
+import {
+  PASSWORD_MIN_LENGTH,
+  actorPasswordFieldVisible,
+  actorPasswordRequired,
+  isSelfAccount,
+} from '@/stores/auth-modes';
 import { useAccountStore, useAdminStore, useSessionStore } from '@/stores';
 import {
   CREATE_INVITE_NOTE,
@@ -29,10 +36,15 @@ import {
   accountStateTags,
   accountUpdatedFeedback,
   actorPasswordHelp,
+  buildClearPasswordBody,
   buildCreateAccountBody,
   buildResetPasswordBody,
   buildUpdateAccountBody,
+  canClearAccountPassword,
   canIssueInvitation,
+  clearPasswordBlockedReason,
+  clearPasswordConfirmMessage,
+  clearPasswordFeedback,
   createAccountFeedback,
   deleteAccountBlockedReason,
   deleteAccountConfirmMessage,
@@ -57,8 +69,11 @@ const accountStore = useAccountStore();
 const accounts = computed<Account[]>(() => admin.accounts ?? []);
 const actorAccount = computed<Account | null>(() => session.account ?? accountStore.account ?? null);
 const currentAccountId = computed(() => session.account?.id ?? '');
-const actorHasPassword = computed(() => actorAccount.value?.has_password === true);
-const actorNeedsPassword = computed(() => actorPasswordRequired(actorAccount.value?.has_password));
+const actorHasPassword = computed<boolean | null>(() =>
+  actorAccount.value ? actorAccount.value.has_password : null,
+);
+const actorPasswordVisible = computed(() => actorPasswordFieldVisible(actorHasPassword.value));
+const actorNeedsPassword = computed(() => actorPasswordRequired(actorHasPassword.value));
 const loadingAccounts = computed(() => admin.accountsLoading && accounts.value.length === 0);
 
 const actionFeedback = ref<string | null>(null);
@@ -79,6 +94,10 @@ function inviteReason(account: Account): string | null {
 
 function deleteReason(account: Account): string | null {
   return deleteAccountBlockedReason(account, currentAccountId.value, accounts.value);
+}
+
+function clearReason(account: Account): string | null {
+  return clearPasswordBlockedReason(account, accounts.value);
 }
 
 function refreshAccounts(): void {
@@ -214,8 +233,8 @@ async function submitCreate(): Promise<void> {
     return;
   }
   const wasInvite = createForm.invite;
-  const actorPasswordSupplied = actorNeedsPassword.value && createForm.actor_password.length > 0;
-  const body = buildCreateAccountBody(createForm, actorNeedsPassword.value);
+  const body = buildCreateAccountBody(createForm);
+  const actorPasswordSupplied = body.actor_password !== undefined;
   createBusy.value = true;
   try {
     const created = await admin.createAccount(body);
@@ -382,6 +401,59 @@ async function submitReset(): Promise<void> {
   }
 }
 
+// --- Clear password confirmation --------------------------------------------
+
+const clearTarget = ref<Account | null>(null);
+const clearingId = ref<string | null>(null);
+const clearError = ref<string | null>(null);
+const clearMessage = computed(() =>
+  clearTarget.value ? clearPasswordConfirmMessage(clearTarget.value) : '',
+);
+
+function openClearConfirm(account: Account): void {
+  if (!canClearAccountPassword(account, accounts.value)) return;
+  clearFeedback();
+  clearError.value = null;
+  clearTarget.value = account;
+}
+
+function cancelClear(): void {
+  if (clearingId.value !== null) return;
+  clearTarget.value = null;
+  clearError.value = null;
+}
+
+function onClearOpen(open: boolean): void {
+  if (open) return;
+  cancelClear();
+}
+
+async function confirmClear(): Promise<void> {
+  const target = clearTarget.value;
+  if (!target || clearingId.value !== null) return;
+  const id = target.id;
+  const username = target.username;
+  clearingId.value = id;
+  clearError.value = null;
+  try {
+    const result = await admin.clearAccountPassword(id, buildClearPasswordBody(target));
+    if (!result.ok) {
+      clearError.value = result.error.message;
+      return;
+    }
+    clearTarget.value = null;
+    actionError.value = null;
+    actionFeedback.value = clearPasswordFeedback(username);
+    await Promise.all([
+      session.refreshStatus(),
+      accountStore.loadAccount(true),
+      admin.loadAudit(),
+    ]);
+  } finally {
+    clearingId.value = null;
+  }
+}
+
 // --- Invite / delete confirmations -------------------------------------------
 
 const inviteTarget = ref<Account | null>(null);
@@ -533,7 +605,8 @@ async function confirmDelete(): Promise<void> {
       <p class="text-sm text-muted">
         Active accounts sign in with their password; invited accounts stay inactive until they
         accept the invitation and set one. If your admin account has no password, adding a user
-        requires setting your admin password first.
+        requires setting your admin password first. Clearing a password is available only while
+        one account remains and then auto-signs in with sign out hidden.
       </p>
 
       <UAlert
@@ -645,6 +718,19 @@ async function confirmDelete(): Promise<void> {
               />
               <UButton
                 class="min-h-11 min-w-11"
+                data-user-clear-action
+                type="button"
+                label="Clear password"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                :loading="clearingId === account.id"
+                :disabled="clearingId !== null || clearReason(account) !== null"
+                :title="clearReason(account) ?? undefined"
+                @click="openClearConfirm(account)"
+              />
+              <UButton
+                class="min-h-11 min-w-11"
                 data-user-invite
                 type="button"
                 label="Issue invite"
@@ -672,7 +758,7 @@ async function confirmDelete(): Promise<void> {
             </div>
           </div>
           <div
-            v-if="inviteReason(account) || deleteReason(account)"
+            v-if="inviteReason(account) || deleteReason(account) || clearReason(account)"
             class="flex flex-wrap items-center gap-x-3 gap-y-1"
           >
             <span
@@ -688,6 +774,13 @@ async function confirmDelete(): Promise<void> {
               class="text-xs text-muted"
             >
               {{ deleteReason(account) }}
+            </span>
+            <span
+              v-if="clearReason(account)"
+              data-user-clear-reason
+              class="text-xs text-muted"
+            >
+              {{ clearReason(account) }}
             </span>
           </div>
         </li>
@@ -760,7 +853,7 @@ async function confirmDelete(): Promise<void> {
           <p v-else class="text-xs text-muted">
             Required for an active account; at least {{ PASSWORD_MIN_LENGTH }} characters.
           </p>
-          <div v-if="actorNeedsPassword" class="flex flex-col gap-1">
+          <div v-if="actorPasswordVisible" class="flex flex-col gap-1">
             <UFormField label="Your admin password" name="actor_password">
               <UInput
                 data-user-create-actor-password
@@ -773,7 +866,7 @@ async function confirmDelete(): Promise<void> {
               />
             </UFormField>
             <p data-user-create-actor-note class="text-xs text-muted">
-              {{ actorPasswordHelp() }}
+              {{ actorPasswordHelp(actorNeedsPassword) }}
             </p>
           </div>
         </div>
@@ -1041,6 +1134,19 @@ async function confirmDelete(): Promise<void> {
       @update:open="onDeleteOpen"
       @confirm="confirmDelete"
       @cancel="cancelDelete"
+    />
+
+    <ConfirmDialog
+      :open="clearTarget !== null"
+      title="Clear password"
+      :message="clearMessage"
+      confirm-label="Clear password"
+      cancel-label="Cancel"
+      :busy="clearingId !== null"
+      :error="clearError"
+      @update:open="onClearOpen"
+      @confirm="confirmClear"
+      @cancel="cancelClear"
     />
   </section>
 </template>

@@ -390,11 +390,15 @@ func (m *Manager) Update(ctx context.Context, id string, expectedRevision int64,
 // CAS-deletes the profile registry row. DeleteChat hooks run after the files
 // are deleted and before the registry CAS, in registration order; a hook error
 // returns immediately and leaves the registry row retryable (the missing-files
-// retry path still reaches the hooks because Store.Delete is idempotent). A
+// retry path still reaches the hooks because Store.Delete is idempotent).
+// DeleteChatTx hooks run inside the profile registry write transaction after
+// the CAS delete matches, in registration order; a hook error rolls back the
+// registry deletion and returns the error, leaving the delete retryable. A
 // profile CAS failure after file deletion returns a typed conflict, leaves the
 // registry row retryable (the missing-files retry path deletes it), and
 // publishes nothing. Overlay state drops only after the profile delete
-// completes; then ChangeDeleted publishes with empty OldestTouched/RefID.
+// completes; then ChangeDeleted publishes with empty OldestTouched/RefID and
+// AfterDeleteChat hooks run (notification-only, cannot fail the delete).
 func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64) error {
 	if _, err := m.store.Path(id); err != nil {
 		return err
@@ -460,6 +464,14 @@ func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64)
 			}
 			return apperr.Conflict("chat revision conflict", again)
 		}
+		for _, hook := range m.hooks.DeleteChatTx {
+			if hook == nil {
+				continue
+			}
+			if err := hook(ctx, tx, id); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -467,5 +479,11 @@ func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64)
 	}
 	m.dropChatOverlay(id)
 	m.publish(scroll.Change{ChatID: id, Kind: scroll.ChangeDeleted})
+	for _, hook := range m.hooks.AfterDeleteChat {
+		if hook == nil {
+			continue
+		}
+		hook(ctx, id)
+	}
 	return nil
 }

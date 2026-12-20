@@ -339,14 +339,19 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	chatOpts.BranchChat = append(chatOpts.BranchChat, imgBranchHook)
 	chatOpts.RollbackBranch = append(chatOpts.RollbackBranch, imgRollbackHook)
 	chatOpts.DeleteChat = append(chatOpts.DeleteChat, imgDeleteHook)
-	// Chat-scoped UI-state rows use scope "chat:<chatID>". The delete hook runs
-	// inside chat Manager.Delete after chat files are removed and before the
-	// profile registry CAS, so a hook error aborts retryably; DeleteScope row
-	// removal is idempotent and a retry re-emits scope_removed (peers treat
-	// scope removal idempotently).
-	chatOpts.DeleteChat = append(chatOpts.DeleteChat, func(ctx context.Context, chatID string) error {
-		_, err := uiState.DeleteScope(ctx, "chat:"+chatID)
+	// Chat-scoped UI-state rows use scope "chat:<chatID>". DeleteChatTx runs
+	// inside the profile registry delete transaction after the CAS DELETE
+	// succeeds, so the scope rows and scope_removed event commit atomically
+	// with the chat removal (a hook error rolls back the registry delete and
+	// stays retryable). AfterDeleteChat publishes the ui-state change
+	// notification after the registry commit and ChangeDeleted publish; it is
+	// notification-only.
+	chatOpts.DeleteChatTx = append(chatOpts.DeleteChatTx, func(ctx context.Context, tx storage.Tx, chatID string) error {
+		_, err := uiState.DeleteScopeTx(ctx, tx, "chat:"+chatID)
 		return err
+	})
+	chatOpts.AfterDeleteChat = append(chatOpts.AfterDeleteChat, func(ctx context.Context, _ string) {
+		uiState.PublishChanged()
 	})
 	chatManager = chat.NewManager(db, chats, bus, m.clock, chat.Options{
 		Hooks: chatOpts,

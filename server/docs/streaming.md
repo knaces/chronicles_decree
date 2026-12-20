@@ -32,14 +32,14 @@
 | `retract` | stage/slot id, runes | remove N runes from the tail of the stage's provisional text; exact count accounts for flushed deltas |
 | `stage` | stage id, state `start|done|remove|error`, error/code when applicable | stage lifecycle; every `start` ends in exactly one `done`, `remove`, or `error`; commit/stage terminal clears provisional text and reasoning |
 | `artifact` | kind + row (image row, guided result) | canonical artifact created/updated |
-| `snapshot` | job-local current state (stages, provisional text, reasoning map, committed rows, artifacts, last seq) | resume gap or terminal replay; client replaces job-local state; terminal snapshots carry no reasoning |
+| `snapshot` | job-local current state (stages, provisional text, reasoning map, committed rows, artifacts, last seq) | resume gap or terminal replay; client replaces job-local state; snapshots omit provisional text and reasoning for terminal stages and terminal jobs |
 | `throttled` | attempt, retry-after, network flag | retry attempt before first delta; may precede `start` |
 | `job_done` | job id, outcome | terminal: completed |
 | `cancelled` | job id | terminal: cancelled |
 | `error` | error, code, details (e.g. `guided_invalid` raw tail; 422 mapping when pre-header/error envelope) | terminal: failed |
 
 - Exactly one terminal event per action/job; commits precede any event depending on them; `job_done` follows all stage/commit events. Unknown events are ignored by clients.
-- **Terminal replay shape:** an action/job that reached a terminal state without a live job (queued cancel, pre-start error, `job_lost` recovery, terminal action replay) synthesizes a minimal log of `snapshot` then the terminal event, both at seq 1; a finished live job replays its terminal snapshot and terminal event at the terminal seq (the synthetic snapshot is not a logged event and shares the terminal cursor seq; replay is idempotent and ignores the cursor at terminal state). Terminal snapshots and minimal synthetic logs carry no reasoning.
+- **Terminal replay shape:** an action/job that reached a terminal state without a live job (queued cancel, pre-start error, `job_lost` recovery, terminal action replay) synthesizes a minimal log of `snapshot` then the terminal event, both at seq 1; a finished live job replays its terminal snapshot and terminal event at the terminal seq (the synthetic snapshot is not a logged event and shares the terminal cursor seq; replay is idempotent and ignores the cursor at terminal state). Terminal snapshots and minimal synthetic logs carry no reasoning; terminal snapshots omit provisional text for terminal stages and terminal jobs.
 - `commit` is authoritative: on `commit` the client replaces provisional text/rows with canonical row(s) and dedupes rows by id (snapshot/replay races are idempotent).
 
 ## Resume and cancellation
@@ -63,6 +63,7 @@
 - One ordered event log per action/job; `commit` is canonical; streams never own state; `seq` monotonic and stable across retries.
 - Same idempotency key never creates a second action/job/turn across retries, reconnects, or restarts; queued actions behind a cancel start only after settlement.
 - Transport loss never cancels; cancellation is explicit and idempotent; delta and reasoning coalescing flush before commit/stage end/terminal/cancel and preserve exact retraction counts.
+- Snapshots omit provisional text and reasoning for terminal stages and terminal jobs (rollup clears on commit/stage terminal; the snapshot guard mirrors client reducer semantics).
 - Reasoning is provisional live-only state: never in `commit` rows, storage, prompt assembly/prefix cache, regex/action transforms, search, exports, or logs; memory-only with the job event log and dropped after terminal.
 
 ## Failure modes

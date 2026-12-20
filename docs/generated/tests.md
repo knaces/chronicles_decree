@@ -194,6 +194,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestCreateChatValidation
 - TestCurrentTailDerivation
 - TestDeleteChatHookFailureLeavesRegistryRetryable
+- TestDeleteChatTxHookFailureRollsBackRegistryRetryable
 - TestDeleteRangeBoundsAndTurnRules
 - TestDeleteWaitsForLockRemovesFilesAndIsIdempotent
 - TestDirtySelectionFlushPublishesAfterSessionRelease
@@ -460,18 +461,23 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestProviderMessagesFinalRoleWithMain
 - TestQueueLimits
 - TestQueuedNonTextLockBlocksLaterSchedulerCandidate
+- TestReasoningRollupCoalesceFlushAndClear
 - TestReplaceExecutor
 - TestReplayResolvesBeforePartyGateValidation
 - TestReplyStubNotConfigured
 - TestRestartJobLost
 - TestRestartReconcileSkipsMissingChat
 - TestSchedulerPriorityAndFIFO
+- TestSnapshotOmitsProvisionalForTerminalStagesAndJobs
 - TestStageNameValidation
 - TestStreamGateDeltaRetractRuneExact
 - TestStreamGateHidesActionTagsAndPartialMarkup
 - TestStreamGateResponseBoundaryAndWrappers
 - TestStreamWithPreDeltaRetryNetworkAndPostDelta
+- TestStreamWithPreDeltaRetryPostReasoningErrorTerminal
 - TestStreamWithPreDeltaRetryPreDeltaParity
+- TestStreamWithPreDeltaRetryPreReasoningRetry
+- TestStreamWithPreDeltaRetryReasoningCallback
 - TestSubmitImagePayloadTrailingData
 - TestSubmitValidatesRegenerateOverrides
 - TestSubmitValidation
@@ -562,6 +568,7 @@ No test functions.
 - TestGenerationE2ELongChatRegenerateAndPartyCounts
 - TestGenerationE2EPartyAndUniverse
 - TestGenerationE2EPreDeltaFailureBoundary
+- TestGenerationE2EReasoningStream
 - TestGenerationE2EResponseIDCacheHints
 - TestGenerationE2ESendFlow
 - TestGenerationE2ETransformsAndCommands
@@ -1015,6 +1022,8 @@ No test functions.
 
 - TestBeginUsePinsPreventsIdleClose
 - TestChatCastSeedingFromUniverseCard
+- TestChatDeleteClearsChatScopedUIStateAndPublishesScopeRemoved
+- TestChatDeleteConflictEmitsNoScopeRemovedAndRetrySucceeds
 - TestCompressionAdapterCancellationReturnsCtxErrorAndReleasesLease
 - TestCompressionAdapterContinuesAfterProviderErrors
 - TestCompressionAdapterEditRaceNoSessionHeldAcrossProvider
@@ -1159,6 +1168,7 @@ No test functions.
 
 - TestAddressGrammarAndReadDefaults
 - TestCapsAndRollback
+- TestDeleteScopeTx
 - TestDeletes
 - TestFeedLiveNilNotifyBus
 - TestFeedLiveNotifyBusAcrossManagers

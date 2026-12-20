@@ -97,7 +97,22 @@ export function isSelfAccount(
   return Boolean(account && actorId && account.id === actorId);
 }
 
-/** Adding any account row requires the acting admin to have a password. */
+/**
+ * Show the actor-password field whenever the actor is not known to have a
+ * password (unknown/null and false both show it). Unknown means the local
+ * account row is not loaded yet; the server remains authoritative.
+ */
+export function actorPasswordFieldVisible(
+  actorHasPassword: boolean | null | undefined,
+): boolean {
+  return actorHasPassword !== true;
+}
+
+/**
+ * Adding an account row requires actor_password locally only while the acting
+ * admin is known to have no password; unknown actor state leaves the field
+ * optional so the server decides. Passworded actors must send none.
+ */
 export function actorPasswordRequired(actorHasPassword: boolean | null | undefined): boolean {
   return actorHasPassword === false;
 }
