@@ -159,6 +159,16 @@ func TestUnknownAPIPathJSON404AndStaticFallback(t *testing.T) {
 	if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
 		t.Fatalf("hashed asset Cache-Control = %q", cc)
 	}
+
+	// The deterministic worker entry is always revalidated (default theme and
+	// a prefixed theme slot), never immutable like hashed chunks.
+	for _, path := range []string{"/assets/worker.js", "/alt/assets/worker.js"} {
+		resp = h.jsonReq(t, client, http.MethodGet, path, nil)
+		resp.expect(t, http.StatusOK)
+		if cc := resp.Header.Get("Cache-Control"); cc != "no-cache" {
+			t.Fatalf("%s Cache-Control = %q, want no-cache", path, cc)
+		}
+	}
 }
 
 func TestBrowserHTMLNavigationServesSPABeforeAPIRoutes(t *testing.T) {

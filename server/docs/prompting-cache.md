@@ -63,7 +63,3 @@
 - **D-134** image textgen may reuse the chat payload prefix when truly derived from it; then prefix hashes match and the response chain stays separate.
 - **D-083** stored replay bypasses scroll and cache hints.
 - New profiles/scope IDs extend the two tables above; new providers add identity fields to provider identity.
-
-## Dropped legacy
-
-- One engine per chat without shape/scope identity; prefix covering main/transient/post; shared response chain across party/universe/image; second hash implementations for tests/diagnostics; legacy context fallbacks.

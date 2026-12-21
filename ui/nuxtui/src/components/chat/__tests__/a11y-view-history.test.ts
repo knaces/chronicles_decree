@@ -16,6 +16,7 @@ const h_state = vi.hoisted(() => ({
   connections: null as any,
   health: null as any,
   collections: null as any,
+  session: null as any,
   panels: null as any,
   timeline: null as any,
   timelineCapability: { hasTurns: true, canPrevVariant: true, canNextVariant: true },
@@ -59,6 +60,47 @@ vi.mock('vue-router', async () => {
 // pointer-event timing. Production code uses the real Nuxt UI DropdownMenu.
 vi.mock('@nuxt/ui/components/DropdownMenu.vue', async () => {
   const { h } = await import('vue');
+  const renderItem = (item: any, index: number): any => {
+    if (item.type === 'separator') {
+      return h('hr', { key: `sep-${index}`, 'data-menu-separator': '' });
+    }
+    if (item.type === 'label') {
+      return h('span', { key: `label-${index}`, 'data-menu-label': '' }, item.label ?? '');
+    }
+    const button = h(
+      'button',
+      {
+        key: `${item.label ?? 'item'}-${index}`,
+        type: 'button',
+        disabled: Boolean(item.disabled),
+        'aria-disabled': item.disabled ? 'true' : undefined,
+        'data-menu-item': item.label ?? '',
+        'data-menu-description': item.description ?? undefined,
+        onClick: (event: Event) => {
+          if (!item.disabled) item.onSelect?.(event);
+        },
+      },
+      [
+        item.label ?? '',
+        item.description
+          ? h('span', { 'data-menu-description-text': '' }, ` (${item.description})`)
+          : null,
+      ],
+    );
+    if (!item.children) return button;
+    return h(
+      'div',
+      { key: `group-${item.label ?? 'item'}-${index}`, 'data-menu-group': item.label ?? '' },
+      [
+        button,
+        h(
+          'div',
+          { 'data-menu-children': item.label ?? '' },
+          item.children.map(renderItem),
+        ),
+      ],
+    );
+  };
   return {
     default: {
       name: 'DropdownMenu',
@@ -67,34 +109,7 @@ vi.mock('@nuxt/ui/components/DropdownMenu.vue', async () => {
         return () =>
           h('div', { 'data-dropdown-stub': '' }, [
             slots.default ? slots.default({ open: true }) : null,
-            ...(props.items ?? []).map((item: any, index: number) => {
-              if (item.type === 'separator') {
-                return h('hr', { key: `sep-${index}`, 'data-menu-separator': '' });
-              }
-              if (item.type === 'label') {
-                return h('span', { key: `label-${index}`, 'data-menu-label': '' }, item.label ?? '');
-              }
-              return h(
-                'button',
-                {
-                  key: `${item.label ?? 'item'}-${index}`,
-                  type: 'button',
-                  disabled: Boolean(item.disabled),
-                  'aria-disabled': item.disabled ? 'true' : undefined,
-                  'data-menu-item': item.label ?? '',
-                  'data-menu-description': item.description ?? undefined,
-                  onClick: (event: Event) => {
-                    if (!item.disabled) item.onSelect?.(event);
-                  },
-                },
-                [
-                  item.label ?? '',
-                  item.description
-                    ? h('span', { 'data-menu-description-text': '' }, ` (${item.description})`)
-                    : null,
-                ],
-              );
-            }),
+            ...(props.items ?? []).map(renderItem),
           ]);
       },
     },
@@ -245,6 +260,7 @@ vi.mock('../ChatComposer.vue', async () => {
 
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
+  const { resolveWorkerBootError } = await import('@/stores/helpers');
 
   const rangeRows = (
     rows: { id: string; position: number }[],
@@ -500,9 +516,12 @@ vi.mock('@/stores', async () => {
     loading: false,
     error: null as unknown,
     statusError: null as unknown,
+    bootFailure: null as unknown,
+    workerError: null as unknown,
     needsSetup: false,
     stepUpRequired: false,
   });
+  h_state.session = session;
 
   const health = reactive({
     isOnline: true,
@@ -537,6 +556,7 @@ vi.mock('@/stores', async () => {
     useHealthStore: () => health,
     useCollectionsStore: () => collections,
     useSessionStore: () => session,
+    resolveWorkerBootError,
   };
 });
 
@@ -790,6 +810,11 @@ function resetFakes(): void {
   h_state.ui.recordWindowOpen.mockClear();
   h_state.connections.select.mockClear();
   h_state.health.isOnline = true;
+  h_state.session.state = 'authenticated';
+  h_state.session.statusError = null;
+  h_state.session.error = null;
+  h_state.session.bootFailure = null;
+  h_state.session.workerError = null;
 
   const collections = h_state.collections;
   collections.universes = [
@@ -988,6 +1013,33 @@ describe('ChatView loading, error, and lifecycle', () => {
     expect(h_state.chat.openChat).toHaveBeenCalledTimes(2);
     await alert.find('[data-chat-error-close]').trigger('click');
     expect(h_state.push).toHaveBeenCalledWith('/');
+  });
+
+  it('resolves the initial loading skeleton to error + Retry on a worker/boot liveness error', async () => {
+    h_state.chat.loading = true;
+    h_state.chat.chat = null;
+    h_state.chat.error = null;
+    h_state.chat.openChat = vi.fn(async () => null);
+    h_state.session.state = 'error';
+    h_state.session.statusError = {
+      message: 'Sync worker is not responding. Retry to reconnect.',
+      code: 'worker_unavailable',
+    };
+    const wrapper = mountChatView();
+    await nextTick();
+    await flushPromises();
+
+    expect(wrapper.find('[data-chat-loading]').exists()).toBe(false);
+    const alert = wrapper.find('[data-chat-open-error]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).toContain('Chat unavailable');
+    expect(alert.text()).toContain('Sync worker is not responding');
+    expect(alert.text()).toContain('worker_unavailable');
+    expect(wrapper.find('[data-chat-workspace]').exists()).toBe(false);
+
+    await alert.find('[data-chat-retry]').trigger('click');
+    await flushPromises();
+    expect(h_state.chat.openChat).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -1647,9 +1699,10 @@ describe('ChatWorkspace panels', () => {
     expect(leftRegion().findAll('[data-panel-tab-id]')).toHaveLength(1);
     expect(wrapper.find('[data-panel-region][data-side="right"] [data-container-header]').exists()).toBe(false);
 
-    // Add picker lists panel surfaces not placed on either side -> addPanelTab.
-    expect(leftRegion().find('[data-panel-add-tab]').exists()).toBe(true);
-    const loreOption = leftRegion().find('[data-menu-item="Lore"]');
+    // Compact panel header: Add lives in the More tabs menu and lists panel
+    // surfaces not placed on either side -> addPanelTab.
+    expect(leftRegion().find('[data-panel-add-tab]').exists()).toBe(false);
+    const loreOption = leftRegion().find('[data-menu-item="Add Lore"]');
     expect(loreOption.exists()).toBe(true);
     await loreOption.trigger('click');
     expect(h_state.workspace.addPanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.lore');
@@ -1689,14 +1742,14 @@ describe('ChatWorkspace panels', () => {
     const leftRegion = () => wrapper.find('[data-panel-region][data-side="left"]');
 
     await leftRegion()
-      .find('[data-panel-tab-id="chat.lore"] [data-menu-item="Close"]')
+      .find('[data-menu-group="Lore"] [data-menu-item="Close"]')
       .trigger('click');
     expect(h_state.workspace.closePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.lore');
     await nextTick();
     expect(leftRegion().find('[data-panel-tab-id="chat.lore"]').exists()).toBe(false);
 
     await leftRegion()
-      .find('[data-panel-tab-id="chat.party"] [data-menu-item="Move to other side"]')
+      .find('[data-menu-group="Party"] [data-menu-item="Move to other side"]')
       .trigger('click');
     expect(h_state.workspace.movePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.party');
     await nextTick();
@@ -1711,7 +1764,7 @@ describe('ChatWorkspace panels', () => {
     await flushPromises();
     const leftRegion = () => wrapper.find('[data-panel-region][data-side="left"]');
 
-    await leftRegion().find('button[aria-label="Pop out"]').trigger('click');
+    await leftRegion().find('[data-menu-item="Pop out"]').trigger('click');
     expect(h_state.openSurfaceWindow).toHaveBeenCalledWith('chat.party', {
       surfaceId: 'chat.party',
       chatId: 'c1',
@@ -1819,7 +1872,7 @@ describe('ChatWorkspace panels', () => {
 
     // Closing a tab prunes its visited body.
     await wrapper
-      .find('[data-panel-region][data-side="left"] [data-panel-tab-id="chat.party"] [data-menu-item="Close"]')
+      .find('[data-panel-region][data-side="left"] [data-menu-group="Party"] [data-menu-item="Close"]')
       .trigger('click');
     expect(h_state.workspace.closePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.party');
     await nextTick();

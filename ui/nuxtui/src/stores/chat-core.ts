@@ -842,21 +842,3 @@ export function cloneTurnAnchor(turn: TurnAnchor): TurnAnchor {
     tailRows: turn.tailRows,
   });
 }
-
-/** Count rows the destructive regenerate payloads would replace (for confirms). */
-export function regenerateCounts(turn: TurnAnchor): {
-  primary: number;
-  party: number;
-  turn: number;
-  tail: number;
-} {
-  const tail = turn.tailRows;
-  const primaryRows = tail.filter((row) => row.origin !== 'party' && row.origin !== 'universe');
-  const partyRows = tail.filter((row) => row.origin === 'party');
-  return {
-    primary: primaryRows.length,
-    party: partyRows.length,
-    turn: tail.length,
-    tail: tail.length,
-  };
-}

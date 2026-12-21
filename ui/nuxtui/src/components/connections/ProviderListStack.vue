@@ -1,7 +1,10 @@
 <script setup lang="ts">
-// Left stack of the Connections tab: three equal-height internal-scroll list
-// panes (Secrets, APIs, Connections) inside a flex column. Selection/create
-// events bubble to ConnectionsTab (which owns the shared leave guard).
+// Left stack of the Connections tab: three compact internal-scroll list
+// panes (Secrets, APIs, Connections) inside a scroll-safe flex column. Each
+// pane keeps a minimum height so its rows region never collapses on short
+// viewports; the stack itself scrolls when the column exceeds the corridor.
+// Selection/create events bubble to ConnectionsTab (which owns the shared
+// leave guard).
 import ConnectionsPane from './ConnectionsPane.vue';
 import SecretsPane from './SecretsPane.vue';
 import ApisPane from './ApisPane.vue';
@@ -36,19 +39,19 @@ function onConnectionCreate(): void {
 <template>
   <div
     data-connections-list-stack
-    class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+    class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
   >
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div class="flex min-h-56 flex-1 flex-col">
       <SecretsPane
         :full-width="props.fullWidth"
         @select="onSecretSelect"
         @create="onSecretCreate"
       />
     </div>
-    <div class="flex min-h-0 flex-1 flex-col border-t border-default">
+    <div class="flex min-h-56 flex-1 flex-col border-t border-default">
       <ApisPane :full-width="props.fullWidth" @select="onApiSelect" @create="onApiCreate" />
     </div>
-    <div class="flex min-h-0 flex-1 flex-col border-t border-default">
+    <div class="flex min-h-72 flex-1 flex-col border-t border-default">
       <ConnectionsPane
         :full-width="props.fullWidth"
         @select="onConnectionSelect"

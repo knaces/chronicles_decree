@@ -12,7 +12,7 @@
 - **Direct file access + index:** request paths map directly to files under the selected theme root; GET/HEAD only (others 405); reject traversal (`.`, `..`, backslash, NUL); no directory listings; missing themes root or default returns a clear non-200 message naming the path.
 - **Optional generic HTML fallback:** when enabled, a non-asset navigation request accepting `text/html` serves the selected theme's root `index.html`; a non-asset path is any path whose final segment has no served static-file extension (`.html`, `.js`, `.css`, `.json`, `.map`, worker, image, font, `.ico`, `.wasm`, `.txt`, `.xml`, `.webmanifest`) and is not under `assets/`, so dotted route ids such as `chat.party` fall back normally. Any missing asset with a served static extension or under `assets/` returns 404 and never index. Static-only mode disables fallback. No UI route table is known.
 - **Assets are real files:** scripts, modules, workers, and metadata are served at their real same-origin paths under the theme base with correct MIME types; never inlined or rewritten (no blob/data URL). The UI project's router/asset base matches its serving base (`/` or `/<theme>/`).
-- **Cache:** per-theme `index.html` and unhashed metadata are `no-cache`; hashed assets (hash >= 8 chars under assets) are `public, max-age=31536000, immutable`; everything else is `no-cache`. HEAD mirrors GET.
+- **Cache:** per-theme `index.html` and unhashed metadata are `no-cache`; the deterministic worker entry `assets/worker.js` (under any theme slot) is always `no-cache` so browsers revalidate it across builds instead of reusing a cached old worker; hashed assets (hash >= 8 chars under assets) are `public, max-age=31536000, immutable`; everything else is `no-cache`. HEAD mirrors GET.
 - **No auth on static files:** loading a shell needs no session; API calls authenticate independently.
 
 ## Ownership
@@ -44,7 +44,3 @@
 - Multiple UI projects may coexist as `ui/<theme>/` siblings; each builds its own theme folder, and adding/switching a theme is dropping/configuring the folder (default at `/`, others at `/<theme>/`).
 - Version/feature handshake is the API `/capabilities` contract, not a static metadata file.
 - Any theme's workers/assets are ordinary files under its base; hashed names keep immutable caching while URLs stay real and same-origin.
-
-## Dropped legacy
-
-- Legacy multi-UI control plane: mandatory `/` -> `/<ui-id>/` redirects, `ui-default` flag naming, `themeid` grammar/reserved-segment table, `/uis`, `ui.json`, `/ui-version`, `?ui=` switching; SPA fallback for assets; source/node_modules/coverage folders inside served roots.

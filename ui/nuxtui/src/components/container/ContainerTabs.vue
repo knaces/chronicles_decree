@@ -38,7 +38,7 @@ function onChange(value: string | number) {
     role="region"
     aria-label="Tabs"
     tabindex="0"
-    class="min-w-0 max-w-full shrink-0 overflow-x-auto px-2 pt-1"
+    class="min-w-0 max-w-full shrink-0 overflow-x-auto overflow-y-hidden px-2 pt-1"
   >
     <UTabs
       :items="items"

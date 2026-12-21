@@ -200,6 +200,8 @@ export interface UiStateReadOptions {
   selectors?: UiStateSelector[];
   /** Drop local mirror rows for our UI that are not in the response (never pending rows). */
   replace?: boolean;
+  /** Optional request deadline signal (worker boot/auth refresh). */
+  signal?: AbortSignal;
 }
 
 function buildSelect(selectors: readonly UiStateSelector[]): Record<string, string[]> {
@@ -218,6 +220,7 @@ export async function fetchUiStateRead(
   const select = buildSelect(selectors);
   return requestRoute<UIStateReadResponse>('uiState.read', {
     body: { ui: UI_OWNER_ID, scopes, select },
+    signal: options.signal,
   });
 }
 

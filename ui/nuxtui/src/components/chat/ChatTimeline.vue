@@ -117,6 +117,11 @@ let trackedRowIds: string[] = [];
 let activePrependAnchor: ActivePrependAnchor | null = null;
 let applyingProgrammaticScroll = false;
 let lastProgrammaticScrollTop = -1;
+// Last observed scroller metrics: distinguishes a layout-growth scroll echo
+// (offset unchanged since our last write/observation while scrollHeight grew)
+// from a user scroll that unpins.
+let lastObservedScrollTop = -1;
+let lastObservedScrollHeight = -1;
 
 interface ActivePrependAnchor {
   key: string;
@@ -655,6 +660,7 @@ function setProgrammaticScrollTop(el: HTMLElement, top: number): void {
   } finally {
     applyingProgrammaticScroll = false;
     lastProgrammaticScrollTop = el.scrollTop;
+    recordObservedMetrics(el);
   }
 }
 
@@ -689,10 +695,43 @@ function metricsOf(el: HTMLElement) {
   };
 }
 
+function recordObservedMetrics(el: HTMLElement): void {
+  lastObservedScrollTop = el.scrollTop;
+  lastObservedScrollHeight = el.scrollHeight;
+}
+
+function resetObservedMetrics(): void {
+  lastObservedScrollTop = -1;
+  lastObservedScrollHeight = -1;
+}
+
+/**
+ * True when content grew under the pinned viewport without the user moving:
+ * the offset still equals the last observed offset and scrollHeight grew past
+ * the last observed height. Late layout (turn action bar mounting, markdown
+ * settling) grows scrollHeight after the last bottom write; the queued scroll
+ * echo or ResizeObserver callback follows the new bottom instead of unpinning.
+ * Prepend operations own their anchor and are excluded.
+ */
+function shouldFollowLayoutGrowth(metrics: {
+  scrollHeight: number;
+  scrollTop: number;
+  clientHeight: number;
+}): boolean {
+  if (!pinned.value) return false;
+  if (activePrependAnchor || isPrependPending(prependGate)) return false;
+  if (lastObservedScrollTop < 0 || lastObservedScrollHeight < 0) return false;
+  return (
+    metrics.scrollTop === lastObservedScrollTop &&
+    metrics.scrollHeight > lastObservedScrollHeight
+  );
+}
+
 function scrollToBottom(): void {
   const el = scroller.value;
   if (!el) return;
   el.scrollTop = el.scrollHeight;
+  recordObservedMetrics(el);
 }
 
 function tailLive(): number {
@@ -732,9 +771,22 @@ function onScroll(): void {
     releasePrependAnchor();
   }
   const metrics = metricsOf(el);
-  updatePinnedFromMetrics(metrics);
+  if (isPinnedAtBottom(metrics)) {
+    updatePinnedFromMetrics(metrics);
+  } else if (shouldFollowLayoutGrowth(metrics)) {
+    // Layout grew under the pinned viewport (late action bar / markdown
+    // settle) and this event echoes the previous bottom write: follow the new
+    // bottom instead of unpinning or raising the pill.
+    scrollToBottom();
+    newBelowCount.value = 0;
+    snapshotCounted();
+  } else {
+    updatePinnedFromMetrics(metrics);
+  }
+  const settled = metricsOf(el);
+  recordObservedMetrics(el);
   if (
-    isNearTop(metrics) &&
+    isNearTop(settled) &&
     chat.hasMoreRows &&
     !chat.olderRowsLoading &&
     !isPrependPending(prependGate)
@@ -1070,6 +1122,7 @@ watch(
     pendingRowBaselineIds = null;
     pendingAppendedImages = 0;
     releasePrependAnchor();
+    resetObservedMetrics();
     activeTurnKey.value = null;
     pendingVirtualTarget.value = null;
     pinned.value = true;
@@ -1154,6 +1207,7 @@ function syncPinnedFromScroller(): void {
   const el = scroller.value;
   if (!el) return;
   updatePinnedFromMetrics(metricsOf(el));
+  recordObservedMetrics(el);
 }
 
 function highlightAndSync(target: HTMLElement): void {
@@ -1549,9 +1603,23 @@ onMounted(async () => {
     // Width/zoom/header/font reflow above the virtual list: keep the scroll
     // margin aligned with its measured offset and re-apply a pending anchor.
     resizeObserver = new ResizeObserver(() => {
+      if (unmounted) return;
+      const el = scroller.value;
+      if (!el) return;
       syncScrollMargin();
       syncMarginObservations();
       if (activePrependAnchor) applyPrependAnchor();
+      if (pinned.value && !activePrependAnchor && !isPrependPending(prependGate)) {
+        // Any layout change under a pinned viewport (late growth or a viewport
+        // resize/clamp) keeps the bottom anchored; already-at-bottom is a no-op.
+        const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
+        if (gap > 0.5) {
+          scrollToBottom();
+          newBelowCount.value = 0;
+          snapshotCounted();
+        }
+      }
+      recordObservedMetrics(el);
     });
     syncMarginObservations();
   }
@@ -1655,7 +1723,7 @@ onBeforeUnmount(() => {
 
       <div
         v-if="missingTarget"
-        class="mx-auto mb-2 flex max-w-[72ch] flex-wrap items-center justify-center gap-2 rounded-md border border-default bg-elevated p-2 text-meta text-muted"
+        class="mx-auto mb-2 flex flex-wrap items-center justify-center gap-2 rounded-md border border-default bg-elevated p-2 text-meta text-muted"
         role="status"
       >
         <span>The requested position ({{ missingTarget }}) is not in the loaded history.</span>
@@ -1672,7 +1740,7 @@ onBeforeUnmount(() => {
 
       <div
         v-if="turns.length === 0 && !chat.loading"
-        class="mx-auto flex w-full max-w-[72ch] flex-col items-center gap-2 px-4 py-8 text-center"
+        class="mx-auto flex w-full flex-col items-center gap-2 px-4 py-8 text-center"
       >
         <p class="text-control text-muted">
           No messages yet. Send a message below to start the conversation.
@@ -1685,7 +1753,7 @@ onBeforeUnmount(() => {
         role="list"
         aria-label="Turns"
         data-chat-timeline-list="virtual"
-        class="relative mx-auto mt-auto w-full max-w-[72ch] shrink-0"
+        class="relative mx-auto mt-auto w-full shrink-0"
         :style="{ height: `${totalVirtualSize}px` }"
       >
         <div
@@ -1714,7 +1782,7 @@ onBeforeUnmount(() => {
         role="list"
         aria-label="Turns"
         data-chat-timeline-list="plain"
-        class="mx-auto mt-auto flex w-full max-w-[72ch] shrink-0 flex-col gap-3"
+        class="mx-auto mt-auto flex w-full shrink-0 flex-col gap-3"
       >
         <div
           v-for="(turn, index) in stableTurns"
@@ -1760,6 +1828,13 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.chat-timeline__scroller {
+  /* The timeline is the single scroll owner: never let browser scroll
+     anchoring rewrite scrollTop during late layout growth (turn action bar /
+     media / markdown settling); pinned follow and prepend anchor restoration
+     own all programmatic positioning. */
+  overflow-anchor: none;
+}
 .chat-timeline :deep(.chat-target) {
   outline: 2px solid var(--ui-primary);
   outline-offset: 2px;

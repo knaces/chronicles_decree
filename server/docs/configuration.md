@@ -78,7 +78,3 @@ Every write to `user.config` goes through the profile-config manager (seed, prom
 - **D-162** model metadata fallback chain (snapshot -> LiteLLM -> models.dev -> explicit surfaced default) with documented precedence and one owner; context-size requirement is explicit and landed.
 - New domains register an owner and a seed unit; reset and listing derive from the registry.
 - New domains (e.g. image stage hooks) add keys by owner + reader entries, not ad hoc reads.
-
-## Dropped legacy
-
-- Multiple writers of `user.config` (seed service, space open, promptbook migration, HTTP routes); marker keys (`defaults_imported`, `defaults_seeded`, ...); legacy lenient single-file defaults and snapshot conversions; legacy compression/scroll migration helpers; legacy `user.config.ui`/`layout`; profile-owned server compression fields; browser compression worker keys and HTTP lease/compressed-write routes; ad hoc seed keys mixed into user config.

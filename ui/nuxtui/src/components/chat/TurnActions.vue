@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// Per-turn action bar: server-supported operations only, live counts in menu
-// labels, greeting guards, confirm dialogs recomputed against live turn counts
-// on confirm, inline/aria-live feedback only (no global toasts), and branch
-// navigation on success.
+// Per-turn action bar: icon-first and collapsible (primary actions as icon
+// buttons; secondary actions in overflow; Hide/Show toggle collapses the
+// cluster into one all-actions menu), server-supported operations only, live
+// counts in menu labels, greeting guards, confirm dialogs recomputed against
+// live turn counts on confirm, inline/aria-live feedback only (no global
+// toasts), and branch navigation on success.
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -13,6 +15,7 @@ import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useDisposed } from '@/composables/use-disposed';
 import { icons } from '@/design/icons';
+import { openChatTurnInfo } from '@/surfaces/openers';
 import { useChatRowUiStore, useChatStore } from '@/stores';
 import type { ImageRow, TurnVM } from '@/stores';
 import { canGenerateReplyTurn, isGreetingBoundary } from '@/stores/chat-core';
@@ -155,6 +158,12 @@ const copyReason = computed(() =>
   props.turn.rows.length === 0 ? 'This turn has no text to copy' : 'Copy turn text',
 );
 
+const collapsed = ref(false);
+
+function toggleCollapsed(): void {
+  collapsed.value = !collapsed.value;
+}
+
 // --- Inline feedback (durable store state keyed chatId+turnKey) --------------
 
 const actionFeedback = computed(() => turnState.value?.actionFeedback ?? '');
@@ -225,6 +234,12 @@ function buildTurnDetails(): string {
 
 async function copyDetails(): Promise<void> {
   await writeClipboard(buildTurnDetails(), 'Turn details copied');
+}
+
+function openTurnInfo(): void {
+  const id = chatId.value;
+  if (!id) return;
+  openChatTurnInfo(id, props.turn.turnOrdinal);
 }
 
 async function branchTurn(): Promise<void> {
@@ -301,6 +316,77 @@ const regenItems = computed<DropdownMenuItem[]>(() => {
       onSelect: () => openConfirm('delete_response'),
     });
   }
+  return items;
+});
+
+// --- Icon-first action menus --------------------------------------------------
+
+const primaryItems = computed<DropdownMenuItem[]>(() => {
+  const items: DropdownMenuItem[] = [
+    {
+      label: 'Continue the last reply',
+      icon: icons.play,
+      disabled: !canContinue.value,
+      description: !canContinue.value ? continueReason.value : undefined,
+      onSelect: () => void continueTail(),
+    },
+  ];
+  if (showGenerateReply.value) {
+    items.push({
+      label: 'Generate a reply for this turn',
+      icon: icons.play,
+      disabled: !canGenerateReply.value,
+      description: !canGenerateReply.value ? generateReason.value : undefined,
+      onSelect: () => void generateReply(),
+    });
+  }
+  if (showRegenMenu.value) items.push(...regenItems.value);
+  return items;
+});
+
+const secondaryItems = computed<DropdownMenuItem[]>(() => [
+  {
+    label: 'Copy turn text',
+    icon: icons.copy,
+    disabled: props.turn.rows.length === 0,
+    description: props.turn.rows.length === 0 ? copyReason.value : undefined,
+    onSelect: () => void copyTurn(),
+  },
+  {
+    label: 'Copy turn details',
+    icon: icons.info,
+    onSelect: () => void copyDetails(),
+  },
+  {
+    label: 'Turn info',
+    icon: icons.info,
+    disabled: !chatId.value,
+    description: !chatId.value ? 'No active chat' : undefined,
+    onSelect: () => openTurnInfo(),
+  },
+  { type: 'separator' },
+  {
+    label: 'Branch chat from this turn',
+    icon: icons.branch,
+    disabled: busy.value || props.turn.rows.length === 0,
+    description:
+      busy.value || props.turn.rows.length === 0 ? branchReason.value : undefined,
+    onSelect: () => void branchTurn(),
+  },
+  {
+    label: 'Delete turn',
+    icon: icons.trash,
+    color: 'error',
+    disabled: !canDeleteTurn.value,
+    description: !canDeleteTurn.value ? deleteTurnReason.value : undefined,
+    onSelect: () => openConfirm('delete_turn'),
+  },
+]);
+
+const collapsedItems = computed<DropdownMenuItem[]>(() => {
+  const items: DropdownMenuItem[] = [...primaryItems.value];
+  const secondary = secondaryItems.value;
+  if (secondary.length > 0) items.push({ type: 'separator' }, ...secondary);
   return items;
 });
 
@@ -502,111 +588,103 @@ function onRegenOpen(open: boolean): void {
   rowUi.setTurnPopover(chatId.value, turnKey.value, 'regen', open);
 }
 
+function onActionsOpen(open: boolean): void {
+  rowUi.setTurnPopover(chatId.value, turnKey.value, 'actions', open);
+}
+
 onBeforeUnmount(() => {
   rowUi.setTurnPopover(chatId.value, turnKey.value, 'regen', false);
+  rowUi.setTurnPopover(chatId.value, turnKey.value, 'actions', false);
 });
 </script>
 
 <template>
   <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Turn actions">
-    <UTooltip :text="continueReason">
-      <UButton
-        :icon="icons.play"
-        label="Continue"
-        aria-label="Continue the last reply"
-        size="xs"
-        color="neutral"
-        variant="ghost"
-        class="min-h-11 min-w-11"
-        :disabled="!canContinue"
-        @click="continueTail"
-      />
-    </UTooltip>
+    <template v-if="!collapsed">
+      <UTooltip :text="continueReason">
+        <UButton
+          :icon="icons.play"
+          aria-label="Continue the last reply"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          class="min-h-11 min-w-11"
+          :disabled="!canContinue"
+          @click="continueTail"
+        />
+      </UTooltip>
 
-    <UTooltip v-if="showGenerateReply" :text="generateReason">
-      <UButton
-        :icon="icons.play"
-        label="Generate reply"
-        aria-label="Generate a reply for this turn"
-        size="xs"
-        color="neutral"
-        variant="ghost"
-        class="min-h-11 min-w-11"
-        :disabled="!canGenerateReply"
-        @click="generateReply"
-      />
-    </UTooltip>
+      <UTooltip v-if="showGenerateReply" :text="generateReason">
+        <UButton
+          :icon="icons.play"
+          aria-label="Generate a reply for this turn"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          class="min-h-11 min-w-11"
+          :disabled="!canGenerateReply"
+          @click="generateReply"
+        />
+      </UTooltip>
 
-    <UDropdownMenu
-      v-if="showRegenMenu"
-      :items="regenItems"
-      :disabled="regenTriggerDisabled"
-      @update:open="onRegenOpen"
-    >
-      <UButton
-        :icon="icons.rotateCcw"
-        :trailing-icon="icons.chevronDown"
-        label="Regenerate"
-        aria-label="Regenerate options"
-        :title="regenReason"
-        size="xs"
-        color="neutral"
-        variant="ghost"
-        class="min-h-11 min-w-11"
+      <UDropdownMenu
+        v-if="showRegenMenu"
+        :items="regenItems"
         :disabled="regenTriggerDisabled"
+        @update:open="onRegenOpen"
+      >
+        <UButton
+          :icon="icons.rotateCcw"
+          :trailing-icon="icons.chevronDown"
+          aria-label="Regenerate options"
+          :title="regenReason"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          class="min-h-11 min-w-11"
+          :disabled="regenTriggerDisabled"
+        />
+      </UDropdownMenu>
+
+      <UDropdownMenu :items="secondaryItems" @update:open="onActionsOpen">
+        <UButton
+          :icon="icons.ellipsis"
+          aria-label="More turn actions"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          square
+          class="min-h-11 min-w-11"
+          data-focus-field="overflow"
+        />
+      </UDropdownMenu>
+    </template>
+
+    <UDropdownMenu v-else :items="collapsedItems" @update:open="onActionsOpen">
+      <UButton
+        :icon="icons.ellipsis"
+        aria-label="Turn actions menu"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        square
+        class="min-h-11 min-w-11"
+        data-focus-field="overflow"
       />
     </UDropdownMenu>
 
-    <UTooltip :text="copyReason">
+    <UTooltip :text="collapsed ? 'Show turn actions' : 'Hide turn actions'">
       <UButton
-        :icon="icons.copy"
-        label="Copy"
-        aria-label="Copy turn text"
+        :icon="collapsed ? icons.chevronDown : icons.chevronUp"
+        :aria-label="collapsed ? 'Show turn actions' : 'Hide turn actions'"
+        :aria-expanded="!collapsed"
         size="xs"
         color="neutral"
         variant="ghost"
+        square
         class="min-h-11 min-w-11"
-        :disabled="props.turn.rows.length === 0"
-        @click="copyTurn"
-      />
-    </UTooltip>
-
-    <UButton
-      :icon="icons.info"
-      label="Copy details"
-      aria-label="Copy turn details"
-      size="xs"
-      color="neutral"
-      variant="ghost"
-      class="min-h-11 min-w-11"
-      @click="copyDetails"
-    />
-
-    <UTooltip :text="branchReason">
-      <UButton
-        :icon="icons.branch"
-        label="Branch"
-        aria-label="Branch chat from this turn"
-        size="xs"
-        color="neutral"
-        variant="ghost"
-        class="min-h-11 min-w-11"
-        :disabled="busy || props.turn.rows.length === 0"
-        @click="branchTurn"
-      />
-    </UTooltip>
-
-    <UTooltip :text="deleteTurnReason">
-      <UButton
-        :icon="icons.trash"
-        label="Delete turn"
-        aria-label="Delete turn"
-        size="xs"
-        color="error"
-        variant="ghost"
-        class="min-h-11 min-w-11"
-        :disabled="!canDeleteTurn"
-        @click="openConfirm('delete_turn')"
+        data-focus-field="collapse"
+        @click="toggleCollapsed"
       />
     </UTooltip>
 

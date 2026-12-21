@@ -46,7 +46,3 @@
 - Profile/entity-scoped extension storage reuses the compound-key store envelope; richer declarative display (columns, formats, sorting/grouping); card export/import with data; scenario-defined extensions.
 - **D-111 `/db ext`** and **D-052** scripting map into the same command/store registry; **D-119/D-031** retrieval may query extension data; **D-056** expressions can read/write through the same commands.
 - Physical per-extension tables (`ext_<uid>`) are not used by default; revisit only with a measured need after the generic table exists.
-
-## Dropped legacy
-
-- Ad hoc JSON/meta blob tracking for card state; per-card dynamic tables; arbitrary code components in cards; state appended as chat rows/history.

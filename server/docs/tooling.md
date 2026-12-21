@@ -49,7 +49,3 @@
 
 - New generated sections (stream event catalogue, capability matrix) follow the generate-and-check contract.
 - **D-087** packaging options stay in `packaging/`.
-
-## Dropped legacy
-
-- Forced browser E2E/parity/baseline pipelines and coverage floors; turn-flow id checkers; scans of the legacy Lit/React UI; `templates/` vs `defaults/` naming drift; hand-maintained request-shape lists.

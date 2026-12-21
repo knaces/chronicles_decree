@@ -4,6 +4,7 @@ import { defineComponent, h, nextTick, onMounted, reactive } from 'vue';
 import type { Component } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
+import { usePanelSurfaceActive } from '@/composables/panel-surface-active';
 import SurfaceHost from '../SurfaceHost.vue';
 import { clearSurfaceComponentCache } from '../surface-loader';
 import type { SurfaceContext, SurfaceDefinition } from '../types';
@@ -119,6 +120,36 @@ describe('SurfaceHost layout contract', () => {
     expect(flowRoot.classes()).not.toContain('flex-1');
     expect(flowRoot.classes()).not.toContain('overflow-hidden');
     expect(flow.text()).toContain('Unknown surface');
+  });
+});
+
+describe('SurfaceHost panel active binding', () => {
+  it('provides the panel-host active flag to the surface body and updates reactively', async () => {
+    const activeBody = defineComponent({
+      name: 'ActiveProbeBody',
+      props: { context: { type: Object, default: undefined } },
+      setup() {
+        const active = usePanelSurfaceActive();
+        return () => h('div', { 'data-surface-active': String(active.value) }, 'Active body');
+      },
+    });
+    registry.defs.set('test.active', makeDef('test.active', async () => ({ default: activeBody })));
+    const state = reactive({ active: true });
+    const app = mount(UApp, {
+      props: { toaster: null },
+      slots: {
+        default: () =>
+          h(SurfaceHost as Component, {
+            surfaceId: 'test.active',
+            active: state.active,
+          } as never),
+      },
+    });
+    await flushPromises();
+    expect(app.find('[data-surface-active]').attributes('data-surface-active')).toBe('true');
+    state.active = false;
+    await nextTick();
+    expect(app.find('[data-surface-active]').attributes('data-surface-active')).toBe('false');
   });
 });
 

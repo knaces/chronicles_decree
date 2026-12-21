@@ -96,6 +96,52 @@ afterEach(() => {
 });
 
 describe('session store worker epoch changes', () => {
+  it('surfaces a boot/connect failure as workerError over a stale authenticated status and clears it on retry', async () => {
+    mocks.connect.mockRejectedValueOnce({
+      message: 'Sync worker request "boot.status" timed out',
+      code: 'timeout',
+      retryable: true,
+      network: true,
+    });
+    const session = useSessionStore();
+    await expect(session.bootstrap()).resolves.toBeNull();
+    // Stale live status remains authenticated, but boot failure is surfaced
+    // with precedence so the shell cannot hide the dead worker.
+    expect(session.state).toBe('authenticated');
+    expect(session.bootFailure).toMatchObject({
+      code: 'timeout',
+      message: 'Sync worker request "boot.status" timed out',
+    });
+    expect(session.workerError).toMatchObject({ code: 'timeout' });
+
+    mocks.connect.mockResolvedValueOnce(mocks.makeStatus('epoch-1', 20));
+    const recovered = await session.bootstrap();
+    expect(recovered?.state).toBe('authenticated');
+    expect(session.bootFailure).toBeNull();
+    expect(session.workerError).toBeNull();
+  });
+
+  it('surfaces an errored boot.status SyncStatus as workerError', async () => {
+    mocks.connect.mockResolvedValueOnce(
+      mocks.makeStatus('epoch-1', 30, {
+        state: 'error',
+        error: {
+          name: 'ApiError',
+          status: 0,
+          code: 'boot_timeout',
+          message: 'Sync worker boot timed out',
+          retryable: true,
+          network: true,
+        },
+      }),
+    );
+    const session = useSessionStore();
+    const status = await session.bootstrap();
+    expect(status?.state).toBe('error');
+    expect(session.bootFailure).toMatchObject({ code: 'boot_timeout' });
+    expect(session.workerError).toMatchObject({ code: 'boot_timeout' });
+  });
+
   it('re-bootstraps on a new worker epoch and does not mask the new live status with the stale boot status', async () => {
     mocks.connect.mockResolvedValueOnce(mocks.makeStatus('epoch-1', 100));
     const session = useSessionStore();

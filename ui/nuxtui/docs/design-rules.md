@@ -1,0 +1,33 @@
+# Nuxt UI design rules
+
+**Purpose.** General UI practice rules for `ui/nuxtui`: fluid layout, information hierarchy, state persistence, and low-latency interaction. General principles apply by context and blast radius; when a rule conflicts with an owning contract or standard platform practice, the owning contract wins and this page is reconciled. Visual tokens/components in [design-system.md](design-system.md); IA/skeletons in [information-architecture.md](information-architecture.md) and [surface-composition.md](surface-composition.md); behavior in [functional-spec.md](functional-spec.md); architecture in [blueprint.md](blueprint.md).
+
+## Layout and fluid scaling
+
+- **No fixed widths on structural shells/panels:** use flex/grid tracks (`minmax()`, `1fr`), collapsible sections, or internal horizontal overflow; panel/pane size is user-resizable and persisted, never a hardcoded pixel width.
+- **No arbitrary max-width caps on content:** chat timeline/prose/composer, editor bodies, and panel bodies fill their available container; whitespace is never reserved for a fixed measure. Side panels and panel toggles are the width control. Cap width only for controls, menus, dialogs, and forms that do not scale horizontally (prefer percentage caps; form content ~52rem max); details in [design-system.md](design-system.md).
+- **Fluid reflow:** toolbars/headers use wrapping (`flex-wrap`) and clamped gaps so controls wrap or move into the overflow menu instead of truncating; tables drop or stack at breakpoints.
+- **Vendor layout first:** compose existing container skeletons (`AppContainer`, `DialogSurface`, `SplitPaneLayout`, `ListPane`, `FormFooter`, `EditorShell`) and Nuxt UI/Tailwind primitives before any custom layout wrapper; never hand-roll generic layout mechanics.
+- **Single scroll owners:** locked `100dvh` shell; only internal panes/lists/editors scroll; never scroll inside turns, media, or reasoning cards ([design-system.md](design-system.md)).
+
+## Information hierarchy and grouping
+
+- **Top-to-bottom priority:** session context (chat name/universe/connection/panel state) at top, conversation stream in the center, primary input at the bottom; persistent chrome stays slim.
+- **Group by scope:** app-wide settings (connections, profile defaults, appearance, admin) belong in their destination pages; chat/session controls (party, lore, media, context, chat settings) stay in workspace panels or dialogs.
+- **Front-load core actions:** high-frequency actions (send, stop, edit, branch, search, new chat) stay visible; minor tweaks sit behind menu/overflow/advanced disclosure.
+- **Horizontal split for equal-weight sections:** prefer side-by-side panes/columns/tabs for large comparable sections over vertical accordion stacks; accordions/collapse stay for advanced or secondary blocks.
+- **Standard practice first:** use the platform/browser/vendor affordance (menu, dialog, tabs, disclosure, tooltip, keyboard/focus behavior, form validation) rather than a bespoke widget or arbitrary constraint; any deviation is a documented design decision in the owning design page, never an improvised one-off.
+
+## Containers and state persistence
+
+- **Locked viewport shell:** root shell is `100dvh` with overflow hidden; only internal regions (stream, panels, lists, editors) scroll; dialogs/overlays own their internal scroll ([design-system.md](design-system.md)).
+- **Shared action region:** one sticky footer per editor/settings surface with dirty indicator, Save, Cancel only when dirty, secondary commands, separated destructive delete, inline error + Retry, conflict Reload/Overwrite only on 409 ([surface-composition.md](surface-composition.md)).
+- **Preserve tab/editor state:** switching tabs, collapsing/resizing panels, switching chats, or opening/closing popouts never unmounts inputs, resets unsaved drafts, or loses scroll position/filters/selection; panel/tab/width/collapsed state persists per chat/window (`ui.layout`, `ui.surfaces`, `ui.windows`; drafts local in Dexie; [blueprint.md](blueprint.md)).
+- **Persistent chrome:** top bar and container headers never reflow or jump when panels, tabs, or loading states change; skeletons mirror final component geometry ([design-system.md](design-system.md)).
+
+## Low-latency interaction
+
+- **Non-blocking UI:** never lock the prompt input or show full-screen spinners during generation; swap Send/Stop/Stop & Send inline with a reserved slot; Enter never stops; drafting stays usable offline ([functional-spec.md](functional-spec.md)).
+- **Zero layout shift:** container geometry stays stable during streaming and phase/label changes so adjacent actions never move under the cursor; busy buttons keep width ([design-system.md](design-system.md)).
+- **Act by blast radius, not blanket optimism:** apply UI-local and low-risk reversible changes (selection, copy feedback, tabs/panels/prefs/drafts, disclosure/open-close) immediately without a blocking spinner or confirmation; destructive, irreversible, or work-interrupting actions (chat/row/turn delete, live-generation stop, profile reset, admin/security changes) confirm with concrete blast radius (ids/names/counts) and stay busy-guarded and recoverable; network mutations show inline pending/error and never fake success. Chat rows stay server-canonical: streaming is provisional, never an optimistic canonical row, and commits adopt the server echo ([functional-spec.md](functional-spec.md), [blueprint.md](blueprint.md)).
+- **Stale-while-revalidate:** render cached/local state immediately and refresh in the background, surfacing inline errors/Retry where the failure occurred; keep usable content visible during refreshes (initial loads use geometry-matching skeletons, explicit user-triggered work may show inline busy state) ([functional-spec.md](functional-spec.md)).

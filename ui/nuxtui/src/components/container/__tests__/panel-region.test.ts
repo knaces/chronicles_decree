@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, nextTick, reactive } from 'vue';
+import { Teleport, defineComponent, h, nextTick, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
@@ -72,10 +72,13 @@ function rect(width: number): DOMRect {
   } as DOMRect;
 }
 
-function stubTabWidths(width: number): void {
+function stubPanelWidths(widths: { tab: number; strip: number; more?: number }): void {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
     function (this: HTMLElement) {
-      return rect(this.hasAttribute('data-panel-tab-id') ? width : 0);
+      if (this.hasAttribute('data-panel-tab-id')) return rect(widths.tab);
+      if (this.hasAttribute('data-panel-tabs')) return rect(widths.strip);
+      if (this.hasAttribute('data-panel-more')) return rect(widths.more ?? 32);
+      return rect(0);
     },
   );
 }
@@ -89,22 +92,23 @@ const TABS = [
 
 describe('computeTabOverflow', () => {
   it('returns the leading count that fits beside the More trigger and falls back when unmeasured', () => {
-    // All fit.
-    expect(computeTabOverflow([80, 80], 200, 44)).toBe(2);
-    // Three 80px tabs with 44px More: one fits (80 + 44 <= 136), two do not (160 + 44).
-    expect(computeTabOverflow([80, 80, 80], 136, 44)).toBe(1);
-    // Exact fit with More: four 40px tabs, 144px available -> 80px prefix + 44px More fits, 120px does not.
-    expect(computeTabOverflow([40, 40, 40, 40], 144, 44)).toBe(2);
+    // All fit: two 80px tabs + 4px gap = 164 <= 200.
+    expect(computeTabOverflow([80, 80], 200, 32)).toBe(2);
+    // Three 80px tabs with 32px More + 4px gaps: one fits (80 + 4 + 32 = 116 <= 136),
+    // two do not (80 + 4 + 80 + 4 + 32 = 200 > 136).
+    expect(computeTabOverflow([80, 80, 80], 136, 32)).toBe(1);
+    // Four 40px tabs, 144px available: two prefix (84) + gap + More = 120 fits; three (128) does not (164).
+    expect(computeTabOverflow([40, 40, 40, 40], 144, 32)).toBe(2);
     // Nothing fits beside More.
-    expect(computeTabOverflow([140, 140], 100, 44)).toBe(0);
+    expect(computeTabOverflow([140, 140], 100, 32)).toBe(0);
     // Single tab that does not fit collapses into More.
-    expect(computeTabOverflow([50], 40, 44)).toBe(0);
-    expect(computeTabOverflow([50], 50, 44)).toBe(1);
+    expect(computeTabOverflow([50], 40, 32)).toBe(0);
+    expect(computeTabOverflow([50], 50, 32)).toBe(1);
     // Unmeasured widths or available width show every tab (safe fallback).
-    expect(computeTabOverflow([], 100, 44)).toBe(0);
-    expect(computeTabOverflow([0, 80, 0], 136, 44)).toBe(3);
-    expect(computeTabOverflow([80, 80], 0, 44)).toBe(2);
-    expect(computeTabOverflow([80, Number.NaN, 80], 136, 44)).toBe(3);
+    expect(computeTabOverflow([], 100, 32)).toBe(0);
+    expect(computeTabOverflow([0, 80, 0], 136, 32)).toBe(3);
+    expect(computeTabOverflow([80, 80], 0, 32)).toBe(2);
+    expect(computeTabOverflow([80, Number.NaN, 80], 136, 32)).toBe(3);
     // Missing More width uses the fallback trigger width.
     expect(computeTabOverflow([80, 80, 80], 136, 0)).toBe(1);
   });
@@ -127,6 +131,11 @@ describe('PanelRegion', () => {
     expect(region.attributes('data-side')).toBe('left');
     expect(region.attributes('data-collapsed')).toBe('false');
     expect(region.attributes('data-popped')).toBe('false');
+    expect(region.attributes('data-panel-chrome')).toBe('compact');
+    // The tab switcher names the active surface; the heading stays in the tree
+    // as an sr-only title instead of a clipped 1-3 char visible title.
+    expect(wrapper.find('[data-container-header]').attributes('data-title-hidden')).toBe('true');
+    expect(wrapper.find('[data-container-header] [data-container-title]').attributes('data-title-hidden')).toBe('true');
     expect(wrapper.find('[data-container-header] h2').text()).toBe('Lore');
     const handle = wrapper.find('[data-pane-resize]');
     expect(handle.attributes('aria-orientation')).toBe('vertical');
@@ -149,7 +158,10 @@ describe('PanelRegion', () => {
     expect(wrapper.emitted('update:activeId')?.[0]).toEqual(['notes']);
 
     await wrapper.find('button[aria-label="Collapse panel"]').trigger('click');
-    await wrapper.find('button[aria-label="Pop out"]').trigger('click');
+    // Compact chrome keeps Collapse direct and overflows Pop out into More tabs.
+    expect(wrapper.find('button[aria-label="Pop out"]').exists()).toBe(false);
+    expect(wrapper.find('[data-panel-more]').attributes('aria-label')).toBe('More tabs');
+    await wrapper.find('[data-menu-item="Pop out"]').trigger('click');
     expect(wrapper.emitted('toggle-collapse')).toHaveLength(1);
     expect(wrapper.emitted('popout')).toHaveLength(1);
   });
@@ -160,11 +172,12 @@ describe('PanelRegion', () => {
         side: 'left',
         tabs: TABS.slice(0, 1),
         activeId: 'party',
-        width: 320,
+        width: 420,
         availableTabs: TABS.slice(1),
       },
     });
     await withAvailable.vm.$nextTick();
+    expect(withAvailable.find('[data-panel-region]').attributes('data-panel-chrome')).toBe('full');
     expect(withAvailable.find('[data-panel-add-tab]').exists()).toBe(true);
     const loreOption = withAvailable.find(
       '[data-dropdown-stub] [data-menu-group="Lore"] > [data-menu-item="Lore"]',
@@ -178,12 +191,27 @@ describe('PanelRegion', () => {
         side: 'left',
         tabs: TABS.slice(0, 1),
         activeId: 'party',
-        width: 320,
+        width: 420,
         availableTabs: [],
       },
     });
     await noAvailable.vm.$nextTick();
     expect(noAvailable.find('[data-panel-add-tab]').exists()).toBe(false);
+
+    // Compact chrome moves the add picker into the More tabs menu.
+    const compact = mountInApp(PanelRegion, {
+      props: {
+        side: 'left',
+        tabs: TABS.slice(0, 1),
+        activeId: 'party',
+        width: 320,
+        availableTabs: TABS.slice(1),
+      },
+    });
+    await compact.vm.$nextTick();
+    expect(compact.find('[data-panel-add-tab]').exists()).toBe(false);
+    await compact.find('[data-menu-item="Add Lore"]').trigger('click');
+    expect(compact.emitted('add-tab')?.[0]).toEqual(['lore']);
   });
 
   it('gives each tab an accessible context menu that emits move-tab and close-tab', async () => {
@@ -192,7 +220,7 @@ describe('PanelRegion', () => {
         side: 'left',
         tabs: TABS.slice(0, 2),
         activeId: 'party',
-        width: 320,
+        width: 420,
       },
     });
     await wrapper.vm.$nextTick();
@@ -212,8 +240,33 @@ describe('PanelRegion', () => {
     expect(wrapper.emitted('close-tab')?.[1]).toEqual(['lore']);
   });
 
-  it('moves tabs that exceed the pane width into the More tabs menu with activate/move/close actions', async () => {
-    stubTabWidths(80);
+  it('collapses per-tab menus into the More tabs menu in compact chrome while tabs stay switchable', async () => {
+    const wrapper = mountInApp(PanelRegion, {
+      props: {
+        side: 'left',
+        tabs: TABS.slice(0, 2),
+        activeId: 'party',
+        width: 320,
+      },
+    });
+    await wrapper.vm.$nextTick();
+    const header = wrapper.find('[data-container-header]');
+    expect(header.find('[data-tab-menu]').exists()).toBe(false);
+    const tabButtons = header.findAll('[aria-pressed]');
+    expect(tabButtons).toHaveLength(2);
+    await tabButtons[1]!.trigger('click');
+    expect(wrapper.emitted('update:activeId')?.[0]).toEqual(['lore']);
+
+    const partyGroup = header.find('[data-menu-group="Party"]');
+    expect(partyGroup.exists()).toBe(true);
+    await partyGroup.find('[data-menu-item="Move to other side"]').trigger('click');
+    expect(wrapper.emitted('move-tab')?.[0]).toEqual(['party']);
+    await partyGroup.find('[data-menu-item="Close"]').trigger('click');
+    expect(wrapper.emitted('close-tab')?.[0]).toEqual(['party']);
+  });
+
+  it('moves tabs that exceed the measured tab-strip width into the More tabs menu with activate/move/close actions', async () => {
+    stubPanelWidths({ tab: 80, strip: 136, more: 32 });
     const wrapper = mountInApp(PanelRegion, {
       props: {
         side: 'left',
@@ -225,7 +278,7 @@ describe('PanelRegion', () => {
     await wrapper.vm.$nextTick();
     await wrapper.vm.$nextTick();
 
-    // Panel 320 -> available 136 (chrome 184); 80px tabs + 44px More -> 1 visible.
+    // Measured strip 136px; 80px tabs + 4px gaps + 32px More -> 1 visible.
     const visibleButtons = wrapper.findAll('[data-container-header] [aria-pressed]');
     expect(visibleButtons).toHaveLength(1);
     expect(visibleButtons[0]!.attributes('aria-pressed')).toBe('true');
@@ -244,6 +297,25 @@ describe('PanelRegion', () => {
     expect(wrapper.emitted('move-tab')?.[0]).toEqual(['lore']);
     await loreGroup.find('[data-menu-children="Lore"] [data-menu-item="Close"]').trigger('click');
     expect(wrapper.emitted('close-tab')?.[0]).toEqual(['lore']);
+  });
+
+  it('derives tab overflow from the measured strip width instead of a fixed chrome constant', async () => {
+    stubPanelWidths({ tab: 80, strip: 220, more: 32 });
+    const wrapper = mountInApp(PanelRegion, {
+      props: {
+        side: 'left',
+        tabs: TABS.slice(0, 3),
+        activeId: 'party',
+        width: 420,
+      },
+    });
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+    // 220px strip: two 80px tabs (164) + gap + More (32) = 200 fit; three do not.
+    const visibleButtons = wrapper.findAll('[data-container-header] [aria-pressed]');
+    expect(visibleButtons).toHaveLength(2);
+    expect(wrapper.find('[data-panel-tab-id="notes"]').exists()).toBe(false);
+    expect(wrapper.find('[data-panel-more]').exists()).toBe(true);
   });
 
   it('clamps drag-slider resizes to default 224 min / 640 max and explicit bounds', async () => {
@@ -408,7 +480,9 @@ describe('PanelRegion', () => {
     expect(header.find('h2').text()).toBe('Lore');
     expect(header.find('[data-panel-tab-id="lore"] [aria-pressed]').attributes('aria-pressed')).toBe('true');
     expect(header.find('[data-panel-tab-id="notes"]').exists()).toBe(true);
-    expect(header.find('button[aria-label="Pop out"]').exists()).toBe(true);
+    // Compact width: Pop out stays reachable through the More tabs menu.
+    expect(header.find('button[aria-label="Pop out"]').exists()).toBe(false);
+    expect(header.find('[data-menu-item="Pop out"]').exists()).toBe(true);
     expect(header.find('button[aria-label="Collapse panel"]').exists()).toBe(true);
 
     const tile = popped.find('[data-panel-popped]');
@@ -594,6 +668,58 @@ describe('PanelRegion', () => {
     boundedHandle.dispatchEvent(modified);
     expect(modified.defaultPrevented).toBe(false);
     expect(bounded.emitted('update:width')).toBeUndefined();
+  });
+
+  it('keeps direct chrome (pop out, add, per-tab menus) at full panel width', async () => {
+    const wrapper = mountInApp(PanelRegion, {
+      props: {
+        side: 'left',
+        tabs: TABS.slice(0, 2),
+        activeId: 'party',
+        width: 420,
+        availableTabs: TABS.slice(2),
+      },
+    });
+    await wrapper.vm.$nextTick();
+    const header = wrapper.find('[data-container-header]');
+    expect(wrapper.find('[data-panel-region]').attributes('data-panel-chrome')).toBe('full');
+    expect(header.attributes('data-title-hidden')).toBe('true');
+    expect(header.find('button[aria-label="Pop out"]').exists()).toBe(true);
+    expect(header.find('[data-panel-add-tab]').exists()).toBe(true);
+    expect(header.find('[data-panel-tab-id="party"] [data-tab-menu]').exists()).toBe(true);
+  });
+
+  it('renders the footer target below the body slot outside the scrolling content', async () => {
+    const { useOverlayDialogFooter } = await import('@/composables/overlay-dialog-footer');
+    const FooterProbe = defineComponent({
+      name: 'PanelFooterProbe',
+      setup() {
+        const { target } = useOverlayDialogFooter();
+        return () =>
+          target.value
+            ? h(Teleport, { to: target.value }, [h('div', { 'data-panel-footer-probe': '' }, 'Footer')])
+            : null;
+      },
+    });
+    const wrapper = mountInApp(PanelRegion, {
+      props: { side: 'left', tabs: TABS.slice(0, 1), activeId: 'party', width: 320 },
+      slots: {
+        default: () =>
+          h('div', { 'data-panel-scroll-body': '', class: 'min-h-0 flex-1 overflow-y-auto' }, [
+            h(FooterProbe),
+          ]),
+      },
+    });
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+    const target = wrapper.find('[data-panel-footer-target]');
+    expect(target.exists()).toBe(true);
+    expect(target.find('[data-panel-footer-probe]').exists()).toBe(true);
+    expect(wrapper.find('[data-panel-scroll-body] [data-panel-footer-probe]').exists()).toBe(false);
+    expect(
+      wrapper.find('[data-panel-body-region] > [data-panel-footer-target]').exists(),
+    ).toBe(true);
   });
 
   it('keeps a closed slideover drawer mounted hidden, names it once, and restores trigger focus', async () => {

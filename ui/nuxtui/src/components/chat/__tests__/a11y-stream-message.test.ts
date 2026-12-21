@@ -8,7 +8,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import UApp from '@nuxt/ui/components/App.vue';
 import UChatMessage from '@nuxt/ui/components/ChatMessage.vue';
 import type { LiveStageVM, Row, TurnVM } from '@/stores';
-import { EMPTY_MESSAGE_PARTS } from '../helpers';
+import { closeOverlay, overlayState } from '@/surfaces/overlay';
+import { EMPTY_MESSAGE_PARTS, formatTimestamp } from '../helpers';
 import LiveStageRow from '../LiveStageRow.vue';
 import LiveTurn from '../LiveTurn.vue';
 import TurnCard from '../TurnCard.vue';
@@ -21,6 +22,7 @@ const h_mocks = vi.hoisted(() => ({
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: h_mocks.push }),
+  useRoute: () => ({ query: {} }),
 }));
 
 // Deterministic icon stub: the vendor icon component would otherwise query the
@@ -63,6 +65,10 @@ vi.mock('@/stores', async () => {
 });
 
 enableAutoUnmount(afterEach);
+
+afterEach(() => {
+  closeOverlay();
+});
 
 const TIMESTAMP = Date.parse('2026-01-01T00:00:00.000Z');
 
@@ -167,6 +173,32 @@ function reasoningContentElement(
     root?.querySelector<HTMLElement>('[data-slot="content"]') ??
     container.element.querySelector<HTMLElement>('[data-slot="content"]')
   );
+}
+
+function menuItems(): HTMLElement[] {
+  return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+}
+
+function menuItem(labelPart: string): HTMLElement {
+  const item = menuItems().find((entry) => (entry.textContent ?? '').includes(labelPart));
+  expect(item, `menu item ${labelPart}`).toBeDefined();
+  return item as HTMLElement;
+}
+
+async function openMessageOverflow(
+  child: ReturnType<typeof mountInAppReactive>['child'],
+): Promise<void> {
+  await child.find('button[aria-label="More message actions"]').trigger('click');
+  await flushPromises();
+}
+
+async function clickMessageAction(
+  child: ReturnType<typeof mountInAppReactive>['child'],
+  labelPart: string,
+): Promise<void> {
+  await openMessageOverflow(child);
+  menuItem(labelPart).click();
+  await flushPromises();
 }
 
 beforeEach(() => {
@@ -402,10 +434,135 @@ describe('TurnMessage accessibility', () => {
     const { child } = mountInAppReactive(TurnMessage, { row });
     await flushPromises();
 
-    await child.find('button[aria-label="Branch chat from this message"]').trigger('click');
-    await flushPromises();
+    await clickMessageAction(child, 'Branch chat from this message');
     expect(child.text()).toContain('Could not branch right now');
     expect(h_mocks.push).not.toHaveBeenCalled();
+  });
+
+  it('promotes Edit and Info as direct icon buttons and condenses secondary actions into overflow', async () => {
+    const row = makeRow({ id: 'row-actions', position: 1, author: 'Aria' });
+    const { child } = mountInAppReactive(TurnMessage, { row });
+    await flushPromises();
+
+    const edit = child.find('button[aria-label="Edit message"]');
+    expect(edit.exists()).toBe(true);
+    expect(edit.text().trim()).toBe('');
+    const info = child.find('button[aria-label="Message info"]');
+    expect(info.exists()).toBe(true);
+    expect(info.text().trim()).toBe('');
+    expect(info.attributes('data-focus-field')).toBe('info');
+    for (const label of [
+      'Copy message text',
+      'Branch chat from this message',
+      'Move message',
+      'Delete message',
+    ]) {
+      expect(child.find(`button[aria-label="${label}"]`).exists()).toBe(false);
+    }
+
+    await openMessageOverflow(child);
+    const labels = menuItems().map((item) => (item.textContent ?? '').trim());
+    for (const label of [
+      'Copy message text',
+      'Copy row id',
+      'Copy details',
+      'Branch chat from this message',
+      'Move message',
+      'Delete message',
+    ]) {
+      expect(labels.some((text) => text.includes(label))).toBe(true);
+    }
+  });
+
+  it('opens the turn info surface anchored to the row from the Info button', async () => {
+    const row = makeRow({ id: 'row-info', position: 2, author: 'Aria', turn_ordinal: 2 });
+    const { child } = mountInAppReactive(TurnMessage, { row });
+    await flushPromises();
+
+    const info = child.find('button[aria-label="Message info"]');
+    expect(info.exists()).toBe(true);
+    await info.trigger('click');
+    expect(overlayState.value).toEqual({
+      surfaceId: 'chat.turn-info',
+      context: {
+        surfaceId: 'chat.turn-info',
+        chatId: 'c1',
+        turn: 2,
+        extra: { row: 'row-info' },
+      },
+    });
+  });
+
+  it('renders the same header structure and controls across user and assistant rows', async () => {
+    const userRow = makeRow({ id: 'row-user', position: 1, author: 'Reader', role: 'user', origin: '' });
+    const assistantRow = makeRow({ id: 'row-assistant', position: 2, author: 'Aria' });
+    const user = mountInAppReactive(TurnMessage, { row: userRow });
+    const assistant = mountInAppReactive(TurnMessage, { row: assistantRow });
+    await flushPromises();
+
+    const timestamp = formatTimestamp(TIMESTAMP);
+    expect(timestamp).not.toBe('');
+    for (const [mounted, speaker, initialsText] of [
+      [user, 'Reader', 'RE'],
+      [assistant, 'Aria', 'AR'],
+    ] as const) {
+      const article = mounted.child.find('article');
+      expect(article.text()).toContain(speaker);
+      expect(article.text()).toContain(initialsText);
+      expect(article.text()).toContain(timestamp);
+      expect(article.find('button[aria-label="Message info"]').exists()).toBe(true);
+      expect(article.find('button[aria-label="More message actions"]').exists()).toBe(true);
+      expect(article.find('button[aria-label="Edit message"]').exists()).toBe(true);
+    }
+
+    const withImage = mountInAppReactive(TurnMessage, {
+      row: userRow,
+      avatarSrc: 'https://example.test/avatar.png',
+    });
+    await flushPromises();
+    expect(withImage.child.find('article img').attributes('src')).toBe(
+      'https://example.test/avatar.png',
+    );
+  });
+
+  it('gives live stage rows the same avatar, badges, Info, and overflow header affordances', async () => {
+    const stage = mountInAppReactive(LiveStageRow, {
+      stage: makeStage({
+        id: 's-header',
+        state: 'error',
+        error: 'Boom',
+        code: 'net',
+        origin: 'party',
+        phase: 'reply',
+      }),
+    });
+    await flushPromises();
+    const article = stage.child.find('article');
+    expect(article.text()).toContain('Aria');
+    expect(article.text()).toContain('AR');
+    expect(article.text()).toContain('Party');
+    expect(article.find('button[aria-label="Stage details"]').exists()).toBe(true);
+    expect(article.find('button[aria-label="More stage actions"]').exists()).toBe(true);
+  });
+
+  it('keeps greeting rows on the same header presentation as committed rows', async () => {
+    const boundary = makeRow({ id: 'greet-row', position: 1, origin: 'greeting', author: 'Narrator' });
+    const { child } = mountInAppReactive(TurnCard, {
+      turn: makeTurn({
+        key: 'turn-greet-row',
+        turnOrdinal: 0,
+        boundary,
+        rows: [boundary],
+        tailRows: [],
+        isTail: false,
+      }),
+    });
+    await flushPromises();
+    const row = child.find('[data-row-id="greet-row"]');
+    expect(row.exists()).toBe(true);
+    expect(row.find('button[aria-label="Message info"]').exists()).toBe(true);
+    expect(row.find('button[aria-label="More message actions"]').exists()).toBe(true);
+    expect(row.find('button[aria-label="Edit message"]').exists()).toBe(true);
   });
 });
 
@@ -767,15 +924,19 @@ describe('copy feedback timers and disposal', () => {
         }),
     );
     const restoreClipboard = stubClipboard(writeText);
+    await openMessageOverflow(child);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      await child.find('button[aria-label="Copy message text"]').trigger('click');
+      menuItem('Copy message text').click();
       expect(writeText).toHaveBeenCalledWith('Late text');
       app.unmount();
       resolveWrite();
       await Promise.resolve();
       await nextTick();
       await nextTick();
+      // Advance past dropdown close timers; a late store feedback timer (2s)
+      // would still be pending here.
+      await vi.advanceTimersByTimeAsync(1000);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -789,14 +950,15 @@ describe('copy feedback timers and disposal', () => {
     });
     await flushPromises();
     const restoreClipboard = stubClipboard(vi.fn(async () => undefined));
+    await openMessageOverflow(child);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      await child.find('button[aria-label="Copy message text"]').trigger('click');
+      menuItem('Copy message text').click();
       await Promise.resolve();
       await nextTick();
       await nextTick();
       expect(child.text()).toContain('Copied message text');
-      expect(vi.getTimerCount()).toBe(1);
+      expect(vi.getTimerCount()).toBeGreaterThanOrEqual(1);
 
       await vi.advanceTimersByTimeAsync(1999);
       await nextTick();
@@ -806,13 +968,17 @@ describe('copy feedback timers and disposal', () => {
       expect(child.text()).not.toContain('Copied message text');
       expect(vi.getTimerCount()).toBe(0);
 
-      await child.find('button[aria-label="Copy message text"]').trigger('click');
+      vi.useRealTimers();
+      await openMessageOverflow(child);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      menuItem('Copy message text').click();
       await Promise.resolve();
       await nextTick();
       await nextTick();
       expect(child.text()).toContain('Copied message text');
-      expect(vi.getTimerCount()).toBe(1);
+      expect(vi.getTimerCount()).toBeGreaterThanOrEqual(1);
       app.unmount();
+      await vi.advanceTimersByTimeAsync(1000);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();

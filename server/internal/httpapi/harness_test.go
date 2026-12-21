@@ -209,7 +209,9 @@ func writeThemeFixtures(t *testing.T, themesDir string) {
 	files := map[string]string{
 		"default/index.html":               "<!doctype html><title>default-index</title>",
 		"default/assets/index-AbCd1234.js": "console.log('default');",
+		"default/assets/worker.js":         "self.onconnect = () => {};",
 		"alt/index.html":                   "<!doctype html><title>alt-index</title>",
+		"alt/assets/worker.js":             "self.onconnect = () => {};",
 		"admin/index.html":                 "<!doctype html><title>admin-theme-index</title>",
 	}
 	for rel, content := range files {

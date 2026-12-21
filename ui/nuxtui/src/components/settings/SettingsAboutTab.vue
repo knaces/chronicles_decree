@@ -32,7 +32,7 @@ const featureRows = computed(() => {
     data-settings-about
     class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4"
   >
-    <UCard data-about-application>
+    <UCard data-about-application class="shrink-0">
       <template #header>
         <h2 class="m-0 text-base font-semibold text-highlighted">Application</h2>
       </template>
@@ -51,7 +51,7 @@ const featureRows = computed(() => {
       </dl>
     </UCard>
 
-    <UCard data-about-capabilities>
+    <UCard data-about-capabilities class="shrink-0">
       <template #header>
         <h2 class="m-0 text-base font-semibold text-highlighted">Capabilities</h2>
       </template>

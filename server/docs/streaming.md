@@ -79,7 +79,3 @@
 - **D-005 TTS:** chat action type; audio jobs stream progress with the same events; bytes served by media URL.
 - **D-083 replay:** non-persisting action/job using the same stream shape.
 - **D-164/D-165** universe favorites/tags/sorts and **D-162** model metadata changes do not change the protocol; new operations reuse the owner action + stream shape.
-
-## Dropped legacy
-
-- Per-operation POST routes and a separate cancel route; chat-wide `/sync/events`, `/sync/check`, epoch/seq window sync and `current_turn_*`/`slot_*` display vocabulary; slot mirror as state owner; `?stream=1`; separate display/debug stream as authority (job-scoped resume remains); per-chat shared ring sized with deltas; in-memory-only text request-id dedupe; implicit cancel/keep on disconnect ambiguity; per-delta unbuffered flush.

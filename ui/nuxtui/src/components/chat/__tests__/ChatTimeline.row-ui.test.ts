@@ -11,7 +11,6 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import type { Pinia } from 'pinia';
 import UApp from '@nuxt/ui/components/App.vue';
-import UPopover from '@nuxt/ui/components/Popover.vue';
 import type { ImageRow, LiveStageVM, Row, TurnVM } from '@/stores';
 import { useChatRowUiStore } from '@/stores/chatRowUi';
 
@@ -251,6 +250,25 @@ async function settle(): Promise<void> {
   await nextTick();
 }
 
+function menuItems(): HTMLElement[] {
+  return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+}
+
+async function openRowActionMenu(child: VueWrapper, rowId: string): Promise<void> {
+  await child
+    .find(`[data-row-id="${rowId}"] button[aria-label="More message actions"]`)
+    .trigger('click');
+  await settle();
+}
+
+async function chooseRowAction(child: VueWrapper, rowId: string, labelPart: string): Promise<void> {
+  await openRowActionMenu(child, rowId);
+  const item = menuItems().find((entry) => (entry.textContent ?? '').includes(labelPart));
+  expect(item, `row menu item ${labelPart}`).toBeDefined();
+  (item as HTMLElement).click();
+  await settle();
+}
+
 /** Bounded promise/tick wait for a render condition (never wall-clock). */
 async function settleUntil(predicate: () => boolean, maxPasses = 20): Promise<void> {
   for (let pass = 0; pass < maxPasses; pass += 1) {
@@ -472,8 +490,7 @@ describe('ChatTimeline real row UI survival', () => {
     const mounted = await mountRealTimeline({ count: 70 });
     const { child, view, rowUi } = mounted;
 
-    await child.find('[data-row-id="row-70"] button[aria-label="Delete message"]').trigger('click');
-    await settle();
+    await chooseRowAction(child, 'row-70', 'Delete message');
     expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     expect(dialogQuery()?.textContent).toContain('Delete this message?');
 
@@ -507,8 +524,7 @@ describe('ChatTimeline real row UI survival', () => {
     // open the move dialog.
     view.setScrollTop(view.maxScrollTop());
     await settle();
-    await child.find('[data-row-id="row-70"] button[aria-label="Move message"]').trigger('click');
-    await settle();
+    await chooseRowAction(child, 'row-70', 'Move message');
     expect(dialogQuery()?.textContent).toContain('Move message');
     rowUi.setRowConfirmDestination('c1', 'row-70', 'end');
     await settle();
@@ -542,41 +558,22 @@ describe('ChatTimeline real row UI survival', () => {
 
     // Delete success clears the row state.
     mocks.chat.deleteRow = vi.fn(async () => true);
-    await child.find('[data-row-id="row-70"] button[aria-label="Delete message"]').trigger('click');
-    await settle();
+    await chooseRowAction(child, 'row-70', 'Delete message');
     dialogQuery()!.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
     await settle();
     expect(dialogQuery()).toBeNull();
     expect(rowUi.rowEntry('c1', 'row-70')).toBeNull();
   });
 
-  it('pins a row with an open popover/dropdown so it survives far-away scroll', async () => {
+  it('pins a row with an active row-UI marker or open dropdown so it survives far-away scroll', async () => {
     const mounted = await mountRealTimeline({ count: 70 });
     const { child, view, rowUi } = mounted;
 
-    const detailsTrigger = child.find('[data-row-id="row-70"] button[aria-label="Message details"]');
-    expect(detailsTrigger.exists()).toBe(true);
-    await detailsTrigger.trigger('click');
-    await settle();
-    if (!rowUi.rowEntry('c1', 'row-70')?.popovers.details) {
-      // happy-dom pointer timing: drive the vendor open event directly.
-      const popovers = child.findAllComponents(UPopover);
-      const detailsPopover = popovers.find((component) =>
-        (component.element as HTMLElement | undefined)?.closest('[data-row-id="row-70"]'),
-      );
-      expect(detailsPopover).toBeDefined();
-      detailsPopover!.vm.$emit('update:open', true);
-      await settle();
-    }
-    expect(rowUi.rowEntry('c1', 'row-70')?.popovers.details).toBe(true);
+    // The row Info trigger opens the turn-info overlay (no in-row popover).
+    const infoTrigger = child.find('[data-row-id="row-70"] button[aria-label="Message info"]');
+    expect(infoTrigger.exists()).toBe(true);
 
-    view.setScrollTop(0);
-    await settle();
-    // Pinned: still mounted far from the viewport.
-    expect(child.find('[data-row-id="row-70"]').exists()).toBe(true);
-    expect(rowUi.activeRowIds('c1')).toContain('row-70');
-
-    // Dropdown open markers pin the row through the same store contract.
+    // Dropdown open markers pin the row through the store contract.
     const dropdowns = child.findAllComponents({ name: 'DropdownMenu' });
     const rowDropdown = dropdowns.find((component) =>
       (component.element as HTMLElement | undefined)?.closest('[data-row-id="row-70"]'),
@@ -585,18 +582,26 @@ describe('ChatTimeline real row UI survival', () => {
     rowDropdown!.vm.$emit('update:open', true);
     await settle();
     expect(rowUi.rowEntry('c1', 'row-70')?.popovers.actions).toBe(true);
+
+    // Generic row popover markers (e.g., hidden badges) pin the same way.
+    rowUi.setRowPopover('c1', 'row-70', 'details', true);
+    await settle();
+    expect(rowUi.rowEntry('c1', 'row-70')?.popovers.details).toBe(true);
+
+    view.setScrollTop(0);
+    await settle();
+    // Pinned: still mounted far from the viewport.
+    expect(child.find('[data-row-id="row-70"]').exists()).toBe(true);
+    expect(rowUi.activeRowIds('c1')).toContain('row-70');
+
     rowDropdown!.vm.$emit('update:open', false);
     await settle();
     expect(rowUi.rowEntry('c1', 'row-70')?.popovers.actions).toBeUndefined();
+    // Still pinned by the remaining row-UI marker.
+    expect(child.find('[data-row-id="row-70"]').exists()).toBe(true);
 
-    // Closing the popover releases its pin; focus still pins while inside.
-    const openPopover = child
-      .findAllComponents(UPopover)
-      .find((component) =>
-        (component.element as HTMLElement | undefined)?.closest('[data-row-id="row-70"]'),
-      );
-    expect(openPopover).toBeDefined();
-    openPopover!.vm.$emit('update:open', false);
+    // Closing the marker releases its pin; focus still pins while inside.
+    rowUi.setRowPopover('c1', 'row-70', 'details', false);
     await settle();
     expect(rowUi.rowEntry('c1', 'row-70')?.popovers.details).toBeUndefined();
     const active = document.activeElement as HTMLElement | null;
@@ -639,10 +644,15 @@ describe('ChatTimeline real row UI survival', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       // TurnActions copy feedback lives in the turn store entry.
-      const copyTurnButton = child.find(
-        '[data-turn-key="turn-70"] button[aria-label="Copy turn text"]',
+      await child
+        .find('[data-turn-key="turn-70"] button[aria-label="More turn actions"]')
+        .trigger('click');
+      await settle();
+      const copyTurnItem = menuItems().find((entry) =>
+        (entry.textContent ?? '').includes('Copy turn text'),
       );
-      await copyTurnButton.trigger('click');
+      expect(copyTurnItem).toBeDefined();
+      (copyTurnItem as HTMLElement).click();
       await settle();
       expect(rowUi.turnEntry('c1', 'turn-70')?.actionFeedback).toBe('Turn copied');
       expect(child.find('[data-turn-key="turn-70"]').text()).toContain('Turn copied');
@@ -697,7 +707,7 @@ describe('ChatTimeline real row UI survival', () => {
     });
     const { child, scrollerEl, view, rowUi } = mounted;
     // Focus an action button on row-60 (rendered in the virtual tail window).
-    const copyButton = child.find('[data-row-id="row-60"] button[aria-label="Copy message text"]');
+    const copyButton = child.find('[data-row-id="row-60"] button[aria-label="More message actions"]');
     expect(copyButton.exists()).toBe(true);
     (copyButton.element as HTMLElement).focus();
     await settle();
@@ -710,11 +720,15 @@ describe('ChatTimeline real row UI survival', () => {
     mocks.chat.turns = mocks.chat.turns.slice(0, -1);
     await settleUntil(() => {
       if (!child.find('[data-chat-timeline-list="plain"]').exists()) return false;
-      const restored = child.find('[data-row-id="row-60"] button[aria-label="Copy message text"]');
+      const restored = child.find(
+        '[data-row-id="row-60"] button[aria-label="More message actions"]',
+      );
       return restored.exists() && document.activeElement === restored.element;
     });
     expect(child.find('[data-chat-timeline-list="plain"]').exists()).toBe(true);
-    const restoredButton = child.find('[data-row-id="row-60"] button[aria-label="Copy message text"]');
+    const restoredButton = child.find(
+      '[data-row-id="row-60"] button[aria-label="More message actions"]',
+    );
     expect(restoredButton.exists()).toBe(true);
     expect(document.activeElement).toBe(restoredButton.element);
     expect(rowUi.focusContext('c1')?.rowId).toBe('row-60');

@@ -54,7 +54,3 @@
 - TTS jobs (D-005): priority between text and image; media store; audio events on the same stream.
 - Image stage (D-153): image jobs emit events and commit rows on the shared position scale.
 - D-083 stored-request replay: resend captured provider bodies outside job persistence.
-
-## Dropped legacy
-
-- Per-chat in-memory event ring shared with deltas; separate job-debug SSE as a display path; `?stream=1`; `202` plus GET stream as UI authority; in-memory-only text request-id dedupe without image/guided coverage; ambiguous subscriber-drop cancel semantics; fire-and-forget provider calls inside HTTP handlers.

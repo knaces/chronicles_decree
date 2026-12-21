@@ -5,7 +5,7 @@
 // detail pane covers it opaquely. Detail hosts the `connection.editor` surface body with
 // the selection context; no selection shows a text-only DetailEmpty. Selection
 // changes, create drafts, and deselect go through the shared drafts leave guard.
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import DetailEmpty from '@/components/container/DetailEmpty.vue';
 import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
 import type { PaneDescriptor } from '@/components/container/types';
@@ -45,10 +45,11 @@ function onResize(payload: { index: number; widths: number[] }): void {
   paneWidths.value = payload.widths;
 }
 
-onMounted(() => {
-  void settings.ensureLoaded();
-  void settings.ensureProviderListsLoaded();
-});
+// Start the shared settings + provider-list loads during setup so the panes
+// render their first-load skeleton (never a settled-empty flash) before the
+// loaders settle.
+void settings.ensureLoaded();
+void settings.ensureProviderListsLoaded();
 
 const selection = computed(() => connections.selection);
 const detailContext = computed<SurfaceContext | null>(() => {

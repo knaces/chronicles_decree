@@ -13,6 +13,7 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import ListPane from '@/components/container/ListPane.vue';
+import { useListLoadState } from '@/composables/list-load-state';
 import { icons } from '@/design/icons';
 import {
   apiDisplayName,
@@ -39,9 +40,12 @@ const allConnections = computed(() => settings.connections);
 const total = computed(() => allConnections.value.length);
 const loadError = computed(() => settings.error?.message ?? null);
 const loading = computed(() => settings.loading);
-const loadingFirst = computed(
-  () => (loading.value || !settings.loaded) && total.value === 0 && !loadError.value,
-);
+const { initialLoading: loadingFirst } = useListLoadState({
+  loaded: () => settings.loaded,
+  loading: () => settings.loading,
+  error: () => loadError.value,
+  count: () => total.value,
+});
 
 const filtered = computed<ConnectionDTO[]>(() =>
   filterConnections(allConnections.value, { search: search.value, type: filter.value }),
@@ -221,19 +225,6 @@ function retry(): void {
     </template>
 
     <template #search>
-      <UInput
-        data-connections-search="connection"
-        :model-value="search"
-        type="search"
-        placeholder="Search connections"
-        aria-label="Search connections"
-        class="w-full"
-        :ui="{ base: 'min-h-11' }"
-        @update:model-value="onSearch"
-      />
-    </template>
-
-    <template #filters>
       <div class="flex min-w-0 flex-col gap-2">
         <UAlert
           v-if="loadError"
@@ -264,13 +255,23 @@ function retry(): void {
           role="alert"
         />
         <div class="flex min-w-0 flex-wrap items-center gap-2">
+          <UInput
+            data-connections-search="connection"
+            :model-value="search"
+            type="search"
+            placeholder="Search connections"
+            aria-label="Search connections"
+            class="min-w-0 flex-1 basis-32"
+            :ui="{ base: 'min-h-11' }"
+            @update:model-value="onSearch"
+          />
           <USelect
             data-connections-filter="connection"
             :items="filterItems"
             :model-value="filterModel"
             aria-label="Filter connections by type"
             size="xs"
-            class="min-h-11 min-w-0 flex-1 basis-28"
+            class="min-h-11 min-w-0 flex-1 basis-24"
             @update:model-value="onFilter"
           />
           <div

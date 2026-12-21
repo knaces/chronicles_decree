@@ -51,7 +51,3 @@ Commands/action tags are synchronous in-band controls; queued LLM operations (se
 - **D-056 character expressions:** parse an expression trigger and select a tagged gallery image through the same registry.
 - **D-119/D-031 websearch/retrieval:** optional tool adapter that dispatches into the command/action handlers; no change to fire-and-forget commands.
 - LLM provider tool calling (if added later) is an opt-in optional future adapter mapping tool calls to registered handlers; permissions/gates apply; commands remain usable without it and are never replaced as the mechanism.
-
-## Dropped legacy
-
-- Single strip-only action implementation; ad hoc command parsing outside the parser; action-writer blocks injected outside the contributor contract; command execution before commit; any requirement that the model use a tool protocol to trigger simple actions.

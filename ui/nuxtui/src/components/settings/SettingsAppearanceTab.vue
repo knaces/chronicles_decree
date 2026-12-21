@@ -52,7 +52,7 @@ async function onThemeChange(value: unknown): Promise<void> {
     data-settings-appearance
     class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4"
   >
-    <UCard data-appearance-card>
+    <UCard data-appearance-card class="shrink-0">
       <template #header>
         <h2 class="m-0 text-base font-semibold text-highlighted">Appearance</h2>
       </template>

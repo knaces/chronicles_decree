@@ -64,7 +64,3 @@
 - Multi-device conflict UX and offline draft handling are UI-layer concerns over the same revision/patch contract.
 - Caps/retention values are configuration; per-namespace quotas can be added without changing the address model.
 - The profile-scoped extension case can reuse the same envelope if card extensions later need profile-wide data.
-
-## Dropped legacy
-
-- Theme-id coupling and per-UI physical tables; v21/v23 relabel/migration primitive; zustand per-row localStorage mirrors with BroadcastChannel-only sync; legacy `user.config.ui`/`layout` keys; overwrite-only conflict semantics.

@@ -13,7 +13,6 @@ vi.mock('@/stores', () => ({
 import {
   buildWindowRecord,
   closeTrackedSurfaceWindow,
-  dockSurfaceWindow,
   focusOrReopenSurfaceWindow,
   focusSurfaceWindow,
   isRestorableWindowRecord,
@@ -85,7 +84,7 @@ describe('window record builder', () => {
     });
     expect(opened[0]?.context).toEqual({ chat: 'c1' });
 
-    await dockSurfaceWindow('chat.party', 'chat:c1');
+    closeTrackedSurfaceWindow('chat.party', 'chat:c1');
   });
 
   it('focuses a tracked instance by target name and records the open instance again', async () => {
@@ -106,7 +105,7 @@ describe('window record builder', () => {
     expect(opened[1]).toEqual(opened[0]);
     expect(h.ui.recordWindowOpen).toHaveBeenCalledTimes(2);
 
-    await dockSurfaceWindow('chat.party', 'chat:focus-chat');
+    closeTrackedSurfaceWindow('chat.party', 'chat:focus-chat');
   });
 
   it('returns a blocked result and records nothing when the browser blocks the popup', () => {
@@ -161,8 +160,8 @@ describe('window record builder', () => {
     expect(opened).toHaveLength(3);
     expect(opened[2]).toEqual(opened[0]);
 
-    await dockSurfaceWindow('media.lightbox', 'chat:cimg:image:i1');
-    await dockSurfaceWindow('media.lightbox', 'chat:cimg:image:i2');
+    closeTrackedSurfaceWindow('media.lightbox', 'chat:cimg:image:i1');
+    closeTrackedSurfaceWindow('media.lightbox', 'chat:cimg:image:i2');
   });
 
   it('keys media.inspector per image with chat-base fallback and rejects mismatched keys', async () => {
@@ -187,7 +186,7 @@ describe('window record builder', () => {
     expect(open).toHaveBeenCalledTimes(1);
     expect(opened).toHaveLength(1);
 
-    await dockSurfaceWindow('media.inspector', 'chat:cinsp:image:i7');
+    closeTrackedSurfaceWindow('media.inspector', 'chat:cinsp:image:i7');
 
     const noImage = { surfaceId: 'media.inspector', chatId: 'cnoimg' };
     expect(openSurfaceWindow('media.inspector', noImage)).toEqual(okWindow(win));
@@ -196,17 +195,11 @@ describe('window record builder', () => {
       surface: 'media.inspector',
       instanceKey: 'chat:cnoimg',
     });
-    await dockSurfaceWindow('media.inspector', 'chat:cnoimg');
+    closeTrackedSurfaceWindow('media.inspector', 'chat:cnoimg');
   });
 });
 
-describe('window dock/focus helpers', () => {
-  it('docks an untracked window by marking the record closed (tombstone)', async () => {
-    await dockSurfaceWindow('chat.party', 'chat:untracked');
-    expect(h.ui.recordWindowClosed).toHaveBeenCalledWith('chat.party', 'chat:untracked');
-    expect(h.ui.markWindowOpen).not.toHaveBeenCalled();
-  });
-
+describe('window close/focus helpers', () => {
   it('closes a tracked popup without writing a tombstone and reports untracked closes', async () => {
     const closeMock = vi.fn();
     const win = { closed: false, focus: vi.fn(), close: closeMock } as unknown as Window;
@@ -218,7 +211,6 @@ describe('window dock/focus helpers', () => {
     expect(closeMock).toHaveBeenCalledTimes(1);
     expect(h.ui.recordWindowClosed).not.toHaveBeenCalled();
     expect(closeTrackedSurfaceWindow('chat.party', 'chat:track-close')).toBe(false);
-    await dockSurfaceWindow('chat.party', 'chat:track-close');
   });
 
   it('focuses a live tracked popup without reopening or tombstoning', async () => {
@@ -237,7 +229,7 @@ describe('window dock/focus helpers', () => {
     expect(focus).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledTimes(1);
     expect(h.ui.recordWindowClosed).not.toHaveBeenCalled();
-    await dockSurfaceWindow('chat.party', 'chat:focus-live');
+    closeTrackedSurfaceWindow('chat.party', 'chat:focus-live');
   });
 
   it('reopens an untracked record from its persisted context and instance key', async () => {
@@ -271,7 +263,7 @@ describe('window dock/focus helpers', () => {
       }),
     );
     expect(h.ui.recordWindowClosed).not.toHaveBeenCalled();
-    await dockSurfaceWindow('chat.party', 'chat:reopen-chat');
+    closeTrackedSurfaceWindow('chat.party', 'chat:reopen-chat');
   });
 
   it('returns failures for focus/reopen without tombstoning the record', () => {

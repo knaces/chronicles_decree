@@ -13,6 +13,14 @@
 // title decoratively because the providing USlideover DialogTitle owns the
 // accessible name; the resize separator passes the region id via aria-controls
 // plus clamped px value/range from the current width and bounds.
+// Header composition: with tabs the title is visually hidden (sr-only heading)
+// because the tab switcher names the active surface; tab overflow is computed
+// from the measured tab-strip width (not a fixed chrome constant). Below
+// PANEL_HEADER_COMPACT_WIDTH the header collapses tab action menus, Add, and
+// Pop out into the More tabs menu (stable compact action area) while tab
+// switches, Collapse, and the overflow menu stay direct. The panel body region
+// also renders a footer target outside the scrolling slot; panel surface bodies
+// that own a footer (via the shared footer-target controller) pin it there.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -20,11 +28,12 @@ import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
+import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { icons } from '@/design/icons';
 import ContainerHeader from './ContainerHeader.vue';
 import PaneResizeHandle from './PaneResizeHandle.vue';
 import {
-  PANEL_HEADER_CHROME_WIDTH,
+  PANEL_HEADER_COMPACT_WIDTH,
   PANEL_MORE_BUTTON_WIDTH,
   computeTabOverflow,
 } from './panel-tabs';
@@ -83,13 +92,20 @@ const collapseIcon = computed(() =>
 );
 const bodyHidden = computed(() => props.collapsed || props.popped);
 
+// Footer target outside the scrolling slot: surface bodies pin their footer
+// here through the shared footer-target controller.
+const panelFooter = provideOverlayDialogFooter();
+const panelFooterTarget = panelFooter.target;
+
 // --- Measured tab overflow --------------------------------------------------
 
 const regionRef = ref<HTMLElement | null>(null);
+const tabsStripRef = ref<HTMLElement | null>(null);
 const moreButtonRef = ref<ComponentPublicInstance | null>(null);
 const tabElements = new Map<string, HTMLElement>();
 const measuredWidths = reactive<Record<string, number>>({});
 const measuredPanelWidth = ref(0);
+const measuredTabStripWidth = ref(0);
 const measuredMoreWidth = ref(0);
 
 function resolveElement(
@@ -120,6 +136,7 @@ function assignTabElement(
 function measure(): void {
   const width = elementWidth(regionRef.value);
   measuredPanelWidth.value = width > 0 ? width : displayWidth.value;
+  measuredTabStripWidth.value = elementWidth(tabsStripRef.value);
   measuredMoreWidth.value = elementWidth(moreButtonRef.value);
   for (const tab of props.tabs) {
     const tabWidth = elementWidth(tabElements.get(tab.id) ?? null);
@@ -132,16 +149,15 @@ function measure(): void {
   }
 }
 
+const compactChrome = computed(
+  () => measuredPanelWidth.value > 0 && measuredPanelWidth.value < PANEL_HEADER_COMPACT_WIDTH,
+);
 const tabWidths = computed(() => props.tabs.map((tab) => measuredWidths[tab.id] ?? 0));
-const availableWidth = computed(() => {
-  const panelWidth = measuredPanelWidth.value > 0 ? measuredPanelWidth.value : displayWidth.value;
-  return Math.max(0, panelWidth - PANEL_HEADER_CHROME_WIDTH);
-});
 const visibleCount = computed(() => {
   if (props.tabs.length === 0) return 0;
   const moreWidth =
     measuredMoreWidth.value > 0 ? measuredMoreWidth.value : PANEL_MORE_BUTTON_WIDTH;
-  return computeTabOverflow(tabWidths.value, availableWidth.value, moreWidth);
+  return computeTabOverflow(tabWidths.value, measuredTabStripWidth.value, moreWidth);
 });
 const visibleTabs = computed(() => props.tabs.slice(0, visibleCount.value));
 const overflowTabs = computed(() => props.tabs.slice(visibleCount.value));
@@ -151,16 +167,31 @@ const tabContextItems = (tab: SurfaceTab): DropdownMenuItem[] => [
   { label: 'Close', onSelect: () => emit('close-tab', tab.id) },
 ];
 
-const overflowMenuItems = computed<DropdownMenuItem[]>(() =>
-  overflowTabs.value.map((tab) => ({
+const moreMenuItems = computed<DropdownMenuItem[]>(() => {
+  const listed = compactChrome.value ? props.tabs : overflowTabs.value;
+  const items: DropdownMenuItem[] = listed.map((tab) => ({
     label: tab.label,
     icon: tab.icon,
     onSelect: () => emit('update:activeId', tab.id),
-    children: [
-      { label: 'Move to other side', onSelect: () => emit('move-tab', tab.id) },
-      { label: 'Close', onSelect: () => emit('close-tab', tab.id) },
-    ],
-  })),
+    children: tabContextItems(tab),
+  }));
+  if (compactChrome.value) {
+    const actions: DropdownMenuItem[] = props.availableTabs.map((tab) => ({
+      label: `Add ${tab.label}`,
+      icon: tab.icon,
+      onSelect: () => emit('add-tab', tab.id),
+    }));
+    actions.push({ label: 'Pop out', icon: icons.popout, onSelect: () => emit('popout') });
+    if (actions.length > 0) items.push({ type: 'separator' }, ...actions);
+  }
+  return items;
+});
+
+const showMoreMenu = computed(
+  () => props.tabs.length > 0 && (overflowTabs.value.length > 0 || compactChrome.value),
+);
+const showDirectAdd = computed(
+  () => props.availableTabs.length > 0 && (!compactChrome.value || props.tabs.length === 0),
 );
 
 const addTabMenuItems = computed<DropdownMenuItem[]>(() =>
@@ -173,20 +204,31 @@ const addTabMenuItems = computed<DropdownMenuItem[]>(() =>
 
 let resizeObserver: ResizeObserver | null = null;
 
+async function scheduleMeasure(): Promise<void> {
+  await nextTick();
+  measure();
+}
+
 watch(
   () => props.tabs.map((tab) => tab.id).join('|'),
-  async () => {
-    await nextTick();
-    measure();
-  },
+  () => void scheduleMeasure(),
 );
 
 watch(
   () => displayWidth.value,
-  async () => {
-    await nextTick();
-    measure();
-  },
+  () => void scheduleMeasure(),
+);
+
+watch(compactChrome, () => void scheduleMeasure());
+
+watch(
+  () => props.availableTabs.map((tab) => tab.id).join('|'),
+  () => void scheduleMeasure(),
+);
+
+watch(
+  () => props.collapsed,
+  () => void scheduleMeasure(),
 );
 
 onMounted(() => {
@@ -242,6 +284,7 @@ function onNudge(direction: -1 | 1, accept?: () => void) {
     :data-side="side"
     :data-collapsed="collapsed ? 'true' : 'false'"
     :data-popped="popped ? 'true' : 'false'"
+    :data-panel-chrome="compactChrome ? 'compact' : 'full'"
     :aria-hidden="collapsed ? 'true' : undefined"
     class="relative flex min-h-0 shrink-0 flex-col border-default"
     :class="[
@@ -255,81 +298,88 @@ function onNudge(direction: -1 | 1, accept?: () => void) {
       variant="panel"
       :title="title"
       :title-decorative="drawer"
+      :title-hidden="tabs.length > 0"
       :closable="false"
-      :allow-popout="true"
+      :allow-popout="!compactChrome"
       @popout="emit('popout')"
     >
       <template #actions>
-        <div class="flex min-w-0 items-center gap-1" data-panel-tabs>
+        <div class="flex min-w-0 flex-1 items-center gap-1">
           <div
-            v-for="tab in visibleTabs"
-            :key="tab.id"
-            :ref="(el) => assignTabElement(tab.id, el)"
-            :data-panel-tab-id="tab.id"
-            class="flex items-center"
+            ref="tabsStripRef"
+            data-panel-tabs
+            class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden"
           >
-            <UButton
-              :label="tab.label"
-              :icon="tab.icon"
-              color="neutral"
-              :variant="tab.id === activeId ? 'soft' : 'ghost'"
-              size="xs"
-              class="min-h-11"
-              :aria-pressed="tab.id === activeId ? 'true' : 'false'"
-              :aria-current="tab.id === activeId ? 'page' : undefined"
-              @click="emit('update:activeId', tab.id)"
-            />
-            <UDropdownMenu :items="tabContextItems(tab)">
+            <div
+              v-for="tab in visibleTabs"
+              :key="tab.id"
+              :ref="(el) => assignTabElement(tab.id, el)"
+              :data-panel-tab-id="tab.id"
+              class="flex shrink-0 items-center gap-0.5"
+            >
               <UButton
+                :label="tab.label"
+                :icon="tab.icon"
+                color="neutral"
+                :variant="tab.id === activeId ? 'soft' : 'ghost'"
+                size="xs"
+                class="hit-target min-h-8 shrink-0"
+                :aria-pressed="tab.id === activeId ? 'true' : 'false'"
+                :aria-current="tab.id === activeId ? 'page' : undefined"
+                @click="emit('update:activeId', tab.id)"
+              />
+              <UDropdownMenu v-if="!compactChrome" :items="tabContextItems(tab)">
+                <UButton
+                  :icon="icons.ellipsis"
+                  color="neutral"
+                  variant="ghost"
+                  square
+                  size="xs"
+                  class="hit-target size-8 shrink-0"
+                  :aria-label="`Tab actions: ${tab.label}`"
+                  data-tab-menu
+                />
+              </UDropdownMenu>
+            </div>
+
+            <UDropdownMenu v-if="showMoreMenu" :items="moreMenuItems">
+              <UButton
+                ref="moreButtonRef"
                 :icon="icons.ellipsis"
                 color="neutral"
                 variant="ghost"
                 square
-                size="xs"
-                class="min-h-11 min-w-11"
-                :aria-label="`Tab actions: ${tab.label}`"
-                data-tab-menu
+                class="hit-target size-8 shrink-0"
+                aria-label="More tabs"
+                data-panel-more
               />
             </UDropdownMenu>
           </div>
 
-          <UDropdownMenu v-if="overflowTabs.length > 0" :items="overflowMenuItems">
-            <UButton
-              ref="moreButtonRef"
-              :icon="icons.ellipsis"
-              color="neutral"
-              variant="ghost"
-              square
-              class="min-h-11 min-w-11"
-              aria-label="More tabs"
-              data-panel-more
-            />
-          </UDropdownMenu>
-
-          <UDropdownMenu v-if="availableTabs.length > 0" :items="addTabMenuItems">
+          <UDropdownMenu v-if="showDirectAdd" :items="addTabMenuItems">
             <UButton
               :icon="icons.plus"
               color="neutral"
               variant="ghost"
               square
-              class="min-h-11 min-w-11"
+              class="hit-target size-8 shrink-0"
               aria-label="Add panel tab"
               data-panel-add-tab
             />
           </UDropdownMenu>
-        </div>
 
-        <UTooltip :text="drawer ? 'Close panel' : 'Collapse panel'">
-          <UButton
-            :icon="drawer ? icons.close : collapseIcon"
-            color="neutral"
-            variant="ghost"
-            square
-            class="min-h-11 min-w-11"
-            :aria-label="drawer ? 'Close panel' : 'Collapse panel'"
-            @click="emit('toggle-collapse')"
-          />
-        </UTooltip>
+          <UTooltip :text="drawer ? 'Close panel' : 'Collapse panel'" ignore-non-keyboard-focus>
+            <UButton
+              :icon="drawer ? icons.close : collapseIcon"
+              color="neutral"
+              variant="ghost"
+              square
+              class="hit-target size-8 shrink-0"
+              :aria-label="drawer ? 'Close panel' : 'Collapse panel'"
+              @click="emit('toggle-collapse')"
+            />
+          </UTooltip>
+        </div>
       </template>
     </ContainerHeader>
 
@@ -372,6 +422,7 @@ function onNudge(direction: -1 | 1, accept?: () => void) {
       class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
       <slot />
+      <div ref="panelFooterTarget" data-panel-footer-target class="shrink-0" />
     </div>
 
     <PaneResizeHandle

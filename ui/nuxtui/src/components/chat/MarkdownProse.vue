@@ -40,7 +40,7 @@ const hasContent = computed(() => (props.text ?? '').trim().length > 0);
   <div
     data-markdown-prose
     :data-streaming="props.streaming ? 'true' : 'false'"
-    class="markdown-prose max-w-[68ch] text-body text-default"
+    class="markdown-prose text-body text-default"
   >
     <!-- @comark/vue's renderer has async setup; Suspense is required to mount it. -->
     <Suspense v-if="hasContent">

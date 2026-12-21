@@ -14,6 +14,7 @@ import {
   META_SYNC_STATUS,
   META_UI_STATE_CURSOR,
   META_UI_STATE_HYDRATED,
+  META_WORKER_HEARTBEAT,
   db,
   deleteMeta,
   ensureLocalSchema,
@@ -27,6 +28,7 @@ import {
   ApiError,
   ContractError,
   attachJobStream,
+  errorFromShape,
   errorToShape,
   onSessionExpired,
   requestByPath,
@@ -67,6 +69,32 @@ import {
   SYNC_SCHEMA_VERSION,
   WORKER_PROTOCOL_VERSION,
 } from './worker-rpc';
+import { WORKER_BUILD_ID } from './build-id';
+import {
+  HEARTBEAT_INTERVAL_MS,
+  evaluateBootOwnership,
+  evaluateHeartbeatTick,
+  openBroadcastChannel,
+  parseTakeoverMessage,
+  parseWorkerHeartbeat,
+  shouldYieldToTakeover,
+} from './worker-lease';
+import type {
+  HeartbeatTickOutcome,
+  SyncTakeoverMessage,
+  TakeoverChannelLike,
+  WorkerHeartbeat,
+} from './worker-lease';
+import {
+  BOOT_FETCH_TIMEOUT_MS,
+  BOOT_HARD_TIMEOUT_MS,
+  BOOT_TIMEOUT_MS,
+  DB_OPEN_TIMEOUT_MS,
+  LivenessError,
+  bootTimeoutError,
+  runWithDeadline,
+  workerUnavailableError,
+} from './worker-liveness';
 import type {
   RpcRequest,
   RpcResponse,
@@ -94,7 +122,22 @@ const ports = new Set<MessagePort>();
 const activeTokens = new Set<string>();
 /** Epoch of this worker module instance (fresh on every worker (re)start). */
 const WORKER_EPOCH = prefixedId('worker');
+/** Heartbeat/takeover instance identity (same per module instance as epoch). */
+const WORKER_INSTANCE_ID = WORKER_EPOCH;
 let bootSettled = false;
+let bootAttemptSeq = 0;
+let bootAbortController: AbortController | null = null;
+
+// Current-code ownership state: terminal shutdown flag, heartbeat claim and
+// takeover channel. No status/DB writes occur after `workerClosed` is set.
+let workerClosed = false;
+let shutdownPromise: Promise<void> | null = null;
+let claimedAt = Date.now();
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+let takeoverChannel: TakeoverChannelLike | null = null;
+const outboxShutdown = new AbortController();
+const activeDrainPromises = new Set<Promise<void>>();
+let feedTask: Promise<void> | null = null;
 
 interface ActiveStreamTask {
   chatId: string | null;
@@ -107,10 +150,9 @@ const deletedStreamAborts = new WeakSet<AbortController>();
 
 let status: SyncStatus = { ...BOOTING_SYNC_STATUS, epoch: WORKER_EPOCH };
 
-const boot = createRetryableBoot(async () => {
-  const ok = await runBootWithStatus();
-  if (ok) bootSettled = true;
-  return ok;
+const boot = createRetryableBoot(runBootWithStatus, {
+  timeoutMs: BOOT_HARD_TIMEOUT_MS,
+  onTimeout: handleBootHardTimeout,
 });
 
 /** Post one message to a still-attached port; failed/removed ports are dropped. */
@@ -161,8 +203,16 @@ function chatIdFromScope(scope: string): string | null {
 }
 
 async function setStatus(patch: Partial<SyncStatus>): Promise<SyncStatus> {
+  if (workerClosed) return status;
   status = { ...status, ...patch, updatedAt: Date.now() };
-  await setMeta(META_SYNC_STATUS, status);
+  try {
+    await setMeta(META_SYNC_STATUS, status);
+  } catch {
+    // The local mirror can be unavailable (e.g. Dexie open blocked/failed);
+    // the in-memory status + port broadcast stay authoritative so tabs still
+    // observe the error status instead of a rejected boot handshake.
+  }
+  if (workerClosed) return status;
   broadcast({ kind: 'status', status });
   return status;
 }
@@ -254,24 +304,26 @@ function stopFeed(): void {
 }
 
 function startFeed(): void {
-  if (feedRunning || status.state !== 'authenticated') return;
+  if (workerClosed || feedRunning || status.state !== 'authenticated') return;
   const controller = new AbortController();
   feedAbort = controller;
   feedRunning = true;
   const run = async (): Promise<void> => {
     let backoff = 500;
-    while (!controller.signal.aborted) {
+    while (!controller.signal.aborted && !workerClosed) {
       let streamBroken = false;
       try {
         const cursor = await getMeta<number>(META_UI_STATE_CURSOR);
+        if (controller.signal.aborted || workerClosed) break;
         const conn = await subscribeUiStateFeed(
           cursor !== undefined && cursor > 0 ? cursor : undefined,
           controller.signal,
         );
         try {
           for await (const frame of conn.frames) {
-            if (controller.signal.aborted) break;
+            if (controller.signal.aborted || workerClosed) break;
             const result = await processUiStateFeedFrame(frame);
+            if (controller.signal.aborted || workerClosed) break;
             if (result.scopeRemoved) {
               await handleChatScopeRemoved(result.scopeRemoved);
             }
@@ -281,7 +333,7 @@ function startFeed(): void {
         }
         backoff = 500;
       } catch (err) {
-        if (controller.signal.aborted) break;
+        if (controller.signal.aborted || workerClosed) break;
         streamBroken = true;
         await setStatus({
           online: err instanceof ApiError ? !err.network : status.online,
@@ -299,18 +351,21 @@ function startFeed(): void {
         }
         if (err instanceof ApiError && err.status === 401) break;
       }
-      if (controller.signal.aborted) break;
+      if (controller.signal.aborted || workerClosed) break;
       if (!streamBroken) backoff = 500;
       await abortableDelay(backoff, controller.signal);
       backoff = Math.min(backoff * 2, 15_000);
     }
   };
-  void run().finally(() => {
+  let task: Promise<void>;
+  task = run().finally(() => {
     if (feedAbort === controller) {
       feedAbort = null;
       feedRunning = false;
     }
+    if (feedTask === task) feedTask = null;
   });
+  feedTask = task;
 }
 
 // --- Job stream tasks -------------------------------------------------------
@@ -428,7 +483,7 @@ function unwrapTaskResult(result: JobTaskResult): StreamTerminal {
 }
 
 function startJobBackground(jobId: string, chatId?: string | null): void {
-  if (jobTasks.has(jobId)) return;
+  if (workerClosed || jobTasks.has(jobId)) return;
   const controller = new AbortController();
   const task = {
     controller,
@@ -447,12 +502,12 @@ function startJobBackground(jobId: string, chatId?: string | null): void {
       (await db.live.get(jobId))?.chatId ??
       null;
     if (task.chatId === null && resolvedChatId) task.chatId = resolvedChatId;
-    while (!controller.signal.aborted) {
+    while (!controller.signal.aborted && !workerClosed) {
       try {
         const terminal = await attachStreamOnce(jobId, resolvedChatId, controller.signal);
         return { kind: 'terminal', terminal };
       } catch (err) {
-        if (controller.signal.aborted) return { kind: 'aborted' };
+        if (controller.signal.aborted || workerClosed) return { kind: 'aborted' };
         if (isJobLostError(err)) {
           try {
             await handleJobLost(jobId, resolvedChatId, err);
@@ -599,7 +654,7 @@ async function reportCleanupError(err: unknown): Promise<void> {
  */
 async function handleChatScopeRemoved(scope: string): Promise<void> {
   const chatId = chatIdFromScope(scope);
-  if (!chatId) return;
+  if (!chatId || workerClosed) return;
   try {
     await stopChatJobs(chatId);
   } catch (err) {
@@ -614,6 +669,7 @@ async function handleChatScopeRemoved(scope: string): Promise<void> {
 }
 
 async function attachActiveJobs(): Promise<void> {
+  if (workerClosed) return;
   const jobs = await db.jobs.filter((job) => isLiveJobState(job.state)).toArray();
   const activeIds = new Set(jobs.map((job) => job.id));
   for (const job of jobs) startJobBackground(job.id, job.chatId);
@@ -906,7 +962,7 @@ function maybeReconcileDestructiveJob(
   chatId: string | null,
   info: JobReconcileInfo,
 ): void {
-  if (!chatId || !shouldReconcileChatOnJob(info)) return;
+  if (workerClosed || !chatId || !shouldReconcileChatOnJob(info)) return;
   if (reconciledJobs.has(key)) return;
   rememberReconciledJob(key, chatId);
   void resyncChat(chatId).catch(async (err: unknown) => {
@@ -915,9 +971,9 @@ function maybeReconcileDestructiveJob(
 }
 
 const outboxExecutor: OutboxExecutor = {
-  isPaused: () => status.state !== 'authenticated',
+  isPaused: () => workerClosed || outboxShutdown.signal.aborted || status.state !== 'authenticated',
   execute: async (row, ctx) => {
-    if (status.state !== 'authenticated') {
+    if (workerClosed || outboxShutdown.signal.aborted || status.state !== 'authenticated') {
       throw new ApiError({
         status: 401,
         code: 'unauthorized',
@@ -962,11 +1018,20 @@ let activeDrainPasses = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryTimerAt = 0;
 
+function clearDrainTimers(): void {
+  if (retryTimer !== null) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  retryTimerAt = 0;
+}
+
 async function scheduleRetryTimer(): Promise<void> {
-  if (status.state !== 'authenticated') return;
+  if (workerClosed || outboxShutdown.signal.aborted || status.state !== 'authenticated') return;
   const pending = await db.outbox
     .filter((row) => row.state === 'pending' && row.retryAt !== undefined)
     .toArray();
+  if (workerClosed || outboxShutdown.signal.aborted || status.state !== 'authenticated') return;
   let earliest = Number.POSITIVE_INFINITY;
   for (const row of pending) {
     if (row.retryAt !== undefined && row.retryAt < earliest) earliest = row.retryAt;
@@ -983,6 +1048,7 @@ async function scheduleRetryTimer(): Promise<void> {
 }
 
 function scheduleSoon(): void {
+  if (workerClosed || outboxShutdown.signal.aborted) return;
   if (retryTimer !== null && retryTimerAt <= Date.now() + 300) return;
   if (retryTimer !== null) clearTimeout(retryTimer);
   retryTimerAt = Date.now() + 300;
@@ -994,32 +1060,277 @@ function scheduleSoon(): void {
 }
 
 function kickDrain(): void {
-  if (status.state !== 'authenticated') return;
+  if (workerClosed || outboxShutdown.signal.aborted || status.state !== 'authenticated') return;
   if (activeDrainPasses >= 4) {
     scheduleSoon();
     return;
   }
   activeDrainPasses++;
-  void drainOutbox(outboxExecutor, { activeTokens })
-    .catch(async (err: unknown) => {
-      await setStatus({
-        online: err instanceof ApiError ? !err.network : status.online,
-        error: errorToShape(err),
-      });
-    })
+  let pass: Promise<void>;
+  pass = drainOutbox(outboxExecutor, { activeTokens, signal: outboxShutdown.signal })
+    .then(
+      () => undefined,
+      async (err: unknown) => {
+        await setStatus({
+          online: err instanceof ApiError ? !err.network : status.online,
+          error: errorToShape(err),
+        });
+      },
+    )
     .finally(() => {
       activeDrainPasses--;
+      activeDrainPromises.delete(pass);
+      if (workerClosed || outboxShutdown.signal.aborted) return;
       void scheduleRetryTimer().catch((err: unknown) => {
         void setStatus({ error: errorToShape(err) });
       });
     });
+  activeDrainPromises.add(pass);
+}
+
+// --- Worker ownership: heartbeat dead-man switch + BroadcastChannel --------
+
+function heartbeatRow(now: number): WorkerHeartbeat {
+  return {
+    instanceId: WORKER_INSTANCE_ID,
+    protocol: WORKER_PROTOCOL_VERSION,
+    schemaVersion: SYNC_SCHEMA_VERSION,
+    buildId: WORKER_BUILD_ID,
+    lastActiveAt: now,
+    claimedAt,
+  };
+}
+
+function stopHeartbeatTimer(): void {
+  if (heartbeatTimer !== null) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+}
+
+function startHeartbeatTimer(): void {
+  stopHeartbeatTimer();
+  if (workerClosed || typeof setInterval !== 'function') return;
+  heartbeatTimer = setInterval(() => {
+    void heartbeatTick().catch(() => undefined);
+  }, HEARTBEAT_INTERVAL_MS);
+  const unref = (heartbeatTimer as { unref?: () => void }).unref;
+  if (typeof unref === 'function') unref.call(heartbeatTimer);
+}
+
+function closeTakeoverChannel(): void {
+  const channel = takeoverChannel;
+  takeoverChannel = null;
+  if (!channel) return;
+  channel.onmessage = null;
+  try {
+    channel.close();
+  } catch {
+    // Channel already closed.
+  }
+}
+
+function attachTakeoverChannel(channel: TakeoverChannelLike | null): TakeoverChannelLike | null {
+  closeTakeoverChannel();
+  takeoverChannel = channel;
+  if (channel) {
+    channel.onmessage = (event) => {
+      handleTakeoverMessage(event.data);
+    };
+  }
+  return channel;
+}
+
+function ensureRuntimeTakeoverChannel(): TakeoverChannelLike | null {
+  if (takeoverChannel) return takeoverChannel;
+  if (!isWorkerRuntime()) return null;
+  return attachTakeoverChannel(openBroadcastChannel());
+}
+
+function announceTakeover(): void {
+  const channel = takeoverChannel;
+  if (!channel || workerClosed) return;
+  const message: SyncTakeoverMessage = {
+    kind: 'takeover',
+    instanceId: WORKER_INSTANCE_ID,
+    protocol: WORKER_PROTOCOL_VERSION,
+    schemaVersion: SYNC_SCHEMA_VERSION,
+    buildId: WORKER_BUILD_ID,
+    startedAt: claimedAt,
+  };
+  try {
+    channel.postMessage(message);
+  } catch {
+    // Channel closed/unavailable; heartbeat takeover remains authoritative.
+  }
+}
+
+/** Shared takeover cleanup: stop all work, close Dexie, self.close() once. */
+function shutdownForTakeover(): Promise<void> {
+  if (shutdownPromise) return shutdownPromise;
+  if (workerClosed) return Promise.resolve();
+  workerClosed = true;
+  shutdownPromise = (async () => {
+    stopHeartbeatTimer();
+    clearDrainTimers();
+    closeTakeoverChannel();
+    const pending: Promise<unknown>[] = [];
+    if (feedTask) pending.push(feedTask);
+    for (const task of jobTasks.values()) pending.push(task.promise);
+    for (const entry of activeStreamAborts.values()) pending.push(entry.promise);
+    stopFeed();
+    stopAllJobTasks();
+    try {
+      outboxShutdown.abort();
+    } catch {
+      // Already aborted.
+    }
+    for (const pass of activeDrainPromises) pending.push(pass);
+    for (const port of [...ports]) removePort(port);
+    await Promise.allSettled(pending);
+    try {
+      db.close();
+    } catch {
+      // Dexie already closed.
+    }
+    try {
+      const closeSelf = (globalThis as { close?: () => void }).close;
+      if (typeof closeSelf === 'function') closeSelf();
+    } catch {
+      // Worker scope cannot close (test runtime/no-op).
+    }
+  })();
+  return shutdownPromise;
+}
+
+function setupTakeoverChannel(channel: TakeoverChannelLike | null): TakeoverChannelLike | null {
+  return attachTakeoverChannel(channel);
+}
+
+function handleTakeoverMessage(raw: unknown): void {
+  if (workerClosed) return;
+  const message = parseTakeoverMessage(raw);
+  if (!message) return;
+  if (!shouldYieldToTakeover(WORKER_INSTANCE_ID, claimedAt, message)) return;
+  void shutdownForTakeover();
+}
+
+async function heartbeatTick(now = Date.now()): Promise<HeartbeatTickOutcome> {
+  if (workerClosed) return 'closed';
+  try {
+    const previous = parseWorkerHeartbeat(await getMeta<unknown>(META_WORKER_HEARTBEAT));
+    if (workerClosed) return 'closed';
+    const action = evaluateHeartbeatTick(previous, WORKER_INSTANCE_ID, now);
+    if (action === 'yield') {
+      await shutdownForTakeover();
+      return 'yield';
+    }
+    if (action === 'refresh') {
+      await setMeta(META_WORKER_HEARTBEAT, heartbeatRow(now));
+      return workerClosed ? 'closed' : 'refresh';
+    }
+    claimedAt = now;
+    await setMeta(META_WORKER_HEARTBEAT, heartbeatRow(now));
+    return workerClosed ? 'closed' : 'reclaim';
+  } catch {
+    return workerClosed ? 'closed' : 'error';
+  }
+}
+
+async function claimWorkerOwnershipAtBoot(): Promise<{ reclaimInflight: boolean } | null> {
+  if (workerClosed) return null;
+  const now = Date.now();
+  const previous = parseWorkerHeartbeat(await getMeta<unknown>(META_WORKER_HEARTBEAT));
+  if (workerClosed) return null;
+  const decision = evaluateBootOwnership(previous, WORKER_INSTANCE_ID, now);
+  claimedAt = now;
+  await setMeta(META_WORKER_HEARTBEAT, heartbeatRow(now));
+  if (workerClosed) return null;
+  startHeartbeatTimer();
+  if (ensureRuntimeTakeoverChannel()) announceTakeover();
+  return { reclaimInflight: decision.reclaimInflight };
+}
+
+function stopWorkerRuntime(): void {
+  stopHeartbeatTimer();
+  clearDrainTimers();
+  closeTakeoverChannel();
 }
 
 // --- Capabilities / auth / boot --------------------------------------------
 
-async function ensureCapabilities(): Promise<boolean> {
-  const capabilities = await requestRoute<CapabilitiesResponse>('capabilities.get');
+function boundedRequest<T>(
+  label: string,
+  request: (signal: AbortSignal) => Promise<T>,
+  parent?: AbortSignal,
+): Promise<T> {
+  return runWithDeadline(request, {
+    label,
+    timeoutMs: BOOT_FETCH_TIMEOUT_MS,
+    code: 'boot_timeout',
+    parent,
+  });
+}
+
+async function openMirrorDatabase(parentSignal: AbortSignal): Promise<void> {
+  type DexieEventLike = { unsubscribe?: (fn: (event: unknown) => void) => void };
+  const events = db as unknown as {
+    on: ((eventName: string, subscriber: (event: unknown) => void) => void) &
+      ((eventName: string) => DexieEventLike);
+  };
+  let blockedHandler: ((event: unknown) => void) | null = null;
+  const blocked = new Promise<never>((_, reject) => {
+    blockedHandler = () => {
+      reject(workerUnavailableError('Local mirror database open is blocked by another connection'));
+    };
+  });
+  blocked.catch(() => undefined);
+  let subscribed = false;
+  if (typeof events.on === 'function') {
+    try {
+      events.on('blocked', blockedHandler!);
+      subscribed = true;
+    } catch {
+      subscribed = false;
+    }
+  }
+  try {
+    await runWithDeadline(
+      () => Promise.race([db.open(), blocked]),
+      {
+        label: 'Local mirror database open',
+        timeoutMs: DB_OPEN_TIMEOUT_MS,
+        code: 'worker_unavailable',
+        parent: parentSignal,
+      },
+    );
+  } catch (err) {
+    if (err instanceof LivenessError) throw err;
+    throw workerUnavailableError(
+      `Local mirror database could not be opened: ${errorMessage(err)}`,
+    );
+  } finally {
+    if (subscribed && blockedHandler && typeof events.on === 'function') {
+      try {
+        events.on('blocked').unsubscribe?.(blockedHandler);
+      } catch {
+        // Unsubscribing the blocked listener is best-effort.
+      }
+    }
+  }
+}
+
+async function ensureCapabilities(signal?: AbortSignal): Promise<boolean> {
+  if (workerClosed || signal?.aborted) return false;
+  const capabilities = await boundedRequest(
+    'capabilities.get',
+    (requestSignal) =>
+      requestRoute<CapabilitiesResponse>('capabilities.get', { signal: requestSignal }),
+    signal,
+  );
+  if (workerClosed || signal?.aborted) return false;
   await setMeta(META_CAPABILITIES, capabilities);
+  if (workerClosed || signal?.aborted) return false;
   if (!isCompatibleApiVersion(capabilities.api_version)) {
     await setStatus({
       state: 'error',
@@ -1034,13 +1345,15 @@ async function ensureCapabilities(): Promise<boolean> {
   }
   status = { ...status, capabilities };
   await setStatus({ capabilities });
-  return true;
+  return !workerClosed && !signal?.aborted;
 }
 
 interface AuthRefreshOptions {
   forceResync?: boolean;
   /** Queue one trailing pass when a refresh pass is already in flight. */
   rerun?: boolean;
+  /** Boot deadline signal; bounds and cancels this refresh pass's fetches. */
+  signal?: AbortSignal;
 }
 
 interface AuthRefreshFlight {
@@ -1059,16 +1372,26 @@ async function recordAuthRefreshError(err: unknown): Promise<void> {
   });
 }
 
-async function performAuthRefresh(forceResync: boolean): Promise<void> {
+async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): Promise<void> {
+  if (workerClosed || signal?.aborted) return;
   if (!status.capabilities) {
-    const ok = await ensureCapabilities();
-    if (!ok) return;
+    const ok = await ensureCapabilities(signal);
+    if (!ok || workerClosed || signal?.aborted) return;
   }
-  let authStatus = await requestRoute<AuthStatusResponse>('auth.status');
+  let authStatus = await boundedRequest(
+    'auth.status',
+    (requestSignal) => requestRoute<AuthStatusResponse>('auth.status', { signal: requestSignal }),
+    signal,
+  );
+  if (workerClosed || signal?.aborted) return;
   let account: Account | null = null;
   if (authStatus.authenticated) {
     try {
-      const res = await requestRoute<AccountResponse>('account.get');
+      const res = await boundedRequest(
+        'account.get',
+        (requestSignal) => requestRoute<AccountResponse>('account.get', { signal: requestSignal }),
+        signal,
+      );
       account = res.account;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -1078,8 +1401,10 @@ async function performAuthRefresh(forceResync: boolean): Promise<void> {
         throw err;
       }
     }
+    if (workerClosed || signal?.aborted) return;
   }
   await setMeta(META_AUTH_STATUS, authStatus);
+  if (workerClosed || signal?.aborted) return;
 
   const prev = status;
   const authenticated = authStatus.authenticated;
@@ -1095,6 +1420,7 @@ async function performAuthRefresh(forceResync: boolean): Promise<void> {
       : null;
   if (statusAccount) await setMeta(META_ACCOUNT, statusAccount);
   else await deleteMeta(META_ACCOUNT);
+  if (workerClosed || signal?.aborted) return;
 
   const wasAuthenticated = prev.state === 'authenticated';
   const prevAccountId = prev.account?.id ?? null;
@@ -1123,12 +1449,14 @@ async function performAuthRefresh(forceResync: boolean): Promise<void> {
     error: null,
     online: true,
   });
+  if (workerClosed || signal?.aborted) return;
 
   // Unauthenticated (logout, auth expiry, step-up drift, anonymous boot):
   // disposable mirror reset; nothing profile-scoped or queued survives.
   if (!authenticated) {
     stopFeed();
     stopAllJobTasks();
+    if (workerClosed || signal?.aborted) return;
     await resetLocalMirror();
     return;
   }
@@ -1140,22 +1468,28 @@ async function performAuthRefresh(forceResync: boolean): Promise<void> {
   if (!wasAuthenticated || accountChanged || forceResync) {
     stopFeed();
     stopAllJobTasks();
+    if (workerClosed || signal?.aborted) return;
     if (switchedAccount) await resetLocalMirror();
-    try {
-      await deleteMeta(META_UI_STATE_HYDRATED);
-      await readUiState({ replace: true });
-      await setMeta(META_UI_STATE_HYDRATED, Date.now());
-    } catch (err) {
-      await setStatus({
-        online: err instanceof ApiError ? !err.network : status.online,
-        error: errorToShape(err),
-      });
-    }
+    if (workerClosed || signal?.aborted) return;
+    // Hydration barrier: the marker is dropped before the read and written
+    // only after a successful bounded read; failures propagate without marking
+    // the mirror hydrated (boot records an error status instead).
+    await deleteMeta(META_UI_STATE_HYDRATED);
+    if (workerClosed || signal?.aborted) return;
+    await boundedRequest(
+      'ui-state read',
+      (requestSignal) => readUiState({ replace: true, signal: requestSignal }),
+      signal,
+    );
+    if (workerClosed || signal?.aborted) return;
+    await setMeta(META_UI_STATE_HYDRATED, Date.now());
+    if (workerClosed || signal?.aborted) return;
     startFeed();
     await attachActiveJobs();
   } else {
     startFeed();
   }
+  if (workerClosed || signal?.aborted) return;
   kickDrain();
 }
 
@@ -1169,6 +1503,7 @@ async function performAuthRefresh(forceResync: boolean): Promise<void> {
 function refreshAuth(opts: AuthRefreshOptions = {}): Promise<void> {
   const forceResync = opts.forceResync === true;
   const rerun = opts.rerun === true;
+  const signal = opts.signal;
   const flight = authRefreshFlight;
   if (flight) {
     if (forceResync) {
@@ -1193,14 +1528,14 @@ function refreshAuth(opts: AuthRefreshOptions = {}): Promise<void> {
         next.rerun = false;
         next.rerunForceResync = false;
         try {
-          await performAuthRefresh(passForce);
+          await performAuthRefresh(passForce, signal);
           lastError = null;
         } catch (err) {
           lastError = err;
-          await recordAuthRefreshError(err);
+          if (!signal?.aborted) await recordAuthRefreshError(err);
         }
         passForceResync = false;
-        if (!next.rerun) break;
+        if (workerClosed || signal?.aborted || !next.rerun) break;
       }
       if (lastError !== null) throw lastError;
     } finally {
@@ -1212,9 +1547,58 @@ function refreshAuth(opts: AuthRefreshOptions = {}): Promise<void> {
   return next.promise;
 }
 
-async function runBoot(): Promise<boolean> {
-  await db.open();
-  await ensureLocalSchema();
+function isActiveBootAttempt(attemptId: number, signal: AbortSignal): boolean {
+  return !workerClosed && !signal.aborted && attemptId === bootAttemptSeq;
+}
+
+function abortActiveBootAttempt(): void {
+  bootAttemptSeq += 1;
+  const abort = bootAbortController;
+  bootAbortController = null;
+  abort?.abort();
+}
+
+function normalizeBootFailure(err: unknown): unknown {
+  if (err instanceof LivenessError) return err;
+  if (err instanceof ApiError && err.code === 'aborted') {
+    return bootTimeoutError('Sync worker boot was cancelled before it settled');
+  }
+  return err;
+}
+
+async function handleBootHardTimeout(): Promise<void> {
+  if (workerClosed) return;
+  bootSettled = false;
+  abortActiveBootAttempt();
+  const error = bootTimeoutError('Sync worker boot did not settle before the deadline');
+  await setStatus({
+    state: 'error',
+    error: error.toShape(),
+    online: status.online,
+  }).catch(() => undefined);
+}
+
+function restartBoot(): void {
+  if (workerClosed) return;
+  bootSettled = false;
+  abortActiveBootAttempt();
+  boot.reset();
+  void ensureBoot().catch(() => undefined);
+}
+
+async function runBootSteps(attemptId: number, signal: AbortSignal): Promise<boolean> {
+  if (!isActiveBootAttempt(attemptId, signal)) return false;
+  await openMirrorDatabase(signal);
+  if (!isActiveBootAttempt(attemptId, signal)) return false;
+  await runWithDeadline(() => ensureLocalSchema(), {
+    label: 'Local mirror schema check',
+    timeoutMs: DB_OPEN_TIMEOUT_MS,
+    code: 'worker_unavailable',
+    parent: signal,
+  });
+  if (!isActiveBootAttempt(attemptId, signal)) return false;
+  const ownership = await claimWorkerOwnershipAtBoot();
+  if (!ownership || !isActiveBootAttempt(attemptId, signal)) return false;
   await setStatus({
     state: 'booting',
     online: true,
@@ -1227,21 +1611,57 @@ async function runBoot(): Promise<boolean> {
     setupAllowed: false,
     needsSetup: false,
   });
-  try {
-    await reclaimAllInflight();
-  } catch (err) {
-    await setStatus({ error: errorToShape(err) });
+  if (!isActiveBootAttempt(attemptId, signal)) return false;
+  if (ownership.reclaimInflight) {
+    try {
+      await reclaimAllInflight();
+    } catch (err) {
+      await setStatus({ error: errorToShape(err) });
+    }
   }
-  const compatible = await ensureCapabilities();
-  if (!compatible) return false;
-  await refreshAuth();
-  return status.state !== 'error';
+  if (!isActiveBootAttempt(attemptId, signal)) return false;
+  const compatible = await ensureCapabilities(signal);
+  if (!compatible || !isActiveBootAttempt(attemptId, signal)) return false;
+  await refreshAuth({ signal });
+  if (!isActiveBootAttempt(attemptId, signal)) return false;
+  return status.state !== 'error' && status.error === null;
+}
+
+async function runBoot(): Promise<boolean> {
+  if (workerClosed) return false;
+  const attemptId = ++bootAttemptSeq;
+  bootSettled = false;
+  const previousAbort = bootAbortController;
+  bootAbortController = null;
+  previousAbort?.abort();
+  const abort = new AbortController();
+  bootAbortController = abort;
+  try {
+    const ok = await runWithDeadline((signal) => runBootSteps(attemptId, signal), {
+      label: 'Sync worker boot',
+      timeoutMs: BOOT_TIMEOUT_MS,
+      code: 'boot_timeout',
+      parent: abort.signal,
+    });
+    if (attemptId !== bootAttemptSeq) return false;
+    if (workerClosed) return false;
+    bootSettled = ok;
+    return ok;
+  } catch (err) {
+    if (attemptId !== bootAttemptSeq) return false;
+    if (workerClosed) return false;
+    bootSettled = false;
+    throw normalizeBootFailure(err);
+  } finally {
+    if (bootAbortController === abort) bootAbortController = null;
+  }
 }
 
 async function runBootWithStatus(): Promise<boolean> {
   try {
     return await runBoot();
   } catch (err) {
+    if (workerClosed) return false;
     await setStatus({
       state: 'error',
       error: errorToShape(err),
@@ -1251,11 +1671,12 @@ async function runBootWithStatus(): Promise<boolean> {
   }
 }
 
-function ensureBoot(): Promise<void> {
+function ensureBoot(): Promise<boolean> {
   return boot.ensure();
 }
 
 onSessionExpired(() => {
+  if (workerClosed) return;
   // Always refresh: an in-flight pass may predate the expiry signal, so the
   // internal rerun latch queues one coalesced trailing pass. Errors are
   // recorded in status.error by refreshAuth; swallow here for background use.
@@ -1265,16 +1686,14 @@ onSessionExpired(() => {
 const rpcMethods = createRpcMethods();
 
 const ctx: WorkerContext = {
-  ready: async () => {
-    await ensureBoot();
-    return status;
-  },
+  ready: async () => status,
   getStatus: () => status,
   refreshAuth,
   kickDrain,
   openChat: async (chatId: string): Promise<ChatStateResponse> => {
     const state = await resyncChat(chatId);
     for (const job of state.jobs) {
+      if (workerClosed) break;
       if (isLiveJobState(job.state)) {
         // The snapshot already reconciled the chat; avoid a duplicate resync
         // from the background attach for destructive jobs.
@@ -1287,7 +1706,9 @@ const ctx: WorkerContext = {
     return state;
   },
   attachJob: async (jobId: string, chatId?: string | null) => {
+    if (workerClosed) return;
     const job = await db.jobs.get(jobId);
+    if (workerClosed) return;
     maybeReconcileDestructiveJob(jobId, chatId ?? job?.chatId ?? null, {
       kind: job?.kind,
     });
@@ -1303,6 +1724,7 @@ const ctx: WorkerContext = {
 // --- Port protocol ----------------------------------------------------------
 
 async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void> {
+  if (workerClosed) return;
   if (!raw || typeof raw !== 'object') return;
   const message = raw as TabToWorkerMessage;
   if (message.kind === 'port-close') {
@@ -1310,10 +1732,11 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
     return;
   }
   if (message.kind === 'reconnect') {
+    if (workerClosed) return;
     // Explicit same-instance tab reconnect: one forced auth/resync pass once
-    // the initial boot latched. A new worker epoch already refreshes in boot;
-    // an unsettled boot retries through ensureBoot itself.
+    // boot settled; an unsettled/failed boot is restarted (never a no-op).
     if (bootSettled) void refreshAuth({ forceResync: true }).catch(() => undefined);
+    else restartBoot();
     return;
   }
   if (message.kind === 'outbox-nudge') {
@@ -1323,8 +1746,44 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
   if (message.kind !== 'rpc') return;
   const request = message as RpcRequest;
   try {
-    await ensureBoot();
+    let ready = await ensureBoot();
+    if (workerClosed) return;
+    if (
+      ready &&
+      request.method === 'boot.status' &&
+      (status.state === 'error' || status.error !== null)
+    ) {
+      // Explicit boot handshake against a settled-but-errored worker retries
+      // boot (Retry path); a failed boot latch was already cleared.
+      bootSettled = false;
+      abortActiveBootAttempt();
+      boot.reset();
+      ready = await ensureBoot();
+      if (workerClosed) return;
+    }
+    if (!ready) {
+      if (request.method === 'boot.status') {
+        sendToPort(port, {
+          kind: 'rpc-result',
+          id: request.id,
+          ok: true,
+          data: toCloneSafe(status, 'response'),
+        } as RpcResponse);
+      } else {
+        const failure = status.error
+          ? errorFromShape(status.error)
+          : bootTimeoutError('Sync worker boot did not complete');
+        sendToPort(port, {
+          kind: 'rpc-result',
+          id: request.id,
+          ok: false,
+          error: errorToShape(failure),
+        } as RpcResponse);
+      }
+      return;
+    }
     const data = await rpcMethods(request.method, request.params, ctx);
+    if (workerClosed) return;
     const response: RpcResponse = {
       kind: 'rpc-result',
       id: request.id,
@@ -1333,6 +1792,7 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
     };
     sendToPort(port, response);
   } catch (err) {
+    if (workerClosed) return;
     const response: RpcResponse = {
       kind: 'rpc-result',
       id: request.id,
@@ -1350,6 +1810,14 @@ async function handlePortMessage(port: MessagePort, raw: unknown): Promise<void>
  * message so ordinary additional tabs do not force a resync pass.
  */
 function attachPort(port: MessagePort): void {
+  if (workerClosed) {
+    try {
+      port.close();
+    } catch {
+      // Port already closed.
+    }
+    return;
+  }
   ports.add(port);
   port.onmessage = (event: MessageEvent) => {
     void handlePortMessage(port, event.data);
@@ -1367,6 +1835,7 @@ function attachPort(port: MessagePort): void {
     epoch: WORKER_EPOCH,
     protocol: WORKER_PROTOCOL_VERSION,
     schemaVersion: SYNC_SCHEMA_VERSION,
+    buildId: WORKER_BUILD_ID,
   };
   if (!sendToPort(port, hello)) return;
   sendToPort(port, { kind: 'status', status } satisfies StatusPushMessage);
@@ -1393,8 +1862,13 @@ function bootstrapWorker(): void {
   const scope = globalThis as unknown as SharedWorkerScopeLike;
   scope.onconnect = (event: MessageEvent) => {
     for (const port of event.ports) attachPort(port);
-    void ensureBoot();
+    if (workerClosed) return;
+    // A new connection ensures boot; an unsettled/failed boot is retried
+    // rather than latching forever.
+    if (bootSettled) void ensureBoot().catch(() => undefined);
+    else restartBoot();
   };
+  ensureRuntimeTakeoverChannel();
 }
 
 if (isWorkerRuntime()) {
@@ -1409,12 +1883,17 @@ export {
   errorMessage as errorShapeMessage,
   executeStreamAction,
   handleChatScopeRemoved,
+  handleTakeoverMessage,
+  heartbeatTick,
   maybeReconcileDestructiveJob,
   reconciledJobChat,
   refreshAuth,
+  setupTakeoverChannel,
+  shutdownForTakeover,
   startJobBackground,
   stopAllJobTasks,
   stopChatJobs,
   stopFeed,
+  stopWorkerRuntime,
   WORKER_EPOCH as workerEpoch,
 };

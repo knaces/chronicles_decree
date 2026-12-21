@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CloneUnsafeError,
   createRetryableBoot,
@@ -32,6 +32,43 @@ function deepReactive<T>(value: T): T {
 }
 
 describe('createRetryableBoot', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('clears the latch on a hard timeout so a never-settling run can be retried', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let calls = 0;
+    let releaseSecond!: (ok: boolean) => void;
+    const onTimeout = vi.fn(async () => {
+      await Promise.resolve();
+    });
+    const boot = createRetryableBoot(
+      async () => {
+        calls++;
+        if (calls === 1) return new Promise<boolean>(() => undefined);
+        return new Promise<boolean>((resolve) => {
+          releaseSecond = resolve;
+        });
+      },
+      { timeoutMs: 1_000, onTimeout },
+    );
+
+    const first = boot.ensure();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(first).resolves.toBe(false);
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+
+    // The latch is clear: the next caller starts a fresh run and concurrent
+    // callers share it instead of observing the timed-out promise.
+    const second = boot.ensure();
+    const duplicate = boot.ensure();
+    expect(calls).toBe(2);
+    expect(second).toBe(duplicate);
+    releaseSecond(true);
+    await expect(second).resolves.toBe(true);
+  });
+
   it('latches successful runs and resets after false results or errors', async () => {
     let calls = 0;
     let succeeds = false;

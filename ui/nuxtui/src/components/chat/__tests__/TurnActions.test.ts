@@ -6,6 +6,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import UApp from '@nuxt/ui/components/App.vue';
 import type { ImageRow, Row, TurnVM } from '@/stores';
+import { closeOverlay, overlayState } from '@/surfaces/overlay';
 
 const mocks = vi.hoisted(() => ({
   chat: null as any,
@@ -55,6 +56,10 @@ vi.mock('@/stores', async () => {
 import TurnActions from '../TurnActions.vue';
 
 enableAutoUnmount(afterEach);
+
+afterEach(() => {
+  closeOverlay();
+});
 
 const TIMESTAMP = Date.parse('2026-01-01T00:00:00.000Z');
 
@@ -154,6 +159,50 @@ function buttonLabels(child: ReturnType<typeof mountActions>['child']): string[]
     .map((button) => button.attributes('aria-label') ?? button.text().trim());
 }
 
+function menuItems(): HTMLElement[] {
+  return Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+}
+
+function menuLabels(): string[] {
+  return menuItems().map((item) => (item.textContent ?? '').trim());
+}
+
+function menuItem(labelPart: string): HTMLElement {
+  const item = menuItems().find((entry) => (entry.textContent ?? '').includes(labelPart));
+  expect(item, `menu item ${labelPart}`).toBeDefined();
+  return item as HTMLElement;
+}
+
+async function openTurnOverflow(
+  child: ReturnType<typeof mountActions>['child'],
+  triggerLabel = 'More turn actions',
+): Promise<void> {
+  await child.find(`button[aria-label="${triggerLabel}"]`).trigger('click');
+  await flushPromises();
+}
+
+async function clickOverflowItem(
+  child: ReturnType<typeof mountActions>['child'],
+  itemLabel: string,
+  triggerLabel = 'More turn actions',
+): Promise<void> {
+  await openTurnOverflow(child, triggerLabel);
+  menuItem(itemLabel).click();
+  await flushPromises();
+  await nextTick();
+}
+
+function actionTurn(): TurnVM {
+  const boundary = makeRow({ id: 'b1', position: 1, role: 'user', author: 'Reader' });
+  const primary = makeRow({ id: 'p-main', position: 2 });
+  return makeTurn({
+    key: 'turn-regen',
+    boundary,
+    rows: [boundary, primary],
+    tailRows: [primary],
+  });
+}
+
 describe('TurnActions eligibility and labels', () => {
   it('never offers or sends regenerate/generate-reply on a greeting turn', async () => {
     const boundary = makeRow({ id: 'greet-1', position: 1, origin: 'greeting' });
@@ -177,8 +226,13 @@ describe('TurnActions eligibility and labels', () => {
     expect(mocks.chat.regenerateTurn).not.toHaveBeenCalled();
     expect(mocks.chat.generateReply).not.toHaveBeenCalled();
 
-    // Greeting turns may still be deleted.
-    expect(child.find('button[aria-label="Delete turn"]').exists()).toBe(true);
+    // Greeting turns may still be deleted via the secondary overflow menu.
+    await openTurnOverflow(child);
+    const labels = menuLabels();
+    expect(labels.some((label) => label.includes('Delete turn'))).toBe(true);
+    expect(labels.some((label) => label.includes('Regenerate'))).toBe(false);
+    expect(labels.some((label) => label.includes('Generate a reply'))).toBe(false);
+    expect(labels.some((label) => label.includes('Delete response'))).toBe(false);
   });
 
   it('shows live counts in the regenerate/delete-response menu labels', async () => {
@@ -265,9 +319,10 @@ describe('TurnActions live confirm counts', () => {
     const { child } = mountActions(turn);
     await flushPromises();
 
-    const deleteTurn = child.find('button[aria-label="Delete turn"]');
+    const deleteTurn = child.find('button[aria-label="More turn actions"]');
     expect(deleteTurn.exists()).toBe(true);
-    await deleteTurn.trigger('click');
+    await openTurnOverflow(child);
+    menuItem('Delete turn').click();
     await flushPromises();
     await nextTick();
 
@@ -333,11 +388,91 @@ describe('TurnActions live confirm counts', () => {
     const { child } = mountActions(turn, [image]);
     await flushPromises();
 
-    await child.find('button[aria-label="Delete turn"]').trigger('click');
-    await flushPromises();
+    await clickOverflowItem(child, 'Delete turn');
     await nextTick();
     expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain(
       'Delete this entire turn: 2 rows and 1 images.',
     );
+  });
+});
+
+describe('TurnActions icon-first collapsible cluster', () => {
+  it('renders primary actions as icon-only buttons and condenses secondary actions into overflow', async () => {
+    const turn = actionTurn();
+    mocks.chat.turns = [turn];
+    const { child } = mountActions(turn);
+    await flushPromises();
+
+    for (const label of ['Continue the last reply', 'Regenerate options']) {
+      const button = child.find(`button[aria-label="${label}"]`);
+      expect(button.exists()).toBe(true);
+      expect(button.text().trim()).toBe('');
+    }
+    for (const label of [
+      'Copy turn text',
+      'Copy turn details',
+      'Branch chat from this turn',
+      'Delete turn',
+    ]) {
+      expect(child.find(`button[aria-label="${label}"]`).exists()).toBe(false);
+    }
+    expect(child.findAll('button').every((button) => button.text().trim() === '')).toBe(true);
+
+    await openTurnOverflow(child);
+    const labels = menuLabels();
+    expect(labels.some((label) => label.includes('Copy turn text'))).toBe(true);
+    expect(labels.some((label) => label.includes('Copy turn details'))).toBe(true);
+    expect(labels.some((label) => label.includes('Turn info'))).toBe(true);
+    expect(labels.some((label) => label.includes('Branch chat from this turn'))).toBe(true);
+    expect(labels.some((label) => label.includes('Delete turn'))).toBe(true);
+  });
+
+  it('opens the turn info surface for this turn from the overflow menu', async () => {
+    const turn = actionTurn();
+    mocks.chat.turns = [turn];
+    const { child } = mountActions(turn);
+    await flushPromises();
+
+    await clickOverflowItem(child, 'Turn info');
+    expect(overlayState.value).toEqual({
+      surfaceId: 'chat.turn-info',
+      context: { surfaceId: 'chat.turn-info', chatId: 'c1', turn: 1 },
+    });
+  });
+
+  it('collapses the cluster into one icon-triggered menu and expands back', async () => {
+    const turn = actionTurn();
+    mocks.chat.turns = [turn];
+    const { child } = mountActions(turn);
+    await flushPromises();
+
+    const hide = child.find('button[aria-label="Hide turn actions"]');
+    expect(hide.exists()).toBe(true);
+    expect(hide.attributes('aria-expanded')).toBe('true');
+    await hide.trigger('click');
+    await flushPromises();
+
+    expect(child.find('button[aria-label="Continue the last reply"]').exists()).toBe(false);
+    expect(child.find('button[aria-label="Regenerate options"]').exists()).toBe(false);
+    expect(child.find('button[aria-label="More turn actions"]').exists()).toBe(false);
+    const show = child.find('button[aria-label="Show turn actions"]');
+    expect(show.exists()).toBe(true);
+    expect(show.attributes('aria-expanded')).toBe('false');
+
+    await openTurnOverflow(child, 'Turn actions menu');
+    const labels = menuLabels();
+    expect(labels.some((label) => label.includes('Continue the last reply'))).toBe(true);
+    expect(labels.some((label) => label.includes('Regenerate primary reply (1)'))).toBe(true);
+    expect(labels.some((label) => label.includes('Copy turn text'))).toBe(true);
+    expect(labels.some((label) => label.includes('Turn info'))).toBe(true);
+    expect(labels.some((label) => label.includes('Delete turn'))).toBe(true);
+
+    await openTurnOverflow(child, 'Turn actions menu');
+    await show.trigger('click');
+    await flushPromises();
+    expect(child.find('button[aria-label="Continue the last reply"]').exists()).toBe(true);
+    expect(child.find('button[aria-label="Regenerate options"]').exists()).toBe(true);
+    expect(child.find('button[aria-label="Show turn actions"]').exists()).toBe(false);
+    expect(child.find('button[aria-label="Hide turn actions"]').exists()).toBe(true);
   });
 });

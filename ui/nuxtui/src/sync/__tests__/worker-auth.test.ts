@@ -99,6 +99,7 @@ beforeEach(async () => {
 afterEach(() => {
   worker?.stopFeed();
   worker?.stopAllJobTasks();
+  worker?.stopWorkerRuntime();
   transport?.resetSessionRefreshState();
   worker = null;
   vi.unstubAllGlobals();

@@ -714,6 +714,7 @@ onBeforeUnmount(() => {
           :key="surfaceId"
           :surface-id="surfaceId"
           :context="{ surfaceId, chatId }"
+          :active="left.active === surfaceId && !left.collapsed && !leftPopped"
           flow
         />
       </div>
@@ -793,6 +794,7 @@ onBeforeUnmount(() => {
           :key="surfaceId"
           :surface-id="surfaceId"
           :context="{ surfaceId, chatId }"
+          :active="right.active === surfaceId && !right.collapsed && !rightPopped"
           flow
         />
       </div>
@@ -843,6 +845,7 @@ onBeforeUnmount(() => {
                   :key="surfaceId"
                   :surface-id="surfaceId"
                   :context="{ surfaceId, chatId }"
+                  :active="panelLayoutFor(side).active === surfaceId && !drawerPoppedFor(side)"
                   flow
                 />
               </div>

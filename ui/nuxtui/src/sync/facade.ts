@@ -1,5 +1,5 @@
 import { liveQuery } from 'dexie';
-import { Observable, distinctUntilChanged, map } from 'rxjs';
+import { BehaviorSubject, Observable, combineLatest, distinctUntilChanged, map } from 'rxjs';
 import { randomToken } from '../shared/ids';
 import { UI_OWNER_ID } from '../contracts/uistate';
 import type { EmptyResponse, JsonObject, JsonValue } from '../contracts/common';
@@ -177,6 +177,7 @@ import {
   getWorkerClient,
   isSharedWorkerSupported,
 } from './worker-client';
+import type { WorkerClient } from './worker-client';
 import type { ActionSubmitResult } from './rpc-methods';
 import { normalizeSyncStatus } from './worker-rpc';
 import type { RpcRequest, SyncStatus } from './worker-rpc';
@@ -190,13 +191,27 @@ import type { RpcMethodId } from './rpc-contract';
 // UI-state writes + outbox nudges, and cold/lazy RxJS observables over Dexie
 // liveQuery. Never imports stores/views/components/design.
 
+let bridgedWorkerClient: WorkerClient | null = null;
+const clientStatusSubject = new BehaviorSubject<SyncStatus | null>(null);
+
+function bridgeWorkerClient(client: WorkerClient): WorkerClient {
+  if (bridgedWorkerClient !== client) {
+    bridgedWorkerClient = client;
+    clientStatusSubject.next(client.latestStatus);
+    client.onStatus((status) => {
+      clientStatusSubject.next(status);
+    });
+  }
+  return client;
+}
+
 function rpc<T = unknown>(method: RpcMethodId, params?: unknown): Promise<T> {
-  return getWorkerClient().rpc<T>(method, params);
+  return bridgeWorkerClient(getWorkerClient()).rpc<T>(method, params);
 }
 
 function nudgeOutbox(): void {
   if (!isSharedWorkerSupported()) return;
-  connectWorkerClient().nudgeOutbox();
+  bridgeWorkerClient(getWorkerClient()).nudgeOutbox();
 }
 
 /**
@@ -1244,7 +1259,7 @@ const mediaApi = {
   ): Promise<EmptyResponse> => rpc('media.delete', { kind, id, assetId, body }),
 };
 
-const status$: Observable<SyncStatus> = fromLiveQuery(async () => {
+const persistedStatus$: Observable<SyncStatus> = fromLiveQuery(async () => {
   const row = await db.meta.get(META_SYNC_STATUS);
   return normalizeSyncStatus(row?.value);
 }).pipe(
@@ -1260,9 +1275,46 @@ const status$: Observable<SyncStatus> = fromLiveQuery(async () => {
   ),
 );
 
+function sameSyncStatus(a: SyncStatus, b: SyncStatus): boolean {
+  return (
+    a.updatedAt === b.updatedAt &&
+    a.state === b.state &&
+    a.online === b.online &&
+    a.error === b.error &&
+    a.epoch === b.epoch &&
+    a.protocol === b.protocol &&
+    a.schemaVersion === b.schemaVersion
+  );
+}
+
+/**
+ * Effective status stream: Dexie-persisted worker status merged with the
+ * client's newest observed status (including synthetic persistent
+ * `worker_unavailable` errors after bounded RPC timeout recovery), so a stale
+ * persisted status never masks a dead/errored worker.
+ */
+const status$: Observable<SyncStatus> = combineLatest([
+  persistedStatus$,
+  clientStatusSubject.asObservable(),
+]).pipe(
+  map(([persisted, client]) => {
+    if (!client) return persisted;
+    if (client.updatedAt > persisted.updatedAt) return client;
+    if (
+      client.updatedAt === persisted.updatedAt &&
+      client.error !== null &&
+      persisted.error === null
+    ) {
+      return client;
+    }
+    return persisted;
+  }),
+  distinctUntilChanged(sameSyncStatus),
+);
+
 async function connect(): Promise<SyncStatus> {
   const client = connectWorkerClient();
-  return client.rpc<SyncStatus>('boot.status');
+  return bridgeWorkerClient(client).rpc<SyncStatus>('boot.status');
 }
 
 /**
@@ -1274,7 +1326,9 @@ const chatDeleted$: Observable<string> = new Observable<string>((subscriber) => 
   if (!isSharedWorkerSupported()) return undefined;
   let unsubscribe: (() => void) | null = null;
   try {
-    unsubscribe = getWorkerClient().onChatDeleted((chatId) => subscriber.next(chatId));
+    unsubscribe = bridgeWorkerClient(getWorkerClient()).onChatDeleted((chatId) =>
+      subscriber.next(chatId),
+    );
   } catch {
     return undefined;
   }

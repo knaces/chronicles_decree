@@ -56,9 +56,3 @@
 - **D-153** image stage and **D-134** textgen piggyback: extra stages invoked from the same pipeline hooks.
 - **D-083** stored-request replay: resend through the provider layer's raw-body seam without persisting.
 - **D-056** character expressions and **D-111** `/db ext`: action hooks that never touch commit.
-
-## Dropped legacy
-
-- Dual event writers (turn-manager sync stream + job event log) with separate ordering and duplicate identities.
-- Per-delta unbuffered flush; `?stream=1`; `202` plus a separate GET job stream as display authority; blocking waits in HTTP handlers.
-- Implicit cancel on subscriber drop; stream-gate/commit duplicate text writers.

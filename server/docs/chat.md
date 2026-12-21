@@ -82,7 +82,3 @@
 - **D-116 same-group continuation:** extend the current tail group instead of appending a new row; same overlay/commit seam.
 - **D-134** image textgen prefix reuse; **D-113** image delivery; **D-083** stored-request replay.
 - **D-112** view transform never touches chat rows; it transforms prompt/display views.
-
-## Dropped legacy
-
-- Chat-wide window-sync stream and client slot mirror as state owners; persisted partial/stop markers; generation state stored on rows; same-row in-place regeneration path; legacy `origin: continue` rows; per-chat duplicate in-memory display event logs.

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatUiErrorMeta,
+  isWorkerLivenessError,
+  resolveWorkerBootError,
   retryAfterSecondsOf,
   throttleRetryMessage,
   toUiError,
@@ -51,6 +53,61 @@ describe('throttleRetryMessage', () => {
       throttleRetryMessage({ message: 'wrong password', code: 'unauthorized', status: 401 }),
     ).toBeNull();
     expect(throttleRetryMessage(null)).toBeNull();
+  });
+});
+
+describe('resolveWorkerBootError', () => {
+  it('prefers explicit worker/boot failures and errored statuses while keeping auth-entry errors inline', () => {
+    expect(resolveWorkerBootError(null)).toBeNull();
+    expect(
+      resolveWorkerBootError({
+        state: 'anonymous',
+        error: { message: 'Wrong password', code: 'unauthorized' },
+      }),
+    ).toBeNull();
+    expect(
+      resolveWorkerBootError({
+        state: 'anonymous',
+        error: { message: 'Too slow', code: 'timeout' },
+      }),
+    ).toBeNull();
+    expect(
+      resolveWorkerBootError({
+        state: 'error',
+        statusError: { message: 'Sync worker boot timed out', code: 'boot_timeout' },
+      }),
+    ).toMatchObject({ code: 'boot_timeout' });
+    expect(resolveWorkerBootError({ state: 'error' })).toMatchObject({ code: 'boot_error' });
+    // Stale persisted authenticated status still surfaces a newer liveness error.
+    expect(
+      resolveWorkerBootError({
+        state: 'authenticated',
+        statusError: { message: 'worker down', code: 'worker_unavailable' },
+      }),
+    ).toMatchObject({ code: 'worker_unavailable' });
+    expect(
+      resolveWorkerBootError({
+        state: 'authenticated',
+        error: { message: 'Sync worker request "boot.status" timed out', code: 'timeout' },
+      }),
+    ).toMatchObject({ code: 'timeout' });
+    expect(
+      resolveWorkerBootError({
+        state: 'authenticated',
+        bootFailure: { message: 'boot', code: 'boot_timeout' },
+        error: { message: 'unrelated', code: 'network' },
+      }),
+    ).toMatchObject({ code: 'boot_timeout' });
+    expect(
+      resolveWorkerBootError({
+        state: 'authenticated',
+        workerError: { message: 'worker error', code: 'worker_error' },
+        bootFailure: { message: 'boot', code: 'boot_timeout' },
+      }),
+    ).toMatchObject({ message: 'worker error' });
+    expect(isWorkerLivenessError({ code: 'worker_unavailable' })).toBe(true);
+    expect(isWorkerLivenessError({ code: 'conflict' })).toBe(false);
+    expect(isWorkerLivenessError(null)).toBe(false);
   });
 });
 

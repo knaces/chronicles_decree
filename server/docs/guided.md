@@ -54,7 +54,3 @@
 ## Future hooks
 
 - **D-158:** add lorebook kind and chain character generation from a universe result inside the same template/schema/parser registry.
-
-## Dropped legacy
-
-- Server-side guided session/wizard state; HTTP-handler provider calls with no seam; separate legacy character prompt path; non-registry kind switch; guided writes or merge-side server mutation; preview/generation context drift.

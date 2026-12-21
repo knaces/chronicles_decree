@@ -17,7 +17,7 @@ import {
   normalizeAuthMode,
   userCountOf,
 } from './auth-modes';
-import { isStepUpRequiredUiError, toUiError } from './helpers';
+import { isStepUpRequiredUiError, resolveWorkerBootError, toUiError } from './helpers';
 import type { UiError } from './types';
 
 // Session/auth store: wraps sync status (worker-pushed), auth RPCs, and
@@ -28,6 +28,8 @@ import type { UiError } from './types';
 
 export const useSessionStore = defineStore('session', () => {
   const error = ref<UiError | null>(null);
+  /** Last bootstrap/connect failure (boot/worker liveness), distinct from auth action errors. */
+  const bootFailure = ref<UiError | null>(null);
   const loading = ref(false);
   const initialized = ref(false);
   const supported = ref(true);
@@ -113,6 +115,15 @@ export const useSessionStore = defineStore('session', () => {
   );
   const isAdmin = computed(() => account.value?.is_admin === true);
   const displayName = computed(() => account.value?.username ?? '');
+  /** Worker/boot liveness error (boot failure, errored status, timeout/unavailable). */
+  const workerError = computed<UiError | null>(() =>
+    resolveWorkerBootError({
+      bootFailure: bootFailure.value,
+      state: syncStatus.value.state,
+      statusError: statusError.value,
+      error: error.value,
+    }),
+  );
   /**
    * Password-only step-up: required only when the known account has a password.
    * Unknown/null accounts stay permissive (blank allowed, passwordless hint);
@@ -138,6 +149,7 @@ export const useSessionStore = defineStore('session', () => {
         message: 'This browser does not support SharedWorker. Use a Chromium or Firefox based browser.',
         code: 'worker_unsupported',
       };
+      bootFailure.value = error.value;
       initialized.value = true;
       loading.value = false;
       return null;
@@ -146,9 +158,18 @@ export const useSessionStore = defineStore('session', () => {
       try {
         const status = await sync.connect();
         bootStatus.value = status;
+        if (status.state === 'error') {
+          bootFailure.value = status.error
+            ? toUiError(status.error)
+            : { message: 'Unable to start the sync worker.', code: 'boot_error' };
+        } else {
+          bootFailure.value = null;
+        }
         return status;
       } catch (err) {
-        error.value = toUiError(err);
+        const ui = toUiError(err);
+        error.value = ui;
+        bootFailure.value = ui;
         return null;
       } finally {
         initialized.value = true;
@@ -415,6 +436,8 @@ export const useSessionStore = defineStore('session', () => {
     workerEpoch,
     workerProtocol,
     statusError,
+    workerError,
+    bootFailure,
     supported,
     loading,
     error,

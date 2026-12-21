@@ -49,6 +49,10 @@ func New(cfg Config) *Host { return &Host{cfg: cfg} }
 const (
 	cacheNoCache   = "no-cache"
 	cacheImmutable = "public, max-age=31536000, immutable"
+	// workerEntry is the deterministic, unhashed worker entry basename emitted
+	// under assets/ by a UI build. Browsers must always revalidate it so they
+	// never keep running an old cached worker script across builds.
+	workerEntry = "worker.js"
 )
 
 var (
@@ -367,6 +371,9 @@ func cacheControl(rel []string) string {
 	}
 	base := rel[len(rel)-1]
 	if base == "index.html" {
+		return cacheNoCache
+	}
+	if underAssets(rel) && base == workerEntry {
 		return cacheNoCache
 	}
 	if underAssets(rel) && hasHashToken(base) {

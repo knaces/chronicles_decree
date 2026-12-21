@@ -57,7 +57,3 @@ All entities carry `created_by`, a dotted content `version`, tags, timestamps, a
 - **D-121** copy chat lorebook to a user book (G1 -> G4 remap) and export through the bundle/shared seam.
 - **D-164/D-165** universe favorites/tags/sorts: server-side list query parameters and one favorite/tag ownership model (no parallel tag systems).
 - **D-141** connection export/import reuses the identity/decision contract with secret references only.
-
-## Dropped legacy
-
-- Folder-era universe/character storage, JSON fallbacks, legacy image arrays and migration helpers; dead override tables; partial-write imports; multiple identity/version implementations; promptbook-ref drift between docs and code; legacy asset directory layouts; scenario scope; card `party_example`; `SheetData.Config`; separate content store for starred notes.

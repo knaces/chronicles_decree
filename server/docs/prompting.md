@@ -73,7 +73,3 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); br
 
 - **D-112** view pipeline reuses renderer/macro/regex definitions on a read-only history view; no second prompt pipeline or storage; display never fires commands.
 - **D-124** transient cooldown state in the lore context; **D-119/D-031** retrieval/score and websearch contribute through contributor contracts; **D-111** `/db ext` exposure is an opt-in contributor with budget/surface rules; **D-052/D-056** command/expression hooks use the command/action registry; **D-083** replay bypasses prompt building; **D-134** image textgen may reuse the chat payload prefix; **D-153** image stage hooks in the image-textgen profile.
-
-## Dropped legacy
-
-- Two assembly paths; macros expanded ad hoc across owners; post/transient blocks hashed into prefix; fake transport-boundary regex ownership; legacy context fallback; inert vector config; `splitUniversePayload` dropping the action writer instead of using one compose path; scenario scope; second insertion implementations for character sheet blocks/starred notes.

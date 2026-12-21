@@ -10,6 +10,7 @@ import type { Component } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
+import { providePanelSurfaceActive } from '@/composables/panel-surface-active';
 import { errorMessage } from '@/shared/errors';
 import { getSurface } from './registry';
 import { getCachedSurfaceComponent, loadSurfaceComponent } from './surface-loader';
@@ -25,9 +26,13 @@ const props = withDefaults(
      * their bounded container and own internal scroll.
      */
     flow?: boolean;
+    /** Panel-host active flag (visited bodies stay mounted hidden); defaults true. */
+    active?: boolean;
   }>(),
-  { flow: false },
+  { flow: false, active: true },
 );
+
+providePanelSurfaceActive(() => props.active);
 
 const component = shallowRef<Component | null>(null);
 const loading = ref(false);

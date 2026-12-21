@@ -2,34 +2,67 @@ import type { SseFrame } from './sse';
 
 // Framework-free helpers shared by the SharedWorker host and unit tests.
 
+export interface RetryableBootOptions {
+  /**
+   * Hard backstop deadline: a run that never settles releases the latch and
+   * runs `onTimeout`, so a later retry/reconnect can boot again.
+   */
+  timeoutMs?: number;
+  /** Awaited after the hard deadline fires (e.g. write error status). */
+  onTimeout?: () => unknown;
+}
+
 export interface RetryableBoot {
   /** Run the boot task once; failures reset the latch so a retry is possible. */
-  ensure(): Promise<void>;
+  ensure(): Promise<boolean>;
   /** Drop the latched promise (tests / explicit restart). */
   reset(): void;
 }
 
 /**
- * Latch a boot handshake: concurrent callers share one run; a `false` result
- * or thrown error clears the latch so the next caller retries instead of
- * observing a permanently failed boot.
+ * Latch a boot handshake: concurrent callers share one run; a `false` result,
+ * thrown error, or optional hard timeout clears the latch so the next caller
+ * retries instead of observing a permanently failed or never-settling boot.
+ * A hard timeout resolves `false` after awaiting `onTimeout`, so callers see a
+ * settled failed boot rather than an infinite pending handshake.
  */
-export function createRetryableBoot(run: () => Promise<boolean>): RetryableBoot {
-  let current: Promise<void> | null = null;
+export function createRetryableBoot(
+  run: () => Promise<boolean>,
+  options: RetryableBootOptions = {},
+): RetryableBoot {
+  let current: Promise<boolean> | null = null;
   let generation = 0;
+  const timeoutMs = options.timeoutMs ?? 0;
   return {
-    ensure(): Promise<void> {
+    ensure(): Promise<boolean> {
       if (!current) {
         const id = ++generation;
-        current = (async () => {
+        const runPromise = (async () => {
           try {
             const ok = await run();
             if (!ok && generation === id) current = null;
+            return ok;
           } catch (err) {
             if (generation === id) current = null;
             throw err;
           }
         })();
+        if (timeoutMs > 0) {
+          let timer: ReturnType<typeof setTimeout> | null = null;
+          const timeoutPromise = new Promise<boolean>((resolve) => {
+            timer = setTimeout(() => {
+              if (generation === id) current = null;
+              Promise.resolve(options.onTimeout?.())
+                .catch(() => undefined)
+                .finally(() => resolve(false));
+            }, timeoutMs);
+          });
+          current = Promise.race([runPromise, timeoutPromise]).finally(() => {
+            if (timer !== null) clearTimeout(timer);
+          });
+        } else {
+          current = runPromise;
+        }
       }
       return current;
     },

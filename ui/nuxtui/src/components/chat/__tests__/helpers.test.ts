@@ -3,6 +3,7 @@ import type { ImageRow, Row } from '@/stores/types';
 import type { TurnVM } from '@/stores/chat-core';
 import { parseGroupedPartyText } from '@/stores/chat-core';
 import {
+  avatarFor,
   compareConfirmCounts,
   countImagesInRange,
   extendContiguousSelection,
@@ -99,6 +100,20 @@ describe('badges and display helpers', () => {
     expect(initials('Ada Lovelace')).toBe('AL');
     expect(initials('Narrator')).toBe('NA');
     expect(initials('   ')).toBe('?');
+  });
+
+  it('resolves row header avatars to an optional image or initials fallback', () => {
+    expect(avatarFor('Ada Lovelace')).toEqual({
+      initials: 'AL',
+      src: null,
+      alt: 'Ada Lovelace',
+    });
+    expect(avatarFor('Ada Lovelace', 'https://example.test/ada.png')).toEqual({
+      initials: 'AL',
+      src: 'https://example.test/ada.png',
+      alt: 'Ada Lovelace',
+    });
+    expect(avatarFor('   ', '   ')).toEqual({ initials: '?', src: null, alt: '?' });
   });
 
   it('uses roster member names for party stages', () => {

@@ -417,6 +417,8 @@ export interface DrainResult {
 export interface DrainOptions {
   maxRounds?: number;
   activeTokens?: Set<string>;
+  /** Aborted on takeover/shutdown: stop claiming, abort executions/heartbeats, no settlement writes. */
+  signal?: AbortSignal;
 }
 
 function classifyError(err: unknown): { error: ApiError; shape: RpcErrorShape; jobLost: boolean } {
@@ -505,6 +507,7 @@ function startLeaseHeartbeat(
   leaseTtlMs: number,
   nowFn: () => number,
   messageKey: string,
+  shutdownSignal?: AbortSignal,
 ): LeaseHeartbeat {
   const controller = new AbortController();
   let lost: LeaseLostError | null = null;
@@ -518,6 +521,11 @@ function startLeaseHeartbeat(
       clearInterval(timer);
       timer = null;
     }
+    shutdownSignal?.removeEventListener('abort', onShutdown);
+  };
+  const onShutdown = (): void => {
+    stop();
+    if (!controller.signal.aborted) controller.abort();
   };
   const lose = (message = `Outbox lease lost for "${messageKey}"`): LeaseLostError => {
     if (lost) return lost;
@@ -527,17 +535,19 @@ function startLeaseHeartbeat(
     return lost;
   };
   const renew = (): Promise<boolean> => {
-    if (lost || stopped) return Promise.resolve(false);
+    if (lost || stopped || shutdownSignal?.aborted) return Promise.resolve(false);
     if (pending) return pending;
     pending = (async () => {
       try {
         const ok = await renewOutboxLease(seq, leaseToken, nowFn());
-        if (!ok && !stopped) {
+        if (!ok && !stopped && !shutdownSignal?.aborted) {
           lose(`Outbox lease lost during renewal for "${messageKey}"`);
         }
         return ok;
       } catch {
-        if (!stopped) lose(`Outbox lease renewal failed for "${messageKey}"`);
+        if (!stopped && !shutdownSignal?.aborted) {
+          lose(`Outbox lease renewal failed for "${messageKey}"`);
+        }
         return false;
       } finally {
         pending = null;
@@ -551,6 +561,10 @@ function startLeaseHeartbeat(
     timer = setInterval(() => {
       void renew();
     }, intervalMs);
+  }
+  if (shutdownSignal) {
+    if (shutdownSignal.aborted) onShutdown();
+    else shutdownSignal.addEventListener('abort', onShutdown, { once: true });
   }
   return {
     get signal() {
@@ -579,13 +593,22 @@ async function executeClaimedRow(
   claimedRow: OutboxRow,
   executor: OutboxExecutor,
   counts: DrainResult,
+  shutdownSignal?: AbortSignal,
 ): Promise<void> {
   const seq = claimedRow.seq;
   const leaseToken = claimedRow.leaseToken;
   if (seq === undefined || leaseToken === undefined) return;
   const nowFn = (): number => executor.now?.() ?? Date.now();
   const leaseTtlMs = executor.leaseTtlMs ?? LEASE_TTL_MS;
-  const lease = startLeaseHeartbeat(seq, leaseToken, leaseTtlMs, nowFn, claimedRow.messageKey);
+  const lease = startLeaseHeartbeat(
+    seq,
+    leaseToken,
+    leaseTtlMs,
+    nowFn,
+    claimedRow.messageKey,
+    shutdownSignal,
+  );
+  const abortedByShutdown = (): boolean => shutdownSignal?.aborted === true;
   const updateOwned = async (
     update: (current: OutboxRow) => OutboxRow,
   ): Promise<OutboxRow> => {
@@ -630,6 +653,10 @@ async function executeClaimedRow(
       const outcome = await executor.execute(claimedRow, ctx);
       result = outcome.result;
     } catch (err) {
+      if (abortedByShutdown()) {
+        lease.stop();
+        return;
+      }
       if (lease.error || err instanceof LeaseLostError) {
         await reportLeaseLost(
           claimedRow,
@@ -639,10 +666,14 @@ async function executeClaimedRow(
         );
         return;
       }
-      await handleExecutionError(claimedRow, err, executor, ctx, counts, lease);
+      await handleExecutionError(claimedRow, err, executor, ctx, counts, lease, shutdownSignal);
       return;
     }
 
+    if (abortedByShutdown()) {
+      lease.stop();
+      return;
+    }
     if (lease.error) {
       await reportLeaseLost(claimedRow, lease.error, executor, counts);
       return;
@@ -711,10 +742,15 @@ async function handleExecutionError(
   ctx: OutboxExecutionContext,
   counts: DrainResult,
   lease: LeaseHeartbeat,
+  shutdownSignal?: AbortSignal,
 ): Promise<void> {
   const seq = claimedRow.seq;
   const leaseToken = claimedRow.leaseToken;
   if (seq === undefined || leaseToken === undefined) return;
+  if (shutdownSignal?.aborted) {
+    lease.stop();
+    return;
+  }
   const nowFn = (): number => executor.now?.() ?? Date.now();
   const rng = executor.rng ?? Math.random;
   if (err instanceof LeaseLostError) {
@@ -725,6 +761,10 @@ async function handleExecutionError(
   const { error } = classified;
 
   const fresh = await db.outbox.get(seq);
+  if (shutdownSignal?.aborted) {
+    lease.stop();
+    return;
+  }
   if (!fresh || fresh.state !== 'inflight' || fresh.leaseToken !== leaseToken) {
     const lostError =
       lease.error ??
@@ -898,6 +938,7 @@ export async function drainOutbox(
   options: DrainOptions = {},
 ): Promise<DrainResult> {
   const activeTokens = options.activeTokens ?? new Set<string>();
+  const shutdownSignal = options.signal;
   const counts: DrainResult = {
     claimed: 0,
     done: 0,
@@ -909,8 +950,9 @@ export async function drainOutbox(
   const maxRounds = options.maxRounds ?? 50;
   const nowFn = (): number => executor.now?.() ?? Date.now();
   for (let round = 0; round < maxRounds; round++) {
-    if (executor.isPaused?.()) break;
+    if (executor.isPaused?.() || shutdownSignal?.aborted) break;
     await pruneDone(nowFn(), executor.retentionMs);
+    if (shutdownSignal?.aborted) break;
     const claimed = await claimOutboxRows({
       now: nowFn(),
       leaseTtlMs: executor.leaseTtlMs,
@@ -918,6 +960,7 @@ export async function drainOutbox(
       newLeaseToken: () => makeLeaseToken(nowFn()),
     });
     if (claimed.length === 0) break;
+    if (shutdownSignal?.aborted) break;
     counts.claimed += claimed.length;
     const leaseLostBefore = counts.leaseLost;
     await Promise.all(
@@ -925,12 +968,13 @@ export async function drainOutbox(
         const token = row.leaseToken;
         if (token) activeTokens.add(token);
         try {
-          await executeClaimedRow(row, executor, counts);
+          await executeClaimedRow(row, executor, counts, shutdownSignal);
         } finally {
           if (token) activeTokens.delete(token);
         }
       }),
     );
+    if (shutdownSignal?.aborted) break;
     // Losing a lease hands the row to another owner; do not re-claim it in this
     // drain pass. A later scheduled drain resumes from the current state.
     if (counts.leaseLost > leaseLostBefore) break;

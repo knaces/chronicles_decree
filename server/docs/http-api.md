@@ -78,7 +78,3 @@
 - **Connect-Go/RPC:** if added later, it must sit behind the same edge guard, decode, error mapping, and space resolution rather than a parallel resolver.
 - New auth/admin/session endpoints join the same edge and error contract.
 - Capabilities list can advertise optional feature modules without versioning routes.
-
-## Dropped legacy
-
-- Hand-maintained route/request documentation gaps; duplicate `?stream=1` flag; per-UI discovery routes; handlers importing storage; ad hoc error bodies without codes; legacy write-path fallbacks.

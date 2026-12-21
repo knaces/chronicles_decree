@@ -212,13 +212,6 @@ export function closeTrackedSurfaceWindow(surfaceId: string, instanceKey: string
   return true;
 }
 
-/** Close a tracked popup window and tombstone its ui.windows record. */
-export async function dockSurfaceWindow(surfaceId: string, instanceKey: string): Promise<boolean> {
-  closeTrackedSurfaceWindow(surfaceId, instanceKey);
-  const ui = useUiStateStore();
-  return ui.recordWindowClosed(surfaceId, instanceKey);
-}
-
 /** Outcome of focusing a tracked popup or reopening it from its persisted record. */
 export type FocusSurfaceWindowResult =
   | { ok: true; window: Window; reopened: boolean }

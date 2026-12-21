@@ -62,6 +62,15 @@ async function deleteMirrorDb(): Promise<void> {
   });
 }
 
+function deleteNamedDb(name: string): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const request = indexedDB.deleteDatabase(name);
+    request.onsuccess = () => resolve();
+    request.onerror = () => resolve();
+    request.onblocked = () => resolve();
+  });
+}
+
 function uiStateRow(key: string, pending = true) {
   return {
     ui: 'nuxtui',
@@ -169,58 +178,53 @@ afterEach(() => {
 });
 
 describe('local mirror schema versioning', () => {
-  it('wipes an earlier-phase v1 database missing stores/indexes without crashing and writes the current schema', async () => {
-    const legacy = new Dexie(DB_NAME);
-    legacy.version(1).stores({
-      meta: 'key',
-      chats: 'id',
-      rows: '[chatId+id]',
-      images: '[chatId+id]',
-      drafts: 'key',
-      uiState: '[ui+namespace+key+scope]',
-      outbox: '++seq, &messageKey',
-      records: '[kind+id]',
-    });
+  it('versions the DB name by schema and opens the current DB even while old-named connections stay open', async () => {
+    expect(DB_NAME).toBe(`nuxtui-ui-v${SYNC_SCHEMA_VERSION}`);
+    expect(DB_NAME).not.toBe('nuxtui-ui');
+    const previousName = `nuxtui-ui-v${SYNC_SCHEMA_VERSION - 1}`;
+    const legacy = new Dexie('nuxtui-ui');
+    legacy.version(1).stores({ meta: 'key', chats: 'id', rows: '[chatId+id]' });
     await legacy.open();
-    await legacy.table('meta').bulkPut([
-      { key: META_CAPABILITIES, value: { api_version: '1' }, updatedAt: 1 },
-      { key: META_AUTH_STATUS, value: { authenticated: true }, updatedAt: 1 },
-      { key: META_UI_STATE_CURSOR, value: 8, updatedAt: 1 },
-    ]);
+    await legacy.table('meta').put({ key: META_CAPABILITIES, value: { api_version: '0' }, updatedAt: 1 });
     await legacy.table('chats').put({ id: 'c-legacy', name: 'Legacy' });
-    await legacy.table('rows').put({ chatId: 'c-legacy', id: 'r-old', position: 1 });
-    await legacy.table('images').put({ chatId: 'c-legacy', id: 'i-old', position: 1 });
-    await legacy.table('drafts').put({
-      key: 'chat:c-legacy',
-      chatId: 'c-legacy',
-      text: 'legacy draft',
+    const older = new Dexie(previousName);
+    older.version(1).stores({ meta: 'key', chats: 'id' });
+    await older.open();
+    await older.table('meta').put({
+      key: META_SCHEMA_VERSION,
+      value: SYNC_SCHEMA_VERSION - 1,
       updatedAt: 1,
     });
-    await legacy.table('uiState').put(uiStateRow('legacy', true));
-    await legacy.table('outbox').add(outboxRow());
-    await legacy.table('records').put({ kind: 'party', id: 'c-legacy', data: {}, updatedAt: 1 });
-    legacy.close();
+    try {
+      // Old-schema connections/workers cannot block the current schema's open.
+      await expect(db.open()).resolves.toBeDefined();
+      await ensureLocalSchema();
 
-    await expect(db.open()).resolves.toBeDefined();
-    await ensureLocalSchema();
-
-    expectCurrentSchema();
-    expect(await profileCounts()).toEqual({
-      chats: 0,
-      rows: 0,
-      images: 0,
-      jobs: 0,
-      live: 0,
-      drafts: 0,
-      uiState: 0,
-      outbox: 0,
-      records: 0,
-      extensions: 0,
-    });
-    expect((await db.meta.get(META_SCHEMA_VERSION))?.value).toBe(SYNC_SCHEMA_VERSION);
-    expect((await db.meta.get(META_CAPABILITIES))?.value).toEqual({ api_version: '1' });
-    expect(await db.meta.get(META_AUTH_STATUS)).toBeUndefined();
-    expect(await db.meta.get(META_UI_STATE_CURSOR)).toBeUndefined();
+      expectCurrentSchema();
+      expect(await profileCounts()).toEqual({
+        chats: 0,
+        rows: 0,
+        images: 0,
+        jobs: 0,
+        live: 0,
+        drafts: 0,
+        uiState: 0,
+        outbox: 0,
+        records: 0,
+        extensions: 0,
+      });
+      expect((await db.meta.get(META_SCHEMA_VERSION))?.value).toBe(SYNC_SCHEMA_VERSION);
+      // Abandoned old-named mirrors stay untouched (no migration/cleanup).
+      expect(await legacy.table('chats').get('c-legacy')).toMatchObject({ name: 'Legacy' });
+      expect(await older.table('meta').get(META_SCHEMA_VERSION)).toMatchObject({
+        value: SYNC_SCHEMA_VERSION - 1,
+      });
+    } finally {
+      legacy.close();
+      older.close();
+      await deleteNamedDb('nuxtui-ui');
+      await deleteNamedDb(previousName);
+    }
   });
 
   it('wipes an absent marker on a populated current DB, preserving only capabilities and writing the marker', async () => {

@@ -6,7 +6,6 @@ import { flushPromises } from '@vue/test-utils';
 const h = vi.hoisted(() => ({
   focusOrReopenSurfaceWindow: vi.fn(),
   closeTrackedSurfaceWindow: vi.fn(),
-  dockSurfaceWindow: vi.fn(),
   openSurfaceWindow: vi.fn(),
   getSurface: vi.fn(),
   panelList: [] as unknown[],
@@ -43,7 +42,6 @@ vi.mock('@/surfaces', () => ({
   chatInstanceKey: (ctx?: { chatId?: string }) =>
     ctx?.chatId ? `chat:${ctx.chatId}` : 'profile',
   closeTrackedSurfaceWindow: (...args: unknown[]) => h.closeTrackedSurfaceWindow(...args),
-  dockSurfaceWindow: (...args: unknown[]) => h.dockSurfaceWindow(...args),
   focusOrReopenSurfaceWindow: (...args: unknown[]) => h.focusOrReopenSurfaceWindow(...args),
   getSurface: (...args: unknown[]) => h.getSurface(...args),
   isRestorableWindowRecord: (record: { open?: boolean; host?: string } | null | undefined) =>
@@ -174,7 +172,6 @@ describe('chat workspace panel focus, reopen, and dock', () => {
     expect(h.focusOrReopenSurfaceWindow).toHaveBeenCalledWith('chat.party', 'chat:c1');
     expect(h.ui.recordWindowClosed).not.toHaveBeenCalled();
     expect(h.closeTrackedSurfaceWindow).not.toHaveBeenCalled();
-    expect(h.dockSurfaceWindow).not.toHaveBeenCalled();
     expect(h.toastAdd).not.toHaveBeenCalled();
     expect(snapshotPanels()).toEqual(before);
   });
@@ -193,7 +190,6 @@ describe('chat workspace panel focus, reopen, and dock', () => {
     expect(h.focusOrReopenSurfaceWindow).toHaveBeenCalledWith('chat.party', 'chat:c1');
     expect(h.toastAdd).not.toHaveBeenCalled();
     expect(h.closeTrackedSurfaceWindow).not.toHaveBeenCalled();
-    expect(h.dockSurfaceWindow).not.toHaveBeenCalled();
     expect(h.ui.recordWindowClosed).not.toHaveBeenCalled();
     expect(snapshotPanels()).toEqual(before);
   });
@@ -212,7 +208,6 @@ describe('chat workspace panel focus, reopen, and dock', () => {
       }),
     );
     expect(h.closeTrackedSurfaceWindow).not.toHaveBeenCalled();
-    expect(h.dockSurfaceWindow).not.toHaveBeenCalled();
     expect(h.ui.recordWindowClosed).not.toHaveBeenCalled();
   });
 
@@ -348,7 +343,6 @@ describe('chat workspace panel focus, reopen, and dock', () => {
     expect(h.openSurfaceWindow).not.toHaveBeenCalled();
     expect(h.focusOrReopenSurfaceWindow).not.toHaveBeenCalled();
     expect(h.closeTrackedSurfaceWindow).not.toHaveBeenCalled();
-    expect(h.dockSurfaceWindow).not.toHaveBeenCalled();
     expect(h.applyDockIntent).not.toHaveBeenCalled();
     expect(h.ui.recordWindowClosed).not.toHaveBeenCalled();
     expect(panels.right).toEqual({

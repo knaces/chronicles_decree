@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// Host-agnostic placeholder body for every Phase 1 surface. Feature bodies
-// swap their registry `load` in later phases; this component never renders its
-// own header/footer chrome.
+// Host-agnostic placeholder body for declared-only surfaces (registry entry
+// `auth.step-up` today); it never renders its own header/footer chrome.
 import { computed } from 'vue';
 import DetailEmpty from '@/components/container/DetailEmpty.vue';
 import { getSurface } from '@/surfaces/registry';

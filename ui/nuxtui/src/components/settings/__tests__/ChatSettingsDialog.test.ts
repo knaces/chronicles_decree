@@ -16,10 +16,12 @@ const mocks = vi.hoisted(() => ({
   chat: null as any,
   settings: null as any,
   collections: null as any,
+  session: null as any,
 }));
 
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
+  const { resolveWorkerBootError } = await import('@/stores/helpers');
   mocks.chats = reactive({
     initialized: true,
     loading: false,
@@ -103,12 +105,21 @@ vi.mock('@/stores', async () => {
     loadUniverse: vi.fn(async () => null as any),
     clearError: vi.fn(),
   });
+  mocks.session = reactive({
+    state: 'authenticated',
+    statusError: null as any,
+    error: null as any,
+    bootFailure: null as any,
+    workerError: null as any,
+  });
   return {
     CHAT_CONNECTION_ROLE: 'chat.connection_id',
     useChatsStore: () => mocks.chats,
     useChatStore: () => mocks.chat,
     useSettingsStore: () => mocks.settings,
     useCollectionsStore: () => mocks.collections,
+    useSessionStore: () => mocks.session,
+    resolveWorkerBootError,
   };
 });
 
@@ -169,6 +180,11 @@ function resetMocks(options: ResetOptions = {}) {
   mocks.chats.update.mockReset();
   mocks.chats.update.mockResolvedValue(null);
   mocks.chats.clearError.mockClear();
+  mocks.session.state = 'authenticated';
+  mocks.session.statusError = null;
+  mocks.session.error = null;
+  mocks.session.bootFailure = null;
+  mocks.session.workerError = null;
 
   mocks.chat.activeChatId = 'c1';
   mocks.chat.chat = null;
@@ -347,6 +363,99 @@ describe('ChatSettingsDialog', () => {
     expect(mocks.collections.ensureLoaded).toHaveBeenCalledWith('promptbook');
     expect(mocks.settings.ensureLoaded).toHaveBeenCalled();
     expect(mocks.chats.init).toHaveBeenCalled();
+  });
+
+  it('renders a stable field header (state strip + label/hint) above the control for every setting field', async () => {
+    resetMocks({
+      settingsValues: {
+        'context.settings.max_tokens': 512,
+        'actions.toggles.db': true,
+      },
+    });
+    const wrapper = mountDialog();
+    await flushPromises();
+
+    for (const def of CHAT_SETTING_DEFS) {
+      // The regex tab renders its own rule list/custom shell; field shells own
+      // every other registered setting.
+      if (def.key === 'regex.disabled') continue;
+      const node = setting(wrapper, def.key);
+      expect(node.exists(), `field ${def.key}`).toBe(true);
+      const overridden = node.attributes('data-setting-override') === 'true';
+
+      const state = node.find('[data-setting-state]');
+      expect(state.exists(), `state strip ${def.key}`).toBe(true);
+      expect(state.text()).toContain(overridden ? 'Chat override' : 'Inherited');
+      expect(state.find('[data-setting-clear]').exists(), `clear ${def.key}`).toBe(overridden);
+
+      const header = node.find('[data-slot="labelWrapper"]');
+      expect(header.exists(), `label wrapper ${def.key}`).toBe(true);
+      expect(header.find('[data-slot="label"]').text()).toBe(def.label);
+      const hint = header.find('[data-slot="hint"]');
+      expect(hint.exists(), `hint ${def.key}`).toBe(true);
+      expect(hint.text()).toBe(def.hint);
+
+      // Promptbook extras renders USelectMenu (no data-setting-input hook);
+      // every other field exposes its control through data-setting-input.
+      const control =
+        def.key === 'promptbook.refs'
+          ? node.findComponent(USelectMenu)
+          : node.find('[data-setting-input]');
+      expect(control.exists(), `control ${def.key}`).toBe(true);
+      expect(state.element.contains(control.element)).toBe(false);
+      expect(header.element.contains(control.element)).toBe(false);
+    }
+  });
+
+  it('keeps the two-column context grid fields on one resolved header structure and label/hint wiring', async () => {
+    resetMocks({
+      settingsValues: { 'context.settings.max_tokens': 512 },
+    });
+    const wrapper = mountDialog();
+    await flushPromises();
+
+    const maxTokens = setting(wrapper, 'context.settings.max_tokens');
+    const rebuildTurns = setting(wrapper, 'context.settings.rebuild_turns');
+    // Both numeric fields share the same two-column grid container.
+    expect(maxTokens.element.parentElement).toBe(rebuildTurns.element.parentElement);
+
+    const overridden = maxTokens.find('[data-setting-state]');
+    const inherited = rebuildTurns.find('[data-setting-state]');
+    expect(overridden.text()).toContain('Chat override');
+    expect(overridden.find('[data-setting-clear]').text()).toBe('Clear override');
+    expect(inherited.text()).toContain('Inherited');
+    expect(inherited.find('[data-setting-clear]').exists()).toBe(false);
+
+    for (const node of [maxTokens, rebuildTurns]) {
+      const labelWrapper = node.find('[data-slot="labelWrapper"]');
+      expect(labelWrapper.exists()).toBe(true);
+      expect(labelWrapper.findAll('[data-slot="label"]')).toHaveLength(1);
+      expect(labelWrapper.findAll('[data-slot="hint"]')).toHaveLength(1);
+      const input = node.find('[data-setting-input]');
+      expect(input.exists()).toBe(true);
+      expect(labelWrapper.element.contains(input.element)).toBe(false);
+      expect(node.find('[data-setting-state]').element.contains(input.element)).toBe(false);
+    }
+
+    const input = maxTokens.find('[data-setting-input]');
+    const label = maxTokens.find('[data-slot="labelWrapper"] [data-slot="label"]');
+    const hint = maxTokens.find('[data-slot="labelWrapper"] [data-slot="hint"]');
+    expect(label.attributes('for')).toBe(input.attributes('id'));
+    expect((input.attributes('aria-describedby') ?? '').split(/\s+/)).toContain(
+      hint.attributes('id'),
+    );
+
+    await clickClear(wrapper, 'context.settings.max_tokens');
+    expect(maxTokens.attributes('data-setting-override')).toBe('false');
+    const afterClear = maxTokens.find('[data-setting-state]');
+    expect(afterClear.text()).toContain('Inherited');
+    expect(afterClear.find('[data-setting-clear]').exists()).toBe(false);
+    expect(maxTokens.find('[data-slot="labelWrapper"]').findAll('[data-slot="hint"]')).toHaveLength(
+      1,
+    );
+    expect(
+      afterClear.element.contains(maxTokens.find('[data-setting-input]').element),
+    ).toBe(false);
   });
 
   it('uses the context tab when valid and falls back to General otherwise', async () => {
@@ -1287,5 +1396,36 @@ describe('ChatSettingsDialog', () => {
 
     expect(wrapper.find('[data-chat-settings-loading]').exists()).toBe(true);
     expect(mocks.chats.refresh).not.toHaveBeenCalled();
+  });
+
+  it('describes worker/boot errors instead of the literal fallback and forces refresh on Retry while chats.loading is stuck', async () => {
+    resetMocks({ docs: {} });
+    mocks.chats.initialized = false;
+    mocks.chats.loading = true;
+    mocks.session.state = 'error';
+    mocks.session.statusError = {
+      message: 'Sync worker is not responding. Retry to reconnect.',
+      code: 'worker_unavailable',
+    };
+    mocks.chats.refresh.mockResolvedValue([]);
+    const wrapper = mountDialog({ surfaceId: 'chat.settings', chatId: 'c1' });
+    await flushPromises();
+
+    // Stuck loading must not mask the worker error as a skeleton, and the
+    // mount auto-refresh is skipped while loading is true.
+    expect(mocks.chats.refresh).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-chat-settings-loading]').exists()).toBe(false);
+    const alert = wrapper.find('[data-chat-settings-unavailable]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).toContain('Sync worker is not responding');
+    expect(alert.text()).toContain('worker_unavailable');
+    expect(alert.text()).not.toContain('Chat #c1 could not be loaded.');
+
+    const retry = alert.findAll('button').find((button) => button.text() === 'Retry');
+    expect(retry).toBeDefined();
+    await retry!.trigger('click');
+    await flushPromises();
+    // Forced refresh ignores the stuck loading flag (never a silent no-op).
+    expect(mocks.chats.refresh).toHaveBeenCalledTimes(1);
   });
 });

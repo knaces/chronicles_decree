@@ -64,7 +64,3 @@
 
 - 1.0 gates: backup/restore, migrations, previous-format import become compatibility contracts.
 - Single-user variants of admin/banner visibility use the same account/space manager.
-
-## Dropped legacy
-
-- Legacy single-token session schema and compatibility wrappers; configured auth mode, designation/dormancy tables and mode-switch endpoints; separate login-only throttle paths; access-only grace replay that loses the refresh token; opt-in family revocation as the only self-change behavior; inconsistent missing-device-cookie verdicts; system config written by ad hoc managers.

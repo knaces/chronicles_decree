@@ -46,7 +46,7 @@ import {
   settle,
   setInput,
 } from './connection-test-utils';
-import { useConnectionsStore, useDraftsStore } from '@/stores';
+import { useConnectionsStore, useDraftsStore, useSettingsStore } from '@/stores';
 
 enableAutoUnmount(afterEach);
 
@@ -295,6 +295,45 @@ describe('ConnectionsTab panes and selection', () => {
       'No connections yet.',
     );
     expect(app.findAll('[data-connections-row]')).toHaveLength(0);
+  });
+
+  it('keeps loaded empty panes on their empty states while reloading (no ghost skeletons)', async () => {
+    resetConnectionHarness();
+    const { app, pinia } = mountInApp(ConnectionsTab, { props: { narrow: false } });
+    await settle();
+    expect(app.find('[data-connections-empty="secret"]').exists()).toBe(true);
+    expect(app.find('[data-connections-empty="api"]').exists()).toBe(true);
+    expect(app.find('[data-connections-empty="connection"]').exists()).toBe(true);
+
+    setActivePinia(pinia);
+    const settings = useSettingsStore();
+    const pendingConnections = deferred<ConnectionDTO[]>();
+    const pendingSecrets = deferred<SecretDTO[]>();
+    const pendingApis = deferred<APIDTO[]>();
+    connHarness.connections.list.mockReturnValueOnce(pendingConnections.promise);
+    connHarness.secrets.list.mockReturnValueOnce(pendingSecrets.promise);
+    connHarness.apis.list.mockReturnValueOnce(pendingApis.promise);
+
+    const profileRefresh = settings.refresh();
+    const providerRefresh = settings.loadProviderLists(true);
+    await nextTick();
+    await nextTick();
+    expect(app.find('[data-connections-empty="secret"]').text()).toContain('No secrets yet.');
+    expect(app.find('[data-connections-empty="api"]').text()).toContain('No APIs yet.');
+    expect(app.find('[data-connections-empty="connection"]').text()).toContain(
+      'No connections yet.',
+    );
+    expect(app.findAll('[data-connections-loading]')).toHaveLength(0);
+
+    pendingConnections.resolve([]);
+    pendingSecrets.resolve([]);
+    pendingApis.resolve([]);
+    await Promise.all([profileRefresh, providerRefresh]);
+    await settle();
+    expect(app.findAll('[data-connections-loading]')).toHaveLength(0);
+    expect(app.find('[data-connections-empty="secret"]').exists()).toBe(true);
+    expect(app.find('[data-connections-empty="api"]').exists()).toBe(true);
+    expect(app.find('[data-connections-empty="connection"]').exists()).toBe(true);
   });
 
   it('guards selection/create switches through requestLeave and blocks dirty drafts', async () => {

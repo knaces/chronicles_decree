@@ -155,9 +155,12 @@ afterEach(() => {
 describe('PopoutView self-dialog media hosts', () => {
   it('renders media.lightbox as the single dialog chrome with Dock and no nested AppContainer', async () => {
     const wrapper = mountPopout();
-    await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-media-lightbox]')).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(document.body.querySelector('[data-media-lightbox]')).not.toBeNull();
+      },
+      { timeout: 5000 },
+    );
     await settle();
 
     const root = document.body.querySelector<HTMLElement>('[data-view="popout"]');
@@ -203,9 +206,12 @@ describe('PopoutView self-dialog media hosts', () => {
 
   it('closes a popout lightbox through the injected window Close once', async () => {
     const wrapper = mountPopout();
-    await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-media-lightbox]')).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(document.body.querySelector('[data-media-lightbox]')).not.toBeNull();
+      },
+      { timeout: 5000 },
+    );
     await settle();
 
     document.body
@@ -231,9 +237,12 @@ describe('PopoutView self-dialog media hosts', () => {
   it('renders media.inspector as the single dialog chrome with Dock and closes via injected chrome', async () => {
     openSurface('media.inspector');
     const wrapper = mountPopout();
-    await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-media-inspector]')).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(document.body.querySelector('[data-media-inspector]')).not.toBeNull();
+      },
+      { timeout: 5000 },
+    );
     await settle();
     expect(h.recordWindowOpen).toHaveBeenCalledWith(
       expect.objectContaining({

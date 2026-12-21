@@ -11,6 +11,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ListPane from '@/components/container/ListPane.vue';
+import { useListLoadState } from '@/composables/list-load-state';
 import { icons } from '@/design/icons';
 import { useCollectionsStore, useLibraryStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
@@ -65,7 +66,12 @@ const loadError = computed(() => collections.errors[collectionKind.value]?.messa
 
 const total = computed(() => entities.value.length);
 const shown = computed(() => listItems.value.length);
-const loadingFirst = computed(() => loading.value && total.value === 0 && !loadError.value);
+const { initialLoading: loadingFirst, refreshing } = useListLoadState({
+  loaded: () => collections.loaded[collectionKind.value] === true,
+  loading: () => loading.value,
+  error: () => loadError.value,
+  count: () => total.value,
+});
 
 const rowsForPane = computed<readonly LibraryEntity[] | undefined>(() =>
   listItems.value.length > 0 ? listItems.value : undefined,
@@ -282,7 +288,7 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p data-library-summary class="text-xs text-muted">{{ summaryText }}</p>
           <p
-            v-if="loading && total > 0"
+            v-if="refreshing"
             data-library-refreshing
             class="text-xs text-muted"
             aria-live="polite"

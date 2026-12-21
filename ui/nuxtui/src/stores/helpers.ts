@@ -153,6 +153,59 @@ export function formatUiErrorMeta(
   return { message, code, requestId, meta, text };
 }
 
+const WORKER_LIVENESS_ERROR_CODES = new Set([
+  'boot_timeout',
+  'worker_unavailable',
+  'worker_error',
+  'worker_unsupported',
+  'worker_start_failed',
+  'worker_closed',
+  'timeout',
+]);
+
+const AUTH_ENTRY_SYNC_STATES = new Set(['anonymous', 'step_up', 'needs_setup']);
+
+export function isWorkerLivenessError(
+  error: Pick<UiError, 'code'> | null | undefined,
+): boolean {
+  return Boolean(error && WORKER_LIVENESS_ERROR_CODES.has(error.code));
+}
+
+export interface WorkerBootErrorSource {
+  workerError?: UiError | null;
+  bootFailure?: UiError | null;
+  state?: string | null;
+  statusError?: UiError | null;
+  error?: UiError | null;
+}
+
+/**
+ * Single precedence rule for worker/boot liveness errors surfaced by the boot
+ * screen, Chats list, Chat workspace, and Chat settings: explicit workerError
+ * -> bootFailure -> state==='error' status/error -> liveness-coded statusError
+ * -> liveness-coded session error on authenticated/booting states (never auth
+ * entry screens, so login errors stay inline there).
+ */
+export function resolveWorkerBootError(
+  source: WorkerBootErrorSource | null | undefined,
+): UiError | null {
+  if (!source) return null;
+  if (source.workerError) return source.workerError;
+  if (source.bootFailure) return source.bootFailure;
+  if (source.state === 'error') {
+    return (
+      source.statusError ??
+      source.error ?? { message: 'Unable to connect to the server.', code: 'boot_error' }
+    );
+  }
+  const entryState =
+    typeof source.state === 'string' && AUTH_ENTRY_SYNC_STATES.has(source.state);
+  if (entryState) return null;
+  if (source.statusError && isWorkerLivenessError(source.statusError)) return source.statusError;
+  if (source.error && isWorkerLivenessError(source.error)) return source.error;
+  return null;
+}
+
 /** True for optimistic-concurrency conflicts (409 with current / conflict codes). */
 export function isConflictError(error: unknown): boolean {
   const ui = error && typeof error === 'object' && 'code' in error ? toUiError(error) : null;

@@ -37,6 +37,7 @@ func newFixture(t *testing.T) fixture {
 		"default/assets/nine-123456789.js":       "console.log('nine');",
 		"default/assets/hash_12345678.js":        "console.log('underscore');",
 		"default/assets/nested/deep-FeedC0de.js": "console.log('deep');",
+		"default/assets/worker.js":               "self.onconnect = () => {};",
 		"default/sub/index.html":                 "<html>sub-index</html>",
 		"default/sub/page.js":                    "console.log('sub');",
 		"default/listing/inside.txt":             "directory-listing-sentinel",
@@ -44,6 +45,7 @@ func newFixture(t *testing.T) fixture {
 		"alt/app.js":                             "console.log('alt');",
 		"alt/data.json":                          `{"theme":"alt"}`,
 		"alt/assets/app-12345678.css":            "body{color:red}",
+		"alt/assets/worker.js":                   "self.onconnect = () => {};",
 	}
 	for rel, content := range files {
 		writeFile(t, filepath.Join(root, filepath.FromSlash(rel)), content)
@@ -455,6 +457,9 @@ func TestCacheHeaders(t *testing.T) {
 		{"/assets/nine-123456789.js", cacheImmutable},
 		{"/assets/nested/deep-FeedC0de.js", cacheImmutable},
 		{"/alt/assets/app-12345678.css", cacheImmutable},
+		{"/assets/worker.js", cacheNoCache},
+		{"/alt/assets/worker.js", cacheNoCache},
+		{"/default/assets/worker.js", cacheNoCache},
 	}
 	for _, tc := range cases {
 		t.Run(tc.target, func(t *testing.T) {
@@ -478,6 +483,8 @@ func TestHeadMirrorsGet(t *testing.T) {
 	}{
 		{"/", nil},
 		{"/app.js", nil},
+		{"/assets/worker.js", nil},
+		{"/alt/assets/worker.js", nil},
 		{"/assets/index-AbCd1234.js", nil},
 		{"/alt/", nil},
 		{"/missing/route", map[string]string{"Accept": "text/html"}},

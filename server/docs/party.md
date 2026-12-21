@@ -66,7 +66,3 @@
 ## Future hooks
 
 - **D-116** same-group continuation extends the tail group; **D-056** expressions via command/action registry; **D-005** TTS per member shares stages; **D-110** image anchors per member/turn; **D-153** image stages; **D-134** and other profiles reuse cache rules.
-
-## Dropped legacy
-
-- Inline user-message party mode (withdrawn), in-place per-member rewrite path, per-member regenerate target, silent group parse/drop behavior, `role=user` party prompt paths, party calls sharing the scene response chain; card `party_example` (profile `prompting.party.example` owns party example).

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Chronicles Decree">
+  <rect width="64" height="64" rx="14" fill="#1c1917" />
+  <path
+    d="M20 13h24a5 5 0 0 1 5 5v28a5 5 0 0 1-5 5H20a5 5 0 0 1-5-5V18a5 5 0 0 1 5-5Z"
+    fill="#fafaf9"
+  />
+  <path
+    d="M23 24h18M23 32h18M23 40h11"
+    stroke="#1c1917"
+    stroke-width="3.5"
+    stroke-linecap="round"
+    fill="none"
+  />
+</svg>

@@ -16,6 +16,7 @@ import ULink from '@nuxt/ui/components/Link.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import { icons } from '@/design/icons';
+import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { closeOverlay } from '@/surfaces/overlay';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
@@ -58,6 +59,7 @@ const selectedLorebookRefs = ref<string[]>([]);
 const creating = ref(false);
 const createError = ref<string | null>(null);
 const createErrorRequestId = ref<string | undefined>(undefined);
+const { target: footerTarget } = useOverlayDialogFooter(creating);
 
 const universesLoading = computed(() => collections.loading.universes);
 const universesLoaded = computed(() => collections.loaded.universes);
@@ -319,6 +321,7 @@ onMounted(() => {
 
 <template>
   <UForm
+    id="new-chat-form"
     data-new-chat-form
     class="flex min-w-0 flex-col gap-4"
     @submit="submit"
@@ -511,9 +514,15 @@ onMounted(() => {
       :description="createErrorRequestId ? `Request ID: ${createErrorRequestId}` : undefined"
       role="alert"
     />
+  </UForm>
 
-    <div class="flex flex-wrap items-center gap-2 border-t border-default pt-3">
+  <Teleport v-if="footerTarget" :to="footerTarget">
+    <div
+      data-new-chat-footer
+      class="flex flex-wrap items-center gap-2 border-t border-default p-2"
+    >
       <UButton
+        form="new-chat-form"
         type="submit"
         label="Create chat"
         :icon="icons.plus"
@@ -534,5 +543,5 @@ onMounted(() => {
         Select a connection to start.
       </span>
     </div>
-  </UForm>
+  </Teleport>
 </template>

@@ -93,7 +93,7 @@ function onSectionChange(value: string | number): void {
       size="sm"
       class="min-h-0 min-w-0 flex-1 flex-col items-stretch gap-0"
       :ui="{
-        list: 'relative flex w-full max-w-full shrink-0 items-center overflow-x-auto border-b border-default px-3 py-2',
+        list: 'relative flex w-full max-w-full shrink-0 items-center overflow-x-auto overflow-y-hidden border-b border-default px-3 py-2',
         trigger: 'min-h-11 shrink-0',
         content: 'flex min-h-0 min-w-0 flex-1 flex-col',
       }"

@@ -11,7 +11,7 @@ vi.mock('@/sync', async () => (await import('./sync-harness')).createSyncModule(
 
 import LibraryCollectionList from '../LibraryCollectionList.vue';
 import { emitRecords, harness, resetSyncHarness } from './sync-harness';
-import { useLibraryStore } from '@/stores';
+import { useCollectionsStore, useLibraryStore } from '@/stores';
 import type { LibraryRouteKind } from '../library-helpers';
 
 enableAutoUnmount(afterEach);
@@ -246,6 +246,48 @@ describe('LibraryCollectionList', () => {
     expect(empty.app.find('[data-library-empty]').text()).toContain('No universes yet');
     expect(empty.app.find('[data-library-filter-empty]').exists()).toBe(false);
     expect(empty.app.find('[data-library-empty] button, [data-library-empty] a').exists()).toBe(false);
+  });
+
+  it('keeps the loaded empty state (no skeleton) during a refresh', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([]);
+    const { app } = mountList('universes');
+    await settle();
+    expect(app.find('[data-library-empty]').exists()).toBe(true);
+
+    const pendingEmpty = deferred<Card[]>();
+    harness.library.universes.list.mockReturnValueOnce(pendingEmpty.promise);
+    const emptyRefresh = useCollectionsStore().refresh('universes');
+    await settle();
+    expect(app.find('[data-library-empty]').exists()).toBe(true);
+    expect(app.find('[data-library-loading]').exists()).toBe(false);
+    expect(app.find('[data-library-refreshing]').exists()).toBe(false);
+    pendingEmpty.resolve([]);
+    await emptyRefresh;
+    await settle();
+    expect(app.find('[data-library-empty]').exists()).toBe(true);
+    expect(app.find('[data-library-loading]').exists()).toBe(false);
+  });
+
+  it('keeps rows visible with a Refreshing indicator during a populated refresh', async () => {
+    harness.library.universes.list.mockResolvedValueOnce([card('u1', 'Alpha')]);
+    const { app } = mountList('universes');
+    await settle();
+    expect(app.findAll('[data-library-row]')).toHaveLength(1);
+
+    const pendingRows = deferred<Card[]>();
+    harness.library.universes.list.mockReturnValueOnce(pendingRows.promise);
+    const rowsRefresh = useCollectionsStore().refresh('universes');
+    await settle();
+    expect(app.findAll('[data-library-row]')).toHaveLength(1);
+    expect(app.find('[data-library-refreshing]').text()).toBe('Refreshing...');
+    expect(app.find('[data-library-loading]').exists()).toBe(false);
+    pendingRows.resolve([card('u2', 'Beta')]);
+    await rowsRefresh;
+    await settle();
+    expect(app.find('[data-library-refreshing]').exists()).toBe(false);
+    expect(
+      app.findAll('[data-library-row]').map((row) => row.attributes('data-library-row')),
+    ).toEqual(['u2']);
   });
 
   it('reorders quick replies from the list pane via a complete ids permutation and adopts the mirrored response', async () => {

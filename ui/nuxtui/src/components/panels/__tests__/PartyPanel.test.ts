@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { h, nextTick, reactive } from 'vue';
+import { defineComponent, h, nextTick, reactive, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
@@ -62,6 +62,8 @@ vi.mock('@/stores', async () => {
 
 import PartyPanel from '../PartyPanel.vue';
 import { INHERIT_CONNECTION_VALUE } from '../party-helpers';
+import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
+import { providePanelSurfaceActive } from '@/composables/panel-surface-active';
 
 enableAutoUnmount(afterEach);
 
@@ -346,6 +348,20 @@ describe('PartyPanel', () => {
     expect((cards[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(
       'Mira',
     );
+    const memberHeader = cards[0]!.find('[data-party-member-header]');
+    expect(memberHeader.exists()).toBe(true);
+    expect(memberHeader.find('[data-party-member-label]').text()).toBe('Mira');
+    expect(memberHeader.find('[data-party-member-identity]').text()).toContain('LLM member');
+    expect(memberHeader.find('[data-party-member-identity]').text()).toContain('Mira');
+    const memberActions = memberHeader.find('[data-party-member-actions]');
+    expect(memberActions.findAll('button')).toHaveLength(3);
+    expect(memberActions.findAll('button').map((button) => button.attributes('aria-label'))).toEqual([
+      'Move Mira up',
+      'Move Mira down',
+      'Remove Mira',
+    ]);
+    // User/persona card shares the identity block + badge/role line structure.
+    expect(wrapper.find('[data-party-user] [data-party-user-identity]').exists()).toBe(true);
     expect(switchState(wrapper, 'data-party-member-enabled', 0)).toBe(true);
     expect(switchState(wrapper, 'data-party-member-present', 0)).toBe(false);
     expect(componentProp(wrapper, USelect, 'data-party-member-trigger-mode', 'modelValue', 0)).toBe(
@@ -1270,5 +1286,54 @@ describe('PartyPanel', () => {
     });
     await flush();
     expect(mocks.chat.loadParty).toHaveBeenCalledWith('c2');
+  });
+
+  it('pins the Save footer into the host footer target outside the scrolling body and hides it while inactive', async () => {
+    resetMocks();
+    const active = ref(true);
+    const Host = defineComponent({
+      name: 'PartyPanelFooterHost',
+      setup() {
+        providePanelSurfaceActive(() => active.value);
+        const footer = provideOverlayDialogFooter();
+        return () =>
+          h('div', [
+            h('div', { 'data-party-scroll-body': '', class: 'min-h-0 flex-1 overflow-y-auto' }, [
+              h(PartyPanel, { context: { surfaceId: 'chat.party', chatId: 'c1' } }),
+            ]),
+            h('div', {
+              'data-panel-footer-target': '',
+              ref: (el: unknown) => {
+                footer.target.value = el instanceof HTMLElement ? el : null;
+              },
+            }),
+          ]);
+      },
+    });
+    const wrapper = mount(UApp, {
+      props: { toaster: null },
+      slots: { default: () => h(Host) },
+      attachTo: document.body,
+    });
+    await flush();
+
+    const target = wrapper.find('[data-panel-footer-target]');
+    expect(target.find('[data-party-footer]').exists()).toBe(true);
+    expect(target.find('[data-party-save]').exists()).toBe(true);
+    expect(wrapper.find('[data-party-scroll-body] [data-party-footer]').exists()).toBe(false);
+
+    await setInput(wrapper, '[data-party-user-name]', 'Teleported');
+    expect(target.find('[data-party-save]').attributes('data-dirty')).toBe('true');
+    await target.find('[data-party-save]').trigger('click');
+    await flush();
+    expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
+
+    active.value = false;
+    await flush();
+    expect(target.find('[data-party-footer]').exists()).toBe(false);
+
+    active.value = true;
+    await flush();
+    expect(target.find('[data-party-save]').exists()).toBe(true);
   });
 });

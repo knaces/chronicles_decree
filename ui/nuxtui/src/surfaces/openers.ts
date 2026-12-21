@@ -37,6 +37,23 @@ export function openChatContext(chatId: string | null | undefined, turn?: number
   return openOverlay('chat.context', ctx);
 }
 
+/**
+ * Open the per-turn Info surface for a chat. `turn` is the turn ordinal
+ * (`SurfaceContext.turn` / `chat:<id>:turn:<n>` instance key); optional
+ * `rowId` anchors the panel to one row via the non-canonical `extra.row`.
+ */
+export function openChatTurnInfo(
+  chatId: string | null | undefined,
+  turn?: number,
+  rowId?: string | null,
+): boolean {
+  const ctx = chatContext('chat.turn-info', chatId);
+  if (turn !== undefined && Number.isFinite(turn)) ctx.turn = turn;
+  const row = nonEmptyTrimmed(rowId);
+  if (row) ctx.extra = { row };
+  return openOverlay('chat.turn-info', ctx);
+}
+
 /** Open the chat settings editor overlay for a chat. */
 export function openChatSettings(chatId: string | null | undefined): boolean {
   if (typeof chatId !== 'string' || chatId.length === 0) return false;

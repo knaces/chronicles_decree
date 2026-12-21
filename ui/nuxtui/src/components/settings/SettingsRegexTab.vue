@@ -437,7 +437,7 @@ onBeforeUnmount(() => {
       </UAlert>
     </div>
     <template v-else>
-      <div data-regex-tabs class="min-w-0 max-w-full shrink-0 overflow-x-auto px-3 pt-2">
+      <div data-regex-tabs class="min-w-0 max-w-full shrink-0 overflow-x-auto overflow-y-hidden px-3 pt-2">
         <UTabs
           :items="tabItems"
           :model-value="section"

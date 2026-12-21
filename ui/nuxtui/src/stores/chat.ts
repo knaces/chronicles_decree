@@ -327,21 +327,6 @@ export const useChatStore = defineStore('chat', () => {
     return result.ok;
   }
 
-  async function flushChatStages(): Promise<boolean> {
-    const id = activeChatId.value;
-    if (!id) return false;
-    const fail = (ui: UiError): void => {
-      const normalized = normalizeChatActionError(ui);
-      actionError.value = normalized;
-      health.noteError(normalized);
-    };
-    const result = await runStoreMutation(() => sync.chats.flushStages(id), {
-      onError: fail,
-      onConflict: fail,
-    });
-    return result.ok;
-  }
-
   // --- Text job / busy / composer -------------------------------------------
 
   const textJobs = computed<JobDoc[]>(() =>
@@ -1986,7 +1971,6 @@ export const useChatStore = defineStore('chat', () => {
     nextVariantIndex,
     selectStageCandidate,
     removeStageCandidate,
-    flushChatStages,
     jobErrorNotice,
     dismissJobError,
     // greeting

@@ -9,6 +9,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ListPane from '@/components/container/ListPane.vue';
+import { useListLoadState } from '@/composables/list-load-state';
 import { icons } from '@/design/icons';
 import {
   API_PROTOCOLS,
@@ -47,9 +48,12 @@ const apis = computed(() => settings.apis);
 const total = computed(() => apis.value.length);
 const loadError = computed(() => settings.apisError?.message ?? null);
 const loading = computed(() => settings.apisLoading);
-const loadingFirst = computed(
-  () => (loading.value || !settings.apisLoaded) && total.value === 0 && !loadError.value,
-);
+const { initialLoading: loadingFirst } = useListLoadState({
+  loaded: () => settings.apisLoaded,
+  loading: () => settings.apisLoading,
+  error: () => loadError.value,
+  count: () => total.value,
+});
 
 const filtered = computed<APIDTO[]>(() =>
   filterApis(apis.value, { search: search.value, protocol: filter.value }),
@@ -146,19 +150,6 @@ function retry(): void {
     </template>
 
     <template #search>
-      <UInput
-        data-connections-search="api"
-        :model-value="search"
-        type="search"
-        placeholder="Search APIs"
-        aria-label="Search APIs"
-        class="w-full"
-        :ui="{ base: 'min-h-11' }"
-        @update:model-value="onSearch"
-      />
-    </template>
-
-    <template #filters>
       <div class="flex min-w-0 flex-col gap-2">
         <UAlert
           v-if="loadError"
@@ -180,15 +171,27 @@ function retry(): void {
              class="min-h-11 min-w-11"/>
           </template>
         </UAlert>
-        <USelect
-          data-connections-filter="api"
-          :items="filterItems"
-          :model-value="filterModel"
-          aria-label="Filter APIs by protocol"
-          size="xs"
-          class="min-h-11 w-full"
-          @update:model-value="onFilter"
-        />
+        <div class="flex min-w-0 items-center gap-2">
+          <UInput
+            data-connections-search="api"
+            :model-value="search"
+            type="search"
+            placeholder="Search APIs"
+            aria-label="Search APIs"
+            class="min-w-0 flex-1"
+            :ui="{ base: 'min-h-11' }"
+            @update:model-value="onSearch"
+          />
+          <USelect
+            data-connections-filter="api"
+            :items="filterItems"
+            :model-value="filterModel"
+            aria-label="Filter APIs by protocol"
+            size="xs"
+            class="min-h-11 w-32 shrink-0"
+            @update:model-value="onFilter"
+          />
+        </div>
       </div>
     </template>
 

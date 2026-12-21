@@ -5,6 +5,7 @@ import type {
 } from '../contracts/wire.generated';
 import type { RpcErrorShape } from './transport';
 import type { RpcMethodId } from './rpc-contract';
+import { WORKER_BUILD_ID } from './build-id';
 
 // Shared port protocol between tabs/popouts and the SharedWorker.
 // All messages are structured-clone-safe objects (no Error instances).
@@ -40,10 +41,41 @@ export type TabToWorkerMessage =
 export const WORKER_PROTOCOL_VERSION = 1;
 /**
  * Local Dexie schema/DB version and `META_SCHEMA_VERSION` marker value.
- * Bump on any table/index change: Dexie opens the new version and the boot
- * marker check wipes/recreates mismatched or marker-less (earlier-phase) data.
+ * Bump on any table/index change: the DB name is versioned by schema, so a
+ * stale connection/worker can never block the current schema's open, and the
+ * boot marker still wipes mismatched/marker-less data in the current DB.
  */
 export const SYNC_SCHEMA_VERSION = 2;
+
+export interface WorkerIdentity {
+  protocol: number;
+  schemaVersion: number;
+  buildId: string;
+}
+
+export const WORKER_IDENTITY: WorkerIdentity = {
+  protocol: WORKER_PROTOCOL_VERSION,
+  schemaVersion: SYNC_SCHEMA_VERSION,
+  buildId: WORKER_BUILD_ID,
+};
+
+/** Deterministic SharedWorker name: one instance per identity tuple. */
+export function workerNameFor(identity: WorkerIdentity): string {
+  return `nuxtui-sync:v${identity.protocol}:s${identity.schemaVersion}:${identity.buildId}`;
+}
+
+export const WORKER_NAME = workerNameFor(WORKER_IDENTITY);
+
+/** True when a worker hello announces the local protocol/schema/build identity. */
+export function helloMatchesWorkerIdentity(
+  hello: Pick<WorkerHelloMessage, 'protocol' | 'schemaVersion' | 'buildId'>,
+): boolean {
+  return (
+    hello.protocol === WORKER_PROTOCOL_VERSION &&
+    hello.schemaVersion === SYNC_SCHEMA_VERSION &&
+    hello.buildId === WORKER_BUILD_ID
+  );
+}
 
 export interface RpcResultSuccess {
   kind: 'rpc-result';
@@ -100,6 +132,7 @@ export interface WorkerHelloMessage {
   epoch: string;
   protocol: number;
   schemaVersion: number;
+  buildId: string;
 }
 
 /** Sent by the worker when a chat is deleted locally or via server scope_removed. */

@@ -364,7 +364,7 @@ onMounted(() => {
     class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4"
   >
     <!-- Account details -->
-    <UCard data-account-details data-account-tab>
+    <UCard data-account-details data-account-tab class="shrink-0">
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="m-0 text-base font-semibold text-highlighted">Account details</h2>
@@ -477,7 +477,7 @@ onMounted(() => {
     </UCard>
 
     <!-- Password -->
-    <UCard data-account-password-form data-account-tab>
+    <UCard data-account-password-form data-account-tab class="shrink-0">
       <template #header>
         <h2 class="m-0 text-base font-semibold text-highlighted">
           {{ row ? (passwordless ? 'Set password' : 'Change password') : 'Password' }}
@@ -608,7 +608,7 @@ onMounted(() => {
     </UCard>
 
     <!-- Sessions -->
-    <UCard data-account-sessions data-account-tab>
+    <UCard data-account-sessions data-account-tab class="shrink-0">
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="m-0 text-base font-semibold text-highlighted">Sessions</h2>
@@ -808,7 +808,7 @@ onMounted(() => {
     </UCard>
 
     <!-- Reset profile -->
-    <UCard data-account-reset-profile data-account-tab>
+    <UCard data-account-reset-profile data-account-tab class="shrink-0">
       <template #header>
         <h2 class="m-0 text-base font-semibold text-highlighted">Reset profile</h2>
       </template>

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkerClient } from '../worker-client';
 import type { WorkerConnection } from '../worker-client';
+import { WORKER_BUILD_ID } from '../build-id';
+import {
+  SYNC_SCHEMA_VERSION,
+  WORKER_NAME,
+  WORKER_PROTOCOL_VERSION,
+} from '../worker-rpc';
+import type { SyncStatus } from '../worker-rpc';
 
 class FakePort {
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -85,8 +92,8 @@ function workerStatus(epoch: string, updatedAt: number, state = 'authenticated')
     online: true,
     updatedAt,
     epoch,
-    protocol: 1,
-    schemaVersion: 1,
+    protocol: WORKER_PROTOCOL_VERSION,
+    schemaVersion: SYNC_SCHEMA_VERSION,
   };
 }
 
@@ -117,11 +124,12 @@ function postedRpcId(port: FakePort, method: string): string {
 function deliverHello(
   port: FakePort,
   epoch: string,
-  protocol = 1,
-  schemaVersion = 1,
+  protocol: number = WORKER_PROTOCOL_VERSION,
+  schemaVersion: number = SYNC_SCHEMA_VERSION,
+  buildId: string = WORKER_BUILD_ID,
 ): void {
   port.onmessage?.({
-    data: { kind: 'hello', epoch, protocol, schemaVersion },
+    data: { kind: 'hello', epoch, protocol, schemaVersion, buildId },
   } as MessageEvent);
 }
 
@@ -134,6 +142,168 @@ function deliverRpcResult(port: FakePort, id: string, data: unknown): void {
 function deliverStatus(port: FakePort, status: ReturnType<typeof workerStatus>): void {
   port.onmessage?.({ data: { kind: 'status', status } } as MessageEvent);
 }
+
+describe('WorkerClient identity handshake', () => {
+  it('creates the SharedWorker under the versioned protocol/schema/build name', () => {
+    vi.stubGlobal('SharedWorker', FakeSharedWorker);
+    const client = new WorkerClient();
+    client.connect();
+    const worker = FakeSharedWorker.instances[0];
+    expect(worker?.options.name).toBe(WORKER_NAME);
+    expect(worker?.options.name).toBe(
+      `nuxtui-sync:v${WORKER_PROTOCOL_VERSION}:s${SYNC_SCHEMA_VERSION}:${WORKER_BUILD_ID}`,
+    );
+    expect(worker?.options.type).toBe('module');
+    client.disconnect();
+  });
+
+  it('rejects a hello with a mismatched protocol, schema or build, tears down and recreates boundedly', async () => {
+    vi.stubGlobal('SharedWorker', FakeSharedWorker);
+    const client = new WorkerClient({ requestTimeoutMs: 5000, maxMismatchReconnects: 1 });
+    client.connect();
+    const firstWorker = FakeSharedWorker.instances[0];
+    const firstPort = firstWorker?.port;
+    const pending = client.rpc('health.ping').catch((err) => err);
+    // Wrong build id is rejected and never bound as the connected worker.
+    deliverHello(firstPort!, 'epoch-1', WORKER_PROTOCOL_VERSION, SYNC_SCHEMA_VERSION, 'other-build');
+    // Teardown happens synchronously; the bounded recreate is deferred to a microtask.
+    expect(firstPort?.closed).toBe(true);
+    expect(client.connected).toBe(false);
+    expect(client.epoch).toBeNull();
+    expect(client.latestStatus).toBeNull();
+    const error = await pending;
+    expect(error).toMatchObject({ code: 'worker_error', retryable: true, network: true });
+    expect((error as Error).message).toContain('identity mismatch');
+
+    await flushMicrotasks();
+    expect(FakeSharedWorker.instances).toHaveLength(2);
+    const secondPort = FakeSharedWorker.instances[1]?.port;
+    expect(FakeSharedWorker.instances[1]?.options.name).toBe(WORKER_NAME);
+    // Wrong schema is rejected too; the bounded retry budget is now exhausted.
+    deliverHello(secondPort!, 'epoch-2', WORKER_PROTOCOL_VERSION, SYNC_SCHEMA_VERSION - 1, WORKER_BUILD_ID);
+    expect(secondPort?.closed).toBe(true);
+    await flushMicrotasks();
+    expect(FakeSharedWorker.instances).toHaveLength(2);
+    expect(client.connected).toBe(false);
+
+    // A distinct client with a valid handshake still connects normally.
+    const healthy = new WorkerClient({ requestTimeoutMs: 5000 });
+    healthy.connect();
+    const thirdWorker = FakeSharedWorker.instances[2];
+    const thirdPort = thirdWorker?.port;
+    deliverHello(thirdPort!, 'epoch-3');
+    expect(healthy.epoch).toBe('epoch-3');
+    expect(healthy.buildId).toBe(WORKER_BUILD_ID);
+    healthy.disconnect();
+    client.disconnect();
+  });
+
+  it('rejects a mismatched protocol on the first hello and re-requests boot.status only after a valid hello', async () => {
+    vi.stubGlobal('SharedWorker', FakeSharedWorker);
+    const client = new WorkerClient({ requestTimeoutMs: 5000 });
+    const connections: WorkerConnection[] = [];
+    client.onConnection((connection) => connections.push(connection));
+    client.connect();
+    const firstPort = FakeSharedWorker.instances[0]?.port;
+    deliverHello(firstPort!, 'epoch-bad', WORKER_PROTOCOL_VERSION + 1);
+    expect(firstPort?.closed).toBe(true);
+    expect(connections).toHaveLength(0);
+    expect(client.connected).toBe(false);
+    await flushMicrotasks();
+    expect(FakeSharedWorker.instances).toHaveLength(2);
+    const secondPort = FakeSharedWorker.instances[1]?.port;
+    deliverHello(secondPort!, 'epoch-good');
+    expect(connections).toHaveLength(1);
+    expect(postedRpcMethods(secondPort!)).toEqual(['boot.status']);
+    client.disconnect();
+  });
+});
+
+describe('WorkerClient RPC timeout recovery', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('rejects a boot.status timeout, tears down, recreates once under the versioned name, and resumes on a valid hello', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('SharedWorker', FakeSharedWorker);
+    const client = new WorkerClient({ requestTimeoutMs: 1000, maxTimeoutReconnects: 1 });
+    const statuses: SyncStatus[] = [];
+    client.onStatus((status) => statuses.push(status));
+    client.connect();
+    const firstPort = FakeSharedWorker.instances[0]!.port;
+    deliverHello(firstPort, 'epoch-1');
+    // Hello-triggered boot.status plus the explicit connect caller request.
+    const boot = client.rpc<SyncStatus>('boot.status').catch((err) => err);
+    expect(postedRpcMethods(firstPort)).toEqual(['boot.status', 'boot.status']);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    const failure = await boot;
+    expect(failure).toMatchObject({ code: 'timeout', retryable: true, network: true });
+    expect(firstPort.closed).toBe(true);
+
+    await flushMicrotasks();
+    expect(FakeSharedWorker.instances).toHaveLength(2);
+    expect(FakeSharedWorker.instances[1]?.options.name).toBe(WORKER_NAME);
+    const secondPort = FakeSharedWorker.instances[1]!.port;
+    deliverHello(secondPort, 'epoch-2');
+    expect(postedRpcMethods(secondPort)).toEqual(['boot.status']);
+    deliverRpcResult(secondPort, postedRpcId(secondPort, 'boot.status'), workerStatus('epoch-2', 2));
+    await flushMicrotasks();
+    expect(client.latestStatus).toMatchObject({ epoch: 'epoch-2', state: 'authenticated' });
+    expect(statuses.some((status) => status.state === 'error')).toBe(false);
+    client.disconnect();
+  });
+
+  it('bounds timeout rehandshakes without duplicate recreates and surfaces persistent worker_unavailable after exhaustion', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('SharedWorker', FakeSharedWorker);
+    const client = new WorkerClient({ requestTimeoutMs: 1000, maxTimeoutReconnects: 1 });
+    const statuses: SyncStatus[] = [];
+    client.onStatus((status) => statuses.push(status));
+    client.connect();
+    const firstPort = FakeSharedWorker.instances[0]!.port;
+    const first = client.rpc('health.ping').catch((err) => err);
+    const second = client.rpc('chats.list').catch((err) => err);
+    expect(postedRpcMethods(firstPort)).toEqual(['health.ping', 'chats.list']);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(first).resolves.toMatchObject({ code: 'timeout', retryable: true });
+    await expect(second).resolves.toMatchObject({ code: 'timeout' });
+    await flushMicrotasks();
+    // Simultaneous pending RPCs share one teardown/recreate, never duplicates.
+    expect(FakeSharedWorker.instances).toHaveLength(2);
+    const secondPort = FakeSharedWorker.instances[1]!.port;
+    deliverHello(secondPort, 'epoch-2');
+    const third = client.rpc('health.ping').catch((err) => err);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(third).resolves.toMatchObject({ code: 'timeout' });
+    await flushMicrotasks();
+    // Attempt budget exhausted: no third recreate, persistent surfaced error.
+    expect(FakeSharedWorker.instances).toHaveLength(2);
+    expect(client.connected).toBe(false);
+    expect(client.latestStatus).toMatchObject({
+      state: 'error',
+      error: { code: 'worker_unavailable', retryable: true },
+    });
+    expect(
+      statuses.some(
+        (status) => status.state === 'error' && status.error?.code === 'worker_unavailable',
+      ),
+    ).toBe(true);
+
+    // An explicit connect resets the budget and recovers on a valid handshake.
+    client.connect();
+    expect(FakeSharedWorker.instances).toHaveLength(3);
+    const thirdPort = FakeSharedWorker.instances[2]!.port;
+    deliverHello(thirdPort, 'epoch-3');
+    deliverRpcResult(thirdPort, postedRpcId(thirdPort, 'boot.status'), workerStatus('epoch-3', 3));
+    await flushMicrotasks();
+    expect(client.latestStatus).toMatchObject({ epoch: 'epoch-3', state: 'authenticated', error: null });
+    client.disconnect();
+  });
+});
 
 describe('WorkerClient transport errors', () => {
   it('re-handshakes immediately by creating a new worker port after a transport error', async () => {
@@ -188,15 +358,17 @@ describe('WorkerClient epoch handshake and rehandshake', () => {
     deliverHello(firstPort!, 'epoch-1');
     expect(connections[0]).toMatchObject({
       epoch: 'epoch-1',
-      protocol: 1,
-      schemaVersion: 1,
+      protocol: WORKER_PROTOCOL_VERSION,
+      schemaVersion: SYNC_SCHEMA_VERSION,
+      buildId: WORKER_BUILD_ID,
       generation: 1,
       epochChanged: false,
       reconnected: false,
     });
     expect(client.epoch).toBe('epoch-1');
-    expect(client.protocol).toBe(1);
-    expect(client.schemaVersion).toBe(1);
+    expect(client.protocol).toBe(WORKER_PROTOCOL_VERSION);
+    expect(client.schemaVersion).toBe(SYNC_SCHEMA_VERSION);
+    expect(client.buildId).toBe(WORKER_BUILD_ID);
     expect(postedRpcMethods(firstPort!)).toEqual(['boot.status']);
 
     deliverRpcResult(firstPort!, postedRpcId(firstPort!, 'boot.status'), workerStatus('epoch-1', 1));

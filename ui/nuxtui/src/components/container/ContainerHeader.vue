@@ -9,7 +9,13 @@
 // aria-hidden non-heading span because the vendor hidden DialogTitle owns the
 // accessible name and single heading. `#title` is text-only; controls go in
 // `#actions`.
-import { computed } from 'vue';
+// `titleHidden` (panel variant with tabs) keeps the heading/slot in the tree
+// as a screen-reader-only label instead of a clipped visible title, and lets
+// the actions slot take the full header row. Container icon tooltips use the
+// vendor `ignore-non-keyboard-focus` option so dialog open auto-focus (the
+// vendor focus trap landing on Close) does not pop a tooltip; hover and
+// keyboard focus still show it.
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { PropType } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
@@ -26,6 +32,11 @@ const props = defineProps({
    * slideovers, or a drawer's providing slideover). Derived true for dialog.
    */
   titleDecorative: { type: Boolean, default: undefined },
+  /**
+   * Visually hide the title (screen-reader-only heading) while keeping it in
+   * the tree; used by panel hosts whose tabs already name the active surface.
+   */
+  titleHidden: { type: Boolean, default: false },
   back: { type: Boolean, default: undefined },
   closable: { type: Boolean, default: undefined },
   allowPopout: { type: Boolean, default: undefined },
@@ -41,6 +52,28 @@ defineSlots<{
 
 const emit = defineEmits<{ close: []; back: []; popout: [] }>();
 
+// Container tooltips arm only after explicit pointer or keyboard interaction.
+// The vendor dialog focus trap lands on Close on open with programmatic focus;
+// without this gate the tooltip would pop immediately on open even with the
+// vendor ignore-non-keyboard-focus option (focus-visible heuristics differ by
+// browser). Hover and keyboard navigation still arm and show tooltips normally.
+const tooltipArmed = ref(false);
+function armTooltip(): void {
+  tooltipArmed.value = true;
+}
+
+function onGlobalKeydown(): void {
+  armTooltip();
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onGlobalKeydown, true);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGlobalKeydown, true);
+});
+
 const showBack = computed(() => props.back ?? false);
 const showClose = computed(() => props.closable ?? (props.variant === 'dialog' || props.variant === 'panel'));
 const showPopout = computed(() => props.allowPopout ?? props.variant === 'panel');
@@ -50,21 +83,35 @@ const titleTag = computed(() => {
   if (props.variant === 'page' || props.variant === 'window') return 'h1';
   return 'h2';
 });
+// Panel chrome uses dense icon-only buttons (hit-target keeps the accessible
+// hit area >=24px desktop / >=44px narrow without inflating layout); page,
+// dialog, and window chrome keep the 44px button targets.
+const chromeButtonClass = computed(() =>
+  props.variant === 'panel' ? 'hit-target size-8 shrink-0' : 'min-h-11 min-w-11 shrink-0',
+);
+const actionsWrapperClass = computed(() =>
+  props.variant === 'panel' && props.titleHidden
+    ? 'flex min-w-0 flex-1 items-center gap-1'
+    : 'ms-auto flex shrink-0 items-center gap-1',
+);
 </script>
 
 <template>
   <div
     data-container-header
     :data-variant="variant"
+    :data-title-hidden="titleHidden ? 'true' : undefined"
     class="flex min-h-11 shrink-0 items-center gap-1.5 border-b border-default px-3 py-1"
+    @pointermove.once="armTooltip"
+    @pointerdown.once="armTooltip"
   >
-    <UTooltip v-if="showBack" text="Back">
+    <UTooltip v-if="showBack" text="Back" ignore-non-keyboard-focus :disabled="!tooltipArmed">
       <UButton
         :icon="icons.chevronLeft"
         color="neutral"
         variant="ghost"
         square
-        class="min-h-11 min-w-11"
+        :class="chromeButtonClass"
         aria-label="Back"
         @click="emit('back')"
       />
@@ -78,40 +125,47 @@ const titleTag = computed(() => {
       class="size-4 shrink-0 text-dimmed"
     />
 
-    <div class="flex min-w-0 flex-1 flex-col">
+    <div
+      :class="titleHidden ? 'sr-only' : 'flex min-w-0 flex-1 flex-col'"
+    >
       <component
         :is="titleTag"
         data-container-title
+        :data-title-hidden="titleHidden ? 'true' : undefined"
         :aria-hidden="decorativeTitle ? 'true' : undefined"
         class="block min-w-0 truncate text-sm font-semibold text-highlighted"
       >
         <slot name="title">{{ title }}</slot>
       </component>
-      <div v-if="$slots.context" data-container-context class="truncate text-xs text-muted">
+      <div
+        v-if="$slots.context"
+        data-container-context
+        :class="titleHidden ? 'sr-only' : 'truncate text-xs text-muted'"
+      >
         <slot name="context" />
       </div>
     </div>
 
-    <div class="ms-auto flex shrink-0 items-center gap-1">
+    <div :class="actionsWrapperClass">
       <slot name="actions" />
-      <UTooltip v-if="showPopout" text="Pop out">
+      <UTooltip v-if="showPopout" text="Pop out" ignore-non-keyboard-focus :disabled="!tooltipArmed">
         <UButton
           :icon="icons.popout"
           color="neutral"
           variant="ghost"
           square
-          class="min-h-11 min-w-11"
+          :class="chromeButtonClass"
           aria-label="Pop out"
           @click="emit('popout')"
         />
       </UTooltip>
-      <UTooltip v-if="showClose" text="Close">
+      <UTooltip v-if="showClose" text="Close" ignore-non-keyboard-focus :disabled="!tooltipArmed">
         <UButton
           :icon="icons.close"
           color="neutral"
           variant="ghost"
           square
-          class="min-h-11 min-w-11"
+          :class="chromeButtonClass"
           aria-label="Close"
           @click="emit('close')"
         />

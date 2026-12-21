@@ -1,10 +1,17 @@
-// App boot sequence ported from ui/default App.vue: ui init -> health init ->
-// session bootstrap -> authed store init (chats/jobs). Capability notice state
-// comes from session.supported (set by session.bootstrap via sync.isSupported);
-// boot error + retry are owned here.
+// App boot sequence (carried from the legacy default UI): ui init ->
+// health init -> session bootstrap -> authed store init (chats/jobs).
+// Capability notice state comes from session.supported (set by
+// session.bootstrap via sync.isSupported); boot error + retry are owned here.
 import { computed, watch } from 'vue';
 import type { ComputedRef } from 'vue';
-import { useChatsStore, useHealthStore, useJobsStore, useSessionStore, useUiStateStore } from '@/stores';
+import {
+  resolveWorkerBootError,
+  useChatsStore,
+  useHealthStore,
+  useJobsStore,
+  useSessionStore,
+  useUiStateStore,
+} from '@/stores';
 import type { UiError } from '@/stores';
 import { closeOverlay } from '@/surfaces/overlay';
 import { useChatDeletedHandler } from './chat-deleted';
@@ -33,12 +40,11 @@ export function useAppBoot(): AppBoot {
 
   const bootError = computed<UiError | null>(() => {
     if (!session.supported) return null;
-    if (session.state === 'error') {
-      return (
-        session.statusError ??
-        session.error ?? { message: 'Unable to connect to the server.', code: 'boot_error' }
-      );
-    }
+    // Worker/boot liveness errors (errored status, boot timeout, unavailable
+    // client, stale persisted status over a failed connect) win over a stale
+    // authenticated shell; auth-screen inline errors are excluded by the helper.
+    const liveness = resolveWorkerBootError(session);
+    if (liveness) return liveness;
     if (session.initialized && session.state === 'booting' && session.error) {
       return session.error;
     }
@@ -56,11 +62,9 @@ export function useAppBoot(): AppBoot {
       initAuthedStores();
       return;
     }
-    // The worker boot promise latches after a failed first handshake; an
-    // explicit Retry reloads the page so boot runs again from scratch.
-    if (session.state === 'error' && typeof window !== 'undefined') {
-      window.location.reload();
-    }
+    // The worker boot latch clears on failure/timeout and a client reconnect
+    // resets its bounded recovery budget, so a fresh bootstrap re-runs boot
+    // without reloading the page.
   }
 
   async function start(): Promise<void> {

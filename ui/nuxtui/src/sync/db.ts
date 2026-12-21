@@ -17,10 +17,12 @@ import { SYNC_SCHEMA_VERSION } from './worker-rpc';
 // The one Dexie database shared by the SharedWorker and every tab/popout.
 // Documents mirror the generated wire read shapes plus local routing/tracking
 // fields (chatId keys, pending flags, local timestamps). Disposable client
-// mirror: boot verifies `META_SCHEMA_VERSION` and wipes/recreates all data
-// tables + meta (keeping capabilities) on absent/mismatched schema; no migration.
+// mirror: the DB name is versioned by `SYNC_SCHEMA_VERSION` so old-schema
+// connections/workers are abandoned and never block the current schema's
+// `open()`; boot verifies `META_SCHEMA_VERSION` and wipes/recreates current-DB
+// data tables + meta (keeping capabilities) on absent/mismatched schema.
 
-export const DB_NAME = 'nuxtui-ui';
+export const DB_NAME = `nuxtui-ui-v${SYNC_SCHEMA_VERSION}`;
 
 export interface MetaRow {
   key: string;
@@ -185,6 +187,8 @@ export const META_AUTH_STATUS = 'auth:status';
 export const META_ACCOUNT = 'auth:account';
 /** Single owner of the `sync:status` meta key read by the facade stream. */
 export const META_SYNC_STATUS = 'sync:status';
+/** Worker dead-man-switch heartbeat row; see `worker-lease.ts`. */
+export const META_WORKER_HEARTBEAT = 'worker_heartbeat';
 export const META_UI_STATE_CURSOR = 'uiState:cursor';
 export const META_UI_STATE_HYDRATED = 'uiState:hydrated';
 

@@ -19,6 +19,8 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ContainerFooter from '@/components/container/ContainerFooter.vue';
+import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
+import { usePanelSurfaceActive } from '@/composables/panel-surface-active';
 import { isInteractiveTarget, shortcutBlocked } from '@/app/hotkeys';
 import type { ChatSettings, Party, Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
@@ -76,6 +78,11 @@ const chat = useChatStore();
 const settings = useSettingsStore();
 const collections = useCollectionsStore();
 const uid = useId();
+const { target: footerTarget } = useOverlayDialogFooter();
+const surfaceActive = usePanelSurfaceActive();
+// Panel hosts pin the footer outside the scrolling body via the footer target;
+// inactive visited tabs must not leave their footer pinned while hidden.
+const teleportFooter = computed(() => footerTarget.value !== null && surfaceActive.value);
 
 const chatId = computed<string>(() => {
   const raw = props.context?.chatId ?? chat.activeChatId ?? '';
@@ -939,7 +946,7 @@ onMounted(() => {
             data-party-user
             class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
           >
-            <div class="flex min-w-0 items-center gap-2">
+            <div class="flex min-w-0 items-start gap-2">
               <span
                 data-party-avatar
                 class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated text-xs font-semibold text-highlighted"
@@ -947,14 +954,16 @@ onMounted(() => {
               >
                 {{ userInitials }}
               </span>
-              <div class="flex min-w-0 flex-col">
-                <div class="flex min-w-0 flex-wrap items-center gap-2">
-                  <span class="text-sm font-medium text-highlighted">User / persona</span>
-                  <UBadge label="User" size="sm" color="neutral" variant="subtle" />
-                </div>
-                <span data-party-user-role class="truncate text-meta text-muted">
-                  {{ userCharacterText }}
+              <div data-party-user-identity class="flex min-w-0 flex-1 flex-col gap-1">
+                <span class="min-w-0 break-words text-sm font-medium text-highlighted">
+                  User / persona
                 </span>
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <UBadge label="User" size="sm" color="neutral" variant="subtle" />
+                  <span data-party-user-role class="min-w-0 break-words text-meta text-muted">
+                    {{ userCharacterText }}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -993,7 +1002,7 @@ onMounted(() => {
             :data-member-key="member.key"
             class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
           >
-            <div class="flex min-w-0 flex-wrap items-start gap-2">
+            <div data-party-member-header class="flex min-w-0 flex-wrap items-start gap-2">
               <span
                 data-party-avatar
                 class="flex size-8 shrink-0 items-center justify-center rounded-full bg-elevated text-xs font-semibold text-highlighted"
@@ -1001,18 +1010,24 @@ onMounted(() => {
               >
                 {{ memberInitials(member) }}
               </span>
-              <div class="flex min-w-0 flex-1 flex-col">
-                <div class="flex min-w-0 flex-wrap items-center gap-2">
-                  <span class="truncate text-sm font-medium text-highlighted">
-                    {{ memberDisplayLabel(member) }}
-                  </span>
-                  <UBadge label="LLM member" size="sm" color="neutral" variant="subtle" />
-                </div>
-                <span data-party-member-role class="truncate text-meta text-muted">
-                  {{ memberCharacterText(member) }}
+              <div
+                data-party-member-identity
+                class="flex min-w-28 flex-1 flex-col gap-1"
+              >
+                <span
+                  data-party-member-label
+                  class="min-w-0 break-words text-sm font-medium text-highlighted"
+                >
+                  {{ memberDisplayLabel(member) }}
                 </span>
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <UBadge label="LLM member" size="sm" color="neutral" variant="subtle" />
+                  <span data-party-member-role class="min-w-0 break-words text-meta text-muted">
+                    {{ memberCharacterText(member) }}
+                  </span>
+                </div>
               </div>
-              <div class="flex shrink-0 items-center gap-1">
+              <div data-party-member-actions class="ms-auto flex shrink-0 flex-wrap items-center gap-0.5">
                 <UButton
                   data-party-member-up
                   :icon="icons.chevronUp"
@@ -1020,7 +1035,7 @@ onMounted(() => {
                   variant="ghost"
                   square
                   size="xs"
-                  class="min-h-11 min-w-11"
+                  class="hit-target size-8 shrink-0"
                   :disabled="memberIndex === 0"
                   :aria-label="`Move ${memberDisplayLabel(member)} up`"
                   @click="moveMember(memberIndex, -1)"
@@ -1032,7 +1047,7 @@ onMounted(() => {
                   variant="ghost"
                   square
                   size="xs"
-                  class="min-h-11 min-w-11"
+                  class="hit-target size-8 shrink-0"
                   :disabled="memberIndex === draftParty.members.length - 1"
                   :aria-label="`Move ${memberDisplayLabel(member)} down`"
                   @click="moveMember(memberIndex, 1)"
@@ -1044,7 +1059,7 @@ onMounted(() => {
                   variant="ghost"
                   square
                   size="xs"
-                  class="min-h-11 min-w-11"
+                  class="hit-target size-8 shrink-0"
                   :aria-label="`Remove ${memberDisplayLabel(member)}`"
                   @click="removeMember(memberIndex)"
                 />
@@ -1646,35 +1661,37 @@ onMounted(() => {
         </section>
       </div>
 
-      <ContainerFooter
-        data-party-footer
-        class="sticky bottom-0 z-10"
-        :dirty="dirty"
-      >
-        <UButton
-          v-if="dirty"
-          data-party-cancel
-          data-footer-cancel
-          label="Cancel"
-          color="neutral"
-          variant="ghost"
-          :disabled="saving"
-          class="min-h-11"
-          @click="cancelDraft"
-        />
-        <UButton
-          data-party-save
-          data-footer-save
-          :data-dirty="dirty ? 'true' : 'false'"
-          :color="dirty ? 'primary' : 'neutral'"
-          :variant="dirty ? 'solid' : 'subtle'"
-          label="Save"
-          :loading="saving"
-          :disabled="!canSave"
-          class="min-h-11"
-          @click="save"
-        />
-      </ContainerFooter>
+      <Teleport :to="footerTarget" :disabled="!teleportFooter">
+        <ContainerFooter
+          data-party-footer
+          :class="teleportFooter ? 'shrink-0' : 'sticky bottom-0 z-10'"
+          :dirty="dirty"
+        >
+          <UButton
+            v-if="dirty"
+            data-party-cancel
+            data-footer-cancel
+            label="Cancel"
+            color="neutral"
+            variant="ghost"
+            :disabled="saving"
+            class="min-h-11"
+            @click="cancelDraft"
+          />
+          <UButton
+            data-party-save
+            data-footer-save
+            :data-dirty="dirty ? 'true' : 'false'"
+            :color="dirty ? 'primary' : 'neutral'"
+            :variant="dirty ? 'solid' : 'subtle'"
+            label="Save"
+            :loading="saving"
+            :disabled="!canSave"
+            class="min-h-11"
+            @click="save"
+          />
+        </ContainerFooter>
+      </Teleport>
     </template>
 
     <div v-else-if="viewState === 'unavailable'" class="p-3">

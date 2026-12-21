@@ -32,7 +32,7 @@ export function imageInstanceKey(base: string, ctx?: SurfaceContext): string {
   return typeof image === 'string' && image.length > 0 ? `${base}:image:${image}` : base;
 }
 
-/** Phase 1 surface bodies are host-agnostic placeholders; later phases swap loaders. */
+/** Host-agnostic placeholder loader for declared-only surfaces (auth.step-up). */
 const placeholderSurface = () => import('@/components/surfaces/SurfacePlaceholder.vue');
 const newChatDialog = () => import('@/components/chat/NewChatDialog.vue');
 const chatSettingsDialog = () => import('@/components/settings/ChatSettingsDialog.vue');
@@ -42,6 +42,7 @@ const chatLorePanel = () => import('@/components/panels/LorePanel.vue');
 const chatActivityPanel = () => import('@/components/panels/ActivityPanel.vue');
 const chatMediaPanel = () => import('@/components/panels/MediaPanel.vue');
 const chatContextPanel = () => import('@/components/panels/ContextPanel.vue');
+const chatTurnInfoPanel = () => import('@/components/panels/TurnInfoPanel.vue');
 const mediaLightbox = () => import('@/components/media/MediaLightbox.vue');
 const mediaInspector = () => import('@/components/media/MediaInspector.vue');
 const libraryEditorHost = () => import('@/components/library/LibraryEditorHost.vue');
@@ -129,6 +130,18 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     instanceKey: turnInstanceKey,
     icon: icons.list,
     load: chatContextPanel,
+  },
+  {
+    id: 'chat.turn-info',
+    title: (ctx) => {
+      const turn = ctx?.turn;
+      return typeof turn === 'number' && Number.isFinite(turn) ? `Turn ${turn} info` : 'Turn info';
+    },
+    contexts: ['chat'],
+    hosts: ['overlay', 'window'],
+    defaultHost: 'overlay',
+    instanceKey: turnInstanceKey,
+    load: chatTurnInfoPanel,
   },
   {
     id: 'media.lightbox',

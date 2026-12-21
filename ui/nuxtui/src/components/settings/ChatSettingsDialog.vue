@@ -41,9 +41,11 @@ import type {
 import type { SurfaceContext } from '@/surfaces/types';
 import {
   CHAT_CONNECTION_ROLE,
+  resolveWorkerBootError,
   useChatsStore,
   useChatStore,
   useCollectionsStore,
+  useSessionStore,
   useSettingsStore,
 } from '@/stores';
 import type { UiError } from '@/stores';
@@ -56,6 +58,7 @@ const chats = useChatsStore();
 const chat = useChatStore();
 const settings = useSettingsStore();
 const collections = useCollectionsStore();
+const session = useSessionStore();
 
 interface SaveFailure {
   message: string;
@@ -115,6 +118,7 @@ const knownSettingsRevision = ref(0);
 const saveError = ref<SaveFailure | null>(null);
 const loadError = ref<string | null>(null);
 const universeLoading = ref(false);
+const retryingChats = ref(false);
 
 const trimmedDraftName = computed(() => normalizeChatName(draft.name));
 const nameDirty = computed(() => trimmedDraftName.value !== baseline.name);
@@ -137,18 +141,26 @@ const saveDisabled = computed(
   () => !dirty.value || hasFieldErrors.value || saving.value || reloading.value,
 );
 
+const workerError = computed<UiError | null>(() => resolveWorkerBootError(session));
 const loadingChat = computed(
-  () => !chatDoc.value && (chats.loading || !chats.initialized) && !loadError.value,
+  () =>
+    !chatDoc.value &&
+    workerError.value === null &&
+    (chats.loading || !chats.initialized) &&
+    !loadError.value,
 );
 
 const missingDescription = computed(() => {
   if (!chatId.value) return 'No chat is selected for these settings.';
   if (loadError.value) return loadError.value;
-  const failure = chats.error;
+  const failure = workerError.value ?? chats.error;
   if (failure?.message) {
-    return failure.requestId
-      ? `${failure.message} (Request ID: ${failure.requestId})`
-      : failure.message;
+    const meta = failure.requestId
+      ? ` (Request ID: ${failure.requestId})`
+      : failure.code
+        ? ` (Code: ${failure.code})`
+        : '';
+    return `${failure.message}${meta}`;
   }
   return `Chat #${chatId.value} could not be loaded.`;
 });
@@ -455,16 +467,22 @@ async function save(): Promise<void> {
 }
 
 async function refreshChatsBestEffort(): Promise<void> {
-  if (chats.loading) return;
+  // Forced refresh: a previously stuck loading flag must never turn Retry into
+  // a silent no-op; the store refresh itself has no loading guard.
+  retryingChats.value = true;
   loadError.value = null;
-  const list = await chats.refresh();
-  if (list) return;
-  const failure = chats.error;
-  loadError.value = failure
-    ? failure.requestId
-      ? `${failure.message} (Request ID: ${failure.requestId})`
-      : failure.message
-    : 'Unable to load the chat.';
+  try {
+    const list = await chats.refresh();
+    if (list) return;
+    const failure = chats.error ?? workerError.value;
+    loadError.value = failure
+      ? failure.requestId
+        ? `${failure.message} (Request ID: ${failure.requestId})`
+        : failure.message
+      : 'Unable to load the chat.';
+  } finally {
+    retryingChats.value = false;
+  }
 }
 
 function asChatSettings(value: unknown): ChatSettings | null {
@@ -630,7 +648,7 @@ onMounted(() => {
             size="xs"
             color="neutral"
             variant="outline"
-            :loading="chats.loading"
+            :loading="retryingChats"
             @click="refreshChatsBestEffort"
            class="min-h-11 min-w-11"/>
         </template>

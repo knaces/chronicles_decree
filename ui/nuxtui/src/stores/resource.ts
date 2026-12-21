@@ -209,6 +209,9 @@ export function createKeyedResourceLoader<K extends string, T>(
         const ui = toUiError(err);
         options.onError?.(key, ui);
       } finally {
+        // Current-generation cleanup clears the per-key loading flag. Stale
+        // generations already ran cleanup at invalidate(); never clear a newer
+        // request's in-flight tracking here.
         if (settledGeneration(entry, gen)) {
           entry.inFlight = null;
           options.onSettled?.(key);
@@ -226,8 +229,13 @@ export function createKeyedResourceLoader<K extends string, T>(
   function invalidate(key: K): void {
     const entry = entries.get(key);
     if (!entry) return;
+    const wasLoading = entry.inFlight !== null;
     entry.generation++;
     entry.inFlight = null;
+    // Loading/cleanup lives in the caller's onSettled callback; invoke it now
+    // so an invalidated in-flight load never strands a skeleton (its stale
+    // finally must not touch a newer request's in-flight state).
+    if (wasLoading) options.onSettled?.(key);
   }
 
   function isLoading(key: K): boolean {

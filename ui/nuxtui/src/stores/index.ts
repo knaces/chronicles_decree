@@ -367,7 +367,6 @@ export {
   buildRegeneratePrimaryPayload,
   buildRegenerateTurnPayload,
   buildSendPayload,
-  regenerateCounts,
 } from './chat-core';
 export type {
   ComposerBusy,
@@ -415,5 +414,10 @@ export type {
 } from './uistate-core';
 export type { ThemePreference } from '@/shared/theme';
 
-export { formatUiErrorMeta, toUiError } from './helpers';
-export type { UiErrorMeta, UiErrorMetaInput } from './helpers';
+export {
+  formatUiErrorMeta,
+  isWorkerLivenessError,
+  resolveWorkerBootError,
+  toUiError,
+} from './helpers';
+export type { UiErrorMeta, UiErrorMetaInput, WorkerBootErrorSource } from './helpers';

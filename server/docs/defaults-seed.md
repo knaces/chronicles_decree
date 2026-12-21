@@ -56,7 +56,3 @@
 
 - New domains register seed units and provenance without new marker keys.
 - **D-121/D-038** bundles use library formats; templates use catalog formats.
-
-## Dropped legacy
-
-- Second seed path (space-open preset markers for regex/promptbook); marker keys (`defaults_imported`, `defaults_seeded`, ...); legacy lenient single-file defaults and snapshot conversions; legacy compression/scroll migrations; `templates/` naming drift; Go fallback prompt copies.

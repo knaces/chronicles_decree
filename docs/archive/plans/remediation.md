@@ -1,6 +1,6 @@
 # Clean-room remediation and design reconciliation
 
-**Status:** complete; implementation milestones landed (design anchors/docs reconciliation, UI defect classes/vendor sweep, scroll/prefix fixes, chat kernel, insertion foundation, guided, scenario/images/party, auth modes, connections, provider, security/storage hardening, mock enforcement). Residual notes: two allowlisted UI listbox migrations and dev-mock simplifications (notably verification throttling and transparent access refresh); deferred features (TTS execution, release tag, etc.) live in [backlog.md](backlog.md). **Scope:** reconcile implementation with purpose-based design; every item maps to an anchor aspect. Old docs were used as product-intent input only, filtered through the anchors and current design invariants. Known old defects/contradictions are explicitly excluded.
+**Status:** complete (archived). Implementation milestones landed (design anchors/docs reconciliation, UI defect classes/vendor sweep, scroll/prefix fixes, chat kernel, insertion foundation, guided, scenario/images/party, auth modes, connections, provider, security/storage hardening, mock enforcement). Deferred features (TTS execution, release tag, etc.) live in [backlog.md](../../plans/backlog.md). **Scope:** reconcile implementation with purpose-based design; every item maps to an anchor aspect. Old docs were used as product-intent input only, filtered through the anchors and current design invariants. Known old defects/contradictions are explicitly excluded.
 
 ## Anchor aspects (decision filter)
 
@@ -40,7 +40,7 @@ Canonical home: `docs/DESIGN.md` + root `AGENTS.md` (updated in this pass).
   - Profile defaults (`configuration.md`, `defaults-seed.md`, `functional-spec.md`): default lorebook attachments, reset credential preservation.
   - Chat/UI (`functional-spec.md`, `blueprint.md`, `design-rules.md`): rail tab sets, context bar, main-bar/global-menu ownership, one editor action region/footer, settings shell, debug surface, bottom-anchor contract, surface reachability.
 - Fix contradiction register: chat Compression tab claim; Audit-present claim; per-surface persistence/host choice; greeting picker; chat connection clear-to-inherit; `prompting-lore` naming `description`/`content`; `blueprint` Chart/media-strip/status/D-xxx; `docs/AGENTS.md` `docs/subsystems` mismatch; folder AGENTS duplication; index live plans in `PLAN.md`; remove legacy-oracle wording from present-tense design pages.
-- Do-not-import list (old contradictions/defects): parallel party jobs; dual display streams; 48000 MCW fallback; non-corpus "BM25"; partial-write bundle semantics; in-app floating window manager; named theme variants/contrast/custom CSS; old Lit/Mantine selectors and config keys; old security limitations; fake old scoring/vector fields.
+- Do-not-import list (old contradictions/defects): parallel party jobs; dual display streams; 48000 MCW fallback; non-corpus "BM25"; partial-write bundle semantics; global in-app floating window manager outside panels; named theme variants/contrast/custom CSS; old UI selectors and config keys; old security limitations; fake old scoring/vector fields.
 
 ## Phase 1 - UI shell, editor contracts, and defect classes (UI-only)
 
@@ -166,7 +166,7 @@ Verdict: core CRUD/CAS/import-conflict/registry/store/extension/lease/ownership 
 
 ## Phase 6 - Deferred / low priority
 
-- First-launch guided tour: implemented and archived in [../archive/plans/guided-tour.md](../archive/plans/guided-tour.md).
+- First-launch guided tour: implemented and archived in [guided-tour.md](guided-tour.md).
 - Stored-request capture/replay (D-083) if scoped; deferred admin affordances remain in the decision register.
 
 ## Verification

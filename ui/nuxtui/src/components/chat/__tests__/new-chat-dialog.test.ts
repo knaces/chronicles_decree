@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, nextTick } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import UApp from '@nuxt/ui/components/App.vue';
@@ -70,9 +70,30 @@ vi.mock('@/stores', async () => {
   };
 });
 
+import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import NewChatDialog from '../NewChatDialog.vue';
 
 enableAutoUnmount(afterEach);
+
+// The dialog teleports its action bar into the overlay host footer target;
+// this harness provides the controller and a sibling target div inside the
+// mounted wrapper so teleported buttons stay queryable through the wrapper.
+const DialogHarness = defineComponent({
+  name: 'NewChatDialogHarness',
+  setup() {
+    const footer = provideOverlayDialogFooter();
+    return () =>
+      h('div', [
+        h(NewChatDialog),
+        h('div', {
+          'data-test-footer-target': '',
+          ref: (el: unknown) => {
+            footer.target.value = el instanceof HTMLElement ? el : null;
+          },
+        }),
+      ]);
+  },
+});
 
 function mountDialog() {
   const router = createRouter({
@@ -85,7 +106,7 @@ function mountDialog() {
   const app = mount(UApp, {
     props: { toaster: null },
     global: { plugins: [router] },
-    slots: { default: () => h(NewChatDialog) },
+    slots: { default: () => h(DialogHarness) },
     attachTo: document.body,
   });
   return { app, router };
@@ -127,6 +148,9 @@ describe('NewChatDialog', () => {
     );
     expect(createButton?.attributes('disabled')).toBeDefined();
     expect(createButton?.classes()).toContain('touch-target');
+    expect(createButton?.attributes('form')).toBe('new-chat-form');
+    expect(app.find('form#new-chat-form[data-new-chat-form]').exists()).toBe(true);
+    expect(app.find('[data-new-chat-footer]').exists()).toBe(true);
 
     const cancelButton = app.findAll('button').find((button) => button.text() === 'Cancel');
     expect(cancelButton).toBeDefined();

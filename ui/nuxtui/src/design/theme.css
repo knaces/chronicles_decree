@@ -90,6 +90,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --ui-bg: var(--ui-color-neutral-950);
   --ui-bg-muted: var(--ui-color-neutral-900);
   --ui-bg-elevated: var(--ui-color-neutral-900);
@@ -117,6 +118,7 @@
   html {
     font-family: var(--font-sans);
     background-color: var(--ui-bg);
+    color-scheme: light;
   }
 
   body {

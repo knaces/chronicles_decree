@@ -1,6 +1,6 @@
 # Server design index
 
-Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [glossary](../../docs/glossary.md) | [design principles](../../docs/DESIGN.md) | [verification](../../docs/verification.md) | [dropped legacy](../../docs/dropped.md)
+Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [glossary](../../docs/glossary.md) | [design principles](../../docs/DESIGN.md) | [verification](../../docs/verification.md)
 
 | Page | Aspect |
 |---|---|

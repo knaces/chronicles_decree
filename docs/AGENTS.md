@@ -2,7 +2,7 @@
 *Purpose:* Documentation exists to accelerate LLM discovery of the current codebase, never to bloat context. Treat future LLM retrieval as the primary goal of every doc edit; omit anything easily inferred from code.
 
 ## Scope & line budgets
-- **Design pages (<=90 lines):** skeleton Purpose / Core concepts / Ownership / Flow and interfaces / Invariants / Failure modes / Future hooks / Dropped legacy (omit empty sections); split by aspect, not file; where applicable also Status (`current|unverified`), Scope, Owners, framing, Precedence, Ownership table, Invariants, Interface, Failure modes.
+- **Design pages (<=90 lines):** skeleton Purpose / Core concepts / Ownership / Flow and interfaces / Invariants / Failure modes / Future hooks; split by aspect, not file; where applicable also Status (`current|unverified`), Scope, Owners, framing, Precedence, Ownership table, Invariants, Interface, Failure modes.
 - **`docs/ARCHITECTURE.md` (<=80 lines):** system topology, cross-module flows/links, global writer/reader ownership, 1-3 line design framing.
 - **Ownership & routing:** no root `docs/subsystems/`: server aspects in `server/docs/<aspect>.md` (index `server/docs/index.md`), UI contracts in `ui/<project>/docs/*.md`, companion pages in `companion/docs/*.md`, root `docs/` cross-cutting only. Commands/env -> owning folder `AGENTS.md`; invariants -> `ARCHITECTURE.md` or owning project design page; procedures -> `scripts/`; scratch -> gitignored paths.
 - **Folder `AGENTS.md` (<=25 lines):** what lives there, folder-only rules/commands, links to design pages; never repeat root rules; link here for standards; may include directory tripwires.

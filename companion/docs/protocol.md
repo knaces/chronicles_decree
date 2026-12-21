@@ -26,7 +26,3 @@
 
 - D-170 eviction/preload/device options (`--preload`, model resident limits, LRU) belong here and in supervisor launch arguments.
 - D-087 packaging may ship a frozen/embedded runtime; the protocol stays identical.
-
-## Dropped legacy
-
-- None; ad hoc health checks and duplicate status caches live on the server side and are removed.

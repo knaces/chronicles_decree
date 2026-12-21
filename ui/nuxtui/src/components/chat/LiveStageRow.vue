@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// Provisional live stage presentation built on the vendor UChatMessage shell.
-// Party-group sections render per speaker; the live-only reasoning lane uses
-// UChatReasoning (always precollapsed, user toggle wins, plain text, no
-// internal scroll via the theme override) and disappears with the stage.
+// Provisional live stage presentation built on the vendor UChatMessage shell
+// with the same left-aligned row/header structure as committed rows (avatar,
+// speaker, badges, status text, Info + overflow). Party-group sections render
+// per speaker; the live-only reasoning lane uses UChatReasoning (always
+// precollapsed, user toggle wins, plain text, no internal scroll via the theme
+// override) and disappears with the stage.
 import { computed, onBeforeUnmount } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UAvatar from '@nuxt/ui/components/Avatar.vue';
@@ -10,20 +12,31 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UChatMessage from '@nuxt/ui/components/ChatMessage.vue';
 import UChatReasoning from '@nuxt/ui/components/ChatReasoning.vue';
+import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
+import UPopover from '@nuxt/ui/components/Popover.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { useDisposed } from '@/composables/use-disposed';
 import { icons } from '@/design/icons';
 import { useChatRowUiStore, useChatStore } from '@/stores';
 import type { LiveStageVM } from '@/stores';
-import { EMPTY_MESSAGE_PARTS, initials, stageBadges, stageDisplayName } from './helpers';
+import {
+  EMPTY_MESSAGE_PARTS,
+  avatarFor,
+  splitBadges,
+  stageBadges,
+  stageDisplayName,
+} from './helpers';
 import MarkdownProse from './MarkdownProse.vue';
 
 const props = withDefaults(
   defineProps<{
     stage: LiveStageVM;
     turnKey?: string | null;
+    /** Optional avatar image source supplied by the host; initials when absent. */
+    avatarSrc?: string | null;
   }>(),
-  { turnKey: null },
+  { turnKey: null, avatarSrc: null },
 );
 
 const chat = useChatStore();
@@ -39,11 +52,13 @@ const memberNames = computed<Record<string, string>>(() => {
 });
 
 const displayName = computed(() => stageDisplayName(props.stage, memberNames.value));
+const avatar = computed(() => avatarFor(displayName.value, props.avatarSrc));
 const active = computed(
   () => props.stage.state === 'start' || props.stage.state === 'streaming',
 );
 const isError = computed(() => props.stage.state === 'error' || Boolean(props.stage.error));
 const badges = computed(() => stageBadges(props.stage));
+const badgeParts = computed(() => splitBadges(badges.value));
 // Explicit role mapping: only user stages use user presentation; party/
 // universe/system/greeting stages map to assistant presentation. The vendor
 // `:role` prop is presentation-only (`data-role`), never an ARIA role/anchor.
@@ -88,7 +103,48 @@ async function copyValue(value: string, label: string): Promise<void> {
   rowUi.setStageCopyFeedback(chatId.value, props.stage.id, props.turnKey, feedback);
 }
 
+// --- Header controls (same Info + overflow pattern as committed rows) --------
+
+const POPOVER_MARKERS = ['stage-badges', 'stage-details', 'stage-actions'] as const;
+
+function setStagePopover(marker: string, open: boolean): void {
+  const key = props.turnKey;
+  if (!key) return;
+  rowUi.setTurnPopover(chatId.value, key, marker, open);
+}
+
+function onBadgesOpen(open: boolean): void {
+  setStagePopover('stage-badges', open);
+}
+
+function onDetailsOpen(open: boolean): void {
+  setStagePopover('stage-details', open);
+}
+
+function onActionsOpen(open: boolean): void {
+  setStagePopover('stage-actions', open);
+}
+
+const overflowItems = computed<DropdownMenuItem[]>(() => {
+  const items: DropdownMenuItem[] = [
+    {
+      label: 'Copy stage id',
+      icon: icons.copy,
+      onSelect: () => void copyValue(props.stage.id, 'Stage id'),
+    },
+  ];
+  if (props.stage.code) {
+    items.unshift({
+      label: 'Copy code',
+      icon: icons.copy,
+      onSelect: () => void copyValue(props.stage.code ?? '', 'Code'),
+    });
+  }
+  return items;
+});
+
 onBeforeUnmount(() => {
+  for (const marker of POPOVER_MARKERS) setStagePopover(marker, false);
   rowUi.clearStageCopyFeedback(chatId.value, props.stage.id);
 });
 </script>
@@ -110,25 +166,88 @@ onBeforeUnmount(() => {
     :ui="{ body: 'min-w-0 flex-1', content: 'space-y-1' }"
   >
     <template #leading>
-      <UAvatar :text="initials(displayName)" :alt="displayName" size="sm" />
+      <UAvatar :src="avatar.src ?? undefined" :text="avatar.initials" :alt="avatar.alt" size="sm" />
     </template>
 
     <template #header>
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <span class="text-control font-semibold text-highlighted">{{ displayName }}</span>
         <UBadge
-          v-for="badge in badges"
+          v-for="badge in badgeParts.visible"
           :key="badge.label"
           :label="badge.label"
           :color="badge.severity"
           variant="subtle"
           size="sm"
         />
+        <UPopover v-if="badgeParts.hidden.length > 0" @update:open="onBadgesOpen">
+          <UButton
+            :label="`+${badgeParts.hidden.length}`"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            class="min-h-11 min-w-11"
+            data-focus-field="stage-badges"
+            :aria-label="`Show ${badgeParts.hidden.length} more badges`"
+          />
+          <template #content>
+            <div class="flex flex-col gap-2 p-2" aria-label="More badges">
+              <UBadge
+                v-for="badge in badgeParts.hidden"
+                :key="badge.label"
+                :label="badge.label"
+                :color="badge.severity"
+                variant="subtle"
+                size="sm"
+              />
+            </div>
+          </template>
+        </UPopover>
         <span class="text-meta text-muted">
           <template v-if="isError">failed &middot; not saved</template>
           <template v-else-if="active">streaming &middot; not saved yet</template>
           <template v-else>not saved yet</template>
         </span>
+      </div>
+      <div class="ml-auto flex shrink-0 items-center gap-1">
+        <UPopover @update:open="onDetailsOpen">
+          <UButton
+            :icon="icons.info"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            class="min-h-11 min-w-11"
+            aria-label="Stage details"
+            data-focus-field="stage-details"
+          />
+          <template #content>
+            <div class="flex max-w-xs flex-col gap-1 p-3 text-meta text-muted">
+              <span>
+                Stage id: <code class="font-mono text-highlighted">{{ props.stage.id }}</code>
+              </span>
+              <span>
+                Job id: <code class="font-mono text-highlighted">{{ props.stage.jobId }}</code>
+              </span>
+              <span>
+                State {{ props.stage.state }}<template v-if="props.stage.phase"> &middot; {{ props.stage.phase }}</template>
+              </span>
+              <span v-if="props.stage.origin">Origin {{ props.stage.origin }}</span>
+            </div>
+          </template>
+        </UPopover>
+        <UDropdownMenu :items="overflowItems" @update:open="onActionsOpen">
+          <UButton
+            :icon="icons.ellipsis"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            square
+            class="min-h-11 min-w-11"
+            aria-label="More stage actions"
+            data-focus-field="stage-overflow"
+          />
+        </UDropdownMenu>
       </div>
     </template>
 

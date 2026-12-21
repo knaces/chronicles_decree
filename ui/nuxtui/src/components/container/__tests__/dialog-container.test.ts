@@ -199,6 +199,25 @@ describe('DialogContainer', () => {
     expectVendorDialogTitle(dialog!, 'Drag me');
   });
 
+  it('does not open the Close tooltip when dialog open auto-focus lands on Close', async () => {
+    const { wrapper } = mountFocusHarness({ title: 'Tooltip focus' });
+    const trigger = document.body.querySelector<HTMLButtonElement>('[data-focus-trigger]')!;
+    const dialog = await openFocusDialog(trigger);
+    const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
+    expect(close).not.toBeNull();
+    expect(document.activeElement).toBe(close);
+    // Programmatic/open auto-focus is not keyboard focus: the vendor tooltip
+    // ignores non-keyboard focus so no tooltip content pops on open.
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+
+    // Accessible name stays on the close control; closing and returning works.
+    close!.click();
+    await settleDialog();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    wrapper.unmount();
+  });
+
   it('moves focus into the modal and returns it to the trigger on close (vendor focus trap)', async () => {
     const state = reactive({ open: false });
     const wrapper = mount(UApp, {

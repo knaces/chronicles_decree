@@ -133,7 +133,7 @@ function actionLabel(action: DiagnosticsAction): string {
     data-settings-debug
     class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4"
   >
-    <UCard data-debug-prefs>
+    <UCard data-debug-prefs class="shrink-0">
       <template #header>
         <h2 class="m-0 text-base font-semibold text-highlighted">Debug preferences</h2>
       </template>
@@ -174,7 +174,7 @@ function actionLabel(action: DiagnosticsAction): string {
       </div>
     </UCard>
 
-    <UCard data-debug-health>
+    <UCard data-debug-health class="shrink-0">
       <template #header>
         <h2 class="m-0 text-base font-semibold text-highlighted">Sync and health</h2>
       </template>
@@ -211,7 +211,7 @@ function actionLabel(action: DiagnosticsAction): string {
       </dl>
     </UCard>
 
-    <UCard data-debug-diagnostics>
+    <UCard data-debug-diagnostics class="shrink-0">
       <template #header>
         <h2 class="m-0 text-base font-semibold text-highlighted">Diagnostics</h2>
       </template>

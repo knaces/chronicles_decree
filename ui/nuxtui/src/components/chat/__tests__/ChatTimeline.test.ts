@@ -835,6 +835,93 @@ describe('ChatTimeline scroll owner', () => {
     expect((scroller.element as HTMLElement).scrollTop).toBe(1000);
   });
 
+  it('keeps pinning through late layout growth echoes and still unpins on a genuine upward scroll', async () => {
+    const { child } = mountTimeline();
+    await settle();
+    const scrollerEl = child.find('[role="log"]').element as HTMLElement;
+    let scrollHeight = 207;
+    const view = defineClampedScroller(scrollerEl, () => scrollHeight, 207);
+    await settle();
+
+    // Hydrated rows arrive after the empty mount: the pinned follow lands on
+    // the pre-growth bottom.
+    const row1 = makeRow({ id: 'row-1', position: 1 });
+    scrollHeight = 313;
+    mocks.chat.rows = [row1];
+    mocks.chat.turns = [makeTurn('turn-1', [row1])];
+    await settle();
+    expect(scrollerEl.scrollTop).toBe(106);
+    expect(jumpButton(child).exists()).toBe(false);
+
+    // Late layout growth (e.g. the turn action bar mounting) raises scrollHeight
+    // without a content change; the queued programmatic scroll echo still
+    // reports the pre-growth bottom.
+    scrollHeight = 385;
+    scrollerEl.dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(scrollerEl.scrollTop).toBe(178);
+    expect(scrollerEl.scrollTop).toBe(view.maxScrollTop());
+    expect(jumpButton(child).exists()).toBe(false);
+
+    // A genuine upward scroll still unpins immediately.
+    view.setScrollTop(40);
+    await settle();
+    expect(scrollerEl.scrollTop).toBe(40);
+    expect(jumpButton(child).exists()).toBe(false);
+
+    // Unpinned content growth counts below and raises the pill.
+    const row2 = makeRow({ id: 'row-2', position: 2 });
+    scrollHeight = 500;
+    mocks.chat.rows = [row1, row2];
+    mocks.chat.turns = [
+      makeTurn('turn-1', [row1], { isTail: false }),
+      makeTurn('turn-2', [row2]),
+    ];
+    await settle();
+    expect(child.find('button[aria-label="Jump to latest messages (1 new)"]').exists()).toBe(true);
+    expect(scrollerEl.scrollTop).toBe(40);
+  });
+
+  it('follows pure layout growth from the ResizeObserver while pinned and never fights an unpinned scroll', async () => {
+    stubResizeObserver();
+    const { child } = mountTimeline();
+    await settle();
+    const scrollerEl = child.find('[role="log"]').element as HTMLElement;
+    let scrollHeight = 207;
+    const view = defineClampedScroller(scrollerEl, () => scrollHeight, 207);
+    await settle();
+
+    const row1 = makeRow({ id: 'row-1', position: 1 });
+    scrollHeight = 313;
+    mocks.chat.rows = [row1];
+    mocks.chat.turns = [makeTurn('turn-1', [row1])];
+    await settle();
+    expect(scrollerEl.scrollTop).toBe(106);
+    expect(jumpButton(child).exists()).toBe(false);
+
+    // Late layout growth with no scroll event at all: the observer follows
+    // the new bottom and an idempotent observation leaves it there.
+    scrollHeight = 385;
+    triggerResizeObservers();
+    await settle();
+    expect(scrollerEl.scrollTop).toBe(178);
+    expect(jumpButton(child).exists()).toBe(false);
+    triggerResizeObservers();
+    await settle();
+    expect(scrollerEl.scrollTop).toBe(178);
+
+    // After an upward scroll unpins the view, later layout growth must not
+    // re-pin it or move the offset.
+    view.setScrollTop(40);
+    await settle();
+    expect(jumpButton(child).exists()).toBe(false);
+    scrollHeight = 500;
+    triggerResizeObservers();
+    await settle();
+    expect(scrollerEl.scrollTop).toBe(40);
+    expect(jumpButton(child).exists()).toBe(false);
+  });
+
   it('announces a missing route target with a load-older action and clears when present', async () => {
     mocks.route.query = { turn: 'nonexistent-turn' };
     mocks.chat.hasMoreRows = true;

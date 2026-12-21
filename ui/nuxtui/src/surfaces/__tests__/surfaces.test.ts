@@ -22,6 +22,7 @@ import {
   openActivity,
   openChatContext,
   openChatSettings,
+  openChatTurnInfo,
   openCommandPalette,
   openLibraryImport,
   openNewChat,
@@ -59,6 +60,7 @@ const EXPECTED_IDS = [
   'chat.activity',
   'chat.media',
   'chat.context',
+  'chat.turn-info',
   'media.lightbox',
   'media.inspector',
   'guided.dialog',
@@ -113,6 +115,14 @@ describe('surface registry', () => {
     expect(getSurface('chat.activity')?.defaultHost).toBe('panel');
     expect(getSurface('chat.media')?.defaultHost).toBe('panel');
     expect(getSurface('chat.context')?.defaultHost).toBe('panel');
+    expect(getSurface('chat.turn-info')?.defaultHost).toBe('overlay');
+    expect(getSurface('chat.turn-info')?.hosts).toEqual(['overlay', 'window']);
+    expect(getSurface('chat.turn-info')?.contexts).toEqual(['chat']);
+    expect(getSurface('chat.turn-info')?.title()).toBe('Turn info');
+    expect(getSurface('chat.turn-info')?.title({ surfaceId: 'chat.turn-info', turn: 3 })).toBe(
+      'Turn 3 info',
+    );
+    expect(getSurface('chat.turn-info')?.icon).toBeUndefined();
     expect(getSurface('media.lightbox')?.defaultHost).toBe('overlay');
     expect(getSurface('media.inspector')?.defaultHost).toBe('overlay');
     expect(getSurface('guided.dialog')?.defaultHost).toBe('overlay');
@@ -159,6 +169,9 @@ describe('surface registry', () => {
     expect(canHostSurface('chat.party', 'inline')).toBe(false);
     expect(canHostSurface('chat.media', 'panel')).toBe(true);
     expect(canHostSurface('chat.media', 'overlay')).toBe(false);
+    expect(canHostSurface('chat.turn-info', 'overlay')).toBe(true);
+    expect(canHostSurface('chat.turn-info', 'window')).toBe(true);
+    expect(canHostSurface('chat.turn-info', 'panel')).toBe(false);
     expect(canHostSurface('chat.search', 'inline')).toBe(true);
     expect(canHostSurface('chat.search', 'window')).toBe(false);
     expect(canHostSurface('chats.new', 'overlay')).toBe(true);
@@ -180,6 +193,7 @@ describe('surface registry', () => {
     // Flat overlay: overlay host, not self-dialog, not declared-only.
     expect(isFlatOverlaySurface(getSurface('chats.new'))).toBe(true);
     expect(isFlatOverlaySurface(getSurface('chat.party'))).toBe(true);
+    expect(isFlatOverlaySurface(getSurface('chat.turn-info'))).toBe(true);
     expect(isFlatOverlaySurface(getSurface('app.shortcuts'))).toBe(true);
     expect(isFlatOverlaySurface(getSurface('app.restore-windows'))).toBe(true);
 
@@ -207,6 +221,7 @@ describe('surface registry', () => {
     expect(windows).toContain('chat.activity');
     expect(windows).toContain('chat.media');
     expect(windows).toContain('chat.context');
+    expect(windows).toContain('chat.turn-info');
     expect(windows).toContain('media.lightbox');
     expect(windows).toContain('media.inspector');
     expect(windows).toContain('library.editor');
@@ -274,6 +289,14 @@ describe('surface instance keys', () => {
     expect(
       getSurface('chat.context')?.instanceKey({ surfaceId: 'chat.context', chatId: 'c1', turn: 0 }),
     ).toBe('chat:c1:turn:0');
+    expect(
+      getSurface('chat.turn-info')?.instanceKey({
+        surfaceId: 'chat.turn-info',
+        chatId: 'c1',
+        turn: 4,
+        extra: { row: 'r9' },
+      }),
+    ).toBe('chat:c1:turn:4');
   });
 
   it('keys media lightbox/inspector per image from extra.image with base fallback', () => {
@@ -416,6 +439,38 @@ describe('surface reachability openers', () => {
     expect(openChatContext('c1')).toBe(true);
     expect(overlayState.value?.context).toEqual({ surfaceId: 'chat.context', chatId: 'c1' });
     expect(getSurface('chat.context')?.instanceKey(overlayState.value?.context)).toBe('chat:c1');
+  });
+
+  it('opens turn info pinned to chat, turn ordinal, and optional anchored row', () => {
+    expect(openChatTurnInfo('c1', 3, 'r1')).toBe(true);
+    expect(overlayState.value).toEqual({
+      surfaceId: 'chat.turn-info',
+      context: { surfaceId: 'chat.turn-info', chatId: 'c1', turn: 3, extra: { row: 'r1' } },
+    });
+    expect(getSurface('chat.turn-info')?.instanceKey(overlayState.value?.context)).toBe(
+      'chat:c1:turn:3',
+    );
+    expect(buildPopoutPath('chat.turn-info', overlayState.value?.context)).toBe(
+      '/popout/chat.turn-info?chat=c1&row=r1&turn=3',
+    );
+
+    expect(openChatTurnInfo('c1', 3, '   ')).toBe(true);
+    expect(overlayState.value?.context).toEqual({
+      surfaceId: 'chat.turn-info',
+      chatId: 'c1',
+      turn: 3,
+    });
+    expect(buildPopoutPath('chat.turn-info', overlayState.value?.context)).toBe(
+      '/popout/chat.turn-info?chat=c1&turn=3',
+    );
+
+    expect(openChatTurnInfo('c1')).toBe(true);
+    expect(overlayState.value?.context).toEqual({ surfaceId: 'chat.turn-info', chatId: 'c1' });
+    expect(openChatTurnInfo(null, Number.NaN, 'r1')).toBe(true);
+    expect(overlayState.value?.context).toEqual({
+      surfaceId: 'chat.turn-info',
+      extra: { row: 'r1' },
+    });
   });
 
   it('opens chat settings, activity, new chat, and shortcuts with matching context', () => {

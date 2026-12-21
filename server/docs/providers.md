@@ -67,7 +67,3 @@
 - **D-162:** model metadata fallback chain (snapshot -> litellm -> models.dev -> explicit surfaced default) with documented precedence and one owner.
 - **D-005 TTS:** add a `tts` connection type and protocol adapter behind the same registry/options/secret contract.
 - **D-083** raw captured request replay via an explicit raw-body seam; **D-153/D-134** image stage/textgen hooks; provider capabilities metadata exposes vision/reasoning today; tool-calling capability metadata/detection remains open (tool-call finishes fail typed `tool_calls`).
-
-## Dropped legacy
-
-- Fake transport-boundary regex claim; unimplemented `bridge` endpoint mode; silent OpenAI fallback on unknown write protocols; hidden context-size constant; opaque params merging; multi-owner model metadata.

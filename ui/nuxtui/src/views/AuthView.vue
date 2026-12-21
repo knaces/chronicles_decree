@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Minimal auth screens (login, first-account setup, invitation accept, session
-// step-up) selected by route meta authMode. Full auth UX lands in Phase 6;
-// validation here is UX-only and the server remains authoritative. Session
-// state changes drive post-auth navigation through the App shell watch.
+// step-up) selected by route meta authMode; validation here is UX-only and the
+// server remains authoritative. Session state changes drive post-auth
+// navigation through the App shell watch.
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';

@@ -47,7 +47,4 @@
 
 - Companion sidecar model residency/eviction policy (allowed models, max resident, LRU/preload/device) owned by the companion manager; currently only `--preload`/`--device` flags and a lazy per-model cache exist.
 - **D-087** packaging options (embedded Python, venv zip, frozen exe).
-
-## Dropped legacy
-
-- Synchronous Python resolution blocking boot; duplicate health caches across supervisor/compressor/settings; profile-owned server compression fields; browser compression worker and its profile knobs/HTTP lease routes; ad hoc process management outside the supervisor.
+- **Browser compression worker (open issue):** browser-side LLMLingua-2 compression and server/browser coordination depending on setup; current server-side implementation is interim; see `../../docs/plans/browser-compression.md`.

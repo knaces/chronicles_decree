@@ -29,7 +29,6 @@ import {
   parseGroupedPartyText,
   pendingSendFromOutboxRow,
   projectTurns,
-  regenerateCounts,
   searchQueryParams,
   stepGreetingIndex,
   stepVariantIndex,
@@ -570,10 +569,6 @@ describe('payload builders', () => {
       keepThrough: 'u1',
       stages: [{ stage: 'party', kind: 'party', role: 'assistant', origin: 'party' }],
     });
-  });
-
-  it('counts regenerable rows for confirm snapshots', () => {
-    expect(regenerateCounts(turn)).toEqual({ primary: 1, party: 1, turn: 2, tail: 2 });
   });
 });
 

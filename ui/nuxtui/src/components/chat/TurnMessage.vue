@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// Canonical row presentation built on the vendor UChatMessage shell. Header
-// owns selection/avatar/speaker/badges/timestamp/ids; content owns the single
-// markdown owner, inline edit, guarded row actions, variant controls, and
-// inline errors. Inline edit/move/delete confirm/copy feedback live in the
-// chatRowUi Pinia store keyed (chatId,rowId) so virtual unmounts keep drafts,
-// errors, and dialog state; confirm dialogs are hosted once by ChatRowUiHost.
-// Never owns a vertical scroll.
+// Canonical row presentation built on the vendor UChatMessage shell. One
+// left-aligned layout for every role (naked/left, never a role-specific side
+// bubble): leading avatar/initials, header owns selection/speaker/badges/
+// timestamp/Info/overflow; content owns the single markdown owner, inline
+// edit, guarded row actions (Edit direct, secondary actions in overflow),
+// variant controls, and inline errors. Inline edit/move/delete confirm/copy
+// feedback live in the chatRowUi Pinia store keyed (chatId,rowId) so virtual
+// unmounts keep drafts, errors, and dialog state; confirm dialogs are hosted
+// once by ChatRowUiHost. Never owns a vertical scroll.
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -28,12 +30,13 @@ import {
 } from '@/app/hotkeys';
 import { useDisposed } from '@/composables/use-disposed';
 import { icons } from '@/design/icons';
+import { openChatTurnInfo } from '@/surfaces/openers';
 import { useChatRowUiStore, useChatStore } from '@/stores';
 import type { Row, RowVariants } from '@/stores';
 import {
   EMPTY_MESSAGE_PARTS,
+  avatarFor,
   formatTimestamp,
-  initials,
   rowBadges,
   speakerName,
   splitBadges,
@@ -46,11 +49,14 @@ const props = withDefaults(
     selectionMode?: boolean;
     selected?: boolean;
     variantInfo?: RowVariants | null;
+    /** Optional avatar image source supplied by the host; initials when absent. */
+    avatarSrc?: string | null;
   }>(),
   {
     selectionMode: false,
     selected: false,
     variantInfo: null,
+    avatarSrc: null,
   },
 );
 
@@ -74,10 +80,11 @@ const chatId = computed(() => chat.activeChatId ?? '');
 const speaker = computed(() => speakerName(props.row));
 const badgeParts = computed(() => splitBadges(rowBadges(props.row)));
 const isUserRow = computed(() => props.row.role === 'user');
-// Role mapping is explicit: party/universe/system/greeting rows render with the
-// assistant presentation; only user rows use user presentation. The vendor
-// `:role` prop is presentation-only (`data-role`), never an ARIA role/anchor.
+// Role mapping is explicit and presentation-only (`data-role`): user rows keep
+// the user anchor, every other role maps to assistant; layout stays identical
+// across roles (avatar, header, left-aligned plain body, action row).
 const presentationRole = computed(() => (isUserRow.value ? 'user' : 'assistant'));
+const avatar = computed(() => avatarFor(speaker.value, props.avatarSrc));
 const timestamp = computed(() => formatTimestamp(props.row.created_at));
 
 const saving = computed(() => chat.saving?.[`row:${props.row.id}`] === true);
@@ -116,6 +123,15 @@ const deleteDisabledReason = computed(() => {
 const branchDisabledReason = computed(() =>
   busy.value ? 'Unavailable during generation' : 'Branch chat from this message',
 );
+const infoReason = computed(() =>
+  chatId.value ? 'Message info' : 'Open a chat to inspect message info',
+);
+
+function openRowInfo(): void {
+  const id = chatId.value;
+  if (!id) return;
+  openChatTurnInfo(id, props.row.turn_ordinal, props.row.id);
+}
 
 // --- Inline feedback ---------------------------------------------------------
 
@@ -169,9 +185,32 @@ async function copyDetails(): Promise<void> {
 }
 
 const overflowItems = computed<DropdownMenuItem[]>(() => [
-  { type: 'label', label: `Row id: ${props.row.id}` },
+  { label: 'Copy message text', icon: icons.copy, onSelect: () => void copyText() },
   { label: 'Copy row id', icon: icons.copy, onSelect: () => void copyRowId() },
   { label: 'Copy details', icon: icons.info, onSelect: () => void copyDetails() },
+  { type: 'separator' },
+  {
+    label: 'Branch chat from this message',
+    icon: icons.branch,
+    disabled: busy.value,
+    description: busy.value ? branchDisabledReason.value : undefined,
+    onSelect: () => void branchFromRow(),
+  },
+  {
+    label: 'Move message',
+    icon: icons.arrowDown,
+    disabled: moveDisabled.value,
+    description: moveDisabled.value ? moveDisabledReason.value : undefined,
+    onSelect: () => openMove(),
+  },
+  {
+    label: 'Delete message',
+    icon: icons.trash,
+    color: 'error',
+    disabled: deleteDisabled.value,
+    description: deleteDisabled.value ? deleteDisabledReason.value : undefined,
+    onSelect: () => openDelete(),
+  },
 ]);
 
 // --- Popover/dropdown open markers (pin while open) ------------------------
@@ -184,15 +223,11 @@ function onBadgesOpen(open: boolean): void {
   setRowPopover('badges', open);
 }
 
-function onDetailsOpen(open: boolean): void {
-  setRowPopover('details', open);
-}
-
 function onActionsOpen(open: boolean): void {
   setRowPopover('actions', open);
 }
 
-const POPOVER_MARKERS = ['badges', 'details', 'actions'] as const;
+const POPOVER_MARKERS = ['badges', 'actions'] as const;
 
 // --- Inline edit (CAS on stored base revision) ------------------------------
 
@@ -362,9 +397,9 @@ onBeforeUnmount(() => {
     :id="props.row.id"
     :role="presentationRole"
     :parts="EMPTY_MESSAGE_PARTS"
-    :variant="isUserRow ? 'soft' : 'naked'"
+    variant="naked"
     color="neutral"
-    :side="isUserRow ? 'right' : 'left'"
+    side="left"
     compact
     class="turn-message border-b border-default py-2 last:border-b-0"
     :data-row-id="props.row.id"
@@ -373,7 +408,7 @@ onBeforeUnmount(() => {
     :ui="{ body: 'min-w-0 flex-1', content: 'space-y-1' }"
   >
     <template #leading>
-      <UAvatar :text="initials(speaker)" :alt="speaker" size="sm" />
+      <UAvatar :src="avatar.src ?? undefined" :text="avatar.initials" :alt="avatar.alt" size="sm" />
     </template>
 
     <template #header>
@@ -420,7 +455,7 @@ onBeforeUnmount(() => {
         <span v-if="timestamp" class="text-meta text-muted">{{ timestamp }}</span>
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-1">
-        <UPopover @update:open="onDetailsOpen">
+        <UTooltip :text="infoReason">
           <UButton
             :icon="icons.info"
             color="neutral"
@@ -428,20 +463,12 @@ onBeforeUnmount(() => {
             size="xs"
             square
             class="min-h-11 min-w-11"
-            aria-label="Message details"
-            data-focus-field="details"
+            aria-label="Message info"
+            data-focus-field="info"
+            :disabled="!chatId"
+            @click="openRowInfo"
           />
-          <template #content>
-            <div class="flex max-w-xs flex-col gap-1 p-3 text-meta text-muted">
-              <span>
-                Row id: <code class="font-mono text-highlighted">{{ props.row.id }}</code>
-              </span>
-              <span>Turn {{ props.row.turn_ordinal }} &middot; Position {{ props.row.position }}</span>
-              <span>Revision {{ props.row.revision }}</span>
-              <span v-if="props.row.origin">Origin {{ props.row.origin }}</span>
-            </div>
-          </template>
-        </UPopover>
+        </UTooltip>
         <UDropdownMenu :items="overflowItems" @update:open="onActionsOpen">
           <UButton
             :icon="icons.ellipsis"
@@ -510,7 +537,6 @@ onBeforeUnmount(() => {
           <UTooltip :text="editDisabledReason">
             <UButton
               :icon="icons.pencil"
-              label="Edit"
               aria-label="Edit message"
               data-focus-field="edit-open"
               size="xs"
@@ -519,61 +545,6 @@ onBeforeUnmount(() => {
               class="min-h-11 min-w-11"
               :disabled="editDisabled"
               @click="startEdit"
-            />
-          </UTooltip>
-          <UTooltip text="Copy message text">
-            <UButton
-              :icon="icons.copy"
-              label="Copy"
-              aria-label="Copy message text"
-              data-focus-field="copy-text"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              class="min-h-11 min-w-11"
-              @click="copyText"
-            />
-          </UTooltip>
-          <UTooltip :text="branchDisabledReason">
-            <UButton
-              :icon="icons.branch"
-              label="Branch"
-              aria-label="Branch chat from this message"
-              data-focus-field="branch"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              class="min-h-11 min-w-11"
-              :disabled="busy"
-              @click="branchFromRow"
-            />
-          </UTooltip>
-          <UTooltip :text="moveDisabledReason">
-            <UButton
-              :icon="icons.arrowDown"
-              label="Move"
-              aria-label="Move message"
-              data-focus-field="move"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              class="min-h-11 min-w-11"
-              :disabled="moveDisabled"
-              @click="openMove"
-            />
-          </UTooltip>
-          <UTooltip :text="deleteDisabledReason">
-            <UButton
-              :icon="icons.trash"
-              label="Delete"
-              aria-label="Delete message"
-              data-focus-field="delete"
-              size="xs"
-              color="error"
-              variant="ghost"
-              class="min-h-11 min-w-11"
-              :disabled="deleteDisabled"
-              @click="openDelete"
             />
           </UTooltip>
 

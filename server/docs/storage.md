@@ -67,7 +67,3 @@
 - 1.0 release gates: migrations, previous-format import, and operator backup/restore become compatibility contracts; manifest checksums and cross-DB consistency can be added in the backup owner.
 - New entities get an owning manager and a migration; profile reset derives its content set from registered owners, not a hard-coded table list.
 - Generic UI-state rows and entity-scope cleanup share one scope primitive.
-
-## Dropped legacy
-
-- Runtime folder-era migrations and file fallbacks; dead tables without a live writer; a second SQLite handle opened by backup/inspection outside the handle lifecycle; ad hoc safe-write helpers outside the storage transaction contract.

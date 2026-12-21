@@ -1,9 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  SYNC_SCHEMA_VERSION,
-  WORKER_PROTOCOL_VERSION,
-} from '../worker-rpc';
+import { SYNC_SCHEMA_VERSION, WORKER_PROTOCOL_VERSION } from '../worker-rpc';
+import { WORKER_BUILD_ID } from '../build-id';
 import type { SyncStatus } from '../worker-rpc';
 import { jsonResponse } from './fixtures';
 
@@ -117,6 +115,7 @@ beforeEach(async () => {
 afterEach(() => {
   worker?.stopFeed();
   worker?.stopAllJobTasks();
+  worker?.stopWorkerRuntime();
   worker = null;
   vi.unstubAllGlobals();
 });
@@ -147,6 +146,7 @@ describe('worker port protocol', () => {
       epoch: worker!.workerEpoch,
       protocol: WORKER_PROTOCOL_VERSION,
       schemaVersion: SYNC_SCHEMA_VERSION,
+      buildId: WORKER_BUILD_ID,
     });
     const firstStatus = postedOfKind(first, 'status')[0] as { status: SyncStatus };
     expect(firstStatus.status.epoch).toBe(worker!.workerEpoch);
@@ -163,6 +163,7 @@ describe('worker port protocol', () => {
       epoch: worker!.workerEpoch,
       protocol: WORKER_PROTOCOL_VERSION,
       schemaVersion: SYNC_SCHEMA_VERSION,
+      buildId: WORKER_BUILD_ID,
     });
     const secondStatus = postedOfKind(second, 'status')[0] as { status: SyncStatus };
     expect(secondStatus.status.epoch).toBe(firstStatus.status.epoch);

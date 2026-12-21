@@ -4,6 +4,14 @@ import {
 } from './transport';
 import { errorMessage } from '../shared/errors';
 import type { RpcErrorShape } from './transport';
+import { WORKER_BUILD_ID } from './build-id';
+import {
+  BOOTING_SYNC_STATUS,
+  WORKER_NAME,
+  WORKER_PROTOCOL_VERSION,
+  SYNC_SCHEMA_VERSION,
+  helloMatchesWorkerIdentity,
+} from './worker-rpc';
 import type {
   ChatDeletedPushMessage,
   OutboxNudgeMessage,
@@ -29,6 +37,10 @@ export function isSharedWorkerSupported(): boolean {
 
 export interface WorkerClientOptions {
   requestTimeoutMs?: number;
+  /** Bounded automatic recreates after a mismatched worker hello. */
+  maxMismatchReconnects?: number;
+  /** Bounded automatic re-attaches after RPC timeouts before surfacing an error status. */
+  maxTimeoutReconnects?: number;
 }
 
 interface PendingRequest {
@@ -44,6 +56,7 @@ export interface WorkerConnection {
   epoch: string;
   protocol: number;
   schemaVersion: number;
+  buildId: string;
   /** Monotonic port-bind generation for this client (first bind = 1). */
   generation: number;
   /** True when the epoch differs from the previously connected worker instance. */
@@ -81,19 +94,28 @@ export class WorkerClient {
   private currentEpoch: string | null = null;
   private currentProtocol: number | null = null;
   private currentSchemaVersion: number | null = null;
+  private currentBuildId: string | null = null;
   private generation = 0;
   private helloPort: MessagePort | null = null;
   private pendingNudge = false;
   private reconnectScheduled = false;
   private explicitlyClosed = false;
+  private mismatchReconnects = 0;
+  private timeoutReconnects = 0;
+  private readonly maxMismatchReconnects: number;
+  private readonly maxTimeoutReconnects: number;
 
   constructor(options: WorkerClientOptions = {}) {
     this.timeoutMs = options.requestTimeoutMs ?? 30_000;
+    this.maxMismatchReconnects = options.maxMismatchReconnects ?? 3;
+    this.maxTimeoutReconnects = options.maxTimeoutReconnects ?? 2;
   }
 
   /** Lazily create the SharedWorker and start the port. */
   connect(): void {
     this.explicitlyClosed = false;
+    this.mismatchReconnects = 0;
+    this.timeoutReconnects = 0;
     this.ensureConnected();
   }
 
@@ -120,6 +142,11 @@ export class WorkerClient {
     return this.currentSchemaVersion;
   }
 
+  /** Build identity announced by the last worker hello. */
+  get buildId(): string | null {
+    return this.currentBuildId;
+  }
+
   private ensureConnected(): MessagePort {
     if (this.port) return this.port;
     if (!isSharedWorkerSupported()) {
@@ -135,7 +162,7 @@ export class WorkerClient {
     try {
       worker = new SharedWorker(new URL('./worker.ts', import.meta.url), {
         type: 'module',
-        name: 'nuxtui-sync',
+        name: WORKER_NAME,
       });
     } catch (err) {
       const message = errorMessage(err);
@@ -198,6 +225,8 @@ export class WorkerClient {
       this.pending.delete(response.id);
       clearTimeout(pending.timer);
       if (response.ok) {
+        // A successful RPC proves the bound worker responds; fresh timeout budget.
+        this.timeoutReconnects = 0;
         pending.resolve(response.data);
       } else {
         pending.reject(errorFromShape(response.error));
@@ -208,12 +237,18 @@ export class WorkerClient {
   private handleHello(port: MessagePort, hello: WorkerHelloMessage): void {
     if (this.port !== port) return;
     if (this.helloPort === port) return;
+    if (!helloMatchesWorkerIdentity(hello)) {
+      this.handleIdentityMismatch(port, hello);
+      return;
+    }
     this.helloPort = port;
+    this.mismatchReconnects = 0;
     const previousEpoch = this.currentEpoch;
     const epochChanged = previousEpoch !== null && previousEpoch !== hello.epoch;
     this.currentEpoch = hello.epoch;
     this.currentProtocol = hello.protocol;
     this.currentSchemaVersion = hello.schemaVersion;
+    this.currentBuildId = hello.buildId;
     // A new port bind invalidates the previously cached status; the worker
     // replays its current status right after hello.
     this.currentStatus = null;
@@ -221,6 +256,7 @@ export class WorkerClient {
       epoch: hello.epoch,
       protocol: hello.protocol,
       schemaVersion: hello.schemaVersion,
+      buildId: hello.buildId,
       generation: this.generation,
       epochChanged,
       reconnected: this.generation > 1,
@@ -282,6 +318,80 @@ export class WorkerClient {
     this.teardownPort();
     this.rejectAll(error);
     this.scheduleRehandshake();
+  }
+
+  /**
+   * An RPC timed out (including `boot.status`): never leave the tab silently
+   * attached. Reject every pending request with a surfaced timeout error, tear
+   * down the port, and re-attach/recreate under the same versioned worker name
+   * within a bounded budget; once exhausted surface a persistent error status.
+   */
+  private handleRpcTimeout(port: MessagePort, id: string, method: RpcMethodId): void {
+    const pending = this.pending.get(id);
+    if (!pending) return;
+    const error = new ApiError({
+      status: 0,
+      code: 'timeout',
+      message: `Sync worker request "${method}" timed out`,
+      retryable: true,
+      network: true,
+    });
+    if (this.port === port) this.teardownPort();
+    this.rejectAll(error);
+    if (this.explicitlyClosed) return;
+    this.timeoutReconnects += 1;
+    if (this.timeoutReconnects <= this.maxTimeoutReconnects) {
+      this.scheduleRehandshake();
+    } else {
+      this.surfaceWorkerUnavailable(method);
+    }
+  }
+
+  private surfaceWorkerUnavailable(method: RpcMethodId): void {
+    const status: SyncStatus = {
+      ...BOOTING_SYNC_STATUS,
+      state: 'error',
+      online: false,
+      updatedAt: Date.now(),
+      epoch: this.currentEpoch ?? '',
+      protocol: this.currentProtocol ?? WORKER_PROTOCOL_VERSION,
+      schemaVersion: this.currentSchemaVersion ?? SYNC_SCHEMA_VERSION,
+      error: new ApiError({
+        status: 0,
+        code: 'worker_unavailable',
+        message: `Sync worker is not responding (request "${method}" timed out). Retry to reconnect.`,
+        retryable: true,
+        network: true,
+      }).toShape(),
+    };
+    this.applyStatus(status);
+  }
+
+  /**
+   * Never bind to a worker announcing a different protocol/schema/build:
+   * tear the port down, reject pending RPCs with a worker_error, and recreate
+   * with the current versioned worker name under a bounded retry budget.
+   */
+  private handleIdentityMismatch(port: MessagePort, hello: WorkerHelloMessage): void {
+    if (this.port !== port) return;
+    const detail =
+      `Sync worker identity mismatch: expected protocol ${WORKER_PROTOCOL_VERSION}, ` +
+      `schema ${SYNC_SCHEMA_VERSION}, build "${WORKER_BUILD_ID}"; got protocol ` +
+      `${String(hello.protocol)}, schema ${String(hello.schemaVersion)}, build ` +
+      `"${String(hello.buildId)}"`;
+    const error = new ApiError({
+      status: 0,
+      code: 'worker_error',
+      message: detail,
+      retryable: true,
+      network: true,
+    });
+    this.teardownPort();
+    this.rejectAll(error);
+    this.mismatchReconnects += 1;
+    if (this.mismatchReconnects <= this.maxMismatchReconnects) {
+      this.scheduleRehandshake();
+    }
   }
 
   /**
@@ -366,16 +476,7 @@ export class WorkerClient {
       const timer = setTimeout(() => {
         const pending = this.pending.get(id);
         if (!pending) return;
-        this.pending.delete(id);
-        reject(
-          new ApiError({
-            status: 0,
-            code: 'timeout',
-            message: `Sync worker request "${method}" timed out`,
-            retryable: true,
-            network: true,
-          }),
-        );
+        this.handleRpcTimeout(port, id, method);
       }, this.timeoutMs);
       this.pending.set(id, {
         resolve: resolve as (value: unknown) => void,

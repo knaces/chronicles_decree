@@ -5,6 +5,7 @@ Design and behavior contracts for the primary Nuxt UI project (theme id `nuxtui`
 - [information-architecture.md](information-architecture.md) - destinations, routes, shell chrome layers, surface registry/hosts.
 - [surface-composition.md](surface-composition.md) - per-surface region composition, ownership/duplication matrix, placement audit.
 - [design-system.md](design-system.md) - Nuxt UI + Tailwind v4 visual/interaction system, tokens, component rules, responsive/a11y.
+- [design-rules.md](design-rules.md) - general UI practice rules (fluid layout, hierarchy/grouping, state persistence, low-latency interaction).
 - [blueprint.md](blueprint.md) - implementation architecture: stack, layers, carried-over sync host/outbox/contracts, tooling/tests, banned patterns.
 
 Standards (skeleton, line budgets, ASCII, present tense): [../../../docs/AGENTS.md](../../../docs/AGENTS.md).

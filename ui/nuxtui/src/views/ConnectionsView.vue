@@ -98,7 +98,16 @@ async function onBack(): Promise<void> {
   >
     <template #context>Connections / {{ TAB_LABELS[activeTab] }}</template>
     <template #body>
-      <div ref="layoutEl" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <!-- Column-flex tab region: config tabs (Defaults/Queue/Images) mount
+      ConfigFormShell as a direct child so the form, its scroll body, and the
+      footer span the whole content area (same contract as SettingsView);
+      ConnectionsTab fills the region with its own master-detail layout. -->
+      <div
+        ref="layoutEl"
+        data-connections-tab-content
+        :data-connections-tab="activeTab"
+        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      >
         <ConnectionsTab v-if="activeTab === 'connections'" :narrow="narrowActive" />
         <DefaultsTab v-else-if="activeTab === 'defaults'" />
         <QueueSettingsTab v-else-if="activeTab === 'global-queue'" />

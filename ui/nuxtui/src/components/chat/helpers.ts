@@ -40,6 +40,24 @@ export function initials(name: string): string {
   return cleaned.slice(0, 2).toUpperCase();
 }
 
+export interface AvatarVM {
+  initials: string;
+  /** Optional image source when the data owner supplies one. */
+  src: string | null;
+  alt: string;
+}
+
+/** Shared row-header avatar: initials fallback, optional image when supplied. */
+export function avatarFor(name: string, src?: string | null): AvatarVM {
+  const label = (name ?? '').trim() || '?';
+  const url = typeof src === 'string' ? src.trim() : '';
+  return {
+    initials: initials(label),
+    src: url.length > 0 ? url : null,
+    alt: label,
+  };
+}
+
 export function formatTimestamp(ms: number | null | undefined): string {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return '';
   const date = new Date(ms);

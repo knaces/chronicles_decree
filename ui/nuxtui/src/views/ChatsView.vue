@@ -23,7 +23,8 @@ import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
 import { errorMessage } from '@/shared/errors';
 import { openNewChat } from '@/surfaces/openers';
-import { useChatsStore } from '@/stores';
+import { resolveWorkerBootError, useChatsStore, useSessionStore } from '@/stores';
+import type { UiError } from '@/stores';
 import type { Chat } from '@/contracts/wire.generated';
 
 type ChatSort = 'updated-desc' | 'updated-asc' | 'name-asc' | 'name-desc';
@@ -37,6 +38,7 @@ const SORT_OPTIONS: Array<{ label: string; value: ChatSort }> = [
 
 const router = useRouter();
 const chats = useChatsStore();
+const session = useSessionStore();
 
 const search = ref('');
 const sort = ref<ChatSort>('updated-desc');
@@ -46,9 +48,21 @@ const deleteBusy = ref(false);
 const deleteError = ref<string | null>(null);
 
 const hasChats = computed(() => chats.chats.length > 0);
-const loadingChats = computed(() => (chats.loading || !chats.initialized) && !hasChats.value);
-const listError = computed(() => chats.error?.message ?? null);
-const listErrorRequestId = computed(() => chats.error?.requestId);
+const workerError = computed<UiError | null>(() => resolveWorkerBootError(session));
+const listError = computed(() => chats.error?.message ?? workerError.value?.message ?? null);
+const listErrorMeta = computed(() => {
+  const failure = chats.error ?? workerError.value;
+  if (!failure) return undefined;
+  const parts: string[] = [];
+  if (failure.code) parts.push(`Code: ${failure.code}`);
+  if (failure.requestId) parts.push(`Request ID: ${failure.requestId}`);
+  return parts.length > 0 ? parts.join(' - ') : undefined;
+});
+// A worker/boot liveness error is a real terminal state, never masked by the
+// uninitialized/loading skeleton predicate.
+const loadingChats = computed(
+  () => !listError.value && (chats.loading || !chats.initialized) && !hasChats.value,
+);
 const chatCountLabel = computed(() => {
   const count = chats.chats.length;
   return `${count} ${count === 1 ? 'chat' : 'chats'}`;
@@ -239,8 +253,9 @@ onMounted(() => {
           color="error"
           variant="subtle"
           :title="listError"
-          :description="listErrorRequestId ? `Request ID: ${listErrorRequestId}` : undefined"
+          :description="listErrorMeta"
           role="alert"
+          data-chats-error
         >
           <template #actions>
             <UButton
@@ -249,7 +264,7 @@ onMounted(() => {
               color="neutral"
               variant="outline"
               class="min-h-11 min-w-11"
-              :loading="chats.loading"
+              :loading="chats.loading && !listError"
               @click="refreshChats"
             />
           </template>

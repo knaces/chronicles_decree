@@ -264,4 +264,40 @@ describe('createKeyedResourceLoader', () => {
     await loader.load('a');
     expect(read).toHaveBeenCalledTimes(2);
   });
+
+  it('invalidating an in-flight key invokes settled cleanup and does not clear a newer request', async () => {
+    const first = deferred<string>();
+    const second = deferred<string>();
+    const settled: string[] = [];
+    let calls = 0;
+    const loader = createKeyedResourceLoader<'k', string>({
+      read: () => {
+        calls++;
+        return calls === 1 ? first.promise : second.promise;
+      },
+      onSuccess: vi.fn(),
+      onSettled: (key) => settled.push(key),
+    });
+    const loading = () => loader.isLoading('k');
+
+    const original = loader.load('k');
+    expect(loading()).toBe(true);
+    loader.invalidate('k');
+    // Settled cleanup clears the loading flag for the invalidated request.
+    expect(loading()).toBe(false);
+    expect(settled).toEqual(['k']);
+
+    const replacement = loader.load('k');
+    expect(loading()).toBe(true);
+    // Stale generation settlement must not clear the newer request's tracking
+    // or double-invoke cleanup.
+    first.resolve('old');
+    await original;
+    expect(loading()).toBe(true);
+    expect(settled).toEqual(['k']);
+    second.resolve('new');
+    await replacement;
+    expect(loading()).toBe(false);
+    expect(settled).toEqual(['k', 'k']);
+  });
 });

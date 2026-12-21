@@ -10,6 +10,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ListPane from '@/components/container/ListPane.vue';
+import { useListLoadState } from '@/composables/list-load-state';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
 import { filterSecrets, useConnectionsStore, useSettingsStore } from '@/stores';
@@ -31,9 +32,12 @@ const secrets = computed(() => settings.secrets);
 const total = computed(() => secrets.value.length);
 const loadError = computed(() => settings.secretsError?.message ?? null);
 const loading = computed(() => settings.secretsLoading);
-const loadingFirst = computed(
-  () => (loading.value || !settings.secretsLoaded) && total.value === 0 && !loadError.value,
-);
+const { initialLoading: loadingFirst } = useListLoadState({
+  loaded: () => settings.secretsLoaded,
+  loading: () => settings.secretsLoading,
+  error: () => loadError.value,
+  count: () => total.value,
+});
 
 const filtered = computed<SecretDTO[]>(() => {
   const term = search.value;
@@ -155,19 +159,6 @@ function retry(): void {
     </template>
 
     <template #search>
-      <UInput
-        data-connections-search="secret"
-        :model-value="search"
-        type="search"
-        placeholder="Search secrets"
-        aria-label="Search secrets"
-        class="w-full"
-        :ui="{ base: 'min-h-11' }"
-        @update:model-value="onSearch"
-      />
-    </template>
-
-    <template #filters>
       <div class="flex min-w-0 flex-col gap-2">
         <UAlert
           v-if="loadError"
@@ -189,15 +180,27 @@ function retry(): void {
              class="min-h-11 min-w-11"/>
           </template>
         </UAlert>
-        <USelect
-          data-connections-filter="secret"
-          :items="filterItems"
-          :model-value="filterModel"
-          aria-label="Filter secrets by account"
-          size="xs"
-          class="min-h-11 w-full"
-          @update:model-value="onFilter"
-        />
+        <div class="flex min-w-0 items-center gap-2">
+          <UInput
+            data-connections-search="secret"
+            :model-value="search"
+            type="search"
+            placeholder="Search secrets"
+            aria-label="Search secrets"
+            class="min-w-0 flex-1"
+            :ui="{ base: 'min-h-11' }"
+            @update:model-value="onSearch"
+          />
+          <USelect
+            data-connections-filter="secret"
+            :items="filterItems"
+            :model-value="filterModel"
+            aria-label="Filter secrets by account"
+            size="xs"
+            class="min-h-11 w-32 shrink-0"
+            @update:model-value="onFilter"
+          />
+        </div>
       </div>
     </template>
 

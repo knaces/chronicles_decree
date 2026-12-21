@@ -11,12 +11,14 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ChatWorkspace from '@/components/chat/ChatWorkspace.vue';
 import ChatComposerSkeleton from '@/components/chat/ChatComposerSkeleton.vue';
-import { useChatStore, useChatWorkspaceStore } from '@/stores';
+import { resolveWorkerBootError, useChatStore, useChatWorkspaceStore, useSessionStore } from '@/stores';
+import type { UiError } from '@/stores';
 
 const route = useRoute();
 const router = useRouter();
 const chat = useChatStore();
 const workspace = useChatWorkspaceStore();
+const session = useSessionStore();
 
 const rawId = route.params?.id;
 const routeId = Array.isArray(rawId) ? rawId[0] : rawId;
@@ -36,11 +38,21 @@ onBeforeUnmount(() => {
   workspace.bindChat(null);
 });
 
-const initialLoading = computed(() => Boolean(chat.loading) && !chat.chat);
-const openError = computed(() => {
-  if (chat.loading || chat.chat) return null;
+const workerError = computed<UiError | null>(() => resolveWorkerBootError(session));
+const initialLoading = computed(
+  () => Boolean(chat.loading) && !chat.chat && workerError.value === null,
+);
+const openError = computed<UiError | null>(() => {
+  if (chat.chat) return null;
+  // A worker/boot liveness error resolves the initial skeleton to an inline
+  // error + Retry even while a stuck open promise leaves chat.loading true.
+  if (workerError.value) return chat.error ?? workerError.value;
+  if (chat.loading) return null;
   return chat.error ?? null;
 });
+const openErrorTitle = computed(() =>
+  workerError.value && !chat.error ? 'Chat unavailable' : 'Could not open this chat',
+);
 
 function retryOpen(): void {
   if (!ownedId) return;
@@ -112,7 +124,7 @@ function closeChat(): void {
       <UAlert
         color="error"
         variant="subtle"
-        title="Could not open this chat"
+        :title="openErrorTitle"
         role="alert"
         class="w-full max-w-lg"
         data-chat-open-error
@@ -120,6 +132,9 @@ function closeChat(): void {
         <template #description>
           <div class="flex flex-col gap-1">
             <span>{{ openError.message }}</span>
+            <span v-if="openError.code" class="text-meta text-muted">
+              Code: {{ openError.code }}
+            </span>
             <span v-if="openError.requestId" class="text-meta text-muted">
               Request ID: {{ openError.requestId }}
             </span>
@@ -131,7 +146,7 @@ function closeChat(): void {
             color="primary"
             variant="soft"
             size="sm"
-            :loading="Boolean(chat.loading)"
+            :loading="Boolean(chat.loading) && !workerError"
             data-chat-retry
             @click="retryOpen"
           />

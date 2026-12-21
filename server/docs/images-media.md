@@ -59,7 +59,3 @@
 - **D-113 static host/links:** public/static image hosting and shareable links; byte delivery routes already keep stable URL contracts (private cache).
 - **D-134 textgen piggyback:** derive the prompt-writing call from the chat payload prefix without sharing response ids unless the payload is truly shared.
 - **D-005 audio assets** share the media store (`audio/<chat>/...`).
-
-## Dropped legacy
-
-- Full-row read-modify-write update paths from finish/cancel/error; separate position domains without rebalance; blocking WaitJob entity routes; dual writers to image rows.

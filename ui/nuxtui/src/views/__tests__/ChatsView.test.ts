@@ -7,6 +7,7 @@ import type { Chat } from '@/contracts/wire.generated';
 
 const mocks = vi.hoisted(() => ({
   chats: null as any,
+  session: null as any,
   push: vi.fn(async () => undefined),
   narrow: false,
 }));
@@ -23,6 +24,7 @@ vi.mock('@vueuse/core', async (importOriginal) => {
 
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
+  const { resolveWorkerBootError } = await import('@/stores/helpers');
   const chats = reactive({
     chats: [] as Chat[],
     loading: false,
@@ -44,8 +46,16 @@ vi.mock('@/stores', async () => {
     clearError: vi.fn(),
     init: vi.fn(),
   });
+  const session = reactive({
+    state: 'authenticated',
+    statusError: null as any,
+    error: null as any,
+    bootFailure: null as any,
+    workerError: null as any,
+  });
   mocks.chats = chats;
-  return { useChatsStore: () => chats };
+  mocks.session = session;
+  return { useChatsStore: () => chats, useSessionStore: () => session, resolveWorkerBootError };
 });
 
 import ChatsView from '@/views/ChatsView.vue';
@@ -99,6 +109,11 @@ beforeEach(() => {
   mocks.chats.recordLastChat.mockReset();
   mocks.chats.init.mockReset();
   mocks.chats.refresh.mockReset();
+  mocks.session.state = 'authenticated';
+  mocks.session.statusError = null;
+  mocks.session.error = null;
+  mocks.session.bootFailure = null;
+  mocks.session.workerError = null;
 });
 
 afterEach(() => {
@@ -188,5 +203,45 @@ describe('ChatsView responsive table', () => {
     expect(skeletonId.classes()).toContain('md:block');
     expect(skeletonUpdated.classes()).toContain('hidden');
     expect(skeletonUpdated.classes()).toContain('md:block');
+  });
+
+  it('turns a worker/boot error into an inline error with Retry instead of an infinite loading skeleton', async () => {
+    mocks.chats.chats = [];
+    mocks.chats.loading = true;
+    mocks.chats.initialized = false;
+    mocks.session.state = 'error';
+    mocks.session.statusError = {
+      message: 'Sync worker boot timed out',
+      code: 'boot_timeout',
+    };
+    const app = mountView();
+    await settle();
+
+    expect(app.find('[data-chats-loading]').exists()).toBe(false);
+    const alert = app.find('[data-chats-error]');
+    expect(alert.exists()).toBe(true);
+    expect(alert.attributes('role')).toBe('alert');
+    expect(alert.text()).toContain('Sync worker boot timed out');
+    expect(alert.text()).toContain('Code: boot_timeout');
+    const retry = alert.findAll('button').find((button) => button.text().includes('Retry'));
+    expect(retry).toBeDefined();
+    await retry!.trigger('click');
+    await settle();
+    expect(mocks.chats.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('surfaces a client worker_unavailable status even when chats are still loading and uninitialized', async () => {
+    mocks.chats.chats = [];
+    mocks.chats.loading = true;
+    mocks.chats.initialized = false;
+    mocks.session.state = 'error';
+    mocks.session.statusError = {
+      message: 'Sync worker is not responding. Retry to reconnect.',
+      code: 'worker_unavailable',
+    };
+    const app = mountView();
+    await settle();
+    expect(app.find('[data-chats-loading]').exists()).toBe(false);
+    expect(app.find('[data-chats-error]').text()).toContain('worker_unavailable');
   });
 });
