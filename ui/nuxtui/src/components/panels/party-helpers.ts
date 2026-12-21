@@ -596,17 +596,6 @@ export function validatePartySettingsDraft(
 
 // --- Display / option helpers ----------------------------------------------
 
-/** Up to two uppercase initials from a name; '?' when blank. */
-export function initialsForName(name: string | null | undefined): string {
-  const text = typeof name === 'string' ? name.trim() : '';
-  if (text.length === 0) return '?';
-  const words = text.split(/\s+/).filter((word) => word.length > 0);
-  const first = Array.from(words[0] ?? '')[0] ?? '';
-  const second = words.length > 1 ? (Array.from(words[1] ?? '')[0] ?? '') : '';
-  const initials = `${first}${second}`.toUpperCase();
-  return initials.length > 0 ? initials : '?';
-}
-
 /** Character sheet display label: display_name, else name, else id. */
 export function characterLabel(
   character: { id: string; name?: string | null; display_name?: string | null } | null | undefined,

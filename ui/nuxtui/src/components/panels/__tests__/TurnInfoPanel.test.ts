@@ -247,6 +247,32 @@ describe('TurnInfoPanel chat binding and context loading', () => {
     expect(prefixed.find('[data-turn-info-context-empty]').exists()).toBe(true);
   });
 
+  it('retries the context load for the open chat when a foreign in-flight load settles', async () => {
+    // The panel is open on chat B while an in-flight load belongs to chat A.
+    mocks.chat.contextLoading = true;
+    const app = mountPanel({ surfaceId: 'chat.turn-info', chatId: 'chat-b', turn: 2 });
+    await flush();
+    expect(mocks.chat.loadContextPreview).not.toHaveBeenCalled();
+
+    // Chat A's load settles: loading flips false with a chat-A preview stored.
+    mocks.chat.contextLoading = false;
+    mocks.chat.contextPreview = makeContextPreview({ chat_id: 'chat-a' });
+    await flush();
+    // The mismatch is now detectable, so chat B's load dispatches automatically.
+    expect(mocks.chat.loadContextPreview).toHaveBeenCalledTimes(1);
+    expect(mocks.chat.loadContextPreview).toHaveBeenCalledWith('chat-b');
+
+    // Settling our own dispatch for chat B must not re-dispatch (no loop).
+    mocks.chat.loadContextPreview.mockClear();
+    mocks.chat.contextLoading = true;
+    mocks.chat.contextPreview = makeContextPreview({ chat_id: 'chat-b' });
+    await flush();
+    mocks.chat.contextLoading = false;
+    await flush();
+    expect(mocks.chat.loadContextPreview).not.toHaveBeenCalled();
+    app.unmount();
+  });
+
   it('shows the open-chat hint and no controls when no chat resolves', async () => {
     mocks.chat.activeChatId = null;
     mocks.chat.turns = [];

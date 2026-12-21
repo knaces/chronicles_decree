@@ -26,7 +26,7 @@ import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { icons } from '@/design/icons';
 import { useLibraryStore } from '@/stores';
 import type { EntityMediaAssetResponse } from '@/contracts/wire.generated';
-import { initials } from '@/components/chat/helpers';
+import { initials } from '@/shared/initials';
 import {
   GALLERY_ACCEPT_ATTR,
   GALLERY_ACCEPTED_LABEL,

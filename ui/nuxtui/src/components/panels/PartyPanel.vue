@@ -24,6 +24,7 @@ import { usePanelSurfaceActive } from '@/composables/panel-surface-active';
 import { isInteractiveTarget, shortcutBlocked } from '@/app/hotkeys';
 import type { ChatSettings, Party, Sheet } from '@/contracts/wire.generated';
 import { icons } from '@/design/icons';
+import { initials } from '@/shared/initials';
 import type { SurfaceContext } from '@/surfaces/types';
 import { toUiError, useChatStore, useCollectionsStore, useSettingsStore } from '@/stores';
 import { cloneValue } from '@/stores/helpers';
@@ -50,7 +51,6 @@ import {
   declaredToggleNames,
   emptyPartyDraft,
   emptyPartySettingsDraft,
-  initialsForName,
   partyDraftDirty,
   partyRevision,
   partySettingsDirty,
@@ -263,9 +263,9 @@ const userCharacterText = computed(() => {
 
 const userInitials = computed(() => {
   const name = draftParty.value.user.name.trim();
-  if (name) return initialsForName(name);
+  if (name) return initials(name);
   const character = characterFor(draftParty.value.user.characterId);
-  return initialsForName(character ? characterLabel(character) : '');
+  return initials(character ? characterLabel(character) : '');
 });
 
 function memberCharacterText(member: PartyDraftMember): string {
@@ -285,9 +285,9 @@ function memberDisplayLabel(member: PartyDraftMember): string {
 
 function memberInitials(member: PartyDraftMember): string {
   const name = member.name.trim();
-  if (name) return initialsForName(name);
+  if (name) return initials(name);
   const character = characterFor(member.characterId);
-  return initialsForName(character ? characterLabel(character) : '');
+  return initials(character ? characterLabel(character) : '');
 }
 
 function toggleStateLabel(toggle: PartyDraftToggle): string {

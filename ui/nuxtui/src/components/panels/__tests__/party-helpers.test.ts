@@ -30,7 +30,6 @@ import {
   createMemberFromCharacter,
   declaredToggleNames,
   emptyPartyDraft,
-  initialsForName,
   parseTriggerToken,
   partyDraftDirty,
   partyRevision,
@@ -39,6 +38,7 @@ import {
   validatePartySettingsDraft,
   validateTriggerToken,
 } from '../party-helpers';
+import { initials } from '@/shared/initials';
 import type {
   PartyDraft,
   PartyDraftMember,
@@ -723,13 +723,14 @@ describe('display and option helpers', () => {
     }
   });
 
-  it('computes initials from names with a blank fallback', () => {
-    expect(initialsForName('')).toBe('?');
-    expect(initialsForName('   ')).toBe('?');
-    expect(initialsForName(null)).toBe('?');
-    expect(initialsForName('Mira')).toBe('M');
-    expect(initialsForName('mira prime')).toBe('MP');
-    expect(initialsForName('  The   Great   Mira ')).toBe('TG');
+  it('derives roster initials through the shared unicode-safe owner', () => {
+    // PartyPanel renders the same person as chat rows via `@/shared/initials`.
+    expect(initials('')).toBe('?');
+    expect(initials('   ')).toBe('?');
+    expect(initials(null)).toBe('?');
+    expect(initials('Mira')).toBe('MI');
+    expect(initials('mira prime')).toBe('MP');
+    expect(initials('  The   Great   Mira ')).toBe('TG');
   });
 
   it('builds connection select items with the inherit sentinel and unavailable fallback', () => {

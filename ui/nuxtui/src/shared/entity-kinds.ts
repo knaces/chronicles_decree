@@ -236,14 +236,6 @@ export function isLibraryEntityKind(value: unknown): value is LibraryEntityKind 
   return typeof value === 'string' && RECORD_KIND_SET.has(value);
 }
 
-export function isEntityOwnerKind(value: unknown): value is EntityOwnerKind {
-  return value === 'universe' || value === 'character';
-}
-
-export function isEntityImageKind(value: unknown): value is EntityImageKind {
-  return value === 'character' || value === 'universe';
-}
-
 export function entityKindForViewKind(viewKind: LibraryViewKind): LibraryEntityKind {
   return ENTITY_KIND_BY_VIEW_KIND[viewKind];
 }
@@ -254,10 +246,6 @@ export function viewKindForEntityKind(entityKind: LibraryEntityKind): LibraryVie
 
 export function collectionKindForViewKind(viewKind: LibraryViewKind): CollectionKind {
   return COLLECTION_KIND_BY_VIEW_KIND[viewKind];
-}
-
-export function viewKindForCollectionKind(collectionKind: CollectionKind): LibraryViewKind {
-  return VIEW_KIND_BY_COLLECTION_KIND[collectionKind];
 }
 
 export function entityKindForCollectionKind(collectionKind: CollectionKind): LibraryEntityKind {

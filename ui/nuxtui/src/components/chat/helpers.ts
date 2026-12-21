@@ -5,6 +5,7 @@
 import type { ImageRow, Row } from '@/stores/types';
 import type { LiveStageVM, RowOrigin, RowRole, TurnVM } from '@/stores/chat-core';
 import { jsonEqual } from '@/stores/helpers';
+import { initials } from '@/shared/initials';
 
 /**
  * Module-stable empty parts list for the vendor UChatMessage `:parts` required
@@ -30,15 +31,9 @@ export function speakerName(row: Pick<Row, 'author' | 'role' | 'member_id'>): st
   return 'Assistant';
 }
 
-export function initials(name: string): string {
-  const cleaned = (name ?? '').trim();
-  if (!cleaned) return '?';
-  const words = cleaned.split(/\s+/).filter(Boolean);
-  if (words.length >= 2) {
-    return `${(words[0] ?? '').charAt(0)}${(words[1] ?? '').charAt(0)}`.toUpperCase();
-  }
-  return cleaned.slice(0, 2).toUpperCase();
-}
+// Initials owner lives in `@/shared/initials`; re-exported so chat row/stage
+// call sites keep their import path stable.
+export { initials } from '@/shared/initials';
 
 export interface AvatarVM {
   initials: string;
@@ -471,14 +466,4 @@ export function compareConfirmCounts(
   }
   if (changes.length === 0) return null;
   return `The turn changed since this dialog opened (${changes.join(', ')}). Nothing was sent; review the new counts and confirm again.`;
-}
-
-/** Format elapsed milliseconds as a compact human duration. */
-export function formatElapsed(ms: number): string {
-  if (!Number.isFinite(ms) || ms < 0) return '0s';
-  const totalSeconds = Math.floor(ms / 1000);
-  if (totalSeconds < 60) return `${totalSeconds}s`;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}m ${seconds}s`;
 }

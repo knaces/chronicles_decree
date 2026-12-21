@@ -114,14 +114,26 @@ function ensureContextLoaded(id: string | null): void {
     return;
   }
   if (contextRequestedFor === id) return;
-  contextRequestedFor = id;
-  if (chat.contextPreview?.chat_id === id) return;
-  // openChat/resync already load the active chat preview; wait for it.
+  if (chat.contextPreview?.chat_id === id) {
+    contextRequestedFor = id;
+    return;
+  }
+  // openChat/resync may already load the active chat preview; while that load
+  // is in flight, wait WITHOUT claiming this chat as requested so a load that
+  // belongs to a different chat does not starve this one. The settle watcher
+  // below re-invokes once loading finishes.
   if (chat.contextLoading === true) return;
+  contextRequestedFor = id;
   void chat.loadContextPreview(id);
 }
 
 watch(chatId, (id) => ensureContextLoaded(id), { immediate: true });
+watch(
+  () => chat.contextLoading,
+  (loading) => {
+    if (!loading) ensureContextLoaded(chatId.value);
+  },
+);
 
 function refreshContext(): void {
   const id = chatId.value;
