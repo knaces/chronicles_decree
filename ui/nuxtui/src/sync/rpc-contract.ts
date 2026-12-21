@@ -40,6 +40,7 @@ export const RPC_METHOD_IDS = [
   'auth.stepUp',
   'boot.status',
   'chats.branch',
+  'chats.cacheIntent',
   'chats.commands.run',
   'chats.context.get',
   'chats.create',

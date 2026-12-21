@@ -25,19 +25,30 @@ const LiteLLMSource = "https://raw.githubusercontent.com/BerriAI/litellm/main/mo
 // DefaultTTL is the cache freshness window.
 const DefaultTTL = 24 * time.Hour
 
+// CacheVersion bumps whenever the persisted Entry shape changes so stale
+// caches are dropped instead of decoded with the old shape.
 const (
-	cacheVersion         = 1
+	CacheVersion         = 2
 	upstreamCacheVersion = 2
 )
 
-// Entry is the normalized subset of one LiteLLM catalog row.
+// Entry is the normalized subset of one LiteLLM catalog row. Typed cache
+// pricing fields are lifted from Raw using the LiteLLM key names; they are
+// presence-aware pointers: nil means absent/zero/malformed -> unknown, never
+// a fabricated price. Raw always stays intact.
 type Entry struct {
 	Provider      string         `json:"provider,omitempty"`
 	Model         string         `json:"model,omitempty"`
 	ContextWindow int64          `json:"context_window,omitempty"`
 	MaxOutput     int64          `json:"max_output,omitempty"`
 	Capabilities  []string       `json:"capabilities,omitempty"`
-	Raw           map[string]any `json:"raw,omitempty"`
+
+	InputCostPerToken            *float64 `json:"input_cost_per_token,omitempty"`
+	OutputCostPerToken           *float64 `json:"output_cost_per_token,omitempty"`
+	CacheReadInputTokenCost      *float64 `json:"cache_read_input_token_cost,omitempty"`
+	CacheCreationInputTokenCost  *float64 `json:"cache_creation_input_token_cost,omitempty"`
+	SupportsPromptCaching        *bool    `json:"supports_prompt_caching,omitempty"`
+	Raw                          map[string]any `json:"raw,omitempty"`
 }
 
 // Status is the UI-facing catalog cache state.
@@ -302,7 +313,7 @@ func parseCatalog(raw []byte) (map[string]Entry, error) {
 		if ctxWindow == 0 && maxOut == 0 && costIn == 0 && costOut == 0 && len(capabilities) == 0 {
 			continue
 		}
-		normalized[strings.ToLower(modelKey)] = Entry{
+		entry := Entry{
 			Provider:      provider,
 			Model:         model,
 			ContextWindow: ctxWindow,
@@ -310,8 +321,51 @@ func parseCatalog(raw []byte) (map[string]Entry, error) {
 			Capabilities:  capabilities,
 			Raw:           row,
 		}
+		derivePricing(&entry)
+		normalized[strings.ToLower(modelKey)] = entry
 	}
 	return normalized, nil
+}
+
+// derivePricing fills the typed cache pricing fields from the raw LiteLLM
+// row. String-encoded numbers are tolerated; absent/zero/malformed values
+// stay unknown (nil). Raw itself is never modified.
+func derivePricing(entry *Entry) {
+	if entry == nil || entry.Raw == nil {
+		return
+	}
+	row := entry.Raw
+	entry.InputCostPerToken = positiveFloatPtr(row, "input_cost_per_token")
+	entry.OutputCostPerToken = positiveFloatPtr(row, "output_cost_per_token")
+	entry.CacheReadInputTokenCost = positiveFloatPtr(row, "cache_read_input_token_cost")
+	entry.CacheCreationInputTokenCost = positiveFloatPtr(row, "cache_creation_input_token_cost")
+	entry.SupportsPromptCaching = boolPtrField(row, "supports_prompt_caching")
+}
+
+// positiveFloatPtr returns the parsed value only when it is present and
+// strictly positive; absent, zero, and malformed values are unknown.
+func positiveFloatPtr(row map[string]any, key string) *float64 {
+	if _, ok := row[key]; !ok || row[key] == nil {
+		return nil
+	}
+	f := floatField(row, key)
+	if f <= 0 {
+		return nil
+	}
+	return &f
+}
+
+// boolPtrField returns the parsed bool only when the key holds a JSON bool;
+// absent or non-bool values are unknown.
+func boolPtrField(row map[string]any, key string) *bool {
+	value, ok := row[key]
+	if !ok || value == nil {
+		return nil
+	}
+	if b, ok := value.(bool); ok {
+		return &b
+	}
+	return nil
 }
 
 func stringField(row map[string]any, key string) string {
@@ -389,14 +443,26 @@ func int64Field(row map[string]any, key string) int64 {
 // provider/model key, exact model key, then base model (suffix stripped)
 // before prefixed variants.
 func (s *Service) Lookup(provider, model string) (Entry, bool) {
+	return s.lookupByCandidates(lookupCandidates(provider, model))
+}
+
+// LookupHint resolves one model using a caller-supplied provider hint slug
+// (for example a reference profile's catalog_providers entry) in place of the
+// connection protocol, so provider-namespaced catalog rows match when the
+// protocol is generic. Candidate precedence mirrors Lookup: hint/model, model,
+// base model, hint/base.
+func (s *Service) LookupHint(hint, model string) (Entry, bool) {
+	return s.lookupByCandidates(lookupCandidates(hint, model))
+}
+
+// lookupCandidates builds the ordered lookup keys for one provider slug and
+// model (exact provider/model, model, base before suffix, provider/base).
+func lookupCandidates(provider, model string) []string {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	model = strings.ToLower(strings.TrimSpace(model))
 	if model == "" {
-		return Entry{}, false
+		return nil
 	}
-	s.mu.RLock()
-	models := s.models
-	s.mu.RUnlock()
 	candidates := make([]string, 0, 4)
 	if provider != "" {
 		candidates = append(candidates, provider+"/"+model)
@@ -412,6 +478,13 @@ func (s *Service) Lookup(provider, model string) (Entry, bool) {
 			candidates = append(candidates, provider+"/"+base)
 		}
 	}
+	return candidates
+}
+
+func (s *Service) lookupByCandidates(candidates []string) (Entry, bool) {
+	s.mu.RLock()
+	models := s.models
+	s.mu.RUnlock()
 	seen := make(map[string]bool, len(candidates))
 	for _, key := range candidates {
 		if seen[key] {
@@ -455,12 +528,20 @@ func (s *Service) loadCache() {
 		return
 	}
 	var cached cacheFile
-	if err := json.Unmarshal(raw, &cached); err != nil || cached.Version != cacheVersion {
+	if err := json.Unmarshal(raw, &cached); err != nil || cached.Version != CacheVersion {
 		return
 	}
 	models := cached.Models
 	if models == nil {
 		models = map[string]Entry{}
+	}
+	// Derive typed pricing from the stored raw rows on load so cache files
+	// written before/without typed fields still carry them.
+	for key, entry := range models {
+		if entry.Raw != nil {
+			derivePricing(&entry)
+			models[key] = entry
+		}
 	}
 	s.models = models
 	if cached.FetchedAt > 0 {
@@ -473,7 +554,7 @@ func (s *Service) writeCache(models map[string]Entry, source string, fetchedAt t
 		return err
 	}
 	raw, err := json.MarshalIndent(cacheFile{
-		Version:   cacheVersion,
+		Version:   CacheVersion,
 		Source:    source,
 		FetchedAt: fetchedAt.Unix(),
 		Models:    models,

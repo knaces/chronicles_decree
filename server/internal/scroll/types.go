@@ -9,6 +9,7 @@ import (
 	"context"
 	"strings"
 
+	"chronicles-decree/server/internal/cachekeep"
 	"chronicles-decree/server/internal/lore"
 	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/regex"
@@ -401,12 +402,18 @@ type ScrollBudgetConfig struct {
 	RampMax            int          `json:"ramp_max,omitempty"`
 }
 
-// ScrollCacheConfig is the connection-scroll lifecycle/cache block.
+// ScrollCacheConfig is the connection-scroll lifecycle/cache block. Scroll
+// owns the strict config shape only: billing_mode/keepalive/override are
+// carried through unchanged for the cachekeep policy layer, which interprets
+// them; scroll never branches on these fields.
 type ScrollCacheConfig struct {
-	TTLSeconds         int    `json:"ttl_secs,omitempty"`
-	DeathSeconds       int    `json:"death_secs,omitempty"`
-	PreviousResponseID string `json:"previous_response_id,omitempty"` // auto|on|off
-	PromptCacheKey     string `json:"prompt_cache_key,omitempty"`     // auto|on|off
+	TTLSeconds         int                   `json:"ttl_secs,omitempty"`
+	DeathSeconds       int                   `json:"death_secs,omitempty"`
+	PreviousResponseID string                `json:"previous_response_id,omitempty"` // auto|on|off
+	PromptCacheKey     string                `json:"prompt_cache_key,omitempty"`     // auto|on|off
+	BillingMode        cachekeep.BillingMode `json:"billing_mode,omitempty"`         // payg|subscription
+	Keepalive          cachekeep.Keepalive   `json:"keepalive,omitempty"`            // auto|off
+	Override           *cachekeep.Override   `json:"override,omitempty"`
 }
 
 // ConnectionSnapshot is the resolved W2 connection snapshot consumed by scroll.
@@ -610,10 +617,46 @@ type PullRequest struct {
 	Preview bool
 }
 
+// WarmSnapshot is a read-only view of one entry's cache state plus the prefix
+// the next pull would emit. It never mutates entries, clocks, chains, or
+// rebuild state. PrefixMatched reports that the predicted prefix hash equals
+// the entry's stored prefix hash (the provider cache still aligns with it).
+type WarmSnapshot struct {
+	EntryKey            EntryKey
+	Exists              bool
+	Built               bool
+	Dirty               bool
+	Expired             bool
+	PrefixMatched       bool
+	Cold                bool
+	UnstableReason      string
+	LastCacheActivityAt int64
+	StoredPrefixHash    string
+	PrefixHash          string
+	PromptCacheKey      string
+	BaseBlocks          []Block
+	PrefixBlocks        []Block
+	BaseTokens          int
+	PrefixTokens        int
+	ProfileKind         ProfileKind
+	Surface             string
+	ScopeID             string
+	Rules               RenderRules
+}
+
 // Engine is the per-space scroll engine contract consumed by W4/W5/previews.
 type Engine interface {
 	Pull(ctx context.Context, source PromptSource, req PullRequest) (Payload, error)
 	Preview(ctx context.Context, source PromptSource, req PullRequest) (Payload, error)
+	// WarmSnapshot reports one entry's cache state and predicted prefix
+	// without mutating the engine.
+	WarmSnapshot(ctx context.Context, source PromptSource, req PullRequest) (WarmSnapshot, error)
+	// TouchCacheWarm refreshes the cache activity clocks of an entry whose
+	// prefix hash still matches.
+	TouchCacheWarm(key EntryKey, expectedPrefixHash string, now int64) bool
+	// MarkCacheCold clears the response chain and marks an entry for the next
+	// pull's normal rebuild.
+	MarkCacheCold(key EntryKey, expectedPrefixHash string, now int64) bool
 	ApplyChange(ctx context.Context, change Change)
 	ForgetChat(chatID string)
 	EntryCount() int

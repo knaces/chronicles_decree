@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -151,7 +152,7 @@ func TestLookupPrecedenceAndCorruptCache(t *testing.T) {
 		"acme/variant":            {ContextWindow: 8},
 		"openrouter/acme/variant": {ContextWindow: 9},
 	}
-	raw, err := json.Marshal(cacheFile{Version: cacheVersion, Source: "test", FetchedAt: 1, Models: models})
+	raw, err := json.Marshal(cacheFile{Version: CacheVersion, Source: "test", FetchedAt: 1, Models: models})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,6 +331,189 @@ func TestUpstreamCatalogSingleFlight(t *testing.T) {
 	}
 	if got := fetches.Load(); got != 1 {
 		t.Fatalf("concurrent fetches = %d, want 1", got)
+	}
+}
+
+func TestTypedPricingExtraction(t *testing.T) {
+	t.Parallel()
+	raw := []byte(`{
+	  "m/full": {
+	    "litellm_provider": "prov",
+	    "mode": "chat",
+	    "input_cost_per_token": 0.0000015,
+	    "output_cost_per_token": 0.000006,
+	    "cache_read_input_token_cost": 1.5e-7,
+	    "cache_creation_input_token_cost": 0.0000019,
+	    "supports_prompt_caching": true
+	  },
+	  "m/strings": {
+	    "litellm_provider": "prov",
+	    "mode": "chat",
+	    "input_cost_per_token": "0.5",
+	    "cache_read_input_token_cost": "0.05",
+	    "supports_prompt_caching": false
+	  },
+	  "m/zero": {
+	    "litellm_provider": "prov",
+	    "mode": "chat",
+	    "input_cost_per_token": 0,
+	    "cache_read_input_token_cost": 0
+	  },
+	  "m/bad": {
+	    "litellm_provider": "prov",
+	    "mode": "chat",
+	    "input_cost_per_token": "not a number",
+	    "cache_read_input_token_cost": [],
+	    "supports_prompt_caching": "yes"
+	  },
+	  "m/absent": {"litellm_provider": "prov", "mode": "chat"}
+	}`)
+	entries, err := parseCatalog(raw)
+	if err != nil {
+		t.Fatalf("parseCatalog: %v", err)
+	}
+	assertNil := func(name string, v any) {
+		t.Helper()
+		rv := reflect.ValueOf(v)
+		if !(v == nil || (rv.Kind() == reflect.Pointer && rv.IsNil())) {
+			t.Fatalf("%s: expected unknown (nil), got %v", name, v)
+		}
+	}
+	full := entries["m/full"]
+	if full.InputCostPerToken == nil || *full.InputCostPerToken != 0.0000015 {
+		t.Fatalf("full input = %v", full.InputCostPerToken)
+	}
+	if full.CacheReadInputTokenCost == nil || *full.CacheReadInputTokenCost != 1.5e-7 {
+		t.Fatalf("full cache read = %v", full.CacheReadInputTokenCost)
+	}
+	if full.CacheCreationInputTokenCost == nil || *full.CacheCreationInputTokenCost != 0.0000019 {
+		t.Fatalf("full cache creation = %v", full.CacheCreationInputTokenCost)
+	}
+	if full.SupportsPromptCaching == nil || !*full.SupportsPromptCaching {
+		t.Fatalf("full supports_prompt_caching = %v", full.SupportsPromptCaching)
+	}
+	if full.Raw == nil || full.Raw["mode"] != "chat" {
+		t.Fatalf("full raw lost: %+v", full.Raw)
+	}
+
+	strs := entries["m/strings"]
+	if strs.InputCostPerToken == nil || *strs.InputCostPerToken != 0.5 {
+		t.Fatalf("string input = %v", strs.InputCostPerToken)
+	}
+	if strs.CacheReadInputTokenCost == nil || *strs.CacheReadInputTokenCost != 0.05 {
+		t.Fatalf("string cache read = %v", strs.CacheReadInputTokenCost)
+	}
+	if strs.SupportsPromptCaching == nil || *strs.SupportsPromptCaching {
+		t.Fatalf("string supports_prompt_caching = %v", strs.SupportsPromptCaching)
+	}
+	zero := entries["m/zero"]
+	assertNil("zero input", zero.InputCostPerToken)
+	assertNil("zero cache read", zero.CacheReadInputTokenCost)
+	bad := entries["m/bad"]
+	assertNil("malformed input", bad.InputCostPerToken)
+	assertNil("malformed cache read", bad.CacheReadInputTokenCost)
+	assertNil("malformed supports_prompt_caching", bad.SupportsPromptCaching)
+	absent := entries["m/absent"]
+	assertNil("absent input", absent.InputCostPerToken)
+	assertNil("absent cache read", absent.CacheReadInputTokenCost)
+	assertNil("absent supports_prompt_caching", absent.SupportsPromptCaching)
+}
+
+func TestCacheReloadCarriesTypedFields(t *testing.T) {
+	t.Parallel()
+	var fetches int32
+	srv := newCatalogServer(t, &fetches, 0)
+	dir := t.TempDir()
+	svc := New(dir, srv.Client(), newFakeClock().Now)
+	svc.source = srv.URL
+	if err := svc.Refresh(context.Background()); err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+	reloaded := New(dir, srv.Client(), newFakeClock().Now)
+	entry, ok := reloaded.Lookup("openrouter", "openai/gpt-4o")
+	if !ok {
+		t.Fatal("reloaded entry missing")
+	}
+	if entry.InputCostPerToken == nil || *entry.InputCostPerToken != 0.0000025 {
+		t.Fatalf("reloaded input = %v", entry.InputCostPerToken)
+	}
+	if entry.OutputCostPerToken == nil || *entry.OutputCostPerToken != 0.00001 {
+		t.Fatalf("reloaded output = %v", entry.OutputCostPerToken)
+	}
+	if entry.CacheReadInputTokenCost != nil || entry.CacheCreationInputTokenCost != nil {
+		t.Fatalf("reloaded cache prices should stay unknown: %+v/%+v", entry.CacheReadInputTokenCost, entry.CacheCreationInputTokenCost)
+	}
+	if entry.SupportsPromptCaching != nil {
+		t.Fatalf("reloaded supports_prompt_caching = %v", entry.SupportsPromptCaching)
+	}
+	// A persisted cache file written before typed fields (older shape but
+	// same version with raw rows) still derives pricing from Raw on load.
+	models := map[string]Entry{"legacy/model": {
+		Provider: "legacy", Model: "model", Raw: map[string]any{
+			"input_cost_per_token": float64(3), "cache_read_input_token_cost": float64(1),
+		},
+	}}
+	buf, err := json.Marshal(cacheFile{Version: CacheVersion, Source: "test", FetchedAt: 1, Models: models})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := filepath.Join(dir, "cache", "modelinfo", "litellm.json")
+	if err := os.WriteFile(legacy, buf, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	derived := New(dir, srv.Client(), newFakeClock().Now)
+	entry, ok = derived.Lookup("legacy", "model")
+	if !ok || entry.InputCostPerToken == nil || *entry.InputCostPerToken != 3 {
+		t.Fatalf("derived entry = %+v ok=%v", entry, ok)
+	}
+	if entry.CacheReadInputTokenCost == nil || *entry.CacheReadInputTokenCost != 1 {
+		t.Fatalf("derived cache read = %v", entry.CacheReadInputTokenCost)
+	}
+}
+
+func TestLookupHintAndPrecedence(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cacheDir := filepath.Join(dir, "cache", "modelinfo")
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	models := map[string]Entry{
+		"hintvendor/model":    {Provider: "hintvendor", Model: "model", ContextWindow: 1},
+		"generic/model":       {Provider: "generic", Model: "model", ContextWindow: 2},
+		"model":               {ContextWindow: 3},
+		"hintvendor/variant":  {Provider: "hintvendor", Model: "variant", ContextWindow: 4},
+		"other/model:preview": {ContextWindow: 5},
+	}
+	raw, err := json.Marshal(cacheFile{Version: CacheVersion, Source: "test", FetchedAt: 1, Models: models})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cacheDir, "litellm.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(dir, nil, newFakeClock().Now)
+
+	// Existing precedence is unchanged.
+	if e, ok := svc.Lookup("generic", "model"); !ok || e.ContextWindow != 2 {
+		t.Fatalf("lookup generic/model = %+v %v", e, ok)
+	}
+	if e, ok := svc.Lookup("", "model"); !ok || e.ContextWindow != 3 {
+		t.Fatalf("lookup model = %+v %v", e, ok)
+	}
+	// Hint lookup prefers the hint-namespaced row when the protocol is
+	// generic and finds rows the generic provider name cannot.
+	if e, ok := svc.LookupHint("hintvendor", "model"); !ok || e.ContextWindow != 1 {
+		t.Fatalf("lookupHint hintvendor/model = %+v %v", e, ok)
+	}
+	if e, ok := svc.LookupHint("other", "model:preview"); !ok || e.ContextWindow != 5 {
+		t.Fatalf("lookupHint base before suffix = %+v %v", e, ok)
+	}
+	if _, ok := svc.LookupHint("", "model"); !ok {
+		t.Fatal("lookupHint falls back to bare model keys")
+	}
+	if _, ok := svc.LookupHint("missing", "nomodel"); ok {
+		t.Fatal("lookupHint matched a nonexistent row")
 	}
 }
 

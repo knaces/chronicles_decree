@@ -66,8 +66,13 @@ func TestGenerateDefaultsJSONSnapshot(t *testing.T) {
 	for i, cat := range snap.Catalogs {
 		ids[i] = cat.ID
 	}
-	if strings.Join(ids, ",") != "app,profile,scroll" {
+	if strings.Join(ids, ",") != "app,profile,scroll,cache" {
 		t.Fatalf("catalog ids = %v", ids)
+	}
+	for _, cat := range snap.Catalogs {
+		if cat.ID == "cache" && (cat.Version != "1" || cat.Values["fallback"] != "generic-memory") {
+			t.Fatalf("cache catalog = %q/%#v", cat.Version, cat.Values["fallback"])
+		}
 	}
 	if len(snap.ProfileSchema) == 0 || len(snap.ProfileUnits) == 0 {
 		t.Fatal("profile schema/units missing from snapshot")

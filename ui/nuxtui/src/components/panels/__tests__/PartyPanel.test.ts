@@ -342,7 +342,7 @@ describe('PartyPanel', () => {
 
     const cards = memberCards(wrapper);
     expect(cards).toHaveLength(2);
-    expect(cards[0]!.find('[data-party-avatar]').text()).toBe('M');
+    expect(cards[0]!.find('[data-party-avatar]').text()).toBe('MI');
     expect(cards[0]!.find('[data-party-member-role]').text()).toBe('Mira');
     expect(cards[0]!.findAll('[data-party-trigger-token]')).toHaveLength(1);
     expect((cards[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(

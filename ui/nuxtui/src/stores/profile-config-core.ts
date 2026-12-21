@@ -105,6 +105,16 @@ export const SCROLL_CACHE_MODE_OPTIONS: readonly ProfileFieldOption[] = [
   { label: 'Off', value: 'off' },
 ];
 
+export const SCROLL_CACHE_BILLING_MODE_OPTIONS: readonly ProfileFieldOption[] = [
+  { label: 'Pay as you go', value: 'payg' },
+  { label: 'Subscription / credit', value: 'subscription' },
+];
+
+export const SCROLL_CACHE_KEEPALIVE_OPTIONS: readonly ProfileFieldOption[] = [
+  { label: 'Auto', value: 'auto' },
+  { label: 'Off', value: 'off' },
+];
+
 export const BUDGET_SHARE_PATHS = [
   'scroll.connection.budget.shares.reserved',
   'scroll.connection.budget.shares.verbatim',
@@ -723,6 +733,24 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     label: 'Prompt cache key',
     control: 'select',
     options: SCROLL_CACHE_MODE_OPTIONS,
+  },
+  {
+    path: 'scroll.connection.cache.billing_mode',
+    tab: 'scroll',
+    section: 'Prompt cache',
+    label: 'Billing mode',
+    control: 'select',
+    options: SCROLL_CACHE_BILLING_MODE_OPTIONS,
+    help: 'Subscription/credit plans that bill cached tokens as full input disable keepalive/probes.',
+  },
+  {
+    path: 'scroll.connection.cache.keepalive',
+    tab: 'scroll',
+    section: 'Prompt cache',
+    label: 'Cache keepalive',
+    control: 'select',
+    options: SCROLL_CACHE_KEEPALIVE_OPTIONS,
+    help: 'Off sends no probe/refresh keepalive calls.',
   },
 
   // Compression tab -----------------------------------------------------------

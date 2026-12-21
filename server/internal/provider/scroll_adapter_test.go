@@ -158,6 +158,79 @@ func TestScrollConnectionSnapshotOverrideDecode(t *testing.T) {
 	}
 }
 
+func TestScrollConnectionSnapshotCacheKeepaliveFields(t *testing.T) {
+	// The strict connection decode accepts the cachekeep config fields
+	// (billing_mode/keepalive/override) and keeps rejecting unknown keys.
+	snap := provider.ConnectionSnapshot{
+		ID: "c", ProviderIdentityKey: "k",
+		Scroll: map[string]any{
+			"cache": map[string]any{
+				"ttl_secs":     float64(30),
+				"billing_mode": "subscription",
+				"keepalive":    "off",
+				"override": map[string]any{
+					"bands": []any{
+						map[string]any{"from_secs": float64(0), "until_secs": float64(240), "action": "none"},
+						map[string]any{"from_secs": float64(240), "action": "probe"},
+					},
+					"capabilities": map[string]any{"probe": true, "refresh": false, "probe_max_tokens": float64(1000)},
+					"pricing":      map[string]any{"input_cost_per_token": 0.000001, "cache_read_input_cost_per_token": 0.0000001},
+					"economics":    map[string]any{"min_refresh_discount": 0.5, "max_warm_cost_ratio": 2.0},
+				},
+			},
+		},
+	}
+	got, err := provider.ScrollConnectionSnapshot(snap, nil)
+	if err != nil {
+		t.Fatalf("ScrollConnectionSnapshot: %v", err)
+	}
+	c := got.Scroll.Cache
+	if c.BillingMode != "subscription" || c.Keepalive != "off" || c.Override == nil {
+		t.Fatalf("decoded cache = %+v", c)
+	}
+	if len(c.Override.Bands) != 2 || c.Override.Bands[1].FromSecs != 240 || c.Override.Bands[1].UntilSecs != nil ||
+		string(c.Override.Bands[1].Action) != "probe" {
+		t.Fatalf("decoded override bands = %+v", c.Override.Bands)
+	}
+	if c.Override.Capabilities == nil || c.Override.Capabilities.Probe == nil || !*c.Override.Capabilities.Probe ||
+		c.Override.Capabilities.ProbeMaxTokens == nil || *c.Override.Capabilities.ProbeMaxTokens != 1000 {
+		t.Fatalf("decoded override capabilities = %+v", c.Override.Capabilities)
+	}
+	if c.Override.Pricing == nil || c.Override.Pricing.InputCostPerToken == nil ||
+		*c.Override.Pricing.InputCostPerToken != 0.000001 ||
+		c.Override.Pricing.OutputCostPerToken != nil {
+		t.Fatalf("decoded override pricing = %+v", c.Override.Pricing)
+	}
+	if c.Override.Economics == nil || c.Override.Economics.MaxWarmCostRatio == nil ||
+		*c.Override.Economics.MaxWarmCostRatio != 2.0 {
+		t.Fatalf("decoded override economics = %+v", c.Override.Economics)
+	}
+}
+
+func TestScrollConnectionSnapshotCacheKeepaliveUnknownFields(t *testing.T) {
+	cases := []struct {
+		name   string
+		scroll map[string]any
+	}{
+		{"unknown cache field", map[string]any{"cache": map[string]any{"billing_mode": "payg", "bogus": 1}}},
+		{"unknown override field", map[string]any{"cache": map[string]any{"override": map[string]any{"bogus": 1}}}},
+		{"unknown override pricing field", map[string]any{"cache": map[string]any{"override": map[string]any{"pricing": map[string]any{"bogus": 1}}}}},
+		{"unknown override economics field", map[string]any{"cache": map[string]any{"override": map[string]any{"economics": map[string]any{"bogus": 1}}}}},
+		{"unknown override capabilities field", map[string]any{"cache": map[string]any{"override": map[string]any{"capabilities": map[string]any{"bogus": 1}}}}},
+		{"wrong billing_mode type", map[string]any{"cache": map[string]any{"billing_mode": 1}}},
+		{"wrong override type", map[string]any{"cache": map[string]any{"override": "deepseek-disk"}}},
+		{"wrong bands type", map[string]any{"cache": map[string]any{"override": map[string]any{"bands": "none"}}}},
+	}
+	for _, tc := range cases {
+		_, err := provider.ScrollConnectionSnapshot(provider.ConnectionSnapshot{
+			ID: "c", ProviderIdentityKey: "k", Scroll: tc.scroll,
+		}, nil)
+		if err == nil {
+			t.Fatalf("%s: err = nil, want decode error", tc.name)
+		}
+	}
+}
+
 func TestScrollConnectionSnapshotNilCounterAndIdentity(t *testing.T) {
 	snap := provider.ConnectionSnapshot{ID: "c", ProviderIdentityKey: "key"}
 	got, err := provider.ScrollConnectionSnapshot(snap, nil)

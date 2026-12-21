@@ -19,6 +19,7 @@ import AppContainer from '@/components/container/AppContainer.vue';
 import WindowDockButton from '@/components/container/WindowDockButton.vue';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import SurfaceHost from '@/surfaces/SurfaceHost.vue';
+import { useChatPresence } from '@/composables/use-chat-presence';
 import {
   buildWindowRecord,
   canHostSurface,
@@ -60,6 +61,10 @@ const unknownDescription = `Unknown surface "${surfaceId}". It is not present in
 // the pinned chat (same open/close-owned pattern as ChatView) so chat-bound
 // store reads work here; never retargets, and unmount closes only this chat.
 const ownedChatId = ctx.chatId && ctx.chatId.length > 0 ? ctx.chatId : '';
+
+// Presence detector for chat-bound popouts: document scope (this whole
+// window is the pinned chat surface), independent per-window id/reporting.
+useChatPresence(() => (definition && ownedChatId ? ownedChatId : null));
 let disposed = false;
 let ownedChatGeneration = 0;
 const chatDeleted = ref(false);

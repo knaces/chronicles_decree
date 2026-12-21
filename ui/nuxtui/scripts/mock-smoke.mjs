@@ -589,9 +589,11 @@ async function main() {
   check(
     'GET /defaults returns generated catalogs + provenance',
     defaults.status === 200 &&
-      defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll' &&
+      defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.provider === 'auto' &&
       defaults.body.configs.find((c) => c.id === 'profile').version === '8' &&
+      defaults.body.configs.find((c) => c.id === 'cache').version === '1' &&
+      defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 5 &&
       Array.isArray(defaults.body.provenance) &&
       defaults.body.provenance.length > 0 &&
@@ -1307,7 +1309,21 @@ async function main() {
       context_size: 4096,
       max_concurrency: 1,
       options: { max_tokens: 100, max_completion_tokens: 250, min_p: 0.1, top_a: 0.2, repetition_penalty: 1.1 },
-      scroll: { budget: { mode: 'simple', preset: 'traditional', rebuild_turns: 4 }, cache: { ttl_secs: 60 } },
+      scroll: {
+        budget: { mode: 'simple', preset: 'traditional', rebuild_turns: 4 },
+        cache: {
+          ttl_secs: 60,
+          billing_mode: 'subscription',
+          keepalive: 'off',
+          override: {
+            profile: 'deepseek-disk',
+            bands: [{ from_secs: 0, until_secs: 240, action: 'none' }],
+            capabilities: { probe: true, probe_max_tokens: 2048, usage_hit_signal: true },
+            pricing: { input_cost_per_token: 0.000001, output_cost_per_token: 0.000002, cache_read_input_cost_per_token: 0.0000001, cache_creation_input_cost_per_token: 0.0000015 },
+            economics: { min_interval_secs: 300, miss_cooldown_secs: 120, max_calls_per_hour: 20 },
+          },
+        },
+      },
       party: { specialize: true, max_window: 1024 },
     },
   });
@@ -1317,7 +1333,16 @@ async function main() {
       connFolded.body.connection.options.max_tokens === 250 &&
       !('max_completion_tokens' in connFolded.body.connection.options) &&
       connFolded.body.connection.party.specialize === true &&
-      connFolded.body.connection.scroll.cache.ttl_secs === 60,
+      connFolded.body.connection.scroll.cache.ttl_secs === 60 &&
+      connFolded.body.connection.scroll.cache.billing_mode === 'subscription' &&
+      connFolded.body.connection.scroll.cache.keepalive === 'off' &&
+      connFolded.body.connection.scroll.cache.override.profile === 'deepseek-disk' &&
+      connFolded.body.connection.scroll.cache.override.bands[0].from_secs === 0 &&
+      connFolded.body.connection.scroll.cache.override.bands[0].until_secs === 240 &&
+      connFolded.body.connection.scroll.cache.override.bands[0].action === 'none' &&
+      connFolded.body.connection.scroll.cache.override.capabilities.probe === true &&
+      connFolded.body.connection.scroll.cache.override.pricing.input_cost_per_token === 0.000001 &&
+      connFolded.body.connection.scroll.cache.override.economics.min_interval_secs === 300,
   );
   assertSchema('ConnectionResponseSchema', connFolded.body, 'folded');
   const connFoldedId = connFolded.body.connection.id;
@@ -1329,6 +1354,18 @@ async function main() {
     body: { name: 'Bad Scroll', type: 'chat', api_id: 'api1', model: 'm', context_size: 4096, max_concurrency: 1, scroll: { budget: { bogus: 1 } } },
   });
   expectError('POST /connections unknown scroll key -> 400', badScroll, 400, 'validation');
+  const badCacheBilling = await request('POST', '/connections', {
+    body: { name: 'Bad Cache Billing', type: 'chat', api_id: 'api1', model: 'm', context_size: 4096, max_concurrency: 1, scroll: { cache: { billing_mode: 'nope' } } },
+  });
+  expectError('POST /connections unknown scroll.cache.billing_mode -> 400', badCacheBilling, 400, 'validation');
+  const badCacheKeepalive = await request('POST', '/connections', {
+    body: { name: 'Bad Cache Keepalive', type: 'chat', api_id: 'api1', model: 'm', context_size: 4096, max_concurrency: 1, scroll: { cache: { keepalive: 'nope' } } },
+  });
+  expectError('POST /connections unknown scroll.cache.keepalive -> 400', badCacheKeepalive, 400, 'validation');
+  const badCacheOverride = await request('POST', '/connections', {
+    body: { name: 'Bad Cache Override', type: 'chat', api_id: 'api1', model: 'm', context_size: 4096, max_concurrency: 1, scroll: { cache: { override: { bogus: 1 } } } },
+  });
+  expectError('POST /connections unknown scroll.cache.override key -> 400', badCacheOverride, 400, 'validation');
   const badParty = await request('POST', '/connections', {
     body: { name: 'Bad Party', type: 'chat', api_id: 'api1', model: 'm', context_size: 4096, max_concurrency: 1, party: { max_window: -1 } },
   });
@@ -1721,7 +1758,7 @@ async function main() {
       },
       extra_headers: { 'X-Conn': 'one' },
       max_concurrency: 3,
-      scroll: { budget: { mode: 'simple', preset: 'traditional', rebuild_turns: 2 }, cache: { ttl_secs: 30 } },
+      scroll: { budget: { mode: 'simple', preset: 'traditional', rebuild_turns: 2 }, cache: { ttl_secs: 30, billing_mode: 'payg', keepalive: 'auto', override: { profile: 'deepseek-disk' } } },
       party: { specialize: true, max_window: 2048 },
     },
   });
@@ -1737,6 +1774,9 @@ async function main() {
       p5ConnCreate.body.connection.provider_config.sticky === true &&
       /^[a-f0-9]{64}$/.test(String(p5ConnCreate.body.connection.cache_identity ?? '')) &&
       p5ConnCreate.body.connection.scroll.cache.ttl_secs === 30 &&
+      p5ConnCreate.body.connection.scroll.cache.billing_mode === 'payg' &&
+      p5ConnCreate.body.connection.scroll.cache.keepalive === 'auto' &&
+      p5ConnCreate.body.connection.scroll.cache.override.profile === 'deepseek-disk' &&
       p5ConnCreate.body.connection.party.specialize === true &&
       p5ConnCreate.body.connection.party.max_window === 2048,
   );
@@ -1770,7 +1810,7 @@ async function main() {
       },
       extra_headers: { 'X-Updated': 'two' },
       max_concurrency: 5,
-      scroll: { budget: { mode: 'simple', preset: 'traditional', rebuild_turns: 4 }, cache: { ttl_secs: 60 } },
+      scroll: { budget: { mode: 'simple', preset: 'traditional', rebuild_turns: 4 }, cache: { ttl_secs: 60, billing_mode: 'subscription', keepalive: 'off', override: { profile: 'mimo-hybrid' } } },
       party: { specialize: false, max_window: 1024 },
     },
   });
@@ -1786,6 +1826,9 @@ async function main() {
       p5ConnUpdate.body.connection.extra_headers['X-Updated'] === 'two' &&
       p5ConnUpdate.body.connection.scroll.budget.rebuild_turns === 4 &&
       p5ConnUpdate.body.connection.scroll.cache.ttl_secs === 60 &&
+      p5ConnUpdate.body.connection.scroll.cache.billing_mode === 'subscription' &&
+      p5ConnUpdate.body.connection.scroll.cache.keepalive === 'off' &&
+      p5ConnUpdate.body.connection.scroll.cache.override.profile === 'mimo-hybrid' &&
       p5ConnUpdate.body.connection.party.max_window === 1024 &&
       !('specialize' in p5ConnUpdate.body.connection.party) &&
       p5ConnUpdate.body.connection.cache_identity === p5ConnIdentity0,
@@ -3545,6 +3588,14 @@ async function main() {
   check('PUT /chats/{id} renames chat', chatRename.status === 200 && chatRename.body.chat.revision === 2 && chatRename.body.chat.name === 'Smoke Chat Renamed');
   const chatRenameStale = await request('PUT', `/chats/${smokeChatId}`, { body: { expected_revision: 1, name: 'Stale' } });
   expectError('PUT /chats/{id} stale -> 409', chatRenameStale, 409, 'conflict');
+  const cacheIntent = await request('POST', `/chats/${smokeChatId}/cache/intent`, {
+    body: { window_id: 'win-smoke', visible: true, interaction: 'typing' },
+  });
+  check('POST /chats/{id}/cache/intent answers 204 with no body', cacheIntent.status === 204 && cacheIntent.text === '');
+  const cacheIntentUnknown = await request('POST', '/chats/missing-chat/cache/intent', {
+    body: { window_id: 'win-smoke', visible: true, interaction: 'typing' },
+  });
+  expectError('POST /chats/{id}/cache/intent unknown chat -> 404', cacheIntentUnknown, 404, 'not_found');
 
   const settings0 = await request('GET', '/chats/c1/settings');
   check('GET /chats/c1/settings', settings0.status === 200 && settings0.body.settings.revision === 1);
@@ -7763,7 +7814,7 @@ async function main() {
           lore: { tokens: 1234 },
           connection: {
             budget: { mode: 'advanced', shares: { reserved: 25, verbatim: 45, compression: 20 } },
-            cache: { prompt_cache_key: 'on' },
+            cache: { prompt_cache_key: 'on', billing_mode: 'subscription', keepalive: 'off', override: { profile: 'deepseek-disk' } },
           },
         },
         compression: {
@@ -7786,7 +7837,10 @@ async function main() {
       p6ProfilePatch.body.values.scroll.connection.budget.shares.reserved === 25 &&
       p6ProfilePatch.body.values.scroll.connection.budget.shares.verbatim === 45 &&
       p6ProfilePatch.body.values.scroll.connection.budget.shares.compression === 20 &&
-      p6ProfilePatch.body.values.scroll.connection.cache.prompt_cache_key === 'on',
+      p6ProfilePatch.body.values.scroll.connection.cache.prompt_cache_key === 'on' &&
+      p6ProfilePatch.body.values.scroll.connection.cache.billing_mode === 'subscription' &&
+      p6ProfilePatch.body.values.scroll.connection.cache.keepalive === 'off' &&
+      p6ProfilePatch.body.values.scroll.connection.cache.override.profile === 'deepseek-disk',
   );
   check(
     'p6 PATCH /profile/config compression fields echo',
@@ -7809,6 +7863,10 @@ async function main() {
     body: { expected_revision: p6Profile0.body.revision + 1, patch: { scroll: { nope: true } } },
   });
   expectError('p6 PATCH /profile/config unknown scroll key -> 400', p6PatchUnknown, 400, 'validation');
+  const p6PatchBadCacheEnum = await request('PATCH', '/profile/config', {
+    body: { expected_revision: p6Profile0.body.revision + 1, patch: { scroll: { connection: { cache: { billing_mode: 'nope' } } } } },
+  });
+  expectError('p6 PATCH /profile/config scroll.connection.cache.billing_mode bad enum -> 400', p6PatchBadCacheEnum, 400, 'validation');
   check(
     'p6 profile validation detail strings name offending paths',
     String(p6PatchLoreMax.body.detail ?? '').includes('scroll.lore.percent') &&

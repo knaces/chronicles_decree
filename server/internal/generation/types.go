@@ -255,6 +255,9 @@ type Options struct {
 	// must not run). The profile space uses it to pin itself for the lifetime
 	// of async jobs so idle sweeps and account deletion wait.
 	JobHold func() (release func(), ok bool)
+	// AuxCall is a test seam for the auxiliary lane's provider call; nil uses
+	// the provider manager's non-stream call.
+	AuxCall func(ctx context.Context, req provider.OpenChatRequest) (provider.ChatResult, error)
 }
 
 // jobResult is the internal execution result consumed by finishJob.

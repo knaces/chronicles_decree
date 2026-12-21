@@ -1,0 +1,185 @@
+// Cache reference catalog: ordered provider cache behavior profiles plus the
+// fallback profile id (pure data; provider names live here, never in Go).
+// First match wins in order; unknown/unmatched descriptors behave as the
+// fallback profile. Values shape is owned by server/internal/cachekeep
+// (ParseCatalog/Validate); overrides use the same bands/capabilities/pricing/
+// economics shapes via scroll.connection.cache.override.
+{
+  "id": "cache",
+  "version": "1",
+  "scope": "reference",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "profiles": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string" },
+            "match": {
+              "type": "object",
+              "optional": true,
+              "additionalProperties": false,
+              "properties": {
+                "protocols": { "type": "array", "optional": true, "items": { "type": "string" } },
+                "host_patterns": { "type": "array", "optional": true, "items": { "type": "string" } },
+                "model_patterns": { "type": "array", "optional": true, "items": { "type": "string" } },
+                "routing_providers": { "type": "array", "optional": true, "items": { "type": "string" } }
+              }
+            },
+            "mechanism": {
+              "type": "string",
+              "enum": ["auto-prefix", "disk-prefix", "prompt-cache-key", "response-chain", "none", "explicit-breakpoint"]
+            },
+            "bands": {
+              "type": "array",
+              "optional": true,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "from_secs": { "type": "integer", "minimum": 0 },
+                  "until_secs": { "type": "integer", "optional": true, "minimum": 0 },
+                  "action": { "type": "string", "enum": ["none", "probe", "refresh", "compact"] }
+                }
+              }
+            },
+            "capabilities": {
+              "type": "object",
+              "optional": true,
+              "additionalProperties": false,
+              "properties": {
+                "probe": { "type": "boolean", "optional": true },
+                "refresh": { "type": "boolean", "optional": true },
+                "probe_max_tokens": { "type": "integer", "optional": true, "minimum": 0 },
+                "usage_hit_signal": { "type": "boolean", "optional": true },
+                "requires_prompt_cache_key": { "type": "boolean", "optional": true }
+              }
+            },
+            "block_tokens": { "type": "integer", "optional": true, "minimum": 0 },
+            "economics": {
+              "type": "object",
+              "optional": true,
+              "additionalProperties": false,
+              "properties": {
+                "min_refresh_discount": { "type": "number", "optional": true, "minimum": 0 },
+                "max_refresh_write_multiplier": { "type": "number", "optional": true, "minimum": 0 },
+                "max_warm_cost_ratio": { "type": "number", "optional": true, "minimum": 0 },
+                "max_probe_cost_ratio": { "type": "number", "optional": true, "minimum": 0 },
+                "max_probe_tokens": { "type": "integer", "optional": true, "minimum": 0 },
+                "min_interval_secs": { "type": "integer", "optional": true, "minimum": 0 },
+                "miss_cooldown_secs": { "type": "integer", "optional": true, "minimum": 0 },
+                "max_calls_per_hour": { "type": "integer", "optional": true, "minimum": 0 }
+              }
+            },
+            "catalog_providers": { "type": "array", "optional": true, "items": { "type": "string" } }
+          }
+        }
+      },
+      "fallback": { "type": "string" }
+    }
+  },
+  // Caps are tunable data, not policy. With the landed economics formulas:
+  // max_probe_cost_ratio 0.5 = probe may cost up to 50% of the miss it avoids
+  // (typical probeCost/probeSavings ~ (base/prefix)/discount ~ 0.1 at a 10:1
+  // prefix ratio and 90% discount; lower caps deny nearly every probe).
+  // max_warm_cost_ratio 1.0 on generic/deepseek denies refresh when there is
+  // no cache-creation price (refreshCost == missSavings there, ratio ~1.11),
+  // while mimo-hybrid's 2.0 allows paying a write premium to stay warm.
+  // economics.max_probe_tokens caps the refresh PREFIX size (mimo-hybrid
+  // seeds 100000 so a realistic RP prefix is not silently denied);
+  // capabilities.probe_max_tokens caps the probe BASE size (1k-2k).
+  "values": {
+    "profiles": [
+      {
+        "id": "deepseek-disk",
+        "match": {
+          "host_patterns": ["api.deepseek.com", "deepseek*"],
+          "model_patterns": ["deepseek*"]
+        },
+        "mechanism": "disk-prefix",
+        "block_tokens": 64,
+        "bands": [
+          { "from_secs": 0, "until_secs": 3600, "action": "none" },
+          { "from_secs": 3600, "until_secs": 86400, "action": "probe" },
+          { "from_secs": 86400, "action": "compact" }
+        ],
+        "capabilities": {
+          "probe": true,
+          "refresh": false,
+          "probe_max_tokens": 2000,
+          "usage_hit_signal": true
+        },
+        "economics": {
+          "min_refresh_discount": 0.5,
+          "max_refresh_write_multiplier": 2.0,
+          "max_warm_cost_ratio": 1.0,
+          "max_probe_cost_ratio": 0.5,
+          "max_probe_tokens": 2000,
+          "min_interval_secs": 300,
+          "miss_cooldown_secs": 1800,
+          "max_calls_per_hour": 12
+        },
+        "catalog_providers": ["deepseek"]
+      },
+      {
+        "id": "mimo-hybrid",
+        "match": {
+          "model_patterns": ["*mimo*"]
+        },
+        "mechanism": "auto-prefix",
+        "bands": [
+          { "from_secs": 0, "until_secs": 240, "action": "none" },
+          { "from_secs": 240, "until_secs": 900, "action": "refresh" },
+          { "from_secs": 900, "action": "probe" }
+        ],
+        "capabilities": {
+          "probe": true,
+          "refresh": true,
+          "probe_max_tokens": 2000,
+          "usage_hit_signal": true,
+          "requires_prompt_cache_key": true
+        },
+        "economics": {
+          "min_refresh_discount": 0.5,
+          "max_refresh_write_multiplier": 2.0,
+          "max_warm_cost_ratio": 2.0,
+          "max_probe_cost_ratio": 0.5,
+          "max_probe_tokens": 100000,
+          "min_interval_secs": 300,
+          "miss_cooldown_secs": 1800,
+          "max_calls_per_hour": 12
+        }
+      },
+      {
+        "id": "generic-memory",
+        "mechanism": "auto-prefix",
+        "bands": [
+          { "from_secs": 0, "until_secs": 240, "action": "none" },
+          { "from_secs": 240, "until_secs": 480, "action": "probe" },
+          { "from_secs": 480, "action": "compact" }
+        ],
+        "capabilities": {
+          "probe": true,
+          "refresh": false,
+          "probe_max_tokens": 2000,
+          "usage_hit_signal": true
+        },
+        "economics": {
+          "min_refresh_discount": 0.5,
+          "max_refresh_write_multiplier": 2.0,
+          "max_warm_cost_ratio": 1.0,
+          "max_probe_cost_ratio": 0.5,
+          "max_probe_tokens": 2000,
+          "min_interval_secs": 300,
+          "miss_cooldown_secs": 1800,
+          "max_calls_per_hour": 12
+        }
+      }
+    ],
+    "fallback": "generic-memory"
+  }
+}

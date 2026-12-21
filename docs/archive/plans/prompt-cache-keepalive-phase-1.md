@@ -1,6 +1,6 @@
 # Phase 1 - reference data, policy engine, config fields
 
-Status: [ ] pending. No runtime/keeper in this phase; exit is pure policy/config + contracts/mocks green.
+Status: [x] complete. No runtime/keeper in this phase; exit was pure policy/config + contracts/mocks green.
 Depends on: none.
 
 ## Purpose and exit

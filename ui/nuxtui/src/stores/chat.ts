@@ -19,6 +19,7 @@ import type { JsonObject } from '../contracts/common';
 import { routePath } from '../contracts/endpoints';
 import type {
   AttemptErrorResponse,
+  CacheIntentRequestStrict,
   Chat,
   ChatBranchRequestStrict,
   ChatImageAnchorRequestStrict,
@@ -82,6 +83,15 @@ import type {
 import { toUiError } from './helpers';
 import { prefixedId } from '@/shared/ids';
 import { markBounded, pruneAbsent } from '@/shared/dedupe';
+import {
+  INTERACTION_WINDOW_MS,
+  PRESENCE_REPORT_THROTTLE_MS,
+  evaluatePresenceGate,
+  getPresenceWindowId,
+  isActivePresenceInteraction,
+  presenceClearPayload,
+} from '@/shared/presence-gate';
+import type { PresenceInteractionKind } from '@/shared/presence-gate';
 import { useChatsStore } from './chats';
 import { useHealthStore } from './health';
 import { runStoreMutation } from './mutation';
@@ -766,6 +776,209 @@ export const useChatStore = defineStore('chat', () => {
     },
   );
 
+  // --- Presence intent (ephemeral per-window, never persisted) -------------
+  //
+  // Reports truthful per-window activity for server prompt-cache keepalive:
+  // active only while visible with a recent real interaction (pure gate in
+  // shared/presence-gate.ts). Dispatch is a direct fire-and-forget RPC via
+  // sync.chats.cacheIntent -- never outbox, never retried, failures dropped.
+  // Leading-edge report on inactive->active, then at most one report per
+  // PRESENCE_REPORT_THROTTLE_MS (trailing flush keeps sparse-but-real
+  // activity reported); no heartbeat while idle -- one clear on hide/blur/
+  // pagehide/switch/close/idle-expiry, only if an active intent was sent.
+
+  interface ChatPresenceSession {
+    chatId: string;
+    lastInteractionAt: number | null;
+    interactionKind: PresenceInteractionKind;
+    visible: boolean;
+    lastReportedAt: number | null;
+    reportedActive: boolean;
+    pendingReport: boolean;
+  }
+
+  let presenceSession: ChatPresenceSession | null = null;
+  let presenceIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  let presenceThrottleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function documentVisibleForPresence(): boolean {
+    return typeof document === 'undefined' ? true : document.visibilityState === 'visible';
+  }
+
+  /** Fire-and-forget intent dispatch; transport failures are dropped by design. */
+  function reportCacheIntent(chatId: string, payload: CacheIntentRequestStrict): void {
+    try {
+      void sync.chats.cacheIntent(chatId, payload).catch(() => undefined);
+    } catch {
+      // Specified presence policy: never retried, replayed, or surfaced.
+    }
+  }
+
+  function cancelPresenceTimers(): void {
+    if (presenceIdleTimer !== null) {
+      clearTimeout(presenceIdleTimer);
+      presenceIdleTimer = null;
+    }
+    if (presenceThrottleTimer !== null) {
+      clearTimeout(presenceThrottleTimer);
+      presenceThrottleTimer = null;
+    }
+  }
+
+  function ensurePresenceSession(chatId: string, visible: boolean): ChatPresenceSession {
+    if (!presenceSession || presenceSession.chatId !== chatId) {
+      presenceSession = {
+        chatId,
+        lastInteractionAt: null,
+        interactionKind: 'none',
+        visible,
+        lastReportedAt: null,
+        reportedActive: false,
+        pendingReport: false,
+      };
+    } else {
+      presenceSession.visible = visible;
+    }
+    return presenceSession;
+  }
+
+  /** Drop the session entirely, best-effort clearing the old chat peer first. */
+  function dropPresenceSession(): void {
+    cancelPresenceTimers();
+    if (!presenceSession) return;
+    const { chatId, reportedActive, visible } = presenceSession;
+    presenceSession = null;
+    if (reportedActive) {
+      reportCacheIntent(chatId, presenceClearPayload(getPresenceWindowId(), visible));
+    }
+  }
+
+  function schedulePresenceTimers(now: number): void {
+    cancelPresenceTimers();
+    const session = presenceSession;
+    if (!session || session.lastInteractionAt === null) return;
+    const idleDelay = Math.max(0, session.lastInteractionAt + INTERACTION_WINDOW_MS - now);
+    presenceIdleTimer = setTimeout(onPresenceIdleExpiry, idleDelay);
+    if (session.pendingReport && session.lastReportedAt !== null) {
+      const throttleDelay = Math.max(
+        0,
+        session.lastReportedAt + PRESENCE_REPORT_THROTTLE_MS - now,
+      );
+      presenceThrottleTimer = setTimeout(() => {
+        if (presenceSession) flushPresenceReport(Date.now());
+      }, throttleDelay);
+    }
+  }
+
+  function flushPresenceReport(now: number): void {
+    const session = presenceSession;
+    if (!session) return;
+    const gate = evaluatePresenceGate({
+      visible: session.visible,
+      interactionKind: session.interactionKind,
+      lastInteractionAt: session.lastInteractionAt,
+      now,
+      windowId: getPresenceWindowId(),
+      chatId: session.chatId,
+    });
+    if (!gate.active || !gate.payload) {
+      schedulePresenceTimers(now);
+      return;
+    }
+    if (
+      session.lastReportedAt !== null &&
+      now - session.lastReportedAt < PRESENCE_REPORT_THROTTLE_MS
+    ) {
+      session.pendingReport = true;
+      schedulePresenceTimers(now);
+      return;
+    }
+    reportCacheIntent(session.chatId, gate.payload);
+    session.lastReportedAt = now;
+    session.reportedActive = true;
+    session.pendingReport = false;
+    schedulePresenceTimers(now);
+  }
+
+  function onPresenceIdleExpiry(): void {
+    const session = presenceSession;
+    if (!session) return;
+    const now = Date.now();
+    const gate = evaluatePresenceGate({
+      visible: session.visible,
+      interactionKind: session.interactionKind,
+      lastInteractionAt: session.lastInteractionAt,
+      now,
+      windowId: getPresenceWindowId(),
+      chatId: session.chatId,
+    });
+    if (gate.active) {
+      schedulePresenceTimers(now);
+      return;
+    }
+    clearChatPresence({ visible: session.visible });
+  }
+
+  /**
+   * Record a user interaction in the active chat. Only real interaction
+   * kinds while visible advance/report presence; composer-focus and none
+   * never record a timestamp and never report.
+   */
+  function recordChatPresenceInteraction(
+    kind: PresenceInteractionKind,
+    opts?: { visible?: boolean; now?: number },
+  ): void {
+    const id = activeChatId.value;
+    if (!id) return;
+    const now = opts?.now ?? Date.now();
+    const visible = opts?.visible ?? documentVisibleForPresence();
+    if (presenceSession && presenceSession.chatId !== id) dropPresenceSession();
+    const session = ensurePresenceSession(id, visible);
+    session.visible = visible;
+    if (!isActivePresenceInteraction(kind)) return;
+    if (!visible) return;
+    session.lastInteractionAt = now;
+    session.interactionKind = kind;
+    flushPresenceReport(now);
+  }
+
+  /**
+   * Visibility flips never report on their own: hiding clears any sent
+   * intent (and the interaction timestamp, so reappearing/focusing alone
+   * cannot re-activate); becoming visible only re-arms the gate.
+   */
+  function setChatPresenceVisible(visible: boolean): void {
+    if (!visible) {
+      clearChatPresence({ visible: false });
+      return;
+    }
+    if (presenceSession) presenceSession.visible = true;
+  }
+
+  /** Send the clear intent immediately when an active intent was sent; else no-op. */
+  function clearChatPresence(opts?: { visible?: boolean }): void {
+    if (!presenceSession) return;
+    const session = presenceSession;
+    const visible = opts?.visible ?? session.visible;
+    const chatId = session.chatId;
+    const wasReported = session.reportedActive;
+    cancelPresenceTimers();
+    session.lastInteractionAt = null;
+    session.interactionKind = 'none';
+    session.visible = visible;
+    session.lastReportedAt = null;
+    session.reportedActive = false;
+    session.pendingReport = false;
+    if (wasReported) {
+      reportCacheIntent(chatId, presenceClearPayload(getPresenceWindowId(), visible));
+    }
+  }
+
+  onScopeDispose(() => {
+    cancelPresenceTimers();
+    presenceSession = null;
+  });
+
   // --- Local reset -----------------------------------------------------------
 
   function resetSaving(key: string, active: boolean): void {
@@ -805,6 +1018,9 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   function resetChatLocalState(): void {
+    // Chat switch/close: best-effort clear of the old chat's presence peer
+    // before local state resets (server TTL covers a missed clear).
+    dropPresenceSession();
     error.value = null;
     clearMediaError();
     actionError.value = null;
@@ -2038,6 +2254,11 @@ export const useChatStore = defineStore('chat', () => {
     tokenCount,
     tokenCounting,
     tokenError,
+    // presence intent (ephemeral per-window keepalive reporting)
+    recordChatPresenceInteraction,
+    setChatPresenceVisible,
+    clearChatPresence,
+    reportCacheIntent,
     // lifecycle
     openChat,
     closeChat,

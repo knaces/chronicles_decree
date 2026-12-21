@@ -821,6 +821,15 @@ const rpcMethodHandlers = {
           query: optRecord(p, 'query') as RequestOptions['query'],
         });
       },
+      // Ephemeral presence intent: direct fire-and-forget POST (204), never
+      // outbox -- a replayed stale intent would falsely claim user activity.
+      'chats.cacheIntent': async (p, ctx) => {
+        const chatId = reqString(p, 'chatId');
+        return requestRoute('chats.cacheIntent', {
+          params: { id: chatId },
+          body: reqBody(p),
+        });
+      },
       'chats.commands.run': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const result = await requestRoute<CommandsResult>('chats.commands.run', {

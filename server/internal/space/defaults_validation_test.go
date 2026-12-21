@@ -14,7 +14,7 @@ func TestValidateShippedTemplatesAtStartup(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "configs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"app.jsonc", "profile.jsonc", "scroll.jsonc"} {
+	for _, name := range []string{"app.jsonc", "profile.jsonc", "scroll.jsonc", "cache.jsonc"} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "defaults", "configs", name))
 		if err != nil {
 			t.Fatalf("read shipped %s: %v", name, err)

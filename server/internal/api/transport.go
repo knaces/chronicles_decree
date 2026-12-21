@@ -562,6 +562,8 @@ func (w *usageWire) usage() *Usage {
 			w.CacheReadInputTokens, w.PromptCacheHitTokens, w.CachedTokens, detailsCached,
 		),
 		CacheCreationTokens: pick(w.CacheCreationInputTokens, w.PromptCacheMissTokens),
+		cacheReadReported: w.CacheReadInputTokens != nil || w.PromptCacheHitTokens != nil ||
+			w.CachedTokens != nil || detailsCached != nil,
 	}
 	if u.TotalTokens == 0 {
 		u.TotalTokens = u.PromptTokens + u.CompletionTokens

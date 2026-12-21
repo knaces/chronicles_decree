@@ -40,6 +40,11 @@ func (m *Manager) runningMetricsLocked() runningMetrics {
 			rm.connCounts[j.connBucket]++
 		}
 	}
+	// Auxiliary calls occupy the same limits as running jobs.
+	rm.count += m.auxCount
+	for bucket, n := range m.auxConnCounts {
+		rm.connCounts[bucket] += n
+	}
 	return rm
 }
 

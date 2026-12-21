@@ -79,7 +79,7 @@ func newTestEnv(t *testing.T, modelCache map[string]map[string]any) *testEnv {
 			t.Fatal(err)
 		}
 		payload := map[string]any{
-			"version":    1,
+			"version":    modelinfo.CacheVersion,
 			"source":     "test",
 			"fetched_at": clock.Now().Unix(),
 			"models":     modelCache,

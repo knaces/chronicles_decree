@@ -1250,7 +1250,40 @@ const SCROLL_BUDGET_KEYS = new Set([
   'ramp_min',
   'ramp_max',
 ]);
-const SCROLL_CACHE_KEYS = new Set(['ttl_secs', 'death_secs', 'previous_response_id', 'prompt_cache_key']);
+const SCROLL_CACHE_KEYS = new Set([
+  'ttl_secs',
+  'death_secs',
+  'previous_response_id',
+  'prompt_cache_key',
+  'billing_mode',
+  'keepalive',
+  'override',
+]);
+const SCROLL_CACHE_OVERRIDE_KEYS = new Set(['profile', 'bands', 'capabilities', 'pricing', 'economics']);
+const SCROLL_CACHE_BAND_KEYS = new Set(['from_secs', 'until_secs', 'action']);
+const SCROLL_CACHE_BAND_ACTIONS = new Set(['none', 'probe', 'refresh', 'compact']);
+const SCROLL_CACHE_CAPABILITY_KEYS = new Set([
+  'probe',
+  'refresh',
+  'probe_max_tokens',
+  'usage_hit_signal',
+  'requires_prompt_cache_key',
+]);
+const SCROLL_CACHE_PRICING_KEYS = new Set([
+  'input_cost_per_token',
+  'output_cost_per_token',
+  'cache_read_input_cost_per_token',
+  'cache_creation_input_cost_per_token',
+]);
+const SCROLL_CACHE_ECONOMICS_KEYS = new Set([
+  'min_refresh_discount',
+  'max_refresh_write_multiplier',
+  'max_warm_cost_ratio',
+  'max_probe_cost_ratio',
+  'min_interval_secs',
+  'miss_cooldown_secs',
+  'max_calls_per_hour',
+]);
 const SCROLL_SHARE_KEYS = new Set(['reserved', 'verbatim', 'compression']);
 
 function validateScrollConfig(raw) {
@@ -1307,12 +1340,83 @@ function validateScrollConfig(raw) {
       if (!SCROLL_CACHE_KEYS.has(key)) return { error: `scroll.cache: unknown field "${key}"` };
       if (key === 'previous_response_id' || key === 'prompt_cache_key') {
         if (value !== '' && !['auto', 'on', 'off'].includes(value)) return { error: `scroll.cache.${key} must be auto|on|off` };
+      } else if (key === 'billing_mode') {
+        if (value !== '' && !['payg', 'subscription'].includes(value)) return { error: 'scroll.cache.billing_mode must be payg|subscription' };
+      } else if (key === 'keepalive') {
+        if (value !== '' && !['auto', 'off'].includes(value)) return { error: 'scroll.cache.keepalive must be auto|off' };
+      } else if (key === 'override') {
+        if (!isPlainObject(value)) return { error: 'scroll.cache.override must be a JSON object' };
+        const override = validateScrollCacheOverride(value);
+        if (override.error) return override;
+        cache.override = override.value;
+        continue;
       } else if (!Number.isInteger(value) || value < 0) {
         return { error: `scroll.cache.${key} must be a non-negative integer` };
       }
       cache[key] = value;
     }
     out.cache = cache;
+  }
+  return { value: out };
+}
+
+// Mirrors the strict connection scroll cache override decode: unknown keys and
+// wrong types fail loud; band ordering/overlap and economics gating live in
+// the server's cachekeep policy engine, not here.
+function validateScrollCacheOverride(raw) {
+  const out = {};
+  for (const key of Object.keys(raw)) {
+    if (!SCROLL_CACHE_OVERRIDE_KEYS.has(key)) return { error: `scroll.cache.override: unknown field "${key}"` };
+  }
+  if (optionPresent(raw.profile)) {
+    if (typeof raw.profile !== 'string') return { error: 'scroll.cache.override.profile must be a string' };
+    out.profile = raw.profile;
+  }
+  if (optionPresent(raw.bands)) {
+    if (!Array.isArray(raw.bands)) return { error: 'scroll.cache.override.bands must be an array' };
+    const bands = [];
+    for (let i = 0; i < raw.bands.length; i++) {
+      const band = raw.bands[i];
+      const label = `scroll.cache.override.bands[${i}]`;
+      if (!isPlainObject(band)) return { error: `${label} must be a JSON object` };
+      for (const bandKey of Object.keys(band)) {
+        if (!SCROLL_CACHE_BAND_KEYS.has(bandKey)) return { error: `${label}: unknown field "${bandKey}"` };
+      }
+      if (!Number.isInteger(band.from_secs) || band.from_secs < 0) return { error: `${label}.from_secs must be a non-negative integer` };
+      if (optionPresent(band.until_secs) && (!Number.isInteger(band.until_secs) || band.until_secs < 0)) {
+        return { error: `${label}.until_secs must be a non-negative integer` };
+      }
+      if (!SCROLL_CACHE_BAND_ACTIONS.has(band.action)) return { error: `${label}.action must be none|probe|refresh|compact` };
+      const normalized = { from_secs: band.from_secs, action: band.action };
+      if (optionPresent(band.until_secs)) normalized.until_secs = band.until_secs;
+      bands.push(normalized);
+    }
+    out.bands = bands;
+  }
+  if (optionPresent(raw.capabilities)) {
+    if (!isPlainObject(raw.capabilities)) return { error: 'scroll.cache.override.capabilities must be a JSON object' };
+    const capabilities = {};
+    for (const [key, value] of Object.entries(raw.capabilities)) {
+      if (!SCROLL_CACHE_CAPABILITY_KEYS.has(key)) return { error: `scroll.cache.override.capabilities: unknown field "${key}"` };
+      if (key === 'probe_max_tokens') {
+        if (!Number.isInteger(value) || value < 0) return { error: 'scroll.cache.override.capabilities.probe_max_tokens must be a non-negative integer' };
+      } else if (typeof value !== 'boolean') {
+        return { error: `scroll.cache.override.capabilities.${key} must be a boolean` };
+      }
+      capabilities[key] = value;
+    }
+    out.capabilities = capabilities;
+  }
+  for (const [group, allowed] of [['pricing', SCROLL_CACHE_PRICING_KEYS], ['economics', SCROLL_CACHE_ECONOMICS_KEYS]]) {
+    if (!optionPresent(raw[group])) continue;
+    if (!isPlainObject(raw[group])) return { error: `scroll.cache.override.${group} must be a JSON object` };
+    const numbers = {};
+    for (const [key, value] of Object.entries(raw[group])) {
+      if (!allowed.has(key)) return { error: `scroll.cache.override.${group}: unknown field "${key}"` };
+      if (typeof value !== 'number' || !Number.isFinite(value)) return { error: `scroll.cache.override.${group}.${key} must be a finite number` };
+      numbers[key] = value;
+    }
+    out[group] = numbers;
   }
   return { value: out };
 }

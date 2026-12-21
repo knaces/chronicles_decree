@@ -70,6 +70,7 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | PUT | `/chats/{id}` | session | Rename a chat with revision CAS |
 | POST | `/chats/{id}/actions` | session | Submit a chat owner action (202 JSON or SSE with Accept: text/event-stream) |
 | POST | `/chats/{id}/branch` | session | Create a new chat branching rows through a row |
+| POST | `/chats/{id}/cache/intent` | session | Report one window's cache-warm activity intent for a chat |
 | POST | `/chats/{id}/commands` | session | Execute one composer slash command against committed chat data |
 | GET | `/chats/{id}/context` | session | Preview the effective prompt context for a chat (read-only) |
 | GET | `/chats/{id}/extensions` | session | List active card extension definitions and chat extension records |

@@ -253,51 +253,83 @@ func mergeWarnings(lists ...[]string) []string {
 // ---------------------------------------------------------------------------
 // Public engine methods
 
-// Pull returns the stitched payload for one window, rebuilding or rolling the
-// entry's append path as the lifecycle/budget predicate decides.
-func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRequest) (Payload, error) {
+// pullContext is the resolved request context shared by Pull, Preview, and
+// WarmSnapshot: snapshot, profile, surface, grouping, MCW, entry key, tokenizer
+// counter, and cache config.
+type pullContext struct {
+	snap     Snapshot
+	profile  ProfileKind
+	surface  promptscope.Surface
+	grouping Grouping
+	mcw      int
+	key      EntryKey
+	count    func(string) int
+	cacheCfg resolvedCache
+	now      int64
+}
+
+// resolvePullContext is the single resolution path for the snapshot, profile,
+// surface, grouping, MCW, entry key, tokenizer counter, and cache config.
+func (e *ScrollEngine) resolvePullContext(ctx context.Context, source PromptSource, req PullRequest) (pullContext, error) {
 	if source == nil {
-		return Payload{}, apperr.Validation("prompt source is required", "source")
+		return pullContext{}, apperr.Validation("prompt source is required", "source")
 	}
 	if err := ValidateWindow(req.Window); err != nil {
-		return Payload{}, err
+		return pullContext{}, err
 	}
 	snap, err := source.Snapshot(ctx, req.Window.ChatID)
 	if err != nil {
-		return Payload{}, err
+		return pullContext{}, err
 	}
 	snap.Rows = orderedRows(snap.Rows)
 	profile := req.Window.Profile.Normalized()
 	surface := NormalizeSurface(req.Window.Surface, profile)
 	grouping, err := ResolveGrouping(req.Window, snap.Settings, snap.Scroll, profile)
 	if err != nil {
-		return Payload{}, err
+		return pullContext{}, err
 	}
 	mcw, err := ResolveMCW(snap.Settings, req.Connection)
 	if err != nil {
-		return Payload{}, err
+		return pullContext{}, err
 	}
 	key, err := ResolveEntryKey(req.Window, snap, req.Connection)
 	if err != nil {
+		return pullContext{}, err
+	}
+	return pullContext{
+		snap:     snap,
+		profile:  profile,
+		surface:  surface,
+		grouping: grouping,
+		mcw:      mcw,
+		key:      key,
+		count:    tokenizerCount(req.Connection),
+		cacheCfg: resolveCacheConfig(req.Connection),
+		now:      e.nowMs(),
+	}, nil
+}
+
+// Pull returns the stitched payload for one window, rebuilding or rolling the
+// entry's append path as the lifecycle/budget predicate decides.
+func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRequest) (Payload, error) {
+	res, err := e.resolvePullContext(ctx, source, req)
+	if err != nil {
 		return Payload{}, err
 	}
-	count := tokenizerCount(req.Connection)
-	cacheCfg := resolveCacheConfig(req.Connection)
-	now := e.nowMs()
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.pruneDeadLocked(now)
-	entry, exists := e.entries[key]
+	e.pruneDeadLocked(res.now)
+	entry, exists := e.entries[res.key]
 	if !exists {
-		entry = &entryState{key: key, dirty: true}
-		e.entries[key] = entry
+		entry = &entryState{key: res.key, dirty: true}
+		e.entries[res.key] = entry
 	}
-	refreshLifecycle(entry, cacheCfg, now)
-	payload, err := e.pullEntry(entry, snap, req, key, profile, surface, grouping, mcw, count, cacheCfg, now)
+	refreshLifecycle(entry, res.cacheCfg, res.now)
+	payload, err := e.pullEntry(entry, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg, res.now)
 	if err != nil {
 		if !exists && !entry.built {
-			delete(e.entries, key)
+			delete(e.entries, res.key)
 		}
 		return Payload{}, err
 	}
@@ -307,46 +339,173 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 // Preview computes a read-only preview payload. It never mutates stored entry
 // chains, rebuild state, TTL/death clocks, or the entry map.
 func (e *ScrollEngine) Preview(ctx context.Context, source PromptSource, req PullRequest) (Payload, error) {
-	if source == nil {
-		return Payload{}, apperr.Validation("prompt source is required", "source")
-	}
-	if err := ValidateWindow(req.Window); err != nil {
-		return Payload{}, err
-	}
-	snap, err := source.Snapshot(ctx, req.Window.ChatID)
+	res, err := e.resolvePullContext(ctx, source, req)
 	if err != nil {
 		return Payload{}, err
 	}
-	snap.Rows = orderedRows(snap.Rows)
-	profile := req.Window.Profile.Normalized()
-	surface := NormalizeSurface(req.Window.Surface, profile)
-	grouping, err := ResolveGrouping(req.Window, snap.Settings, snap.Scroll, profile)
-	if err != nil {
-		return Payload{}, err
-	}
-	mcw, err := ResolveMCW(snap.Settings, req.Connection)
-	if err != nil {
-		return Payload{}, err
-	}
-	key, err := ResolveEntryKey(req.Window, snap, req.Connection)
-	if err != nil {
-		return Payload{}, err
-	}
-	count := tokenizerCount(req.Connection)
-	cacheCfg := resolveCacheConfig(req.Connection)
-	now := e.nowMs()
 
 	e.mu.Lock()
 	var clone *entryState
-	if existing, ok := e.entries[key]; ok {
+	if existing, ok := e.entries[res.key]; ok {
 		clone = cloneEntry(existing)
 	}
 	e.mu.Unlock()
 	if clone == nil {
-		clone = &entryState{key: key, dirty: true}
+		clone = &entryState{key: res.key, dirty: true}
 	}
-	refreshLifecycle(clone, cacheCfg, now)
-	return e.pullEntry(clone, snap, req, key, profile, surface, grouping, mcw, count, cacheCfg, now)
+	refreshLifecycle(clone, res.cacheCfg, res.now)
+	return e.pullEntry(clone, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg, res.now)
+}
+
+// prefixBoundaryBlocks returns the exact prefix boundary blocks for the
+// profile: the full prefix (static + scroll history + lore appends) for
+// scene-like profiles, the leading-prefix plan for short and image profiles.
+func prefixBoundaryBlocks(profile ProfileKind, entry *entryState, snap Snapshot, count func(string) int) []Block {
+	switch profile.Normalized() {
+	case ProfilePartyShort, ProfileUniverseShort, ProfileImageTextgen:
+		return profileLeadingBlocks(profile, entry, snap, count)
+	default:
+		return entry.prefixBlocks()
+	}
+}
+
+// baseBoundaryBlocks returns the static-section blocks inside the prefix
+// boundary: the entry's static blocks for scene-like profiles, the leading
+// plan for short and image profiles (their whole prefix is static).
+func baseBoundaryBlocks(profile ProfileKind, entry *entryState, snap Snapshot, count func(string) int) []Block {
+	switch profile.Normalized() {
+	case ProfilePartyShort, ProfileUniverseShort, ProfileImageTextgen:
+		return profileLeadingBlocks(profile, entry, snap, count)
+	default:
+		return entry.staticBlocks
+	}
+}
+
+// WarmSnapshot reports one entry's cache state plus the prefix the next pull
+// would emit. It is read-only: the stored entry, its clocks, its response
+// chain, and its rebuild state are never touched. The prefix is predicted on
+// a clone (the same path Preview uses), so the reported prefix hash equals the
+// hash the next pull emits when the entry is stable.
+func (e *ScrollEngine) WarmSnapshot(ctx context.Context, source PromptSource, req PullRequest) (WarmSnapshot, error) {
+	res, err := e.resolvePullContext(ctx, source, req)
+	if err != nil {
+		return WarmSnapshot{}, err
+	}
+	rules := RuntimeRenderRules(res.snap, res.profile)
+
+	e.mu.Lock()
+	var clone *entryState
+	if existing, ok := e.entries[res.key]; ok {
+		clone = cloneEntry(existing)
+	}
+	e.mu.Unlock()
+	if clone == nil {
+		clone = &entryState{key: res.key, dirty: true}
+	}
+	refreshLifecycle(clone, res.cacheCfg, res.now)
+	if _, err := e.pullEntry(clone, res.snap, req, res.key, res.profile, res.surface, res.grouping, res.mcw, res.count, res.cacheCfg, res.now); err != nil {
+		return WarmSnapshot{}, err
+	}
+
+	out := WarmSnapshot{
+		EntryKey:    res.key,
+		ProfileKind: res.profile,
+		Surface:     string(res.surface),
+		ScopeID:     res.key.ScopeID,
+		Rules:       rules,
+	}
+	e.mu.Lock()
+	if entry, ok := e.entries[res.key]; ok {
+		out.Exists = true
+		out.Built = entry.built
+		out.Dirty = entry.dirty
+		out.LastCacheActivityAt = entry.cacheActivity
+		out.StoredPrefixHash = entry.prefixHash
+		if res.cacheCfg.TTLSecs > 0 && entry.cacheActivity > 0 && res.now-entry.cacheActivity > int64(res.cacheCfg.TTLSecs)*1000 {
+			out.Expired = true
+		}
+		if entry.deathAt > 0 && res.now > entry.deathAt {
+			out.Expired = true
+		}
+	}
+	e.mu.Unlock()
+
+	out.PrefixBlocks = measureBlockTokens(prefixBoundaryBlocks(res.profile, clone, res.snap, res.count), rules, res.count)
+	out.BaseBlocks = measureBlockTokens(baseBoundaryBlocks(res.profile, clone, res.snap, res.count), rules, res.count)
+	out.PrefixTokens = tokensOfBlocks(out.PrefixBlocks)
+	out.BaseTokens = tokensOfBlocks(out.BaseBlocks)
+	out.PrefixHash = computeEntryPrefixHash(clone, res.snap, res.profile, res.count)
+	out.PrefixMatched = out.PrefixHash != "" && out.PrefixHash == out.StoredPrefixHash
+	if hintModeEnabled(res.cacheCfg.PromptCacheKey) && identityResolved(req.Connection) {
+		out.PromptCacheKey = PromptCacheKey(res.key.ChatID, res.key.ProviderIdentity, out.PrefixHash)
+	}
+	switch {
+	case !out.Exists:
+		out.Cold = true
+		out.UnstableReason = "entry missing"
+	case !out.Built:
+		out.Cold = true
+		out.UnstableReason = "entry not built"
+	case out.Expired:
+		out.Cold = true
+		out.UnstableReason = "entry expired"
+	case !out.PrefixMatched:
+		out.Cold = true
+		out.UnstableReason = "prefix changed"
+	}
+	return out, nil
+}
+
+// TouchCacheWarm refreshes the cache activity clocks of an entry whose prefix
+// hash still matches. It never touches lastActivity, the built/dirty flags,
+// the blocks, the prefix hash, or the response chain.
+func (e *ScrollEngine) TouchCacheWarm(key EntryKey, expectedPrefixHash string, now int64) bool {
+	expectedPrefixHash = strings.TrimSpace(expectedPrefixHash)
+	if expectedPrefixHash == "" {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	entry, ok := e.entries[key]
+	if !ok || entry == nil {
+		return false
+	}
+	if entry.deathAt > 0 && now > entry.deathAt {
+		return false
+	}
+	if entry.prefixHash != expectedPrefixHash {
+		return false
+	}
+	entry.cacheActivity = now
+	if entry.deathSecs > 0 {
+		entry.deathAt = now + int64(entry.deathSecs)*1000
+	} else {
+		entry.deathAt = 0
+	}
+	return true
+}
+
+// MarkCacheCold clears the entry's response chain and marks it dirty and
+// unbuilt so the next pull performs its normal rebuild. The expected prefix
+// hash must match, so a changed prefix is never acted on.
+func (e *ScrollEngine) MarkCacheCold(key EntryKey, expectedPrefixHash string, now int64) bool {
+	expectedPrefixHash = strings.TrimSpace(expectedPrefixHash)
+	if expectedPrefixHash == "" {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	entry, ok := e.entries[key]
+	if !ok || entry == nil {
+		return false
+	}
+	if entry.prefixHash != expectedPrefixHash {
+		return false
+	}
+	entry.response = ResponseChain{}
+	entry.dirty = true
+	entry.built = false
+	return true
 }
 
 // RecordResponse stores a provider response id on the exact entry that

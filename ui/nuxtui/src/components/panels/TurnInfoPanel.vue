@@ -6,8 +6,8 @@
 // variants), variant groups, and context contribution (turn prompt blocks,
 // budget, main blocks, warnings, derived compression state). Calls the existing
 // loadContextPreview when the chat preview is not loaded; explicit Refresh
-// always reloads. Manual force-regenerate compression is server-owned and
-// intentionally absent (honest status note only, no dead control).
+// always reloads. Compression is server-owned and contextual (editing a turn
+// clears its compressed state); no manual compression control.
 import { computed, nextTick, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -423,8 +423,9 @@ watch(
                 data-turn-info-compression-note
               >
                 Turn compression state is derived from prompt block flags; budget compression usage
-                and targets are shown in the budget report below. Compression is server-owned;
-                force-regenerate compression is not available yet.
+                and targets are shown in the budget report below. Compression is server-owned and
+                contextual: editing a turn clears its compressed state, and eligible older turns
+                are recompressed by the server scan policy.
               </p>
             </section>
 

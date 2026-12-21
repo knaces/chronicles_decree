@@ -1,6 +1,6 @@
 # Prompt-cache keepalive and cache-cost policy
 
-Status: planned (planning only; no code). Entry: Phase 1.
+Status: complete (phases 1-4 landed: reference catalog/policy/config, scroll warm seams + generation auxiliary lane, keeper runtime + presence route + design page, UI presence/settings lane). Two browser-smoke failures recorded in [backlog](backlog.md) are pre-existing chat-turn-ui wave breakage, not keepalive regressions.
 Baseline: no prompt-cache keepalive/probe runtime exists. Only scroll cache lifecycle (`ttl_secs`, `death_secs`, 300s activity-gap rebuild) and SSE transport keepalives exist; `docs/archive/plans/w3-prompting-scroll.md:193` mentions keepalive as a planned activity touch, not implemented. Build this subsystem from code reality.
 
 ## Purpose
@@ -30,10 +30,10 @@ Shared contract churn (catalog list, scroll schema bump, new route) requires reg
 
 ## Roadmap
 
-- [ ] **Phase 1 - reference data, policy engine, config fields.** Pure `cachekeep` package, modelinfo typed pricing, shipped `cache` reference catalog, `scroll.connection.cache` billing/keepalive/override fields, contract/mocks parity. Exit: policy/decision/config tests green; no runtime. See [phase 1](prompt-cache-keepalive-phase-1.md).
-- [ ] **Phase 2 - scroll warm seam, provider override, generation auxiliary lane.** Read-only warm snapshot + lifecycle touch/cold, per-call `max_tokens` override, non-job auxiliary admission/provider call. Exit: seams tested, no user-facing loop. See [phase 2](prompt-cache-keepalive-phase-2.md).
-- [ ] **Phase 3 - keeper runtime, presence/intent route, scroll rebuild trigger, server docs.** Per-space keeper, ephemeral presence aggregation, intent route, dispatch + result handling, compaction = normal scroll rebuild trigger, design page/docs. Exit: server end-to-end tests incl. zero calls on inactive/subscription cases and no job/row pollution. See [phase 3](prompt-cache-keepalive-phase-3.md).
-- [ ] **Phase 4 - UI lane.** `ui/nuxtui` visibility/interaction detector + intent RPC + settings controls (primary UI; `ui/default` archived at cutover). Exit: contract/mock parity + verify + minimal smoke. See [phase 4](prompt-cache-keepalive-phase-4.md).
+- [x] **Phase 1 - reference data, policy engine, config fields.** Pure `cachekeep` package, modelinfo typed pricing, shipped `cache` reference catalog, `scroll.connection.cache` billing/keepalive/override fields, contract/mocks parity. Exit: policy/decision/config tests green; no runtime. See [phase 1](prompt-cache-keepalive-phase-1.md).
+- [x] **Phase 2 - scroll warm seam, provider override, generation auxiliary lane.** Read-only warm snapshot + lifecycle touch/cold, per-call `max_tokens` override, non-job auxiliary admission/provider call. Exit: seams tested, no user-facing loop. See [phase 2](prompt-cache-keepalive-phase-2.md).
+- [x] **Phase 3 - keeper runtime, presence/intent route, scroll rebuild trigger, server docs.** Per-space keeper, ephemeral presence aggregation, intent route, dispatch + result handling, compaction = normal scroll rebuild trigger, design page/docs. Exit: server end-to-end tests incl. zero calls on inactive/subscription cases and no job/row pollution. See [phase 3](prompt-cache-keepalive-phase-3.md).
+- [x] **Phase 4 - UI lane.** `ui/nuxtui` visibility/interaction detector + intent RPC + settings controls (primary UI; `ui/default` archived at cutover). Exit: contract/mock parity + verify + minimal smoke. See [phase 4](prompt-cache-keepalive-phase-4.md).
 
 ## Verification gate
 
@@ -58,4 +58,4 @@ Server `go build ./...`, `go vet ./...`, targeted suites per phase (full `go tes
 
 ## Next entry
 
-Phase 1. Read [phase 1](prompt-cache-keepalive-phase-1.md), `server/docs/providers.md`, `server/docs/prompting-cache.md`, `server/internal/modelinfo/modelinfo.go`, `server/internal/defaults/defaults.go`, `server/defaults/configs/scroll.jsonc`. Coordinate contract/mock regeneration with the active nuxtui session.
+None - plan complete and archived. Open follow-ups live in [backlog.md](backlog.md).

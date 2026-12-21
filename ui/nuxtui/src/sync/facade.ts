@@ -23,6 +23,7 @@ import type {
   CharacterUpdateRequestStrict,
   ClearPasswordRequestStrict,
   Chat,
+  CacheIntentRequestStrict,
   ChatBranchRequestStrict,
   ChatCreateRequestStrict,
   ChatDeleteRequestStrict,
@@ -779,6 +780,9 @@ const chatsApi = {
     chatId: string,
     body: PromptPayloadRequestStrict,
   ): Promise<PromptPayloadResponse> => rpc('chats.payload.preview', { chatId, body }),
+  // Direct fire-and-forget presence intent (204); never queued in the outbox.
+  cacheIntent: (chatId: string, body: CacheIntentRequestStrict): Promise<void> =>
+    rpc<void>('chats.cacheIntent', { chatId, body }),
   selectStage: (
     chatId: string,
     stage: string,

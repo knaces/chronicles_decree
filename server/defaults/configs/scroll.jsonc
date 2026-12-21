@@ -4,7 +4,7 @@
 // them with its own scroll block).
 {
   "id": "scroll",
-  "version": "2",
+  "version": "3",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -63,7 +63,68 @@
                   "ttl_secs": { "type": "integer", "minimum": 0 },
                   "death_secs": { "type": "integer", "minimum": 0 },
                   "previous_response_id": { "type": "string", "enum": ["auto", "on", "off"] },
-                  "prompt_cache_key": { "type": "string", "enum": ["auto", "on", "off"] }
+                  "prompt_cache_key": { "type": "string", "enum": ["auto", "on", "off"] },
+                  "billing_mode": { "type": "string", "enum": ["payg", "subscription"] },
+                  "keepalive": { "type": "string", "enum": ["auto", "off"] },
+                  "override": {
+                    "type": "object",
+                    "optional": true,
+                    "additionalProperties": false,
+                    "properties": {
+                      "profile": { "type": "string", "optional": true },
+                      "bands": {
+                        "type": "array",
+                        "optional": true,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "from_secs": { "type": "integer", "minimum": 0 },
+                            "until_secs": { "type": "integer", "optional": true, "minimum": 0 },
+                            "action": { "type": "string", "enum": ["none", "probe", "refresh", "compact"] }
+                          }
+                        }
+                      },
+                      "capabilities": {
+                        "type": "object",
+                        "optional": true,
+                        "additionalProperties": false,
+                        "properties": {
+                          "probe": { "type": "boolean", "optional": true },
+                          "refresh": { "type": "boolean", "optional": true },
+                          "probe_max_tokens": { "type": "integer", "optional": true, "minimum": 0 },
+                          "usage_hit_signal": { "type": "boolean", "optional": true },
+                          "requires_prompt_cache_key": { "type": "boolean", "optional": true }
+                        }
+                      },
+                      "pricing": {
+                        "type": "object",
+                        "optional": true,
+                        "additionalProperties": false,
+                        "properties": {
+                          "input_cost_per_token": { "type": "number", "optional": true, "minimum": 0 },
+                          "output_cost_per_token": { "type": "number", "optional": true, "minimum": 0 },
+                          "cache_read_input_cost_per_token": { "type": "number", "optional": true, "minimum": 0 },
+                          "cache_creation_input_cost_per_token": { "type": "number", "optional": true, "minimum": 0 }
+                        }
+                      },
+                      "economics": {
+                        "type": "object",
+                        "optional": true,
+                        "additionalProperties": false,
+                        "properties": {
+                          "min_refresh_discount": { "type": "number", "optional": true, "minimum": 0 },
+                          "max_refresh_write_multiplier": { "type": "number", "optional": true, "minimum": 0 },
+                          "max_warm_cost_ratio": { "type": "number", "optional": true, "minimum": 0 },
+                          "max_probe_cost_ratio": { "type": "number", "optional": true, "minimum": 0 },
+                          "max_probe_tokens": { "type": "integer", "optional": true, "minimum": 0 },
+                          "min_interval_secs": { "type": "integer", "optional": true, "minimum": 0 },
+                          "miss_cooldown_secs": { "type": "integer", "optional": true, "minimum": 0 },
+                          "max_calls_per_hour": { "type": "integer", "optional": true, "minimum": 0 }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -101,7 +162,9 @@
           "ttl_secs": 86400,
           "death_secs": 604800,
           "previous_response_id": "auto",
-          "prompt_cache_key": "auto"
+          "prompt_cache_key": "auto",
+          "billing_mode": "payg",
+          "keepalive": "auto"
         }
       }
     }

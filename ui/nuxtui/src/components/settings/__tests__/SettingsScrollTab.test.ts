@@ -42,6 +42,8 @@ const SCROLL_CONFIG = {
         death_secs: 600,
         previous_response_id: 'auto',
         prompt_cache_key: 'auto',
+        billing_mode: 'payg',
+        keepalive: 'auto',
       },
     },
   },
@@ -77,6 +79,8 @@ const SCROLL_EFFECTIVE = {
         death_secs: 600,
         previous_response_id: 'auto',
         prompt_cache_key: 'auto',
+        billing_mode: 'payg',
+        keepalive: 'auto',
       },
     },
   },
@@ -107,6 +111,8 @@ const SCROLL_FIELDS = [
   'scroll.connection.cache.death_secs',
   'scroll.connection.cache.previous_response_id',
   'scroll.connection.cache.prompt_cache_key',
+  'scroll.connection.cache.billing_mode',
+  'scroll.connection.cache.keepalive',
 ];
 
 const SCROLL_PROVENANCE = [
@@ -377,6 +383,111 @@ describe('SettingsScrollTab', () => {
     expect(profileHarness.configPatch).toHaveBeenCalledWith({
       expected_revision: 2,
       clear: ['scroll.turn_grouping'],
+    });
+    expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+  });
+
+  it('saves billing_mode/keepalive changes as prompt-cache patch leaves', async () => {
+    setup();
+    const { app } = mountProfileComponent(SettingsScrollTab);
+    await settleProfile();
+
+    const billing = field(app, 'scroll.connection.cache.billing_mode');
+    expect(billing.text()).toContain(
+      'Subscription/credit plans that bill cached tokens as full input disable keepalive/probes.',
+    );
+    expect(billing.find('[data-profile-stored="true"]').text()).toBe('Stored');
+
+    const billingSelect = billing.findComponent(USelect) as any;
+    await billingSelect.vm.$emit('update:modelValue', 'subscription');
+    const keepaliveSelect = field(app, 'scroll.connection.cache.keepalive').findComponent(
+      USelect,
+    ) as any;
+    await keepaliveSelect.vm.$emit('update:modelValue', 'off');
+    await nextTick();
+    expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
+
+    profileHarness.configPatch.mockResolvedValueOnce(
+      makeConfig(
+        {
+          scroll: {
+            ...SCROLL_CONFIG.scroll,
+            connection: {
+              ...SCROLL_CONFIG.scroll.connection,
+              cache: { ...SCROLL_CONFIG.scroll.connection.cache, billing_mode: 'subscription', keepalive: 'off' },
+            },
+          },
+        },
+        3,
+      ),
+    );
+    await clickSave(app);
+
+    expect(profileHarness.configPatch).toHaveBeenCalledTimes(1);
+    expect(profileHarness.configPatch).toHaveBeenCalledWith({
+      expected_revision: 2,
+      patch: {
+        scroll: {
+          connection: { cache: { billing_mode: 'subscription', keepalive: 'off' } },
+        },
+      },
+    });
+    expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+  });
+
+  it('shows inherited billing/keepalive defaults when unset and resets stored leaves to clear paths', async () => {
+    setup({
+      config: {},
+      revision: 2,
+      effective: SCROLL_EFFECTIVE,
+      provenance: [],
+    });
+    const { app } = mountProfileComponent(SettingsScrollTab);
+    await settleProfile();
+
+    const billing = field(app, 'scroll.connection.cache.billing_mode');
+    expect(billing.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(billing.find('[data-profile-reset]').exists()).toBe(false);
+    expect((billing.findComponent(USelect) as any).props('modelValue')).toBe('payg');
+    expect(
+      (field(app, 'scroll.connection.cache.keepalive').findComponent(USelect) as any).props(
+        'modelValue',
+      ),
+    ).toBe('auto');
+  });
+
+  it('per-field reset on billing_mode clears only that leaf with provenance shown', async () => {
+    setup({
+      config: {
+        scroll: {
+          connection: { cache: { billing_mode: 'subscription', keepalive: 'off' } },
+        },
+      },
+      revision: 2,
+      effective: SCROLL_EFFECTIVE,
+      provenance: [{ path: 'scroll.connection.cache.billing_mode', status: 'edited' }],
+    });
+    const { app } = mountProfileComponent(SettingsScrollTab);
+    await settleProfile();
+
+    const billing = field(app, 'scroll.connection.cache.billing_mode');
+    expect(billing.find('[data-profile-stored="true"]').text()).toBe('Stored');
+    expect(billing.find('[data-profile-seed="edited"]').text()).toBe('Seed: edited');
+    await billing.find('[data-profile-reset]').trigger('click');
+    await nextTick();
+    expect(billing.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(billing.find('[data-profile-reset]').exists()).toBe(false);
+
+    profileHarness.configPatch.mockResolvedValueOnce(
+      makeConfig(
+        { scroll: { connection: { cache: { keepalive: 'off' } } } },
+        3,
+      ),
+    );
+    await clickSave(app);
+    expect(profileHarness.configPatch).toHaveBeenCalledWith({
+      expected_revision: 2,
+      clear: ['scroll.connection.cache.billing_mode'],
     });
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
   });

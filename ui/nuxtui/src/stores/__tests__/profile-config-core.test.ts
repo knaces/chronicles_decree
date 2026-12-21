@@ -156,6 +156,8 @@ const SCROLL_PATHS = [
   'scroll.connection.cache.death_secs',
   'scroll.connection.cache.previous_response_id',
   'scroll.connection.cache.prompt_cache_key',
+  'scroll.connection.cache.billing_mode',
+  'scroll.connection.cache.keepalive',
 ];
 
 const COMPRESSION_PATHS = [
@@ -181,9 +183,9 @@ describe('profile field defs', () => {
     expect(defaults).toHaveLength(39);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(16);
-    expect(scroll).toHaveLength(24);
+    expect(scroll).toHaveLength(26);
     expect(compression).toHaveLength(5);
-    expect(PROFILE_FIELD_DEFS).toHaveLength(39 + 12 + 16 + 24 + 5);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(39 + 12 + 16 + 26 + 5);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
@@ -321,6 +323,20 @@ describe('profile field defs', () => {
     expect(
       byPath.get('scroll.connection.cache.prompt_cache_key')?.options?.map((opt) => opt.value),
     ).toEqual(['auto', 'on', 'off']);
+    expect(byPath.get('scroll.connection.cache.billing_mode')).toMatchObject({
+      control: 'select',
+      section: 'Prompt cache',
+    });
+    expect(
+      byPath.get('scroll.connection.cache.billing_mode')?.options?.map((opt) => opt.value),
+    ).toEqual(['payg', 'subscription']);
+    expect(byPath.get('scroll.connection.cache.keepalive')).toMatchObject({
+      control: 'select',
+      section: 'Prompt cache',
+    });
+    expect(
+      byPath.get('scroll.connection.cache.keepalive')?.options?.map((opt) => opt.value),
+    ).toEqual(['auto', 'off']);
     expect(byPath.get('compression.keep_turns')).toMatchObject({
       control: 'integer',
       integer: true,
@@ -1061,6 +1077,8 @@ describe('scroll and compression config forms', () => {
             death_secs: 0,
             previous_response_id: 'auto',
             prompt_cache_key: 'off',
+            billing_mode: 'subscription',
+            keepalive: 'off',
           },
         },
       },
@@ -1103,6 +1121,8 @@ describe('scroll and compression config forms', () => {
             death_secs: -1,
             previous_response_id: 'sometimes',
             prompt_cache_key: 'yes',
+            billing_mode: 'nope',
+            keepalive: 'sometimes',
           },
         },
       },
@@ -1163,6 +1183,65 @@ describe('scroll and compression config forms', () => {
     expect(
       compressionIssues.find((issue) => issue.path === 'compression.server_rate')?.message,
     ).toContain('at most 1');
+  });
+
+  it('round-trips billing_mode/keepalive through draft, patch, reset, and validation', () => {
+    const values = {
+      scroll: {
+        connection: {
+          cache: { billing_mode: 'subscription', keepalive: 'off', override: { profile: 'x' } },
+        },
+      },
+    };
+    // Draft extraction keeps only the typed leaves; the advanced override is
+    // not an owned leaf (it stays reachable via raw JSON / server defaults).
+    const draft = profileTabDraftFromValues(values, 'scroll');
+    expect(draft).toEqual({
+      scroll: { connection: { cache: { billing_mode: 'subscription', keepalive: 'off' } } },
+    });
+    expect(profileTabDraftFromValues({}, 'scroll')).toEqual({});
+    expect(isLeafStored(draft, 'scroll.connection.cache.billing_mode')).toBe(true);
+    expect(isLeafStored({}, 'scroll.connection.cache.billing_mode')).toBe(false);
+
+    expect(buildProfileTabPatch('scroll', {}, draft, 4)).toEqual({
+      expected_revision: 4,
+      patch: {
+        scroll: { connection: { cache: { billing_mode: 'subscription', keepalive: 'off' } } },
+      },
+    });
+    const reset = removeDraftLeaf(draft, 'scroll.connection.cache.billing_mode');
+    // keepalive is unchanged vs baseline, so reset emits only the clear.
+    expect(buildProfileTabPatch('scroll', draft, reset, 5)).toEqual({
+      expected_revision: 5,
+      clear: ['scroll.connection.cache.billing_mode'],
+    });
+
+    expect(validateProfileTab('scroll', { baseline: {}, draft, effectiveValues: {} })).toEqual([]);
+    expect(
+      validateProfileTab('scroll', {
+        baseline: {},
+        draft: {
+          scroll: { connection: { cache: { billing_mode: 'nope', keepalive: 'sometimes' } } },
+        },
+        effectiveValues: {},
+      }).map((issue) => issue.path),
+    ).toEqual(['scroll.connection.cache.billing_mode', 'scroll.connection.cache.keepalive']);
+
+    expect(
+      normalizeAdvancedProfileJson('scroll', {
+        scroll: { connection: { cache: { billing_mode: 'payg', keepalive: 'auto' } } },
+      }),
+    ).toEqual({
+      ok: true,
+      value: { scroll: { connection: { cache: { billing_mode: 'payg', keepalive: 'auto' } } } },
+    });
+
+    const prov = provenanceByPath([
+      provenance('scroll.connection.cache.billing_mode', 'edited'),
+      provenance('scroll.connection.cache.keepalive', 'seeded'),
+    ]);
+    expect(seedStatusForPath(prov, 'scroll.connection.cache.billing_mode')?.status).toBe('edited');
+    expect(seedStatusForPath(prov, 'scroll.connection.cache.keepalive')?.status).toBe('seeded');
   });
 
   it('enforces budget shares sum at most 100 on changed share paths', () => {

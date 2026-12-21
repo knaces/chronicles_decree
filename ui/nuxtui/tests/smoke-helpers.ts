@@ -49,6 +49,13 @@ export interface MockStreamRequest {
   at: number;
 }
 
+export interface MockCacheIntentReport {
+  window_id: string;
+  visible: boolean;
+  interaction: string;
+  at: number;
+}
+
 export interface MockControlState {
   ok: boolean;
   hold: boolean;
@@ -56,6 +63,7 @@ export interface MockControlState {
   parkedJobs: string[];
   streams: MockStreamRequest[];
   jobs: MockJob[];
+  cacheIntents?: Record<string, MockCacheIntentReport>;
 }
 
 /** Login against the seeded mock account and land on the Chats home. */

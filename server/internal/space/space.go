@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"chronicles-decree/server/internal/cachekeep"
 	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
@@ -71,6 +72,8 @@ type Space struct {
 	notifyStop         func()
 	notifyDone         <-chan struct{}
 	compression        *compressionWorker
+	presence           *cachekeep.PresenceCoordinator
+	keeper             *cacheKeeper
 
 	closeOnce sync.Once
 	closeErr  error
@@ -127,7 +130,30 @@ func (s *Space) PromptSource() scroll.PromptSource {
 	return s.promptSource
 }
 
-// Close closes the compression worker first (stopping its wake subscriber and
+// RecordCacheIntent stores one window's cache-warm presence report for a chat
+// and, when the chat has an active peer, starts one coalesced keepalive
+// evaluation. The report is ephemeral: it is never persisted and never queued.
+func (s *Space) RecordCacheIntent(chatID, windowID string, visible bool, interaction string) {
+	if s == nil || s.presence == nil {
+		return
+	}
+	s.presence.Record(chatID, windowID, visible, interaction)
+	if s.keeper != nil && s.CachePresenceActive(chatID) {
+		s.keeper.kick(chatID)
+	}
+}
+
+// CachePresenceActive reports whether any window of the chat is visible and
+// recently interacting within the activity window.
+func (s *Space) CachePresenceActive(chatID string) bool {
+	if s == nil || s.presence == nil {
+		return false
+	}
+	return s.presence.HasActivePeer(chatID)
+}
+
+// Close closes the cache keeper first (canceling in-flight keepalive
+// evaluations), then the compression worker (stopping its wake subscriber and
 // canceling/joining any scan before chat storage closes), then closes the
 // generation manager (canceling jobs and waiting for workers), then flushes
 // and closes the chat manager (while the notify bus is still live), stops and
@@ -140,6 +166,9 @@ func (s *Space) Close() error {
 	s.closeOnce.Do(func() {
 		s.closing.Store(true)
 		var errs []error
+		if s.keeper != nil {
+			s.keeper.Close()
+		}
 		if s.compression != nil {
 			if err := s.compression.Close(); err != nil {
 				errs = append(errs, err)

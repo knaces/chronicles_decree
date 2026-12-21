@@ -424,7 +424,7 @@ describe('TurnInfoPanel context contribution', () => {
     );
     const note = compression.find('[data-turn-info-compression-note]').text();
     expect(note).toContain('server-owned');
-    expect(note).toContain('force-regenerate compression is not available yet');
+    expect(note).toContain('editing a turn clears its compressed state');
     expect(compression.findAll('button')).toHaveLength(0);
     expect(
       app.findAll('button').some((button) =>

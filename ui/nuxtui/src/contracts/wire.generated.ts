@@ -470,6 +470,20 @@ export const BundleItemSchema = z.looseObject({
 });
 export type BundleItem = z.infer<typeof BundleItemSchema>;
 
+export const CacheIntentRequestSchema = z.looseObject({
+  interaction: z.string(),
+  visible: z.boolean(),
+  window_id: z.string(),
+});
+export type CacheIntentRequest = z.infer<typeof CacheIntentRequestSchema>;
+
+export const CacheIntentRequestStrictSchema = z.strictObject({
+  interaction: z.string(),
+  visible: z.boolean(),
+  window_id: z.string(),
+});
+export type CacheIntentRequestStrict = z.infer<typeof CacheIntentRequestStrictSchema>;
+
 export const CapabilitiesResponseSchema = z.looseObject({
   api_version: z.string(),
   build_version: z.string(),

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
@@ -678,7 +679,8 @@ func requestRuleRevisionRules(cardRules, profileRules regex.RuleSet) (string, er
 
 // decodeScrollFallback decodes the shipped scroll.connection.budget/cache
 // catalog values into the scroll connection fallback block via a JSON
-// roundtrip. A missing block yields nil.
+// roundtrip with strict decode (unknown fields and wrong types fail; the
+// same idiom as the provider connection decode). A missing block yields nil.
 func decodeScrollFallback(values map[string]any) (*scroll.ConnectionScroll, error) {
 	payload := map[string]any{}
 	if v, ok := config.GetPath(values, "scroll.connection.budget"); ok && v != nil {
@@ -695,8 +697,23 @@ func decodeScrollFallback(values map[string]any) (*scroll.ConnectionScroll, erro
 		return nil, apperr.Internal(fmt.Errorf("space: encode shipped scroll fallback: %w", err))
 	}
 	var out scroll.ConnectionScroll
-	if err := json.Unmarshal(data, &out); err != nil {
+	if err := decodeStrictJSON(data, &out); err != nil {
 		return nil, apperr.Internal(fmt.Errorf("space: decode shipped scroll fallback: %w", err))
 	}
 	return &out, nil
+}
+
+// decodeStrictJSON strictly decodes an object payload: unknown fields and
+// trailing data are errors (repo strict-decode idiom).
+func decodeStrictJSON(data []byte, dest any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dest); err != nil {
+		return err
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); err != io.EOF {
+		return errors.New("unexpected trailing data")
+	}
+	return nil
 }

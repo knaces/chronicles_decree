@@ -4,12 +4,13 @@
 // workspace store on mount, closes only its own active chat on unmount (never
 // a newer chat already active), and renders loading, inline open error +
 // Retry/Close, or the ChatWorkspace (main bar lives in the single AppTopBar).
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ChatWorkspace from '@/components/chat/ChatWorkspace.vue';
+import { useChatPresence } from '@/composables/use-chat-presence';
 import ChatComposerSkeleton from '@/components/chat/ChatComposerSkeleton.vue';
 import { resolveWorkerBootError, useChatStore, useChatWorkspaceStore, useSessionStore } from '@/stores';
 import type { UiError } from '@/stores';
@@ -23,6 +24,11 @@ const session = useSessionStore();
 const rawId = route.params?.id;
 const routeId = Array.isArray(rawId) ? rawId[0] : rawId;
 const ownedId = typeof routeId === 'string' ? routeId : '';
+
+// Presence detector scoped to this chat workspace root (composer typing,
+// timeline scroll/wheel, workspace pointer/key) -> store-owned gate/RPC.
+const presenceRoot = ref<HTMLElement | null>(null);
+useChatPresence(() => ownedId || null, presenceRoot);
 
 onMounted(() => {
   if (!ownedId) return;
@@ -66,6 +72,7 @@ function closeChat(): void {
 
 <template>
   <div
+    ref="presenceRoot"
     data-view="chat"
     class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
   >

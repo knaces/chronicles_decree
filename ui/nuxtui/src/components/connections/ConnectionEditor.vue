@@ -18,13 +18,17 @@ import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
+  CONNECTION_SCROLL_CACHE_BILLING_MODES,
+  CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES,
   apiDisplayName,
   assignedRoleLabels,
   buildConnectionCreateBody,
   buildConnectionUpdateBody,
   connectionDraftFromEntity,
+  connectionScrollCacheValue,
   effectiveConcurrency,
   emptyConnectionDraft,
+  setConnectionScrollCacheValue,
   useConnectionsStore,
   useSettingsStore,
   validateConnectionDraft,
@@ -199,6 +203,58 @@ function setModel(next: unknown): void {
 }
 function setTokenizer(next: unknown): void {
   updateDraft((prev) => ({ ...prev, tokenizer: asText(next) }));
+}
+
+// Typed prompt-cache modes write inside the scroll override at
+// `scroll.cache.billing_mode` / `scroll.cache.keepalive`; the unset sentinel
+// maps to the empty string in the draft, so the server default (payg/auto)
+// applies and no key is sent.
+const SCROLL_CACHE_UNSET_VALUE = '__unset__';
+const billingModeItems = [
+  { label: 'Not set (server default)', value: SCROLL_CACHE_UNSET_VALUE },
+  ...CONNECTION_SCROLL_CACHE_BILLING_MODES.map((mode) => ({
+    label:
+      mode === 'subscription'
+        ? 'Subscription / credit (subscription)'
+        : 'Pay as you go (payg)',
+    value: mode,
+  })),
+];
+const keepaliveItems = [
+  { label: 'Not set (server default)', value: SCROLL_CACHE_UNSET_VALUE },
+  ...CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES.map((mode) => ({
+    label: mode === 'off' ? 'Off' : 'Auto',
+    value: mode,
+  })),
+];
+function cacheModeSelectValue(raw: string): string {
+  return raw.length > 0 ? raw : SCROLL_CACHE_UNSET_VALUE;
+}
+const billingMode = computed(() =>
+  value.value
+    ? cacheModeSelectValue(connectionScrollCacheValue(value.value.scroll, 'billing_mode'))
+    : SCROLL_CACHE_UNSET_VALUE,
+);
+const keepaliveMode = computed(() =>
+  value.value
+    ? cacheModeSelectValue(connectionScrollCacheValue(value.value.scroll, 'keepalive'))
+    : SCROLL_CACHE_UNSET_VALUE,
+);
+function cacheModeDraftValue(next: unknown): string {
+  const text = asText(next);
+  return text === SCROLL_CACHE_UNSET_VALUE ? '' : text;
+}
+function setBillingMode(next: unknown): void {
+  updateDraft((prev) => ({
+    ...prev,
+    scroll: setConnectionScrollCacheValue(prev.scroll, 'billing_mode', cacheModeDraftValue(next)),
+  }));
+}
+function setKeepaliveMode(next: unknown): void {
+  updateDraft((prev) => ({
+    ...prev,
+    scroll: setConnectionScrollCacheValue(prev.scroll, 'keepalive', cacheModeDraftValue(next)),
+  }));
 }
 
 function setJsonField(
@@ -677,11 +733,62 @@ const deleteMessage = computed(() => {
               </p>
             </div>
 
+            <div class="flex flex-wrap gap-3">
+              <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+                <UFormField
+                  label="Billing mode"
+                  name="scroll.cache.billing_mode"
+                  help="Per connection/plan. Subscription/credit plans that bill cached tokens as full input disable keepalive/probes; unset uses the server default (payg)."
+                >
+                  <USelect
+                    data-connection-billing-mode
+                    :items="billingModeItems"
+                    :model-value="billingMode"
+                    aria-label="Connection billing mode"
+                    class="w-full sm:w-64"
+                    @update:model-value="setBillingMode"
+                  />
+                </UFormField>
+                <p
+                  v-if="fieldError('scroll.cache.billing_mode')"
+                  data-connection-field-error="scroll.cache.billing_mode"
+                  class="text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('scroll.cache.billing_mode') }}
+                </p>
+              </div>
+              <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+                <UFormField
+                  label="Cache keepalive"
+                  name="scroll.cache.keepalive"
+                  help="Unset uses the server default (auto). Off sends no probe/refresh keepalive calls for this connection."
+                >
+                  <USelect
+                    data-connection-keepalive
+                    :items="keepaliveItems"
+                    :model-value="keepaliveMode"
+                    aria-label="Connection cache keepalive"
+                    class="w-full sm:w-64"
+                    @update:model-value="setKeepaliveMode"
+                  />
+                </UFormField>
+                <p
+                  v-if="fieldError('scroll.cache.keepalive')"
+                  data-connection-field-error="scroll.cache.keepalive"
+                  class="text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('scroll.cache.keepalive') }}
+                </p>
+              </div>
+            </div>
+
             <div class="flex min-w-0 flex-col gap-1">
               <UFormField
                 label="Scroll (JSON)"
                 name="scroll"
-                help="Scroll profile overrides object."
+                help="Scroll profile overrides object. The typed billing/keepalive controls above write cache.billing_mode/cache.keepalive; the advanced cache override (profile, bands, capabilities, pricing, economics) stays editable here under cache.override."
               >
                 <ObjectJsonField
                   field-key="scroll"

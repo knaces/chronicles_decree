@@ -130,6 +130,8 @@ import {
   configureMockStreamScript,
   releaseMockStream,
   mockStreamDiagnostics,
+  recordMockCacheIntent,
+  mockCacheIntentDiagnostics,
 } from './mock-chat.mjs';
 
 const MAX_BODY = 64 * 1024 * 1024;
@@ -182,6 +184,11 @@ function ok(body, status = 200) {
 
 function empty() {
   return { status: 200, body: {} };
+}
+
+// noContent is the answer of a 204 route: no body, no content type.
+function noContent() {
+  return { status: 204, body: undefined };
 }
 
 // --- ui-state PUT request decode ----------------------------------------------
@@ -7996,6 +8003,18 @@ function parseTurnTextCommand(args, fieldLabel) {
   };
 }
 
+handlers['chats.cacheIntent'] = (ctx) => {
+  // Ephemeral presence report: no row, no event, no response body. Recorded as
+  // a mock-only diagnostic for the browser smoke (see /__mock/state).
+  const chat = requireChat(ctx.params.id);
+  recordMockCacheIntent(chat.id, {
+    window_id: typeof ctx.body?.window_id === 'string' ? ctx.body.window_id : '',
+    visible: ctx.body?.visible === true,
+    interaction: typeof ctx.body?.interaction === 'string' ? ctx.body.interaction : '',
+  });
+  return noContent();
+};
+
 handlers['chats.commands.run'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const cmd = parseCommandText(ctx.body.text);
@@ -8329,7 +8348,7 @@ function handleMockControl(req, res, pathname) {
           writeControlJson(res, 405, { error: 'method not allowed', code: 'validation' }, 'GET');
           return;
         }
-        writeControlJson(res, 200, { ok: true, ...mockStreamDiagnostics() });
+        writeControlJson(res, 200, { ok: true, ...mockStreamDiagnostics(), cacheIntents: mockCacheIntentDiagnostics() });
         return;
       }
       writeControlJson(res, 404, { error: 'not found', code: 'not_found' });
@@ -8471,6 +8490,13 @@ export function createMockHandler() {
         }
         const status = result && typeof result.status === 'number' ? result.status : 200;
         const body = result ? result.body : undefined;
+        if (status === 204) {
+          if (!res.writableEnded && !res.headersSent) {
+            res.writeHead(204, reqId ? { 'X-Request-ID': reqId } : {});
+            res.end();
+          }
+          return;
+        }
         const violation = validateResponse(route, body);
         if (violation) {
           console.error(`[mock-api] response contract violation for ${route.id}: ${violation}`);

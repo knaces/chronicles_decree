@@ -20,6 +20,27 @@ type OpenChatRequest struct {
 	Stream             bool
 	PreviousResponseID string
 	PromptCacheKey     string
+	Overrides          *ChatOptionOverrides
+}
+
+// ChatOptionOverrides carries strict per-call option overrides. An override
+// replaces the stored connection value for that field on this call only
+// (including a stored extra_params value) and never mutates stored options.
+type ChatOptionOverrides struct {
+	// MaxTokens caps the output tokens for this call.
+	MaxTokens *int
+}
+
+// validateChatOverrides rejects invalid per-call override values before any
+// upstream work happens.
+func validateChatOverrides(overrides *ChatOptionOverrides) error {
+	if overrides == nil || overrides.MaxTokens == nil {
+		return nil
+	}
+	if *overrides.MaxTokens <= 0 {
+		return apperr.Validation("invalid options", "max_tokens must be > 0")
+	}
+	return nil
 }
 
 // StreamEvent is one normalized provider stream event.
@@ -42,6 +63,9 @@ type ChatStream struct {
 // are mapped to typed application errors (upstream classification included via
 // ErrorRetry); the provider never retries internally.
 func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStream, error) {
+	if err := validateChatOverrides(req.Overrides); err != nil {
+		return nil, err
+	}
 	target, err := m.resolveUpstreamTarget(ctx, req.ConnectionID)
 	if err != nil {
 		return nil, err
@@ -55,6 +79,42 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 		return nil, upstreamAppError(err)
 	}
 	return &ChatStream{stream: stream}, nil
+}
+
+// ChatResult is the terminal result of one non-stream provider chat call.
+type ChatResult struct {
+	Usage      api.Usage
+	ResponseID string
+}
+
+// OpenChatOnce performs one non-stream provider chat call and returns the
+// normalized usage and the response id. The output is discarded and the
+// response id is never recorded into scroll. The provider never retries and
+// does not learn throttle state here.
+func (m *Manager) OpenChatOnce(ctx context.Context, req OpenChatRequest) (ChatResult, error) {
+	if err := validateChatOverrides(req.Overrides); err != nil {
+		return ChatResult{}, err
+	}
+	req.Stream = false
+	stream, err := m.OpenChat(ctx, req)
+	if err != nil {
+		return ChatResult{}, err
+	}
+	defer func() { _ = stream.Close() }()
+	for {
+		_, err := stream.Next(ctx)
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return ChatResult{}, err
+		}
+	}
+	out := ChatResult{ResponseID: stream.ResponseID}
+	if stream.Usage != nil {
+		out.Usage = *stream.Usage
+	}
+	return out, nil
 }
 
 // connectionRequestBase is the shared connection/API/protocol resolution for
@@ -126,6 +186,8 @@ func (m *Manager) resolveUpstreamTarget(ctx context.Context, connectionID string
 // buildChatRequest maps stored connection options and request hints to the
 // canonical api.Request. All stored option keys except extra_params go into
 // Typed; extra_params entries go into Params (which merge after typed fields).
+// Per-call overrides go into Overrides, which merge last and win for their
+// field; stored options are never mutated.
 func buildChatRequest(conn Connection, req OpenChatRequest) (*api.Request, error) {
 	options := connectionOptionsMap(conn.Options)
 	typed := map[string]any{}
@@ -158,6 +220,10 @@ func buildChatRequest(conn Connection, req OpenChatRequest) (*api.Request, error
 	if len(params) == 0 {
 		params = nil
 	}
+	var overrides map[string]any
+	if req.Overrides != nil && req.Overrides.MaxTokens != nil {
+		overrides = map[string]any{"max_tokens": *req.Overrides.MaxTokens}
+	}
 	return &api.Request{
 		Kind:            "chat",
 		Stream:          req.Stream,
@@ -166,6 +232,7 @@ func buildChatRequest(conn Connection, req OpenChatRequest) (*api.Request, error
 		Typed:           typed,
 		Params:          params,
 		ProviderRouting: conn.ProviderConfig.RoutingMap(),
+		Overrides:       overrides,
 	}, nil
 }
 

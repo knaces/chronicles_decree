@@ -12,6 +12,7 @@ import (
 
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/cachekeep"
 	"chronicles-decree/server/internal/catalog"
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
@@ -485,8 +486,12 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		promptSource: promptSource, defs: m.defs,
 		connectionResolver: connResolver, clock: m.clock,
 		notifyStop: notifyStop, notifyDone: notifyDone,
+		presence: cachekeep.NewPresenceCoordinator(cachekeep.DefaultActivityWindowSecs, m.clock),
 	}
 	sp.compression = startCompressionWorker(sp, m.opts)
+	if catalog, ok := m.defs.CacheCatalog(); ok {
+		sp.keeper = startCacheKeeper(sp, catalog, m.modelInfo)
+	}
 	return sp, nil
 }
 

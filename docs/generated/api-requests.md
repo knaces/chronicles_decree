@@ -1419,6 +1419,27 @@ Type: `ChatResponse`
 |---|---|---|---|---|
 | `chat` | Chat | `Chat` | yes | nested shape: Chat |
 
+## POST /chats/{id}/cache/intent
+
+- Access: `session`
+- Summary: Report one window's cache-warm activity intent for a chat
+- Request type: `CacheIntentRequest`
+- Response type: `CacheIntentResponse`
+
+### Request
+
+Type: `CacheIntentRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `interaction` | Interaction | `string` | yes | - |
+| `visible` | Visible | `bool` | yes | - |
+| `window_id` | WindowID | `string` | yes | - |
+
+### Response
+
+No content (`204 No Content`); the response has no body.
+
 ## POST /chats/{id}/commands
 
 - Access: `session`

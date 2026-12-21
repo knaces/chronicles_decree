@@ -1,0 +1,181 @@
+package space
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"chronicles-decree/server/internal/api"
+	"chronicles-decree/server/internal/cachekeep"
+	"chronicles-decree/server/internal/generation"
+	"chronicles-decree/server/internal/modelinfo"
+	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/scroll"
+)
+
+func TestPricingFromEntryPreservesUnknown(t *testing.T) {
+	t.Parallel()
+	if got := pricingFromEntry(modelinfo.Entry{}); got != (cachekeep.Pricing{}) {
+		t.Fatalf("pricing = %+v, want empty (unknown)", got)
+	}
+	input := 1.0
+	read := 0.1
+	entry := modelinfo.Entry{InputCostPerToken: &input, CacheReadInputTokenCost: &read}
+	got := pricingFromEntry(entry)
+	if got.InputCostPerToken == nil || *got.InputCostPerToken != 1.0 {
+		t.Fatalf("input price = %+v", got.InputCostPerToken)
+	}
+	if got.CacheReadInputCostPerToken == nil || *got.CacheReadInputCostPerToken != 0.1 {
+		t.Fatalf("cache read price = %+v", got.CacheReadInputCostPerToken)
+	}
+	if got.CacheCreationInputCostPerToken != nil {
+		t.Fatalf("cache creation price = %+v, want unknown", got.CacheCreationInputCostPerToken)
+	}
+}
+
+func TestDescriptorForNormalizesConnection(t *testing.T) {
+	t.Parallel()
+	snap := provider.ConnectionSnapshot{
+		Protocol: "OpenAI",
+		Model:    "GPT-4O",
+		Endpoint: api.Endpoint{Mode: "api", BaseURL: "https://API.DeepSeek.com/v1/"},
+		ProviderConfig: provider.ProviderConfig{
+			Allow: []string{"deepseek"},
+		},
+	}
+	got := descriptorFor(snap)
+	if got.Protocol != "openai" {
+		t.Fatalf("protocol = %q", got.Protocol)
+	}
+	if got.Model != "gpt-4o" {
+		t.Fatalf("model = %q", got.Model)
+	}
+	if got.Endpoint != "api.deepseek.com/v1" {
+		t.Fatalf("endpoint = %q", got.Endpoint)
+	}
+	if len(got.RoutingProviders) != 1 || got.RoutingProviders[0] != "deepseek" {
+		t.Fatalf("routing providers = %v", got.RoutingProviders)
+	}
+}
+
+func TestEndpointHostPath(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"https://api.deepseek.com/v1":  "api.deepseek.com/v1",
+		"https://api.deepseek.com/":    "api.deepseek.com",
+		"http://127.0.0.1:8080/api/v1": "127.0.0.1:8080/api/v1",
+		"api.deepseek.com":             "api.deepseek.com",
+		"":                             "",
+	}
+	for input, want := range cases {
+		if got := endpointHostPath(input); got != want {
+			t.Fatalf("endpointHostPath(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+func TestIdleSecondsAndMissCooldown(t *testing.T) {
+	t.Parallel()
+	if got := idleSeconds(10_000, 0); got != 0 {
+		t.Fatalf("idle without activity = %d", got)
+	}
+	if got := idleSeconds(10_000, 9_000); got != 1 {
+		t.Fatalf("idle = %d, want 1", got)
+	}
+	if got := idleSeconds(9_000, 10_000); got != 0 {
+		t.Fatalf("idle before activity = %d", got)
+	}
+	if got := missCooldownSecs(cachekeep.Economics{}); got != cachekeep.ShortCooldownSecs {
+		t.Fatalf("miss cooldown = %d", got)
+	}
+	value := int64(1800)
+	if got := missCooldownSecs(cachekeep.Economics{MissCooldownSecs: &value}); got != 1800 {
+		t.Fatalf("miss cooldown = %d", got)
+	}
+}
+
+func TestCacheMessagesRendersBlocks(t *testing.T) {
+	t.Parallel()
+	messages := cacheMessages([]scroll.Block{
+		{Source: scroll.SourceCardInstruction, Role: "system", Text: "rules"},
+	}, scroll.RenderRules{FinalRole: "system"})
+	if len(messages) != 1 {
+		t.Fatalf("messages = %+v", messages)
+	}
+	if messages[0].Content != "rules" {
+		t.Fatalf("message = %+v", messages[0])
+	}
+}
+
+// fakeResolver resolves one scene connection for the keeper tests.
+type fakeResolver struct {
+	resolved generation.ResolvedConnection
+	err      error
+}
+
+func (f fakeResolver) resolve(context.Context, generation.ConnectionQuery) (generation.ResolvedConnection, error) {
+	return f.resolved, f.err
+}
+
+func TestCacheKeeperEvaluateSkipsWithoutPresence(t *testing.T) {
+	t.Parallel()
+	clock := time.Unix(1700000000, 0)
+	k := &cacheKeeper{
+		clock:          func() time.Time { return clock },
+		presenceActive: func(string) bool { return false },
+		resolver:       fakeResolver{},
+		inFlight:       map[string]bool{},
+		lastCallAt:     map[string]int64{},
+		missAt:         map[string]int64{},
+		callsInHour:    map[string]int{},
+		hourStartedAt:  map[string]int64{},
+	}
+	called := false
+	k.callAux = func(context.Context, generation.AuxChatRequest) (generation.AuxChatResult, error) {
+		called = true
+		return generation.AuxChatResult{}, nil
+	}
+	k.evaluate(context.Background(), "chat-1")
+	if called {
+		t.Fatal("keeper called the provider without an active peer")
+	}
+}
+
+func TestCacheKeeperCompactMarksEntryCold(t *testing.T) {
+	t.Parallel()
+	clock := time.Unix(1700000000, 0)
+	engine := scroll.NewEngine(scroll.EngineOptions{Clock: func() time.Time { return clock }})
+	k := &cacheKeeper{
+		clock:          func() time.Time { return clock },
+		presenceActive: func(string) bool { return true },
+		resolver: fakeResolver{resolved: generation.ResolvedConnection{
+			ConnectionID: "conn-1",
+			Scroll: scroll.ConnectionSnapshot{
+				ID: "conn-1",
+				Scroll: &scroll.ConnectionScroll{Cache: scroll.ScrollCacheConfig{
+					BillingMode: cachekeep.BillingPayG,
+					Keepalive:   cachekeep.KeepaliveAuto,
+				}},
+			},
+		}},
+		scroll:        engine,
+		promptSource:  nil,
+		catalog:       cachekeep.Catalog{},
+		inFlight:      map[string]bool{},
+		lastCallAt:    map[string]int64{},
+		missAt:        map[string]int64{},
+		callsInHour:   map[string]int{},
+		hourStartedAt: map[string]int64{},
+	}
+	called := false
+	k.callAux = func(context.Context, generation.AuxChatRequest) (generation.AuxChatResult, error) {
+		called = true
+		return generation.AuxChatResult{}, nil
+	}
+	// No scroll entry exists, so the warm snapshot is cold and the keeper must
+	// not call the provider.
+	k.evaluate(context.Background(), "chat-1")
+	if called {
+		t.Fatal("keeper called the provider for a missing scroll entry")
+	}
+}

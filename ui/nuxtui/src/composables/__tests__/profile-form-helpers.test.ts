@@ -26,6 +26,15 @@ describe('scroll/compression form sections', () => {
         .map((def) => def.path)
         .sort(),
     );
+    const promptCache = groups.find((group) => group.section === 'Prompt cache');
+    expect(promptCache?.defs.map((def) => def.path)).toEqual([
+      'scroll.connection.cache.ttl_secs',
+      'scroll.connection.cache.death_secs',
+      'scroll.connection.cache.previous_response_id',
+      'scroll.connection.cache.prompt_cache_key',
+      'scroll.connection.cache.billing_mode',
+      'scroll.connection.cache.keepalive',
+    ]);
   });
 
   it('orders every compression section with non-empty groups covering all compression defs', () => {

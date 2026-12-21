@@ -65,6 +65,12 @@ type Manager struct {
 	actionWait       chan struct{}
 	wakeCh           chan struct{}
 
+	// Auxiliary (non-job) admission occupancy: counted at the same
+	// enforcement point as running jobs so API slots, connection buckets, and
+	// provider pools see auxiliary calls while they are in flight.
+	auxCount      int
+	auxConnCounts map[string]int
+
 	// terminalWriteHook is a test-only seam overriding the durable terminal
 	// action CAS write in finishJob (nil uses ownerWrite + markActionTerminalTx).
 	terminalWriteHook func(ctx context.Context, owner Owner, id string, revision int64, state, outcomeJSON string, now int64) (bool, error)

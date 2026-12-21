@@ -28,6 +28,10 @@ import {
   validateApiDraft,
   validateConnectionDraft,
   API_PROTOCOLS,
+  CONNECTION_SCROLL_CACHE_BILLING_MODES,
+  CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES,
+  connectionScrollCacheValue,
+  setConnectionScrollCacheValue,
 } from '../connections-core';
 import type {
   APIDTO,
@@ -237,6 +241,122 @@ describe('request builders', () => {
     expect('scroll' in update).toBe(true);
     expect('party' in update).toBe(true);
     expect('extra_headers' in update).toBe(true);
+  });
+});
+
+describe('scroll cache billing_mode/keepalive typed modes', () => {
+  const cacheScroll = {
+    budget: { reserved: 100 },
+    cache: {
+      ttl_secs: 300,
+      billing_mode: 'subscription',
+      keepalive: 'off',
+      override: { profile: 'deepseek-disk' },
+    },
+  };
+
+  it('round-trips billing_mode/keepalive inside scroll.cache through draft and payloads', () => {
+    expect(CONNECTION_SCROLL_CACHE_BILLING_MODES).toEqual(['payg', 'subscription']);
+    expect(CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES).toEqual(['auto', 'off']);
+
+    const entity = connection({ scroll: cacheScroll });
+    const draft = connectionDraftFromEntity(entity);
+    expect(draft.scroll).toEqual(cacheScroll);
+    expect(draft.scroll).not.toBe(entity.scroll);
+    expect(connectionScrollCacheValue(draft.scroll, 'billing_mode')).toBe('subscription');
+    expect(connectionScrollCacheValue(draft.scroll, 'keepalive')).toBe('off');
+
+    expect(buildConnectionCreateBody(draft).scroll).toEqual(cacheScroll);
+    expect(buildConnectionUpdateBody(draft, 9).scroll).toEqual(cacheScroll);
+  });
+
+  it('treats unset as empty reads and omits empty-string keys on serialize', () => {
+    expect(connectionScrollCacheValue({}, 'billing_mode')).toBe('');
+    expect(connectionScrollCacheValue(undefined, 'keepalive')).toBe('');
+    expect(connectionScrollCacheValue({ cache: 'x' }, 'billing_mode')).toBe('');
+    expect(buildConnectionCreateBody(emptyConnectionDraft()).scroll).toEqual({});
+
+    const draft = connectionDraftFromEntity(
+      connection({ scroll: { cache: { billing_mode: '', keepalive: 'auto' } } }),
+    );
+    expect(connectionScrollCacheValue(draft.scroll, 'billing_mode')).toBe('');
+    expect(buildConnectionCreateBody(draft).scroll).toEqual({ cache: { keepalive: 'auto' } });
+    expect(buildConnectionUpdateBody(draft, 2).scroll).toEqual({ cache: { keepalive: 'auto' } });
+
+    const onlyEmpty = connectionDraftFromEntity(
+      connection({ scroll: { cache: { billing_mode: '' } } }),
+    );
+    expect(buildConnectionCreateBody(onlyEmpty).scroll).toEqual({});
+  });
+
+  it('sets and unsets typed modes without dropping sibling cache keys', () => {
+    expect(setConnectionScrollCacheValue({}, 'billing_mode', 'payg')).toEqual({
+      cache: { billing_mode: 'payg' },
+    });
+    const withKeepalive = setConnectionScrollCacheValue(
+      { cache: { ttl_secs: 60, override: { profile: 'mimo-hybrid' } } },
+      'keepalive',
+      'off',
+    );
+    expect(withKeepalive).toEqual({
+      cache: { ttl_secs: 60, override: { profile: 'mimo-hybrid' }, keepalive: 'off' },
+    });
+    expect(setConnectionScrollCacheValue(withKeepalive, 'keepalive', '')).toEqual({
+      cache: { ttl_secs: 60, override: { profile: 'mimo-hybrid' } },
+    });
+    // Unsetting the only cache key prunes the empty cache container.
+    expect(setConnectionScrollCacheValue({ cache: { billing_mode: 'payg' } }, 'billing_mode', '')).toEqual(
+      {},
+    );
+    expect(
+      setConnectionScrollCacheValue({ budget: { mode: 'simple' } }, 'billing_mode', null),
+    ).toEqual({ budget: { mode: 'simple' } });
+    // A non-object cache container is replaced by the typed write.
+    expect(setConnectionScrollCacheValue({ cache: 'x' }, 'billing_mode', 'payg')).toEqual({
+      cache: { billing_mode: 'payg' },
+    });
+  });
+
+  it('validates billing_mode/keepalive enums inside scroll.cache', () => {
+    const valid = connectionDraftFromEntity(connection({ scroll: cacheScroll }));
+    expect(validateConnectionDraft(valid)).toEqual([]);
+    expect(
+      validateConnectionDraft({
+        ...valid,
+        scroll: { cache: { billing_mode: 'payg', keepalive: 'auto' } },
+      }),
+    ).toEqual([]);
+    // Empty string is the unset sentinel: valid here, omitted on serialize.
+    expect(
+      validateConnectionDraft({ ...valid, scroll: { cache: { billing_mode: '', keepalive: '' } } }),
+    ).toEqual([]);
+    expect(
+      validateConnectionDraft({ ...valid, scroll: { cache: { billing_mode: 'nope' } } }).map(
+        (i) => i.path,
+      ),
+    ).toEqual(['scroll.cache.billing_mode']);
+    expect(
+      validateConnectionDraft({ ...valid, scroll: { cache: { keepalive: 'sometimes' } } }).map(
+        (i) => i.path,
+      ),
+    ).toEqual(['scroll.cache.keepalive']);
+    expect(
+      validateConnectionDraft({ ...valid, scroll: { cache: { billing_mode: 1 } } }).map(
+        (i) => i.path,
+      ),
+    ).toEqual(['scroll.cache.billing_mode']);
+    expect(
+      validateConnectionDraft({ ...valid, scroll: { cache: { keepalive: null } } }).map(
+        (i) => i.path,
+      ),
+    ).toEqual(['scroll.cache.keepalive']);
+    expect(validateConnectionDraft({ ...valid, scroll: { cache: 'x' } }).map((i) => i.path)).toEqual(
+      ['scroll'],
+    );
+    // Raw invalid values stay readable so the editor can surface the error.
+    expect(connectionScrollCacheValue({ cache: { billing_mode: 'nope' } }, 'billing_mode')).toBe(
+      'nope',
+    );
   });
 });
 

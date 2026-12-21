@@ -63,6 +63,7 @@
   { "id": "chats.update", "method": "PUT", "path": "/chats/{id}", "request": "ChatUpdateRequestStrictSchema", "response": "ChatResponseSchema" },
   { "id": "chats.actions.submit", "method": "POST", "path": "/chats/{id}/actions", "request": "ActionRequestStrictSchema", "response": "ActionResponseSchema", "stream": true },
   { "id": "chats.branch", "method": "POST", "path": "/chats/{id}/branch", "request": "ChatBranchRequestStrictSchema", "response": "ChatResponseSchema" },
+  { "id": "chats.cacheIntent", "method": "POST", "path": "/chats/{id}/cache/intent", "request": "CacheIntentRequestStrictSchema" },
   { "id": "chats.commands.run", "method": "POST", "path": "/chats/{id}/commands", "request": "PromptCommandsRequestStrictSchema", "response": "CommandsResultSchema" },
   { "id": "chats.context.get", "method": "GET", "path": "/chats/{id}/context", "response": "PromptContextResponseSchema" },
   { "id": "chats.extensions.list", "method": "GET", "path": "/chats/{id}/extensions", "response": "ChatExtensionsResponseSchema" },

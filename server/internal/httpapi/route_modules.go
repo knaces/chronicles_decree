@@ -20,5 +20,6 @@ func DefaultRouteModules() []RouteModule {
 		RegisterAccountSessionRoutes,
 		RegisterEntityMediaRoutes,
 		RegisterImageRoutes,
+		RegisterCachekeepRoutes,
 	}
 }

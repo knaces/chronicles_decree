@@ -1092,6 +1092,23 @@
     },
     {
       "method": "POST",
+      "path": "/chats/{id}/cache/intent",
+      "access": "session",
+      "summary": "Report one window's cache-warm activity intent for a chat",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "CacheIntentRequest",
+        "shape": "CacheIntentRequest"
+      },
+      "response": {
+        "kind": "no_content",
+        "type": "CacheIntentResponse",
+        "shape": null
+      }
+    },
+    {
+      "method": "POST",
       "path": "/chats/{id}/commands",
       "access": "session",
       "summary": "Execute one composer slash command against committed chat data",
@@ -3869,6 +3886,33 @@
           "json": "unresolved",
           "go": "Unresolved",
           "type": "[]string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "CacheIntentRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "interaction",
+          "go": "Interaction",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "visible",
+          "go": "Visible",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "window_id",
+          "go": "WindowID",
+          "type": "string",
           "required": true,
           "nested": []
         }

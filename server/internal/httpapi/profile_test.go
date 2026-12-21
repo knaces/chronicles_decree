@@ -123,15 +123,15 @@ func TestProfileConfigDefaultsAndSeedsFlow(t *testing.T) {
 	client := newJarClient(t)
 	h.setupAdmin(t, client)
 
-	// Shipped defaults read: 3 catalogs + defines + hash + skipped + provenance.
+	// Shipped defaults read: 4 catalogs + defines + hash + skipped + provenance.
 	resp := h.jsonReq(t, client, http.MethodGet, "/defaults", nil)
 	resp.expect(t, http.StatusOK)
 	var defaults defaultsView
 	resp.decode(t, &defaults)
-	if len(defaults.Configs) != 3 {
-		t.Fatalf("configs = %d, want 3", len(defaults.Configs))
+	if len(defaults.Configs) != 4 {
+		t.Fatalf("configs = %d, want 4", len(defaults.Configs))
 	}
-	wantIDs := []string{"app", "profile", "scroll"}
+	wantIDs := []string{"app", "profile", "scroll", "cache"}
 	for i, id := range wantIDs {
 		if defaults.Configs[i].ID != id {
 			t.Fatalf("config[%d].id = %q, want %q", i, defaults.Configs[i].ID, id)

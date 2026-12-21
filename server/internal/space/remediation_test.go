@@ -42,6 +42,9 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 		"scroll.connection.budget.current_turn_percent": 0,
 		"scroll.connection.cache.ttl_secs":              123,
 		"scroll.connection.cache.previous_response_id":  "off",
+		"scroll.connection.cache.billing_mode":          "subscription",
+		"scroll.connection.cache.keepalive":             "off",
+		"scroll.connection.cache.override.profile":      "deepseek-disk",
 	}, nil); err != nil {
 		t.Fatalf("Profile.Patch scroll overrides: %v", err)
 	}
@@ -54,7 +57,11 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 		overridden.Scroll.Budget.CurrentTurnPercent == nil ||
 		*overridden.Scroll.Budget.CurrentTurnPercent != 0 ||
 		overridden.Scroll.Cache.TTLSeconds != 123 ||
-		overridden.Scroll.Cache.PreviousResponseID != "off" {
+		overridden.Scroll.Cache.PreviousResponseID != "off" ||
+		overridden.Scroll.Cache.BillingMode != "subscription" ||
+		overridden.Scroll.Cache.Keepalive != "off" ||
+		overridden.Scroll.Cache.Override == nil ||
+		overridden.Scroll.Cache.Override.Profile != "deepseek-disk" {
 		t.Fatalf("profile scroll fallback override = %+v", overridden.Scroll)
 	}
 	created, err := sp.Chat.Create(ctx, chat.CreateInput{Name: "Scroll Override Chat", ConnectionID: conn.ID})
@@ -79,7 +86,7 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 	overrideConn, err := sp.Providers.CreateConnection(ctx, provider.ConnectionInput{
 		Name: "scroll-override-conn", Type: "chat", APIID: apiID, Model: "gpt-test",
 		ContextSize: 4096, MaxConcurrency: 1,
-		Scroll: json.RawMessage(`{"budget":{"mode":"advanced","recent_rounds":0,"current_turn_percent":0},"cache":{"previous_response_id":"auto","prompt_cache_key":"off"}}`),
+		Scroll: json.RawMessage(`{"budget":{"mode":"advanced","recent_rounds":0,"current_turn_percent":0},"cache":{"previous_response_id":"auto","prompt_cache_key":"off","billing_mode":"payg","keepalive":"auto","override":{"profile":"mimo-hybrid"}}}`),
 	})
 	if err != nil {
 		t.Fatalf("CreateConnection override: %v", err)
@@ -95,7 +102,9 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 		*whole.Scroll.Budget.RecentRounds != 0 ||
 		whole.Scroll.Budget.CurrentTurnPercent == nil || *whole.Scroll.Budget.CurrentTurnPercent != 0 ||
 		whole.Scroll.Cache.TTLSeconds != 0 || whole.Scroll.Cache.PreviousResponseID != "auto" ||
-		whole.Scroll.Cache.PromptCacheKey != "off" {
+		whole.Scroll.Cache.PromptCacheKey != "off" ||
+		whole.Scroll.Cache.BillingMode != "payg" || whole.Scroll.Cache.Keepalive != "auto" ||
+		whole.Scroll.Cache.Override == nil || whole.Scroll.Cache.Override.Profile != "mimo-hybrid" {
 		t.Fatalf("whole-block override = %+v", whole.Scroll)
 	}
 
@@ -109,6 +118,9 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 		"scroll.connection.budget.current_turn_percent",
 		"scroll.connection.cache.ttl_secs",
 		"scroll.connection.cache.previous_response_id",
+		"scroll.connection.cache.billing_mode",
+		"scroll.connection.cache.keepalive",
+		"scroll.connection.cache.override",
 	}); err != nil {
 		t.Fatalf("Profile.Patch clear scroll overrides: %v", err)
 	}
@@ -117,7 +129,9 @@ func TestInternalProfileScrollConnectionOverridesAndFallback(t *testing.T) {
 		t.Fatalf("ScrollConnection cleared: %v", err)
 	}
 	if cleared.Scroll == nil || cleared.Scroll.Budget.RecentRounds == nil ||
-		*cleared.Scroll.Budget.RecentRounds != 4 || cleared.Scroll.Cache.TTLSeconds != 86400 {
+		*cleared.Scroll.Budget.RecentRounds != 4 || cleared.Scroll.Cache.TTLSeconds != 86400 ||
+		cleared.Scroll.Cache.BillingMode != "payg" || cleared.Scroll.Cache.Keepalive != "auto" ||
+		cleared.Scroll.Cache.Override != nil {
 		t.Fatalf("cleared scroll fallback = %+v", cleared.Scroll)
 	}
 }

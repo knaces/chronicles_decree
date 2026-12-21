@@ -486,12 +486,27 @@ export function mockStreamDiagnostics() {
   };
 }
 
+// Cache-intent presence reports: mock-only diagnostics for the browser smoke
+// (last report per chat); cleared on mock reset alongside stream control.
+const cacheIntents = new Map();
+
+export function recordMockCacheIntent(chatId, report) {
+  cacheIntents.set(chatId, { ...report, at: tick() });
+}
+
+export function mockCacheIntentDiagnostics() {
+  const out = {};
+  for (const [chatId, report] of cacheIntents) out[chatId] = { ...report };
+  return out;
+}
+
 function resetMockStreamControl() {
   streamControl.hold = false;
   streamControl.afterChunks = 0;
   streamControl.script = null;
   streamControl.parked.clear();
   streamControl.streams = [];
+  cacheIntents.clear();
 }
 
 function recordStreamRequest(entry) {

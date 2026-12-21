@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"chronicles-decree/server/internal/cachekeep"
 	"chronicles-decree/server/internal/commands"
 	"chronicles-decree/server/internal/regex"
 	vals "chronicles-decree/server/internal/values"
@@ -214,7 +215,48 @@ const minimalScroll = `{
   }
 }`
 
-func writeDefaults(t *testing.T, app, profile, scroll string) string {
+const minimalCache = `{
+  "id": "cache",
+  "version": "1",
+  "scope": "reference",
+  "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "profiles": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string" },
+            "mechanism": { "type": "string", "enum": ["none", "auto-prefix"] },
+            "bands": {
+              "type": "array",
+              "optional": true,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "from_secs": { "type": "integer", "minimum": 0 },
+                  "until_secs": { "type": "integer", "optional": true, "minimum": 0 },
+                  "action": { "type": "string", "enum": ["none", "probe", "refresh", "compact"] }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fallback": { "type": "string" }
+    }
+  },
+  "values": {
+    "profiles": [{"id": "generic", "mechanism": "none"}],
+    "fallback": "generic"
+  }
+}`
+
+func writeDefaults(t *testing.T, app, profile, scroll, cache string) string {
 	t.Helper()
 	dir := t.TempDir()
 	configs := filepath.Join(dir, "configs")
@@ -225,6 +267,7 @@ func writeDefaults(t *testing.T, app, profile, scroll string) string {
 		"app.jsonc":     app,
 		"profile.jsonc": profile,
 		"scroll.jsonc":  scroll,
+		"cache.jsonc":   cache,
 	}
 	for name, content := range files {
 		if content == "" {
@@ -250,12 +293,12 @@ func TestLoadShippedDefaults(t *testing.T) {
 		}
 	}
 	cats := m.Catalogs()
-	if len(cats) != 3 {
-		t.Fatalf("catalogs = %d, want 3", len(cats))
+	if len(cats) != 4 {
+		t.Fatalf("catalogs = %d, want 4", len(cats))
 	}
-	wantIDs := []string{"app", "profile", "scroll"}
-	wantScopes := []string{"application", "profile", "profile"}
-	wantSources := []string{"configs/app.jsonc", "configs/profile.jsonc", "configs/scroll.jsonc"}
+	wantIDs := []string{"app", "profile", "scroll", "cache"}
+	wantScopes := []string{"application", "profile", "profile", "reference"}
+	wantSources := []string{"configs/app.jsonc", "configs/profile.jsonc", "configs/scroll.jsonc", "configs/cache.jsonc"}
 	for i, cat := range cats {
 		if cat.ID != wantIDs[i] {
 			t.Errorf("catalog[%d].ID = %q, want %q", i, cat.ID, wantIDs[i])
@@ -266,7 +309,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "4", "profile": "8", "scroll": "2"}[cat.ID]
+		wantVersion := map[string]string{"app": "4", "profile": "8", "scroll": "3", "cache": "1"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -392,6 +435,41 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, scroll.Values, "scroll.connection.budget.mode", "simple")
 	assertPathValue(t, scroll.Values, "scroll.connection.budget.preset", "balanced")
 	assertPathValue(t, scroll.Values, "scroll.connection.cache.ttl_secs", float64(86400))
+	assertPathValue(t, scroll.Values, "scroll.connection.cache.billing_mode", "payg")
+	assertPathValue(t, scroll.Values, "scroll.connection.cache.keepalive", "auto")
+	if _, ok := scroll.Values["scroll"].(map[string]any)["connection"].(map[string]any)["cache"].(map[string]any)["override"]; ok {
+		t.Error("shipped scroll cache override must be absent")
+	}
+
+	cache, ok := m.Catalog("cache")
+	if !ok {
+		t.Fatal("cache catalog missing")
+	}
+	assertPathValue(t, cache.Values, "fallback", "generic-memory")
+	profiles, ok := cache.Values["profiles"].([]any)
+	if !ok || len(profiles) != 3 {
+		t.Fatalf("cache profiles = %#v, want 3", cache.Values["profiles"])
+	}
+	wantProfileIDs := []string{"deepseek-disk", "mimo-hybrid", "generic-memory"}
+	for i, raw := range profiles {
+		p, _ := raw.(map[string]any)
+		if p["id"] != wantProfileIDs[i] {
+			t.Errorf("cache profile[%d].id = %v, want %q", i, p["id"], wantProfileIDs[i])
+		}
+	}
+	parsedCache, ok := m.CacheCatalog()
+	if !ok {
+		t.Fatal("CacheCatalog missing")
+	}
+	if parsedCache.Fallback != "generic-memory" || len(parsedCache.Profiles) != 3 ||
+		parsedCache.Profiles[0].ID != "deepseek-disk" || parsedCache.Profiles[0].Mechanism != "disk-prefix" ||
+		parsedCache.Profiles[2].Bands[2].UntilSecs != nil {
+		t.Fatalf("parsed cache catalog = %+v", parsedCache)
+	}
+	if parsedCache.Profiles[2].Bands[0].FromSecs != 0 || parsedCache.Profiles[2].Bands[2].FromSecs != 480 {
+		t.Fatalf("generic-memory bands = %+v", parsedCache.Profiles[2].Bands)
+	}
+
 	assertPathValue(t, profile.Values, "compression.keep_turns", float64(8))
 	assertPathValue(t, profile.Values, "compression.min_chars", float64(80))
 	assertPathValue(t, profile.Values, "compression.use_server", true)
@@ -432,7 +510,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		}
 		wantVersion := "8"
 		if u.ID == "scroll" {
-			wantVersion = "2"
+			wantVersion = "3"
 		}
 		if u.Version != wantVersion {
 			t.Errorf("unit %q version = %q, want %s", u.ID, u.Version, wantVersion)
@@ -486,7 +564,7 @@ func TestLoadMissingDirectoryAndFiles(t *testing.T) {
 	if _, err := Load(filepath.Join(t.TempDir(), "nope")); err == nil || !strings.Contains(err.Error(), "does not exist") {
 		t.Errorf("missing dir error = %v", err)
 	}
-	dir := writeDefaults(t, minimalApp, "", minimalScroll)
+	dir := writeDefaults(t, minimalApp, "", minimalScroll, minimalCache)
 	_, err := Load(dir)
 	if err == nil {
 		t.Fatal("expected missing catalog error")
@@ -494,13 +572,17 @@ func TestLoadMissingDirectoryAndFiles(t *testing.T) {
 	if !strings.Contains(err.Error(), "configs/profile.jsonc") {
 		t.Errorf("error = %v, want file name", err)
 	}
-	dir = writeDefaults(t, "", minimalProfile, minimalScroll)
+	dir = writeDefaults(t, "", minimalProfile, minimalScroll, minimalCache)
 	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "configs/app.jsonc") {
 		t.Errorf("missing app error = %v", err)
 	}
-	dir = writeDefaults(t, minimalApp, minimalProfile, "")
+	dir = writeDefaults(t, minimalApp, minimalProfile, "", minimalCache)
 	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "configs/scroll.jsonc") {
 		t.Errorf("missing scroll error = %v", err)
+	}
+	dir = writeDefaults(t, minimalApp, minimalProfile, minimalScroll, "")
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "configs/cache.jsonc") {
+		t.Errorf("missing cache error = %v", err)
 	}
 }
 
@@ -510,6 +592,7 @@ func TestLoadStrictErrors(t *testing.T) {
 		app      string
 		profile  string
 		scroll   string
+		cache    string
 		wantSubs []string
 	}{
 		{
@@ -628,10 +711,54 @@ func TestLoadStrictErrors(t *testing.T) {
     "additionalProperties": true,`, 1),
 			wantSubs: []string{"configs/app.jsonc", "schema.additionalProperties"},
 		},
+		{
+			name:     "cache wrong scope",
+			cache:    strings.Replace(minimalCache, `"scope": "reference"`, `"scope": "profile"`, 1),
+			wantSubs: []string{"configs/cache.jsonc", "scope"},
+		},
+		{
+			name:     "cache wrong id",
+			cache:    strings.Replace(minimalCache, `"id": "cache"`, `"id": "scroll"`, 1),
+			wantSubs: []string{"configs/cache.jsonc", "id"},
+		},
+		{
+			name:     "cache unknown field rejected by hook",
+			cache:    strings.Replace(minimalCache, `"fallback": "generic"`, `"fallback": "generic", "extra": 1`, 1),
+			wantSubs: []string{"configs/cache.jsonc", "cachekeep", "unknown field"},
+		},
+		{
+			name:     "cache wrong value type rejected by hook",
+			cache:    strings.Replace(minimalCache, `"profiles": [{"id": "generic", "mechanism": "none"}]`, `"profiles": "generic"`, 1),
+			wantSubs: []string{"configs/cache.jsonc", "cachekeep", "cannot unmarshal string"},
+		},
+		{
+			name:     "cache unknown mechanism rejected by hook",
+			cache:    strings.Replace(minimalCache, `"mechanism": "none"`, `"mechanism": "telepathy"`, 1),
+			wantSubs: []string{"configs/cache.jsonc", "cachekeep", "unknown mechanism"},
+		},
+		{
+			name: "cache reversed band rejected by hook",
+			cache: strings.Replace(minimalCache,
+				`"profiles": [{"id": "generic", "mechanism": "none"}]`,
+				`"profiles": [{"id": "generic", "mechanism": "none", "bands": [{"from_secs": 10, "until_secs": 5, "action": "probe"}]}]`, 1),
+			wantSubs: []string{"configs/cache.jsonc", "cachekeep", "until_secs"},
+		},
+		{
+			name: "cache overlapping bands rejected by hook",
+			cache: strings.Replace(minimalCache,
+				`"profiles": [{"id": "generic", "mechanism": "none"}]`,
+				`"profiles": [{"id": "generic", "mechanism": "none", "bands": [{"from_secs": 0, "until_secs": 10, "action": "none"}, {"from_secs": 5, "until_secs": 20, "action": "probe"}]}]`, 1),
+			wantSubs: []string{"configs/cache.jsonc", "cachekeep", "overlaps"},
+		},
+		{
+			name:     "cache fallback missing profile rejected by hook",
+			cache:    strings.Replace(minimalCache, `"fallback": "generic"`, `"fallback": "nope"`, 1),
+			wantSubs: []string{"configs/cache.jsonc", "cachekeep", "does not reference a profile"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			app, profile, scroll := tc.app, tc.profile, tc.scroll
+			app, profile, scroll, cache := tc.app, tc.profile, tc.scroll, tc.cache
 			if app == "" {
 				app = minimalApp
 			}
@@ -641,7 +768,10 @@ func TestLoadStrictErrors(t *testing.T) {
 			if scroll == "" {
 				scroll = minimalScroll
 			}
-			dir := writeDefaults(t, app, profile, scroll)
+			if cache == "" {
+				cache = minimalCache
+			}
+			dir := writeDefaults(t, app, profile, scroll, cache)
 			_, err := Load(dir)
 			if err == nil {
 				t.Fatal("expected strict validation error")
@@ -676,7 +806,7 @@ func TestLoadOptionalProperty(t *testing.T) {
 	  },
 	  "values": {"generation": {"model": "m"}}
 	}`
-	dir := writeDefaults(t, minimalApp, profile, minimalScroll)
+	dir := writeDefaults(t, minimalApp, profile, minimalScroll, minimalCache)
 	m, err := Load(dir)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -700,7 +830,7 @@ func TestLoadOptionalProperty(t *testing.T) {
 }
 
 func TestDefinesLoader(t *testing.T) {
-	dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll)
+	dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll, minimalCache)
 	m, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -758,7 +888,7 @@ func TestDefinesLoader(t *testing.T) {
 }
 
 func TestDefinesErrors(t *testing.T) {
-	dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll)
+	dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll, minimalCache)
 	defines := filepath.Join(dir, "defines")
 	if err := os.MkdirAll(defines, 0o755); err != nil {
 		t.Fatal(err)
@@ -785,7 +915,7 @@ func TestDefinesErrors(t *testing.T) {
 }
 
 func TestManagerReturnsCopies(t *testing.T) {
-	dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll)
+	dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll, minimalCache)
 	m, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -1222,7 +1352,7 @@ func TestGuidedDefineValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll)
+			dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll, minimalCache)
 			writeDefine(t, dir, tc.rel, tc.content)
 			_, err := Load(dir)
 			if err == nil {
@@ -1283,7 +1413,7 @@ func TestPromptbookSeeds(t *testing.T) {
 	}
 
 	// Missing promptbook define yields empty version/seeds.
-	noDefines := writeDefaults(t, minimalApp, minimalProfile, minimalScroll)
+	noDefines := writeDefaults(t, minimalApp, minimalProfile, minimalScroll, minimalCache)
 	plain, err := Load(noDefines)
 	if err != nil {
 		t.Fatalf("Load without defines: %v", err)
@@ -1413,7 +1543,7 @@ func TestPromptbookValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll)
+			dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll, minimalCache)
 			writeDefine(t, dir, "promptbook.jsonc", tc.content)
 			_, err := Load(dir)
 			if err == nil {
@@ -1428,7 +1558,7 @@ func TestPromptbookValidation(t *testing.T) {
 	}
 
 	// Empty entries array is valid.
-	dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll)
+	dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll, minimalCache)
 	writeDefine(t, dir, "promptbook.jsonc", `{"version":"1","entries":[]}`)
 	m, err := Load(dir)
 	if err != nil {
@@ -1558,7 +1688,7 @@ func TestExclusiveMinimumAndProfileV4Patch(t *testing.T) {
 }
 
 func TestCatalogHashIncludesPromptbookVersion(t *testing.T) {
-	dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll)
+	dir := writeDefaults(t, minimalApp, minimalProfile, minimalScroll, minimalCache)
 	m, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -1584,3 +1714,103 @@ func TestCatalogHashIncludesPromptbookVersion(t *testing.T) {
 }
 
 func floatPtr(v float64) *float64 { return &v }
+
+// TestShippedCacheCatalogDecisions proves the shipped cache catalog seed data
+// is not inert: the seeded economics pass the landed cachekeep gates with
+// realistic pricing (input 1.0, cache_read 0.1, cache_creation 1.25) and
+// prefix sizes. Gate failures here fix the seed values, never the engine.
+func TestShippedCacheCatalogDecisions(t *testing.T) {
+	m, err := Load(filepath.Join("..", "..", "defaults"))
+	if err != nil {
+		t.Fatalf("Load shipped defaults: %v", err)
+	}
+	cat, ok := m.CacheCatalog()
+	if !ok {
+		t.Fatal("CacheCatalog missing")
+	}
+	pricing := cachekeep.Pricing{
+		InputCostPerToken:              floatPtr(1.0),
+		OutputCostPerToken:             floatPtr(2.0),
+		CacheReadInputCostPerToken:     floatPtr(0.1),
+		CacheCreationInputCostPerToken: floatPtr(1.25),
+	}
+	desc := func(endpoint, model string) cachekeep.Descriptor {
+		return cachekeep.Descriptor{Protocol: "openai", Endpoint: endpoint, Model: model}
+	}
+	resolve := func(d cachekeep.Descriptor) cachekeep.Policy {
+		t.Helper()
+		policy, err := cachekeep.Resolve(cachekeep.ResolveInput{
+			Descriptor: d, Pricing: pricing, Catalog: cat,
+		})
+		if err != nil {
+			t.Fatalf("Resolve: %v", err)
+		}
+		return policy
+	}
+	decide := func(policy cachekeep.Policy, idleSecs int64, base, prefix int64, billing cachekeep.BillingMode, keepalive cachekeep.Keepalive) cachekeep.Decision {
+		t.Helper()
+		return cachekeep.Decide(cachekeep.DecideInput{
+			IdleSecs: idleSecs, ActiveIntent: true, EntryState: cachekeep.EntryStateWarm,
+			BillingMode: billing, Keepalive: keepalive,
+			Policy: policy, BaseTokens: base, PrefixTokens: prefix,
+		})
+	}
+
+	// mimo-hybrid: refresh band (240-900s) passes the economics gate at a
+	// realistic 20k prefix (proves max_probe_tokens 100000 and warm-ratio 2.0
+	// do not silently deny refresh).
+	mimo := resolve(desc("", "mimo-large-32b"))
+	if mimo.ProfileID != "mimo-hybrid" {
+		t.Fatalf("mimo profile = %q", mimo.ProfileID)
+	}
+	if got := decide(mimo, 500, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionRefresh {
+		t.Fatalf("mimo 500s decision = %q reason %q denied %v", got.Action, got.Reason, got.Denied)
+	}
+
+	// generic-memory (fallback): probe band (240-480s) passes the probe gate
+	// at a 20k/2k prefix/base ratio (proves max_probe_cost_ratio 0.5).
+	generic := resolve(desc("https://example.test/v1", "some-model"))
+	if generic.ProfileID != "generic-memory" {
+		t.Fatalf("fallback profile = %q", generic.ProfileID)
+	}
+	if got := decide(generic, 300, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionProbe {
+		t.Fatalf("generic 300s decision = %q reason %q denied %v", got.Action, got.Reason, got.Denied)
+	}
+	if got := decide(generic, 100, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionNone {
+		t.Fatalf("generic 100s decision = %q, want none", got.Action)
+	}
+	if got := decide(generic, 600, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionCompact {
+		t.Fatalf("generic 600s decision = %q, want compact", got.Action)
+	}
+
+	// deepseek-disk: probe in its 3600-86400s band, compact beyond, never
+	// refresh (no refresh band/capability). The endpoint is the normalized
+	// host the matcher globs against.
+	deepseek := resolve(desc("api.deepseek.com", "deepseek-chat"))
+	if deepseek.ProfileID != "deepseek-disk" {
+		t.Fatalf("deepseek profile = %q", deepseek.ProfileID)
+	}
+	if got := decide(deepseek, 1800, 1500, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionNone {
+		t.Fatalf("deepseek 1800s decision = %q, want none", got.Action)
+	}
+	if got := decide(deepseek, 7200, 1500, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionProbe {
+		t.Fatalf("deepseek 7200s decision = %q reason %q denied %v", got.Action, got.Reason, got.Denied)
+	}
+	if got := decide(deepseek, 90000, 1500, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionCompact {
+		t.Fatalf("deepseek 90000s decision = %q, want compact", got.Action)
+	}
+	for _, idle := range []int64{1800, 7200, 90000} {
+		if got := decide(deepseek, idle, 1500, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action == cachekeep.ActionRefresh {
+			t.Fatalf("deepseek refresh at %ds: refresh must never resolve", idle)
+		}
+	}
+
+	// Subscription billing turns probe/refresh bands into compact; keepalive
+	// off yields none.
+	if got := decide(mimo, 500, 2000, 20000, cachekeep.BillingSubscription, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionCompact {
+		t.Fatalf("mimo subscription decision = %q, want compact", got.Action)
+	}
+	if got := decide(mimo, 500, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveOff); got.Action != cachekeep.ActionNone {
+		t.Fatalf("mimo keepalive-off decision = %q, want none", got.Action)
+	}
+}

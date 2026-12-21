@@ -16,6 +16,7 @@ import (
 	"strings"
 	"unicode"
 
+	"chronicles-decree/server/internal/cachekeep"
 	"chronicles-decree/server/internal/guided/grammar"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/promptbook"
@@ -76,6 +77,7 @@ type Manager struct {
 	dir               string
 	catalogs          []Catalog
 	byID              map[string]int
+	cacheCatalog      *cachekeep.Catalog
 	defines           []Define
 	promptbookVersion string
 	promptbookSeeds   []PromptbookSeed
@@ -92,6 +94,7 @@ var catalogSpecs = []catalogSpec{
 	{id: "app", scope: "application", rel: "configs/app.jsonc"},
 	{id: "profile", scope: "profile", rel: "configs/profile.jsonc"},
 	{id: "scroll", scope: "profile", rel: "configs/scroll.jsonc"},
+	{id: "cache", scope: "reference", rel: "configs/cache.jsonc"},
 }
 
 var catalogKeys = map[string]bool{
@@ -103,7 +106,7 @@ var catalogKeys = map[string]bool{
 }
 
 // Load loads and strictly validates the shipped defaults directory.
-// The directory and configs/{app,profile,scroll}.jsonc are required.
+// The directory and configs/{app,profile,scroll,cache}.jsonc are required.
 func Load(dir string) (*Manager, error) {
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
@@ -135,6 +138,13 @@ func Load(dir string) (*Manager, error) {
 		}
 		m.byID[cat.ID] = len(m.catalogs)
 		m.catalogs = append(m.catalogs, cat)
+		if spec.id == "cache" {
+			parsed, err := cachekeepCatalogFromValues(cat.Values)
+			if err != nil {
+				return nil, fmt.Errorf("defaults: %s: %w", spec.rel, err)
+			}
+			m.cacheCatalog = &parsed
+		}
 	}
 	if err := m.loadDefines(); err != nil {
 		return nil, err
@@ -216,6 +226,13 @@ func loadCatalog(data []byte, spec catalogSpec, rel string) (Catalog, error) {
 		}
 		if _, ok := values["scroll"]; !ok {
 			return Catalog{}, fmt.Errorf("%s: values.scroll: missing scroll section", rel)
+		}
+	case "cache":
+		// Semantic validation is owned by cachekeep (one owner of the
+		// reference profile shape): strict decode + Validate of the values
+		// payload. Manager.Load stores the parsed catalog for consumers.
+		if _, err := cachekeepCatalogFromValues(values); err != nil {
+			return Catalog{}, fmt.Errorf("%s: %w", rel, err)
 		}
 	}
 	if err := validateAt(schema, values, "values"); err != nil {
@@ -562,7 +579,7 @@ func (m *Manager) GuidedDefines() []GuidedDefine {
 	return out
 }
 
-// Catalogs returns all catalogs in deterministic order: app, profile, scroll.
+// Catalogs returns all catalogs in deterministic order: app, profile, scroll, cache.
 func (m *Manager) Catalogs() []Catalog {
 	out := make([]Catalog, len(m.catalogs))
 	for i, cat := range m.catalogs {
@@ -581,6 +598,31 @@ func (m *Manager) Catalog(id string) (Catalog, bool) {
 	cat := m.catalogs[idx]
 	cat.Values = vals.CloneJSONMap(cat.Values)
 	return cat, true
+}
+
+// CacheCatalog returns the parsed reference cache behavior catalog
+// (cachekeep-validated at load; consumers apply WithDefaults for documented
+// defaults). ok=false when the cache catalog is absent.
+func (m *Manager) CacheCatalog() (cachekeep.Catalog, bool) {
+	if m.cacheCatalog == nil {
+		return cachekeep.Catalog{}, false
+	}
+	return *m.cacheCatalog, true
+}
+
+// cachekeepCatalogFromValues re-encodes the cache catalog values payload and
+// decodes/validates it through cachekeep (the single owner of the reference
+// profile shape; no second Go copy lives in this package).
+func cachekeepCatalogFromValues(values map[string]any) (cachekeep.Catalog, error) {
+	data, err := json.Marshal(values)
+	if err != nil {
+		return cachekeep.Catalog{}, fmt.Errorf("values: encode: %w", err)
+	}
+	parsed, err := cachekeep.ParseCatalog(data)
+	if err != nil {
+		return cachekeep.Catalog{}, err
+	}
+	return parsed, nil
 }
 
 // Defines returns loaded define files sorted by path; empty when defines/ is absent.

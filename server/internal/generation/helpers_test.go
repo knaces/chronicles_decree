@@ -12,6 +12,7 @@ import (
 
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/notify"
+	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -49,6 +50,7 @@ type envConfig struct {
 	validateAction     func(context.Context, Owner, string, map[string]any) error
 	targetLockResolver func(context.Context, storage.Tx, Owner, string, map[string]any) (TargetLock, bool, error)
 	jobHold            func() (func(), bool)
+	auxCall            func(context.Context, provider.OpenChatRequest) (provider.ChatResult, error)
 }
 
 type testEnv struct {
@@ -148,6 +150,7 @@ func (e *testEnv) buildManager() *Manager {
 		TargetLockResolver: e.cfg.targetLockResolver,
 		TextRun:            textRun,
 		JobHold:            e.cfg.jobHold,
+		AuxCall:            e.cfg.auxCall,
 	}
 	mgr, err := New(opts)
 	if err != nil {

@@ -4,7 +4,7 @@
 
 Shipped catalogs, seed units, define metadata, and the catalog hash. No profile overrides are applied.
 
-Catalog hash: `44072e755812b43aaff2bdedd457a171e2b07d1472e2380d7428c1875571ce2c`
+Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 
 ## Catalogs
 
@@ -12,7 +12,8 @@ Catalog hash: `44072e755812b43aaff2bdedd457a171e2b07d1472e2380d7428c1875571ce2c`
 |---|---|---|---|
 | app | 4 | application | configs/app.jsonc |
 | profile | 8 | profile | configs/profile.jsonc |
-| scroll | 2 | profile | configs/scroll.jsonc |
+| scroll | 3 | profile | configs/scroll.jsonc |
+| cache | 1 | reference | configs/cache.jsonc |
 
 ## Catalog: app
 
@@ -335,7 +336,7 @@ Catalog hash: `44072e755812b43aaff2bdedd457a171e2b07d1472e2380d7428c1875571ce2c`
 
 ## Catalog: scroll
 
-- Version: 2
+- Version: 3
 - Scope: profile
 - Source: configs/scroll.jsonc
 
@@ -360,7 +361,35 @@ Catalog hash: `44072e755812b43aaff2bdedd457a171e2b07d1472e2380d7428c1875571ce2c`
 | scroll.connection.budget.shares.reserved | number | no | minimum: 0, maximum: 100 |
 | scroll.connection.budget.shares.verbatim | number | no | minimum: 0, maximum: 100 |
 | scroll.connection.cache | object | yes | additionalProperties: false |
+| scroll.connection.cache.billing_mode | string | yes | enum: ["payg", "subscription"] |
 | scroll.connection.cache.death_secs | integer | yes | minimum: 0 |
+| scroll.connection.cache.keepalive | string | yes | enum: ["auto", "off"] |
+| scroll.connection.cache.override | object | no | additionalProperties: false |
+| scroll.connection.cache.override.bands | array(object) | no | - |
+| scroll.connection.cache.override.bands[].action | string | yes | enum: ["none", "probe", "refresh", "compact"] |
+| scroll.connection.cache.override.bands[].from_secs | integer | yes | minimum: 0 |
+| scroll.connection.cache.override.bands[].until_secs | integer | no | minimum: 0 |
+| scroll.connection.cache.override.capabilities | object | no | additionalProperties: false |
+| scroll.connection.cache.override.capabilities.probe | boolean | no | - |
+| scroll.connection.cache.override.capabilities.probe_max_tokens | integer | no | minimum: 0 |
+| scroll.connection.cache.override.capabilities.refresh | boolean | no | - |
+| scroll.connection.cache.override.capabilities.requires_prompt_cache_key | boolean | no | - |
+| scroll.connection.cache.override.capabilities.usage_hit_signal | boolean | no | - |
+| scroll.connection.cache.override.economics | object | no | additionalProperties: false |
+| scroll.connection.cache.override.economics.max_calls_per_hour | integer | no | minimum: 0 |
+| scroll.connection.cache.override.economics.max_probe_cost_ratio | number | no | minimum: 0 |
+| scroll.connection.cache.override.economics.max_probe_tokens | integer | no | minimum: 0 |
+| scroll.connection.cache.override.economics.max_refresh_write_multiplier | number | no | minimum: 0 |
+| scroll.connection.cache.override.economics.max_warm_cost_ratio | number | no | minimum: 0 |
+| scroll.connection.cache.override.economics.min_interval_secs | integer | no | minimum: 0 |
+| scroll.connection.cache.override.economics.min_refresh_discount | number | no | minimum: 0 |
+| scroll.connection.cache.override.economics.miss_cooldown_secs | integer | no | minimum: 0 |
+| scroll.connection.cache.override.pricing | object | no | additionalProperties: false |
+| scroll.connection.cache.override.pricing.cache_creation_input_cost_per_token | number | no | minimum: 0 |
+| scroll.connection.cache.override.pricing.cache_read_input_cost_per_token | number | no | minimum: 0 |
+| scroll.connection.cache.override.pricing.input_cost_per_token | number | no | minimum: 0 |
+| scroll.connection.cache.override.pricing.output_cost_per_token | number | no | minimum: 0 |
+| scroll.connection.cache.override.profile | string | no | - |
 | scroll.connection.cache.previous_response_id | string | yes | enum: ["auto", "on", "off"] |
 | scroll.connection.cache.prompt_cache_key | string | yes | enum: ["auto", "on", "off"] |
 | scroll.connection.cache.ttl_secs | integer | yes | minimum: 0 |
@@ -388,7 +417,9 @@ Catalog hash: `44072e755812b43aaff2bdedd457a171e2b07d1472e2380d7428c1875571ce2c`
 | scroll.connection.budget.rebuild_turns | 0 |
 | scroll.connection.budget.recent_rounds | 4 |
 | scroll.connection.budget.shares | {} |
+| scroll.connection.cache.billing_mode | "payg" |
 | scroll.connection.cache.death_secs | 604800 |
+| scroll.connection.cache.keepalive | "auto" |
 | scroll.connection.cache.previous_response_id | "auto" |
 | scroll.connection.cache.prompt_cache_key | "auto" |
 | scroll.connection.cache.ttl_secs | 86400 |
@@ -400,6 +431,54 @@ Catalog hash: `44072e755812b43aaff2bdedd457a171e2b07d1472e2380d7428c1875571ce2c`
 | scroll.lore.transient_percent | 40 |
 | scroll.party_turn_grouping | "party_rows" |
 | scroll.turn_grouping | "full_round" |
+
+## Catalog: cache
+
+- Version: 1
+- Scope: reference
+- Source: configs/cache.jsonc
+
+### Schema
+
+| Path | Type | Required | Restrictions |
+|---|---|---|---|
+| fallback | string | yes | - |
+| profiles | array(object) | yes | - |
+| profiles[].bands | array(object) | no | - |
+| profiles[].bands[].action | string | yes | enum: ["none", "probe", "refresh", "compact"] |
+| profiles[].bands[].from_secs | integer | yes | minimum: 0 |
+| profiles[].bands[].until_secs | integer | no | minimum: 0 |
+| profiles[].block_tokens | integer | no | minimum: 0 |
+| profiles[].capabilities | object | no | additionalProperties: false |
+| profiles[].capabilities.probe | boolean | no | - |
+| profiles[].capabilities.probe_max_tokens | integer | no | minimum: 0 |
+| profiles[].capabilities.refresh | boolean | no | - |
+| profiles[].capabilities.requires_prompt_cache_key | boolean | no | - |
+| profiles[].capabilities.usage_hit_signal | boolean | no | - |
+| profiles[].catalog_providers | array(string) | no | - |
+| profiles[].economics | object | no | additionalProperties: false |
+| profiles[].economics.max_calls_per_hour | integer | no | minimum: 0 |
+| profiles[].economics.max_probe_cost_ratio | number | no | minimum: 0 |
+| profiles[].economics.max_probe_tokens | integer | no | minimum: 0 |
+| profiles[].economics.max_refresh_write_multiplier | number | no | minimum: 0 |
+| profiles[].economics.max_warm_cost_ratio | number | no | minimum: 0 |
+| profiles[].economics.min_interval_secs | integer | no | minimum: 0 |
+| profiles[].economics.min_refresh_discount | number | no | minimum: 0 |
+| profiles[].economics.miss_cooldown_secs | integer | no | minimum: 0 |
+| profiles[].id | string | yes | - |
+| profiles[].match | object | no | additionalProperties: false |
+| profiles[].match.host_patterns | array(string) | no | - |
+| profiles[].match.model_patterns | array(string) | no | - |
+| profiles[].match.protocols | array(string) | no | - |
+| profiles[].match.routing_providers | array(string) | no | - |
+| profiles[].mechanism | string | yes | enum: ["auto-prefix", "disk-prefix", "prompt-cache-key", "response-chain", "none", "explicit-breakpoint"] |
+
+### Shipped values
+
+| Path | Value |
+|---|---|
+| fallback | "generic-memory" |
+| profiles | [{"bands":[{"action":"none","from_secs":0,"until_secs":3600},{"action":"probe","from_secs":3600,"until_secs":86400},{"action":"compact","from_secs":86400}],"block_tokens":64,"capabilities":{"probe":true,"probe_max_tokens":2000,"refresh":false,"usage_hit_signal":true},"catalog_providers":["deepseek"],"economics":{"max_calls_per_hour":12,"max_probe_cost_ratio":0.5,"max_probe_tokens":2000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":1,"min_interval_secs":300,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"deepseek-disk","match":{"host_patterns":["api.deepseek.com","deepseek*"],"model_patterns":["deepseek*"]},"mechanism":"disk-prefix"},{"bands":[{"action":"none","from_secs":0,"until_secs":240},{"action":"refresh","from_secs":240,"until_secs":900},{"action":"probe","from_secs":900}],"capabilities":{"probe":true,"probe_max_tokens":2000,"refresh":true,"requires_prompt_cache_key":true,"usage_hit_signal":true},"economics":{"max_calls_per_hour":12,"max_probe_cost_ratio":0.5,"max_probe_tokens":100000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":2,"min_interval_secs":300,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"mimo-hybrid","match":{"model_patterns":["*mimo*"]},"mechanism":"auto-prefix"},{"bands":[{"action":"none","from_secs":0,"until_secs":240},{"action":"probe","from_secs":240,"until_secs":480},{"action":"compact","from_secs":480}],"capabilities":{"probe":true,"probe_max_tokens":2000,"refresh":false,"usage_hit_signal":true},"economics":{"max_calls_per_hour":12,"max_probe_cost_ratio":0.5,"max_probe_tokens":2000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":1,"min_interval_secs":300,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"generic-memory","mechanism":"auto-prefix"}] |
 
 ## Seed units
 
@@ -413,7 +492,7 @@ Catalog hash: `44072e755812b43aaff2bdedd457a171e2b07d1472e2380d7428c1875571ce2c`
 | image | 8 | image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
 | party | 8 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
 | prompting | 8 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
-| scroll | 2 | scroll.connection.budget.compression, scroll.connection.budget.current_turn_percent, scroll.connection.budget.current_turn_tokens, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.ramp_max, scroll.connection.budget.ramp_min, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.death_secs, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.turn_grouping |
+| scroll | 3 | scroll.connection.budget.compression, scroll.connection.budget.current_turn_percent, scroll.connection.budget.current_turn_tokens, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.ramp_max, scroll.connection.budget.ramp_min, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.turn_grouping |
 
 ## Defines
 

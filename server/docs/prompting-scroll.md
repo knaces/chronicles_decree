@@ -21,6 +21,7 @@ Cache identity, profiles, prefix hash, prompt cache key, and response-id chains 
 - RBT = chat rebuild setting -> connection scroll setting -> auto function of MCW (`clamp((MCW+2000)/4000, 4, 32)`; `rebuild_turns: 0` means auto).
 - Rebuild recomputes all buckets, lore baking, and the entry's prefix hash; append evaluates triggers for new turns and appends living lore. Pending counts committed turns newer than the entry's last seen row; the new user row does not exist yet.
 - Cache TTL expiry rebuilds and drops the response id; death TTL resets the entry; chat reset/forget drops entries. `ttl_secs:0` disables idle chain reset; `death_secs:0` keeps entries until forgotten.
+- Warm/cold seam: `WarmSnapshot` reports an entry's cache state and the prefix the next pull would emit without touching the entry; `TouchCacheWarm` refreshes only the cache activity/death clocks of a matching entry; `MarkCacheCold` clears the response chain and marks the entry for the next pull's normal rebuild (the only rebuild trigger this seam causes).
 
 ## Cache invalidation
 

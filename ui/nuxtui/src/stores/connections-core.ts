@@ -41,6 +41,16 @@ export type AuthMode = (typeof AUTH_MODES)[number];
 export const CONNECTION_TYPES = ['chat', 'image'] as const;
 export type ConnectionType = (typeof CONNECTION_TYPES)[number];
 
+export const CONNECTION_SCROLL_CACHE_BILLING_MODES = ['payg', 'subscription'] as const;
+export type ConnectionScrollCacheBillingMode =
+  (typeof CONNECTION_SCROLL_CACHE_BILLING_MODES)[number];
+
+export const CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES = ['auto', 'off'] as const;
+export type ConnectionScrollCacheKeepaliveMode =
+  (typeof CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES)[number];
+
+export type ScrollCacheModeKey = 'billing_mode' | 'keepalive';
+
 function trimmed(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -56,6 +66,48 @@ function cloneStringMap(value: unknown): Record<string, string> {
 
 function cloneRecord(value: unknown): Record<string, unknown> {
   return isRecord(value) ? cloneValue(value) : {};
+}
+
+// Typed prompt-cache modes live inside the raw scroll override at
+// `scroll.cache.billing_mode` / `scroll.cache.keepalive` (server defaults
+// payg/auto when absent). The raw record stays the single source of truth so
+// the Scroll (JSON) editor and the typed selects always agree; an empty
+// string is the unset sentinel and serializes by omitting the key.
+export function connectionScrollCacheValue(scroll: unknown, key: ScrollCacheModeKey): string {
+  if (!isRecord(scroll) || !isRecord(scroll.cache)) return '';
+  const value = scroll.cache[key];
+  return typeof value === 'string' ? value : '';
+}
+
+export function setConnectionScrollCacheValue(
+  scroll: unknown,
+  key: ScrollCacheModeKey,
+  value: string | null | undefined,
+): Record<string, unknown> {
+  const next = isRecord(scroll) ? cloneValue(scroll) : {};
+  const cache: Record<string, unknown> = isRecord(next.cache) ? next.cache : {};
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (trimmed.length > 0) {
+    cache[key] = trimmed;
+  } else {
+    delete cache[key];
+  }
+  if (Object.keys(cache).length > 0) {
+    next.cache = cache;
+  } else {
+    delete next.cache;
+  }
+  return next;
+}
+
+function normalizeConnectionScroll(scroll: unknown): Record<string, unknown> {
+  const next = cloneRecord(scroll);
+  if (!isRecord(next.cache)) return next;
+  for (const key of ['billing_mode', 'keepalive'] as const) {
+    if (next.cache[key] === '') delete next.cache[key];
+  }
+  if (Object.keys(next.cache).length === 0) delete next.cache;
+  return next;
 }
 
 // --- Draft values + converters ----------------------------------------------
@@ -256,7 +308,7 @@ export function connectionDraftToInput(draft: ConnectionDraftValue): ConnectionI
     max_concurrency: draft.max_concurrency ?? 0,
     options: cloneRecord(draft.options),
     provider_config: cloneRecord(draft.provider_config),
-    scroll: cloneRecord(draft.scroll),
+    scroll: normalizeConnectionScroll(draft.scroll),
     party: cloneRecord(draft.party),
     extra_headers: cloneStringMap(draft.extra_headers),
   };
@@ -281,7 +333,7 @@ export function connectionDraftToPatch(
     max_concurrency: draft.max_concurrency ?? 0,
     options: cloneRecord(draft.options),
     provider_config: cloneRecord(draft.provider_config),
-    scroll: cloneRecord(draft.scroll),
+    scroll: normalizeConnectionScroll(draft.scroll),
     party: cloneRecord(draft.party),
     extra_headers: cloneStringMap(draft.extra_headers),
   };
@@ -562,6 +614,41 @@ export function validateConnectionDraft(
   for (const [field, label] of objectFields) {
     if (!isRecord(draft[field])) {
       issues.push({ path: String(field), message: `${label} must be a JSON object.` });
+    }
+  }
+  if (isRecord(draft.scroll) && 'cache' in draft.scroll && draft.scroll.cache !== undefined) {
+    const cache = draft.scroll.cache;
+    if (!isRecord(cache)) {
+      issues.push({ path: 'scroll', message: 'Scroll cache must be a JSON object.' });
+    } else {
+      const billingMode = cache.billing_mode;
+      if (
+        billingMode !== undefined &&
+        billingMode !== '' &&
+        !(
+          typeof billingMode === 'string' &&
+          (CONNECTION_SCROLL_CACHE_BILLING_MODES as readonly string[]).includes(billingMode)
+        )
+      ) {
+        issues.push({
+          path: 'scroll.cache.billing_mode',
+          message: `Billing mode must be one of: ${CONNECTION_SCROLL_CACHE_BILLING_MODES.join(', ')}.`,
+        });
+      }
+      const keepalive = cache.keepalive;
+      if (
+        keepalive !== undefined &&
+        keepalive !== '' &&
+        !(
+          typeof keepalive === 'string' &&
+          (CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES as readonly string[]).includes(keepalive)
+        )
+      ) {
+        issues.push({
+          path: 'scroll.cache.keepalive',
+          message: `Keepalive must be one of: ${CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES.join(', ')}.`,
+        });
+      }
     }
   }
   const headersError = validateExtraHeadersMap(draft.extra_headers);

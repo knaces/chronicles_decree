@@ -256,6 +256,64 @@ describe('ConnectionEditor', () => {
     expect(query('[data-editor-test-result]').textContent).toContain('Connection succeeded in 9 ms');
   });
 
+  it('edits typed billing_mode/keepalive inside scroll.cache and surfaces raw invalid enums', async () => {
+    const initial = initialConnection({
+      scroll: {
+        budget: { reserved: 100 },
+        cache: {
+          billing_mode: 'subscription',
+          keepalive: 'off',
+          override: { profile: 'deepseek-disk' },
+        },
+      },
+    });
+    connHarness.connections.list.mockResolvedValue([initial]);
+    const { app } = mountInApp(ConnectionEditor, { context: connectionContext('conn1') });
+    await settle();
+
+    expect(query('[data-connection-billing-mode]')).toBeTruthy();
+    expect(query('[data-connection-keepalive]')).toBeTruthy();
+    expect(document.body.textContent).toContain('Per connection/plan');
+    expect(document.body.textContent).toContain('cache.override');
+
+    // A bad enum typed into the raw Scroll JSON blocks Save inline.
+    setInput(
+      '[data-object-json="scroll"]',
+      '{"budget":{"reserved":100},"cache":{"billing_mode":"nope","keepalive":"off","override":{"profile":"deepseek-disk"}}}',
+    );
+    await settle();
+    expect(
+      query('[data-connection-field-error="scroll.cache.billing_mode"]').textContent,
+    ).toContain('Billing mode must be one of: payg, subscription.');
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+
+    // Typed controls overwrite the raw values; unsetting keepalive omits its key.
+    await chooseSelect(app, 'data-connection-billing-mode', 'payg');
+    await chooseSelect(app, 'data-connection-keepalive', '__unset__');
+    await settle();
+    expect(queryAll('[data-connection-field-error="scroll.cache.billing_mode"]')).toHaveLength(0);
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
+
+    const updated = initialConnection({
+      scroll: {
+        budget: { reserved: 100 },
+        cache: { billing_mode: 'payg', override: { profile: 'deepseek-disk' } },
+      },
+      revision: 4,
+    });
+    connHarness.connections.update.mockResolvedValueOnce(updated);
+    connHarness.connections.list.mockResolvedValueOnce([updated]);
+    await app.find('[data-footer-save]').trigger('click');
+    await settle();
+
+    expect(connHarness.connections.update).toHaveBeenCalledTimes(1);
+    const body = connHarness.connections.update.mock.calls[0]![1] as {
+      scroll: Record<string, unknown>;
+    };
+    expect(body.scroll).toEqual(updated.scroll);
+    expect(body.scroll).not.toEqual(expect.objectContaining({ cache: expect.objectContaining({ keepalive: expect.anything() }) }));
+  });
+
   it('creates a connection, selects the returned id with the create draft closed, and shows derived defaults', async () => {
     connHarness.connections.list.mockResolvedValue([]);
     const { app } = mountInApp(ConnectionEditor, { context: connectionCreateContext });

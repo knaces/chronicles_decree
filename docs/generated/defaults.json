@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "44072e755812b43aaff2bdedd457a171e2b07d1472e2380d7428c1875571ce2c",
+  "catalog_hash": "393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7",
   "catalogs": [
     {
       "id": "app",
@@ -1022,7 +1022,7 @@
     },
     {
       "id": "scroll",
-      "version": "2",
+      "version": "3",
       "scope": "profile",
       "source": "configs/scroll.jsonc",
       "schema": {
@@ -1116,9 +1116,164 @@
                   "cache": {
                     "additionalProperties": false,
                     "properties": {
+                      "billing_mode": {
+                        "enum": [
+                          "payg",
+                          "subscription"
+                        ],
+                        "type": "string"
+                      },
                       "death_secs": {
                         "minimum": 0,
                         "type": "integer"
+                      },
+                      "keepalive": {
+                        "enum": [
+                          "auto",
+                          "off"
+                        ],
+                        "type": "string"
+                      },
+                      "override": {
+                        "additionalProperties": false,
+                        "optional": true,
+                        "properties": {
+                          "bands": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "action": {
+                                  "enum": [
+                                    "none",
+                                    "probe",
+                                    "refresh",
+                                    "compact"
+                                  ],
+                                  "type": "string"
+                                },
+                                "from_secs": {
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "until_secs": {
+                                  "minimum": 0,
+                                  "optional": true,
+                                  "type": "integer"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "optional": true,
+                            "type": "array"
+                          },
+                          "capabilities": {
+                            "additionalProperties": false,
+                            "optional": true,
+                            "properties": {
+                              "probe": {
+                                "optional": true,
+                                "type": "boolean"
+                              },
+                              "probe_max_tokens": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "integer"
+                              },
+                              "refresh": {
+                                "optional": true,
+                                "type": "boolean"
+                              },
+                              "requires_prompt_cache_key": {
+                                "optional": true,
+                                "type": "boolean"
+                              },
+                              "usage_hit_signal": {
+                                "optional": true,
+                                "type": "boolean"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "economics": {
+                            "additionalProperties": false,
+                            "optional": true,
+                            "properties": {
+                              "max_calls_per_hour": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "integer"
+                              },
+                              "max_probe_cost_ratio": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "number"
+                              },
+                              "max_probe_tokens": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "integer"
+                              },
+                              "max_refresh_write_multiplier": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "number"
+                              },
+                              "max_warm_cost_ratio": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "number"
+                              },
+                              "min_interval_secs": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "integer"
+                              },
+                              "min_refresh_discount": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "number"
+                              },
+                              "miss_cooldown_secs": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "pricing": {
+                            "additionalProperties": false,
+                            "optional": true,
+                            "properties": {
+                              "cache_creation_input_cost_per_token": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "number"
+                              },
+                              "cache_read_input_cost_per_token": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "number"
+                              },
+                              "input_cost_per_token": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "number"
+                              },
+                              "output_cost_per_token": {
+                                "minimum": 0,
+                                "optional": true,
+                                "type": "number"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "profile": {
+                            "optional": true,
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
                       },
                       "previous_response_id": {
                         "enum": [
@@ -1216,7 +1371,9 @@
               "shares": {}
             },
             "cache": {
+              "billing_mode": "payg",
               "death_secs": 604800,
+              "keepalive": "auto",
               "previous_response_id": "auto",
               "prompt_cache_key": "auto",
               "ttl_secs": 86400
@@ -1233,6 +1390,326 @@
           "party_turn_grouping": "party_rows",
           "turn_grouping": "full_round"
         }
+      }
+    },
+    {
+      "id": "cache",
+      "version": "1",
+      "scope": "reference",
+      "source": "configs/cache.jsonc",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "fallback": {
+            "type": "string"
+          },
+          "profiles": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "bands": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "action": {
+                        "enum": [
+                          "none",
+                          "probe",
+                          "refresh",
+                          "compact"
+                        ],
+                        "type": "string"
+                      },
+                      "from_secs": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "until_secs": {
+                        "minimum": 0,
+                        "optional": true,
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "optional": true,
+                  "type": "array"
+                },
+                "block_tokens": {
+                  "minimum": 0,
+                  "optional": true,
+                  "type": "integer"
+                },
+                "capabilities": {
+                  "additionalProperties": false,
+                  "optional": true,
+                  "properties": {
+                    "probe": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "probe_max_tokens": {
+                      "minimum": 0,
+                      "optional": true,
+                      "type": "integer"
+                    },
+                    "refresh": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "requires_prompt_cache_key": {
+                      "optional": true,
+                      "type": "boolean"
+                    },
+                    "usage_hit_signal": {
+                      "optional": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "catalog_providers": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "optional": true,
+                  "type": "array"
+                },
+                "economics": {
+                  "additionalProperties": false,
+                  "optional": true,
+                  "properties": {
+                    "max_calls_per_hour": {
+                      "minimum": 0,
+                      "optional": true,
+                      "type": "integer"
+                    },
+                    "max_probe_cost_ratio": {
+                      "minimum": 0,
+                      "optional": true,
+                      "type": "number"
+                    },
+                    "max_probe_tokens": {
+                      "minimum": 0,
+                      "optional": true,
+                      "type": "integer"
+                    },
+                    "max_refresh_write_multiplier": {
+                      "minimum": 0,
+                      "optional": true,
+                      "type": "number"
+                    },
+                    "max_warm_cost_ratio": {
+                      "minimum": 0,
+                      "optional": true,
+                      "type": "number"
+                    },
+                    "min_interval_secs": {
+                      "minimum": 0,
+                      "optional": true,
+                      "type": "integer"
+                    },
+                    "min_refresh_discount": {
+                      "minimum": 0,
+                      "optional": true,
+                      "type": "number"
+                    },
+                    "miss_cooldown_secs": {
+                      "minimum": 0,
+                      "optional": true,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "match": {
+                  "additionalProperties": false,
+                  "optional": true,
+                  "properties": {
+                    "host_patterns": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    },
+                    "model_patterns": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    },
+                    "protocols": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    },
+                    "routing_providers": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                },
+                "mechanism": {
+                  "enum": [
+                    "auto-prefix",
+                    "disk-prefix",
+                    "prompt-cache-key",
+                    "response-chain",
+                    "none",
+                    "explicit-breakpoint"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "values": {
+        "fallback": "generic-memory",
+        "profiles": [
+          {
+            "bands": [
+              {
+                "action": "none",
+                "from_secs": 0,
+                "until_secs": 3600
+              },
+              {
+                "action": "probe",
+                "from_secs": 3600,
+                "until_secs": 86400
+              },
+              {
+                "action": "compact",
+                "from_secs": 86400
+              }
+            ],
+            "block_tokens": 64,
+            "capabilities": {
+              "probe": true,
+              "probe_max_tokens": 2000,
+              "refresh": false,
+              "usage_hit_signal": true
+            },
+            "catalog_providers": [
+              "deepseek"
+            ],
+            "economics": {
+              "max_calls_per_hour": 12,
+              "max_probe_cost_ratio": 0.5,
+              "max_probe_tokens": 2000,
+              "max_refresh_write_multiplier": 2,
+              "max_warm_cost_ratio": 1,
+              "min_interval_secs": 300,
+              "min_refresh_discount": 0.5,
+              "miss_cooldown_secs": 1800
+            },
+            "id": "deepseek-disk",
+            "match": {
+              "host_patterns": [
+                "api.deepseek.com",
+                "deepseek*"
+              ],
+              "model_patterns": [
+                "deepseek*"
+              ]
+            },
+            "mechanism": "disk-prefix"
+          },
+          {
+            "bands": [
+              {
+                "action": "none",
+                "from_secs": 0,
+                "until_secs": 240
+              },
+              {
+                "action": "refresh",
+                "from_secs": 240,
+                "until_secs": 900
+              },
+              {
+                "action": "probe",
+                "from_secs": 900
+              }
+            ],
+            "capabilities": {
+              "probe": true,
+              "probe_max_tokens": 2000,
+              "refresh": true,
+              "requires_prompt_cache_key": true,
+              "usage_hit_signal": true
+            },
+            "economics": {
+              "max_calls_per_hour": 12,
+              "max_probe_cost_ratio": 0.5,
+              "max_probe_tokens": 100000,
+              "max_refresh_write_multiplier": 2,
+              "max_warm_cost_ratio": 2,
+              "min_interval_secs": 300,
+              "min_refresh_discount": 0.5,
+              "miss_cooldown_secs": 1800
+            },
+            "id": "mimo-hybrid",
+            "match": {
+              "model_patterns": [
+                "*mimo*"
+              ]
+            },
+            "mechanism": "auto-prefix"
+          },
+          {
+            "bands": [
+              {
+                "action": "none",
+                "from_secs": 0,
+                "until_secs": 240
+              },
+              {
+                "action": "probe",
+                "from_secs": 240,
+                "until_secs": 480
+              },
+              {
+                "action": "compact",
+                "from_secs": 480
+              }
+            ],
+            "capabilities": {
+              "probe": true,
+              "probe_max_tokens": 2000,
+              "refresh": false,
+              "usage_hit_signal": true
+            },
+            "economics": {
+              "max_calls_per_hour": 12,
+              "max_probe_cost_ratio": 0.5,
+              "max_probe_tokens": 2000,
+              "max_refresh_write_multiplier": 2,
+              "max_warm_cost_ratio": 1,
+              "min_interval_secs": 300,
+              "min_refresh_discount": 0.5,
+              "miss_cooldown_secs": 1800
+            },
+            "id": "generic-memory",
+            "mechanism": "auto-prefix"
+          }
+        ]
       }
     }
   ],
@@ -1886,9 +2363,164 @@
               "cache": {
                 "additionalProperties": false,
                 "properties": {
+                  "billing_mode": {
+                    "enum": [
+                      "payg",
+                      "subscription"
+                    ],
+                    "type": "string"
+                  },
                   "death_secs": {
                     "minimum": 0,
                     "type": "integer"
+                  },
+                  "keepalive": {
+                    "enum": [
+                      "auto",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
+                  "override": {
+                    "additionalProperties": false,
+                    "optional": true,
+                    "properties": {
+                      "bands": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "action": {
+                              "enum": [
+                                "none",
+                                "probe",
+                                "refresh",
+                                "compact"
+                              ],
+                              "type": "string"
+                            },
+                            "from_secs": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "until_secs": {
+                              "minimum": 0,
+                              "optional": true,
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "optional": true,
+                        "type": "array"
+                      },
+                      "capabilities": {
+                        "additionalProperties": false,
+                        "optional": true,
+                        "properties": {
+                          "probe": {
+                            "optional": true,
+                            "type": "boolean"
+                          },
+                          "probe_max_tokens": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "integer"
+                          },
+                          "refresh": {
+                            "optional": true,
+                            "type": "boolean"
+                          },
+                          "requires_prompt_cache_key": {
+                            "optional": true,
+                            "type": "boolean"
+                          },
+                          "usage_hit_signal": {
+                            "optional": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "economics": {
+                        "additionalProperties": false,
+                        "optional": true,
+                        "properties": {
+                          "max_calls_per_hour": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "integer"
+                          },
+                          "max_probe_cost_ratio": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "max_probe_tokens": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "integer"
+                          },
+                          "max_refresh_write_multiplier": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "max_warm_cost_ratio": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "min_interval_secs": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "integer"
+                          },
+                          "min_refresh_discount": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "miss_cooldown_secs": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "pricing": {
+                        "additionalProperties": false,
+                        "optional": true,
+                        "properties": {
+                          "cache_creation_input_cost_per_token": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "cache_read_input_cost_per_token": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "input_cost_per_token": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "output_cost_per_token": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "profile": {
+                        "optional": true,
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
                   },
                   "previous_response_id": {
                     "enum": [
@@ -2144,7 +2776,9 @@
           "shares": {}
         },
         "cache": {
+          "billing_mode": "payg",
           "death_secs": 604800,
+          "keepalive": "auto",
           "previous_response_id": "auto",
           "prompt_cache_key": "auto",
           "ttl_secs": 86400
@@ -2914,7 +3548,7 @@
     },
     {
       "id": "scroll",
-      "version": "2",
+      "version": "3",
       "values": {
         "connection": {
           "budget": {
@@ -2930,7 +3564,9 @@
             "shares": {}
           },
           "cache": {
+            "billing_mode": "payg",
             "death_secs": 604800,
+            "keepalive": "auto",
             "previous_response_id": "auto",
             "prompt_cache_key": "auto",
             "ttl_secs": 86400
@@ -3035,9 +3671,164 @@
               "cache": {
                 "additionalProperties": false,
                 "properties": {
+                  "billing_mode": {
+                    "enum": [
+                      "payg",
+                      "subscription"
+                    ],
+                    "type": "string"
+                  },
                   "death_secs": {
                     "minimum": 0,
                     "type": "integer"
+                  },
+                  "keepalive": {
+                    "enum": [
+                      "auto",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
+                  "override": {
+                    "additionalProperties": false,
+                    "optional": true,
+                    "properties": {
+                      "bands": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "action": {
+                              "enum": [
+                                "none",
+                                "probe",
+                                "refresh",
+                                "compact"
+                              ],
+                              "type": "string"
+                            },
+                            "from_secs": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "until_secs": {
+                              "minimum": 0,
+                              "optional": true,
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "optional": true,
+                        "type": "array"
+                      },
+                      "capabilities": {
+                        "additionalProperties": false,
+                        "optional": true,
+                        "properties": {
+                          "probe": {
+                            "optional": true,
+                            "type": "boolean"
+                          },
+                          "probe_max_tokens": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "integer"
+                          },
+                          "refresh": {
+                            "optional": true,
+                            "type": "boolean"
+                          },
+                          "requires_prompt_cache_key": {
+                            "optional": true,
+                            "type": "boolean"
+                          },
+                          "usage_hit_signal": {
+                            "optional": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "economics": {
+                        "additionalProperties": false,
+                        "optional": true,
+                        "properties": {
+                          "max_calls_per_hour": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "integer"
+                          },
+                          "max_probe_cost_ratio": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "max_probe_tokens": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "integer"
+                          },
+                          "max_refresh_write_multiplier": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "max_warm_cost_ratio": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "min_interval_secs": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "integer"
+                          },
+                          "min_refresh_discount": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "miss_cooldown_secs": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "pricing": {
+                        "additionalProperties": false,
+                        "optional": true,
+                        "properties": {
+                          "cache_creation_input_cost_per_token": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "cache_read_input_cost_per_token": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "input_cost_per_token": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          },
+                          "output_cost_per_token": {
+                            "minimum": 0,
+                            "optional": true,
+                            "type": "number"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "profile": {
+                        "optional": true,
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
                   },
                   "previous_response_id": {
                     "enum": [

@@ -533,6 +533,27 @@ const scrollFixture = `{
   "values": {"scroll": {"budget": 100}}
 }`
 
+const cacheFixture = `{
+  "id": "cache", "version": "1", "scope": "reference",
+  "schema": {
+    "type": "object", "additionalProperties": false,
+    "properties": {
+      "profiles": {
+        "type": "array",
+        "items": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "id": {"type": "string"},
+            "mechanism": {"type": "string", "enum": ["none", "auto-prefix"]}
+          }
+        }
+      },
+      "fallback": {"type": "string"}
+    }
+  },
+  "values": {"profiles": [{"id": "generic", "mechanism": "none"}], "fallback": "generic"}
+}`
+
 func writeDefaults(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -544,6 +565,7 @@ func writeDefaults(t *testing.T) string {
 		"app.jsonc":     appFixture,
 		"profile.jsonc": profileFixture,
 		"scroll.jsonc":  scrollFixture,
+		"cache.jsonc":   cacheFixture,
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(cfgDir, name), []byte(content), 0o644); err != nil {

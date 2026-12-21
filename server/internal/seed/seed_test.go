@@ -72,6 +72,27 @@ const seedScrollFixture = `{
   "values": {"scroll": {"budget": 100}}
 }`
 
+const seedCacheFixture = `{
+  "id": "cache", "version": "1", "scope": "reference",
+  "schema": {
+    "type": "object", "additionalProperties": false,
+    "properties": {
+      "profiles": {
+        "type": "array",
+        "items": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "id": {"type": "string"},
+            "mechanism": {"type": "string", "enum": ["none", "auto-prefix"]}
+          }
+        }
+      },
+      "fallback": {"type": "string"}
+    }
+  },
+  "values": {"profiles": [{"id": "generic", "mechanism": "none"}], "fallback": "generic"}
+}`
+
 type testEnv struct {
 	db  *storage.DB
 	pc  *config.ProfileConfig
@@ -97,6 +118,7 @@ func setupEnv(t *testing.T, promptbookDefine string) *testEnv {
 		"app.jsonc":     seedAppFixture,
 		"profile.jsonc": seedProfileFixture,
 		"scroll.jsonc":  seedScrollFixture,
+		"cache.jsonc":   seedCacheFixture,
 	} {
 		if err := os.WriteFile(filepath.Join(cfgDir, name), []byte(content), 0o644); err != nil {
 			t.Fatalf("write %s: %v", name, err)

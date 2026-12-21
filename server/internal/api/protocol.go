@@ -53,7 +53,9 @@ type Auth struct {
 // Request is one protocol request. Kind selects chat, images, models, health,
 // or providers. Typed holds normalized typed options, Params the explicit
 // passthrough extension, ProviderRouting the protocol-owned routing object,
-// and RawRequest the final raw JSON body fragment.
+// RawRequest the final raw JSON body fragment, and Overrides the per-call
+// option overrides applied last (they win over typed, params, and raw for
+// their field and are translated by the protocol like typed keys).
 type Request struct {
 	Kind            string // chat | images | models | health | providers
 	Stream          bool
@@ -63,6 +65,7 @@ type Request struct {
 	Params          map[string]any
 	ProviderRouting map[string]any
 	RawRequest      json.RawMessage
+	Overrides       map[string]any
 }
 
 // ImageData is one image payload returned by a provider: inline base64
@@ -171,7 +174,17 @@ type Usage struct {
 	TotalTokens         int `json:"total_tokens"`
 	CacheReadTokens     int `json:"cache_read_tokens,omitempty"`
 	CacheCreationTokens int `json:"cache_creation_tokens,omitempty"`
+
+	// cacheReadReported records that the upstream response carried a cache-read
+	// token field. It is not serialized: presence matters to callers that must
+	// distinguish "no cache signal" from "zero cache-read tokens".
+	cacheReadReported bool
 }
+
+// HasCacheReadSignal reports whether the upstream response carried a
+// cache-read token field. False means the provider reported no cache usage at
+// all (not "zero cache-read tokens").
+func (u Usage) HasCacheReadSignal() bool { return u.cacheReadReported }
 
 // Model is one provider-advertised model with optional wire metadata.
 type Model struct {
@@ -465,6 +478,14 @@ func buildBody(p Protocol, req *Request) (map[string]any, error) {
 			return nil, errors.New("api: raw request must be a JSON object")
 		}
 		for k, v := range raw {
+			body[k] = v
+		}
+	}
+	// Per-call overrides are applied last: for their field they win over typed
+	// options, extra params, and raw body fragments, and they are translated
+	// by the protocol like typed keys.
+	if len(req.Overrides) > 0 {
+		for k, v := range p.MapTyped(req.Overrides) {
 			body[k] = v
 		}
 	}

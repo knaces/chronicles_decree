@@ -42,6 +42,8 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestOpenChatResponseIDAndMetadata
 - TestOpenChatStatusErrorsAndRetryable
 - TestOpenChatUsesSingleParseChatPath
+- TestPerCallOverrideIsProtocolTranslated
+- TestPerCallOverrideWinsOverTypedParamsAndRaw
 - TestRegistryClosedAndDefaults
 - TestRetryAfterBodyAndPastDate
 - TestSSEPartialTCPChunksCRLFCommentOnlyAndOversized
@@ -137,6 +139,29 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRejectsUnsafePaths
 - TestRoundTrip
 - TestWriteRejectsDuplicateAndUnsafe
+
+## internal/cachekeep
+
+- TestDecideBandGapResolvesNone
+- TestDecideBandMatrix
+- TestDecideBillingAndKeepalive
+- TestDecideFailClosed
+- TestDecideHybridRefreshEconomics
+- TestDecideNoRefreshForDiskProfile
+- TestDecideSafetyGates
+- TestInterpret
+- TestIsActiveInteraction
+- TestMatchGlob
+- TestMatcherGroups
+- TestNoProviderNamesInGoSources
+- TestParseCatalogStrictErrors
+- TestParseCatalogValid
+- TestPresenceCoordinatorActivePeerRules
+- TestPresenceCoordinatorClear
+- TestPresenceCoordinatorExpiry
+- TestResolveInvalidCatalog
+- TestResolvePrecedence
+- TestWithDefaultsNoMutation
 
 ## internal/catalog
 
@@ -408,6 +433,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestParseJSONCValid
 - TestPromptbookSeeds
 - TestPromptbookValidation
+- TestShippedCacheCatalogDecisions
 - TestShippedGuidedDefines
 - TestShippedRegexRulesCompileAndCommandsParse
 - TestValidatePatch
@@ -434,6 +460,11 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestAdaptivePoolAdmissionAndGrowth
 - TestAdaptivePoolHelpers
 - TestAllowDBDefaultAndDocContract
+- TestAuxiliaryChatCreatesNoDurableArtifacts
+- TestAuxiliaryChatDropsWithoutApiSlotHeadroom
+- TestAuxiliaryChatPropagatesProviderError
+- TestAuxiliaryChatRefusesWhenSpaceClosing
+- TestAuxiliaryChatRespectsConnectionLimit
 - TestCancelAfterResultDoesNotRelabelDone
 - TestCancelNoopAndQueuedCancel
 - TestCanonicalAndHash
@@ -530,6 +561,7 @@ No test functions.
 - TestArchiveImportRawBodyRoutes
 - TestAuthStatusSetupLoopbackOnly
 - TestBrowserHTMLNavigationServesSPABeforeAPIRoutes
+- TestCacheIntentRouteRegistration
 - TestChangePasswordClearsCookiesAndRevokesSessions
 - TestChatCRUDAndLifecycle
 - TestChatImageRoutesProductionIntegration
@@ -635,6 +667,7 @@ No test functions.
 - TestUIStateIntegrationFlow
 - TestUniverseActionRouteSubmission
 - TestUnknownAPIPathJSON404AndStaticFallback
+- TestValidateCacheIntent
 - TestWriteErrorSanitizesAndBoundsLoggedCause
 - TestWriteErrorUpstreamLogKeepsStatusDiagnosticsNoBody
 
@@ -760,10 +793,13 @@ No test functions.
 
 ## internal/modelinfo
 
+- TestCacheReloadCarriesTypedFields
 - TestFailedRefreshPreservesCache
+- TestLookupHintAndPrecedence
 - TestLookupPrecedenceAndCorruptCache
 - TestRefreshTTLAtomicCacheAndLookup
 - TestStartClose
+- TestTypedPricingExtraction
 - TestUpstreamCatalogCacheFallbackAndPersistence
 - TestUpstreamCatalogSingleFlight
 
@@ -863,9 +899,16 @@ No test functions.
 - TestManagerNotifierPostCommit
 - TestManagerNotifierSkipsFailedDeletes
 - TestNanoGPTProviderAvailabilityPreserved
+- TestOpenChatInvalidOverrideRejected
+- TestOpenChatOnceDoesNotRetry
+- TestOpenChatOnceReturnsUsageAndResponseID
+- TestOpenChatPerCallMaxTokensOverrideWinsOverExtraParams
 - TestOpenChatProviderCancelAndResolutionErrors
 - TestOpenChatProviderPreDeltaOpenBeforeDeltaAndNoRetry
 - TestOpenChatProviderStreamingAndBody
+- TestOpenChatWithoutOverrideKeepsStoredOptions
+- TestScrollConnectionSnapshotCacheKeepaliveFields
+- TestScrollConnectionSnapshotCacheKeepaliveUnknownFields
 - TestScrollConnectionSnapshotFallbackAndMapping
 - TestScrollConnectionSnapshotMalformedErrors
 - TestScrollConnectionSnapshotNilCounterAndIdentity
@@ -942,6 +985,7 @@ No test functions.
 - TestLoreAppendCapDeferredUntilRebuild
 - TestLoreAppendLifecycleAndOrder
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage
+- TestMarkCacheColdClearsChainAndForcesRebuild
 - TestNilExtensionsContributorOmitted
 - TestPartyScopesSharePromptCacheKeyIsolatedChains
 - TestPayloadLoreActivationReportsBakedAndTransient
@@ -966,7 +1010,12 @@ No test functions.
 - TestResponseChainGatesTTLAndHintModes
 - TestScenarioAppliesToEverySurfaceWithoutScope
 - TestShortAndImageHashBoundaries
+- TestTouchCacheWarmOnlyOnMatchingHash
 - TestTransientRerollsEachPull
+- TestWarmSnapshotDoesNotMutateEntry
+- TestWarmSnapshotExpiredEntryIsCold
+- TestWarmSnapshotMatchesNextPullPrefix
+- TestWarmSnapshotMissingEntryIsCold
 - TestWindowInputValidation
 - TestZeroBucketsSuppressStoredCompressedAndSummary
 
@@ -1021,6 +1070,9 @@ No test functions.
 ## internal/space
 
 - TestBeginUsePinsPreventsIdleClose
+- TestCacheKeeperCompactMarksEntryCold
+- TestCacheKeeperEvaluateSkipsWithoutPresence
+- TestCacheMessagesRendersBlocks
 - TestChatCastSeedingFromUniverseCard
 - TestChatDeleteClearsChatScopedUIStateAndPublishesScopeRemoved
 - TestChatDeleteConflictEmitsNoScopeRemovedAndRetrySucceeds
@@ -1041,10 +1093,16 @@ No test functions.
 - TestCompressionWorkerDisabledWithoutAppValues
 - TestConcurrentBeginUseAndNotify
 - TestConnectionResolverPrecedenceAndProfiles
+- TestDecodeScrollFallbackAbsentBlocks
+- TestDecodeScrollFallbackRoundTripsCacheKeepaliveFields
+- TestDecodeScrollFallbackStrictErrors
 - TestDeleteRefusesBusyThenRemovesAndReopens
 - TestDeleteRefusesWhenSpaceCloseFailsWithoutRemovingFiles
 - TestDeleteWithCommitOrdersFilesAfterCommit
+- TestDescriptorForNormalizesConnection
+- TestEndpointHostPath
 - TestGuidedProfileOverrideValidation
+- TestIdleSecondsAndMissCooldown
 - TestIdleSweepSkipsBusyAndClosesIdle
 - TestIdleSweepSkipsBusySpace
 - TestIdleTTLDisabled
@@ -1085,6 +1143,7 @@ No test functions.
 - TestOpenSpaceBuildsChatStoreAndCloseClosesHandles
 - TestPathHelpers
 - TestPreviewPartyConnectionErrorsPropagate
+- TestPricingFromEntryPreservesUnknown
 - TestProfilePartyRolePairAndImageTextRoleValidation
 - TestPromptbookRefsClearedDoesNotReinheritProfileDefault
 - TestReleaseIdempotent

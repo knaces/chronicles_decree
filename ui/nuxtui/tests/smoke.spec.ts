@@ -869,3 +869,72 @@ test('two-window peer sync over shared worker + liveQuery', async ({ page, conte
   expect(idsB).toEqual(idsA);
   await pageB.close();
 });
+
+// Presence lane: a real workspace interaction dispatches the direct
+// fire-and-forget cache-intent RPC through the sync worker; the mock records
+// the last report under /__mock/state (cleared per test by the mock reset).
+test('chat workspace presence: interaction reports cache intent (no console errors)', async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  await openChat(page, 'c1');
+  const composer = page.getByRole('textbox', { name: 'Message text' });
+  await expect(composer).toBeVisible();
+
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(`console: ${message.text()}`);
+  });
+
+  // Leading-edge report: first pointerdown inside the chat workspace.
+  await composer.click();
+  await expect
+    .poll(async () => (await readMockState(request)).cacheIntents?.c1?.interaction)
+    .toBe('pointer');
+
+  const report = (await readMockState(request)).cacheIntents?.c1;
+  expect(report?.window_id.length ?? 0).toBeGreaterThan(0);
+  expect(report?.visible).toBe(true);
+  expect(errors, 'no console/page errors around presence reporting').toEqual([]);
+});
+
+// Prompt-cache policy controls: typed selects write profile leaves through
+// the shared profile form; a fresh document reads them back from the server.
+test('settings scroll tab: prompt-cache billing/keepalive selects save + reload roundtrip', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto('/settings/scroll');
+  const scrollForm = page.locator('[data-profile-form="scroll"]');
+  await expect(scrollForm).toBeVisible();
+
+  const billing = page.locator('[data-profile-input="scroll.connection.cache.billing_mode"]');
+  const keepalive = page.locator('[data-profile-input="scroll.connection.cache.keepalive"]');
+  await expect(billing).toBeVisible();
+  await expect(keepalive).toBeVisible();
+
+  await billing.click();
+  await page.getByRole('option', { name: 'Subscription / credit', exact: true }).click();
+  await keepalive.click();
+  await page.getByRole('option', { name: 'Off', exact: true }).click();
+
+  const save = scrollForm.locator('[data-footer-save]');
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(save).toBeDisabled();
+
+  // Fresh document: the stored profile leaves survive a snapshot rebuild.
+  await page.reload();
+  await expect(page.locator('[data-profile-form="scroll"]')).toBeVisible();
+  const leaves = await page.evaluate(async () => {
+    const res = await fetch('/profile/config', { credentials: 'include' });
+    const body = (await res.json()) as {
+      values?: { scroll?: { connection?: { cache?: { billing_mode?: string; keepalive?: string } } } };
+    };
+    return (body?.values?.scroll?.connection?.cache ?? {}) as { billing_mode?: string; keepalive?: string };
+  });
+  expect(leaves.billing_mode).toBe('subscription');
+  expect(leaves.keepalive).toBe('off');
+});

@@ -1,6 +1,6 @@
 # Phase 4 - UI lane (presence detector, intent RPC, settings)
 
-Status: [ ] pending. `ui/nuxtui` is the primary UI (cutover landed; `ui/default` archived).
+Status: [x] complete. Landed as: pure gate `src/shared/presence-gate.ts` (boundary lint bars stores from `components/`, so the `components/chat/presence-gate.ts` anchor moved to `shared/`) with the `window_id` singleton; detector composable `src/composables/use-chat-presence.ts` attached at `ChatView.vue`/`PopoutView.vue` roots (composer input -> typing, timeline scroll capture/wheel/touch, workspace pointerdown/keydown -> pointer/key; focus/composer-focus never qualifies; clear on hide/blur/pagehide/switch/close/idle); store lane additive in `stores/chat.ts` (presence session dropped in `resetChatLocalState`); transport via the existing direct-call RPC lane (`rpc-contract`/`rpc-methods`/`facade` -> worker `requestRoute`, 204; never outbox/Dexie). Settings: def-driven profile selects in `stores/profile-config-core.ts` (the `profile-form-helpers.ts`/`use-profile-config-form.ts` anchors needed zero changes; `SCROLL_SETTING_SECTIONS` already listed Prompt cache); connection typed controls + draft/validation in `stores/connections-core.ts` (the `connection-helpers.ts` anchor does not exist; `connection-editor-draft.ts` is editor binding only). Mock: `chats.cacheIntent` records the last report per chat under mock-only `/__mock/state` (cleared on `/__mock/reset`) so the browser smoke observes the worker-owned RPC; mock-smoke gained bad `keepalive` 400 + bad-enum profile-patch cases. Verification: full `npm run verify` green (mock-smoke 1699 checks; contract 176 routes / 161 RPC ids); browser smoke - both new phase cases green (presence interaction report; settings save/reload roundtrip); 2 older suite failures are pre-phase-4 chat-turn-ui wave breakage (stale popout locator; reload-resume live teardown) recorded in [backlog](../../plans/backlog.md).
 Depends on: Phase 3 route/contracts/mocks + Phase 1 config fields.
 
 ## Purpose and exit
@@ -11,7 +11,7 @@ Report truthful per-window user activity to the server (`visible` + recent inter
 
 - `ui/nuxtui` presence detector at chat workspace root + chat-bound popouts; throttled direct RPC via sync layer/SharedWorker; reset on chat switch/close; clear on hide/blur/pagehide/idle.
 - `ui/nuxtui` Settings Scroll tab profile cache fieldset adds `billing_mode` + `keepalive`; connection editor typed controls write into existing `scroll` override JSON; settings draft/validation/patch/provenance/reset updated; docs updated.
-- `ui/nuxtui`: contract/route-table/mock parity already landed; the Phase 5 connection editor and Phase 6 Scroll tab exist; add only the detector/settings controls; no duplicate server state or parallel orchestration.
+- `ui/nuxtui`: contract/route-table/mock parity already landed (the intent route is `chats.cacheIntent`, 204 no body); the connection editor and Scroll tab already exist; add only the detector/settings controls; no duplicate server state or parallel orchestration.
 
 ## Detailed design
 
