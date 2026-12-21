@@ -109,6 +109,7 @@ describe('surface registry', () => {
   it('assigns the frozen IA default hosts', () => {
     expect(getSurface('chats.new')?.defaultHost).toBe('overlay');
     expect(getSurface('chat.settings')?.defaultHost).toBe('overlay');
+    expect(getSurface('chat.settings')?.overlayVariant).toBe('slideover');
     expect(getSurface('chat.search')?.defaultHost).toBe('inline');
     expect(getSurface('chat.party')?.defaultHost).toBe('panel');
     expect(getSurface('chat.lore')?.defaultHost).toBe('panel');
@@ -116,6 +117,8 @@ describe('surface registry', () => {
     expect(getSurface('chat.media')?.defaultHost).toBe('panel');
     expect(getSurface('chat.context')?.defaultHost).toBe('panel');
     expect(getSurface('chat.turn-info')?.defaultHost).toBe('overlay');
+    // Overlay frame variant is registry-owned; unset means centered dialog.
+    expect(getSurface('chat.turn-info')?.overlayVariant).toBeUndefined();
     expect(getSurface('chat.turn-info')?.hosts).toEqual(['overlay', 'window']);
     expect(getSurface('chat.turn-info')?.contexts).toEqual(['chat']);
     expect(getSurface('chat.turn-info')?.title()).toBe('Turn info');

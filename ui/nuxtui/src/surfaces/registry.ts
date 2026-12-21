@@ -70,6 +70,7 @@ const SURFACE_LIST: SurfaceDefinition[] = [
     hosts: ['overlay', 'window'],
     defaultHost: 'overlay',
     instanceKey: chatInstanceKey,
+    overlayVariant: 'slideover',
     load: chatSettingsDialog,
   },
   {

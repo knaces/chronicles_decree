@@ -33,6 +33,11 @@ const emit = defineEmits<{ 'update:open': [open: boolean]; close: [] }>();
 
 const definition = computed(() => getSurface(props.surfaceId));
 const title = computed(() => definition.value?.title(props.context) ?? 'Surface');
+// Registry-owned overlay frame variant: centered modal by default, full-height
+// right side drawer for surfaces declaring `overlayVariant: 'slideover'`.
+const mode = computed(() =>
+  definition.value?.overlayVariant === 'slideover' ? 'slideover' : 'modal',
+);
 
 const footer: OverlayDialogFooterController = provideOverlayDialogFooter();
 const footerTarget = footer.target;
@@ -50,7 +55,7 @@ function onOpen(open: boolean): void {
 
 <template>
   <DialogContainer
-    mode="modal"
+    :mode="mode"
     :open="open"
     :title="title"
     :closable="!busy"

@@ -32,6 +32,13 @@ export interface SurfaceContext {
   extra?: Record<string, string>;
 }
 
+/**
+ * Overlay-host presentation, owned by the registry: `dialog` (default) renders
+ * the centered modal frame, `slideover` renders the full-height side drawer
+ * (right edge). Window/rail/page/panel hosts ignore it.
+ */
+export type SurfaceOverlayVariant = 'dialog' | 'slideover';
+
 export interface SurfaceDefinition {
   id: string;
   title: (ctx?: SurfaceContext) => string;
@@ -58,6 +65,13 @@ export interface SurfaceDefinition {
    * host, isFlatOverlaySurface is false, and openOverlay rejects it.
    */
   declaredOnly?: boolean;
+  /**
+   * Overlay-host frame variant for flat overlay surfaces (`overlay` host): the
+   * generic overlay host renders `dialog` (default) as a centered modal and
+   * `slideover` as a full-height right side drawer. Only the frame changes;
+   * body/footer/chrome contracts stay identical.
+   */
+  overlayVariant?: SurfaceOverlayVariant;
 }
 
 export type { SurfaceDefinition as SurfaceDef };
