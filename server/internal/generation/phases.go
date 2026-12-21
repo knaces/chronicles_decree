@@ -454,7 +454,9 @@ func (r *replyRun) reservePhaseSlots(calls []phaseCall) error {
 	if len(universeSlots) > 0 {
 		if _, err := party.ReserveStageSlots(r.ctx, r.m.chat, r.chatID, universeSlots); err != nil {
 			for i := len(partySlots) - 1; i >= 0; i-- {
-				_ = r.m.chat.DropStage(r.settleCtx(), r.chatID, partySlots[i].Stage)
+				if derr := r.m.chat.DropStage(r.settleCtx(), r.chatID, partySlots[i].Stage); derr != nil {
+					r.recordAttempt(partySlots[i].Stage, derr)
+				}
 			}
 			return err
 		}
@@ -906,7 +908,9 @@ func (r *replyRun) commitPhaseRows(call phaseCall, plans []phaseRowPlan) ([]comm
 		}
 		row, _, err := r.m.chat.SettleStage(r.settleCtx(), r.chatID, stageName, plan.input)
 		if tempName != "" {
-			_ = r.m.chat.DropStage(r.settleCtx(), r.chatID, tempName)
+			if derr := r.m.chat.DropStage(r.settleCtx(), r.chatID, tempName); derr != nil {
+				r.recordAttempt(stageName, derr)
+			}
 		}
 		if err != nil {
 			r.recordAttempt(call.stage, err)

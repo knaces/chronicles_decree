@@ -35,7 +35,8 @@ export interface SurfaceContext {
 /**
  * Overlay-host presentation, owned by the registry: `dialog` (default) renders
  * the centered modal frame, `slideover` renders the full-height side drawer
- * (right edge). Window/rail/page/panel hosts ignore it.
+ * (right edge). Non-overlay hosts ignore it (`SurfaceHost` has no `rail`
+ * value: framing-doc "rail" is the panel/menu/inline host family).
  */
 export type SurfaceOverlayVariant = 'dialog' | 'slideover';
 

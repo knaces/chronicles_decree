@@ -295,19 +295,48 @@ func (m *Manager) Put(ctx context.Context, ui, namespace, key string, req PutReq
 		if exists {
 			newRevision = current.Revision + 1
 		}
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO ui_state (ui, namespace, key, scope, value_json, schema_version, bytes, created_at, updated_at, revision)
+		// The Go-side pre-read compare is friendly, but the enforcement is
+		// the SQL predicate below: an update against a live row only lands
+		// when the stored revision still equals the expected one, so a stale
+		// CAS cannot overwrite a concurrently advanced revision.
+		casGuarded := !req.Overwrite && req.Revision != 0
+		query := `INSERT INTO ui_state (ui, namespace, key, scope, value_json, schema_version, bytes, created_at, updated_at, revision)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(ui, namespace, key, scope) DO UPDATE SET
 			   value_json = excluded.value_json,
 			   schema_version = excluded.schema_version,
 			   bytes = excluded.bytes,
 			   updated_at = excluded.updated_at,
-			   revision = excluded.revision`,
+			   revision = excluded.revision`
+		args := []any{
 			ui, namespace, key, scope, string(newBytes), req.SchemaVersion, int64(len(newBytes)),
 			now, now, newRevision,
-		); err != nil {
+		}
+		if casGuarded {
+			query += ` WHERE ui_state.revision = ?`
+			args = append(args, req.Revision)
+		}
+		res, err := tx.Exec(ctx, query, args...)
+		if err != nil {
 			return err
+		}
+		if casGuarded {
+			affected, aerr := res.RowsAffected()
+			if aerr != nil {
+				return aerr
+			}
+			if affected == 0 {
+				// A row exists but its revision moved past the expected one
+				// between the pre-read and this statement; the friendly
+				// pre-read comparison would not have caught it, so the
+				// conflict carries the last observed row.
+				var cur *Row
+				if exists {
+					r := current.Row
+					cur = &r
+				}
+				return conflictErr(cur)
+			}
 		}
 
 		seq, err := m.appendEventTx(ctx, tx, "put", ui, namespace, key, scope, newRevision, now)

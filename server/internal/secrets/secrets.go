@@ -117,7 +117,10 @@ func loadOrCreateKey(path string) ([]byte, error) {
 		return nil, fmt.Errorf("secrets: write key file: %w", werr)
 	}
 	if cerr := file.Close(); cerr != nil {
-		return nil, fmt.Errorf("secrets: close key file: %w", cerr)
+		// A failed close after a successful write can leave a poisoned
+		// (unflushed) key file; remove it so the next start recreates it.
+		_ = os.Remove(path)
+		return nil, fmt.Errorf("secrets: close key file: %w (removed the partial key file)", cerr)
 	}
 	return key, nil
 }

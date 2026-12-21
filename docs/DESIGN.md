@@ -11,7 +11,7 @@
 - One aggregate, one owning manager; every write goes through it. Repositories are internal to the manager that owns the data; no module reaches around an owner.
 - Boundary owners: `storage` is the only package importing `database/sql`; `httpapi` the only HTTP body decoder; `api` the only provider protocol speaker; `scroll` the only owner of prompt order/budgets; the auth/space managers the only owners of profile isolation.
 - Lift shared mechanics into an extensible base (registry + handler contract + lifecycle + error mapping) so new families stay thin and declarative.
-- One mechanism per concern: notification/invalidation, validation, patch merge, error mapping, stream framing each have exactly one implementation.
+- One mechanism per concern: notification/invalidation, validation, patch merge, and HTTP error mapping each have exactly one implementation; per-transport codecs are distinct owners rather than duplicates (storage classifies DB errors, `api` parses upstream SSE, `httpapi` frames downstream SSE and maps errors to HTTP, durable-payload decoders live with their owning manager).
 - Prerequisites are fixed at the owning layer. Never stub, emulate, or mount a second copy downstream.
 
 ## Change discipline

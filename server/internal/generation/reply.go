@@ -173,9 +173,12 @@ func (r *replyRun) settleCtx() context.Context {
 }
 
 // discardPlaceholder settles an empty stage result: unbound reservations are
-// removed; a stage bound to a committed row is left untouched.
+// removed; a stage bound to a committed row is left untouched. A failed
+// settlement records an attempt error and never fails the reply.
 func (r *replyRun) discardPlaceholder(stage string) {
-	_, _, _ = r.m.chat.SettleStage(r.settleCtx(), r.chatID, stage, chat.StageCommitInput{Role: "assistant"})
+	if _, _, err := r.m.chat.SettleStage(r.settleCtx(), r.chatID, stage, chat.StageCommitInput{Role: "assistant"}); err != nil {
+		r.recordAttempt(stage, err)
+	}
 }
 
 // seedCandidates populates a reserved stage with memory-only alternative

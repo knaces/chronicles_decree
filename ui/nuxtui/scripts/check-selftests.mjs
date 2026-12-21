@@ -7,9 +7,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runVendorCheck } from './check-vendor.mjs';
 import { runAllowlistCheck } from './check-allowlist.mjs';
 import { runBoundaryLint } from './boundary-lint.mjs';
@@ -556,4 +558,58 @@ test('design: test paths are skipped for all design rules', (t) => {
   });
   const result = runDesignCheck({ projectRoot: root });
   assert.deepEqual(result.errors, []);
+});
+
+// --- Contract check ----------------------------------------------------------
+
+// contract-check.mjs runs whole-project checks at top level (no exported
+// runner), so fixtures execute it as a child process against a temp root via
+// the documented `CONTRACT_PROJECT_ROOT` override. `--allow-missing-server-
+// contract` skips the repo-root server parity pass, which a fixture cannot
+// satisfy; route/schema/RPC/literal checks still run fully.
+
+const contractScriptPath = fileURLToPath(new URL('./contract-check.mjs', import.meta.url));
+
+function runContractCheck(root) {
+  return spawnSync(process.execPath, [contractScriptPath, '--allow-missing-server-contract'], {
+    encoding: 'utf8',
+    env: { ...process.env, CONTRACT_PROJECT_ROOT: root },
+  });
+}
+
+function contractProject(t, sourceFiles = {}) {
+  return makeProject(t, {
+    'src/contracts/route-table.json': JSON.stringify([
+      { id: 'probe.get', method: 'GET', path: '/probe' },
+    ]),
+    'src/contracts/endpoints.ts': "import ROUTES from './route-table.json';\nexport { ROUTES };\n",
+    'src/sync/rpc-contract.ts': "export const RPC_METHOD_IDS = ['probe.rpc'];\n",
+    'src/sync/rpc-methods.ts': "export const rpcMethodHandlers = { 'probe.rpc': () => 1 };\n",
+    'src/sync/facade.ts': "import { rpc } from './rpc-methods';\nexport const ping = () => rpc('probe.rpc');\n",
+    ...sourceFiles,
+  });
+}
+
+test('contract: literal routePath("unknown") fails against route-table ids', (t) => {
+  const root = contractProject(t, {
+    'src/probe/bad.ts':
+      "import { routePath } from '../contracts/endpoints';\nexport const p = routePath('probe.missing', {});\n",
+  });
+  const result = runContractCheck(root);
+  assert.equal(result.status, 1, `stdout: ${result.stdout}\nstderr: ${result.stderr}`);
+  assert.match(result.stderr, /routePath\("probe\.missing"\) is not a route-table id/);
+});
+
+test('contract: literal routePath("probe.get") passes and dynamic args are skipped', (t) => {
+  const root = contractProject(t, {
+    'src/probe/ok.ts': [
+      "import { routePath } from '../contracts/endpoints';",
+      "export const p = routePath('probe.get', {});",
+      'export const dyn = (id: string) => routePath(id, {});',
+      '',
+    ].join('\n'),
+  });
+  const result = runContractCheck(root);
+  assert.equal(result.status, 0, `stdout: ${result.stdout}\nstderr: ${result.stderr}`);
+  assert.match(result.stdout, /routePath 1 literal calls \(1 dynamic skipped\)/);
 });

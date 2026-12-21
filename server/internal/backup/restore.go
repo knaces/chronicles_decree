@@ -201,13 +201,16 @@ func ApplyPending(ctx context.Context, dataDir string) error {
 	}
 	if hasState {
 		if state.Phase == restorePhaseDone {
-			cleanupRestore(dataDir, state)
-			return nil
+			return cleanupRestore(dataDir, state)
 		}
 		if err := rollbackRestore(dataDir, &state); err != nil {
 			return recordRestoreFailure(dataDir, state, fmt.Errorf("interrupted swap rollback: %w", err))
 		}
-		_ = clearRestoreState(dataDir)
+		if cerr := clearRestoreState(dataDir); cerr != nil {
+			// The journal still exists; a restart re-runs the idempotent
+			// rollback, so the retry instruction stays actionable.
+			return fmt.Errorf("restore: an interrupted swap was rolled back; restart to retry (clearing %s failed: %v)", restoreStateName, cerr)
+		}
 		if safeOldName(state.Old) {
 			// Remove only an empty old directory: any remaining entry was not
 			// journaled and must never be deleted by crash recovery.
@@ -302,15 +305,40 @@ func ApplyPending(ctx context.Context, dataDir string) error {
 	if err := writeRestoreState(dataDir, state); err != nil {
 		return failRestore(dataDir, &state, err)
 	}
-	cleanupRestore(dataDir, state)
-	return nil
+	return cleanupRestore(dataDir, state)
+}
+
+// rejectPathRemove removes one path for cleanup, recording real failures (a
+// missing path is fine: cleanup is idempotent) into failures.
+func rejectPathRemove(path string, failures *[]string) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		*failures = append(*failures, fmt.Sprintf("remove %s: %v", path, err))
+	}
+}
+
+// rejectPathRemoveAll removes one path tree for cleanup, recording real
+// failures (a missing path is fine: cleanup is idempotent) into failures.
+func rejectPathRemoveAll(path string, failures *[]string) {
+	if err := os.RemoveAll(path); err != nil {
+		*failures = append(*failures, fmt.Sprintf("remove %s: %v", path, err))
+	}
+}
+
+// joinCleanupFailures wraps cause with the recorded cleanup failures, or
+// returns cause unchanged when cleanup fully succeeded.
+func joinCleanupFailures(cause error, failures []string) error {
+	if len(failures) == 0 {
+		return cause
+	}
+	return fmt.Errorf("%w (cleanup failed: %s)", cause, strings.Join(failures, "; "))
 }
 
 func rejectStage(dataDir string, cause error) error {
-	_ = os.Remove(filepath.Join(dataDir, pendingName))
-	_ = os.RemoveAll(filepath.Join(dataDir, stagingName))
-	_ = os.RemoveAll(filepath.Join(dataDir, stagingTempName))
-	return fmt.Errorf("staged restore rejected: %w", cause)
+	var failures []string
+	rejectPathRemove(filepath.Join(dataDir, pendingName), &failures)
+	rejectPathRemoveAll(filepath.Join(dataDir, stagingName), &failures)
+	rejectPathRemoveAll(filepath.Join(dataDir, stagingTempName), &failures)
+	return joinCleanupFailures(fmt.Errorf("staged restore rejected: %w", cause), failures)
 }
 
 func verifyRestored(ctx context.Context, dataDir string, manifest Manifest) error {
@@ -363,7 +391,12 @@ func failRestore(dataDir string, state *RestoreState, cause error) error {
 	if rollbackErr != nil {
 		return recordRestoreFailure(dataDir, *state, fmt.Errorf("%s; rollback: %w", cause.Error(), rollbackErr))
 	}
-	_ = clearRestoreState(dataDir)
+	if cerr := clearRestoreState(dataDir); cerr != nil {
+		// The journal still exists; a restart re-runs the idempotent rollback
+		// and then reports the same retry instruction.
+		return fmt.Errorf("restore failed and was rolled back: %v; restart to retry (clearing %s failed: %v)",
+			cause, restoreStateName, cerr)
+	}
 	if safeOldName(state.Old) {
 		// Remove only an empty old directory; never delete unjournaled data.
 		_ = os.Remove(filepath.Join(dataDir, state.Old))
@@ -436,7 +469,9 @@ func rollbackRestore(dataDir string, state *RestoreState) error {
 		remainingOld[i], remainingOld[j] = remainingOld[j], remainingOld[i]
 	}
 	state.MovedOld = remainingOld
-	_ = writeRestoreState(dataDir, *state)
+	if werr := writeRestoreState(dataDir, *state); werr != nil {
+		failures = append(failures, fmt.Sprintf("journal rewrite: %v", werr))
+	}
 	if len(failures) > 0 {
 		return errors.New(strings.Join(failures, "; "))
 	}
@@ -496,16 +531,27 @@ func moveRestoreEntry(src, dst string) error {
 	return nil
 }
 
-func cleanupRestore(dataDir string, state RestoreState) {
-	_ = os.Remove(filepath.Join(dataDir, pendingName))
-	_ = clearRestoreState(dataDir)
+// cleanupRestore removes the pending/stage/old/temp leftovers of a completed
+// or done-journaled restore. Missing paths are fine (idempotent); real removal
+// failures are aggregated into the returned error so the caller never reports
+// a successful restore over a degraded filesystem.
+func cleanupRestore(dataDir string, state RestoreState) error {
+	var failures []string
+	rejectPathRemove(filepath.Join(dataDir, pendingName), &failures)
+	if cerr := clearRestoreState(dataDir); cerr != nil {
+		failures = append(failures, fmt.Sprintf("clear %s: %v", restoreStateName, cerr))
+	}
 	if state.Stage == stagingName {
-		_ = os.RemoveAll(filepath.Join(dataDir, state.Stage))
+		rejectPathRemoveAll(filepath.Join(dataDir, state.Stage), &failures)
 	}
 	if safeOldName(state.Old) {
-		_ = os.RemoveAll(filepath.Join(dataDir, state.Old))
+		rejectPathRemoveAll(filepath.Join(dataDir, state.Old), &failures)
 	}
-	_ = os.RemoveAll(filepath.Join(dataDir, stagingTempName))
+	rejectPathRemoveAll(filepath.Join(dataDir, stagingTempName), &failures)
+	if len(failures) > 0 {
+		return errors.New(strings.Join(failures, "; "))
+	}
+	return nil
 }
 
 func readRestoreState(dataDir string) (RestoreState, bool, error) {

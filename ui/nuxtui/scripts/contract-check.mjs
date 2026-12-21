@@ -28,14 +28,16 @@
 //   request/response schema names must equal the shape-derived exports from
 //   the server contract (`<Shape>StrictSchema` / `<Shape>Schema`) and exist in
 //   `src/contracts/wire.generated.ts`.
-// - Source literals: literal `requestRoute('id', ...)` calls under `src/` must
-//   resolve to route-table ids; literal `rpc('id')` calls must resolve to
-//   `RPC_METHOD_IDS`, handler keys must equal `RPC_METHOD_IDS`, and the facade
-//   literal RPC set must equal `RPC_METHOD_IDS` (dynamic/template arguments are
-//   skipped).
+// - Source literals: literal `requestRoute('id', ...)` and `routePath('id',...)`
+//   calls under `src/` must resolve to route-table ids; literal `rpc('id')`
+//   calls must resolve to `RPC_METHOD_IDS`, handler keys must equal
+//   `RPC_METHOD_IDS`, and the facade literal RPC set must equal
+//   `RPC_METHOD_IDS` (dynamic/template arguments are skipped).
 // A missing server contract fails the check; isolated UI work can opt out
 // explicitly with `--allow-missing-server-contract` or
-// `CONTRACT_ALLOW_MISSING=1` (never set by package scripts or CI).
+// `CONTRACT_ALLOW_MISSING=1` (never set by package scripts or CI). The static
+// check selftests scan a fixture root via `CONTRACT_PROJECT_ROOT` (test-only
+// override, never set by package scripts or CI).
 //
 // Exit 0 on a valid setup, 1 on any violation.
 
@@ -46,7 +48,9 @@ import ts from 'typescript';
 import { generateWireContract } from './gen-contracts.mjs';
 import { deriveShapeNames } from './contract-metadata.mjs';
 
-const projectRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const projectRoot = resolve(
+  process.env.CONTRACT_PROJECT_ROOT || fileURLToPath(new URL('..', import.meta.url)),
+);
 const contractsDir = join(projectRoot, 'src', 'contracts');
 const routeTablePath = join(contractsDir, 'route-table.json');
 const endpointsPath = join(contractsDir, 'endpoints.ts');
@@ -517,18 +521,18 @@ function collectSourceFiles(dir, out = []) {
   return out;
 }
 
-// Literal ids passed to an `rpc(...)` call; conditional expressions contribute
-// each literal branch, while dynamic/template arguments contribute none and
-// are skipped.
-function collectRpcFirstArgLiteralIds(expr) {
+// Literal ids passed to an `rpc(...)` / `routePath(...)` first argument;
+// conditional expressions contribute each literal branch, while
+// dynamic/template arguments contribute none and are skipped.
+function collectFirstArgLiteralIds(expr) {
   if (!expr) return [];
   const node = unwrapExpression(expr);
   if (!node) return [];
   if (ts.isStringLiteral(node)) return [node.text];
   if (ts.isConditionalExpression(node)) {
     const ids = [
-      ...collectRpcFirstArgLiteralIds(node.whenTrue),
-      ...collectRpcFirstArgLiteralIds(node.whenFalse),
+      ...collectFirstArgLiteralIds(node.whenTrue),
+      ...collectFirstArgLiteralIds(node.whenFalse),
     ];
     return [...new Set(ids)];
   }
@@ -564,9 +568,20 @@ function scanSourceUnit(unitName, text, lineOffset, calls, facadeIds) {
         } else {
           calls.requestRouteDynamic += 1;
         }
+      } else if (name === 'routePath' && ts.isIdentifier(callee)) {
+        const arg = node.arguments[0];
+        const ids = collectFirstArgLiteralIds(arg);
+        if (ids.length > 0) {
+          const line = nodeLine(sourceFile, node, lineOffset);
+          for (const id of ids) {
+            calls.routePath.push({ id, file: unitName, line });
+          }
+        } else {
+          calls.routePathDynamic += 1;
+        }
       } else if (name === 'rpc') {
         const arg = node.arguments[0];
-        const ids = collectRpcFirstArgLiteralIds(arg);
+        const ids = collectFirstArgLiteralIds(arg);
         if (ids.length > 0) {
           const line = nodeLine(sourceFile, node, lineOffset);
           for (const id of ids) {
@@ -584,7 +599,14 @@ function scanSourceUnit(unitName, text, lineOffset, calls, facadeIds) {
 }
 
 function scanSourceCalls() {
-  const calls = { requestRoute: [], requestRouteDynamic: 0, rpc: [], rpcDynamic: 0 };
+  const calls = {
+    requestRoute: [],
+    requestRouteDynamic: 0,
+    routePath: [],
+    routePathDynamic: 0,
+    rpc: [],
+    rpcDynamic: 0,
+  };
   const facadeIds = new Map();
   const files = collectSourceFiles(SRC_DIR).sort();
   for (const filePath of files) {
@@ -758,6 +780,11 @@ function checkRpcAndRouteLiterals() {
       fail(`${call.file}:${call.line}: requestRoute("${call.id}") is not a route-table id`);
     }
   }
+  for (const call of calls.routePath) {
+    if (!ids.has(call.id)) {
+      fail(`${call.file}:${call.line}: routePath("${call.id}") is not a route-table id`);
+    }
+  }
   return {
     rpcIds: rpcIds ? rpcIds.size : 0,
     handlerKeys: handlerKeys ? handlerKeys.size : 0,
@@ -766,11 +793,13 @@ function checkRpcAndRouteLiterals() {
     rpcDynamic: calls.rpcDynamic,
     requestRouteLiterals: calls.requestRoute.length,
     requestRouteDynamic: calls.requestRouteDynamic,
+    routePathLiterals: calls.routePath.length,
+    routePathDynamic: calls.routePathDynamic,
   };
 }
 
 const literalCheck = checkRpcAndRouteLiterals();
-const literalNote = `RPC ${literalCheck.rpcIds} ids (${literalCheck.handlerKeys} handlers, ${literalCheck.facadeIds} facade ids, ${literalCheck.rpcLiterals} literal calls, ${literalCheck.rpcDynamic} dynamic skipped); requestRoute ${literalCheck.requestRouteLiterals} literal calls (${literalCheck.requestRouteDynamic} dynamic skipped)`;
+const literalNote = `RPC ${literalCheck.rpcIds} ids (${literalCheck.handlerKeys} handlers, ${literalCheck.facadeIds} facade ids, ${literalCheck.rpcLiterals} literal calls, ${literalCheck.rpcDynamic} dynamic skipped); requestRoute ${literalCheck.requestRouteLiterals} literal calls (${literalCheck.requestRouteDynamic} dynamic skipped); routePath ${literalCheck.routePathLiterals} literal calls (${literalCheck.routePathDynamic} dynamic skipped)`;
 
 // --- Report ------------------------------------------------------------------
 

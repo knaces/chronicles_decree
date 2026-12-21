@@ -13,6 +13,7 @@ Go server. It binds a loopback port only and speaks JSON over plain HTTP:
             "quantize": "auto", "force_tokens": ["\n", "?"],
             "drop_consecutive": true}
         -> {"text": "compressed...", "model": "...", "quantize": "..."}
+        -> 503 {"error": "not ready"} until llmlingua has imported once
 
     POST /shutdown
         <- header X-Shutdown-Token: <token>
@@ -39,6 +40,7 @@ import argparse
 import hmac
 import json
 import logging
+import os
 import sys
 import threading
 import time
@@ -78,8 +80,8 @@ MIN_PYTHON = (3, 10)
 PREFERRED_MAX = (3, 12)
 
 
-def readiness() -> tuple[bool, str]:
-    """Reports whether this process can compress.
+def _environment_check() -> tuple[bool, str]:
+    """One readiness evaluation: Python version plus the llmlingua import.
 
     The HTTP service stays up (and liveness stays green) when it cannot: the
     Go server falls back to its heuristic, and a restart cannot fix a missing
@@ -108,6 +110,47 @@ def readiness() -> tuple[bool, str]:
             "companion/setup.sh to create the venv" + hint
         )
     return True, ""
+
+
+class ReadinessState:
+    """Import-once readiness for the llmlingua runtime.
+
+    The import is attempted at most once per process and the outcome is
+    cached under the lock: a missing dependency or an unsupported Python is
+    a restart-level problem, so retrying per request would only repeat the
+    same failure. Until the import succeeds the sidecar stays not-ready and
+    `/compress` answers 503; the Go client maps that to its not-ready error
+    and keeps using the pure-Go heuristic.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._done = False
+        self._ready = False
+        self._error = ""
+
+    def reset(self) -> None:
+        """Drops the cached outcome (tests only)."""
+        with self._lock:
+            self._done = False
+            self._ready = False
+            self._error = ""
+
+    def ensure(self) -> tuple[bool, str]:
+        """Returns (ready, error), attempting the one-time import if needed."""
+        with self._lock:
+            if not self._done:
+                self._ready, self._error = _environment_check()
+                self._done = True
+            return self._ready, self._error
+
+
+READINESS = ReadinessState()
+
+
+def readiness() -> tuple[bool, str]:
+    """Reports whether this process can compress (import-once; see ReadinessState)."""
+    return READINESS.ensure()
 
 
 class ModelManager:
@@ -147,27 +190,29 @@ class ModelManager:
 
     def _load(self, model: str, quantize: str) -> Any:
         key = f"{model}|{quantize}"
+        # Construction happens under the lock: two concurrent first requests
+        # for the same model must not both build a PromptCompressor. Inference
+        # is serialized on this same lock anyway, so nothing is lost.
         with self._lock:
             existing = self._models.get(key)
-        if existing is not None:
-            return existing
-        try:
-            from llmlingua import PromptCompressor
-        except ImportError as exc:  # pragma: no cover - environment issue
-            raise RuntimeError(
-                "llmlingua is not installed; run pip install -r requirements.txt"
-            ) from exc
-        log.info("loading model %s on %s (quantize=%s)", model, self.device, quantize)
-        compressor = PromptCompressor(
-            model_name=model,
-            use_llmlingua2=True,
-            device_map=self.device,
-        )
-        if quantize != "auto":
-            _quantize_model(compressor, quantize, self.device)
-        with self._lock:
-            self._models.setdefault(key, compressor)
-            return self._models[key]
+            if existing is not None:
+                return existing
+            try:
+                from llmlingua import PromptCompressor
+            except ImportError as exc:  # pragma: no cover - environment issue
+                raise RuntimeError(
+                    "llmlingua is not installed; run pip install -r requirements.txt"
+                ) from exc
+            log.info("loading model %s on %s (quantize=%s)", model, self.device, quantize)
+            compressor = PromptCompressor(
+                model_name=model,
+                use_llmlingua2=True,
+                device_map=self.device,
+            )
+            if quantize != "auto":
+                _quantize_model(compressor, quantize, self.device)
+            self._models[key] = compressor
+            return compressor
 
     def preload(self, name: str) -> None:
         self._load(canonical_model(name), "auto")
@@ -289,6 +334,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.rstrip("/") != "/compress":
             self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             return
+        ready, _ = readiness()
+        if not ready:
+            # The llmlingua runtime never imported in this process. Per-model
+            # load or inference failures stay 500; a missing runtime is a
+            # not-ready condition the Go client maps to its own error.
+            self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "not ready"})
+            return
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -352,7 +404,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1", help="bind address (default loopback)")
     parser.add_argument("--port", type=int, default=8099, help="bind port (default 8099)")
@@ -363,36 +415,52 @@ def main() -> None:
         default=[],
         help="preload a model id/alias (repeatable); default: lazy load",
     )
-    args = parser.parse_args()
+    return parser.parse_args(argv)
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-    manager = ModelManager(device=args.device)
-    for model in args.preload:
-        manager.preload(model)
-    ready, error = readiness()
-    if not ready:
-        log.warning("not ready: %s", error)
+
+def build_server(args: argparse.Namespace, manager: ModelManager) -> ThreadingHTTPServer:
+    """Builds the bound HTTP server for parsed arguments (main runs it)."""
     Handler.manager = manager
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     # The shutdown token is passed by environment (never argv) so it is not
     # visible in the process command line; empty disables POST /shutdown.
     server.shutdown_token = os.environ.get("CHRONICLES_SHUTDOWN_TOKEN", "")
+    return server
+
+
+def main() -> None:
+    args = parse_args()
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    manager = ModelManager(device=args.device)
+    server = build_server(args, manager)
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         log.warning(
             "bound to %s: this sidecar has no authentication or TLS; keep it "
             "loopback-only or front it with a trusted proxy",
             args.host,
         )
-    log.info(
-        "listening on http://%s:%d (device=%s, ready=%s)",
-        args.host,
-        args.port,
-        args.device,
-        "yes" if ready else "no",
-    )
+    log.info("listening on http://%s:%d (device=%s)", args.host, args.port, args.device)
+
+    def warmup() -> None:
+        # Settle readiness and preloads after the bind: the supervisor's
+        # health probes must never wait on the import or a model download,
+        # and a preload failure must not kill the sidecar (the Go supervisor
+        # would restart-loop it; not-ready keeps the heuristic fallback up).
+        ready, error = readiness()
+        if not ready:
+            log.warning("not ready: %s", error)
+            return
+        for model in args.preload:
+            try:
+                manager.preload(model)
+            except Exception:  # noqa: BLE001 - preload is best effort
+                log.exception("preload of %s failed", model)
+        log.info("ready")
+
+    threading.Thread(target=warmup, daemon=True, name="companion-warmup").start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

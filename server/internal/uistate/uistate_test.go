@@ -385,6 +385,22 @@ func TestPutPatchCASAndJSON(t *testing.T) {
 		t.Fatalf("mismatch current = %+v", cur)
 	}
 
+	// Stale expected revision against the live row conflicts; the SQL CAS
+	// predicate (`DO UPDATE ... WHERE ui_state.revision = ?`) is the
+	// enforcement, and a matching revision still updates through it.
+	_, err = m.Put(ctx, ui, ns, key, uistate.PutRequest{Scope: "ui", Revision: 1, Value: raw(`{"a":9}`)})
+	ae, ok = apperr.From(err)
+	if !ok || ae.Code != apperr.CodeUIStateConflict {
+		t.Fatalf("stale revision = %v", err)
+	}
+	if cur = ae.Details["current"].(uistate.Row); cur.Revision != 2 {
+		t.Fatalf("stale current = %+v", cur)
+	}
+	predMatch, err := m.Put(ctx, ui, ns, key, uistate.PutRequest{Scope: "ui", Revision: 2, Value: raw(`{"a":9}`)})
+	if err != nil || predMatch.Revision != 3 {
+		t.Fatalf("predicate-matched update = %+v, err=%v", predMatch, err)
+	}
+
 	// Overwrite bypasses the compare.
 	overwritten, err := m.Put(ctx, ui, ns, key, uistate.PutRequest{
 		Scope: "ui", Revision: 99, Overwrite: true, Value: raw(`{"a":3}`),
