@@ -87,7 +87,7 @@ Batch note: S1/S1'/S1''/S1d/S1e are disjoint and can run in one parallel batch; 
 | Server stage-terminal provisional snapshot behavior | attached -> R1 (behavior resolved: clear provisional on stage terminal in rollup; snapshot carries none for terminal stages; Go test + R3 scenario 4) | R1 |
 | Real-server smoke harness | landed -> R3 + R3a (deep-dive receipt in R3; harness + qualifying recorded run 7/7; scenario 4 reachable approximation recorded; first run surfaced dotted-route static-host bug fixed in R3a) | R3 |
 | Card extension definition authoring | unstarted (post-gate) | authoring flow for tracked-data definitions (`ext_uid`/namespace/entry) in Library/extension UI; IA + validation deep-dive before any WP |
-| Prompt-cache keepalive UI lane fit | unstarted (post-gate) | how [prompt-cache-keepalive.md](../../plans/prompt-cache-keepalive.md) phases 1-4 (probe/refresh/compact policy, catalog/pricing) surface in nuxtui Settings/Context/Debug; no UI until server phases land |
+| Prompt-cache keepalive UI lane fit | unstarted (post-gate) | how [prompt-cache-keepalive.md](../prompt-cache-keepalive.md) phases 1-4 (probe/refresh/compact policy, catalog/pricing) surface in nuxtui Settings/Context/Debug; no UI until server phases land |
 | Selection-delete contiguous semantics | unstarted (post-gate) | selection model across turns (contiguous vs arbitrary), copy/move/delete guards, virtualized-row behavior, bulk-action UX |
 
 ## Work packages

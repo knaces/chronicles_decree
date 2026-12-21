@@ -6,7 +6,7 @@
 
 | Issue | Notes | State |
 |---|---|---|
-| Browser compression worker (LLMLingua-2 in browser) | Compression must be able to run client-side with LLMLingua-2 quality depending on setup (e.g. mini-PC server). Open: contract/API/UI surface (profile browser knobs, lease/compressed-write routes, settings, status, policy/caps, mock parity), browser LLMLingua-2 runtime/model (ONNX, WebGPU/WASM, quantization, chunking, forced tokens, download/cache/health), engine selection and server/browser coordination; manual force-regenerate compression and turn info tie into the Chat RP UI plan. Current code has no browser worker and server-side-only compression fields. See [browser-compression.md](browser-compression.md). | Open issue; unscheduled |
+| Browser compression worker (LLMLingua-2 in browser) | Planned in [browser-compression.md](browser-compression.md) (slices C1-C3); implementation deferred. Ownership settled: compression stays an optional row field (prompt builder falls back to raw text); engines form a priority order (browser first, server fallback), each disableable; lease+CAS stays the single write path with engine-scoped owners. C1 (server slice: engine registry/arbitration + config); no manual per-turn compression control (compression is contextual: edits clear compressed state). | Planned; implementation deferred |
 
 ## Backlog (unscheduled)
 
@@ -43,6 +43,7 @@
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
 | Release tag/publish | Deferred until user requests. |
 | UI test stability (nuxtui) | `src/views/__tests__/PopoutView.media.test.ts` self-dialog `waitFor([data-media-*])` timeout widened to 5s (lazy module import); watch for repeat under CI load. |
+| Browser smoke red (2 pre-phase-4 tests) | `npm run smoke:browser` after the chat-turn-ui P1-P7 wave (landed verify-green without a full-suite browser run): panels popout locator stale - Pop out moved into the More-tabs menu item `[data-menu-item="Pop out"]` (`PanelRegion.vue` compact chrome), update `tests/smoke.spec.ts:252`; happy-path reload-resume live section stays mounted after job done (`tests/smoke.spec.ts:218`; suspect P7 reload/reconnect rework). Phase-4 keepalive cases green; keepalive diff ruled out (`stores/chat.ts` +221/-0 additive, settlement/replay unit suites green). Fix pass pending. |
 | Chat async-failure seam (debounce flush) | `chat/overlay.go` debounce-timer `flushPendingChat` failure is silent (no async-failure convention in chat; notify bus carries only scroll.Change). Non-destructive: dirty selections stay dirty and retry on the next sync flush path (BeginLiveAction/ReserveStage/FlushSelections/Close). Optional future seam: a chat diag/status hook if async failures need surfacing. |
 
 ## ID notes

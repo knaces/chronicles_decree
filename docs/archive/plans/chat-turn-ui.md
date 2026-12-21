@@ -1,6 +1,6 @@
 # Chat RP UI fixes (turn/message UI, panels, panel headers, settings, lists)
 
-**Status:** active plan (started from the open-issue review against the SillyTavern-like RP chat reference, extended with live dev-mock review findings).
+**Status:** complete (P1-P7 landed). The only remaining item (manual force-regenerate compression, F4b) was resolved by decision: no manual control - compression is contextual (edits clear compressed state). See [browser-compression.md](../../plans/browser-compression.md).
 **Product framing:** the product is a Chat RP program at heart; resolve UI decisions against RP-chat conventions (variants/swipes, edits, branch, continue, party, lore, media central). Progressive disclosure: defaults simple, every configuration reachable.
 
 ## Findings register
@@ -61,7 +61,7 @@
 
 ## Blocked / upstream (not in this plan)
 
-- **Manual force-regenerate compression (F4b):** needs a server compression/action contract (route or action for per-turn compression regeneration, and exposing row summary/compressed fields) plus the compression surface; server-side prerequisite recorded in backlog/`browser-compression.md`. UI phases do not fake this seam.
+- **Manual force-regenerate compression (F4b) - resolved by decision:** not needed. Compression is contextual: editing a turn clears its compressed state and revokes its lease, and the server scan policy recompresses eligible older turns. No action/job kind, no row field exposure, no UI control. See [browser-compression.md](../../plans/browser-compression.md).
 - **F13 resolved (slideover landed):** see Findings register; registry-owned overlay variant, no further work.
 
 ## Established decisions & invariants
