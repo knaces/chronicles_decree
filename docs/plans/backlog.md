@@ -43,6 +43,7 @@
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
 | Release tag/publish | Deferred until user requests. |
 | UI test stability (nuxtui) | `src/views/__tests__/PopoutView.media.test.ts` self-dialog `waitFor([data-media-*])` timeout widened to 5s (lazy module import); watch for repeat under CI load. |
+| Chat async-failure seam (debounce flush) | `chat/overlay.go` debounce-timer `flushPendingChat` failure is silent (no async-failure convention in chat; notify bus carries only scroll.Change). Non-destructive: dirty selections stay dirty and retry on the next sync flush path (BeginLiveAction/ReserveStage/FlushSelections/Close). Optional future seam: a chat diag/status hook if async failures need surfacing. |
 
 ## ID notes
 
