@@ -1,6 +1,6 @@
 # Browser compression engines
 
-Status: planned; implementation deferred. Executable slices are listed below; none are scheduled yet. No manual per-turn compression control is planned: compression is contextual (edits clear compressed state).
+Status: active. C1 (engine registry + arbitration + config) is the scheduled slice; C2 (browser runtime) and C3 (browser wiring + status/config surface) stay deferred. No manual per-turn compression control is planned: compression is contextual (edits clear compressed state).
 
 ## Purpose
 

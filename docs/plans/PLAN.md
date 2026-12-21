@@ -1,7 +1,8 @@
 # Active plans
 
 ## Active
+- [Browser compression engines](browser-compression.md) -- C1 scheduled (engine registry + arbitration + config): ordered engines, per-engine enable, live-lease ownership never preempted (expired-lease claims only), server engine as terminal fallback; no new route/action kind. C2 (browser runtime) and C3 (browser wiring + status/config surface) stay deferred.
+
 ## Deferred
-- [Browser compression engines](browser-compression.md) -- planned, implementation deferred: compression stays an optional row field (prompt builder falls back to raw text); engines are a priority order (browser first, server fallback), each disableable; lease+CAS remains the single write path with engine-scoped owners. C1 server slice (engine registry + arbitration + config); no manual per-turn compression control (compression is contextual: edits clear compressed state).
 
 Open issues and unscheduled backlog: [backlog.md](backlog.md) -- authoritative list; evaluate with Active plans for next-work recommendations.
