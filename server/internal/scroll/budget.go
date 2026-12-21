@@ -407,9 +407,10 @@ func PlanBudget(in BudgetInput) (BudgetReport, error) {
 	report.Targets = roundedTargets(at, shares)
 
 	if hard.Instructions+hard.CurrentTurn > in.MCW {
-		report.HardError = fmt.Sprintf(
-			"prompt cannot fit: instructions use %d tokens, the current turn uses %d, and the context window is %d. Reduce instruction text or the current turn (or raise the window)",
-			hard.Instructions, hard.CurrentTurn, in.MCW)
+		// Same message builder as the engine's hard-minimum failure so
+		// previews and live pulls name the same overrunning components.
+		report.HardError = hardMinimumErrorMessage(
+			in.MCW, hard.Instructions, hard.CurrentTurn, hard.Lore, hard.RecentRounds, cfg.RecentRounds)
 		report.Warnings = nil
 		return report, apperr.Validation(report.HardError, "mcw")
 	}

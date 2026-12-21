@@ -846,8 +846,7 @@ func profileIncludesLore(profile ProfileKind) bool {
 // party/universe/image tail pieces, final instruction) built with the same
 // helpers as buildPayload so token accounting matches the final payload.
 func profileTailBlocks(snap Snapshot, profile ProfileKind, surface promptscope.Surface, count func(string) int) []Block {
-	ppPre, ppExample, ppProfile, ppMember, ppPost := partyPromptBlocks(snap, count)
-	_ = ppPre
+	_, ppExample, ppProfile, ppMember, ppPost := partyPromptBlocks(snap, count)
 	reactions, rHeader, rFooter, pacing, upPost, upPostName, final, finalName :=
 		universeProfileBlocks(snap, surface, count)
 	cardPost, scenarioPost, pbPost := buildPostBlocks(snap, surface, count)

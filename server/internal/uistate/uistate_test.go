@@ -385,6 +385,14 @@ func TestPutPatchCASAndJSON(t *testing.T) {
 		t.Fatalf("mismatch current = %+v", cur)
 	}
 
+	// Overwrite bypasses the compare.
+	overwritten, err := m.Put(ctx, ui, ns, key, uistate.PutRequest{
+		Scope: "ui", Revision: 99, Overwrite: true, Value: raw(`{"a":3}`),
+	})
+	if err != nil || overwritten.Revision != 3 {
+		t.Fatalf("overwrite = %+v, err=%v", overwritten, err)
+	}
+
 	// Stale expected revision against the live row conflicts; the SQL CAS
 	// predicate (`DO UPDATE ... WHERE ui_state.revision = ?`) is the
 	// enforcement, and a matching revision still updates through it.
@@ -393,20 +401,12 @@ func TestPutPatchCASAndJSON(t *testing.T) {
 	if !ok || ae.Code != apperr.CodeUIStateConflict {
 		t.Fatalf("stale revision = %v", err)
 	}
-	if cur = ae.Details["current"].(uistate.Row); cur.Revision != 2 {
+	if cur = ae.Details["current"].(uistate.Row); cur.Revision != 3 {
 		t.Fatalf("stale current = %+v", cur)
 	}
-	predMatch, err := m.Put(ctx, ui, ns, key, uistate.PutRequest{Scope: "ui", Revision: 2, Value: raw(`{"a":9}`)})
-	if err != nil || predMatch.Revision != 3 {
+	predMatch, err := m.Put(ctx, ui, ns, key, uistate.PutRequest{Scope: "ui", Revision: 3, Value: raw(`{"a":9}`)})
+	if err != nil || predMatch.Revision != 4 {
 		t.Fatalf("predicate-matched update = %+v, err=%v", predMatch, err)
-	}
-
-	// Overwrite bypasses the compare.
-	overwritten, err := m.Put(ctx, ui, ns, key, uistate.PutRequest{
-		Scope: "ui", Revision: 99, Overwrite: true, Value: raw(`{"a":3}`),
-	})
-	if err != nil || overwritten.Revision != 3 {
-		t.Fatalf("overwrite = %+v, err=%v", overwritten, err)
 	}
 	// Overwrite also creates when absent.
 	createdOverwrite, err := m.Put(ctx, ui, ns, "k.over", uistate.PutRequest{

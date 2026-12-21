@@ -294,7 +294,7 @@ func (e *ScrollEngine) Pull(ctx context.Context, source PromptSource, req PullRe
 		e.entries[key] = entry
 	}
 	refreshLifecycle(entry, cacheCfg, now)
-	payload, err := e.pullEntry(entry, snap, req, key, profile, surface, grouping, mcw, count, cacheCfg, now, false)
+	payload, err := e.pullEntry(entry, snap, req, key, profile, surface, grouping, mcw, count, cacheCfg, now)
 	if err != nil {
 		if !exists && !entry.built {
 			delete(e.entries, key)
@@ -346,7 +346,7 @@ func (e *ScrollEngine) Preview(ctx context.Context, source PromptSource, req Pul
 		clone = &entryState{key: key, dirty: true}
 	}
 	refreshLifecycle(clone, cacheCfg, now)
-	return e.pullEntry(clone, snap, req, key, profile, surface, grouping, mcw, count, cacheCfg, now, true)
+	return e.pullEntry(clone, snap, req, key, profile, surface, grouping, mcw, count, cacheCfg, now)
 }
 
 // RecordResponse stores a provider response id on the exact entry that
@@ -507,7 +507,6 @@ func (e *ScrollEngine) pullEntry(
 	count func(string) int,
 	cacheCfg resolvedCache,
 	now int64,
-	preview bool,
 ) (Payload, error) {
 	budgetCfg := connectionBudgetConfig(req.Connection)
 	rbt := ResolveRebuildTurns(snap.Settings, budgetCfg, mcw)
@@ -520,7 +519,6 @@ func (e *ScrollEngine) pullEntry(
 	if activity <= 0 {
 		activity = now
 	}
-	_ = preview
 
 	needRebuild := false
 	rowsChanged := false
@@ -600,7 +598,7 @@ func (e *ScrollEngine) pullEntry(
 		}
 		rebuilt = true
 	} else {
-		needRebuildAfterAppend, err := e.rollAppendEntry(entry, snap, req, profile, surface, grouping, mcw, rbt, planMain, count, activity)
+		needRebuildAfterAppend, err := e.rollAppendEntry(entry, snap, surface, mcw, count, activity)
 		if err != nil {
 			return Payload{}, err
 		}
@@ -1076,21 +1074,11 @@ func (e *entryState) deferLoreAppend(name string) {
 func (e *ScrollEngine) rollAppendEntry(
 	entry *entryState,
 	snap Snapshot,
-	req PullRequest,
-	profile ProfileKind,
 	surface promptscope.Surface,
-	grouping Grouping,
 	mcw int,
-	rbt int,
-	planMain ResolvedMain,
 	count func(string) int,
 	activity int64,
 ) (bool, error) {
-	_ = req
-	_ = profile
-	_ = grouping
-	_ = rbt
-	_ = planMain
 	entry.loreDeferred = nil
 	entry.loreAppendWarning = ""
 
@@ -1232,14 +1220,13 @@ func (e *ScrollEngine) rollAppendEntry(
 	}
 
 	// Transient lore re-evaluates and re-rolls on every pull.
-	e.refreshTransient(entry, snap, surface, entries, ctx, settings, mcw, count)
+	e.refreshTransient(entry, surface, entries, ctx, settings, mcw, count)
 	entry.lastActivity = activity
 	return false, nil
 }
 
 func (e *ScrollEngine) refreshTransient(
 	entry *entryState,
-	snap Snapshot,
 	surface promptscope.Surface,
 	entries []lore.Entry,
 	ctx lore.Context,
@@ -1290,7 +1277,6 @@ func (e *ScrollEngine) refreshTransient(
 		warnings = append(warnings, "transient reference budget dropped: "+strings.Join(sel.Dropped, ", "))
 	}
 	entry.transientWarnings = warnings
-	_ = snap
 }
 
 // ---------------------------------------------------------------------------
@@ -1352,8 +1338,7 @@ func buildVolatileTurnBlocks(entry *entryState, planMain ResolvedMain, count fun
 func minimalLeadingPlan(profile ProfileKind, entry *entryState, snap Snapshot, count func(string) int) ProfilePlan {
 	switch profile.Normalized() {
 	case ProfilePartyShort:
-		ppPre, ppExample, ppProfile, ppMember, _ := partyPromptBlocks(snap, count)
-		_ = ppPre
+		_, ppExample, ppProfile, ppMember, _ := partyPromptBlocks(snap, count)
 		return ProfilePlan{
 			Kind: ProfilePartyShort, Surface: promptscope.Party,
 			Pre: snap.PartyPrompts.Pre, Example: ppExample,
@@ -1442,10 +1427,9 @@ func (e *ScrollEngine) buildPayload(
 		MaxWindow: entry.maxWindow, MainRef: req.Window.Main,
 		RequestRuleRevision: snap.RequestRuleRevision,
 	}
-	ppPre, ppExample, ppProfile, ppMember, ppPost := partyPromptBlocks(snap, count)
+	_, ppExample, ppProfile, ppMember, ppPost := partyPromptBlocks(snap, count)
 	reactions, rHeader, rFooter, pacing, upPost, upPostName, final, finalName :=
 		universeProfileBlocks(snap, surface, count)
-	_ = ppPre
 
 	switch profile.Normalized() {
 	case ProfileScene:

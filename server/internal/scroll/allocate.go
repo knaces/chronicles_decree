@@ -176,7 +176,6 @@ func allocateHistory(
 	}
 	recent := groupListTokensRows(groups[mrtStart:mrtEnd], count, false)
 	mainTokens := tokensOfBlocks(plan.Blocks)
-	_ = mainTokens
 
 	report, err := PlanBudget(BudgetInput{
 		MCW:    mcw,

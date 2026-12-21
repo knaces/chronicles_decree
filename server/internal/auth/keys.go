@@ -138,6 +138,10 @@ func (m *Manager) RotateSigningKey(ctx context.Context) (SigningKeyInfo, error) 
 		m.keys = make(map[string][]byte)
 	}
 	m.keys[newID] = secret
+	// Retired secrets are dead weight: every non-revoked family was re-keyed
+	// to the new kid above and verification rejects a family kid mismatch
+	// before any key lookup, so drop the retired secret bytes from memory.
+	delete(m.keys, retiredID)
 	m.activeKeyID = newID
 	m.keysMu.Unlock()
 

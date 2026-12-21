@@ -207,9 +207,25 @@ func (db *DB) Read(ctx context.Context, fn func(tx Tx) error) (err error) {
 		return classify(err)
 	}
 	defer func() {
-		_, _ = conn.ExecContext(cleanupCtx, "ROLLBACK")
-		if _, qerr := conn.ExecContext(cleanupCtx, "PRAGMA query_only = OFF"); qerr != nil && err == nil {
-			err = classify(qerr)
+		// Surface cleanup failures: a ROLLBACK or query_only=OFF restore that
+		// fails leaves this connection in a degraded state (stuck
+		// transaction / write-rejected), so the result must not look like a
+		// clean read. When fn itself failed, both failures are attached.
+		if _, rerr := conn.ExecContext(cleanupCtx, "ROLLBACK"); rerr != nil {
+			rerr = fmt.Errorf("storage: read rollback: %w", classify(rerr))
+			if err == nil {
+				err = rerr
+			} else {
+				err = errors.Join(err, rerr)
+			}
+		}
+		if _, qerr := conn.ExecContext(cleanupCtx, "PRAGMA query_only = OFF"); qerr != nil {
+			qerr = fmt.Errorf("storage: restore query_only: %w", classify(qerr))
+			if err == nil {
+				err = qerr
+			} else {
+				err = errors.Join(err, qerr)
+			}
 		}
 	}()
 	if _, err = conn.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
@@ -238,7 +254,19 @@ func execImmediate(ctx context.Context, sqlDB *sql.DB, fn func(tx Tx) error) (er
 	committed := false
 	defer func() {
 		if !committed {
-			_, _ = conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+			// SQLite COMMIT is atomic: a failed COMMIT leaves the transaction
+			// open (it never half-commits), so ROLLBACK here is always safe
+			// and the rollback hooks fire against uncommitted state only.
+			// A ROLLBACK error still fails the call loudly instead of leaving
+			// the connection silently locked in a transaction.
+			if _, rerr := conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK"); rerr != nil {
+				rerr = fmt.Errorf("storage: rollback after failed write: %w", classify(rerr))
+				if err == nil {
+					err = rerr
+				} else {
+					err = errors.Join(err, rerr)
+				}
+			}
 			tx.runRollbackHooks()
 		}
 	}()
