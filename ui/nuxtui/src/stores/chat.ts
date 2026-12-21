@@ -60,6 +60,7 @@ import {
   evaluateDraftAfterSend,
   greetingVariants,
   isGreetingBoundary,
+  isPendingSendRow,
   isTextJobKind,
   normalizeChatActionError,
   pendingSendFromOutboxRow,
@@ -69,6 +70,7 @@ import {
   stepVariantIndex,
   variantsForRow,
 } from './chat-core';
+import { isTerminalJob } from './jobs-core';
 import type {
   ComposerBusy,
   ComposerSendState,
@@ -676,13 +678,18 @@ export const useChatStore = defineStore('chat', () => {
     return outboxRows.value.filter((row) => row.group === group);
   }
 
+  // Outbox send rows bound to an already-terminal job are stale orphans (a
+  // dead worker's un-reclaimed lease; the lease sweep re-drives them later),
+  // never an in-flight generation.
+  const terminalJobIds = computed(
+    () => new Set(chatJobs.value.filter((job) => isTerminalJob(job)).map((job) => job.id)),
+  );
+
   const composerBusy = computed<ComposerBusy>(() => {
     const id = activeChatId.value;
     const pending = pendingSendForChat(id) !== null;
-    const outboxSend = outboxRowsForActiveChat().some(
-      (row) =>
-        row.actionType === 'send' &&
-        (row.state === 'pending' || row.state === 'inflight'),
+    const outboxSend = outboxRowsForActiveChat().some((row) =>
+      isPendingSendRow(row, terminalJobIds.value),
     );
     const active = activeTextJob.value;
     return deriveComposerBusy({
@@ -720,13 +727,9 @@ export const useChatStore = defineStore('chat', () => {
         (row.chatId === id || (id !== null && row.group === `chat:${id}:turn`)) &&
         (row.state === 'pending' || row.state === 'inflight'),
     );
-    const sendActive = rowsGroup.some(
-      (row) =>
-        row.actionType === 'send' &&
-        (row.state === 'pending' || row.state === 'inflight'),
-    );
+    const sendActive = rowsGroup.some((row) => isPendingSendRow(row, terminalJobIds.value));
     const sendWaiting = rowsGroup.some(
-      (row) => row.actionType === 'send' && row.state === 'pending',
+      (row) => isPendingSendRow(row, terminalJobIds.value) && row.state === 'pending',
     );
     const active = activeTextJob.value;
     if (cancelPending && sendWaiting) return 'stop_and_send_pending';

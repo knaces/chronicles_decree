@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LiveDoc } from '@/sync';
+import type { LiveDoc, OutboxRow } from '@/sync';
 import type { ChatRow, ChatSettings, ChatStage } from '../../contracts/wire.generated';
 import {
   buildContinuePayload,
@@ -23,6 +23,7 @@ import {
   evaluateDraftAfterSend,
   greetingVariants,
   isGreetingBoundary,
+  isPendingSendRow,
   isTextJobKind,
   isTextOperation,
   normalizeChatActionError,
@@ -416,6 +417,24 @@ describe('composer state derivation', () => {
     expect(deriveComposerBusy({ activeJobState: null, hasPendingSend: true })).toBe('queued');
     expect(deriveComposerBusy({ activeJobState: 'queued', hasPendingSend: false })).toBe('queued');
     expect(deriveComposerBusy({ activeJobState: 'running', hasPendingSend: true })).toBe('running');
+  });
+
+  it('isPendingSendRow drops stale send rows bound to a terminal job', () => {
+    const terminal = new Set(['j-done']);
+    const row = (
+      overrides: Partial<Pick<OutboxRow, 'actionType' | 'state' | 'jobId'>>,
+    ): Pick<OutboxRow, 'actionType' | 'state' | 'jobId'> => ({
+      actionType: 'send',
+      state: 'inflight',
+      jobId: 'j-live',
+      ...overrides,
+    });
+    expect(isPendingSendRow(row({ jobId: 'j-done' }), terminal)).toBe(false);
+    expect(isPendingSendRow(row({ state: 'pending', jobId: 'j-done' }), terminal)).toBe(false);
+    expect(isPendingSendRow(row({}), terminal)).toBe(true);
+    expect(isPendingSendRow(row({ jobId: undefined }), terminal)).toBe(true);
+    expect(isPendingSendRow(row({ actionType: 'cancel' }), terminal)).toBe(false);
+    expect(isPendingSendRow(row({ state: 'done' }), terminal)).toBe(false);
   });
 });
 

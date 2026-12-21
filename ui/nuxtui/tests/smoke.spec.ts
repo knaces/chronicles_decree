@@ -246,10 +246,12 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   await expect(rightPanel.locator('[data-context-panel]')).toBeVisible();
   await expect(rightPanel.locator('[data-context-refresh]')).toBeVisible();
 
-  // Pop the left panel out to a real browser window: the panel shows a
-  // placeholder; the popup renders the pinned surface content.
+  // Pop the left panel out to a real browser window: compact panel chrome
+  // keeps Pop out inside the More-tabs menu; the panel shows a placeholder
+  // and the popup renders the pinned surface content.
   const popupPromise = context.waitForEvent('page');
-  await leftPanel.locator('button[aria-label="Pop out"]').click();
+  await leftPanel.locator('[data-panel-more]').click();
+  await page.getByRole('menuitem', { name: 'Pop out', exact: true }).click();
   const popup = await popupPromise;
   await popup.waitForLoadState('domcontentloaded');
   await expect(popup).toHaveURL(/\/popout\/chat\.party/);
@@ -888,10 +890,15 @@ test('chat workspace presence: interaction reports cache intent (no console erro
     if (message.type() === 'error') errors.push(`console: ${message.text()}`);
   });
 
-  // Leading-edge report: first pointerdown inside the chat workspace.
+  // First pointerdown inside the chat workspace reports the pointer intent.
+  // Chat-open pin-to-bottom can report a scroll intent first and consume the
+  // 10s presence leading edge, so the pointer report may only land as the
+  // +10s trailing flush: keep the poll window beyond that throttle interval.
   await composer.click();
   await expect
-    .poll(async () => (await readMockState(request)).cacheIntents?.c1?.interaction)
+    .poll(async () => (await readMockState(request)).cacheIntents?.c1?.interaction, {
+      timeout: 16_000,
+    })
     .toBe('pointer');
 
   const report = (await readMockState(request)).cacheIntents?.c1;

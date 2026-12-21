@@ -1,5 +1,5 @@
 import { deriveTurns } from '@/shared/turns';
-import type { LiveDoc, LiveStageDoc, StageState } from '@/sync';
+import type { LiveDoc, LiveStageDoc, OutboxRow, StageState } from '@/sync';
 import type { JsonObject, JsonValue } from '../contracts/common';
 import type {
   ChatImageResponse,
@@ -500,6 +500,20 @@ export const COMPOSER_REASONS = {
   queued: 'Message queued. You can stop it while waiting.',
   empty: null,
 } as const;
+
+/**
+ * Queued/inflight send row that still counts as a pending send. A row whose
+ * job already reached a terminal state is a stale orphan (dead worker lease
+ * awaiting the outbox lease sweep), not an in-flight generation.
+ */
+export function isPendingSendRow(
+  row: Pick<OutboxRow, 'actionType' | 'state' | 'jobId'>,
+  terminalJobIds: ReadonlySet<string>,
+): boolean {
+  if (row.actionType !== 'send') return false;
+  if (row.state !== 'pending' && row.state !== 'inflight') return false;
+  return !(row.jobId != null && terminalJobIds.has(row.jobId));
+}
 
 /** Summarize active text job state + pending outbox send into one busy value. */
 export function deriveComposerBusy(input: {

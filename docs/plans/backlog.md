@@ -42,8 +42,7 @@
 | Stored-request capture/replay (D-083) | Raw-body replay seam + bounded capture store; optional/deferred. |
 | Universe/chat export/hosted features | Await explicit server support; UI hides until routes exist. |
 | Release tag/publish | Deferred until user requests. |
-| UI test stability (nuxtui) | `src/views/__tests__/PopoutView.media.test.ts` self-dialog `waitFor([data-media-*])` timeout widened to 5s (lazy module import); watch for repeat under CI load. |
-| Browser smoke red (2 pre-phase-4 tests) | `npm run smoke:browser` after the chat-turn-ui P1-P7 wave (landed verify-green without a full-suite browser run): panels popout locator stale - Pop out moved into the More-tabs menu item `[data-menu-item="Pop out"]` (`PanelRegion.vue` compact chrome), update `tests/smoke.spec.ts:252`; happy-path reload-resume live section stays mounted after job done (`tests/smoke.spec.ts:218`; suspect P7 reload/reconnect rework). Phase-4 keepalive cases green; keepalive diff ruled out (`stores/chat.ts` +221/-0 additive, settlement/replay unit suites green). Fix pass pending. |
+| UI test stability (nuxtui) | `src/views/__tests__/PopoutView.media.test.ts` self-dialog `waitFor([data-media-*])` timeout widened to 5s (lazy module import); watch for repeat under CI load. Presence smoke case: chat-open pin-to-bottom can report a scroll intent that consumes the 10s presence leading edge, so the pointer report lands as the +10s trailing flush; poll widened to 16s; watch for repeat. |
 | Chat async-failure seam (debounce flush) | `chat/overlay.go` debounce-timer `flushPendingChat` failure is silent (no async-failure convention in chat; notify bus carries only scroll.Change). Non-destructive: dirty selections stay dirty and retry on the next sync flush path (BeginLiveAction/ReserveStage/FlushSelections/Close). Optional future seam: a chat diag/status hook if async failures need surfacing. |
 
 ## ID notes
