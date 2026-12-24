@@ -408,6 +408,8 @@ func (c *Client) do(ctx context.Context, protocol Protocol, ep Endpoint, auth Au
 	if accept != "" {
 		hreq.Header.Set("Accept", accept)
 	}
+	// Hosts ask clients to name themselves; a configured header still wins.
+	hreq.Header.Set("User-Agent", userAgent)
 	for name, value := range extraHeaders {
 		hreq.Header.Set(name, value)
 	}
@@ -420,6 +422,9 @@ func (c *Client) do(ctx context.Context, protocol Protocol, ep Endpoint, auth Au
 	}
 	return res, nil
 }
+
+// userAgent identifies this program to providers.
+const userAgent = "chronicles-decree"
 
 // applyAuth attaches the secret per the configured auth mode.
 func applyAuth(req *http.Request, auth Auth) error {
@@ -548,6 +553,17 @@ type usageWire struct {
 		ReasoningTokens *int `json:"reasoning_tokens"`
 	} `json:"output_tokens_details"`
 	Cost *float64 `json:"cost"`
+	// OpenCode adds its own billed breakdown; input there excludes cache.
+	OpenCode *struct {
+		ListCost *float64 `json:"list_cost"`
+		Tokens   *struct {
+			Input        *int `json:"input"`
+			Reasoning    *int `json:"reasoning"`
+			CacheRead    *int `json:"cache_read"`
+			CacheWrite5m *int `json:"cache_write_5m"`
+			CacheWrite1h *int `json:"cache_write_1h"`
+		} `json:"tokens"`
+	} `json:"opencode"`
 	CachedTokens             *int `json:"cached_tokens"`
 	CacheReadInputTokens     *int `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens *int `json:"cache_creation_input_tokens"`
@@ -612,6 +628,27 @@ func (w *usageWire) usage() *Usage {
 		u.PromptTokens += pick(w.CacheReadInputTokens) + pick(w.CacheCreationInputTokens)
 		if w.TotalTokens == nil {
 			u.TotalTokens = 0
+		}
+	}
+	if o := w.OpenCode; o != nil {
+		// A subscription charges 0 to the balance; the list price is what
+		// compares across providers.
+		if o.ListCost != nil && (u.CostUSD == nil || *u.CostUSD == 0) {
+			u.CostUSD = o.ListCost
+		}
+		if t := o.Tokens; t != nil {
+			if t.CacheRead != nil {
+				u.CacheReadTokens, u.cacheReadReported = *t.CacheRead, true
+			}
+			if write := pick(t.CacheWrite5m) + pick(t.CacheWrite1h); write > 0 {
+				u.CacheCreationTokens = write
+			}
+			if t.Reasoning != nil {
+				u.ReasoningTokens = *t.Reasoning
+			}
+			if whole := pick(t.Input) + u.CacheReadTokens + u.CacheCreationTokens; whole > u.PromptTokens {
+				u.PromptTokens, u.TotalTokens = whole, 0
+			}
 		}
 	}
 	if u.TotalTokens == 0 {

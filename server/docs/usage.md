@@ -24,6 +24,8 @@ against the provider's own records.
   model and served provider, for matching against provider records.
 - `cost_usd` is only what the provider reported. `est_cost_usd` prices the call
   from the model catalog at call time and is empty when the price is unknown.
+  On a subscription that charges nothing to the balance, the provider's list
+  price (OpenCode `list_cost`) is recorded as its cost.
 - The request body (no headers, so no credentials) is kept for the newest 100
   calls of each chat.
 
