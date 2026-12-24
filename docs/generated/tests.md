@@ -491,11 +491,13 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestAuxiliaryChatPropagatesProviderError
 - TestAuxiliaryChatRefusesWhenSpaceClosing
 - TestAuxiliaryChatRespectsConnectionLimit
+- TestCallSlotsShareLimits
 - TestCancelAfterResultDoesNotRelabelDone
 - TestCancelNoopAndQueuedCancel
 - TestCancelStopsRunningTextBeforeQueuedImage
 - TestCanonicalAndHash
 - TestComputeRetryWaitBackoffAndClamp
+- TestConcurrentCallsFollowsEveryLimit
 - TestConcurrentSubmitFinishCancelAndRestMutations
 - TestConnectionSlotsAndMaxConcurrency
 - TestDeltaRetractRunesAndFlushOrder
@@ -630,6 +632,7 @@ No test functions.
 - TestGenerationE2EJobsResumeStateSnapshotAndIdempotency
 - TestGenerationE2ELongChatRegenerateAndPartyCounts
 - TestGenerationE2EPartyAndUniverse
+- TestGenerationE2EPartyParallel
 - TestGenerationE2EPreDeltaFailureBoundary
 - TestGenerationE2EReasoningStream
 - TestGenerationE2ERegenerateWithoutCommitRestoresReply

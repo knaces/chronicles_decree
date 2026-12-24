@@ -56,7 +56,8 @@ type e2eReply struct {
 	BeforeFirst *e2eGate // blocks after headers before the first event
 	AfterEvent  int      // wait on AfterGate after this many events are written
 	AfterGate   *e2eGate
-	Sticky      bool // reuse this reply for every later unexpected request
+	Sticky      bool   // reuse this reply for every later unexpected request
+	Match       string // serve only a request whose messages contain this text
 }
 
 type e2eUpstreamRequest struct {
@@ -112,6 +113,7 @@ type e2eFakeUpstream struct {
 	replies  []e2eReply
 	requests []e2eUpstreamRequest
 	gates    []*e2eGate
+	matched  []e2eReply
 	wait     chan struct{}
 }
 
@@ -144,7 +146,14 @@ func (f *e2eFakeUpstream) NewGate() *e2eGate {
 func (f *e2eFakeUpstream) Queue(replies ...e2eReply) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.replies = append(f.replies, replies...)
+	for _, reply := range replies {
+		if reply.Match != "" {
+			f.matched = append(f.matched, reply)
+			// Keeps later in-order replies aligned with the request count.
+			reply = e2eReply{Status: http.StatusInternalServerError}
+		}
+		f.replies = append(f.replies, reply)
+	}
 }
 
 func (f *e2eFakeUpstream) RequestCount() int {
@@ -235,6 +244,14 @@ func (f *e2eFakeUpstream) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		unexpected = true
 		step = e2eReply{Status: http.StatusInternalServerError}
+	}
+	text := e2eUpstreamRequest{Body: body}.AllMessageText()
+	for i, reply := range f.matched {
+		if strings.Contains(text, reply.Match) {
+			step, unexpected = reply, false
+			f.matched = append(f.matched[:i:i], f.matched[i+1:]...)
+			break
+		}
 	}
 	f.notifyLocked()
 	f.mu.Unlock()

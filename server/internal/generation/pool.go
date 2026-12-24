@@ -8,12 +8,12 @@ import (
 func defaultProfileSettings() ProfileSettings {
 	return ProfileSettings{
 		APISlots:        2,
-		ConnectionSlots: 1,
+		ConnectionSlots: 4,
 		MaxGlobalJobs:   32,
 		MaxChatJobs:     32,
 		Adaptive: AdaptiveSettings{
 			Enabled:             true,
-			MinConcurrency:      1,
+			MinConcurrency:      2,
 			PoolMax:             32,
 			IncrementTimerSecs:  60,
 			InitialCooldownSecs: 5,
@@ -57,7 +57,7 @@ func normalizeProfileSettings(s ProfileSettings) ProfileSettings {
 		s.APISlots = 2
 	}
 	if s.ConnectionSlots <= 0 {
-		s.ConnectionSlots = 1
+		s.ConnectionSlots = 4
 	}
 	if s.MaxGlobalJobs <= 0 {
 		s.MaxGlobalJobs = 32
@@ -263,6 +263,7 @@ func (m *Manager) poolReleaseLocked(identityKey string, settings ProfileSettings
 		p.currentCooldown = initialCooldownMs(settings)
 		tickPoolLocked(p, settings, now)
 	}
+	m.notifyCapacityLocked()
 }
 
 // AdmissionHint is the resolved connection/pool constraint for one job start.
@@ -308,6 +309,12 @@ func (m *Manager) resolveAdmissionHint(ctx context.Context, rec *actionRecord) A
 	if err != nil {
 		return AdmissionHint{}
 	}
+	return connectionHint(resolved)
+}
+
+// connectionHint is the admission constraint of a call on one resolved
+// connection.
+func connectionHint(resolved ResolvedConnection) AdmissionHint {
 	h := AdmissionHint{
 		PoolKey:        resolved.Snapshot.ProviderIdentityKey,
 		MaxConcurrency: resolved.Snapshot.MaxConcurrency,

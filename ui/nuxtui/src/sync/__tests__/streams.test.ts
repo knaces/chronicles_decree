@@ -270,6 +270,29 @@ describe('pure stream reducer', () => {
     expect(state.stages[0]?.text).toBe('a');
   });
 
+  it('keeps party stages that stream at the same time apart', () => {
+    let state = step(
+      initialState(),
+      startEvent([
+        { stage: 'party:1', kind: 'party', role: 'assistant', member_id: '1', position: 20 },
+        { stage: 'party:2', kind: 'party', role: 'assistant', member_id: '2', position: 30 },
+      ]),
+    );
+    state = step(state, { event: 'delta', stage: 'party:1', sequence: 1, text: 'Alice ' });
+    state = step(state, { event: 'delta', stage: 'party:2', sequence: 1, text: 'Bob <' });
+    state = step(state, { event: 'delta', stage: 'party:1', sequence: 2, text: 'speaks' });
+    state = step(state, { event: 'retract', stage: 'party:2', runes: 1 });
+    state = step(state, { event: 'delta', stage: 'party:2', sequence: 2, text: 'nods' });
+    expect(state.stages.map((stage) => stage.text)).toEqual(['Alice speaks', 'Bob nods']);
+
+    // One member settling leaves the other one streaming.
+    state = step(state, { event: 'commit', rows: [], stage: 'party:1' });
+    state = step(state, { event: 'stage', stage: 'party:1', state: 'done' });
+    state = step(state, { event: 'delta', stage: 'party:2', sequence: 3, text: '.' });
+    expect(state.stages).toHaveLength(1);
+    expect(state.stages[0]).toMatchObject({ id: 'party:2', state: 'streaming', text: 'Bob nods.' });
+  });
+
   it('accumulates reasoning per stage with sequence dedupe independent of visible text', () => {
     let state = step(
       initialState(),

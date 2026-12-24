@@ -115,21 +115,19 @@ func (m *Manager) resolveAuxiliaryTarget(ctx context.Context, chatID string) (st
 	if resolved.ConnectionID == "" {
 		return "", AdmissionHint{}, apperr.NotConfigured("generation: no scene connection for chat " + chatID)
 	}
-	hint := AdmissionHint{
-		PoolKey:        resolved.Snapshot.ProviderIdentityKey,
-		MaxConcurrency: resolved.Snapshot.MaxConcurrency,
-		ConnBucket:     resolved.ConnectionID,
-	}
-	return resolved.ConnectionID, hint, nil
+	return resolved.ConnectionID, connectionHint(resolved), nil
 }
 
 // admitAuxiliary takes the shared admission occupancy for one auxiliary call
 // or drops the call. It never queues and never mutates adaptive cooldown
 // state; it only occupies the limits it uses.
 func (m *Manager) admitAuxiliary(hint AdmissionHint, settings ProfileSettings) (auxLease, error) {
-	now := m.nowMs()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.admitAuxiliaryLocked(hint, settings)
+}
+
+func (m *Manager) admitAuxiliaryLocked(hint AdmissionHint, settings ProfileSettings) (auxLease, error) {
 	if m.closed {
 		return auxLease{}, apperr.Busy("generation manager is closed")
 	}
@@ -137,36 +135,11 @@ func (m *Manager) admitAuxiliary(hint AdmissionHint, settings ProfileSettings) (
 	if rm.count >= settings.APISlots {
 		return auxLease{}, apperr.Busy("no api slot headroom for an auxiliary call")
 	}
-	lease := auxLease{}
-	if hint.ConnBucket != "" || hint.PoolKey != "" {
-		connLimit := settings.ConnectionSlots
-		if hint.MaxConcurrency > 0 && hint.MaxConcurrency < connLimit {
-			connLimit = hint.MaxConcurrency
-		}
-		if connLimit < 1 {
-			connLimit = 1
-		}
-		effLimit := connLimit
-		if settings.Adaptive.Enabled && hint.PoolKey != "" {
-			pool := m.ensurePoolLocked(hint.PoolKey, settings, now)
-			tickPoolLocked(pool, settings, now)
-			if pool.cooldownUntil > now {
-				return auxLease{}, apperr.Busy("provider pool is cooling down")
-			}
-			poolLimit := clampInt(pool.limit, settings.Adaptive.MinConcurrency, settings.Adaptive.PoolMax)
-			if poolLimit < effLimit {
-				effLimit = poolLimit
-			}
-			if pool.active >= effLimit {
-				return auxLease{}, apperr.Busy("no provider pool headroom for an auxiliary call")
-			}
-			lease.pool = pool
-		}
-		if hint.ConnBucket != "" && rm.connCounts[hint.ConnBucket] >= effLimit {
-			return auxLease{}, apperr.Busy("no connection slot headroom for an auxiliary call")
-		}
-		lease.connBucket = hint.ConnBucket
+	pool, busy := m.connectionHeadroomLocked(rm, hint, settings, m.nowMs())
+	if busy != "" {
+		return auxLease{}, apperr.Busy(busy + " for an auxiliary call")
 	}
+	lease := auxLease{connBucket: hint.ConnBucket, pool: pool}
 	if lease.pool != nil {
 		lease.pool.active++
 	}
@@ -184,6 +157,8 @@ func (m *Manager) admitAuxiliary(hint AdmissionHint, settings ProfileSettings) (
 // releaseAuxiliary returns the admission occupancy of one auxiliary call. It
 // releases occupancy only: no cooldown decay, no increment timer, no learning.
 func (m *Manager) releaseAuxiliary(lease auxLease) {
+	// Queued jobs may have been waiting for this occupancy.
+	defer m.wake()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.auxCount > 0 {
@@ -199,5 +174,6 @@ func (m *Manager) releaseAuxiliary(lease auxLease) {
 	if lease.pool != nil && lease.pool.active > 0 {
 		lease.pool.active--
 	}
+	m.notifyCapacityLocked()
 	m.wg.Done()
 }

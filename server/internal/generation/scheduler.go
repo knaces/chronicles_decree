@@ -127,35 +127,9 @@ func (m *Manager) tryStartCandidate(ctx context.Context, c scheduleCandidate, hi
 			}
 		}
 	}
-	if hint.ConnBucket != "" || hint.PoolKey != "" {
-		connLimit := settings.ConnectionSlots
-		if hint.MaxConcurrency > 0 && hint.MaxConcurrency < connLimit {
-			connLimit = hint.MaxConcurrency
-		}
-		if connLimit < 1 {
-			connLimit = 1
-		}
-		effLimit := connLimit
-		if settings.Adaptive.Enabled && hint.PoolKey != "" {
-			pool := m.ensurePoolLocked(hint.PoolKey, settings, now)
-			tickPoolLocked(pool, settings, now)
-			if pool.cooldownUntil > now {
-				m.mu.Unlock()
-				return false
-			}
-			poolLimit := clampInt(pool.limit, settings.Adaptive.MinConcurrency, settings.Adaptive.PoolMax)
-			if poolLimit < effLimit {
-				effLimit = poolLimit
-			}
-			if pool.active >= effLimit {
-				m.mu.Unlock()
-				return false
-			}
-		}
-		if hint.ConnBucket != "" && rm.connCounts[hint.ConnBucket] >= effLimit {
-			m.mu.Unlock()
-			return false
-		}
+	if _, busy := m.connectionHeadroomLocked(rm, hint, settings, now); busy != "" {
+		m.mu.Unlock()
+		return false
 	}
 	m.mu.Unlock()
 	if err := m.startActionLocked(ctx, rec, hint, settings); err != nil {

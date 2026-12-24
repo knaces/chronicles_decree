@@ -81,7 +81,7 @@ type replyRun struct {
 	st     *runState
 	// priorVariants are the replaced rows' texts, consumed by settlement.
 	priorVariants map[string][]string
-	// partyRowIDs are the party rows committed by this run, in order.
+	// partyRowIDs are the party rows committed by this run, in slot order.
 	partyRowIDs []string
 }
 
