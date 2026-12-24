@@ -405,13 +405,13 @@
 
 Commands: /db chat turn <selector> summary <text> where selector is a comma-separated list of turn=<id>, back=<n>, owner=universe|user|party|<memberId>, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary <turnID> <text> writes a turn summary; /lastreply <identity> <text> writes the summary of the newest committed reply for universe|party|<memberId>, or of the reply holding the command for self; /compress <turnID> <text> writes compressed text. Text must be last; whitespace is normalized.>>>,
         "image_model": "",
-        "final_instruction": <<<Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.
+        "final_instruction": <<<Before writing the reply, open a <preplan> block: a brief plan of this reply that is also kept as the story record once the turn is old.
 
-Use this exact format:
+Use this format, leaving out any field with nothing to report:
 <preplan>
-LOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer
+SCENE: place, time | PRESENT: names | BEAT: what happens now, including what the user just did and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads
 </preplan>
-CRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.
+Keep the block under 60 words, in compact factual fragments with full names. Close the tag, then write the reply in normal, full prose; the shorthand is only for the block.
 >>>,
         "final_role": "system",
         // Sent as the newest user message by Continue.
@@ -464,7 +464,7 @@ An onstage silent character may use an empty <turn> block. If a character is off
         "party_footer": "</party_turn>",
         "party_post": "Respond to all actions/dialog of {{party}} as {{universe}}.",
         "party_post_name": "party",
-        "party_final": "Before generating the universe response, open a <preplan> block summarizing {{party}}'s present-tense actions and dialogue in telegraphic shorthand. Use this exact format:\n<preplan>\nACTORS: Name, Name | ACTION: what they are doing | DIALOGUE: key line or intent | CHANGES: +Item, -Item\n</preplan>\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 30 words, close the tag, then write the response.",
+        "party_final": "Before writing the response, open a <preplan> block: a brief plan that is also kept as the story record once the turn is old. Use this format, leaving out any field with nothing to report:\n<preplan>\nACTORS: names | BEAT: what {{party}} does and says, and its result | CHANGES: items, injuries, relationships, facts learned | OPEN: unresolved threads\n</preplan>\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 60 words in compact factual fragments, close the tag, then write the response in normal, full prose.",
         "party_final_name": "final",
         "party_pacing": [
           "Never advance the scene while responding.",
