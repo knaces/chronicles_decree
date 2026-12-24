@@ -59,6 +59,8 @@ export function makeRow(overrides: Record<string, unknown> = {}): ChatRow {
     origin: '',
     meta: {},
     turn_ordinal: 1,
+    variants: [],
+    variant_index: 0,
     created_at: 1_700_000_000_000,
     updated_at: 1_700_000_000_000,
     revision: 1,
@@ -133,7 +135,6 @@ export function makeChatState(overrides: Partial<ChatStateResponse> = {}): ChatS
     images: [],
     actions: [],
     jobs: [],
-    stages: [],
     ...overrides,
   });
 }

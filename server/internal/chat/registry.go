@@ -389,8 +389,7 @@ func (m *Manager) Update(ctx context.Context, id string, expectedRevision int64,
 // the manager registry mutex so a concurrent rename cannot invalidate the
 // profile CAS after files are removed. Delete requires the registry row and
 // matching revision, refuses while a live action is registered on the chat
-// (409 naming the live action/job), flushes pending selections under the chat
-// session, deletes the chat database files (idempotent when absent), then
+// (409 naming the live action/job), deletes the chat database files (idempotent when absent), then
 // CAS-deletes the profile registry row. DeleteChat hooks run after the files
 // are deleted and before the registry CAS, in registration order; a hook error
 // returns immediately and leaves the registry row retryable (the missing-files
@@ -400,7 +399,7 @@ func (m *Manager) Update(ctx context.Context, id string, expectedRevision int64,
 // registry deletion and returns the error, leaving the delete retryable. A
 // profile CAS failure after file deletion returns a typed conflict, leaves the
 // registry row retryable (the missing-files retry path deletes it), and
-// publishes nothing. Overlay state drops only after the profile delete
+// publishes nothing. In-memory stage state drops only after the profile delete
 // completes; then ChangeDeleted publishes with empty OldestTouched/RefID and
 // AfterDeleteChat hooks run (notification-only, cannot fail the delete).
 func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64) error {
@@ -424,11 +423,7 @@ func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64)
 			sess.Release()
 			return err
 		}
-		pending, flushErr := m.flushDirtyWithSession(ctx, sess, id)
-		m.releaseAndPublish(sess, &pending)
-		if flushErr != nil {
-			return flushErr
-		}
+		sess.Release()
 	} else if apperr.Is(aerr, apperr.CodeNotFound) {
 		// Retry path: registry row exists but data files are already absent.
 		if err := m.checkLiveAction(ctx, id); err != nil {
@@ -481,7 +476,7 @@ func (m *Manager) Delete(ctx context.Context, id string, expectedRevision int64)
 	if err != nil {
 		return err
 	}
-	m.dropChatOverlay(id)
+	m.dropChatState(id)
 	m.publish(scroll.Change{ChatID: id, Kind: scroll.ChangeDeleted})
 	for _, hook := range m.hooks.AfterDeleteChat {
 		if hook == nil {

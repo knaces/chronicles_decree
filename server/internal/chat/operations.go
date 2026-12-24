@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -31,11 +32,9 @@ type StagePlan struct {
 // slot math) from PrimaryPosition, and a plan named "main" is pre-reserved at
 // PrimaryPosition. KeepThroughRowID is the row kept (deletion target);
 // TailRowID is the newest remaining row; BoundaryID is the turn boundary row
-// (may be a greeting boundary for R5/continue). PriorCandidates carries
-// memory-only candidate texts captured from stages bound to rows deleted by
-// this operation, keyed by stage name; the runner seeds each reserved stage
-// before generating so non-destructive selection can switch back to earlier
-// alternatives.
+// (may be a greeting boundary for R5/continue). PriorVariants
+// carries the texts of the target turn's deleted rows by variantKey; the runner
+// passes it to every settlement so replacement rows keep earlier variants.
 type StageRunRequest struct {
 	ChatID           string              `json:"chat_id"`
 	Operation        string              `json:"operation"` // "send" | "regenerate" | "continue"
@@ -45,7 +44,7 @@ type StageRunRequest struct {
 	PrimaryPosition  int64               `json:"primary_position"`
 	TailRowID        string              `json:"tail_row_id"`
 	Stages           []StagePlan         `json:"stages"`
-	PriorCandidates  map[string][]string `json:"prior_candidates,omitempty"`
+	PriorVariants    map[string][]string `json:"prior_variants,omitempty"`
 }
 
 // StageRunner executes generation stages for a chat operation. Provider calls
@@ -73,13 +72,13 @@ type SendStart struct {
 }
 
 // BeginSend is the send owner operation. Under one chat session with the live
-// action guard and a pending-selection flush, it allocates the boundary
-// position through the shared allocator (respecting overlay reservations and
+// action guard, it allocates the boundary
+// position through the shared allocator (respecting stage reservations and
 // registered sources), appends one user row (role user, empty origin/meta
 // phase/author/member), computes PrimaryPosition = MainPositionAfter(boundary),
 // and reserves the main stage at PrimaryPosition atomically in the same write
 // operation. Any validation, conflict, or busy failure writes nothing and
-// leaves overlay state unchanged. ChangeAppended publishes after the chat
+// leaves reservations unchanged. ChangeAppended publishes after the chat
 // session is released. BeginSend never invokes the StageRunner.
 func (m *Manager) BeginSend(ctx context.Context, chatID, text string) (SendStart, error) {
 	if strings.TrimSpace(text) == "" {
@@ -89,16 +88,10 @@ func (m *Manager) BeginSend(ctx context.Context, chatID, text string) (SendStart
 	if err != nil {
 		return SendStart{}, err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
+	defer sess.Release()
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return SendStart{}, err
 	}
-	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-	if ferr != nil {
-		return SendStart{}, ferr
-	}
-	pending = flushed
 
 	now := m.nowMs()
 	var (
@@ -134,7 +127,7 @@ func (m *Manager) BeginSend(ctx context.Context, chatID, text string) (SendStart
 		if err != nil {
 			return err
 		}
-		_, revert, err := m.reserveStageOverlay(chatID, promptscope.StageMain, primary)
+		_, revert, err := m.reserveStageSlot(chatID, promptscope.StageMain, primary)
 		if err != nil {
 			return err
 		}
@@ -150,8 +143,6 @@ func (m *Manager) BeginSend(ctx context.Context, chatID, text string) (SendStart
 		return SendStart{}, err
 	}
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeAppended, RefID: boundary.ID})
 	req := StageRunRequest{
 		ChatID:           chatID,
@@ -215,58 +206,13 @@ func isPrimaryReplyRow(row Row) bool {
 	return row.Meta.Phase == "reply" || row.Meta.Phase == "continue" || row.Meta.Phase == ""
 }
 
-// dropUncommittedStage removes one planned stage when it never bound to a
-// committed row, regardless of candidates. Stages bound to committed rows are
-// kept (committed rows are never deleted by runner cleanup).
-func (m *Manager) dropUncommittedStage(chatID, stage string) {
-	m.dropUncommittedStages(chatID, []string{stage})
-}
-
-// dropUncommittedStages removes every named stage still unbound (rowID empty).
-// Candidate-bearing uncommitted stages are dropped too; stages bound to
-// committed rows are kept.
-func (m *Manager) dropUncommittedStages(chatID string, stages []string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	ov := m.overlays[chatID]
-	if ov == nil {
-		return
-	}
-	for _, stage := range stages {
-		stage = strings.TrimSpace(stage)
-		st := ov.stages[stage]
-		if st == nil || st.rowID != "" {
-			continue
-		}
-		delete(ov.stages, stage)
-	}
-	if !ov.hasDirty() && ov.timer != nil {
-		ov.timer.Stop()
-		ov.timer = nil
-	}
-	if len(ov.stages) == 0 && ov.timer == nil {
-		delete(m.overlays, chatID)
-	}
-}
-
-func (m *Manager) dropPlannedUncommittedStages(chatID string, plans []StagePlan) {
+// dropPlannedStages releases the reservations of plans that never settled.
+func (m *Manager) dropPlannedStages(chatID string, plans []StagePlan) {
 	stages := make([]string, 0, len(plans))
 	for _, plan := range plans {
 		stages = append(stages, plan.Stage)
 	}
-	m.dropUncommittedStages(chatID, stages)
-}
-
-// SelectCandidate is the R1 entry point (alias of SelectStageCandidate):
-// non-destructive candidate selection with debounced flush.
-func (m *Manager) SelectCandidate(ctx context.Context, chatID, stage string, index int) (Stage, error) {
-	return m.SelectStageCandidate(ctx, chatID, stage, index)
-}
-
-// RemoveCandidate is the R6 candidate-removal entry point (alias of
-// RemoveStageCandidate); deleting a response row is DeleteResponse.
-func (m *Manager) RemoveCandidate(ctx context.Context, chatID, stage string, index int) (Stage, error) {
-	return m.RemoveStageCandidate(ctx, chatID, stage, index)
+	m.dropStages(chatID, stages)
 }
 
 // RegeneratePrimary is R2: regenerate the primary response from a user
@@ -318,8 +264,8 @@ func (m *Manager) GenerateResponses(ctx context.Context, chatID string, stages [
 // tails (R5) require the primary stage. Any conflict (including a shared
 // allocator position conflict) returns before deleting rows. When the runner
 // settles without committing any row after keepThrough (provider failure,
-// cancel before text, fully suppressed output), the deleted rows and their
-// candidate stages are restored unchanged.
+// cancel before text, fully suppressed output), the deleted rows are
+// restored unchanged, variants included.
 func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThroughRowID string, stages []StagePlan) error {
 	plans, err := normalizeStagePlans(stages)
 	if err != nil {
@@ -349,16 +295,10 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	if err != nil {
 		return err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
+	defer sess.Release()
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return err
 	}
-	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-	if ferr != nil {
-		return ferr
-	}
-	pending = flushed
 
 	var (
 		boundaryID  string
@@ -367,6 +307,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		tailRowID   string
 		deletedIDs  []string
 		deletedRows []Row
+		prior       map[string][]string
 		primaryPos  int64
 	)
 	// Resolve and validate the target under the chat session. The session
@@ -455,31 +396,26 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 			return apperr.Validation("invalid regenerate target", "unknown target kind")
 		}
 		if targetKind != "empty_tail" {
-			for _, r := range rows[idx+1:] {
+			deletedRows = append(deletedRows, rows[idx+1:]...)
+			for _, r := range deletedRows {
 				deletedIDs = append(deletedIDs, r.ID)
-				deletedRows = append(deletedRows, r)
 			}
+			turnEnd := slices.IndexFunc(deletedRows, isBoundaryRow)
+			if turnEnd < 0 {
+				turnEnd = len(deletedRows)
+			}
+			prior = priorVariants(deletedRows[:turnEnd])
 		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	// Capture the stages bound to rows about to be deleted (before the main
-	// reservation replaces its slot): their memory-only candidates seed the new
-	// stage slots, and a run that commits nothing rebinds them.
-	deletedStages := m.stagesForRows(chatID, deletedIDs)
-	priorCandidates := map[string][]string{}
-	for _, st := range deletedStages {
-		if len(st.candidates) > 0 {
-			priorCandidates[st.stage] = append([]string(nil), st.candidates...)
-		}
-	}
 	// Reserve the main stage before deleting rows so a reservation/position
 	// conflict (including other position sources) fails with no row loss.
 	var restoreMain func()
 	if hasMainPlan {
-		if _, restore, rerr := m.reserveStageOverlay(chatID, promptscope.StageMain, primaryPos); rerr != nil {
+		if _, restore, rerr := m.reserveStageSlot(chatID, promptscope.StageMain, primaryPos); rerr != nil {
 			return rerr
 		} else {
 			restoreMain = restore
@@ -493,7 +429,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		if hasMainPlan {
 			// A chat row occupying the slot is allowed only when that row is
 			// deleted by this operation; any other row or registered position
-			// source (images, other overlays) is a conflict before deletion.
+			// source (images, other stages) is a conflict before deletion.
 			var occupantID string
 			rowErr := tx.QueryRow(ctx, `SELECT id FROM chat_row WHERE position = ? ORDER BY id ASC LIMIT 1`, primaryPos).Scan(&occupantID)
 			if rowErr == nil {
@@ -525,7 +461,6 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		return err
 	}
 	if len(deletedIDs) > 0 {
-		m.dropStagesForRows(chatID, deletedIDs)
 		// Keep the deleted positions unallocatable until the run settles so a
 		// restore never collides with rows of another position source.
 		m.holdPositions(chatID, deletedRows)
@@ -540,22 +475,20 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		PrimaryPosition:  primaryPos,
 		TailRowID:        tailRowID,
 		Stages:           plans,
-		PriorCandidates:  priorCandidates,
+		PriorVariants:    prior,
 	}
 	// Provider execution must not run under the chat session lock.
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	if len(deletedIDs) > 0 {
 		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedIDs[0], RefID: deletedIDs[0]})
 	}
 	runErr := runner.RunStages(ctx, req)
 	if runErr != nil {
-		m.dropPlannedUncommittedStages(chatID, plans)
+		m.dropPlannedStages(chatID, plans)
 	}
 	if len(deletedRows) > 0 {
 		// Settlement must survive a canceled run context.
-		if err := m.restoreReplacedRows(context.WithoutCancel(ctx), chatID, keepThrough, deletedRows, deletedStages, plans); err != nil {
+		if err := m.restoreReplacedRows(context.WithoutCancel(ctx), chatID, keepThrough, deletedRows, plans); err != nil {
 			return errors.Join(runErr, err)
 		}
 	}
@@ -563,9 +496,9 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 }
 
 // restoreReplacedRows re-inserts the rows a regenerate deleted, verbatim, when
-// the run committed nothing after keepThrough, and rebinds their candidate
-// stages. It is a no-op when any replacement row committed.
-func (m *Manager) restoreReplacedRows(ctx context.Context, chatID, keepThrough string, rows []Row, stages []stageState, plans []StagePlan) error {
+// the run committed nothing after keepThrough. It is a no-op when any
+// replacement row committed.
+func (m *Manager) restoreReplacedRows(ctx context.Context, chatID, keepThrough string, rows []Row, plans []StagePlan) error {
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
 		return err
@@ -591,8 +524,7 @@ func (m *Manager) restoreReplacedRows(ctx context.Context, chatID, keepThrough s
 	if err != nil || !restored {
 		return err
 	}
-	m.dropPlannedUncommittedStages(chatID, plans)
-	m.restoreStages(chatID, stages)
+	m.dropPlannedStages(chatID, plans)
 	sess.Release()
 	// Reordered (not appended): entries rebuilt while the rows were absent must
 	// rebuild again.
@@ -611,8 +543,7 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 	if err != nil {
 		return err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
+	defer sess.Release()
 	runner := m.stageRunner()
 	if runner == nil {
 		return apperr.NotConfigured("stage runner is not configured")
@@ -620,11 +551,6 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return err
 	}
-	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-	if ferr != nil {
-		return ferr
-	}
-	pending = flushed
 	var (
 		boundaryID  string
 		boundaryPos int64
@@ -673,8 +599,6 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 		return err
 	}
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	req := StageRunRequest{
 		ChatID:           chatID,
 		Operation:        "continue",
@@ -686,7 +610,7 @@ func (m *Manager) Continue(ctx context.Context, chatID string) error {
 		Stages:           plans,
 	}
 	if err := runner.RunStages(ctx, req); err != nil {
-		m.dropPlannedUncommittedStages(chatID, plans)
+		m.dropPlannedStages(chatID, plans)
 		return err
 	}
 	return nil

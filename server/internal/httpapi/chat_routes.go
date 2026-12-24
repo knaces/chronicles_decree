@@ -32,16 +32,12 @@ func RegisterChatRoutes(reg *Registry, deps Deps) {
 		"Delete an inclusive row range bounded to one turn", AccessSession, h.deleteChatRowRange)
 	Register[ChatRowMoveRequest, ChatRowResponse](reg, http.MethodPost, "/chats/{id}/rows/{rowID}/move",
 		"Move a row relative to a neighbor row", AccessSession, h.moveChatRow)
+	Register[ChatRowVariantRequest, ChatRowResponse](reg, http.MethodPost, "/chats/{id}/rows/{rowID}/variants/select",
+		"Select one variant of a reply row with revision CAS", AccessSession, h.selectChatRowVariant)
+	Register[ChatRowVariantRequest, ChatRowResponse](reg, http.MethodPost, "/chats/{id}/rows/{rowID}/variants/remove",
+		"Remove one variant of a reply row with revision CAS", AccessSession, h.removeChatRowVariant)
 	Register[ChatBranchRequest, ChatResponse](reg, http.MethodPost, "/chats/{id}/branch",
 		"Create a new chat branching rows through a row", AccessSession, h.branchChat)
-
-	// Turn-overlay stages and candidates (R1 select, R6 remove, flush).
-	Register[ChatStageIndexRequest, ChatStageResponse](reg, http.MethodPost, "/chats/{id}/stages/{stage}/select",
-		"Select an existing stage candidate (R1, non-destructive; flushes the bound row)", AccessSession, h.selectChatStage)
-	Register[ChatStageIndexRequest, ChatStageResponse](reg, http.MethodPost, "/chats/{id}/stages/{stage}/remove",
-		"Remove one stage candidate (R6, non-destructive; flushes the bound row)", AccessSession, h.removeChatStageCandidate)
-	Register[Empty, ChatStagesResponse](reg, http.MethodPost, "/chats/{id}/stages/flush",
-		"Flush pending candidate selection changes and list turn stages", AccessSession, h.flushChatStages)
 
 	// Search.
 	Register[NoRequest, ChatSearchResponse](reg, http.MethodGet, "/chats/{id}/search",

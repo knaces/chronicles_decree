@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Row, TurnVM, VariantGroup } from '@/stores';
+import type { Row, TurnVM } from '@/stores';
 import type { Block, PromptContextResponse } from '@/contracts/wire.generated';
 import {
   turnBlockSummary,
@@ -9,7 +9,6 @@ import {
   turnOverviewRows,
   turnRowMetaRows,
   turnRowViewModels,
-  turnVariantGroupViews,
 } from '../turn-info-helpers';
 
 const TIMESTAMP = Date.parse('2026-01-01T12:00:00.000Z');
@@ -27,27 +26,15 @@ function row(overrides: Partial<Row> & { id: string; position: number }): Row {
     created_at: TIMESTAMP,
     updated_at: TIMESTAMP + 1000,
     revision: 3,
+    variants: [],
+    variant_index: 0,
     ...overrides,
   } as Row;
 }
 
-function group(overrides: Partial<VariantGroup> = {}): VariantGroup {
-  return {
-    key: 'main',
-    stage: 'main',
-    phase: 'reply',
-    origin: '',
-    memberId: null,
-    rowIds: ['a2'],
-    candidates: ['one', 'two', 'three'],
-    selectedIndex: 1,
-    ...overrides,
-  };
-}
-
 function turn(overrides: Partial<TurnVM> = {}): TurnVM {
   const boundary = row({ id: 'b1', position: 1, role: 'user', author: 'Reader' });
-  const reply = row({ id: 'a2', position: 2 });
+  const reply = row({ id: 'a2', position: 2, variants: ['one', 'two', 'three'], variant_index: 1 });
   return {
     key: 'boundary:b1',
     turnOrdinal: 2,
@@ -57,7 +44,6 @@ function turn(overrides: Partial<TurnVM> = {}): TurnVM {
     isTail: false,
     orphan: false,
     liveStages: [],
-    variantGroups: [group()],
     hasLive: false,
     ...overrides,
   };
@@ -195,14 +181,7 @@ describe('turn info overview and row helpers', () => {
   });
 
   it('builds row views with boundary, anchor, badges, and variant selection', () => {
-    const views = turnRowViewModels(
-      turn({
-        variantGroups: [
-          group({ rowIds: ['a2'], selectedIndex: 2, candidates: ['one', 'two', 'three'] }),
-        ],
-      }),
-      'a2',
-    );
+    const views = turnRowViewModels(turn(), 'a2');
     expect(views.map((view) => view.row.id)).toEqual(['b1', 'a2']);
     expect(views[0]).toMatchObject({
       speaker: 'Reader',
@@ -216,54 +195,12 @@ describe('turn info overview and row helpers', () => {
       boundary: false,
       anchored: true,
     });
-    expect(views[1]!.variant).toEqual({ stage: 'main', selected: 3, total: 3 });
+    expect(views[1]!.variant).toEqual({ selected: 2, total: 3 });
 
-    // A row without a variant group reports no variant.
-    const plain = turnRowViewModels(turn({ variantGroups: [] }), '');
+    // A row without alternatives reports no variant.
+    const plain = turnRowViewModels(turn({ rows: [row({ id: 'b1', position: 1 }), row({ id: 'a2', position: 2 })] }), '');
     expect(plain[1]!.variant).toBeNull();
     expect(plain[1]!.anchored).toBe(false);
-  });
-});
-
-describe('turn info variant group helper', () => {
-  it('formats stage, badges, bound rows, candidates, and clamped selection', () => {
-    const groups = turnVariantGroupViews(
-      turn({
-        variantGroups: [
-          group({
-            key: '',
-            stage: 'party:one',
-            phase: 'party',
-            origin: 'party',
-            memberId: 'm1',
-            rowIds: ['p1', 'p2'],
-            candidates: ['a', 'b'],
-            selectedIndex: 9,
-          }),
-          group({
-            key: 'empty',
-            stage: '',
-            phase: '',
-            origin: '',
-            rowIds: [],
-            candidates: [],
-            selectedIndex: -2,
-          }),
-        ],
-      }),
-    );
-    expect(groups).toHaveLength(2);
-    expect(groups[0]).toMatchObject({ key: 'party:one:0', stage: 'party:one' });
-    expect(groups[0]!.badges.map((badge) => badge.label)).toEqual(['party', 'Party', 'Member m1']);
-    expect(groups[0]!.rows.find((entry) => entry.key === 'rows')?.value).toBe('p1, p2');
-    expect(groups[0]!.rows.find((entry) => entry.key === 'candidates')?.value).toBe('2');
-    expect(groups[0]!.rows.find((entry) => entry.key === 'selected')?.value).toBe('2 of 2');
-
-    expect(groups[1]).toMatchObject({ key: 'empty', stage: 'variant' });
-    expect(groups[1]!.badges).toEqual([]);
-    expect(groups[1]!.rows.find((entry) => entry.key === 'rows')?.value).toBe('none');
-    expect(groups[1]!.rows.find((entry) => entry.key === 'candidates')?.value).toBe('0');
-    expect(groups[1]!.rows.find((entry) => entry.key === 'selected')?.value).toBe('none');
   });
 });
 

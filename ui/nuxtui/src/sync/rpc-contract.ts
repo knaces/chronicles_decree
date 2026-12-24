@@ -160,12 +160,11 @@ export const RPC_METHOD_IDS = [
   'rows.delete',
   'rows.deleteRange',
   'rows.move',
+  'rows.variants.remove',
+  'rows.variants.select',
   'rows.update',
   'scroll.shares',
   'search.global',
-  'stages.flush',
-  'stages.remove',
-  'stages.select',
   'uiState.read',
 ] as const;
 

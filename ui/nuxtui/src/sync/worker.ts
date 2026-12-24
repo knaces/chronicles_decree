@@ -1012,9 +1012,8 @@ function maybeReconcileDestructiveJob(
 }
 
 /**
- * Reconcile again once a destructive job is terminal. The server re-announces
- * rows restored after a run that committed nothing, but variant records only
- * travel in the chat snapshot.
+ * Reconcile again once a destructive job is terminal: its deletions have no
+ * events, and the snapshot taken at its start may predate them.
  */
 async function reconcileEndedJob(jobId: string, chatId: string | null): Promise<void> {
   const job = await db.jobs.get(jobId);

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"strings"
@@ -192,84 +193,7 @@ func (h *handlers) chatState(c *Call, _ NoRequest) (ChatStateResponse, error) {
 		Images:      images,
 		Actions:     actions,
 		Jobs:        jobs,
-		Stages:      chatStagesDTO(m.Stages(chatID)),
 	}, nil
-}
-
-func (h *handlers) selectChatStage(c *Call, req ChatStageIndexRequest) (ChatStageResponse, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return ChatStageResponse{}, err
-	}
-	stage, err := chatParam(c, "stage", "stage")
-	if err != nil {
-		return ChatStageResponse{}, err
-	}
-	m, err := chatManagerOf(c)
-	if err != nil {
-		return ChatStageResponse{}, err
-	}
-	st, err := m.SelectCandidate(c.Context, chatID, stage, req.Index)
-	if err != nil {
-		return ChatStageResponse{}, err
-	}
-	return stageResponseAfterFlush(c, m, chatID, st)
-}
-
-func (h *handlers) removeChatStageCandidate(c *Call, req ChatStageIndexRequest) (ChatStageResponse, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return ChatStageResponse{}, err
-	}
-	stage, err := chatParam(c, "stage", "stage")
-	if err != nil {
-		return ChatStageResponse{}, err
-	}
-	m, err := chatManagerOf(c)
-	if err != nil {
-		return ChatStageResponse{}, err
-	}
-	st, err := m.RemoveCandidate(c.Context, chatID, stage, req.Index)
-	if err != nil {
-		return ChatStageResponse{}, err
-	}
-	return stageResponseAfterFlush(c, m, chatID, st)
-}
-
-// stageResponseAfterFlush persists a row-bound candidate selection through
-// the shared selection writer before answering, so HTTP callers see the
-// canonical row revision that matches the selected candidate.
-func stageResponseAfterFlush(c *Call, m *chat.Manager, chatID string, st chat.Stage) (ChatStageResponse, error) {
-	if strings.TrimSpace(st.RowID) == "" {
-		return ChatStageResponse{Stage: chatStageDTO(st)}, nil
-	}
-	if err := m.FlushSelections(c.Context, chatID); err != nil {
-		return ChatStageResponse{}, err
-	}
-	if refreshed, ok := m.StageState(chatID, st.Stage); ok {
-		st = refreshed
-	}
-	row, err := m.GetRow(c.Context, chatID, st.RowID)
-	if err != nil {
-		return ChatStageResponse{}, err
-	}
-	rowDTO := chatRowDTO(row)
-	return ChatStageResponse{Stage: chatStageDTO(st), Row: &rowDTO}, nil
-}
-
-func (h *handlers) flushChatStages(c *Call, _ Empty) (ChatStagesResponse, error) {
-	chatID, err := chatIDParam(c)
-	if err != nil {
-		return ChatStagesResponse{}, err
-	}
-	m, err := chatManagerOf(c)
-	if err != nil {
-		return ChatStagesResponse{}, err
-	}
-	if err := m.FlushSelections(c.Context, chatID); err != nil {
-		return ChatStagesResponse{}, err
-	}
-	return ChatStagesResponse{Stages: chatStagesDTO(m.Stages(chatID))}, nil
 }
 
 func (h *handlers) chatRows(c *Call, _ NoRequest) (ChatRowsResponse, error) {
@@ -323,6 +247,34 @@ func (h *handlers) editChatRow(c *Call, req ChatRowEditRequest) (ChatRowResponse
 		return ChatRowResponse{}, err
 	}
 	row, err := m.EditRow(c.Context, chatID, rowID, req.ExpectedRevision, req.Text)
+	if err != nil {
+		return ChatRowResponse{}, err
+	}
+	return ChatRowResponse{Row: chatRowDTO(row)}, nil
+}
+
+func (h *handlers) selectChatRowVariant(c *Call, req ChatRowVariantRequest) (ChatRowResponse, error) {
+	return changeChatRowVariant(c, req, (*chat.Manager).SelectVariant)
+}
+
+func (h *handlers) removeChatRowVariant(c *Call, req ChatRowVariantRequest) (ChatRowResponse, error) {
+	return changeChatRowVariant(c, req, (*chat.Manager).RemoveVariant)
+}
+
+func changeChatRowVariant(c *Call, req ChatRowVariantRequest, change func(*chat.Manager, context.Context, string, string, int64, int) (chat.Row, error)) (ChatRowResponse, error) {
+	chatID, err := chatIDParam(c)
+	if err != nil {
+		return ChatRowResponse{}, err
+	}
+	rowID, err := chatParam(c, "rowID", "row id")
+	if err != nil {
+		return ChatRowResponse{}, err
+	}
+	m, err := chatManagerOf(c)
+	if err != nil {
+		return ChatRowResponse{}, err
+	}
+	row, err := change(m, c.Context, chatID, rowID, req.ExpectedRevision, req.Index)
 	if err != nil {
 		return ChatRowResponse{}, err
 	}

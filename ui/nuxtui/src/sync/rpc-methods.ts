@@ -341,19 +341,6 @@ async function mirrorSingleRow(row: ChatRow, chatId: string): Promise<ChatRow> {
   return row;
 }
 
-/** Upsert one chat stage in the `chat_stages` mirror record (position/name sorted). */
-async function applyStageMutation(
-  chatId: string,
-  stage: import('../contracts/wire.generated').ChatStage,
-): Promise<void> {
-  const doc = await getRecordDoc<import('../contracts/wire.generated').ChatStage[]>('chat_stages', chatId);
-  const existing = Array.isArray(doc?.data) ? doc.data : [];
-  const next = existing.filter((item) => item.stage !== stage.stage);
-  next.push(stage);
-  next.sort((a, b) => a.position - b.position || (a.stage < b.stage ? -1 : a.stage > b.stage ? 1 : 0));
-  await putRecord('chat_stages', chatId, next);
-}
-
 async function mirrorSingleImage(
   image: ChatImageResponse,
   chatId: string,
@@ -541,19 +528,16 @@ async function refreshChatLorebookBookFromServer(chatId: string, bookId: string)
   await applyChatLorebookDetail(chatId, res);
 }
 
-async function applyStageRoute(
-  routeId: 'chats.stages.select' | 'chats.stages.remove',
+async function applyVariantRoute(
+  routeId: 'chats.rows.variants.select' | 'chats.rows.variants.remove',
   p: Params,
-): Promise<import('../contracts/wire.generated').ChatStage> {
+): Promise<ChatRow> {
   const chatId = reqString(p, 'chatId');
-  const stage = reqString(p, 'stage');
-  const res = await requestRoute<import('../contracts/wire.generated').ChatStageResponse>(routeId, {
-    params: { id: chatId, stage },
+  const res = await requestRoute<ChatRowResponse>(routeId, {
+    params: { id: chatId, rowID: reqString(p, 'rowId') },
     body: reqBody(p),
   });
-  await applyStageMutation(chatId, res.stage);
-  if (res.row) await mirrorSingleRow(res.row, chatId);
-  return res.stage;
+  return mirrorSingleRow(res.row, chatId);
 }
 
 async function applySillyTavernRoute(
@@ -803,6 +787,8 @@ const rpcMethodHandlers = {
         });
         return mirrorSingleRow(res.row, chatId);
       },
+      'rows.variants.select': async (p) => applyVariantRoute('chats.rows.variants.select', p),
+      'rows.variants.remove': async (p) => applyVariantRoute('chats.rows.variants.remove', p),
       'chats.branch': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const res = await requestRoute<import('../contracts/wire.generated').ChatResponse>(
@@ -999,21 +985,6 @@ const rpcMethodHandlers = {
           params: { id: chatId },
           body: reqBody(p),
         });
-      },
-      'stages.select': async (p, ctx) => {
-        return applyStageRoute('chats.stages.select', p);
-      },
-      'stages.remove': async (p, ctx) => {
-        return applyStageRoute('chats.stages.remove', p);
-      },
-      'stages.flush': async (p, ctx) => {
-        const chatId = reqString(p, 'chatId');
-        const res = await requestRoute<import('../contracts/wire.generated').ChatStagesResponse>(
-          'chats.stages.flush',
-          { params: { id: chatId }, body: {} },
-        );
-        await putRecord('chat_stages', chatId, res.stages);
-        return res.stages;
       },
       'chats.lorebooks.list': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');

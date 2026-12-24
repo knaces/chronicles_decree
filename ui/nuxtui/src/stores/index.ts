@@ -375,8 +375,8 @@ export {
   projectTurns,
   searchQueryParams,
   stepGreetingIndex,
+  rowVariants,
   stepVariantIndex,
-  variantsForRow,
   buildContinuePayload,
   buildGenerateReplyPayload,
   buildPartyPayload,
@@ -407,7 +407,6 @@ export type {
   TailState,
   TurnAnchor,
   TurnVM,
-  VariantGroup,
 } from './chat-core';
 
 export {

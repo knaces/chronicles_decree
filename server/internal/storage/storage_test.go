@@ -53,7 +53,7 @@ func TestOpenBaselineAndReopen(t *testing.T) {
 		Profile: {"api_config", "character_sheet", "chat", "connection", "entity_media", "lorebook", "lorebook_entry", "owner_action", "profile_config", "promptbook_entry", "quick_reply", "schema_migration", "secret", "seed_marker", "seed_provenance", "ui_state", "ui_state_event", "ui_state_feed", "universe"},
 		Chat:    {"chat_action", "chat_image", "chat_lorebook", "chat_lorebook_entry", "chat_row", "chat_row_fts", "chat_row_fts_config", "chat_row_fts_content", "chat_row_fts_data", "chat_row_fts_docsize", "chat_row_fts_idx", "chat_settings", "compression_lease", "extension_store", "party_member", "party_state", "schema_migration", "starred_note"},
 	}
-	wantMaxVersion := map[Tier]int64{System: 4, Profile: 6, Chat: 3}
+	wantMaxVersion := map[Tier]int64{System: 4, Profile: 6, Chat: 4}
 	for tier, expected := range want {
 		t.Run(string(tier), func(t *testing.T) {
 			// Nested path verifies parent directory creation.
@@ -902,7 +902,7 @@ func TestSchemaSQL(t *testing.T) {
 		}
 	}
 	chat := SchemaSQL(Chat)
-	if len(chat) != 3 || !strings.Contains(chat[0], "schema_migration") || strings.Contains(chat[0], "CREATE TABLE account") {
+	if len(chat) != 4 || !strings.Contains(chat[0], "schema_migration") || strings.Contains(chat[0], "CREATE TABLE account") {
 		t.Fatalf("Chat baseline = %v", chat)
 	}
 	for _, want := range []string{"chat_settings", "chat_row", "compression_lease", "chat_lorebook", "chat_lorebook_entry", "starred_note", "party_state", "party_member", "extension_store"} {
@@ -922,6 +922,9 @@ func TestSchemaSQL(t *testing.T) {
 		if !strings.Contains(chat[2], "CREATE TABLE "+want) {
 			t.Errorf("Chat migration 3 missing table %s", want)
 		}
+	}
+	if !strings.Contains(chat[3], "ADD COLUMN variants_json") || !strings.Contains(chat[3], "ADD COLUMN variant_index") {
+		t.Errorf("Chat migration 4 = %s", chat[3])
 	}
 	for _, want := range []string{
 		"CREATE INDEX idx_chat_action_state_seq ON chat_action(state, seq)",

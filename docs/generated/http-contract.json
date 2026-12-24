@@ -1550,6 +1550,40 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/chats/{id}/rows/{rowID}/variants/remove",
+      "access": "session",
+      "summary": "Remove one variant of a reply row with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ChatRowVariantRequest",
+        "shape": "ChatRowVariantRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatRowResponse",
+        "shape": "ChatRowResponse"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/chats/{id}/rows/{rowID}/variants/select",
+      "access": "session",
+      "summary": "Select one variant of a reply row with revision CAS",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "ChatRowVariantRequest",
+        "shape": "ChatRowVariantRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "ChatRowResponse",
+        "shape": "ChatRowResponse"
+      }
+    },
+    {
       "method": "GET",
       "path": "/chats/{id}/search",
       "access": "session",
@@ -1598,57 +1632,6 @@
         "kind": "json",
         "type": "ChatSettingsResponse",
         "shape": "ChatSettingsResponse"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/chats/{id}/stages/flush",
-      "access": "session",
-      "summary": "Flush pending candidate selection changes and list turn stages",
-      "stream": false,
-      "request": {
-        "kind": "empty",
-        "type": "Empty",
-        "shape": null
-      },
-      "response": {
-        "kind": "json",
-        "type": "ChatStagesResponse",
-        "shape": "ChatStagesResponse"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/chats/{id}/stages/{stage}/remove",
-      "access": "session",
-      "summary": "Remove one stage candidate (R6, non-destructive; flushes the bound row)",
-      "stream": false,
-      "request": {
-        "kind": "json",
-        "type": "ChatStageIndexRequest",
-        "shape": "ChatStageIndexRequest"
-      },
-      "response": {
-        "kind": "json",
-        "type": "ChatStageResponse",
-        "shape": "ChatStageResponse"
-      }
-    },
-    {
-      "method": "POST",
-      "path": "/chats/{id}/stages/{stage}/select",
-      "access": "session",
-      "summary": "Select an existing stage candidate (R1, non-destructive; flushes the bound row)",
-      "stream": false,
-      "request": {
-        "kind": "json",
-        "type": "ChatStageIndexRequest",
-        "shape": "ChatStageIndexRequest"
-      },
-      "response": {
-        "kind": "json",
-        "type": "ChatStageResponse",
-        "shape": "ChatStageResponse"
       }
     },
     {
@@ -4964,6 +4947,20 @@
           "type": "int64",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "variant_index",
+          "go": "VariantIndex",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "variants",
+          "go": "Variants",
+          "type": "[]string",
+          "required": true,
+          "nested": []
         }
       ]
     },
@@ -5072,6 +5069,26 @@
           "nested": [
             "ChatRow"
           ]
+        }
+      ]
+    },
+    "ChatRowVariantRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "expected_revision",
+          "go": "ExpectedRevision",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "index",
+          "go": "Index",
+          "type": "int",
+          "required": true,
+          "nested": []
         }
       ]
     },
@@ -5203,113 +5220,6 @@
         }
       ]
     },
-    "ChatStage": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "candidates",
-          "go": "Candidates",
-          "type": "[]string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "dirty",
-          "go": "Dirty",
-          "type": "bool",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "position",
-          "go": "Position",
-          "type": "int64",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "row_id",
-          "go": "RowID",
-          "type": "string",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "row_revision",
-          "go": "RowRevision",
-          "type": "int64",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "selected",
-          "go": "Selected",
-          "type": "int",
-          "required": true,
-          "nested": []
-        },
-        {
-          "json": "stage",
-          "go": "Stage",
-          "type": "string",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
-    "ChatStageIndexRequest": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "index",
-          "go": "Index",
-          "type": "int",
-          "required": true,
-          "nested": []
-        }
-      ]
-    },
-    "ChatStageResponse": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "row",
-          "go": "Row",
-          "type": "*ChatRow",
-          "required": false,
-          "nested": [
-            "ChatRow"
-          ]
-        },
-        {
-          "json": "stage",
-          "go": "Stage",
-          "type": "ChatStage",
-          "required": true,
-          "nested": [
-            "ChatStage"
-          ]
-        }
-      ]
-    },
-    "ChatStagesResponse": {
-      "custom": false,
-      "empty": false,
-      "fields": [
-        {
-          "json": "stages",
-          "go": "Stages",
-          "type": "[]ChatStage",
-          "required": true,
-          "nested": [
-            "ChatStage"
-          ]
-        }
-      ]
-    },
     "ChatStateResponse": {
       "custom": false,
       "empty": false,
@@ -5373,15 +5283,6 @@
           "required": true,
           "nested": [
             "ChatSettings"
-          ]
-        },
-        {
-          "json": "stages",
-          "go": "Stages",
-          "type": "[]ChatStage",
-          "required": true,
-          "nested": [
-            "ChatStage"
           ]
         }
       ]

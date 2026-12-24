@@ -34,9 +34,13 @@ type ChatRow struct {
 	Origin      string      `json:"origin"`
 	Meta        ChatRowMeta `json:"meta"`
 	TurnOrdinal int         `json:"turn_ordinal"`
-	CreatedAt   int64       `json:"created_at"`
-	UpdatedAt   int64       `json:"updated_at"`
-	Revision    int64       `json:"revision"`
+	// Variants are all texts of a reply with alternatives (empty otherwise);
+	// variants[variant_index] equals text.
+	Variants     []string `json:"variants"`
+	VariantIndex int      `json:"variant_index"`
+	CreatedAt    int64    `json:"created_at"`
+	UpdatedAt    int64    `json:"updated_at"`
+	Revision     int64    `json:"revision"`
 }
 
 // ChatSettings is the sparse chat settings aggregate view.
@@ -117,6 +121,13 @@ type ChatDeleteRequest struct {
 type ChatRowEditRequest struct {
 	ExpectedRevision int64  `json:"expected_revision"`
 	Text             string `json:"text"`
+}
+
+// ChatRowVariantRequest is POST /chats/{id}/rows/{rowID}/variants/select and
+// remove.
+type ChatRowVariantRequest struct {
+	ExpectedRevision int64 `json:"expected_revision"`
+	Index            int   `json:"index"`
 }
 
 // ChatRowDeleteRequest is DELETE /chats/{id}/rows/{rowID}.
@@ -254,36 +265,6 @@ type ChatImageResponse struct {
 	Revision     int64   `json:"revision"`
 }
 
-// ChatStage is one in-memory turn-overlay stage slot projection: reservation
-// position, bound row, memory-only candidate alternatives, and selection.
-type ChatStage struct {
-	Stage       string   `json:"stage"`
-	Position    int64    `json:"position"`
-	RowID       string   `json:"row_id"`
-	RowRevision int64    `json:"row_revision"`
-	Candidates  []string `json:"candidates"`
-	Selected    int      `json:"selected"`
-	Dirty       bool     `json:"dirty"`
-}
-
-// ChatStageIndexRequest is POST /chats/{id}/stages/{stage}/select and remove.
-type ChatStageIndexRequest struct {
-	Index int `json:"index"`
-}
-
-// ChatStageResponse is the select/remove response carrying the updated stage
-// and, when the stage is bound to a row, the flushed canonical row.
-type ChatStageResponse struct {
-	Stage ChatStage `json:"stage"`
-	Row   *ChatRow  `json:"row,omitempty"`
-}
-
-// ChatStagesResponse is POST /chats/{id}/stages/flush: every overlay stage for
-// the chat after pending selection flushes committed.
-type ChatStagesResponse struct {
-	Stages []ChatStage `json:"stages"`
-}
-
 // ChatStateResponse is GET /chats/{id}/state.
 type ChatStateResponse struct {
 	Chat        Chat                `json:"chat"`
@@ -293,7 +274,6 @@ type ChatStateResponse struct {
 	Images      []ChatImageResponse `json:"images"`
 	Actions     []ActionResponse    `json:"actions"`
 	Jobs        []JobResponse       `json:"jobs"`
-	Stages      []ChatStage         `json:"stages"`
 }
 
 // ChatRowsResponse is GET /chats/{id}/rows.
@@ -364,19 +344,21 @@ func chatListDTO(list []chat.Chat) []Chat {
 
 func chatRowDTO(r chat.Row) ChatRow {
 	return ChatRow{
-		ID:          r.ID,
-		Position:    r.Position,
-		Parent:      r.Parent,
-		Role:        r.Role,
-		Author:      r.Author,
-		MemberID:    r.MemberID,
-		Text:        r.Text,
-		Origin:      r.Origin,
-		Meta:        ChatRowMeta{Phase: r.Meta.Phase, JobID: r.Meta.JobID},
-		TurnOrdinal: r.TurnOrdinal,
-		CreatedAt:   r.CreatedAt,
-		UpdatedAt:   r.UpdatedAt,
-		Revision:    r.Revision,
+		ID:           r.ID,
+		Position:     r.Position,
+		Parent:       r.Parent,
+		Role:         r.Role,
+		Author:       r.Author,
+		MemberID:     r.MemberID,
+		Text:         r.Text,
+		Origin:       r.Origin,
+		Meta:         ChatRowMeta{Phase: r.Meta.Phase, JobID: r.Meta.JobID},
+		TurnOrdinal:  r.TurnOrdinal,
+		Variants:     append([]string{}, r.Variants...),
+		VariantIndex: r.VariantIndex,
+		CreatedAt:    r.CreatedAt,
+		UpdatedAt:    r.UpdatedAt,
+		Revision:     r.Revision,
 	}
 }
 
@@ -394,32 +376,6 @@ func chatSettingsDTO(s chat.Settings) ChatSettings {
 		values = map[string]any{}
 	}
 	return ChatSettings{Values: values, Revision: s.Revision, UpdatedAt: s.UpdatedAt}
-}
-
-func chatStageDTO(st chat.Stage) ChatStage {
-	candidates := st.Candidates
-	if candidates == nil {
-		candidates = []string{}
-	} else {
-		candidates = append([]string(nil), candidates...)
-	}
-	return ChatStage{
-		Stage:       st.Stage,
-		Position:    st.Position,
-		RowID:       st.RowID,
-		RowRevision: st.RowRevision,
-		Candidates:  candidates,
-		Selected:    st.Selected,
-		Dirty:       st.Dirty,
-	}
-}
-
-func chatStagesDTO(stages []chat.Stage) []ChatStage {
-	out := make([]ChatStage, 0, len(stages))
-	for _, st := range stages {
-		out = append(out, chatStageDTO(st))
-	}
-	return out
 }
 
 func chatSearchHitsDTO(hits []chat.SearchHit) []ChatSearchHit {

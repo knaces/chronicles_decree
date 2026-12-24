@@ -49,13 +49,12 @@ import type {
   ChatRowDeleteRangeRequestStrict,
   ChatRowDeleteRequestStrict,
   ChatRowEditRequestStrict,
+  ChatRowVariantRequestStrict,
   ChatRowMoveRequestStrict,
   ChatRowsResponse,
   ChatSearchResponse,
   ChatSettings,
   ChatSettingsPatchRequestStrict,
-  ChatStage,
-  ChatStageIndexRequestStrict,
   ChatStateResponse,
   ChatUpdateRequestStrict,
   CommandsResult,
@@ -738,6 +737,16 @@ const chatsApi = {
     rowId: string,
     body: ChatRowMoveRequestStrict,
   ): Promise<ChatRow> => rpc('rows.move', { chatId, rowId, body }),
+  selectVariant: (
+    chatId: string,
+    rowId: string,
+    body: ChatRowVariantRequestStrict,
+  ): Promise<ChatRow> => rpc('rows.variants.select', { chatId, rowId, body }),
+  removeVariant: (
+    chatId: string,
+    rowId: string,
+    body: ChatRowVariantRequestStrict,
+  ): Promise<ChatRow> => rpc('rows.variants.remove', { chatId, rowId, body }),
   branch: (chatId: string, body: ChatBranchRequestStrict): Promise<Chat> =>
     rpc('chats.branch', { chatId, body }),
   search: (
@@ -788,17 +797,6 @@ const chatsApi = {
   // Direct fire-and-forget presence intent (204); never queued in the outbox.
   cacheIntent: (chatId: string, body: CacheIntentRequestStrict): Promise<void> =>
     rpc<void>('chats.cacheIntent', { chatId, body }),
-  selectStage: (
-    chatId: string,
-    stage: string,
-    body: ChatStageIndexRequestStrict,
-  ): Promise<ChatStage> => rpc('stages.select', { chatId, stage, body }),
-  removeStageCandidate: (
-    chatId: string,
-    stage: string,
-    body: ChatStageIndexRequestStrict,
-  ): Promise<ChatStage> => rpc('stages.remove', { chatId, stage, body }),
-  flushStages: (chatId: string): Promise<ChatStage[]> => rpc('stages.flush', { chatId }),
   updateImage: (
     chatId: string,
     imageId: string,
@@ -1474,7 +1472,6 @@ export type {
   ChatImagesResponse,
   ChatRowsResponse,
   ChatSettings,
-  ChatStage,
   ChatStateResponse,
   ChatExtensionsResponse,
   ChatListResponse,

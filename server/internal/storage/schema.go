@@ -685,6 +685,15 @@ var tierMigrations = map[Tier][]migration{
 				createChatImageVariantIndex,
 			},
 		},
+		{
+			// Reply variants belong to their row: every text in generation order
+			// (empty when there is only one) and the selected index.
+			version: 4,
+			statements: []string{
+				`ALTER TABLE chat_row ADD COLUMN variants_json TEXT NOT NULL DEFAULT '[]'`,
+				`ALTER TABLE chat_row ADD COLUMN variant_index INTEGER NOT NULL DEFAULT 0`,
+			},
+		},
 	},
 }
 

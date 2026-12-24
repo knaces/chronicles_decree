@@ -69,6 +69,5 @@ func (m *Manager) RefreshGreetingTx(ctx context.Context, tx storage.Tx, apply fu
 	if err != nil || row.Text != before || after == before {
 		return err
 	}
-	_, err = m.editRowTx(ctx, tx, row.ID, row.Revision, after, m.nowMs())
-	return err
+	return m.editRowTx(ctx, tx, row.ID, row.Revision, after, m.nowMs())
 }

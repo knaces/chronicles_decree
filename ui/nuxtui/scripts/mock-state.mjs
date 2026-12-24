@@ -702,6 +702,8 @@ function makeSeedState({ emptyAccounts = false } = {}) {
     origin: fields.origin ?? '',
     meta: fields.meta ?? {},
     turn_ordinal: fields.turn_ordinal ?? 0,
+    variants: [],
+    variant_index: 0,
     created_at: ts(),
     updated_at: ts(),
     revision: 1,

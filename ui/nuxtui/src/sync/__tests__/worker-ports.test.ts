@@ -263,6 +263,8 @@ describe('worker port protocol', () => {
       text: 'gone',
       origin: '',
       meta: {},
+      variants: [],
+      variant_index: 0,
       turn_ordinal: 1,
       created_at: 1,
       updated_at: 1,

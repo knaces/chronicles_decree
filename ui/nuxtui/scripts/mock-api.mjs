@@ -98,7 +98,6 @@ import {
   chatDto,
   chatRowDto,
   chatSettingsDto,
-  stageDto,
   partyDto,
   partyMemberDto,
   chatImageDto,
@@ -5968,7 +5967,6 @@ function chatStateView(chat, limitRaw) {
     images: images.map(chatImageDto),
     actions: activeActionsForOwner(owner),
     jobs: runningJobsForOwner(owner),
-    stages: (chat.stages ?? []).map(stageDto),
   };
 }
 
@@ -6238,7 +6236,6 @@ handlers['chats.create'] = (ctx) => {
     },
     rows: [],
     images: [],
-    stages: [],
     party: {
       user: { name: userName, character_id: personaId },
       members,
@@ -6303,90 +6300,6 @@ handlers['chats.state'] = (ctx) => {
   return ok(chatStateView(chat, ctx.query.get('limit')));
 };
 
-function stageForChat(chat, ctx) {
-  throwLiveActionConflict(chat.id);
-  const stageName = chatParam(ctx, 'stage', 'stage');
-  const list = Array.isArray(chat.stages) ? chat.stages : [];
-  const st = list.find((item) => item.stage === stageName);
-  if (!st) throw notFound('stage not found');
-  return st;
-}
-
-function stageMutationResponse(chat, st) {
-  const out = { stage: stageDto(st) };
-  if (st.row_id) {
-    const row = findRow(chat, st.row_id);
-    if (row) out.row = chatRowDto(row);
-  }
-  return ok(out);
-}
-
-handlers['chats.stages.select'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  const st = stageForChat(chat, ctx);
-  const index = ctx.body.index;
-  if (!Number.isInteger(index) || index < 0) {
-    throw bad('invalid stage selection', 'candidate index must be >= 0');
-  }
-  if (index >= st.candidates.length) {
-    throw bad('invalid stage selection', 'candidate index out of range');
-  }
-  st.selected = index;
-  if (st.row_id) {
-    const row = findRow(chat, st.row_id);
-    if (row) {
-      row.text = st.candidates[index];
-      row.updated_at = tick();
-      row.revision += 1;
-      st.row_revision = row.revision;
-      st.dirty = false;
-      touchChat(chat);
-    }
-  }
-  return stageMutationResponse(chat, st);
-};
-
-handlers['chats.stages.remove'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  const st = stageForChat(chat, ctx);
-  const index = ctx.body.index;
-  if (!Number.isInteger(index) || index < 0) {
-    throw bad('invalid stage candidate removal', 'candidate index must be >= 0');
-  }
-  if (index >= st.candidates.length) {
-    throw bad('invalid stage candidate removal', 'candidate index out of range');
-  }
-  const oldSelected = st.selected;
-  const oldText = st.candidates[oldSelected] ?? '';
-  st.candidates.splice(index, 1);
-  if (st.candidates.length === 0) {
-    st.selected = -1;
-    st.dirty = false;
-  } else if (oldSelected === index) {
-    st.selected = index >= st.candidates.length ? st.candidates.length - 1 : index;
-  } else if (oldSelected > index) {
-    st.selected = oldSelected - 1;
-  }
-  const selectedText = st.selected >= 0 ? st.candidates[st.selected] : '';
-  if (st.row_id && st.selected >= 0 && selectedText !== oldText) {
-    const row = findRow(chat, st.row_id);
-    if (row) {
-      row.text = selectedText;
-      row.updated_at = tick();
-      row.revision += 1;
-      st.row_revision = row.revision;
-      st.dirty = false;
-      touchChat(chat);
-    }
-  }
-  return stageMutationResponse(chat, st);
-};
-
-handlers['chats.stages.flush'] = (ctx) => {
-  const chat = requireChat(ctx.params.id);
-  return ok({ stages: (chat.stages ?? []).map(stageDto) });
-};
-
 handlers['chats.rows.list'] = (ctx) => {
   const chat = requireChat(ctx.params.id);
   const before = beforePositionQuery(ctx);
@@ -6403,7 +6316,12 @@ handlers['chats.rows.update'] = (ctx) => {
   if (ctx.body.expected_revision !== row.revision) {
     throw conflict('chat row revision conflict', chatRowDto(row));
   }
-  row.text = ctx.body.text;
+  if (row.variants?.length) row.variants[row.variant_index] = ctx.body.text;
+  return writeRowText(chat, row, ctx.body.text);
+};
+
+function writeRowText(chat, row, text) {
+  row.text = text;
   row._summary = '';
   row._compressed_text = '';
   row._compressed_at = 0;
@@ -6413,7 +6331,42 @@ handlers['chats.rows.update'] = (ctx) => {
   touchChat(chat);
   deriveChatRows(chat);
   return ok({ row: chatRowDto(row) });
-};
+}
+
+function changeRowVariant(ctx, change) {
+  const chat = requireChat(ctx.params.id);
+  const row = findRow(chat, chatParamsRow(ctx));
+  if (!row) throw notFound('chat row not found');
+  throwLiveActionConflict(chat.id);
+  if (ctx.body.expected_revision !== row.revision) {
+    throw conflict('chat row revision conflict', chatRowDto(row));
+  }
+  const { index } = ctx.body;
+  const variants = row.variants ?? [];
+  if (!Number.isInteger(index) || index < 0 || index >= variants.length) {
+    throw bad('invalid variant', 'variant index out of range');
+  }
+  change(row, index);
+  const text = row.variants[row.variant_index];
+  if (row.variants.length < 2) {
+    row.variants = [];
+    row.variant_index = 0;
+  }
+  return writeRowText(chat, row, text);
+}
+
+handlers['chats.rows.variants.select'] = (ctx) =>
+  changeRowVariant(ctx, (row, index) => {
+    row.variant_index = index;
+  });
+
+handlers['chats.rows.variants.remove'] = (ctx) =>
+  changeRowVariant(ctx, (row, index) => {
+    row.variants.splice(index, 1);
+    if (row.variant_index > index || row.variant_index >= row.variants.length) {
+      row.variant_index -= 1;
+    }
+  });
 
 function chatParamsRow(ctx) {
   return chatParam(ctx, 'rowID', 'row id');

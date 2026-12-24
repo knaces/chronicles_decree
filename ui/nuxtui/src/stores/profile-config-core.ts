@@ -266,6 +266,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     help: 'Character sheet ID used for the user row on chat create.',
   },
   {
+    path: 'prompting.scene.action_writer_enabled',
+    tab: 'defaults',
+    section: 'Scene prompt',
+    label: 'Send action writer instruction',
+    control: 'boolean',
+    help: 'Off by default. Adds the instruction below to each reply prompt so the model can write turn summaries with /db commands.',
+  },
+  {
     path: 'prompting.scene.action_writer',
     tab: 'defaults',
     section: 'Scene prompt',

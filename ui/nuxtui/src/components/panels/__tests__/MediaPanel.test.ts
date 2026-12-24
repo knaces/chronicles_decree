@@ -148,7 +148,6 @@ function makeTurns(): TurnVM[] {
       isTail: false,
       orphan: false,
       liveStages: [],
-      variantGroups: [],
       hasLive: false,
     },
     {
@@ -160,7 +159,6 @@ function makeTurns(): TurnVM[] {
       isTail: true,
       orphan: false,
       liveStages: [],
-      variantGroups: [],
       hasLive: false,
     },
   ];

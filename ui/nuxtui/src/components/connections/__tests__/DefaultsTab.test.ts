@@ -44,6 +44,7 @@ const BASE_CONFIG = {
     promptbook: ['pb1'],
     lorebook: ['lb1'],
     scene: {
+      action_writer_enabled: false,
       action_writer: 'write scene',
       image_model: 'img-model',
       final_instruction: 'old final',
@@ -71,6 +72,7 @@ const BASE_EFFECTIVE = {
     promptbook: ['pb1'],
     lorebook: ['lb1'],
     scene: {
+      action_writer_enabled: false,
       action_writer: 'Shipped writer',
       image_model: 'Shipped image model',
       final_instruction: 'Shipped final',
@@ -104,6 +106,7 @@ const BASE_EFFECTIVE = {
 const BASE_PROVENANCE = [
   { path: 'chat.connection_id', status: 'edited' },
   { path: 'prompting.scene.final_instruction', status: 'edited' },
+  { path: 'prompting.scene.action_writer_enabled', status: 'seeded' },
   { path: 'prompting.scene.action_writer', status: 'seeded' },
   { path: 'prompting.scene.image_model', status: 'missing' },
 ];
@@ -229,6 +232,7 @@ describe('DefaultsTab', () => {
       'guided.character.template',
       'guided.character.schema',
       'party.user_character_id',
+      'prompting.scene.action_writer_enabled',
       'prompting.scene.action_writer',
       'prompting.scene.image_model',
       'prompting.scene.final_instruction',

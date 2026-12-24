@@ -77,6 +77,21 @@ func TestInternalPromptProfilePiecesAndLoreSources(t *testing.T) {
 		t.Fatalf("Snapshot: %v", err)
 	}
 
+	// The /db command instruction ships off; one switch adds the shipped text.
+	if snap.ActionWriter != "" {
+		t.Fatalf("ActionWriter = %q, want off by default", snap.ActionWriter)
+	}
+	profile, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("Profile.Get: %v", err)
+	}
+	if _, err := sp.Profile.Patch(ctx, profile.Revision, map[string]any{"prompting.scene.action_writer_enabled": true}, nil); err != nil {
+		t.Fatalf("enable action writer: %v", err)
+	}
+	if snap, err = sp.promptSource.Snapshot(ctx, created.ID); err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+
 	// Scene prompt pieces map from effective profile defaults.
 	if !strings.Contains(snap.ActionWriter, "/db chat turn") || !strings.Contains(snap.ActionWriter, "<db>") {
 		t.Fatalf("ActionWriter not translated to /db chat turn syntax: %q", snap.ActionWriter)

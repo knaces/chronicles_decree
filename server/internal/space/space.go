@@ -162,8 +162,8 @@ func (s *Space) CachePresenceActive(chatID string) bool {
 // Close closes the cache keeper first (canceling in-flight keepalive
 // evaluations), then the compression worker (stopping its wake subscriber and
 // canceling/joining any scan before chat storage closes), then closes the
-// generation manager (canceling jobs and waiting for workers), then flushes
-// and closes the chat manager (while the notify bus is still live), stops and
+// generation manager (canceling jobs and waiting for workers), then closes
+// the chat manager, stops and
 // joins the per-space scroll change subscriber, closes the notify bus and chat
 // store, then the profile DB handle (checkpointing the WAL). It is idempotent.
 func (s *Space) Close() error {

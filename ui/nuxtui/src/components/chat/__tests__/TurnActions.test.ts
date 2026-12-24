@@ -73,6 +73,8 @@ function makeRow(overrides: Partial<Row> & { id: string; position: number }): Ro
     origin: '',
     meta: { phase: 'reply' },
     turn_ordinal: 1,
+    variants: [],
+    variant_index: 0,
     created_at: TIMESTAMP,
     updated_at: TIMESTAMP,
     revision: 1,
@@ -89,7 +91,6 @@ function makeTurn(overrides: Partial<TurnVM> & { key: string }): TurnVM {
     isTail: true,
     orphan: false,
     liveStages: [],
-    variantGroups: [],
     hasLive: false,
     ...overrides,
   };

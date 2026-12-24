@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"net/http"
+	"reflect"
 	"testing"
 
 	"chronicles-decree/server/internal/character"
@@ -111,7 +112,7 @@ func TestGenerationE2ESuppressedPhaseOutputRunsCommands(t *testing.T) {
 }
 
 // A regenerate that commits nothing leaves the chat exactly as it was,
-// including the swipe candidates, and re-announces the rows to the stream.
+// including the reply variants, and re-announces the rows to the stream.
 func TestGenerationE2ERegenerateWithoutCommitRestoresReply(t *testing.T) {
 	f := newE2EFixture(t)
 	chatID := f.newChat(t, "Regenerate Restore")
@@ -132,16 +133,15 @@ func TestGenerationE2ERegenerateWithoutCommitRestoresReply(t *testing.T) {
 			t.Fatalf("last frame = %s, want %s", last, terminal)
 		}
 		after := f.dbRows(t, chatID)
-		if len(after) != 2 || after[1] != before[1] {
+		if len(after) != 2 || !reflect.DeepEqual(after[1], before[1]) {
 			t.Fatalf("rows = %+v, want restored %+v", after, before)
 		}
 		commits := e2eCommitRows(t, frames)
 		if len(commits) != 1 || commits[0].ID != before[1].ID {
 			t.Fatalf("commits = %+v, want restored reply re-announced", commits)
 		}
-		stages := f.httpState(t, chatID).Stages
-		if len(stages) != 1 || stages[0].RowID != before[1].ID || len(stages[0].Candidates) != 2 || stages[0].Selected != 1 {
-			t.Fatalf("stages = %+v, want both candidates bound to the restored row", stages)
+		if row := f.httpState(t, chatID).Rows[1]; len(row.Variants) != 2 || row.VariantIndex != 1 {
+			t.Fatalf("restored row = %+v, want both variants", row)
 		}
 	}
 

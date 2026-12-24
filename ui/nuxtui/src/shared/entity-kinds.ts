@@ -53,7 +53,6 @@ export const WIRE_RECORD_KINDS = [
   'models',
   'chat_extensions',
   'chat_actions',
-  'chat_stages',
   'chat_lorebook',
   'chat_lorebook_entry',
   'party',

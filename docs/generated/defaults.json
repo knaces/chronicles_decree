@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "3dd4f9c7e061cff9c22a77ee177ccc2752f38994e2b212bbc6cdfe2072d4aaad",
+  "catalog_hash": "4106c9a70ae92b9a07bb13c19be59a8390f925109d7528cc36567824c83de801",
   "catalogs": [
     {
       "id": "app",
@@ -341,7 +341,7 @@
     },
     {
       "id": "profile",
-      "version": "10",
+      "version": "11",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -868,6 +868,9 @@
                   "action_writer": {
                     "type": "string"
                   },
+                  "action_writer_enabled": {
+                    "type": "boolean"
+                  },
                   "continue_instruction": {
                     "type": "string"
                   },
@@ -1079,6 +1082,7 @@
           },
           "scene": {
             "action_writer": "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe|user|party|\u003cmemberId\u003e, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe|party|\u003cmemberId\u003e, or of the reply holding the command for self; /compress \u003cturnID\u003e \u003ctext\u003e writes compressed text. Text must be last; whitespace is normalized.",
+            "action_writer_enabled": false,
             "continue_instruction": "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]",
             "final_instruction": "Before generating any response, you MUST open a \u003cpreplan\u003e block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.\n\nUse this exact format:\n\u003cpreplan\u003e\nLOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer\n\u003c/preplan\u003e\nCRITICAL: The \u003cpreplan\u003e block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.\n",
             "final_role": "system",
@@ -2434,6 +2438,9 @@
               "action_writer": {
                 "type": "string"
               },
+              "action_writer_enabled": {
+                "type": "boolean"
+              },
               "continue_instruction": {
                 "type": "string"
               },
@@ -2984,6 +2991,7 @@
       },
       "scene": {
         "action_writer": "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe|user|party|\u003cmemberId\u003e, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe|party|\u003cmemberId\u003e, or of the reply holding the command for self; /compress \u003cturnID\u003e \u003ctext\u003e writes compressed text. Text must be last; whitespace is normalized.",
+        "action_writer_enabled": false,
         "continue_instruction": "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]",
         "final_instruction": "Before generating any response, you MUST open a \u003cpreplan\u003e block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.\n\nUse this exact format:\n\u003cpreplan\u003e\nLOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer\n\u003c/preplan\u003e\nCRITICAL: The \u003cpreplan\u003e block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.\n",
         "final_role": "system",
@@ -3046,7 +3054,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "10",
+      "version": "11",
       "values": {
         "connection_id": ""
       },
@@ -3062,7 +3070,7 @@
     },
     {
       "id": "compression",
-      "version": "10",
+      "version": "11",
       "values": {
         "engines": [
           {
@@ -3134,7 +3142,7 @@
     },
     {
       "id": "generation",
-      "version": "10",
+      "version": "11",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -3213,7 +3221,7 @@
     },
     {
       "id": "guided",
-      "version": "10",
+      "version": "11",
       "values": {
         "character": {
           "schema": "",
@@ -3293,7 +3301,7 @@
     },
     {
       "id": "history",
-      "version": "10",
+      "version": "11",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -3325,7 +3333,7 @@
     },
     {
       "id": "image",
-      "version": "10",
+      "version": "11",
       "values": {
         "cfg": 6.5,
         "connection_id": "",
@@ -3375,7 +3383,7 @@
     },
     {
       "id": "party",
-      "version": "10",
+      "version": "11",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -3407,7 +3415,7 @@
     },
     {
       "id": "prompting",
-      "version": "10",
+      "version": "11",
       "values": {
         "image": {
           "focus": "free",
@@ -3477,6 +3485,7 @@
         },
         "scene": {
           "action_writer": "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe|user|party|\u003cmemberId\u003e, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe|party|\u003cmemberId\u003e, or of the reply holding the command for self; /compress \u003cturnID\u003e \u003ctext\u003e writes compressed text. Text must be last; whitespace is normalized.",
+          "action_writer_enabled": false,
           "continue_instruction": "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]",
           "final_instruction": "Before generating any response, you MUST open a \u003cpreplan\u003e block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.\n\nUse this exact format:\n\u003cpreplan\u003e\nLOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer\n\u003c/preplan\u003e\nCRITICAL: The \u003cpreplan\u003e block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.\n",
           "final_role": "system",
@@ -3764,6 +3773,9 @@
             "properties": {
               "action_writer": {
                 "type": "string"
+              },
+              "action_writer_enabled": {
+                "type": "boolean"
               },
               "continue_instruction": {
                 "type": "string"

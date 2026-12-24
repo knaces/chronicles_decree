@@ -153,9 +153,6 @@ func TestContinueSemantics(t *testing.T) {
 		env.appendRow(chat.ID, RowInput{Role: "user", Text: "u", Position: posPtr(0)})
 		env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "a", Position: posPtr(1000), Meta: RowMeta{Phase: "reply"}})
 		runner := &recordingRunner{fn: func(ctx context.Context, req StageRunRequest) error {
-			if _, err := env.mgr.AddStageCandidate(ctx, req.ChatID, "main", "provisional"); err != nil {
-				return err
-			}
 			return errString("provider down")
 		}}
 		env.mgr.SetStageRunner(runner)
@@ -163,7 +160,7 @@ func TestContinueSemantics(t *testing.T) {
 			t.Fatal("Continue with failing runner = nil, want error")
 		}
 		if _, ok := env.mgr.StageState(chat.ID, "main"); ok {
-			t.Fatal("failed continue left candidate-bearing reserved main stage")
+			t.Fatal("failed continue left reserved main stage")
 		}
 		if len(env.rows(chat.ID)) != 2 {
 			t.Fatal("failed continue changed rows")
@@ -434,46 +431,6 @@ func TestRegeneratePrimitives(t *testing.T) {
 		if hits, _ := env.mgr.SearchChat(ctx, fx.chatID, "p1", 0); len(hits) != 0 {
 			t.Fatalf("deleted response still indexed: %+v", hits)
 		}
-
-		// Candidate removal adjusts selection and flushes changed selection.
-		if _, err := env.mgr.BindStageRow(ctx, fx.chatID, "main", fx.a1.ID); err != nil {
-			t.Fatal(err)
-		}
-		for _, text := range []string{"a", "b", "c"} {
-			if _, err := env.mgr.AddStageCandidate(ctx, fx.chatID, "main", text); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if _, err := env.mgr.SelectCandidate(ctx, fx.chatID, "main", 1); err != nil {
-			t.Fatal(err)
-		}
-		if err := env.mgr.FlushSelections(ctx, fx.chatID); err != nil {
-			t.Fatal(err)
-		}
-		if got := env.chatRowInDB(fx.chatID, fx.a1.ID); got.Text != "b" {
-			t.Fatalf("selected text = %q, want b", got.Text)
-		}
-		stage, err := env.mgr.RemoveCandidate(ctx, fx.chatID, "main", 0)
-		if err != nil {
-			t.Fatalf("RemoveCandidate prior: %v", err)
-		}
-		if len(stage.Candidates) != 2 || stage.Candidates[0] != "b" || stage.Candidates[1] != "c" ||
-			stage.Selected != 0 || stage.Dirty {
-			t.Fatalf("after removing prior candidate = %+v", stage)
-		}
-		stage, err = env.mgr.RemoveCandidate(ctx, fx.chatID, "main", 0)
-		if err != nil {
-			t.Fatalf("RemoveCandidate selected: %v", err)
-		}
-		if len(stage.Candidates) != 1 || stage.Candidates[0] != "c" || stage.Selected != 0 || !stage.Dirty {
-			t.Fatalf("after removing selected candidate = %+v", stage)
-		}
-		if err := env.mgr.FlushSelections(ctx, fx.chatID); err != nil {
-			t.Fatal(err)
-		}
-		if got := env.chatRowInDB(fx.chatID, fx.a1.ID); got.Text != "c" {
-			t.Fatalf("row after candidate removal flush = %q, want c", got.Text)
-		}
 	})
 
 	t.Run("live guard and owner bypass on regenerate", func(t *testing.T) {
@@ -563,9 +520,6 @@ func TestRegeneratePrimitives(t *testing.T) {
 			if _, err := env.mgr.ReserveStage(ctx, req.ChatID, "party:group", req.PrimaryPosition+PositionGap); err != nil {
 				return err
 			}
-			if _, err := env.mgr.AddStageCandidate(ctx, req.ChatID, "party:group", "uncommitted party"); err != nil {
-				return err
-			}
 			return errString("party stage failed")
 		}}
 		env.mgr.SetStageRunner(runner)
@@ -579,12 +533,8 @@ func TestRegeneratePrimitives(t *testing.T) {
 		if committedID == "" {
 			t.Fatal("runner did not commit primary row")
 		}
-		mainStage, ok := env.mgr.StageState(fx.chatID, "main")
-		if !ok || mainStage.RowID != committedID || mainStage.RowRevision != 1 {
-			t.Fatalf("committed main stage = %+v ok=%v, want bound to %q", mainStage, ok, committedID)
-		}
 		if _, ok := env.mgr.StageState(fx.chatID, "party:group"); ok {
-			t.Fatal("runner error left candidate-bearing uncommitted party stage")
+			t.Fatal("runner error left uncommitted party stage")
 		}
 		rows := env.rows(fx.chatID)
 		if len(rows) != 2 || rows[0].ID != fx.u1.ID || rows[1].ID != committedID {
@@ -649,7 +599,7 @@ func TestBeginSendSemantics(t *testing.T) {
 			t.Fatalf("rows after BeginSend = %+v", rows)
 		}
 		stage, ok := env.mgr.StageState(chat.ID, "main")
-		if !ok || stage.Position != 1000 || stage.RowID != "" || stage.Selected != -1 || len(stage.Candidates) != 0 {
+		if !ok || stage.Position != 1000 {
 			t.Fatalf("reserved main stage = %+v ok=%v", stage, ok)
 		}
 		if len(runner.requests()) != 0 {
@@ -671,7 +621,7 @@ func TestBeginSendSemantics(t *testing.T) {
 		}
 	})
 
-	t.Run("allocates after existing rows and overlay reservations", func(t *testing.T) {
+	t.Run("allocates after existing rows and stage reservations", func(t *testing.T) {
 		env := newChatEnv(t)
 		chat := env.createChat(CreateInput{Name: "SendAlloc"})
 		env.appendRow(chat.ID, RowInput{Role: "user", Text: "u", Position: posPtr(0)})
@@ -830,22 +780,22 @@ func TestStagePositionConflictDetailShapes(t *testing.T) {
 	if _, err := env.mgr.ReserveStage(ctx, chat.ID, "main", 1500); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := env.mgr.reserveStageOverlay(chat.ID, "other", 1500)
+	_, _, err := env.mgr.reserveStageSlot(chat.ID, "other", 1500)
 	reserved := mustAppErr(t, err, apperr.CodeConflict)
 	if reserved.Message != "stage position already reserved" ||
 		reserved.Details["position"] != int64(1500) || reserved.Details["stage"] != "main" {
 		t.Fatalf("overlay conflict = %+v", reserved)
 	}
 
-	snap, restore, err := env.mgr.reserveStageOverlay(chat.ID, "main", 2500)
-	if err != nil || snap.Stage != "main" || snap.Position != 2500 || snap.Selected != -1 {
+	snap, restore, err := env.mgr.reserveStageSlot(chat.ID, "main", 2500)
+	if err != nil || snap.Stage != "main" || snap.Position != 2500 {
 		t.Fatalf("same-name re-reserve = %+v, %v", snap, err)
 	}
 	restore()
 	if st, ok := env.mgr.StageState(chat.ID, "main"); !ok || st.Position != 1500 {
 		t.Fatalf("restore did not revert prior main reservation: %+v ok=%v", st, ok)
 	}
-	_, restoreNew, err := env.mgr.reserveStageOverlay(chat.ID, "fresh", 3000)
+	_, restoreNew, err := env.mgr.reserveStageSlot(chat.ID, "fresh", 3000)
 	if err != nil {
 		t.Fatalf("fresh reserve: %v", err)
 	}

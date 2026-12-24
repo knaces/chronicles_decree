@@ -333,16 +333,7 @@ describe('worker action-stream lease loss', () => {
     expect(await db.meta.count()).toBe(0);
   });
 
-  it('refreshes variants and restored rows from the snapshot when a destructive job ends', async () => {
-    const stage = {
-      stage: 'main',
-      position: 10,
-      row_id: 'r1',
-      row_revision: 1,
-      candidates: ['first', 'second'],
-      selected: 1,
-      dirty: false,
-    };
+  it('refreshes restored rows from the snapshot when a destructive job ends', async () => {
     let stateCalls = 0;
     const frame = (id: number, event: string, data: unknown) =>
       `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -371,7 +362,6 @@ describe('worker action-stream lease loss', () => {
             makeChatState({
               chat: makeChat({ id: 'c1' }),
               rows: restored ? [makeRow({ id: 'r1' })] : [],
-              stages: restored ? [stage] : [],
               jobs: [],
             }),
           ),
@@ -384,7 +374,6 @@ describe('worker action-stream lease loss', () => {
     await executeStreamAction({ ...actionRow('c1', 1), actionType: 'regenerate' }, stubOutboxCtx);
     await vi.waitFor(async () => {
       expect(await db.rows.toArray()).toHaveLength(1);
-      expect((await db.records.get(['chat_stages', 'c1']))?.data).toEqual([stage]);
     });
     expect(stateCalls).toBe(2);
   });

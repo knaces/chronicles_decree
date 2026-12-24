@@ -28,9 +28,9 @@
 | Row | A settled message in the chat log; identity = id, order = `(position, id)`. |
 | Boundary | A `user` row or greeting row that opens a turn. |
 | Turn | A boundary plus all rows ordered after it until the next boundary; ordinal derived from boundary count. |
-| Current turn / tail | Transient overlay over rows after the last boundary plus live candidates; never holds a user row. |
+| Current turn / tail | Rows after the last boundary plus the reserved positions of running stages; never holds a user row. |
 | Stage | Generation phase in a turn: `main`, `party:<memberId>`, `party:group`, `universe:<n>`. |
-| Candidate | One generated alternative for a stage/message; only the selected one is persisted; live candidates are memory-only. |
+| Variant | One alternative text of a reply, stored on its row; only the selected one is the row text that prompts and search read. |
 | Main slot | The single payload slot carrying new user text (`MainText`), turn refs (`MainTurnRefs`), or continuation (`MainContinue`). |
 | Job | Server-owned async operation (reply, regenerate, continue, image, entity image, guided, future TTS) with a state and one event log. |
 | Stream | SSE response attached to a job; carries ordered events with `id:` sequence numbers and exactly one terminal event. |

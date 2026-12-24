@@ -32,7 +32,6 @@ import type {
   ChatSearchHit,
   ChatSettings,
   ChatSettingsPatchRequestStrict,
-  ChatStage,
   CommandsResult,
   ExtensionRecordView,
   Party,
@@ -70,8 +69,8 @@ import {
   projectTurns,
   searchQueryParams,
   stepGreetingIndex,
+  rowVariants,
   stepVariantIndex,
-  variantsForRow,
 } from './chat-core';
 import { isTerminalJob } from './jobs-core';
 import type {
@@ -219,23 +218,6 @@ export const useChatStore = defineStore('chat', () => {
     ),
     { initialValue: [] as JobDoc[] },
   );
-  const stagesObs = useObservable(
-    chatId$.pipe(
-      switchMap((id) =>
-        id
-          ? sync
-              .observeRecord<ChatStage[]>('chat_stages', id)
-              .pipe(startWith(undefined as RecordDoc<ChatStage[]> | undefined))
-          : of(undefined as RecordDoc<ChatStage[]> | undefined),
-      ),
-    ),
-    {
-      initialValue: undefined as RecordDoc<ChatStage[]> | undefined,
-      onError: (err: unknown) => {
-        error.value = toUiError(err);
-      },
-    },
-  );
   const draftEmissionObs = useObservable(
     chatId$.pipe(
       switchMap((id) =>
@@ -266,13 +248,12 @@ export const useChatStore = defineStore('chat', () => {
   const images = computed<ImageRow[]>(() => imagesObs.value ?? []);
   const liveDocs = computed<LiveDoc[]>(() => liveObs.value ?? []);
   const chatJobs = computed<JobDoc[]>(() => jobsObs.value ?? []);
-  const stages = computed<ChatStage[]>(() => stagesObs.value?.data ?? []);
 
   const hasMoreRows = computed(() => chat.value?.has_more_rows ?? false);
   const hasMoreImages = computed(() => chat.value?.has_more_images ?? false);
 
-  /** Turns = canonical rows grouped by boundary + live stage overlay + overlay stages. */
-  const turns = computed<TurnVM[]>(() => projectTurns(rows.value, liveDocs.value, stages.value));
+  /** Turns = canonical rows grouped by boundary + live stage overlay. */
+  const turns = computed<TurnVM[]>(() => projectTurns(rows.value, liveDocs.value));
   const currentTurn = computed<TurnVM | null>(() => {
     const list = turns.value;
     return list.length > 0 ? list[list.length - 1] ?? null : null;
@@ -293,24 +274,20 @@ export const useChatStore = defineStore('chat', () => {
   });
   const currentGreeting = computed<string>(() => greetingList.value[greetingIndex.value] ?? '');
 
-  function variantsForTurnRow(turn: TurnVM, rowId: string) {
-    return variantsForRow(turn, rowId);
-  }
-
-  /** R1/R6 stage candidate select/remove (type-checked through the store). */
+  /** Index one variant step away from a reply row's selected one, or null. */
   function nextVariantIndex(rowId: string, delta: -1 | 1): number | null {
-    const turn = turns.value.find((candidate) =>
-      candidate.tailRows.some((row) => row.id === rowId),
-    );
-    if (!turn) return null;
-    const info = variantsForRow(turn, rowId);
-    if (!info) return null;
-    return stepVariantIndex(info, delta);
+    const row = rows.value.find((candidate) => candidate.id === rowId);
+    return row ? stepVariantIndex(rowVariants(row), delta) : null;
   }
 
-  async function selectStageCandidate(stage: string, index: number): Promise<boolean> {
+  async function changeVariant(
+    rowId: string,
+    index: number,
+    change: typeof sync.chats.selectVariant,
+  ): Promise<boolean> {
     const id = activeChatId.value;
-    if (!id) return false;
+    const row = rows.value.find((candidate) => candidate.id === rowId);
+    if (!id || !row) return false;
     actionError.value = null;
     const fail = (ui: UiError): void => {
       const normalized = normalizeChatActionError(ui);
@@ -319,27 +296,20 @@ export const useChatStore = defineStore('chat', () => {
       if (normalized.status === 409) void resyncChat();
     };
     const result = await runStoreMutation(
-      () => sync.chats.selectStage(id, stage, { index }),
+      () => change(id, rowId, { expected_revision: row.revision, index }),
       { onError: fail, onConflict: fail },
     );
     return result.ok;
   }
 
-  async function removeStageCandidate(stage: string, index: number): Promise<boolean> {
-    const id = activeChatId.value;
-    if (!id) return false;
-    actionError.value = null;
-    const fail = (ui: UiError): void => {
-      const normalized = normalizeChatActionError(ui);
-      actionError.value = normalized;
-      health.noteError(normalized);
-      if (normalized.status === 409) void resyncChat();
-    };
-    const result = await runStoreMutation(
-      () => sync.chats.removeStageCandidate(id, stage, { index }),
-      { onError: fail, onConflict: fail },
-    );
-    return result.ok;
+  /** R1: make another variant the reply's text, on any turn. */
+  function selectVariant(rowId: string, index: number): Promise<boolean> {
+    return changeVariant(rowId, index, sync.chats.selectVariant);
+  }
+
+  /** R6: remove one variant of a reply. */
+  function removeVariant(rowId: string, index: number): Promise<boolean> {
+    return changeVariant(rowId, index, sync.chats.removeVariant);
   }
 
   // --- Text job / busy / composer -------------------------------------------
@@ -1647,7 +1617,7 @@ export const useChatStore = defineStore('chat', () => {
     return turn ? canGenerateVariant(turn, rowId) : false;
   }
 
-  /** Swipe: regenerate the newest turn's sole reply, keeping prior candidates. */
+  /** Swipe: regenerate the newest turn's sole reply, keeping its variants. */
   async function swipeVariant(rowId: string): Promise<ActionResult<string>> {
     const turn = turns.value[turns.value.length - 1];
     if (!turn || !canSwipeVariant(rowId)) {
@@ -2263,7 +2233,6 @@ export const useChatStore = defineStore('chat', () => {
     images,
     liveDocs,
     chatJobs,
-    stages,
     chatHealth,
     loading,
     error,
@@ -2287,12 +2256,11 @@ export const useChatStore = defineStore('chat', () => {
     tailState,
     canContinue,
     canGenerateReply,
-    variantsForTurnRow,
     nextVariantIndex,
     canSwipeVariant,
     swipeVariant,
-    selectStageCandidate,
-    removeStageCandidate,
+    selectVariant,
+    removeVariant,
     jobErrorNotice,
     dismissJobError,
     // greeting

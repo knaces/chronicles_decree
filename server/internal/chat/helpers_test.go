@@ -33,10 +33,6 @@ type chatEnv struct {
 }
 
 func newChatEnv(t *testing.T) *chatEnv {
-	return newChatEnvWithDebounce(t, 20*time.Millisecond)
-}
-
-func newChatEnvWithDebounce(t *testing.T, debounce time.Duration) *chatEnv {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -85,10 +81,7 @@ func newChatEnvWithDebounce(t *testing.T, debounce time.Duration) *chatEnv {
 			return val[0], val[1], true, nil
 		},
 	}
-	env.mgr = NewManager(profileDB, store, bus, clock.Now, Options{
-		SelectionDebounce: debounce,
-		Hooks:             hooks,
-	})
+	env.mgr = NewManager(profileDB, store, bus, clock.Now, Options{Hooks: hooks})
 	t.Cleanup(func() {
 		_ = env.mgr.Close()
 		_ = env.store.Close()
@@ -96,6 +89,25 @@ func newChatEnvWithDebounce(t *testing.T, debounce time.Duration) *chatEnv {
 		bus.Close()
 	})
 	return env
+}
+
+// commitVariants commits one primary reply holding texts in order, the last one
+// selected.
+func (e *chatEnv) commitVariants(chatID string, position int64, texts ...string) Row {
+	e.t.Helper()
+	ctx := context.Background()
+	if _, err := e.mgr.ReserveStage(ctx, chatID, "main", position); err != nil {
+		e.t.Fatalf("ReserveStage: %v", err)
+	}
+	last := len(texts) - 1
+	row, ok, err := e.mgr.CommitStage(ctx, chatID, "main", StageCommitInput{
+		Text: texts[last], Meta: RowMeta{Phase: "reply"},
+		PriorVariants: map[string][]string{"main": texts[:last]},
+	})
+	if err != nil || !ok {
+		e.t.Fatalf("CommitStage = %v, %v", ok, err)
+	}
+	return row
 }
 
 func (e *chatEnv) nowMs() int64 { return e.clock.Now().UnixMilli() }

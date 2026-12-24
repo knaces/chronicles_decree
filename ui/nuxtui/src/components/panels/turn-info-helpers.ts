@@ -1,16 +1,15 @@
 // Pure view-model helpers for the chat.turn-info surface: turn overview,
-// row metadata (speaker/badges/timestamps/meta/variants), variant groups,
+// row metadata (speaker/badges/timestamps/meta/variants),
 // and per-turn context-block filtering/compression status from the existing
 // context preview. No store/DOM access so tests can cover every rule in Node.
 import type { Row, TurnVM } from '@/stores';
-import { variantsForRow } from '@/stores/chat-core';
+import { rowVariants } from '@/stores/chat-core';
 import type { Block, PromptContextResponse } from '@/contracts/wire.generated';
 import { formatTimestamp, rowBadges, speakerName } from '@/components/chat/helpers';
 import type { BadgeVM } from '@/components/chat/helpers';
 import type { KeyValueRow } from '@/components/context/context-helpers';
 
 export interface TurnRowVariant {
-  stage: string;
   selected: number;
   total: number;
 }
@@ -23,13 +22,6 @@ export interface TurnRowView {
   anchored: boolean;
   variant: TurnRowVariant | null;
   metaRows: KeyValueRow[];
-}
-
-export interface VariantGroupView {
-  key: string;
-  stage: string;
-  badges: BadgeVM[];
-  rows: KeyValueRow[];
 }
 
 export interface TurnBlockSummary {
@@ -101,8 +93,8 @@ export function turnOverviewRows(
   if (span) rows.push({ key: 'positions', label: 'Positions', value: span });
   rows.push({
     key: 'variants',
-    label: 'Variant groups',
-    value: String(turn.variantGroups.length),
+    label: 'Replies with variants',
+    value: String(turn.tailRows.filter((row) => rowVariants(row).total > 1).length),
   });
   if (turn.liveStages.length > 0) {
     rows.push({ key: 'live', label: 'Live stages', value: String(turn.liveStages.length) });
@@ -151,54 +143,15 @@ export function turnRowViewModels(turn: TurnVM, anchorRowId?: string | null): Tu
   const anchor = typeof anchorRowId === 'string' ? anchorRowId.trim() : '';
   const boundaryId = turn.boundary?.id ?? '';
   return turn.rows.map((row) => {
-    const info = variantsForRow(turn, row.id);
+    const info = rowVariants(row);
     return {
       row,
       speaker: speakerName(row),
       badges: rowBadges(row),
       boundary: boundaryId.length > 0 && row.id === boundaryId,
       anchored: anchor.length > 0 && row.id === anchor,
-      variant: info
-        ? { stage: info.group.stage, selected: info.index + 1, total: info.total }
-        : null,
+      variant: info.total > 1 ? { selected: info.index + 1, total: info.total } : null,
       metaRows: turnRowMetaRows(row),
-    };
-  });
-}
-
-/** Variant group views: stage, phase/origin/member badges, bound rows/counts. */
-export function turnVariantGroupViews(turn: TurnVM): VariantGroupView[] {
-  return turn.variantGroups.map((group, index) => {
-    const total = Array.isArray(group.candidates) ? group.candidates.length : 0;
-    const rawIndex = Number.isFinite(group.selectedIndex) ? Math.trunc(group.selectedIndex) : 0;
-    const clamped = total > 0 ? Math.min(Math.max(rawIndex, 0), total - 1) + 1 : 0;
-    const badges: BadgeVM[] = [];
-    if (group.phase) badges.push({ label: group.phase, severity: 'secondary' });
-    if (group.origin) {
-      badges.push({ label: originLabel(group.origin), severity: 'neutral' });
-    }
-    if (group.memberId) {
-      badges.push({ label: `Member ${group.memberId}`, severity: 'neutral' });
-    }
-    const rows: KeyValueRow[] = [
-      {
-        key: 'rows',
-        label: 'Bound rows',
-        value: group.rowIds.join(', ') || 'none',
-        mono: group.rowIds.length > 0,
-      },
-      { key: 'candidates', label: 'Candidates', value: String(total) },
-      {
-        key: 'selected',
-        label: 'Selected',
-        value: total > 0 ? `${clamped} of ${total}` : 'none',
-      },
-    ];
-    return {
-      key: group.key || `${group.stage}:${index}`,
-      stage: group.stage || 'variant',
-      badges,
-      rows,
     };
   });
 }

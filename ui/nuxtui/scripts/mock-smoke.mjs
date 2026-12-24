@@ -591,7 +591,7 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.provider === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '10' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '11' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '2' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 5 &&
@@ -6625,10 +6625,10 @@ async function main() {
   );
   assertSchema('JobResponseSchema', stopImageJobView.body, 'cancelled stop-work job');
 
-  // Chat stage/candidate routes (GET state.stages + select/remove/flush)
-  const stageChat = await request('POST', '/chats', {
+  // Reply variants (persisted on the row; select/remove by row revision)
+  const variantChat = await request('POST', '/chats', {
     body: {
-      name: 'Stage Chat',
+      name: 'Variant Chat',
       universe_id: 'u1',
       scenario: 'A Rainy Evening',
       connection_id: 'conn1',
@@ -6636,61 +6636,68 @@ async function main() {
       greeting_index: 0,
     },
   });
-  const stageChatId = stageChat.body.chat.id;
-  const stageSend = await request('POST', `/chats/${stageChatId}/actions`, {
-    headers: { 'Idempotency-Key': 'smoke-stage-send' },
-    body: { type: 'send', payload: { text: 'Stage baseline message.' } },
+  const variantChatId = variantChat.body.chat.id;
+  const variantReply = async () => {
+    const res = await request('GET', `/chats/${variantChatId}/state`);
+    return res.body.rows[res.body.rows.length - 1];
+  };
+  const variantSend = await request('POST', `/chats/${variantChatId}/actions`, {
+    headers: { 'Idempotency-Key': 'smoke-variant-send' },
+    body: { type: 'send', payload: { text: 'Variant baseline message.' } },
   });
-  await waitForJob(stageSend.body.job_id);
-  const stageState0 = await request('GET', `/chats/${stageChatId}/state`);
-  const stageUserRow = stageState0.body.rows.find((r) => r.role === 'user');
+  await waitForJob(variantSend.body.job_id);
+  const reply0 = await variantReply();
   check(
-    'GET chat state exposes overlay stage candidates',
-    stageState0.status === 200 &&
-      stageState0.body.stages.length === 1 &&
-      stageState0.body.stages[0].stage === 'main' &&
-      stageState0.body.stages[0].candidates.length === 1 &&
-      stageState0.body.stages[0].selected === 0,
+    'a first reply has no alternatives',
+    reply0.role === 'assistant' && reply0.variants.length === 0 && reply0.variant_index === 0,
   );
-  const stageRegen = await request('POST', `/chats/${stageChatId}/actions`, {
-    headers: { 'Idempotency-Key': 'smoke-stage-regen' },
-    body: { type: 'regenerate', payload: { keepThrough: stageUserRow.id } },
+  const variantRegen = await request('POST', `/chats/${variantChatId}/actions`, {
+    headers: { 'Idempotency-Key': 'smoke-variant-regen' },
+    body: { type: 'regenerate', payload: { keepThrough: reply0.parent } },
   });
-  check('POST regenerate action accepted for stage variants', stageRegen.status === 202 && typeof stageRegen.body.job_id === 'string');
-  await waitForJob(stageRegen.body.job_id);
-  const stageState1 = await request('GET', `/chats/${stageChatId}/state`);
-  const twoCand = stageState1.body.stages.find((s) => s.stage === 'main');
+  check('POST regenerate action accepted for variants', variantRegen.status === 202);
+  await waitForJob(variantRegen.body.job_id);
+  const reply1 = await variantReply();
   check(
-    'regenerate accumulates stage candidates (2/2 selected)',
-    Boolean(twoCand) && twoCand.candidates.length === 2 && twoCand.selected === 1,
+    'regenerate keeps the replaced text as a variant and selects the new one',
+    reply1.variants.length === 2 &&
+      reply1.variant_index === 1 &&
+      reply1.variants[0] === reply0.text &&
+      reply1.variants[1] === reply1.text,
   );
-  const stageSelect = await request('POST', `/chats/${stageChatId}/stages/main/select`, { body: { index: 0 } });
+  const variantPath = `/chats/${variantChatId}/rows/${reply1.id}/variants`;
+  const variantSelect = await request('POST', `${variantPath}/select`, {
+    body: { expected_revision: reply1.revision, index: 0 },
+  });
   check(
-    'POST stages/{stage}/select flushes bound row',
-    stageSelect.status === 200 &&
-      stageSelect.body.stage.selected === 0 &&
-      stageSelect.body.stage.dirty === false &&
-      stageSelect.body.row &&
-      stageSelect.body.row.text === twoCand.candidates[0],
+    'POST variants/select makes the variant the row text',
+    variantSelect.status === 200 &&
+      variantSelect.body.row.text === reply0.text &&
+      variantSelect.body.row.variant_index === 0,
   );
-  assertSchema('ChatStageResponseSchema', stageSelect.body, 'select');
-  const stageFlush = await request('POST', `/chats/${stageChatId}/stages/flush`, { body: {} });
-  check('POST stages/flush lists committed stages', stageFlush.status === 200 && stageFlush.body.stages.some((s) => s.stage === 'main'));
-  assertSchema('ChatStagesResponseSchema', stageFlush.body);
-  const stageRemove = await request('POST', `/chats/${stageChatId}/stages/main/remove`, { body: { index: 0 } });
+  assertSchema('ChatRowResponseSchema', variantSelect.body, 'variant select');
+  const variantStale = await request('POST', `${variantPath}/select`, {
+    body: { expected_revision: reply1.revision, index: 1 },
+  });
+  expectError('POST variants/select stale revision -> 409', variantStale, 409, 'conflict');
+  const variantRevision = variantSelect.body.row.revision;
+  const variantBad = await request('POST', `${variantPath}/select`, {
+    body: { expected_revision: variantRevision, index: 9 },
+  });
+  expectError('POST variants/select out of range -> 400', variantBad, 400, 'validation');
+  const variantRemove = await request('POST', `${variantPath}/remove`, {
+    body: { expected_revision: variantRevision, index: 0 },
+  });
   check(
-    'POST stages/{stage}/remove drops candidate and keeps bound row',
-    stageRemove.status === 200 &&
-      stageRemove.body.stage.candidates.length === 1 &&
-      stageRemove.body.stage.selected === 0 &&
-      stageRemove.body.row &&
-      stageRemove.body.row.text === stageRemove.body.stage.candidates[0],
+    'POST variants/remove drops the variant and selects the remaining text',
+    variantRemove.status === 200 &&
+      variantRemove.body.row.text === reply1.text &&
+      variantRemove.body.row.variants.length === 0,
   );
-  assertSchema('ChatStageResponseSchema', stageRemove.body, 'remove');
-  const stageBad = await request('POST', `/chats/${stageChatId}/stages/main/select`, { body: { index: 9 } });
-  expectError('POST stages select out of range -> 400', stageBad, 400, 'validation');
-  const stageMissing = await request('POST', `/chats/${stageChatId}/stages/nope/select`, { body: { index: 0 } });
-  expectError('POST stages select unknown stage -> 404', stageMissing, 404, 'not_found');
+  const variantMissing = await request('POST', `/chats/${variantChatId}/rows/nope/variants/select`, {
+    body: { expected_revision: 1, index: 0 },
+  });
+  expectError('POST variants/select unknown row -> 404', variantMissing, 404, 'not_found');
 
   // 10. UI-state datastore + feed ------------------------------------------
   const uiFeedBase = mockState.uiState.seq;

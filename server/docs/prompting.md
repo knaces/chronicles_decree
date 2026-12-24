@@ -21,7 +21,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); br
 | Card example, chat define, party cast | every surface | Chat define is "The user is <name>." (persona or profile name) |
 | Promptbook entries | placement instruction/post + scope set | Referenced from profile config/chat settings, never from cards; merged profile-first then chat, deduped; per-chat toggles/mutes |
 | Lore entries | every surface + per-entry `surfaces` (D-161) | Trigger scope (where to look) is separate from surfaces (where it applies); see [prompting-lore.md](prompting-lore.md) |
-| Action writer | profile-controlled, every surface | Optional db-writer instruction; never in the cached prefix |
+| Action writer | profile-controlled, every surface | Optional db-writer instruction, off unless `prompting.scene.action_writer_enabled` is true; never in the cached prefix |
 | Extension state (extension store) | every surface or per-definition scope | Current tracked records regenerated each pull; volatile tail; never in prefix hash ([extensions.md](extensions.md)) |
 | History and main | every surface | Grouping full_round/party_rows; main excluded from prefix hash |
 
@@ -36,7 +36,7 @@ Related: cache identity/profiles in [prompting-cache.md](prompting-cache.md); br
 
 ## Profile prompt pieces
 
-- Profile config `prompting.*` supplies prompt copy; the resolver maps effective values into `scroll.Snapshot` (`PromptProfileData`): `scene.action_writer`/`image_model`/`final_instruction`/`final_role`/`continue_instruction`; a `system` final role applies when a main follows (an instruction that closes the request is sent as the user); `party.single`/`single_sticky`/`group`/`group_sticky`/`post`/`post_piggyback`/`example`/`member_info`/`instruction_append` (`PartyPrompts.Pre` mirrors `single`, `Post` mirrors `post`; `example` owns party example, card `party_example` dropped); `universe.reactions`/`party_header`/`party_footer`/`party_post`/`party_post_name`/`party_final`/`party_final_name` plus `party_pacing[party_pacing_index]`; `image.textgen_pre`/`style`/`textgen_post`/`focus` + `focus_instructions[focus]` and active scenario instruction as `ImagePrompts.Scenario`.
+- Profile config `prompting.*` supplies prompt copy; the resolver maps effective values into `scroll.Snapshot` (`PromptProfileData`): `scene.action_writer` (only when `action_writer_enabled`)/`image_model`/`final_instruction`/`final_role`/`continue_instruction`; a `system` final role applies when a main follows (an instruction that closes the request is sent as the user); `party.single`/`single_sticky`/`group`/`group_sticky`/`post`/`post_piggyback`/`example`/`member_info`/`instruction_append` (`PartyPrompts.Pre` mirrors `single`, `Post` mirrors `post`; `example` owns party example, card `party_example` dropped); `universe.reactions`/`party_header`/`party_footer`/`party_post`/`party_post_name`/`party_final`/`party_final_name` plus `party_pacing[party_pacing_index]`; `image.textgen_pre`/`style`/`textgen_post`/`focus` + `focus_instructions[focus]` and active scenario instruction as `ImagePrompts.Scenario`.
 - `party_pacing_index` out of range reads as index 0; missing/unknown focus instruction resolves empty; schema-validated config is still type-guarded at read.
 - `image-textgen` `image-focus` and `image-post` are volatile user blocks after extension state; prefix hash stays pre+style+scenario.
 

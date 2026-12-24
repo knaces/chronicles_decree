@@ -547,9 +547,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 3
+Schema version: 4
 
-Applied migrations: 1, 2, 3
+Applied migrations: 1, 2, 3, 4
 
 ### Tables
 
@@ -672,6 +672,8 @@ No foreign keys.
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
+| variants_json | TEXT | yes | '[]' | - |
+| variant_index | INTEGER | yes | 0 | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

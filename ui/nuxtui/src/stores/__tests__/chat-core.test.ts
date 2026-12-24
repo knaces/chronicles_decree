@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveDoc, OutboxRow } from '@/sync';
-import type { ChatRow, ChatSettings, ChatStage } from '../../contracts/wire.generated';
+import type { ChatRow, ChatSettings } from '../../contracts/wire.generated';
 import {
   buildContinuePayload,
   buildGenerateReplyPayload,
@@ -31,10 +31,10 @@ import {
   parseGroupedPartyText,
   pendingSendFromOutboxRow,
   projectTurns,
+  rowVariants,
   searchQueryParams,
   stepGreetingIndex,
   stepVariantIndex,
-  variantsForRow,
 } from '../chat-core';
 
 function makeRow(overrides: Partial<ChatRow> & { id: string; position: number }): ChatRow {
@@ -56,6 +56,8 @@ function makeRow(overrides: Partial<ChatRow> & { id: string; position: number })
     text: `row ${id}`,
     turn_ordinal: role === 'user' ? 1 : 0,
     updated_at: 1000,
+    variant_index: 0,
+    variants: [],
     ...rest,
   };
 }
@@ -244,86 +246,35 @@ describe('tail state and continue/generate eligibility', () => {
 });
 
 describe('variants + greeting helpers', () => {
-  it('derives variant groups from overlay stage candidates (not duplicate rows)', () => {
-    const user = makeRow({ id: 'u1', position: 1, role: 'user' });
-    const reply = makeRow({ id: 'a1', position: 2, parent: 'u1', text: 'second' });
-    const stages: ChatStage[] = [
-      {
-        stage: 'main',
-        position: 2,
-        row_id: 'a1',
-        row_revision: 2,
-        candidates: ['first', 'second'],
-        selected: 1,
-        dirty: false,
-      },
-      {
-        stage: 'party:1',
-        position: 3,
-        row_id: 'missing-row',
-        row_revision: 1,
-        candidates: ['x', 'y'],
-        selected: 0,
-        dirty: false,
-      },
-    ];
-    const turns = projectTurns([user, reply], [], stages);
-    const turn = turns[0]!;
-    const info = variantsForRow(turn, 'a1');
-    expect(info?.total).toBe(2);
-    expect(info?.index).toBe(1);
-    expect(info?.candidates).toEqual(['first', 'second']);
-    expect(info?.group.stage).toBe('main');
-    expect(variantsForRow(turn, 'u1')).toBeNull();
-    expect(variantsForRow(turn, 'missing-row')).toBeNull();
-    expect(stepVariantIndex(info!, -1)).toBe(0);
-    expect(stepVariantIndex(info!, 1)).toBeNull();
-    expect(stepVariantIndex({ ...info!, index: 0 }, 1)).toBe(1);
-    expect(stepVariantIndex({ ...info!, index: 0 }, -1)).toBeNull();
+  it('reads variants from the reply row and steps within them', () => {
+    const plain = makeRow({ id: 'a1', position: 2 });
+    expect(rowVariants(plain)).toEqual({ index: 0, total: 1 });
+    const info = rowVariants({ ...plain, variants: ['first', 'second'], variant_index: 1 });
+    expect(info).toEqual({ index: 1, total: 2 });
+    expect(stepVariantIndex(info, -1)).toBe(0);
+    expect(stepVariantIndex(info, 1)).toBeNull();
+    expect(stepVariantIndex({ ...info, index: 0 }, 1)).toBe(1);
+    expect(stepVariantIndex({ ...info, index: 0 }, -1)).toBeNull();
   });
 
-  it('allows a swipe only on the last held candidate of the newest sole reply', () => {
+  it('allows a swipe only on the last variant of the newest sole primary reply', () => {
     const user = makeRow({ id: 'u1', position: 1, role: 'user' });
-    const reply = makeRow({ id: 'a1', position: 2, parent: 'u1', text: 'second' });
-    const stage = (overrides: Partial<ChatStage> = {}): ChatStage => ({
-      stage: 'main', position: 2, row_id: 'a1', row_revision: 1,
-      candidates: ['first', 'second'], selected: 1, dirty: false, ...overrides,
-    });
-    const allowed = (rows: ChatRow[], stages: ChatStage[], turnIndex = 0) =>
-      canGenerateVariant(projectTurns(rows, [], stages)[turnIndex]!, 'a1');
+    const reply = makeRow({ id: 'a1', position: 2, parent: 'u1' });
+    const allowed = (...rows: ChatRow[]) => canGenerateVariant(projectTurns(rows, [])[0]!, 'a1');
 
-    expect(allowed([user, reply], [stage()])).toBe(true);
-    expect(allowed([user, reply], [stage({ candidates: ['second'], selected: 0 })])).toBe(true);
-    // Not on the last candidate, or no server-held candidate to fall back to.
-    expect(allowed([user, { ...reply, text: 'first' }], [stage({ selected: 0 })])).toBe(false);
-    expect(allowed([user, reply], [])).toBe(false);
-    // Edited text exists only in the row, so regenerating would lose it.
-    expect(allowed([user, { ...reply, text: 'edited' }], [stage()])).toBe(false);
+    expect(allowed(user, reply)).toBe(true);
+    const variants = ['first', 'second'];
+    expect(allowed(user, { ...reply, variants, variant_index: 1 })).toBe(true);
+    expect(allowed(user, { ...reply, variants, variant_index: 0 })).toBe(false);
+    // Regenerate would replace neither a continuation nor a party reply in place.
+    expect(allowed(user, { ...reply, meta: { phase: 'continue' } })).toBe(false);
+    expect(allowed(user, { ...reply, origin: 'party', member_id: '1' })).toBe(false);
     // Party rows after the reply would be deleted.
     const party = makeRow({ id: 'p1', position: 3, parent: 'u1', origin: 'party', member_id: '1' });
-    expect(allowed([user, reply, party], [stage()])).toBe(false);
+    expect(allowed(user, reply, party)).toBe(false);
     // Older turns keep the confirmed Regenerate path.
     const next = makeRow({ id: 'u2', position: 3, role: 'user', turn_ordinal: 2 });
-    expect(allowed([user, reply, next], [stage()])).toBe(false);
-  });
-
-  it('keeps all tail rows visible when stages bind only one row', () => {
-    const user = makeRow({ id: 'u1', position: 1, role: 'user' });
-    const main = makeRow({ id: 'a1', position: 2, parent: 'u1', text: 'main' });
-    const party = makeRow({
-      id: 'p1',
-      position: 3,
-      parent: 'u1',
-      origin: 'party',
-      member_id: '1',
-      meta: { phase: 'party' },
-    });
-    const stages: ChatStage[] = [
-      { stage: 'main', position: 2, row_id: 'a1', row_revision: 1, candidates: ['main'], selected: 0, dirty: false },
-    ];
-    const turns = projectTurns([user, main, party], [], stages);
-    expect(turns[0]?.tailRows.map((row) => row.id)).toEqual(['a1', 'p1']);
-    expect(turns[0]?.variantGroups).toHaveLength(1);
+    expect(allowed(user, reply, next)).toBe(false);
   });
 
   it('reads greetings from chat settings values and clamps/wraps index', () => {

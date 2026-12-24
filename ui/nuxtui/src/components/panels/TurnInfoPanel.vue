@@ -3,7 +3,7 @@
 // inspector over data already available client-side (projected TurnVM rows and
 // chat.contextPreview). Sections: turn overview (ordinal/key/grouping/boundary/
 // counts), row metadata (speaker/badges/origin/timestamps/revision/meta/
-// variants), variant groups, and context contribution (turn prompt blocks,
+// variants) and context contribution (turn prompt blocks,
 // budget, main blocks, warnings, derived compression state). Calls the existing
 // loadContextPreview when the chat preview is not loaded; explicit Refresh
 // always reloads. Compression is server-owned and contextual (editing a turn
@@ -31,7 +31,6 @@ import {
   turnMainBlocks,
   turnOverviewRows,
   turnRowViewModels,
-  turnVariantGroupViews,
 } from './turn-info-helpers';
 
 const props = defineProps<{ context?: SurfaceContext }>();
@@ -74,9 +73,6 @@ const rowViews = computed(() =>
 );
 const overviewRows = computed(() =>
   turn.value ? turnOverviewRows(turn.value, chatId.value, anchoredRow.value) : [],
-);
-const variantGroups = computed(() =>
-  turn.value ? turnVariantGroupViews(turn.value) : [],
 );
 const turnMissingTitle = computed(() =>
   turnOrdinal.value !== null ? `Turn ${turnOrdinal.value} is not available` : 'Turn is not available',
@@ -280,48 +276,6 @@ watch(
               </UCard>
             </li>
           </ol>
-        </section>
-
-        <section
-          data-turn-info-variants
-          class="flex min-w-0 flex-col gap-2"
-          aria-label="Variant groups"
-        >
-          <h3 class="m-0 text-compact font-semibold text-highlighted">
-            Variant groups ({{ variantGroups.length }})
-          </h3>
-          <p
-            v-if="variantGroups.length === 0"
-            class="m-0 text-meta text-muted"
-            data-turn-info-variants-empty
-          >
-            No variant groups on this turn.
-          </p>
-          <ul v-else class="m-0 flex list-none flex-col gap-2 p-0">
-            <li
-              v-for="group in variantGroups"
-              :key="group.key"
-              :data-variant-group="group.stage"
-              class="min-w-0"
-            >
-              <UCard :ui="{ body: 'flex min-w-0 flex-col gap-2 p-2 sm:p-2' }" class="min-w-0">
-              <div class="flex min-w-0 flex-wrap items-center gap-1">
-                <strong class="min-w-0 break-words text-meta font-semibold text-highlighted">
-                  {{ group.stage }}
-                </strong>
-                <UBadge
-                  v-for="badge in group.badges"
-                  :key="badge.label"
-                  :label="badge.label"
-                  :color="badge.severity"
-                  variant="subtle"
-                  size="sm"
-                />
-              </div>
-              <MetaList :rows="group.rows" />
-              </UCard>
-            </li>
-          </ul>
         </section>
 
         <section

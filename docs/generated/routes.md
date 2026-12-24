@@ -97,12 +97,11 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/chats/{id}/rows/{rowID}` | session | Delete a row with revision CAS (boundary deletes its turn) |
 | PUT | `/chats/{id}/rows/{rowID}` | session | Edit a row's text with revision CAS, clearing compression state |
 | POST | `/chats/{id}/rows/{rowID}/move` | session | Move a row relative to a neighbor row |
+| POST | `/chats/{id}/rows/{rowID}/variants/remove` | session | Remove one variant of a reply row with revision CAS |
+| POST | `/chats/{id}/rows/{rowID}/variants/select` | session | Select one variant of a reply row with revision CAS |
 | GET | `/chats/{id}/search` | session | Search committed rows in one chat (?q, ?limit) |
 | GET | `/chats/{id}/settings` | session | Get sparse chat settings values and revision |
 | PATCH | `/chats/{id}/settings` | session | Patch or clear sparse chat settings with revision CAS |
-| POST | `/chats/{id}/stages/flush` | session | Flush pending candidate selection changes and list turn stages |
-| POST | `/chats/{id}/stages/{stage}/remove` | session | Remove one stage candidate (R6, non-destructive; flushes the bound row) |
-| POST | `/chats/{id}/stages/{stage}/select` | session | Select an existing stage candidate (R1, non-destructive; flushes the bound row) |
 | GET | `/chats/{id}/starred` | session | List starred notes ordered by position |
 | POST | `/chats/{id}/starred` | session | Create a starred quick note or reference an existing entry |
 | POST | `/chats/{id}/starred/reorder` | session | Reorder starred notes (listed first, unlisted keep relative order) |

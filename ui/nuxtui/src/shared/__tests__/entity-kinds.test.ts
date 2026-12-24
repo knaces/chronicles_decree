@@ -102,7 +102,6 @@ describe('entity kind vocabulary', () => {
       'quick_reply',
       'party',
       'chat_actions',
-      'chat_stages',
       'chat_extensions',
       'starred',
       'chat_lorebook',

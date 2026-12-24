@@ -211,7 +211,7 @@ func TestLiveActionRegisteredBeforeStartAndReleasedAfterTerminal(t *testing.T) {
 	if _, err := env.chats.MoveRow(context.Background(), chatID, row.ID, "", row2.ID); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("REST move during startup err = %v, want conflict", err)
 	}
-	if _, err := env.chats.SelectCandidate(context.Background(), chatID, "main", 0); !apperr.Is(err, apperr.CodeConflict) {
+	if _, err := env.chats.SelectVariant(context.Background(), chatID, row.ID, 1, 0); !apperr.Is(err, apperr.CodeConflict) {
 		t.Fatalf("REST select during startup err = %v, want conflict", err)
 	}
 
@@ -457,7 +457,7 @@ func TestConcurrentSubmitFinishCancelAndRestMutations(t *testing.T) {
 		run(func() { _, _ = env.chats.EditRow(ctx, chatID, seedA.ID, 1, "edited") })
 		run(func() { _, _ = env.chats.MoveRow(ctx, chatID, seedB.ID, seedA.ID, "") })
 		run(func() { _ = env.chats.DeleteRow(ctx, chatID, seedB.ID, 1) })
-		run(func() { _, _ = env.chats.SelectCandidate(ctx, chatID, "main", 0) })
+		run(func() { _, _ = env.chats.SelectVariant(ctx, chatID, seedA.ID, 1, 0) })
 		run(func() {
 			_, _ = env.mgr.Submit(ctx, SubmitRequest{
 				Owner: owner, Type: "cancel", Payload: json.RawMessage(`{}`), IdempotencyKey: "race-cancel-" + string(rune('a'+i)),

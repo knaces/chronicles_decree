@@ -656,6 +656,8 @@ function makeRow(overrides: Partial<Row> & { id: string; position: number }): Ro
     origin: '',
     meta: { phase: 'reply' },
     turn_ordinal: 1,
+    variants: [],
+    variant_index: 0,
     created_at: TIMESTAMP,
     updated_at: TIMESTAMP,
     revision: 1,
@@ -698,7 +700,6 @@ function makeTurn(key: string, rows: Row[], overrides: Partial<TurnVM> = {}): Tu
     isTail: true,
     orphan: false,
     liveStages: [],
-    variantGroups: [],
     hasLive: false,
     ...overrides,
   };
@@ -801,9 +802,8 @@ function resetFakes(): void {
     chat.searchError = null;
     chat.searching = false;
   });
-  chat.variantsForTurnRow = vi.fn(() => null);
   chat.nextVariantIndex = vi.fn(() => null);
-  chat.selectStageCandidate = vi.fn(async () => true);
+  chat.selectVariant = vi.fn(async () => true);
 
   const chats = h_state.chats;
   chats.chats = [

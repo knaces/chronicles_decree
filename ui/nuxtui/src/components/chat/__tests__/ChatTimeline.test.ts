@@ -91,9 +91,8 @@ vi.mock('@/stores', async () => {
     sendSeq: 0,
     loadOlderRows: vi.fn(async () => []),
     resyncChat: vi.fn(async () => null),
-    variantsForTurnRow: vi.fn(() => null as unknown),
     nextVariantIndex: vi.fn(() => null as number | null),
-    selectStageCandidate: vi.fn(async () => true),
+    selectVariant: vi.fn(async () => true),
   });
   mocks.chat = chat;
   const { useChatRowUiStore } = await import('@/stores/chatRowUi');
@@ -116,6 +115,8 @@ function makeRow(overrides: Partial<Row> & { id: string; position: number }): Ro
     origin: '',
     meta: { phase: 'reply' },
     turn_ordinal: 1,
+    variants: [],
+    variant_index: 0,
     created_at: TIMESTAMP,
     updated_at: TIMESTAMP,
     revision: 1,
@@ -133,7 +134,6 @@ function makeTurn(key: string, rows: Row[], overrides: Partial<TurnVM> = {}): Tu
     isTail: true,
     orphan: false,
     liveStages: [],
-    variantGroups: [],
     hasLive: false,
     ...overrides,
   };
@@ -249,9 +249,8 @@ beforeEach(() => {
     sendSeq: 0,
     loadOlderRows: vi.fn(async () => []),
     resyncChat: vi.fn(async () => null),
-    variantsForTurnRow: vi.fn(() => null),
     nextVariantIndex: vi.fn(() => null),
-    selectStageCandidate: vi.fn(async () => true),
+    selectVariant: vi.fn(async () => true),
   });
   mocks.route.query = {};
   mocks.turnCardRenders.length = 0;
@@ -1486,14 +1485,12 @@ describe('ChatTimeline prepends, options, and cleanup', () => {
             rows: [...turn.rows],
             tailRows: [...turn.tailRows],
             liveStages: [stage('hello')],
-            variantGroups: [],
           }
         : {
             ...turn,
             rows: [...turn.rows],
             tailRows: [...turn.tailRows],
             liveStages: [],
-            variantGroups: [],
           },
     );
     mocks.chat.turns = churned;
@@ -1531,13 +1528,12 @@ describe('ChatTimeline prepends, options, and cleanup', () => {
     mocks.turnCardRenders.length = 0;
 
     const projected = [
-      { ...turn1, rows: [...turn1.rows], tailRows: [...turn1.tailRows], liveStages: [], variantGroups: [] },
+      { ...turn1, rows: [...turn1.rows], tailRows: [...turn1.tailRows], liveStages: [] },
       {
         ...turn2,
         rows: [...turn2.rows],
         tailRows: [...turn2.tailRows],
         liveStages: [stage('hello')],
-        variantGroups: [],
       },
     ];
     mocks.chat.turns = projected;
@@ -1550,13 +1546,12 @@ describe('ChatTimeline prepends, options, and cleanup', () => {
     // Another token keeps the tail image bucket stable and the non-tail row unrendered.
     mocks.turnCardRenders.length = 0;
     mocks.chat.turns = [
-      { ...turn1, rows: [...turn1.rows], tailRows: [...turn1.tailRows], liveStages: [], variantGroups: [] },
+      { ...turn1, rows: [...turn1.rows], tailRows: [...turn1.tailRows], liveStages: [] },
       {
         ...turn2,
         rows: [...turn2.rows],
         tailRows: [...turn2.tailRows],
         liveStages: [stage('hello!')],
-        variantGroups: [],
       },
     ];
     await nextTick();

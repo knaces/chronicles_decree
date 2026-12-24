@@ -45,7 +45,7 @@ export const WORKER_PROTOCOL_VERSION = 1;
  * stale connection/worker can never block the current schema's open, and the
  * boot marker still wipes mismatched/marker-less data in the current DB.
  */
-export const SYNC_SCHEMA_VERSION = 2;
+export const SYNC_SCHEMA_VERSION = 3;
 
 export interface WorkerIdentity {
   protocol: number;

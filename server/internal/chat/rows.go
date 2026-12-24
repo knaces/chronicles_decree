@@ -24,34 +24,41 @@ type RowMeta struct {
 // Row is one committed chat log row plus derived parent/turn fields. Author is
 // persisted internally in meta_json (the table has no author column).
 type Row struct {
-	ID              string  `json:"id"`
-	Position        int64   `json:"position"`
-	Parent          string  `json:"parent"`
-	Role            string  `json:"role"`
-	Author          string  `json:"author"`
-	MemberID        string  `json:"member_id"`
-	Text            string  `json:"text"`
-	Origin          string  `json:"origin"`
-	Meta            RowMeta `json:"meta"`
-	TurnOrdinal     int     `json:"turn_ordinal"`
-	Summary         string  `json:"-"`
-	CompressedText  string  `json:"-"`
-	CompressedAt    int64   `json:"-"`
-	CompressedModel string  `json:"-"`
-	CreatedAt       int64   `json:"created_at"`
-	UpdatedAt       int64   `json:"updated_at"`
-	Revision        int64   `json:"revision"`
+	ID          string  `json:"id"`
+	Position    int64   `json:"position"`
+	Parent      string  `json:"parent"`
+	Role        string  `json:"role"`
+	Author      string  `json:"author"`
+	MemberID    string  `json:"member_id"`
+	Text        string  `json:"text"`
+	Origin      string  `json:"origin"`
+	Meta        RowMeta `json:"meta"`
+	TurnOrdinal int     `json:"turn_ordinal"`
+	// Variants and VariantIndex are the reply alternatives (see variants.go).
+	Variants     []string `json:"variants"`
+	VariantIndex int      `json:"variant_index"`
+	// Stage is the generation stage that committed the row (empty otherwise).
+	Stage           string `json:"-"`
+	Summary         string `json:"-"`
+	CompressedText  string `json:"-"`
+	CompressedAt    int64  `json:"-"`
+	CompressedModel string `json:"-"`
+	CreatedAt       int64  `json:"created_at"`
+	UpdatedAt       int64  `json:"updated_at"`
+	Revision        int64  `json:"revision"`
 }
 
-// rowMetaRecord is the internal meta_json envelope (phase, job_id, author).
+// rowMetaRecord is the internal meta_json envelope (phase, job_id, author,
+// stage).
 type rowMetaRecord struct {
 	Phase  string `json:"phase,omitempty"`
 	JobID  string `json:"job_id,omitempty"`
 	Author string `json:"author,omitempty"`
+	Stage  string `json:"stage,omitempty"`
 }
 
 // RowInput is the append surface for one committed row. Position nil allocates
-// from the shared allocator while excluding current overlay reservations.
+// from the shared allocator while excluding current stage reservations.
 type RowInput struct {
 	Role     string
 	Author   string
@@ -63,7 +70,8 @@ type RowInput struct {
 }
 
 const rowColumns = `SELECT id, position, role, text, summary, compressed_text, compressed_at,
-	compressed_model, origin, member_id, meta_json, created_at, updated_at, revision FROM chat_row`
+	compressed_model, origin, member_id, meta_json, created_at, updated_at, revision,
+	variants_json, variant_index FROM chat_row`
 
 func validateRowFields(role, origin string, meta RowMeta) error {
 	switch role {
@@ -85,7 +93,7 @@ func validateRowFields(role, origin string, meta RowMeta) error {
 }
 
 func encodeRowMeta(r Row) (string, error) {
-	raw, err := json.Marshal(rowMetaRecord{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Author: r.Author})
+	raw, err := json.Marshal(rowMetaRecord{Phase: r.Meta.Phase, JobID: r.Meta.JobID, Author: r.Author, Stage: r.Stage})
 	if err != nil {
 		return "", apperr.Internal(err)
 	}
@@ -94,13 +102,15 @@ func encodeRowMeta(r Row) (string, error) {
 
 func scanRow(sc storage.Row) (Row, error) {
 	var (
-		r        Row
-		metaJSON string
+		r            Row
+		metaJSON     string
+		variantsJSON string
 	)
 	if err := sc.Scan(
 		&r.ID, &r.Position, &r.Role, &r.Text, &r.Summary, &r.CompressedText,
 		&r.CompressedAt, &r.CompressedModel, &r.Origin, &r.MemberID,
 		&metaJSON, &r.CreatedAt, &r.UpdatedAt, &r.Revision,
+		&variantsJSON, &r.VariantIndex,
 	); err != nil {
 		return Row{}, err
 	}
@@ -111,7 +121,13 @@ func scanRow(sc storage.Row) (Row, error) {
 		}
 		r.Meta = RowMeta{Phase: meta.Phase, JobID: meta.JobID}
 		r.Author = meta.Author
+		r.Stage = meta.Stage
 	}
+	variants, err := decodeVariants(variantsJSON)
+	if err != nil {
+		return Row{}, err
+	}
+	r.Variants = variants
 	return r, nil
 }
 
@@ -182,7 +198,7 @@ func (m *Manager) occupiedPositionTx(ctx context.Context, tx storage.Tx, positio
 
 // NextHistoryPositionTx allocates the next free history position for chatID
 // inside the caller's transaction using the single allocator over all
-// registered position sources plus the chat's in-memory overlay stage
+// registered position sources plus the chat's in-memory stage
 // reservations. W5 image rows call it from chat.WriteTx or another held
 // Session transaction; the caller must hold the per-chat session lock across
 // the allocation and insert (the raw allocator is not exposed). The same
@@ -196,7 +212,7 @@ func (m *Manager) NextHistoryPositionTx(ctx context.Context, chatID string, tx s
 }
 
 // PositionOccupiedTx reports whether position is occupied by any registered
-// position source or by an in-memory overlay stage reservation for chatID
+// position source or by an in-memory stage reservation for chatID
 // inside the caller's transaction. Callers hold the per-chat session lock like
 // NextHistoryPositionTx.
 func (m *Manager) PositionOccupiedTx(ctx context.Context, chatID string, tx storage.Tx, position int64) (bool, error) {
@@ -296,63 +312,75 @@ func (m *Manager) insertRowTx(ctx context.Context, tx storage.Tx, r Row) error {
 	if err != nil {
 		return err
 	}
+	variantsJSON, err := encodeVariants(r.Variants)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO chat_row (id, position, role, text, summary, compressed_text, compressed_at,
-		 compressed_model, origin, member_id, meta_json, created_at, updated_at, revision)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 compressed_model, origin, member_id, meta_json, created_at, updated_at, revision,
+		 variants_json, variant_index)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID, r.Position, r.Role, r.Text, r.Summary, r.CompressedText, r.CompressedAt,
-		r.CompressedModel, r.Origin, r.MemberID, metaJSON, r.CreatedAt, r.UpdatedAt, r.Revision); err != nil {
+		r.CompressedModel, r.Origin, r.MemberID, metaJSON, r.CreatedAt, r.UpdatedAt, r.Revision,
+		variantsJSON, r.VariantIndex); err != nil {
 		return err
 	}
 	return m.insertFTS(ctx, tx, r.ID, r.Text)
 }
 
-// editRowTx replaces a row's text with revision CAS, clearing summary and
-// compressed columns, refreshing FTS, and revoking any compression lease in
-// the same transaction.
-func (m *Manager) editRowTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64, text string, now int64) (Row, error) {
+// currentRowTx loads one row for a mutation, rejecting a stale expected
+// revision with the current row in the conflict details.
+func (m *Manager) currentRowTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64) (Row, error) {
 	current, err := m.getRowTx(ctx, tx, id)
 	if err != nil {
 		return Row{}, err
 	}
 	if current.Revision != expectedRevision {
-		derived, derr := m.deriveRowTx(ctx, tx, current.ID)
-		if derr != nil {
-			return Row{}, derr
+		derived, err := m.deriveRowTx(ctx, tx, current.ID)
+		if err != nil {
+			return Row{}, err
 		}
 		return Row{}, apperr.Conflict("chat row revision conflict", derived)
 	}
-	matched, err := storage.ExecCAS(ctx, tx,
-		`UPDATE chat_row
-		 SET text = ?, summary = '', compressed_text = '', compressed_at = 0, compressed_model = '',
-		     updated_at = ?, revision = revision + 1
-		 WHERE id = ? AND revision = ?`,
-		text, now, current.ID, expectedRevision)
+	return current, nil
+}
+
+// editRowTx replaces a row's text, and with it the selected variant, with
+// revision CAS.
+func (m *Manager) editRowTx(ctx context.Context, tx storage.Tx, id string, expectedRevision int64, text string, now int64) error {
+	current, err := m.currentRowTx(ctx, tx, id, expectedRevision)
 	if err != nil {
-		return Row{}, err
+		return err
 	}
-	if !matched {
-		fresh, gerr := m.deriveRowTx(ctx, tx, current.ID)
-		if gerr != nil {
-			return Row{}, gerr
-		}
-		return Row{}, apperr.Conflict("chat row revision conflict", fresh)
+	variants := slices.Clone(current.Variants)
+	if len(variants) > 0 {
+		variants[current.VariantIndex] = text
+	}
+	return m.writeRowTextTx(ctx, tx, current, text, variants, current.VariantIndex, now)
+}
+
+// writeRowTextTx is the only writer of a committed row's text. It stores the
+// variants with it, clears summary and compressed columns, refreshes FTS, and
+// revokes any compression lease in the caller's transaction, which also read
+// current.
+func (m *Manager) writeRowTextTx(ctx context.Context, tx storage.Tx, current Row, text string, variants []string, selected int, now int64) error {
+	variantsJSON, err := encodeVariants(variants)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE chat_row
+		 SET text = ?, variants_json = ?, variant_index = ?, summary = '', compressed_text = '',
+		     compressed_at = 0, compressed_model = '', updated_at = ?, revision = revision + 1
+		 WHERE id = ?`,
+		text, variantsJSON, selected, now, current.ID); err != nil {
+		return err
 	}
 	if err := m.replaceFTS(ctx, tx, current.ID, text); err != nil {
-		return Row{}, err
+		return err
 	}
-	if err := compress.RevokeLeaseTx(ctx, tx, current.ID); err != nil {
-		return Row{}, err
-	}
-	updated := current
-	updated.Text = text
-	updated.Summary = ""
-	updated.CompressedText = ""
-	updated.CompressedAt = 0
-	updated.CompressedModel = ""
-	updated.UpdatedAt = now
-	updated.Revision = current.Revision + 1
-	return updated, nil
+	return compress.RevokeLeaseTx(ctx, tx, current.ID)
 }
 
 // editRowSummaryTx replaces one row's summary with revision CAS and a revision
@@ -406,23 +434,20 @@ func (m *Manager) deleteRowRawTx(ctx context.Context, tx storage.Tx, id string) 
 	return compress.RevokeLeaseTx(ctx, tx, id)
 }
 
-// reservedPositions returns the current in-memory overlay positions and the
+// reservedPositions returns the current in-memory stage reservations and the
 // positions held by a running regenerate for one chat. The caller must not hold m.mu.
 func (m *Manager) reservedPositions(chatID string) []int64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := append([]int64(nil), m.held[chatID]...)
-	if ov := m.overlays[chatID]; ov != nil {
-		for _, st := range ov.stages {
-			out = append(out, st.position)
-		}
+	for _, position := range m.reserved[chatID] {
+		out = append(out, *position)
 	}
 	return out
 }
 
 // AppendRow appends one committed row. A nil position allocates through the
-// shared allocator excluding overlay reservations. Pending overlay selections
-// are flushed first (seal ordering). Row creation maintains FTS in the same
+// shared allocator excluding stage reservations. Row creation maintains FTS in the same
 // transaction and publishes ChangeAppended after commit and session release.
 func (m *Manager) AppendRow(ctx context.Context, chatID string, in RowInput) (Row, error) {
 	if err := validateRowFields(in.Role, in.Origin, in.Meta); err != nil {
@@ -432,14 +457,7 @@ func (m *Manager) AppendRow(ctx context.Context, chatID string, in RowInput) (Ro
 	if err != nil {
 		return Row{}, err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
-
-	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-	if ferr != nil {
-		return Row{}, ferr
-	}
-	pending = flushed
+	defer sess.Release()
 
 	now := m.nowMs()
 	var out Row
@@ -481,15 +499,13 @@ func (m *Manager) AppendRow(ctx context.Context, chatID string, in RowInput) (Ro
 		return Row{}, err
 	}
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeAppended, RefID: out.ID})
 	return out, nil
 }
 
 // EditRow edits one row's text with revision CAS. It refuses while a live
 // action covers the chat (unless the context carries that action's owner id),
-// flushes pending selections first, clears summary/compressed columns, updates
+// replaces the selected variant's text, clears summary/compressed columns, updates
 // FTS, revokes the compression lease in the same transaction, and publishes
 // ChangeEdited with OldestTouched set to the row id after session release.
 func (m *Manager) EditRow(ctx context.Context, chatID, rowID string, expectedRevision int64, text string) (Row, error) {
@@ -497,20 +513,14 @@ func (m *Manager) EditRow(ctx context.Context, chatID, rowID string, expectedRev
 	if err != nil {
 		return Row{}, err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
+	defer sess.Release()
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return Row{}, err
 	}
-	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-	if ferr != nil {
-		return Row{}, ferr
-	}
-	pending = flushed
 	now := m.nowMs()
 	var out Row
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
-		if _, err := m.editRowTx(ctx, tx, rowID, expectedRevision, text, now); err != nil {
+		if err := m.editRowTx(ctx, tx, rowID, expectedRevision, text, now); err != nil {
 			return err
 		}
 		derived, err := m.deriveRowTx(ctx, tx, rowID)
@@ -524,8 +534,6 @@ func (m *Manager) EditRow(ctx context.Context, chatID, rowID string, expectedRev
 		return Row{}, err
 	}
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeEdited, OldestTouched: out.ID, RefID: out.ID})
 	return out, nil
 }
@@ -533,7 +541,7 @@ func (m *Manager) EditRow(ctx context.Context, chatID, rowID string, expectedRev
 // DeleteRow deletes one row with revision CAS. Deleting a boundary row deletes
 // its whole turn (the boundary and following rows until the next boundary) in
 // the same transaction. All deleted rows lose their FTS entries and leases.
-// Live actions refuse the mutation and pending selections flush first. Publishes
+// Live actions refuse the mutation. Publishes
 // ChangeDeleted with OldestTouched set to the earliest deleted row id after
 // session release.
 func (m *Manager) DeleteRow(ctx context.Context, chatID, rowID string, expectedRevision int64) error {
@@ -541,16 +549,10 @@ func (m *Manager) DeleteRow(ctx context.Context, chatID, rowID string, expectedR
 	if err != nil {
 		return err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
+	defer sess.Release()
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return err
 	}
-	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-	if ferr != nil {
-		return ferr
-	}
-	pending = flushed
 	var deletedIDs []string
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		current, err := m.getRowTx(ctx, tx, rowID)
@@ -596,10 +598,7 @@ func (m *Manager) DeleteRow(ctx context.Context, chatID, rowID string, expectedR
 	if err != nil {
 		return err
 	}
-	m.dropStagesForRows(chatID, deletedIDs)
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	if len(deletedIDs) > 0 {
 		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedIDs[0], RefID: deletedIDs[0]})
 	}
@@ -620,16 +619,10 @@ func (m *Manager) DeleteRange(ctx context.Context, chatID, startRowID, endRowID 
 	if err != nil {
 		return err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
+	defer sess.Release()
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return err
 	}
-	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-	if ferr != nil {
-		return ferr
-	}
-	pending = flushed
 	var deletedIDs []string
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		rows, err := m.listAllRowsTx(ctx, tx)
@@ -681,10 +674,7 @@ func (m *Manager) DeleteRange(ctx context.Context, chatID, startRowID, endRowID 
 	if err != nil {
 		return err
 	}
-	m.dropStagesForRows(chatID, deletedIDs)
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	if len(deletedIDs) > 0 {
 		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedIDs[0], RefID: deletedIDs[0]})
 	}
@@ -721,16 +711,10 @@ func (m *Manager) MoveRow(ctx context.Context, chatID, rowID, beforeRowID, after
 	if err != nil {
 		return Row{}, err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
+	defer sess.Release()
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return Row{}, err
 	}
-	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-	if ferr != nil {
-		return Row{}, ferr
-	}
-	pending = flushed
 	now := m.nowMs()
 	var out Row
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
@@ -803,8 +787,6 @@ func (m *Manager) MoveRow(ctx context.Context, chatID, rowID, beforeRowID, after
 		return Row{}, err
 	}
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeReordered, OldestTouched: out.ID, RefID: out.ID})
 	return out, nil
 }
@@ -819,16 +801,10 @@ func (m *Manager) DeleteResponse(ctx context.Context, chatID, rowID string, expe
 	if err != nil {
 		return err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
+	defer sess.Release()
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return err
 	}
-	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-	if ferr != nil {
-		return ferr
-	}
-	pending = flushed
 	var deletedID string
 	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
 		current, err := m.getRowTx(ctx, tx, rowID)
@@ -854,10 +830,7 @@ func (m *Manager) DeleteResponse(ctx context.Context, chatID, rowID string, expe
 	if err != nil {
 		return err
 	}
-	m.dropStagesForRows(chatID, []string{deletedID})
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedID, RefID: deletedID})
 	return nil
 }

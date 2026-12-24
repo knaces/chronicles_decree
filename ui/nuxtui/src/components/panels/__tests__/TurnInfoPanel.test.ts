@@ -4,7 +4,7 @@ import { h, nextTick, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import type { Block, BudgetReport, PromptContextResponse } from '@/contracts/wire.generated';
-import type { Row, TurnVM, VariantGroup } from '@/stores';
+import type { Row, TurnVM } from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
 import { formatTimestamp } from '@/components/chat/helpers';
 
@@ -44,22 +44,10 @@ function makeRow(overrides: Partial<Row> & { id: string; position: number }): Ro
     created_at: TIMESTAMP,
     updated_at: TIMESTAMP + 60_000,
     revision: 4,
+    variants: [],
+    variant_index: 0,
     ...overrides,
   } as Row;
-}
-
-function makeVariantGroup(overrides: Partial<VariantGroup> = {}): VariantGroup {
-  return {
-    key: 'main',
-    stage: 'main',
-    phase: 'reply',
-    origin: '',
-    memberId: null,
-    rowIds: ['a2'],
-    candidates: ['first', 'second', 'third'],
-    selectedIndex: 1,
-    ...overrides,
-  };
 }
 
 function makeTurn(overrides: Partial<TurnVM> = {}): TurnVM {
@@ -79,6 +67,8 @@ function makeTurn(overrides: Partial<TurnVM> = {}): TurnVM {
     author: 'Aria',
     meta: { phase: 'reply', job_id: 'job-7' },
     revision: 4,
+    variants: ['first', 'second', 'third'],
+    variant_index: 1,
   });
   return {
     key: 'boundary:b1',
@@ -89,7 +79,6 @@ function makeTurn(overrides: Partial<TurnVM> = {}): TurnVM {
     isTail: false,
     orphan: false,
     liveStages: [],
-    variantGroups: [makeVariantGroup()],
     hasLive: false,
     ...overrides,
   };
@@ -288,7 +277,7 @@ describe('TurnInfoPanel chat binding and context loading', () => {
 });
 
 describe('TurnInfoPanel turn metadata', () => {
-  it('renders overview, row metadata, badges, anchored row, and variant groups', async () => {
+  it('renders overview, row metadata, badges, anchored row, and variants', async () => {
     const app = mountPanel(TURN_CONTEXT);
     await flush();
 
@@ -340,19 +329,9 @@ describe('TurnInfoPanel turn metadata', () => {
     expect(anchored.find('[data-meta-value="job_id"]').text()).toBe('job-7');
     expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest' });
 
-    const variants = app.find('[data-turn-info-variants]');
-    expect(variants.findAll('li')).toHaveLength(1);
-    const group = variants.find('[data-variant-group="main"]');
-    expect(group.find('[data-slot="root"]').exists()).toBe(true);
-    expect(group.text()).toContain('main');
-    expect(group.text()).toContain('reply');
-    expect(group.text()).toContain('Candidates');
-    expect(group.find('[data-meta-value="candidates"]').text()).toBe('3');
-    expect(group.find('[data-meta-value="selected"]').text()).toBe('2 of 3');
-    expect(group.find('[data-meta-value="rows"]').text()).toBe('a2');
   });
 
-  it('shows missing-turn and empty variant/row states honestly', async () => {
+  it('shows missing-turn and empty row states honestly', async () => {
     mocks.chat.turns = [];
     const missing = mountPanel({ surfaceId: 'chat.turn-info', chatId: 'c1', turn: 9 });
     await flush();
@@ -370,7 +349,6 @@ describe('TurnInfoPanel turn metadata', () => {
         orphan: true,
         rows: [],
         tailRows: [],
-        variantGroups: [],
       }),
     ];
     const empty = mountPanel({ surfaceId: 'chat.turn-info', chatId: 'c1', turn: 5 });
@@ -382,7 +360,6 @@ describe('TurnInfoPanel turn metadata', () => {
       'None',
     );
     expect(empty.find('[data-turn-info-rows-empty]').text()).toContain('no committed rows');
-    expect(empty.find('[data-turn-info-variants-empty]').text()).toContain('No variant groups');
   });
 
   it('resolves the turn from the anchored row when the ordinal is stale', async () => {

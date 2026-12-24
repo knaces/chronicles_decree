@@ -91,7 +91,6 @@ function makeTurn(
     isTail: false,
     orphan: false,
     liveStages: [],
-    variantGroups: [],
     hasLive: false,
   };
 }

@@ -159,17 +159,11 @@ export async function replaceChatFromSnapshot(state: ChatStateResponse): Promise
         await db.meta.delete(jobChatKey(staleJobId));
       }
 
-      // Actions and turn-overlay stages are part of the snapshot.
+      // Actions are part of the snapshot.
       await db.records.put({
         kind: 'chat_actions',
         id: chatId,
         data: state.actions,
-        updatedAt: now,
-      });
-      await db.records.put({
-        kind: 'chat_stages',
-        id: chatId,
-        data: state.stages,
         updatedAt: now,
       });
     },
@@ -276,7 +270,7 @@ export async function removeChatLocal(chatId: string): Promise<void> {
       await db.live.filter((doc) => doc.chatId === chatId || jobIds.has(doc.jobId)).delete();
       await db.drafts.delete(`chat:${chatId}`);
       await db.extensions.filter((doc) => doc.chatId === chatId).delete();
-      for (const kind of ['chat_actions', 'chat_stages', 'chat_extensions', 'party', 'starred']) {
+      for (const kind of ['chat_actions', 'chat_extensions', 'party', 'starred']) {
         await db.records.delete([kind, chatId]);
       }
       // Chat lorebooks/entries are keyed by encoded chat scope, not [kind, chatId].

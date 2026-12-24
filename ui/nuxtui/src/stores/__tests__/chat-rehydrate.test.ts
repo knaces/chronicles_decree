@@ -19,7 +19,6 @@ const mocks = vi.hoisted(() => ({
   images$: undefined as unknown as Subject<unknown[]>,
   live$: undefined as unknown as Subject<unknown[]>,
   jobs$: undefined as unknown as Subject<unknown[]>,
-  stages$: undefined as unknown as Subject<unknown>,
   regenerateChat: vi.fn(async (_id: string, _payload: unknown) => ({ messageKey: 'mk-regen-1' })),
   party$: undefined as unknown as Subject<RecordDoc<Party> | undefined>,
   open: vi.fn(),
@@ -62,7 +61,6 @@ vi.mock('@/sync', async () => {
   mocks.live$ = live$;
   mocks.jobs$ = jobs$;
   mocks.party$ = party$;
-  mocks.stages$ = new BehaviorSubject<unknown>(undefined);
   const status = {
     state: 'authenticated',
     capabilities: null,
@@ -163,7 +161,6 @@ vi.mock('@/sync', async () => {
     observeUiState: () => of([]),
     observeUiStateHydrated: () => of(false),
     observeRecord: (kind: string) => {
-      if (kind === 'chat_stages') return mocks.stages$.asObservable();
       if (kind === 'party') return party$.asObservable();
       return of(undefined);
     },
@@ -201,9 +198,8 @@ vi.mock('@/sync', async () => {
       deleteRowsRange: vi.fn(),
       moveRow: vi.fn(),
       branch: mocks.branch,
-      selectStage: vi.fn(),
-      removeStageCandidate: vi.fn(),
-      flushStages: vi.fn(),
+      selectVariant: vi.fn(),
+      removeVariant: vi.fn(),
       runCommand: vi.fn(),
     },
     auth: { stepUp: vi.fn() },
@@ -230,6 +226,7 @@ vi.mock('@/sync', async () => {
 import { useChatStore } from '../chat';
 import { useSettingsStore } from '../settings';
 import { DEDUPE_CAP } from '@/shared/dedupe';
+import { sync } from '@/sync';
 
 function outboxRow(overrides: Partial<OutboxRow> = {}): OutboxRow {
   return {
@@ -280,7 +277,6 @@ beforeEach(() => {
   mocks.images$.next([]);
   mocks.live$.next([]);
   mocks.jobs$.next([]);
-  mocks.stages$.next(undefined);
   pinia = createPinia();
   setActivePinia(pinia);
 });
@@ -342,17 +338,12 @@ describe('variant swipe', () => {
     await chat.openChat('c1');
     const base = {
       author: 'A', member_id: '', origin: '', meta: { phase: 'reply' }, turn_ordinal: 1,
-      created_at: 1, updated_at: 1, revision: 1,
+      created_at: 1, updated_at: 1, revision: 1, variants: [], variant_index: 0,
     };
     mocks.rows$.next([
       { ...base, id: 'u1', position: 1, role: 'user', parent: '', text: 'hi' },
       { ...base, id: 'a1', position: 2, role: 'assistant', parent: 'u1', text: 'reply' },
     ]);
-    mocks.stages$.next({
-      data: [
-        { stage: 'main', position: 2, row_id: 'a1', row_revision: 1, candidates: ['reply'], selected: 0, dirty: false },
-      ],
-    });
     await nextTick();
     expect(chat.canSwipeVariant('a1')).toBe(true);
     expect(chat.canSwipeVariant('u1')).toBe(false);
@@ -364,6 +355,32 @@ describe('variant swipe', () => {
     mocks.outbox$.next([outboxRow({ actionType: 'regenerate', state: 'pending', error: undefined })]);
     await nextTick();
     expect(chat.canSwipeVariant('a1')).toBe(false);
+  });
+});
+
+describe('variant selection', () => {
+  it('selects and removes on any turn by row revision', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    const base = {
+      author: 'A', member_id: '', origin: '', meta: { phase: 'reply' }, turn_ordinal: 1,
+      created_at: 1, updated_at: 1, revision: 1, variants: [], variant_index: 0,
+    };
+    mocks.rows$.next([
+      { ...base, id: 'u1', position: 1, role: 'user', parent: '', text: 'hi' },
+      {
+        ...base, id: 'a1', position: 2, role: 'assistant', parent: 'u1', text: 'two',
+        revision: 4, variants: ['one', 'two'], variant_index: 1,
+      },
+      { ...base, id: 'u2', position: 3, role: 'user', parent: '', text: 'later', turn_ordinal: 2 },
+    ]);
+    await nextTick();
+    expect(chat.nextVariantIndex('a1', -1)).toBe(0);
+    expect(chat.nextVariantIndex('a1', 1)).toBeNull();
+    expect(await chat.selectVariant('a1', 0)).toBe(true);
+    expect(sync.chats.selectVariant).toHaveBeenCalledWith('c1', 'a1', { expected_revision: 4, index: 0 });
+    expect(await chat.removeVariant('a1', 1)).toBe(true);
+    expect(sync.chats.removeVariant).toHaveBeenCalledWith('c1', 'a1', { expected_revision: 4, index: 1 });
   });
 });
 

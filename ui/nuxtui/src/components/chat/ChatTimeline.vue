@@ -19,6 +19,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { icons } from '@/design/icons';
 import { useChatRowUiStore, useChatStore } from '@/stores';
+import { rowVariants } from '@/stores/chat-core';
 import type { FocusContext, ImageRow, TurnVM } from '@/stores';
 import {
   VIRTUAL_TURN_GAP_PX,
@@ -922,31 +923,27 @@ function resolveActiveTurn(): TurnVM | null {
   return resolved;
 }
 
-/** Next selectable variant target on the active turn for a step direction. */
+/** The active turn's first reply with variants, and its index one step away. */
 function variantTargetForTurn(
   turn: TurnVM,
   delta: -1 | 1,
-): { stage: string; index: number } | null {
-  for (const row of turn.tailRows) {
-    const info = chat.variantsForTurnRow(turn, row.id);
-    if (!info || info.total <= 1 || !info.group.stage) continue;
-    const next = chat.nextVariantIndex(row.id, delta);
-    // Failures stay on the store actionError (no global toast).
-    return next === null ? null : { stage: info.group.stage, index: next };
-  }
-  return null;
+): { rowId: string; index: number } | null {
+  const row = turn.tailRows.find((candidate) => rowVariants(candidate).total > 1);
+  if (!row) return null;
+  const index = chat.nextVariantIndex(row.id, delta);
+  return index === null ? null : { rowId: row.id, index };
 }
 
 const hasTurns = computed(() => turns.value.length > 0);
 
-/** True when the active turn has a variant candidate in `delta`'s direction. */
+/** True when the active turn has a variant in `delta`'s direction. */
 function canStepVariant(delta: -1 | 1): boolean {
   const turn = activeTurnForStep();
   if (!turn) return false;
   return variantTargetForTurn(turn, delta) !== null || swipeRowId(turn, delta) !== null;
 }
 
-/** Row whose "next" step generates a new variant (newest reply, last candidate). */
+/** Row whose "next" step generates a new variant (newest reply, last variant). */
 function swipeRowId(turn: TurnVM, delta: -1 | 1): string | null {
   if (delta !== 1) return null;
   return turn.tailRows.find((row) => chat.canSwipeVariant?.(row.id))?.id ?? null;
@@ -970,11 +967,11 @@ async function stepVariant(delta: -1 | 1): Promise<void> {
   const target = variantTargetForTurn(turn, delta);
   if (!target) {
     const rowId = swipeRowId(turn, delta);
-    // Failures stay on the store actionError, as for candidate selection.
+    // Failures stay on the store actionError, as for variant selection.
     if (rowId) await chat.swipeVariant(rowId);
     return;
   }
-  await chat.selectStageCandidate(target.stage, target.index);
+  await chat.selectVariant(target.rowId, target.index);
 }
 
 defineExpose({

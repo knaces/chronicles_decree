@@ -16,8 +16,8 @@ var _ commands.DataExecutor = (*Manager)(nil)
 // ExecuteData implements commands.DataExecutor for committed chat-row turn
 // data commands (scope chat, target turn, fields summary and compressed_text).
 // It holds the chat session, enforces the live-action guard (owner context
-// bypass preserved), flushes pending selections first, and reads committed rows
-// without ever targeting the uncommitted overlay tail. Summary writes go
+// bypass preserved), and reads committed rows
+// without ever targeting the uncommitted tail. Summary writes go
 // through the rows-owner editRowSummaryTx (revision CAS/bump, no FTS or
 // compression changes); non-empty compressed_text writes go through
 // compress.WriteCompressed so compress remains the sole non-empty compression
@@ -66,16 +66,10 @@ func (m *Manager) ExecuteData(ctx context.Context, cmd commands.DataCommand, inv
 	if err != nil {
 		return commands.Result{}, err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
+	defer sess.Release()
 	if err := m.checkLiveAction(ctx, chatID); err != nil {
 		return commands.Result{}, err
 	}
-	flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-	if ferr != nil {
-		return commands.Result{}, ferr
-	}
-	pending = flushed
 	var (
 		res    commands.Result
 		change *scroll.Change
@@ -143,8 +137,6 @@ func (m *Manager) ExecuteData(ctx context.Context, cmd commands.DataCommand, inv
 		return nil
 	}()
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	if runErr != nil {
 		return commands.Result{}, runErr
 	}

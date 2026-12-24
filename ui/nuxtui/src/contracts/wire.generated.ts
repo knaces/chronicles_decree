@@ -1161,6 +1161,8 @@ export const ChatRowSchema = z.looseObject({
   text: z.string(),
   turn_ordinal: z.number().int(),
   updated_at: z.number().int(),
+  variant_index: z.number().int(),
+  variants: z.array(z.string()),
 });
 export type ChatRow = z.infer<typeof ChatRowSchema>;
 
@@ -1215,6 +1217,18 @@ export const ChatRowResponseSchema = z.looseObject({
 });
 export type ChatRowResponse = z.infer<typeof ChatRowResponseSchema>;
 
+export const ChatRowVariantRequestSchema = z.looseObject({
+  expected_revision: z.number().int(),
+  index: z.number().int(),
+});
+export type ChatRowVariantRequest = z.infer<typeof ChatRowVariantRequestSchema>;
+
+export const ChatRowVariantRequestStrictSchema = z.strictObject({
+  expected_revision: z.number().int(),
+  index: z.number().int(),
+});
+export type ChatRowVariantRequestStrict = z.infer<typeof ChatRowVariantRequestStrictSchema>;
+
 export const ChatRowsResponseSchema = z.looseObject({
   has_more: z.boolean(),
   rows: z.array(ChatRowSchema),
@@ -1258,38 +1272,6 @@ export const ChatSettingsResponseSchema = z.looseObject({
 });
 export type ChatSettingsResponse = z.infer<typeof ChatSettingsResponseSchema>;
 
-export const ChatStageSchema = z.looseObject({
-  candidates: z.array(z.string()),
-  dirty: z.boolean(),
-  position: z.number().int(),
-  row_id: z.string(),
-  row_revision: z.number().int(),
-  selected: z.number().int(),
-  stage: z.string(),
-});
-export type ChatStage = z.infer<typeof ChatStageSchema>;
-
-export const ChatStageIndexRequestSchema = z.looseObject({
-  index: z.number().int(),
-});
-export type ChatStageIndexRequest = z.infer<typeof ChatStageIndexRequestSchema>;
-
-export const ChatStageIndexRequestStrictSchema = z.strictObject({
-  index: z.number().int(),
-});
-export type ChatStageIndexRequestStrict = z.infer<typeof ChatStageIndexRequestStrictSchema>;
-
-export const ChatStageResponseSchema = z.looseObject({
-  row: ChatRowSchema.nullable().optional(),
-  stage: ChatStageSchema,
-});
-export type ChatStageResponse = z.infer<typeof ChatStageResponseSchema>;
-
-export const ChatStagesResponseSchema = z.looseObject({
-  stages: z.array(ChatStageSchema),
-});
-export type ChatStagesResponse = z.infer<typeof ChatStagesResponseSchema>;
-
 export const JobTargetLockResponseSchema = z.looseObject({
   chat_id: z.string().optional(),
   member: z.string().optional(),
@@ -1331,7 +1313,6 @@ export const ChatStateResponseSchema = z.looseObject({
   jobs: z.array(JobResponseSchema),
   rows: z.array(ChatRowSchema),
   settings: ChatSettingsSchema,
-  stages: z.array(ChatStageSchema),
 });
 export type ChatStateResponse = z.infer<typeof ChatStateResponseSchema>;
 

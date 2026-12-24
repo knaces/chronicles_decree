@@ -598,10 +598,9 @@ func (m *Manager) GetSettings(ctx context.Context, chatID string) (Settings, err
 //   - An empty resulting greetings list leaves existing greeting rows
 //     untouched (never blanks rows).
 //
-// Greeting-affecting patches require no registered live action (409 naming it)
-// and flush pending candidate selections first; all greeting-row writes commit
-// in the same transaction as the settings CAS (revision conflict rolls back).
-// After commit and session release it publishes flushed selection changes,
+// Greeting-affecting patches require no registered live action (409 naming it).
+// Greeting-row writes commit in the same transaction as the settings CAS
+// (revision conflict rolls back). After commit and session release it publishes
 // ChangeSettings, and ChangeEdited/ChangeAppended for the touched greeting row.
 func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevision int64, patch map[string]any, clear []string) (Settings, error) {
 	normalizedPatch := make(map[string]any, len(patch))
@@ -641,17 +640,11 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 	if err != nil {
 		return Settings{}, err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(sess, &pending)
+	defer sess.Release()
 	if touchesGreetings {
 		if err := m.checkLiveAction(ctx, chatID); err != nil {
 			return Settings{}, err
 		}
-		flushed, ferr := m.flushDirtyWithSession(ctx, sess, chatID)
-		if ferr != nil {
-			return Settings{}, ferr
-		}
-		pending = flushed
 	}
 	reserved := m.reservedPositions(chatID)
 
@@ -813,20 +806,20 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 				} else if tailIsGreeting {
 					// Existing tail greeting is replaced, never stacked.
 					tail := rows[len(rows)-1]
-					if _, err := m.editRowTx(ctx, tx, tail.ID, tail.Revision, newText, now); err != nil {
+					if err := m.editRowTx(ctx, tx, tail.ID, tail.Revision, newText, now); err != nil {
 						return err
 					}
 					edited = true
 					greetingEditedID = tail.ID
 				} else if gerr == nil {
-					if _, err := m.editRowTx(ctx, tx, greetID, greetRev, newText, now); err != nil {
+					if err := m.editRowTx(ctx, tx, greetID, greetRev, newText, now); err != nil {
 						return err
 					}
 					edited = true
 					greetingEditedID = greetID
 				}
 			} else if gerr == nil {
-				if _, err := m.editRowTx(ctx, tx, greetID, greetRev, newText, now); err != nil {
+				if err := m.editRowTx(ctx, tx, greetID, greetRev, newText, now); err != nil {
 					return err
 				}
 				edited = true
@@ -891,8 +884,6 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 		return Settings{}, err
 	}
 	sess.Release()
-	m.publishChanges(pending)
-	pending = nil
 	if greetingEditedID != "" {
 		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeEdited, OldestTouched: greetingEditedID, RefID: greetingEditedID})
 	}

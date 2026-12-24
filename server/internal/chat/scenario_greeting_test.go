@@ -162,7 +162,7 @@ func TestPatchSettingsGreetingLiveAndSelectionGuards(t *testing.T) {
 	env.addUniverse("u1", "Mira", UniverseScenario{Name: "night", Greetings: []string{"Hello", "Second"}})
 	chat := env.createChat(CreateInput{Name: "GuardedGreeting", UniverseID: "u1", Scenario: "night"})
 	opener := env.rows(chat.ID)[0]
-	reply := env.appendRow(chat.ID, RowInput{
+	env.appendRow(chat.ID, RowInput{
 		Role: "assistant", Text: "reply", Meta: RowMeta{Phase: "reply"},
 	})
 
@@ -183,32 +183,12 @@ func TestPatchSettingsGreetingLiveAndSelectionGuards(t *testing.T) {
 	}
 	env.mgr.ReleaseLiveAction(chat.ID, "act1")
 
-	// Dirty candidate selections flush before the greeting edit in the same
-	// guarded settings operation.
-	if _, err := env.mgr.BindStageRow(ctx, chat.ID, "main", reply.ID); err != nil {
-		t.Fatalf("BindStageRow: %v", err)
-	}
-	for _, text := range []string{"alt one", "alt two"} {
-		if _, err := env.mgr.AddStageCandidate(ctx, chat.ID, "main", text); err != nil {
-			t.Fatalf("AddStageCandidate: %v", err)
-		}
-	}
-	if _, err := env.mgr.SelectCandidate(ctx, chat.ID, "main", 1); err != nil {
-		t.Fatalf("SelectCandidate: %v", err)
-	}
 	settings, err := env.mgr.PatchSettings(ctx, chat.ID, 1, map[string]any{"greeting_index": 1}, nil)
 	if err != nil {
-		t.Fatalf("greeting patch with dirty selection: %v", err)
-	}
-	if got := env.chatRowInDB(chat.ID, reply.ID); got.Text != "alt two" {
-		t.Fatalf("pending selection not flushed before greeting patch: %+v", got)
+		t.Fatalf("greeting patch: %v", err)
 	}
 	if got := env.chatRowInDB(chat.ID, opener.ID); got.Text != "Second" {
 		t.Fatalf("greeting row after patch = %+v, want Second", got)
-	}
-	stage, _ := env.mgr.StageState(chat.ID, "main")
-	if stage.Dirty {
-		t.Fatalf("stage left dirty after guarded patch: %+v", stage)
 	}
 	// Non-greeting settings patch remains allowed while a live action runs.
 	if err := env.mgr.BeginLiveAction(ctx, chat.ID, LiveAction{ID: "act2", JobID: "job2", Kind: "reply"}); err != nil {

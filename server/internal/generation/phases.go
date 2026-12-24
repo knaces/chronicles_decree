@@ -392,7 +392,6 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 			r.st.canceled = true
 			return context.Canceled
 		}
-		r.seedCandidates(calls[i].stage, req.PriorCandidates)
 		if err := r.executePhaseCall(calls[i], primaryRef); err != nil {
 			if errors.Is(err, context.Canceled) {
 				r.st.canceled = true
@@ -886,7 +885,7 @@ type committedPhaseRow struct {
 // commitPhaseRows settles planned rows in order. The first committed row uses
 // the reserved stage slot; additional rows (grouped multiple members or the
 // unmatched generic row) reserve temporary stages at consecutive free
-// positions after the slot and drop those temporary overlay records after
+// positions after the slot and drop those temporary reservations after
 // settlement.
 func (r *replyRun) commitPhaseRows(call phaseCall, plans []phaseRowPlan) ([]committedPhaseRow, error) {
 	committed := make([]committedPhaseRow, 0, len(plans))
@@ -920,6 +919,7 @@ func (r *replyRun) commitPhaseRows(call phaseCall, plans []phaseRowPlan) ([]comm
 			}
 			stageName = tempName
 		}
+		plan.input.PriorVariants = r.priorVariants
 		row, _, err := r.m.chat.SettleStage(r.settleCtx(), r.chatID, stageName, plan.input)
 		if tempName != "" {
 			if derr := r.m.chat.DropStage(r.settleCtx(), r.chatID, tempName); derr != nil {

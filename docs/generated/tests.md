@@ -203,7 +203,6 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestAllocatorGapSourcesAndReservations
 - TestAllocatorIncludesChatRowSource
 - TestBeginSendSemantics
-- TestBindStageRowFlushesDirtySelectionBeforeRebind
 - TestBranchCopiesPrefixSettingsLorebookStarredAndHooks
 - TestBranchHookOrderAndInputs
 - TestBranchProfileInsertFailureCleansUpDestination
@@ -230,7 +229,6 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDeleteChatTxHookFailureRollsBackRegistryRetryable
 - TestDeleteRangeBoundsAndTurnRules
 - TestDeleteWaitsForLockRemovesFilesAndIsIdempotent
-- TestDirtySelectionFlushPublishesAfterSessionRelease
 - TestEnsureHistoryPositionFreeTx
 - TestExecuteDataBackRoleOriginOwnerAndTurnFilters
 - TestExecuteDataCompressedTextSuccessAndNoOps
@@ -248,9 +246,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestLegacySettingsRowMissing
 - TestLiveActionGuardsAndOwnerBypass
 - TestManagerAllocatorImageSourceSessionHelpersAndCollisions
-- TestManagerCloseAndOverlayVanishOnDelete
 - TestMaxHistoryPositionExport
-- TestOverlayAddDropSerializeThroughChatSession
 - TestOverlayReserveCommitSettleAndDrop
 - TestPatchSettingsGreetingLiveAndSelectionGuards
 - TestPathValidation
@@ -267,6 +263,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestPublishHappensAfterSessionRelease
 - TestReentrantChatSessionBlocksUntilContextEnd
 - TestRefreshGreetingFollowsRosterUntilTheStoryStarts
+- TestRegenerateCarriesVariantsByWhoSpeaks
 - TestRegeneratePrimitives
 - TestRegenerateTargetValidationRemediation
 - TestRegisterSettingKeysExtendsSingleRegistry
@@ -280,19 +277,19 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestSearchChatDerivationLimitsAndReadOnly
 - TestSearchProfileIsolationAndOrdering
 - TestSearchQueryValidationAndEscaping
-- TestSelectionDebounceCoalescingFlushTriggersAndStaleDrop
-- TestSelectionFlushOnBeginLiveActionCloseAndOverlayLoss
 - TestSettingsGreetingVariantUpdatesNewestGreeting
 - TestSettingsPatchGreetingClearingLeavesNewestRowUntouched
 - TestSettingsPatchGreetingCreatesRowWhenMissing
 - TestSettingsPatchUnknownPersistedKeysPreserved
 - TestSettingsPatchValidationClearAndCAS
-- TestSettleAndFlushDoNotHoldManagerMutexAcrossBlockedTx
+- TestSettleAndSelectDoNotHoldManagerMutexAcrossBlockedTx
 - TestSnapshotClosedBranchSerializesWithLazyOpen
 - TestSnapshotClosedHandleCopiesFileSidecarsAndRejectsNonRegular
 - TestSnapshotOpenHandle
 - TestSnapshotWaitsForActiveSession
 - TestStagePositionConflictDetailShapes
+- TestStageReservationVanishesOnDeleteAndClose
+- TestStageReserveDropSerializeThroughChatSession
 - TestStagesSnapshotSortedAndMultiDrop
 - TestStarredAttachExistingAndMissingReferences
 - TestStarredPatchDeleteAndReorder
@@ -302,7 +299,10 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestStoreCloseClosesHandlesAndIsIdempotent
 - TestStoreLazyOpenMigratesChatSchemaAndReusesHandle
 - TestStoredCompressionTurnsListsCompressedAndLeased
+- TestVariantRemoveLastSelectedAndBeforeSelected
+- TestVariantSelectEditRemoveOnAnyTurn
 - TestVariantSelectionSurvivesSummaryWrite
+- TestVariantsSurviveRestartMoveBranchAndDelete
 - TestWriteCompressedCASAndPublish
 
 ## internal/commands
@@ -613,7 +613,6 @@ No test functions.
 - TestExtensionRouteRegistrationMetadata
 - TestGenerationE2ECancelAndFailureInvariants
 - TestGenerationE2ECancelStopAndSend
-- TestGenerationE2ECandidatesSelectRemoveAndFlush
 - TestGenerationE2EContinueAndRegenerate
 - TestGenerationE2EExplicitRegenerateStages
 - TestGenerationE2EJobsResumeStateSnapshotAndIdempotency
@@ -627,6 +626,7 @@ No test functions.
 - TestGenerationE2ESuppressedPhaseOutputRunsCommands
 - TestGenerationE2ESuppressedReplyKeepsPreviousSummary
 - TestGenerationE2ETransformsAndCommands
+- TestGenerationE2EVariantsSelectAndRemove
 - TestGuidedCardActionStreamSuccessAndDiagnostics
 - TestGuidedCardRetryBeforeDeltaAndCancel
 - TestGuidedCatalogPreviewAndPreflightHTTP

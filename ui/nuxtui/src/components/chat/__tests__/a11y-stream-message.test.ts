@@ -54,8 +54,8 @@ vi.mock('@/stores', async () => {
     moveRow: vi.fn(async () => null),
     branchFrom: vi.fn(async () => null),
     nextVariantIndex: vi.fn(() => null as number | null),
-    selectStageCandidate: vi.fn(async () => true),
-    removeStageCandidate: vi.fn(async () => true),
+    selectVariant: vi.fn(async () => true),
+    removeVariant: vi.fn(async () => true),
     stepGreeting: vi.fn(async () => true),
     resyncChat: vi.fn(async () => null),
   });
@@ -82,6 +82,8 @@ function makeRow(overrides: Partial<Row> & { id: string }): Row {
     origin: '',
     meta: { phase: 'reply' },
     turn_ordinal: 1,
+    variants: [],
+    variant_index: 0,
     created_at: TIMESTAMP,
     updated_at: TIMESTAMP,
     revision: 1,
@@ -118,7 +120,6 @@ function makeTurn(overrides: Partial<TurnVM> & { key: string }): TurnVM {
     isTail: true,
     orphan: false,
     liveStages: [],
-    variantGroups: [],
     hasLive: false,
     ...overrides,
   };

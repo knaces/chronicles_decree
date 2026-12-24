@@ -88,6 +88,8 @@ function hit(chatId: string, rowId: string, text: string, turnOrdinal = 3): Chat
       text,
       turn_ordinal: turnOrdinal,
       updated_at: 1,
+      variant_index: 0,
+      variants: [],
     },
   };
 }

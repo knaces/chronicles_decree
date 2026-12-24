@@ -48,6 +48,8 @@ export function chatRowDto(row) {
     origin: row.origin ?? '',
     meta: rowMetaOut(row.meta),
     turn_ordinal: row.turn_ordinal ?? 0,
+    variants: [...(row.variants ?? [])],
+    variant_index: row.variant_index ?? 0,
     created_at: row.created_at,
     updated_at: row.updated_at,
     revision: row.revision ?? 1,
@@ -66,6 +68,8 @@ export function eventRow(row) {
     origin: row.origin ?? '',
     meta: rowMetaOut(row.meta),
     turn_ordinal: row.turn_ordinal ?? 0,
+    variants: [...(row.variants ?? [])],
+    variant_index: row.variant_index ?? 0,
     created_at: row.created_at,
     updated_at: row.updated_at,
     revision: row.revision ?? 1,
@@ -90,43 +94,34 @@ export function chatSettingsDto(chat) {
   };
 }
 
-export function stageDto(st) {
-  return {
-    stage: st.stage,
-    position: st.position,
-    row_id: st.row_id ?? '',
-    row_revision: st.row_revision ?? 0,
-    candidates: Array.isArray(st.candidates) ? [...st.candidates] : [],
-    selected: st.selected ?? 0,
-    dirty: st.dirty === true,
-  };
+/** Speaker a reply's variants carry over to; '' when they do not carry. */
+function variantSpeaker(row) {
+  if (row.origin === 'party') return `party:${row.member_id ?? ''}`;
+  return row.role === 'assistant' && !row.origin && row.meta?.phase !== 'continue' ? 'main' : '';
 }
 
-export function recordStageCandidate(chat, stageName, row, text) {
-  if (!Array.isArray(chat.stages)) chat.stages = [];
-  let st = chat.stages.find((item) => item.stage === stageName);
-  if (!st) {
-    st = {
-      stage: stageName,
-      position: row.position,
-      row_id: '',
-      row_revision: 0,
-      candidates: [],
-      selected: 0,
-      dirty: false,
-    };
-    chat.stages.push(st);
+/** Texts of the target turn's replaced replies, by speaker. */
+function priorVariants(deleted) {
+  const prior = new Map();
+  for (const row of deleted) {
+    if (isBoundaryRow(row)) break;
+    const speaker = variantSpeaker(row);
+    if (speaker && !prior.has(speaker)) {
+      prior.set(speaker, row.variants?.length ? [...row.variants] : [row.text]);
+    }
   }
-  if (!st.candidates.includes(text)) st.candidates.push(text);
-  st.selected = st.candidates.indexOf(text);
-  st.position = row.position;
-  st.row_id = row.id;
-  st.row_revision = row.revision ?? 1;
-  st.dirty = false;
-  chat.stages.sort(
-    (a, b) => a.position - b.position || (a.stage < b.stage ? -1 : a.stage > b.stage ? 1 : 0),
-  );
-  return st;
+  return prior;
+}
+
+/** Keep the replaced reply's texts on the new row and select the new text. */
+function adoptPriorVariants(row, prior) {
+  const texts = prior?.get(variantSpeaker(row));
+  if (!texts) return;
+  prior.delete(variantSpeaker(row));
+  if (!texts.includes(row.text)) texts.push(row.text);
+  if (texts.length < 2) return;
+  row.variants = texts;
+  row.variant_index = texts.indexOf(row.text);
 }
 
 export function partyMemberDto(m) {
@@ -311,6 +306,8 @@ export function addChatRow(chat, fields) {
     origin: fields.origin ?? '',
     meta: fields.meta ? rowMetaOut(fields.meta) : {},
     turn_ordinal: 0,
+    variants: [],
+    variant_index: 0,
     created_at: now,
     updated_at: now,
     revision: 1,
@@ -1481,7 +1478,7 @@ function runTextPlan(job, action, initial) {
           rt.mainRow = row;
           rt.outcome.row_id = row.id;
           rt.outcome.turn_id = row.id;
-          recordStageCandidate(chat, stage, row, text);
+          adoptPriorVariants(row, rt.priorVariants);
           jobEmit(job, 'commit', { rows: [eventRow(row)], stage });
           jobEmit(job, 'stage', { stage, state: 'done' });
           if (onCommitted) onCommitted(row);
@@ -1636,6 +1633,7 @@ function runTextPlan(job, action, initial) {
       // Delete rows after target.
       const targetIndex = rows.findIndex((row) => row.id === target.id);
       const deleted = rows.slice(targetIndex + 1);
+      rt.priorVariants = priorVariants(deleted);
       chat.rows = chat.rows.filter((row) => !deleted.some((d) => d.id === row.id));
       deriveChatRows(chat);
       let primaryPosition;
@@ -2195,6 +2193,7 @@ function settleCancelledJob(job) {
         origin: rt.origin ?? '',
         meta: { phase: rt.stagePhase || (job.kind === 'continue' ? 'continue' : 'reply'), job_id: job.id },
       });
+      adoptPriorVariants(row, rt.priorVariants);
       rt.mainCommitted = true;
       rt.mainRow = row;
       rt.outcome = { ...(rt.outcome ?? {}), row_id: row.id, turn_id: row.id };

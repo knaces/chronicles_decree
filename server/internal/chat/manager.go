@@ -142,10 +142,7 @@ type Hooks struct {
 
 // Options configures a chat Manager.
 type Options struct {
-	// SelectionDebounce coalesces pending candidate selection flushes.
-	// Values <= 0 default to 150ms.
-	SelectionDebounce time.Duration
-	Hooks             Hooks
+	Hooks Hooks
 	// StageRunner executes generation stages for operations. Nil makes
 	// operations that require stages return apperr.NotConfigured before any
 	// mutation.
@@ -154,15 +151,13 @@ type Options struct {
 
 // Manager is the single writer for chat-tier tables (opened through chat
 // Store sessions) and the profile-tier chat registry. It also owns the
-// in-memory turn overlay (stage reservations, candidates, selection writer,
-// and live-action guards).
+// in-memory turn state (stage reservations and live-action guards).
 type Manager struct {
 	profileDB *storage.DB
 	store     *Store
 	bus       *notify.Bus
 	clock     func() time.Time
 	hooks     Hooks
-	debounce  time.Duration
 	alloc     *Allocator
 
 	// registryMu serializes profile chat-row mutations (Update/Delete) so a
@@ -170,8 +165,9 @@ type Manager struct {
 	// deletion and the CAS profile delete.
 	registryMu sync.Mutex
 
-	mu       sync.Mutex
-	overlays map[string]*chatOverlay
+	mu sync.Mutex
+	// reserved holds stage reservation positions by chat and stage name.
+	reserved map[string]map[string]*int64
 	live     map[string]LiveAction
 	held     map[string][]int64
 	runner   StageRunner
@@ -193,19 +189,14 @@ func NewManager(profileDB *storage.DB, store *Store, bus *notify.Bus, clock func
 	if clock == nil {
 		clock = time.Now
 	}
-	debounce := opts.SelectionDebounce
-	if debounce <= 0 {
-		debounce = 150 * time.Millisecond
-	}
 	m := &Manager{
 		profileDB:         profileDB,
 		store:             store,
 		bus:               bus,
 		clock:             clock,
 		hooks:             opts.Hooks,
-		debounce:          debounce,
 		alloc:             NewAllocator(),
-		overlays:          make(map[string]*chatOverlay),
+		reserved:          make(map[string]map[string]*int64),
 		live:              make(map[string]LiveAction),
 		held:              make(map[string][]int64),
 		runner:            opts.StageRunner,
@@ -264,39 +255,15 @@ func (m *Manager) stageRunner() StageRunner {
 	return m.runner
 }
 
-// Close flushes pending overlay selections, stops debounce timers, and drops
-// in-memory overlay/live-action state. It is idempotent.
+// Close drops in-memory reservation/live-action state and refuses new
+// reservations. It is idempotent.
 func (m *Manager) Close() error {
 	m.mu.Lock()
-	if m.closed {
-		m.mu.Unlock()
-		return nil
-	}
+	defer m.mu.Unlock()
 	m.closed = true
-	chatIDs := make([]string, 0, len(m.overlays))
-	for chatID, ov := range m.overlays {
-		if ov.timer != nil {
-			ov.timer.Stop()
-			ov.timer = nil
-		}
-		if ov.hasDirty() {
-			chatIDs = append(chatIDs, chatID)
-		}
-	}
-	m.mu.Unlock()
-
-	var errs []error
-	for _, chatID := range chatIDs {
-		if err := m.flushPendingChat(context.Background(), chatID, true); err != nil {
-			errs = append(errs, err)
-		}
-	}
-
-	m.mu.Lock()
-	m.overlays = make(map[string]*chatOverlay)
+	m.reserved = make(map[string]map[string]*int64)
 	m.live = make(map[string]LiveAction)
-	m.mu.Unlock()
-	return errors.Join(errs...)
+	return nil
 }
 
 func (m *Manager) nowMs() int64 { return m.clock().UnixMilli() }

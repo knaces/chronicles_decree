@@ -1037,7 +1037,7 @@ func TestCheckCompatibleBehavior(t *testing.T) {
 		for _, tc := range []struct {
 			tier    storage.Tier
 			version int64
-		}{{storage.System, 999}, {storage.Chat, 4}} {
+		}{{storage.System, 999}, {storage.Chat, 999}} {
 			path := filepath.Join(t.TempDir(), string(tc.tier)+".db")
 			db, err := storage.Open(ctx, path, tc.tier)
 			if err != nil {

@@ -348,7 +348,7 @@ async function branchFromRow(): Promise<void> {
   }
 }
 
-// --- Variant controls (server stage candidates) ------------------------------
+// --- Variant controls -----------------------------------------------------
 
 const variantBusy = ref(false);
 // At the last variant of the newest reply, "next" generates a new variant.
@@ -375,7 +375,7 @@ async function stepVariant(delta: -1 | 1): Promise<void> {
   if (next === null) return;
   variantBusy.value = true;
   rowUi.clearInlineError(id, rowId);
-  const ok = await chat.selectStageCandidate(info.group.stage, next);
+  const ok = await chat.selectVariant(rowId, next);
   if (guard.disposed) return;
   variantBusy.value = false;
   if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not switch variant');
@@ -388,7 +388,7 @@ async function removeVariant(): Promise<void> {
   const rowId = props.row.id;
   variantBusy.value = true;
   rowUi.clearInlineError(id, rowId);
-  const ok = await chat.removeStageCandidate(info.group.stage, info.index);
+  const ok = await chat.removeVariant(rowId, info.index);
   if (guard.disposed) return;
   variantBusy.value = false;
   if (!ok) rowUi.setInlineError(id, rowId, chat.actionError?.message ?? 'Could not remove variant');

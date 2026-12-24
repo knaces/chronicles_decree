@@ -71,7 +71,7 @@ func NewPromptSource(manager *Manager, deps PromptSourceDeps) *PromptSource {
 // party roster, resolved profile data, and the extension snapshot. System
 // rows are stored/searchable chat data and are excluded from prompt rows,
 // LastCommittedRowID, and row activity; settings activity still counts. It
-// reads the settings row once, never reads the uncommitted overlay tail, and
+// reads the settings row once, never reads the uncommitted tail, and
 // performs no writes. A nil source/manager/profile resolver returns
 // apperr.Internal.
 func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snapshot, error) {

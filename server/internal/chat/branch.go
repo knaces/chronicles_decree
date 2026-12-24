@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
-	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
 )
 
@@ -34,14 +33,14 @@ func cloneSettingsTx(ctx context.Context, srcTx, dstTx storage.Tx) error {
 }
 
 type rawChatRow struct {
-	id, role, text, summary, compressedText, compressedModel, origin, memberID, metaJSON string
-	position, compressedAt, createdAt, updatedAt, revision                               int64
+	id, role, text, summary, compressedText, compressedModel, origin, memberID, metaJSON, variantsJSON string
+	variantIndex, position, compressedAt, createdAt, updatedAt, revision                               int64
 }
 
 func cloneRowsTx(ctx context.Context, srcTx, dstTx storage.Tx, throughPos int64, throughID string) ([]string, error) {
 	rows, err := srcTx.Query(ctx,
 		`SELECT id, position, role, text, summary, compressed_text, compressed_at, compressed_model,
-		        origin, member_id, meta_json, created_at, updated_at, revision
+		        origin, member_id, meta_json, created_at, updated_at, revision, variants_json, variant_index
 		 FROM chat_row
 		 WHERE position < ? OR (position = ? AND id <= ?)
 		 ORDER BY position ASC, id ASC`,
@@ -54,7 +53,7 @@ func cloneRowsTx(ctx context.Context, srcTx, dstTx storage.Tx, throughPos int64,
 		var r rawChatRow
 		if err := rows.Scan(&r.id, &r.position, &r.role, &r.text, &r.summary, &r.compressedText,
 			&r.compressedAt, &r.compressedModel, &r.origin, &r.memberID, &r.metaJSON,
-			&r.createdAt, &r.updatedAt, &r.revision); err != nil {
+			&r.createdAt, &r.updatedAt, &r.revision, &r.variantsJSON, &r.variantIndex); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -71,10 +70,12 @@ func cloneRowsTx(ctx context.Context, srcTx, dstTx storage.Tx, throughPos int64,
 	for _, r := range copied {
 		if _, err := dstTx.Exec(ctx,
 			`INSERT INTO chat_row (id, position, role, text, summary, compressed_text, compressed_at,
-			 compressed_model, origin, member_id, meta_json, created_at, updated_at, revision)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 compressed_model, origin, member_id, meta_json, created_at, updated_at, revision,
+			 variants_json, variant_index)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.id, r.position, r.role, r.text, r.summary, r.compressedText, r.compressedAt,
-			r.compressedModel, r.origin, r.memberID, r.metaJSON, r.createdAt, r.updatedAt, r.revision); err != nil {
+			r.compressedModel, r.origin, r.memberID, r.metaJSON, r.createdAt, r.updatedAt, r.revision,
+			r.variantsJSON, r.variantIndex); err != nil {
 			return nil, err
 		}
 		if _, err := dstTx.Exec(ctx, `INSERT INTO chat_row_fts (row_id, text) VALUES (?, ?)`, r.id, r.text); err != nil {
@@ -228,16 +229,10 @@ func (m *Manager) Branch(ctx context.Context, srcChatID, throughRowID, name stri
 	if err != nil {
 		return Chat{}, err
 	}
-	var pending []scroll.Change
-	defer m.releaseAndPublish(srcSess, &pending)
+	defer srcSess.Release()
 	if err := m.checkLiveAction(ctx, srcChatID); err != nil {
 		return Chat{}, err
 	}
-	flushed, ferr := m.flushDirtyWithSession(ctx, srcSess, srcChatID)
-	if ferr != nil {
-		return Chat{}, ferr
-	}
-	pending = flushed
 	var through Row
 	err = srcSess.DB.Read(ctx, func(tx storage.Tx) error {
 		var gerr error
@@ -299,7 +294,7 @@ func (m *Manager) Branch(ctx context.Context, srcChatID, throughRowID, name stri
 		})
 	})
 	destSess.Release()
-	m.releaseAndPublish(srcSess, &pending)
+	srcSess.Release()
 	info := BranchHookInfo{
 		SourceChatID:    srcChatID,
 		DestChatID:      destID,

@@ -164,7 +164,7 @@ func TestManagerAllocatorImageSourceSessionHelpersAndCollisions(t *testing.T) {
 	env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "anchor", Position: posPtr(4000), Meta: RowMeta{Phase: "reply"}})
 	p := env.appendRow(chat.ID, RowInput{Role: "assistant", Text: "p", Position: posPtr(6000), Meta: RowMeta{Phase: "reply"}})
 
-	// Allocator max includes the image source (7000) and overlay reservations.
+	// Allocator max includes the image source (7000) and stage reservations.
 	nextInSession := func() int64 {
 		sess, err := env.store.Acquire(ctx, chat.ID)
 		if err != nil {
@@ -213,7 +213,7 @@ func TestManagerAllocatorImageSourceSessionHelpersAndCollisions(t *testing.T) {
 		t.Fatalf("NextHistoryPositionTx with reservation = %d, want %d", pos, 9000+PositionGap)
 	}
 
-	// PositionOccupiedTx sees chat rows, other sources, and overlay reservations.
+	// PositionOccupiedTx sees chat rows, other sources, and stage reservations.
 	posCheckErr := func() error {
 		sess, err := env.store.Acquire(ctx, chat.ID)
 		if err != nil {

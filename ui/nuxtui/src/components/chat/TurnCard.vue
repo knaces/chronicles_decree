@@ -13,7 +13,7 @@ import { icons } from '@/design/icons';
 import { useDisposed } from '@/composables/use-disposed';
 import { useChatRowUiStore, useChatStore } from '@/stores';
 import type { ImageRow, TurnVM } from '@/stores';
-import { variantsForRow } from '@/stores/chat-core';
+import { rowVariants } from '@/stores/chat-core';
 import LiveTurn from './LiveTurn.vue';
 import TurnActions from './TurnActions.vue';
 import TurnImages from './TurnImages.vue';
@@ -58,10 +58,10 @@ const showLive = computed(() => props.turn.liveStages.length > 0 || showPendingT
 
 const tailItems = computed(() =>
   props.turn.tailRows.map((row) => {
-    const info = variantsForRow(props.turn, row.id);
+    const info = rowVariants(row);
     return {
       row,
-      variantInfo: info && (info.total > 1 || chat.canSwipeVariant?.(row.id)) ? info : null,
+      variantInfo: info.total > 1 || chat.canSwipeVariant?.(row.id) ? info : null,
     };
   }),
 );

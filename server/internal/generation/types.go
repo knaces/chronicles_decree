@@ -270,19 +270,21 @@ type jobResult struct {
 
 // EventRow is the canonical committed chat row shape carried by commit events.
 type EventRow struct {
-	ID          string  `json:"id"`
-	Position    int64   `json:"position"`
-	Parent      string  `json:"parent"`
-	Role        string  `json:"role"`
-	Author      string  `json:"author"`
-	MemberID    string  `json:"member_id"`
-	Text        string  `json:"text"`
-	Origin      string  `json:"origin"`
-	Meta        RowMeta `json:"meta"`
-	TurnOrdinal int     `json:"turn_ordinal"`
-	CreatedAt   int64   `json:"created_at"`
-	UpdatedAt   int64   `json:"updated_at"`
-	Revision    int64   `json:"revision"`
+	ID           string   `json:"id"`
+	Position     int64    `json:"position"`
+	Parent       string   `json:"parent"`
+	Role         string   `json:"role"`
+	Author       string   `json:"author"`
+	MemberID     string   `json:"member_id"`
+	Text         string   `json:"text"`
+	Origin       string   `json:"origin"`
+	Meta         RowMeta  `json:"meta"`
+	TurnOrdinal  int      `json:"turn_ordinal"`
+	Variants     []string `json:"variants"`
+	VariantIndex int      `json:"variant_index"`
+	CreatedAt    int64    `json:"created_at"`
+	UpdatedAt    int64    `json:"updated_at"`
+	Revision     int64    `json:"revision"`
 }
 
 // RowMeta mirrors chat.RowMeta for event payloads.
@@ -294,19 +296,21 @@ type RowMeta struct {
 // RowToEventRow converts a committed chat row to its event projection.
 func RowToEventRow(r chat.Row) EventRow {
 	return EventRow{
-		ID:          r.ID,
-		Position:    r.Position,
-		Parent:      r.Parent,
-		Role:        r.Role,
-		Author:      r.Author,
-		MemberID:    r.MemberID,
-		Text:        r.Text,
-		Origin:      r.Origin,
-		Meta:        RowMeta{Phase: r.Meta.Phase, JobID: r.Meta.JobID},
-		TurnOrdinal: r.TurnOrdinal,
-		CreatedAt:   r.CreatedAt,
-		UpdatedAt:   r.UpdatedAt,
-		Revision:    r.Revision,
+		ID:           r.ID,
+		Position:     r.Position,
+		Parent:       r.Parent,
+		Role:         r.Role,
+		Author:       r.Author,
+		MemberID:     r.MemberID,
+		Text:         r.Text,
+		Origin:       r.Origin,
+		Meta:         RowMeta{Phase: r.Meta.Phase, JobID: r.Meta.JobID},
+		TurnOrdinal:  r.TurnOrdinal,
+		Variants:     append([]string{}, r.Variants...),
+		VariantIndex: r.VariantIndex,
+		CreatedAt:    r.CreatedAt,
+		UpdatedAt:    r.UpdatedAt,
+		Revision:     r.Revision,
 	}
 }
 

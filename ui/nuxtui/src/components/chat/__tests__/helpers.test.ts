@@ -32,6 +32,8 @@ function row(overrides: Partial<Row> & { id: string; position: number }): Row {
     origin: '',
     meta: { phase: 'reply' },
     turn_ordinal: 1,
+    variants: [],
+    variant_index: 0,
     created_at: TIMESTAMP,
     updated_at: TIMESTAMP,
     revision: 1,
@@ -73,7 +75,6 @@ function makeTurn(partial: Partial<TurnVM> & { key: string }): TurnVM {
     isTail: false,
     orphan: false,
     liveStages: [],
-    variantGroups: [],
     hasLive: false,
     ...partial,
   };

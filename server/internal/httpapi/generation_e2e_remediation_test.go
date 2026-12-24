@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,11 +15,15 @@ import (
 	"chronicles-decree/server/internal/promptscope"
 )
 
-func e2ePostStages(t *testing.T, f *e2eFixture, chatID, stage, action string, index int) *apiResponse {
+func e2ePostVariant(t *testing.T, f *e2eFixture, chatID string, row httpapi.ChatRow, action string, index int) httpapi.ChatRow {
 	t.Helper()
-	return f.h.jsonReq(t, f.client, http.MethodPost,
-		"/chats/"+chatID+"/stages/"+url.PathEscape(stage)+"/"+action,
-		map[string]any{"index": index}, nil)
+	resp := f.h.jsonReq(t, f.client, http.MethodPost,
+		"/chats/"+chatID+"/rows/"+url.PathEscape(row.ID)+"/variants/"+action,
+		map[string]any{"expected_revision": row.Revision, "index": index}, nil)
+	resp.expect(t, http.StatusOK)
+	var out httpapi.ChatRowResponse
+	resp.decode(t, &out)
+	return out.Row
 }
 
 func e2eAllRows(t *testing.T, f *e2eFixture, chatID string) []chat.Row {
@@ -259,7 +264,7 @@ func TestGenerationE2EExplicitRegenerateStages(t *testing.T) {
 	})
 }
 
-func TestGenerationE2ECandidatesSelectRemoveAndFlush(t *testing.T) {
+func TestGenerationE2EVariantsSelectAndRemove(t *testing.T) {
 	f := newE2EFixture(t)
 	chatID := f.newChat(t, "Candidates")
 	gate1 := f.fake.NewGate()
@@ -280,8 +285,7 @@ func TestGenerationE2ECandidatesSelectRemoveAndFlush(t *testing.T) {
 	}
 	userID := rows[0].ID
 
-	// R2 regenerate seeds the prior main text as a candidate and commits the
-	// new text as the selected candidate.
+	// R2 regenerate keeps the prior main text as a variant of the new row.
 	gate2 := f.fake.NewGate()
 	f.fake.Queue(e2eReply{
 		ResponseID:  "resp-cand-2",
@@ -302,64 +306,27 @@ func TestGenerationE2ECandidatesSelectRemoveAndFlush(t *testing.T) {
 		t.Fatalf("rows after regenerate = %+v", state.Rows)
 	}
 	replyRow := state.Rows[1]
-	var mainStage *httpapi.ChatStage
-	for i := range state.Stages {
-		if state.Stages[i].Stage == "main" {
-			st := state.Stages[i]
-			mainStage = &st
-		}
-	}
-	if mainStage == nil {
-		t.Fatalf("state stages missing main: %+v", state.Stages)
-	}
-	if mainStage.RowID != replyRow.ID || len(mainStage.Candidates) != 2 ||
-		mainStage.Candidates[0] != "Reply one" || mainStage.Candidates[1] != "Reply two" ||
-		mainStage.Selected != 1 {
-		t.Fatalf("main stage after regenerate = %+v", mainStage)
+	if !slices.Equal(replyRow.Variants, []string{"Reply one", "Reply two"}) || replyRow.VariantIndex != 1 {
+		t.Fatalf("variants after regenerate = %q at %d", replyRow.Variants, replyRow.VariantIndex)
 	}
 
-	// R1 select is non-destructive: selecting index 0 flushes the bound row in
-	// place and returns the updated stage + canonical row; no rows are
-	// created/deleted.
-	selResp := e2ePostStages(t, f, chatID, "main", "select", 0)
-	selResp.expect(t, http.StatusOK)
-	var selected httpapi.ChatStageResponse
-	selResp.decode(t, &selected)
-	if selected.Stage.Selected != 0 || selected.Stage.Dirty || len(selected.Stage.Candidates) != 2 {
-		t.Fatalf("select response = %+v", selected.Stage)
+	// R1 select edits the row in place; no rows are created or deleted.
+	selected := e2ePostVariant(t, f, chatID, replyRow, "select", 0)
+	if selected.ID != replyRow.ID || selected.Text != "Reply one" || selected.VariantIndex != 0 ||
+		len(selected.Variants) != 2 || selected.Revision != replyRow.Revision+1 {
+		t.Fatalf("selected row = %+v", selected)
 	}
-	if selected.Row == nil || selected.Row.ID != replyRow.ID || selected.Row.Text != "Reply one" ||
-		selected.Row.Revision != replyRow.Revision+1 {
-		t.Fatalf("select response row = %+v, want Reply one rev %d", selected.Row, replyRow.Revision+1)
-	}
-	flushResp := f.h.jsonReq(t, f.client, http.MethodPost, "/chats/"+chatID+"/stages/flush", map[string]any{}, nil)
-	flushResp.expect(t, http.StatusOK)
-	var flushed httpapi.ChatStagesResponse
-	flushResp.decode(t, &flushed)
-	if len(flushed.Stages) != 1 || flushed.Stages[0].Dirty || flushed.Stages[0].Selected != 0 {
-		t.Fatalf("flush response = %+v", flushed.Stages)
-	}
-	rows = e2eAllRows(t, f, chatID)
-	if len(rows) != 2 || rows[1].ID != replyRow.ID || rows[1].Text != "Reply one" || rows[1].Revision != replyRow.Revision+1 {
-		t.Fatalf("rows after select+flush = %+v", rows)
+	if rows = e2eAllRows(t, f, chatID); len(rows) != 2 || rows[1].Text != "Reply one" {
+		t.Fatalf("rows after select = %+v", rows)
 	}
 
-	// R6 remove candidate: removing the selected candidate selects the
-	// neighbor and persists the row; still non-cascading (same row count).
-	remResp := e2ePostStages(t, f, chatID, "main", "remove", 0)
-	remResp.expect(t, http.StatusOK)
-	var removed httpapi.ChatStageResponse
-	remResp.decode(t, &removed)
-	if len(removed.Stage.Candidates) != 1 || removed.Stage.Candidates[0] != "Reply two" ||
-		removed.Stage.Selected != 0 || removed.Stage.Dirty {
-		t.Fatalf("remove response = %+v", removed.Stage)
+	// R6 removes the selected variant and selects its neighbor.
+	removed := e2ePostVariant(t, f, chatID, selected, "remove", 0)
+	if removed.Text != "Reply two" || len(removed.Variants) != 0 || removed.VariantIndex != 0 {
+		t.Fatalf("row after remove = %+v", removed)
 	}
-	if removed.Row == nil || removed.Row.Text != "Reply two" || removed.Row.Revision != replyRow.Revision+2 {
-		t.Fatalf("remove response row = %+v", removed.Row)
-	}
-	rows = e2eAllRows(t, f, chatID)
-	if len(rows) != 2 || rows[1].Text != "Reply two" || rows[1].Revision != replyRow.Revision+2 {
-		t.Fatalf("rows after remove+flush = %+v", rows)
+	if rows = e2eAllRows(t, f, chatID); len(rows) != 2 || rows[1].Text != "Reply two" {
+		t.Fatalf("rows after remove = %+v", rows)
 	}
 
 	// Earlier turns are never cascaded by select/remove.
@@ -398,8 +365,8 @@ func TestGenerationE2ECandidatesSelectRemoveAndFlush(t *testing.T) {
 		t.Fatalf("non-cascade regenerate last frame = %s", frames[len(frames)-1].Event)
 	}
 	_ = u1
-	e2ePostStages(t, f, chat2, "main", "select", 0).expect(t, http.StatusOK)
-	f.h.jsonReq(t, f.client, http.MethodPost, "/chats/"+chat2+"/stages/flush", map[string]any{}, nil).expect(t, http.StatusOK)
+	state2 := f.httpState(t, chat2)
+	e2ePostVariant(t, f, chat2, state2.Rows[3], "select", 0)
 	rows2 := e2eAllRows(t, f, chat2)
 	if len(rows2) != 4 || rows2[1].Text != "a1" || rows2[3].Text != "a2-old" {
 		t.Fatalf("select cascaded rows: %+v", rows2)

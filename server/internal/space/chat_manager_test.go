@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/chat"
-	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/space"
 	"chronicles-decree/server/internal/universe"
 )
@@ -54,55 +53,8 @@ func TestSpaceChatManagerWiringAndCloseFlushOrdering(t *testing.T) {
 		t.Fatalf("space chat search = %+v, %v", hits, err)
 	}
 
-	// Close flush ordering: a pending debounced selection flushes during
-	// Space.Close while the notify bus is still live, so the ChangeEdited
-	// event is delivered before the bus closes.
-	u, err := sp.Chat.AppendRow(ctx, created.ID, chat.RowInput{Role: "user", Text: "question"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, err := sp.Chat.AppendRow(ctx, created.ID, chat.RowInput{
-		Role: "assistant", Text: "base reply", Origin: "", Meta: chat.RowMeta{Phase: "reply"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := sp.Chat.BindStageRow(ctx, created.ID, "main", a.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := sp.Chat.AddStageCandidate(ctx, created.ID, "main", "chosen reply"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := sp.Chat.SelectCandidate(ctx, created.ID, "main", 0); err != nil {
-		t.Fatal(err)
-	}
-	_ = u
-
-	events, unsub := sp.Notify.Subscribe(chat.TopicChanged)
-	defer unsub()
 	if err := sp.Close(); err != nil {
 		t.Fatalf("Space.Close: %v", err)
 	}
 	release()
-
-	sawFlush := false
-	closed := false
-	deadline := time.After(2 * time.Second)
-	for !closed {
-		select {
-		case ev, ok := <-events:
-			if !ok {
-				closed = true
-				break
-			}
-			if ch, ok := ev.Payload.(scroll.Change); ok && ch.Kind == scroll.ChangeEdited && ch.OldestTouched == a.ID {
-				sawFlush = true
-			}
-		case <-deadline:
-			t.Fatal("timed out waiting for notify bus close")
-		}
-	}
-	if !sawFlush {
-		t.Fatal("Space.Close did not flush pending selection before closing the notify bus")
-	}
 }

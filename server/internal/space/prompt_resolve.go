@@ -194,7 +194,9 @@ func (r *promptProfileResolver) resolve(
 // the typed lookups still fail safe to empty/default values on missing or
 // unexpected shapes.
 func applyPromptProfilePieces(effective map[string]any, out *chat.PromptProfileData) {
-	out.ActionWriter = promptStringPath(effective, "prompting.scene.action_writer")
+	if raw, _ := config.GetPath(effective, "prompting.scene.action_writer_enabled"); raw == true {
+		out.ActionWriter = promptStringPath(effective, "prompting.scene.action_writer")
+	}
 	out.ImageModel = promptStringPath(effective, "prompting.scene.image_model")
 	out.FinalInstruction = promptStringPath(effective, "prompting.scene.final_instruction")
 	out.FinalRole = promptStringPath(effective, "prompting.scene.final_role")

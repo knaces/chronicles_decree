@@ -78,6 +78,8 @@ type replyRun struct {
 	ctx    context.Context
 	chatID string
 	st     *runState
+	// priorVariants are the replaced rows' texts, consumed by settlement.
+	priorVariants map[string][]string
 }
 
 // runReplyJob is the reply pipeline entry point invoked for chat text actions
@@ -180,24 +182,6 @@ func (r *replyRun) settleCtx() context.Context {
 func (r *replyRun) discardPlaceholder(stage string) {
 	if _, _, err := r.m.chat.SettleStage(r.settleCtx(), r.chatID, stage, chat.StageCommitInput{Role: "assistant"}); err != nil {
 		r.recordAttempt(stage, err)
-	}
-}
-
-// seedCandidates populates a reserved stage with memory-only alternative
-// candidates captured from a replaced stage before generation starts. The
-// final generated text is appended/selected by settlement.
-func (r *replyRun) seedCandidates(stage string, seeds map[string][]string) {
-	if len(seeds) == 0 {
-		return
-	}
-	for _, text := range seeds[stage] {
-		if strings.TrimSpace(text) == "" {
-			continue
-		}
-		if _, err := r.m.chat.AddStageCandidate(r.ctx, r.chatID, stage, text); err != nil {
-			r.recordAttempt(stage, err)
-			return
-		}
 	}
 }
 
@@ -642,7 +626,7 @@ func (m *Manager) RunStages(ctx context.Context, req chat.StageRunRequest) error
 		}
 		st = &runState{settings: settings}
 	}
-	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st}
+	r := &replyRun{m: m, j: j, ctx: ctx, chatID: req.ChatID, st: st, priorVariants: req.PriorVariants}
 	return r.runStageRequest(req)
 }
 
@@ -676,7 +660,6 @@ func (r *replyRun) runStageRequest(req chat.StageRunRequest) error {
 }
 
 func (r *replyRun) runPrimaryStage(req chat.StageRunRequest, plan chat.StagePlan) error {
-	r.seedCandidates(promptscope.StageMain, req.PriorCandidates)
 	resolved, err := r.m.resolveConnection(r.ctx, ConnectionQuery{ChatID: r.chatID, CallKind: CallScene})
 	if err != nil {
 		r.discardPlaceholder(promptscope.StageMain)
@@ -856,6 +839,8 @@ func (r *replyRun) commitMainRow(o mainStageOpts, text string) (chat.Row, error)
 		MemberID: plan.MemberID,
 		Origin:   plan.Origin,
 		Meta:     chat.RowMeta{Phase: phase, JobID: r.j.jobID()},
+
+		PriorVariants: r.priorVariants,
 	})
 	if err != nil {
 		return chat.Row{}, err

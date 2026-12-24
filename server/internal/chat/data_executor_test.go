@@ -74,22 +74,11 @@ func TestVariantSelectionSurvivesSummaryWrite(t *testing.T) {
 	env := newChatEnv(t)
 	ctx := context.Background()
 	created := env.createChat(CreateInput{Name: "Variants"})
-	row := env.appendRow(created.ID, RowInput{Role: "assistant", Text: "two", Meta: RowMeta{Phase: "reply"}})
-	if _, err := env.mgr.BindStageRow(ctx, created.ID, "main", row.ID); err != nil {
-		t.Fatal(err)
-	}
-	for _, text := range []string{"one", "two"} {
-		if _, err := env.mgr.AddStageCandidate(ctx, created.ID, "main", text); err != nil {
-			t.Fatal(err)
-		}
-	}
+	row := env.commitVariants(created.ID, 0, "one", "two")
 	if _, err := env.mgr.ExecuteData(ctx, summaryCmd(commands.RowSelector{TurnID: row.ID}, "s"), dataInvocation(created.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.mgr.SelectStageCandidate(ctx, created.ID, "main", 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.mgr.FlushSelections(ctx, created.ID); err != nil {
+	if _, err := env.mgr.SelectVariant(ctx, created.ID, row.ID, row.Revision+1, 0); err != nil {
 		t.Fatal(err)
 	}
 	if got := env.chatRowInDB(created.ID, row.ID); got.Text != "one" || got.Summary != "" {
@@ -328,7 +317,7 @@ func TestExecuteDataValidationErrors(t *testing.T) {
 }
 
 func TestExecuteDataLiveGuardOwnerBypassAndSelectionFlush(t *testing.T) {
-	env := newChatEnvWithDebounce(t, 5*time.Second)
+	env := newChatEnv(t)
 	ctx := context.Background()
 	created := env.createChat(CreateInput{Name: "Guards"})
 	env.appendRow(created.ID, RowInput{Role: "user", Text: "u", Position: posPtr(0)})
@@ -370,32 +359,6 @@ func TestExecuteDataLiveGuardOwnerBypassAndSelectionFlush(t *testing.T) {
 		t.Fatalf("owner summary row = %+v", got)
 	}
 	env.mgr.ReleaseLiveAction(created.ID, "act1")
-
-	// Pending selection flushes before the data command selects its row.
-	if _, err := env.mgr.BindStageRow(ctx, created.ID, "main", a.ID); err != nil {
-		t.Fatalf("BindStageRow: %v", err)
-	}
-	if _, err := env.mgr.AddStageCandidate(ctx, created.ID, "main", "flushed text"); err != nil {
-		t.Fatalf("AddStageCandidate: %v", err)
-	}
-	if _, err := env.mgr.SelectCandidate(ctx, created.ID, "main", 0); err != nil {
-		t.Fatalf("SelectCandidate: %v", err)
-	}
-	res, err := env.mgr.ExecuteData(ctx, summaryCmd(commands.RowSelector{TurnID: a.ID}, "after flush summary"), dataInvocation(created.ID))
-	if err != nil {
-		t.Fatalf("ExecuteData with dirty selection: %v", err)
-	}
-	if res.Data["row_id"] != a.ID {
-		t.Fatalf("selected row = %v, want %q", res.Data["row_id"], a.ID)
-	}
-	got := env.chatRowInDB(created.ID, a.ID)
-	if got.Text != "flushed text" || got.Summary != "after flush summary" || got.Revision != a.Revision+3 {
-		t.Fatalf("row after flush+summary = %+v, want text flushed, revision %d", got, a.Revision+3)
-	}
-	stage, ok := env.mgr.StageState(created.ID, "main")
-	if !ok || stage.Dirty || stage.RowRevision != a.Revision+2 {
-		t.Fatalf("stage after command flush = %+v ok=%v", stage, ok)
-	}
 }
 
 func TestExecuteDataSummaryPreservesCompressionAndFTSAndHelperConflicts(t *testing.T) {
@@ -542,9 +505,6 @@ func TestExecuteDataNeverTargetsUncommittedOverlayTail(t *testing.T) {
 	if _, err := env.mgr.ReserveStage(ctx, created.ID, "main", 900000); err != nil {
 		t.Fatalf("ReserveStage: %v", err)
 	}
-	if _, err := env.mgr.AddStageCandidate(ctx, created.ID, "main", "provisional candidate"); err != nil {
-		t.Fatalf("AddStageCandidate: %v", err)
-	}
 	res, err := env.mgr.ExecuteData(ctx, summaryCmd(commands.RowSelector{Back: intPtr(0), Role: "assistant"}, "committed summary"), dataInvocation(created.ID))
 	if err != nil {
 		t.Fatalf("ExecuteData with overlay: %v", err)
@@ -560,18 +520,15 @@ func TestExecuteDataNeverTargetsUncommittedOverlayTail(t *testing.T) {
 		t.Fatalf("rows after data command = %+v, want only committed row", rows)
 	}
 	stage, ok := env.mgr.StageState(created.ID, "main")
-	if !ok || len(stage.Candidates) != 1 || stage.Candidates[0] != "provisional candidate" || stage.RowID != "" {
+	if !ok || stage.Position != 900000 {
 		t.Fatalf("overlay stage changed: %+v ok=%v", stage, ok)
 	}
 
-	// A chat with only an uncommitted overlay candidate has no committed rows
+	// A chat with only a stage reservation has no committed rows
 	// to target.
 	empty := env.createChat(CreateInput{Name: "OverlayEmpty"})
 	if _, err := env.mgr.ReserveStage(ctx, empty.ID, "main", 0); err != nil {
 		t.Fatalf("ReserveStage empty: %v", err)
-	}
-	if _, err := env.mgr.AddStageCandidate(ctx, empty.ID, "main", "provisional only"); err != nil {
-		t.Fatalf("AddStageCandidate empty: %v", err)
 	}
 	if _, err := env.mgr.ExecuteData(ctx, summaryCmd(commands.RowSelector{Back: intPtr(0)}, "nope"), dataInvocation(empty.ID)); !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("overlay-only chat err = %v, want not_found", err)
