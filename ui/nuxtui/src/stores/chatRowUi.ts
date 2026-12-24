@@ -351,6 +351,15 @@ export const useChatRowUiStore = defineStore('chatRowUi', () => {
     bump();
   }
 
+  /** Keep the draft after a revision conflict by re-basing it on the current row. */
+  function rebaseEdit(chatId: string, rowId: string, baseRevision: number): void {
+    const row = chats[chatId]?.rows[rowId];
+    if (!row?.edit) return;
+    row.edit.baseRevision = baseRevision;
+    row.edit.error = null;
+    bump();
+  }
+
   function finishEdit(chatId: string, rowId: string): void {
     const bucket = bucketOf(chatId);
     const row = bucket?.rows[rowId];
@@ -818,6 +827,7 @@ export const useChatRowUiStore = defineStore('chatRowUi', () => {
     beginEdit,
     updateEditDraft,
     setEditError,
+    rebaseEdit,
     finishEdit,
     setInlineError,
     clearInlineError,

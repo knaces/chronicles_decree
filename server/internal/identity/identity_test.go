@@ -180,12 +180,12 @@ func TestDisplayAndPrefix(t *testing.T) {
 
 func TestValidateDisplay(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"", "   ", "NPC_Bob", "7L7_Mira", "7L7A_Foo", "7L7@_Foo"} {
+	for _, name := range []string{"", "   ", "7L7_Mira", "7L7A_Foo", "7L7@_Foo"} {
 		if err := identity.ValidateDisplay(name); !apperr.Is(err, apperr.CodeValidation) {
 			t.Errorf("ValidateDisplay(%q) = %v, want validation", name, err)
 		}
 	}
-	for _, name := range []string{"Mira", "The ABC_ Files", "CYOA 2", "Unicode"} {
+	for _, name := range []string{"NPC_Bob", "SCP_173", "THE_END", "Mira", "The ABC_ Files", "CYOA 2", "Unicode"} {
 		if err := identity.ValidateDisplay(name); err != nil {
 			t.Errorf("ValidateDisplay(%q) = %v", name, err)
 		}
@@ -321,5 +321,55 @@ func TestFingerprint(t *testing.T) {
 	same, err = identity.Same(a, decoded)
 	if err != nil || !same {
 		t.Fatalf("Same(round-trip) = %v, %v", same, err)
+	}
+}
+
+func TestWordPrefixesAreNotDateCodes(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"SCP_173", "THE_END", "NPC_Bob", "BOB_Ross"} {
+		if identity.HasPrefix(name) || identity.DisplayName(name) != name {
+			t.Errorf("%q treated as prefixed", name)
+		}
+		if err := identity.ValidateDisplay(name); err != nil {
+			t.Errorf("ValidateDisplay(%q) = %v", name, err)
+		}
+	}
+}
+
+func TestUpdateKeepsDuplicateSlot(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+	got, err := identity.UpdateCode("7L70_Bob", "2026-11-15", now)
+	if err != nil || got != "7L70" {
+		t.Fatalf("UpdateCode = %q, %v", got, err)
+	}
+}
+
+func TestStampAndUpdateDisplayKeepNames(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+	if name, display := identity.Stamp(now, "7L7_Typed"); name != "7L7_7L7_Typed" || display != "7L7_Typed" {
+		t.Fatalf("Stamp = %q, %q", name, display)
+	}
+	// Echo of the stored code strips; an unchanged display is kept.
+	if got, err := identity.UpdateDisplay("7L7_Mira", "7L7_Rowan"); err != nil || got != "Rowan" {
+		t.Fatalf("echo = %q, %v", got, err)
+	}
+	if got, err := identity.UpdateDisplay("7L7_7L7_Typed", "7L7_Typed"); err != nil || got != "7L7_Typed" {
+		t.Fatalf("unchanged = %q, %v", got, err)
+	}
+}
+
+func TestCodeLikeDisplayBehindACodeIsKept(t *testing.T) {
+	t.Parallel()
+	const name, display = "7L7_2077_City", "2077_City"
+	if got, err := identity.UpdateDisplay(name, name); err != nil || got != display {
+		t.Fatalf("canonical echo = %q, %v", got, err)
+	}
+	if err := identity.ValidateIncoming(name, display); err != nil {
+		t.Fatalf("incoming = %v", err)
+	}
+	if err := identity.ValidateIncoming("7L7_", ""); err == nil {
+		t.Fatal("empty display accepted")
 	}
 }

@@ -1,0 +1,67 @@
+// Registers an open EntryEditor with the drafts store so the route leave guard
+// and unload guard see typed-but-unsaved text in hosts that have no draft of
+// their own.
+
+import { onBeforeUnmount, ref, watch } from 'vue';
+import { useDraftsStore } from '@/stores/drafts';
+import { entryRecordsDirty } from '@/composables/entry-form';
+import type {
+  EntryEditorOutput,
+  EntryEditorValue,
+  EntryVariant,
+} from '@/composables/entry-form';
+
+export function useEntryLeaveGuard(variant: EntryVariant, onDiscard: () => void) {
+  const drafts = useDraftsStore();
+  const key = ref<string | null>(null);
+  const kind = `entry_editor_${variant}`;
+
+  function release(): void {
+    const current = key.value;
+    key.value = null;
+    if (current) drafts.close(current, { discard: true });
+  }
+
+  /** `save` must reject when nothing was persisted. */
+  function track(
+    id: string,
+    value: EntryEditorValue,
+    save: (output: EntryEditorOutput) => Promise<void>,
+  ): void {
+    release();
+    key.value = drafts.open<{ key: string; spec: unknown }>({
+      kind,
+      id,
+      value: { key: value.key, spec: value.spec },
+      revision: 0,
+      save: async (next) => {
+        await save(next as EntryEditorOutput);
+        return { value: next, revision: 0 };
+      },
+    });
+  }
+
+  function change(output: EntryEditorOutput): void {
+    const state = key.value ? drafts.drafts[key.value] : undefined;
+    if (!state) return;
+    const baseline = state.baseline as { key: string; spec: unknown };
+    drafts.setValue(
+      state.key,
+      entryRecordsDirty(output, baseline, variant) ? output : baseline,
+    );
+  }
+
+  // The guard's Discard removes the draft; drop the editor's local text too.
+  watch(
+    () => key.value !== null && drafts.drafts[key.value] === undefined,
+    (gone) => {
+      if (!gone) return;
+      key.value = null;
+      onDiscard();
+    },
+  );
+
+  onBeforeUnmount(release);
+
+  return { track, change, release };
+}

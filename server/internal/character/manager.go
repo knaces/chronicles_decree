@@ -142,7 +142,7 @@ func (m *Manager) PrepareImport(in SheetInput) (PreparedSheet, error) {
 	if err != nil {
 		return PreparedSheet{}, err
 	}
-	if err := identity.ValidateDisplay(display); err != nil {
+	if err := identity.ValidateIncoming(raw, display); err != nil {
 		return PreparedSheet{}, err
 	}
 	prepared, err := m.prepareFields(in)
@@ -155,6 +155,14 @@ func (m *Manager) PrepareImport(in SheetInput) (PreparedSheet, error) {
 		return PreparedSheet{}, err
 	}
 	return PreparedSheet{Input: prepared, Display: display, Fingerprint: fp}, nil
+}
+
+// FingerprintAs is the fingerprint of prepared content under another canonical
+// name, used to compare a re-import with a stored sheet.
+func (m *Manager) FingerprintAs(prepared PreparedSheet, name string) (string, error) {
+	in := prepared.Input
+	in.Name = name
+	return fingerprintSheet(in)
 }
 
 func (m *Manager) createInput(in SheetInput, canonical string) (SheetInput, string, error) {
@@ -354,9 +362,8 @@ func (m *Manager) UpdateTx(ctx context.Context, tx storage.Tx, id string, expect
 	if current.Revision != expectedRevision {
 		return Sheet{}, apperr.Conflict("character revision conflict", current)
 	}
-	rawName := strings.TrimSpace(in.Name)
-	display := strings.TrimSpace(identity.DisplayName(rawName))
-	if err := identity.ValidateDisplay(display); err != nil {
+	display, err := identity.UpdateDisplay(current.Name, in.Name)
+	if err != nil {
 		return Sheet{}, err
 	}
 	code, err := identity.UpdateCode(current.Name, in.CreatedDate, m.now())
@@ -393,10 +400,7 @@ func (m *Manager) ReplaceTx(ctx context.Context, tx storage.Tx, id string, expec
 		return Sheet{}, apperr.Conflict("character revision conflict", current)
 	}
 	in := prepared.Input
-	display := strings.TrimSpace(identity.DisplayName(in.Name))
-	if err := identity.ValidateDisplay(display); err != nil {
-		return Sheet{}, err
-	}
+	display := identity.DisplayName(in.Name)
 	code := identity.KeepCode(identity.CodeOf(current.Name), m.now())
 	in.Name = identity.Canonical(code, display)
 	fp, err := fingerprintSheet(in)

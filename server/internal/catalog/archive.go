@@ -132,6 +132,7 @@ func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mo
 			return ImportResult{}, importItemError(0, err)
 		}
 		item.universe = &prepared
+		item.plain = plainName(in.Name, in.CreatedDate)
 	case kindCharacter:
 		var in character.SheetInput
 		if err := library.DecodeStrictJSON(entityData, &in); err != nil {
@@ -142,6 +143,7 @@ func (s *Service) ImportArchive(ctx context.Context, raw []byte, mode library.Mo
 			return ImportResult{}, importItemError(0, err)
 		}
 		item.character = &prepared
+		item.plain = plainName(in.Name, in.CreatedDate)
 	}
 	return s.runImport(ctx, []preparedItem{item}, mode)
 }

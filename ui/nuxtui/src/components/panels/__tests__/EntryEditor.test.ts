@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { h, nextTick } from 'vue';
+import { h, nextTick, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
@@ -903,5 +903,51 @@ describe('EntryEditor', () => {
     expect((json.element as HTMLTextAreaElement).disabled).toBe(true);
     expect(editor.find('[data-footer-save]').exists()).toBe(false);
     expect(value.key).toBe('Entry');
+  });
+});
+
+describe('EntryEditor draft flow', () => {
+  function mountLive(props: { embedded?: boolean } = {}) {
+    const value = ref<EntryEditorValue>(baselineEntry());
+    const tick = ref(0);
+    const changes: EntryEditorOutput[] = [];
+    const app = mount(UApp, {
+      props: { toaster: null },
+      slots: {
+        default: () => [
+          h('span', String(tick.value)),
+          h(EntryEditor, {
+            // A fresh literal on every parent render, as the hosts do.
+            value: { key: value.value.key, spec: value.value.spec },
+            variant: 'lorebook',
+            embedded: props.embedded ?? false,
+            onChange: (output: EntryEditorOutput) => changes.push(output),
+          }),
+        ],
+      },
+      attachTo: document.body,
+    });
+    const keyInput = () => app.find<HTMLInputElement>('input[data-entry-key]');
+    return { app, value, tick, changes, keyInput };
+  }
+
+  it('keeps typed text across an unrelated parent re-render and adopts real changes', async () => {
+    const { value, tick, changes, keyInput } = mountLive();
+    await keyInput().setValue('Typed ');
+    expect(changes.at(-1)?.key).toBe('Typed');
+
+    tick.value += 1;
+    await flush();
+    expect(keyInput().element.value).toBe('Typed ');
+
+    value.value = { ...value.value, key: 'Server' };
+    await flush();
+    expect(keyInput().element.value).toBe('Server');
+  });
+
+  it('hides its own footer when embedded', async () => {
+    mountLive({ embedded: true });
+    await flush();
+    expect(document.querySelector('[data-entry-footer-host]')).toBeNull();
   });
 });

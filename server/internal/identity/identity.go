@@ -50,6 +50,30 @@ func Canonical(code, display string) string {
 	return code + "_" + display
 }
 
+// Stamp builds the canonical name for a user-typed or foreign (SillyTavern)
+// name: the whole name is the display name, nothing is stripped from it.
+func Stamp(now time.Time, name string) (canonical, display string) {
+	display = strings.TrimSpace(name)
+	return Canonical(Prefix(now), display), display
+}
+
+// UpdateDisplay returns the display name for an update of existingName. A name
+// is kept verbatim, except that an echo of the stored canonical prefix is
+// stripped. An unchanged display name is always accepted.
+func UpdateDisplay(existingName, name string) (string, error) {
+	display := strings.TrimSpace(name)
+	if display != "" && display == DisplayName(existingName) {
+		return display, nil
+	}
+	if code, current := CodeOf(display), CodeOf(existingName); code != "" && current != "" && code[:codeWidth] == current[:codeWidth] {
+		display = strings.TrimSpace(DisplayName(display))
+		if display != "" && display == DisplayName(existingName) {
+			return display, nil
+		}
+	}
+	return display, ValidateDisplay(display)
+}
+
 // EnsureCanonical canonicalizes an incoming name: an existing prefix keeps its
 // code, a plain name gets the day prefix. Returns canonical and display.
 func EnsureCanonical(now time.Time, name string) (canonical, display string) {
@@ -80,9 +104,17 @@ func EnsureCanonicalOn(now time.Time, name, createdDate string) (canonical, disp
 
 // UpdateCode returns the code for an update: an explicit createdDate
 // recomputes the code, otherwise the existing code stays (or now when empty).
+// A createdDate matching the existing code keeps it, duplicate slot included.
 func UpdateCode(existingName, createdDate string, now time.Time) (string, error) {
 	if strings.TrimSpace(createdDate) != "" {
-		return CodeForDate(createdDate)
+		code, err := CodeForDate(createdDate)
+		if err != nil {
+			return "", err
+		}
+		if current := CodeOf(existingName); current != "" && current[:codeWidth] == code {
+			return current, nil
+		}
+		return code, nil
 	}
 	return KeepCode(CodeOf(existingName), now), nil
 }
@@ -138,24 +170,43 @@ func KeepCode(code string, now time.Time) string {
 }
 
 // HasPrefix reports whether name starts with a canonical prefix.
-func HasPrefix(name string) bool { return prefixRe.MatchString(name) }
+func HasPrefix(name string) bool { return PrefixOf(name) != "" }
 
-// PrefixOf returns the leading prefix including the separator, or "".
-func PrefixOf(name string) string { return prefixRe.FindString(name) }
+// PrefixOf returns the leading prefix including the separator, or "". The
+// prefix must be a plausible date code, so words such as "SCP_" or "THE_" stay
+// part of the name: it decodes to a date and, when all letters, that date is
+// not in the future.
+func PrefixOf(name string) string {
+	prefix := prefixRe.FindString(name)
+	if prefix == "" {
+		return ""
+	}
+	code := prefix[:codeWidth]
+	date, ok := decodeDate(code)
+	if !ok || (!strings.ContainsAny(code, "0123456789") && date.After(time.Now())) {
+		return ""
+	}
+	return prefix
+}
 
 // CodeOf returns the leading prefix without the separator.
 func CodeOf(name string) string { return strings.TrimSuffix(PrefixOf(name), "_") }
 
 // DisplayName strips a leading prefix. Names without one are returned as-is.
-func DisplayName(name string) string { return prefixRe.ReplaceAllString(name, "") }
+func DisplayName(name string) string { return name[len(PrefixOf(name)):] }
 
 // CreatedAt decodes the creation date from a canonical name.
 func CreatedAt(name string) (time.Time, bool) {
 	code := CodeOf(name)
-	if len(code) < codeWidth {
+	if code == "" {
 		return time.Time{}, false
 	}
-	value, ok := parseBase36(code[:codeWidth])
+	return decodeDate(code[:codeWidth])
+}
+
+// decodeDate reads a 3-char date code as a calendar date in 2000-2099.
+func decodeDate(code string) (time.Time, bool) {
+	value, ok := parseBase36(code)
 	if !ok || value <= 0 {
 		return time.Time{}, false
 	}
@@ -195,10 +246,20 @@ func ValidateDisplay(name string) error {
 	if display == "" {
 		return apperr.Validation("name is required", "name")
 	}
-	if prefixRe.MatchString(display) {
+	if HasPrefix(display) {
 		return apperr.Validation(fmt.Sprintf("name %q starts with a reserved prefix code", display), "name")
 	}
 	return nil
+}
+
+// ValidateIncoming validates the display name of an imported name. Behind an
+// explicit code the display may itself look like one ("7L7_2077_City"), because
+// SillyTavern names are stamped whole and must survive an export.
+func ValidateIncoming(name, display string) error {
+	if HasPrefix(strings.TrimSpace(name)) && strings.TrimSpace(display) != "" {
+		return nil
+	}
+	return ValidateDisplay(display)
 }
 
 // Allocate returns the first free canonical name for display under code: the

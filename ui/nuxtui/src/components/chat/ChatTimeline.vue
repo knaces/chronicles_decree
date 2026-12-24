@@ -731,6 +731,28 @@ function shouldFollowLayoutGrowth(metrics: {
   );
 }
 
+/**
+ * True when the user moved the viewport up since the last write/observation,
+ * however little. Programmatic writes record their offset, so they never
+ * match; a shrink clamp (lower height, or still at the very bottom) does not
+ * either.
+ */
+function userMovedUp(el: HTMLElement): boolean {
+  if (lastObservedScrollTop < 0 || activePrependAnchor) return false;
+  return (
+    el.scrollTop < lastObservedScrollTop - 0.5 &&
+    el.scrollHeight >= lastObservedScrollHeight &&
+    el.scrollHeight - el.clientHeight - el.scrollTop > 0.5
+  );
+}
+
+/** Pinned-follow gate: an upward move whose scroll event is still queued unpins. */
+function stillPinned(): boolean {
+  const el = scroller.value;
+  if (pinned.value && el && userMovedUp(el)) pinned.value = false;
+  return pinned.value;
+}
+
 function scrollToBottom(): void {
   const el = scroller.value;
   if (!el) return;
@@ -775,8 +797,18 @@ function onScroll(): void {
     releasePrependAnchor();
   }
   const metrics = metricsOf(el);
-  if (isPinnedAtBottom(metrics)) {
-    updatePinnedFromMetrics(metrics);
+  // Re-pin only on the way down (or at the very bottom), never while the user
+  // is still inside the threshold on the way up.
+  const atEnd = metrics.scrollHeight - metrics.clientHeight - metrics.scrollTop <= 0.5;
+  const mayPin =
+    pinned.value || atEnd || metrics.scrollTop > lastObservedScrollTop;
+  if (userMovedUp(el)) {
+    if (pinned.value) {
+      pinned.value = false;
+      snapshotCounted();
+    }
+  } else if (isPinnedAtBottom(metrics)) {
+    if (mayPin) updatePinnedFromMetrics(metrics);
   } else if (shouldFollowLayoutGrowth(metrics)) {
     // Layout grew under the pinned viewport (late action bar / markdown
     // settle) and this event echoes the previous bottom write: follow the new
@@ -1059,9 +1091,9 @@ watch(contentKey, async () => {
     return;
   }
   releasePrependAnchor();
-  if (pinned.value) {
+  if (stillPinned()) {
     await nextTick();
-    if (pinned.value && !isPrependPending(prependGate)) {
+    if (stillPinned() && !isPrependPending(prependGate)) {
       scrollToBottom();
       newBelowCount.value = 0;
       snapshotCounted();
@@ -1094,7 +1126,7 @@ watch(totalVirtualSize, async () => {
   // offset before following the bottom.
   if (syncScrollMargin()) await nextTick();
   if (!virtualized.value || isPrependPending(prependGate)) return;
-  if (!pinned.value) {
+  if (!stillPinned()) {
     applyPrependAnchor();
     return;
   }
@@ -1621,7 +1653,7 @@ onMounted(async () => {
       syncScrollMargin();
       syncMarginObservations();
       if (activePrependAnchor) applyPrependAnchor();
-      if (pinned.value && !activePrependAnchor && !isPrependPending(prependGate)) {
+      if (stillPinned() && !activePrependAnchor && !isPrependPending(prependGate)) {
         // Any layout change under a pinned viewport (late growth or a viewport
         // resize/clamp) keeps the bottom anchored; already-at-bottom is a no-op.
         const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
@@ -1631,7 +1663,10 @@ onMounted(async () => {
           snapshotCounted();
         }
       }
-      recordObservedMetrics(el);
+      // Leave a queued user scroll observable: its direction decides re-pinning.
+      if (el.scrollTop === lastObservedScrollTop || lastObservedScrollTop < 0) {
+        recordObservedMetrics(el);
+      }
     });
     syncMarginObservations();
   }

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Embedded lore entry list shared by the Universe lorebook tab, cast row
 // entries, and Character extra entries. Each row renders the frozen
-// EntryEditor; Save emits the normalized `{key, spec}` merged back into the
-// owning draft value (the EditorShell Save persists the whole entity) and
-// Cancel remounts the row from the current draft value.
+// EntryEditor; typing emits the normalized `{key, spec}` merged straight into
+// the owning draft value (the EditorShell Save persists the whole entity and
+// its Cancel reverts it).
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import EntryEditor from '@/components/panels/EntryEditor.vue';
@@ -38,7 +38,9 @@ const emit = defineEmits<{ 'update:modelValue': [entries: EmbeddedLoreEntry[]] }
 const DEFAULT_DESCRIPTION = 'New entry';
 
 const openStates = ref<boolean[]>([]);
-const editorNonces = ref<number[]>([]);
+// Stable row identity: keys are user-editable, so they cannot identify rows.
+const rowIds = ref<number[]>([]);
+let lastRowId = 0;
 
 watch(
   () => props.modelValue.length,
@@ -48,10 +50,10 @@ watch(
       while (next.length < length) next.push(false);
       openStates.value = next;
     }
-    if (editorNonces.value.length !== length) {
-      const next = editorNonces.value.slice(0, length);
-      while (next.length < length) next.push(0);
-      editorNonces.value = next;
+    if (rowIds.value.length !== length) {
+      const next = rowIds.value.slice(0, length);
+      while (next.length < length) next.push(++lastRowId);
+      rowIds.value = next;
     }
   },
   { immediate: true },
@@ -107,7 +109,7 @@ function addEntry(): void {
     { key, position: nextPosition(), spec },
   ];
   openStates.value = [...openStates.value, true];
-  editorNonces.value = [...editorNonces.value, 0];
+  rowIds.value = [...rowIds.value, ++lastRowId];
   emit('update:modelValue', next);
 }
 
@@ -115,7 +117,7 @@ function removeEntry(index: number): void {
   if (index < 0 || index >= entries.value.length) return;
   const next = entries.value.filter((_, current) => current !== index).map((entry) => ({ ...entry }));
   openStates.value = openStates.value.filter((_, current) => current !== index);
-  editorNonces.value = editorNonces.value.filter((_, current) => current !== index);
+  rowIds.value = rowIds.value.filter((_, current) => current !== index);
   emit('update:modelValue', next);
 }
 
@@ -132,10 +134,13 @@ function moveEntry(index: number, direction: 'up' | 'down'): void {
   open[index] = open[target];
   open[target] = openMoved;
   openStates.value = open;
+  const ids = [...rowIds.value];
+  [ids[index], ids[target]] = [ids[target]!, ids[index]!];
+  rowIds.value = ids;
   emit('update:modelValue', next);
 }
 
-function handleSave(index: number, output: EntryEditorOutput): void {
+function handleChange(index: number, output: EntryEditorOutput): void {
   const current = entries.value[index];
   if (!current) return;
   const next = entries.value.map((entry) => ({ ...entry }));
@@ -146,20 +151,6 @@ function handleSave(index: number, output: EntryEditorOutput): void {
     spec: output.spec,
   };
   emit('update:modelValue', next);
-}
-
-function handleCancel(index: number): void {
-  // EntryEditor keeps local uncommitted typing; remount from the draft value.
-  const nextNonces = [...editorNonces.value];
-  nextNonces[index] = (nextNonces[index] ?? 0) + 1;
-  editorNonces.value = nextNonces;
-  const nextOpen = [...openStates.value];
-  nextOpen[index] = false;
-  openStates.value = nextOpen;
-}
-
-function rowKey(index: number): string {
-  return `${index}:${editorNonces.value[index] ?? 0}`;
 }
 </script>
 
@@ -189,7 +180,7 @@ function rowKey(index: number): string {
     <div class="flex min-w-0 flex-col gap-2">
       <div
         v-for="(entry, index) in entries"
-        :key="`${entry.key}:${index}`"
+        :key="rowIds[index]"
         data-embedded-lore-row
         :data-embedded-lore-key="entry.key"
         :data-embedded-lore-prefix="dataPrefix"
@@ -245,11 +236,10 @@ function rowKey(index: number): string {
 
         <div v-show="isOpen(index)" data-embedded-lore-editor class="min-w-0">
           <EntryEditor
-            :key="rowKey(index)"
             :value="{ key: entry.key, spec: entry.spec }"
             :variant="variant"
-            @save="handleSave(index, $event)"
-            @cancel="handleCancel(index)"
+            embedded
+            @change="handleChange(index, $event)"
           />
         </div>
       </div>

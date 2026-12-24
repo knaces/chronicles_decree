@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
+import LibraryCreateDialog from '@/components/library/LibraryCreateDialog.vue';
 import type { Chat } from '@/contracts/wire.generated';
 
 const mocks = vi.hoisted(() => ({
@@ -23,6 +24,17 @@ vi.mock('@vueuse/core', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   const { ref } = await import('vue');
   return { ...actual, useMediaQuery: () => ref(mocks.narrow) };
+});
+
+vi.mock('@/components/library/LibraryCreateDialog.vue', async () => {
+  const { defineComponent, h } = await import('vue');
+  return {
+    default: defineComponent({
+      name: 'LibraryCreateDialog',
+      props: { kind: String, open: Boolean },
+      setup: () => () => h('div'),
+    }),
+  };
 });
 
 vi.mock('@/stores', async () => {
@@ -168,8 +180,17 @@ describe('ChatsView first run', () => {
     await app.find('[data-first-run-import]').trigger('click');
     expect(overlayState.value?.surfaceId).toBe('library.import');
     closeOverlay();
+    for (const flow of ['sillytavern', 'templates'] as const) {
+      await app.find(`[data-first-run-${flow}]`).trigger('click');
+      expect(overlayState.value?.context?.extra?.flow).toBe(flow);
+      closeOverlay();
+    }
     await app.find('[data-first-run-universe]').trigger('click');
-    expect(mocks.push).toHaveBeenLastCalledWith('/library/universes');
+    await settle();
+    expect(app.findComponent(LibraryCreateDialog).props()).toMatchObject({
+      kind: 'universes',
+      open: true,
+    });
 
     mocks.settings.chatConnections = [{ id: 'conn1' }];
     mocks.collections.universes = [{ id: 'u1' }];

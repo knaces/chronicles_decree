@@ -431,7 +431,20 @@ describe('composer state derivation', () => {
 describe('draft rules and pending send classification', () => {
   it('clears accepted draft only when unchanged', () => {
     expect(evaluateDraftAfterSend('accepted', 'hello', 'hello')).toEqual({ draft: 'clear', restoreChip: null });
-    expect(evaluateDraftAfterSend('accepted', 'hello', 'hello world')).toEqual({ draft: 'keep', restoreChip: null });
+    expect(evaluateDraftAfterSend('accepted', 'hello', 'other')).toEqual({ draft: 'keep', restoreChip: null });
+  });
+
+  it('drops only the sent prefix when the user kept typing', () => {
+    const strip = { draft: 'strip', rest: 'world', restoreChip: null };
+    expect(evaluateDraftAfterSend('accepted', 'hello', 'hello\nworld', true)).toEqual(strip);
+    expect(evaluateDraftAfterSend('accepted', 'hello', 'hello world')).toEqual(strip);
+    // Without knowing the attempt was the draft, never cut inside a word.
+    expect(evaluateDraftAfterSend('accepted', 'yes', 'yesterday').draft).toBe('keep');
+    expect(evaluateDraftAfterSend('accepted', 'yes', 'yes and', false).draft).toBe('keep');
+    expect(evaluateDraftAfterSend('pre-seal-failure', 'hello', 'hello world')).toEqual({
+      draft: 'keep',
+      restoreChip: null,
+    });
   });
 
   it('restores on pre-seal failure, chips when user typed meanwhile', () => {

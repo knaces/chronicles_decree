@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 import UApp from '@nuxt/ui/components/App.vue';
 import type { ChatLorebookEntry, StarredNote } from '@/contracts/wire.generated';
 import { normalizeLoreSpec, variantDefaults } from '@/composables/entry-form';
@@ -111,6 +112,7 @@ function bodyButton(selector: string): HTMLButtonElement | null {
 }
 
 beforeEach(() => {
+  setActivePinia(createPinia());
   resetLore();
 });
 

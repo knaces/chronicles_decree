@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 import UApp from '@nuxt/ui/components/App.vue';
 import type { SurfaceContext } from '@/surfaces/types';
 import type {
@@ -149,6 +150,7 @@ async function flush(): Promise<void> {
 }
 
 beforeEach(() => {
+  setActivePinia(createPinia());
   resetMocks();
 });
 

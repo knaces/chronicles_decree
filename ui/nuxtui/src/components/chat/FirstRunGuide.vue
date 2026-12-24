@@ -1,10 +1,13 @@
 <script setup lang="ts">
 // Chats empty state: ordered setup steps (chat connection, universe, first
 // chat) with their done state and the one action that moves each forward.
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
+import LibraryCreateDialog from '@/components/library/LibraryCreateDialog.vue';
+import { libraryEntityId } from '@/components/library/library-helpers';
+import type { LibraryEntity } from '@/components/library/library-helpers';
 import { icons } from '@/design/icons';
 import { openLibraryImport, openNewChat } from '@/surfaces/openers';
 import { useCollectionsStore, useConnectionsStore, useSettingsStore } from '@/stores';
@@ -24,8 +27,10 @@ async function addConnection(): Promise<void> {
   if (!connections.selection) connections.selectCreated('connection');
 }
 
-async function openUniverses(): Promise<void> {
-  await router.push('/library/universes');
+const createOpen = ref(false);
+
+async function onCreated(entity: LibraryEntity): Promise<void> {
+  await router.push(`/library/universes/${encodeURIComponent(libraryEntityId(entity))}`);
 }
 
 onMounted(() => {
@@ -79,16 +84,34 @@ onMounted(() => {
             label="Create universe"
             size="sm"
             class="min-h-11"
-            @click="openUniverses"
+            @click="createOpen = true"
           />
           <UButton
             data-first-run-import
-            label="Import from file"
+            label="Import bundle"
             size="sm"
             color="neutral"
             variant="outline"
             class="min-h-11"
             @click="openLibraryImport('import')"
+          />
+          <UButton
+            data-first-run-sillytavern
+            label="Import SillyTavern card"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            class="min-h-11"
+            @click="openLibraryImport('sillytavern')"
+          />
+          <UButton
+            data-first-run-templates
+            label="Start from a template"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            class="min-h-11"
+            @click="openLibraryImport('templates')"
           />
         </div>
       </li>
@@ -108,5 +131,11 @@ onMounted(() => {
         />
       </li>
     </ol>
+    <LibraryCreateDialog
+      v-if="createOpen"
+      v-model:open="createOpen"
+      kind="universes"
+      @created="onCreated"
+    />
   </section>
 </template>

@@ -97,7 +97,7 @@ import {
   SINGLETON_RECORD_ID,
 } from './records';
 import { readUiState } from './ui-state';
-import { enqueueIntent, enqueueIntentWithin } from './outbox';
+import { enqueueIntent, enqueueIntentWithin, enqueueStopIntent } from './outbox';
 import { RPC_METHOD_IDS, type RpcMethodId } from './rpc-contract';
 import type { SyncStatus } from './worker-rpc';
 
@@ -1122,14 +1122,22 @@ const rpcMethodHandlers = {
         const chatId = reqString(p, 'chatId');
         const messageKey =
           optString(p, 'idempotencyKey') ?? `chat:${chatId}:cancel:${prefixedId('cancel')}`;
-        return submitActionIntent(ctx, {
-          routeId: 'chats.actions.submit',
-          routeParams: { id: chatId },
-          envelope: { type: 'cancel', payload: {} },
-          messageKey,
-          group: optString(p, 'group') ?? `chat:${chatId}:cancel`,
+        const group = optString(p, 'group') ?? `chat:${chatId}:cancel`;
+        const row = await enqueueStopIntent({
           chatId,
+          cancel: {
+            messageKey,
+            group,
+            intentKind: 'action-stream',
+            method: 'POST',
+            path: routePath('chats.actions.submit', { id: chatId }),
+            actionType: 'cancel',
+            payload: {},
+            chatId,
+          },
         });
+        ctx.kickDrain();
+        return { outboxSeq: row?.seq, messageKey, group, idempotencyKey: messageKey };
       },
       'action.stopAndSend': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');

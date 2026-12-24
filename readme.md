@@ -53,6 +53,20 @@ SQLite tiers: App_Core.db + users/<id>/profile.db + users/<id>/chats/Chat_<id>.d
 
 Release bundles, archives, Linux installer/systemd units, and the container asset are assembled by root `scripts/` + `packaging/`; see [packaging/README.md](packaging/README.md) for installer flags, container usage, and env/flags precedence, and [server/docs/tooling.md](server/docs/tooling.md) for the build contract.
 
+Prerequisites for building from source:
+
+- Go 1.27.3 or newer (the version in [server/go.mod](server/go.mod)).
+- Node.js 22.12 or newer (CI uses 22) with npm.
+- PowerShell 7 for the `.ps1` scripts, or bash for the `.sh` scripts.
+
+The build scripts do not install UI dependencies. On a fresh clone, and after the lockfile changes, run this once from the repository root:
+
+```sh
+cd ui/nuxtui
+npm ci
+cd ../..
+```
+
 1. **Build release bundles:** from the repository root, run `scripts/build.ps1` (or `scripts/build.sh`). It builds the primary UI (`ui/nuxtui/`, base `/`), cross-builds `chronicles` for `linux-amd64` and `windows-amd64` with version `git describe --tags --always --dirty` (or `-Version`/`--version`), verifies the stamped binary version, and assembles `dist/<os>-<arch>/` containing the binary, `VERSION`, `defaults/` (copy of `server/defaults/`), `themes/nuxtui/`, `companion/` sources/setup scripts, and platform overlay files from `packaging/<os>/` (`install.sh`, `chronicles.service` on Linux). Pass `-Target <os>-<arch>` / `--target` to build one target.
 2. **Create archives:** run `packaging/archive.ps1` or `packaging/archive.sh` to wrap each bundle into `dist/chronicles-<version>-<os>-<arch>.tar.gz` (Linux) or `.zip` (Windows) with one top-level `chronicles-<version>-<os>-<arch>/` folder.
 3. **Run a bundle:** from `dist/<os>-<arch>/`, run `./chronicles` (`./chronicles.exe` on Windows); unset paths resolve next to the executable (`data/`, `defaults/`, `themes/`). Flags: `-data`, `-listen`, `-defaults`, `-themes`, `-default-theme` (default `nuxtui`), `-static-fallback` (default true), `-version`, plus companion setup flags `-companion-setup`, `-companion-setup-check`, `-companion-uv`, `-companion-cuda`, `-companion-force`. Environment equivalents: `CHRONICLES_DATA`, `CHRONICLES_LISTEN`, `CHRONICLES_DEFAULTS`, `CHRONICLES_THEMES`, `CHRONICLES_DEFAULT_THEME`, `CHRONICLES_STATIC_FALLBACK`; flags override env. The default listen address comes from shipped app defaults (`127.0.0.1:8080`).
@@ -62,6 +76,15 @@ Release bundles, archives, Linux installer/systemd units, and the container asse
 7. **Verify, docs, browser smoke:** root `scripts/verify.ps1` (or `.sh`) runs server and UI verification (gofmt/vet/build/test, docsgen `-check`, UI typecheck/tests/contract checks); `scripts/docs.ps1` regenerates `docs/generated/` (never hand-edit it); `cd ui/nuxtui && npm run smoke:browser` runs the single Playwright happy-path smoke against the dev mock (one-time `npx playwright install chromium`; not part of `verify`/CI).
 
 Open the listen URL printed in the log. The first-account setup flow is available only from loopback when no account exists.
+
+### Development
+
+From `ui/nuxtui/`, after `npm ci`:
+
+- `npm run dev` starts the Vite dev server (by default `http://localhost:5173`) with an in-memory mock of the API. It does not start or proxy to the Go server, and mock data is lost on restart.
+- `npm run verify` runs the UI type check, tests, static checks, build, and mock smoke.
+
+To try the UI against the real server, build a bundle for your platform (for example `scripts/build.ps1 -Target windows-amd64`, or `scripts/build.sh --target linux-amd64`) and run the binary from `dist/<os>-<arch>/`.
 
 ### Privacy & Remote Access
 

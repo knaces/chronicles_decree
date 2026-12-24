@@ -879,6 +879,9 @@ func TestGenerationE2EPartyAndUniverse(t *testing.T) {
 		if !e2eHasStageEvent(t, frames, universeStage, "done") {
 			t.Fatalf("universe stage events missing done for %s: %+v", universeStage, e2eStagePayloads(t, frames))
 		}
+		if got := f.fake.LastRequest().AllMessageText(); !strings.Contains(got, "Hello there") {
+			t.Fatalf("universe request missing the party reply: %q", got)
+		}
 		commits := e2eCommitRows(t, frames)
 		var partyRow, universeRow *generation.EventRow
 		for i := range commits {
@@ -1520,7 +1523,7 @@ func TestGenerationE2EResponseIDCacheHints(t *testing.T) {
 		Surface:      promptscope.Universe,
 		ScopeID:      promptscope.ScopeUniversePartyGroup,
 		ConnectionID: f.conn.ID,
-		Main:         &scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: []string{mainRowID}},
+		Main:         &scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: []string{mainRowID, rows[2].ID}},
 	})
 	if err != nil {
 		t.Fatalf("PayloadPreview universe: %v", err)

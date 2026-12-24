@@ -3,8 +3,8 @@
 // Gallery, Advanced. One draft value `{name, persona, created_by,
 // created_date, version, tags, data}` spans all tabs (v-show keeps state).
 // Sheet description/notes blocks and extra `entries[]` use the frozen
-// EntryEditor('character-block'); their Save merges into the draft and the
-// footer Save persists the full CharacterUpdateRequestStrict.
+// EntryEditor('character-block'); typing merges into the draft and the footer
+// Save persists the full CharacterUpdateRequestStrict.
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -219,8 +219,6 @@ function setPersona(checked: unknown): void {
 
 const descriptionOpen = ref(true);
 const notesOpen = ref(false);
-const descriptionNonce = ref(0);
-const notesNonce = ref(0);
 
 function descriptionBlock(): CharacterEntry {
   return value.value?.data.description ?? { description: '' };
@@ -230,21 +228,11 @@ function notesBlock(): CharacterEntry {
   return value.value?.data.notes ?? { description: '' };
 }
 
-function handleBlockSave(section: 'description' | 'notes', output: EntryEditorOutput): void {
+function handleBlockChange(section: 'description' | 'notes', output: EntryEditorOutput): void {
   updateData((data) => ({
     ...data,
     [section]: output.spec as unknown as CharacterEntry,
   }));
-}
-
-function handleBlockCancel(section: 'description' | 'notes'): void {
-  if (section === 'description') {
-    descriptionNonce.value += 1;
-    descriptionOpen.value = false;
-  } else {
-    notesNonce.value += 1;
-    notesOpen.value = false;
-  }
 }
 
 function setOptionalDataText(field: 'personality' | 'example', next: unknown): void {
@@ -545,16 +533,15 @@ function requestDelete(): void {
               <span class="shrink-0 font-mono text-xs text-muted">key: description</span>
             </div>
             <p class="text-xs text-muted">
-              Fixed block key `description`. Save the block to merge its normalized spec into the
-              character draft, then Save the character from the footer.
+              Fixed block key `description`. Edits apply to the character draft; Save the
+              character from the footer.
             </p>
             <div v-show="descriptionOpen" data-character-block-editor="description" class="min-w-0">
               <EntryEditor
-                :key="`description:${descriptionNonce}`"
                 :value="{ key: 'description', spec: descriptionBlock() }"
                 variant="character-block"
-                @save="handleBlockSave('description', $event)"
-                @cancel="handleBlockCancel('description')"
+                embedded
+                @change="handleBlockChange('description', $event)"
               />
             </div>
           </div>
@@ -579,15 +566,14 @@ function requestDelete(): void {
             </div>
             <p class="text-xs text-muted">
               Fixed block key `notes` with notes variant defaults (transient, fuzzy `self` match,
-              chat-only). Save the block to merge its spec into the character draft.
+              chat-only). Edits apply to the character draft.
             </p>
             <div v-show="notesOpen" data-character-block-editor="notes" class="min-w-0">
               <EntryEditor
-                :key="`notes:${notesNonce}`"
                 :value="{ key: 'notes', spec: notesBlock() }"
                 variant="character-block"
-                @save="handleBlockSave('notes', $event)"
-                @cancel="handleBlockCancel('notes')"
+                embedded
+                @change="handleBlockChange('notes', $event)"
               />
             </div>
           </div>
@@ -627,7 +613,7 @@ function requestDelete(): void {
             <h3 class="text-sm font-semibold text-highlighted">Extra entries</h3>
             <p class="text-xs text-muted">
               Extra lore entries (`{key, position, spec}`) use the shared entry editor and lore
-              pipeline. Save each entry to merge it into the character draft.
+              pipeline. Edits apply to the character draft.
             </p>
             <EmbeddedLoreEntries
               data-character-entries

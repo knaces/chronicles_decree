@@ -261,9 +261,23 @@ func (m *Manager) PrepareImport(in CardInput) (PreparedCard, error) {
 	if err != nil {
 		return PreparedCard{}, err
 	}
-	if err := identity.ValidateDisplay(display); err != nil {
+	if err := identity.ValidateIncoming(raw, display); err != nil {
 		return PreparedCard{}, err
 	}
+	return m.prepareNamed(in, canonical, display)
+}
+
+// PrepareForeignImport is PrepareImport for a foreign-format card: the whole
+// name is the display name and is stamped with today's code.
+func (m *Manager) PrepareForeignImport(in CardInput) (PreparedCard, error) {
+	canonical, display := identity.Stamp(m.now(), in.Name)
+	if display == "" {
+		return PreparedCard{}, apperr.Validation("universe name is required", "name")
+	}
+	return m.prepareNamed(in, canonical, display)
+}
+
+func (m *Manager) prepareNamed(in CardInput, canonical, display string) (PreparedCard, error) {
 	prepared, err := m.prepareFields(in)
 	if err != nil {
 		return PreparedCard{}, err
@@ -274,6 +288,14 @@ func (m *Manager) PrepareImport(in CardInput) (PreparedCard, error) {
 		return PreparedCard{}, err
 	}
 	return PreparedCard{Input: prepared, Display: display, Fingerprint: fp}, nil
+}
+
+// FingerprintAs is the fingerprint of prepared content under another canonical
+// name, used to compare a re-import with a stored card.
+func (m *Manager) FingerprintAs(prepared PreparedCard, name string) (string, error) {
+	in := prepared.Input
+	in.Name = name
+	return fingerprintCard(in)
 }
 
 // Create inserts a new card; the name is a display name stamped with today's code.
@@ -465,9 +487,8 @@ func (m *Manager) UpdateTx(ctx context.Context, tx storage.Tx, id string, expect
 	if current.Revision != expectedRevision {
 		return Card{}, apperr.Conflict("universe revision conflict", current)
 	}
-	rawName := strings.TrimSpace(in.Name)
-	display := strings.TrimSpace(identity.DisplayName(rawName))
-	if err := identity.ValidateDisplay(display); err != nil {
+	display, err := identity.UpdateDisplay(current.Name, in.Name)
+	if err != nil {
 		return Card{}, err
 	}
 	code, err := identity.UpdateCode(current.Name, in.CreatedDate, m.now())
@@ -504,10 +525,7 @@ func (m *Manager) ReplaceTx(ctx context.Context, tx storage.Tx, id string, expec
 		return Card{}, apperr.Conflict("universe revision conflict", current)
 	}
 	in := prepared.Input
-	display := strings.TrimSpace(identity.DisplayName(in.Name))
-	if err := identity.ValidateDisplay(display); err != nil {
-		return Card{}, err
-	}
+	display := identity.DisplayName(in.Name)
 	code := identity.KeepCode(identity.CodeOf(current.Name), m.now())
 	in.Name = identity.Canonical(code, display)
 	fp, err := fingerprintCard(in)

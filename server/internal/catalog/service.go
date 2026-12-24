@@ -7,11 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/character"
+	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/promptbook"
@@ -162,6 +164,16 @@ type preparedItem struct {
 	prompt    *promptbook.PreparedEntry
 	lorebook  *lorebook.PreparedBundleItem
 	assets    []bundle.File
+	// plain marks an incoming name with no date code and no created_date: its
+	// canonical code is only today's stamp, so matching goes by display name.
+	plain bool
+	// assetsOnCreate keeps an existing entity's gallery on update/overwrite.
+	assetsOnCreate bool
+}
+
+// plainName reports whether an incoming name carries no identity date.
+func plainName(name, createdDate string) bool {
+	return !identity.HasPrefix(strings.TrimSpace(name)) && strings.TrimSpace(createdDate) == ""
 }
 
 func (p preparedItem) canonicalName() string {

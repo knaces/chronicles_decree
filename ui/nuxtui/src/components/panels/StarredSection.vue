@@ -19,6 +19,7 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import EntryEditor from './EntryEditor.vue';
+import { useEntryLeaveGuard } from '@/composables/use-entry-leave-guard';
 import { icons } from '@/design/icons';
 import { useChatLoreStore } from '@/stores';
 import type { ChatLorebookEntry, StarredNote } from '@/contracts/wire.generated';
@@ -319,6 +320,7 @@ function closeEditor(): void {
   editorBaseline.value = null;
   editorError.value = null;
   editorLoading.value = false;
+  leaveGuard.release();
   if (wasEditing) emit('update:editing', false);
 }
 
@@ -381,6 +383,19 @@ watch(
     editorError.value = null;
   },
 );
+
+const leaveGuard = useEntryLeaveGuard('starred', () => closeEditor());
+
+watch(editorValue, (value) => {
+  const id = editingNoteId.value;
+  if (!value || !id) return;
+  leaveGuard.track(id, value, async (output) => {
+    await saveEditor(output);
+    if (editingNoteId.value !== null) {
+      throw { message: editorError.value ?? 'Failed to save starred note', code: 'save_failed' };
+    }
+  });
+});
 
 async function saveEditor(output: EntryEditorOutput): Promise<void> {
   if (editorSaving.value) return;
@@ -713,6 +728,7 @@ function dismissError(): void {
         :value="editorValue"
         variant="starred"
         @save="saveEditor"
+        @change="leaveGuard.change"
         @cancel="closeEditor"
       />
     </UCard>

@@ -86,7 +86,6 @@ import type {
 } from './chat-core';
 import { toUiError } from './helpers';
 import { prefixedId } from '@/shared/ids';
-import { markBounded, pruneAbsent } from '@/shared/dedupe';
 import {
   INTERACTION_WINDOW_MS,
   PRESENCE_REPORT_THROTTLE_MS,
@@ -98,9 +97,11 @@ import {
 import type { PresenceInteractionKind } from '@/shared/presence-gate';
 import { useChatsStore } from './chats';
 import { useHealthStore } from './health';
-import { runStoreMutation } from './mutation';
+import { conflictFromUi, runStoreMutation } from './mutation';
 import { createEchoGuard } from './persistence';
 import { useSessionStore } from './session';
+import { useUiStateStore } from './uiState';
+import { UI_NAMESPACE_NAMES, makeUiKey } from './uistate-core';
 import { CHAT_CONNECTION_ROLE, useSettingsStore } from './settings';
 import type { ActionResult, ChatHealth, SendResult, UiError } from './types';
 
@@ -116,6 +117,8 @@ interface PendingSend {
   /** Exact attempt text (draft is cleared/restored relative to this). */
   text: string;
   createdAt: number;
+  /** The attempt was the composer's content (unknown after a reload). */
+  fromDraft?: boolean;
 }
 
 interface DraftEmission {
@@ -394,15 +397,19 @@ export const useChatStore = defineStore('chat', () => {
     pendingRestore.value = null;
   }
 
-  /** Clear another (inactive) chat's draft only when it still equals the attempt text. */
-  async function clearDraftIfUnchanged(chatId: string, attemptText: string): Promise<void> {
+  /** Remove the sent text from another (inactive) chat's draft. */
+  async function clearSentDraft(entry: PendingSend): Promise<void> {
+    const { chatId, text, fromDraft } = entry;
     try {
       const current = await sync.getDraft(chatId);
-      if (current !== attemptText) return;
-      // A newer local edit for this chat wins over the conditional clear.
-      if (draftGuard.hasLocal(chatId) && !draftGuard.isEcho(chatId, attemptText)) return;
-      draftGuard.setLocal(chatId, '');
-      await draftGuard.trackWrite(chatId, sync.clearDraft(chatId));
+      const decision = evaluateDraftAfterSend('accepted', text, current, fromDraft);
+      if (decision.draft !== 'clear' && decision.draft !== 'strip') return;
+      // A newer local edit for this chat wins over the conditional write.
+      if (draftGuard.hasLocal(chatId) && !draftGuard.isEcho(chatId, current)) return;
+      const rest = decision.rest ?? '';
+      draftGuard.setLocal(chatId, rest);
+      const write = rest ? sync.setDraft(chatId, rest) : sync.clearDraft(chatId);
+      await draftGuard.trackWrite(chatId, write);
     } catch (err) {
       reportPersistError(err);
     }
@@ -450,12 +457,24 @@ export const useChatStore = defineStore('chat', () => {
   let processingOutbox = false;
   let outboxDirty = false;
 
-  function registerPendingSend(messageKey: string, chatId: string, text: string): void {
-    if (pendingSends.value.some((entry) => entry.messageKey === messageKey)) return;
+  /** `fromDraft` is decided at submit time: the user may type while it enqueues. */
+  function registerPendingSend(
+    messageKey: string,
+    chatId: string,
+    text: string,
+    fromDraft: boolean,
+  ): void {
+    if (pendingSends.value.some((entry) => entry.messageKey === messageKey)) {
+      // Rehydrated from the outbox first: add what only this window knows.
+      pendingSends.value = pendingSends.value.map((entry) =>
+        entry.messageKey === messageKey ? { ...entry, text, fromDraft } : entry,
+      );
+      return;
+    }
     seenPendingKeys.add(messageKey);
     pendingSends.value = [
       ...pendingSends.value,
-      { messageKey, chatId, text, createdAt: Date.now() },
+      { messageKey, chatId, text, createdAt: Date.now(), fromDraft },
     ];
     outboxDirty = true;
     void processOutbox();
@@ -549,14 +568,21 @@ export const useChatStore = defineStore('chat', () => {
 
   async function handleAcceptedSend(entry: PendingSend): Promise<void> {
     if (entry.chatId === activeChatId.value) {
-      const decision = evaluateDraftAfterSend('accepted', entry.text, draftText.value);
+      const decision = evaluateDraftAfterSend(
+        'accepted',
+        entry.text,
+        draftText.value,
+        entry.fromDraft,
+      );
       if (decision.draft === 'clear') {
         setDraft('');
         pendingRestore.value = null;
+      } else if (decision.draft === 'strip') {
+        setDraft(decision.rest ?? '');
       }
       return;
     }
-    await clearDraftIfUnchanged(entry.chatId, entry.text);
+    await clearSentDraft(entry);
   }
 
   async function handlePreSealFailureSend(entry: PendingSend, failure: UiError): Promise<void> {
@@ -724,12 +750,16 @@ export const useChatStore = defineStore('chat', () => {
         (row.chatId === id || (id !== null && row.group === `chat:${id}:turn`)) &&
         (row.state === 'pending' || row.state === 'inflight'),
     );
+    // A cancel ordered behind a send is a plain Stop, not Stop & Send.
+    const stopOrdered = outboxRows.value.some(
+      (row) => row.actionType === 'cancel' && row.chatId === id && row.afterMessageKey != null,
+    );
     const sendActive = rowsGroup.some((row) => isPendingSendRow(row, terminalJobIds.value));
     const sendWaiting = rowsGroup.some(
       (row) => isPendingSendRow(row, terminalJobIds.value) && row.state === 'pending',
     );
     const active = activeTextJob.value;
-    if (cancelPending && sendWaiting) return 'stop_and_send_pending';
+    if (cancelPending && sendWaiting && !stopOrdered) return 'stop_and_send_pending';
     if (cancelPending) return 'stopping';
     if (active?.state === 'running' && sendWaiting) return 'stop_and_send_pending';
     if (active?.state === 'running') return 'running';
@@ -744,13 +774,26 @@ export const useChatStore = defineStore('chat', () => {
 
   // --- Job error notice ------------------------------------------------------
 
-  const dismissedErrorJobIds = reactive(new Set<string>());
+  // Only the newest text job can raise the banner, so one dismissed id per chat
+  // (a chat-scoped UI-state row) is enough to survive switches and reloads.
+  const uiState = useUiStateStore();
+  const dismissalKey = makeUiKey('job-error-dismissed');
+  /** Optimistic copy while the UI-state write is echoing back. */
+  const dismissedNow = reactive<Record<string, string>>({});
   const jobErrorNotice = computed<JobErrorNotice | null>(() => {
-    const errored = textJobs.value
-      .filter((job) => job.state === 'error' && !dismissedErrorJobIds.has(job.id))
-      .sort((a, b) => b.localUpdatedAt - a.localUpdatedAt);
-    const job = errored[0];
-    if (!job) return null;
+    const id = activeChatId.value;
+    if (!id) return null;
+    const job = [...textJobs.value].sort(
+      (a, b) =>
+        (b.created_at ?? 0) - (a.created_at ?? 0) || b.localUpdatedAt - a.localUpdatedAt,
+    )[0];
+    if (!job || job.state !== 'error') return null;
+    const stored = uiState.getValue<string>(
+      UI_NAMESPACE_NAMES.surfaces,
+      dismissalKey,
+      `chat:${id}`,
+    );
+    if (dismissedNow[id] === job.id || stored === job.id) return null;
     return {
       jobId: job.id,
       message: job.error ?? 'Generation failed',
@@ -763,18 +806,12 @@ export const useChatStore = defineStore('chat', () => {
   });
 
   function dismissJobError(jobId?: string): void {
+    const chatId = activeChatId.value;
     const id = jobId ?? jobErrorNotice.value?.jobId;
-    if (id) markBounded(dismissedErrorJobIds, id);
+    if (!chatId || !id) return;
+    dismissedNow[chatId] = id;
+    void uiState.setValue(UI_NAMESPACE_NAMES.surfaces, dismissalKey, `chat:${chatId}`, id);
   }
-
-  // Prune dismissed ids once their error job disappears from the chat mirror;
-  // chat switch/logoff reset clears the set outright.
-  watch(
-    () => textJobs.value.map((job) => job.id),
-    (jobIds) => {
-      pruneAbsent(dismissedErrorJobIds, new Set(jobIds));
-    },
-  );
 
   // --- Presence intent (ephemeral per-window, never persisted) -------------
   //
@@ -1036,7 +1073,6 @@ export const useChatStore = defineStore('chat', () => {
     draftText.value = '';
     pendingRestore.value = null;
     draftGuard.reset();
-    dismissedErrorJobIds.clear();
     reportedActionFailures.clear();
     sendFailureErrors.clear();
     searchSeq++;
@@ -1260,6 +1296,8 @@ export const useChatStore = defineStore('chat', () => {
         () => sync.chats.updateRow(id, rowId, body),
         { onError: fail, onConflict: fail },
       );
+      // Pull the current row so the editor can offer rebase or discard.
+      if (!result.ok && conflictFromUi(result.error)) await resyncChat();
       return result.ok ? result.value : null;
     } finally {
       resetSaving(`row:${rowId}`, false);
@@ -1285,6 +1323,7 @@ export const useChatStore = defineStore('chat', () => {
         () => sync.chats.deleteRow(id, rowId, body),
         { onError: fail, onConflict: fail },
       );
+      if (!result.ok && conflictFromUi(result.error)) await resyncChat();
       return result.ok;
     } finally {
       resetSaving(`row:${rowId}`, false);
@@ -1448,6 +1487,7 @@ export const useChatStore = defineStore('chat', () => {
     const attempt = text ?? draftText.value;
     const trimmed = attempt.trim();
     if (!trimmed) return { ok: false, reason: 'Message is empty' };
+    const fromDraft = attempt === draftText.value;
 
     const block = health.sendBlockReason(id);
     if (block) {
@@ -1467,7 +1507,7 @@ export const useChatStore = defineStore('chat', () => {
     try {
       await discardUnacceptedSends();
       const result: ActionSubmitResult = await sync.sendChat(id, payload, options);
-      registerPendingSend(result.messageKey, id, attempt);
+      registerPendingSend(result.messageKey, id, attempt, fromDraft);
       outboxDirty = true;
       void processOutbox();
       return { ok: true, messageKey: result.messageKey };
@@ -1516,6 +1556,7 @@ export const useChatStore = defineStore('chat', () => {
     const attempt = text ?? draftText.value;
     const trimmed = attempt.trim();
     if (!trimmed) return { ok: false, reason: 'Message is empty' };
+    const fromDraft = attempt === draftText.value;
     const active = activeTextJob.value;
     if (!active || active.state === 'done') return send(attempt);
     const block = health.sendBlockReason(id);
@@ -1533,7 +1574,7 @@ export const useChatStore = defineStore('chat', () => {
     try {
       await discardUnacceptedSends();
       const res = await sync.stopAndSendChat(id, payload, options);
-      registerPendingSend(res.send.messageKey, id, attempt);
+      registerPendingSend(res.send.messageKey, id, attempt, fromDraft);
       outboxDirty = true;
       void processOutbox();
       return { ok: true, messageKey: res.send.messageKey };

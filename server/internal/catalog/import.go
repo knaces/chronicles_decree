@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/bundle"
@@ -72,7 +73,8 @@ func applyOne(ctx context.Context, s *Service, tx storage.Tx, target importTarge
 	case library.ActionSkipped, library.ActionDuplicate:
 		result.ID, result.Name = existingID, existingName
 	}
-	if imported && len(item.assets) > 0 {
+	replaced := decision.Action == library.ActionUpdated || decision.Action == library.ActionOverwritten
+	if imported && len(item.assets) > 0 && !(replaced && item.assetsOnCreate) {
 		if s.assets == nil {
 			return Result{}, apperr.NotConfigured("asset-bearing archives require an entity media manager")
 		}
@@ -148,6 +150,74 @@ func targetName(item preparedItem) string {
 	return ""
 }
 
+// --- existing-entity matching ---
+
+// existingEntity is one stored entity an incoming item may collide with.
+type existingEntity struct {
+	id, name, createdBy, version string
+	revision, createdAt          int64
+	// matches compares the incoming content under this entity's name.
+	matches func() (bool, error)
+}
+
+// found returns the findExisting tuple for a collision.
+func (e existingEntity) found(same bool, createdBy, version string) (string, int64, string, bool, bool, bool, error) {
+	upgrade := identity.CanUpgrade(createdBy, version, e.createdBy, e.version)
+	return e.id, e.revision, e.name, true, same, upgrade, nil
+}
+
+// pickByDisplay resolves a plain incoming name against stored entities with the
+// same display name: the exact canonical name first, then identical content,
+// then the same creator, then the oldest. An entity by a different known
+// creator is a namesake and matches only on the exact canonical name.
+func pickByDisplay(all []existingEntity, canonical, createdBy, version string) (string, int64, string, bool, bool, bool, error) {
+	for _, entity := range all {
+		if entity.name == canonical {
+			same, err := entity.matches()
+			if err != nil {
+				return "", 0, "", false, false, false, err
+			}
+			return entity.found(same, createdBy, version)
+		}
+	}
+	display := identity.DisplayName(canonical)
+	creator := strings.TrimSpace(createdBy)
+	var best *existingEntity
+	bestOwn := false
+	for i := range all {
+		entity := &all[i]
+		if identity.DisplayName(entity.name) != display {
+			continue
+		}
+		same, err := entity.matches()
+		if err != nil {
+			return "", 0, "", false, false, false, err
+		}
+		if same {
+			return entity.found(true, createdBy, version)
+		}
+		stored := strings.TrimSpace(entity.createdBy)
+		own := creator != "" && stored == creator
+		if creator != "" && stored != "" && !own {
+			continue
+		}
+		if best == nil || (own && !bestOwn) || (own == bestOwn && entity.createdAt < best.createdAt) {
+			best, bestOwn = entity, own
+		}
+	}
+	if best == nil {
+		return "", 0, "", false, false, false, nil
+	}
+	return best.found(false, createdBy, version)
+}
+
+func sameFingerprint(stored string, incoming func() (string, error)) func() (bool, error) {
+	return func() (bool, error) {
+		fp, err := incoming()
+		return fp == stored, err
+	}
+}
+
 // --- universe adapter ---
 
 type universeTarget struct {
@@ -158,6 +228,24 @@ type universeTarget struct {
 func (t *universeTarget) kind() string { return kindUniverse }
 
 func (t *universeTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+	if t.item.plain {
+		cards, err := t.s.universes.ListTx(ctx, tx)
+		if err != nil {
+			return "", 0, "", false, false, false, err
+		}
+		all := make([]existingEntity, len(cards))
+		for i, card := range cards {
+			all[i] = existingEntity{
+				id: card.ID, name: card.Name, createdBy: card.CreatedBy, version: card.Version,
+				revision: card.Revision, createdAt: card.CreatedAt,
+				matches: sameFingerprint(card.Fingerprint, func() (string, error) {
+					return t.s.universes.FingerprintAs(*t.item.universe, card.Name)
+				}),
+			}
+		}
+		in := t.item.universe.Input
+		return pickByDisplay(all, in.Name, in.CreatedBy, in.Version)
+	}
 	card, err := t.s.universes.GetByNameTx(ctx, tx, t.item.universe.Input.Name)
 	if apperr.Is(err, apperr.CodeNotFound) {
 		return "", 0, "", false, false, false, nil
@@ -219,6 +307,24 @@ type characterTarget struct {
 func (t *characterTarget) kind() string { return kindCharacter }
 
 func (t *characterTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+	if t.item.plain {
+		sheets, err := t.s.characters.ListTx(ctx, tx)
+		if err != nil {
+			return "", 0, "", false, false, false, err
+		}
+		all := make([]existingEntity, len(sheets))
+		for i, sheet := range sheets {
+			all[i] = existingEntity{
+				id: sheet.ID, name: sheet.Name, createdBy: sheet.CreatedBy, version: sheet.Version,
+				revision: sheet.Revision, createdAt: sheet.CreatedAt,
+				matches: sameFingerprint(sheet.Fingerprint, func() (string, error) {
+					return t.s.characters.FingerprintAs(*t.item.character, sheet.Name)
+				}),
+			}
+		}
+		in := t.item.character.Input
+		return pickByDisplay(all, in.Name, in.CreatedBy, in.Version)
+	}
 	sheet, err := t.s.characters.GetByNameTx(ctx, tx, t.item.character.Input.Name)
 	if apperr.Is(err, apperr.CodeNotFound) {
 		return "", 0, "", false, false, false, nil
@@ -280,6 +386,27 @@ type promptbookTarget struct {
 func (t *promptbookTarget) kind() string { return kindPromptbook }
 
 func (t *promptbookTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+	if t.item.plain {
+		entries, err := t.s.promptbook.ListTx(ctx, tx)
+		if err != nil {
+			return "", 0, "", false, false, false, err
+		}
+		all := make([]existingEntity, len(entries))
+		for i, entry := range entries {
+			all[i] = existingEntity{
+				id: entry.ID, name: entry.Name, createdBy: entry.CreatedBy, version: entry.Version,
+				revision: entry.Revision, createdAt: entry.CreatedAt,
+				matches: sameFingerprint(entry.Fingerprint, func() (string, error) {
+					in := t.item.prompt.Input
+					in.Name = entry.Name
+					prepared, err := t.s.promptbook.PrepareImport(in)
+					return prepared.Fingerprint, err
+				}),
+			}
+		}
+		in := t.item.prompt.Input
+		return pickByDisplay(all, in.Name, in.CreatedBy, in.Version)
+	}
 	entry, err := t.s.promptbook.GetByNameTx(ctx, tx, t.item.prompt.Input.Name)
 	if apperr.Is(err, apperr.CodeNotFound) {
 		return "", 0, "", false, false, false, nil
@@ -341,6 +468,30 @@ type lorebookTarget struct {
 func (t *lorebookTarget) kind() string { return kindLorebook }
 
 func (t *lorebookTarget) findExisting(ctx context.Context, tx storage.Tx) (string, int64, string, bool, bool, bool, error) {
+	if t.item.plain {
+		books, err := t.s.lorebooks.ListBooksTx(ctx, tx)
+		if err != nil {
+			return "", 0, "", false, false, false, err
+		}
+		all := make([]existingEntity, len(books))
+		for i, book := range books {
+			all[i] = existingEntity{
+				id: book.ID, name: book.Name, createdBy: book.CreatedBy, version: book.Version,
+				revision: book.Revision, createdAt: book.CreatedAt,
+				matches: func() (bool, error) {
+					stored, err := t.s.lorebooks.FingerprintExisting(ctx, tx, book)
+					if err != nil {
+						return false, err
+					}
+					return sameFingerprint(stored, func() (string, error) {
+						return t.s.lorebooks.FingerprintAs(*t.item.lorebook, book.Name)
+					})()
+				},
+			}
+		}
+		in := t.item.lorebook.Item
+		return pickByDisplay(all, in.Name, in.CreatedBy, in.Version)
+	}
 	book, err := t.s.lorebooks.GetBookByNameTx(ctx, tx, t.item.lorebook.Item.Name)
 	if apperr.Is(err, apperr.CodeNotFound) {
 		return "", 0, "", false, false, false, nil
@@ -411,6 +562,7 @@ func (s *Service) prepareBundleItem(kind string, index int, raw json.RawMessage)
 			return preparedItem{}, importItemError(index, err)
 		}
 		item.universe = &prepared
+		item.plain = plainName(in.Name, in.CreatedDate)
 	case kindCharacter:
 		var in character.SheetInput
 		if err := library.DecodeStrictJSON(raw, &in); err != nil {
@@ -421,6 +573,7 @@ func (s *Service) prepareBundleItem(kind string, index int, raw json.RawMessage)
 			return preparedItem{}, importItemError(index, err)
 		}
 		item.character = &prepared
+		item.plain = plainName(in.Name, in.CreatedDate)
 	case kindPromptbook:
 		var in promptbook.Input
 		if err := library.DecodeStrictJSON(raw, &in); err != nil {
@@ -431,6 +584,7 @@ func (s *Service) prepareBundleItem(kind string, index int, raw json.RawMessage)
 			return preparedItem{}, importItemError(index, err)
 		}
 		item.prompt = &prepared
+		item.plain = plainName(in.Name, "")
 	case kindLorebook:
 		var in lorebook.BundleItem
 		if err := library.DecodeStrictJSON(raw, &in); err != nil {
@@ -441,6 +595,7 @@ func (s *Service) prepareBundleItem(kind string, index int, raw json.RawMessage)
 			return preparedItem{}, importItemError(index, err)
 		}
 		item.lorebook = &prepared
+		item.plain = plainName(in.Name, "")
 	default:
 		return preparedItem{}, validateKind(kind)
 	}

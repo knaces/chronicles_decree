@@ -455,8 +455,8 @@ describe('ChatTimeline real row UI survival', () => {
       'Edit conflict',
     );
 
-    // The row revision changed externally while unmounted; Save still CASes
-    // against the base revision captured when editing began.
+    // The row revision changed externally while unmounted: saving is blocked
+    // until the user keeps their text (rebase) or discards it.
     const revised = mocks.chat.rows.map((row: Row) =>
       row.id === 'row-70' ? { ...row, revision: 9 } : row,
     );
@@ -474,11 +474,19 @@ describe('ChatTimeline real row UI survival', () => {
     );
     await settle();
     mocks.chat.updateRow = vi.fn(async () => ({ ...revised[69] }));
+    const save = () =>
+      remounted.child.find('[data-row-id="row-70"] button[data-focus-field="edit-save"]');
+    expect(save().attributes('disabled')).toBeDefined();
+    expect(
+      remounted.child.find('[data-row-id="row-70"] button[data-focus-field="edit-discard"]').exists(),
+    ).toBe(true);
     await remounted.child
-      .find('[data-row-id="row-70"] button[data-focus-field="edit-save"]')
+      .find('[data-row-id="row-70"] button[data-focus-field="edit-rebase"]')
       .trigger('click');
     await settle();
-    expect(mocks.chat.updateRow).toHaveBeenCalledWith('row-70', 'Edited far draft', 5);
+    await save().trigger('click');
+    await settle();
+    expect(mocks.chat.updateRow).toHaveBeenCalledWith('row-70', 'Edited far draft', 9);
     expect(remounted.rowUi.rowEntry('c1', 'row-70')).toBeNull();
     expect(
       remounted.child.find('[data-row-id="row-70"] textarea[aria-label="Edit message text"]').exists(),

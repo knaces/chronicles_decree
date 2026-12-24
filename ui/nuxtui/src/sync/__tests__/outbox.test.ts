@@ -7,6 +7,7 @@ import {
   discardFailed,
   drainOutbox,
   enqueueIntent,
+  enqueueStopIntent,
   nextRetryDelay,
   retryFailed,
 } from '../outbox';
@@ -953,5 +954,53 @@ describe('drainOutbox lease heartbeat and lease loss', () => {
     expect(result).toMatchObject({ done: 1, leaseLost: 0 });
     const after = await db.outbox.where('messageKey').equals('renew').first();
     expect(after?.leaseAt).toBeUndefined();
+  });
+});
+
+describe('stop ordering', () => {
+  const send = {
+    messageKey: 'send-1',
+    group: 'chat:c1:turn',
+    intentKind: 'action-stream' as const,
+    actionType: 'send',
+    chatId: 'c1',
+    payload: { text: 'hello' },
+  };
+  const cancel = {
+    messageKey: 'cancel-1',
+    group: 'chat:c1:cancel',
+    intentKind: 'action-stream' as const,
+    actionType: 'cancel',
+    chatId: 'c1',
+  };
+  const claimKeys = async (now: number): Promise<string[]> =>
+    (await claimOutboxRows({ now })).map((row) => row.messageKey);
+
+  it('withdraws a never-dispatched send instead of racing it', async () => {
+    await enqueueIntent(send);
+    expect(await enqueueStopIntent({ chatId: 'c1', cancel })).toBeNull();
+    const rows = await db.outbox.toArray();
+    expect(rows.map((row) => [row.messageKey, row.state, row.result])).toEqual([
+      ['send-1', 'done', { kind: 'cancelled' }],
+    ]);
+  });
+
+  it('holds the cancel until a dispatched send reaches the server', async () => {
+    await enqueueIntent(send);
+    await claimOutboxRows({ now: 1000 });
+    const row = await enqueueStopIntent({ chatId: 'c1', cancel });
+    expect(row?.afterMessageKey).toBe('send-1');
+    expect(await claimKeys(1001)).toEqual([]);
+    await db.outbox.where('messageKey').equals('send-1').modify({ reached: true });
+    expect(await claimKeys(1002)).toEqual(['cancel-1']);
+  });
+
+  it('does not hold the cancel while a generation is live', async () => {
+    await enqueueIntent(send);
+    await claimOutboxRows({ now: 1000 });
+    await db.jobs.put({ id: 'j1', chatId: 'c1', state: 'running' } as never);
+    const row = await enqueueStopIntent({ chatId: 'c1', cancel });
+    expect(row?.afterMessageKey).toBeUndefined();
+    expect(await claimKeys(1001)).toEqual(['cancel-1']);
   });
 });

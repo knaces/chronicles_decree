@@ -80,6 +80,8 @@ type replyRun struct {
 	st     *runState
 	// priorVariants are the replaced rows' texts, consumed by settlement.
 	priorVariants map[string][]string
+	// partyRowIDs are the party rows committed by this run, in order.
+	partyRowIDs []string
 }
 
 // runReplyJob is the reply pipeline entry point invoked for chat text actions
@@ -856,6 +858,11 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 	res := r.streamStageMessages(o.resolved, messages, o.payload, gate, o.onOpen)
 	mainReq := func(body string, out commands.ResponseOutput, rowID string) {
 		r.postCommit(stage, body, out, "", true, mainReplyContext(rowID))
+	}
+
+	if res.canceled || res.err != nil {
+		// An interrupted reply must not commit a block the stream was hiding.
+		res.raw = o.engine.CutUnclosed(res.raw, o.responseTarget)
 	}
 
 	if res.canceled {

@@ -1,14 +1,23 @@
 package catalog_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
+	"hash/crc32"
 	"strings"
 	"testing"
+	"time"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/library"
+	"chronicles-decree/server/internal/lorebook"
 	"chronicles-decree/server/internal/sillytavern"
+	"chronicles-decree/server/internal/storage"
+	"chronicles-decree/server/internal/universe"
 )
 
 func stJSON(t *testing.T, v any) []byte {
@@ -390,13 +399,19 @@ func TestSillyTavernAtomicValidationNoWrites(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newFixture(t, "", nil)
+	f.lorebooks = lorebook.New(f.db, fixedClock, lorebook.Hooks{
+		NormalizeLoreSpec: func(string, json.RawMessage) (json.RawMessage, error) {
+			return nil, apperr.Validation("rejected", "spec")
+		},
+	})
+	f.service = serviceOn(t, f, "", nil)
 	uc, lc := attachNotifiers(f)
-	// A reserved-prefix book name fails PrepareBundleItem after the card
+	// A lore spec the book owner rejects fails the book after the card
 	// prepares; neither entity may be written and no notification fires.
 	raw := stJSON(t, map[string]any{
 		"name": "Atomic", "description": "desc", "creator": "Alice", "character_version": "1.0",
 		"character_book": map[string]any{
-			"name": "AAA_BBB_CCC",
+			"name": "Rejected",
 			"entries": []any{
 				map[string]any{"comment": "Lore", "keys": []any{"k"}, "content": "body"},
 			},
@@ -424,4 +439,144 @@ func TestSillyTavernAtomicValidationNoWrites(t *testing.T) {
 	if cards, _ := f.universes.List(ctx); len(cards) != 0 {
 		t.Fatalf("missing name wrote cards: %d", len(cards))
 	}
+}
+
+func TestSillyTavernReimportOnLaterDayMatchesDisplayName(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, "", nil)
+	raw := stJSON(t, stCard("Scout.", "1.0", nil))
+	first, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := func() time.Time { return testNow.AddDate(0, 0, 3) }
+	f.universes = universe.New(f.db, later, universe.Hooks{})
+	f.service = serviceOn(t, f, "", nil)
+	for _, tc := range []struct {
+		raw    []byte
+		mode   library.Mode
+		action library.Action
+	}{
+		{raw, library.ModeSkip, library.ActionDuplicate},
+		{stJSON(t, stCard("Changed.", "1.0", nil)), library.ModeSkip, library.ActionSkipped},
+		{stJSON(t, stCard("Changed.", "1.0", nil)), library.ModeOverwrite, library.ActionOverwritten},
+	} {
+		res, err := f.service.ImportSillyTavern(ctx, tc.raw, sillytavern.Options{}, tc.mode)
+		if err != nil || res.Results[0].Action != tc.action || res.Results[0].ID != first.Results[0].ID {
+			t.Fatalf("%s = %+v, %v", tc.action, res, err)
+		}
+	}
+}
+
+func TestSillyTavernNamesAreNeverStripped(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, "", nil)
+	for _, name := range []string{"SCP_173", "7L7_Typed"} {
+		res, err := f.service.ImportSillyTavern(ctx, stJSON(t, map[string]any{"name": name, "description": "d"}), sillytavern.Options{}, library.ModeSkip)
+		if err != nil {
+			t.Fatal(err)
+		}
+		card, err := f.universes.Get(ctx, res.Results[0].ID)
+		if err != nil || card.DisplayName != name || card.Name != "7L7_"+name {
+			t.Fatalf("card = %q/%q, %v", card.Name, card.DisplayName, err)
+		}
+	}
+}
+
+type recordingAssets struct{ files [][]bundle.File }
+
+func (r *recordingAssets) ExportAssets(context.Context, string, string) ([]bundle.File, error) {
+	return nil, nil
+}
+
+func (r *recordingAssets) ImportAssetsTx(_ context.Context, _ storage.Tx, _, _ string, files []bundle.File) error {
+	r.files = append(r.files, files)
+	return nil
+}
+
+func TestSillyTavernPNGPortraitAttachedOnCreateOnly(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	assets := &recordingAssets{}
+	f := newFixture(t, "", assets)
+	png := func(description string) []byte {
+		out := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
+		chunk := func(typ string, data []byte) {
+			out = binary.BigEndian.AppendUint32(out, uint32(len(data)))
+			body := append([]byte(typ), data...)
+			out = binary.BigEndian.AppendUint32(append(out, body...), crc32.ChecksumIEEE(body))
+		}
+		card := base64.StdEncoding.EncodeToString(stJSON(t, stCard(description, "1.0", nil)))
+		chunk("tEXt", append([]byte("chara\x00"), card...))
+		chunk("IEND", nil)
+		return out
+	}
+	raw := png("Scout.")
+	if _, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip); err != nil {
+		t.Fatal(err)
+	}
+	if len(assets.files) != 1 || !bytes.Equal(assets.files[0][0].Data, raw) || assets.files[0][0].Path != "media/portrait.png" {
+		t.Fatalf("assets = %d", len(assets.files))
+	}
+	res, err := f.service.ImportSillyTavern(ctx, png("Changed."), sillytavern.Options{}, library.ModeOverwrite)
+	if err != nil || len(assets.files) != 1 || !hasSTWarning(res.Warnings, "gallery is kept") {
+		t.Fatalf("overwrite = %+v, %d, %v", res, len(assets.files), err)
+	}
+}
+
+func TestSillyTavernCodeLikeNameSurvivesArchiveRoundTrip(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, "", nil)
+	raw := stJSON(t, map[string]any{"name": "2077_City", "description": "d"})
+	res, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, library.ModeSkip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, err := f.service.ExportArchive(ctx, "universe", res.Results[0].ID, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.service.ImportArchive(ctx, archive, library.ModeSkip)
+	if err != nil || again.Results[0].Action != library.ActionDuplicate {
+		t.Fatalf("reimport = %+v, %v", again, err)
+	}
+}
+
+func TestSillyTavernPlainNameNeverPicksTheWrongNamesake(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t, "", nil)
+	day := 0
+	importCard := func(description, creator string, mode library.Mode) sillyResult {
+		t.Helper()
+		day++
+		now := testNow.AddDate(0, 0, day)
+		f.universes = universe.New(f.db, func() time.Time { return now }, universe.Hooks{})
+		f.service = serviceOn(t, f, "", nil)
+		raw := stJSON(t, stCard(description, "1.0", map[string]any{"creator": creator}))
+		res, err := f.service.ImportSillyTavern(ctx, raw, sillytavern.Options{}, mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sillyResult{res.Results[0].Action, res.Results[0].ID}
+	}
+	alice := importCard("Alice's.", "Alice", library.ModeSkip)
+	bob := importCard("Bob's.", "Bob", library.ModeOverwrite)
+	if bob.action != library.ActionAdded || bob.id == alice.id {
+		t.Fatalf("other creator's namesake = %+v", bob)
+	}
+	if got := importCard("Bob's edit.", "Bob", library.ModeOverwrite); got != (sillyResult{library.ActionOverwritten, bob.id}) {
+		t.Fatalf("same creator = %+v, want overwrite of %s", got, bob.id)
+	}
+	if got := importCard("Alice's.", "Alice", library.ModeOverwrite); got != (sillyResult{library.ActionDuplicate, alice.id}) {
+		t.Fatalf("identical = %+v, want duplicate of %s", got, alice.id)
+	}
+}
+
+type sillyResult struct {
+	action library.Action
+	id     string
 }

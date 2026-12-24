@@ -1,6 +1,6 @@
 // Controllable test stub for the frozen EntryEditor: exposes the received
 // value key/spec and variant, and lets tests edit the description then emit
-// save (`{key, spec}`) or cancel.
+// the change (`{key, spec}`, via the `save` button).
 import { defineComponent, h, ref, watch } from 'vue';
 
 export const EntryEditorStub = defineComponent({
@@ -10,7 +10,7 @@ export const EntryEditorStub = defineComponent({
     variant: { type: String, default: '' },
     readonly: { type: Boolean, default: false },
   },
-  emits: ['save', 'cancel'],
+  emits: ['change'],
   setup(props, { emit }) {
     const key = ref(String((props.value as { key?: string }).key ?? ''));
     const spec = ref<Record<string, unknown>>({
@@ -55,18 +55,9 @@ export const EntryEditorStub = defineComponent({
             {
               type: 'button',
               'data-stub-save': '',
-              onClick: () => emit('save', { key: key.value, spec: { ...spec.value } }),
+              onClick: () => emit('change', { key: key.value, spec: { ...spec.value } }),
             },
             'save',
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              'data-stub-cancel': '',
-              onClick: () => emit('cancel'),
-            },
-            'cancel',
           ),
         ],
       );

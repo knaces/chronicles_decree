@@ -566,26 +566,40 @@ export function deriveComposerState(input: ComposerStateInput): ComposerState {
 export type SendOutcomeKind = 'accepted' | 'pre-seal-failure';
 
 export interface DraftOutcomeDecision {
-  /** 'clear' deletes the draft, 'restore' writes the attempt text back, 'keep' leaves it. */
-  draft: 'clear' | 'restore' | 'keep';
+  /**
+   * 'clear' deletes the draft, 'strip' keeps only `rest`, 'restore' writes the
+   * attempt text back, 'keep' leaves it.
+   */
+  draft: 'clear' | 'strip' | 'restore' | 'keep';
+  rest?: string;
   /** Restore chip text when the user typed something else meanwhile. */
   restoreChip: string | null;
 }
 
 /**
- * Draft rules: clear only on acceptance when unchanged; on pre-seal failure
- * restore the attempt text (or surface a restore chip if the user typed).
+ * Draft rules: on acceptance drop the sent text (the whole draft, or its prefix
+ * when the user kept typing); on pre-seal failure restore the attempt text (or
+ * surface a restore chip if the user typed something else). `fromDraft` false
+ * means the attempt never was the draft; unknown strips only at a word break.
  */
 export function evaluateDraftAfterSend(
   outcome: SendOutcomeKind,
   attemptText: string,
   currentDraft: string,
+  fromDraft?: boolean,
 ): DraftOutcomeDecision {
   if (outcome === 'accepted') {
     if (currentDraft === attemptText) return { draft: 'clear', restoreChip: null };
+    if (fromDraft !== false && currentDraft.startsWith(attemptText)) {
+      const tail = currentDraft.slice(attemptText.length);
+      if (fromDraft || /^\s/.test(tail)) {
+        return { draft: 'strip', rest: tail.trimStart(), restoreChip: null };
+      }
+    }
     return { draft: 'keep', restoreChip: null };
   }
-  if (currentDraft === attemptText) return { draft: 'keep', restoreChip: null };
+  // Still holding the attempt (possibly with more typed after it).
+  if (currentDraft.startsWith(attemptText)) return { draft: 'keep', restoreChip: null };
   if (currentDraft.trim() === '') return { draft: 'restore', restoreChip: null };
   return { draft: 'keep', restoreChip: attemptText };
 }

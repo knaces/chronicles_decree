@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -136,5 +137,36 @@ func TestCompressionStatusEngines(t *testing.T) {
 	st = compressionStatus(values, comp, space.CompressionEngineAggregate{})
 	if st.Engines[0].Enabled || st.Engines[0].Ready || st.Engines[1].Enabled || st.Engines[1].Ready {
 		t.Fatalf("empty aggregate engines = %+v, want all disabled/not ready", st.Engines)
+	}
+}
+
+func TestShutdownHTTPEndsStreams(t *testing.T) {
+	started := make(chan struct{})
+	ended := make(chan struct{})
+	srv := newHTTPServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		close(started)
+		<-r.Context().Done()
+		close(ended)
+	}))
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = srv.Serve(ln) }()
+	resp, err := http.Get("http://" + ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	<-started
+	if err := shutdownHTTP(srv, 5*time.Second, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("shutdownHTTP: %v", err)
+	}
+	select {
+	case <-ended:
+	case <-time.After(time.Second):
+		t.Fatal("stream still open")
 	}
 }

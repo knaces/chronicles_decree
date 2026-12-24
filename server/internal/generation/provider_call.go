@@ -102,12 +102,24 @@ func (r *replyRun) streamStageMessages(resolved ResolvedConnection, messages []a
 		NoteThrottle: r.m.NoteThrottle,
 		NoteSuccess:  r.m.NoteSuccess,
 	})
+	// A finished call without any text is a failure, not an empty success.
+	if out.Err == nil && !out.Canceled && strings.TrimSpace(out.Raw) == "" {
+		return streamOutcome{err: emptyReplyError(out.FinishReason)}
+	}
 	return streamOutcome{
 		raw:        out.Raw,
 		responseID: out.ResponseID,
 		canceled:   out.Canceled,
 		err:        out.Err,
 	}
+}
+
+func emptyReplyError(finishReason string) error {
+	reason := strings.TrimSpace(finishReason)
+	if reason == "" {
+		reason = "not reported"
+	}
+	return &apperr.Error{Code: apperr.CodeUpstream, Message: "model returned an empty reply (finish reason: " + reason + ")"}
 }
 
 func errorCodeMessage(err error) (string, string) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -11,6 +12,9 @@ import (
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lore"
 )
+
+// regexKeyRe is SillyTavern's /pattern/flags key syntax.
+var regexKeyRe = regexp.MustCompile(`^/(\\.|[^\\/])+/[dgimsuvy]*$`)
 
 type loreEntryRaw struct {
 	raw    json.RawMessage
@@ -208,6 +212,7 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 		constant = value
 	}
 	var keys []string
+	regexSkipped := false
 	if rawKeys, ok := reader.has("keys", "key"); ok {
 		values, nonStrings, malformed := decodeStringSlice(rawKeys)
 		if malformed {
@@ -217,6 +222,14 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 			warn.add("lore entries: non-string keyword ignored")
 		}
 		for _, value := range values {
+			// Keywords match literally here, so a regex key would never fire.
+			if regexKeyRe.MatchString(strings.TrimSpace(value)) {
+				regexSkipped = true
+				if !constant {
+					warn.add(fmt.Sprintf("lore entry %q: regex key %q is not supported; skipped", label, strings.TrimSpace(value)))
+				}
+				continue
+			}
 			value = names.keyword(value, warn)
 			if value != "" {
 				keys = append(keys, value)
@@ -243,7 +256,7 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 			warn.add("constant lore entry keys ignored")
 			keys = nil
 		}
-	} else if len(keys) == 0 {
+	} else if len(keys) == 0 && !regexSkipped {
 		warn.add(fmt.Sprintf("lore entry %q has no keys; skipped", label))
 		return mappedLoreEntry{}, false, nil
 	}
@@ -253,6 +266,11 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn
 		enabled = value
 	} else if value, present, valid := reader.boolean("disable"); present && valid {
 		enabled = !value
+	}
+	// Without a keyword the entry would be always-on, so it imports disabled.
+	if regexSkipped && !constant && len(keys) == 0 {
+		warn.add(fmt.Sprintf("lore entry %q has no usable keys; imported disabled", label))
+		enabled = false
 	}
 	ignoreBudget := false
 	if value, present, valid := reader.boolean("ignoreBudget", "ignore_budget"); present && valid {

@@ -76,6 +76,15 @@ export interface OutboxRow {
   jobId?: string;
   /** Last SSE seq observed for this action/job (resume cursor). */
   lastEventId?: number;
+  /** Set on first claim: from then on the request may have reached the server. */
+  dispatched?: boolean;
+  /** The server answered the action request, so it knows the action. */
+  reached?: boolean;
+  /**
+   * Hold this row until the referenced action is known to the server (or has
+   * settled), so a cancel cannot overtake the send it cancels.
+   */
+  afterMessageKey?: string;
   /**
    * Client-side delta metadata for a patch-derived create put: on 409 the put
    * re-bases as a patch of this delta onto the server current row.
@@ -88,6 +97,7 @@ export interface OutboxRow {
 export interface EnqueueIntentInput {
   messageKey: string;
   group: string;
+  afterMessageKey?: string;
   intentKind: OutboxIntentKind;
   method?: HttpMethod;
   path?: string;
@@ -156,6 +166,7 @@ export async function enqueueIntentWithin(input: EnqueueIntentInput): Promise<Ou
     actionType: input.actionType,
     payload: input.payload,
     sourcePatch: input.sourcePatch,
+    afterMessageKey: input.afterMessageKey,
   };
   if (!existing) {
     const row: OutboxRow = {
@@ -199,6 +210,73 @@ export async function enqueueIntent(input: EnqueueIntentInput): Promise<OutboxRo
   return db.transaction('rw', db.outbox, () => enqueueIntentWithin(input));
 }
 
+export interface StopIntentInput {
+  chatId: string;
+  /** The cancel intent to enqueue when something may need cancelling. */
+  cancel: EnqueueIntentInput;
+}
+
+/**
+ * Stop, atomically. A send that was never dispatched is withdrawn (settled as
+ * cancelled, so its text returns to the composer) instead of being raced by the
+ * cancel; a dispatched send the server has not answered yet orders the cancel
+ * after it. Returns null when withdrawing left nothing to cancel.
+ */
+export async function enqueueStopIntent(input: StopIntentInput): Promise<OutboxRow | null> {
+  const turnGroup = `chat:${input.chatId}:turn`;
+  return db.transaction('rw', db.outbox, db.jobs, async () => {
+    const open = await db.outbox
+      .where('group')
+      .equals(turnGroup)
+      .filter((row) => row.state === 'pending' || row.state === 'inflight')
+      .toArray();
+    const liveJob =
+      (await db.jobs
+        .where('chatId')
+        .equals(input.chatId)
+        .filter((job) => job.state === 'queued' || job.state === 'running')
+        .count()) > 0;
+    const remaining: OutboxRow[] = [];
+    let withdrawn = false;
+    for (const row of open) {
+      const neverSent =
+        row.actionType === 'send' &&
+        row.state === 'pending' &&
+        !row.dispatched &&
+        row.attempts === 0 &&
+        !row.jobId &&
+        !row.actionId &&
+        row.lastEventId === undefined;
+      if (neverSent && row.seq !== undefined) {
+        await db.outbox.put({
+          ...row,
+          state: 'done',
+          result: { kind: 'cancelled' },
+          retryAt: undefined,
+          error: undefined,
+          updatedAt: Date.now(),
+        });
+        withdrawn = true;
+      } else {
+        remaining.push(row);
+      }
+    }
+    if (withdrawn && !liveJob && remaining.length === 0) return null;
+    // A live job must be cancelled at once; only an unanswered send is waited for.
+    const unanswered = liveJob
+      ? undefined
+      : remaining.find(
+          (row) =>
+            row.actionType === 'send' &&
+            !row.reached &&
+            !row.jobId &&
+            !row.actionId &&
+            row.lastEventId === undefined,
+        );
+    return enqueueIntentWithin({ ...input.cancel, afterMessageKey: unanswered?.messageKey });
+  });
+}
+
 export interface ClaimOptions {
   now: number;
   leaseTtlMs?: number;
@@ -227,6 +305,12 @@ export async function claimOutboxRows(options: ClaimOptions): Promise<OutboxRow[
       if (list) list.push(row);
       else groups.set(row.group, [row]);
     }
+    const byKey = new Map(all.map((row) => [row.messageKey, row]));
+    const held = (row: OutboxRow): boolean => {
+      const after = row.afterMessageKey ? byKey.get(row.afterMessageKey) : undefined;
+      if (!after || (after.state !== 'pending' && after.state !== 'inflight')) return false;
+      return !after.reached && !after.jobId && !after.actionId && after.lastEventId === undefined;
+    };
     const claimed: OutboxRow[] = [];
     for (const rows of groups.values()) {
       let blocked = false;
@@ -268,12 +352,13 @@ export async function claimOutboxRows(options: ClaimOptions): Promise<OutboxRow[
         .filter((row) => row.state === 'pending')
         .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
       const first = pending[0];
-      if (!first || first.seq === undefined) continue;
+      if (!first || first.seq === undefined || held(first)) continue;
       if (first.retryAt !== undefined && first.retryAt > now) continue;
       const leaseToken = makeToken();
       const updated: OutboxRow = {
         ...first,
         state: 'inflight',
+        dispatched: true,
         leaseToken,
         leaseAt: now,
         retryAt: undefined,
@@ -357,6 +442,8 @@ export interface OutboxExecutionContext {
   renewLease(): Promise<boolean>;
   /** Record the job id discovered from the stream so retries can reattach. */
   setJobId(jobId: string): Promise<void>;
+  /** Record that the server answered the request (releases ordered cancels). */
+  markReached?(): Promise<void>;
   setActionId(actionId: string): Promise<void>;
   /** Record the last SSE seq so action resubmission can send Last-Event-ID. */
   setLastEventId(lastEventId: number): Promise<void>;
@@ -630,6 +717,9 @@ async function executeClaimedRow(
         jobId,
         updatedAt: nowFn(),
       }));
+    },
+    markReached: async () => {
+      await updateOwned((current) => ({ ...current, reached: true, updatedAt: nowFn() }));
     },
     setActionId: async (actionId: string) => {
       await updateOwned((current) => ({
@@ -996,7 +1086,9 @@ export async function retryFailed(seq: number): Promise<boolean> {
     const usedUp = row.actionType === 'send' && !row.jobId && row.lastEventId !== undefined;
     await db.outbox.put({
       ...row,
-      ...(usedUp ? { messageKey: prefixedId('action:send'), lastEventId: undefined } : {}),
+      ...(usedUp
+        ? { messageKey: prefixedId('action:send'), lastEventId: undefined, reached: undefined }
+        : {}),
       state: 'pending',
       attempts: 0,
       conflictAttempts: 0,

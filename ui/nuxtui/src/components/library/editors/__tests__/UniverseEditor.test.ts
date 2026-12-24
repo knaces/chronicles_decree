@@ -17,6 +17,8 @@ vi.mock('@/components/panels/EntryEditor.vue', async () => ({
   default: (await import('./entry-editor-stub')).EntryEditorStub,
 }));
 
+import type { VueWrapper } from '@vue/test-utils';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import UniverseEditor from '../UniverseEditor.vue';
 import {
   clickButton,
@@ -233,6 +235,8 @@ describe('UniverseEditor', () => {
     const castRows = queryAll('[data-universe-cast-row]');
     expect(castRows.length).toBe(2);
     setInput('[data-universe-cast-key="1"]', 'newbie');
+    (app.findAllComponents(USelectMenu as never).at(-1) as unknown as VueWrapper)
+      .vm.$emit('update:modelValue', 'char-9');
     setInput('[data-universe-cast-name="1"]', 'Newbie');
     setInput('[data-universe-cast-description="1"]', 'New desc');
     setInput('[data-universe-cast-tags="1"]', 'a\nb');
@@ -248,6 +252,7 @@ describe('UniverseEditor', () => {
     const castRow = draftOf()!.value.data.cast![1]!;
     expect(castRow).toMatchObject({
       key: 'newbie',
+      character_id: 'char-9',
       name: 'Newbie',
       description: { description: 'New desc' },
       tags: ['a', 'b'],
@@ -270,16 +275,6 @@ describe('UniverseEditor', () => {
     loreStubs[1]!.querySelector<HTMLButtonElement>('[data-stub-save]')!.click();
     await settle();
     expect((draftOf()!.value.data.lorebook![1]!.spec as { description?: string }).description).toBe('New entry!');
-    // Cancel remounts the stub from the draft value.
-    loreStubs[0]!.querySelector<HTMLButtonElement>('[data-stub-edit]')!.click();
-    await settle();
-    const editedStub = queryAll('[data-embedded-lore-prefix="universe-lorebook"] [data-entry-editor-stub]')[0]!;
-    expect(editedStub.getAttribute('data-stub-description')).toBe('Lore text!');
-    editedStub.querySelector<HTMLButtonElement>('[data-stub-cancel]')!.click();
-    await settle();
-    const resetStub = queryAll('[data-embedded-lore-prefix="universe-lorebook"] [data-entry-editor-stub]')[0]!;
-    expect(resetStub.getAttribute('data-stub-description')).toBe('Lore text');
-
     app.unmount();
   });
 

@@ -173,7 +173,7 @@ func TestUniverseCreatedDate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefixed, err := m.Update(ctx, dated.ID, 3, universe.CardInput{Name: "7L7_Prefixed Name", CreatedDate: "2026-03-04"})
+	prefixed, err := m.Update(ctx, dated.ID, 3, universe.CardInput{Name: code2025 + "_Prefixed Name", CreatedDate: "2026-03-04"})
 	if err != nil || prefixed.Name != code2026+"_Prefixed Name" || prefixed.DisplayName != "Prefixed Name" || prefixed.CreatedDate != "2026-03-04" {
 		t.Fatalf("update prefixed name = %+v, %v", prefixed, err)
 	}

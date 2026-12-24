@@ -225,7 +225,6 @@ vi.mock('@/sync', async () => {
 
 import { useChatStore } from '../chat';
 import { useSettingsStore } from '../settings';
-import { DEDUPE_CAP } from '@/shared/dedupe';
 import { sync } from '@/sync';
 
 function outboxRow(overrides: Partial<OutboxRow> = {}): OutboxRow {
@@ -773,6 +772,30 @@ describe('branch error ownership', () => {
 });
 
 describe('composer draft echo guard', () => {
+  it('strips the sent text when the user types while the send is being queued', async () => {
+    mocks.profileEffective.mockResolvedValue({ values: { chat: { connection_id: 'conn-1' } } });
+    const chat = useChatStore();
+    await useSettingsStore().ensureLoaded();
+    await chat.openChat('c1');
+    chat.setDraft('hello');
+    mocks.sendChat.mockImplementationOnce(async () => {
+      chat.setDraft('hello, and more');
+      return { messageKey: 'mk-typed' };
+    });
+    expect(await chat.send()).toEqual({ ok: true, messageKey: 'mk-typed' });
+    mocks.outbox$.next([
+      outboxRow({
+        messageKey: 'mk-typed',
+        group: 'chat:c1:turn',
+        actionType: 'send',
+        state: 'inflight',
+        jobId: 'job-typed',
+        payload: { text: 'hello' },
+      }),
+    ]);
+    await vi.waitFor(() => expect(chat.draftText).toBe(', and more'));
+  });
+
   it('ignores in-flight, own-echo, and stale draft emissions and adopts newer remote drafts', async () => {
     const chat = useChatStore();
     await chat.openChat('c1');
@@ -814,62 +837,66 @@ describe('composer draft echo guard', () => {
   });
 });
 
-describe('dismissed error job id dedupe pruning', () => {
-  it('prunes dismissed error ids when the job disappears from the mirror', async () => {
+describe('job error notice', () => {
+  const errored = (id: string, createdAt: number) =>
+    jobDoc({ id, state: 'error', error: 'Generation failed', created_at: createdAt });
+
+  it('shows only while the newest text job is in error', async () => {
     const chat = useChatStore();
     await chat.openChat('c1');
-    const errored = jobDoc({
-      id: 'job-e1',
-      state: 'error',
-      kind: 'reply',
-      error: 'Generation failed',
-      localUpdatedAt: 2,
-    });
-    mocks.jobs$.next([errored]);
+    mocks.jobs$.next([errored('job-e1', 1)]);
     await nextTick();
     await vi.waitFor(() => expect(chat.jobErrorNotice?.jobId).toBe('job-e1'));
 
-    chat.dismissJobError();
+    // A successful retry clears the banner even if the old job updates later.
+    mocks.jobs$.next([
+      { ...errored('job-e1', 1), localUpdatedAt: 50 },
+      jobDoc({ id: 'job-2', state: 'done', created_at: 2 }),
+    ]);
+    await nextTick();
     expect(chat.jobErrorNotice).toBeNull();
-
-    // Job disappears from the mirror, pruning the dismissed id; a later job
-    // doc with the same id surfaces its notice again.
-    mocks.jobs$.next([]);
-    await nextTick();
-    mocks.jobs$.next([errored]);
-    await nextTick();
-    await vi.waitFor(() => expect(chat.jobErrorNotice?.jobId).toBe('job-e1'));
-
-    // Chat switch resets local state (dismissed set cleared).
-    chat.dismissJobError();
-    expect(chat.jobErrorNotice).toBeNull();
-    mocks.jobs$.next([]);
-    await nextTick();
-    await chat.openChat('c2');
-    mocks.jobs$.next([errored]);
-    await nextTick();
-    await vi.waitFor(() => expect(chat.jobErrorNotice?.jobId).toBe('job-e1'));
   });
 
-  it('bounds dismissed error ids with LRU eviction while jobs remain present', async () => {
+  it('keeps a dismissal across chat switches and persists it chat-scoped', async () => {
     const chat = useChatStore();
     await chat.openChat('c1');
-    const jobs = Array.from({ length: DEDUPE_CAP + 1 }, (_, index) =>
-      jobDoc({
-        id: `job-${index}`,
-        state: 'error',
-        kind: 'reply',
-        error: `Failure ${index}`,
-        localUpdatedAt: index + 1,
-      }),
-    );
-    mocks.jobs$.next(jobs);
+    mocks.jobs$.next([errored('job-e1', 1)]);
     await nextTick();
-    await vi.waitFor(() => expect(chat.jobErrorNotice?.jobId).toBe(`job-${DEDUPE_CAP}`));
+    await vi.waitFor(() => expect(chat.jobErrorNotice?.jobId).toBe('job-e1'));
+    chat.dismissJobError();
+    expect(chat.jobErrorNotice).toBeNull();
+    expect(mocks.writeUiStateValue).toHaveBeenCalledWith(
+      { namespace: 'ui.surfaces', key: 'job-error-dismissed', scope: 'chat:c1' },
+      'job-e1',
+    );
 
-    for (const job of jobs) chat.dismissJobError(job.id);
-    // All jobs are still present so nothing is pruned; the oldest dismissed id
-    // is evicted by the LRU cap and becomes visible again.
-    expect(chat.jobErrorNotice?.jobId).toBe('job-0');
+    await chat.openChat('c2');
+    await chat.openChat('c1');
+    mocks.jobs$.next([errored('job-e1', 1)]);
+    await nextTick();
+    expect(chat.jobErrorNotice).toBeNull();
+
+    mocks.jobs$.next([errored('job-e1', 1), errored('job-e2', 2)]);
+    await nextTick();
+    expect(chat.jobErrorNotice?.jobId).toBe('job-e2');
+  });
+});
+
+describe('row conflicts', () => {
+  it('resyncs after a revision conflict on edit and delete', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    mocks.rows$.next([{ id: 'r1', position: 1, revision: 1, text: 'a', turn_ordinal: 1, role: 'user' }]);
+    await nextTick();
+    const conflict = Object.assign(new Error('changed'), { code: 'conflict', status: 409 });
+    for (const [method, run] of [
+      ['updateRow', () => chat.updateRow('r1', 'b', 1)],
+      ['deleteRow', () => chat.deleteRow('r1')],
+    ] as const) {
+      vi.mocked(sync.chats[method]).mockRejectedValueOnce(conflict);
+      mocks.open.mockClear();
+      await run();
+      expect(mocks.open).toHaveBeenCalledTimes(1);
+    }
   });
 });

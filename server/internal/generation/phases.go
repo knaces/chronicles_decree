@@ -499,11 +499,13 @@ func (r *replyRun) failPhase(stage string, err error) error {
 	return nil
 }
 
-func partyCallMain(primaryRef string) scroll.Main {
+// partyCallMain refers the call to the primary row plus any later rows it must
+// also see; history is cut at the primary.
+func partyCallMain(primaryRef string, laterRefs []string) scroll.Main {
 	if strings.TrimSpace(primaryRef) == "" {
 		return scroll.Main{Kind: scroll.MainContinue}
 	}
-	return scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: []string{primaryRef}}
+	return scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: append([]string{primaryRef}, laterRefs...)}
 }
 
 func (r *replyRun) executePhaseCall(call phaseCall, primaryRef string) error {
@@ -558,8 +560,12 @@ func (r *replyRun) executePhaseCall(call phaseCall, primaryRef string) error {
 		Grouping: resolved.Grouping,
 		Profile:  profile,
 		ScopeID:  call.scopeID,
-		Main:     partyCallMain(primaryRef),
 	}
+	var laterRefs []string
+	if call.kind == "universe" {
+		laterRefs = r.partyRowIDs
+	}
+	win.Main = partyCallMain(primaryRef, laterRefs)
 	payload, err := r.m.scroll.Pull(r.ctx, snapshotSource{snap: snap}, scroll.PullRequest{Window: win, Connection: resolved.Scroll})
 	if err != nil {
 		return r.failPhase(stage, err)
@@ -937,6 +943,9 @@ func (r *replyRun) commitPhaseRows(call phaseCall, plans []phaseRowPlan) ([]comm
 			continue
 		}
 		r.j.emitCommit(call.stage, []EventRow{RowToEventRow(row)})
+		if call.kind == "party" {
+			r.partyRowIDs = append(r.partyRowIDs, row.ID)
+		}
 		committed = append(committed, committedPhaseRow{row: row, plan: plan})
 	}
 	return committed, firstErr
@@ -1020,6 +1029,9 @@ func (r *replyRun) postPhaseCommands(call phaseCall, committed []committedPhaseR
 
 func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scroll.Window, resolved ResolvedConnection, engine *regex.Engine, responseTarget string, expand func(string) string, gate *streamGate, res streamOutcome) error {
 	stage := call.stage
+	if res.canceled || res.err != nil || r.ctx.Err() != nil {
+		res.raw = engine.CutUnclosed(res.raw, responseTarget)
+	}
 	if res.canceled || r.ctx.Err() != nil {
 		r.st.canceled = true
 		var suppressed []phaseRowPlan

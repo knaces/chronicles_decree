@@ -181,9 +181,6 @@ func (m *Manager) prepareBook(in BookInput) (BookInput, error) {
 	if in.Name == "" {
 		return BookInput{}, apperr.Validation("lorebook name is required", "name")
 	}
-	if err := identity.ValidateDisplay(identity.DisplayName(in.Name)); err != nil {
-		return BookInput{}, err
-	}
 	if strings.TrimSpace(in.CreatedDate) != "" {
 		if _, err := identity.ParseDate(in.CreatedDate); err != nil {
 			return BookInput{}, err
@@ -265,9 +262,33 @@ func (m *Manager) PrepareBundleItem(item BundleItem) (PreparedBundleItem, error)
 	if err != nil {
 		return PreparedBundleItem{}, err
 	}
-	if err := identity.ValidateDisplay(display); err != nil {
+	if err := identity.ValidateIncoming(raw, display); err != nil {
 		return PreparedBundleItem{}, err
 	}
+	return m.prepareBundleNamed(item, canonical)
+}
+
+// PrepareForeignBundleItem is PrepareBundleItem for a foreign-format book: the
+// whole name is the display name and is stamped with today's code.
+func (m *Manager) PrepareForeignBundleItem(item BundleItem) (PreparedBundleItem, error) {
+	canonical, display := identity.Stamp(m.clock(), item.Name)
+	if display == "" {
+		return PreparedBundleItem{}, apperr.Validation("lorebook name is required", "name")
+	}
+	return m.prepareBundleNamed(item, canonical)
+}
+
+// FingerprintAs is the fingerprint of a prepared book under another canonical
+// name, used to compare a re-import with a stored book.
+func (m *Manager) FingerprintAs(prepared PreparedBundleItem, name string) (string, error) {
+	item := prepared.Item
+	return identity.Fingerprint(bookFingerprint{
+		Name: name, CreatedBy: item.CreatedBy, Version: item.Version,
+		Tags: item.Tags, Entries: normalizedEntriesForFingerprint(item.Entries),
+	})
+}
+
+func (m *Manager) prepareBundleNamed(item BundleItem, canonical string) (PreparedBundleItem, error) {
 	book, err := m.prepareBook(BookInput{
 		Name: canonical, CreatedBy: item.CreatedBy, Version: item.Version, Tags: item.Tags,
 	})
@@ -425,13 +446,9 @@ func (m *Manager) CreateBookWithEntriesTx(ctx context.Context, tx storage.Tx, it
 	if raw == "" {
 		return Book{}, nil, apperr.Validation("lorebook name is required", "name")
 	}
-	display := strings.TrimSpace(identity.DisplayName(raw))
-	if err := identity.ValidateDisplay(display); err != nil {
-		return Book{}, nil, err
-	}
 	canonical := raw
 	if !identity.HasPrefix(canonical) {
-		canonical = identity.Canonical(identity.Prefix(m.clock()), display)
+		canonical = identity.Canonical(identity.Prefix(m.clock()), raw)
 	}
 	book, err := m.insertBookTx(ctx, tx, BookInput{
 		Name: canonical, CreatedBy: item.CreatedBy, Version: item.Version, Tags: item.Tags,
@@ -468,10 +485,7 @@ func (m *Manager) ReplaceBookWithEntriesTx(ctx context.Context, tx storage.Tx, i
 	if current.Revision != expectedRevision {
 		return Book{}, nil, apperr.Conflict("lorebook revision conflict", current)
 	}
-	display := strings.TrimSpace(identity.DisplayName(item.Name))
-	if err := identity.ValidateDisplay(display); err != nil {
-		return Book{}, nil, err
-	}
+	display := identity.DisplayName(item.Name)
 	code := identity.KeepCode(identity.CodeOf(current.Name), m.clock())
 	item.Name = identity.Canonical(code, display)
 	now := m.clock().UnixMilli()
@@ -627,9 +641,8 @@ func (m *Manager) UpdateBookTx(ctx context.Context, tx storage.Tx, id string, ex
 	if current.Revision != expectedRevision {
 		return Book{}, apperr.Conflict("lorebook revision conflict", current)
 	}
-	rawName := strings.TrimSpace(in.Name)
-	display := strings.TrimSpace(identity.DisplayName(rawName))
-	if err := identity.ValidateDisplay(display); err != nil {
+	display, err := identity.UpdateDisplay(current.Name, in.Name)
+	if err != nil {
 		return Book{}, err
 	}
 	code, err := identity.UpdateCode(current.Name, in.CreatedDate, m.clock())

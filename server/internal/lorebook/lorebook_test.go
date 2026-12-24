@@ -128,7 +128,7 @@ func TestBookCreatedDate(t *testing.T) {
 	if err != nil || moved.Name != code2025+"_Dated" || moved.CreatedDate != "2025-01-02" {
 		t.Fatalf("update date = %+v, %v", moved, err)
 	}
-	kept, err := m.UpdateBook(ctx, dated.ID, 2, lorebook.BookInput{Name: "7L7_Dated Renamed"})
+	kept, err := m.UpdateBook(ctx, dated.ID, 2, lorebook.BookInput{Name: code2025 + "_Dated Renamed"})
 	if err != nil || kept.Name != code2025+"_Dated Renamed" || kept.DisplayName != "Dated Renamed" || kept.CreatedDate != "2025-01-02" {
 		t.Fatalf("update keep code = %+v, %v", kept, err)
 	}

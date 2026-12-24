@@ -10,6 +10,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import EntryEditor from '@/components/panels/EntryEditor.vue';
 import { useDraftsStore, useLibraryStore } from '@/stores';
 import type { DraftState } from '@/stores';
+import { entryRecordsDirty } from '@/composables/entry-form';
 import type { EntryEditorOutput } from '@/composables/entry-form';
 import type { EntryRecord } from '@/contracts/wire.generated';
 import {
@@ -109,6 +110,21 @@ watch(
   },
   { immediate: true },
 );
+
+const baselineValue = computed<{ key: string; spec: unknown }>(() => {
+  const value = draftState.value?.baseline ?? draftValueFromEntry(props.entry);
+  return { key: value.key, spec: value.spec };
+});
+
+// Typing flows into the shared draft so the leave guard sees it.
+function handleChange(output: EntryEditorOutput): void {
+  const state = draftState.value;
+  if (!state) return;
+  const next = entryRecordsDirty(output, state.baseline, 'lorebook')
+    ? { key: output.key, spec: output.spec }
+    : state.baseline;
+  drafts.setValue<EntryDraftValue>(key.value, next);
+}
 
 async function handleSave(output: EntryEditorOutput): Promise<void> {
   const draftKeyValue = key.value;
@@ -246,6 +262,8 @@ onBeforeUnmount(() => {
         <EntryEditor
           :key="entry.id"
           :value="draftValue"
+          :baseline="baselineValue"
+          @change="handleChange"
           variant="lorebook"
           :footer-target="footerTarget"
           @save="handleSave"

@@ -3,6 +3,7 @@ package regex
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/macros"
@@ -338,6 +339,41 @@ func (e *Engine) ResponseStream(text, target string) (visible string, hidden boo
 		}
 	}
 	return text, hidden
+}
+
+// CutUnclosed drops the tail an interrupted response leaves behind an unclosed
+// boundary begin, which ResponseStream withheld as hidden. A begin marker
+// quoted inside a complete span of an earlier rule is not a boundary.
+func (e *Engine) CutUnclosed(text, target string) string {
+	if e == nil {
+		return text
+	}
+	var closed [][2]int
+	for _, cr := range e.rules {
+		if cr.section != SectionResponse || !cr.hasBoundary() || !cr.rule.MatchesTarget(target) {
+			continue
+		}
+		for offset := 0; offset < len(text); {
+			loc := cr.begin.FindStringIndex(text[offset:])
+			if loc == nil {
+				break
+			}
+			start, after := offset+loc[0], offset+loc[1]
+			next := after
+			if endLoc := cr.end.FindStringIndex(text[after:]); endLoc != nil {
+				next = after + endLoc[1]
+				closed = append(closed, [2]int{start, next})
+			} else if !slices.ContainsFunc(closed, func(s [2]int) bool { return start >= s[0] && start < s[1] }) {
+				text = text[:start]
+				break
+			}
+			if next <= offset {
+				break
+			}
+			offset = next
+		}
+	}
+	return text
 }
 
 func (e *Engine) applyResponse(text, target string, partial bool) (string, []Command) {

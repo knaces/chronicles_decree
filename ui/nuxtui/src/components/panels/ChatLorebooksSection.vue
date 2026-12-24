@@ -16,6 +16,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import EntryEditor from './EntryEditor.vue';
+import { useEntryLeaveGuard } from '@/composables/use-entry-leave-guard';
 import { icons } from '@/design/icons';
 import { useChatLoreStore } from '@/stores';
 import type { ChatLorebook, ChatLorebookEntry } from '@/contracts/wire.generated';
@@ -308,6 +309,17 @@ async function confirmDeleteEntry(): Promise<void> {
 
 // --- Entry editor (`lorebook` variant) --------------------------------------
 
+const leaveGuard = useEntryLeaveGuard('lorebook', () => closeEditor());
+
+function trackEditor(id: string, value: EntryEditorValue): void {
+  leaveGuard.track(id, value, async (output) => {
+    await saveEntry(output);
+    if (editorMode.value !== null) {
+      throw { message: editorError.value ?? 'Failed to save entry', code: 'save_failed' };
+    }
+  });
+}
+
 function openEditEntry(entry: ChatLorebookEntry): void {
   if (mutationLocked.value) return;
   localError.value = null;
@@ -316,6 +328,7 @@ function openEditEntry(entry: ChatLorebookEntry): void {
   editorEntryId.value = entry.id;
   editorBookId.value = entry.book_id;
   editorValue.value = { ...entry };
+  trackEditor(entry.id, editorValue.value);
   emit('update:editing', true);
 }
 
@@ -328,6 +341,7 @@ function openAddEntry(): void {
   editorEntryId.value = null;
   editorBookId.value = book.id;
   editorValue.value = { key: '', spec: variantDefaults('lorebook') };
+  trackEditor(`new:${book.id}`, editorValue.value);
   emit('update:editing', true);
 }
 
@@ -339,6 +353,7 @@ function closeEditor(): void {
   editorBookId.value = null;
   editorValue.value = null;
   editorError.value = null;
+  leaveGuard.release();
   if (wasOpen) emit('update:editing', false);
 }
 
@@ -592,6 +607,7 @@ function dismissError(): void {
             :value="editorValue"
             variant="lorebook"
             @save="saveEntry"
+            @change="leaveGuard.change"
             @cancel="closeEditor"
           />
         </UCard>

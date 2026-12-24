@@ -62,6 +62,8 @@ Every write to `user.config` goes through the profile-config manager (seed, prom
 - Application config (`configs/app.jsonc` overlays from `system_config`/flags/env): `server.listen`; `http.max_body_bytes` (live) and `http.trusted_proxies` (array of IPs/CIDRs whose `X-Forwarded-*` headers are trusted; empty = never trust; flag `-trusted-proxies`/`CHRONICLES_TRUSTED_PROXIES`; restart reason `http`); `auth.*` policy (restart reason `auth`; `auth.refresh_grace_seconds=0` disables replay; auth mode is derived from account rows, never configured); `compression.server.*` (live); `compression.browser.*` (`rate`, `quantize`, `model`, `force_tokens`, `drop_consecutive`; live; served to the browser engine by the claim route); `companion.*` (restart reason `companion`).
 - System config patch classifies changed resolved leaves through `config.SystemConfigEffects` and marks restart reasons on the status owner; cross-aggregate checks (trusted-proxy parsing) are patch validators running inside the patch write transaction. System migration v4 drops legacy `auth_state`/`auth_dormant` and clears any stored `auth.mode` override.
 
+Restart and shutdown cancel request contexts to end streaming responses, drain for a bounded time, then close remaining connections; a drain timeout never blocks a restart.
+
 ## Change notifications
 
 - ProfileConfig notifier fires after a committed `Patch`; seed manager invokes it after committed ApplyMissing/Reimport/ResetProfile; space publishes `ChangeProfile` (all entries dirty).

@@ -800,6 +800,11 @@ async function executeStreamAction(
       row.messageKey,
       { lastEventId: row.lastEventId, signal: controller.signal },
     );
+    // The server has the action now: release a Stop ordered behind it.
+    if (outboxCtx.markReached) {
+      await outboxCtx.markReached();
+      kickDrain();
+    }
     if (submission.kind === 'accepted') {
       const action = submission.action;
       if (action.id) await outboxCtx.setActionId(action.id);

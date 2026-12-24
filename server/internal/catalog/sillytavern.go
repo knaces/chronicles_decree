@@ -4,9 +4,11 @@ import (
 	"context"
 
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/bundle"
 	"chronicles-decree/server/internal/identity"
 	"chronicles-decree/server/internal/library"
 	"chronicles-decree/server/internal/lorebook"
+	"chronicles-decree/server/internal/media"
 	"chronicles-decree/server/internal/sillytavern"
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/universe"
@@ -48,20 +50,39 @@ func (s *Service) prepareSillyTavern(raw []byte, opts sillytavern.Options) (sill
 	}
 	items := make([]preparedItem, 0, 2)
 	if parsed.Universe != nil {
-		prepared, err := s.universes.PrepareImport(*parsed.Universe)
+		prepared, err := s.universes.PrepareForeignImport(*parsed.Universe)
 		if err != nil {
 			return parsed, nil, err
 		}
-		items = append(items, preparedItem{kind: kindUniverse, index: len(items), universe: &prepared})
+		item := preparedItem{kind: kindUniverse, index: len(items), universe: &prepared, plain: true}
+		if parsed.Source.Format == "png" {
+			switch {
+			case s.assets == nil:
+				parsed.Warnings = append(parsed.Warnings, "PNG portrait not imported: no media manager")
+			case len(raw) > media.MaxGalleryFileBytes:
+				parsed.Warnings = append(parsed.Warnings, "PNG portrait not imported: image exceeds the gallery size limit")
+			default:
+				item.assets = []bundle.File{{Path: "media/portrait.png", Data: raw, Mode: 0o644}}
+				item.assetsOnCreate = true
+			}
+		}
+		items = append(items, item)
 	}
 	if parsed.Lorebook != nil {
-		prepared, err := s.lorebooks.PrepareBundleItem(*parsed.Lorebook)
+		prepared, err := s.lorebooks.PrepareForeignBundleItem(*parsed.Lorebook)
 		if err != nil {
 			return parsed, nil, err
 		}
-		items = append(items, preparedItem{kind: kindLorebook, index: len(items), lorebook: &prepared})
+		items = append(items, preparedItem{kind: kindLorebook, index: len(items), lorebook: &prepared, plain: true})
 	}
 	return parsed, items, nil
+}
+
+func appendGalleryKept(warnings []string, item preparedItem, action library.Action) []string {
+	if item.assetsOnCreate && (action == library.ActionUpdated || action == library.ActionOverwritten) {
+		return append(warnings, "PNG portrait not imported: the existing gallery is kept")
+	}
+	return warnings
 }
 
 // PreviewSillyTavern parses/maps raw and reports prepared names plus existing
@@ -96,6 +117,7 @@ func (s *Service) PreviewSillyTavern(ctx context.Context, raw []byte, opts silly
 			if err != nil {
 				return err
 			}
+			parsed.Warnings = appendGalleryKept(parsed.Warnings, item, decision.Action)
 			existing = append(existing, SillyTavernExisting{
 				Kind: item.kind, ID: existingID, Name: existingName,
 				Revision: existingRev, Action: decision.Action,
@@ -161,6 +183,9 @@ func (s *Service) ImportSillyTavern(ctx context.Context, raw []byte, opts sillyt
 		return SillyTavernImportResult{}, err
 	}
 	warnings := parsed.Warnings
+	for i, result := range res.Results {
+		warnings = appendGalleryKept(warnings, items[i], result.Action)
+	}
 	if warnings == nil {
 		warnings = []string{}
 	}

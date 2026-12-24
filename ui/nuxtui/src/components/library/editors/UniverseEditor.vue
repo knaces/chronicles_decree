@@ -13,6 +13,7 @@ import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -441,6 +442,30 @@ function setGreeting(index: number, greetingIndex: number, next: unknown): void 
 }
 
 // --- Cast -------------------------------------------------------------------
+
+watch(
+  activeTab,
+  (tab) => {
+    if (tab === 'cast') void collections.ensureLoaded('characters');
+  },
+  { immediate: true },
+);
+
+const characterOptions = computed(() => {
+  const options = (collections.characters ?? []).map((sheet) => ({
+    label: entityDisplayName(sheet) || sheet.id,
+    value: sheet.id,
+  }));
+  const known = new Set(options.map((option) => option.value));
+  // Keep a stored reference visible even when its sheet is gone or not loaded.
+  for (const row of castRows.value) {
+    const id = row.character_id;
+    if (!id || known.has(id)) continue;
+    known.add(id);
+    options.push({ label: `Unknown character (${id})`, value: id });
+  }
+  return options;
+});
 
 const castRows = computed<CastRow[]>(() => value.value?.data.cast ?? []);
 const castOpen = ref<boolean[]>([]);
@@ -1358,11 +1383,16 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     @update:model-value="setCastTextField(index, 'name', $event)"
                   />
                 </UFormField>
-                <UFormField label="Character ID" name="cast_character_id">
-                  <UInput
+                <UFormField label="Character" name="cast_character_id">
+                  <USelectMenu
                     :data-universe-cast-character-id="index"
-                    :model-value="row.character_id ?? ''"
-                    
+                    :model-value="row.character_id || undefined"
+                    :items="characterOptions"
+                    value-key="value"
+                    label-key="label"
+                    search-input
+                    clear
+                    placeholder="No linked character"
                     class="w-full max-w-56"
                     @update:model-value="setCastTextField(index, 'character_id', $event)"
                   />

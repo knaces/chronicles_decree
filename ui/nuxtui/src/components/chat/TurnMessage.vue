@@ -98,6 +98,10 @@ const editError = computed(() => edit.value?.error ?? '');
 const copyFeedback = computed(() => rowState.value?.copyFeedback ?? '');
 const inlineError = computed(() => rowState.value?.inlineError ?? '');
 
+// The row moved on under the editor: saving needs an explicit choice.
+const editConflict = computed(
+  () => edit.value !== null && !saving.value && edit.value.baseRevision !== props.row.revision,
+);
 const editDisabled = computed(() => saving.value || busy.value);
 const editDisabledReason = computed(() => {
   if (busy.value) return 'Unavailable during generation';
@@ -260,8 +264,12 @@ function cancelEdit(): boolean {
   return true;
 }
 
+function keepEditText(): void {
+  rowUi.rebaseEdit(chatId.value, props.row.id, props.row.revision);
+}
+
 async function saveEdit(): Promise<void> {
-  if (editDisabled.value) return;
+  if (editDisabled.value || editConflict.value) return;
   const current = edit.value;
   if (!current) return;
   const id = chatId.value;
@@ -516,7 +524,7 @@ onBeforeUnmount(() => {
             class="min-h-11 min-w-11"
             data-focus-field="edit-save"
             :loading="saving"
-            :disabled="editDisabled"
+            :disabled="editDisabled || editConflict"
             @click="saveEdit"
           />
           <UButton
@@ -532,7 +540,35 @@ onBeforeUnmount(() => {
           <span class="text-meta text-muted">{{ editSaveHint }} saves, {{ editCancelHint }} cancels</span>
         </div>
         <UAlert
-          v-if="editError || rowError"
+          v-if="editConflict"
+          color="warning"
+          variant="subtle"
+          title="This message changed while you were editing"
+          :description="`Current text: ${props.row.text}`"
+          :ui="{ description: 'line-clamp-4 whitespace-pre-wrap' }"
+          role="alert"
+        >
+          <template #actions>
+            <UButton
+              label="Keep my text"
+              size="xs"
+              class="min-h-11 min-w-11"
+              data-focus-field="edit-rebase"
+              @click="keepEditText"
+            />
+            <UButton
+              label="Discard my text"
+              size="xs"
+              color="neutral"
+              variant="outline"
+              class="min-h-11 min-w-11"
+              data-focus-field="edit-discard"
+              @click="cancelEdit"
+            />
+          </template>
+        </UAlert>
+        <UAlert
+          v-else-if="editError || rowError"
           color="error"
           variant="subtle"
           :title="editError || rowError"

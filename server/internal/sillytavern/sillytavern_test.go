@@ -879,3 +879,25 @@ func TestParsePNGEmbeddedWorldInfoAndCompressedTooLarge(t *testing.T) {
 		t.Fatalf("oversize inflated text err = %v", err)
 	}
 }
+
+func TestRegexLoreKeysAreSkipped(t *testing.T) {
+	t.Parallel()
+	raw := []byte(`{"name":"W","entries":[
+		{"comment":"Only","key":["/dragons?/i"],"content":"a"},
+		{"comment":"Mixed","key":["/wyrm/","drake"],"content":"b"}]}`)
+	parsed, err := sillytavern.Parse(raw, sillytavern.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := parsed.Lorebook.Entries
+	only, mixed := string(entries[0].Spec), string(entries[1].Spec)
+	if !strings.Contains(only, `"enabled":false`) || strings.Contains(only, "dragons") {
+		t.Fatalf("regex-only spec = %s", only)
+	}
+	if strings.Contains(mixed, "wyrm") || !strings.Contains(mixed, "drake") || strings.Contains(mixed, `"enabled":false`) {
+		t.Fatalf("mixed spec = %s", mixed)
+	}
+	if !strings.Contains(strings.Join(parsed.Warnings, "\n"), "regex key") {
+		t.Fatalf("warnings = %v", parsed.Warnings)
+	}
+}

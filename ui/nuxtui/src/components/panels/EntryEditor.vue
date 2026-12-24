@@ -5,7 +5,11 @@
 // Form/JSON view, inline UX validation, and the minimal dirty guard
 // (Save/Discard/Stay). Parent owns persistence: emits `save` with normalized
 // `{key, spec}` and `cancel`; props are never mutated and no store/route/network
-// access happens here.
+// access happens here. `change` streams every user edit (normalized) so a host
+// can mirror it into its own draft; `baseline` is then the saved snapshot that
+// dirtiness is measured against. `embedded` hosts own Save/Cancel entirely.
+// An incoming `value` is adopted only when it really differs, never just
+// because a parent re-rendered with a fresh object.
 import { computed, ref, useId, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
@@ -28,8 +32,10 @@ import {
   shortcutKeys,
 } from '@/app/hotkeys';
 import { icons } from '@/design/icons';
+import { cloneValue } from '@/shared/json';
 import {
   LORE_SURFACES,
+  entryFormDirty,
   entryFormOutput,
   entryRecordsDirty,
   normalizeLoreSpec,
@@ -59,13 +65,16 @@ const props = withDefaults(
     variant: EntryVariant;
     readonly?: boolean;
     footerTarget?: HTMLElement | null;
+    baseline?: EntryEditorValue;
+    embedded?: boolean;
   }>(),
-  { readonly: false, footerTarget: null },
+  { readonly: false, footerTarget: null, baseline: undefined, embedded: false },
 );
 
 const emit = defineEmits<{
   save: [EntryEditorOutput];
   cancel: [];
+  change: [EntryEditorOutput];
 }>();
 
 const PROBABILITY_ENABLE_DEFAULT = 50;
@@ -145,7 +154,9 @@ const formErrors = computed(() =>
 const saveOutput = computed<EntryEditorOutput>(() =>
   entryFormOutput({ key: draftKey.value, spec: effectiveSpec.value }, props.variant),
 );
-const dirty = computed(() => entryRecordsDirty(saveOutput.value, props.value, props.variant));
+const dirty = computed(() =>
+  entryRecordsDirty(saveOutput.value, props.baseline ?? props.value, props.variant),
+);
 const canSave = computed(
   () =>
     !isReadonly.value &&
@@ -210,13 +221,32 @@ function adopt(value: EntryEditorValue): void {
   bm25Expanded.value = spec.match.score_match !== undefined;
 }
 
+function snapshot(value: EntryEditorValue): { key: string; spec: unknown } {
+  return cloneValue({ key: value.key, spec: value.spec });
+}
+
+let seenValue = snapshot(props.value);
+let seenVariant = props.variant;
+
 watch(
   [() => props.value, () => props.variant],
   () => {
+    const next = snapshot(props.value);
+    const sameVariant = props.variant === seenVariant;
+    const unchanged = sameVariant && !entryFormDirty(next, seenValue);
+    seenValue = next;
+    seenVariant = props.variant;
+    // Keep local typing across re-renders and echoes of our own edits.
+    if (unchanged) return;
+    if (sameVariant && !entryRecordsDirty(saveOutput.value, next, props.variant)) return;
     adopt(props.value);
   },
   { deep: true },
 );
+
+function emitChange(): void {
+  emit('change', saveOutput.value);
+}
 
 watch(dirty, (now) => {
   if (!now) guardOpen.value = false;
@@ -238,6 +268,7 @@ function patchSpec(mutator: (next: LoreSpecValue) => void): void {
   const next = normalizeLoreSpec(draftSpec.value, props.variant, draftKey.value);
   mutator(next);
   draftSpec.value = next;
+  emitChange();
 }
 
 function toText(value: unknown): string {
@@ -266,6 +297,7 @@ function parseNumericInput(raw: unknown): ParsedNumeric {
 function setKey(value: unknown): void {
   if (isReadonly.value) return;
   draftKey.value = toText(value);
+  emitChange();
 }
 
 function setDescription(value: unknown): void {
@@ -487,7 +519,9 @@ function setJsonText(value: unknown): void {
   const text = toText(value);
   jsonText.value = text;
   const parsed = parseSpecJson(text, props.variant, draftKey.value);
-  if (parsed.ok) draftSpec.value = parsed.spec;
+  if (!parsed.ok) return;
+  draftSpec.value = parsed.spec;
+  emitChange();
 }
 
 function switchMode(next: EditorMode): void {
@@ -533,7 +567,8 @@ function stayInEditor(): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (shortcutBlocked(event)) return;
+  // Embedded hosts own Save/Cancel: let the shortcuts bubble to their shell.
+  if (props.embedded || shortcutBlocked(event)) return;
   if (!shortcutBlocked(event, saveKeys, { platform })) {
     event.preventDefault();
     requestSave();
@@ -1092,7 +1127,7 @@ function onFooterKeydown(event: KeyboardEvent): void {
       </UCard>
     </template>
 
-    <Teleport v-if="!isReadonly" :to="footerTarget ?? 'body'" :disabled="!footerTarget">
+    <Teleport v-if="!isReadonly && !embedded" :to="footerTarget ?? 'body'" :disabled="!footerTarget">
       <div
         data-entry-footer-host
         :class="footerTarget ? '' : 'sticky bottom-0 z-10 flex flex-col gap-2 bg-default'"

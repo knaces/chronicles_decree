@@ -324,11 +324,7 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		return false, fmt.Errorf("listen %s: %w", listenAddr, err)
 	}
 	sys.SetListen(ln.Addr().String())
-	httpSrv := &http.Server{
-		Handler:           edge.Handler(),
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
+	httpSrv := newHTTPServer(edge.Handler())
 
 	serveErrCh := make(chan error, 1)
 	go func() {
@@ -356,16 +352,15 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		}
 	}
 
-	// 9. Graceful shutdown: stop accepting, drain requests, then cleanup closes
-	// spaces (which stop compression workers first), companion, model info, and
-	// the checkpointed system database.
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
+	// 9. Graceful shutdown: stop accepting, cancel request contexts (ends
+	// long-lived streams), drain requests, then cleanup closes spaces (which
+	// stop compression workers first), companion, model info, and the
+	// checkpointed system database.
 	var shutdownErrs []error
 	if serveErr != nil {
 		shutdownErrs = append(shutdownErrs, fmt.Errorf("serve: %w", serveErr))
 	}
-	if err := httpSrv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := shutdownHTTP(httpSrv, shutdownTimeout, logger); err != nil {
 		shutdownErrs = append(shutdownErrs, fmt.Errorf("shutdown http server: %w", err))
 	}
 	if restarting {
@@ -374,6 +369,38 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		logger.Info("chronicles server shutting down")
 	}
 	return restarting, errors.Join(shutdownErrs...)
+}
+
+// newHTTPServer builds the listener server. Request contexts derive from a base
+// context that Shutdown cancels: http.Server.Shutdown alone never ends
+// streaming responses.
+func newHTTPServer(handler http.Handler) *http.Server {
+	base, cancel := context.WithCancel(context.Background())
+	srv := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return base },
+	}
+	srv.RegisterOnShutdown(cancel)
+	return srv
+}
+
+// shutdownHTTP drains srv for up to timeout and then closes the remaining
+// connections. A drain timeout is logged, not returned, so it never blocks a
+// restart or fails the exit.
+func shutdownHTTP(srv *http.Server, timeout time.Duration, logger *slog.Logger) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	err := srv.Shutdown(ctx)
+	if errors.Is(err, context.DeadlineExceeded) {
+		logger.Warn("requests still active after shutdown timeout; closing connections", "timeout", timeout)
+		err = srv.Close()
+	}
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
 
 // compressionStatus builds the server-engine summary status plus the per-engine

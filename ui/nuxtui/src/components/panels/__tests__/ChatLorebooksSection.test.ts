@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 import UApp from '@nuxt/ui/components/App.vue';
 import type { ChatLorebook, ChatLorebookEntry } from '@/contracts/wire.generated';
 import { normalizeLoreSpec, variantDefaults } from '@/composables/entry-form';
@@ -108,6 +109,7 @@ function dialogText(): string {
 }
 
 beforeEach(() => {
+  setActivePinia(createPinia());
   resetLore();
 });
 
