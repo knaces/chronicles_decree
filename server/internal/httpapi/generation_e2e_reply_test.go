@@ -1014,6 +1014,39 @@ func TestGenerationE2EPartyAndUniverse(t *testing.T) {
 		}
 	})
 
+	t.Run("later individual member sees earlier party reply", func(t *testing.T) {
+		chatID := f.newChat(t, "Party Sequential")
+		_ = f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "Sequential scene"})
+		_ = f.appendRow(t, chatID, chat.RowInput{
+			Role: "assistant", Text: "Main sequential", Meta: chat.RowMeta{Phase: "reply"},
+		})
+		f.putParty(t, chatID, "individual", "off", []map[string]any{
+			e2ePartyMember("Alice", alice.ID, true, []string{"always"}),
+			e2ePartyMember("Bob", bob.ID, true, []string{"always"}),
+		})
+		openGate := f.fake.NewGate()
+		f.fake.Queue(
+			e2eReply{
+				ResponseID:  "resp-seq-1",
+				BeforeFirst: openGate,
+				Events:      []e2eEvent{{Kind: "text", Text: `<turn character="Alice">Alice speaks first</turn>`}},
+			},
+			e2eReply{
+				ResponseID: "resp-seq-2",
+				Events:     []e2eEvent{{Kind: "text", Text: `<turn character="Bob">Bob answers</turn>`}},
+			},
+		)
+		resp, _ := f.openActionSSE(t, chatID, "party", map[string]any{}, "party-seq-1")
+		openGate.Close()
+		frames := readE2EFrames(t, resp, nil)
+		if frames[len(frames)-1].Event != "job_done" {
+			t.Fatalf("last frame = %s, want job_done", frames[len(frames)-1].Event)
+		}
+		if got := f.fake.LastRequest().AllMessageText(); !strings.Contains(got, "Alice speaks first") {
+			t.Fatalf("second member request missing the first reply: %q", got)
+		}
+	})
+
 	t.Run("universe failure keeps committed main and party rows with job_done", func(t *testing.T) {
 		chatID := f.newChat(t, "Party Universe Failure")
 		_ = f.appendRow(t, chatID, chat.RowInput{Role: "user", Text: "Failure scene"})

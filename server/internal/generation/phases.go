@@ -561,11 +561,8 @@ func (r *replyRun) executePhaseCall(call phaseCall, primaryRef string) error {
 		Profile:  profile,
 		ScopeID:  call.scopeID,
 	}
-	var laterRefs []string
-	if call.kind == "universe" {
-		laterRefs = r.partyRowIDs
-	}
-	win.Main = partyCallMain(primaryRef, laterRefs)
+	// Calls run one after another, so each sees the party replies before it.
+	win.Main = partyCallMain(primaryRef, r.partyRowIDs)
 	payload, err := r.m.scroll.Pull(r.ctx, snapshotSource{snap: snap}, scroll.PullRequest{Window: win, Connection: resolved.Scroll})
 	if err != nil {
 		return r.failPhase(stage, err)
