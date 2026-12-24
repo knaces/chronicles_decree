@@ -30,6 +30,7 @@ func newGuidedManager(
 		ProfileSettings: generationProfileSettings(profile, defs),
 	}
 	if gen != nil {
+		opts.EnterPool = gen.EnterPool
 		opts.NoteThrottle = gen.NoteThrottle
 		opts.NoteSuccess = gen.NoteSuccess
 	}

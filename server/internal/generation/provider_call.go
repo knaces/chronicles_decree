@@ -101,6 +101,7 @@ func (r *replyRun) streamStageMessages(resolved ResolvedConnection, messages []a
 		OnThrottled: func(attempt int, retryAfterSecs int64, network bool) {
 			r.j.emitThrottled(attempt, retryAfterSecs, network)
 		},
+		Enter:        r.m.EnterPool,
 		NoteThrottle: r.m.NoteThrottle,
 		NoteSuccess:  r.m.NoteSuccess,
 	})

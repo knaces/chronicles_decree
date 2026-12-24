@@ -11,7 +11,6 @@ import {
   filterApis,
   filterConnections,
   CONNECTION_NEW_ENTITY_IDS,
-  DEFAULT_MAX_CONCURRENCY,
   connectionNewEntityId,
   emptySecretDraft,
   secretDraftFromEntity,
@@ -115,7 +114,7 @@ describe('draft factories and converters', () => {
       endpoint_mode: 'api',
       auth_mode: 'bearer',
       fixed_port: null,
-      max_concurrency: DEFAULT_MAX_CONCURRENCY,
+      max_concurrency: null,
       extra_headers: {},
     });
     const draft = apiDraftFromEntity(api({ fixed_port: 5001 }));
@@ -140,7 +139,7 @@ describe('draft factories and converters', () => {
     expect(emptyConnectionDraft()).toMatchObject({
       type: 'chat',
       context_size: null,
-      max_concurrency: DEFAULT_MAX_CONCURRENCY,
+      max_concurrency: null,
       options: {},
       provider_config: {},
       scroll: {},
@@ -431,15 +430,13 @@ describe('validation', () => {
     ).toEqual(['secret_name']);
     expect(validateApiDraft(valid, { secretNames: ['Key'] })).toEqual([]);
     expect(validateApiDraft({ ...valid, secret_name: '' }, { secretNames: [] })).toEqual([]);
-    expect(validateApiDraft({ ...valid, max_concurrency: 0 }).map((i) => i.path)).toEqual([
+    expect(validateApiDraft({ ...valid, max_concurrency: -1 }).map((i) => i.path)).toEqual([
       'max_concurrency',
     ]);
     expect(validateApiDraft({ ...valid, max_concurrency: 2.5 }).map((i) => i.path)).toEqual([
       'max_concurrency',
     ]);
-    expect(validateApiDraft({ ...valid, max_concurrency: null }).map((i) => i.path)).toEqual([
-      'max_concurrency',
-    ]);
+    expect(validateApiDraft({ ...valid, max_concurrency: null }).map((i) => i.path)).toEqual([]);
     expect(validateApiDraft({ ...valid, extra_headers: [] as never }).map((i) => i.path)).toEqual([
       'extra_headers',
     ]);
@@ -483,7 +480,7 @@ describe('validation', () => {
     expect(validateConnectionDraft({ ...valid, context_size: null }).map((i) => i.path)).toEqual([
       'context_size',
     ]);
-    expect(validateConnectionDraft({ ...valid, max_concurrency: 0 }).map((i) => i.path)).toEqual([
+    expect(validateConnectionDraft({ ...valid, max_concurrency: -1 }).map((i) => i.path)).toEqual([
       'max_concurrency',
     ]);
     expect(

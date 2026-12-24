@@ -237,8 +237,8 @@ func validateAPIFields(ctx context.Context, m *Manager, a *API) error {
 		return err
 	}
 	a.ExtraHeaders = headers
-	if a.MaxConcurrency < 1 {
-		return apperr.Validation("max_concurrency must be >= 1", "max_concurrency")
+	if a.MaxConcurrency < 0 {
+		return apperr.Validation("max_concurrency must be >= 0 (0 = no limit)", "max_concurrency")
 	}
 	return nil
 }
@@ -265,8 +265,8 @@ func validateConnectionFields(ctx context.Context, m *Manager, c *Connection) er
 	if c.ContextSize <= 0 {
 		return apperr.Validation("context_size must be > 0", "context_size")
 	}
-	if c.MaxConcurrency < 1 {
-		return apperr.Validation("max_concurrency must be >= 1", "max_concurrency")
+	if c.MaxConcurrency < 0 {
+		return apperr.Validation("max_concurrency must be >= 0 (0 = no limit)", "max_concurrency")
 	}
 	headers, err := validateExtraHeaders(c.ExtraHeaders)
 	if err != nil {
@@ -986,9 +986,10 @@ func (m *Manager) SecretReferencedTx(ctx context.Context, tx storage.Tx, name st
 	return count > 0, nil
 }
 
-// EffectiveConcurrency returns min(api.MaxConcurrency, conn.MaxConcurrency).
+// EffectiveConcurrency returns the lower of the API and connection caps that
+// are set; 0 means neither is.
 func (m *Manager) EffectiveConcurrency(api API, conn Connection) int {
-	if api.MaxConcurrency < conn.MaxConcurrency {
+	if api.MaxConcurrency > 0 && (conn.MaxConcurrency == 0 || api.MaxConcurrency < conn.MaxConcurrency) {
 		return api.MaxConcurrency
 	}
 	return conn.MaxConcurrency

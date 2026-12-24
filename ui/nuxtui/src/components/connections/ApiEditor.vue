@@ -718,14 +718,14 @@ const deleteMessage = computed(() => {
                     <UFormField
                       label="Max concurrency"
                       name="max_concurrency"
-                      help="Maximum simultaneous requests (at least 1). New APIs default to 4."
+                      help="Most requests at once. Leave empty to let the queue back off when the provider throttles."
                       :error="fieldError('max_concurrency') || undefined">
                       <UInput
                         data-api-max-concurrency
                         type="text"
                         inputmode="numeric"
                         :model-value="maxConcurrencyField.text.value"
-                        placeholder="4"
+                        placeholder="No limit"
                         class="w-full max-w-40"
                         @update:model-value="maxConcurrencyField.onInput"
                       />

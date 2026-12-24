@@ -660,6 +660,20 @@ var tierMigrations = map[Tier][]migration{
 				END WHERE TRIM(name) = ''`,
 			},
 		},
+		{
+			// v7: max_concurrency 0 means no cap. Stored values are kept.
+			version: 7,
+			statements: []string{
+				`ALTER TABLE api_config RENAME COLUMN max_concurrency TO max_concurrency_v6`,
+				`ALTER TABLE api_config ADD COLUMN max_concurrency INTEGER NOT NULL DEFAULT 0 CHECK (max_concurrency >= 0)`,
+				`UPDATE api_config SET max_concurrency = max_concurrency_v6`,
+				`ALTER TABLE api_config DROP COLUMN max_concurrency_v6`,
+				`ALTER TABLE connection RENAME COLUMN max_concurrency TO max_concurrency_v6`,
+				`ALTER TABLE connection ADD COLUMN max_concurrency INTEGER NOT NULL DEFAULT 0 CHECK (max_concurrency >= 0)`,
+				`UPDATE connection SET max_concurrency = max_concurrency_v6`,
+				`ALTER TABLE connection DROP COLUMN max_concurrency_v6`,
+			},
+		},
 	},
 	Chat: {
 		{

@@ -147,9 +147,9 @@ No foreign keys.
 
 ## Tier: profile
 
-Schema version: 6
+Schema version: 7
 
-Applied migrations: 1, 2, 3, 4, 5, 6
+Applied migrations: 1, 2, 3, 4, 5, 6, 7
 
 ### Tables
 
@@ -167,11 +167,11 @@ Applied migrations: 1, 2, 3, 4, 5, 6
 | auth_header | TEXT | yes | '' | - |
 | secret_name | TEXT | yes | '' | - |
 | extra_headers_json | TEXT | yes | '{}' | - |
-| max_concurrency | INTEGER | yes | 1 | - |
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
 | name | TEXT | yes | '' | - |
+| max_concurrency | INTEGER | yes | 0 | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|
@@ -235,12 +235,12 @@ No foreign keys.
 | options_json | TEXT | yes | '{}' | - |
 | provider_config_json | TEXT | yes | '{}' | - |
 | extra_headers_json | TEXT | yes | '{}' | - |
-| max_concurrency | INTEGER | yes | 1 | - |
 | scroll_json | TEXT | yes | '{}' | - |
 | party_json | TEXT | yes | '{}' | - |
 | created_at | INTEGER | yes | - | - |
 | updated_at | INTEGER | yes | - | - |
 | revision | INTEGER | yes | 1 | - |
+| max_concurrency | INTEGER | yes | 0 | - |
 
 | Index | Unique | Origin | Columns |
 |---|---|---|---|

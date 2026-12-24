@@ -1,6 +1,7 @@
 package generation
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -90,7 +91,8 @@ func (m *Manager) ProfileSettingsNow(ctx context.Context) (ProfileSettings, erro
 type poolState struct {
 	key             string
 	limit           int
-	active          int
+	active          int // admitted occupancy
+	calls           int // calls at the provider now, without those backing off
 	cooldownUntil   int64
 	currentCooldown int64
 	lastIncrement   int64
@@ -181,7 +183,7 @@ func (m *Manager) applyThrottleLocked(identityKey string, retryAfter time.Durati
 		} else if settings.Adaptive.Enabled {
 			// A network failure says nothing about how many calls fit.
 			if !network {
-				p.limit = clampInt(min(p.limit, p.active)-1, settings.Adaptive.MinConcurrency, settings.Adaptive.PoolMax)
+				p.limit = clampInt(min(p.limit, cmp.Or(p.calls, p.active))-1, settings.Adaptive.MinConcurrency, settings.Adaptive.PoolMax)
 				p.lastIncrement = now
 			}
 			if p.currentCooldown < 0 {
@@ -213,6 +215,50 @@ func clampWaitMs(waitMs int64, settings ProfileSettings) time.Duration {
 		waitMs = 0
 	}
 	return time.Duration(waitMs) * time.Millisecond
+}
+
+// EnterPool waits until the pool has room for one more call at the provider
+// and counts it; leave ends it. Every attempt of a call goes through here, so
+// a retry comes back under the limit a refusal lowered instead of on the slot
+// it was first admitted with. It fails only when ctx ends.
+func (m *Manager) EnterPool(ctx context.Context, identityKey string) (leave func(), err error) {
+	if identityKey == "" {
+		return func() {}, nil
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		settings, serr := m.currentProfileSettings(ctx)
+		if serr != nil {
+			settings = defaultProfileSettings()
+		}
+		now := m.nowMs()
+		m.mu.Lock()
+		p := m.ensurePoolLocked(identityKey, settings, now)
+		tickPoolLocked(p, settings, now)
+		if !settings.Adaptive.Enabled || (p.cooldownUntil <= now && p.calls < p.limit) {
+			p.calls++
+			m.mu.Unlock()
+			return func() {
+				m.mu.Lock()
+				defer m.mu.Unlock()
+				p.calls--
+				m.notifyCapacityLocked()
+			}, nil
+		}
+		wait := m.capacityWait
+		var timer <-chan time.Time
+		if p.cooldownUntil > now {
+			timer = time.After(time.Duration(p.cooldownUntil-now) * time.Millisecond)
+		}
+		m.mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-wait:
+		case <-timer:
+		}
+	}
 }
 
 // NoteThrottle applies one provider throttle to the pool identified by

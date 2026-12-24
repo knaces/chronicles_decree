@@ -128,6 +128,7 @@ func (e *Executor) stream(ctx context.Context, job *generation.JobHandle, prepar
 		OnThrottled: func(attempt int, retryAfterSecs int64, network bool) {
 			job.EmitThrottled(attempt, retryAfterSecs, network)
 		},
+		Enter:        e.m.opts.EnterPool,
 		NoteThrottle: e.m.opts.NoteThrottle,
 		NoteSuccess:  e.m.opts.NoteSuccess,
 	})

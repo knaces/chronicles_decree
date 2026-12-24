@@ -503,6 +503,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestDeltaRetractRunesAndFlushOrder
 - TestDuplicateQueuedImageTargetConflict
 - TestEmitThrottledDoesNotDoubleAccountPool
+- TestEnterPoolHoldsRetriesToTheLoweredLimit
 - TestEventLogRollupStreamReplayAndTerminal
 - TestExecutorRegistrationAndGuidedJob
 - TestGapSnapshotAndTerminalReplay
@@ -1264,6 +1265,7 @@ No test functions.
 - TestCheckpointAndClose
 - TestCheckpointReportsBusy
 - TestCloseWaitsForInFlightAndRejectsNewOps
+- TestConnectionCapMigrationKeepsValues
 - TestConstraintMapping
 - TestCopyClosedDB
 - TestErrNoRowsAndRowsIteration

@@ -169,7 +169,7 @@ func TestAPIValidationAndClosedProtocol(t *testing.T) {
 			a.ExtraHeaders = map[string]string{"X-Test": "a\r\nb"}
 			return a
 		}()},
-		{"zero concurrency", func() provider.APIInput { a := validAPIInput(); a.MaxConcurrency = 0; return a }()},
+		{"negative concurrency", func() provider.APIInput { a := validAPIInput(); a.MaxConcurrency = -1; return a }()},
 	}
 	for _, tc := range bad {
 		if _, err := env.m.CreateAPI(ctx, tc.in); !apperr.Is(err, apperr.CodeValidation) {
@@ -257,9 +257,9 @@ func TestConnectionValidationOptionsAndMerge(t *testing.T) {
 		t.Fatalf("bad tokenizer err = %v", err)
 	}
 	badConcurrency := validConnectionInput(apiRow.ID)
-	badConcurrency.MaxConcurrency = 0
+	badConcurrency.MaxConcurrency = -1
 	if _, err := env.m.CreateConnection(ctx, badConcurrency); !apperr.Is(err, apperr.CodeValidation) {
-		t.Fatalf("zero concurrency err = %v", err)
+		t.Fatalf("negative concurrency err = %v", err)
 	}
 	badHeader := validConnectionInput(apiRow.ID)
 	badHeader.ExtraHeaders = map[string]string{"Connection": "close"}

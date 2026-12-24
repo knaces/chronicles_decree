@@ -12,6 +12,7 @@ import (
 	"io"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"chronicles-decree/server/internal/api"
@@ -44,6 +45,8 @@ type PreDeltaCall struct {
 	IdentityKey string
 	// Adaptive holds the effective retry attempt bound and wait clamps.
 	Adaptive AdaptiveSettings
+	// Enter waits for room in the pool before every attempt; leave ends it.
+	Enter func(ctx context.Context, identityKey string) (leave func(), err error)
 	// Open opens one provider stream attempt.
 	Open func(ctx context.Context) (PreDeltaStream, error)
 	// OnOpen runs once after the first successful Open and before reading any
@@ -91,16 +94,25 @@ func StreamWithPreDeltaRetry(call PreDeltaCall) PreDeltaOutcome {
 		maxAttempts = 1
 	}
 	opened := false
+	leave := func() {}
+	defer func() { leave() }()
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		if ctx.Err() != nil {
 			return PreDeltaOutcome{Canceled: true}
+		}
+		if call.Enter != nil {
+			done, err := call.Enter(ctx, call.IdentityKey)
+			if err != nil {
+				return PreDeltaOutcome{Canceled: true}
+			}
+			leave = sync.OnceFunc(done)
 		}
 		stream, err := call.Open(ctx)
 		if err != nil {
 			if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 				return PreDeltaOutcome{Canceled: true}
 			}
-			retry, canceled := retryPreDeltaFailure(call, adaptive, err, attempt)
+			retry, canceled := retryPreDeltaFailure(call, adaptive, err, attempt, leave)
 			if canceled {
 				return PreDeltaOutcome{Canceled: true}
 			}
@@ -197,7 +209,7 @@ func StreamWithPreDeltaRetry(call PreDeltaCall) PreDeltaOutcome {
 				return PreDeltaOutcome{Raw: rawAttempt, ResponseID: responseID, FinishReason: finishReason, Canceled: true}
 			}
 			if !gotDelta {
-				retry, canceled := retryPreDeltaFailure(call, adaptive, readErr, attempt)
+				retry, canceled := retryPreDeltaFailure(call, adaptive, readErr, attempt, leave)
 				if canceled {
 					return PreDeltaOutcome{Canceled: true}
 				}
@@ -229,10 +241,11 @@ func firstNonEmptyString(values ...string) string {
 }
 
 // retryPreDeltaFailure classifies a pre-delta failure, applies one pool
-// throttle, emits the throttled event, and sleeps before the next attempt. It
+// throttle, gives up the call's place in the pool, emits the throttled event,
+// and sleeps before the next attempt. It
 // reports retry=false when the failure is not retryable or attempts are
 // exhausted.
-func retryPreDeltaFailure(call PreDeltaCall, adaptive AdaptiveSettings, err error, failedAttempt int) (retry bool, canceled bool) {
+func retryPreDeltaFailure(call PreDeltaCall, adaptive AdaptiveSettings, err error, failedAttempt int, leave func()) (retry bool, canceled bool) {
 	ctx := call.Context
 	if ctx == nil {
 		ctx = context.Background()
@@ -249,6 +262,8 @@ func retryPreDeltaFailure(call PreDeltaCall, adaptive AdaptiveSettings, err erro
 	if call.NoteThrottle != nil && call.IdentityKey != "" {
 		poolWait = call.NoteThrottle(call.IdentityKey, retryAfter, network)
 	}
+	// After NoteThrottle, which counts the refused call among those in flight.
+	leave()
 	wait := computeRetryWait(adaptive, retryAfter, poolWait, failedAttempt)
 	secs := int64(math.Ceil(wait.Seconds()))
 	if call.OnThrottled != nil {

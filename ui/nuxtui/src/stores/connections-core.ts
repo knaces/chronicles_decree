@@ -41,14 +41,6 @@ export type AuthMode = (typeof AUTH_MODES)[number];
 export const CONNECTION_TYPES = ['chat', 'image'] as const;
 export type ConnectionType = (typeof CONNECTION_TYPES)[number];
 
-/**
- * Safe creation default for `max_concurrency` on new API/connection drafts.
- * The wire contract always requires the field (>= 1), so creation drafts
- * start at this value; editors demote it to an Advanced field rather than a
- * required default-form field. Editing/clearing still validates >= 1.
- */
-export const DEFAULT_MAX_CONCURRENCY = 4;
-
 export const CONNECTION_SCROLL_CACHE_BILLING_MODES = ['payg', 'subscription'] as const;
 export type ConnectionScrollCacheBillingMode =
   (typeof CONNECTION_SCROLL_CACHE_BILLING_MODES)[number];
@@ -190,7 +182,7 @@ export function emptyApiDraft(): ApiDraftValue {
     auth_header: '',
     secret_name: '',
     extra_headers: {},
-    max_concurrency: DEFAULT_MAX_CONCURRENCY,
+    max_concurrency: null,
   };
 }
 
@@ -200,7 +192,7 @@ export function apiDraftFromEntity(api: APIDTO): ApiDraftValue {
       ? Math.trunc(api.fixed_port)
       : null;
   const maxConcurrency =
-    typeof api?.max_concurrency === 'number' && Number.isFinite(api.max_concurrency)
+    typeof api?.max_concurrency === 'number' && Number.isFinite(api.max_concurrency) && api.max_concurrency !== 0
       ? Math.trunc(api.max_concurrency)
       : null;
   return {
@@ -270,7 +262,7 @@ export function emptyConnectionDraft(): ConnectionDraftValue {
     model: '',
     tokenizer: '',
     context_size: null,
-    max_concurrency: DEFAULT_MAX_CONCURRENCY,
+    max_concurrency: null,
     options: {},
     provider_config: {},
     scroll: {},
@@ -285,7 +277,7 @@ export function connectionDraftFromEntity(connection: ConnectionDTO): Connection
       ? Math.trunc(connection.context_size)
       : null;
   const maxConcurrency =
-    typeof connection?.max_concurrency === 'number' && Number.isFinite(connection.max_concurrency)
+    typeof connection?.max_concurrency === 'number' && Number.isFinite(connection.max_concurrency) && connection.max_concurrency !== 0
       ? Math.trunc(connection.max_concurrency)
       : null;
   return {
@@ -539,16 +531,14 @@ export function validateApiDraft(
   if (secretName.length > 0 && options.secretNames && !hasListedName(options.secretNames, secretName)) {
     issues.push({ path: 'secret_name', message: `Secret "${secretName}" was not found.` });
   }
-  if (draft.max_concurrency === null || draft.max_concurrency === undefined) {
-    issues.push({ path: 'max_concurrency', message: 'Max concurrency is required.' });
-  } else if (
-    typeof draft.max_concurrency !== 'number' ||
-    !Number.isInteger(draft.max_concurrency) ||
-    draft.max_concurrency < 1
+  if (
+    draft.max_concurrency !== null &&
+    draft.max_concurrency !== undefined &&
+    (!Number.isInteger(draft.max_concurrency) || draft.max_concurrency < 0)
   ) {
     issues.push({
       path: 'max_concurrency',
-      message: 'Max concurrency must be an integer of at least 1.',
+      message: 'Max concurrency must be a whole number, or empty for no limit.',
     });
   }
   const headersError = validateExtraHeadersMap(draft.extra_headers);
@@ -601,16 +591,14 @@ export function validateConnectionDraft(
   ) {
     issues.push({ path: 'context_size', message: 'Context size must be an integer greater than 0.' });
   }
-  if (draft.max_concurrency === null || draft.max_concurrency === undefined) {
-    issues.push({ path: 'max_concurrency', message: 'Max concurrency is required.' });
-  } else if (
-    typeof draft.max_concurrency !== 'number' ||
-    !Number.isInteger(draft.max_concurrency) ||
-    draft.max_concurrency < 1
+  if (
+    draft.max_concurrency !== null &&
+    draft.max_concurrency !== undefined &&
+    (!Number.isInteger(draft.max_concurrency) || draft.max_concurrency < 0)
   ) {
     issues.push({
       path: 'max_concurrency',
-      message: 'Max concurrency must be an integer of at least 1.',
+      message: 'Max concurrency must be a whole number, or empty for no limit.',
     });
   }
   const objectFields: Array<[keyof ConnectionDraftValue, string]> = [

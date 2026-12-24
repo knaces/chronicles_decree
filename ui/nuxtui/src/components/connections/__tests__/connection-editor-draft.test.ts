@@ -4,7 +4,6 @@ import { computed, defineComponent, h, nextTick, reactive } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import {
-  DEFAULT_MAX_CONCURRENCY,
   buildApiCreateBody,
   buildConnectionCreateBody,
   draftKey,
@@ -211,38 +210,24 @@ describe('useConnectionEditorDraft adapter', () => {
   });
 });
 
-describe('creation max_concurrency default', () => {
-  it('initializes API/connection creation drafts to the shared default and still validates edits', () => {
-    expect(DEFAULT_MAX_CONCURRENCY).toBe(4);
-    expect(emptyApiDraft().max_concurrency).toBe(DEFAULT_MAX_CONCURRENCY);
-    expect(emptyConnectionDraft().max_concurrency).toBe(DEFAULT_MAX_CONCURRENCY);
-    // Untouched creation drafts always send the default on the wire.
-    expect(buildApiCreateBody(emptyApiDraft()).max_concurrency).toBe(DEFAULT_MAX_CONCURRENCY);
-    expect(buildConnectionCreateBody(emptyConnectionDraft()).max_concurrency).toBe(
-      DEFAULT_MAX_CONCURRENCY,
-    );
-    // An untouched empty draft is not flagged for max_concurrency...
-    expect(validateApiDraft(emptyApiDraft()).map((i) => i.path)).not.toContain('max_concurrency');
-    expect(validateConnectionDraft(emptyConnectionDraft()).map((i) => i.path)).not.toContain(
-      'max_concurrency',
-    );
-    // ...but explicitly clearing it or setting it below 1 still validates.
-    expect(
-      validateApiDraft({ ...emptyApiDraft(), max_concurrency: null }).map((i) => i.path),
-    ).toContain('max_concurrency');
-    expect(
-      validateApiDraft({ ...emptyApiDraft(), max_concurrency: 0 }).map((i) => i.path),
-    ).toContain('max_concurrency');
-    expect(
-      validateConnectionDraft({ ...emptyConnectionDraft(), max_concurrency: null }).map(
-        (i) => i.path,
-      ),
-    ).toContain('max_concurrency');
-    expect(
-      validateConnectionDraft({ ...emptyConnectionDraft(), max_concurrency: 0 }).map(
-        (i) => i.path,
-      ),
-    ).toContain('max_concurrency');
+describe('creation max_concurrency', () => {
+  it('leaves new drafts uncapped and only rejects values that are not a count', () => {
+    expect(emptyApiDraft().max_concurrency).toBeNull();
+    expect(emptyConnectionDraft().max_concurrency).toBeNull();
+    expect(buildApiCreateBody(emptyApiDraft()).max_concurrency).toBe(0);
+    expect(buildConnectionCreateBody(emptyConnectionDraft()).max_concurrency).toBe(0);
+    for (const value of [null, 0, 2]) {
+      expect(
+        validateApiDraft({ ...emptyApiDraft(), max_concurrency: value }).map((i) => i.path),
+      ).not.toContain('max_concurrency');
+    }
+    for (const value of [-1, 1.5]) {
+      expect(
+        validateConnectionDraft({ ...emptyConnectionDraft(), max_concurrency: value }).map(
+          (i) => i.path,
+        ),
+      ).toContain('max_concurrency');
+    }
   });
 });
 

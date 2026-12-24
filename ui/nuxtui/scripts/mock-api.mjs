@@ -1320,8 +1320,8 @@ function validateApiFields(api) {
     throw bad('secret not found', 'secret_name');
   }
   api.extra_headers = normalizeHeaderMap(api.extra_headers, 'extra_headers');
-  if (!Number.isInteger(api.max_concurrency) || api.max_concurrency < 1) {
-    throw bad('max_concurrency must be >= 1', 'max_concurrency');
+  if (!Number.isInteger(api.max_concurrency) || api.max_concurrency < 0) {
+    throw bad('max_concurrency must be >= 0 (0 = no limit)', 'max_concurrency');
   }
 }
 
@@ -1346,8 +1346,8 @@ function validateConnectionFields(conn) {
   if (!Number.isInteger(conn.context_size) || conn.context_size <= 0) {
     throw bad('context_size must be > 0', 'context_size');
   }
-  if (!Number.isInteger(conn.max_concurrency) || conn.max_concurrency < 1) {
-    throw bad('max_concurrency must be >= 1', 'max_concurrency');
+  if (!Number.isInteger(conn.max_concurrency) || conn.max_concurrency < 0) {
+    throw bad('max_concurrency must be >= 0 (0 = no limit)', 'max_concurrency');
   }
   conn.extra_headers = normalizeHeaderMap(conn.extra_headers, 'extra_headers');
   if (conn.options !== undefined) {

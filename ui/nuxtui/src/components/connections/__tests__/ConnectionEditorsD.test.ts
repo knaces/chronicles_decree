@@ -22,7 +22,6 @@ import {
   setInput,
 } from './connection-test-utils';
 import {
-  DEFAULT_MAX_CONCURRENCY,
   connectionSummary,
   draftKey,
   useConnectionsStore,
@@ -147,10 +146,8 @@ describe('ConnectionEditor', () => {
 
     setInput('[data-connection-max-concurrency]', '');
     await settle();
-    // Clearing the advanced field still validates: a value >= 1 is required.
-    expect(query('[data-connection-field-error="max_concurrency"]').textContent).toContain(
-      'required',
-    );
+    // An empty field means the connection has no cap of its own.
+    expect(document.body.querySelector('[data-connection-field-error="max_concurrency"]')).toBeNull();
     effectiveEl = query('[data-connection-effective-concurrency]');
     expect(effectiveEl.getAttribute('data-value')).toBe('8');
     expect(effectiveEl.getAttribute('data-source')).toBe('api');
@@ -279,14 +276,14 @@ describe('ConnectionEditor', () => {
   });
 
   it('auto-opens Advanced once when a max_concurrency error appears from closed, keeps a manual close while errored, and badges the toggle', async () => {
-    connHarness.connections.list.mockResolvedValue([initialConnection({ max_concurrency: 0 })]);
+    connHarness.connections.list.mockResolvedValue([initialConnection({ max_concurrency: -1 })]);
     const { app } = mountInApp(ConnectionEditor, { context: connectionContext('conn1') });
     await settle();
 
     // (a) An error appearing while Advanced is closed auto-opens it.
-    expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('0');
+    expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('-1');
     expect(query('[data-connection-field-error="max_concurrency"]').textContent).toContain(
-      'at least 1',
+      'whole number',
     );
     expect(query('[data-connection-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
     expect(query('[data-connection-advanced-error-badge]').textContent).toContain('Error');
@@ -324,10 +321,10 @@ describe('ConnectionEditor', () => {
     // disclosure, and closing afterwards still sticks with the badge shown.
     clickButton('[data-connection-advanced-toggle]');
     await settle();
-    setInput('[data-connection-max-concurrency]', '0');
+    setInput('[data-connection-max-concurrency]', '-1');
     await settle();
     expect(query('[data-connection-field-error="max_concurrency"]').textContent).toContain(
-      'at least 1',
+      'whole number',
     );
     expect(query('[data-connection-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
     clickButton('[data-connection-advanced-toggle]');
@@ -448,14 +445,10 @@ describe('ConnectionEditor', () => {
     // Creation drafts carry the shared default; no required field in Basics.
     expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
     await openConnectionAdvanced();
-    expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe(
-      String(DEFAULT_MAX_CONCURRENCY),
-    );
-    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe(
-      String(DEFAULT_MAX_CONCURRENCY),
-    );
+    expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('');
+    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('');
     expect(query('[data-connection-effective-concurrency]').getAttribute('data-source')).toBe(
-      'connection',
+      'none',
     );
 
     setInput('[data-connection-name]', 'New Conn');
@@ -465,9 +458,8 @@ describe('ConnectionEditor', () => {
     // Leave max_concurrency untouched: the default is sent on creation.
     await settle();
     expect(queryAll('[data-connection-field-error]')).toHaveLength(0);
-    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe(
-      String(DEFAULT_MAX_CONCURRENCY),
-    );
+    // The chosen API carries its own cap.
+    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('4');
 
     const created = connectionFixture('conn-new', {
       name: 'New Conn',
@@ -475,7 +467,7 @@ describe('ConnectionEditor', () => {
       model: 'gpt-4o',
       type: 'chat',
       context_size: 4096,
-      max_concurrency: DEFAULT_MAX_CONCURRENCY,
+      max_concurrency: 0,
       options: {},
       scroll: {},
       party: {},
@@ -497,7 +489,7 @@ describe('ConnectionEditor', () => {
         model: 'gpt-4o',
         tokenizer: '',
         context_size: 4096,
-        max_concurrency: DEFAULT_MAX_CONCURRENCY,
+        max_concurrency: 0,
         options: {},
         scroll: {},
         party: {},

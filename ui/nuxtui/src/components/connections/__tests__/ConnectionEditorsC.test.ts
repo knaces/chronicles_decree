@@ -22,7 +22,6 @@ import {
   setInput,
 } from './connection-test-utils';
 import {
-  DEFAULT_MAX_CONCURRENCY,
   buildSecretPutBody,
   draftKey,
   useConnectionsStore,
@@ -354,9 +353,9 @@ describe('ApiEditor', () => {
     // Advanced field still validates when edited: 0 is below the minimum.
     clickButton('[data-api-advanced-toggle]');
     await settle();
-    setInput('[data-api-max-concurrency]', '0');
+    setInput('[data-api-max-concurrency]', '-1');
     await settle();
-    expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('at least 1');
+    expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('whole number');
     setInput('[data-api-max-concurrency]', '2');
     await settle();
     expect(queryAll('[data-api-field-error="max_concurrency"]')).toHaveLength(0);
@@ -464,7 +463,7 @@ describe('ApiEditor', () => {
   it('auto-opens Advanced once when a max_concurrency error appears from closed, keeps a manual close while errored, and badges the toggle', async () => {
     const initialInvalid = apiFixture('api1', {
       name: 'API One',
-      max_concurrency: 0,
+      max_concurrency: -1,
       revision: 2,
     });
     connHarness.apis.list.mockResolvedValue([initialInvalid]);
@@ -473,8 +472,8 @@ describe('ApiEditor', () => {
     await settle();
 
     // (a) An error appearing while Advanced is closed auto-opens it.
-    expect(query<HTMLInputElement>('[data-api-max-concurrency]').value).toBe('0');
-    expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('at least 1');
+    expect(query<HTMLInputElement>('[data-api-max-concurrency]').value).toBe('-1');
+    expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('whole number');
     expect(query('[data-api-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
     expect(query('[data-api-advanced-error-badge]').textContent).toContain('Error');
 
@@ -506,9 +505,9 @@ describe('ApiEditor', () => {
     // disclosure, and closing afterwards still sticks with the badge shown.
     clickButton('[data-api-advanced-toggle]');
     await settle();
-    setInput('[data-api-max-concurrency]', '0');
+    setInput('[data-api-max-concurrency]', '-1');
     await settle();
-    expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('at least 1');
+    expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('whole number');
     expect(query('[data-api-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
     clickButton('[data-api-advanced-toggle]');
     await settle();
@@ -533,9 +532,7 @@ describe('ApiEditor', () => {
     expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
     clickButton('[data-api-advanced-toggle]');
     await settle();
-    expect(query<HTMLInputElement>('[data-api-max-concurrency]').value).toBe(
-      String(DEFAULT_MAX_CONCURRENCY),
-    );
+    expect(query<HTMLInputElement>('[data-api-max-concurrency]').value).toBe('');
 
     setInput('[data-api-name]', 'New API');
     setInput('[data-api-base-url]', 'https://new.example.test/v1');
@@ -545,7 +542,7 @@ describe('ApiEditor', () => {
     const created = apiFixture('api-new', {
       name: 'New API',
       base_url: 'https://new.example.test/v1',
-      max_concurrency: DEFAULT_MAX_CONCURRENCY,
+      max_concurrency: 0,
       revision: 1,
     });
     connHarness.apis.create.mockResolvedValueOnce(created);
@@ -561,7 +558,7 @@ describe('ApiEditor', () => {
         base_url: 'https://new.example.test/v1',
         endpoint_mode: 'api',
         auth_mode: 'bearer',
-        max_concurrency: DEFAULT_MAX_CONCURRENCY,
+        max_concurrency: 0,
         extra_headers: {},
       }),
     );
