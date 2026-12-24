@@ -27,7 +27,7 @@
   - Multiple scroll contexts coexist in one chat (scene, each party member/group, universe reactions, image textgen) and never share mutable entry state.
 - **Prefix** = static blocks + scroll blocks (summary head, compressed middle, verbatim, lore appends) + request-rule revision. It never includes transient lore, action writer, volatile history turns, extension state, post instructions, or the main slot.
 - **Prefix hash** hashes that exact block sequence (section, source, text). Profiles with `BasePrefixHash` reuse the surface payload's hash instead of hashing volatile additions; short profiles hash their own leading blocks. Token counts and trimming measure block text after macro expansion and request regex, while the structured block text stays the authored text rendered once by the message renderer.
-- **Prompt cache key** = `cd-`(chat, provider identity, prefix hash). Equal prefix across profiles/surfaces yields the same provider cache key.
+- **Prompt cache key** = `cd-`(chat, provider identity), sent when the payload has a prefix. The provider matches the prefix itself and uses the key to route related requests to one cache, so it stays the same while the prefix grows, across rebuilds, and across the profiles/surfaces that share a prefix.
 - **Main key** = hash(main kind, text, ordered turn ids). It gates response-id reuse only and never feeds the prefix hash.
 - **Response-id chain** = `(stored response id, prefix hash at creation, main key at creation)` per entry. Reused only when the entry's stored prefix hash equals its current prefix hash, the stored main key equals the current main key, and caching is enabled. A provider call stores its response id via `scroll.Engine.RecordResponse(key, responseID)` on the entry that produced it (`key` from `ResolveEntryKey`; empty response id records nothing): scene, party members, groups, universe reactions, and image textgen never overwrite each other. Entity image textgen and guided calls (not chat shapes) record nothing in chat entries. Cache hints are computed for `Pull` and diagnostic `Preview` payloads from the same prefix/main gates; only `Pull` records chains or passes hints to provider requests, and `Preview` never mutates entry state.
 
@@ -39,20 +39,20 @@
 - Space maps library manager notifications (`library.changed` kind/id, separate from `chat.changed`) to profile-wide changes (empty `ChatID`/`RefID`, rebuild all entries, never forget a chat): universe -> `card`, character -> `character`, promptbook -> `promptbook`, lorebook -> `lorebook`; `quick_reply` is ignored.
 - Profile config `Patch`/regex PUT and seed ApplyMissing/Reimport/ResetProfile publish `profile` after commit; connection/API writes and secret account-label changes publish `connection` (connection id or empty for all). Profile edits invalidate every available entry as a rebuild; the live snapshot supplies new values.
 - Switching identity (base URL, secret account, model, cache-affecting variant) selects a new cache entry and response chain; changing connection row id, sampling/limits, or connection scroll without an identity change leaves the entry, prefix hash, and prompt cache key intact (same-identity edits rebuild within the same entry).
-- TTL expiry drops the response id and rebuilds; death TTL evicts the entry; a prefix change drops the response id; `PromptCacheKey=off` or `PreviousResponseID=off` disables hints and fails closed.
+- TTL expiry drops the response id and rebuilds; death TTL evicts the entry; a prefix change drops the response id; `PromptCacheKey=off` or `PreviousResponseID=off` disables hints and fails closed. `PreviousResponseID=auto` sends nothing: only a responses-style API accepts it and every provider protocol is completions-style; `on` forces it for an endpoint that supports it.
 - **Warm/cold seam (cache keepalive):** `scroll.Engine.WarmSnapshot(ctx, source, req)` reports one entry's cache state (exists/built/dirty/expired/prefix-matched) plus the prefix the next pull would emit: `BaseBlocks` (static section inside the prefix boundary), `PrefixBlocks` (exact boundary), token counts, prefix hash, prompt cache key, and render rules. It is read-only: the entry, its clocks, its response chain, and its rebuild state are untouched, and the predicted prefix is computed on a clone through the `Preview` path. `TouchCacheWarm(key, expectedPrefixHash, now)` refreshes only the cache activity/death clocks of a matching non-dead entry; `MarkCacheCold(key, expectedPrefixHash, now)` clears the response chain and marks the entry dirty/unbuilt so the next pull rebuilds normally. Neither records a response id nor calls a provider.
 
 ## Invariants
 
 - The prefix hash never covers transient lore, action writer, volatile turns, extension state, post instructions, or the main slot; main and extension-value changes never invalidate prefix reuse.
 - Cache identity splits only on base URL, secret account, model, or cache-affecting variant; it never splits on connection row id, sampling/limits, or connection scroll; switching identity selects a new cache entry.
-- The prompt cache key is prefix-derived and shared only when prefix hashes are equal; response-id reuse additionally requires the same entry, main key, and caching enabled.
+- The prompt cache key depends only on chat and provider identity, never on prefix content; response-id reuse additionally requires the same entry, main key, and caching enabled.
 - Every party member/group/reaction has its own scope ID inside its profile; no response id or entry state leaks between scope IDs or into the scene chain.
 - Engine entries are read-only over chat rows/config; rebuild/append are deterministic for identical inputs.
 
 ## Failure modes
 
-- Prefix mismatch or TTL expiry -> response id dropped; prompt cache key recomputed.
+- Prefix mismatch or TTL expiry -> response id dropped; prompt cache key unchanged.
 - Identity change (base URL/secret/model/variant) -> new cache entry and response chain; same identity with different connection row/sampling/limits/scroll keeps the entry; unresolved identity disables hints.
 - Party member profile switch (piggyback/short) -> different entry; a connection change with the same provider identity keeps the entry and chain; no stale chain reused across identities.
 - Provider ignores hints -> harmless (hints only); no chain is ever reconstructed from a mismatched id.

@@ -23,6 +23,7 @@ import type { DraftEcho, DraftState, UiError } from '@/stores';
 import type { FooterConflict } from '@/components/container/types';
 import type { Rule, RuleSet } from '@/contracts/wire.generated';
 import RegexRuleRow from './regex/RegexRuleRow.vue';
+import SettingsTabPanel from './SettingsTabPanel.vue';
 import {
   PROFILE_REGEX_DRAFT_ID,
   PROFILE_REGEX_DRAFT_KIND,
@@ -63,7 +64,11 @@ const section = ref<RegexSection>('request');
 const search = ref('');
 const sort = ref<RegexRuleSort>('order');
 const expandedIds = ref<string[]>([]);
-const rowsEl = ref<HTMLElement | null>(null);
+const rowsEl = ref<InstanceType<typeof SettingsTabPanel> | null>(null);
+
+function rowsElement(): HTMLElement | null {
+  return rowsEl.value?.rootEl ?? null;
+}
 const pendingDelete = ref<{
   section: RegexSection;
   ruleId: string;
@@ -341,7 +346,7 @@ async function onOverwrite(): Promise<void> {
 
 const virtualizerOptions = computed(() => ({
   count: filteredRules.value.length,
-  getScrollElement: () => rowsEl.value,
+  getScrollElement: () => rowsElement(),
   estimateSize: () => REGEX_VIRTUAL_ROW_HEIGHT,
   overscan: 5,
   enabled: virtualized.value,
@@ -375,7 +380,7 @@ function assignRowElement(target: Element | ComponentPublicInstance | null): voi
 watch(
   () => `${section.value}|${search.value}|${sort.value}`,
   () => {
-    const element = rowsEl.value;
+    const element = rowsElement();
     if (element) element.scrollTop = 0;
     if (virtualized.value) virtualizer.value.scrollToOffset(0);
   },
@@ -478,7 +483,7 @@ onBeforeUnmount(() => {
           :items="SORT_OPTIONS"
           aria-label="Sort rules"
           size="sm"
-          class="min-h-11 w-36"
+          class="min-h-11 min-w-0 flex-1 basis-32 sm:flex-none sm:basis-auto"
           @update:model-value="onSortChange"
         />
         <UButton
@@ -510,10 +515,11 @@ onBeforeUnmount(() => {
         </span>
       </div>
 
-      <div
+      <SettingsTabPanel
         ref="rowsEl"
         data-regex-rows
-        class="min-h-0 min-w-0 flex-1 overflow-y-auto p-2"
+        :padded="false"
+        class="p-2"
       >
         <p
           v-if="rules.length === 0"
@@ -598,11 +604,10 @@ onBeforeUnmount(() => {
             @delete="requestDelete(rule)"
           />
         </div>
-      </div>
+      </SettingsTabPanel>
     </template>
 
     <FormFooter
-      class="sticky bottom-0 z-10 shrink-0"
       :dirty="dirty"
       :saving="saving"
       :save-disabled="saveDisabled"

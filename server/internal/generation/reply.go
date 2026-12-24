@@ -54,6 +54,8 @@ type runState struct {
 	mainErr        error
 	canceled       bool
 	deferredNotice bool
+	// replacedAfter is the kept row id once a regenerate deleted its tail.
+	replacedAfter string
 }
 
 func withReplyState(ctx context.Context, st *runState) context.Context {
@@ -236,8 +238,10 @@ func (r *replyRun) finalTransform(text string, engine *regex.Engine, target stri
 	})
 }
 
-func mainReplyContext() commands.ReplyContext {
-	return commands.ReplyContext{OwnerKind: "universe", TargetKind: "user"}
+// mainReplyContext identifies the primary reply; rowID is empty when the output
+// was suppressed and nothing committed.
+func mainReplyContext(rowID string) commands.ReplyContext {
+	return commands.ReplyContext{RowID: rowID, OwnerKind: "universe", TargetKind: "user"}
 }
 
 // postCommit executes collected generated commands and dispatches action-tag
@@ -444,7 +448,7 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 				opErr = r.m.chat.RegenerateTurn(r.ctx, r.chatID, boundaryID, stages)
 			}
 		}
-		return r.finalizeResult(opErr)
+		return r.finalizeRegenerate(opErr, rows)
 	}
 
 	idx := rowIndexByID(rows, keepThrough)
@@ -454,7 +458,7 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 	row := rows[idx]
 	if chat.IsBoundary(row) {
 		opErr = r.m.chat.RegenerateTurn(r.ctx, r.chatID, row.ID, stages)
-		return r.finalizeResult(opErr)
+		return r.finalizeRegenerate(opErr, rows)
 	}
 	// R3 response-row target: the kept row must be a primary reply row.
 	if !isPrimaryReplyRow(row) {
@@ -482,13 +486,36 @@ func (r *replyRun) runRegenerate(_ actionRecord) jobResult {
 		r.st.deferredNotice = sel.DeferredNotice
 		ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
 		opErr = r.m.chat.RegenerateParty(ctx, r.chatID, row.ID, plans)
-		return r.finalizeResult(opErr)
+		return r.finalizeRegenerate(opErr, rows)
 	}
 	ctx, serr := r.contextForExplicitParty(rows[:idx+1], row.Text, stages)
 	if serr != nil {
 		return jobResult{Err: serr}
 	}
 	opErr = r.m.chat.RegenerateParty(ctx, r.chatID, row.ID, stages)
+	return r.finalizeRegenerate(opErr, rows)
+}
+
+// finalizeRegenerate finalizes a regenerate/party action. When the run
+// committed nothing, the chat manager restored the deleted tail; those rows are
+// re-announced with one canonical commit so attached clients show them again.
+func (r *replyRun) finalizeRegenerate(opErr error, before []chat.Row) jobResult {
+	if r.st.replacedAfter != "" {
+		after, err := r.m.chat.AllRows(r.settleCtx(), r.chatID)
+		if err != nil {
+			r.recordAttempt("", err)
+			return r.finalizeResult(opErr)
+		}
+		restored := make([]EventRow, 0)
+		for _, row := range after[rowIndexByID(after, r.st.replacedAfter)+1:] {
+			if rowIndexByID(before, row.ID) >= 0 {
+				restored = append(restored, RowToEventRow(row))
+			}
+		}
+		if len(restored) > 0 {
+			r.j.emitCommit("", restored)
+		}
+	}
 	return r.finalizeResult(opErr)
 }
 
@@ -503,7 +530,7 @@ func (r *replyRun) contextForExplicitParty(rows []chat.Row, latestReply string, 
 	if r.m.party == nil {
 		return nil, apperr.NotConfigured("party manager is not configured")
 	}
-	sel, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(rows, latestReply))
+	sel, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(r.chatID, rows, latestReply))
 	if err != nil {
 		return nil, err
 	}
@@ -568,7 +595,7 @@ func (r *replyRun) runParty(_ actionRecord) jobResult {
 	r.st.deferredNotice = sel.DeferredNotice
 	ctx := withPartyPlan(r.ctx, &partyPlan{selection: sel, plans: plans})
 	opErr := r.m.chat.RegenerateParty(ctx, r.chatID, targetPrimary.ID, plans)
-	return r.finalizeResult(opErr)
+	return r.finalizeRegenerate(opErr, rows)
 }
 
 // buildPartyPlan runs party selection over rows for a party action or an
@@ -577,7 +604,7 @@ func (r *replyRun) buildPartyPlan(rows []chat.Row, latestReply string) ([]chat.S
 	if r.m.party == nil {
 		return nil, party.Selection{}, apperr.NotConfigured("party manager is not configured")
 	}
-	sel, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(rows, latestReply))
+	sel, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(r.chatID, rows, latestReply))
 	if err != nil {
 		return nil, party.Selection{}, err
 	}
@@ -620,6 +647,9 @@ func (m *Manager) RunStages(ctx context.Context, req chat.StageRunRequest) error
 }
 
 func (r *replyRun) runStageRequest(req chat.StageRunRequest) error {
+	if req.Operation == "regenerate" {
+		r.st.replacedAfter = req.KeepThroughRowID
+	}
 	var mainPlan *chat.StagePlan
 	for i := range req.Stages {
 		if req.Stages[i].Stage == promptscope.StageMain {
@@ -832,8 +862,8 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 	gate := newStreamGate(o.engine, r.m.actionTags, o.responseTarget, false, r.j, stage)
 	messages := providerMessages(o.payload, o.rules)
 	res := r.streamStageMessages(o.resolved, messages, o.payload, gate, o.onOpen)
-	mainReq := func(body string, out commands.ResponseOutput) {
-		r.postCommit(stage, body, out, "", true, mainReplyContext())
+	mainReq := func(body string, out commands.ResponseOutput, rowID string) {
+		r.postCommit(stage, body, out, "", true, mainReplyContext(rowID))
 	}
 
 	if res.canceled {
@@ -868,7 +898,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 				if r.st.mainStarted && res.responseID != "" {
 					r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
 				}
-				mainReq(res.raw, out)
+				mainReq(res.raw, out, row.ID)
 				return context.Canceled
 			}
 			if r.st.mainStarted {
@@ -878,7 +908,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 			if r.st.mainStarted && res.responseID != "" {
 				r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
 			}
-			mainReq(res.raw, out)
+			mainReq(res.raw, out, "")
 			return context.Canceled
 		} else if r.st.mainStarted {
 			gate.FinalSync("")
@@ -925,7 +955,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 					r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
 				}
 				r.j.addAttemptError(stage, code, msg)
-				mainReq(res.raw, out)
+				mainReq(res.raw, out, row.ID)
 				return err
 			}
 			// Failure with suppressed visible output: no row commits, but the
@@ -941,7 +971,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 			if r.st.mainStarted && res.responseID != "" {
 				r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
 			}
-			mainReq(res.raw, out)
+			mainReq(res.raw, out, "")
 			return err
 		}
 		if r.st.mainStarted {
@@ -973,7 +1003,7 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 		if res.responseID != "" && r.st.mainStarted {
 			r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
 		}
-		mainReq(res.raw, out)
+		mainReq(res.raw, out, "")
 		return nil
 	}
 	row, err := r.commitMainRow(o, out.Text)
@@ -998,6 +1028,6 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 	if res.responseID != "" && r.st.mainStarted {
 		r.recordResponse(o.win, o.snap, o.resolved.Scroll, res.responseID)
 	}
-	mainReq(res.raw, out)
+	mainReq(res.raw, out, row.ID)
 	return nil
 }

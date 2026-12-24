@@ -579,6 +579,25 @@ func TestKeywordFuzzyAndScoreFallback(t *testing.T) {
 		t.Fatal("score_match.enabled=false still ran BM25")
 	}
 
+	// A phrase needs all its meaningful terms: one shared word or a shared stop
+	// word never fires it, and a missing stop word never blocks it.
+	phrase := placedEntry(t, lore.HomeChat, "sp", "phrase", lore.Spec{
+		Description: "x",
+		Match:       &lore.MatchSpec{Keyword: &lore.Keyword{List: []string{"King of Ashes"}}},
+	})
+	for text, want := range map[string]bool{
+		"a cup of tea":                   false,
+		"the king sleeps":                false,
+		"of ashes and dust":              false,
+		"from ashes a new king rises":    true,
+		"they crowned the king of ashes": true,
+	} {
+		turn := lore.Context{Chat: []lore.Turn{{Text: text, Role: "user", Tokens: 5}}}
+		if got := len(lore.Evaluate([]lore.Entry{phrase}, turn, fixed(0))) == 1; got != want {
+			t.Fatalf("phrase match on %q = %v, want %v", text, got, want)
+		}
+	}
+
 	// An entry with no keywords never scans or scores.
 	noKeywords := placedEntry(t, lore.HomeChat, "n", "no-keywords", lore.Spec{
 		Description: "x", OnTurnCount: ptrInt(2),

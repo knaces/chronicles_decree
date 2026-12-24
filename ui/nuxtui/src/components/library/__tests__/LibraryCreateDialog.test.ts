@@ -160,7 +160,7 @@ describe('LibraryCreateDialog', () => {
     expect(document.body.querySelector('[data-library-create-name]')).not.toBeNull();
     expect(document.body.querySelector('[data-library-create-placement]')).toBeNull();
     expect(document.body.querySelector('[data-library-create-text]')).toBeNull();
-    expect(document.body.querySelector('[data-container-header] [data-container-title]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"] [data-slot="title"]')?.textContent).toContain(
       'New universe',
     );
     universe.unmount();

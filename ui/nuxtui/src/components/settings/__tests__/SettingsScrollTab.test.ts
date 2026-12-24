@@ -203,6 +203,10 @@ describe('SettingsScrollTab', () => {
     const inherited = field(app, 'scroll.party_turn_grouping');
     expect(inherited.find('[data-profile-stored="false"]').text()).toBe('Inherited');
     expect(inherited.find('[data-profile-reset]').exists()).toBe(false);
+    // Simple single-value options render as compact inline rows.
+    expect(profileFieldComponent(app, 'scroll.turn_grouping')?.props('inline')).toBe(true);
+    expect(profileFieldComponent(app, 'scroll.lore.allow_overage')?.props('inline')).toBe(true);
+    expect(profileFieldComponent(app, 'scroll.lore.tokens')?.props('inline')).toBe(true);
   });
 
   it('disables budget share fields and controls with a hint while budget mode is simple and enables them for advanced', async () => {
@@ -375,7 +379,10 @@ describe('SettingsScrollTab', () => {
     await grouping.find('[data-profile-reset]').trigger('click');
     await nextTick();
     expect(grouping.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    // The row itself is the feedback: after reset the button is gone and the
+    // control shows the inherited effective value again.
     expect(grouping.find('[data-profile-reset]').exists()).toBe(false);
+    expect((grouping.findComponent(USelect) as any).props('modelValue')).toBe('full_round');
     expect((drafts().value as { scroll?: unknown }).scroll).toBeUndefined();
 
     profileHarness.configPatch.mockResolvedValueOnce(makeConfig({}, 3));

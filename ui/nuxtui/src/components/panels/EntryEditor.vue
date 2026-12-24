@@ -11,14 +11,16 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
+import UFieldGroup from '@nuxt/ui/components/FieldGroup.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTabs from '@nuxt/ui/components/Tabs.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
-import ContainerFooter from '@/components/container/ContainerFooter.vue';
+import FormFooter from '@/components/container/FormFooter.vue';
 import {
   detectPlatform,
   isInteractiveTarget,
@@ -56,8 +58,9 @@ const props = withDefaults(
     value: EntryEditorValue;
     variant: EntryVariant;
     readonly?: boolean;
+    footerTarget?: HTMLElement | null;
   }>(),
-  { readonly: false },
+  { readonly: false, footerTarget: null },
 );
 
 const emit = defineEmits<{
@@ -550,6 +553,10 @@ function onKeydown(event: KeyboardEvent): void {
     }
   }
 }
+
+function onFooterKeydown(event: KeyboardEvent): void {
+  if (props.footerTarget) onKeydown(event);
+}
 </script>
 
 <template>
@@ -576,21 +583,23 @@ function onKeydown(event: KeyboardEvent): void {
       />
     </UFormField>
 
-    <section :aria-labelledby="`${uid}-general`" class="flex min-w-0 flex-col gap-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 :id="`${uid}-general`" class="text-sm font-semibold text-highlighted">General</h3>
-        <div data-entry-mode>
-          <UTabs
-            :items="modeItems"
-            :model-value="mode"
-            :content="false"
-            variant="pill"
-            color="primary"
-            size="sm"
-            @update:model-value="onModeSelect"
-          />
+    <UCard as="section" data-entry-general :ui="{ body: 'flex min-w-0 flex-col gap-3' }">
+      <template #header>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 :id="`${uid}-general`" class="text-sm font-semibold text-highlighted">General</h3>
+          <div data-entry-mode>
+            <UTabs
+              :items="modeItems"
+              :model-value="mode"
+              :content="false"
+              variant="pill"
+              color="primary"
+              size="sm"
+              @update:model-value="onModeSelect"
+            />
+          </div>
         </div>
-      </div>
+      </template>
 
       <template v-if="mode === 'form'">
         <UFormField
@@ -762,11 +771,11 @@ function onKeydown(event: KeyboardEvent): void {
           />
         </div>
       </template>
-    </section>
+    </UCard>
 
     <template v-if="mode === 'form'">
-      <section :aria-labelledby="`${uid}-triggers`" class="flex min-w-0 flex-col gap-3">
-        <h3 :id="`${uid}-triggers`" class="text-sm font-semibold text-highlighted">Triggers</h3>
+      <UCard as="section" data-entry-triggers description="Configure turn, keyword/score, and probability methods. Configured methods combine as documented below." :ui="{ body: 'flex min-w-0 flex-col gap-3' }">
+        <template #title><h3 :id="`${uid}-triggers`" class="text-sm font-semibold text-highlighted">Triggers</h3></template>
         <p class="text-xs text-muted">{{ TRIGGER_HINT }}</p>
         <p v-if="err('match')" class="text-xs text-error" role="alert">{{ err('match') }}</p>
 
@@ -783,7 +792,7 @@ function onKeydown(event: KeyboardEvent): void {
               :items="turnTypeItems"
               :model-value="effectiveSpec.turn_type"
               :disabled="isReadonly"
-              class="w-full sm:w-56"
+              class="w-full max-w-56"
               @update:model-value="setTurnType"
             />
           </UFormField>
@@ -842,7 +851,7 @@ function onKeydown(event: KeyboardEvent): void {
                  class="min-h-11 min-w-11"/>
               </li>
             </ul>
-            <div class="flex flex-wrap items-center gap-2">
+            <UFieldGroup class="flex w-full flex-wrap items-center gap-2">
               <UInput
                 data-entry-keyword-input
                 :model-value="keywordInput"
@@ -860,7 +869,7 @@ function onKeydown(event: KeyboardEvent): void {
                 :disabled="isReadonly || keywordInput.trim().length === 0"
                 @click="addKeywordFromInput"
                class="min-h-11 min-w-11"/>
-            </div>
+            </UFieldGroup>
             <p class="text-xs text-muted">{{ KEYWORD_HELP }}</p>
             <p v-if="err('match.keyword.list')" class="text-xs text-error" role="alert">
               {{ err('match.keyword.list') }}
@@ -924,13 +933,14 @@ function onKeydown(event: KeyboardEvent): void {
               <UButton
                 data-entry-bm25-toggle
                 :icon="open ? icons.chevronDown : icons.chevronRight"
-                :label="`Score match fallback (BM25) - ${bm25Summary}`"
                 :aria-expanded="open"
                 color="neutral"
                 variant="ghost"
                 size="sm"
-                class="min-h-11"
-              />
+                class="min-h-11 max-w-full justify-start whitespace-normal text-left"
+              >
+                <span class="min-w-0 whitespace-normal">Score match fallback (BM25) - {{ bm25Summary }}</span>
+              </UButton>
             </template>
             <template #content>
               <div data-entry-bm25 class="mt-2 flex flex-col gap-2">
@@ -1040,10 +1050,10 @@ function onKeydown(event: KeyboardEvent): void {
             title="Probability 0 explicitly disables the probability method; it does not fall back to always-on."
           />
         </div>
-      </section>
+      </UCard>
 
-      <section :aria-labelledby="`${uid}-recursion`" class="flex min-w-0 flex-col gap-3">
-        <h3 :id="`${uid}-recursion`" class="text-sm font-semibold text-highlighted">Recursion</h3>
+      <UCard as="section" data-entry-recursion :ui="{ body: 'flex min-w-0 flex-col gap-3' }">
+        <template #title><h3 :id="`${uid}-recursion`" class="text-sm font-semibold text-highlighted">Recursion</h3></template>
         <div class="flex flex-wrap gap-3">
           <UFormField
             label="Recursion max"
@@ -1079,66 +1089,62 @@ function onKeydown(event: KeyboardEvent): void {
           </UFormField>
         </div>
         <p class="text-xs text-muted">{{ RECURSION_HELP }}</p>
-      </section>
+      </UCard>
     </template>
 
-    <div v-if="!isReadonly" class="sticky bottom-0 z-10 flex flex-col gap-2 bg-default">
-      <UAlert
-        v-if="guardOpen"
-        data-entry-guard
-        color="warning"
-        variant="subtle"
-        title="Unsaved changes"
-        description="Save or discard your edits before leaving."
-        role="alert"
-        class="mx-3 mt-2"
+    <Teleport v-if="!isReadonly" :to="footerTarget ?? 'body'" :disabled="!footerTarget">
+      <div
+        data-entry-footer-host
+        :class="footerTarget ? '' : 'sticky bottom-0 z-10 flex flex-col gap-2 bg-default'"
+        @keydown="onFooterKeydown"
       >
-        <template #actions>
-          <UButton
-            data-entry-guard-save
-            label="Save"
-            size="sm"
-            :disabled="!canSave"
-            @click="requestSave"
-           class="min-h-11 min-w-11"/>
-          <UButton
-            data-entry-guard-discard
-            label="Discard"
-            size="sm"
-            color="neutral"
-            variant="outline"
-            @click="discardFromGuard"
-           class="min-h-11 min-w-11"/>
-          <UButton
-            data-entry-guard-stay
-            label="Stay"
-            size="sm"
-            color="neutral"
-            variant="ghost"
-            @click="stayInEditor"
-           class="min-h-11 min-w-11"/>
-        </template>
-      </UAlert>
-      <ContainerFooter :dirty="dirty">
-        <UButton
-          data-entry-cancel
-          label="Cancel"
-          color="neutral"
-          variant="ghost"
-          class="min-h-11"
-          @click="requestCancel"
+        <UAlert
+          v-if="guardOpen"
+          data-entry-guard
+          color="warning"
+          variant="subtle"
+          title="Unsaved changes"
+          description="Save or discard your edits before leaving."
+          role="alert"
+          class="mx-3 mt-2"
+        >
+          <template #actions>
+            <UButton
+              data-entry-guard-save
+              label="Save"
+              size="sm"
+              :disabled="!canSave"
+              @click="requestSave"
+              class="min-h-11 min-w-11"
+            />
+            <UButton
+              data-entry-guard-discard
+              label="Discard"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              @click="discardFromGuard"
+              class="min-h-11 min-w-11"
+            />
+            <UButton
+              data-entry-guard-stay
+              label="Stay"
+              size="sm"
+              color="neutral"
+              variant="ghost"
+              @click="stayInEditor"
+              class="min-h-11 min-w-11"
+            />
+          </template>
+        </UAlert>
+        <FormFooter
+          :dirty="dirty"
+          :save-disabled="!canSave"
+          cancel-when-clean
+          @save="requestSave"
+          @cancel="requestCancel"
         />
-        <UButton
-          data-entry-save
-          :data-dirty="dirty ? 'true' : 'false'"
-          :color="dirty ? 'primary' : 'neutral'"
-          :variant="dirty ? 'solid' : 'subtle'"
-          label="Save"
-          :disabled="!canSave"
-          class="min-h-11"
-          @click="requestSave"
-        />
-      </ContainerFooter>
-    </div>
+      </div>
+    </Teleport>
   </form>
 </template>

@@ -4,6 +4,7 @@ import { nextTick } from 'vue';
 import { enableAutoUnmount } from '@vue/test-utils';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
+import ConfigField from '@/components/config-form/ConfigField.vue';
 import { useDraftsStore } from '@/stores';
 import type { ProfileConfigResponse } from '@/contracts/wire.generated';
 
@@ -155,6 +156,13 @@ function field(app: ReturnType<typeof mountProfileComponent>['app'], path: strin
   return app.find(`[data-profile-field="${path}"]`);
 }
 
+function profileFieldComponent(
+  app: ReturnType<typeof mountProfileComponent>['app'],
+  path: string,
+) {
+  return app.findAllComponents(ConfigField).find((component) => component.props('path') === path);
+}
+
 function roleRow(app: ReturnType<typeof mountProfileComponent>['app'], kind: string): any {
   const row = app
     .findAllComponents(RoleDefaultRow)
@@ -264,6 +272,20 @@ describe('DefaultsTab', () => {
     ]);
     expect(roleRow(app, 'chat').text()).toContain('Effective: Chatty');
     expect(roleRow(app, 'chat').text()).toContain('Source: Stored override');
+
+    // Shared settings chrome: single gap-4 scroll panel with section cards,
+    // and simple prompt leaves render as compact inline rows like the
+    // Settings tabs (textarea leaves stay stacked).
+    const panel = app.find('[data-profile-body]');
+    expect(panel.classes()).toContain('gap-4');
+    expect(panel.classes()).not.toContain('gap-6');
+    expect(
+      profileFieldComponent(app, 'prompting.universe.party_pacing_index')?.props('inline'),
+    ).toBe(true);
+    expect(profileFieldComponent(app, 'prompting.scene.final_role')?.props('inline')).toBe(true);
+    expect(
+      profileFieldComponent(app, 'prompting.scene.final_instruction')?.props('inline'),
+    ).toBe(false);
   });
 
   it('shows Stored/Inherited, seed provenance, and live Effective badges; field edits update them', async () => {

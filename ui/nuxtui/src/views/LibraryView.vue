@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Library container (/library/:kind?/:id?): header title/kind tabs/context and
-// the single overflow actions menu (per-kind applicable Import / Export /
-// Templates / SillyTavern import -> library.import overlay flows); body =
+// a visible Import button plus the overflow actions menu (per-kind applicable
+// Export / Templates / SillyTavern import -> library.import overlay flows); body =
 // SplitPaneLayout list -> flex detail, or a responsive single-pane list/detail
 // flow with a header Back action below the container breakpoint. The narrow
 // list stays mounted (stacked grid cell, inert + aria-hidden while detail is
@@ -15,7 +15,10 @@ import { useRoute, useRouter } from 'vue-router';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
-import AppContainer from '@/components/container/AppContainer.vue';
+import UPage from '@nuxt/ui/components/Page.vue';
+import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
+import UPageBody from '@nuxt/ui/components/PageBody.vue';
+import ContainerTabs from '@/components/container/ContainerTabs.vue';
 import DetailEmpty from '@/components/container/DetailEmpty.vue';
 import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
 import type { PaneDescriptor, SurfaceTab } from '@/components/container/types';
@@ -41,16 +44,17 @@ import {
   libraryEditorContext,
   libraryEntitiesForKind,
   libraryEntityLabel,
+  libraryKindImports,
 } from '@/components/library/library-helpers';
 import type { LibraryRouteKind } from '@/components/library/library-helpers';
 
 const props = withDefaults(defineProps<{ narrow?: boolean }>(), { narrow: undefined });
 
 const OVERFLOW_FLOWS: Record<LibraryRouteKind, readonly LibraryImportFlow[]> = {
-  universes: ['import', 'export', 'templates', 'sillytavern'],
-  characters: ['import', 'export', 'templates'],
-  lorebooks: ['import', 'export', 'sillytavern'],
-  promptbook: ['import', 'export'],
+  universes: ['export', 'templates', 'sillytavern'],
+  characters: ['export', 'templates'],
+  lorebooks: ['export', 'sillytavern'],
+  promptbook: ['export'],
   'quick-replies': [],
 };
 
@@ -201,34 +205,55 @@ async function onBack(): Promise<void> {
 </script>
 
 <template>
-  <AppContainer
+  <UPage
     data-view="library"
-    variant="page"
-    title="Library"
-    :tabs="tabs"
-    :active-tab="activeKind"
-    :split="true"
-    :back="narrowActive && recordId.length > 0"
     :data-library-layout="narrowActive ? 'narrow' : 'split'"
     :data-library-narrow="narrowActive ? 'true' : 'false'"
-    @update:active-tab="onTab"
-    @back="onBack"
   >
-    <template #context>{{ contextText }}</template>
-    <template #actions>
-      <UDropdownMenu v-if="overflowItems.length > 0" :items="overflowItems">
+    <UPageHeader data-container-header :as="{ title: 'h1' }">
+      <template #title>
+        <span data-container-title>Library</span>
+      </template>
+      <template #description>
+        <span data-container-context>{{ contextText }}</span>
+      </template>
+      <template #links>
         <UButton
-          data-library-overflow-trigger
-          :icon="icons.ellipsis"
+          v-if="narrowActive && recordId.length > 0"
+          :icon="icons.chevronLeft"
           color="neutral"
           variant="ghost"
           square
           class="min-h-11 min-w-11"
-          aria-label="Library import and export actions"
+          aria-label="Back"
+          @click="onBack"
         />
-      </UDropdownMenu>
-    </template>
-    <template #body>
+        <UButton
+          v-if="libraryKindImports(activeKind)"
+          data-library-import-open
+          :icon="icons.upload"
+          label="Import"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          class="min-h-11 min-w-11"
+          @click="openLibraryImport('import')"
+        />
+        <UDropdownMenu v-if="overflowItems.length > 0" :items="overflowItems">
+          <UButton
+            data-library-overflow-trigger
+            :icon="icons.ellipsis"
+            color="neutral"
+            variant="ghost"
+            square
+            class="min-h-11 min-w-11"
+            aria-label="Library import and export actions"
+          />
+        </UDropdownMenu>
+      </template>
+    </UPageHeader>
+    <ContainerTabs :tabs="tabs" :active-id="activeKind" @update:active-id="onTab" />
+    <UPageBody data-library-body class="overflow-hidden">
       <div ref="layoutEl" class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <template v-if="narrowActive">
           <div class="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1">
@@ -250,7 +275,7 @@ async function onBack(): Promise<void> {
               ref="detailEl"
               data-library-narrow-detail
               tabindex="-1"
-              class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col bg-default"
+              class="relative z-10 col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col bg-default"
             >
               <SurfaceHost
                 v-if="detailContext"
@@ -266,6 +291,7 @@ async function onBack(): Promise<void> {
             <LibraryCollectionList
               :kind="activeKind"
               :selected-id="recordId.length > 0 ? recordId : null"
+              full-width
               @select="onSelect"
             />
           </template>
@@ -279,6 +305,6 @@ async function onBack(): Promise<void> {
           </template>
         </SplitPaneLayout>
       </div>
-    </template>
-  </AppContainer>
+    </UPageBody>
+  </UPage>
 </template>

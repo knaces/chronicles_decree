@@ -1390,12 +1390,94 @@ export const CompanionActionResponseSchema = z.looseObject({
 });
 export type CompanionActionResponse = z.infer<typeof CompanionActionResponseSchema>;
 
+export const CompressionBrowserSettingsSchema = z.looseObject({
+  drop_consecutive: z.boolean(),
+  force_tokens: z.array(z.string()),
+  model: z.string(),
+  quantize: z.string(),
+  rate: z.number(),
+});
+export type CompressionBrowserSettings = z.infer<typeof CompressionBrowserSettingsSchema>;
+
+export const CompressionClaimSchema = z.looseObject({
+  chat_id: z.string(),
+  expires_at: z.number().int(),
+  lease_token: z.string(),
+  text: z.string(),
+  turn_id: z.string(),
+});
+export type CompressionClaim = z.infer<typeof CompressionClaimSchema>;
+
+export const CompressionClaimRequestSchema = z.looseObject({
+  session_id: z.string(),
+});
+export type CompressionClaimRequest = z.infer<typeof CompressionClaimRequestSchema>;
+
+export const CompressionClaimRequestStrictSchema = z.strictObject({
+  session_id: z.string(),
+});
+export type CompressionClaimRequestStrict = z.infer<typeof CompressionClaimRequestStrictSchema>;
+
+export const CompressionClaimResultSchema = z.looseObject({
+  claims: z.array(CompressionClaimSchema),
+  enabled: z.boolean(),
+  settings: CompressionBrowserSettingsSchema,
+});
+export type CompressionClaimResult = z.infer<typeof CompressionClaimResultSchema>;
+
+export const CompressionEngineStatusSchema = z.looseObject({
+  enabled: z.boolean(),
+  id: z.string(),
+  ready: z.boolean(),
+});
+export type CompressionEngineStatus = z.infer<typeof CompressionEngineStatusSchema>;
+
+export const CompressionReleaseRequestSchema = z.looseObject({
+  chat_id: z.string(),
+  lease_token: z.string(),
+  turn_id: z.string(),
+});
+export type CompressionReleaseRequest = z.infer<typeof CompressionReleaseRequestSchema>;
+
+export const CompressionReleaseRequestStrictSchema = z.strictObject({
+  chat_id: z.string(),
+  lease_token: z.string(),
+  turn_id: z.string(),
+});
+export type CompressionReleaseRequestStrict = z.infer<typeof CompressionReleaseRequestStrictSchema>;
+
 export const CompressionStatusSchema = z.looseObject({
   enabled: z.boolean(),
+  engines: z.array(CompressionEngineStatusSchema),
   provider: z.string(),
   ready: z.boolean(),
 });
 export type CompressionStatus = z.infer<typeof CompressionStatusSchema>;
+
+export const CompressionWriteRequestSchema = z.looseObject({
+  chat_id: z.string(),
+  lease_token: z.string(),
+  model: z.string(),
+  source: z.string(),
+  text: z.string(),
+  turn_id: z.string(),
+});
+export type CompressionWriteRequest = z.infer<typeof CompressionWriteRequestSchema>;
+
+export const CompressionWriteRequestStrictSchema = z.strictObject({
+  chat_id: z.string(),
+  lease_token: z.string(),
+  model: z.string(),
+  source: z.string(),
+  text: z.string(),
+  turn_id: z.string(),
+});
+export type CompressionWriteRequestStrict = z.infer<typeof CompressionWriteRequestStrictSchema>;
+
+export const CompressionWriteResponseSchema = z.looseObject({
+  written: z.boolean(),
+});
+export type CompressionWriteResponse = z.infer<typeof CompressionWriteResponseSchema>;
 
 export const ProviderConfigDTOSchema = z.looseObject({
   allow: z.array(z.string()).optional(),

@@ -9,6 +9,7 @@
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -39,6 +40,7 @@ import type {
 import type { SurfaceContext } from '@/surfaces/types';
 import type { SurfaceTab } from '@/components/container/types';
 import {
+  LONG_TEXT_PROPS,
   PROMPT_SCOPES,
   adoptUniverseCard,
   buildUniverseUpdateBody,
@@ -271,6 +273,8 @@ function addInstruction(section: 'instructions' | 'post_instructions'): void {
       list.map((item) => item.name),
     ),
     instructions: '',
+    // The server omits sets with neither default_toggle nor required.
+    default_toggle: true,
   };
   updateInstructionList(section, (current) => [...current, entry]);
 }
@@ -775,10 +779,12 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
         class="flex min-w-0 flex-col gap-4"
       >
         <!-- Overview -->
-        <section
+        <UCard
+          as="section"
           v-show="activeTab === 'overview'"
           data-universe-tab="overview"
           class="flex min-w-0 flex-col gap-3"
+          :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         >
           <UFormField label="Display name" name="name" required>
             <UInput
@@ -786,7 +792,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               :model-value="value.name"
               
               placeholder="Display name"
-              class="w-full sm:w-96"
+              class="w-full max-w-96"
               @update:model-value="setName"
             />
           </UFormField>
@@ -825,7 +831,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 data-universe-created-by
                 :model-value="value.created_by"
                 
-                class="w-full sm:w-48"
+                class="w-full max-w-48"
                 @update:model-value="setCreatedBy"
               />
             </UFormField>
@@ -834,7 +840,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 data-universe-version
                 :model-value="value.version"
                 
-                class="w-full sm:w-36"
+                class="w-full max-w-36"
                 @update:model-value="setVersion"
               />
             </UFormField>
@@ -855,7 +861,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               data-universe-note
               :model-value="value.data.note ?? ''"
               :rows="3"
-              
+              v-bind="LONG_TEXT_PROPS"
               class="w-full"
               @update:model-value="setDataText('note', $event)"
             />
@@ -866,18 +872,20 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               data-universe-example
               :model-value="value.data.example ?? ''"
               :rows="4"
-              
+              v-bind="LONG_TEXT_PROPS"
               class="w-full"
               @update:model-value="setDataText('example', $event)"
             />
           </UFormField>
-        </section>
+        </UCard>
 
         <!-- Instructions -->
-        <section
+        <UCard
+          as="section"
           v-show="activeTab === 'instructions'"
           data-universe-tab="instructions"
           class="flex min-w-0 flex-col gap-5"
+          :ui="{ body: 'flex min-w-0 flex-col gap-5' }"
         >
           <div
             v-for="section in INSTRUCTION_SECTIONS"
@@ -966,7 +974,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     :data-universe-instruction-name="`${section}:${index}`"
                     :model-value="item.name"
                     
-                    class="w-full sm:w-64"
+                    class="w-full max-w-64"
                     @update:model-value="setInstructionField(section, index, 'name', $event)"
                   />
                 </UFormField>
@@ -975,7 +983,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     :data-universe-instruction-note="`${section}:${index}`"
                     :model-value="item.note ?? ''"
                     
-                    class="w-full sm:w-64"
+                    class="w-full max-w-64"
                     @update:model-value="setInstructionField(section, index, 'note', $event)"
                   />
                 </UFormField>
@@ -986,7 +994,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   :data-universe-instruction-text="`${section}:${index}`"
                   :model-value="item.instructions"
                   :rows="4"
-                  
+                  v-bind="LONG_TEXT_PROPS"
                   class="w-full"
                   @update:model-value="
                     setInstructionField(section, index, 'instructions', $event)
@@ -997,7 +1005,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               <div class="flex flex-wrap items-center gap-4">
                 <USwitch
                   :data-universe-instruction-default-toggle="`${section}:${index}`"
-                  label="Default toggle"
+                  label="On by default"
                   :model-value="item.default_toggle === true"
                   
                   @update:model-value="
@@ -1011,6 +1019,14 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   
                   @update:model-value="setInstructionBool(section, index, 'required', $event)"
                 />
+                <span
+                  v-if="item.default_toggle !== true && item.required !== true"
+                  :data-universe-instruction-off="`${section}:${index}`"
+                  class="text-xs text-warning"
+                  role="status"
+                >
+                  Off: not sent
+                </span>
               </div>
 
               <div class="flex flex-col gap-2">
@@ -1031,7 +1047,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
               </div>
             </div>
           </div>
-        </section>
+        </UCard>
 
         <!-- Scenarios -->
         <section
@@ -1117,7 +1133,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 :data-universe-scenario-name="index"
                 :model-value="scenario.name"
                 
-                class="w-full sm:w-80"
+                class="w-full max-w-80"
                 @update:model-value="setScenarioField(index, 'name', $event)"
               />
             </UFormField>
@@ -1127,7 +1143,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 :data-universe-scenario-instruction="index"
                 :model-value="scenario.instruction ?? ''"
                 :rows="3"
-                
+                v-bind="LONG_TEXT_PROPS"
                 class="w-full"
                 @update:model-value="setScenarioField(index, 'instruction', $event)"
               />
@@ -1138,7 +1154,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                 :data-universe-scenario-post-instruction="index"
                 :model-value="scenario.post_instruction ?? ''"
                 :rows="3"
-                
+                v-bind="LONG_TEXT_PROPS"
                 class="w-full"
                 @update:model-value="setScenarioField(index, 'post_instruction', $event)"
               />
@@ -1150,7 +1166,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   :data-universe-scenario-note="index"
                   :model-value="scenario.note ?? ''"
                   
-                  class="w-full sm:w-64"
+                  class="w-full max-w-64"
                   @update:model-value="setScenarioField(index, 'note', $event)"
                 />
               </UFormField>
@@ -1159,7 +1175,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   :data-universe-scenario-image-style="index"
                   :model-value="scenario.image_style ?? ''"
                   
-                  class="w-full sm:w-64"
+                  class="w-full max-w-64"
                   @update:model-value="setScenarioField(index, 'image_style', $event)"
                 />
               </UFormField>
@@ -1237,7 +1253,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   :data-universe-greeting="`${index}:${greetingIndex}`"
                   :model-value="greeting"
                   :rows="3"
-                  
+                  v-bind="LONG_TEXT_PROPS"
                   class="w-full"
                   @update:model-value="setGreeting(index, greetingIndex, $event)"
                 />
@@ -1335,7 +1351,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     :data-universe-cast-key="index"
                     :model-value="row.key"
                     
-                    class="w-full sm:w-48"
+                    class="w-full max-w-48"
                     @update:model-value="setCastTextField(index, 'key', $event)"
                   />
                 </UFormField>
@@ -1344,7 +1360,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     :data-universe-cast-name="index"
                     :model-value="row.name"
                     
-                    class="w-full sm:w-64"
+                    class="w-full max-w-64"
                     @update:model-value="setCastTextField(index, 'name', $event)"
                   />
                 </UFormField>
@@ -1353,7 +1369,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     :data-universe-cast-character-id="index"
                     :model-value="row.character_id ?? ''"
                     
-                    class="w-full sm:w-56"
+                    class="w-full max-w-56"
                     @update:model-value="setCastTextField(index, 'character_id', $event)"
                   />
                 </UFormField>
@@ -1364,7 +1380,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   :data-universe-cast-description="index"
                   :model-value="row.description?.description ?? ''"
                   :rows="3"
-                  
+                  v-bind="LONG_TEXT_PROPS"
                   class="w-full"
                   @update:model-value="setCastBlockContent(index, 'description', $event)"
                 />
@@ -1375,7 +1391,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                   :data-universe-cast-notes="index"
                   :model-value="row.notes?.description ?? ''"
                   :rows="3"
-                  
+                  v-bind="LONG_TEXT_PROPS"
                   class="w-full"
                   @update:model-value="setCastBlockContent(index, 'notes', $event)"
                 />
@@ -1387,8 +1403,8 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     :data-universe-cast-personality="index"
                     :model-value="row.personality ?? ''"
                     :rows="2"
-                    
-                    class="w-full sm:w-72"
+                    v-bind="LONG_TEXT_PROPS"
+                    class="w-full max-w-72"
                     @update:model-value="setCastTextField(index, 'personality', $event)"
                   />
                 </UFormField>
@@ -1397,8 +1413,8 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     :data-universe-cast-example="index"
                     :model-value="row.example ?? ''"
                     :rows="2"
-                    
-                    class="w-full sm:w-72"
+                    v-bind="LONG_TEXT_PROPS"
+                    class="w-full max-w-72"
                     @update:model-value="setCastTextField(index, 'example', $event)"
                   />
                 </UFormField>
@@ -1410,7 +1426,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     :data-universe-cast-note="index"
                     :model-value="row.note ?? ''"
                     
-                    class="w-full sm:w-64"
+                    class="w-full max-w-64"
                     @update:model-value="setCastTextField(index, 'note', $event)"
                   />
                 </UFormField>
@@ -1419,7 +1435,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     :data-universe-cast-created-by="index"
                     :model-value="row.created_by ?? ''"
                     
-                    class="w-full sm:w-44"
+                    class="w-full max-w-44"
                     @update:model-value="setCastTextField(index, 'created_by', $event)"
                   />
                 </UFormField>
@@ -1428,7 +1444,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
                     :data-universe-cast-version="index"
                     :model-value="row.version ?? ''"
                     
-                    class="w-full sm:w-32"
+                    class="w-full max-w-32"
                     @update:model-value="setCastTextField(index, 'version', $event)"
                   />
                 </UFormField>
@@ -1510,10 +1526,12 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
         </section>
 
         <!-- Advanced -->
-        <section
+        <UCard
+          as="section"
           v-show="activeTab === 'advanced'"
           data-universe-tab="advanced"
           class="flex min-w-0 flex-col gap-3"
+          :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         >
           <h3 class="text-sm font-semibold text-highlighted">Advanced JSON</h3>
           <p class="text-xs text-muted">
@@ -1545,7 +1563,7 @@ const scopeOptions = PROMPT_SCOPES.map((surface) => ({
             Export and delete use the current baseline revision CAS from the Library header overflow
             and footer actions.
           </p>
-        </section>
+        </UCard>
       </div>
     </template>
   </EntityEditorShell>

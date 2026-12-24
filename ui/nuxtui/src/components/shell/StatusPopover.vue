@@ -35,6 +35,36 @@ const busy = reactive<Record<number, boolean>>({});
 const failedRows = computed<FailedRowLike[]>(() => ui.failedOutboxRows);
 const onlineLabel = computed(() => (health.isOnline ? 'Online' : 'Offline'));
 
+// At-a-glance trigger state from the same health store + failed rows the
+// popover already reads: offline and a sync `error` state are errors (red),
+// failed writes or any other non-authenticated sync state degrade it,
+// otherwise healthy.
+type TriggerState = 'healthy' | 'degraded' | 'error' | 'offline';
+const triggerState = computed<TriggerState>(() => {
+  if (!health.isOnline) return 'offline';
+  if (health.syncState === 'error') return 'error';
+  if (failedRows.value.length > 0 || health.syncState !== 'authenticated') return 'degraded';
+  return 'healthy';
+});
+const triggerDotClass = computed(() =>
+  triggerState.value === 'healthy'
+    ? 'bg-success'
+    : triggerState.value === 'degraded'
+      ? 'bg-warning'
+      : 'bg-error',
+);
+const triggerLabel = computed(() => {
+  const parts = [`Status and health: ${health.isOnline ? 'online' : 'offline'}`];
+  if (health.isOnline && failedRows.value.length > 0) {
+    const count = failedRows.value.length;
+    parts.push(`${count} failed write${count === 1 ? '' : 's'}`);
+  }
+  if (health.isOnline && health.syncState !== 'authenticated') {
+    parts.push(`sync ${health.syncState}`);
+  }
+  return parts.join(', ');
+});
+
 function rowLabel(row: FailedRowLike): string {
   return row.path ?? row.messageKey ?? 'write';
 }
@@ -82,12 +112,20 @@ function openActivityPanel(close?: () => void): void {
     <UButton
       :icon="icons.activity"
       color="neutral"
-      variant="ghost"
+      variant="outline"
       square
-      class="min-h-11 min-w-11"
-      aria-label="Status and health"
+      class="relative min-h-11 min-w-11"
+      :aria-label="triggerLabel"
       data-status-trigger
-    />
+    >
+      <span
+        data-status-indicator
+        :data-status-state="triggerState"
+        :class="triggerDotClass"
+        class="pointer-events-none absolute right-1.5 top-1.5 size-2 rounded-full"
+        aria-hidden="true"
+      />
+    </UButton>
     <template #content="{ close }">
       <div
         data-status-popover-shell

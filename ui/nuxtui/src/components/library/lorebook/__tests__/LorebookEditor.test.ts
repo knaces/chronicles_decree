@@ -1509,7 +1509,7 @@ describe('LorebookEditor', () => {
       document.body.querySelector<HTMLInputElement>('[data-lorebook-book-name]')?.value,
     ).toBe('Canonical Lore');
     expect(
-      document.body.querySelector('[data-container-header] [data-container-title]')?.textContent,
+      document.body.querySelector('[role="dialog"] h2')?.textContent,
     ).toContain('Canonical Lore');
   });
 });

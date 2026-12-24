@@ -10,6 +10,7 @@ import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
@@ -568,10 +569,11 @@ function dismissError(): void {
            class="min-h-11 min-w-11"/>
         </div>
 
-        <div
+        <UCard
           v-if="editorMode"
           data-lorebooks-editor
-          class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
+          :ui="{ body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-3' }"
+          class="min-w-0"
         >
           <h3 class="text-sm font-semibold text-highlighted">
             {{ editorMode === 'create' ? 'New lorebook entry' : 'Edit lorebook entry' }}
@@ -592,7 +594,7 @@ function dismissError(): void {
             @save="saveEntry"
             @cancel="closeEditor"
           />
-        </div>
+        </UCard>
 
         <div
           v-if="entriesBusy && bookEntries.length === 0"
@@ -614,8 +616,12 @@ function dismissError(): void {
           <li
             v-for="entry in bookEntries"
             :key="entry.id"
+            class="min-w-0"
+          >
+            <UCard
             :data-lorebook-entry="entry.id"
-            class="flex min-w-0 flex-col gap-2 rounded-md border border-default bg-elevated p-2"
+            :ui="{ body: 'flex min-w-0 flex-col gap-2 p-2 sm:p-2' }"
+            class="min-w-0 bg-elevated"
           >
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="flex min-w-0 flex-col gap-1">
@@ -675,6 +681,7 @@ function dismissError(): void {
                 @click="requestDeleteEntry(entry)"
                class="min-h-11 min-w-11"/>
             </div>
+            </UCard>
           </li>
         </ul>
       </div>

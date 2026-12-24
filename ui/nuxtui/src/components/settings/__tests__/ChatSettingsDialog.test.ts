@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { h, nextTick } from 'vue';
+import { defineComponent, h, nextTick, provide, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import UApp from '@nuxt/ui/components/App.vue';
@@ -10,6 +10,7 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import type { SurfaceContext } from '@/surfaces/types';
 import { CHAT_SETTING_DEFS, INHERIT_SELECT_VALUE } from '../chat-settings-helpers';
+import { OVERLAY_DIALOG_FOOTER_KEY } from '@/composables/overlay-dialog-footer';
 
 const mocks = vi.hoisted(() => ({
   chats: null as any,
@@ -126,6 +127,9 @@ vi.mock('@/stores', async () => {
 import ChatSettingsDialog from '../ChatSettingsDialog.vue';
 
 enableAutoUnmount(afterEach);
+afterEach(() => {
+  document.querySelectorAll('[data-chat-settings-footer-target]').forEach((node) => node.remove());
+});
 
 const DEFAULT_CONNECTIONS = [
   { id: 'conn-1', name: 'Default chat', model: 'model-a', type: 'chat' },
@@ -253,6 +257,7 @@ function resetMocks(options: ResetOptions = {}) {
 }
 
 function mountDialog(context: SurfaceContext = { surfaceId: 'chat.settings', chatId: 'c1' }) {
+  const footerTarget = ref<HTMLElement | null>(null);
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -260,10 +265,25 @@ function mountDialog(context: SurfaceContext = { surfaceId: 'chat.settings', cha
       { path: '/settings/regex', component: { template: '<div />' } },
     ],
   });
+  const ChatSettingsTestHost = defineComponent({
+    setup() {
+      provide(OVERLAY_DIALOG_FOOTER_KEY, { target: footerTarget, busy: ref(false) });
+      return () =>
+        h('div', [
+          h(ChatSettingsDialog, { context }),
+          h('div', {
+            ref: footerTarget,
+            'data-chat-settings-footer-target': '',
+          }),
+        ]);
+    },
+  });
   return mount(UApp, {
     props: { toaster: null },
-    global: { plugins: [router] },
-    slots: { default: () => h(ChatSettingsDialog, { context }) },
+    global: {
+      plugins: [router],
+    },
+    slots: { default: () => h(ChatSettingsTestHost) },
     attachTo: document.body,
   });
 }
@@ -301,8 +321,12 @@ async function clickClear(wrapper: ReturnType<typeof mountDialog>, key: string):
 }
 
 async function clickSave(wrapper: ReturnType<typeof mountDialog>): Promise<void> {
-  await wrapper.find('[data-footer-save]').trigger('click');
+  await footerSave(wrapper).trigger('click');
   await flushPromises();
+}
+
+function footerSave(wrapper: ReturnType<typeof mountDialog>) {
+  return wrapper.find('[data-chat-settings-footer-target] [data-footer-save]');
 }
 
 describe('ChatSettingsDialog', () => {
@@ -326,6 +350,15 @@ describe('ChatSettingsDialog', () => {
 
     expect(tabLabels(wrapper)).toEqual(['General', 'History', 'Images', 'Regex']);
     expect(tabLabels(wrapper)).not.toContain('Party');
+    const triggers = wrapper.findAll('[role="tab"]');
+    for (const trigger of triggers) {
+      const id = trigger.attributes('aria-controls');
+      expect(id).toBeTruthy();
+      const panel = wrapper.findAll('[role="tabpanel"]').find((node) => node.attributes('id') === id);
+      expect(panel).toBeDefined();
+      expect(panel!.attributes('aria-labelledby')).toBe(trigger.attributes('id'));
+      expect(panel!.attributes('data-state')).toBe(trigger.attributes('data-state'));
+    }
     expect(wrapper.find('[data-chat-settings-tabs]').attributes('data-active-tab')).toBe('general');
     expect(wrapper.find('[data-chat-settings-tab="general"]').exists()).toBe(true);
     expect(wrapper.find('[data-chat-settings-tab="history"]').exists()).toBe(true);
@@ -356,7 +389,7 @@ describe('ChatSettingsDialog', () => {
     expect(wrapper.text()).toContain('This chat uses connection "Override chat (model-b)".');
     expect(wrapper.text()).toContain('Change the connection in the chat composer.');
 
-    const save = wrapper.find('[data-footer-save]');
+    const save = footerSave(wrapper);
     expect(save.attributes('data-dirty')).toBe('false');
     expect(save.attributes('disabled')).toBeDefined();
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
@@ -478,12 +511,12 @@ describe('ChatSettingsDialog', () => {
 
     await nameInput(wrapper).setValue('Renamed');
     await settingInput(wrapper, 'history.main_turns').setValue('8');
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
 
     await selectTab(wrapper, 'Images');
     expect(wrapper.find('[data-chat-settings-tabs]').attributes('data-active-tab')).toBe('images');
-    expect(wrapper.findAll('[data-footer-save]')).toHaveLength(1);
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
+    expect(wrapper.findAll('[data-chat-settings-footer-target] [data-footer-save]')).toHaveLength(1);
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
     expect(wrapper.findAll('[data-footer-dirty]')).toHaveLength(1);
 
     await selectTab(wrapper, 'History');
@@ -508,13 +541,13 @@ describe('ChatSettingsDialog', () => {
     const input = nameInput(wrapper);
     expect((input.element as HTMLInputElement).value).toBe('Old name');
     await input.setValue('Old name   ');
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
 
     mocks.chats.docs.c1 = makeChatDoc({ name: 'Old name', revision: 11 });
     await nextTick();
     await input.setValue('  Renamed chat  ');
-    const save = wrapper.find('[data-footer-save]');
+    const save = footerSave(wrapper);
     expect(save.attributes('data-dirty')).toBe('true');
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(true);
 
@@ -545,7 +578,7 @@ describe('ChatSettingsDialog', () => {
 
     const input = nameInput(wrapper);
     await input.setValue('First rename');
-    await wrapper.find('[data-footer-save]').trigger('click');
+    await footerSave(wrapper).trigger('click');
     expect(mocks.chats.update).toHaveBeenCalledWith('c1', 'First rename', 7);
 
     await input.setValue('Later rename');
@@ -553,8 +586,8 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
 
     expect((input.element as HTMLInputElement).value).toBe('Later rename');
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
-    expect(wrapper.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
+    expect(footerSave(wrapper).attributes('disabled')).toBeUndefined();
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(true);
 
     await wrapper.find('[data-footer-cancel]').trigger('click');
@@ -574,7 +607,7 @@ describe('ChatSettingsDialog', () => {
 
     const input = settingInput(wrapper, 'context.settings.max_tokens');
     await input.setValue('1024');
-    await wrapper.find('[data-footer-save]').trigger('click');
+    await footerSave(wrapper).trigger('click');
     expect(mocks.chat.updateSettings).toHaveBeenCalledWith(
       { 'context.settings.max_tokens': 1024 },
       { clear: [], expectedRevision: 2 },
@@ -585,8 +618,8 @@ describe('ChatSettingsDialog', () => {
     await flushPromises();
 
     expect((input.element as HTMLInputElement).value).toBe('2048');
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
-    expect(wrapper.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
+    expect(footerSave(wrapper).attributes('disabled')).toBeUndefined();
 
     mocks.chat.updateSettings.mockResolvedValueOnce(
       makeSettings(4, { 'context.settings.max_tokens': 2048 }),
@@ -605,7 +638,7 @@ describe('ChatSettingsDialog', () => {
 
     await nameInput(wrapper).setValue('   ');
     expect(wrapper.text()).toContain('Chat name is required');
-    const save = wrapper.find('[data-footer-save]');
+    const save = footerSave(wrapper);
     expect(save.attributes('data-dirty')).toBe('true');
     expect(save.attributes('disabled')).toBeDefined();
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(true);
@@ -627,7 +660,7 @@ describe('ChatSettingsDialog', () => {
     const input = settingInput(wrapper, 'context.settings.max_tokens');
     expect((input.element as HTMLInputElement).value).toBe('512');
     await input.setValue('1024');
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
     await clickSave(wrapper);
 
     expect(mocks.chats.update).not.toHaveBeenCalled();
@@ -637,7 +670,7 @@ describe('ChatSettingsDialog', () => {
       { clear: [], expectedRevision: 2 },
     );
     expect((input.element as HTMLInputElement).value).toBe('1024');
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
 
     mocks.chat.updateSettings.mockResolvedValueOnce(
@@ -689,7 +722,7 @@ describe('ChatSettingsDialog', () => {
     expect(alert.text()).toContain('Request ID: req-s');
     expect(alert.findAll('button').some((button) => button.text() === 'Reload')).toBe(false);
     expect(mocks.chat.clearError).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
     expect((nameInput(wrapper).element as HTMLInputElement).value).toBe('New name');
 
     mocks.chat.updateSettings.mockResolvedValueOnce(
@@ -703,7 +736,7 @@ describe('ChatSettingsDialog', () => {
       { clear: [], expectedRevision: 2 },
     );
     expect(wrapper.find('[data-chat-settings-error]').exists()).toBe(false);
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
   });
 
   it('resets all drafts to the baseline on Cancel', async () => {
@@ -715,7 +748,7 @@ describe('ChatSettingsDialog', () => {
     });
     const wrapper = mountDialog();
     await flushPromises();
-    expect(wrapper.find('[data-footer-save]').attributes('disabled')).toBeDefined();
+    expect(footerSave(wrapper).attributes('disabled')).toBeDefined();
 
     await nameInput(wrapper).setValue('Changed');
     await settingInput(wrapper, 'context.settings.max_tokens').setValue('2048');
@@ -731,7 +764,7 @@ describe('ChatSettingsDialog', () => {
     expect((settingInput(wrapper, 'history.main_turns').element as HTMLInputElement).value).toBe(
       '4',
     );
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
     expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
     expect(mocks.chats.update).not.toHaveBeenCalled();
     expect(mocks.chat.updateSettings).not.toHaveBeenCalled();
@@ -750,8 +783,8 @@ describe('ChatSettingsDialog', () => {
 
     await settingInput(wrapper, 'history.main_turns').setValue('0');
     expect(setting(wrapper, 'history.main_turns').text()).toContain('must be at least 1');
-    expect(wrapper.find('[data-footer-save]').attributes('disabled')).toBeDefined();
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
+    expect(footerSave(wrapper).attributes('disabled')).toBeDefined();
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
 
     await wrapper.find('form').trigger('submit');
     await flushPromises();
@@ -768,7 +801,7 @@ describe('ChatSettingsDialog', () => {
     await settingInput(wrapper, 'history.main_turns').setValue('8');
     await settingInput(wrapper, 'image.cfg').setValue('7.5');
     await settingInput(wrapper, 'toggles.instructions').setValue('{"a": false}');
-    expect(wrapper.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
+    expect(footerSave(wrapper).attributes('disabled')).toBeUndefined();
   });
 
   it('edits General context limits/toggles, patches typed values, and clears overrides', async () => {
@@ -804,7 +837,7 @@ describe('ChatSettingsDialog', () => {
       clear: [],
       expectedRevision: 2,
     });
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
 
     await clickClear(wrapper, 'actions.toggles.db');
     expect(setting(wrapper, 'actions.toggles.db').attributes('data-setting-override')).toBe(
@@ -974,7 +1007,7 @@ describe('ChatSettingsDialog', () => {
     await settingInput(wrapper, 'image.max_tokens').setValue('256');
     await settingInput(wrapper, 'image.cfg').setValue('0');
     expect(setting(wrapper, 'image.cfg').text()).toContain('greater than 0');
-    expect(wrapper.find('[data-footer-save]').attributes('disabled')).toBeDefined();
+    expect(footerSave(wrapper).attributes('disabled')).toBeDefined();
     await settingInput(wrapper, 'image.cfg').setValue('7.5');
 
     const values = {
@@ -1213,7 +1246,7 @@ describe('ChatSettingsDialog', () => {
     expect(
       (settingInput(wrapper, 'context.settings.max_tokens').element as HTMLInputElement).value,
     ).toBe('1024');
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
 
     await nameInput(wrapper).setValue('Local rename');
     await settingInput(wrapper, 'context.settings.max_tokens').setValue('2048');
@@ -1228,7 +1261,7 @@ describe('ChatSettingsDialog', () => {
     expect(
       (settingInput(wrapper, 'context.settings.max_tokens').element as HTMLInputElement).value,
     ).toBe('2048');
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
 
     mocks.chats.update.mockResolvedValueOnce({
       id: 'c1',
@@ -1270,7 +1303,7 @@ describe('ChatSettingsDialog', () => {
     expect(alert.text()).toContain('Request ID: req-500');
     expect(alert.findAll('button').some((button) => button.text() === 'Reload')).toBe(false);
     expect(mocks.chats.clearError).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('true');
   });
 
   it('offers Reload on a 409 conflict, reloads chat and settings, and adopts refreshed revisions', async () => {
@@ -1325,7 +1358,7 @@ describe('ChatSettingsDialog', () => {
       '3',
     );
     expect(wrapper.find('[data-chat-settings-error]').exists()).toBe(false);
-    expect(wrapper.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+    expect(footerSave(wrapper).attributes('data-dirty')).toBe('false');
 
     mocks.chats.update.mockResolvedValueOnce({ id: 'c1', name: 'After reload', revision: 10 });
     mocks.chat.updateSettings.mockResolvedValueOnce(
@@ -1380,11 +1413,11 @@ describe('ChatSettingsDialog', () => {
     const body = wrapper.find('[data-chat-settings-body]');
     expect(body.exists()).toBe(true);
     expect(body.find('[data-footer-save]').exists()).toBe(false);
-    const footers = wrapper.findAll('[data-footer-save]');
+    const footers = wrapper.findAll('[data-chat-settings-footer-target] [data-footer-save]');
     expect(footers).toHaveLength(1);
-    expect(wrapper.find('[data-chat-settings-form] footer[data-container-footer]').exists()).toBe(
-      true,
-    );
+    const target = wrapper.find('[data-chat-settings-footer-target]').element;
+    expect(target?.querySelectorAll('footer[data-container-footer]')).toHaveLength(1);
+    expect(wrapper.find('[data-chat-settings-form] footer[data-container-footer]').exists()).toBe(false);
   });
 
   it('shows a loading skeleton while the chat document is pending', async () => {

@@ -2,8 +2,8 @@
 // Per-kind Library collection list pane driven by one adapter registry:
 // search/filter/sort (persisted per kind in the library store view state),
 // virtualized selectable rows via ListPane's rows + scoped row slot, inline
-// loading/error/empty/filter-empty states, and the single Create action +
-// shared create dialog. Selection/navigation routing is owned by LibraryView.
+// loading/error/empty/filter-empty states (the empty state offers Create and
+// Import), and the Create action + shared create dialog. Selection/navigation routing is owned by LibraryView.
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
@@ -13,6 +13,7 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ListPane from '@/components/container/ListPane.vue';
 import { useListLoadState } from '@/composables/list-load-state';
 import { icons } from '@/design/icons';
+import { openLibraryImport } from '@/surfaces/openers';
 import { useCollectionsStore, useLibraryStore } from '@/stores';
 import type { LibrarySort } from '@/stores';
 import LibraryCreateDialog from './LibraryCreateDialog.vue';
@@ -20,6 +21,7 @@ import {
   LIBRARY_ADAPTERS,
   libraryEntitiesForKind,
   libraryEntityId,
+  libraryKindImports,
   libraryListItems,
   moveQuickReplyIds,
 } from './library-helpers';
@@ -29,7 +31,7 @@ const props = withDefaults(
   defineProps<{
     kind: LibraryRouteKind;
     selectedId: string | null;
-    /** Narrow single-pane mode: list fills the container. */
+    /** List fills its host pane. */
     fullWidth?: boolean;
   }>(),
   { fullWidth: false },
@@ -311,13 +313,32 @@ async function moveQuickReply(item: unknown, direction: 'up' | 'down'): Promise<
         <USkeleton class="h-10 w-full" />
         <USkeleton class="h-10 w-full" />
       </div>
-      <p
+      <div
         v-else-if="!loadError && total === 0"
         data-library-empty
-        class="p-2 text-sm text-muted"
+        class="flex flex-col items-start gap-2 p-2"
       >
-        No {{ adapter.pluralLabel.toLowerCase() }} yet.
-      </p>
+        <p class="text-sm text-muted">No {{ adapter.pluralLabel.toLowerCase() }} yet.</p>
+        <div class="flex flex-wrap gap-2">
+          <UButton
+            data-library-empty-create
+            :label="createLabel"
+            size="sm"
+            class="min-h-11 min-w-11"
+            @click="createOpen = true"
+          />
+          <UButton
+            v-if="libraryKindImports(kind)"
+            data-library-empty-import
+            label="Import from file"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            class="min-h-11 min-w-11"
+            @click="openLibraryImport('import')"
+          />
+        </div>
+      </div>
       <p
         v-else-if="!loadError && total > 0 && shown === 0"
         data-library-filter-empty

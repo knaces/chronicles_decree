@@ -25,12 +25,12 @@
 ## Trigger evaluation
 
 - `enabled:false` never evaluates (absolute).
-- Methods combine with OR, evaluated in order: cadence -> keyword/score -> probability; first satisfied wins. Keyword and score share one method: keyword match (substring/fuzzy) fires first; on a keyword miss, BM25 (when `score_match.enabled`, default true) tries the same scoped text as fallback; entries without keywords never scan or score. BM25 runs in pass 0 only; recursion re-tests keywords only (no score).
+- Methods combine with OR, evaluated in order: cadence -> keyword/score -> probability; first satisfied wins. Keyword and score share one method: keyword match (substring/fuzzy) fires first; on a keyword miss, BM25 (when `score_match.enabled`, default true) tries the same scoped text as fallback: a keyword matches when all its meaningful terms (stop words excluded) occur, in any order; entries without keywords never scan or score. BM25 runs in pass 0 only; recursion re-tests keywords only (no score).
 - No configured method (no turn count, no keywords, probability unset) means always-on. An explicit `probability:0` disables that method without falling back to always-on.
 - Cadence fires on the configured interval using the zero-based main-response index (greeting = 0).
 - Probability rolls at most once per pull, never during recursion; a hit makes the entry transient. Transient entries always stay transient and roll probability first (a failed roll falls through to keyword/score).
 - Recursion: keyword-only passes scan text activated by prior passes; `recursion_only` entries require keywords and cannot combine probability/cadence; later passes never re-test chosen entries or score; max recursion is bounded by config.
-- Scan scope is explicit: chat rows (bounded by match turns and token window, filtered by turn type/role), active instructions, rendered party, lore corpus. The lore corpus is supplied identically on rebuild and append.
+- Scan scope is explicit: chat rows plus the message being sent (`MainText`, scanned as the newest user turn on rebuild and append, so a send and a later regenerate trigger the same lore; never added to history) (bounded by match turns and token window, filtered by turn type/role), active instructions, rendered party, lore corpus. The lore corpus is supplied identically on rebuild and append.
 
 ## Placement and rendering
 

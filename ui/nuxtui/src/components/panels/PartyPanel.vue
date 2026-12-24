@@ -11,6 +11,7 @@ import { computed, onMounted, reactive, ref, useId, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -18,7 +19,7 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
-import ContainerFooter from '@/components/container/ContainerFooter.vue';
+import FormFooter from '@/components/container/FormFooter.vue';
 import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { usePanelSurfaceActive } from '@/composables/panel-surface-active';
 import { isInteractiveTarget, shortcutBlocked } from '@/app/hotkeys';
@@ -942,9 +943,10 @@ onMounted(() => {
           <h3 :id="`${uid}-roster`" class="text-sm font-semibold text-highlighted">Roster</h3>
 
           <!-- User / persona row -->
-          <div
+          <UCard
             data-party-user
-            class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
+            :ui="{ body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-3' }"
+            class="min-w-0"
           >
             <div class="flex min-w-0 items-start gap-2">
               <span
@@ -991,16 +993,17 @@ onMounted(() => {
                 @update:model-value="setUserCharacter"
               />
             </UFormField>
-          </div>
+          </UCard>
 
           <!-- LLM member cards -->
-          <div
+          <UCard
             v-for="(member, memberIndex) in draftParty.members"
             :key="member.key"
             data-party-member
             :data-member-id="member.id"
             :data-member-key="member.key"
-            class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
+            :ui="{ body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-3' }"
+            class="min-w-0"
           >
             <div data-party-member-header class="flex min-w-0 flex-wrap items-start gap-2">
               <span
@@ -1481,16 +1484,17 @@ onMounted(() => {
                 />
               </UFormField>
             </div>
-          </div>
+          </UCard>
 
           <p v-if="draftParty.members.length === 0" data-party-empty class="text-meta text-muted">
             No party members yet. Add a character from the library.
           </p>
 
           <!-- Add member (characters not already in the roster) -->
-          <div
+          <UCard
             data-party-add
-            class="flex min-w-0 flex-col gap-2 rounded-md border border-dashed border-default p-3"
+            :ui="{ body: 'flex min-w-0 flex-col gap-2 p-3 sm:p-3' }"
+            class="min-w-0 border-dashed"
           >
             <span class="text-sm font-medium text-highlighted">Add member</span>
             <UFormField
@@ -1543,7 +1547,7 @@ onMounted(() => {
               class="self-start"
               @click="addMemberFromSelection"
             />
-          </div>
+          </UCard>
         </section>
 
         <section
@@ -1602,9 +1606,10 @@ onMounted(() => {
             />
           </UFormField>
 
-          <div
+          <UCard
             data-party-settings-connections
-            class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
+            :ui="{ body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-3' }"
+            class="min-w-0"
           >
             <h4 class="text-sm font-medium text-highlighted">Party connections</h4>
             <UAlert
@@ -1657,40 +1662,21 @@ onMounted(() => {
                 @update:model-value="setSettingsGenerationConnection($event)"
               />
             </UFormField>
-          </div>
+          </UCard>
         </section>
       </div>
 
       <Teleport :to="footerTarget" :disabled="!teleportFooter">
-        <ContainerFooter
+        <FormFooter
           data-party-footer
           :class="teleportFooter ? 'shrink-0' : 'sticky bottom-0 z-10'"
           :dirty="dirty"
+          :saving="saving"
+          :save-disabled="!canSave"
+          @save="save"
+          @cancel="cancelDraft"
         >
-          <UButton
-            v-if="dirty"
-            data-party-cancel
-            data-footer-cancel
-            label="Cancel"
-            color="neutral"
-            variant="ghost"
-            :disabled="saving"
-            class="min-h-11"
-            @click="cancelDraft"
-          />
-          <UButton
-            data-party-save
-            data-footer-save
-            :data-dirty="dirty ? 'true' : 'false'"
-            :color="dirty ? 'primary' : 'neutral'"
-            :variant="dirty ? 'solid' : 'subtle'"
-            label="Save"
-            :loading="saving"
-            :disabled="!canSave"
-            class="min-h-11"
-            @click="save"
-          />
-        </ContainerFooter>
+        </FormFooter>
       </Teleport>
     </template>
 

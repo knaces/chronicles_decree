@@ -6,6 +6,7 @@ import type { APIDTO, ConnectionDTO } from '@/contracts/wire.generated';
 vi.mock('@/sync', async () => (await import('./connection-test-utils')).createConnectionSyncModule());
 
 import ConnectionEditor from '../ConnectionEditor.vue';
+import ConnectionsPane from '../ConnectionsPane.vue';
 import {
   apiFixture,
   chooseSelect,
@@ -20,7 +21,14 @@ import {
   settle,
   setInput,
 } from './connection-test-utils';
-import { draftKey, useConnectionsStore, useDraftsStore, useSettingsStore } from '@/stores';
+import {
+  DEFAULT_MAX_CONCURRENCY,
+  connectionSummary,
+  draftKey,
+  useConnectionsStore,
+  useDraftsStore,
+  useSettingsStore,
+} from '@/stores';
 
 enableAutoUnmount(afterEach);
 
@@ -73,6 +81,11 @@ function defaultEffective(): void {
   );
 }
 
+async function openConnectionAdvanced(): Promise<void> {
+  clickButton('[data-connection-advanced-toggle]');
+  await settle();
+}
+
 beforeEach(() => {
   document.body.innerHTML = '';
   resetConnectionHarness();
@@ -95,6 +108,11 @@ describe('ConnectionEditor', () => {
     expect(query<HTMLInputElement>('[data-connection-name]').value).toBe('Chat One');
     expect(query<HTMLInputElement>('[data-connection-model]').value).toBe('gpt-4o-mini');
     expect(query<HTMLInputElement>('[data-connection-context-size]').value).toBe('8192');
+    // Max concurrency (and its effective display) live in Advanced, not Basics.
+    expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
+    expect(document.body.querySelector('[data-connection-effective-concurrency]')).toBeNull();
+    expect(query('[data-connection-advanced-toggle]').textContent).toContain('Advanced');
+    await openConnectionAdvanced();
     expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('2');
 
     // Options JSON label follows the connection type.
@@ -129,6 +147,10 @@ describe('ConnectionEditor', () => {
 
     setInput('[data-connection-max-concurrency]', '');
     await settle();
+    // Clearing the advanced field still validates: a value >= 1 is required.
+    expect(query('[data-connection-field-error="max_concurrency"]').textContent).toContain(
+      'required',
+    );
     effectiveEl = query('[data-connection-effective-concurrency]');
     expect(effectiveEl.getAttribute('data-value')).toBe('8');
     expect(effectiveEl.getAttribute('data-source')).toBe('api');
@@ -256,6 +278,101 @@ describe('ConnectionEditor', () => {
     expect(query('[data-editor-test-result]').textContent).toContain('Connection succeeded in 9 ms');
   });
 
+  it('auto-opens Advanced once when a max_concurrency error appears from closed, keeps a manual close while errored, and badges the toggle', async () => {
+    connHarness.connections.list.mockResolvedValue([initialConnection({ max_concurrency: 0 })]);
+    const { app } = mountInApp(ConnectionEditor, { context: connectionContext('conn1') });
+    await settle();
+
+    // (a) An error appearing while Advanced is closed auto-opens it.
+    expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('0');
+    expect(query('[data-connection-field-error="max_concurrency"]').textContent).toContain(
+      'at least 1',
+    );
+    expect(query('[data-connection-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
+    expect(query('[data-connection-advanced-error-badge]').textContent).toContain('Error');
+
+    // (b) Manual close while errored sticks: no forced re-open.
+    clickButton('[data-connection-advanced-toggle]');
+    await settle();
+    expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
+    expect(document.body.querySelector('[data-connection-effective-concurrency]')).toBeNull();
+    expect(query('[data-connection-advanced-toggle]').getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+
+    // (c) Collapsed + errored: the toggle itself carries the error badge
+    // and Save stays blocked.
+    expect(query('[data-connection-advanced-error-badge]').textContent).toContain('Error');
+    expect(query('[data-connection-advanced-toggle]').textContent).toContain('Advanced');
+    expect(query('[data-connection-advanced-toggle]').textContent).toContain('Error');
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+
+    // Fixing the value clears the error and the badge; effective display
+    // follows the corrected draft value.
+    clickButton('[data-connection-advanced-toggle]');
+    await settle();
+    setInput('[data-connection-max-concurrency]', '3');
+    await settle();
+    expect(queryAll('[data-connection-field-error="max_concurrency"]')).toHaveLength(0);
+    expect(queryAll('[data-connection-advanced-error-badge]')).toHaveLength(0);
+    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('3');
+    clickButton('[data-connection-advanced-toggle]');
+    await settle();
+    expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
+
+    // Entering an invalid value again surfaces the error in the open
+    // disclosure, and closing afterwards still sticks with the badge shown.
+    clickButton('[data-connection-advanced-toggle]');
+    await settle();
+    setInput('[data-connection-max-concurrency]', '0');
+    await settle();
+    expect(query('[data-connection-field-error="max_concurrency"]').textContent).toContain(
+      'at least 1',
+    );
+    expect(query('[data-connection-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
+    clickButton('[data-connection-advanced-toggle]');
+    await settle();
+    expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
+    expect(query('[data-connection-advanced-error-badge]').textContent).toContain('Error');
+    app.unmount();
+  });
+
+  it('reports effective concurrency in connectionSummary and ConnectionsPane rows', async () => {
+    // Summary owner: min(API cap, connection cap); omitted with no cap.
+    expect(
+      connectionSummary({ ...initialConnection({ max_concurrency: 2 }), api_max_concurrency: 4 }),
+    ).toContain('effective concurrency 2');
+    expect(
+      connectionSummary({ ...initialConnection({ max_concurrency: 10 }), api_max_concurrency: 4 }),
+    ).toContain('effective concurrency 4');
+    expect(
+      connectionSummary({ name: 'No cap', max_concurrency: 0, api_max_concurrency: 0 }),
+    ).not.toContain('concurrency');
+
+    const rows = [
+      initialConnection({ id: 'conn1', name: 'Low Cap', max_concurrency: 2, api_id: 'api1' }),
+      initialConnection({ id: 'conn2', name: 'High Cap', max_concurrency: 10, api_id: 'api1' }),
+    ];
+    connHarness.connections.list.mockResolvedValue(rows);
+    const { app } = mountInApp(ConnectionsPane, {});
+    await useSettingsStore().refresh();
+    await useSettingsStore().loadApis(true);
+    await settle();
+
+    // (d) Row meta (and its accessible label) reports the effective value:
+    // connection cap 2 wins for conn1, API cap 4 wins for conn2.
+    const connectionRows = app.findAll('[data-connections-row="connection"]');
+    expect(connectionRows.map((row) => row.attributes('data-connections-row-id'))).toEqual([
+      'conn1',
+      'conn2',
+    ]);
+    expect(connectionRows[0]!.text()).toContain('effective concurrency 2');
+    expect(connectionRows[0]!.attributes('aria-label')).toContain('effective concurrency 2');
+    expect(connectionRows[1]!.text()).toContain('effective concurrency 4');
+    expect(connectionRows[1]!.attributes('aria-label')).toContain('effective concurrency 4');
+    app.unmount();
+  });
+
   it('edits typed billing_mode/keepalive inside scroll.cache and surfaces raw invalid enums', async () => {
     const initial = initialConnection({
       scroll: {
@@ -328,16 +445,29 @@ describe('ConnectionEditor', () => {
       'Save the connection before testing',
     );
     expect(queryAll('[data-footer-destructive-action]')).toHaveLength(0);
-    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('');
+    // Creation drafts carry the shared default; no required field in Basics.
+    expect(document.body.querySelector('[data-connection-max-concurrency]')).toBeNull();
+    await openConnectionAdvanced();
+    expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe(
+      String(DEFAULT_MAX_CONCURRENCY),
+    );
+    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe(
+      String(DEFAULT_MAX_CONCURRENCY),
+    );
+    expect(query('[data-connection-effective-concurrency]').getAttribute('data-source')).toBe(
+      'connection',
+    );
 
     setInput('[data-connection-name]', 'New Conn');
     await chooseSelect(app, 'data-connection-api-id', 'api1');
     setInput('[data-connection-model]', 'gpt-4o');
     setInput('[data-connection-context-size]', '4096');
-    setInput('[data-connection-max-concurrency]', '3');
+    // Leave max_concurrency untouched: the default is sent on creation.
     await settle();
     expect(queryAll('[data-connection-field-error]')).toHaveLength(0);
-    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe('3');
+    expect(query('[data-connection-effective-concurrency]').getAttribute('data-value')).toBe(
+      String(DEFAULT_MAX_CONCURRENCY),
+    );
 
     const created = connectionFixture('conn-new', {
       name: 'New Conn',
@@ -345,7 +475,7 @@ describe('ConnectionEditor', () => {
       model: 'gpt-4o',
       type: 'chat',
       context_size: 4096,
-      max_concurrency: 3,
+      max_concurrency: DEFAULT_MAX_CONCURRENCY,
       options: {},
       scroll: {},
       party: {},
@@ -367,7 +497,7 @@ describe('ConnectionEditor', () => {
         model: 'gpt-4o',
         tokenizer: '',
         context_size: 4096,
-        max_concurrency: 3,
+        max_concurrency: DEFAULT_MAX_CONCURRENCY,
         options: {},
         scroll: {},
         party: {},
@@ -394,7 +524,7 @@ describe('ConnectionEditor', () => {
 
     await app.find('[data-footer-destructive-action]').trigger('click');
     await settle();
-    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
       'Delete connection "Chat One"',
     );
 
@@ -458,6 +588,7 @@ describe('ConnectionEditor', () => {
     expect(connHarness.connections.list).toHaveBeenCalled();
     expect(connHarness.apis.list).toHaveBeenCalled();
     expect(query<HTMLInputElement>('[data-connection-name]').value).toBe('Refreshed Conn');
+    await openConnectionAdvanced();
     expect(query<HTMLInputElement>('[data-connection-max-concurrency]').value).toBe('5');
     expect(document.body.querySelector('[data-footer-conflict]')).toBeNull();
     expect(useDraftsStore().get(draftKey('connection', 'conn1'))?.revision).toBe(8);

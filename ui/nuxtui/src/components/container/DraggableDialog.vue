@@ -2,11 +2,12 @@
 // Draggable modal: UModal keeps focus trap / Esc / dismiss / scroll lock
 // ownership; the `content` slot exposes no ref, so this wraps a DialogSurface
 // inside it and drives that surface with VueUse `useDraggable` (title bar =
-// handle). DialogSurface keeps the vendor hidden DialogTitle as the sole
-// accessible name and renders the visible title decoratively. Position is centered on open, clamped to the viewport, and dragging
-// is disabled on touch/narrow viewports.
+// handle). The vendor hidden DialogTitle remains the accessible name while
+// DialogSurface renders the visible title decoratively. Position is centered
+// on open and clamped during drag and viewport resize; dragging is disabled on
+// touch/narrow viewports.
 import { computed, nextTick, ref, watch } from 'vue';
-import { useDraggable, useMediaQuery } from '@vueuse/core';
+import { useDraggable, useEventListener, useMediaQuery } from '@vueuse/core';
 import UModal from '@nuxt/ui/components/Modal.vue';
 import DialogSurface from './DialogSurface.vue';
 import { centerDialogPosition, clampDialogPosition, isInteractiveDragTarget } from './dialog-drag';
@@ -30,7 +31,6 @@ defineSlots<{
   /** Text-only visible title (no headings/landmarks; controls go in `actions`). */
   title?: () => string | number | null | undefined;
   actions?: () => unknown;
-  header?: (scope: { close: () => void }) => unknown;
   body?: (scope: { close: () => void }) => unknown;
   footer?: (scope: { close: () => void }) => unknown;
 }>();
@@ -38,9 +38,13 @@ defineSlots<{
 const emit = defineEmits<{ 'update:open': [open: boolean] }>();
 
 // Neutralize the vendor DialogContent shell so the inner floating surface owns
-// position/chrome (UModal's content slot replaces header/body/footer).
+// position/chrome (UModal's content slot replaces header/body/footer). The shell
+// must stay transform-, translate- and animation-free: any non-none translate
+// or running transform animation makes it the containing block and stacking
+// context for the fixed DialogSurface, displacing the surface out of the
+// viewport and behind the overlay (pointerdown then dismisses the modal).
 const NEUTRAL_CONTENT_CLASS =
-  'static! w-auto! max-w-none! max-h-none! overflow-visible! bg-transparent! ring-0! shadow-none! rounded-none! translate-x-0! translate-y-0!';
+  'static! w-auto! max-w-none! max-h-none! overflow-visible! bg-transparent! ring-0! shadow-none! rounded-none! translate-none! animate-none!';
 
 const surface = ref<InstanceType<typeof DialogSurface> | null>(null);
 
@@ -84,6 +88,21 @@ function centerSurface() {
   );
 }
 
+function clampSurface() {
+  const el = surface.value?.rootEl;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  position.value = clampDialogPosition(
+    position.value,
+    { width: rect.width, height: rect.height },
+    { width: window.innerWidth, height: window.innerHeight },
+  );
+}
+
+useEventListener(window, 'resize', () => {
+  void nextTick(clampSurface);
+});
+
 // Reset to the centered default whenever the dialog opens (new instance or reopen).
 watch(
   [() => props.open, surface],
@@ -108,19 +127,16 @@ const dialogStyle = computed(() => ({
     :class="NEUTRAL_CONTENT_CLASS"
     @update:open="(value: boolean) => emit('update:open', value)"
   >
+    <template v-if="$slots.title" #title><slot name="title" /></template>
     <template #content>
       <DialogSurface
         ref="surface"
-        floating
         :title="title"
         :closable="closable"
         :draggable="dragEnabled"
         :style="dialogStyle"
         @close="emit('update:open', false)"
       >
-        <template v-if="$slots.header" #header="{ close }">
-          <slot name="header" :close="close" />
-        </template>
         <template v-if="$slots.title" #title><slot name="title" /></template>
         <template v-if="$slots.actions" #actions><slot name="actions" /></template>
         <template v-if="$slots.body" #body="{ close }">

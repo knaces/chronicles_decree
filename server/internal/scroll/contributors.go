@@ -415,6 +415,17 @@ func renderActiveParty(snap Snapshot) string {
 	return "# Party\n\n" + strings.Join(parts, "\n\n")
 }
 
+// loreRows returns the rows lore triggers scan: the committed rows plus the
+// message being sent, which is not a row until the provider call opens. A
+// later regenerate scans the same turns.
+func loreRows(rows []Row, main Main) []Row {
+	if normalizeMainKind(main.Kind) != MainText || strings.TrimSpace(main.Text) == "" {
+		return rows
+	}
+	out := make([]Row, 0, len(rows)+1)
+	return append(append(out, rows...), Row{Role: "user", Text: main.Text})
+}
+
 func buildLoreContext(snap Snapshot, surface promptscope.Surface, rows []Row, count func(string) int) lore.Context {
 	turns := make([]lore.Turn, len(rows))
 	for i, row := range rows {

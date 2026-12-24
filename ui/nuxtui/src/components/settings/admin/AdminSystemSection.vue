@@ -13,6 +13,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USelectMenu from '@nuxt/ui/components/SelectMenu.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -21,6 +22,7 @@ import { formatTimestamp } from '@/components/chat/helpers';
 import ConfigJsonTextarea from '@/components/config-form/ConfigJsonTextarea.vue';
 import ConfigNumberField from '@/components/config-form/ConfigNumberField.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
+import SettingsTabPanel from '../SettingsTabPanel.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { formatUiErrorText } from '@/shared/errors';
 import { useAdminStore } from '@/stores';
@@ -123,8 +125,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div data-admin-section="system" class="flex min-h-0 min-w-0 flex-col">
-    <div class="flex min-w-0 flex-col gap-4 p-3 sm:p-4">
+  <div data-admin-section="system" class="flex h-full min-h-0 min-w-0 flex-col">
+    <SettingsTabPanel>
       <UAlert
         v-if="form.restartBanner.visible"
         data-admin-restart-banner
@@ -148,11 +150,11 @@ onMounted(() => {
         :title="form.savedFeedback"
       />
 
-      <section
+      <UCard
+        :ui="{ header: 'px-3 py-2 sm:px-4', body: 'min-w-0 p-3 sm:p-4' }"
         data-admin-status
-        aria-labelledby="admin-system-status-heading"
-        class="flex min-w-0 flex-col gap-3 rounded-lg border border-default p-3 sm:p-4"
       >
+        <template #header>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="admin-system-status-heading"
@@ -172,6 +174,8 @@ onMounted(() => {
             @click="refreshStatus()"
           />
         </div>
+        </template>
+        <div class="flex min-w-0 flex-col gap-3">
         <UAlert
           v-if="admin.statusError"
           data-admin-status-error
@@ -231,12 +235,13 @@ onMounted(() => {
         <p v-else-if="!admin.statusError" class="m-0 text-sm text-muted">
           Admin status has not loaded yet.
         </p>
-      </section>
+        </div>
+      </UCard>
 
       <section
         data-system-config-form
         aria-labelledby="admin-system-config-heading"
-        class="flex min-w-0 flex-col gap-4 rounded-lg border border-default p-3 sm:p-4"
+        class="flex min-w-0 flex-col gap-4"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2
@@ -299,29 +304,31 @@ onMounted(() => {
             :title="form.validationSummary"
           />
 
-          <section
+          <UCard
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'min-w-0 p-3 sm:p-4' }"
             v-for="group in groups"
             :key="group.id"
+            :data-system-group="group.id"
             :aria-labelledby="`admin-system-group-${group.id}`"
-            class="flex min-w-0 flex-col gap-3"
           >
-            <h3
+            <template #header><h3
               :id="`admin-system-group-${group.id}`"
               class="m-0 text-sm font-semibold text-highlighted"
             >
               {{ group.label }}
-            </h3>
-            <div class="grid gap-3 sm:grid-cols-2">
+            </h3></template>
+            <div class="grid min-w-0 gap-3 sm:grid-cols-2">
               <div
                 v-for="def in group.leaves"
                 :key="def.path"
                 :data-system-field="def.path"
-                class="flex min-w-0 flex-col gap-1.5"
+                class="min-w-0"
               >
                 <UFormField
                   :label="def.label"
                   :name="def.path"
                   :help="def.help"
+                  :error="form.fieldError(def.path) || undefined"
                   class="min-w-0"
                 >
                   <USelect
@@ -395,18 +402,15 @@ onMounted(() => {
                     class="w-full"
                     @update:model-value="(value) => bindings.onText(def, value)"
                   />
+                  <template v-if="form.fieldError(def.path)" #error>
+                    <span :data-system-field-error="def.path" role="alert">
+                      {{ form.fieldError(def.path) }}
+                    </span>
+                  </template>
                 </UFormField>
-                <p
-                  v-if="form.fieldError(def.path)"
-                  :data-system-field-error="def.path"
-                  role="alert"
-                  class="m-0 text-xs text-error"
-                >
-                  {{ form.fieldError(def.path) }}
-                </p>
               </div>
             </div>
-          </section>
+          </UCard>
 
           <p data-system-restart-note class="m-0 text-xs text-muted">
             {{ SYSTEM_RESTART_NOTE }}
@@ -414,17 +418,17 @@ onMounted(() => {
         </template>
       </section>
 
-      <section
+      <UCard
+        :ui="{ header: 'px-3 py-2 sm:px-4', body: 'min-w-0 p-3 sm:p-4' }"
         data-admin-controls
-        aria-labelledby="admin-system-controls-heading"
-        class="flex min-w-0 flex-col gap-3 rounded-lg border border-default p-3 sm:p-4"
       >
-        <h2
+        <template #header><h2
           id="admin-system-controls-heading"
           class="m-0 text-base font-semibold text-highlighted"
         >
           Admin controls
-        </h2>
+        </h2></template>
+        <div class="flex min-w-0 flex-col gap-3">
         <div class="flex flex-wrap gap-2">
           <UButton
             class="min-h-11 min-w-11"
@@ -462,12 +466,12 @@ onMounted(() => {
           Control results come from the server; restart and re-listen may mark the configuration
           restart-required.
         </p>
-      </section>
-    </div>
+        </div>
+      </UCard>
+    </SettingsTabPanel>
 
     <FormFooter
       v-if="form.ready"
-      class="sticky bottom-0 z-10 shrink-0"
       :dirty="form.dirty"
       :saving="form.saving"
       :save-disabled="form.saveDisabled"

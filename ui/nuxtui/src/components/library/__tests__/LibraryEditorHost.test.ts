@@ -292,11 +292,11 @@ describe('LibraryEditorHost', () => {
       dock: { label: 'Dock', ariaLabel: 'Dock Editor back into the app', onClick: dock },
     });
     await nextTick();
-    expect(app.findAll('[data-app-container]')).toHaveLength(1);
-    expect(app.find('[data-app-container]').attributes('data-variant')).toBe('window');
+    expect(app.findAll('[data-window-page]')).toHaveLength(1);
+    expect(app.find('[data-window-page] h1').exists()).toBe(true);
     expect(app.find('[data-library-editor-empty-shell]').exists()).toBe(true);
     expect(app.find('[data-detail-empty]').exists()).toBe(true);
-    await app.find('[data-container-header] button[aria-label="Close"]').trigger('click');
+    await app.find('[data-window-chrome-close]').trigger('click');
     expect(close).toHaveBeenCalledTimes(1);
     await app.find('[data-window-dock]').trigger('click');
     expect(dock).toHaveBeenCalledTimes(1);

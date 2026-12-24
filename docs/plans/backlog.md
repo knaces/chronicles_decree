@@ -6,7 +6,11 @@
 
 | Issue | Notes | State |
 |---|---|---|
-| Browser compression worker (LLMLingua-2 in browser) | Planned in [browser-compression.md](browser-compression.md) (slices C1-C3); implementation deferred. Ownership settled: compression stays an optional row field (prompt builder falls back to raw text); engines form a priority order (browser first, server fallback), each disableable; lease+CAS stays the single write path with engine-scoped owners. C1 (server slice: engine registry/arbitration + config); no manual per-turn compression control (compression is contextual: edits clear compressed state). | Planned; implementation deferred |
+| Browser compression residuals (C1-C3 landed) | Engine registry/arbitration (C1), browser ONNX runtime (C2), and wiring/claim/status/config (C3) are landed and verified; see `docs/archive/plans/browser-compression*.md`. Remaining open: (1) one manual real-browser reload cache-survival confirmation (headless Chromium `Cache.put` env failure only) -- if it fails, open an OPFS-backed model store issue; (2) fp16/WebGPU path blocked until an ORT >= 1.30 webgpu build is bundled (q8 always WASM per EP policy); (3) browser model cache eviction policy unspecified; (4) live `/compress` slash command (`server/internal/commands/registry.go:100-102`) contradicts the settled "no manual per-turn compression control" -- remove-or-keep decision pending. | Residuals open |
+| General review follow-ups | [Review triage](../reviews/2026-12-21-review-triage.md#confirmed-problems--design-decisions-still-open) - open: account transition fencing (multi-user only), installer unit quoting (Linux). Fixed 2026-12-24: suppressed-only phase commands, compression eligibility, group greeting import kept flattened by decision; [RP verification targets](../reviews/2026-12-21-review-triage.md#rp-verification-targets-unverified-not-confirmed-defects) partly checked. | Unscheduled |
+| Explicit provider cache breakpoints | No `cache_control` is sent, so Claude models behind OpenAI-compatible routers likely get no explicit prefix breakpoint (provider effect untested). | Needs decision |
+| Compression default order | Browser engine is first by default and downloads a large model on the first eligible turn; server-first is the alternative. | Needs decision |
+| Nuxt UI vendor reuse | [Vendor layout remediation plan](ui-vendor-layout.md) - target design with vendor API decisions and dependency-ordered implementation slices; see linked design and roadmap for entry gates. | Deferred |
 
 ## Backlog (unscheduled)
 
@@ -48,4 +52,4 @@
 ## ID notes
 
 - D-162: model metadata fallback chain (context-size backfill is current behavior).
-- D-170: compression ownership split; browser worker is the open issue above; sidecar residency/eviction is open backlog without D-170.
+- D-170: compression ownership split; C1-C3 landed (residuals in the open-issues row above); sidecar residency/eviction is open backlog without D-170.

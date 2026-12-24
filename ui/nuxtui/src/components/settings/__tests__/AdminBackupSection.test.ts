@@ -195,7 +195,7 @@ describe('AdminBackupSection actions and dialogs', () => {
 
     expect(adminHarness.backups.get).toHaveBeenCalledWith('backup-1');
     const dialog = bodyQuery('[data-backup-details-dialog]');
-    expect(bodyQuery('[data-dialog-surface]').textContent).toContain('Backup details: backup-1');
+    expect(bodyQuery('[role="dialog"]').textContent).toContain('Backup details: backup-1');
     const content = bodyQuery('[data-backup-details-content]');
     expect(content.textContent).toContain('backup-1');
     expect(content.textContent).toContain('180.0 KiB');
@@ -240,8 +240,8 @@ describe('AdminBackupSection actions and dialogs', () => {
     const { wrapper } = await mountAdminSection(AdminBackupSection);
     await row(wrapper, 'backup-1').find('[data-backup-restore]').trigger('click');
     await settle();
-    expect(bodyQuery('[data-dialog-surface]').textContent).toContain('Stage restore');
-    expect(bodyQuery('[data-dialog-surface]').textContent).toContain(
+    expect(bodyQuery('[role="dialog"]').textContent).toContain('Stage restore');
+    expect(bodyQuery('[role="dialog"]').textContent).toContain(
       'Stage restoring backup "backup-1"? This replaces the database with this backup when the server restarts; once staged, the restore applies on restart (there is no cancel endpoint).',
     );
 
@@ -281,7 +281,7 @@ describe('AdminBackupSection actions and dialogs', () => {
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
     await settle();
     expect(bodyQuery('[role="alert"]').textContent).toContain('cannot stage restore while pending');
-    expect(document.body.querySelector('[data-dialog-surface]')).not.toBeNull();
+    expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
   it('deletes a backup through the confirm dialog with exact copy and reload', async () => {
@@ -291,8 +291,8 @@ describe('AdminBackupSection actions and dialogs', () => {
 
     await row(wrapper, 'backup-1').find('[data-backup-delete]').trigger('click');
     await settle();
-    expect(bodyQuery('[data-dialog-surface]').textContent).toContain('Delete backup');
-    expect(bodyQuery('[data-dialog-surface]').textContent).toContain(
+    expect(bodyQuery('[role="dialog"]').textContent).toContain('Delete backup');
+    expect(bodyQuery('[role="dialog"]').textContent).toContain(
       'Delete backup "backup-1"? This cannot be undone.',
     );
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();

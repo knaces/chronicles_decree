@@ -51,7 +51,6 @@ function stubTab(id: string) {
   };
 }
 
-vi.mock('@/components/settings/SettingsAppearanceTab.vue', stubTab('appearance'));
 vi.mock('@/components/settings/SettingsScrollTab.vue', stubTab('scroll'));
 vi.mock('@/components/settings/SettingsCompressionTab.vue', stubTab('compression'));
 vi.mock('@/components/settings/SettingsRegexTab.vue', stubTab('regex'));
@@ -111,23 +110,24 @@ afterEach(() => {
 });
 
 describe('SettingsView container', () => {
-  it('renders page chrome, hides Admin for non-admins, and defaults to Appearance without nested scroll', async () => {
+  it('renders page chrome, hides Admin for non-admins, and defaults to Scroll without nested scroll', async () => {
     mocks.session.isAdmin = false;
     const wrapper = mountView();
     await settle();
-    await waitForStub(wrapper, 'appearance');
+    await waitForStub(wrapper, 'scroll');
 
     expect(wrapper.find('[data-view="settings"]').exists()).toBe(true);
-    expect(wrapper.find('[data-container-body="split"]').exists()).toBe(true);
-    expect(wrapper.find('[data-settings-tab="appearance"]').exists()).toBe(true);
-    expect(wrapper.find('[data-settings-tab="appearance"] [data-tab-stub="appearance"]').exists()).toBe(
+    expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Settings']);
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(true);
+    expect(wrapper.find('[data-settings-tab] [role="tablist"]').exists()).toBe(false);
+    expect(wrapper.find('[data-settings-tab="scroll"]').exists()).toBe(true);
+    expect(wrapper.find('[data-settings-tab="scroll"] [data-tab-stub="scroll"]').exists()).toBe(
       true,
     );
-    expect(wrapper.text()).toContain('Settings / Appearance');
+    expect(wrapper.text()).toContain('Settings / Scroll');
 
     const labels = tabLabels(wrapper);
     expect(labels).toEqual([
-      'Appearance',
       'Scroll',
       'Compression',
       'Regex',
@@ -146,7 +146,7 @@ describe('SettingsView container', () => {
     await waitForStub(adminWrapper, 'admin');
 
     expect(tabLabels(adminWrapper)).toContain('Admin');
-    expect(tabLabels(adminWrapper)).toHaveLength(9);
+    expect(tabLabels(adminWrapper)).toHaveLength(8);
     expect(adminWrapper.find('[data-settings-tab="admin"]').exists()).toBe(true);
     expect(adminWrapper.find('[data-settings-active-tab]').attributes('data-settings-active-tab')).toBe(
       'admin',
@@ -157,24 +157,24 @@ describe('SettingsView container', () => {
     resetRoute({ tab: 'unknown' });
     const unknownWrapper = mountView();
     await settle();
-    await waitForStub(unknownWrapper, 'appearance');
-    expect(unknownWrapper.find('[data-settings-tab="appearance"]').exists()).toBe(true);
+    await waitForStub(unknownWrapper, 'scroll');
+    expect(unknownWrapper.find('[data-settings-tab="scroll"]').exists()).toBe(true);
     unknownWrapper.unmount();
 
     resetRoute({ tab: 'admin' });
     mocks.session.isAdmin = false;
     const hiddenAdminWrapper = mountView();
     await settle();
-    await waitForStub(hiddenAdminWrapper, 'appearance');
-    expect(hiddenAdminWrapper.find('[data-settings-tab="appearance"]').exists()).toBe(true);
+    await waitForStub(hiddenAdminWrapper, 'scroll');
+    expect(hiddenAdminWrapper.find('[data-settings-tab="scroll"]').exists()).toBe(true);
     expect(hiddenAdminWrapper.find('[data-tab-stub="admin"]').exists()).toBe(false);
   });
 
-  it('navigates tabs by route name while preserving the query and swaps the active stub', async () => {
+  it('navigates tabs by route name in canonical path form, dropping the query, and swaps the active stub', async () => {
     resetRoute({}, { q: 'needle', sort: 'name' });
     const wrapper = mountView();
     await settle();
-    await waitForStub(wrapper, 'appearance');
+    await waitForStub(wrapper, 'scroll');
 
     await wrapper.findComponent(UTabs).vm.$emit('update:modelValue', 'debug');
     await settle();
@@ -183,14 +183,13 @@ describe('SettingsView container', () => {
     expect(mocks.push).toHaveBeenCalledWith({
       name: 'settings',
       params: { tab: 'debug' },
-      query: { q: 'needle', sort: 'name' },
     });
 
     mocks.route.params = { tab: 'debug' };
     await settle();
     await waitForStub(wrapper, 'debug');
     expect(wrapper.find('[data-settings-tab="debug"]').exists()).toBe(true);
-    expect(wrapper.find('[data-tab-stub="appearance"]').exists()).toBe(false);
+    expect(wrapper.find('[data-tab-stub="scroll"]').exists()).toBe(false);
 
     const debugTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text().trim() === 'Debug');
     expect(debugTab).toBeDefined();
@@ -198,6 +197,32 @@ describe('SettingsView container', () => {
     await settle();
     // Re-selecting the active tab is a no-op (no duplicate navigation).
     expect(mocks.push).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves the initial tab from ?tab= when no path param is present and falls back for unknown query tabs', async () => {
+    // Deliberately not 'about': the skeleton test below gates that lazy
+    // loader, and resolving it here first would cache the stub.
+    resetRoute({}, { tab: 'debug' });
+    const queryWrapper = mountView();
+    await settle();
+    await waitForStub(queryWrapper, 'debug');
+    expect(queryWrapper.find('[data-settings-tab="debug"]').exists()).toBe(true);
+    expect(queryWrapper.text()).toContain('Settings / Debug');
+    queryWrapper.unmount();
+
+    resetRoute({}, { tab: 'bogus' });
+    const fallbackWrapper = mountView();
+    await settle();
+    await waitForStub(fallbackWrapper, 'scroll');
+    expect(fallbackWrapper.find('[data-settings-tab="scroll"]').exists()).toBe(true);
+    fallbackWrapper.unmount();
+
+    // A canonical path param wins over a stale query tab.
+    resetRoute({ tab: 'compression' }, { tab: 'debug' });
+    const paramWrapper = mountView();
+    await settle();
+    await waitForStub(paramWrapper, 'compression');
+    expect(paramWrapper.find('[data-settings-tab="compression"]').exists()).toBe(true);
   });
 
   it('shows a skeleton status region while a lazy tab loads, then swaps in the tab', async () => {

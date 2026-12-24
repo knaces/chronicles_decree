@@ -1,8 +1,7 @@
-// Slot controller for flat overlay surfaces rendered inside
-// OverlaySurfaceDialog's single DialogContainer: the surface body teleports
-// its action bar into the DialogContainer footer target (outside the body
-// scroll), and reports busy state so close/dismiss can be disabled while a
-// request is in flight.
+// Shared slot controller for overlay, panel, and browser-window hosts. Each
+// host provides its own footer target; surface bodies teleport one action bar
+// there so it stays outside the body's scroll region. Overlay flows can also
+// report busy state so the dialog host can gate close and dismissal.
 import { computed, inject, onBeforeUnmount, provide, ref, watch } from 'vue';
 import type { ComputedRef, InjectionKey, Ref } from 'vue';
 
@@ -28,9 +27,8 @@ export interface OverlayDialogFooterBinding {
 }
 
 /**
- * Bind an overlay surface flow to the host DialogContainer footer. When
- * `busy` is supplied its value drives the host's close/dismiss disabling and
- * resets on unmount.
+ * Bind a surface body to its current host's footer target. When `busy` is
+ * supplied its value drives host close/dismiss gating and resets on unmount.
  */
 export function useOverlayDialogFooter(
   busy?: Ref<boolean> | ComputedRef<boolean>,

@@ -232,9 +232,9 @@ func (m *Manager) prepareCreate(ctx context.Context, in CreateInput) (preparedCr
 }
 
 // Create validates all references, creates the chat database with its
-// creation-snapshot settings and initial greeting row (when the selected
-// scenario has greetings), runs InitChat hooks in the same transaction, and
-// inserts the profile chat registry row. A failure after the chat files are
+// creation-snapshot settings, runs InitChat hooks and writes the initial
+// greeting row (when the selected scenario has greetings) in the same
+// transaction, and inserts the profile chat registry row. A failure after the chat files are
 // created removes them; brand-new chat creation publishes no change because no
 // cache state exists yet.
 func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
@@ -267,27 +267,6 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 		if err := insertSettingsRowTx(ctx, tx, values, now); err != nil {
 			return err
 		}
-		if len(prepared.greetings) > 0 {
-			pos, err := m.alloc.Next(ctx, tx, nil)
-			if err != nil {
-				return err
-			}
-			greeting := Row{
-				ID:        library.NewID(),
-				Position:  pos,
-				Role:      "assistant",
-				Author:    prepared.displayName,
-				Text:      prepared.greetings[prepared.greetingIdx],
-				Origin:    "greeting",
-				Meta:      RowMeta{Phase: "greeting"},
-				CreatedAt: now,
-				UpdatedAt: now,
-				Revision:  1,
-			}
-			if err := m.insertRowTx(ctx, tx, greeting); err != nil {
-				return err
-			}
-		}
 		for _, hook := range m.hooks.InitChat {
 			if hook == nil {
 				continue
@@ -301,6 +280,31 @@ func (m *Manager) Create(ctx context.Context, in CreateInput) (Chat, error) {
 				continue
 			}
 			if err := hook(ctx, tx, prepared.universeInfo); err != nil {
+				return err
+			}
+		}
+		if len(prepared.greetings) > 0 {
+			text, err := m.expandGreetingTx(ctx, tx, prepared.greetings[prepared.greetingIdx], prepared.displayName)
+			if err != nil {
+				return err
+			}
+			pos, err := m.alloc.Next(ctx, tx, nil)
+			if err != nil {
+				return err
+			}
+			greeting := Row{
+				ID:        library.NewID(),
+				Position:  pos,
+				Role:      "assistant",
+				Author:    prepared.displayName,
+				Text:      text,
+				Origin:    "greeting",
+				Meta:      RowMeta{Phase: "greeting"},
+				CreatedAt: now,
+				UpdatedAt: now,
+				Revision:  1,
+			}
+			if err := m.insertRowTx(ctx, tx, greeting); err != nil {
 				return err
 			}
 		}

@@ -1,15 +1,18 @@
 <script setup lang="ts">
 // Admin Compression server section (root data-admin-section="compression-server"):
 // server-owned compression policy over the `compression.server.*` leaves with
-// groups Policy, Limits, Scope, CAS save through the Admin + shared drafts
-// stores (disjoint system_config draft key), conflict Reload/Overwrite, live
-// compression status from `/admin/status`, and a restart banner driven by the
-// save response/status. Profile-owned compression defaults stay on the
-// Settings > Compression tab (no duplicate controls here).
+// groups Policy, Limits, Scope, plus the `compression.browser.*` Browser
+// compression group for claiming browser sessions, CAS save through the
+// Admin + shared drafts stores (disjoint system_config draft key), conflict
+// Reload/Overwrite, live per-engine compression status from `/admin/status`
+// (server-then-browser enabled/ready badges) plus this tab's browser worker
+// state, and a restart banner driven by the save response/status.
+// Profile-owned compression defaults stay on the Settings > Compression tab.
 import { computed, onMounted } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -19,17 +22,21 @@ import USwitch from '@nuxt/ui/components/Switch.vue';
 import ConfigJsonTextarea from '@/components/config-form/ConfigJsonTextarea.vue';
 import ConfigNumberField from '@/components/config-form/ConfigNumberField.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
+import SettingsTabPanel from '../SettingsTabPanel.vue';
 import { formatUiErrorText } from '@/shared/errors';
-import { useAdminStore } from '@/stores';
+import { useAdminStore, useCompressionStore } from '@/stores';
 import { COMPRESSION_SCOPE_NOTE, systemSectionGroups } from './admin-system-catalog';
 import { useSystemConfigForm, useSystemFieldBindings } from './use-system-config-form';
 
 const admin = useAdminStore();
+const compression = useCompressionStore();
 const form = useSystemConfigForm('compression-server');
 const bindings = useSystemFieldBindings(form);
 const groups = systemSectionGroups('compression-server');
 
 const compressionStatus = computed(() => admin.status?.compression ?? null);
+const compressionEngines = computed(() => compressionStatus.value?.engines ?? []);
+const browserWorker = computed(() => compression.workerState);
 
 function refreshStatus(): Promise<void> {
   return admin.loadStatus(true);
@@ -45,8 +52,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div data-admin-section="compression-server" class="flex min-h-0 min-w-0 flex-col">
-    <div class="flex min-w-0 flex-col gap-4 p-3 sm:p-4">
+  <div data-admin-section="compression-server" class="flex h-full min-h-0 min-w-0 flex-col">
+    <SettingsTabPanel>
       <UAlert
         v-if="form.restartBanner.visible"
         data-admin-restart-banner
@@ -70,11 +77,11 @@ onMounted(() => {
         :title="form.savedFeedback"
       />
 
-      <section
+      <UCard
+        :ui="{ header: 'px-3 py-2 sm:px-4', body: 'min-w-0 p-3 sm:p-4' }"
         data-compression-server-status
-        aria-labelledby="admin-compression-status-heading"
-        class="flex min-w-0 flex-col gap-3 rounded-lg border border-default p-3 sm:p-4"
       >
+        <template #header>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2
             id="admin-compression-status-heading"
@@ -94,6 +101,8 @@ onMounted(() => {
             @click="refreshStatus()"
           />
         </div>
+        </template>
+        <div class="flex min-w-0 flex-col gap-3">
         <UAlert
           v-if="admin.statusError"
           data-compression-status-error
@@ -148,11 +157,28 @@ onMounted(() => {
             variant="subtle"
             size="sm"
           />
+          <UBadge
+            v-for="engine in compressionEngines"
+            :key="engine.id"
+            :data-compression-engine-status="engine.id"
+            :label="`${engine.id}: ${engine.enabled ? 'enabled' : 'disabled'}${engine.enabled ? (engine.ready ? ', ready' : ', not ready') : ''}`"
+            :color="engine.enabled && engine.ready ? 'success' : engine.enabled ? 'warning' : 'neutral'"
+            variant="subtle"
+            size="sm"
+          />
+          <UBadge
+            data-compression-local-worker
+            :label="`browser worker: ${browserWorker.phase}${browserWorker.model ? ` (${browserWorker.model})` : ''}`"
+            :color="browserWorker.phase === 'ready' ? 'success' : browserWorker.phase === 'unavailable' ? 'error' : 'neutral'"
+            variant="subtle"
+            size="sm"
+          />
         </div>
         <p v-else-if="!admin.statusError" class="m-0 text-sm text-muted">
           Compression status has not loaded yet.
         </p>
-      </section>
+        </div>
+      </UCard>
 
       <UAlert
         data-compression-scope-note
@@ -165,7 +191,7 @@ onMounted(() => {
       <section
         data-compression-config-form
         aria-labelledby="admin-compression-config-heading"
-        class="flex min-w-0 flex-col gap-4 rounded-lg border border-default p-3 sm:p-4"
+        class="flex min-w-0 flex-col gap-4"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2
@@ -228,29 +254,31 @@ onMounted(() => {
             :title="form.validationSummary"
           />
 
-          <section
+          <UCard
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'min-w-0 p-3 sm:p-4' }"
             v-for="group in groups"
             :key="group.id"
+            :data-compression-group="group.id"
             :aria-labelledby="`admin-compression-group-${group.id}`"
-            class="flex min-w-0 flex-col gap-3"
           >
-            <h3
+            <template #header><h3
               :id="`admin-compression-group-${group.id}`"
               class="m-0 text-sm font-semibold text-highlighted"
             >
               {{ group.label }}
-            </h3>
-            <div class="grid gap-3 sm:grid-cols-2">
+            </h3></template>
+            <div class="grid min-w-0 gap-3 sm:grid-cols-2">
               <div
                 v-for="def in group.leaves"
                 :key="def.path"
                 :data-system-field="def.path"
-                class="flex min-w-0 flex-col gap-1.5"
+                class="min-w-0"
               >
                 <UFormField
                   :label="def.label"
                   :name="def.path"
                   :help="def.help"
+                  :error="form.fieldError(def.path) || undefined"
                   class="min-w-0"
                 >
                   <USelect
@@ -324,25 +352,21 @@ onMounted(() => {
                     class="w-full"
                     @update:model-value="(value) => bindings.onText(def, value)"
                   />
+                  <template v-if="form.fieldError(def.path)" #error>
+                    <span :data-system-field-error="def.path" role="alert">
+                      {{ form.fieldError(def.path) }}
+                    </span>
+                  </template>
                 </UFormField>
-                <p
-                  v-if="form.fieldError(def.path)"
-                  :data-system-field-error="def.path"
-                  role="alert"
-                  class="m-0 text-xs text-error"
-                >
-                  {{ form.fieldError(def.path) }}
-                </p>
               </div>
             </div>
-          </section>
+          </UCard>
         </template>
       </section>
-    </div>
+    </SettingsTabPanel>
 
     <FormFooter
       v-if="form.ready"
-      class="sticky bottom-0 z-10 shrink-0"
       :dirty="form.dirty"
       :saving="form.saving"
       :save-disabled="form.saveDisabled"

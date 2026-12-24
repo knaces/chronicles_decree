@@ -39,7 +39,8 @@ export type ProfileFieldControl =
   | 'character'
   | 'promptbook-refs'
   | 'lorebook-refs'
-  | 'string-list';
+  | 'string-list'
+  | 'engines';
 
 export interface ProfileFieldOption {
   label: string;
@@ -75,6 +76,74 @@ export const IMAGE_FOCUS_OPTIONS: readonly ProfileFieldOption[] = [
   { label: 'NPC', value: 'npc' },
   { label: 'Active', value: 'active' },
 ];
+
+export const COMPRESSION_ENGINE_IDS = ['server', 'browser'] as const;
+export type CompressionEngineId = (typeof COMPRESSION_ENGINE_IDS)[number];
+
+export interface CompressionEngineEntry {
+  id: CompressionEngineId;
+  enabled: boolean;
+}
+
+/**
+ * Strict `compression.engines` validation mirroring server `reqEngines`:
+ * an array of `{id, enabled}` objects only, ids server|browser, no
+ * duplicates. Returns an error message or null.
+ */
+export function compressionEnginesError(value: unknown): string | null {
+  if (!Array.isArray(value)) return 'Compression engines must be a list of engines.';
+  const seen = new Set<string>();
+  for (let index = 0; index < value.length; index++) {
+    const entry: unknown = value[index];
+    if (!isRecord(entry)) return `Compression engines[${index}] must be an engine object.`;
+    for (const key of Object.keys(entry)) {
+      if (key !== 'id' && key !== 'enabled') {
+        return `Compression engines[${index}].${key} is not a known engine key.`;
+      }
+    }
+    const id = entry.id;
+    if (id !== 'server' && id !== 'browser') {
+      return `Compression engines[${index}].id must be one of: server, browser.`;
+    }
+    if (seen.has(id)) return `Compression engines[${index}].id duplicates engine ${id}.`;
+    seen.add(id);
+    if (typeof entry.enabled !== 'boolean') {
+      return `Compression engines[${index}].enabled must be true or false.`;
+    }
+  }
+  return null;
+}
+
+/** Parse a candidate engines leaf into typed entries; null when malformed. */
+export function parseCompressionEngines(value: unknown): CompressionEngineEntry[] | null {
+  if (compressionEnginesError(value) !== null) return null;
+  return (value as CompressionEngineEntry[]).map((entry) => ({
+    id: entry.id,
+    enabled: entry.enabled,
+  }));
+}
+
+/**
+ * True when browser is the first enabled compression engine in these values.
+ * A server entry is skipped when a server switch turns it off: profile
+ * `compression.use_server` / `compression.server_profile`, or the app switch
+ * passed as `appServerEnabled`.
+ */
+export function browserEngineEnabled(
+  values: Record<string, unknown> | null | undefined,
+  appServerEnabled = true,
+): boolean {
+  const source = values ?? {};
+  const serverOff =
+    !appServerEnabled ||
+    getByPath(source, 'compression.use_server') === false ||
+    getByPath(source, 'compression.server_profile') === 'off';
+  const engines = parseCompressionEngines(getByPath(source, 'compression.engines'));
+  return (
+    engines?.find((entry) => entry.enabled && !(serverOff && entry.id === 'server'))?.id ===
+    'browser'
+  );
+}
 
 export const COMPRESSION_PROFILE_OPTIONS: readonly ProfileFieldOption[] = [
   { label: 'Off', value: 'off' },
@@ -724,7 +793,12 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     section: 'Prompt cache',
     label: 'Previous response id',
     control: 'select',
-    options: SCROLL_CACHE_MODE_OPTIONS,
+    options: [
+      { label: 'Auto (sends nothing)', value: 'auto' },
+      { label: 'On', value: 'on' },
+      { label: 'Off', value: 'off' },
+    ],
+    help: 'Auto currently sends nothing because every provider protocol is completions-style. Choose On only for an endpoint that accepts previous_response_id.',
   },
   {
     path: 'scroll.connection.cache.prompt_cache_key',
@@ -754,6 +828,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
   },
 
   // Compression tab -----------------------------------------------------------
+  {
+    path: 'compression.engines',
+    tab: 'compression',
+    section: 'Engines',
+    label: 'Compression engines',
+    control: 'engines',
+    help: 'Ordered engine priority; each engine can be enabled or disabled.',
+  },
   {
     path: 'compression.keep_turns',
     tab: 'compression',
@@ -958,6 +1040,8 @@ function validateLeafValue(def: ProfileFieldDef, value: unknown): string | null 
         return `${def.label} must be a list of strings.`;
       }
       return null;
+    case 'engines':
+      return compressionEnginesError(value);
     case 'boolean':
       if (typeof value !== 'boolean') return `${def.label} must be true or false.`;
       return null;

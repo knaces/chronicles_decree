@@ -1,21 +1,23 @@
 <script setup lang="ts">
 // Settings container (/settings/:tab?): page chrome + tab registry. Admin is
-// admin-gated; unknown/hidden tabs fall back to Appearance (router guard also
+// admin-gated; unknown/hidden tabs fall back to Scroll (router guard also
 // normalizes). Each tab is a self-contained prop-less component rendered inside
-// a non-scrolling body wrapper (AppContainer split) so tabs own their internal
+// a non-scrolling UPageBody so tabs own their internal
 // scroll/form height.
 import { computed, defineAsyncComponent, defineComponent, h } from 'vue';
 import type { Component } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
-import AppContainer from '@/components/container/AppContainer.vue';
+import UPage from '@nuxt/ui/components/Page.vue';
+import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
+import UPageBody from '@nuxt/ui/components/PageBody.vue';
+import ContainerTabs from '@/components/container/ContainerTabs.vue';
 import type { SurfaceTab } from '@/components/container/types';
 import { DEFAULT_SETTINGS_TAB, SETTINGS_TABS, normalizeSettingsTab } from '@/app/guards';
 import type { SettingsTab } from '@/app/guards';
 import { useSessionStore } from '@/stores';
 
 const TAB_LABELS: Record<SettingsTab, string> = {
-  appearance: 'Appearance',
   scroll: 'Scroll',
   compression: 'Compression',
   regex: 'Regex',
@@ -59,7 +61,6 @@ function lazyTab(loader: () => Promise<{ default: Component }>): Component {
 }
 
 const TAB_COMPONENTS: Record<SettingsTab, Component> = {
-  appearance: lazyTab(() => import('@/components/settings/SettingsAppearanceTab.vue')),
   scroll: lazyTab(() => import('@/components/settings/SettingsScrollTab.vue')),
   compression: lazyTab(() => import('@/components/settings/SettingsCompressionTab.vue')),
   regex: lazyTab(() => import('@/components/settings/SettingsRegexTab.vue')),
@@ -82,7 +83,10 @@ const tabs = computed<SurfaceTab[]>(() =>
 );
 
 const activeTab = computed<SettingsTab>(
-  () => normalizeSettingsTab(route.params.tab, session.isAdmin) ?? DEFAULT_SETTINGS_TAB,
+  () =>
+    normalizeSettingsTab(route.params.tab, session.isAdmin) ??
+    normalizeSettingsTab(route.query.tab, session.isAdmin) ??
+    DEFAULT_SETTINGS_TAB,
 );
 
 const activeComponent = computed<Component>(() => TAB_COMPONENTS[activeTab.value]);
@@ -90,29 +94,18 @@ const activeComponent = computed<Component>(() => TAB_COMPONENTS[activeTab.value
 function onTab(id: string): void {
   if (!(SETTINGS_TABS as readonly string[]).includes(id)) return;
   if (id === activeTab.value) return;
-  void router.push({ name: 'settings', params: { tab: id }, query: route.query });
+  // Canonical path form only: dropping any stale query (e.g. ?tab=) keeps
+  // the printed tab and the resolved tab from disagreeing.
+  void router.push({ name: 'settings', params: { tab: id } });
 }
 </script>
 
 <template>
-  <AppContainer
-    data-view="settings"
-    variant="page"
-    title="Settings"
-    :tabs="tabs"
-    :active-tab="activeTab"
-    :split="true"
-    :data-settings-active-tab="activeTab"
-    @update:active-tab="onTab"
-  >
-    <template #context>Settings / {{ TAB_LABELS[activeTab] }}</template>
-    <template #body>
-      <div
-        :data-settings-tab="activeTab"
-        class="flex min-h-0 min-w-0 flex-1 flex-col"
-      >
-        <component :is="activeComponent" />
-      </div>
-    </template>
-  </AppContainer>
+  <UPage data-view="settings" :data-settings-active-tab="activeTab">
+    <UPageHeader title="Settings" :description="`Settings / ${TAB_LABELS[activeTab]}`" :as="{ title: 'h1' }" />
+    <ContainerTabs :tabs="tabs" :active-id="activeTab" @update:active-id="onTab" />
+    <UPageBody :data-settings-tab="activeTab" class="overflow-hidden">
+      <component :is="activeComponent" />
+    </UPageBody>
+  </UPage>
 </template>

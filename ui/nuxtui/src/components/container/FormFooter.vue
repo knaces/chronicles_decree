@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Form footer (single owner for Save/Cancel/destructive chrome):
 // - Save is always visible and highlights when dirty (solid primary vs subtle neutral).
-// - Cancel is visible only while dirty.
+// - Cancel is visible only while dirty, except closable subdraft editors.
 // - Destructive action renders separated at the far right (ContainerFooter slot).
 // - Inline error comes from the `error` prop or the `#error` slot.
 // - Optional draft conflict renders inline with explicit Reload / Overwrite
@@ -20,6 +20,7 @@ const props = withDefaults(
     saveDisabled?: boolean;
     saveLabel?: string;
     cancelLabel?: string;
+    cancelWhenClean?: boolean;
     error?: string;
     conflict?: string | FooterConflict | null;
     destructive?: FooterAction;
@@ -30,6 +31,7 @@ const props = withDefaults(
     saveDisabled: false,
     saveLabel: 'Save',
     cancelLabel: 'Cancel',
+    cancelWhenClean: false,
     error: '',
     conflict: undefined,
     destructive: undefined,
@@ -53,7 +55,7 @@ const conflictMessage = computed(() => {
 </script>
 
 <template>
-  <ContainerFooter :dirty="dirty" :error="error">
+  <ContainerFooter :dirty="dirty" :error="error" :wide-status="Boolean(conflictMessage)">
     <template v-if="$slots.error" #error><slot name="error" /></template>
     <template #status>
       <div
@@ -63,7 +65,7 @@ const conflictMessage = computed(() => {
         class="flex flex-wrap items-center gap-2 text-sm text-toned"
       >
         <UIcon :name="icons.warning" class="size-4 shrink-0 text-warning" aria-hidden="true" />
-        <span data-footer-conflict-message class="min-w-0">{{ conflictMessage }}</span>
+        <span data-footer-conflict-message class="min-w-0 wrap-anywhere">{{ conflictMessage }}</span>
         <div class="flex shrink-0 items-center gap-1">
           <UButton
             data-footer-reload
@@ -93,7 +95,7 @@ const conflictMessage = computed(() => {
     <slot name="actions" />
 
     <UButton
-      v-if="dirty"
+      v-if="dirty || cancelWhenClean"
       data-footer-cancel
       color="neutral"
       variant="ghost"

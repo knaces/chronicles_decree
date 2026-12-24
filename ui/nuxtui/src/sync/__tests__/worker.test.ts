@@ -12,7 +12,7 @@ import {
   stopAllJobTasks,
   stopChatJobs,
 } from '../worker';
-import { jsonResponse, makeChat, makeChatState, makeJob } from './fixtures';
+import { jsonResponse, makeChat, makeChatState, makeJob, makeRow, sseResponse } from './fixtures';
 
 function jobDoc(id: string, chatId: string): JobDoc {
   return {
@@ -285,6 +285,62 @@ describe('worker action-stream lease loss', () => {
     expect(await db.jobs.count()).toBe(0);
     expect(await db.rows.count()).toBe(0);
     expect(await db.meta.count()).toBe(0);
+  });
+
+  it('refreshes variants and restored rows from the snapshot when a destructive job ends', async () => {
+    const stage = {
+      stage: 'main',
+      position: 10,
+      row_id: 'r1',
+      row_revision: 1,
+      candidates: ['first', 'second'],
+      selected: 1,
+      dirty: false,
+    };
+    let stateCalls = 0;
+    const frame = (id: number, event: string, data: unknown) =>
+      `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/chats/c1/actions')) {
+        return Promise.resolve(
+          sseResponse([
+            frame(1, 'start', {
+              job_id: 'j1',
+              action_id: 'a1',
+              chat_id: 'c1',
+              operation: 'regenerate',
+              stages: [],
+            }),
+            frame(2, 'job_done', { job_id: 'j1', outcome: { ok: false } }),
+          ]),
+        );
+      }
+      if (url.endsWith('/chats/c1/state')) {
+        stateCalls += 1;
+        // The job-start snapshot sees the deleted tail; the next one the restore.
+        const restored = stateCalls > 1;
+        return Promise.resolve(
+          jsonResponse(
+            makeChatState({
+              chat: makeChat({ id: 'c1' }),
+              rows: restored ? [makeRow({ id: 'r1' })] : [],
+              stages: restored ? [stage] : [],
+              jobs: [],
+            }),
+          ),
+        );
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await executeStreamAction({ ...actionRow('c1', 1), actionType: 'regenerate' }, stubOutboxCtx);
+    await vi.waitFor(async () => {
+      expect(await db.rows.toArray()).toHaveLength(1);
+      expect((await db.records.get(['chat_stages', 'c1']))?.data).toEqual([stage]);
+    });
+    expect(stateCalls).toBe(2);
   });
 
   it('stops applying stream frames after lease loss and never persists the queued terminal', async () => {

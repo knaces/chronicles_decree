@@ -163,7 +163,7 @@ function clickButton(selector: string): void {
 
 function headerCloseButton(): HTMLButtonElement | null {
   return document.body.querySelector<HTMLButtonElement>(
-    '[data-dialog-surface] [data-container-header] button[aria-label="Close"]',
+    '[role="dialog"] button[aria-label="Close"]',
   );
 }
 
@@ -176,7 +176,7 @@ function clickHeaderClose(): void {
 function expectFooterOutsideBody(footerSelector: string): void {
   const footer = q(footerSelector);
   expect(footer.closest('[data-container-body]'), footerSelector).toBeNull();
-  expect(footer.closest('[data-dialog-surface]'), footerSelector).not.toBeNull();
+  expect(footer.closest('[role="dialog"]'), footerSelector).not.toBeNull();
   const target = q('[data-overlay-dialog-footer]');
   expect(target.contains(footer), footerSelector).toBe(true);
 }

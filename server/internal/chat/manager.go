@@ -96,8 +96,11 @@ type Hooks struct {
 	// ResolveProfileLoreEntry resolves one profile lorebook entry for a
 	// profile-scope starred note. A missing entry returns found=false, nil.
 	ResolveProfileLoreEntry func(ctx context.Context, bookID, entryID string) (title, text string, found bool, err error)
+	// GreetingRoster returns the chat's party roster for expanding greeting
+	// macros. Nil leaves {{user}} and roster macros literal.
+	GreetingRoster func(ctx context.Context, tx storage.Tx) (scroll.PartyRoster, error)
 	// InitChat hooks run inside the chat creation transaction after settings
-	// and the initial greeting row are written.
+	// and before the initial greeting row, which needs the seeded roster.
 	InitChat []func(ctx context.Context, tx storage.Tx) error
 	// InitChatWithInfo hooks run inside the chat creation transaction after
 	// InitChat hooks and receive the resolved universe projection (empty when
@@ -170,6 +173,7 @@ type Manager struct {
 	mu       sync.Mutex
 	overlays map[string]*chatOverlay
 	live     map[string]LiveAction
+	held     map[string][]int64
 	runner   StageRunner
 	closed   bool
 	// onPublish, when set (tests), runs synchronously inside publish before
@@ -203,6 +207,7 @@ func NewManager(profileDB *storage.DB, store *Store, bus *notify.Bus, clock func
 		alloc:             NewAllocator(),
 		overlays:          make(map[string]*chatOverlay),
 		live:              make(map[string]LiveAction),
+		held:              make(map[string][]int64),
 		runner:            opts.StageRunner,
 		settingKeys:       builtinSettingParsers(),
 		connectionRefKeys: make(map[string]bool),

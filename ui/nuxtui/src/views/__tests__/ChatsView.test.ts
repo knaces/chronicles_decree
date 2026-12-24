@@ -8,6 +8,9 @@ import type { Chat } from '@/contracts/wire.generated';
 const mocks = vi.hoisted(() => ({
   chats: null as any,
   session: null as any,
+  settings: null as any,
+  collections: null as any,
+  connections: null as any,
   push: vi.fn(async () => undefined),
   narrow: false,
 }));
@@ -55,7 +58,17 @@ vi.mock('@/stores', async () => {
   });
   mocks.chats = chats;
   mocks.session = session;
-  return { useChatsStore: () => chats, useSessionStore: () => session, resolveWorkerBootError };
+  mocks.settings = reactive({ chatConnections: [] as unknown[], ensureLoaded: vi.fn() });
+  mocks.collections = reactive({ universes: [] as unknown[], ensureLoaded: vi.fn() });
+  mocks.connections = reactive({ selection: null as unknown, selectCreated: vi.fn() });
+  return {
+    useChatsStore: () => chats,
+    useSessionStore: () => session,
+    useSettingsStore: () => mocks.settings,
+    useCollectionsStore: () => mocks.collections,
+    useConnectionsStore: () => mocks.connections,
+    resolveWorkerBootError,
+  };
 });
 
 import ChatsView from '@/views/ChatsView.vue';
@@ -125,15 +138,45 @@ describe('ChatsView actions', () => {
   it('opens the new chat dialog through the shared openNewChat opener', async () => {
     const app = mountView();
     await settle();
-    const button = app.findAll('button').find((entry) => entry.text().includes('New chat'));
-    expect(button, 'New chat button').toBeDefined();
-    await button!.trigger('click');
+    expect(app.findAll('h1').map((heading) => heading.text())).toEqual(['Chats']);
+    expect(app.text()).toContain('2 chats');
+    const buttons = app.findAll('button').filter((entry) => entry.text().includes('New chat'));
+    expect(buttons).toHaveLength(1);
+    expect(app.find('[data-chats-body]').findAll('button').some((entry) => entry.text().includes('New chat'))).toBe(false);
+    await buttons[0]!.trigger('click');
     await settle();
     expect(overlayState.value).toEqual({
       surfaceId: 'chats.new',
       context: { surfaceId: 'chats.new' },
     });
     app.unmount();
+  });
+});
+
+describe('ChatsView first run', () => {
+  it('guides setup step by step and enables Start chat once both parts exist', async () => {
+    mocks.chats.chats = [];
+    const app = mountView();
+    await settle();
+    const start = () => app.find('[data-first-run-chat]');
+    expect(start().attributes('disabled')).toBeDefined();
+
+    await app.find('[data-first-run-connection]').trigger('click');
+    await settle();
+    expect(mocks.push).toHaveBeenCalledWith('/connections/connections');
+    expect(mocks.connections.selectCreated).toHaveBeenCalledWith('connection');
+    await app.find('[data-first-run-import]').trigger('click');
+    expect(overlayState.value?.surfaceId).toBe('library.import');
+    closeOverlay();
+    await app.find('[data-first-run-universe]').trigger('click');
+    expect(mocks.push).toHaveBeenLastCalledWith('/library/universes');
+
+    mocks.settings.chatConnections = [{ id: 'conn1' }];
+    mocks.collections.universes = [{ id: 'u1' }];
+    await settle();
+    expect(app.findAll('[data-first-run-step][data-done="true"]')).toHaveLength(2);
+    await start().trigger('click');
+    expect(overlayState.value?.surfaceId).toBe('chats.new');
   });
 });
 

@@ -393,10 +393,22 @@ const collapsedItems = computed<DropdownMenuItem[]>(() => {
 const confirmState = ref<ConfirmState | null>(null);
 const confirmVisible = computed(() => confirmState.value !== null);
 
+// Every regenerate kind deletes all rows after its kept row on the server,
+// later turns included; delete_response/delete_turn stay inside one turn.
+function deletesLaterTurns(kind: ConfirmKind): boolean {
+  return kind === 'regen_primary' || kind === 'regen_party' || kind === 'regen_turn';
+}
+
+function laterTurnCount(turn: TurnVM): number {
+  const list = chat.turns ?? [];
+  const index = list.findIndex((candidate) => candidate.key === turn.key);
+  return index < 0 ? 0 : list.length - 1 - index;
+}
+
 function currentCounts(kind: ConfirmKind, turn: TurnVM): ConfirmCounts {
-  return kind === 'delete_turn'
-    ? turnDeleteCounts(turn, turnImages.value)
-    : turnTailCounts(turn, turnImages.value);
+  if (kind === 'delete_turn') return turnDeleteCounts(turn, turnImages.value);
+  const counts = turnTailCounts(turn, turnImages.value);
+  return deletesLaterTurns(kind) ? { ...counts, laterTurns: laterTurnCount(turn) } : counts;
 }
 
 function openConfirm(kind: ConfirmKind): void {
@@ -445,13 +457,18 @@ function confirmMessage(kind: ConfirmKind, counts: ConfirmCounts): string {
   const primary = counts.primary ?? 0;
   const party = counts.party ?? 0;
   const images = counts.images ?? 0;
+  const later = counts.laterTurns ?? 0;
+  const laterText =
+    later > 0
+      ? ` ${later} later ${later === 1 ? 'turn' : 'turns'} after this one will be permanently deleted. This cannot be undone.`
+      : '';
   switch (kind) {
     case 'regen_primary':
-      return `Regenerate the primary reply for this turn. ${rows} ${CONFIRM_LABELS.rows} will be replaced (${primary} ${CONFIRM_LABELS.primary}, ${party} ${CONFIRM_LABELS.party}).`;
+      return `Regenerate the primary reply for this turn. ${rows} ${CONFIRM_LABELS.rows} will be replaced (${primary} ${CONFIRM_LABELS.primary}, ${party} ${CONFIRM_LABELS.party}).${laterText}`;
     case 'regen_party':
-      return `Regenerate the party block for this turn. ${party} ${CONFIRM_LABELS.party} will be replaced.`;
+      return `Regenerate the party block for this turn. ${party} ${CONFIRM_LABELS.party} will be replaced.${laterText}`;
     case 'regen_turn':
-      return `Regenerate the whole response for this turn. ${rows} ${CONFIRM_LABELS.rows} will be replaced.`;
+      return `Regenerate the whole response for this turn. ${rows} ${CONFIRM_LABELS.rows} will be replaced.${laterText}`;
     case 'delete_response':
       return `Delete the response rows of this turn: ${rows} ${CONFIRM_LABELS.rows} and ${images} ${CONFIRM_LABELS.images}. This cannot be undone.`;
     case 'delete_turn':
@@ -474,8 +491,10 @@ const confirmDialogMessage = computed(() => {
 });
 
 const confirmDestructive = computed(() => {
-  const kind = confirmState.value?.kind;
-  return kind === 'delete_response' || kind === 'delete_turn';
+  const state = confirmState.value;
+  if (!state) return false;
+  if (state.kind === 'delete_response' || state.kind === 'delete_turn') return true;
+  return (state.shown.laterTurns ?? 0) > 0;
 });
 
 function onDialogOpen(open: boolean): void {

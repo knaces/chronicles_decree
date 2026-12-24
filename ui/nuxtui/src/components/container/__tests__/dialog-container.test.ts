@@ -10,7 +10,7 @@ import { mountInApp } from './mount';
 enableAutoUnmount(afterEach);
 
 function bodySlot(marker: string) {
-  return () => ['<p data-dialog-test-body>', marker, '</p>'];
+  return () => h('p', { 'data-dialog-test-body': '' }, marker);
 }
 
 function accessibleDialogName(dialog: Element): string {
@@ -48,18 +48,7 @@ function expectVendorDialogTitle(dialog: Element, title: string): Element {
 function expectSingleTitleAndClose(title: string): Element {
   const dialog = document.body.querySelector('[role="dialog"]');
   expect(dialog).not.toBeNull();
-  // Exactly one visible title: an aria-hidden non-heading span; the vendor
-  // hidden DialogTitle owns the single heading/accessible name; one close control.
-  const visibleTitles = document.body.querySelectorAll('[data-container-header] [data-container-title]');
-  expect(visibleTitles).toHaveLength(1);
-  expect(visibleTitles[0]?.tagName).toBe('SPAN');
-  expect(visibleTitles[0]?.getAttribute('aria-hidden')).toBe('true');
-  expect(visibleTitles[0]?.textContent).toContain(title);
-  expect(
-    document.body.querySelectorAll(
-      '[data-container-header] h1, [data-container-header] h2, [data-container-header] [role="heading"]',
-    ),
-  ).toHaveLength(0);
+  // Native DialogTitle is the visible title, single heading, and accessible name.
   expectVendorDialogTitle(dialog!, title);
   expect(dialog!.querySelectorAll('button[aria-label="Close"]')).toHaveLength(1);
   return dialog!;
@@ -142,8 +131,8 @@ describe('DialogContainer', () => {
 
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
-    expect(document.body.querySelector('[data-dialog-surface]')).not.toBeNull();
-    expect(document.body.querySelector('[data-container-body]')?.textContent).toContain('Modal body text');
+    expect(document.body.querySelector('[data-dialog-surface]')).toBeNull();
+    expect(document.body.querySelector('[data-slot="body"]')?.textContent).toContain('Modal body text');
     expectSingleTitleAndClose('Edit card');
     // Below md modal content fills the viewport (no floating margins).
     for (const token of MODAL_RESPONSIVE_CLASS.split(' ')) {
@@ -166,10 +155,37 @@ describe('DialogContainer', () => {
 
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
-    expect(document.body.querySelector('[data-dialog-surface][data-floating="false"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-dialog-surface]')).toBeNull();
     expect(document.body.querySelector('[data-side="left"]')).not.toBeNull();
     expectSingleTitleAndClose('Slide title');
     expect(accessibleDialogName(dialog!)).toBe('Slide title');
+  });
+
+  it('forwards native title, actions, body, and footer slots with controlled close scope', async () => {
+    const wrapper = mountInApp(DialogContainer, {
+      props: { mode: 'modal', open: true, title: 'Fallback title', closable: false },
+      slots: {
+        title: () => 'Slot title',
+        actions: () => h('button', { 'data-dialog-action': '' }, 'Action'),
+        body: (scope: { close: () => void }) =>
+          h('button', { 'data-dialog-body-close': '', onClick: scope.close }, 'Body close'),
+        footer: (scope: { close: () => void }) =>
+          h('button', { 'data-dialog-footer-close': '', onClick: scope.close }, 'Footer close'),
+      },
+    });
+    await settleDialog();
+
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expectVendorDialogTitle(dialog, 'Slot title');
+    expect(dialog.querySelector('[data-dialog-action]')).not.toBeNull();
+    expect(dialog.querySelector('[data-dialog-body-close]')?.closest('[data-slot="body"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-dialog-footer-close]')?.closest('[data-slot="footer"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-dialog-footer-close]')?.closest('[data-slot="body"]')).toBeNull();
+    expect(dialog.querySelector('button[aria-label="Close"]')).toBeNull();
+
+    dialog.querySelector<HTMLButtonElement>('[data-dialog-body-close]')!.click();
+    await settleDialog();
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([false]);
   });
 
   it('delegates draggable modals to DraggableDialog (floating surface) and renders nothing when closed', async () => {
@@ -199,15 +215,14 @@ describe('DialogContainer', () => {
     expectVendorDialogTitle(dialog!, 'Drag me');
   });
 
-  it('does not open the Close tooltip when dialog open auto-focus lands on Close', async () => {
+  it('does not open a tooltip when dialog open auto-focus lands on Close', async () => {
     const { wrapper } = mountFocusHarness({ title: 'Tooltip focus' });
     const trigger = document.body.querySelector<HTMLButtonElement>('[data-focus-trigger]')!;
     const dialog = await openFocusDialog(trigger);
     const close = dialog.querySelector<HTMLButtonElement>('button[aria-label="Close"]');
     expect(close).not.toBeNull();
     expect(document.activeElement).toBe(close);
-    // Programmatic/open auto-focus is not keyboard focus: the vendor tooltip
-    // ignores non-keyboard focus so no tooltip content pops on open.
+    // Native Close receives programmatic focus without creating a tooltip layer.
     expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
 
     // Accessible name stays on the close control; closing and returning works.
@@ -327,38 +342,6 @@ describe('DialogContainer', () => {
     wrapper.unmount();
   });
 
-  it('keeps focus trap and return with a custom header slot while the vendor DialogTitle names the dialog', async () => {
-    const { wrapper } = mountFocusHarness(
-      { title: 'Custom header title' },
-      {
-        header: (scope) =>
-          h('div', { 'data-custom-header': '' }, [
-            h('span', { 'data-custom-header-label': '' }, 'Custom header chrome'),
-            h(
-              'button',
-              {
-                type: 'button',
-                'data-custom-close': '',
-                onClick: () => scope.close(),
-              },
-              'Custom close',
-            ),
-          ]),
-      },
-    );
-    const trigger = document.body.querySelector<HTMLButtonElement>('[data-focus-trigger]')!;
-    const dialog = await openFocusDialog(trigger);
-    expect(dialog.querySelector('[data-custom-header]')).not.toBeNull();
-    expect(dialog.querySelector('[data-container-header]')).toBeNull();
-    expectVendorDialogTitle(dialog, 'Custom header title');
-
-    dialog.querySelector<HTMLButtonElement>('[data-custom-close]')!.click();
-    await settleDialog();
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.activeElement).toBe(trigger);
-    wrapper.unmount();
-  });
-
   it('passes fullscreen through to the modal content and rejects invalid fullscreen combinations', async () => {
     const wrapper = mountInApp(DialogContainer, {
       props: { mode: 'modal', open: true, title: 'Viewer', fullscreen: true },
@@ -370,7 +353,7 @@ describe('DialogContainer', () => {
     const content = document.body.querySelector('[role="dialog"]');
     expect(content).not.toBeNull();
     expect(content?.className).toContain('inset-0');
-    expect(document.body.querySelector('[data-container-body]')?.textContent).toContain(
+    expect(document.body.querySelector('[data-slot="body"]')?.textContent).toContain(
       'Fullscreen body',
     );
 

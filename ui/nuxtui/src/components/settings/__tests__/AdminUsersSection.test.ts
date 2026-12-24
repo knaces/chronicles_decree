@@ -544,7 +544,7 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
     adminHarness.accounts.list.mockResolvedValueOnce([cleared]);
     expect(confirm(wrapper, 2).props('open')).toBe(true);
     expect(confirm(wrapper, 2).props('title')).toBe('Clear password');
-    expect(bodyQuery('[data-dialog-surface]').textContent).toContain(
+    expect(bodyQuery('[role="dialog"]').textContent).toContain(
       'Clear the password for "admin" (acc-admin)?',
     );
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
@@ -595,8 +595,8 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
     const { wrapper } = await mountAdminSection(AdminUsersSection);
     await row(wrapper, 'acc-bob').find('[data-user-invite]').trigger('click');
     await settle();
-    expect(bodyQuery('[data-dialog-surface]').textContent).toContain('Issue invitation');
-    expect(bodyQuery('[data-dialog-surface]').textContent).toContain(
+    expect(bodyQuery('[role="dialog"]').textContent).toContain('Issue invitation');
+    expect(bodyQuery('[role="dialog"]').textContent).toContain(
       'Issue an invitation link for bob? Any previous unused invitation for this account stops working; the new link is shown once. Accepting activates the account with the new password.',
     );
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();
@@ -638,8 +638,8 @@ describe('AdminUsersSection edit, reset, invite, and delete', () => {
     await row(wrapper, 'acc-carol').find('[data-user-delete]').trigger('click');
     await settle();
     adminHarness.accounts.list.mockResolvedValueOnce([ACTOR]);
-    expect(bodyQuery('[data-dialog-surface]').textContent).toContain('Delete account');
-    expect(bodyQuery('[data-dialog-surface]').textContent).toContain(
+    expect(bodyQuery('[role="dialog"]').textContent).toContain('Delete account');
+    expect(bodyQuery('[role="dialog"]').textContent).toContain(
       'Delete account "carol" (acc-carol)? Its sessions and pending invitations are removed; this cannot be undone. You cannot delete your own account or the last active administrator.',
     );
     bodyQuery<HTMLButtonElement>('[data-confirm-dialog-confirm]').click();

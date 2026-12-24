@@ -6,7 +6,10 @@
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
+import { isSimpleConfigControl } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
+import SettingsSectionCard from './SettingsSectionCard.vue';
+import SettingsTabPanel from './SettingsTabPanel.vue';
 import { COMPRESSION_SETTING_SECTIONS, profileSectionGroups } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
 
@@ -26,22 +29,24 @@ const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS)
     @refresh="form.refresh()"
     @retry="form.retryLoad()"
   >
-    <div
-      data-profile-body
-      class="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-3 sm:p-4"
-    >
-      <section
+    <SettingsTabPanel data-profile-body>
+      <SettingsSectionCard
+        form
         v-for="(group, index) in groups"
         :key="group.section"
+        :title="group.section"
+        :heading-id="`compression-section-${index}`"
         :aria-labelledby="`compression-section-${index}`"
-        class="flex min-w-0 flex-col gap-3"
       >
-        <h2
-          :id="`compression-section-${index}`"
-          class="m-0 text-base font-semibold text-highlighted"
+        <p
+          v-if="group.section === 'Engines'"
+          data-compression-engines-note
+          class="m-0 text-xs text-muted"
         >
-          {{ group.section }}
-        </h2>
+          Engine priority order: earlier engines claim eligible turns first. The browser
+          engine runs in this tab when its session is active; the server engine is the
+          fallback.
+        </p>
         <p
           v-if="group.section === 'Server compression'"
           data-compression-admin-note
@@ -57,25 +62,27 @@ const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS)
           :path="def.path"
           :label="def.label"
           :help="def.help"
+          :inline="isSimpleConfigControl(def.control)"
           @reset="form.resetField(def.path)"
         >
           <ConfigFieldControl :form="form" :def="def" :min="def.min" :max="def.max" />
         </ConfigField>
-      </section>
-    </div>
+      </SettingsSectionCard>
+    </SettingsTabPanel>
 
-    <FormFooter
-      class="sticky bottom-0 z-10 shrink-0"
-      :dirty="form.dirty"
-      :saving="form.saving"
-      :save-disabled="form.saveDisabled"
-      save-label="Save compression settings"
-      :error="form.footerError"
-      :conflict="form.conflict"
-      @save="form.save()"
-      @cancel="form.cancel()"
-      @reload="form.reload()"
-      @overwrite="form.overwrite()"
-    />
+    <template #footer>
+      <FormFooter
+        :dirty="form.dirty"
+        :saving="form.saving"
+        :save-disabled="form.saveDisabled"
+        save-label="Save compression settings"
+        :error="form.footerError"
+        :conflict="form.conflict"
+        @save="form.save()"
+        @cancel="form.cancel()"
+        @reload="form.reload()"
+        @overwrite="form.overwrite()"
+      />
+    </template>
   </ConfigFormShell>
 </template>

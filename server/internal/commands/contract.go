@@ -43,7 +43,10 @@ type Result struct {
 
 // ReplyContext carries the generated message's owner/target identity for
 // command macros and scoped writes. The user row is represented as "user".
+// RowID is the committed row of that message; it is empty when the output was
+// suppressed and no row was committed.
 type ReplyContext struct {
+	RowID         string   `json:"row_id,omitempty"`
 	OwnerKind     string   `json:"owner_kind,omitempty"`
 	OwnerMember   string   `json:"owner_member,omitempty"`
 	TargetKind    string   `json:"target_kind,omitempty"`

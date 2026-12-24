@@ -831,6 +831,37 @@ describe('TurnCard wrapper landmarks', () => {
   });
 });
 
+describe('TurnMessage variant swipe', () => {
+  const group = { stage: 'main', rowIds: ['row-swipe'], candidates: ['a', 'b'], selectedIndex: 1 };
+  const info = { group, rowIds: group.rowIds, candidates: group.candidates, index: 1, total: 2 };
+  const row = makeRow({ id: 'row-swipe', position: 2 });
+
+  afterEach(() => {
+    delete h_mocks.chat.canSwipeVariant;
+    delete h_mocks.chat.swipeVariant;
+  });
+
+  it('generates a new variant from the last one and reports a failure inline', async () => {
+    h_mocks.chat.canSwipeVariant = () => true;
+    h_mocks.chat.swipeVariant = vi.fn(async () => ({ ok: false, reason: 'Server busy' }));
+    const { child } = mountInAppReactive(TurnMessage, { row, variantInfo: info });
+    await flushPromises();
+    await child.find('button[aria-label="Generate new variant"]').trigger('click');
+    await flushPromises();
+    expect(h_mocks.chat.swipeVariant).toHaveBeenCalledWith('row-swipe');
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    expect(child.text()).toContain('Server busy');
+  });
+
+  it('keeps Next disabled at the last variant when a swipe is not allowed', async () => {
+    h_mocks.chat.canSwipeVariant = () => false;
+    const { child } = mountInAppReactive(TurnMessage, { row, variantInfo: info });
+    await flushPromises();
+    const next = child.find('button[aria-label="Next variant"]');
+    expect(next.attributes('disabled')).toBeDefined();
+  });
+});
+
 describe('Vendor ChatMessage prop contract and stable parts', () => {
   it('keeps required id/role presentation-only on TurnMessage and binds real row anchors', async () => {
     const row = makeRow({

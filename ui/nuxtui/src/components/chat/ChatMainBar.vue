@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Chat-level controls rendered inside the single AppTopBar `#chat` slot (the
-// top bar IS the Main Bar on `/chat/:id`): chat menu (Search, Branch, Chat
+// top bar IS the Main Bar on `/chat/:id`): chat menu (New chat, Rename, Search, Branch, Chat
 // settings, Context/Inspect, Delete), panel toggles, Close chat, and the chat
 // name + Universe / Scenario label. No own bar, brand, global menu, or
 // duplicate chat header.
@@ -12,7 +12,8 @@ import type { DropdownMenuItem } from '@nuxt/ui/components/DropdownMenu.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import { icons } from '@/design/icons';
-import { openChatSettings } from '@/surfaces';
+import ChatRenameDialog from '@/components/chat/ChatRenameDialog.vue';
+import { openChatSettings, openNewChat } from '@/surfaces';
 import {
   useChatStore,
   useChatWorkspaceStore,
@@ -136,6 +137,8 @@ async function branchFromLatest(): Promise<void> {
     // Navigation aborted; the branch itself was created.
   }
 }
+
+const renameOpen = ref(false);
 
 const deleteOpen = ref(false);
 const deleteBusy = ref(false);
@@ -266,6 +269,22 @@ const chatMenuItems = computed<DropdownMenuItem[]>(() => {
   const id = chatId.value;
   const branchReason = branchDisabledReason.value;
   return [
+    {
+      label: 'New chat',
+      icon: icons.plus,
+      onSelect: () => {
+        openNewChat();
+      },
+    },
+    {
+      label: 'Rename',
+      icon: icons.pencil,
+      disabled: !id,
+      onSelect: () => {
+        renameOpen.value = true;
+      },
+    },
+    { type: 'separator' },
     {
       label: 'Search',
       icon: icons.search,
@@ -409,6 +428,13 @@ onBeforeUnmount(() => {
         {{ contextLabel }}
       </span>
     </div>
+
+    <ChatRenameDialog
+      v-model:open="renameOpen"
+      :chat-id="chatId"
+      :name="deleteName"
+      :revision="deleteRevision"
+    />
 
     <ConfirmDialog
       :open="deleteOpen"

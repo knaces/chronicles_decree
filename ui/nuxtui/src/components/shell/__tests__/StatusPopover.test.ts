@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/stores', async () => {
   const { reactive } = await import('vue');
-  const health = reactive({ isOnline: true, syncState: 'synced' });
+  const health = reactive({ isOnline: true, syncState: 'authenticated' });
   const jobs = reactive({ activeCount: 2 });
   const session = reactive({ requireStepUp: vi.fn(async () => true) });
   const ui = reactive({
@@ -84,6 +84,8 @@ beforeEach(() => {
   document.body.innerHTML = '';
   mocks.route = reactive({ name: 'chat' });
   mocks.workspace.activeChatId = 'c1';
+  mocks.health.isOnline = true;
+  mocks.health.syncState = 'authenticated';
   mocks.session.requireStepUp.mockResolvedValue(true);
   mocks.ui.retryFailedWrite.mockResolvedValue(true);
   mocks.ui.discardFailedWrite.mockResolvedValue(true);
@@ -199,5 +201,83 @@ describe('StatusPopover activity opener', () => {
       surfaceId: 'chat.activity',
     });
     noChatApp.unmount();
+  });
+});
+
+describe('StatusPopover live trigger state', () => {
+  function mountTrigger() {
+    return mount(UApp, {
+      props: { toaster: null },
+      slots: { default: () => h(StatusPopover) },
+      attachTo: document.body,
+    });
+  }
+
+  it('shows the healthy state on the trigger without opening the popover', async () => {
+    mocks.health.isOnline = true;
+    mocks.health.syncState = 'authenticated';
+    mocks.ui.failedOutboxRows = [];
+    const app = mountTrigger();
+    await flushPromises();
+
+    const trigger = app.find('[data-status-trigger]');
+    expect(trigger.exists()).toBe(true);
+    expect(trigger.attributes('aria-label')).toContain('online');
+    const indicator = trigger.find('[data-status-indicator]');
+    expect(indicator.exists()).toBe(true);
+    expect(indicator.attributes('data-status-state')).toBe('healthy');
+    app.unmount();
+  });
+
+  it('degrades on failed writes and errors on offline, live from the health store', async () => {
+    mocks.health.isOnline = true;
+    mocks.health.syncState = 'authenticated';
+    mocks.ui.failedOutboxRows = [
+      { seq: 9, path: 'chats.c1', error: { code: 'conflict', message: 'Revision conflict' } },
+    ];
+    const app = mountTrigger();
+    await flushPromises();
+
+    let trigger = app.find('[data-status-trigger]');
+    expect(trigger.find('[data-status-indicator]').attributes('data-status-state')).toBe(
+      'degraded',
+    );
+    expect(trigger.attributes('aria-label')).toContain('1 failed write');
+
+    mocks.ui.failedOutboxRows = [];
+    mocks.health.isOnline = false;
+    await flushPromises();
+    await app.vm.$nextTick();
+
+    trigger = app.find('[data-status-trigger]');
+    expect(trigger.find('[data-status-indicator]').attributes('data-status-state')).toBe(
+      'offline',
+    );
+    expect(trigger.attributes('aria-label')).toContain('offline');
+    app.unmount();
+
+    mocks.health.isOnline = true;
+    mocks.health.syncState = 'authenticated';
+  });
+
+  it('renders the sync error state red instead of degraded', async () => {
+    mocks.health.isOnline = true;
+    mocks.health.syncState = 'error';
+    mocks.ui.failedOutboxRows = [];
+    const app = mountTrigger();
+    await flushPromises();
+
+    const trigger = app.find('[data-status-trigger]');
+    const indicator = trigger.find('[data-status-indicator]');
+    expect(indicator.attributes('data-status-state')).toBe('error');
+    expect(indicator.classes()).toContain('bg-error');
+    expect(trigger.attributes('aria-label')).toContain('sync error');
+
+    mocks.health.syncState = 'authenticated';
+    await flushPromises();
+    expect(
+      app.find('[data-status-trigger] [data-status-indicator]').attributes('data-status-state'),
+    ).toBe('healthy');
+    app.unmount();
   });
 });

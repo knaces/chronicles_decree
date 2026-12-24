@@ -32,21 +32,4 @@ describe('touch-target recipe', () => {
     );
   });
 
-  it('aligns separator hit-slop with narrow/coarse widening and leaves visual thickness to the consumer', () => {
-    expect(themeCss).toMatch(
-      /\.hit-slop-separator::before\s*\{\s*content:\s*"";\s*position:\s*absolute;\s*inset-block:\s*0;\s*inset-inline:\s*-0\.75rem;\s*\}/,
-    );
-    expect(themeCss).toMatch(
-      /\.hit-slop-separator\[aria-orientation="horizontal"\]::before\s*\{\s*inset-block:\s*-0\.75rem;\s*inset-inline:\s*0;\s*\}/,
-    );
-    const scoped = themeCss.slice(themeCss.indexOf(scopeQuery));
-    expect(scoped).toMatch(
-      /\.hit-slop-separator::before\s*\{\s*inset-inline:\s*-1\.25rem;\s*\}/,
-    );
-    expect(scoped).toMatch(
-      /\.hit-slop-separator\[aria-orientation="horizontal"\]::before\s*\{\s*inset-block:\s*-1\.25rem;\s*inset-inline:\s*0;\s*\}/,
-    );
-    const separatorRule = themeCss.match(/\.hit-slop-separator::before\s*\{([^}]*)\}/)?.[1] ?? '';
-    expect(separatorRule).not.toMatch(/\b(?:width|height|border)\b/);
-  });
 });

@@ -248,7 +248,6 @@ describe('CommandPaletteDialog registry-derived groups', () => {
     );
     const settingsItems = groups.get('Settings') ?? [];
     for (const label of [
-      'Appearance',
       'Scroll',
       'Compression',
       'Regex',

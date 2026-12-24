@@ -314,7 +314,7 @@ function memberIds(wrapper: VueWrapper): Array<string | undefined> {
 }
 
 function saveButton(wrapper: VueWrapper) {
-  return wrapper.find('[data-party-save]');
+  return wrapper.find('[data-footer-save]');
 }
 
 async function clickSave(wrapper: VueWrapper): Promise<void> {
@@ -338,10 +338,12 @@ describe('PartyPanel', () => {
       'Party settings',
     ]);
     expect(wrapper.find('[data-party-user]').exists()).toBe(true);
+    expect(wrapper.find('[data-party-user] [data-slot="root"]').exists()).toBe(true);
     expect((wrapper.find('[data-party-user-name]').element as HTMLInputElement).value).toBe('Alex');
 
     const cards = memberCards(wrapper);
     expect(cards).toHaveLength(2);
+    expect(cards[0]!.find('[data-slot="root"]').exists()).toBe(true);
     expect(cards[0]!.find('[data-party-avatar]').text()).toBe('MI');
     expect(cards[0]!.find('[data-party-member-role]').text()).toBe('Mira');
     expect(cards[0]!.findAll('[data-party-trigger-token]')).toHaveLength(1);
@@ -380,7 +382,7 @@ describe('PartyPanel', () => {
     expect(wrapper.find('[data-party-footer]').exists()).toBe(true);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
     expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
-    expect(wrapper.find('[data-party-cancel]').exists()).toBe(false);
+    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
 
     // Server-unsupported rows (connection-level max_window) and a Party tab
     // inside the panel are absent.
@@ -438,7 +440,7 @@ describe('PartyPanel', () => {
     await click(wrapper, '[data-party-member-down]', 0);
     expect(memberIds(wrapper)).toEqual(['2', '1']);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
-    expect(wrapper.find('[data-party-cancel]').exists()).toBe(true);
+    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(true);
 
     // Moving back restores order; canonical dirty clears.
     await click(wrapper, '[data-party-member-up]', 1);
@@ -450,10 +452,10 @@ describe('PartyPanel', () => {
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('true');
     expect(mocks.chat.updateParty).not.toHaveBeenCalled();
 
-    await click(wrapper, '[data-party-cancel]');
+    await click(wrapper, '[data-footer-cancel]');
     expect(memberIds(wrapper)).toEqual(['1', '2']);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
-    expect(wrapper.find('[data-party-cancel]').exists()).toBe(false);
+    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
     expect(mocks.chat.updateParty).not.toHaveBeenCalled();
   });
 
@@ -544,7 +546,7 @@ describe('PartyPanel', () => {
     // Server echo adopted: clean state, Cancel gone, next save uses the new revision.
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
     expect(saveButton(wrapper).attributes('disabled')).toBeDefined();
-    expect(wrapper.find('[data-party-cancel]').exists()).toBe(false);
+    expect(wrapper.find('[data-footer-cancel]').exists()).toBe(false);
 
     await setInput(wrapper, '[data-party-member-name]', 'Mira Prime II', 0);
     await clickSave(wrapper);
@@ -743,7 +745,7 @@ describe('PartyPanel', () => {
     expect(saveButton(wrapper).attributes('disabled')).toBeUndefined();
 
     // Cancel reverts to the echoed server baseline (First edit), not the pre-save baseline.
-    await click(wrapper, '[data-party-cancel]');
+    await click(wrapper, '[data-footer-cancel]');
     expect((memberCards(wrapper)[0]!.find('[data-party-member-name]').element as HTMLInputElement).value).toBe(
       'First edit',
     );
@@ -944,7 +946,7 @@ describe('PartyPanel', () => {
     );
 
     // Cancel discards the failed settings edit against the adopted party echo.
-    await click(wrapper, '[data-party-cancel]');
+    await click(wrapper, '[data-footer-cancel]');
     expect(switchState(wrapper, 'data-party-settings-enabled')).toBe(true);
     expect(saveButton(wrapper).attributes('data-dirty')).toBe('false');
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
@@ -1166,7 +1168,7 @@ describe('PartyPanel', () => {
     await flush();
     expect(wrapper.find('[data-party-loading]').exists()).toBe(true);
     expect(wrapper.find('[data-party-loading]').attributes('aria-busy')).toBe('true');
-    expect(wrapper.find('[data-party-save]').exists()).toBe(false);
+    expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
     expect(mocks.chat.loadParty).toHaveBeenCalledWith('c1');
     wrapper.unmount();
 
@@ -1206,7 +1208,7 @@ describe('PartyPanel', () => {
     expect(errorAlert.text()).toContain('Load failed');
     expect(errorAlert.text()).toContain('Request ID: req-1');
     expect(errorAlert.text()).toContain('Code: internal');
-    expect(wrapper.find('[data-party-save]').exists()).toBe(false);
+    expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
     const retry = errorAlert.findAll('button').find((button) => button.text() === 'Reload');
     expect(retry).toBeDefined();
     mocks.chat.loadParty.mockResolvedValue(makeParty());
@@ -1215,7 +1217,7 @@ describe('PartyPanel', () => {
     expect(mocks.chat.loadParty).toHaveBeenCalledTimes(2);
     expect(mocks.chat.resyncChat).toHaveBeenCalledTimes(1);
     expect(wrapper.find('[data-party-error]').exists()).toBe(false);
-    expect(wrapper.find('[data-party-save]').exists()).toBe(true);
+    expect(wrapper.find('[data-footer-save]').exists()).toBe(true);
     wrapper.unmount();
 
     // No chat context/id.
@@ -1227,7 +1229,7 @@ describe('PartyPanel', () => {
     expect(unavailable.text()).toContain('Party unavailable');
     expect(unavailable.text()).toContain('No chat is selected');
     expect(mocks.chat.loadParty).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-party-save]').exists()).toBe(false);
+    expect(wrapper.find('[data-footer-save]').exists()).toBe(false);
   });
 
   it('reloads and resets drafts when context chat changes and when active chat changes', async () => {
@@ -1319,12 +1321,12 @@ describe('PartyPanel', () => {
 
     const target = wrapper.find('[data-panel-footer-target]');
     expect(target.find('[data-party-footer]').exists()).toBe(true);
-    expect(target.find('[data-party-save]').exists()).toBe(true);
+    expect(target.find('[data-footer-save]').exists()).toBe(true);
     expect(wrapper.find('[data-party-scroll-body] [data-party-footer]').exists()).toBe(false);
 
     await setInput(wrapper, '[data-party-user-name]', 'Teleported');
-    expect(target.find('[data-party-save]').attributes('data-dirty')).toBe('true');
-    await target.find('[data-party-save]').trigger('click');
+    expect(target.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
+    await target.find('[data-footer-save]').trigger('click');
     await flush();
     expect(mocks.chat.updateParty).toHaveBeenCalledTimes(1);
 
@@ -1334,6 +1336,6 @@ describe('PartyPanel', () => {
 
     active.value = true;
     await flush();
-    expect(target.find('[data-party-save]').exists()).toBe(true);
+    expect(target.find('[data-footer-save]').exists()).toBe(true);
   });
 });

@@ -7,6 +7,7 @@
 // quick-replies collection list pane (complete `{ids}` permutation, no CAS).
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
@@ -307,11 +308,13 @@ function requestDelete(): void {
     </template>
 
     <template v-slot:default>
-      <form
+      <UCard
+        as="form"
         v-if="value"
         data-quickreply-editor
         :data-quickreply-id="entityId"
         class="flex min-w-0 flex-col gap-3"
+        :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         novalidate
         @submit.prevent="handleSave"
       >
@@ -340,7 +343,7 @@ function requestDelete(): void {
             :model-value="value.shortcut"
             
             placeholder="/shortcut"
-            class="w-full sm:w-64"
+            class="w-full max-w-64"
             @update:model-value="setShortcut"
           />
         </UFormField>
@@ -386,7 +389,7 @@ function requestDelete(): void {
             :model-value="value.category"
             
             placeholder="Category"
-            class="w-full sm:w-64"
+            class="w-full max-w-64"
             @update:model-value="setCategory"
           />
         </UFormField>
@@ -407,7 +410,7 @@ function requestDelete(): void {
               data-quickreply-created-by
               :model-value="value.created_by"
               
-              class="w-full sm:w-48"
+              class="w-full max-w-48"
               @update:model-value="setCreatedBy"
             />
           </UFormField>
@@ -416,12 +419,12 @@ function requestDelete(): void {
               data-quickreply-version
               :model-value="value.version"
               
-              class="w-full sm:w-36"
+              class="w-full max-w-36"
               @update:model-value="setVersion"
             />
           </UFormField>
         </div>
-      </form>
+      </UCard>
     </template>
   </EntityEditorShell>
 

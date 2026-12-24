@@ -4,7 +4,8 @@
 // during boot, which renders an explicit absent state instead of guesses.
 import { computed } from 'vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
-import UCard from '@nuxt/ui/components/Card.vue';
+import SettingsSectionCard from './SettingsSectionCard.vue';
+import SettingsTabPanel from './SettingsTabPanel.vue';
 import { APP_NAME } from '@/app/menus';
 import { useSessionStore } from '@/stores';
 
@@ -28,15 +29,8 @@ const featureRows = computed(() => {
 </script>
 
 <template>
-  <div
-    data-settings-about
-    class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4"
-  >
-    <UCard data-about-application class="shrink-0">
-      <template #header>
-        <h2 class="m-0 text-base font-semibold text-highlighted">Application</h2>
-      </template>
-
+  <SettingsTabPanel data-settings-about>
+    <SettingsSectionCard title="Application" data-about-application>
       <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
         <dt class="text-muted">Application</dt>
         <dd data-about-app-name class="m-0 break-words text-default">{{ APP_NAME }}</dd>
@@ -49,13 +43,9 @@ const featureRows = computed(() => {
           {{ capabilities?.api_version ?? 'n/a' }}
         </dd>
       </dl>
-    </UCard>
+    </SettingsSectionCard>
 
-    <UCard data-about-capabilities class="shrink-0">
-      <template #header>
-        <h2 class="m-0 text-base font-semibold text-highlighted">Capabilities</h2>
-      </template>
-
+    <SettingsSectionCard title="Capabilities" data-about-capabilities>
       <div class="flex flex-col gap-2">
         <p v-if="!capabilities" data-about-unavailable class="m-0 text-sm text-muted">
           Capabilities have not been reported by the server yet.
@@ -77,6 +67,6 @@ const featureRows = computed(() => {
           </li>
         </ul>
       </div>
-    </UCard>
-  </div>
+    </SettingsSectionCard>
+  </SettingsTabPanel>
 </template>

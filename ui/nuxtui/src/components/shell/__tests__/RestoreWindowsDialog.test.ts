@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h } from 'vue';
+import { defineComponent, h, provide, ref } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
-import { closeOverlay, openOverlay, overlayState } from '@/surfaces/overlay';
+import { closeOverlay, openOverlay } from '@/surfaces/overlay';
+import { OVERLAY_DIALOG_FOOTER_KEY } from '@/composables/overlay-dialog-footer';
 
 const mocks = vi.hoisted(() => ({
   ui: null as any,
@@ -43,6 +44,25 @@ function mountDialog() {
       default: () =>
         h(RestoreWindowsDialog, { context: { surfaceId: 'app.restore-windows' } }),
     },
+    attachTo: document.body,
+  });
+}
+
+function mountDialogWithFooterTarget() {
+  const target = ref<HTMLElement | null>(null);
+  const Host = defineComponent({
+    setup() {
+      provide(OVERLAY_DIALOG_FOOTER_KEY, { target, busy: ref(false) });
+      return () =>
+        h('div', [
+          h(RestoreWindowsDialog, { context: { surfaceId: 'app.restore-windows' } }),
+          h('div', { ref: target, 'data-restore-footer-target': '' }),
+        ]);
+    },
+  });
+  return mount(UApp, {
+    props: { toaster: null },
+    slots: { default: () => h(Host) },
     attachTo: document.body,
   });
 }
@@ -260,7 +280,7 @@ describe('RestoreWindowsDialog', () => {
     expect(document.body.querySelectorAll('[data-restore-window-row]')).toHaveLength(2);
   });
 
-  it('restores every record through restoreWindows and closes via the overlay state', async () => {
+  it('restores every record through restoreWindows and leaves dismissal to the host', async () => {
     mocks.ui.openWindows = [
       record({ surface: 'chat.party', instanceKey: 'chat:c1', context: { chat: 'c1' } }),
       record({ surface: 'chat.context', instanceKey: 'chat:c2', context: { chat: 'c2' } }),
@@ -275,9 +295,21 @@ describe('RestoreWindowsDialog', () => {
     expect(mocks.restoreWindows).toHaveBeenCalledTimes(1);
     expect(mocks.openSurfaceWindow).not.toHaveBeenCalled();
 
-    const close = body('[data-restore-close]') as HTMLButtonElement | null;
-    expect(close).not.toBeNull();
-    close?.click();
-    expect(overlayState.value).toBeNull();
+    expect(body('[data-restore-close]')).toBeNull();
+  });
+
+  it('pins Restore actions into the overlay footer target when hosted', async () => {
+    mocks.ui.openWindows = [
+      record({ surface: 'chat.party', instanceKey: 'chat:c1', context: { chat: 'c1' } }),
+    ];
+    openOverlay('app.restore-windows', { surfaceId: 'app.restore-windows' });
+    mountDialogWithFooterTarget();
+    await settle();
+
+    const target = body('[data-restore-footer-target]');
+    expect(target).not.toBeNull();
+    expect(target?.querySelector('[data-restore-all]')).not.toBeNull();
+    expect(target?.querySelector('[data-restore-close]')).toBeNull();
+    expect(body('[data-restore-windows] [data-restore-all]')).toBeNull();
   });
 });

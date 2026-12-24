@@ -38,6 +38,20 @@ export function appendMissingOptionIds(
   }
 }
 
+/** Single-line controls that render as compact one-line option rows. */
+const SIMPLE_CONFIG_CONTROLS: ReadonlySet<string> = new Set([
+  'string',
+  'select',
+  'boolean',
+  'integer',
+  'number',
+]);
+
+/** True for simple single-value controls (vs grouped/text/list controls). */
+export function isSimpleConfigControl(control: string): boolean {
+  return SIMPLE_CONFIG_CONTROLS.has(control);
+}
+
 /** Pretty-print a sparse config draft for an Advanced JSON textarea. */
 export function formatConfigDraftJson(value: Record<string, unknown>): string {
   try {

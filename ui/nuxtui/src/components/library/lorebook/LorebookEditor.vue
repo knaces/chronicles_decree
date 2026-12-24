@@ -279,7 +279,7 @@ async function onCancelEntry(): Promise<void> {
           ref="detailEl"
           data-lorebook-narrow-detail
           tabindex="-1"
-          class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col bg-default"
+          class="relative z-10 col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col bg-default"
         >
           <div class="flex shrink-0 items-center gap-2 border-b border-default px-2 py-1">
             <UButton
@@ -317,6 +317,7 @@ async function onCancelEntry(): Promise<void> {
           :load-error="loadError"
           :reload-book="reloadBook"
           :bulk-delete-cap="bulkDeleteCap"
+          full-width
           @select="onSelectEntry"
           @edit-book="openBookDialog"
         />

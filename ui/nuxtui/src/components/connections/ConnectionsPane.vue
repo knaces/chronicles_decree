@@ -17,6 +17,7 @@ import { useListLoadState } from '@/composables/list-load-state';
 import { icons } from '@/design/icons';
 import {
   apiDisplayName,
+  effectiveConcurrency,
   filterConnections,
   groupConnectionsByCache,
   useConnectionsStore,
@@ -165,7 +166,14 @@ function rowMeta(item: unknown): string {
   const model = connection.model.trim() || 'No model';
   const type = connection.type.trim() || 'unknown type';
   const cache = connection.cache_identity?.trim() || 'unassigned';
-  return `${model} - ${type} - API: ${apiLabel} - Cache: ${cache}`;
+  const parts = [model, type, `API: ${apiLabel}`];
+  const effective = effectiveConcurrency(
+    api?.max_concurrency ?? null,
+    connection.max_concurrency ?? null,
+  );
+  if (effective.value !== null) parts.push(`effective concurrency ${effective.value}`);
+  parts.push(`Cache: ${cache}`);
+  return parts.join(' - ');
 }
 
 function rowAccessible(item: unknown): string {

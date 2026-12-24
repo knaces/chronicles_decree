@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Chats home (`/`): header context count + primary New chat CTA; body toolbar
 // (client search + local sort only, contract has no server sort), loading
-// skeleton rows, inline error + Retry, text-only empty/no-match states, and a
+// skeleton rows, inline error + Retry, guided first-run empty state, no-match
+// state, and a
 // vendor UTable list with row open and overflow Delete -> ConfirmDialog.
 // Below the md breakpoint the table drops the ID/Updated columns (updated
 // stays visible under the name) and the skeleton matches that geometry.
@@ -17,7 +18,11 @@ import USelect from '@nuxt/ui/components/Select.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import UTable from '@nuxt/ui/components/Table.vue';
 import type { TableColumn, TableRow } from '@nuxt/ui/components/Table.vue';
-import AppContainer from '@/components/container/AppContainer.vue';
+import UEmpty from '@nuxt/ui/components/Empty.vue';
+import UPage from '@nuxt/ui/components/Page.vue';
+import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
+import UPageBody from '@nuxt/ui/components/PageBody.vue';
+import FirstRunGuide from '@/components/chat/FirstRunGuide.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
@@ -218,96 +223,96 @@ onMounted(() => {
 </script>
 
 <template>
-  <AppContainer data-view="chats" variant="page" title="Chats">
-    <template #context>{{ chatCountLabel }}</template>
-    <template #actions>
-      <UButton
-        :icon="icons.plus"
-        label="New chat"
-        size="sm"
-        class="min-h-11"
-        @click="openNewChat"
-      />
-    </template>
-    <template #body>
-      <div data-chats-body class="flex min-w-0 flex-col gap-3 p-3 sm:p-4">
-        <div data-chats-toolbar class="flex min-w-0 flex-wrap items-center gap-2">
-          <UInput
-            v-model="search"
-            :icon="icons.search"
-            placeholder="Search chats by name or #id"
-            aria-label="Search chats"
-            :ui="{ base: 'touch-target' }"
-            class="w-full min-w-0 sm:w-auto sm:min-w-48 sm:flex-1"
+  <UPage data-view="chats">
+    <UPageHeader title="Chats" :description="chatCountLabel" :as="{ title: 'h1' }">
+      <template #links>
+        <UButton
+          :icon="icons.plus"
+          label="New chat"
+          size="sm"
+          class="min-h-11"
+          @click="openNewChat"
+        />
+      </template>
+    </UPageHeader>
+    <UPageBody data-chats-body class="overflow-y-auto gap-3 p-3 sm:p-4">
+      <div data-chats-toolbar class="flex min-w-0 flex-wrap items-center gap-2">
+        <UInput
+          v-model="search"
+          :icon="icons.search"
+          placeholder="Search chats by name or #id"
+          aria-label="Search chats"
+          :ui="{ base: 'touch-target' }"
+          class="w-full min-w-0 sm:w-auto sm:min-w-48 sm:flex-1"
+        />
+        <USelect
+          v-model="sort"
+          :items="SORT_OPTIONS"
+          aria-label="Sort chats"
+          class="w-full sm:w-48"
+        />
+      </div>
+
+      <UAlert
+        v-if="listError"
+        color="error"
+        variant="subtle"
+        :title="listError"
+        :description="listErrorMeta"
+        role="alert"
+        data-chats-error
+      >
+        <template #actions>
+          <UButton
+            label="Retry"
+            size="xs"
+            color="neutral"
+            variant="outline"
+            class="min-h-11 min-w-11"
+            :loading="chats.loading && !listError"
+            @click="refreshChats"
           />
-          <USelect
-            v-model="sort"
-            :items="SORT_OPTIONS"
-            aria-label="Sort chats"
-            class="w-full sm:w-48"
-          />
-        </div>
-
-        <UAlert
-          v-if="listError"
-          color="error"
-          variant="subtle"
-          :title="listError"
-          :description="listErrorMeta"
-          role="alert"
-          data-chats-error
-        >
-          <template #actions>
-            <UButton
-              label="Retry"
-              size="xs"
-              color="neutral"
-              variant="outline"
-              class="min-h-11 min-w-11"
-              :loading="chats.loading && !listError"
-              @click="refreshChats"
-            />
-          </template>
-        </UAlert>
-
-        <UAlert v-if="navError" color="error" variant="subtle" :title="navError" role="alert" />
-
-        <div
-          v-if="loadingChats"
-          data-chats-loading
-          role="status"
-          aria-busy="true"
-          aria-live="polite"
-          aria-label="Loading chats"
-          class="w-full min-w-0 overflow-hidden rounded-md border border-default"
-        >
-          <span class="sr-only">Loading chats...</span>
-          <div
-            v-for="n in 4"
-            :key="n"
-            class="flex min-w-0 items-center gap-2 border-b border-default px-3 py-2.5 last:border-b-0 sm:gap-4 sm:px-4 sm:py-4"
-          >
-            <div class="flex min-w-0 flex-1 flex-col gap-1">
-              <USkeleton class="h-4 w-2/5 max-w-full" />
-              <USkeleton class="h-3 w-1/4 max-w-full md:hidden" />
-            </div>
-            <div class="hidden w-20 shrink-0 md:block" data-chats-skeleton-id>
-              <USkeleton class="h-4 w-16 max-w-full" />
-            </div>
-            <div class="hidden w-36 shrink-0 md:block" data-chats-skeleton-updated>
-              <USkeleton class="h-4 w-28 max-w-full" />
-            </div>
-            <div class="w-11 shrink-0"><USkeleton class="h-11 w-11 rounded-md" /></div>
-          </div>
-        </div>
-
-        <template v-else-if="!hasChats">
-          <p v-if="!listError" class="py-10 text-center text-sm text-muted">No chats yet.</p>
         </template>
+      </UAlert>
 
-        <template v-else-if="!hasMatches">
-          <div class="flex flex-col items-center gap-2 py-10 text-center">
-            <p class="text-sm text-muted">No chats match "{{ search }}".</p>
+      <UAlert v-if="navError" color="error" variant="subtle" :title="navError" role="alert" />
+
+      <div
+        v-if="loadingChats"
+        data-chats-loading
+        role="status"
+        aria-busy="true"
+        aria-live="polite"
+        aria-label="Loading chats"
+        class="w-full min-w-0 overflow-hidden rounded-md border border-default"
+      >
+        <span class="sr-only">Loading chats...</span>
+        <div
+          v-for="n in 4"
+          :key="n"
+          class="flex min-w-0 items-center gap-2 border-b border-default px-3 py-2.5 last:border-b-0 sm:gap-4 sm:px-4 sm:py-4"
+        >
+          <div class="flex min-w-0 flex-1 flex-col gap-1">
+            <USkeleton class="h-4 w-2/5 max-w-full" />
+            <USkeleton class="h-3 w-1/4 max-w-full md:hidden" />
+          </div>
+          <div class="hidden w-20 shrink-0 md:block" data-chats-skeleton-id>
+            <USkeleton class="h-4 w-16 max-w-full" />
+          </div>
+          <div class="hidden w-36 shrink-0 md:block" data-chats-skeleton-updated>
+            <USkeleton class="h-4 w-28 max-w-full" />
+          </div>
+          <div class="w-11 shrink-0"><USkeleton class="h-11 w-11 rounded-md" /></div>
+        </div>
+      </div>
+
+      <template v-else-if="!hasChats">
+        <FirstRunGuide v-if="!listError" />
+      </template>
+
+      <template v-else-if="!hasMatches">
+        <UEmpty variant="naked" :description="`No chats match &quot;${search}&quot;.`">
+          <template #actions>
             <UButton
               label="Clear search"
               size="xs"
@@ -316,55 +321,56 @@ onMounted(() => {
               class="min-h-11 min-w-11"
               @click="clearSearch"
             />
+          </template>
+        </UEmpty>
+      </template>
+
+      <UTable
+        v-else
+        :data="visibleChats"
+        :columns="columns"
+        :on-select="onRowSelect"
+        caption="Chat list"
+        :ui="{ root: 'shrink-0', td: 'whitespace-normal' }"
+      >
+        <template #name-cell="{ row }">
+          <span class="flex min-w-0 flex-col gap-0.5">
+            <span class="break-words font-medium text-highlighted">
+              {{ chatLabel(row.original) }}
+            </span>
+            <span
+              v-if="narrowViewport"
+              data-chats-row-updated
+              class="break-words text-meta text-muted"
+            >
+              {{ formatTimestamp(row.original.updated_at) }}
+            </span>
+          </span>
+        </template>
+        <template #id-cell="{ row }">
+          <span>#{{ row.original.id }}</span>
+        </template>
+        <template #updated-cell="{ row }">
+          <span>{{ formatTimestamp(row.original.updated_at) }}</span>
+        </template>
+        <template #actions-cell="{ row }">
+          <div class="flex justify-end">
+            <UDropdownMenu :items="rowMenuItems(row.original)">
+              <UButton
+                :icon="icons.ellipsis"
+                color="neutral"
+                variant="ghost"
+                square
+                size="sm"
+                class="min-h-11 min-w-11"
+                :aria-label="`Actions for chat #${row.original.id}`"
+              />
+            </UDropdownMenu>
           </div>
         </template>
-
-        <UTable
-          v-else
-          :data="visibleChats"
-          :columns="columns"
-          :on-select="onRowSelect"
-          caption="Chat list"
-        >
-          <template #name-cell="{ row }">
-            <span class="flex min-w-0 flex-col gap-0.5">
-              <span class="break-words font-medium text-highlighted">
-                {{ chatLabel(row.original) }}
-              </span>
-              <span
-                v-if="narrowViewport"
-                data-chats-row-updated
-                class="break-words text-meta text-muted"
-              >
-                {{ formatTimestamp(row.original.updated_at) }}
-              </span>
-            </span>
-          </template>
-          <template #id-cell="{ row }">
-            <span>#{{ row.original.id }}</span>
-          </template>
-          <template #updated-cell="{ row }">
-            <span>{{ formatTimestamp(row.original.updated_at) }}</span>
-          </template>
-          <template #actions-cell="{ row }">
-            <div class="flex justify-end">
-              <UDropdownMenu :items="rowMenuItems(row.original)">
-                <UButton
-                  :icon="icons.ellipsis"
-                  color="neutral"
-                  variant="ghost"
-                  square
-                  size="sm"
-                  class="min-h-11 min-w-11"
-                  :aria-label="`Actions for chat #${row.original.id}`"
-                />
-              </UDropdownMenu>
-            </div>
-          </template>
-        </UTable>
-      </div>
-    </template>
-  </AppContainer>
+      </UTable>
+    </UPageBody>
+  </UPage>
 
   <ConfirmDialog
     :open="pendingDelete !== null"

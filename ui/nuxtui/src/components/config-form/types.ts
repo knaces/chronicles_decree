@@ -10,6 +10,11 @@ export interface ConfigFieldSeed {
 export interface ConfigFieldController {
   readonly saving: boolean;
   hasStoredLeaf(path: string): boolean;
+  /** True whenever a draft leaf is present at the path: any authored leaf
+   * is an override revertible to the inherited effective value, even when
+   * it equals that value. Rows without a draft leaf return false; after a
+   * reset clears the draft leaf this returns false again. */
+  canResetField(path: string): boolean;
   seedFor(path: string): ConfigFieldSeed | null;
   effectiveSummary(path: string): string;
   fieldError(path: string): string;

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -22,9 +23,9 @@ import (
 
 // triggerContextForRows derives deterministic turn counters from committed
 // rows: Any and Round count boundary rows (turns); Universe counts primary
-// scene replies (assistant, normal origin, no member). Seed is fixed at 1 so
-// probability triggers are deterministic per call and Rand stays nil.
-func triggerContextForRows(rows []chat.Row, latestReply string) party.TriggerContext {
+// scene replies (assistant, normal origin, no member). The seed is stable for
+// retries of a chat turn and differs across chats and later turns.
+func triggerContextForRows(chatID string, rows []chat.Row, latestReply string) party.TriggerContext {
 	boundaries := 0
 	primaryReplies := 0
 	for _, row := range rows {
@@ -35,10 +36,16 @@ func triggerContextForRows(rows []chat.Row, latestReply string) party.TriggerCon
 			primaryReplies++
 		}
 	}
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(chatID))
+	seed := h.Sum64() ^ (uint64(boundaries) << 32) ^ uint64(primaryReplies)
+	if seed == 0 {
+		seed = 1
+	}
 	return party.TriggerContext{
 		Counts:      party.TurnCounts{Universe: primaryReplies, Round: boundaries, Any: boundaries},
 		LatestReply: latestReply,
-		Seed:        1,
+		Seed:        int64(seed),
 	}
 }
 
@@ -82,16 +89,17 @@ func memberIDs(members []party.Member) []string {
 
 // phaseCall is one executable party/universe stage call.
 type phaseCall struct {
-	stage        string
-	kind         string // party | universe
-	callKind     CallKind
-	grouped      bool
-	members      []party.Member
-	sticky       bool
-	scopeID      string
-	position     int64
-	slotMemberID string
-	plan         chat.StagePlan
+	stage           string
+	kind            string // party | universe
+	callKind        CallKind
+	grouped         bool
+	members         []party.Member
+	sticky          bool
+	scopeID         string
+	position        int64
+	slotMemberID    string
+	plan            chat.StagePlan
+	presenceChanges map[string]bool
 }
 
 func (r *replyRun) buildPhaseCalls(sel party.Selection, mainPosition int64) []phaseCall {
@@ -343,7 +351,7 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 		} else {
 			latestReply = newestPrimaryReplyText(rows)
 		}
-		selected, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(rows, latestReply))
+		selected, err := r.m.party.Select(r.ctx, r.chatID, triggerContextForRows(r.chatID, rows, latestReply))
 		if err != nil {
 			r.recordAttempt("party", err)
 			return nil
@@ -351,6 +359,15 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 		sel = selected
 		calls = r.buildPhaseCalls(sel, mainPosition)
 		calls = r.filterCallsToRequest(calls, requested)
+	}
+	filteredPresence := filterPresenceSelection(sel, calls).PresenceChanges
+	for i := range calls {
+		calls[i].presenceChanges = map[string]bool{}
+		for _, member := range calls[i].members {
+			if filteredPresence[member.ID] {
+				calls[i].presenceChanges[member.ID] = true
+			}
+		}
 	}
 	r.st.deferredNotice = r.st.deferredNotice || sel.DeferredNotice
 	if len(calls) == 0 {
@@ -369,11 +386,6 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 	if r.ctx.Err() != nil {
 		r.st.canceled = true
 		return context.Canceled
-	}
-	// Presence is persisted only for selected calls after slot reservation
-	// succeeded; filtered/failed slots never persist sticky presence.
-	if err := r.m.party.ApplyPresence(r.ctx, r.chatID, filterPresenceSelection(sel, calls)); err != nil {
-		r.recordAttempt("party", err)
 	}
 	for i := range calls {
 		if r.ctx.Err() != nil {
@@ -571,13 +583,26 @@ type phaseRowPlan struct {
 	reply    commands.ReplyContext
 }
 
+// phasePlanOut is one phase stage's parsed output. suppressed holds sections
+// whose visible text is empty after the final transform: they commit no row and
+// have no presence/last-spoke effects, but their commands still run once.
 type phasePlanOut struct {
 	rows           []phaseRowPlan
+	suppressed     []phaseRowPlan
 	offstage       []string
 	gateFinal      string
 	parseErr       error
 	unmatched      bool
 	unmatchedNames []string
+}
+
+// singleRowOutput plans one parsed section: a row when it has visible text,
+// otherwise a suppressed section.
+func singleRowOutput(row phaseRowPlan) phasePlanOut {
+	if row.input.Text == "" {
+		return phasePlanOut{suppressed: []phaseRowPlan{row}}
+	}
+	return phasePlanOut{rows: []phaseRowPlan{row}, gateFinal: row.input.Text}
 }
 
 func universeReplyContext(memberID string, targetMembers []string) commands.ReplyContext {
@@ -629,9 +654,6 @@ func (r *replyRun) planPhaseOutput(call phaseCall, snap scroll.Snapshot, raw str
 		}
 		out := r.finalTransform(body, engine, target, expand, false)
 		visible := strings.TrimSpace(out.Text)
-		if visible == "" {
-			return phasePlanOut{}
-		}
 		memberID := ""
 		if call.callKind == CallUniverseIndividual && len(call.members) > 0 {
 			memberID = call.members[0].ID
@@ -645,7 +667,7 @@ func (r *replyRun) planPhaseOutput(call phaseCall, snap scroll.Snapshot, raw str
 			bodyText: body, out: out, memberID: memberID,
 			reply: universeReplyContext(memberID, memberIDs(call.members)),
 		}
-		return phasePlanOut{rows: []phaseRowPlan{row}, gateFinal: visible}
+		return singleRowOutput(row)
 	}
 	if call.grouped {
 		return r.planGroupedPartyOutput(call, snap, raw, engine, target, expand)
@@ -699,9 +721,6 @@ func (r *replyRun) planSinglePartyOutput(call phaseCall, snap scroll.Snapshot, r
 	}
 	out := r.finalTransform(body, engine, target, expand, false)
 	visible := strings.TrimSpace(out.Text)
-	if visible == "" {
-		return phasePlanOut{}
-	}
 	author := name
 	if author == "" {
 		author = member.Name
@@ -714,7 +733,7 @@ func (r *replyRun) planSinglePartyOutput(call phaseCall, snap scroll.Snapshot, r
 		bodyText: body, out: out, memberID: member.ID,
 		reply: partyMemberReplyContext(member.ID),
 	}
-	return phasePlanOut{rows: []phaseRowPlan{row}, gateFinal: visible}
+	return singleRowOutput(row)
 }
 
 func (r *replyRun) planGroupedPartyOutput(call phaseCall, snap scroll.Snapshot, raw string, engine *regex.Engine, target string, expand func(string) string) phasePlanOut {
@@ -766,9 +785,6 @@ func (r *replyRun) planGroupedPartyOutput(call phaseCall, snap scroll.Snapshot, 
 		}
 		transformed := r.finalTransform(body, engine, target, expand, false)
 		visible := strings.TrimSpace(transformed.Text)
-		if visible == "" {
-			continue
-		}
 		author := memberDisplayName(snap, member)
 		if author == "" {
 			author = ms.Name
@@ -780,6 +796,10 @@ func (r *replyRun) planGroupedPartyOutput(call phaseCall, snap scroll.Snapshot, 
 			},
 			bodyText: body, out: transformed, memberID: member.ID,
 			reply: partyMemberReplyContext(member.ID),
+		}
+		if visible == "" {
+			out.suppressed = append(out.suppressed, row)
+			continue
 		}
 		out.rows = append(out.rows, row)
 		visibleTexts = append(visibleTexts, visible)
@@ -800,15 +820,17 @@ func (r *replyRun) planGroupedPartyOutput(call phaseCall, snap scroll.Snapshot, 
 		body := strings.Join(parts, "\n\n")
 		transformed := r.finalTransform(body, engine, target, expand, false)
 		visible := strings.TrimSpace(transformed.Text)
-		if visible != "" {
-			row := phaseRowPlan{
-				input: chat.StageCommitInput{
-					Text: visible, Role: "assistant", Author: "", MemberID: "",
-					Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
-				},
-				bodyText: body, out: transformed, memberID: "",
-				reply: partyGenericReplyContext(),
-			}
+		row := phaseRowPlan{
+			input: chat.StageCommitInput{
+				Text: visible, Role: "assistant", Author: "", MemberID: "",
+				Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
+			},
+			bodyText: body, out: transformed, memberID: "",
+			reply: partyGenericReplyContext(),
+		}
+		if visible == "" {
+			out.suppressed = append(out.suppressed, row)
+		} else {
 			out.rows = append(out.rows, row)
 			visibleTexts = append(visibleTexts, visible)
 		}
@@ -827,9 +849,6 @@ func (r *replyRun) groupedUntaggedOutput(call phaseCall, snap scroll.Snapshot, b
 		}
 		out := r.finalTransform(body, engine, target, expand, false)
 		visible := strings.TrimSpace(out.Text)
-		if visible == "" {
-			return phasePlanOut{}
-		}
 		author := memberDisplayName(snap, member)
 		if author == "" {
 			author = member.Name
@@ -842,25 +861,20 @@ func (r *replyRun) groupedUntaggedOutput(call phaseCall, snap scroll.Snapshot, b
 			bodyText: body, out: out, memberID: member.ID,
 			reply: partyMemberReplyContext(member.ID),
 		}
-		return phasePlanOut{rows: []phaseRowPlan{row}, gateFinal: visible}
+		return singleRowOutput(row)
 	}
 	// Multiple selected members with untagged output: never fabricate a
 	// speaker or drop silently; one generic party row plus attempt error.
-	planOut := phasePlanOut{unmatched: true}
 	out := r.finalTransform(body, engine, target, expand, false)
-	visible := strings.TrimSpace(out.Text)
-	if visible != "" {
-		row := phaseRowPlan{
-			input: chat.StageCommitInput{
-				Text: visible, Role: "assistant", Author: "", MemberID: "",
-				Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
-			},
-			bodyText: body, out: out, memberID: "",
-			reply: partyGenericReplyContext(),
-		}
-		planOut.rows = []phaseRowPlan{row}
-		planOut.gateFinal = visible
-	}
+	planOut := singleRowOutput(phaseRowPlan{
+		input: chat.StageCommitInput{
+			Text: strings.TrimSpace(out.Text), Role: "assistant", Author: "", MemberID: "",
+			Origin: "party", Meta: chat.RowMeta{Phase: "party", JobID: r.j.jobID()},
+		},
+		bodyText: body, out: out, memberID: "",
+		reply: partyGenericReplyContext(),
+	})
+	planOut.unmatched = true
 	return planOut
 }
 
@@ -954,11 +968,24 @@ func (r *replyRun) applyPhaseSideEffects(call phaseCall, out phasePlanOut, commi
 		return
 	}
 	ctx := r.settleCtx()
+	committedIDs := make(map[string]bool, len(committed))
 	for _, cr := range committed {
 		if strings.TrimSpace(cr.plan.memberID) == "" || cr.plan.input.Origin != "party" {
 			continue
 		}
+		committedIDs[cr.plan.memberID] = true
 		if err := r.m.party.RecordLastSpoke(ctx, r.chatID, cr.plan.memberID, cr.row.TurnOrdinal); err != nil {
+			r.recordAttempt(call.stage, err)
+		}
+	}
+	presence := party.Selection{PresenceChanges: map[string]bool{}}
+	for id, entering := range call.presenceChanges {
+		if entering && committedIDs[id] {
+			presence.PresenceChanges[id] = true
+		}
+	}
+	if len(presence.PresenceChanges) > 0 {
+		if err := r.m.party.ApplyPresence(ctx, r.chatID, presence); err != nil {
 			r.recordAttempt(call.stage, err)
 		}
 	}
@@ -978,9 +1005,16 @@ func (r *replyRun) recordUnmatched(call phaseCall, out phasePlanOut) {
 	r.j.addAttemptError(call.stage, string(apperr.CodeValidation), msg)
 }
 
-func (r *replyRun) postPhaseCommands(call phaseCall, committed []committedPhaseRow) {
+// postPhaseCommands runs the commands of committed rows against their own row,
+// then the commands of suppressed sections with an empty reply row id.
+func (r *replyRun) postPhaseCommands(call phaseCall, committed []committedPhaseRow, suppressed []phaseRowPlan) {
 	for _, cr := range committed {
-		r.postCommit(call.stage, cr.plan.bodyText, cr.plan.out, cr.plan.memberID, false, cr.plan.reply)
+		reply := cr.plan.reply
+		reply.RowID = cr.row.ID
+		r.postCommit(call.stage, cr.plan.bodyText, cr.plan.out, cr.plan.memberID, false, reply)
+	}
+	for _, plan := range suppressed {
+		r.postCommit(call.stage, plan.bodyText, plan.out, plan.memberID, false, plan.reply)
 	}
 }
 
@@ -988,6 +1022,7 @@ func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scr
 	stage := call.stage
 	if res.canceled || r.ctx.Err() != nil {
 		r.st.canceled = true
+		var suppressed []phaseRowPlan
 		if strings.TrimSpace(res.raw) != "" {
 			out := r.planPhaseOutput(call, snap, res.raw, engine, responseTarget, expand)
 			if out.parseErr == nil && len(out.rows) > 0 {
@@ -1006,7 +1041,7 @@ func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scr
 					if res.responseID != "" {
 						r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 					}
-					r.postPhaseCommands(call, rowsCommitted)
+					r.postPhaseCommands(call, rowsCommitted, out.suppressed)
 					return context.Canceled
 				}
 				if firstErr != nil {
@@ -1032,6 +1067,7 @@ func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scr
 			}
 			r.discardPlaceholder(stage)
 			r.j.emitStageTerminal(stage, "remove", "", "")
+			suppressed = out.suppressed
 		} else {
 			gate.FinalSync("")
 			gate.Flush()
@@ -1041,6 +1077,7 @@ func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scr
 		if res.responseID != "" {
 			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 		}
+		r.postPhaseCommands(call, nil, suppressed)
 		return context.Canceled
 	}
 
@@ -1065,7 +1102,7 @@ func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scr
 						r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 					}
 					r.j.addAttemptError(stage, code, msg)
-					r.postPhaseCommands(call, committed)
+					r.postPhaseCommands(call, committed, out.suppressed)
 					return nil
 				}
 			}
@@ -1082,6 +1119,9 @@ func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scr
 			}
 			if res.responseID != "" {
 				r.recordResponse(win, snap, resolved.Scroll, res.responseID)
+			}
+			if len(out.rows) == 0 {
+				r.postPhaseCommands(call, nil, out.suppressed)
 			}
 			return nil
 		}
@@ -1119,6 +1159,7 @@ func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scr
 		if res.responseID != "" {
 			r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 		}
+		r.postPhaseCommands(call, nil, out.suppressed)
 		return nil
 	}
 	committed, firstErr := r.commitPhaseRows(call, out.rows)
@@ -1148,6 +1189,6 @@ func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scr
 	if res.responseID != "" {
 		r.recordResponse(win, snap, resolved.Scroll, res.responseID)
 	}
-	r.postPhaseCommands(call, committed)
+	r.postPhaseCommands(call, committed, out.suppressed)
 	return nil
 }

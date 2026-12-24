@@ -1,6 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
+import type { Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import ui from '@nuxt/ui/vite';
 import { nuxtUiOptions } from './src/design/theme.ts';
@@ -31,6 +33,44 @@ function resolveAppBuildId(): string {
   return `${version}-${Date.now().toString(36)}`;
 }
 
+// Self-host the ONNX Runtime WASM binaries shipped inside
+// @huggingface/transformers (dist/ort-wasm-*): copied to `ort/` in the
+// build and served from node_modules in dev, so the compression runtime
+// never fetches ORT binaries from a CDN (runtime.ts points
+// env.backends.onnx.wasm.wasmPaths at `<base>ort/`).
+function ortWasmPlugin(): Plugin {
+  const distDir = fileURLToPath(
+    new URL('./node_modules/@huggingface/transformers/dist', import.meta.url),
+  );
+  const wasmFiles = (): string[] =>
+    existsSync(distDir)
+      ? readdirSync(distDir).filter((name) => name.startsWith('ort-wasm-'))
+      : [];
+  return {
+    name: 'chronicles-ort-wasm',
+    configureServer(server) {
+      server.middlewares.use('/ort/', (req, res, next) => {
+        const name = (req.url ?? '').split('?')[0].replace(/^\//, '');
+        if (!name || !wasmFiles().includes(name)) return next();
+        res.setHeader(
+          'Content-Type',
+          name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript',
+        );
+        createReadStream(join(distDir, name)).pipe(res);
+      });
+    },
+    generateBundle() {
+      for (const name of wasmFiles()) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `ort/${name}`,
+          source: readFileSync(join(distDir, name)),
+        });
+      }
+    },
+  };
+}
+
 export default defineConfig(({ command }) => {
   const appBuildId = resolveAppBuildId();
   return {
@@ -42,6 +82,7 @@ export default defineConfig(({ command }) => {
       vue(),
       ui(nuxtUiOptions),
       mockApiPlugin(),
+      ortWasmPlugin(),
     ],
     resolve: {
       alias: {
@@ -54,10 +95,16 @@ export default defineConfig(({ command }) => {
         output: {
           // Vite's worker sub-build defaults to assets/[name]-[hash].js for both
           // entry and chunks (bundleWorkerEntry in Vite's node chunk). The
-          // SharedWorker entry keeps a deterministic URL so the static host can
-          // serve it no-cache and browsers revalidate it on every load; chunks
-          // imported by the worker keep the default content-hashed names.
-          entryFileNames: 'assets/worker.js',
+          // SharedWorker (sync) entry keeps a deterministic URL so the static
+          // host can serve it no-cache and browsers revalidate it on every
+          // load; every other worker entry (compression) gets a hashed,
+          // immutable-cacheable name. Chunks keep the default hashed names.
+          entryFileNames: (chunk) => {
+            const facade = (chunk.facadeModuleId ?? '').replace(/\\/g, '/');
+            return facade.endsWith('sync/worker.ts')
+              ? 'assets/worker.js'
+              : 'assets/compression-worker-[hash].js';
+          },
         },
       },
     },

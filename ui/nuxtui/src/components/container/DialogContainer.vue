@@ -6,17 +6,27 @@
 // passes through to UModal (modal only). Below md, modal content fills the
 // viewport (full width/height, no floating margin) through responsive classes
 // while UModal/USlideover keep overlay/focus-trap/Esc/scroll-lock ownership.
-// The vendor hidden DialogTitle carries the dialog's accessible name (title
-// prop); DialogSurface's dialog header renders the visible title as a
-// non-heading element so there is one heading and one visible title.
-// Slots: header | title | actions | body | footer (header/body/footer scopes
+// Native vendor slots own ordinary title, actions, body, footer, and close
+// button. The draggable exception retains DialogSurface for coordinate
+// placement. Slots: title | actions | body | footer (body/footer scopes
 // carry `close`).
 import { computed } from 'vue';
 import UModal from '@nuxt/ui/components/Modal.vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
-import DialogSurface from './DialogSurface.vue';
 import DraggableDialog from './DraggableDialog.vue';
 import { MODAL_RESPONSIVE_CLASS } from './dialog-responsive';
+
+// Consumer bodies and form/action footers already own their internal spacing.
+// Keep the vendor regions compact, with one scrolling body and fixed chrome.
+const dialogUi = {
+  content: 'min-h-0 min-w-0 overflow-hidden divide-y-0',
+  header: 'min-h-11 min-w-0 shrink-0 border-b border-default px-3 py-1 sm:px-3',
+  wrapper: 'min-w-0 flex-1',
+  title: 'truncate text-sm font-semibold',
+  body: 'flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto p-0 sm:p-0',
+  footer: 'block min-w-0 shrink-0 p-0 sm:px-0',
+  close: 'static min-h-11 min-w-11 shrink-0 justify-center',
+};
 
 const props = withDefaults(
   defineProps<{
@@ -45,7 +55,6 @@ defineSlots<{
   /** Text-only visible title (no headings/landmarks; controls go in `actions`). */
   title?: () => string | number | null | undefined;
   actions?: () => unknown;
-  header?: (scope: { close: () => void }) => unknown;
   body?: (scope: { close: () => void }) => unknown;
   footer?: (scope: { close: () => void }) => unknown;
 }>();
@@ -79,9 +88,6 @@ function updateOpen(open: boolean) {
     :dismissible="dismissible"
     @update:open="updateOpen"
   >
-    <template v-if="$slots.header" #header="scope">
-      <slot name="header" v-bind="scope" />
-    </template>
     <template v-if="$slots.title" #title><slot name="title" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <template v-if="$slots.body" #body="scope">
@@ -97,26 +103,21 @@ function updateOpen(open: boolean) {
     v-else
     :open="open"
     :title="title"
+    :close="closable"
+    :ui="dialogUi"
     :dismissible="dismissible"
     :fullscreen="mode === 'modal' ? fullscreen : undefined"
     :side="mode === 'slideover' ? side : undefined"
     :class="mode === 'modal' ? MODAL_RESPONSIVE_CLASS : undefined"
     @update:open="updateOpen"
   >
-    <template #content>
-      <DialogSurface :title="title" :closable="closable" @close="updateOpen(false)">
-        <template v-if="$slots.header" #header="scope">
-          <slot name="header" v-bind="scope" />
-        </template>
-        <template v-if="$slots.title" #title><slot name="title" /></template>
-        <template v-if="$slots.actions" #actions><slot name="actions" /></template>
-        <template v-if="$slots.body" #body="scope">
-          <slot name="body" v-bind="scope" />
-        </template>
-        <template v-if="$slots.footer" #footer="scope">
-          <slot name="footer" v-bind="scope" />
-        </template>
-      </DialogSurface>
+    <template v-if="$slots.title" #title><slot name="title" /></template>
+    <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+    <template v-if="$slots.body" #body="scope">
+      <slot name="body" v-bind="scope" />
+    </template>
+    <template v-if="$slots.footer" #footer="scope">
+      <slot name="footer" v-bind="scope" />
     </template>
   </component>
 </template>

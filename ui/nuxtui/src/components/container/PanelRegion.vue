@@ -1,27 +1,6 @@
 <script setup lang="ts">
-// Dockable panel region (left/right) over one tab registry: header title = the
-// active tab, tab switcher with per-tab context menu (Move to other side /
-// Close) and `+` picker of unplaced surfaces, width-measured overflow into a
-// "More tabs" menu, drag-slider resize with min/max clamp (min 14rem),
-// click-to-collapse affordance, pop-out emission, and a compact placeholder
-// tile while the active tab is popped to a browser window. Header, tabs,
-// overflow, move, and actions stay visible while popped so users can switch to
-// another (non-popped) tab; only the popped active tab's body is hidden/inert
-// (kept mounted so state survives). Width/collapsed/active/popped state is
-// owned by the parent through props; the body slot content owns its internal
-// scroll (the region never scrolls). The drawer variant renders its visible
-// title decoratively because the providing USlideover DialogTitle owns the
-// accessible name; the resize separator passes the region id via aria-controls
-// plus clamped px value/range from the current width and bounds.
-// Header composition: with tabs the title is visually hidden (sr-only heading)
-// because the tab switcher names the active surface; tab overflow is computed
-// from the measured tab-strip width (not a fixed chrome constant). Below
-// PANEL_HEADER_COMPACT_WIDTH the header collapses tab action menus, Add, and
-// Pop out into the More tabs menu (stable compact action area) while tab
-// switches, Collapse, and the overflow menu stay direct. The panel body region
-// also renders a footer target outside the scrolling slot; panel surface bodies
-// that own a footer (via the shared footer-target controller) pin it there.
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue';
+// Content and tab assignment for a dockable panel. The workspace owns its width and resize behavior.
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
@@ -31,13 +10,11 @@ import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { icons } from '@/design/icons';
 import ContainerHeader from './ContainerHeader.vue';
-import PaneResizeHandle from './PaneResizeHandle.vue';
 import {
   PANEL_HEADER_COMPACT_WIDTH,
   PANEL_MORE_BUTTON_WIDTH,
   computeTabOverflow,
 } from './panel-tabs';
-import { clampDimension } from './resize';
 import type { PanelSide, SurfaceTab } from './types';
 
 const props = withDefaults(
@@ -45,11 +22,8 @@ const props = withDefaults(
     side: PanelSide;
     tabs?: SurfaceTab[];
     activeId?: string | null;
-    width: number;
     collapsed?: boolean;
     popped?: boolean;
-    minWidth?: number;
-    maxWidth?: number;
     availableTabs?: SurfaceTab[];
     /** Ephemeral overlay-drawer presentation (fills the vendor slideover, no resize slider). */
     drawer?: boolean;
@@ -59,8 +33,6 @@ const props = withDefaults(
     activeId: null,
     collapsed: false,
     popped: false,
-    minWidth: 224,
-    maxWidth: 640,
     availableTabs: () => [],
     drawer: false,
   },
@@ -68,7 +40,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:activeId': [id: string];
-  'update:width': [width: number];
   'toggle-collapse': [];
   popout: [];
   focus: [];
@@ -78,15 +49,9 @@ const emit = defineEmits<{
   'move-tab': [id: string];
 }>();
 
-const NUDGE_STEP = 16;
-const uid = useId();
-const regionId = `${uid}-panel-region`;
 
 const activeTab = computed(() => props.tabs.find((tab) => tab.id === props.activeId) ?? null);
 const title = computed(() => activeTab.value?.label ?? 'Panel');
-const displayWidth = computed(() => clampDimension(props.width, props.minWidth, props.maxWidth));
-const resizeMin = computed(() => props.minWidth);
-const resizeMax = computed(() => Math.max(props.minWidth, props.maxWidth));
 const collapseIcon = computed(() =>
   props.side === 'left' ? icons.panelLeftClose : icons.panelRightClose,
 );
@@ -135,7 +100,7 @@ function assignTabElement(
 
 function measure(): void {
   const width = elementWidth(regionRef.value);
-  measuredPanelWidth.value = width > 0 ? width : displayWidth.value;
+  measuredPanelWidth.value = width;
   measuredTabStripWidth.value = elementWidth(tabsStripRef.value);
   measuredMoreWidth.value = elementWidth(moreButtonRef.value);
   for (const tab of props.tabs) {
@@ -214,11 +179,6 @@ watch(
   () => void scheduleMeasure(),
 );
 
-watch(
-  () => displayWidth.value,
-  () => void scheduleMeasure(),
-);
-
 watch(compactChrome, () => void scheduleMeasure());
 
 watch(
@@ -244,41 +204,11 @@ onBeforeUnmount(() => {
   resizeObserver = null;
 });
 
-// --- Drag / keyboard resize -------------------------------------------------
-
-let dragStartWidth = 0;
-let lastEmittedWidth = 0;
-
-function clampForSide(delta: number) {
-  const raw = props.side === 'left' ? dragStartWidth + delta : dragStartWidth - delta;
-  return clampDimension(Math.round(raw), props.minWidth, props.maxWidth);
-}
-
-function onDragStart() {
-  dragStartWidth = displayWidth.value;
-  lastEmittedWidth = dragStartWidth;
-}
-
-function onDragMove(delta: number) {
-  const next = clampForSide(delta);
-  if (next !== lastEmittedWidth) {
-    lastEmittedWidth = next;
-    emit('update:width', next);
-  }
-}
-
-function onNudge(direction: -1 | 1, accept?: () => void) {
-  const step = props.side === 'left' ? direction * NUDGE_STEP : -direction * NUDGE_STEP;
-  const next = clampDimension(Math.round(displayWidth.value + step), props.minWidth, props.maxWidth);
-  if (next === displayWidth.value) return;
-  emit('update:width', next);
-  accept?.();
-}
+defineExpose({ footerTarget: panelFooterTarget });
 </script>
 
 <template>
   <aside
-    :id="regionId"
     ref="regionRef"
     data-panel-region
     :data-side="side"
@@ -286,12 +216,11 @@ function onNudge(direction: -1 | 1, accept?: () => void) {
     :data-popped="popped ? 'true' : 'false'"
     :data-panel-chrome="compactChrome ? 'compact' : 'full'"
     :aria-hidden="collapsed ? 'true' : undefined"
-    class="relative flex min-h-0 shrink-0 flex-col border-default"
+    class="relative flex min-h-0 min-w-0 flex-1 flex-col border-default"
     :class="[
       drawer ? 'h-full w-full min-w-0 bg-default' : side === 'left' ? 'border-r' : 'border-l',
-      drawer ? '' : collapsed ? 'w-0 overflow-hidden' : 'bg-default',
+      drawer ? '' : collapsed ? 'overflow-hidden' : 'bg-default',
     ]"
-    :style="drawer || collapsed ? undefined : { width: `${displayWidth}px` }"
   >
     <ContainerHeader
       v-if="!collapsed"
@@ -425,19 +354,5 @@ function onNudge(direction: -1 | 1, accept?: () => void) {
       <div ref="panelFooterTarget" data-panel-footer-target class="shrink-0" />
     </div>
 
-    <PaneResizeHandle
-      v-if="!collapsed && !drawer"
-      :label="side === 'left' ? 'Resize left panel' : 'Resize right panel'"
-      orientation="vertical"
-      :controls="regionId"
-      :value-now="displayWidth"
-      :value-min="resizeMin"
-      :value-max="resizeMax"
-      class="absolute inset-y-0 z-10 w-3"
-      :class="side === 'left' ? '-right-1.5' : '-left-1.5'"
-      @start="onDragStart"
-      @move="onDragMove"
-      @nudge="onNudge"
-    />
   </aside>
 </template>

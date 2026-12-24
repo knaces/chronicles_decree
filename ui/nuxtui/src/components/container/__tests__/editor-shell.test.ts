@@ -21,14 +21,18 @@ describe('EditorShell', () => {
         return () =>
           h(EditorShell, {
             title: 'Window editor',
+            tabs: [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }],
+            activeTab: 'one',
           });
       },
     });
     const windowed = mountInApp(Host);
     await windowed.vm.$nextTick();
-    expect(windowed.find('[data-container-header] h1').text()).toBe('Window editor');
-    expect(windowed.find('[data-window-chrome]').exists()).toBe(true);
-    expect(windowed.find('[data-container-header] h2').exists()).toBe(false);
+    expect(windowed.find('[data-window-page] h1').text()).toBe('Window editor');
+    expect(windowed.find('[data-window-page]').exists()).toBe(true);
+    expect(windowed.find('[data-window-page] h2').exists()).toBe(false);
+    expect(windowed.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(['One', 'Two']);
+    expect(windowed.find('[data-footer-save]').exists()).toBe(true);
 
     const nested = mountInApp(EditorShell, { props: { title: 'Nested editor' } });
     await nested.vm.$nextTick();

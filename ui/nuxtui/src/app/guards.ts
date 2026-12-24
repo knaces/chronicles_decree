@@ -25,7 +25,6 @@ export function normalizeConnectionsTab(raw: unknown): ConnectionsTab | null {
 }
 
 export const SETTINGS_TABS = [
-  'appearance',
   'scroll',
   'compression',
   'regex',
@@ -36,7 +35,7 @@ export const SETTINGS_TABS = [
   'about',
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
-export const DEFAULT_SETTINGS_TAB: SettingsTab = 'appearance';
+export const DEFAULT_SETTINGS_TAB: SettingsTab = 'scroll';
 
 /** Resolve a settings tab slug; unknown or admin-hidden tabs return null. */
 export function normalizeSettingsTab(raw: unknown, isAdmin = false): SettingsTab | null {

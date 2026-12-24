@@ -1,0 +1,112 @@
+<script setup lang="ts">
+// Chats empty state: ordered setup steps (chat connection, universe, first
+// chat) with their done state and the one action that moves each forward.
+import { computed, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
+import { icons } from '@/design/icons';
+import { openLibraryImport, openNewChat } from '@/surfaces/openers';
+import { useCollectionsStore, useConnectionsStore, useSettingsStore } from '@/stores';
+
+const router = useRouter();
+const settings = useSettingsStore();
+const collections = useCollectionsStore();
+const connections = useConnectionsStore();
+
+const hasConnection = computed(() => settings.chatConnections.length > 0);
+const hasUniverse = computed(() => collections.universes.length > 0);
+const ready = computed(() => hasConnection.value && hasUniverse.value);
+
+async function addConnection(): Promise<void> {
+  await router.push('/connections/connections');
+  // Keep an editor the user already has open.
+  if (!connections.selection) connections.selectCreated('connection');
+}
+
+async function openUniverses(): Promise<void> {
+  await router.push('/library/universes');
+}
+
+onMounted(() => {
+  void settings.ensureLoaded();
+  void collections.ensureLoaded('universes');
+});
+</script>
+
+<template>
+  <section data-first-run class="flex max-w-xl flex-col gap-3" aria-label="Get started">
+    <p class="text-sm text-muted">No chats yet. Three steps to the first one:</p>
+    <ol class="flex flex-col gap-3">
+      <li
+        data-first-run-step="connection"
+        :data-done="hasConnection ? 'true' : 'false'"
+        class="flex flex-col gap-2 rounded-md border border-default p-3"
+      >
+        <h2 class="flex items-center gap-2 text-sm font-semibold text-highlighted">
+          1. Add a chat connection
+          <span v-if="hasConnection" class="flex items-center gap-1 text-xs font-normal text-success">
+            <UIcon :name="icons.check" class="size-4" aria-hidden="true" /> Done
+          </span>
+        </h2>
+        <p class="text-sm text-muted">A connection is an API endpoint, its key, and a model.</p>
+        <UButton
+          v-if="!hasConnection"
+          data-first-run-connection
+          label="Add connection"
+          size="sm"
+          class="min-h-11 self-start"
+          @click="addConnection"
+        />
+      </li>
+      <li
+        data-first-run-step="universe"
+        :data-done="hasUniverse ? 'true' : 'false'"
+        class="flex flex-col gap-2 rounded-md border border-default p-3"
+      >
+        <h2 class="flex items-center gap-2 text-sm font-semibold text-highlighted">
+          2. Add a universe
+          <span v-if="hasUniverse" class="flex items-center gap-1 text-xs font-normal text-success">
+            <UIcon :name="icons.check" class="size-4" aria-hidden="true" /> Done
+          </span>
+        </h2>
+        <p class="text-sm text-muted">
+          A universe card holds the instructions, scenarios, and greetings.
+        </p>
+        <div v-if="!hasUniverse" class="flex flex-wrap gap-2">
+          <UButton
+            data-first-run-universe
+            label="Create universe"
+            size="sm"
+            class="min-h-11"
+            @click="openUniverses"
+          />
+          <UButton
+            data-first-run-import
+            label="Import from file"
+            size="sm"
+            color="neutral"
+            variant="outline"
+            class="min-h-11"
+            @click="openLibraryImport('import')"
+          />
+        </div>
+      </li>
+      <li
+        data-first-run-step="chat"
+        class="flex flex-col gap-2 rounded-md border border-default p-3"
+      >
+        <h2 class="text-sm font-semibold text-highlighted">3. Start a chat</h2>
+        <p class="text-sm text-muted">Pick the universe, a scenario, and an opening greeting.</p>
+        <UButton
+          data-first-run-chat
+          label="Start chat"
+          size="sm"
+          class="min-h-11 self-start"
+          :disabled="!ready"
+          @click="openNewChat"
+        />
+      </li>
+    </ol>
+  </section>
+</template>

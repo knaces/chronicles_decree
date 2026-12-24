@@ -6,7 +6,11 @@
 // Tab switches and narrow Back go through the shared drafts leave guard.
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import AppContainer from '@/components/container/AppContainer.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UPage from '@nuxt/ui/components/Page.vue';
+import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
+import UPageBody from '@nuxt/ui/components/PageBody.vue';
+import ContainerTabs from '@/components/container/ContainerTabs.vue';
 import type { SurfaceTab } from '@/components/container/types';
 import { useContainerWidth } from '@/composables/use-container-width';
 import {
@@ -83,21 +87,38 @@ async function onBack(): Promise<void> {
 </script>
 
 <template>
-  <AppContainer
+  <UPage
     data-view="connections"
-    variant="page"
-    title="Connections"
-    :tabs="tabs"
-    :active-tab="activeTab"
-    :split="true"
-    :back="activeTab === 'connections' && narrowActive && hasSelection"
+    class="min-h-0 min-w-0 flex-1"
     :data-connections-narrow="narrowActive ? 'true' : 'false'"
     :data-connections-active-tab="activeTab"
-    @update:active-tab="onTab"
-    @back="onBack"
   >
-    <template #context>Connections / {{ TAB_LABELS[activeTab] }}</template>
-    <template #body>
+    <UPageHeader
+      title="Connections"
+      :description="`Connections / ${TAB_LABELS[activeTab]}`"
+      :as="{ title: 'h1' }"
+      class="shrink-0"
+    >
+      <template #links>
+        <UButton
+          v-if="activeTab === 'connections' && narrowActive && hasSelection"
+          data-connections-back
+          label="Back"
+          icon="i-lucide-arrow-left"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          class="min-h-11"
+          @click="onBack"
+        />
+      </template>
+    </UPageHeader>
+    <ContainerTabs :tabs="tabs" :active-id="activeTab" @update:active-id="onTab" />
+    <UPageBody
+      data-connections-page-body
+      :data-connections-body-layout="activeTab === 'connections' ? 'split' : 'full'"
+      class="min-h-0 min-w-0 flex-1 overflow-hidden"
+    >
       <!-- Column-flex tab region: config tabs (Defaults/Queue/Images) mount
       ConfigFormShell as a direct child so the form, its scroll body, and the
       footer span the whole content area (same contract as SettingsView);
@@ -113,6 +134,6 @@ async function onBack(): Promise<void> {
         <QueueSettingsTab v-else-if="activeTab === 'global-queue'" />
         <ImagesTab v-else />
       </div>
-    </template>
-  </AppContainer>
+    </UPageBody>
+  </UPage>
 </template>

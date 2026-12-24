@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UPageGrid from '@nuxt/ui/components/PageGrid.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import ImageTile from '@/components/media/ImageTile.vue';
 import { groupImagesByTurn, type MediaTurnGroup } from '@/components/media/media-helpers';
@@ -299,9 +300,9 @@ onBeforeUnmount(() => {
         aria-label="Loading media"
       >
         <USkeleton class="h-4 w-1/3 max-w-full" />
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2">
+        <UPageGrid class="grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))]! gap-2">
           <USkeleton v-for="n in 4" :key="n" class="h-28 w-full" />
-        </div>
+        </UPageGrid>
       </div>
 
       <p v-else-if="empty && !mediaErrorMeta" data-media-empty class="py-3 text-sm text-muted">
@@ -345,9 +346,9 @@ onBeforeUnmount(() => {
             />
           </header>
 
-          <div
+          <UPageGrid
             v-if="!isCollapsed(group.key)"
-            class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2"
+            class="grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))]! gap-2"
           >
             <ImageTile
               v-for="image in group.images"
@@ -358,7 +359,7 @@ onBeforeUnmount(() => {
               openable
               @open="openLightbox"
             />
-          </div>
+          </UPageGrid>
         </section>
       </template>
 

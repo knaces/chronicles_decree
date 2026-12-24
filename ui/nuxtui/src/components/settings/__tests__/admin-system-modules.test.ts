@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { getByPath } from '@/stores/helpers';
 import {
+  COMPRESSION_BROWSER_LEAF_DEFS,
   COMPRESSION_SCOPE_NOTE,
   COMPRESSION_SERVER_LEAF_DEFS,
   SYSTEM_LEAF_DEFS,
@@ -95,12 +96,20 @@ describe('admin-system-catalog leaf catalogs', () => {
     );
     expect([...compressionPaths].sort()).toEqual(
       schemaLeaves
-        .filter((entry) => entry.path.startsWith('compression.server.'))
+        .filter(
+          (entry) =>
+            entry.path.startsWith('compression.server.') ||
+            entry.path.startsWith('compression.browser.'),
+        )
         .map((entry) => entry.path)
         .sort(),
     );
 
-    for (const def of [...SYSTEM_LEAF_DEFS, ...COMPRESSION_SERVER_LEAF_DEFS]) {
+    for (const def of [
+      ...SYSTEM_LEAF_DEFS,
+      ...COMPRESSION_SERVER_LEAF_DEFS,
+      ...COMPRESSION_BROWSER_LEAF_DEFS,
+    ]) {
       const node = schemaLeafByPath.get(def.path);
       expect(node, `${def.path} exists in app schema`).toBeDefined();
       expect(node!.type, def.path).toBe(expectedSchemaType(def.type));
@@ -145,7 +154,23 @@ describe('admin-system-catalog leaf catalogs', () => {
     ).toBe(true);
 
     const compressionGroups = systemSectionGroups('compression-server');
-    expect(compressionGroups.map((group) => group.label)).toEqual(['Policy', 'Limits', 'Scope']);
+    expect(compressionGroups.map((group) => group.label)).toEqual([
+      'Policy',
+      'Limits',
+      'Scope',
+      'Browser compression',
+    ]);
+    expect(
+      compressionGroups
+        .find((group) => group.id === 'compression-browser')
+        ?.leaves.map((leaf) => leaf.path),
+    ).toEqual([
+      'compression.browser.rate',
+      'compression.browser.quantize',
+      'compression.browser.model',
+      'compression.browser.force_tokens',
+      'compression.browser.drop_consecutive',
+    ]);
     expect(
       compressionGroups.flatMap((group) => group.leaves.map((leaf) => leaf.path)),
     ).toHaveLength(compressionPaths.length);

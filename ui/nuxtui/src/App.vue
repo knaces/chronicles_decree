@@ -11,10 +11,11 @@ import UApp from '@nuxt/ui/components/App.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
 import UProgress from '@nuxt/ui/components/Progress.vue';
+import UMain from '@nuxt/ui/components/Main.vue';
 import { useAppBoot } from '@/app/boot';
 import { routeLayout, safeRedirectTarget } from '@/app/guards';
 import { modalDialogOpen } from '@/app/hotkeys';
-import { buildTopBarMenuItems } from '@/app/menus';
+import { buildDestinationMenuItems, buildTopBarNavItems } from '@/app/menus';
 import { useWindowIntentHandler } from '@/app/window-intents';
 import AppTopBar from '@/components/container/AppTopBar.vue';
 import ChatMainBar from '@/components/chat/ChatMainBar.vue';
@@ -24,6 +25,7 @@ import OverlayHost from '@/components/shell/OverlayHost.vue';
 import SelfDialogHost from '@/components/shell/SelfDialogHost.vue';
 import TerminalToasts from '@/components/shell/TerminalToasts.vue';
 import ProfileMenu from '@/components/shell/ProfileMenu.vue';
+import ThemeToggle from '@/components/shell/ThemeToggle.vue';
 import StatusPopover from '@/components/shell/StatusPopover.vue';
 import { useUnloadGuard } from '@/composables/drafts';
 import { useHotkeys } from '@/composables/hotkeys';
@@ -34,11 +36,8 @@ import {
   closeCommandPalette,
   openActivity,
   openCommandPalette,
-  openNewChat,
-  openRestoreWindows,
   openShortcuts,
 } from '@/surfaces/openers';
-import { openWindowCount } from '@/surfaces/windows';
 import { useChatWorkspaceStore, useSessionStore } from '@/stores';
 
 const route = useRoute();
@@ -128,30 +127,8 @@ const showShell = computed(
   () => session.authenticated && layoutKind.value === 'shell' && !awaitingAuthRedirect.value,
 );
 
-const restoreCount = computed(() => openWindowCount());
-
-const menuItems = computed(() =>
-  buildTopBarMenuItems(
-    {
-      navigate: (target) => {
-        void router.push(target);
-      },
-      newChat: () => {
-        openNewChat();
-      },
-      commandPalette: () => {
-        openCommandPalette();
-      },
-      helpShortcuts: () => {
-        openShortcuts();
-      },
-      restoreWindows: () => {
-        if (restoreCount.value > 0) openRestoreWindows();
-      },
-    },
-    { restoreCount: restoreCount.value },
-  ),
-);
+const navItems = computed(() => buildTopBarNavItems(route.path));
+const mobileMenuItems = computed(() => buildDestinationMenuItems(route.path));
 
 // Single global shortcut listener for the shell: Mod+K opens the palette, '?'
 // opens shortcut help, Mod+, navigates to settings (dirty-leave guard
@@ -232,12 +209,14 @@ watch(showShell, (visible) => {
 
 <template>
   <UApp :toaster="{ position: 'top-right' }">
-    <div
+    <UMain
       v-if="!session.supported"
       class="flex min-h-dvh items-center justify-center overflow-y-auto p-6"
-      role="alert"
     >
-      <UCard class="w-full max-w-md" title="Browser not supported">
+      <UCard class="w-full max-w-md" role="alert">
+        <template #header>
+          <h1 class="text-heading-sm font-semibold">Browser not supported</h1>
+        </template>
         <div class="flex flex-col gap-2 text-sm">
           <p class="text-default">
             Chronicles Decree needs <strong>SharedWorker</strong> to synchronize its windows, and
@@ -249,9 +228,9 @@ watch(showShell, (visible) => {
           </p>
         </div>
       </UCard>
-    </div>
+    </UMain>
 
-    <div
+    <UMain
       v-else-if="booting"
       class="flex min-h-dvh flex-col items-center justify-center gap-3 p-6"
       aria-busy="true"
@@ -259,14 +238,13 @@ watch(showShell, (visible) => {
     >
       <UProgress class="w-48" />
       <p class="text-sm text-muted">Connecting to your local library...</p>
-    </div>
+    </UMain>
 
-    <div
+    <UMain
       v-else-if="bootError"
       class="flex min-h-dvh items-center justify-center p-6"
-      role="alert"
     >
-      <div class="flex w-full max-w-md flex-col gap-3">
+      <div class="flex w-full max-w-md flex-col gap-3" role="alert">
         <UAlert
           color="error"
           variant="subtle"
@@ -278,7 +256,7 @@ watch(showShell, (visible) => {
         </p>
         <UButton label="Retry" :loading="session.loading" class="self-start" @click="retryBoot" />
       </div>
-    </div>
+    </UMain>
 
     <div v-else-if="showShell" class="flex h-dvh min-h-0 flex-col">
       <a
@@ -288,13 +266,14 @@ watch(showShell, (visible) => {
         Skip to main content
       </a>
 
-      <AppTopBar :menu-items="menuItems">
-        <template #chat><ChatMainBar v-if="route.name === 'chat'" /></template>
+      <AppTopBar :nav-items="navItems" :mobile-menu-items="mobileMenuItems" brand-to="/">
+        <template v-if="route.name === 'chat'" #chat><ChatMainBar /></template>
+        <template #theme><ThemeToggle /></template>
         <template #status><StatusPopover /></template>
         <template #profile><ProfileMenu /></template>
       </AppTopBar>
 
-      <main
+      <UMain
         id="app-main"
         tabindex="-1"
         class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
@@ -302,10 +281,10 @@ watch(showShell, (visible) => {
         <RouterView v-slot="{ Component, route: viewRoute }">
           <component :is="Component" :key="viewKey(viewRoute)" />
         </RouterView>
-      </main>
+      </UMain>
     </div>
 
-    <div
+    <UMain
       v-else-if="awaitingAuthRedirect"
       class="flex min-h-dvh flex-col items-center justify-center gap-3 p-6"
       aria-busy="true"
@@ -313,7 +292,7 @@ watch(showShell, (visible) => {
     >
       <UProgress class="w-48" />
       <p class="text-sm text-muted">Redirecting to sign in...</p>
-    </div>
+    </UMain>
 
     <RouterView v-else v-slot="{ Component, route: viewRoute }">
       <component :is="Component" :key="viewKey(viewRoute)" />

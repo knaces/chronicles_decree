@@ -2383,6 +2383,80 @@ Type: `ChatStateResponse`
 | `settings` | Settings | `ChatSettings` | yes | nested shape: ChatSettings |
 | `stages` | Stages | `[]ChatStage` | yes | nested shape: ChatStage |
 
+## POST /compression/claim
+
+- Access: `session`
+- Summary: Lease eligible compression candidates to one browser session
+- Request type: `CompressionClaimRequest`
+- Response type: `space.CompressionClaimResult`
+
+### Request
+
+Type: `CompressionClaimRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `session_id` | SessionID | `string` | yes | - |
+
+### Response
+
+Type: `space.CompressionClaimResult`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `claims` | Claims | `[]space.CompressionClaim` | yes | nested shape: space.CompressionClaim |
+| `enabled` | Enabled | `bool` | yes | - |
+| `settings` | Settings | `space.CompressionBrowserSettings` | yes | nested shape: space.CompressionBrowserSettings |
+
+## POST /compression/release
+
+- Access: `session`
+- Summary: Release a compression lease
+- Request type: `CompressionReleaseRequest`
+- Response type: `CompressionReleaseResponse`
+
+### Request
+
+Type: `CompressionReleaseRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `chat_id` | ChatID | `string` | yes | - |
+| `lease_token` | LeaseToken | `string` | yes | - |
+| `turn_id` | TurnID | `string` | yes | - |
+
+### Response
+
+No content (`204 No Content`); the response has no body.
+
+## POST /compression/write
+
+- Access: `session`
+- Summary: Write compressed text for a leased turn through the CAS path
+- Request type: `CompressionWriteRequest`
+- Response type: `CompressionWriteResponse`
+
+### Request
+
+Type: `CompressionWriteRequest`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `chat_id` | ChatID | `string` | yes | - |
+| `lease_token` | LeaseToken | `string` | yes | - |
+| `model` | Model | `string` | yes | - |
+| `source` | Source | `string` | yes | - |
+| `text` | Text | `string` | yes | - |
+| `turn_id` | TurnID | `string` | yes | - |
+
+### Response
+
+Type: `CompressionWriteResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `written` | Written | `bool` | yes | - |
+
 ## GET /connections
 
 - Access: `session`
@@ -5122,11 +5196,40 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `name` | Name | `string` | yes | - |
 | `size` | Size | `int64` | yes | - |
 
+### space.CompressionBrowserSettings
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `drop_consecutive` | DropConsecutive | `bool` | yes | - |
+| `force_tokens` | ForceTokens | `[]string` | yes | - |
+| `model` | Model | `string` | yes | - |
+| `quantize` | Quantize | `string` | yes | - |
+| `rate` | Rate | `float64` | yes | - |
+
+### space.CompressionClaim
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `chat_id` | ChatID | `string` | yes | - |
+| `expires_at` | ExpiresAt | `int64` | yes | - |
+| `lease_token` | LeaseToken | `string` | yes | - |
+| `text` | Text | `string` | yes | - |
+| `turn_id` | TurnID | `string` | yes | - |
+
+### syscontrol.CompressionEngineStatus
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `enabled` | Enabled | `bool` | yes | - |
+| `id` | ID | `string` | yes | - |
+| `ready` | Ready | `bool` | yes | - |
+
 ### syscontrol.CompressionStatus
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `enabled` | Enabled | `bool` | yes | - |
+| `engines` | Engines | `[]syscontrol.CompressionEngineStatus` | yes | nested shape: syscontrol.CompressionEngineStatus |
 | `provider` | Provider | `string` | yes | - |
 | `ready` | Ready | `bool` | yes | - |
 

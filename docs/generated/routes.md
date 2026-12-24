@@ -109,6 +109,9 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/chats/{id}/starred/{noteID}` | session | Delete a starred note reference with revision CAS |
 | PATCH | `/chats/{id}/starred/{noteID}` | session | Patch a starred note with revision CAS |
 | GET | `/chats/{id}/state` | session | Get chat state: registry row, settings, newest rows, newest image page, active actions and jobs (?limit) |
+| POST | `/compression/claim` | session | Lease eligible compression candidates to one browser session |
+| POST | `/compression/release` | session | Release a compression lease |
+| POST | `/compression/write` | session | Write compressed text for a leased turn through the CAS path |
 | GET | `/connections` | session | List connections (optional api_id filter) |
 | POST | `/connections` | session | Create a connection |
 | DELETE | `/connections/{id}` | session | Delete a connection |

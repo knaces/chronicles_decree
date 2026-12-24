@@ -276,7 +276,8 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		if err != nil {
 			return syscontrol.CompressionStatus{}
 		}
-		return compressionStatusFrom(values, compMgr)
+		agg := spaceMgr.CompressionEngineAggregate(context.Background())
+		return compressionStatusWithEngines(values, compMgr, agg)
 	})
 	sys.SetPendingRestore(func() (any, bool, error) {
 		p, ok, err := backupMgr.Pending()
@@ -375,6 +376,14 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 }
 
 func compressionStatusFrom(values map[string]any, comp *companion.Manager) syscontrol.CompressionStatus {
+	return compressionStatusWithEngines(values, comp, space.CompressionEngineAggregate{})
+}
+
+// compressionStatusWithEngines builds the server-engine summary status plus
+// the per-engine rows (ordered server, then browser) from the cross-space
+// aggregate: server ready follows the existing ProviderReady logic gated on
+// the aggregate server enable; browser ready is aggregate session readiness.
+func compressionStatusWithEngines(values map[string]any, comp *companion.Manager, agg space.CompressionEngineAggregate) syscontrol.CompressionStatus {
 	enabled := false
 	if v, ok := config.GetPath(values, "compression.server.enabled"); ok {
 		if b, ok := v.(bool); ok {
@@ -392,7 +401,15 @@ func compressionStatusFrom(values map[string]any, comp *companion.Manager) sysco
 	if enabled && endpointErr == nil {
 		ready = compressor.ProviderReady(compressor.Config{Provider: provider, Endpoint: endpoint}, healthy)
 	}
-	return syscontrol.CompressionStatus{Provider: provider, Enabled: enabled, Ready: ready}
+	return syscontrol.CompressionStatus{
+		Provider: provider,
+		Enabled:  enabled,
+		Ready:    ready,
+		Engines: []syscontrol.CompressionEngineStatus{
+			{ID: "server", Enabled: agg.ServerEnabled, Ready: agg.ServerEnabled && ready},
+			{ID: "browser", Enabled: agg.BrowserEnabled, Ready: agg.BrowserReady},
+		},
+	}
 }
 
 // parseOptions resolves flags over env over built-in defaults.

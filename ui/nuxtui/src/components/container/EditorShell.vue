@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Editor shell: record title/tabs/body over WindowChromeFrame (panel variant
-// nested in a page, window variant + Close/Dock when a window host injects
+// nested in a page, UPage + Close/Dock when a window host injects
 // WindowChrome -> h1; nested page detail -> h2) with a FormFooter composition.
 // Dirty state and footer actions
 // come in via props; actions go out via emits (including optional draft

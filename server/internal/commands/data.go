@@ -57,9 +57,11 @@ func parseTurnTextCommand(args []string, field string) (DataCommand, error) {
 }
 
 // handleLastReply is the context-aware alias over the generic chat-row
-// command. Identity is universe|party|<memberId> (user is rejected because
-// user rows are not replies), or "self"/"@" resolved from the reply context:
-// the reply's owner member/kind first, then its target member/kind.
+// command. An explicit identity (universe|party|<memberId>; user is rejected
+// because user rows are not replies) selects that identity's newest committed
+// reply. "self"/"@" selects exactly the row this reply committed, so a
+// suppressed reply (no row) is a validation error instead of a write to an
+// older reply.
 func (r *Registry) handleLastReply(ctx context.Context, inv Invocation) (Result, error) {
 	executor := r.dataExecutor()
 	if executor == nil {
@@ -69,7 +71,7 @@ func (r *Registry) handleLastReply(ctx context.Context, inv Invocation) (Result,
 		return Result{}, apperr.Validation("invalid /lastreply command",
 			"usage: /lastreply <identity> <text>")
 	}
-	owner, err := resolveLastReplyOwner(inv.Args[0], inv.Meta.Reply)
+	entry, selector, err := resolveLastReplySelector(inv.Args[0], inv.Meta.Reply)
 	if err != nil {
 		return Result{}, err
 	}
@@ -83,8 +85,8 @@ func (r *Registry) handleLastReply(ctx context.Context, inv Invocation) (Result,
 	cmd := DataCommand{
 		Scope:    ScopeChat,
 		Target:   "turn",
-		Entry:    owner,
-		Selector: RowSelector{Owner: owner, NewestReply: true},
+		Entry:    entry,
+		Selector: selector,
 		Field:    "summary",
 		HasField: true,
 		Value:    value,
@@ -92,60 +94,48 @@ func (r *Registry) handleLastReply(ctx context.Context, inv Invocation) (Result,
 	return executor.ExecuteData(ctx, cmd, inv)
 }
 
-// resolveLastReplyOwner resolves an explicit identity token or "self"/"@"
-// from the reply context into the owner selector value.
-func resolveLastReplyOwner(raw string, reply ReplyContext) (string, error) {
+// resolveLastReplySelector resolves an identity token into the selector entry
+// and row selector: "self"/"@" address the reply's own committed row, any other
+// identity its newest committed reply.
+func resolveLastReplySelector(raw string, reply ReplyContext) (string, RowSelector, error) {
 	identity := strings.TrimSpace(raw)
 	if identity == "" {
-		return "", apperr.Validation("invalid /lastreply identity", "identity is required")
+		return "", RowSelector{}, apperr.Validation("invalid /lastreply identity", "identity is required")
 	}
 	lower := strings.ToLower(identity)
 	if lower == "self" || identity == "@" {
-		identity = replyOwnerIdentity(reply)
-		if identity == "" {
-			return "", apperr.Validation("invalid /lastreply identity",
-				"cannot resolve self without reply context")
+		rowID := strings.TrimSpace(reply.RowID)
+		if rowID == "" {
+			return "", RowSelector{}, apperr.Validation("invalid /lastreply identity",
+				"cannot resolve self: this reply committed no row")
 		}
-		lower = strings.ToLower(identity)
+		return rowID, RowSelector{TurnID: rowID}, nil
 	}
 	switch lower {
-	case "universe":
-		return "universe", nil
-	case "party":
-		return "party", nil
+	case "universe", "party":
+		identity = lower
 	case "user":
-		return "", apperr.Validation("invalid /lastreply identity", "/lastreply cannot target the user row")
+		return "", RowSelector{}, apperr.Validation("invalid /lastreply identity", "/lastreply cannot target the user row")
 	}
 	if strings.ContainsAny(identity, " \t\r\n,") {
-		return "", apperr.Validation("invalid /lastreply identity",
+		return "", RowSelector{}, apperr.Validation("invalid /lastreply identity",
 			fmt.Sprintf("identity %q is invalid", identity))
 	}
-	return identity, nil
+	return identity, RowSelector{Owner: identity, NewestReply: true}, nil
 }
 
-// replyOwnerIdentity derives the current reply's identity from ReplyContext:
-// the concrete owner member/kind first, then the target member/kind.
-func replyOwnerIdentity(reply ReplyContext) string {
-	if member := strings.TrimSpace(reply.OwnerMember); member != "" {
-		return member
+// requireReplyRowForRelativeSelector rejects generated /db row selectors that
+// resolve relative to the newest rows when the reply committed no row: they
+// would address an older reply. Exact turn ids and selectors limited to user
+// rows stay valid.
+func requireReplyRowForRelativeSelector(cmd DataCommand, meta RequestMeta) error {
+	sel := cmd.Selector
+	if meta.Context != ContextGenerated || cmd.Target != "turn" || strings.TrimSpace(meta.Reply.RowID) != "" {
+		return nil
 	}
-	if kind := replyIdentityKind(reply.OwnerKind); kind != "" {
-		return kind
+	if sel.TurnID != "" || ((sel.Role == "user" || sel.Owner == "user") && !sel.NewestReply) {
+		return nil
 	}
-	if member := strings.TrimSpace(reply.TargetMember); member != "" {
-		return member
-	}
-	return replyIdentityKind(reply.TargetKind)
-}
-
-func replyIdentityKind(kind string) string {
-	switch strings.ToLower(strings.TrimSpace(kind)) {
-	case "universe":
-		return "universe"
-	case "user":
-		return "user"
-	case "party", "party_group":
-		return "party"
-	}
-	return ""
+	return apperr.Validation("invalid row selector",
+		"this reply committed no row; use an exact turn id")
 }

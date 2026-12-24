@@ -765,6 +765,32 @@ describe('ChatTimeline scroll owner', () => {
     expect((scroller.element as HTMLElement).scrollTop).toBe(1000);
   });
 
+  it('keeps the reader position through a live retraction and counts subsequent growth once', async () => {
+    const row = makeRow({ id: 'row-1', position: 1 });
+    mocks.chat.rows = [row];
+    mocks.chat.turns = [makeTurn('turn-1', [row])];
+    const { child } = mountTimeline();
+    await flushPromises();
+    const scroller = child.find('[role="log"]');
+    defineScroller(scroller.element, { scrollHeight: 1000, clientHeight: 300, scrollTop: 250 });
+    await scroller.trigger('scroll');
+
+    const setStage = async (text: string) => {
+      const stage = { id: 'stage-1', jobId: 'job-1', state: 'streaming', text } as never;
+      mocks.chat.turns = [makeTurn('turn-1', [row], { liveStages: [stage], hasLive: true })];
+      await nextTick();
+      await nextTick();
+    };
+    await setStage('streamed reply');
+    expect(child.find('button[aria-label="Jump to latest messages (1 new)"]').exists()).toBe(true);
+    await setStage('stream');
+    expect(jumpButton(child).exists()).toBe(false);
+    await setStage('stream retry');
+    await setStage('stream retry grows');
+    expect(child.find('button[aria-label="Jump to latest messages (1 new)"]').exists()).toBe(true);
+    expect((scroller.element as HTMLElement).scrollTop).toBe(250);
+  });
+
   it('keeps the jump pill across split commit updates (rows commit before the live retreat)', async () => {
     const row1 = makeRow({ id: 'row-1', position: 1 });
     mocks.chat.rows = [row1];

@@ -29,6 +29,7 @@ function mountEditor(
     value?: EntryEditorValue;
     variant?: EntryVariant;
     readonly?: boolean;
+    footerTarget?: HTMLElement | null;
   } = {},
 ) {
   const variant = options.variant ?? 'lorebook';
@@ -41,6 +42,7 @@ function mountEditor(
           value,
           variant,
           readonly: options.readonly ?? false,
+          footerTarget: options.footerTarget ?? null,
         }),
     },
     attachTo: document.body,
@@ -83,6 +85,32 @@ function savePayload(editor: VueWrapper): EntryEditorOutput {
 }
 
 describe('EntryEditor', () => {
+  it('uses the supplied footer target and keeps editor shortcuts active from the teleported footer', async () => {
+    const footerTarget = document.createElement('div');
+    document.body.append(footerTarget);
+    const { editor, app } = mountEditor({ footerTarget });
+    await flush();
+
+    expect(footerTarget.querySelector('[data-footer-save]')).not.toBeNull();
+    await setValue(editor, '[data-entry-description]', 'Changed');
+    footerTarget.querySelector<HTMLButtonElement>('[data-footer-cancel]')!.click();
+    await flush();
+    expect(footerTarget.querySelector('[data-entry-guard]')).not.toBeNull();
+    footerTarget.querySelector<HTMLButtonElement>('[data-entry-guard-stay]')!.click();
+    await flush();
+    expect(footerTarget.querySelector('[data-entry-guard]')).toBeNull();
+    const shortcut = new KeyboardEvent('keydown', {
+      key: 's', ctrlKey: true, bubbles: true, cancelable: true,
+    });
+    footerTarget.querySelector('[data-entry-footer-host]')!.dispatchEvent(shortcut);
+    await flush();
+    expect(shortcut.defaultPrevented).toBe(true);
+    expect(editor.emitted('save')).toHaveLength(1);
+
+    app.unmount();
+    footerTarget.remove();
+  });
+
   it('renders the key, General/Triggers/Recursion sections, priority as the only order field, and display-only hard-insert info', async () => {
     const { editor } = mountEditor();
     await flush();
@@ -126,10 +154,10 @@ describe('EntryEditor', () => {
     expect(editor.find('[data-entry-recursion-only]').exists()).toBe(true);
 
     // Clean footer: Save is muted/disabled, Cancel is present and enabled.
-    const save = editor.find('[data-entry-save]');
+    const save = editor.find('[data-footer-save]');
     expect(save.attributes('data-dirty')).toBe('false');
     expect(save.attributes('disabled')).toBeDefined();
-    expect(editor.find('[data-entry-cancel]').exists()).toBe(true);
+    expect(editor.find('[data-footer-cancel]').exists()).toBe(true);
   });
 
   it('applies variant defaults: character-block notes and starred quick notes', async () => {
@@ -211,7 +239,7 @@ describe('EntryEditor', () => {
       '{"description": "broken"',
     );
     expect(editor.find('[data-entry-description]').exists()).toBe(false);
-    expect(editor.find('[data-entry-save]').attributes('disabled')).toBeDefined();
+    expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
     // JSON spec validation errors are inline too and block Form switch.
     await setValue(editor, '[data-entry-json]', JSON.stringify({ description: 'x', probability: 150 }));
@@ -232,7 +260,7 @@ describe('EntryEditor', () => {
     expect((editor.find('[data-entry-description]').element as HTMLTextAreaElement).value).toBe(
       'JSON saved',
     );
-    const save = editor.find('[data-entry-save]');
+    const save = editor.find('[data-footer-save]');
     expect(save.attributes('disabled')).toBeUndefined();
     await save.trigger('click');
     await flush();
@@ -300,7 +328,7 @@ describe('EntryEditor', () => {
     await setValue(editor, '[data-entry-probability]', '25');
     expect(editor.find('[data-entry-probability-zero]').exists()).toBe(false);
 
-    const save = editor.find('[data-entry-save]');
+    const save = editor.find('[data-footer-save]');
     expect(save.attributes('data-dirty')).toBe('true');
     expect(save.attributes('disabled')).toBeUndefined();
     await save.trigger('click');
@@ -323,7 +351,7 @@ describe('EntryEditor', () => {
     await toggle(editor, '[data-entry-turn-cadence-toggle]');
     await toggle(editor, '[data-entry-probability-toggle]');
     await toggle(editor, '[data-entry-bm25-enable]');
-    await editor.find('[data-entry-save]').trigger('click');
+    await editor.find('[data-footer-save]').trigger('click');
     await flush();
     const emitted = editor.emitted('save') ?? [];
     const second = emitted[emitted.length - 1]![0] as EntryEditorOutput;
@@ -354,7 +382,7 @@ describe('EntryEditor', () => {
     await toggle(editor, '[data-entry-surface="universe"]');
     await toggle(editor, '[data-entry-surface="user"]');
 
-    const save = editor.find('[data-entry-save]');
+    const save = editor.find('[data-footer-save]');
     await save.trigger('click');
     await flush();
     const payload = savePayload(editor);
@@ -382,13 +410,13 @@ describe('EntryEditor', () => {
     // recursion_only 2 with default recursion_max 1 errors inline and blocks save.
     await setValue(editor, '[data-entry-recursion-only]', '2');
     expect(editor.text()).toContain('Recursion only cannot exceed recursion max');
-    expect(editor.find('[data-entry-save]').attributes('disabled')).toBeDefined();
+    expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
     // Raising recursion_max clears the bound error but recursion_only still needs keywords.
     await setValue(editor, '[data-entry-recursion-max]', '2');
     expect(editor.text()).not.toContain('Recursion only cannot exceed recursion max');
     expect(editor.text()).toContain('Recursion-only entries require at least one keyword');
-    expect(editor.find('[data-entry-save]').attributes('disabled')).toBeDefined();
+    expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
     await setValue(editor, '[data-entry-keyword-input]', '{{self}}');
     await editor.find('[data-entry-keyword-add]').trigger('click');
@@ -400,13 +428,13 @@ describe('EntryEditor', () => {
     expect(editor.text()).toContain(
       'Recursion-only entries cannot combine with probability (including 0)',
     );
-    expect(editor.find('[data-entry-save]').attributes('disabled')).toBeDefined();
+    expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
     await toggle(editor, '[data-entry-probability-toggle]');
     expect(editor.text()).not.toContain(
       'Recursion-only entries cannot combine with probability (including 0)',
     );
 
-    const save = editor.find('[data-entry-save]');
+    const save = editor.find('[data-footer-save]');
     expect(save.attributes('disabled')).toBeUndefined();
     await save.trigger('click');
     await flush();
@@ -438,7 +466,7 @@ describe('EntryEditor', () => {
 
     await setValue(editor, '[data-entry-key]', '  New key  ');
     await setValue(editor, '[data-entry-description]', 'New body');
-    const save = editor.find('[data-entry-save]');
+    const save = editor.find('[data-footer-save]');
     expect(save.attributes('data-dirty')).toBe('true');
     await save.trigger('click');
     await flush();
@@ -487,7 +515,7 @@ describe('EntryEditor', () => {
 
     expect(editor.text()).toContain('Entry key is required');
     expect(editor.text()).toContain('Description is required');
-    const save = editor.find('[data-entry-save]');
+    const save = editor.find('[data-footer-save]');
     expect(save.attributes('disabled')).toBeDefined();
     await save.trigger('click');
     await flush();
@@ -497,15 +525,15 @@ describe('EntryEditor', () => {
     await setValue(editor, '[data-entry-description]', 'Body');
     expect(editor.text()).not.toContain('Entry key is required');
     expect(editor.text()).not.toContain('Description is required');
-    expect(editor.find('[data-entry-save]').attributes('disabled')).toBeUndefined();
+    expect(editor.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
 
     await setValue(editor, '[data-entry-priority]', '1.5');
     expect(editor.text()).toContain('Priority must be a whole number');
-    expect(editor.find('[data-entry-save]').attributes('disabled')).toBeDefined();
+    expect(editor.find('[data-footer-save]').attributes('disabled')).toBeDefined();
     await setValue(editor, '[data-entry-priority]', '100');
-    expect(editor.find('[data-entry-save]').attributes('disabled')).toBeUndefined();
+    expect(editor.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
 
-    await editor.find('[data-entry-save]').trigger('click');
+    await editor.find('[data-footer-save]').trigger('click');
     await flush();
     const payload = savePayload(editor);
     expect(payload.key).toBe('Entry');
@@ -517,7 +545,7 @@ describe('EntryEditor', () => {
     // Clean cancel emits cancel immediately.
     const clean = mountEditor();
     await flush();
-    await clean.editor.find('[data-entry-cancel]').trigger('click');
+    await clean.editor.find('[data-footer-cancel]').trigger('click');
     await flush();
     expect(clean.editor.emitted('cancel')).toHaveLength(1);
     expect(clean.editor.emitted('save')).toBeUndefined();
@@ -527,7 +555,7 @@ describe('EntryEditor', () => {
     const stay = mountEditor();
     await flush();
     await setValue(stay.editor, '[data-entry-description]', 'Changed');
-    await stay.editor.find('[data-entry-cancel]').trigger('click');
+    await stay.editor.find('[data-footer-cancel]').trigger('click');
     await flush();
     expect(stay.editor.find('[data-entry-guard]').exists()).toBe(true);
     expect(stay.editor.emitted('cancel')).toBeUndefined();
@@ -541,7 +569,7 @@ describe('EntryEditor', () => {
     );
 
     // Dirty Guard Save emits save when valid.
-    await stay.editor.find('[data-entry-cancel]').trigger('click');
+    await stay.editor.find('[data-footer-cancel]').trigger('click');
     await flush();
     await stay.editor.find('[data-entry-guard-save]').trigger('click');
     await flush();
@@ -554,7 +582,7 @@ describe('EntryEditor', () => {
     const discard = mountEditor();
     await flush();
     await setValue(discard.editor, '[data-entry-description]', 'Throw away');
-    await discard.editor.find('[data-entry-cancel]').trigger('click');
+    await discard.editor.find('[data-footer-cancel]').trigger('click');
     await flush();
     await discard.editor.find('[data-entry-guard-discard]').trigger('click');
     await flush();
@@ -866,14 +894,14 @@ describe('EntryEditor', () => {
     expect(editor.find('[data-entry-surface="user"]').attributes('disabled')).toBeDefined();
     expect(editor.find('[data-entry-keyword-input]').attributes('disabled')).toBeDefined();
     expect(editor.find('[data-entry-keyword-add]').attributes('disabled')).toBeDefined();
-    expect(editor.find('[data-entry-save]').exists()).toBe(false);
-    expect(editor.find('[data-entry-cancel]').exists()).toBe(false);
+    expect(editor.find('[data-footer-save]').exists()).toBe(false);
+    expect(editor.find('[data-footer-cancel]').exists()).toBe(false);
 
     await switchMode(editor, 'JSON');
     const json = editor.find('[data-entry-json]');
     expect(json.exists()).toBe(true);
     expect((json.element as HTMLTextAreaElement).disabled).toBe(true);
-    expect(editor.find('[data-entry-save]').exists()).toBe(false);
+    expect(editor.find('[data-footer-save]').exists()).toBe(false);
     expect(value.key).toBe('Entry');
   });
 });

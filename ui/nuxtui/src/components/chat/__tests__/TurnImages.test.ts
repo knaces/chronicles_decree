@@ -296,7 +296,7 @@ describe('TurnImages action menu', () => {
     items = await openMenu(article());
     menuItem(items, 'Delete').click();
     await flush();
-    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
       'Delete image i-ready? This cannot be undone.',
     );
     document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!.click();
@@ -317,7 +317,7 @@ describe('TurnImages action menu', () => {
     const items = await openMenu(wrapper.find('article[data-image-id="i-root"]'));
     menuItem(items, 'Delete').click();
     await flush();
-    const dialogText = document.body.querySelector('[data-dialog-surface]')?.textContent ?? '';
+    const dialogText = document.body.querySelector('[role="dialog"]')?.textContent ?? '';
     expect(dialogText).toContain(
       'Delete 2 images in variant group i-root? This cannot be undone.',
     );

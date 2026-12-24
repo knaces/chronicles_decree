@@ -47,6 +47,7 @@ func DefaultAppConfigEffects() *SystemConfigEffects {
 	e.Register("auth.", "auth")
 	// Compression policy is resolved per scan/status read.
 	e.Register("compression.server.", "")
+	e.Register("compression.browser.", "")
 	// Companion supervision config is read at boot.
 	e.Register("companion.", "companion")
 	return e

@@ -38,8 +38,8 @@ vi.mock('vue-router', async () => {
     query: {} as Record<string, unknown>,
     meta: {} as Record<string, unknown>,
   });
-  const push = vi.fn(async () => undefined);
-  const replace = vi.fn(async () => undefined);
+  const push = vi.fn(async (_to?: unknown) => undefined);
+  const replace = vi.fn(async (_to?: unknown) => undefined);
   h_state.route = route;
   h_state.push = push;
   h_state.replace = replace;
@@ -49,8 +49,57 @@ vi.mock('vue-router', async () => {
       return () => slots.default?.({ Component: h_state.viewComponent, route });
     },
   });
+  // Nuxt UI's vue-router Link override renders <RouterLink custom> and
+  // destructures { href, navigate, route, isActive, isExactActive } from its
+  // slot, so the stub must supply those props (bare slot rendering would
+  // leave ULinkBase without an href/navigate). Non-custom usage renders a
+  // plain anchor like the real RouterLink.
+  const RouterLink = defineComponent({
+    name: 'RouterLink',
+    props: {
+      to: { type: [String, Object], default: '' },
+      custom: { type: Boolean, default: false },
+      replace: { type: Boolean, default: false },
+    },
+    setup(props, { slots }) {
+      return () => {
+        const to = props.to as string | Record<string, unknown>;
+        const href =
+          typeof to === 'string'
+            ? to
+            : typeof to?.path === 'string'
+              ? to.path
+              : '';
+        const isActive = href.length > 0 && route.path === href;
+        const navigate = async (event?: MouseEvent) => {
+          if (event) {
+            if (event.defaultPrevented) return;
+            if (event.button !== 0 || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey)
+              return;
+            event.preventDefault();
+          }
+          if (props.replace) await replace(to);
+          else await push(to);
+        };
+        const slotProps = {
+          href,
+          navigate,
+          route,
+          isActive,
+          isExactActive: isActive,
+        };
+        if (props.custom) return slots.default?.(slotProps);
+        return h(
+          'a',
+          { href: href || undefined, onClick: navigate },
+          slots.default?.(slotProps),
+        );
+      };
+    },
+  });
   return {
     RouterView,
+    RouterLink,
     useRoute: () => route,
     useRouter: () => ({ push, replace }),
   };
@@ -152,6 +201,9 @@ vi.mock('@/components/shell/ProfileMenu.vue', () => ({
 vi.mock('@/components/shell/StatusPopover.vue', () => ({
   default: { name: 'StatusPopover', setup: () => () => null },
 }));
+vi.mock('@/components/shell/ThemeToggle.vue', () => ({
+  default: { name: 'ThemeToggle', setup: () => () => null },
+}));
 
 // Partial surface mock: registry/window helpers stay real; overlay opener
 // spies isolate ChatMainBar's settings action.
@@ -182,6 +234,7 @@ vi.mock('@/surfaces', async (importOriginal) => {
 // stubs SurfaceHost so panel regions are exercised without loading every body.
 vi.mock('@/surfaces/SurfaceHost.vue', async () => {
   const { defineComponent, h: createElement } = await import('vue');
+  const { useOverlayDialogFooter } = await import('@/composables/overlay-dialog-footer');
   return {
     default: defineComponent({
       name: 'SurfaceHostStub',
@@ -191,11 +244,13 @@ vi.mock('@/surfaces/SurfaceHost.vue', async () => {
         flow: { type: Boolean, default: false },
       },
       setup(props) {
+        const { target } = useOverlayDialogFooter();
         return () =>
           createElement('div', {
             'data-surface-stub': props.surfaceId,
             'data-surface-id': props.surfaceId,
             'data-surface-flow': props.flow ? 'content' : 'fill',
+            'data-footer-side': target.value?.closest('[data-panel-region]')?.getAttribute('data-side'),
           });
       },
     }),
@@ -548,6 +603,8 @@ vi.mock('@/stores', async () => {
   h_state.workspace = workspace;
 
   return {
+    PANEL_MIN_WIDTH: 224,
+    PANEL_MAX_WIDTH: 640,
     useChatStore: () => chat,
     useChatsStore: () => chats,
     useChatWorkspaceStore: () => workspace,
@@ -561,6 +618,7 @@ vi.mock('@/stores', async () => {
 });
 
 import AppTopBar from '@/components/container/AppTopBar.vue';
+import { closeOverlay, overlayState } from '@/surfaces/overlay';
 import ChatMainBar from '../ChatMainBar.vue';
 import ChatWorkspace from '../ChatWorkspace.vue';
 import SearchStrip from '../SearchStrip.vue';
@@ -842,7 +900,13 @@ function resetFakes(): void {
 
 beforeEach(() => {
   resetFakes();
+  const originalRect = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.hasAttribute('data-panel-region')) return new DOMRect(0, 0, 320, 500);
+    return originalRect.call(this);
+  });
 });
+afterEach(() => vi.restoreAllMocks());
 
 // --- Mount helpers ----------------------------------------------------------
 
@@ -1593,7 +1657,7 @@ describe('ChatWorkspace selection toolbar and delete confirm', () => {
     await wrapper.find('[data-selection-delete]').trigger('click');
     await nextTick();
     await nextTick();
-    const dialog = document.body.querySelector('[role="dialog"]');
+    const dialog = document.body.querySelector('[role="dialog"][data-state="open"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.textContent).toContain(
       'Delete 2 selected message(s) (contiguous range of 2 row(s)) and 1 image(s)? This cannot be undone.',
@@ -1603,7 +1667,7 @@ describe('ChatWorkspace selection toolbar and delete confirm', () => {
     await flushPromises();
     expect(h_state.chat.deleteRowsRange).toHaveBeenCalledWith(['row-1', 'row-2']);
     expect(h_state.workspace.clearSelection).toHaveBeenCalled();
-    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
   });
 
   it('keeps the confirm dialog open with an inline error when the delete fails', async () => {
@@ -1722,8 +1786,9 @@ describe('ChatWorkspace panels', () => {
     await nextTick();
     expect(leftRegion().attributes('data-collapsed')).toBe('true');
 
-    const leftPanelComponent = wrapper.findComponent({ name: 'PanelRegion' });
-    leftPanelComponent.vm.$emit('update:width', 360);
+    panels.left.collapsed = false;
+    await nextTick();
+    wrapper.findComponent({ name: 'SplitPaneLayout' }).vm.$emit('resize', { index: 0, widths: [360, 0, 320] });
     expect(h_state.workspace.setPanelWidth).toHaveBeenCalledWith('c1', 'left', 360);
 
     // Re-expand for the remaining assertions.
@@ -1748,12 +1813,15 @@ describe('ChatWorkspace panels', () => {
     await nextTick();
     expect(leftRegion().find('[data-panel-tab-id="chat.lore"]').exists()).toBe(false);
 
+    const moved = leftRegion().find('[data-surface-id="chat.party"]').element;
     await leftRegion()
       .find('[data-menu-group="Party"] [data-menu-item="Move to other side"]')
       .trigger('click');
     expect(h_state.workspace.movePanelTab).toHaveBeenCalledWith('c1', 'left', 'chat.party');
     await nextTick();
     expect(wrapper.find('[data-panel-region][data-side="right"] [data-panel-tab-id="chat.party"]').exists()).toBe(true);
+    expect(wrapper.find('[data-panel-body="right"] [data-surface-id="chat.party"]').element).toBe(moved);
+    expect(moved.getAttribute('data-footer-side')).toBe('right');
   });
 
   it('proxies popout to the window opener, derives popped from ui.windows records, and keeps header/tabs usable while Focus reopens and Dock tombstones with dock intent', async () => {
@@ -1946,7 +2014,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     await flushPromises();
 
     // Narrow mode removes inline PanelRegions; drawers live in vendor slideovers.
-    expect(document.body.querySelectorAll('[data-chat-workspace] > [data-panel-region]')).toHaveLength(0);
+    expect(document.body.querySelectorAll('[data-chat-workspace] [data-split-pane-layout] [data-panel-region]')).toHaveLength(0);
 
     const leftToggle = () =>
       document.body.querySelector<HTMLButtonElement>('[data-toggle-left-panel]');
@@ -1983,7 +2051,7 @@ describe('ChatWorkspace responsive drawers below md', () => {
     expect(
       drawerRegion?.querySelector('[data-container-header] [data-container-title]')?.textContent,
     ).toBe('Party');
-    expect(drawerRegion?.querySelector('[data-pane-resize]')).toBeNull();
+    expect(drawerRegion?.querySelector('[role="separator"]')).toBeNull();
     expect(drawerRegion?.querySelector('button[aria-label="Collapse panel"]')).toBeNull();
 
     await vi.waitFor(() => {
@@ -2244,6 +2312,10 @@ describe('ChatWorkspace responsive drawers below md', () => {
     await flushPromises();
     expect(document.body.querySelector('[role="dialog"][data-state="open"]')).not.toBeNull();
 
+    const party = document.body.querySelector('[data-panel-drawer="left"] [data-surface-id="chat.party"]');
+    const center = document.body.querySelector('[data-chat-center]');
+    expect(party).not.toBeNull();
+    expect(center).not.toBeNull();
     // Sync happy-dom MediaQueryList matches state, then resize wide.
     setViewportWidth(375);
     await nextTick();
@@ -2253,10 +2325,14 @@ describe('ChatWorkspace responsive drawers below md', () => {
 
     expect(document.body.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
     const inlineLeft = document.body.querySelector(
-      '[data-chat-workspace] > [data-panel-region][data-side="left"]',
+      '[data-chat-workspace] [data-pane-id="left"] [data-panel-region]',
     );
     expect(inlineLeft).not.toBeNull();
     expect(inlineLeft?.getAttribute('data-collapsed')).toBe('false');
+    expect(inlineLeft?.querySelector('[data-surface-id="chat.party"]')).toBe(party);
+    expect(document.body.querySelector('[data-chat-center]')).toBe(center);
+    expect(document.body.querySelectorAll('[data-surface-id="chat.party"]')).toHaveLength(1);
+
     expect(leftToggle()?.getAttribute('aria-label')).toBe('Hide left panel');
     expect(leftToggle()?.getAttribute('aria-pressed')).toBe('true');
     expect(h_state.workspace.togglePanel).not.toHaveBeenCalled();
@@ -2623,6 +2699,23 @@ describe('ChatMainBar in AppTopBar #chat slot', () => {
     expect(h_state.openChatSettings).toHaveBeenCalledWith('c1');
     item('Context/Inspect')?.click();
     expect(h_state.workspace.openPanelSurface).toHaveBeenCalledWith('c1', 'chat.context');
+  });
+
+  it('offers New chat and Rename from the chat menu', async () => {
+    mountMainBar();
+    await flushPromises();
+    const item = (label: string) =>
+      document.body.querySelector<HTMLButtonElement>(
+        `[data-chat-main-bar] [data-menu-item="${label}"]`,
+      )!;
+    item('New chat').click();
+    expect(overlayState.value?.surfaceId).toBe('chats.new');
+    closeOverlay();
+    item('Rename').click();
+    await flushPromises();
+    expect(
+      document.body.querySelector<HTMLInputElement>('[data-chat-rename-input]')?.value,
+    ).toBe('The Tavern');
   });
 
   it('branches from the last-positioned row and navigates to the new chat', async () => {

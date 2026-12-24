@@ -8,8 +8,10 @@ import { RouterLink, useRoute } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCard from '@nuxt/ui/components/Card.vue';
+import UForm from '@nuxt/ui/components/Form.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import UMain from '@nuxt/ui/components/Main.vue';
 import { useStepUpAccountSwitch } from '@/composables/use-step-up-account';
 import { PASSWORD_MIN_LENGTH, passwordLengthError } from '@/stores/auth-modes';
 import { throttleRetryMessage } from '@/stores/helpers';
@@ -156,15 +158,17 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <div data-view="auth" class="flex min-h-dvh items-center justify-center overflow-y-auto p-6">
+  <UMain data-view="auth" class="flex min-h-dvh items-center justify-center overflow-y-auto p-6">
     <div class="flex w-full max-w-sm flex-col gap-3">
       <div class="flex flex-col">
         <span class="text-heading-sm font-semibold text-highlighted">Chronicles Decree</span>
         <span class="text-sm text-muted">Local-first long-form chat</span>
       </div>
 
-      <UCard :title="heading">
-        <form class="flex flex-col gap-3" novalidate @submit.prevent="submit">
+      <UCard :title="heading" :as="{ title: 'h1' }">
+        <!-- AuthView owns mode validation and busy state; UForm owns presentation
+             and the submit event, with no additional schema or state. -->
+        <UForm class="flex flex-col gap-3" novalidate :validate-on="[]" :loading-auto="false" :transform="false" @submit="submit">
           <p class="text-sm text-muted">{{ description }}</p>
 
           <p
@@ -248,8 +252,8 @@ async function submit(): Promise<void> {
             block
             @click="useDifferentAccount"
           />
-        </form>
+        </UForm>
       </UCard>
     </div>
-  </div>
+  </UMain>
 </template>

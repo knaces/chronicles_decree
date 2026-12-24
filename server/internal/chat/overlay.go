@@ -821,15 +821,10 @@ func (m *Manager) CommitStage(ctx context.Context, chatID, stage string, in Stag
 	return m.SettleStage(ctx, chatID, stage, in)
 }
 
-// stageCandidatesForRows captures the candidate texts and selection of stages
-// bound to any of rowIDs, keyed by stage name (first matching stage per
-// candidate list). Used by regenerate operations to seed new slots with the
-// prior alternatives before the old bound stages are dropped. The caller must
-// not hold m.mu.
-func (m *Manager) stageCandidatesForRows(chatID string, rowIDs []string) map[string][]string {
-	if len(rowIDs) == 0 {
-		return nil
-	}
+// stagesForRows copies the overlay stages bound to any of rowIDs so a
+// regenerate can seed their candidates onto the replacement stages, or rebind
+// them when it commits nothing.
+func (m *Manager) stagesForRows(chatID string, rowIDs []string) []stageState {
 	ids := make(map[string]bool, len(rowIDs))
 	for _, id := range rowIDs {
 		ids[id] = true
@@ -837,20 +832,58 @@ func (m *Manager) stageCandidatesForRows(chatID string, rowIDs []string) map[str
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ov := m.overlays[chatID]
-	if ov == nil || len(ov.stages) == 0 {
+	if ov == nil {
 		return nil
 	}
-	out := map[string][]string{}
-	for name, st := range ov.stages {
-		if st.rowID == "" || !ids[st.rowID] || len(st.candidates) == 0 {
+	var out []stageState
+	for _, st := range ov.stages {
+		if st.rowID == "" || !ids[st.rowID] {
 			continue
 		}
-		out[name] = append([]string(nil), st.candidates...)
-	}
-	if len(out) == 0 {
-		return nil
+		cp := *st
+		cp.candidates = append([]string(nil), st.candidates...)
+		out = append(out, cp)
 	}
 	return out
+}
+
+// restoreStages rebinds stages captured by stagesForRows. A stage name that is
+// in use again keeps its current record.
+func (m *Manager) restoreStages(chatID string, stages []stageState) {
+	if len(stages) == 0 {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return
+	}
+	ov := m.ensureOverlayLocked(chatID)
+	for i := range stages {
+		st := stages[i]
+		if _, used := ov.stages[st.stage]; !used {
+			ov.stages[st.stage] = &st
+		}
+	}
+}
+
+// holdPositions keeps the positions of rows deleted by a running regenerate
+// out of history allocation; releaseHeldPositions ends the hold. One text
+// operation runs per chat, so one hold per chat suffices.
+func (m *Manager) holdPositions(chatID string, rows []Row) {
+	held := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		held = append(held, row.Position)
+	}
+	m.mu.Lock()
+	m.held[chatID] = held
+	m.mu.Unlock()
+}
+
+func (m *Manager) releaseHeldPositions(chatID string) {
+	m.mu.Lock()
+	delete(m.held, chatID)
+	m.mu.Unlock()
 }
 
 // dropStagesForRows removes overlay stage records bound to deleted row ids.

@@ -7,9 +7,13 @@ import { computed, ref } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UCard from '@nuxt/ui/components/Card.vue';
+import UFormField from '@nuxt/ui/components/FormField.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 import { useRouter } from 'vue-router';
+import { icons } from '@/design/icons';
+import SettingsSectionCard from './SettingsSectionCard.vue';
+import SettingsTabPanel from './SettingsTabPanel.vue';
 import { useHealthStore, useSessionStore, useUiStateStore } from '@/stores';
 import { derivedAuthSummary } from '@/stores/auth-modes';
 import type { DebugPrefs, UiError } from '@/stores';
@@ -129,15 +133,8 @@ function actionLabel(action: DiagnosticsAction): string {
 </script>
 
 <template>
-  <div
-    data-settings-debug
-    class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4"
-  >
-    <UCard data-debug-prefs class="shrink-0">
-      <template #header>
-        <h2 class="m-0 text-base font-semibold text-highlighted">Debug preferences</h2>
-      </template>
-
+  <SettingsTabPanel data-settings-debug>
+    <SettingsSectionCard title="Debug preferences" data-debug-prefs>
       <div class="flex flex-col gap-3">
         <UAlert
           v-if="saveError"
@@ -149,36 +146,43 @@ function actionLabel(action: DiagnosticsAction): string {
           role="alert"
         />
 
-        <div
+        <UFormField
           data-debug-toggle-row="payloadPreview"
-          class="flex items-start justify-between gap-3 rounded-md border border-default p-3"
+          label="Payload preview before send"
+          name="debug-payload-preview"
+          orientation="horizontal"
+          :ui="{ wrapper: 'min-w-0 flex-1' }"
+          class="min-w-0"
         >
-          <div class="flex min-w-0 flex-col gap-0.5">
-            <strong class="text-sm text-highlighted">Payload preview before send</strong>
-            <span class="text-xs text-muted">
-              Shows the read-only payload preview section in a chat's Context panel.
-            </span>
-          </div>
+          <template #hint>
+            <UTooltip text="Shows the read-only payload preview section in a chat's Context panel.">
+              <UButton
+                type="button"
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                :icon="icons.circleHelp"
+                aria-label="About payload preview before send"
+                class="min-h-11 min-w-11"
+              />
+            </UTooltip>
+          </template>
           <USwitch
             data-debug-toggle="payloadPreview"
             :model-value="debugPrefs.payloadPreview"
             aria-label="Toggle payload preview preference"
             @update:model-value="(value) => setDebugFlag('payloadPreview', value)"
           />
-        </div>
+        </UFormField>
 
         <p class="m-0 text-xs text-muted">
           Debug toggles are UI-state preferences stored per profile; they never change canonical
           data.
         </p>
       </div>
-    </UCard>
+    </SettingsSectionCard>
 
-    <UCard data-debug-health class="shrink-0">
-      <template #header>
-        <h2 class="m-0 text-base font-semibold text-highlighted">Sync and health</h2>
-      </template>
-
+    <SettingsSectionCard title="Sync and health" data-debug-health>
       <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
         <dt class="text-muted">Session state</dt>
         <dd data-debug-health-field="session-state" class="m-0 break-words text-default">
@@ -209,13 +213,9 @@ function actionLabel(action: DiagnosticsAction): string {
           {{ capabilities?.api_version ?? 'n/a' }}
         </dd>
       </dl>
-    </UCard>
+    </SettingsSectionCard>
 
-    <UCard data-debug-diagnostics class="shrink-0">
-      <template #header>
-        <h2 class="m-0 text-base font-semibold text-highlighted">Diagnostics</h2>
-      </template>
-
+    <SettingsSectionCard title="Diagnostics" data-debug-diagnostics>
       <div class="flex flex-col gap-4">
         <p v-if="!capabilities" data-debug-capabilities-empty class="m-0 text-sm text-muted">
           Capabilities have not been reported by the server yet; diagnostics links appear when
@@ -283,6 +283,6 @@ function actionLabel(action: DiagnosticsAction): string {
           </div>
         </template>
       </div>
-    </UCard>
-  </div>
+    </SettingsSectionCard>
+  </SettingsTabPanel>
 </template>

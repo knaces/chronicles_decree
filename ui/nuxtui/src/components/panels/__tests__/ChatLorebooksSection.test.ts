@@ -104,7 +104,7 @@ function bodyButton(selector: string): HTMLButtonElement | null {
 }
 
 function dialogText(): string {
-  return document.body.querySelector('[data-dialog-surface]')?.textContent ?? '';
+  return document.body.querySelector('[role="dialog"]')?.textContent ?? '';
 }
 
 beforeEach(() => {
@@ -137,6 +137,7 @@ describe('ChatLorebooksSection', () => {
     expect(
       wrapper.findAll('[data-lorebook-entry]').map((row) => row.attributes('data-lorebook-entry')),
     ).toEqual(['e1', 'e2', 'e3']);
+    expect(wrapper.find('[data-lorebook-entry="e1"] [data-slot="root"]').exists()).toBe(true);
     expect(wrapper.text()).toContain('First');
     expect(wrapper.text()).not.toContain('World entry');
 
@@ -220,7 +221,7 @@ describe('ChatLorebooksSection', () => {
     bodyButton('[data-confirm-dialog-cancel]')!.click();
     await flush();
     expect(mocks.lore.deleteBook).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('[data-dialog-surface]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     expect(wrapper.find('[data-lorebook-book="b2"]').exists()).toBe(true);
   });
 
@@ -308,7 +309,7 @@ describe('ChatLorebooksSection', () => {
     bodyButton('[data-confirm-dialog-cancel]')!.click();
     await flush();
     expect(mocks.lore.deleteEntry).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('[data-dialog-surface]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('adds an entry through EntryEditor with the next position and closes on success', async () => {
@@ -333,7 +334,7 @@ describe('ChatLorebooksSection', () => {
     await wrapper.find('[data-entry-key]').setValue('New Entry');
     await wrapper.find('[data-entry-description]').setValue('Fresh lore');
     await flush();
-    await wrapper.find('[data-entry-save]').trigger('click');
+    await wrapper.find('[data-footer-save]').trigger('click');
     await flush();
 
     expect(mocks.lore.createEntry).toHaveBeenCalledTimes(1);
@@ -372,7 +373,7 @@ describe('ChatLorebooksSection', () => {
     expect((wrapper.find('[data-entry-key]').element as HTMLInputElement).value).toBe('Entry A');
     await wrapper.find('[data-entry-description]').setValue('New description');
     await flush();
-    await wrapper.find('[data-entry-save]').trigger('click');
+    await wrapper.find('[data-footer-save]').trigger('click');
     await flush();
 
     expect(mocks.lore.updateEntry).toHaveBeenCalledTimes(1);
@@ -391,7 +392,7 @@ describe('ChatLorebooksSection', () => {
     await wrapper.find('[data-entry-edit="e1"]').trigger('click');
     await flush();
     expect(wrapper.find('[data-lorebooks-editor]').exists()).toBe(true);
-    await wrapper.find('[data-entry-cancel]').trigger('click');
+    await wrapper.find('[data-footer-cancel]').trigger('click');
     await flush();
     expect(wrapper.find('[data-lorebooks-editor]').exists()).toBe(false);
     expect(mocks.lore.updateEntry).toHaveBeenCalledTimes(1);
@@ -504,7 +505,7 @@ describe('ChatLorebooksSection', () => {
     expect(wrapper.find('[data-lorebooks-editor] [data-entry-editor]').exists()).toBe(true);
     expect(section.emitted('update:editing')).toEqual([[true]]);
 
-    await wrapper.find('[data-lorebooks-editor] [data-entry-cancel]').trigger('click');
+    await wrapper.find('[data-lorebooks-editor] [data-footer-cancel]').trigger('click');
     await flush();
     expect(wrapper.find('[data-lorebooks-editor]').exists()).toBe(false);
     expect(section.emitted('update:editing')).toEqual([[true], [false]]);
@@ -514,7 +515,7 @@ describe('ChatLorebooksSection', () => {
     expect(wrapper.find('[data-lorebooks-editor] [data-entry-editor]').exists()).toBe(true);
     expect(section.emitted('update:editing')).toEqual([[true], [false], [true]]);
 
-    await wrapper.find('[data-lorebooks-editor] [data-entry-cancel]').trigger('click');
+    await wrapper.find('[data-lorebooks-editor] [data-footer-cancel]').trigger('click');
     await flush();
     expect(section.emitted('update:editing')).toEqual([[true], [false], [true], [false]]);
   });

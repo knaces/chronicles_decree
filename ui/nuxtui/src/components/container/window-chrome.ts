@@ -1,5 +1,5 @@
 // Injected window-host chrome for surfaces whose body owns the container
-// (e.g. window-hosted `library.editor` renders EditorShell's AppContainer as
+// (e.g. window-hosted `library.editor` renders EditorShell's UPage frame as
 // the single window chrome). PopoutView provides it; container components
 // consume it as presentational config (no stores/views imports).
 import type { InjectionKey } from 'vue';

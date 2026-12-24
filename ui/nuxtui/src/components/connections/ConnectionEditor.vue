@@ -1,23 +1,29 @@
 <script setup lang="ts">
 // Connection editor (`connection.editor` entityKind='connection'): API binding,
-// type, model, tokenizer, context/concurrency limits, chat/image options,
+// type, model, tokenizer, context limit, advanced concurrency limit,
+// chat/image options,
 // scroll/party/provider-routing/extra-header JSON objects, read-only
 // `cache_identity`, derived effective concurrency = min(API max, connection
 // max), and read-only assigned role-default summary. Full-payload create/update,
 // footer Test action (secondary slot, disabled with visible reason while
 // creating/dirty/saving), and ConfirmDialog delete with inline failure errors.
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
+import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
+  CHAT_CONNECTION_ROLE,
   CONNECTION_SCROLL_CACHE_BILLING_MODES,
   CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES,
   apiDisplayName,
@@ -34,12 +40,13 @@ import {
   validateConnectionDraft,
 } from '@/stores';
 import type { ConnectionDraftValue } from '@/stores';
-import type { ConnectionDTO } from '@/contracts/wire.generated';
+import type { ConnectionDTO, ModelInfoDTO } from '@/contracts/wire.generated';
 import {
   adoptConnectionDraft,
   connectionEchoFromConnection,
   connectionSaveFailure,
   normalizeConnectionEditorContext,
+  useCreateProviderShortcut,
   useConnectionDeleteAction,
   useConnectionEditorDraft,
   useConnectionNumberField,
@@ -64,6 +71,7 @@ const target = computed(() => {
   return normalized && normalized.kind === 'connection' ? normalized : null;
 });
 const creating = computed(() => target.value?.creating === true);
+const providerShortcut = useCreateProviderShortcut(target);
 const entityId = computed(() =>
   target.value && !target.value.creating ? target.value.entityId : '',
 );
@@ -171,6 +179,13 @@ const maxConcurrencyField = useConnectionNumberField({
     draft.update((prev) => ({ ...prev, max_concurrency: next }));
   },
 });
+// Advanced disclosure for max concurrency + its derived effective display:
+// creation drafts start at the shared default (see emptyConnectionDraft), so
+// untouched drafts send it as-is. The disclosure auto-opens once when a
+// max_concurrency error appears (see the watcher below); a manual close
+// while errored sticks and the error badge on the toggle surfaces the
+// hidden error instead.
+const advancedOpen = ref(false);
 
 const jsonValidation = useObjectJsonValidation<ConnectionJsonField>({
   options: 'Options',
@@ -201,6 +216,67 @@ function setType(next: unknown): void {
 function setModel(next: unknown): void {
   updateDraft((prev) => ({ ...prev, model: asText(next) }));
 }
+
+// --- Model discovery ---------------------------------------------------------
+
+const models = ref<ModelInfoDTO[]>([]);
+const modelsLoading = ref(false);
+const modelsStatus = ref('');
+const modelsError = ref('');
+let modelsRequest = 0;
+
+const modelItems = computed(() =>
+  models.value.map((model) => ({
+    label: model.id,
+    value: model.id,
+    description: model.context_window
+      ? `Context ${model.context_window.toLocaleString('en-US')}`
+      : undefined,
+    onSelect: () => applyModelInfo(model),
+  })),
+);
+
+function resetModels(): void {
+  modelsRequest += 1;
+  models.value = [];
+  modelsLoading.value = false;
+  modelsStatus.value = '';
+  modelsError.value = '';
+}
+
+watch(() => value.value?.api_id ?? '', resetModels);
+
+async function fetchModels(): Promise<void> {
+  const apiId = value.value?.api_id.trim() ?? '';
+  if (!apiId || modelsLoading.value) return;
+  resetModels();
+  const request = modelsRequest;
+  modelsLoading.value = true;
+  const result = await settings.listApiModels(apiId);
+  // The API changed while this was loading.
+  if (request !== modelsRequest) return;
+  modelsLoading.value = false;
+  if (!result.ok) {
+    modelsError.value = result.error?.message ?? 'Unable to fetch models.';
+    return;
+  }
+  models.value = result.value.models;
+  const count = models.value.length;
+  modelsStatus.value = [
+    count === 0
+      ? 'The API returned no models; type the model id.'
+      : `${count} ${count === 1 ? 'model' : 'models'} available.`,
+    ...result.value.warnings,
+  ].join(' ');
+}
+
+function applyModelInfo(model: ModelInfoDTO): void {
+  const size = model.context_window ?? 0;
+  if (size <= 0) return;
+  updateDraft((prev) => ({ ...prev, context_size: size }));
+  modelsStatus.value = `Context size set to ${size.toLocaleString('en-US')} from ${model.id}.`;
+}
+
 function setTokenizer(next: unknown): void {
   updateDraft((prev) => ({ ...prev, tokenizer: asText(next) }));
 }
@@ -293,6 +369,16 @@ const optionsLabel = computed(() =>
   value.value?.type === 'image' ? 'Image options (JSON)' : 'Chat options (JSON)',
 );
 
+// Mirrors the server's strict option structs (server/internal/provider/types.go).
+const CHAT_OPTION_KEYS =
+  'temperature, top_p, top_k, min_p, top_a, max_tokens, max_completion_tokens, frequency_penalty, presence_penalty, repetition_penalty, seed, stop, reasoning, reasoning_effort, thinking, include_reasoning, extra_params';
+const IMAGE_OPTION_KEYS =
+  'size, width, height, steps, cfg, negative_prompt, seed, n, quality, style, response_format, extra_params';
+const optionsHelp = computed(
+  () =>
+    `Accepted keys: ${value.value?.type === 'image' ? IMAGE_OPTION_KEYS : CHAT_OPTION_KEYS}. Unknown keys are rejected on save; put provider-specific ones inside extra_params.`,
+);
+
 const cacheIdentityText = computed(() => {
   if (creating.value) return 'Assigned after save';
   const identity = entity.value?.cache_identity?.trim() ?? '';
@@ -321,6 +407,26 @@ const roleStarLabels = computed<string[]>(() => {
   return assignedRoleLabels(id, settings.effectiveValues);
 });
 
+const canSetDefault = computed(
+  () =>
+    !creating.value &&
+    entity.value?.type === 'chat' &&
+    settings.defaultConnectionForRole(CHAT_CONNECTION_ROLE) !== entityId.value,
+);
+const defaultBusy = ref(false);
+const defaultError = ref('');
+
+async function setAsDefault(): Promise<void> {
+  if (!canSetDefault.value || defaultBusy.value) return;
+  defaultBusy.value = true;
+  defaultError.value = '';
+  const result = await settings.setDefaultChatConnection(entityId.value);
+  defaultBusy.value = false;
+  if (!result.ok) {
+    defaultError.value = result.error?.message ?? 'Unable to set the default connection.';
+  }
+}
+
 // --- Validation --------------------------------------------------------------
 
 const issues = computed(() =>
@@ -348,6 +454,15 @@ function fieldError(field: string): string {
   const duplicate = field === 'name' ? (duplicateDraftError.value?.message ?? '') : '';
   return duplicate || activeNumericErrors.value[field] || coreFieldErrors.value[field] || '';
 }
+
+// Auto-open Advanced exactly once per error appearance (empty -> message);
+// a manual close while the same error persists is never overridden.
+watch(
+  () => fieldError('max_concurrency'),
+  (next, previous) => {
+    if (next && !previous) advancedOpen.value = true;
+  },
+);
 
 const saveDisabled = computed(
   () =>
@@ -498,10 +613,17 @@ const deleteMessage = computed(() => {
         />
 
         <form class="flex min-w-0 flex-col gap-4" novalidate @submit.prevent="handleSave">
-          <section class="flex min-w-0 flex-col gap-3">
-            <h3 class="text-sm font-semibold text-highlighted">Basics</h3>
+          <UCard
+            as="section"
+            class="min-w-0 shrink-0"
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
+          >
+            <template #header>
+              <h3 class="m-0 text-sm font-semibold text-highlighted">Basics</h3>
+            </template>
 
-            <UFormField label="Name" name="name" required>
+            <UFormField label="Name" name="name" required
+              :error="fieldError('name') || undefined">
               <UInput
                 data-connection-name
                 :model-value="value.name"
@@ -509,170 +631,271 @@ const deleteMessage = computed(() => {
                 class="w-full"
                 @update:model-value="setName"
               />
+              <template #error v-if="fieldError('name')">
+                <p
+                  data-connection-field-error="name"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('name') }}
+                </p>
+              </template>
             </UFormField>
-            <p
-              v-if="fieldError('name')"
-              data-connection-field-error="name"
-              class="text-xs text-error"
-              role="alert"
-            >
-              {{ fieldError('name') }}
-            </p>
-
             <UFormField
               label="API endpoint"
               name="api_id"
               required
               :help="apisEmpty ? 'No APIs exist yet. Create an API before configuring a connection.' : 'Bind this connection to a configured API endpoint.'"
-            >
+              :error="fieldError('api_id') || undefined">
               <USelect
                 data-connection-api-id
                 :items="apiItems"
                 :model-value="value.api_id"
                 placeholder="Select an API"
                 aria-label="API endpoint"
-                class="w-full sm:w-80"
+                class="w-full max-w-80"
                 @update:model-value="setApiId"
               />
+              <template #error v-if="fieldError('api_id')">
+                <p
+                  data-connection-field-error="api_id"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('api_id') }}
+                </p>
+              </template>
             </UFormField>
             <p v-if="apisEmpty" data-connection-apis-empty class="text-xs text-warning">
               No APIs exist yet. Create an API first.
             </p>
-            <p
-              v-if="fieldError('api_id')"
-              data-connection-field-error="api_id"
-              class="text-xs text-error"
-              role="alert"
-            >
-              {{ fieldError('api_id') }}
-            </p>
-
+            <UButton
+              v-if="providerShortcut.available"
+              data-connection-create-api
+              type="button"
+              label="Create API"
+              :icon="icons.plus"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              class="min-h-11 self-start"
+              @click="providerShortcut.create('api')"
+            />
             <UFormField
               label="Type"
               name="type"
               required
               help="Changing type requires options compatible with the new type; options are sent on every update."
-            >
+              :error="fieldError('type') || undefined">
               <USelect
                 data-connection-type
                 :items="typeItems"
                 :model-value="value.type"
                 aria-label="Connection type"
-                class="w-full sm:w-48"
+                class="w-full max-w-48"
                 @update:model-value="setType"
               />
+              <template #error v-if="fieldError('type')">
+                <p
+                  data-connection-field-error="type"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('type') }}
+                </p>
+              </template>
             </UFormField>
-            <p
-              v-if="fieldError('type')"
-              data-connection-field-error="type"
-              class="text-xs text-error"
-              role="alert"
-            >
-              {{ fieldError('type') }}
-            </p>
-
-            <UFormField label="Model" name="model" required>
-              <UInput
-                data-connection-model
-                :model-value="value.model"
-                placeholder="Model id"
-                class="w-full"
-                @update:model-value="setModel"
-              />
+            <UFormField label="Model" name="model" required
+              :error="fieldError('model') || undefined">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <UInputMenu
+                  data-connection-model
+                  mode="autocomplete"
+                  :model-value="value.model"
+                  :items="modelItems"
+                  value-key="value"
+                  :open-on-focus="modelItems.length > 0"
+                  :virtualize="modelItems.length > 100"
+                  placeholder="Model id"
+                  class="min-w-0 flex-1 basis-48"
+                  @update:model-value="setModel"
+                >
+                  <template #empty>
+                    {{ modelItems.length > 0 ? 'No match; the typed id is used.' : 'Fetch models to list them, or type an id.' }}
+                  </template>
+                </UInputMenu>
+                <UButton
+                  data-connection-fetch-models
+                  type="button"
+                  label="Fetch models"
+                  :icon="icons.refreshCw"
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  class="min-h-11 min-w-11"
+                  :loading="modelsLoading"
+                  :disabled="!value.api_id.trim()"
+                  @click="fetchModels"
+                />
+              </div>
+              <p
+                v-if="modelsStatus"
+                data-connection-models-status
+                class="mt-1 text-xs text-muted"
+                role="status"
+              >
+                {{ modelsStatus }}
+              </p>
+              <p
+                v-if="modelsError"
+                data-connection-models-error
+                class="mt-1 text-xs text-error"
+                role="alert"
+              >
+                {{ modelsError }}
+              </p>
+              <template #error v-if="fieldError('model')">
+                <p
+                  data-connection-field-error="model"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('model') }}
+                </p>
+              </template>
             </UFormField>
-            <p
-              v-if="fieldError('model')"
-              data-connection-field-error="model"
-              class="text-xs text-error"
-              role="alert"
-            >
-              {{ fieldError('model') }}
-            </p>
-
             <UFormField
               label="Tokenizer"
               name="tokenizer"
               help="Optional tokenizer name (letters, digits, _, -, .; max 64 characters)."
-            >
+              :error="fieldError('tokenizer') || undefined">
               <UInput
                 data-connection-tokenizer
                 :model-value="value.tokenizer"
                 placeholder="Optional tokenizer"
-                class="w-full sm:w-64"
+                class="w-full max-w-64"
                 @update:model-value="setTokenizer"
               />
+              <template #error v-if="fieldError('tokenizer')">
+                <p
+                  data-connection-field-error="tokenizer"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('tokenizer') }}
+                </p>
+              </template>
             </UFormField>
-            <p
-              v-if="fieldError('tokenizer')"
-              data-connection-field-error="tokenizer"
-              class="text-xs text-error"
-              role="alert"
-            >
-              {{ fieldError('tokenizer') }}
-            </p>
-
-            <div class="flex flex-wrap gap-3">
-              <div class="flex min-w-0 flex-1 basis-32 flex-col gap-1">
-                <UFormField label="Context size" name="context_size" required>
-                  <UInput
-                    data-connection-context-size
-                    type="text"
-                    inputmode="numeric"
-                    :model-value="contextSizeField.text.value"
-                    placeholder="8192"
-                    class="w-full"
-                    @update:model-value="contextSizeField.onInput"
-                  />
-                </UFormField>
-                <p
-                  v-if="fieldError('context_size')"
-                  data-connection-field-error="context_size"
-                  class="text-xs text-error"
-                  role="alert"
-                >
-                  {{ fieldError('context_size') }}
-                </p>
-              </div>
-              <div class="flex min-w-0 flex-1 basis-32 flex-col gap-1">
-                <UFormField label="Max concurrency" name="max_concurrency" required>
-                  <UInput
-                    data-connection-max-concurrency
-                    type="text"
-                    inputmode="numeric"
-                    :model-value="maxConcurrencyField.text.value"
-                    placeholder="2"
-                    class="w-full"
-                    @update:model-value="maxConcurrencyField.onInput"
-                  />
-                </UFormField>
-                <p
-                  v-if="fieldError('max_concurrency')"
-                  data-connection-field-error="max_concurrency"
-                  class="text-xs text-error"
-                  role="alert"
-                >
-                  {{ fieldError('max_concurrency') }}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <section class="flex min-w-0 flex-col gap-3">
-            <h3 class="text-sm font-semibold text-highlighted">Derived</h3>
             <div class="flex min-w-0 flex-col gap-1">
-              <span class="text-sm font-medium text-highlighted">Effective concurrency</span>
-              <p
-                data-connection-effective-concurrency
-                :data-value="effectiveValue"
-                :data-source="effectiveConf.source"
-                class="text-sm text-default"
-              >
-                {{ effectiveConf.label }}
-              </p>
-              <p class="text-xs text-muted">
-                Derived display only: min(API max, connection max); the server enforces concurrency.
-              </p>
-            </div>
+              <UFormField label="Context size" name="context_size" required
+                :error="fieldError('context_size') || undefined">
+                <UInput
+                  data-connection-context-size
+                  type="text"
+                  inputmode="numeric"
+                  :model-value="contextSizeField.text.value"
+                  placeholder="8192"
+                  class="w-full max-w-40"
+                  @update:model-value="contextSizeField.onInput"
+                />
+                <template #error v-if="fieldError('context_size')">
+                  <p
+                    data-connection-field-error="context_size"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('context_size') }}
+                  </p>
+                </template>
+              </UFormField>
+              </div>
+          </UCard>
+
+          <div data-connection-advanced class="flex min-w-0 flex-col gap-1">
+            <UCollapsible
+              :open="advancedOpen"
+              @update:open="advancedOpen = $event"
+            >
+              <template v-slot:default="{ open }">
+                <UButton
+                  data-connection-advanced-toggle
+                  data-connection-max-concurrency-toggle
+                  type="button"
+                  :icon="open ? icons.chevronDown : icons.chevronRight"
+                  label="Advanced"
+                  :aria-expanded="open"
+                  color="neutral"
+                  variant="ghost"
+                  size="sm"
+                  class="min-h-11 self-start"
+                >
+                  <template #trailing>
+                    <UBadge
+                      v-if="fieldError('max_concurrency')"
+                      data-connection-advanced-error-badge
+                      color="error"
+                      variant="subtle"
+                      size="sm"
+                      label="Error"
+                    />
+                  </template>
+                </UButton>
+              </template>
+              <template #content>
+                <div class="flex min-w-0 flex-col gap-3 pt-1">
+                  <div class="flex min-w-0 flex-col gap-1">
+                    <UFormField
+                      label="Max concurrency"
+                      name="max_concurrency"
+                      help="Maximum simultaneous requests (at least 1). New connections default to 4."
+                      :error="fieldError('max_concurrency') || undefined">
+                      <UInput
+                        data-connection-max-concurrency
+                        type="text"
+                        inputmode="numeric"
+                        :model-value="maxConcurrencyField.text.value"
+                        placeholder="4"
+                        class="w-full max-w-40"
+                        @update:model-value="maxConcurrencyField.onInput"
+                      />
+                      <template #error v-if="fieldError('max_concurrency')">
+                        <p
+                          data-connection-field-error="max_concurrency"
+                          class="m-0 text-xs text-error"
+                          role="alert"
+                        >
+                          {{ fieldError('max_concurrency') }}
+                        </p>
+                      </template>
+                    </UFormField>
+                    </div>
+                  <div class="flex min-w-0 flex-col gap-1">
+                    <span class="text-sm font-medium text-highlighted">Effective concurrency</span>
+                    <p
+                      data-connection-effective-concurrency
+                      :data-value="effectiveValue"
+                      :data-source="effectiveConf.source"
+                      class="text-sm text-default"
+                    >
+                      {{ effectiveConf.label }}
+                    </p>
+                    <p class="text-xs text-muted">
+                      Derived display only: min(API max, connection max); the server enforces concurrency.
+                    </p>
+                  </div>
+                </div>
+              </template>
+            </UCollapsible>
+          </div>
+
+          <UCard
+            as="section"
+            class="min-w-0 shrink-0"
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
+          >
+            <template #header>
+              <h3 class="m-0 text-sm font-semibold text-highlighted">Derived</h3>
+            </template>
             <div class="flex min-w-0 flex-col gap-1">
               <span class="text-sm font-medium text-highlighted">Cache identity</span>
               <p
@@ -703,18 +926,39 @@ const deleteMessage = computed(() => {
                   {{ label }}
                 </UBadge>
               </div>
+              <UButton
+                v-if="canSetDefault"
+                data-connection-set-default
+                type="button"
+                label="Use as default chat connection"
+                size="sm"
+                color="neutral"
+                variant="outline"
+                class="min-h-11 self-start"
+                :loading="defaultBusy"
+                @click="setAsDefault"
+              />
+              <p v-if="defaultError" class="m-0 text-xs text-error" role="alert">
+                {{ defaultError }}
+              </p>
             </div>
-          </section>
+          </UCard>
 
-          <section class="flex min-w-0 flex-col gap-3">
-            <h3 class="text-sm font-semibold text-highlighted">Configuration JSON</h3>
+          <UCard
+            as="section"
+            class="min-w-0 shrink-0"
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
+          >
+            <template #header>
+              <h3 class="m-0 text-sm font-semibold text-highlighted">Configuration JSON</h3>
+            </template>
 
             <div class="flex min-w-0 flex-col gap-1">
               <UFormField
                 :label="optionsLabel"
                 name="options"
-                help="Type-specific generation options object; unknown nested keys are preserved."
-              >
+                :help="optionsHelp"
+                :error="fieldError('options') || undefined">
                 <ObjectJsonField
                   field-key="options"
                   :aria-label="optionsLabel"
@@ -722,16 +966,17 @@ const deleteMessage = computed(() => {
                   @update:model-value="(next) => setJsonField('options', next)"
                   @update:invalid="(errors) => onJsonInvalid('options', errors)"
                 />
+                <template #error v-if="fieldError('options')">
+                  <p
+                    data-connection-field-error="options"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('options') }}
+                  </p>
+                </template>
               </UFormField>
-              <p
-                v-if="fieldError('options')"
-                data-connection-field-error="options"
-                class="text-xs text-error"
-                role="alert"
-              >
-                {{ fieldError('options') }}
-              </p>
-            </div>
+              </div>
 
             <div class="flex flex-wrap gap-3">
               <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
@@ -739,49 +984,51 @@ const deleteMessage = computed(() => {
                   label="Billing mode"
                   name="scroll.cache.billing_mode"
                   help="Per connection/plan. Subscription/credit plans that bill cached tokens as full input disable keepalive/probes; unset uses the server default (payg)."
-                >
+                  :error="fieldError('scroll.cache.billing_mode') || undefined">
                   <USelect
                     data-connection-billing-mode
                     :items="billingModeItems"
                     :model-value="billingMode"
                     aria-label="Connection billing mode"
-                    class="w-full sm:w-64"
+                    class="w-full max-w-64"
                     @update:model-value="setBillingMode"
                   />
+                  <template #error v-if="fieldError('scroll.cache.billing_mode')">
+                    <p
+                      data-connection-field-error="scroll.cache.billing_mode"
+                      class="m-0 text-xs text-error"
+                      role="alert"
+                    >
+                      {{ fieldError('scroll.cache.billing_mode') }}
+                    </p>
+                  </template>
                 </UFormField>
-                <p
-                  v-if="fieldError('scroll.cache.billing_mode')"
-                  data-connection-field-error="scroll.cache.billing_mode"
-                  class="text-xs text-error"
-                  role="alert"
-                >
-                  {{ fieldError('scroll.cache.billing_mode') }}
-                </p>
-              </div>
+                </div>
               <div class="flex min-w-0 flex-1 basis-48 flex-col gap-1">
                 <UFormField
                   label="Cache keepalive"
                   name="scroll.cache.keepalive"
                   help="Unset uses the server default (auto). Off sends no probe/refresh keepalive calls for this connection."
-                >
+                  :error="fieldError('scroll.cache.keepalive') || undefined">
                   <USelect
                     data-connection-keepalive
                     :items="keepaliveItems"
                     :model-value="keepaliveMode"
                     aria-label="Connection cache keepalive"
-                    class="w-full sm:w-64"
+                    class="w-full max-w-64"
                     @update:model-value="setKeepaliveMode"
                   />
+                  <template #error v-if="fieldError('scroll.cache.keepalive')">
+                    <p
+                      data-connection-field-error="scroll.cache.keepalive"
+                      class="m-0 text-xs text-error"
+                      role="alert"
+                    >
+                      {{ fieldError('scroll.cache.keepalive') }}
+                    </p>
+                  </template>
                 </UFormField>
-                <p
-                  v-if="fieldError('scroll.cache.keepalive')"
-                  data-connection-field-error="scroll.cache.keepalive"
-                  class="text-xs text-error"
-                  role="alert"
-                >
-                  {{ fieldError('scroll.cache.keepalive') }}
-                </p>
-              </div>
+                </div>
             </div>
 
             <div class="flex min-w-0 flex-col gap-1">
@@ -789,7 +1036,7 @@ const deleteMessage = computed(() => {
                 label="Scroll (JSON)"
                 name="scroll"
                 help="Scroll profile overrides object. The typed billing/keepalive controls above write cache.billing_mode/cache.keepalive; the advanced cache override (profile, bands, capabilities, pricing, economics) stays editable here under cache.override."
-              >
+                :error="fieldError('scroll') || undefined">
                 <ObjectJsonField
                   field-key="scroll"
                   aria-label="Scroll JSON"
@@ -797,23 +1044,24 @@ const deleteMessage = computed(() => {
                   @update:model-value="(next) => setJsonField('scroll', next)"
                   @update:invalid="(errors) => onJsonInvalid('scroll', errors)"
                 />
+                <template #error v-if="fieldError('scroll')">
+                  <p
+                    data-connection-field-error="scroll"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('scroll') }}
+                  </p>
+                </template>
               </UFormField>
-              <p
-                v-if="fieldError('scroll')"
-                data-connection-field-error="scroll"
-                class="text-xs text-error"
-                role="alert"
-              >
-                {{ fieldError('scroll') }}
-              </p>
-            </div>
+              </div>
 
             <div class="flex min-w-0 flex-col gap-1">
               <UFormField
                 label="Party (JSON)"
                 name="party"
                 help="Party configuration object."
-              >
+                :error="fieldError('party') || undefined">
                 <ObjectJsonField
                   field-key="party"
                   aria-label="Party JSON"
@@ -821,23 +1069,24 @@ const deleteMessage = computed(() => {
                   @update:model-value="(next) => setJsonField('party', next)"
                   @update:invalid="(errors) => onJsonInvalid('party', errors)"
                 />
+                <template #error v-if="fieldError('party')">
+                  <p
+                    data-connection-field-error="party"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('party') }}
+                  </p>
+                </template>
               </UFormField>
-              <p
-                v-if="fieldError('party')"
-                data-connection-field-error="party"
-                class="text-xs text-error"
-                role="alert"
-              >
-                {{ fieldError('party') }}
-              </p>
-            </div>
+              </div>
 
             <div class="flex min-w-0 flex-col gap-1">
               <UFormField
                 label="Provider routing (JSON)"
                 name="provider_config"
                 help="Provider routing configuration object."
-              >
+                :error="fieldError('provider_config') || undefined">
                 <ObjectJsonField
                   field-key="provider_config"
                   aria-label="Provider routing JSON"
@@ -845,23 +1094,24 @@ const deleteMessage = computed(() => {
                   @update:model-value="(next) => setJsonField('provider_config', next)"
                   @update:invalid="(errors) => onJsonInvalid('provider_config', errors)"
                 />
+                <template #error v-if="fieldError('provider_config')">
+                  <p
+                    data-connection-field-error="provider_config"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('provider_config') }}
+                  </p>
+                </template>
               </UFormField>
-              <p
-                v-if="fieldError('provider_config')"
-                data-connection-field-error="provider_config"
-                class="text-xs text-error"
-                role="alert"
-              >
-                {{ fieldError('provider_config') }}
-              </p>
-            </div>
+              </div>
 
             <div class="flex min-w-0 flex-col gap-1">
               <UFormField
                 label="Extra headers (JSON)"
                 name="extra_headers"
                 help="JSON object mapping header names to string values."
-              >
+                :error="fieldError('extra_headers') || undefined">
                 <ObjectJsonField
                   field-key="extra_headers"
                   aria-label="Connection extra headers JSON"
@@ -869,17 +1119,18 @@ const deleteMessage = computed(() => {
                   @update:model-value="setExtraHeaders"
                   @update:invalid="(errors) => onJsonInvalid('extra_headers', errors)"
                 />
+                <template #error v-if="fieldError('extra_headers')">
+                  <p
+                    data-connection-field-error="extra_headers"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('extra_headers') }}
+                  </p>
+                </template>
               </UFormField>
-              <p
-                v-if="fieldError('extra_headers')"
-                data-connection-field-error="extra_headers"
-                class="text-xs text-error"
-                role="alert"
-              >
-                {{ fieldError('extra_headers') }}
-              </p>
-            </div>
-          </section>
+              </div>
+          </UCard>
         </form>
       </div>
     </template>

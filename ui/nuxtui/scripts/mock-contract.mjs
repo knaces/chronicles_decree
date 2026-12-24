@@ -1114,6 +1114,30 @@ function connectionRefsError(values, { connections = [] } = {}) {
   return null;
 }
 
+/** Mirrors server reqEngines: strict ids server|browser, no duplicates. */
+function compressionEnginesError(values) {
+  const engines = values?.compression?.engines;
+  if (engines === undefined) return null;
+  if (!Array.isArray(engines)) return 'compression.engines: must be an array of objects';
+  const seen = new Set();
+  for (let i = 0; i < engines.length; i++) {
+    const entry = engines[i];
+    const itemPath = `compression.engines[${i}]`;
+    if (!isPlainObject(entry)) return `${itemPath}: must be an object`;
+    for (const key of Object.keys(entry)) {
+      if (key !== 'id' && key !== 'enabled') return `${itemPath}.${key}: unknown key`;
+    }
+    const id = typeof entry.id === 'string' ? entry.id.trim() : entry.id;
+    if (id !== 'server' && id !== 'browser') {
+      return `${itemPath}.id: must be server|browser`;
+    }
+    if (seen.has(id)) return `${itemPath}.id: duplicate engine id`;
+    seen.add(id);
+    if (typeof entry.enabled !== 'boolean') return `${itemPath}.enabled: must be a boolean`;
+  }
+  return null;
+}
+
 /** Validates stored/sparse profile values (allows absent leaves). */
 export function validateProfileValues(values, opts = {}) {
   if (!isPlainObject(values)) return 'profile config must be a JSON object';
@@ -1134,6 +1158,8 @@ export function validateProfileValues(values, opts = {}) {
   }
   const guidedErr = validateGuidedOverrides(values);
   if (guidedErr) return guidedErr;
+  const enginesErr = compressionEnginesError(values);
+  if (enginesErr) return enginesErr;
   return null;
 }
 
@@ -1208,6 +1234,7 @@ export function systemConfigEffects(before, after) {
     ['http.max_body_bytes', '', 19],
     ['http.trusted_proxies', 'http', 19],
     ['compression.server.', '', 17],
+    ['compression.browser.', '', 17],
     ['companion.', 'companion', 9],
   ];
   const reasons = new Map();

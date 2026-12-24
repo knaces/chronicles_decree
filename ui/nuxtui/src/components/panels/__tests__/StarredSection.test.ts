@@ -141,6 +141,7 @@ describe('StarredSection', () => {
     expect(rows.map((row) => row.attributes('data-starred-note'))).toEqual(['n1', 'n3', 'n2']);
 
     const chatRow = wrapper.find('[data-starred-note="n1"]');
+    expect(chatRow.find('[data-slot="root"]').exists()).toBe(true);
     expect(chatRow.attributes('data-starred-missing')).toBe('false');
     expect(chatRow.find('[data-starred-badge-missing]').exists()).toBe(false);
     expect(chatRow.find('[data-starred-badge-enabled]').text()).toContain('Enabled');
@@ -333,7 +334,7 @@ describe('StarredSection', () => {
     await wrapper.find('[data-starred-note="n1"] [data-starred-remove]').trigger('click');
     await flush();
     const dialogText = () =>
-      document.body.querySelector('[data-dialog-surface]')?.textContent ?? '';
+      document.body.querySelector('[role="dialog"]')?.textContent ?? '';
     expect(dialogText()).toContain('The underlying lorebook entry stays in its lorebook');
     bodyButton('[data-confirm-dialog-confirm]')!.click();
     await flush();
@@ -385,7 +386,7 @@ describe('StarredSection', () => {
 
     await wrapper.find('[data-entry-description]').setValue('Updated note');
     await flush();
-    await wrapper.find('[data-entry-save]').trigger('click');
+    await wrapper.find('[data-footer-save]').trigger('click');
     await flush();
 
     expect(mocks.lore.updateEntry).toHaveBeenCalledTimes(1);
@@ -419,7 +420,7 @@ describe('StarredSection', () => {
     expect(mocks.lore.loadBook).not.toHaveBeenCalled();
     expect(wrapper.find('[data-starred-editor] [data-entry-editor]').exists()).toBe(true);
 
-    await wrapper.find('[data-entry-cancel]').trigger('click');
+    await wrapper.find('[data-footer-cancel]').trigger('click');
     await flush();
     expect(wrapper.find('[data-starred-editor]').exists()).toBe(false);
     expect(mocks.lore.updateEntry).not.toHaveBeenCalled();
@@ -522,7 +523,7 @@ describe('StarredSection', () => {
     expect(wrapper.find('[data-starred-editor] [data-entry-editor]').exists()).toBe(true);
     expect(section.emitted('update:editing')).toEqual([[true]]);
 
-    await wrapper.find('[data-entry-cancel]').trigger('click');
+    await wrapper.find('[data-footer-cancel]').trigger('click');
     await flush();
     expect(wrapper.find('[data-starred-editor]').exists()).toBe(false);
     expect(section.emitted('update:editing')).toEqual([[true], [false]]);
@@ -562,7 +563,7 @@ describe('StarredSection', () => {
     expect(row.find('[data-starred-remove]').attributes('disabled')).toBeDefined();
     expect(wrapper.find('[data-starred-create]').attributes('disabled')).toBeUndefined();
 
-    await wrapper.find('[data-entry-cancel]').trigger('click');
+    await wrapper.find('[data-footer-cancel]').trigger('click');
     await flush();
     expect(row.find('[data-starred-toggle]').attributes('disabled')).toBeUndefined();
     expect(row.find('[data-starred-move-down]').attributes('disabled')).toBeUndefined();

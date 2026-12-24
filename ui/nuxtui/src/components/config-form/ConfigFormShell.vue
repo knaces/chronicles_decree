@@ -6,7 +6,7 @@
 // root, a subtle refreshing status, an inline refresh error, a stale banner
 // with Refresh, a header Refresh action, and a saved status announcement. The
 // data-profile-* hooks and copy are the existing config-form surface contract.
-// Never renders its own header or duplicate footer.
+// The footer slot is a sibling of the sole scroll body, not sticky content.
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -149,6 +149,7 @@ const emit = defineEmits<{ retry: []; refresh: [] }>();
         />
       </div>
       <slot />
+      <slot name="footer" />
     </template>
   </div>
 </template>

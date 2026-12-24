@@ -7,6 +7,7 @@ import {
   PROFILE_CONFIG_DRAFT_KIND,
   PROFILE_FIELD_DEFS,
   PROFILE_FORM_TABS,
+  browserEngineEnabled,
   buildProfileTabPatch,
   formatEffectiveSummary,
   isLeafStored,
@@ -161,6 +162,7 @@ const SCROLL_PATHS = [
 ];
 
 const COMPRESSION_PATHS = [
+  'compression.engines',
   'compression.keep_turns',
   'compression.min_chars',
   'compression.use_server',
@@ -184,8 +186,12 @@ describe('profile field defs', () => {
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(16);
     expect(scroll).toHaveLength(26);
-    expect(compression).toHaveLength(5);
-    expect(PROFILE_FIELD_DEFS).toHaveLength(39 + 12 + 16 + 26 + 5);
+    expect(compression).toHaveLength(6);
+    expect(compression.find((def) => def.path === 'compression.engines')).toMatchObject({
+      control: 'engines',
+      section: 'Engines',
+    });
+    expect(PROFILE_FIELD_DEFS).toHaveLength(39 + 12 + 16 + 26 + 6);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
@@ -1148,6 +1154,10 @@ describe('scroll and compression config forms', () => {
 
     const validCompression = {
       compression: {
+        engines: [
+          { id: 'browser', enabled: true },
+          { id: 'server', enabled: false },
+        ],
         keep_turns: 0,
         min_chars: 64000,
         use_server: true,
@@ -1165,6 +1175,7 @@ describe('scroll and compression config forms', () => {
 
     const invalidCompression = {
       compression: {
+        engines: 'server' as never,
         keep_turns: 1.5,
         min_chars: -1,
         use_server: 'yes' as never,
@@ -1183,6 +1194,79 @@ describe('scroll and compression config forms', () => {
     expect(
       compressionIssues.find((issue) => issue.path === 'compression.server_rate')?.message,
     ).toContain('at most 1');
+  });
+
+  it('validates compression.engines strictly (ids, duplicates, extra keys)', () => {
+    const run = (engines: unknown) =>
+      validateProfileTab('compression', {
+        baseline: {},
+        draft: { compression: { engines } },
+        effectiveValues: {},
+      });
+    expect(run([{ id: 'browser', enabled: true }])).toEqual([]);
+    expect(run([])).toEqual([]);
+    expect(run([{ id: 'browser', enabled: true }, { id: 'browser', enabled: false }])).toEqual([
+      {
+        path: 'compression.engines',
+        message: 'Compression engines[1].id duplicates engine browser.',
+      },
+    ]);
+    expect(run([{ id: 'bogus', enabled: true }])).toEqual([
+      {
+        path: 'compression.engines',
+        message: 'Compression engines[0].id must be one of: server, browser.',
+      },
+    ]);
+    expect(run([{ id: 'server', enabled: true, rate: 0.5 }])).toEqual([
+      {
+        path: 'compression.engines',
+        message: 'Compression engines[0].rate is not a known engine key.',
+      },
+    ]);
+    expect(run([{ id: 'server', enabled: 'yes' }])).toEqual([
+      {
+        path: 'compression.engines',
+        message: 'Compression engines[0].enabled must be true or false.',
+      },
+    ]);
+    expect(run('server')).toEqual([
+      { path: 'compression.engines', message: 'Compression engines must be a list of engines.' },
+    ]);
+    expect(
+      browserEngineEnabled({ compression: { engines: [{ id: 'browser', enabled: true }] } }),
+    ).toBe(true);
+    expect(
+      browserEngineEnabled({ compression: { engines: [{ id: 'server', enabled: true }, { id: 'browser', enabled: true }] } }),
+    ).toBe(false);
+    expect(
+      browserEngineEnabled({ compression: { engines: [{ id: 'server', enabled: false }, { id: 'browser', enabled: true }] } }),
+    ).toBe(true);
+    expect(
+      browserEngineEnabled({ compression: { engines: [{ id: 'browser', enabled: false }] } }),
+    ).toBe(false);
+    expect(browserEngineEnabled({ compression: { engines: [{ id: 'server', enabled: true }] } })).toBe(
+      false,
+    );
+    // Server switches skip only the server entry.
+    const serverFirst = [
+      { id: 'server', enabled: true },
+      { id: 'browser', enabled: true },
+    ];
+    expect(browserEngineEnabled({ compression: { engines: serverFirst, use_server: false } })).toBe(true);
+    expect(
+      browserEngineEnabled({ compression: { engines: serverFirst, server_profile: 'off' } }),
+    ).toBe(true);
+    expect(
+      browserEngineEnabled({
+        compression: { engines: serverFirst, use_server: true, server_profile: 'balanced' },
+      }),
+    ).toBe(false);
+    expect(browserEngineEnabled({ compression: { engines: serverFirst } }, false)).toBe(true);
+    expect(
+      browserEngineEnabled({ compression: { engines: [{ id: 'server', enabled: true }], use_server: false } }),
+    ).toBe(false);
+    expect(browserEngineEnabled({})).toBe(false);
+    expect(browserEngineEnabled(null)).toBe(false);
   });
 
   it('round-trips billing_mode/keepalive through draft, patch, reset, and validation', () => {

@@ -19,6 +19,7 @@ import AdminCompanionSection from './admin/AdminCompanionSection.vue';
 import AdminCompressionServerSection from './admin/AdminCompressionServerSection.vue';
 import AdminSystemSection from './admin/AdminSystemSection.vue';
 import AdminUsersSection from './admin/AdminUsersSection.vue';
+import SettingsTabPanel from './SettingsTabPanel.vue';
 
 type AdminSectionId =
   | 'system'
@@ -46,8 +47,8 @@ const SECTION_COMPONENTS: Record<AdminSectionId, Component> = {
   audit: AdminAuditSection,
 };
 
-// System/Companion/Compression server sections own their own p-3/sm:p-4 and
-// sticky footers; Backup/Users/Audit render bare list sections.
+// Config form sections own their scroll body and sibling footer. Companion
+// renders its own inset; Backup/Users/Audit use the host's padded scroll body.
 const PADDED_SECTIONS = new Set<AdminSectionId>(['backup', 'users', 'audit']);
 
 const DEFAULT_SECTION: AdminSectionId = 'system';
@@ -106,13 +107,18 @@ function onSectionChange(value: string | number): void {
         >{{ item.label }}</span>
       </template>
       <template #content="{ item }">
-        <div
+        <component
+          v-if="sectionId(item.value) === 'system' || sectionId(item.value) === 'compression-server'"
+          :is="sectionComponent(item.value)"
           :data-admin-active-section="sectionId(item.value)"
-          class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
-          :class="sectionPadded(item.value) ? 'p-3 sm:p-4' : undefined"
+        />
+        <SettingsTabPanel
+          v-else
+          :data-admin-active-section="sectionId(item.value)"
+          :padded="sectionPadded(item.value)"
         >
           <component :is="sectionComponent(item.value)" />
-        </div>
+        </SettingsTabPanel>
       </template>
     </UTabs>
   </div>

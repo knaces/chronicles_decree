@@ -17,7 +17,7 @@ func TestDeathTTLZeroAndEviction(t *testing.T) {
 	ctx := context.Background()
 	// TTL 0 disables idle chain reset; death 0 keeps until forgotten.
 	connKeep := testConn(8192)
-	connKeep.Scroll = &ConnectionScroll{Cache: ScrollCacheConfig{TTLSeconds: 0, DeathSeconds: 0}}
+	connKeep.Scroll = &ConnectionScroll{Cache: ScrollCacheConfig{TTLSeconds: 0, DeathSeconds: 0, PreviousResponseID: "on"}}
 	win := Window{ChatID: "chat-keep", Profile: ProfileScene, ScopeID: "main"}
 	key := keyOf(t, win, snap, connKeep)
 	snap.LastActivityAt = clock.Now().UnixMilli()

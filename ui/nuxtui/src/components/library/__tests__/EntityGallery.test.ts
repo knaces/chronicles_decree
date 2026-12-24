@@ -4,6 +4,7 @@ import { defineComponent, h, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import UApp from '@nuxt/ui/components/App.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import type { EntityMediaAssetResponse } from '@/contracts/wire.generated';
 
@@ -196,6 +197,8 @@ describe('EntityGallery', () => {
       field: 'file',
     });
     expect(q('[data-gallery-asset="a1"]')).not.toBeNull();
+    expect(q('[data-gallery-asset="a1"]').tagName).toBe('ARTICLE');
+    expect(app.findAllComponents(UCard)).toHaveLength(1);
     expect(q('[data-gallery-avatar]').getAttribute('data-gallery-avatar-fallback')).toBe('false');
     expect(q('[data-gallery-avatar-image]').getAttribute('src')).toBe(
       '/characters/ch1/media/a1/bytes',

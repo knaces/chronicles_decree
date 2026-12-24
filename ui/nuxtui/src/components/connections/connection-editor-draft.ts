@@ -3,7 +3,7 @@
 // object-JSON validation tracking, test-action and delete-action adapter, and
 // the drafts-store binding with create/update/echo/conflict-reload semantics.
 
-import { computed, ref, watch } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
 import type {
   APIDTO,
@@ -13,6 +13,7 @@ import type {
   TestConnectionResponse,
 } from '@/contracts/wire.generated';
 import type { SurfaceContext } from '@/surfaces/types';
+import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import { useDraftBinding } from '@/composables/use-draft-binding';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import type { ConfirmDelete } from '@/composables/use-confirm-delete';
@@ -22,6 +23,7 @@ import {
   connectionDraftFromEntity,
   connectionNewEntityId,
   describeConnectionTest,
+  draftKey,
   secretDraftFromEntity,
   toUiError,
   useConnectionsStore,
@@ -95,6 +97,27 @@ export function connectionEditorContextFor(
     context.extra = { ...base.extra };
   }
   return context;
+}
+
+/**
+ * Open another provider kind's create draft from an editor (missing secret or
+ * API), behind the drafts leave guard. Popouts host one fixed editor, so the
+ * shortcut is unavailable there.
+ */
+export function useCreateProviderShortcut(target: ComputedRef<ConnectionEditorTarget | null>) {
+  const connections = useConnectionsStore();
+  const drafts = useDraftsStore();
+  const available = inject(WINDOW_CHROME_KEY, null) === null;
+
+  async function create(kind: ConnectionEntityKind): Promise<void> {
+    const current = target.value;
+    const proceed = await drafts.requestLeave(
+      current ? [draftKey(current.kind, current.draftId)] : [],
+    );
+    if (proceed) connections.selectCreated(kind);
+  }
+
+  return { available, create };
 }
 
 export function connectionKindTitle(kind: ConnectionEntityKind): string {

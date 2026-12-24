@@ -45,7 +45,7 @@
 | Scroll profile / scope ID | Named payload shape (`scene`, `party-piggyback`, `party-short`, `universe-party`, `universe-short`, `image-textgen`) and its stable caller id (`main`, `party:<memberId>`, `party:group`, `universe:...`, `image`). |
 | Cache entry | Engine state per `(chat, cache identity, surface, grouping, profile, scope id)`; owns blocks, prefix hash, prompt cache key, response-id chain, TTLs. |
 | Prefix hash | Hash over static blocks + scroll blocks (summary/middle/verbatim/lore appends) + request-rule revision; never includes transient lore, action writer, volatile turns, post instructions, or main. |
-| Prompt cache key / MainKey | Prompt cache key = `cd-`(chat, cache identity, prefix hash), shared on equal prefix; MainKey hashes the main message and gates response-id reuse only. |
+| Prompt cache key / MainKey | Prompt cache key = `cd-`(chat, cache identity), stable while the prefix grows; MainKey hashes the main message and gates response-id reuse only. |
 | Sticky presence / OFFSTAGE | Sticky-mode party member stays present until an `OFFSTAGE` output or removal; normal mode triggers per turn. |
 | Action queue / message key | Per-owner FIFO queue for queued LLM operations (`send`, `regenerate`, `continue`, `party`, `cancel`, `image`, `image.regenerate`, entity `image.generate`, guided); unique message key (`Idempotency-Key`) dedupes, group/owner lock serializes; one active generation action, cancel applied immediately; mirrored by the UI outbox; distinct from commands/action tags. |
 | Command | Deterministic fire-and-forget `/name args` control (composer, quick reply, response rule, or action tag) parsed/executed once; no tool protocol. |

@@ -2,8 +2,8 @@
 // MediaLightbox.vue: fullscreen image viewer bound to
 // the media store (root host) or the pinned popout context. Zoom/pan, variant
 // arrows within the variant group, missing/404 retry, status placeholders, and
-// Inspect opener. Close comes from the DialogContainer header/overlay dismissal
-// (wired through update:open). Global +/-/0/ArrowLeft/ArrowRight/Escape keys
+// Inspect opener. Overlay Close comes from DialogContainer; window Close is
+// provided by the page frame. Global +/-/0/ArrowLeft/ArrowRight/Escape keys
 // apply only while this lightbox is the topmost visible dialog and no editable
 // field or inspector is in front; prevented keys stop here so the vendor
 // overlay does not double-handle Escape.
@@ -11,9 +11,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
-import DialogContainer from '@/components/container/DialogContainer.vue';
-import WindowDockButton from '@/components/container/WindowDockButton.vue';
-import { isEditableTarget, isTopmostDialog, shortcutBlocked } from '@/app/hotkeys';
+import MediaSurfaceFrame from './MediaSurfaceFrame.vue';
+import { isEditableTarget, isTopmostDialog, shortcutBlocked, topmostDialog } from '@/app/hotkeys';
 import { useImageLoadState } from '@/composables/use-image-load-state';
 import { useMediaDialogFrame } from '@/composables/use-media-dialog-frame';
 import { icons } from '@/design/icons';
@@ -46,7 +45,7 @@ const storeImageId = computed(() => (storeMatchesChat.value ? media.lightbox?.im
 const contextImageId = computed(() => props.context?.extra?.image ?? '');
 const localId = ref(contextImageId.value);
 
-const { open, chromeDock, closeSurface: requestClose, onOpenChange } = useMediaDialogFrame({
+const { open, windowHost, closeSurface: requestClose, onOpenChange } = useMediaDialogFrame({
   storeManaged,
   closeStoreDialog: () => media.closeLightbox(),
 });
@@ -187,7 +186,7 @@ function onKeydown(event: KeyboardEvent): void {
   if (!open.value) return;
   const inspector = media.inspector;
   if (inspector && inspector.chatId === resolvedChatId.value) return;
-  if (!isTopmostDialog(rootRef.value)) return;
+  if (windowHost.value ? topmostDialog() !== null : !isTopmostDialog(rootRef.value)) return;
   if (isEditableTarget(event.target)) return;
   if (!shortcutBlocked(event, '+') || !shortcutBlocked(event, '=')) {
     handleKey(event, () => zoomBy(1));
@@ -231,17 +230,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <DialogContainer
-    mode="modal"
+  <MediaSurfaceFrame
+    title="Image"
+    :window-host="windowHost"
     :fullscreen="true"
     :open="open"
-    title="Image"
     @update:open="onOpenChange"
   >
-    <template v-if="chromeDock" #actions>
-      <WindowDockButton :dock="chromeDock" />
-    </template>
-    <template #body>
+    <template #default>
       <div ref="rootRef" data-media-lightbox class="flex h-full min-h-0 min-w-0 flex-col gap-2 p-3">
         <div class="flex flex-wrap items-center gap-2">
           <template v-if="group.count > 1">
@@ -420,5 +416,5 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </template>
-  </DialogContainer>
+  </MediaSurfaceFrame>
 </template>

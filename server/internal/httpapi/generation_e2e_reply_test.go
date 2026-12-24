@@ -1355,6 +1355,16 @@ func TestGenerationE2ECancelStopAndSend(t *testing.T) {
 
 func TestGenerationE2EResponseIDCacheHints(t *testing.T) {
 	f := newE2EFixture(t)
+	// Response chaining is opt-in: auto never sends previous_response_id.
+	profile, err := f.sp.Profile.Get(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sp.Profile.Patch(f.ctx, profile.Revision, map[string]any{
+		"scroll.connection.cache.previous_response_id": "on",
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
 
 	// Same scene: first send records the response id on the main entry; a
 	// follow-up request carries a prompt cache key.

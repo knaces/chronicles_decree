@@ -61,7 +61,7 @@ const tailItems = computed(() =>
     const info = variantsForRow(props.turn, row.id);
     return {
       row,
-      variantInfo: info && info.total > 1 ? info : null,
+      variantInfo: info && (info.total > 1 || chat.canSwipeVariant?.(row.id)) ? info : null,
     };
   }),
 );

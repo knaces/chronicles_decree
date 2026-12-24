@@ -121,7 +121,14 @@ export function companionStatusFixture(
 export function compressionStatusFixture(
   overrides: Partial<CompressionStatus> = {},
 ): CompressionStatus {
-  return { enabled: true, provider: 'auto', ready: true, ...overrides };
+  const base = { enabled: true, provider: 'auto', ready: true, ...overrides };
+  return {
+    ...base,
+    engines: overrides.engines ?? [
+      { id: 'server', enabled: base.enabled, ready: base.ready },
+      { id: 'browser', enabled: true, ready: false },
+    ],
+  };
 }
 
 export function syscontrolStatusFixture(

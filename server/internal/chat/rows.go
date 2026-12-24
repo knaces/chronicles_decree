@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/internal/apperr"
@@ -206,16 +207,7 @@ func (m *Manager) PositionOccupiedTx(ctx context.Context, chatID string, tx stor
 	if err != nil || occupied {
 		return occupied, err
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if ov := m.overlays[chatID]; ov != nil {
-		for _, st := range ov.stages {
-			if st.position == position {
-				return true, nil
-			}
-		}
-	}
-	return false, nil
+	return slices.Contains(m.reservedPositions(chatID), position), nil
 }
 
 // RowPositionTx returns the committed position of one chat row inside the
@@ -414,18 +406,16 @@ func (m *Manager) deleteRowRawTx(ctx context.Context, tx storage.Tx, id string) 
 	return compress.RevokeLeaseTx(ctx, tx, id)
 }
 
-// reservedPositions returns the current in-memory overlay positions for one
-// chat. The caller must not hold m.mu.
+// reservedPositions returns the current in-memory overlay positions and the
+// positions held by a running regenerate for one chat. The caller must not hold m.mu.
 func (m *Manager) reservedPositions(chatID string) []int64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	ov := m.overlays[chatID]
-	if ov == nil || len(ov.stages) == 0 {
-		return nil
-	}
-	out := make([]int64, 0, len(ov.stages))
-	for _, st := range ov.stages {
-		out = append(out, st.position)
+	out := append([]int64(nil), m.held[chatID]...)
+	if ov := m.overlays[chatID]; ov != nil {
+		for _, st := range ov.stages {
+			out = append(out, st.position)
+		}
 	}
 	return out
 }

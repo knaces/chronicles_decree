@@ -5,6 +5,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import UApp from '@nuxt/ui/components/App.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import UChatPrompt from '@nuxt/ui/components/ChatPrompt.vue';
 import UTooltip from '@nuxt/ui/components/Tooltip.vue';
 
 const mocks = vi.hoisted(() => ({
@@ -1191,8 +1192,10 @@ describe('ChatComposer zero-shift geometry and canonical layout', () => {
     mocks.chat.draftText = 'Hello there';
     mocks.chat.sendState = 'text';
     mocks.chat.canSend = true;
-    mountComposer();
+    const mounted = mountComposer();
     await settle();
+
+    expect(mounted.app.findComponent(UChatPrompt).props('submitOnEnter')).toBe(false);
 
     const promptRow = query('[data-composer-prompt-row]');
     const footerRow = query('[data-composer-footer-row]');

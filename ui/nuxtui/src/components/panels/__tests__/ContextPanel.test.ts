@@ -242,6 +242,20 @@ describe('ContextPanel loading and chat binding', () => {
 });
 
 describe('ContextPanel context inspector', () => {
+  it('preserves actual lore usage over budget without an invalid progress value', async () => {
+    mocks.chat.contextPreview = { ...makeContextPreview(), lore_activation: makeActivation({ used: 550, budget: 500 }) };
+    const { app } = mountPanel();
+    await flush();
+    const lore = app.find('[data-context-lore-activation]');
+    expect(lore.text()).toContain('550 / 500 tokens');
+    const progress = lore.find('[role="progressbar"]');
+    expect(progress.attributes('aria-valuenow')).toBe('500');
+    expect(progress.attributes('aria-valuetext')).toBe('550 / 500 tokens');
+    mocks.chat.contextPreview = { ...makeContextPreview(), lore_activation: makeActivation({ used: 0, budget: 0 }) };
+    await flush();
+    expect(lore.text()).toContain('0 / 0 tokens');
+    expect(lore.find('[role="progressbar"]').exists()).toBe(false);
+  });
   it('renders summary keys/warnings, budget values, lore activation, blocks, and party prompts', async () => {
     mocks.chat.contextPreview = makeContextPreview();
     const { app } = mountPanel();
@@ -249,6 +263,9 @@ describe('ContextPanel context inspector', () => {
 
     const summary = app.find('[data-context-summary]');
     expect(summary.exists()).toBe(true);
+    expect(summary.find('table').exists()).toBe(true);
+    expect(summary.find('thead').text()).toContain('Field');
+    expect(summary.find('thead').text()).toContain('Value');
     expect(summary.text()).toContain('Chat');
     expect(summary.text()).toContain('c1');
     expect(summary.text()).toContain('~321 tokens');
@@ -294,6 +311,10 @@ describe('ContextPanel context inspector', () => {
 
     const lore = app.find('[data-context-lore-activation]');
     expect(lore.exists()).toBe(true);
+    const progress = lore.find('[role="progressbar"]');
+    expect(progress.attributes('aria-valuenow')).toBe('120');
+    expect(progress.attributes('aria-valuemax')).toBe('500');
+    expect(progress.attributes('aria-valuetext')).toBe('120 / 500 tokens');
     for (const text of [
       '120 / 500 tokens',
       'Baked',
@@ -343,6 +364,7 @@ describe('ContextPanel context inspector', () => {
     const party = app.find('[data-context-party-prompts]');
     expect(party.exists()).toBe(true);
     const prompt = party.find('[data-party-prompt="member:pm1"]');
+    expect(prompt.find('[data-slot="root"]').exists()).toBe(true);
     expect(prompt.text()).toContain('member:pm1');
     expect(prompt.text()).toContain('1 blocks - 0 main blocks - ~30 tokens - 25 total tokens');
     expect(prompt.text()).toContain('party warning');
@@ -455,8 +477,8 @@ describe('ContextPanel context inspector', () => {
     await flush();
     const panel = app.find('[data-context-panel]');
     expect(panel.find('[data-entry-editor]').exists()).toBe(false);
-    expect(panel.find('[data-entry-save]').exists()).toBe(false);
-    expect(panel.find('[data-entry-cancel]').exists()).toBe(false);
+    expect(panel.find('[data-footer-save]').exists()).toBe(false);
+    expect(panel.find('[data-footer-cancel]').exists()).toBe(false);
     expect(panel.find('[data-party-member]').exists()).toBe(false);
     expect(panel.find('[data-party-roster]').exists()).toBe(false);
     const buttonLabels = panel.findAll('button').map((button) => button.text().trim());

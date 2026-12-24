@@ -6,6 +6,7 @@
 // instead of Reload/Overwrite, and delete with revision CAS confirm.
 import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -19,6 +20,7 @@ import { useCollectionsStore, useLibraryStore } from '@/stores';
 import type { PromptbookEntry } from '@/contracts/wire.generated';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
+  LONG_TEXT_PROPS,
   PROMPT_SCOPES,
   adoptPromptbookEntry,
   buildPromptbookUpdateBody,
@@ -311,11 +313,13 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
     </template>
 
     <template v-slot:default>
-      <form
+      <UCard
+        as="form"
         v-if="value"
         data-promptbook-editor
         :data-promptbook-id="entityId"
         class="flex min-w-0 flex-col gap-3"
+        :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         novalidate
         @submit.prevent="handleSave"
       >
@@ -345,7 +349,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
             :model-value="value.placement"
             
             aria-label="Placement"
-            class="w-full sm:w-56"
+            class="w-full max-w-56"
             @update:model-value="setPlacement"
           />
         </UFormField>
@@ -381,7 +385,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
             data-promptbook-text
             :model-value="value.text"
             :rows="10"
-            
+            v-bind="LONG_TEXT_PROPS"
             placeholder="Promptbook text"
             class="w-full"
             @update:model-value="setText"
@@ -412,7 +416,7 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
               data-promptbook-created-by
               :model-value="value.created_by"
               
-              class="w-full sm:w-48"
+              class="w-full max-w-48"
               @update:model-value="setCreatedBy"
             />
           </UFormField>
@@ -421,12 +425,12 @@ const scopeOptions = PROMPT_SCOPES.map((scope) => ({
               data-promptbook-version
               :model-value="value.version"
               
-              class="w-full sm:w-36"
+              class="w-full max-w-36"
               @update:model-value="setVersion"
             />
           </UFormField>
         </div>
-      </form>
+      </UCard>
     </template>
   </EntityEditorShell>
 

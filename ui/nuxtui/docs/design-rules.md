@@ -7,13 +7,13 @@
 - **No fixed widths on structural shells/panels:** use flex/grid tracks (`minmax()`, `1fr`), collapsible sections, or internal horizontal overflow; panel/pane size is user-resizable and persisted, never a hardcoded pixel width.
 - **No arbitrary max-width caps on content:** chat timeline/prose/composer, editor bodies, and panel bodies fill their available container; whitespace is never reserved for a fixed measure. Side panels and panel toggles are the width control. Cap width only for controls, menus, dialogs, and forms that do not scale horizontally (prefer percentage caps; form content ~52rem max); details in [design-system.md](design-system.md).
 - **Fluid reflow:** toolbars/headers use wrapping (`flex-wrap`) and clamped gaps so controls wrap or move into the overflow menu instead of truncating; tables drop or stack at breakpoints.
-- **Vendor layout first:** compose existing container skeletons (`AppContainer`, `DialogSurface`, `SplitPaneLayout`, `ListPane`, `FormFooter`, `EditorShell`) and Nuxt UI/Tailwind primitives before any custom layout wrapper; never hand-roll generic layout mechanics.
+- **Vendor layout first:** compose Nuxt UI/Tailwind primitives and existing in-page layout/form components before any custom wrapper; `DialogSurface` is a draggable-only exception; never hand-roll generic layout mechanics.
 - **Single scroll owners:** locked `100dvh` shell; only internal panes/lists/editors scroll; never scroll inside turns, media, or reasoning cards ([design-system.md](design-system.md)).
 
 ## Information hierarchy and grouping
 
 - **Top-to-bottom priority:** session context (chat name/universe/connection/panel state) at top, conversation stream in the center, primary input at the bottom; persistent chrome stays slim.
-- **Group by scope:** app-wide settings (connections, profile defaults, appearance, admin) belong in their destination pages; chat/session controls (party, lore, media, context, chat settings) stay in workspace panels or dialogs.
+- **Group by scope:** app-wide settings (connections, profile defaults, admin) belong in their destination pages; chat/session controls (party, lore, media, context, chat settings) stay in workspace panels or dialogs.
 - **Front-load core actions:** high-frequency actions (send, stop, edit, branch, search, new chat) stay visible; minor tweaks sit behind menu/overflow/advanced disclosure.
 - **Horizontal split for equal-weight sections:** prefer side-by-side panes/columns/tabs for large comparable sections over vertical accordion stacks; accordions/collapse stay for advanced or secondary blocks.
 - **Standard practice first:** use the platform/browser/vendor affordance (menu, dialog, tabs, disclosure, tooltip, keyboard/focus behavior, form validation) rather than a bespoke widget or arbitrary constraint; any deviation is a documented design decision in the owning design page, never an improvised one-off.

@@ -152,7 +152,7 @@ function q<T extends Element = HTMLElement>(selector: string): T | null {
 
 function headerClose(): HTMLButtonElement | null {
   return document.body.querySelector<HTMLButtonElement>(
-    '[data-dialog-surface] [data-container-header] button[aria-label="Close"]',
+    '[role="dialog"] [data-slot="close"]',
   );
 }
 

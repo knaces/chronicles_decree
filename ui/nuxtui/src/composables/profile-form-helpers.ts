@@ -50,6 +50,7 @@ export const SCROLL_SETTING_SECTIONS = [
 ] as const;
 
 export const COMPRESSION_SETTING_SECTIONS = [
+  'Engines',
   'Compression defaults',
   'Server compression',
 ] as const;

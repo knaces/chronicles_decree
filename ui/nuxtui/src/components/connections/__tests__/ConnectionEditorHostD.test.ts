@@ -194,10 +194,10 @@ describe('ConnectionEditorHost', () => {
       expect(app.find('[data-secret-editor]').exists()).toBe(true);
     });
     await flushPromises();
-    const containers = app.findAll('[data-app-container]');
+    const containers = app.findAll('[data-window-page]');
     expect(containers).toHaveLength(1);
-    expect(containers[0]!.attributes('data-variant')).toBe('window');
-    await app.find('[data-container-header] button[aria-label="Close"]').trigger('click');
+    expect(containers[0]!.find('h1').exists()).toBe(true);
+    await app.find('[data-window-chrome-close]').trigger('click');
     expect(close).toHaveBeenCalledTimes(1);
     await app.find('[data-window-dock]').trigger('click');
     expect(dock).toHaveBeenCalledTimes(1);

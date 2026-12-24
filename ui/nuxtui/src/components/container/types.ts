@@ -18,12 +18,13 @@ export interface SurfaceTab {
   icon?: IconRef;
 }
 
-/** One pane descriptor for SplitPaneLayout (1-3 panes, widths owned by parent). */
+/** One pane descriptor for USplitter composition; fixed widths are parent-owned. */
 export interface PaneDescriptor {
   id: string;
   title?: string;
   minWidth?: number;
   maxWidth?: number;
+  /** Defined only for a collapsible fixed pane; expanded width stays in widths. */
   collapsed?: boolean;
   /**
    * Flexible pane (typically the last detail pane): min-width only, grows to
@@ -48,14 +49,31 @@ export interface FooterAction {
 }
 
 /**
- * Minimal structural entry for the AppTopBar GlobalDropdownMenu placeholder.
- * Matches the shape UDropdownMenu consumes; the menu registry (1.7) feeds it.
+ * Minimal structural entry for AppTopBar/shell dropdown menus. Matches the
+ * shape UDropdownMenu consumes; the menu registry feeds it.
  */
 export interface TopBarMenuItem {
   label?: string;
   icon?: IconRef;
   type?: 'label' | 'separator' | 'link' | 'checkbox';
   disabled?: boolean;
+  to?: string;
+  /** Force the link active independent of the route (vendor item `active`). */
+  active?: boolean;
+  /** Current-destination marker forwarded to the rendered link anchor. */
+  'aria-current'?: 'page';
   onSelect?: (event: Event) => void;
   children?: TopBarMenuItem[];
+}
+
+/**
+ * One primary destination in the AppTopBar inline nav (md+) and the
+ * below-md hamburger dropdown. `active` is resolved by the owner from the
+ * current route path; this layer only renders the descriptor.
+ */
+export interface TopBarNavItem {
+  id: string;
+  label: string;
+  path: string;
+  active: boolean;
 }

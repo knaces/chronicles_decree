@@ -13,15 +13,17 @@ export function mountInApp(
   options: {
     props?: Record<string, unknown>;
     slots?: Record<string, unknown>;
+    plugins?: unknown[];
   } = {},
 ) {
-  const { props = {}, slots = {} } = options;
+  const { props = {}, slots = {}, plugins } = options;
   const app = mount(UApp, {
     props: { toaster: null },
     slots: {
       default: () => h(component, props as never, slots as never),
     },
     attachTo: document.body,
+    ...(plugins?.length ? { global: { plugins: plugins as never } } : {}),
   });
   return app.findComponent(component);
 }

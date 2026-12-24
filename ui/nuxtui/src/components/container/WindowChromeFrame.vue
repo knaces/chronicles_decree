@@ -1,12 +1,15 @@
 <script setup lang="ts">
-// Window-chrome-aware AppContainer wrapper. Inside a window host that provides
-// WindowChrome (window-hosted library.editor) it renders the window variant,
-// Close, and the single Dock action; otherwise it renders the normal page
-// variant. Container layer stays presentational (injected chrome only).
+// Editor/panel frame. A real browser window uses the standard Nuxt UI page
+// shell; nested editors retain their panel container composition.
 import { computed, inject } from 'vue';
 import type { PropType } from 'vue';
 import AppContainer from './AppContainer.vue';
 import WindowDockButton from './WindowDockButton.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UPage from '@nuxt/ui/components/Page.vue';
+import UPageBody from '@nuxt/ui/components/PageBody.vue';
+import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
+import ContainerTabs from './ContainerTabs.vue';
 import { WINDOW_CHROME_KEY } from './window-chrome';
 import type { ContainerVariant, SurfaceTab } from './types';
 
@@ -47,7 +50,8 @@ const emit = defineEmits<{
 }>();
 
 const chrome = inject(WINDOW_CHROME_KEY, null);
-const resolvedVariant = computed<ContainerVariant>(() => (chrome ? 'window' : props.variant));
+const hasWindowChrome = computed(() => chrome !== null);
+const dock = computed(() => chrome?.dock ?? null);
 const resolvedClosable = computed<boolean | undefined>(() =>
   chrome ? (chrome.closable ?? true) : props.closable,
 );
@@ -60,26 +64,56 @@ function onClose(): void {
 
 <template>
   <AppContainer
-    :variant="resolvedVariant"
-    :data-window-chrome="chrome ? 'true' : undefined"
+    v-if="!hasWindowChrome"
+    :variant="props.variant"
     :title="title"
     :tabs="tabs"
     :active-tab="activeTab"
     :back="back"
     :split="split"
-    :closable="resolvedClosable"
+    :closable="props.closable"
     @close="onClose"
     @back="emit('back')"
     @update:active-tab="emit('update:activeTab', $event)"
   >
     <template v-if="$slots.title" #title><slot name="title" /></template>
     <template v-if="$slots.context" #context><slot name="context" /></template>
-    <template v-if="$slots.actions || chrome?.dock" #actions>
-      <slot name="actions" />
-      <WindowDockButton v-if="chrome?.dock" :dock="chrome.dock" />
-    </template>
+    <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <template v-if="$slots.tabs" #tabs><slot name="tabs" /></template>
     <template #body><slot name="body" /></template>
     <template v-if="$slots.footer" #footer><slot name="footer" /></template>
   </AppContainer>
+  <UPage v-else data-window-page class="h-full min-h-0 min-w-0">
+    <UPageHeader :title="title" :as="{ root: 'header', title: 'h1' }">
+      <template v-if="$slots.title" #title><slot name="title" /></template>
+      <template #links>
+        <slot name="actions" />
+        <WindowDockButton v-if="dock" :dock="dock" />
+        <UButton
+          v-if="resolvedClosable"
+          data-window-chrome-close
+          label="Close"
+          aria-label="Close"
+          color="neutral"
+          variant="ghost"
+          class="min-h-11"
+          @click="onClose"
+        />
+      </template>
+      <template v-if="$slots.context" #description><slot name="context" /></template>
+    </UPageHeader>
+    <template v-if="$slots.tabs">
+      <slot name="tabs" />
+    </template>
+    <ContainerTabs
+      v-else
+      :tabs="tabs"
+      :active-id="activeTab"
+      @update:active-id="emit('update:activeTab', $event)"
+    />
+    <UPageBody class="min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <slot name="body" />
+    </UPageBody>
+    <slot name="footer" />
+  </UPage>
 </template>

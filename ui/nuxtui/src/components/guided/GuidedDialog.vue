@@ -16,6 +16,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
+import UStepper from '@nuxt/ui/components/Stepper.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
@@ -94,6 +95,9 @@ function onBlockOpen(index: number, value: unknown): void {
 }
 
 const connectionItems = computed(() => guided.connectionOptions);
+const stepperItems = computed(() =>
+  guided.stepList.map((step) => ({ kind: step.kind, title: step.label })),
+);
 const scenarioItems = computed(() =>
   guided.greetingScenarioOptions.map((name) => ({ label: name, value: name })),
 );
@@ -116,6 +120,10 @@ function clearSessionError(): void {
 // --- Select/input handlers --------------------------------------------------
 function onConnectionChange(value: unknown): void {
   guided.setConnectionId(value);
+}
+
+function onStepChange(value: unknown): void {
+  if (typeof value === 'string') guided.selectStep(value);
 }
 
 function onBriefInput(value: unknown): void {
@@ -358,23 +366,22 @@ function onFinish(): void {
               </span>
             </div>
 
-            <nav aria-label="Guided steps">
-              <ol class="m-0 flex list-none flex-wrap items-center gap-1 p-0">
-                <li v-for="step in guided.stepList" :key="step.kind">
-                  <UButton
-                    :data-guided-step="step.kind"
-                    :data-guided-step-current="step.kind === guided.activeKind ? 'true' : undefined"
-                    :label="step.label"
-                    size="xs"
-                    color="neutral"
-                    :variant="step.kind === guided.activeKind ? 'soft' : 'ghost'"
-                    :aria-current="step.kind === guided.activeKind ? 'step' : undefined"
-                    class="touch-target"
-                    @click="guided.selectStep(step.kind)"
-                  />
-                </li>
-              </ol>
-            </nav>
+            <UStepper
+              aria-label="Guided steps"
+              :items="stepperItems"
+              value-key="kind"
+              :model-value="guided.activeKind ?? undefined"
+              :linear="false"
+              size="lg"
+              :ui="{
+                header: 'min-w-0 overflow-x-auto px-1 py-1',
+                item: 'min-w-20',
+                title: 'text-xs whitespace-normal wrap-anywhere',
+                trigger: 'touch-target group-data-[state=completed]:bg-elevated group-data-[state=completed]:text-muted',
+                separator: 'group-data-[state=completed]:bg-accented',
+              }"
+              @update:model-value="onStepChange"
+            />
 
             <UAlert
               v-if="showStaleHost"

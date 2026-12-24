@@ -1,19 +1,24 @@
 <script setup lang="ts">
 // API editor (`connection.editor` entityKind='api'): name, protocol,
 // endpoint mode (api base URL or fixed host/port), auth mode/header, secret
-// reference (write-only metadata), max concurrency, and extra headers JSON.
+// reference (write-only metadata), extra headers JSON, and advanced max
+// concurrency (defaulted to 4 on creation, editable under Advanced).
 // Full payload create/update via the shared drafts store; Test action in the
 // footer secondary slot disabled with a visible reason while creating, dirty,
 // or saving; ConfirmDialog delete with inline failure errors.
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
+import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
+import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import ObjectJsonField from '@/components/library/editors/ObjectJsonField.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
+import { icons } from '@/design/icons';
 import type { SurfaceContext } from '@/surfaces/types';
 import {
   API_PROTOCOLS,
@@ -32,6 +37,7 @@ import {
   apiEchoFromApi,
   apiSaveFailure,
   normalizeConnectionEditorContext,
+  useCreateProviderShortcut,
   useConnectionDeleteAction,
   useConnectionEditorDraft,
   useConnectionNumberField,
@@ -63,6 +69,7 @@ const target = computed(() => {
   return normalized && normalized.kind === 'api' ? normalized : null;
 });
 const creating = computed(() => target.value?.creating === true);
+const providerShortcut = useCreateProviderShortcut(target);
 const entityId = computed(() =>
   target.value && !target.value.creating ? target.value.entityId : '',
 );
@@ -162,6 +169,12 @@ const maxConcurrencyField = useConnectionNumberField({
     draft.update((prev) => ({ ...prev, max_concurrency: next }));
   },
 });
+// Advanced disclosure for max concurrency: creation drafts start at the
+// shared default (see emptyApiDraft), so untouched drafts send it as-is.
+// The disclosure auto-opens once when a max_concurrency error appears
+// (see the watcher below); a manual close while errored sticks and the
+// error badge on the toggle surfaces the hidden error instead.
+const advancedOpen = ref(false);
 
 const jsonValidation = useObjectJsonValidation<'extra_headers'>({
   extra_headers: 'Extra headers',
@@ -277,6 +290,15 @@ function fieldError(field: string): string {
   const duplicate = field === 'name' ? (duplicateDraftError.value?.message ?? '') : '';
   return duplicate || activeNumericErrors.value[field] || coreFieldErrors.value[field] || '';
 }
+
+// Auto-open Advanced exactly once per error appearance (empty -> message);
+// a manual close while the same error persists is never overridden.
+watch(
+  () => fieldError('max_concurrency'),
+  (next, previous) => {
+    if (next && !previous) advancedOpen.value = true;
+  },
+);
 
 const saveDisabled = computed(
   () =>
@@ -427,228 +449,301 @@ const deleteMessage = computed(() => {
         />
 
         <form class="flex min-w-0 flex-col gap-3" novalidate @submit.prevent="handleSave">
-          <UFormField label="Name" name="name" required>
-            <UInput
-              data-api-name
-              :model-value="value.name"
-              placeholder="API name"
-              class="w-full"
-              @update:model-value="setName"
-            />
-          </UFormField>
-          <p
-            v-if="fieldError('name')"
-            data-api-field-error="name"
-            class="text-xs text-error"
-            role="alert"
+          <UCard
+            as="section"
+            class="min-w-0 shrink-0"
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
           >
-            {{ fieldError('name') }}
-          </p>
-
-          <UFormField label="Protocol" name="protocol" required>
-            <USelect
-              data-api-protocol
-              :items="protocolItems"
-              :model-value="value.protocol"
-              aria-label="Protocol"
-              class="w-full sm:w-64"
-              @update:model-value="setProtocol"
-            />
-          </UFormField>
-          <p
-            v-if="fieldError('protocol')"
-            data-api-field-error="protocol"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ fieldError('protocol') }}
-          </p>
-
-          <UFormField
-            label="Endpoint mode"
-            name="endpoint_mode"
-            required
-            help="API mode uses a base URL; fixed mode targets a host and port directly."
-          >
-            <USelect
-              data-api-endpoint-mode
-              :items="endpointModeItems"
-              :model-value="value.endpoint_mode"
-              aria-label="Endpoint mode"
-              class="w-full sm:w-64"
-              @update:model-value="setEndpointMode"
-            />
-          </UFormField>
-          <p
-            v-if="fieldError('endpoint_mode')"
-            data-api-field-error="endpoint_mode"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ fieldError('endpoint_mode') }}
-          </p>
-
-          <template v-if="value.endpoint_mode === 'fixed'">
-            <UFormField label="Fixed host" name="fixed_host" required>
+            <template #header>
+              <h3 class="m-0 text-sm font-semibold text-highlighted">API configuration</h3>
+            </template>
+            <UFormField label="Name" name="name" required
+              :error="fieldError('name') || undefined">
               <UInput
-                data-api-fixed-host
-                :model-value="value.fixed_host"
-                placeholder="127.0.0.1"
-                class="w-full sm:w-64"
-                @update:model-value="setFixedHost"
-              />
-            </UFormField>
-            <p
-              v-if="fieldError('fixed_host')"
-              data-api-field-error="fixed_host"
-              class="text-xs text-error"
-              role="alert"
-            >
-              {{ fieldError('fixed_host') }}
-            </p>
-            <UFormField label="Fixed port" name="fixed_port" required>
-              <UInput
-                data-api-fixed-port
-                type="text"
-                inputmode="numeric"
-                :model-value="fixedPortField.text.value"
-                placeholder="5001"
-                class="w-full sm:w-40"
-                @update:model-value="fixedPortField.onInput"
-              />
-            </UFormField>
-            <p
-              v-if="fieldError('fixed_port')"
-              data-api-field-error="fixed_port"
-              class="text-xs text-error"
-              role="alert"
-            >
-              {{ fieldError('fixed_port') }}
-            </p>
-          </template>
-          <template v-else>
-            <UFormField label="Base URL" name="base_url" required>
-              <UInput
-                data-api-base-url
-                :model-value="value.base_url"
-                placeholder="https://api.example.com/v1"
+                data-api-name
+                :model-value="value.name"
+                placeholder="API name"
                 class="w-full"
-                @update:model-value="setBaseUrl"
+                @update:model-value="setName"
               />
+              <template #error v-if="fieldError('name')">
+                <p
+                  data-api-field-error="name"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('name') }}
+                </p>
+              </template>
             </UFormField>
-            <p
-              v-if="fieldError('base_url')"
-              data-api-field-error="base_url"
-              class="text-xs text-error"
-              role="alert"
-            >
-              {{ fieldError('base_url') }}
-            </p>
-          </template>
-
-          <UFormField label="Auth mode" name="auth_mode" required>
-            <USelect
-              data-api-auth-mode
-              :items="authModeItems"
-              :model-value="value.auth_mode"
-              aria-label="Auth mode"
-              class="w-full sm:w-64"
-              @update:model-value="setAuthMode"
-            />
-          </UFormField>
-          <p
-            v-if="fieldError('auth_mode')"
-            data-api-field-error="auth_mode"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ fieldError('auth_mode') }}
-          </p>
-
-          <template v-if="value.auth_mode === 'header'">
-            <UFormField label="Auth header" name="auth_header" required>
-              <UInput
-                data-api-auth-header
-                :model-value="value.auth_header"
-                placeholder="Authorization"
-                class="w-full sm:w-64"
-                @update:model-value="setAuthHeader"
+            <UFormField label="Protocol" name="protocol" required
+              :error="fieldError('protocol') || undefined">
+              <USelect
+                data-api-protocol
+                :items="protocolItems"
+                :model-value="value.protocol"
+                aria-label="Protocol"
+                class="w-full max-w-64"
+                @update:model-value="setProtocol"
               />
+              <template #error v-if="fieldError('protocol')">
+                <p
+                  data-api-field-error="protocol"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('protocol') }}
+                </p>
+              </template>
             </UFormField>
-            <p
-              v-if="fieldError('auth_header')"
-              data-api-field-error="auth_header"
-              class="text-xs text-error"
-              role="alert"
-            >
-              {{ fieldError('auth_header') }}
-            </p>
-          </template>
+            <UFormField
+              label="Endpoint mode"
+              name="endpoint_mode"
+              required
+              help="API mode uses a base URL; fixed mode targets a host and port directly."
+              :error="fieldError('endpoint_mode') || undefined">
+              <USelect
+                data-api-endpoint-mode
+                :items="endpointModeItems"
+                :model-value="value.endpoint_mode"
+                aria-label="Endpoint mode"
+                class="w-full max-w-64"
+                @update:model-value="setEndpointMode"
+              />
+              <template #error v-if="fieldError('endpoint_mode')">
+                <p
+                  data-api-field-error="endpoint_mode"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('endpoint_mode') }}
+                </p>
+              </template>
+            </UFormField>
+            <template v-if="value.endpoint_mode === 'fixed'">
+              <UFormField label="Fixed host" name="fixed_host" required
+                :error="fieldError('fixed_host') || undefined">
+                <UInput
+                  data-api-fixed-host
+                  :model-value="value.fixed_host"
+                  placeholder="127.0.0.1"
+                  class="w-full max-w-64"
+                  @update:model-value="setFixedHost"
+                />
+                <template #error v-if="fieldError('fixed_host')">
+                  <p
+                    data-api-field-error="fixed_host"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('fixed_host') }}
+                  </p>
+                </template>
+              </UFormField>
+              <UFormField label="Fixed port" name="fixed_port" required
+                :error="fieldError('fixed_port') || undefined">
+                <UInput
+                  data-api-fixed-port
+                  type="text"
+                  inputmode="numeric"
+                  :model-value="fixedPortField.text.value"
+                  placeholder="5001"
+                  class="w-full max-w-40"
+                  @update:model-value="fixedPortField.onInput"
+                />
+                <template #error v-if="fieldError('fixed_port')">
+                  <p
+                    data-api-field-error="fixed_port"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('fixed_port') }}
+                  </p>
+                </template>
+              </UFormField>
+              </template>
+            <template v-else>
+              <UFormField label="Base URL" name="base_url" required
+                :error="fieldError('base_url') || undefined">
+                <UInput
+                  data-api-base-url
+                  :model-value="value.base_url"
+                  placeholder="https://api.example.com/v1"
+                  class="w-full"
+                  @update:model-value="setBaseUrl"
+                />
+                <template #error v-if="fieldError('base_url')">
+                  <p
+                    data-api-field-error="base_url"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('base_url') }}
+                  </p>
+                </template>
+              </UFormField>
+              </template>
 
-          <UFormField
-            label="Secret"
-            name="secret_name"
-            help="Reference a write-only secret by name; secrets stay metadata only here."
-          >
-            <USelect
-              data-api-secret-name
-              :items="secretSelectItems"
-              :model-value="secretSelectModel"
-              aria-label="Secret"
-              class="w-full sm:w-64"
-              @update:model-value="setSecretName"
-            />
-          </UFormField>
-          <p
-            v-if="fieldError('secret_name')"
-            data-api-field-error="secret_name"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ fieldError('secret_name') }}
-          </p>
+            <UFormField label="Auth mode" name="auth_mode" required
+              :error="fieldError('auth_mode') || undefined">
+              <USelect
+                data-api-auth-mode
+                :items="authModeItems"
+                :model-value="value.auth_mode"
+                aria-label="Auth mode"
+                class="w-full max-w-64"
+                @update:model-value="setAuthMode"
+              />
+              <template #error v-if="fieldError('auth_mode')">
+                <p
+                  data-api-field-error="auth_mode"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('auth_mode') }}
+                </p>
+              </template>
+            </UFormField>
+            <template v-if="value.auth_mode === 'header'">
+              <UFormField label="Auth header" name="auth_header" required
+                :error="fieldError('auth_header') || undefined">
+                <UInput
+                  data-api-auth-header
+                  :model-value="value.auth_header"
+                  placeholder="Authorization"
+                  class="w-full max-w-64"
+                  @update:model-value="setAuthHeader"
+                />
+                <template #error v-if="fieldError('auth_header')">
+                  <p
+                    data-api-field-error="auth_header"
+                    class="m-0 text-xs text-error"
+                    role="alert"
+                  >
+                    {{ fieldError('auth_header') }}
+                  </p>
+                </template>
+              </UFormField>
+              </template>
 
-          <UFormField label="Max concurrency" name="max_concurrency" required>
-            <UInput
-              data-api-max-concurrency
-              type="text"
-              inputmode="numeric"
-              :model-value="maxConcurrencyField.text.value"
-              placeholder="4"
-              class="w-full sm:w-40"
-              @update:model-value="maxConcurrencyField.onInput"
+            <UFormField
+              label="Secret"
+              name="secret_name"
+              help="Reference a write-only secret by name; secrets stay metadata only here."
+              :error="fieldError('secret_name') || undefined">
+              <USelect
+                data-api-secret-name
+                :items="secretSelectItems"
+                :model-value="secretSelectModel"
+                aria-label="Secret"
+                class="w-full max-w-64"
+                @update:model-value="setSecretName"
+              />
+              <template #error v-if="fieldError('secret_name')">
+                <p
+                  data-api-field-error="secret_name"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('secret_name') }}
+                </p>
+              </template>
+            </UFormField>
+            <UButton
+              v-if="providerShortcut.available"
+              data-api-create-secret
+              type="button"
+              label="Create secret"
+              :icon="icons.plus"
+              size="sm"
+              color="neutral"
+              variant="outline"
+              class="min-h-11 self-start"
+              @click="providerShortcut.create('secret')"
             />
-          </UFormField>
-          <p
-            v-if="fieldError('max_concurrency')"
-            data-api-field-error="max_concurrency"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ fieldError('max_concurrency') }}
-          </p>
-
-          <UFormField
-            label="Extra headers (JSON)"
-            name="extra_headers"
-            help="JSON object mapping header names to string values."
-          >
-            <ObjectJsonField
-              field-key="extra_headers"
-              aria-label="API extra headers JSON"
-              :model-value="value.extra_headers"
-              @update:model-value="setExtraHeaders"
-              @update:invalid="onExtraHeadersInvalid"
-            />
-          </UFormField>
-          <p
-            v-if="fieldError('extra_headers')"
-            data-api-field-error="extra_headers"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ fieldError('extra_headers') }}
-          </p>
+            <UFormField
+              label="Extra headers (JSON)"
+              name="extra_headers"
+              help="JSON object mapping header names to string values."
+              :error="fieldError('extra_headers') || undefined">
+              <ObjectJsonField
+                field-key="extra_headers"
+                aria-label="API extra headers JSON"
+                :model-value="value.extra_headers"
+                @update:model-value="setExtraHeaders"
+                @update:invalid="onExtraHeadersInvalid"
+              />
+              <template #error v-if="fieldError('extra_headers')">
+                <p
+                  data-api-field-error="extra_headers"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('extra_headers') }}
+                </p>
+              </template>
+            </UFormField>
+            <div data-api-advanced class="flex min-w-0 flex-col gap-1">
+              <UCollapsible
+                :open="advancedOpen"
+                @update:open="advancedOpen = $event"
+              >
+                <template v-slot:default="{ open }">
+                  <UButton
+                    data-api-advanced-toggle
+                    data-api-max-concurrency-toggle
+                    type="button"
+                    :icon="open ? icons.chevronDown : icons.chevronRight"
+                    label="Advanced"
+                    :aria-expanded="open"
+                    color="neutral"
+                    variant="ghost"
+                    size="sm"
+                    class="min-h-11 self-start"
+                  >
+                    <template #trailing>
+                      <UBadge
+                        v-if="fieldError('max_concurrency')"
+                        data-api-advanced-error-badge
+                        color="error"
+                        variant="subtle"
+                        size="sm"
+                        label="Error"
+                      />
+                    </template>
+                  </UButton>
+                </template>
+                <template #content>
+                  <div class="flex min-w-0 flex-col gap-1 pt-1">
+                    <UFormField
+                      label="Max concurrency"
+                      name="max_concurrency"
+                      help="Maximum simultaneous requests (at least 1). New APIs default to 4."
+                      :error="fieldError('max_concurrency') || undefined">
+                      <UInput
+                        data-api-max-concurrency
+                        type="text"
+                        inputmode="numeric"
+                        :model-value="maxConcurrencyField.text.value"
+                        placeholder="4"
+                        class="w-full max-w-40"
+                        @update:model-value="maxConcurrencyField.onInput"
+                      />
+                      <template #error v-if="fieldError('max_concurrency')">
+                        <p
+                          data-api-field-error="max_concurrency"
+                          class="m-0 text-xs text-error"
+                          role="alert"
+                        >
+                          {{ fieldError('max_concurrency') }}
+                        </p>
+                      </template>
+                    </UFormField>
+                    </div>
+                </template>
+              </UCollapsible>
+            </div>
+            </UCard>
         </form>
       </div>
     </template>

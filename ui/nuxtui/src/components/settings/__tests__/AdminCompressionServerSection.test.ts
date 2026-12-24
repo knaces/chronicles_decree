@@ -37,6 +37,11 @@ const COMPRESSION_PATHS = [
   'compression.server.scope.allowed_profiles',
   'compression.server.scope.custom_rate_min',
   'compression.server.scope.custom_rate_max',
+  'compression.browser.rate',
+  'compression.browser.quantize',
+  'compression.browser.model',
+  'compression.browser.force_tokens',
+  'compression.browser.drop_consecutive',
 ];
 
 interface SetupOptions {
@@ -100,7 +105,7 @@ describe('AdminCompressionServerSection', () => {
     }
     expect(
       app.findAll('[data-compression-config-form] h3').map((heading) => heading.text()),
-    ).toEqual(['Policy', 'Limits', 'Scope']);
+    ).toEqual(['Policy', 'Limits', 'Scope', 'Browser compression']);
     expect(app.find('[data-compression-config-revision]').text()).toContain('Revision 3');
 
     const statusSection = app.find('[data-compression-server-status]');
@@ -110,6 +115,15 @@ describe('AdminCompressionServerSection', () => {
       'provider: llmlingua2',
     );
     expect(statusSection.find('[data-compression-status-ready]').text()).toBe('not ready');
+    expect(statusSection.find('[data-compression-engine-status="server"]').text()).toBe(
+      'server: enabled, not ready',
+    );
+    expect(statusSection.find('[data-compression-engine-status="browser"]').text()).toBe(
+      'browser: enabled, not ready',
+    );
+    expect(statusSection.find('[data-compression-local-worker]').text()).toContain(
+      'browser worker: idle',
+    );
 
     expect(app.find('[data-compression-scope-note]').text()).toContain('Settings > Compression');
     expect(app.find('[data-system-field="compression.keep_turns"]').exists()).toBe(false);

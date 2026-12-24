@@ -97,6 +97,8 @@ export type {
   StarredListResponse,
   StarredNote,
   CommandsResult,
+  CompressionClaimResult,
+  CompressionWriteResponse,
   Card,
   Sheet,
   Book,

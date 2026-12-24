@@ -37,18 +37,18 @@ const (
 // presence-aware pointers: nil means absent/zero/malformed -> unknown, never
 // a fabricated price. Raw always stays intact.
 type Entry struct {
-	Provider      string         `json:"provider,omitempty"`
-	Model         string         `json:"model,omitempty"`
-	ContextWindow int64          `json:"context_window,omitempty"`
-	MaxOutput     int64          `json:"max_output,omitempty"`
-	Capabilities  []string       `json:"capabilities,omitempty"`
+	Provider      string   `json:"provider,omitempty"`
+	Model         string   `json:"model,omitempty"`
+	ContextWindow int64    `json:"context_window,omitempty"`
+	MaxOutput     int64    `json:"max_output,omitempty"`
+	Capabilities  []string `json:"capabilities,omitempty"`
 
-	InputCostPerToken            *float64 `json:"input_cost_per_token,omitempty"`
-	OutputCostPerToken           *float64 `json:"output_cost_per_token,omitempty"`
-	CacheReadInputTokenCost      *float64 `json:"cache_read_input_token_cost,omitempty"`
-	CacheCreationInputTokenCost  *float64 `json:"cache_creation_input_token_cost,omitempty"`
-	SupportsPromptCaching        *bool    `json:"supports_prompt_caching,omitempty"`
-	Raw                          map[string]any `json:"raw,omitempty"`
+	InputCostPerToken           *float64       `json:"input_cost_per_token,omitempty"`
+	OutputCostPerToken          *float64       `json:"output_cost_per_token,omitempty"`
+	CacheReadInputTokenCost     *float64       `json:"cache_read_input_token_cost,omitempty"`
+	CacheCreationInputTokenCost *float64       `json:"cache_creation_input_token_cost,omitempty"`
+	SupportsPromptCaching       *bool          `json:"supports_prompt_caching,omitempty"`
+	Raw                         map[string]any `json:"raw,omitempty"`
 }
 
 // Status is the UI-facing catalog cache state.

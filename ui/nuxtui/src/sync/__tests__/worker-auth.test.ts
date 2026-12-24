@@ -423,6 +423,7 @@ describe('worker disposable local mirror reset', () => {
       updatedAt: 1,
     });
     await seedProfileMirror();
+    await dbMod.setMeta(dbMod.META_ACCOUNT, ACCOUNT);
     await dbMod.db.meta.put({
       key: dbMod.META_SCHEMA_VERSION,
       value: SYNC_SCHEMA_VERSION,
@@ -438,6 +439,21 @@ describe('worker disposable local mirror reset', () => {
     expect(await dbMod.db.records.count()).toBe(1);
     expect((await dbMod.db.meta.get(dbMod.META_SCHEMA_VERSION))?.value).toBe(SYNC_SCHEMA_VERSION);
     expect((await dbMod.db.meta.get(dbMod.META_CAPABILITIES))?.value).toEqual(CAPABILITIES);
+  });
+
+  it.each([ACCOUNT, undefined])('discards a different or unowned mirror before authenticating after a worker restart (owner %j)', async (previous) => {
+    const other = { ...ACCOUNT, id: 'acc:2', username: 'other' };
+    await seedProfileMirror();
+    if (previous) await dbMod.setMeta(dbMod.META_ACCOUNT, previous);
+    const fetch = authFetch({ authenticated: () => true, account: () => other });
+    vi.stubGlobal('fetch', fetch);
+
+    await worker!.refreshAuth();
+
+    expect(await profileMirrorCounts()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect((await workerStatus())?.account?.id).toBe(other.id);
+    expect(await dbMod.getMeta(dbMod.META_ACCOUNT)).toEqual(other);
+    expect(fetch.mock.calls.map(([url]) => url)).not.toContain('/chats/c1/actions');
   });
 
   it('wipes the previous profile mirror on an authenticated account switch and rehydrates the new account', async () => {

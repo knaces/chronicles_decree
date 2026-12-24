@@ -443,6 +443,7 @@ export const CONFIRM_LABELS: Record<string, string> = {
   primary: 'primary rows',
   party: 'party rows',
   images: 'images',
+  laterTurns: 'later turns',
 };
 
 /**

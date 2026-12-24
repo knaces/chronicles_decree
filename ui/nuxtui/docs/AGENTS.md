@@ -7,6 +7,8 @@ Design and behavior contracts for the primary Nuxt UI project (theme id `nuxtui`
 - [design-system.md](design-system.md) - Nuxt UI + Tailwind v4 visual/interaction system, tokens, component rules, responsive/a11y.
 - [design-rules.md](design-rules.md) - general UI practice rules (fluid layout, hierarchy/grouping, state persistence, low-latency interaction).
 - [blueprint.md](blueprint.md) - implementation architecture: stack, layers, carried-over sync host/outbox/contracts, tooling/tests, banned patterns.
+- [compression.md](compression.md) - browser ONNX compression runtime and claim wiring (worker protocol, model manifest, health, parity gate).
+- [nuxtui.md](nuxtui.md), [nuxtui-i-z.md](nuxtui-i-z.md) - installed Nuxt UI component index (A-H, I-Z).
 
 Standards (skeleton, line budgets, ASCII, present tense): [../../../docs/AGENTS.md](../../../docs/AGENTS.md).
 Server contracts live in [../../../server/docs/index.md](../../../server/docs/index.md); link, never duplicate.

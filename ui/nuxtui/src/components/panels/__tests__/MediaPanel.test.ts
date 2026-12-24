@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h, nextTick, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
+import UPageGrid from '@nuxt/ui/components/PageGrid.vue';
 import type { ImageRow, Row, TurnVM } from '@/stores';
 import type { SurfaceContext } from '@/surfaces/types';
 
@@ -251,6 +252,7 @@ describe('MediaPanel grouping and turn links', () => {
     ]);
 
     expect(groups[0]!.text()).toContain('Turn 1');
+    expect(wrapper.findAllComponents(UPageGrid)).toHaveLength(4);
     expect(groups[0]!.find('[data-media-group-count]').text()).toContain('2 images');
     expect(groups[1]!.text()).toContain('Turn 2');
     expect(groups[1]!.find('[data-media-group-count]').text()).toContain('1 image');

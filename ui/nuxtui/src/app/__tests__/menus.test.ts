@@ -1,12 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   APP_NAME,
   MENU_ACTIONS,
   MENU_DESTINATIONS,
-  buildTopBarMenuItems,
+  buildDestinationMenuItems,
+  buildTopBarNavItems,
   destinationForPath,
   getMenuAction,
-  getMenuDestination,
   resolveDocumentTitle,
 } from '../menus';
 
@@ -30,8 +30,6 @@ describe('menu destination registry', () => {
       '/connections',
       '/settings',
     ]);
-    expect(getMenuDestination('settings')?.path).toBe('/settings');
-    expect(getMenuDestination('chats')?.label).toBe('Chats');
   });
 
   it('matches active destinations by path', () => {
@@ -43,11 +41,11 @@ describe('menu destination registry', () => {
     expect(active('/connections')).toEqual(['connections']);
     expect(active('/connections/defaults')).toEqual(['connections']);
     expect(active('/settings')).toEqual(['settings']);
-    expect(active('/settings/appearance')).toEqual(['settings']);
-    expect(active('/chat/c1')).toEqual([]);
+    expect(active('/settings/scroll')).toEqual(['settings']);
+    expect(active('/chat/c1')).toEqual(['chats']);
     expect(active('/popout/chat.party')).toEqual([]);
-    expect(destinationForPath('/settings/appearance')?.label).toBe('Settings');
-    expect(destinationForPath('/chat/c1')).toBeUndefined();
+    expect(destinationForPath('/settings/scroll')?.label).toBe('Settings');
+    expect(destinationForPath('/chat/c1')?.label).toBe('Chats');
   });
 });
 
@@ -70,64 +68,35 @@ describe('menu action registry', () => {
   });
 });
 
-describe('top bar menu builder', () => {
-  function handlers() {
-    return {
-      navigate: vi.fn(),
-      newChat: vi.fn(),
-      commandPalette: vi.fn(),
-      helpShortcuts: vi.fn(),
-      restoreWindows: vi.fn(),
-    };
-  }
-
-  function findItem(
-    items: ReturnType<typeof buildTopBarMenuItems>,
-    label: string,
-  ): ReturnType<typeof buildTopBarMenuItems>[number] {
-    const item = items.find((entry) => entry.label === label);
-    expect(item).toBeDefined();
-    return item!;
-  }
-
-  it('emits destinations, New chat, palette, help, and restore through handlers', () => {
-    const h = handlers();
-    const items = buildTopBarMenuItems(h, { restoreCount: 2 });
-    expect(items.map((item) => item.label ?? item.type)).toEqual([
-      'Chats',
-      'Library',
-      'Connections',
-      'Settings',
-      'separator',
-      'New chat',
-      'separator',
-      'Command palette',
-      'Help & shortcuts',
-      'Restore windows (2)',
+describe('top bar nav builders', () => {
+  it('builds destination nav items with the active route flagged', () => {
+    expect(buildTopBarNavItems('/')).toEqual([
+      { id: 'chats', label: 'Chats', path: '/', active: true },
+      { id: 'library', label: 'Library', path: '/library', active: false },
+      { id: 'connections', label: 'Connections', path: '/connections', active: false },
+      { id: 'settings', label: 'Settings', path: '/settings', active: false },
     ]);
-
-    findItem(items, 'Chats').onSelect?.({} as Event);
-    findItem(items, 'Library').onSelect?.({} as Event);
-    expect(h.navigate).toHaveBeenNthCalledWith(1, { path: '/' });
-    expect(h.navigate).toHaveBeenNthCalledWith(2, { path: '/library' });
-
-    findItem(items, 'New chat').onSelect?.({} as Event);
-    findItem(items, 'Command palette').onSelect?.({} as Event);
-    findItem(items, 'Help & shortcuts').onSelect?.({} as Event);
-    findItem(items, 'Restore windows (2)').onSelect?.({} as Event);
-    expect(h.newChat).toHaveBeenCalledTimes(1);
-    expect(h.commandPalette).toHaveBeenCalledTimes(1);
-    expect(h.helpShortcuts).toHaveBeenCalledTimes(1);
-    expect(h.restoreWindows).toHaveBeenCalledTimes(1);
+    const settings = buildTopBarNavItems('/settings/scroll');
+    expect(settings.filter((item) => item.active).map((item) => item.id)).toEqual(['settings']);
+    expect(buildTopBarNavItems('/chat/c1').filter((item) => item.active).map((item) => item.id)).toEqual([
+      'chats',
+    ]);
   });
 
-  it('disables Restore windows when there is nothing to restore', () => {
-    const h = handlers();
-    const items = buildTopBarMenuItems(h);
-    const restore = findItem(items, 'Restore windows');
-    expect(restore.disabled).toBe(true);
-    restore.onSelect?.({} as Event);
-    expect(h.restoreWindows).not.toHaveBeenCalled();
+  it('builds the same destinations as mobile dropdown link items with the active destination flagged', () => {
+    expect(buildDestinationMenuItems('/chat/c1')).toEqual([
+      { label: 'Chats', to: '/', active: true, 'aria-current': 'page' },
+      { label: 'Library', to: '/library', active: false },
+      { label: 'Connections', to: '/connections', active: false },
+      { label: 'Settings', to: '/settings', active: false },
+    ]);
+    // Mobile active flags agree with the desktop nav for the same path.
+    const mobile = buildDestinationMenuItems('/settings/scroll');
+    const desktop = buildTopBarNavItems('/settings/scroll');
+    expect(
+      mobile.filter((item) => item.active).map((item) => item.label),
+    ).toEqual(desktop.filter((item) => item.active).map((item) => item.label));
+    expect(mobile.find((item) => item.active)?.['aria-current']).toBe('page');
   });
 });
 
@@ -137,13 +106,14 @@ describe('document title resolution', () => {
       'Chat - Chronicles Decree',
     );
     expect(resolveDocumentTitle({ meta: {}, path: '/' })).toBe('Chats - Chronicles Decree');
+    expect(resolveDocumentTitle({ meta: {}, path: '/chat/c1' })).toBe('Chats - Chronicles Decree');
     expect(resolveDocumentTitle({ meta: {}, path: '/library/universes' })).toBe(
       'Library - Chronicles Decree',
     );
     expect(resolveDocumentTitle({ meta: {}, path: '/connections/defaults' })).toBe(
       'Connections - Chronicles Decree',
     );
-    expect(resolveDocumentTitle({ meta: {}, path: '/settings/appearance' })).toBe(
+    expect(resolveDocumentTitle({ meta: {}, path: '/settings/scroll' })).toBe(
       'Settings - Chronicles Decree',
     );
     expect(

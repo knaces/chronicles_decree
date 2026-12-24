@@ -1,0 +1,148 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount } from '@vue/test-utils';
+import type { VueWrapper } from '@vue/test-utils';
+import UInputMenu from '@nuxt/ui/components/InputMenu.vue';
+
+vi.mock('@/sync', async () => (await import('./connection-test-utils')).createConnectionSyncModule());
+
+import ApiEditor from '../ApiEditor.vue';
+import ConnectionEditor from '../ConnectionEditor.vue';
+import {
+  apiFixture,
+  chooseSelect,
+  clickButton,
+  configResponse,
+  connHarness,
+  connectionFixture,
+  effectiveResponse,
+  mountInApp,
+  query,
+  queryAll,
+  resetConnectionHarness,
+  settle,
+  setInput,
+} from './connection-test-utils';
+import { draftKey, useConnectionsStore, useDraftsStore } from '@/stores';
+import type { ConnectionDraftValue } from '@/stores';
+
+enableAutoUnmount(afterEach);
+
+const context = (entityKind: string, id: string) => ({
+  surfaceId: 'connection.editor',
+  entityKind,
+  entityId: id,
+  ...(id ? {} : { extra: { create: '1' } }),
+});
+
+beforeEach(() => {
+  resetConnectionHarness();
+  document.body.innerHTML = '';
+  connHarness.apis.list.mockResolvedValue([
+    apiFixture('api1'),
+    apiFixture('api2', { name: 'API Two' }),
+  ]);
+  connHarness.connections.list.mockResolvedValue([connectionFixture('conn1')]);
+});
+
+interface ModelItem {
+  value: string;
+  onSelect: () => void;
+}
+
+function modelMenu(app: VueWrapper): VueWrapper {
+  // The generic component type resolves to a DOM wrapper; it is a component.
+  return app.findComponent(UInputMenu) as unknown as VueWrapper;
+}
+
+function draftValue(): ConnectionDraftValue {
+  return useDraftsStore().get<ConnectionDraftValue>(draftKey('connection', 'conn1'))!.value;
+}
+
+describe('ConnectionEditor model discovery', () => {
+  it('lists fetched models, fills a known context size, and keeps free text', async () => {
+    connHarness.apis.models.mockResolvedValue({
+      models: [{ id: 'big-model', context_window: 128000 }, { id: 'plain' }],
+      warnings: ['Catalog is stale.'],
+    });
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    expect(connHarness.apis.models).toHaveBeenCalledWith('api1');
+    expect(query('[data-connection-models-status]').textContent).toContain('2 models available.');
+    expect(query('[data-connection-models-status]').textContent).toContain('Catalog is stale.');
+
+    const items = modelMenu(app).props('items' as never) as ModelItem[];
+    expect(items.map((item) => item.value)).toEqual(['big-model', 'plain']);
+    items[0]!.onSelect();
+    modelMenu(app).vm.$emit('update:modelValue', 'big-model');
+    await settle();
+    expect(draftValue()).toMatchObject({ model: 'big-model', context_size: 128000 });
+
+    items[1]!.onSelect();
+    setInput('[data-connection-model]', 'my-custom-model');
+    await settle();
+    expect(draftValue()).toMatchObject({ model: 'my-custom-model', context_size: 128000 });
+  });
+
+  it('shows a fetch failure inline and drops the list when the API changes', async () => {
+    const { app } = mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    connHarness.apis.models.mockRejectedValueOnce({ message: 'Upstream refused', code: 'upstream' });
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    expect(query('[data-connection-models-error]').textContent).toContain('Upstream refused');
+
+    connHarness.apis.models.mockResolvedValue({ models: [{ id: 'm1' }], warnings: [] });
+    clickButton('[data-connection-fetch-models]');
+    await settle();
+    expect(modelMenu(app).props('items' as never)).toHaveLength(1);
+    await chooseSelect(app, 'data-connection-api-id', 'api2');
+    expect(modelMenu(app).props('items' as never)).toHaveLength(0);
+  });
+});
+
+describe('Connection setup shortcuts', () => {
+  it('saves the chat default and hides the button for the current default', async () => {
+    connHarness.profile.configGet.mockResolvedValue(configResponse({}, 7));
+    connHarness.profile.configPatch.mockImplementation(async () => {
+      const values = { chat: { connection_id: 'conn1' } };
+      connHarness.profile.effectiveGet.mockResolvedValue(effectiveResponse(values));
+      return configResponse(values, 8);
+    });
+    mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    clickButton('[data-connection-set-default]');
+    await settle();
+    await settle();
+    expect(connHarness.profile.configPatch).toHaveBeenCalledWith({
+      expected_revision: 7,
+      patch: { chat: { connection_id: 'conn1' } },
+    });
+    expect(queryAll('[data-connection-set-default]')).toHaveLength(0);
+  });
+
+  it('opens the API and secret create drafts from the editors that need them', async () => {
+    const first = mountInApp(ConnectionEditor, { context: context('connection', '') });
+    await settle();
+    clickButton('[data-connection-create-api]');
+    await settle();
+    expect(useConnectionsStore().selection).toMatchObject({ kind: 'api', creating: true });
+    first.app.unmount();
+
+    mountInApp(ApiEditor, { context: context('api', '') });
+    await settle();
+    clickButton('[data-api-create-secret]');
+    await settle();
+    expect(useConnectionsStore().selection).toMatchObject({ kind: 'secret', creating: true });
+  });
+
+  it('lists the accepted option keys', async () => {
+    mountInApp(ConnectionEditor, { context: context('connection', 'conn1') });
+    await settle();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('repetition_penalty');
+    expect(text).toContain('Unknown keys are rejected on save');
+  });
+});

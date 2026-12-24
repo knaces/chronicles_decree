@@ -86,9 +86,9 @@ describe('CommandsHelpDialog', () => {
     const app = mountDialog();
     await settle();
     const dialog = app.findComponent(CommandsHelpDialog);
-    const close = document.body.querySelector<HTMLButtonElement>('[data-commands-help-close]');
+    const close = document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Close"]');
     expect(close).not.toBeNull();
-    expect(close!.classList.contains('touch-target')).toBe(true);
+    expect(document.body.querySelectorAll('[role="dialog"] button[aria-label="Close"]')).toHaveLength(1);
     close!.click();
     await settle();
     expect(dialog.emitted('update:open')?.[0]).toEqual([false]);

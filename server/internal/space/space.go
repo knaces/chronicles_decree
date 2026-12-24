@@ -1,6 +1,7 @@
 package space
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/compressor"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/extensions"
@@ -72,8 +74,13 @@ type Space struct {
 	notifyStop         func()
 	notifyDone         <-chan struct{}
 	compression        *compressionWorker
-	presence           *cachekeep.PresenceCoordinator
-	keeper             *cacheKeeper
+	compressionResolve func(ctx context.Context) (compressor.Config, error)
+	// browserSessions tracks recent browser claim polls for compression
+	// arbitration, independent of whether the worker is currently running.
+	browserMu       sync.Mutex
+	browserSessions map[string]time.Time
+	presence        *cachekeep.PresenceCoordinator
+	keeper          *cacheKeeper
 
 	closeOnce sync.Once
 	closeErr  error

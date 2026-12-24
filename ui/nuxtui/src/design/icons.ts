@@ -11,9 +11,8 @@ export const icons = {
   chevronUp: 'i-lucide-chevron-up',
   chevronLeft: 'i-lucide-chevron-left',
   chevronRight: 'i-lucide-chevron-right',
-  chevronsLeft: 'i-lucide-chevrons-left',
-  chevronsRight: 'i-lucide-chevrons-right',
   plus: 'i-lucide-plus',
+  upload: 'i-lucide-upload',
   menu: 'i-lucide-menu',
 
   // Panel toggles / window chrome
@@ -27,6 +26,7 @@ export const icons = {
   settings: 'i-lucide-settings',
   sun: 'i-lucide-sun',
   moon: 'i-lucide-moon',
+  monitor: 'i-lucide-monitor',
   dragHandle: 'i-lucide-grip-vertical',
   ellipsis: 'i-lucide-ellipsis',
   alertCircle: 'i-lucide-circle-alert',
@@ -50,21 +50,16 @@ export const icons = {
   stop: 'i-lucide-square',
   rotateCcw: 'i-lucide-rotate-ccw',
   play: 'i-lucide-play',
-  cornerDownRight: 'i-lucide-corner-down-right',
   messageSquare: 'i-lucide-message-square',
   messagesSquare: 'i-lucide-messages-square',
   list: 'i-lucide-list',
   history: 'i-lucide-history',
-  arrowUp: 'i-lucide-arrow-up',
   arrowDown: 'i-lucide-arrow-down',
   chevronsDown: 'i-lucide-chevrons-down',
   chevronsUp: 'i-lucide-chevrons-up',
   eye: 'i-lucide-eye',
-  eyeOff: 'i-lucide-eye-off',
   info: 'i-lucide-info',
   warning: 'i-lucide-triangle-alert',
-  link: 'i-lucide-link',
-  panelRight: 'i-lucide-panel-right',
 } as const;
 
 export type IconName = keyof typeof icons;

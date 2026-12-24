@@ -483,8 +483,8 @@ func TestLoreEntryMapping(t *testing.T) {
 	if early.Enabled == nil || *early.Enabled || early.IgnoreBudget == nil || !*early.IgnoreBudget {
 		t.Fatalf("early enabled/ignoreBudget = %+v", early)
 	}
-	if early.Probability == nil || *early.Probability != 100 {
-		t.Fatalf("early probability clamp = %+v", early.Probability)
+	if early.Probability != nil {
+		t.Fatalf("early probability = %v, want omitted at 100", *early.Probability)
 	}
 	if early.Match == nil || early.Match.Keyword == nil || len(early.Match.Keyword.List) != 1 || early.Match.Keyword.List[0] != "early" {
 		t.Fatalf("early keys = %+v", early.Match)
@@ -516,6 +516,94 @@ func TestLoreEntryMapping(t *testing.T) {
 	}
 	if countWarning(parsed.Warnings, `ignored lore entry field`) == 0 {
 		t.Fatalf("no ignored field warnings: %v", parsed.Warnings)
+	}
+}
+
+func TestLoreProbabilityIsNotAnIndependentTrigger(t *testing.T) {
+	entry := func(name string, constant bool, probability int) map[string]any {
+		return map[string]any{
+			"comment": name, "keys": []any{"gate"}, "content": name + " text",
+			"constant": constant, "probability": probability, "useProbability": true,
+		}
+	}
+	parsed := parseCard(t, mustJSON(t, map[string]any{
+		"name": "Odds",
+		"character_book": map[string]any{"entries": []any{
+			entry("full", false, 100), entry("half", false, 50), entry("never", false, 0),
+			entry("always", true, 100), entry("chance", true, 50),
+		}},
+	}), sillytavern.Options{})
+	specs := map[string]lore.Spec{}
+	for _, e := range parsed.Universe.Data.Lorebook {
+		specs[e.Key] = decodeSpec(t, e.Spec)
+	}
+	for _, name := range []string{"full", "half", "never", "always"} {
+		if specs[name].Probability != nil {
+			t.Fatalf("%s probability = %v, want omitted", name, *specs[name].Probability)
+		}
+	}
+	if never := specs["never"]; never.Enabled == nil || *never.Enabled {
+		t.Fatalf("probability 0 entry stays enabled: %+v", never)
+	}
+	if chance := specs["chance"]; chance.Probability == nil || *chance.Probability != 50 || chance.Match != nil {
+		t.Fatalf("constant 50%% entry = %+v", chance)
+	}
+	if !hasWarning(parsed.Warnings, "probability below 100") || !hasWarning(parsed.Warnings, "probability 0 never triggers") {
+		t.Fatalf("warnings = %v", parsed.Warnings)
+	}
+	// The imported keyword entry stays silent without its keyword.
+	normalized, err := lore.Normalize("full", specs["full"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range map[string]int{"a quiet road": 0, "the gate opens": 1} {
+		ctx := lore.Context{Chat: []lore.Turn{{Text: text, Role: "user", Tokens: 5}}}
+		if got := len(lore.Evaluate([]lore.Entry{normalized}, ctx, func() float64 { return 0 })); got != want {
+			t.Fatalf("matches on %q = %d, want %d", text, got, want)
+		}
+	}
+}
+
+func TestMacroMapping(t *testing.T) {
+	card := mustJSON(t, map[string]any{
+		"name": "Mira", "description": "{{Char}} knows {{USER}}. {{random:a,b}}",
+		"system_prompt": "{{original}}\nPlay {{char}}.",
+		"scenario":      "{{char}} waits.", "mes_example": "{{char}}: hi",
+		"first_mes": "{{char}} greets {{user}}.", "alternate_greetings": []any{"{{CHAR}} nods."},
+		"character_book": map[string]any{"entries": []any{
+			map[string]any{"comment": "e", "keys": []any{"{{char}}", "{{user}}", "gate"}, "content": "{{char}} text"},
+		}},
+	})
+	parsed := parseCard(t, card, sillytavern.Options{})
+	data := parsed.Universe.Data
+	if got := data.Instructions[0].Instructions; got != "{{self}} knows {{user}}. {{random:a,b}}" {
+		t.Fatalf("character = %q", got)
+	}
+	if got := data.Instructions[1].Instructions; got != "Play {{self}}." {
+		t.Fatalf("system prompt = %q", got)
+	}
+	if data.Example != "{{self}}: hi" || data.Scenarios[0].Instruction != "{{self}} waits." {
+		t.Fatalf("example=%q scenario=%q", data.Example, data.Scenarios[0].Instruction)
+	}
+	if g := data.Scenarios[0].Greetings; g[0] != "{{universe}} greets {{user}}." || g[1] != "{{universe}} nods." {
+		t.Fatalf("greetings = %q", g)
+	}
+	spec := decodeSpec(t, data.Lorebook[0].Spec)
+	if spec.Description != "{{self}} text" || strings.Join(spec.Match.Keyword.List, "|") != "{{self}}|gate" {
+		t.Fatalf("embedded lore = %+v %v", spec, spec.Match.Keyword)
+	}
+	for _, want := range []string{"macro {{random}} is not supported", "{{original}} removed", "keywords cannot expand"} {
+		if !hasWarning(parsed.Warnings, want) {
+			t.Fatalf("missing warning %q in %v", want, parsed.Warnings)
+		}
+	}
+
+	// A user lorebook has no owning card: text uses the active universe and
+	// keywords the card's name.
+	parsed = parseCard(t, card, sillytavern.Options{Lorebook: sillytavern.LorebookUser})
+	spec = decodeSpec(t, parsed.Lorebook.Entries[0].Spec)
+	if spec.Description != "{{universe}} text" || strings.Join(spec.Match.Keyword.List, "|") != "Mira|gate" {
+		t.Fatalf("user lore = %+v %v", spec, spec.Match.Keyword)
 	}
 }
 
@@ -731,8 +819,8 @@ func TestLoreEntryUnrepresentableExtensionsAndKeyAliases(t *testing.T) {
 	if spec.Match == nil || len(spec.Match.Keyword.List) != 1 || spec.Match.Keyword.List[0] != "single-key" {
 		t.Fatalf("keys = %+v", spec.Match)
 	}
-	if spec.Probability == nil || *spec.Probability != 100 {
-		t.Fatalf("probability = %+v", spec.Probability)
+	if spec.Probability != nil {
+		t.Fatalf("probability = %v, want omitted at 100", *spec.Probability)
 	}
 	if spec.IgnoreBudget == nil || !*spec.IgnoreBudget {
 		t.Fatalf("ignore budget = %+v", spec.IgnoreBudget)

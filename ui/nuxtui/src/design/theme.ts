@@ -65,6 +65,30 @@ export const appConfigUi: AppConfigUI = {
     error: 'red',
     neutral: 'stone',
   },
+  // Ordinary application pages fill their host instead of inheriting the
+  // marketing-page grid/spacing. The consumer chooses the body scroll owner.
+  page: {
+    slots: {
+      root: 'flex min-h-0 min-w-0 flex-1 flex-col bg-default text-default lg:flex lg:gap-0',
+      center: 'flex min-h-0 min-w-0 flex-1 flex-col',
+    },
+  },
+  pageHeader: {
+    slots: {
+      root: 'shrink-0 px-3 py-2 sm:px-4',
+      wrapper: 'flex-row flex-wrap items-center justify-between gap-2 lg:flex-row',
+      title: 'text-heading-sm sm:text-heading-sm font-semibold',
+      description: 'text-meta text-muted',
+    },
+    variants: {
+      title: {
+        true: { description: 'mt-1' },
+      },
+    },
+  },
+  pageBody: {
+    base: 'flex min-h-0 min-w-0 flex-1 flex-col mt-0 pb-0 space-y-0',
+  },
   chatReasoning: chatReasoningUi,
 };
 

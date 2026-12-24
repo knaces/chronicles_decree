@@ -83,7 +83,7 @@ describe('DraftGuardHost', () => {
 
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
-    expect(document.body.querySelector('[data-container-header] [data-container-title]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"] [data-slot="title"]')?.textContent).toContain(
       'Unsaved changes',
     );
     const guard = document.body.querySelector('[data-draft-guard]');

@@ -2,11 +2,10 @@
 // Minimal popout host for /popout/:surface. Resolves the surface definition
 // once (context pinned from the initial route query; navigating never
 // retargets the surface), self-registers its ui.windows record and tombstones
-// it on close/dock/pagehide/unmount, and renders a full-viewport root (h-dvh):
-// surfaces that own their chrome (editor shells and self-dialog media
-// surfaces) render directly with the injected Close/Dock window chrome so
-// exactly one header, Close control, and scroll owner exist; other surfaces
-// render inside the AppContainer window variant with Close/Dock chrome.
+// it on close/dock/pagehide/unmount, and owns the full-viewport UMain/UPage
+// shell. Editor and media surfaces receive the same page chrome through the
+// injected window frame so there is one header, Close/Dock pair and scroll
+// owner.
 // Close/Dock wait for the popup's dirty drafts guard, then write a single
 // closeIntent tombstone and close the OS window; the main window's ui.windows
 // watcher owns all dock routing/selection/panel activation (popups never
@@ -15,8 +14,12 @@ import { onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import AppContainer from '@/components/container/AppContainer.vue';
+import UMain from '@nuxt/ui/components/Main.vue';
+import UPage from '@nuxt/ui/components/Page.vue';
+import UPageBody from '@nuxt/ui/components/PageBody.vue';
+import UPageHeader from '@nuxt/ui/components/PageHeader.vue';
 import WindowDockButton from '@/components/container/WindowDockButton.vue';
+import { provideOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
 import SurfaceHost from '@/surfaces/SurfaceHost.vue';
 import { useChatPresence } from '@/composables/use-chat-presence';
@@ -35,6 +38,9 @@ const ui = useUiStateStore();
 const chat = useChatStore();
 const chats = useChatsStore();
 const drafts = useDraftsStore();
+const popoutFooter = provideOverlayDialogFooter();
+const popoutFooterTarget = popoutFooter.target;
+const popoutFooterBusy = popoutFooter.busy;
 
 // Pinned surface + context from the initial route (never retargeted).
 const rawSurface = route.params.surface;
@@ -193,7 +199,7 @@ function requestPopupLeave(): Promise<boolean> {
 }
 
 async function runIntent(intent: 'close' | 'dock'): Promise<void> {
-  if (closing || closed) return;
+  if (closing || closed || popoutFooter.busy.value) return;
   closing = true;
   try {
     const proceed = await requestPopupLeave();
@@ -266,11 +272,8 @@ const dockAction = canDock
   ? { label: 'Dock', ariaLabel: `Dock ${title} back into the app`, onClick: dockToApp }
   : null;
 
-// Window-hosted surfaces that own their container chrome render directly with
-// injected Close/Dock so the surface keeps exactly one header and one scroll
-// owner: library/connection editors (EditorShell's AppContainer) and
-// self-dialog surfaces (media.lightbox/media.inspector own their modal
-// DialogContainer header/Close). No outer AppContainer nests around them.
+// Editor and media bodies own the shared page frame in window hosts. Ordinary
+// surfaces use the page composition below.
 const hostsOwnChrome =
   definition?.id === 'library.editor' ||
   definition?.id === 'connection.editor' ||
@@ -285,56 +288,82 @@ if (hostsOwnChrome) {
 </script>
 
 <template>
-  <div
-    v-if="chatDeleted"
+  <UMain
     data-view="popout"
-    data-popout-chat-deleted
-    class="flex h-dvh min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-default p-4 text-default"
-  >
-    <div class="flex w-full max-w-md flex-col gap-3">
-      <UAlert
-        color="neutral"
-        variant="subtle"
-        title="Chat deleted"
-        :description="`Chat #${ownedChatId} was deleted. Close this window and open another chat from the app.`"
-        role="alert"
-        data-popout-chat-deleted-notice
-      />
-      <UButton
-        label="Close window"
-        color="neutral"
-        variant="soft"
-        class="self-start touch-target"
-        @click="leaveToApp"
-      />
-    </div>
-  </div>
-  <div
-    v-else-if="definition && hostsOwnChrome"
-    data-view="popout"
-    data-popout-chrome="surface"
     class="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-default text-default"
   >
-    <SurfaceHost :surface-id="surfaceId" :context="ctx" />
-  </div>
-  <AppContainer
-    v-else
-    data-view="popout"
-    variant="window"
-    class="h-dvh"
-    :title="definition ? title : 'Unknown surface'"
-    :closable="true"
-    @close="closePopout"
-  >
-    <template v-if="definition && dockAction" #actions>
-      <WindowDockButton :dock="dockAction" />
-    </template>
-    <template #body>
-      <SurfaceHost v-if="definition" :surface-id="surfaceId" :context="ctx" />
-      <div v-else class="flex flex-col gap-3 p-3">
-        <UAlert color="error" variant="subtle" title="Unknown surface" :description="unknownDescription" />
-        <UButton label="Back to app" color="neutral" variant="soft" class="self-start touch-target" @click="leaveToApp" />
+    <div
+      v-if="chatDeleted"
+      data-popout-chat-deleted
+      class="flex h-dvh min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-default p-4 text-default"
+    >
+      <div class="flex w-full max-w-md flex-col gap-3">
+        <UAlert
+          color="neutral"
+          variant="subtle"
+          title="Chat deleted"
+          :description="`Chat #${ownedChatId} was deleted. Close this window and open another chat from the app.`"
+          role="alert"
+          data-popout-chat-deleted-notice
+        />
+        <UButton
+          label="Close window"
+          color="neutral"
+          variant="soft"
+          class="self-start touch-target"
+          @click="leaveToApp"
+        />
       </div>
-    </template>
-  </AppContainer>
+    </div>
+    <div
+      v-else-if="definition && hostsOwnChrome"
+      data-popout-chrome="surface"
+      class="flex h-dvh min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-default text-default"
+    >
+      <SurfaceHost :surface-id="surfaceId" :context="ctx" />
+    </div>
+    <UPage v-else data-popout-chrome="page" class="h-full min-h-0 min-w-0">
+      <UPageHeader
+        :title="definition ? title : 'Unknown surface'"
+        :as="{ root: 'header', title: 'h1' }"
+      >
+        <template #links>
+          <WindowDockButton
+            v-if="dockAction"
+            :dock="dockAction"
+            :disabled="popoutFooterBusy"
+          />
+          <UButton
+            data-window-chrome-close
+            label="Close"
+            aria-label="Close"
+            color="neutral"
+            variant="ghost"
+            class="min-h-11"
+            :disabled="popoutFooterBusy"
+            @click="closePopout"
+          />
+        </template>
+      </UPageHeader>
+      <UPageBody class="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <SurfaceHost v-if="definition" :surface-id="surfaceId" :context="ctx" />
+        <div v-else class="flex flex-col gap-3 p-3">
+          <UAlert
+            color="error"
+            variant="subtle"
+            title="Unknown surface"
+            :description="unknownDescription"
+          />
+          <UButton
+            label="Back to app"
+            color="neutral"
+            variant="soft"
+            class="self-start touch-target"
+            @click="leaveToApp"
+          />
+        </div>
+      </UPageBody>
+      <div ref="popoutFooterTarget" data-window-footer-target class="shrink-0" />
+    </UPage>
+  </UMain>
 </template>

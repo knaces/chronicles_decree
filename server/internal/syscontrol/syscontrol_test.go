@@ -69,7 +69,13 @@ func TestRestartReasonsIdempotentAndClear(t *testing.T) {
 func TestStatusProvidersAggregated(t *testing.T) {
 	mgr := New("v9", "127.0.0.1:8080", nil)
 	comp := companion.Status{Enabled: true, State: companion.StateRunning, Running: true, Liveness: true, Ready: true}
-	compression := CompressionStatus{Provider: "auto", Enabled: true, Ready: true}
+	compression := CompressionStatus{
+		Provider: "auto", Enabled: true, Ready: true,
+		Engines: []CompressionEngineStatus{
+			{ID: "server", Enabled: true, Ready: true},
+			{ID: "browser", Enabled: true, Ready: false},
+		},
+	}
 	type pending struct {
 		Source string `json:"source"`
 	}
@@ -87,6 +93,11 @@ func TestStatusProvidersAggregated(t *testing.T) {
 	if st.Companion.State != companion.StateRunning || !st.Companion.Ready ||
 		st.Compression.Provider != "auto" || !st.Compression.Enabled || !st.Compression.Ready {
 		t.Fatalf("provider status = %+v", st)
+	}
+	if len(st.Compression.Engines) != 2 || st.Compression.Engines[0].ID != "server" ||
+		!st.Compression.Engines[0].Enabled || !st.Compression.Engines[0].Ready ||
+		st.Compression.Engines[1].ID != "browser" || !st.Compression.Engines[1].Enabled || st.Compression.Engines[1].Ready {
+		t.Fatalf("compression engines = %+v", st.Compression.Engines)
 	}
 	if got, ok := st.PendingRestore.(pending); !ok || got.Source != "backup-1" {
 		t.Fatalf("pending restore = %#v", st.PendingRestore)

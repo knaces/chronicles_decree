@@ -230,7 +230,7 @@ function dialogOpen(): boolean {
 }
 
 function dialogSurfaceText(): string {
-  return document.body.querySelector('[data-dialog-surface]')?.textContent ?? '';
+  return document.body.querySelector('[role="dialog"]')?.textContent ?? '';
 }
 
 function detailValue(wrapper: ReturnType<typeof mountTab>, label: string): string {
@@ -559,7 +559,7 @@ describe('SettingsAccountTab remove password', () => {
     await click('[data-account-password-remove]');
     const dialog = () => document.body.querySelector('[data-account-clear-dialog]');
     expect(dialog()).not.toBeNull();
-    expect(document.body.querySelector('[data-container-header] [data-container-title]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toContain(
       'Remove password (auto-login)',
     );
     expect(dialog()!.textContent).toContain("Remove this account's password?");
@@ -715,7 +715,7 @@ describe('SettingsAccountTab sessions', () => {
 
     await click('[data-account-session-row][data-session-id="s2"] [data-account-session-revoke]');
     expect(dialogOpen()).toBe(true);
-    expect(document.body.querySelector('[data-container-header] [data-container-title]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toContain(
       'Revoke session',
     );
     expect(dialogSurfaceText()).toContain(
@@ -768,7 +768,7 @@ describe('SettingsAccountTab sessions', () => {
     expect(buttonByHook('[data-account-revoke-others]').disabled).toBe(false);
     await click('[data-account-revoke-others]');
     expect(dialogOpen()).toBe(true);
-    expect(document.body.querySelector('[data-container-header] [data-container-title]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toContain(
       'Revoke other sessions',
     );
     expect(dialogSurfaceText()).toContain(
@@ -891,7 +891,7 @@ describe('SettingsAccountTab profile reset', () => {
 
     await click('[data-account-reset-open]');
     expect(dialogOpen()).toBe(true);
-    expect(document.body.querySelector('[data-container-header] [data-container-title]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toContain(
       'Reset profile',
     );
     const message = dialogSurfaceText();

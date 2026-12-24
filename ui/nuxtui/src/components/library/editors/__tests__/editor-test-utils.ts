@@ -47,6 +47,16 @@ export function queryAll<T extends Element = HTMLElement>(selector: string): T[]
   return Array.from(document.body.querySelectorAll<T>(selector));
 }
 
+export function queryOuterFooter<T extends Element = HTMLElement>(selector: string): T {
+  const element = queryAll<T>(selector).find((candidate) => !candidate.closest('[data-entry-footer-host]'));
+  expect(element, `missing outer footer ${selector}`).toBeDefined();
+  return element as T;
+}
+
+export function clickOuterFooter(selector: string): void {
+  queryOuterFooter<HTMLButtonElement>(selector).click();
+}
+
 export function setInput(selector: string, value: string): void {
   const element = query<HTMLInputElement | HTMLTextAreaElement>(selector);
   element.value = value;

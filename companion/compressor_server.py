@@ -125,7 +125,9 @@ class ReadinessState:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._condition = threading.Condition(self._lock)
         self._done = False
+        self._checking = False
         self._ready = False
         self._error = ""
 
@@ -133,16 +135,32 @@ class ReadinessState:
         """Drops the cached outcome (tests only)."""
         with self._lock:
             self._done = False
+            self._checking = False
             self._ready = False
             self._error = ""
 
     def ensure(self) -> tuple[bool, str]:
         """Returns (ready, error), attempting the one-time import if needed."""
-        with self._lock:
-            if not self._done:
-                self._ready, self._error = _environment_check()
-                self._done = True
+        with self._condition:
+            while self._checking:
+                self._condition.wait()
+            if self._done:
+                return self._ready, self._error
+            self._checking = True
+        # Imports can take seconds. Keep them outside the lock so health
+        # snapshots remain immediate while ensure callers wait on the condition.
+        ready, error = _environment_check()
+        with self._condition:
+            self._ready, self._error = ready, error
+            self._done = True
+            self._checking = False
+            self._condition.notify_all()
             return self._ready, self._error
+
+    def snapshot(self) -> tuple[bool, str]:
+        """Returns cached readiness without starting or waiting for the import."""
+        with self._lock:
+            return self._done and self._ready, self._error if self._done else ""
 
 
 READINESS = ReadinessState()
@@ -314,7 +332,9 @@ class Handler(BaseHTTPRequestHandler):
             # the supervisor must not restart it, while `ready: false` tells the
             # Go compressor to keep using the pure-Go heuristic. A non-200 here
             # would look like a crash loop when only llmlingua is missing.
-            ready, error = readiness()
+            # Startup warmup owns the potentially slow import. Health probes
+            # report the cached state while it runs and never wait on it.
+            ready, error = READINESS.snapshot()
             payload: dict[str, Any] = {
                 "status": "ok" if ready else "not_ready",
                 "ready": ready,

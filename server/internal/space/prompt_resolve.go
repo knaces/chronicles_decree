@@ -415,7 +415,7 @@ func mapCharacterSheet(sheet character.Sheet, fallbackID string) (scroll.Charact
 				continue
 			}
 			entry.Home = lore.HomeCharacter
-			entry.ID = key
+			entry.ID = id + ":entry:" + key
 			entry.Self = name
 			entry.Character = name
 			extra = append(extra, entry)

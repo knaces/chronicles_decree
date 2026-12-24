@@ -363,11 +363,11 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 
 	promptCacheKey := ""
 	if hintModeEnabled(normalizeHintMode(opt.Cache.PromptCacheKey)) && prefixHash != "" {
-		promptCacheKey = PromptCacheKey(opt.ChatID, opt.Identity, prefixHash)
+		promptCacheKey = PromptCacheKey(opt.ChatID, opt.Identity)
 	}
 	mainKey := plan.MainRef.Key()
 	previousResponseID := ""
-	if hintModeEnabled(normalizeHintMode(opt.Cache.PreviousResponseID)) &&
+	if responseChainEnabled(opt.Cache.PreviousResponseID) &&
 		opt.StoredResponseID != "" && opt.StoredPrefixHash != "" &&
 		opt.StoredPrefixHash == prefixHash && opt.StoredMainKey == mainKey {
 		previousResponseID = opt.StoredResponseID

@@ -43,7 +43,6 @@ defineProps<{ context?: SurfaceContext }>();
 
 // Tab labels match the Settings container registry (SettingsView).
 const SETTINGS_TAB_LABELS: Record<SettingsTab, string> = {
-  appearance: 'Appearance',
   scroll: 'Scroll',
   compression: 'Compression',
   regex: 'Regex',

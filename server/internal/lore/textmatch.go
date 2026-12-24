@@ -72,8 +72,9 @@ func (p preparedText) Keywords(keywords []string, fuzzy bool) bool {
 	return false
 }
 
-// BM25 scores the prepared text against the keywords. Any keyword whose
-// query terms occur in the text produces a positive score and matches; TopK
+// BM25 scores the prepared text against the keywords. A keyword matches when
+// all its meaningful terms (stop words excluded) occur in the text, in any
+// order, with a positive score; one shared word never matches a phrase. TopK
 // caps how many query keywords are considered (0 or negative = all).
 func (p *preparedText) BM25(keywords []string, s Score) bool {
 	k, b, topK := resolveBM25(s)
@@ -90,15 +91,12 @@ func (p *preparedText) BM25(keywords []string, s Score) bool {
 	}
 	avg := float64(len(doc))
 	for _, raw := range keywords {
-		q := wordsOf(strings.ToLower(raw))
-		if len(q) == 0 {
-			continue
-		}
 		score := 0.0
-		for _, term := range q {
+		for _, term := range meaningfulTerms(wordsOf(strings.ToLower(raw))) {
 			f := float64(tf[term])
 			if f == 0 {
-				continue
+				score = 0
+				break
 			}
 			score += f * (k + 1) / (f + k*(1-b+b*float64(len(doc))/avg))
 		}
@@ -107,6 +105,28 @@ func (p *preparedText) BM25(keywords []string, s Score) bool {
 		}
 	}
 	return false
+}
+
+// stopWords are English function words that carry no meaning in a keyword
+// phrase, so their presence or absence never decides a score match.
+var stopWords = tokenSet(strings.Fields(`a an and are as at be been but by did do
+	does for from had has have he her his i if in into is it its me my no nor not of
+	off on or our she so that the their them then there these they this those to
+	was we were what when where which who whom whose will with you your`))
+
+// meaningfulTerms drops stop words from a tokenized keyword. A keyword made
+// only of stop words keeps every term.
+func meaningfulTerms(words []string) []string {
+	out := make([]string, 0, len(words))
+	for _, w := range words {
+		if !stopWords[w] {
+			out = append(out, w)
+		}
+	}
+	if len(out) == 0 {
+		return words
+	}
+	return out
 }
 
 func fuzzyHit(text, keyword string) bool {

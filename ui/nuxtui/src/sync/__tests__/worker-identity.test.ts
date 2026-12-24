@@ -124,13 +124,14 @@ beforeEach(async () => {
   vi.resetModules();
   dbMod = await import('../db');
   await dbMod.clearAllTables();
-  // Match a normal reload: the current schema marker is present so boot keeps
-  // seeded mirror/heartbeat rows instead of wiping an unmarked DB.
+  // Match a normal reload: the schema and mirror account match so boot keeps
+  // seeded mirror/heartbeat rows instead of wiping an unowned DB.
   await dbMod.db.meta.put({
     key: dbMod.META_SCHEMA_VERSION,
     value: SYNC_SCHEMA_VERSION,
     updatedAt: 1,
   });
+  await dbMod.setMeta(dbMod.META_ACCOUNT, ACCOUNT);
   worker = await import('../worker');
 });
 

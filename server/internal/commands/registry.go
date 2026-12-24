@@ -68,6 +68,9 @@ func NewRegistry() *Registry {
 		if err != nil {
 			return Result{}, err
 		}
+		if err := requireReplyRowForRelativeSelector(cmd, inv.Meta); err != nil {
+			return Result{}, err
+		}
 		return executor.ExecuteData(ctx, cmd, inv)
 	}
 	allContexts := []Context{ContextComposer, ContextGenerated, ContextRule}
@@ -107,7 +110,7 @@ func NewRegistry() *Registry {
 		Handler: r.handleTurnTextField("summary"),
 	})
 	must(Command{
-		Name: "lastreply", Summary: "Write the newest committed reply's summary",
+		Name: "lastreply", Summary: "Write a committed reply's summary",
 		Usage:    "/lastreply <identity> <text>",
 		Contexts: []Context{ContextGenerated, ContextRule},
 		Handler:  r.handleLastReply,

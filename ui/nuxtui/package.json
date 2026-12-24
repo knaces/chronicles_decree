@@ -20,15 +20,18 @@
     "mock:server": "node scripts/mock-server.mjs",
     "smoke:browser": "playwright test",
     "smoke:real": "node scripts/smoke-real.mjs",
+    "smoke:compression": "playwright test -c playwright.compression.config.ts",
     "verify": "npm run typecheck && npm run test && npm run check:boundaries && npm run check:allowlist && npm run check:vendor && npm run check:design && npm run check:deps && npm run check:contract && npm run check:selftests && npm run build && npm run mock:smoke"
   },
   "dependencies": {
     "@comark/vue": "0.10.1",
+    "@huggingface/transformers": "3.8.1",
     "@nuxt/ui": "4.13.3",
     "@tanstack/vue-virtual": "3.14.4",
     "@vueuse/core": "15.1.0",
     "@vueuse/rxjs": "15.1.0",
     "dexie": "4.4.7",
+    "js-tiktoken": "1.0.15",
     "pinia": "4.1.0",
     "rxjs": "7.8.2",
     "vue": "3.5.47",

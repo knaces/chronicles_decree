@@ -46,6 +46,7 @@ const draftConflict = computed(() => draftState.value?.conflict ?? null);
 const draftStale = computed(() => draftState.value?.stale ?? false);
 
 const reloading = ref(false);
+const footerTarget = ref<HTMLElement | null>(null);
 const busy = computed(() => draftSaving.value || reloading.value);
 
 function openDraft(entry: EntryRecord): void {
@@ -246,10 +247,12 @@ onBeforeUnmount(() => {
           :key="entry.id"
           :value="draftValue"
           variant="lorebook"
+          :footer-target="footerTarget"
           @save="handleSave"
           @cancel="handleCancel"
         />
       </div>
     </div>
+    <div ref="footerTarget" data-lorebook-entry-footer-target class="shrink-0" />
   </div>
 </template>

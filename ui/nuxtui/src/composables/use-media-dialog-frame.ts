@@ -1,7 +1,6 @@
 import { computed, inject, ref } from 'vue';
 import type { ComputedRef, Ref } from 'vue';
 import { WINDOW_CHROME_KEY } from '@/components/container/window-chrome';
-import type { WindowChromeDock } from '@/components/container/window-chrome';
 
 // Shared dialog frame for the media self-dialog surfaces (lightbox,
 // inspector): owned overlay `open` state, injected window chrome Dock, the
@@ -18,7 +17,7 @@ export interface MediaDialogFrameOptions {
 
 export interface MediaDialogFrame {
   open: Ref<boolean>;
-  chromeDock: ComputedRef<WindowChromeDock | null>;
+  windowHost: ComputedRef<boolean>;
   closeSurface(): void;
   onOpenChange(value: boolean): void;
 }
@@ -38,12 +37,11 @@ function closePopoutWindow(): void {
 export function useMediaDialogFrame(options: MediaDialogFrameOptions): MediaDialogFrame {
   const chrome = inject(WINDOW_CHROME_KEY, null);
   const open = ref(true);
-  const chromeDock = computed<WindowChromeDock | null>(() => chrome?.dock ?? null);
-
+  const windowHost = computed(() => chrome !== null);
   function closeSurface(): void {
     if (!open.value) return;
-    open.value = false;
     if (options.storeManaged.value) {
+      open.value = false;
       options.closeStoreDialog();
       return;
     }
@@ -51,6 +49,7 @@ export function useMediaDialogFrame(options: MediaDialogFrameOptions): MediaDial
       chrome.close();
       return;
     }
+    open.value = false;
     closePopoutWindow();
   }
 
@@ -62,5 +61,5 @@ export function useMediaDialogFrame(options: MediaDialogFrameOptions): MediaDial
     open.value = true;
   }
 
-  return { open, chromeDock, closeSurface, onOpenChange };
+  return { open, windowHost, closeSurface, onOpenChange };
 }

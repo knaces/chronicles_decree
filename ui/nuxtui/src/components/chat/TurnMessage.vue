@@ -11,7 +11,6 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import UAvatar from '@nuxt/ui/components/Avatar.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UChatMessage from '@nuxt/ui/components/ChatMessage.vue';
@@ -352,14 +351,28 @@ async function branchFromRow(): Promise<void> {
 // --- Variant controls (server stage candidates) ------------------------------
 
 const variantBusy = ref(false);
+// At the last variant of the newest reply, "next" generates a new variant.
+const canSwipe = computed(() => chat.canSwipeVariant?.(props.row.id) === true);
+const nextVariantLabel = computed(() => (canSwipe.value ? 'Generate new variant' : 'Next variant'));
 
 async function stepVariant(delta: -1 | 1): Promise<void> {
   const info = props.variantInfo;
   if (!info || variantBusy.value) return;
-  const next = chat.nextVariantIndex(props.row.id, delta);
-  if (next === null) return;
   const id = chatId.value;
   const rowId = props.row.id;
+  if (delta === 1 && canSwipe.value) {
+    variantBusy.value = true;
+    rowUi.clearInlineError(id, rowId);
+    const res = await chat.swipeVariant(rowId);
+    if (guard.disposed) return;
+    variantBusy.value = false;
+    if (!res.ok) {
+      rowUi.setInlineError(id, rowId, res.reason ?? res.error?.message ?? 'Could not generate a variant');
+    }
+    return;
+  }
+  const next = chat.nextVariantIndex(rowId, delta);
+  if (next === null) return;
   variantBusy.value = true;
   rowUi.clearInlineError(id, rowId);
   const ok = await chat.selectStageCandidate(info.group.stage, next);
@@ -397,6 +410,7 @@ onBeforeUnmount(() => {
     :id="props.row.id"
     :role="presentationRole"
     :parts="EMPTY_MESSAGE_PARTS"
+    :avatar="{ src: avatar.src ?? undefined, text: avatar.initials, alt: avatar.alt }"
     variant="naked"
     color="neutral"
     side="left"
@@ -405,12 +419,8 @@ onBeforeUnmount(() => {
     :data-row-id="props.row.id"
     :data-selected="props.selected ? 'true' : undefined"
     :aria-label="`Message from ${speaker}`"
-    :ui="{ body: 'min-w-0 flex-1', content: 'space-y-1' }"
+    :ui="{ body: 'min-w-0 flex-1', content: 'space-y-1', leadingAvatarSize: 'sm' }"
   >
-    <template #leading>
-      <UAvatar :src="avatar.src ?? undefined" :text="avatar.initials" :alt="avatar.alt" size="sm" />
-    </template>
-
     <template #header>
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <UCheckbox
@@ -549,7 +559,7 @@ onBeforeUnmount(() => {
           </UTooltip>
 
           <div
-            v-if="props.variantInfo && props.variantInfo.total > 1"
+            v-if="props.variantInfo && (props.variantInfo.total > 1 || canSwipe)"
             class="flex items-center gap-1"
             role="group"
             aria-label="Message variants"
@@ -576,12 +586,14 @@ onBeforeUnmount(() => {
               variant="ghost"
               square
               class="min-h-11 min-w-11"
-              aria-label="Next variant"
+              :aria-label="nextVariantLabel"
+              :title="nextVariantLabel"
               data-focus-field="variant-next"
-              :disabled="props.variantInfo.index >= props.variantInfo.total - 1 || variantBusy"
+              :disabled="(!canSwipe && props.variantInfo.index >= props.variantInfo.total - 1) || variantBusy"
               @click="stepVariant(1)"
             />
             <UButton
+              v-if="props.variantInfo.total > 1"
               :icon="icons.trash"
               size="xs"
               color="neutral"

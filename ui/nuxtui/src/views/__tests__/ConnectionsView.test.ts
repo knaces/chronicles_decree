@@ -142,7 +142,7 @@ describe('ConnectionsView container', () => {
     await settle();
 
     expect(wrapper.find('[data-view="connections"]').exists()).toBe(true);
-    expect(wrapper.find('[data-container-body="split"]').exists()).toBe(true);
+    expect(wrapper.find('[data-connections-page-body]').exists()).toBe(true);
     expect(wrapper.text()).toContain('Connections / Connections');
 
     const labels = tabLabels(wrapper);
@@ -151,9 +151,9 @@ describe('ConnectionsView container', () => {
     const region = wrapper.find('[data-connections-tab-content]');
     expect(region.exists()).toBe(true);
     expect(region.attributes('data-connections-tab')).toBe('connections');
-    // The tab-content region is the only body region under the split wrapper
-    // and directly holds the active tab (no sibling pane or extra wrapper).
-    const body = wrapper.find('[data-container-body="split"]');
+    // The tab-content region is the body region and directly holds the active
+    // tab (no sibling pane or extra wrapper).
+    const body = wrapper.find('[data-connections-page-body]');
     expect(body.element.children).toHaveLength(1);
     expect(body.element.firstElementChild).toBe(region.element);
     expect(

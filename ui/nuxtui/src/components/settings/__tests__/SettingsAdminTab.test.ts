@@ -225,15 +225,17 @@ describe('SettingsAdminTab', () => {
     expect(wrapper.findAll('[data-admin-active-section]')).toHaveLength(1);
   });
 
-  it('preserves data-admin hooks and one outer scroll/padding wrapper per active section', async () => {
+  it('preserves data-admin hooks with form-owned scrolling and wrapper-owned non-form scrolling', async () => {
     const { wrapper } = await mountAdminSection(SettingsAdminTab);
     await settle();
 
     expect(wrapper.find('[data-settings-admin]').exists()).toBe(true);
     const systemActive = wrapper.find('[data-admin-active-section="system"]');
     expect(systemActive.exists()).toBe(true);
-    expect(systemActive.classes()).toContain('overflow-y-auto');
-    expect(systemActive.classes()).not.toContain('p-3');
+    expect(systemActive.classes()).toContain('h-full');
+    expect(systemActive.findAll('.overflow-y-auto')).toHaveLength(1);
+    expect(systemActive.findAll('[data-footer-save]')).toHaveLength(1);
+    expect(systemActive.find('.overflow-y-auto [data-footer-save]').exists()).toBe(false);
     expect(wrapper.findAll('[data-admin-active-section]')).toHaveLength(1);
 
     await sectionTab(wrapper, 'backup')!.trigger('mousedown', { button: 0, ctrlKey: false });

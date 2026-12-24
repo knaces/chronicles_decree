@@ -72,6 +72,7 @@ export interface ProfileConfigFormController {
   replaceDraft(next: Record<string, unknown>): void;
   setLocalErrors(key: string, errors: readonly string[]): void;
   hasStoredLeaf(path: string): boolean;
+  canResetField(path: string): boolean;
   leafValue(path: string): unknown;
   effectiveValue(path: string): unknown;
   effectiveSummary(path: string): string;
@@ -170,6 +171,15 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     return isLeafStored(form.value.value, path);
   }
 
+  // Reset (clearFields -> removeDraftLeaf) deletes the draft leaf so the row
+  // falls back to its inherited effective value. Any authored draft leaf is
+  // an override and is revertible, even when it equals the inherited value
+  // (e.g. a boolean toggled on then back off still writes an explicit leaf);
+  // rows without a draft leaf have nothing to revert.
+  function canResetField(path: string): boolean {
+    return isLeafStored(form.value.value, path);
+  }
+
   function leafValue(path: string): unknown {
     return getByPath(form.value.value, path);
   }
@@ -246,6 +256,7 @@ export function useProfileConfigForm(tab: ProfileFormTab): ProfileConfigFormCont
     replaceDraft: form.replaceDraft,
     setLocalErrors: form.setLocalErrors,
     hasStoredLeaf,
+    canResetField,
     leafValue,
     effectiveValue,
     effectiveSummary,

@@ -7101,6 +7101,17 @@ async function main() {
       sysPatchLive.body.restart_required === true &&
       sysPatchLive.body.values.compression.server.max_per_scan === 2,
   );
+  const sysPatchBrowser = await request('PATCH', '/admin/system-config', {
+    body: { expected_revision: 2, patch: { compression: { browser: { rate: 0.5 } } } },
+  });
+  check(
+    'PATCH /admin/system-config compression.browser.rate is live (no restart)',
+    sysPatchBrowser.status === 200 &&
+      sysPatchBrowser.body.revision === 3 &&
+      sysPatchBrowser.body.values.compression.browser.rate === 0.5 &&
+      sysPatchBrowser.body.restart_required === false,
+  );
+  assertSchema('SystemConfigPatchResponseSchema', sysPatchBrowser.body);
   const status = await request('GET', '/admin/status');
   check(
     'GET /admin/status runtime snapshot',
@@ -7114,7 +7125,15 @@ async function main() {
       status.body.companion.state === 'stopped' &&
       status.body.compression.enabled === true &&
       status.body.compression.provider === 'auto' &&
-      status.body.compression.ready === true,
+      status.body.compression.ready === true &&
+      Array.isArray(status.body.compression.engines) &&
+      status.body.compression.engines.length === 2 &&
+      status.body.compression.engines[0].id === 'server' &&
+      status.body.compression.engines[0].enabled === true &&
+      status.body.compression.engines[0].ready === true &&
+      status.body.compression.engines[1].id === 'browser' &&
+      typeof status.body.compression.engines[1].enabled === 'boolean' &&
+      status.body.compression.engines[1].ready === false,
   );
   assertSchema('SyscontrolStatusSchema', status.body);
   const restart = await request('POST', '/admin/restart', { body: {} });
@@ -7818,6 +7837,10 @@ async function main() {
           },
         },
         compression: {
+          engines: [
+            { id: 'browser', enabled: true },
+            { id: 'server', enabled: false },
+          ],
           use_server: false,
           server_profile: 'strong',
           server_rate: 0.5,
@@ -7845,6 +7868,11 @@ async function main() {
   check(
     'p6 PATCH /profile/config compression fields echo',
     p6ProfilePatch.status === 200 &&
+      JSON.stringify(p6ProfilePatch.body.values.compression.engines) ===
+        JSON.stringify([
+          { id: 'browser', enabled: true },
+          { id: 'server', enabled: false },
+        ]) &&
       p6ProfilePatch.body.values.compression.use_server === false &&
       p6ProfilePatch.body.values.compression.server_profile === 'strong' &&
       p6ProfilePatch.body.values.compression.server_rate === 0.5 &&
@@ -7859,6 +7887,32 @@ async function main() {
     body: { expected_revision: p6Profile0.body.revision + 1, patch: { compression: { server_rate: 1.5 } } },
   });
   expectError('p6 PATCH /profile/config compression.server_rate out of range -> 400', p6PatchRateMax, 400, 'validation');
+  const p6PatchEnginesDup = await request('PATCH', '/profile/config', {
+    body: {
+      expected_revision: p6Profile0.body.revision + 1,
+      patch: {
+        compression: {
+          engines: [
+            { id: 'browser', enabled: true },
+            { id: 'browser', enabled: false },
+          ],
+        },
+      },
+    },
+  });
+  expectError('p6 PATCH /profile/config compression.engines duplicate id -> 400', p6PatchEnginesDup, 400, 'validation');
+  check(
+    'p6 profile engines duplicate detail names the path',
+    String(p6PatchEnginesDup.body.detail ?? '').includes('compression.engines') &&
+      String(p6PatchEnginesDup.body.detail ?? '').includes('duplicate'),
+  );
+  const p6PatchEnginesUnknown = await request('PATCH', '/profile/config', {
+    body: {
+      expected_revision: p6Profile0.body.revision + 1,
+      patch: { compression: { engines: [{ id: 'bogus', enabled: true }] } },
+    },
+  });
+  expectError('p6 PATCH /profile/config compression.engines unknown id -> 400', p6PatchEnginesUnknown, 400, 'validation');
   const p6PatchUnknown = await request('PATCH', '/profile/config', {
     body: { expected_revision: p6Profile0.body.revision + 1, patch: { scroll: { nope: true } } },
   });
@@ -7884,6 +7938,139 @@ async function main() {
       p6ProfileAfterInvalid.body.values.compression.server_rate === 0.5 &&
       p6ProfileAfterInvalid.body.values.scroll.lore.percent === p6Profile0.body.values.scroll.lore.percent,
   );
+  // Browser compression claim/write/release: enabled from the profile engines
+  // patch above (browser on), settings echo the app compression.browser.*
+  // policy, write lands through the CAS-shaped mock, release answers 204.
+  const p6CompClaim = await request('POST', '/compression/claim', {
+    body: { session_id: 'smoke-session' },
+  });
+  check(
+    'p6 POST /compression/claim returns browser settings + empty claims',
+    p6CompClaim.status === 200 &&
+      p6CompClaim.body.enabled === true &&
+      typeof p6CompClaim.body.settings.rate === 'number' &&
+      typeof p6CompClaim.body.settings.model === 'string' &&
+      typeof p6CompClaim.body.settings.quantize === 'string' &&
+      Array.isArray(p6CompClaim.body.settings.force_tokens) &&
+      typeof p6CompClaim.body.settings.drop_consecutive === 'boolean' &&
+      Array.isArray(p6CompClaim.body.claims) &&
+      p6CompClaim.body.claims.length === 0,
+  );
+  assertSchema('CompressionClaimResultSchema', p6CompClaim.body);
+  const p6CompWrite = await request('POST', '/compression/write', {
+    body: {
+      chat_id: 'c1',
+      turn_id: 't1',
+      source: 'alpha beta gamma',
+      text: 'alpha gamma',
+      lease_token: 'tok-smoke',
+      model: 'test/model',
+    },
+  });
+  check(
+    'p6 POST /compression/write returns written:true',
+    p6CompWrite.status === 200 && p6CompWrite.body.written === true,
+  );
+  assertSchema('CompressionWriteResponseSchema', p6CompWrite.body);
+  const p6CompRelease = await request('POST', '/compression/release', {
+    body: { chat_id: 'c1', turn_id: 't1', lease_token: 'tok-smoke' },
+  });
+  check('p6 POST /compression/release answers 204 with no body', p6CompRelease.status === 204 && p6CompRelease.text === '');
+  const p6CompClaimBlank = await request('POST', '/compression/claim', {
+    body: { session_id: '   ' },
+  });
+  expectError('p6 POST /compression/claim blank session_id -> 400', p6CompClaimBlank, 400, 'validation');
+  const p6CompClaimLong = await request('POST', '/compression/claim', {
+    body: { session_id: 'x'.repeat(129) },
+  });
+  expectError('p6 POST /compression/claim oversized session_id -> 400', p6CompClaimLong, 400, 'validation');
+  const p6ProfileServerFirst = await request('PATCH', '/profile/config', {
+    body: {
+      expected_revision: p6ProfileAfterInvalid.body.revision,
+      patch: {
+        compression: {
+          engines: [
+            { id: 'server', enabled: true },
+            { id: 'browser', enabled: true },
+          ],
+          use_server: true,
+        },
+      },
+    },
+  });
+  check('p6 PATCH /profile/config accepts server-first priority', p6ProfileServerFirst.status === 200);
+  const p6CompClaimServerFirst = await request('POST', '/compression/claim', {
+    body: { session_id: 'smoke-session' },
+  });
+  check(
+    'p6 claim returns enabled:false while server is first enabled engine',
+    p6CompClaimServerFirst.status === 200 && p6CompClaimServerFirst.body.enabled === false,
+  );
+  const p6ProfileServerOff = await request('PATCH', '/profile/config', {
+    body: {
+      expected_revision: p6ProfileServerFirst.body.revision,
+      patch: { compression: { use_server: false } },
+    },
+  });
+  const p6CompClaimServerOff = await request('POST', '/compression/claim', {
+    body: { session_id: 'smoke-session' },
+  });
+  const p6StatusServerOff = await request('GET', '/admin/status');
+  check(
+    'p6 use_server:false disables only the server engine (claim + status)',
+    p6CompClaimServerOff.body.enabled === true &&
+      p6StatusServerOff.body.compression.engines[0].enabled === false &&
+      p6StatusServerOff.body.compression.engines[1].enabled === true,
+  );
+  const p6ProfileBrowserFirst = await request('PATCH', '/profile/config', {
+    body: {
+      expected_revision: p6ProfileServerOff.body.revision,
+      patch: {
+        compression: {
+          engines: [
+            { id: 'server', enabled: false },
+            { id: 'browser', enabled: true },
+          ],
+        },
+      },
+    },
+  });
+  check('p6 PATCH /profile/config restores browser-first priority', p6ProfileBrowserFirst.status === 200);
+  const p6CompClaimBrowserFirst = await request('POST', '/compression/claim', {
+    body: { session_id: 'smoke-session' },
+  });
+  check(
+    'p6 claim returns enabled:true after priority changes back to browser-first',
+    p6CompClaimBrowserFirst.status === 200 && p6CompClaimBrowserFirst.body.enabled === true,
+  );
+  const p6ProfileDisableBrowser = await request('PATCH', '/profile/config', {
+    body: {
+      expected_revision: p6ProfileBrowserFirst.body.revision,
+      patch: {
+        compression: {
+          engines: [
+            { id: 'browser', enabled: false },
+            { id: 'server', enabled: true },
+          ],
+        },
+      },
+    },
+  });
+  check(
+    'p6 PATCH /profile/config disables the browser engine',
+    p6ProfileDisableBrowser.status === 200 &&
+      p6ProfileDisableBrowser.body.values.compression.engines[0].id === 'browser' &&
+      p6ProfileDisableBrowser.body.values.compression.engines[0].enabled === false,
+  );
+  const p6CompClaimDisabled = await request('POST', '/compression/claim', {
+    body: { session_id: 'smoke-session' },
+  });
+  check(
+    'p6 POST /compression/claim answers enabled:false when browser engine is off',
+    p6CompClaimDisabled.status === 200 &&
+      p6CompClaimDisabled.body.enabled === false &&
+      p6CompClaimDisabled.body.claims.length === 0,
+  );
   mockState.profile = p6ProfileSnapshot;
   const p6ProfileRestored = await request('GET', '/profile/config');
   check(
@@ -7894,6 +8081,80 @@ async function main() {
       p6ProfileRestored.body.values.compression.keep_turns === p6ProfileSnapshot.values.compression.keep_turns &&
       JSON.stringify(p6ProfileRestored.body.values.prompting.regex) ===
         JSON.stringify(p6ProfileSnapshot.values.prompting.regex),
+  );
+
+  // SillyTavern macro/probability mapping and greeting macro expansion.
+  const stMacroCard = {
+    name: 'Macro Mira',
+    description: '{{Char}} scouts for {{user}}.',
+    system_prompt: '{{original}} Play {{char}}.',
+    first_mes: '{{char}} waves at {{user}}. {{random:a,b}}',
+    character_book: {
+      entries: [
+        { comment: 'rare', keys: ['{{char}}', '{{user}}'], content: '{{char}} lore', probability: 40, insertion_order: 0 },
+        { comment: 'never', keys: ['x'], content: 'n', probability: 0, insertion_order: 1 },
+        { comment: 'chance', constant: true, content: 'c', probability: 25, insertion_order: 2 },
+      ],
+    },
+  };
+  const stMacroRaw = Buffer.from(JSON.stringify(stMacroCard), 'utf8');
+  const stMacroPreview = await request('POST', '/library/sillytavern/preview', {
+    rawBody: stMacroRaw,
+    contentType: 'application/json',
+  });
+  const stMacroData = stMacroPreview.body.universe?.data;
+  const stMacroLore = stMacroData?.lorebook ?? [];
+  check(
+    'SillyTavern macros map to native macros',
+    stMacroData?.instructions?.[0]?.instructions === '{{self}} scouts for {{user}}.' &&
+      stMacroData.instructions[1].instructions === 'Play {{self}}.' &&
+      stMacroData.scenarios[0].greetings[0] === '{{universe}} waves at {{user}}. {{random:a,b}}' &&
+      stMacroPreview.body.warnings.includes('{{original}} removed') &&
+      stMacroPreview.body.warnings.includes('macro {{random}} is not supported; left as text'),
+    JSON.stringify(stMacroPreview.body).slice(0, 600),
+  );
+  check(
+    'SillyTavern lore probability maps only for constant entries',
+    stMacroLore.length === 3 &&
+      stMacroLore[0].spec.probability === undefined &&
+      JSON.stringify(stMacroLore[0].spec.match.keyword.list) === '["{{self}}"]' &&
+      stMacroLore[0].spec.description === '{{self}} lore' &&
+      stMacroLore[1].spec.enabled === false &&
+      stMacroLore[1].spec.probability === undefined &&
+      stMacroLore[2].spec.probability === 25,
+    JSON.stringify(stMacroLore),
+  );
+  const stMacroUserBook = await request('POST', '/library/sillytavern/preview?lorebook=user', {
+    rawBody: stMacroRaw,
+    contentType: 'application/json',
+  });
+  check(
+    'SillyTavern user lorebook keywords use the card name',
+    stMacroUserBook.body.lorebook?.entries?.[0]?.spec.match.keyword.list[0] === 'Macro Mira' &&
+      stMacroUserBook.body.lorebook.entries[0].spec.description === '{{universe}} lore',
+  );
+  const stMacroImport = await request('POST', '/library/sillytavern/import', {
+    rawBody: stMacroRaw,
+    contentType: 'application/json',
+  });
+  const stMacroChat = await request('POST', '/chats', {
+    body: {
+      name: 'Macro Chat',
+      universe_id: stMacroImport.body.results[0].id,
+      scenario: 'default',
+      connection_id: '',
+      promptbook_refs: [],
+      lorebook_refs: [],
+      greeting_index: 0,
+    },
+  });
+  const stMacroState = await request('GET', `/chats/${stMacroChat.body.chat.id}/state`);
+  check(
+    'chat create expands greeting macros in the row and keeps the authored snapshot',
+    stMacroState.body.rows[0].text.startsWith('Macro Mira waves at ') &&
+      stMacroState.body.rows[0].text.endsWith('{{random:a,b}}') &&
+      stMacroState.body.settings.values.greetings[0].startsWith('{{universe}} waves'),
+    JSON.stringify(stMacroState.body).slice(0, 600),
   );
 
   // Shared files: both roots FileInfo shape, streamed downloads, missing -> 404.

@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   session: null as any,
   chatsInit: vi.fn(),
   jobsInit: vi.fn(),
+  compressionInit: vi.fn(),
   uiInit: vi.fn(),
   healthInit: vi.fn(),
   chatDeleted: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('@/stores', async () => {
     useHealthStore: () => ({ init: mocks.healthInit }),
     useChatsStore: () => ({ init: mocks.chatsInit }),
     useJobsStore: () => ({ init: mocks.jobsInit }),
+    useCompressionStore: () => ({ init: mocks.compressionInit }),
   };
 });
 vi.mock('@/surfaces/overlay', () => ({ closeOverlay: vi.fn() }));
@@ -64,6 +66,7 @@ beforeEach(() => {
   session.bootstrap.mockResolvedValue({ state: 'authenticated' });
   mocks.chatsInit.mockClear();
   mocks.jobsInit.mockClear();
+  mocks.compressionInit.mockClear();
   mocks.uiInit.mockClear();
   mocks.healthInit.mockClear();
   mocks.chatDeleted.mockClear();

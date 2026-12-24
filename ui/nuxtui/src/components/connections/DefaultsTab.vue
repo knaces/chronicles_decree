@@ -17,10 +17,13 @@ import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue'
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
 import {
   appendMissingOptionIds,
+  isSimpleConfigControl,
   normalizeStringListSelection,
   readStringRefList,
 } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
+import SettingsSectionCard from '@/components/settings/SettingsSectionCard.vue';
+import SettingsTabPanel from '@/components/settings/SettingsTabPanel.vue';
 import {
   ROLE_DEFAULT_DEFS,
   UNIVERSE_REACTION_KIND,
@@ -193,15 +196,14 @@ function retryCharacters(): void {
     @refresh="form.refresh()"
     @retry="form.retryLoad()"
   >
-    <div
-      data-profile-body
-      class="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-3 sm:p-4"
-    >
+    <SettingsTabPanel data-profile-body>
       <!-- Role defaults -->
-      <section aria-labelledby="defaults-roles-heading" class="flex min-w-0 flex-col gap-3">
-        <h2 id="defaults-roles-heading" class="m-0 text-base font-semibold text-highlighted">
-          Role defaults
-        </h2>
+      <SettingsSectionCard
+        title="Role defaults"
+        heading-id="defaults-roles-heading"
+        aria-labelledby="defaults-roles-heading"
+        form
+      >
         <RoleDefaultRow
           v-for="def in roleDefs"
           :key="def.kind"
@@ -234,19 +236,15 @@ function retryCharacters(): void {
             role="status"
           />
         </div>
-      </section>
+      </SettingsSectionCard>
 
       <!-- Profile attachments -->
-      <section
+      <SettingsSectionCard
+        title="Profile attachments"
+        heading-id="defaults-attachments-heading"
         aria-labelledby="defaults-attachments-heading"
-        class="flex min-w-0 flex-col gap-3"
+        form
       >
-        <h2
-          id="defaults-attachments-heading"
-          class="m-0 text-base font-semibold text-highlighted"
-        >
-          Profile attachments
-        </h2>
         <ConfigField
           :form="form"
           :path="promptbookDef.path"
@@ -340,13 +338,15 @@ function retryCharacters(): void {
             </UAlert>
           </div>
         </ConfigField>
-      </section>
+      </SettingsSectionCard>
 
       <!-- Guided overrides -->
-      <section aria-labelledby="defaults-guided-heading" class="flex min-w-0 flex-col gap-3">
-        <h2 id="defaults-guided-heading" class="m-0 text-base font-semibold text-highlighted">
-          Guided overrides
-        </h2>
+      <SettingsSectionCard
+        title="Guided overrides"
+        heading-id="defaults-guided-heading"
+        aria-labelledby="defaults-guided-heading"
+        form
+      >
         <div
           v-for="group in guidedGroups"
           :key="group.kind"
@@ -371,13 +371,15 @@ function retryCharacters(): void {
             />
           </ConfigField>
         </div>
-      </section>
+      </SettingsSectionCard>
 
       <!-- Party defaults -->
-      <section aria-labelledby="defaults-party-heading" class="flex min-w-0 flex-col gap-3">
-        <h2 id="defaults-party-heading" class="m-0 text-base font-semibold text-highlighted">
-          Party defaults
-        </h2>
+      <SettingsSectionCard
+        title="Party defaults"
+        heading-id="defaults-party-heading"
+        aria-labelledby="defaults-party-heading"
+        form
+      >
         <ConfigField
           :form="form"
           :path="partyUserDef.path"
@@ -420,13 +422,15 @@ function retryCharacters(): void {
             </UAlert>
           </div>
         </ConfigField>
-      </section>
+      </SettingsSectionCard>
 
       <!-- Prompt defaults -->
-      <section aria-labelledby="defaults-prompts-heading" class="flex min-w-0 flex-col gap-4">
-        <h2 id="defaults-prompts-heading" class="m-0 text-base font-semibold text-highlighted">
-          Prompt defaults
-        </h2>
+      <SettingsSectionCard
+        title="Prompt defaults"
+        heading-id="defaults-prompts-heading"
+        aria-labelledby="defaults-prompts-heading"
+        form
+      >
         <div
           v-for="group in promptGroups"
           :key="group.section"
@@ -440,6 +444,7 @@ function retryCharacters(): void {
             :path="def.path"
             :label="def.label"
             :help="def.help"
+            :inline="isSimpleConfigControl(def.control)"
             @reset="resetField(def.path)"
           >
             <ConfigFieldControl
@@ -450,29 +455,32 @@ function retryCharacters(): void {
             />
           </ConfigField>
         </div>
-      </section>
+      </SettingsSectionCard>
 
       <!-- Advanced raw JSON -->
-      <section aria-labelledby="defaults-advanced-heading" class="flex min-w-0 flex-col gap-3">
-        <h2 id="defaults-advanced-heading" class="m-0 text-base font-semibold text-highlighted">
-          Advanced
-        </h2>
+      <SettingsSectionCard
+        title="Advanced"
+        heading-id="defaults-advanced-heading"
+        aria-labelledby="defaults-advanced-heading"
+        form
+      >
         <AdvancedConfigJson :form="form" />
-      </section>
-    </div>
+      </SettingsSectionCard>
+    </SettingsTabPanel>
 
-    <FormFooter
-      class="sticky bottom-0 z-10 shrink-0"
-      :dirty="form.dirty"
-      :saving="form.saving"
-      :save-disabled="form.saveDisabled"
-      save-label="Save defaults"
-      :error="form.footerError"
-      :conflict="form.conflict"
-      @save="form.save()"
-      @cancel="form.cancel()"
-      @reload="form.reload()"
-      @overwrite="form.overwrite()"
-    />
+    <template #footer>
+      <FormFooter
+        :dirty="form.dirty"
+        :saving="form.saving"
+        :save-disabled="form.saveDisabled"
+        save-label="Save defaults"
+        :error="form.footerError"
+        :conflict="form.conflict"
+        @save="form.save()"
+        @cancel="form.cancel()"
+        @reload="form.reload()"
+        @overwrite="form.overwrite()"
+      />
+    </template>
   </ConfigFormShell>
 </template>

@@ -5,14 +5,13 @@
 // validation, and 409 conflict Reload. Only keys in CHAT_SETTING_DEFS are
 // editable; reserved/creation-only/unknown persisted keys stay hidden. Party
 // settings live in `chat.party`; the composer owns the connection picker.
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, Teleport, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UForm from '@nuxt/ui/components/Form.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
-import ContainerTabs from '@/components/container/ContainerTabs.vue';
+import UTabs from '@nuxt/ui/components/Tabs.vue';
 import FormFooter from '@/components/container/FormFooter.vue';
-import type { SurfaceTab } from '@/components/container/types';
 import ChatSettingsGeneralTab from './ChatSettingsGeneralTab.vue';
 import ChatSettingsHistoryTab from './ChatSettingsHistoryTab.vue';
 import ChatSettingsImagesTab from './ChatSettingsImagesTab.vue';
@@ -39,6 +38,7 @@ import type {
   SelectOption,
 } from './chat-settings-helpers';
 import type { SurfaceContext } from '@/surfaces/types';
+import { useOverlayDialogFooter } from '@/composables/overlay-dialog-footer';
 import {
   CHAT_CONNECTION_ROLE,
   resolveWorkerBootError,
@@ -74,8 +74,8 @@ function initialTabFromContext(): ChatSettingsTab {
 }
 
 const activeTab = ref<ChatSettingsTab>(initialTabFromContext());
-const tabs: SurfaceTab[] = CHAT_SETTINGS_TABS.map((tab) => ({
-  id: tab,
+const tabs = CHAT_SETTINGS_TABS.map((tab) => ({
+  value: tab,
   label: CHAT_SETTING_TAB_LABELS[tab],
 }));
 
@@ -118,6 +118,7 @@ const knownSettingsRevision = ref(0);
 const saveError = ref<SaveFailure | null>(null);
 const loadError = ref<string | null>(null);
 const universeLoading = ref(false);
+const { target: footerTarget } = useOverlayDialogFooter(saving);
 const retryingChats = ref(false);
 
 const trimmedDraftName = computed(() => normalizeChatName(draft.name));
@@ -557,7 +558,7 @@ async function reloadChat(): Promise<void> {
 
 // --- Tab data loading --------------------------------------------------------
 
-function setActiveTab(id: string): void {
+function setActiveTab(id: string | number): void {
   if (id !== 'general' && id !== 'history' && id !== 'images' && id !== 'regex') return;
   if (id === activeTab.value) return;
   activeTab.value = id;
@@ -661,10 +662,6 @@ onMounted(() => {
       class="flex min-h-0 min-w-0 flex-1 flex-col"
       @submit="save"
     >
-      <div data-chat-settings-tabs :data-active-tab="activeTab" class="shrink-0">
-        <ContainerTabs :tabs="tabs" :active-id="activeTab" @update:active-id="setActiveTab" />
-      </div>
-
       <div
         data-chat-settings-body
         class="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
@@ -692,85 +689,81 @@ onMounted(() => {
           </template>
         </UAlert>
 
-        <div
-          v-show="activeTab === 'general'"
-          data-chat-settings-tab="general"
-          class="flex flex-col"
+        <UTabs
+          data-chat-settings-tabs
+          :data-active-tab="activeTab"
+          :items="tabs"
+          :model-value="activeTab"
+          :unmount-on-hide="false"
+          variant="link"
+          size="sm"
+          :ui="{ root: 'min-w-0 items-stretch gap-3', list: 'min-w-0 overflow-x-auto', trigger: 'min-h-11 shrink-0', content: 'min-w-0' }"
+          @update:model-value="setActiveTab"
         >
-          <ChatSettingsGeneralTab
-            :name="draft.name"
-            :name-error="nameError"
-            :draft="draft.values"
-            :errors="settingsErrors"
-            :connection-summary="connectionSummary"
-            :promptbook-options="promptbookOptions"
-            :promptbook-loading="promptbookLoading"
-            :promptbook-loaded="promptbookLoaded"
-            :promptbook-error="promptbookError"
-            @set-name="setDraftName"
-            @set-value="setDraftValue"
-            @clear-value="clearDraftValue"
-            @retry-promptbook="retryPromptbook"
-          />
-        </div>
-
-        <div
-          v-show="activeTab === 'history'"
-          data-chat-settings-tab="history"
-          class="flex flex-col"
-        >
-          <ChatSettingsHistoryTab
-            :draft="draft.values"
-            :errors="settingsErrors"
-            @set-value="setDraftValue"
-            @clear-value="clearDraftValue"
-          />
-        </div>
-
-        <div
-          v-show="activeTab === 'images'"
-          data-chat-settings-tab="images"
-          class="flex flex-col"
-        >
-          <ChatSettingsImagesTab
-            :draft="draft.values"
-            :errors="settingsErrors"
-            :connection-options="connectionOptions"
-            :chat-connection-options="chatConnectionOptions"
-            :connections-loading="settings.loading"
-            :connections-loaded="settings.loaded"
-            @set-value="setDraftValue"
-            @clear-value="clearDraftValue"
-          />
-        </div>
-
-        <div
-          v-show="activeTab === 'regex'"
-          data-chat-settings-tab="regex"
-          class="flex flex-col"
-        >
-          <ChatSettingsRegexTab
-            :rules="regexRules"
-            :loading="regexTabLoading"
-            :error="regexTabError"
-            :draft="draft.values"
-            :baseline="baseline.values"
-            :errors="settingsErrors"
-            @set-value="setDraftValue"
-            @clear-value="clearDraftValue"
-            @retry="retryRegex"
-          />
-        </div>
+          <template #content="{ item }">
+            <ChatSettingsGeneralTab
+              v-if="item.value === 'general'"
+              data-chat-settings-tab="general"
+              :name="draft.name"
+              :name-error="nameError"
+              :draft="draft.values"
+              :errors="settingsErrors"
+              :connection-summary="connectionSummary"
+              :promptbook-options="promptbookOptions"
+              :promptbook-loading="promptbookLoading"
+              :promptbook-loaded="promptbookLoaded"
+              :promptbook-error="promptbookError"
+              @set-name="setDraftName"
+              @set-value="setDraftValue"
+              @clear-value="clearDraftValue"
+              @retry-promptbook="retryPromptbook"
+            />
+            <ChatSettingsHistoryTab
+              v-else-if="item.value === 'history'"
+              data-chat-settings-tab="history"
+              :draft="draft.values"
+              :errors="settingsErrors"
+              @set-value="setDraftValue"
+              @clear-value="clearDraftValue"
+            />
+            <ChatSettingsImagesTab
+              v-else-if="item.value === 'images'"
+              data-chat-settings-tab="images"
+              :draft="draft.values"
+              :errors="settingsErrors"
+              :connection-options="connectionOptions"
+              :chat-connection-options="chatConnectionOptions"
+              :connections-loading="settings.loading"
+              :connections-loaded="settings.loaded"
+              @set-value="setDraftValue"
+              @clear-value="clearDraftValue"
+            />
+            <ChatSettingsRegexTab
+              v-else-if="item.value === 'regex'"
+              data-chat-settings-tab="regex"
+              :rules="regexRules"
+              :loading="regexTabLoading"
+              :error="regexTabError"
+              :draft="draft.values"
+              :baseline="baseline.values"
+              :errors="settingsErrors"
+              @set-value="setDraftValue"
+              @clear-value="clearDraftValue"
+              @retry="retryRegex"
+            />
+          </template>
+        </UTabs>
       </div>
-
-      <FormFooter
-        class="sticky bottom-0 z-10"
-        :dirty="dirty"
-        :saving="saving"
-        :save-disabled="saveDisabled"
-        @save="save"
-        @cancel="cancelDraft"
-      />
+      <Teleport :to="footerTarget" :disabled="!footerTarget">
+        <FormFooter
+          :class="footerTarget ? undefined : 'sticky bottom-0 z-10'"
+          :dirty="dirty"
+          :saving="saving"
+          :save-disabled="saveDisabled"
+          @save="save"
+          @cancel="cancelDraft"
+        />
+      </Teleport>
     </UForm>
   </div>
 </template>

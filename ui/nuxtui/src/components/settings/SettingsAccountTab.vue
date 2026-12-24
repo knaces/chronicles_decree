@@ -8,7 +8,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import UCard from '@nuxt/ui/components/Card.vue';
 import UCheckbox from '@nuxt/ui/components/Checkbox.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
@@ -25,6 +24,8 @@ import {
   logoutAvailable,
   PASSWORD_MIN_LENGTH,
 } from '@/stores/auth-modes';
+import SettingsSectionCard from './SettingsSectionCard.vue';
+import SettingsTabPanel from './SettingsTabPanel.vue';
 import { useAccountStore, useSessionStore } from '@/stores';
 import type { SessionInfo } from '@/contracts/wire.generated';
 import type { UiError } from '@/stores';
@@ -359,15 +360,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
-    data-settings-account
-    class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4"
-  >
+  <SettingsTabPanel data-settings-account>
     <!-- Account details -->
-    <UCard data-account-details data-account-tab class="shrink-0">
-      <template #header>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="m-0 text-base font-semibold text-highlighted">Account details</h2>
+    <SettingsSectionCard title="Account details" data-account-details data-account-tab>
+      <template #actions>
           <div class="flex flex-wrap items-center gap-2">
             <span v-if="row" class="text-xs text-muted">
               Updated {{ formatTimestamp(row.updated_at) || 'n/a' }}
@@ -386,7 +382,6 @@ onMounted(() => {
               @click="refreshDetails"
             />
           </div>
-        </div>
       </template>
 
       <div class="flex flex-col gap-3">
@@ -474,15 +469,15 @@ onMounted(() => {
           Account details have not loaded yet.
         </p>
       </div>
-    </UCard>
+    </SettingsSectionCard>
 
     <!-- Password -->
-    <UCard data-account-password-form data-account-tab class="shrink-0">
-      <template #header>
-        <h2 class="m-0 text-base font-semibold text-highlighted">
-          {{ row ? (passwordless ? 'Set password' : 'Change password') : 'Password' }}
-        </h2>
-      </template>
+    <SettingsSectionCard
+      form
+      :title="row ? (passwordless ? 'Set password' : 'Change password') : 'Password'"
+      data-account-password-form
+      data-account-tab
+    >
 
       <div v-if="row" class="flex flex-col gap-3">
         <p class="m-0 text-sm text-muted">
@@ -605,13 +600,11 @@ onMounted(() => {
       <p v-else data-account-password-empty class="m-0 text-sm text-muted">
         Account details have not loaded yet.
       </p>
-    </UCard>
+    </SettingsSectionCard>
 
     <!-- Sessions -->
-    <UCard data-account-sessions data-account-tab class="shrink-0">
-      <template #header>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="m-0 text-base font-semibold text-highlighted">Sessions</h2>
+    <SettingsSectionCard title="Sessions" data-account-sessions data-account-tab>
+      <template #actions>
           <div class="flex flex-wrap items-center gap-2">
             <UButton
               class="min-h-11 min-w-11"
@@ -655,7 +648,6 @@ onMounted(() => {
               {{ SIGN_OUT_HIDDEN_NOTE }}
             </span>
           </div>
-        </div>
       </template>
 
       <div class="flex flex-col gap-3">
@@ -805,13 +797,10 @@ onMounted(() => {
           </li>
         </ul>
       </div>
-    </UCard>
+    </SettingsSectionCard>
 
     <!-- Reset profile -->
-    <UCard data-account-reset-profile data-account-tab class="shrink-0">
-      <template #header>
-        <h2 class="m-0 text-base font-semibold text-highlighted">Reset profile</h2>
-      </template>
+    <SettingsSectionCard form title="Reset profile" data-account-reset-profile data-account-tab>
 
       <div class="flex flex-col gap-3">
         <p data-account-reset-description class="m-0 text-sm text-muted">
@@ -858,7 +847,7 @@ onMounted(() => {
           </span>
         </div>
       </div>
-    </UCard>
+    </SettingsSectionCard>
 
     <!-- Remove password confirmation -->
     <DialogContainer
@@ -971,5 +960,5 @@ onMounted(() => {
       @update:open="onResetOpen"
       @confirm="confirmResetProfile"
     />
-  </div>
+  </SettingsTabPanel>
 </template>

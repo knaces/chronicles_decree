@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, disposePinia, setActivePinia } from 'pinia';
+import type { Pinia } from 'pinia';
 import { nextTick } from 'vue';
 import type { Subject } from 'rxjs';
 import type { ChatDoc, JobDoc, OutboxRow, RecordDoc } from '@/sync';
@@ -18,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   images$: undefined as unknown as Subject<unknown[]>,
   live$: undefined as unknown as Subject<unknown[]>,
   jobs$: undefined as unknown as Subject<unknown[]>,
+  stages$: undefined as unknown as Subject<unknown>,
+  regenerateChat: vi.fn(async (_id: string, _payload: unknown) => ({ messageKey: 'mk-regen-1' })),
   party$: undefined as unknown as Subject<RecordDoc<Party> | undefined>,
   open: vi.fn(),
   contextPreview: vi.fn(),
@@ -59,6 +62,7 @@ vi.mock('@/sync', async () => {
   mocks.live$ = live$;
   mocks.jobs$ = jobs$;
   mocks.party$ = party$;
+  mocks.stages$ = new BehaviorSubject<unknown>(undefined);
   const status = {
     state: 'authenticated',
     capabilities: null,
@@ -159,6 +163,7 @@ vi.mock('@/sync', async () => {
     observeUiState: () => of([]),
     observeUiStateHydrated: () => of(false),
     observeRecord: (kind: string) => {
+      if (kind === 'chat_stages') return mocks.stages$.asObservable();
       if (kind === 'party') return party$.asObservable();
       return of(undefined);
     },
@@ -166,6 +171,7 @@ vi.mock('@/sync', async () => {
     setDraft: mocks.setDraft,
     clearDraft: mocks.clearDraft,
     sendChat: mocks.sendChat,
+    regenerateChat: mocks.regenerateChat,
     stopChat: mocks.stopChat,
     stopAndSendChat: mocks.stopAndSendChat,
     writeUiStateValue: mocks.writeUiStateValue,
@@ -262,9 +268,11 @@ function jobDoc(overrides: Record<string, unknown> = {}): JobDoc {
   } as unknown as JobDoc;
 }
 
+let pinia: Pinia;
+
 beforeEach(() => {
-  setActivePinia(createPinia());
   vi.clearAllMocks();
+  mocks.profileEffective.mockResolvedValue({ values: {} });
   mocks.outbox$.next([]);
   mocks.draft$.next(undefined);
   mocks.chat$.next(undefined);
@@ -272,6 +280,130 @@ beforeEach(() => {
   mocks.images$.next([]);
   mocks.live$.next([]);
   mocks.jobs$.next([]);
+  mocks.stages$.next(undefined);
+  pinia = createPinia();
+  setActivePinia(pinia);
+});
+
+// The mocked observables are shared, so stop each test's stores from reacting
+// to the next test's emissions.
+afterEach(() => disposePinia(pinia));
+
+describe('failed actions and the next action', () => {
+  async function openReady() {
+    mocks.profileEffective.mockResolvedValue({ values: { chat: { connection_id: 'conn-1' } } });
+    const chat = useChatStore();
+    await useSettingsStore().ensureLoaded();
+    await chat.openChat('c1');
+    return chat;
+  }
+
+  it('discards a never-accepted failed send before queueing the new one', async () => {
+    const chat = await openReady();
+    mocks.outbox$.next([outboxRow({ seq: 4 })]);
+    await nextTick();
+    chat.setDraft('second try');
+    expect(chat.canSend).toBe(true);
+    expect((await chat.send()).ok).toBe(true);
+    expect(mocks.discardFailed).toHaveBeenCalledWith(4);
+    expect(mocks.discardFailed.mock.invocationCallOrder[0]!).toBeLessThan(
+      mocks.sendChat.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('blocks Send with a reason for other failed actions and discards nothing', async () => {
+    const chat = await openReady();
+    chat.setDraft('hello again');
+    for (const row of [outboxRow({ actionType: 'regenerate' }), outboxRow({ jobId: 'job-9' })]) {
+      mocks.outbox$.next([row]);
+      await nextTick();
+      expect(chat.canSend).toBe(false);
+      expect(chat.sendDisabledReason).toContain('Resolve the failed action above');
+      expect((await chat.send('hello again')).ok).toBe(false);
+    }
+    expect(mocks.sendChat).not.toHaveBeenCalled();
+    expect(mocks.discardFailed).not.toHaveBeenCalled();
+  });
+
+  it('never drops an unsent message on behalf of a non-send action', async () => {
+    const chat = await openReady();
+    mocks.outbox$.next([outboxRow()]);
+    await nextTick();
+    const result = await chat.generateParty();
+    expect(result.ok).toBe(false);
+    expect(result.ok ? '' : result.reason).toContain('Resolve the failed action above');
+    expect(mocks.discardFailed).not.toHaveBeenCalled();
+  });
+});
+
+describe('variant swipe', () => {
+  it('regenerates the newest reply once and refuses while an action is queued', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    const base = {
+      author: 'A', member_id: '', origin: '', meta: { phase: 'reply' }, turn_ordinal: 1,
+      created_at: 1, updated_at: 1, revision: 1,
+    };
+    mocks.rows$.next([
+      { ...base, id: 'u1', position: 1, role: 'user', parent: '', text: 'hi' },
+      { ...base, id: 'a1', position: 2, role: 'assistant', parent: 'u1', text: 'reply' },
+    ]);
+    mocks.stages$.next({
+      data: [
+        { stage: 'main', position: 2, row_id: 'a1', row_revision: 1, candidates: ['reply'], selected: 0, dirty: false },
+      ],
+    });
+    await nextTick();
+    expect(chat.canSwipeVariant('a1')).toBe(true);
+    expect(chat.canSwipeVariant('u1')).toBe(false);
+
+    const results = await Promise.all([chat.swipeVariant('a1'), chat.swipeVariant('a1')]);
+    expect(results.map((result) => result.ok)).toEqual([true, false]);
+    expect(mocks.regenerateChat).toHaveBeenCalledTimes(1);
+
+    mocks.outbox$.next([outboxRow({ actionType: 'regenerate', state: 'pending', error: undefined })]);
+    await nextTick();
+    expect(chat.canSwipeVariant('a1')).toBe(false);
+  });
+});
+
+describe('context preview refresh', () => {
+  it('reloads once after a burst of row changes and after a text job settles, not mid-job', async () => {
+    const chat = useChatStore();
+    await chat.openChat('c1');
+    await vi.waitFor(() => expect(chat.contextPreview?.chat_id).toBe('c1'));
+    await nextTick();
+    mocks.contextPreview.mockClear();
+    const row = (revision: number) => ({
+      id: 'r1', position: 1, role: 'user', origin: '', text: 'x', author: 'User', member_id: '',
+      parent: '', meta: { phase: 'reply' }, turn_ordinal: 1, created_at: 1, updated_at: revision,
+      revision,
+    });
+    vi.useFakeTimers();
+    try {
+      mocks.rows$.next([row(1)]);
+      await nextTick();
+      mocks.rows$.next([row(2)]);
+      await nextTick();
+      expect(mocks.contextPreview).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(700);
+      expect(mocks.contextPreview).toHaveBeenCalledTimes(1);
+
+      mocks.jobs$.next([jobDoc({ chatId: 'c1', chat_id: 'c1', operation: 'send' })]);
+      await nextTick();
+      mocks.rows$.next([row(3)]);
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(700);
+      expect(mocks.contextPreview).toHaveBeenCalledTimes(1);
+
+      mocks.jobs$.next([]);
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(700);
+      expect(mocks.contextPreview).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('pending send rehydration from outbox', () => {

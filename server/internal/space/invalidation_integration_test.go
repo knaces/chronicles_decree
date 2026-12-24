@@ -46,6 +46,7 @@ func TestInternalSpaceNotifySubscriberInvalidationMapping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScrollConnection: %v", err)
 	}
+	connSnap.Scroll.Cache.PreviousResponseID = "on"
 	win := scroll.Window{ChatID: created.ID, ConnID: conn.ID, Profile: scroll.ProfileScene, ScopeID: "main"}
 	snap, err := sp.promptSource.Snapshot(ctx, created.ID)
 	if err != nil {
@@ -203,6 +204,7 @@ func TestInternalSpaceProfileLibraryConnectionInvalidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScrollConnection: %v", err)
 	}
+	connSnap.Scroll.Cache.PreviousResponseID = "on"
 	win := scroll.Window{ChatID: created.ID, ConnID: conn.ID, Profile: scroll.ProfileScene, ScopeID: "main"}
 	snap, err := sp.promptSource.Snapshot(ctx, created.ID)
 	if err != nil {
@@ -333,6 +335,7 @@ func TestInternalSpaceResetProfileInvalidatesEntries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScrollConnection: %v", err)
 	}
+	connSnap.Scroll.Cache.PreviousResponseID = "on"
 	win := scroll.Window{ChatID: created.ID, ConnID: conn.ID, Profile: scroll.ProfileScene, ScopeID: "main"}
 	snap, err := sp.promptSource.Snapshot(ctx, created.ID)
 	if err != nil {
@@ -371,6 +374,7 @@ func TestInternalSecretAccountChangeInvalidatesEntries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScrollConnection: %v", err)
 	}
+	connSnap.Scroll.Cache.PreviousResponseID = "on"
 	win := scroll.Window{ChatID: created.ID, ConnID: conn.ID, Profile: scroll.ProfileScene, ScopeID: "main"}
 	snap, err := sp.promptSource.Snapshot(ctx, created.ID)
 	if err != nil {

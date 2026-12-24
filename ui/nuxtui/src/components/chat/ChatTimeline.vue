@@ -83,6 +83,9 @@ const route = useRoute();
 
 const chatId = computed(() => chat.activeChatId ?? '');
 
+// Native scroll root is intentional: UChatMessages also owns scroll/log state;
+// UScrollArea adds an intervening viewport and its scroll event is virtualizer
+// state, not a native event. The direct children anchor/measure this timeline.
 const scroller = ref<HTMLElement | null>(null);
 const topSentinel = ref<HTMLElement | null>(null);
 const virtualList = ref<HTMLElement | null>(null);
@@ -939,7 +942,14 @@ const hasTurns = computed(() => turns.value.length > 0);
 /** True when the active turn has a variant candidate in `delta`'s direction. */
 function canStepVariant(delta: -1 | 1): boolean {
   const turn = activeTurnForStep();
-  return turn ? variantTargetForTurn(turn, delta) !== null : false;
+  if (!turn) return false;
+  return variantTargetForTurn(turn, delta) !== null || swipeRowId(turn, delta) !== null;
+}
+
+/** Row whose "next" step generates a new variant (newest reply, last candidate). */
+function swipeRowId(turn: TurnVM, delta: -1 | 1): string | null {
+  if (delta !== 1) return null;
+  return turn.tailRows.find((row) => chat.canSwipeVariant?.(row.id))?.id ?? null;
 }
 
 async function stepTurn(delta: -1 | 1): Promise<void> {
@@ -958,7 +968,12 @@ async function stepVariant(delta: -1 | 1): Promise<void> {
   const turn = resolveActiveTurn();
   if (!turn) return;
   const target = variantTargetForTurn(turn, delta);
-  if (!target) return;
+  if (!target) {
+    const rowId = swipeRowId(turn, delta);
+    // Failures stay on the store actionError, as for candidate selection.
+    if (rowId) await chat.swipeVariant(rowId);
+    return;
+  }
   await chat.selectStageCandidate(target.stage, target.index);
 }
 

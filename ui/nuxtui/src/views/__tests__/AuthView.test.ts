@@ -107,8 +107,8 @@ describe('AuthView rendering', () => {
   it('renders the login screen with username/password fields and the setup hint', async () => {
     mocks.session.needsSetup = true;
     const { app } = await mountAuth('/login');
-    expect(app.find('[data-view="auth"]').exists()).toBe(true);
-    expect(app.text()).toContain('Log in');
+    expect(app.find('main[data-view="auth"]').exists()).toBe(true);
+    expect(app.get('h1').text()).toBe('Log in');
     expect(app.find('input[name="username"]').exists()).toBe(true);
     expect(app.find('input[name="password"]').attributes('type')).toBe('password');
     expect(app.find('input[name="confirm-password"]').exists()).toBe(false);

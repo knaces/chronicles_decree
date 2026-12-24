@@ -11,6 +11,8 @@ import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import { formatBytes } from '@/components/settings/admin/admin-core';
 import { formatTimestamp } from '@/components/chat/helpers';
 import { icons } from '@/design/icons';
+import SettingsSectionCard from './SettingsSectionCard.vue';
+import SettingsTabPanel from './SettingsTabPanel.vue';
 import { useSharedStore } from '@/stores';
 import type { SharedScope } from '@/stores';
 
@@ -69,10 +71,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div
-    data-settings-shared
-    class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-3 sm:p-4"
-  >
+  <SettingsTabPanel data-settings-shared>
     <UAlert
       data-shared-readonly
       color="info"
@@ -81,17 +80,20 @@ onMounted(() => {
       description="The server exposes file listing and download for the public and profile scopes only; upload, delete, and edit are not available."
     />
 
-    <section
+    <SettingsSectionCard
+      title="Shared files"
+      heading-id="shared-files-heading"
       data-shared-files
-      aria-labelledby="shared-files-heading"
-      class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
     >
-      <h2 id="shared-files-heading" class="m-0 text-base font-semibold text-highlighted">
-        Shared files
-      </h2>
-
-      <div class="flex flex-wrap items-end gap-2">
-        <UFormField label="Folder scope" name="shared-scope" class="w-full sm:max-w-64">
+      <div class="flex min-w-0 flex-col gap-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <UFormField
+          label="Folder scope"
+          name="shared-scope"
+          orientation="horizontal"
+          :ui="{ wrapper: 'min-w-0 flex-1', container: 'w-full min-w-0' }"
+          class="min-w-0 flex-1 basis-48"
+        >
           <USelect
             data-shared-scope
             :model-value="scope"
@@ -188,6 +190,7 @@ onMounted(() => {
           </a>
         </li>
       </ul>
-    </section>
-  </div>
+      </div>
+    </SettingsSectionCard>
+  </SettingsTabPanel>
 </template>

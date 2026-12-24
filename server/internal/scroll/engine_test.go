@@ -42,6 +42,10 @@ func testConn(mcw int) ConnectionSnapshot {
 		IdentityResolved: true,
 		ContextSize:      mcw,
 		Tokenizer:        runeTokenizer{},
+		Scroll: &ConnectionScroll{Cache: ScrollCacheConfig{
+			TTLSeconds: DefaultTTLSeconds, DeathSeconds: DefaultDeathSeconds,
+			PreviousResponseID: "on", PromptCacheKey: "auto",
+		}},
 	}
 }
 
@@ -753,7 +757,18 @@ func TestResponseChainGatesTTLAndHintModes(t *testing.T) {
 	if p3.PreviousResponseID != "" || p3.PromptCacheKey != "" {
 		t.Fatalf("off hints not disabled: %+v", p3)
 	}
-	// Restore on/auto mode: chain still gates.
+	// Auto keeps the cache key but sends no response id: every provider
+	// protocol is completions-style, which does not accept one.
+	autoConn := conn
+	autoConn.Scroll = &ConnectionScroll{Cache: ScrollCacheConfig{
+		TTLSeconds: DefaultTTLSeconds, DeathSeconds: DefaultDeathSeconds,
+		PreviousResponseID: "auto", PromptCacheKey: "auto",
+	}}
+	pAuto, _ := eng.Pull(ctx, src, PullRequest{Window: win, Connection: autoConn})
+	if pAuto.PreviousResponseID != "" || pAuto.PromptCacheKey != p.PromptCacheKey {
+		t.Fatalf("auto hints = %q / %q", pAuto.PreviousResponseID, pAuto.PromptCacheKey)
+	}
+	// An explicit on still gates by chain.
 	onConn := conn
 	onConn.Scroll = &ConnectionScroll{Cache: ScrollCacheConfig{
 		TTLSeconds: DefaultTTLSeconds, DeathSeconds: DefaultDeathSeconds,
@@ -775,7 +790,7 @@ func TestResponseChainGatesTTLAndHintModes(t *testing.T) {
 	ttlConn := conn
 	ttlConn.Scroll = &ConnectionScroll{Cache: ScrollCacheConfig{
 		TTLSeconds: 1, DeathSeconds: 600,
-		PreviousResponseID: "auto", PromptCacheKey: "auto",
+		PreviousResponseID: "on", PromptCacheKey: "auto",
 	}}
 	if _, err := eng.Pull(ctx, src, PullRequest{Window: win, Connection: ttlConn}); err != nil {
 		t.Fatalf("ttl initial: %v", err)
@@ -1027,6 +1042,64 @@ func TestApplyChangeInvalidationMapping(t *testing.T) {
 	}
 }
 
+func TestLoreTriggersOnMessageBeingSent(t *testing.T) {
+	eng := newEngineForTest(newTestClock(), func() float64 { return 0.5 })
+	entry := func(id, name, keyword string, transient bool) lore.Entry {
+		e := alwaysOnLore(id, name, name+" lore text")
+		e.Keywords, e.Transient, e.BM25Enabled = []string{keyword}, transient, false
+		return e
+	}
+	src := &memSource{snap: Snapshot{
+		Rows: []Row{{ID: "r1", Position: 1, Role: "assistant", Text: "hello"}},
+		ChatLore: []lore.Entry{
+			entry("1", "Gate", "gate", false), entry("2", "Tower", "tower", false), entry("3", "Whisper", "whisper", true),
+		},
+	}}
+	pull := func(main Main) Payload {
+		t.Helper()
+		p, err := eng.Pull(context.Background(), src, PullRequest{
+			Window:     Window{ChatID: "chat1", Profile: ProfileScene, ScopeID: "main", Main: main},
+			Connection: testConn(8192),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	contains := func(blocks []Block, source Source, want string) bool {
+		for _, b := range blocksBySource(blocks, source) {
+			if strings.Contains(b.Text, want) {
+				return true
+			}
+		}
+		return false
+	}
+
+	// First send rebuilds: the pending text bakes its lore and appears once.
+	first := pull(Main{Kind: MainText, Text: "open the gate"})
+	if !first.Rebuilt || !contains(first.Blocks, SourceLorebookBaked, "Gate lore text") {
+		t.Fatalf("rebuild ignored the pending message: %v", blockSummaries(first.Blocks))
+	}
+	seen := 0
+	for _, b := range append(append([]Block{}, first.Blocks...), first.Main...) {
+		seen += strings.Count(b.Text, "open the gate")
+	}
+	if seen != 1 {
+		t.Fatalf("pending message appears %d times, want 1", seen)
+	}
+
+	// A later send appends without a new committed row and without a rebuild.
+	second := pull(Main{Kind: MainText, Text: "climb the tower and whisper"})
+	if second.Rebuilt || !contains(second.Blocks, SourceLorebookAppend, "Tower lore text") ||
+		!contains(second.Blocks, SourceLorebookTransient, "Whisper lore text") {
+		t.Fatalf("append ignored the pending message (rebuilt=%v): %v", second.Rebuilt, blockSummaries(second.Blocks))
+	}
+	third := pull(Main{Kind: MainText, Text: "climb the tower again"})
+	if n := len(blocksBySource(third.Blocks, SourceLorebookAppend)); n != 1 {
+		t.Fatalf("append blocks after repeat = %d, want 1", n)
+	}
+}
+
 func TestLoreAppendLifecycleAndOrder(t *testing.T) {
 	clock := newTestClock()
 	eng := newEngineForTest(clock, func() float64 { return 0.5 })
@@ -1069,6 +1142,10 @@ func TestLoreAppendLifecycleAndOrder(t *testing.T) {
 	appends := blocksBySource(second.Blocks, SourceLorebookAppend)
 	if len(appends) != 1 || !strings.Contains(appends[0].Text, "The gate is sealed.") {
 		t.Fatalf("append blocks = %+v", appends)
+	}
+	// The growing prefix changes its hash, not the provider routing key.
+	if second.PrefixHash == first.PrefixHash || second.PromptCacheKey == "" || second.PromptCacheKey != first.PromptCacheKey {
+		t.Fatalf("prefix growth: hash %q -> %q, key %q -> %q", first.PrefixHash, second.PrefixHash, first.PromptCacheKey, second.PromptCacheKey)
 	}
 	if hasBlockSource(second.Blocks, SourceLorebookBaked) {
 		t.Fatal("append also baked")

@@ -143,7 +143,7 @@ onMounted(() => {
             @update:model-value="onAccountInput"
           />
         </UFormField>
-        <UFormField label="Limit (optional)" name="audit-limit" class="w-36">
+        <UFormField label="Limit (optional)" name="audit-limit" class="min-w-0 flex-1 basis-32">
           <UInput
             data-audit-limit
             :model-value="limitText"

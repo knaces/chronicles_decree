@@ -16,6 +16,7 @@ import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
@@ -765,12 +766,14 @@ function dismissError(): void {
         No gallery images yet. Upload a PNG, JPEG, WebP, or GIF image.
       </p>
 
-      <article
+      <UCard
+        as="article"
         v-for="asset in assets"
         :key="asset.id"
         :data-gallery-asset="asset.id"
         :data-gallery-asset-id="asset.id"
-        class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-3 sm:flex-row"
+        class="min-w-0"
+        :ui="{ body: 'flex min-w-0 flex-col gap-2 p-3 sm:flex-row' }"
       >
         <div
           v-if="thumbFailed(asset.id)"
@@ -940,7 +943,7 @@ function dismissError(): void {
              class="min-h-11 min-w-11"/>
           </div>
         </div>
-      </article>
+      </UCard>
     </div>
 
     <ConfirmDialog

@@ -9,6 +9,7 @@ import {
   buildRegeneratePrimaryPayload,
   buildRegenerateTurnPayload,
   buildSendPayload,
+  canGenerateVariant,
   canContinueTail,
   canGenerateReply,
   canGenerateReplyTurn,
@@ -281,6 +282,31 @@ describe('variants + greeting helpers', () => {
     expect(stepVariantIndex({ ...info!, index: 0 }, -1)).toBeNull();
   });
 
+  it('allows a swipe only on the last held candidate of the newest sole reply', () => {
+    const user = makeRow({ id: 'u1', position: 1, role: 'user' });
+    const reply = makeRow({ id: 'a1', position: 2, parent: 'u1', text: 'second' });
+    const stage = (overrides: Partial<ChatStage> = {}): ChatStage => ({
+      stage: 'main', position: 2, row_id: 'a1', row_revision: 1,
+      candidates: ['first', 'second'], selected: 1, dirty: false, ...overrides,
+    });
+    const allowed = (rows: ChatRow[], stages: ChatStage[], turnIndex = 0) =>
+      canGenerateVariant(projectTurns(rows, [], stages)[turnIndex]!, 'a1');
+
+    expect(allowed([user, reply], [stage()])).toBe(true);
+    expect(allowed([user, reply], [stage({ candidates: ['second'], selected: 0 })])).toBe(true);
+    // Not on the last candidate, or no server-held candidate to fall back to.
+    expect(allowed([user, { ...reply, text: 'first' }], [stage({ selected: 0 })])).toBe(false);
+    expect(allowed([user, reply], [])).toBe(false);
+    // Edited text exists only in the row, so regenerating would lose it.
+    expect(allowed([user, { ...reply, text: 'edited' }], [stage()])).toBe(false);
+    // Party rows after the reply would be deleted.
+    const party = makeRow({ id: 'p1', position: 3, parent: 'u1', origin: 'party', member_id: '1' });
+    expect(allowed([user, reply, party], [stage()])).toBe(false);
+    // Older turns keep the confirmed Regenerate path.
+    const next = makeRow({ id: 'u2', position: 3, role: 'user', turn_ordinal: 2 });
+    expect(allowed([user, reply, next], [stage()])).toBe(false);
+  });
+
   it('keeps all tail rows visible when stages bind only one row', () => {
     const user = makeRow({ id: 'u1', position: 1, role: 'user' });
     const main = makeRow({ id: 'a1', position: 2, parent: 'u1', text: 'main' });
@@ -383,6 +409,19 @@ describe('composer state derivation', () => {
       canSend: false,
       canStop: true,
     });
+  });
+
+  it('blocks on an unresolved failed action but keeps Stop for a running job', () => {
+    expect(
+      deriveComposerState({ ...base, draft: 'x', failedActionBlocked: true }),
+    ).toMatchObject({
+      sendState: 'blocked',
+      canSend: false,
+      sendDisabledReason: 'Resolve the failed action above (Retry or Discard) first.',
+    });
+    expect(
+      deriveComposerState({ ...base, busy: 'running', failedActionBlocked: true }),
+    ).toMatchObject({ sendState: 'running', canStop: true });
   });
 
   it('offline, chat block, and missing connection disable send', () => {

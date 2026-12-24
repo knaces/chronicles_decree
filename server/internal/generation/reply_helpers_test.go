@@ -1,6 +1,7 @@
 package generation
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
+	"chronicles-decree/server/internal/storage"
 )
 
 type gateEvent struct {
@@ -327,11 +329,79 @@ func TestTriggerContextRows(t *testing.T) {
 		{Role: "user"},
 		{Role: "assistant", Meta: chat.RowMeta{Phase: "continue"}},
 	}
-	tc := triggerContextForRows(rows, "latest")
+	tc := triggerContextForRows("chat1", rows, "latest")
 	if tc.Counts.Any != 3 || tc.Counts.Round != 3 || tc.Counts.Universe != 2 {
 		t.Fatalf("counts = %+v, want Any/Round 3, Universe 2 (greeting boundary counts)", tc.Counts)
 	}
-	if tc.LatestReply != "latest" || tc.Seed != 1 || tc.Rand != nil {
+	if tc.LatestReply != "latest" || tc.Seed == 0 || tc.Rand != nil {
 		t.Fatalf("trigger context = %+v", tc)
+	}
+	if retry := triggerContextForRows("chat1", rows, "latest"); retry.Seed != tc.Seed {
+		t.Fatalf("same-turn retry seed = %d, want %d", retry.Seed, tc.Seed)
+	}
+	if otherChat := triggerContextForRows("chat2", rows, "latest"); otherChat.Seed == tc.Seed {
+		t.Fatalf("different chat reused seed %d", tc.Seed)
+	}
+	nextTurn := append(append([]chat.Row(nil), rows...), chat.Row{Role: "user"})
+	if later := triggerContextForRows("chat1", nextTurn, "latest"); later.Seed == tc.Seed {
+		t.Fatalf("later turn reused seed %d", tc.Seed)
+	}
+}
+
+func TestStickyPresenceFollowsCommittedPartyRows(t *testing.T) {
+	env := newTestEnv(t, envConfig{})
+	chatID := env.newChat("sticky-settlement")
+	pm := party.NewManager(env.store, env.bus, env.clock.Now, party.Hooks{})
+	session, err := chat.AcquireExisting(context.Background(), env.store, chatID)
+	if err != nil {
+		t.Fatalf("acquire chat: %v", err)
+	}
+	if err := session.DB.Write(context.Background(), func(tx storage.Tx) error { return pm.InitTx(context.Background(), tx) }); err != nil {
+		session.Release()
+		t.Fatalf("initialize party: %v", err)
+	}
+	session.Release()
+	if _, err := pm.Put(context.Background(), chatID, party.PutInput{
+		ExpectedRevision: 1,
+		User:             party.UserInput{Name: "User"},
+		Order:            party.OrderRoster,
+		ResponseMode:     party.ResponseGrouped,
+		UniverseReaction: party.UniverseReactionOff,
+		Members: []party.MemberInput{
+			{Name: "A", TriggerMode: party.TriggerModeSticky, Triggers: []string{"always"}},
+			{Name: "B", TriggerMode: party.TriggerModeSticky, Triggers: []string{"always"}},
+		},
+	}); err != nil {
+		t.Fatalf("put party: %v", err)
+	}
+	env.mgr.party = pm
+	call := phaseCall{
+		kind:            "party",
+		stage:           party.StageGroup,
+		members:         []party.Member{{ID: "1"}, {ID: "2"}},
+		presenceChanges: map[string]bool{"1": true, "2": true},
+	}
+	run := &replyRun{m: env.mgr, ctx: context.Background(), chatID: chatID}
+	selection := func() party.Party {
+		p, err := pm.Get(context.Background(), chatID)
+		if err != nil {
+			t.Fatalf("get party: %v", err)
+		}
+		return p
+	}
+
+	// Suppressed/failed output has no committed rows and cannot establish presence.
+	run.applyPhaseSideEffects(call, phasePlanOut{}, nil)
+	if p := selection(); p.Members[0].Present || p.Members[1].Present {
+		t.Fatalf("empty settlement persisted presence: %+v", p.Members)
+	}
+
+	// Grouped partial settlement persists only the member whose row committed.
+	run.applyPhaseSideEffects(call, phasePlanOut{}, []committedPhaseRow{{
+		plan: phaseRowPlan{memberID: "1", input: chat.StageCommitInput{Origin: "party"}},
+		row:  chat.Row{TurnOrdinal: 3},
+	}})
+	if p := selection(); !p.Members[0].Present || p.Members[1].Present {
+		t.Fatalf("partial grouped settlement presence = [%v %v], want [true false]", p.Members[0].Present, p.Members[1].Present)
 	}
 }

@@ -326,6 +326,7 @@ describe('TurnInfoPanel turn metadata', () => {
     expect(rows[1]!.find('[data-meta-value="job_id"]').text()).toBe('job-8');
 
     const anchored = app.find('[data-turn-info-row="a2"]');
+    expect(anchored.find('[data-slot="root"]').exists()).toBe(true);
     expect(anchored.attributes('data-anchored')).toBe('true');
     expect(anchored.text()).toContain('Aria');
     expect(anchored.text()).toContain('Anchored row');
@@ -342,6 +343,7 @@ describe('TurnInfoPanel turn metadata', () => {
     const variants = app.find('[data-turn-info-variants]');
     expect(variants.findAll('li')).toHaveLength(1);
     const group = variants.find('[data-variant-group="main"]');
+    expect(group.find('[data-slot="root"]').exists()).toBe(true);
     expect(group.text()).toContain('main');
     expect(group.text()).toContain('reply');
     expect(group.text()).toContain('Candidates');

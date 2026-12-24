@@ -11,6 +11,7 @@ import type {
   ConnectionPatchRequestStrict,
   DefaultsResponse,
   ProfileConfigPatchRequestStrict,
+  ModelsResponse,
   ProfileConfigResponse,
   ProfileEffectiveResponse,
   ProfileRegexPutRequestStrict,
@@ -453,6 +454,11 @@ export const useSettingsStore = defineStore('settings', () => {
     return runStoreMutation(() => sync.providers.apis.test(id));
   }
 
+  /** Discover the models an API offers (`GET /apis/{id}/models`); not cached. */
+  function listApiModels(id: string): Promise<StoreResult<ModelsResponse>> {
+    return runStoreMutation(() => sync.providers.apis.models(id));
+  }
+
   async function createConnection(
     body: ConnectionInputStrict,
   ): Promise<StoreResult<ConnectionDTO>> {
@@ -505,6 +511,19 @@ export const useSettingsStore = defineStore('settings', () => {
     profileConfigError.value = null;
     await Promise.all([refreshEffectiveOnly(), loadDefaults(true)]);
     return result;
+  }
+
+  /** Make a connection the profile's Normal chat default. */
+  async function setDefaultChatConnection(
+    id: string,
+  ): Promise<StoreResult<ProfileConfigResponse>> {
+    // Read the stored revision first; a cached one may predate another window's save.
+    const current = await reloadProfileConfig();
+    if (!current.ok) return current;
+    return patchProfileConfig({
+      expected_revision: current.value.revision,
+      patch: { chat: { connection_id: id } },
+    });
   }
 
   // --- Profile regex -----------------------------------------------------------
@@ -603,6 +622,8 @@ export const useSettingsStore = defineStore('settings', () => {
     deleteConnection,
     testConnection,
     patchProfileConfig,
+    setDefaultChatConnection,
+    listApiModels,
     putProfileRegex,
   };
 });

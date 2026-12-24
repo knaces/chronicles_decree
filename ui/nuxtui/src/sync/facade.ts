@@ -60,6 +60,11 @@ import type {
   ChatUpdateRequestStrict,
   CommandsResult,
   CompanionActionResponse,
+  CompressionClaimRequestStrict,
+  CompressionClaimResult,
+  CompressionReleaseRequestStrict,
+  CompressionWriteRequestStrict,
+  CompressionWriteResponse,
   ConnectionDTO,
   ConnectionInputStrict,
   ConnectionPatchRequestStrict,
@@ -909,6 +914,19 @@ const defaultsApi = {
   get: (): Promise<DefaultsResponse> => rpc<DefaultsResponse>('defaults.get'),
 };
 
+// Browser compression engine lease protocol (store-owned poll loop): thin
+// validated-RPC delegations; claim returns leased candidates + browser
+// settings, write lands compressed text through the server CAS path, and
+// release frees a lease (204).
+const compressionApi = {
+  claim: (body: CompressionClaimRequestStrict): Promise<CompressionClaimResult> =>
+    rpc('compression.claim', { body }),
+  write: (body: CompressionWriteRequestStrict): Promise<CompressionWriteResponse> =>
+    rpc('compression.write', { body }),
+  release: (body: CompressionReleaseRequestStrict): Promise<void> =>
+    rpc<void>('compression.release', { body }),
+};
+
 const promptedTokensApi = {
   count: (body: PromptTokensRequestStrict): Promise<PromptTokensResponse> =>
     rpc('prompting.tokens', { body }),
@@ -1388,6 +1406,7 @@ export const sync = {
   providers: providersApi,
   profile: profileApi,
   defaults: defaultsApi,
+  compression: compressionApi,
   prompting: {
     tokens: promptedTokensApi,
     shares: (body: ShareDraftRequestStrict): Promise<ShareDraftResponse> =>
@@ -1473,6 +1492,8 @@ export type {
   StarredListResponse,
   StarredNote,
   CommandsResult,
+  CompressionClaimResult,
+  CompressionWriteResponse,
   Card,
   Sheet,
   Book,

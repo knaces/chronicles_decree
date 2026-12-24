@@ -5,7 +5,8 @@
 // controller. Empty text/number and cleared lists remove the stored leaf so
 // the field inherits; invalid numbers/JSON are reported as local errors that
 // block Save until corrected.
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
+import UButton from '@nuxt/ui/components/Button.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
@@ -22,6 +23,7 @@ const props = defineProps<{
   min?: number;
   max?: number;
 }>();
+const controlId = useId();
 
 const controlDisabled = computed(
   () => props.disabled === true || props.form.saving,
@@ -78,6 +80,49 @@ const listValue = computed(() => {
     ? storedValue.value
     : undefined;
 });
+
+interface EngineRow {
+  id: string;
+  enabled: boolean;
+}
+
+function parseEngineRows(value: unknown): EngineRow[] | null {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set<string>();
+  const rows: EngineRow[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+    const record = entry as Record<string, unknown>;
+    if (Object.keys(record).some((key) => key !== 'id' && key !== 'enabled')) return null;
+    if (record.id !== 'server' && record.id !== 'browser') return null;
+    if (typeof record.enabled !== 'boolean' || seen.has(record.id)) return null;
+    seen.add(record.id);
+    rows.push({ id: record.id, enabled: record.enabled });
+  }
+  return rows;
+}
+
+const engineRows = computed<EngineRow[]>(
+  () => parseEngineRows(storedValue.value) ?? parseEngineRows(effective.value) ?? [],
+);
+
+function onEngineToggle(id: string, enabled: boolean): void {
+  onEngines(engineRows.value.map((row) => (row.id === id ? { ...row, enabled } : { ...row })));
+}
+
+function onEngineMove(index: number, direction: -1 | 1): void {
+  const target = index + direction;
+  if (target < 0 || target >= engineRows.value.length) return;
+  const rows = engineRows.value.map((row) => ({ ...row }));
+  const [moved] = rows.splice(index, 1);
+  rows.splice(target, 0, moved);
+  onEngines(rows);
+}
+
+function onEngines(rows: EngineRow[]): void {
+  if (controlDisabled.value) return;
+  props.form.setField(props.def.path, rows);
+}
 
 function onText(value: unknown): void {
   if (controlDisabled.value) return;
@@ -167,6 +212,55 @@ function onSelect(value: unknown): void {
       @update:model-value="onNumber"
       @update:invalid="onNumberInvalid"
     />
+    <div
+      v-else-if="props.def.control === 'engines'"
+      :data-profile-input="props.def.path"
+      role="group"
+      :aria-label="props.def.label"
+      class="flex min-w-0 flex-col gap-2"
+    >
+      <div
+        v-for="(row, index) in engineRows"
+        :key="row.id"
+        :data-compression-engine="row.id"
+        class="flex min-h-11 min-w-0 flex-wrap items-center gap-2"
+      >
+        <USwitch
+          :id="`${controlId}-${row.id}`"
+          :model-value="row.enabled"
+          :aria-label="`${row.id} engine`"
+          :disabled="controlDisabled"
+          @update:model-value="(value) => onEngineToggle(row.id, Boolean(value))"
+        />
+        <span class="min-w-16 flex-1 text-sm font-medium capitalize text-highlighted">
+          {{ row.id }}
+        </span>
+        <span class="text-xs text-muted">{{ row.enabled ? 'Enabled' : 'Disabled' }}</span>
+        <UButton
+          type="button"
+          size="xs"
+          color="neutral"
+          variant="outline"
+          class="min-h-11"
+          label="Up"
+          :disabled="controlDisabled || index === 0"
+          @click="onEngineMove(index, -1)"
+        />
+        <UButton
+          type="button"
+          size="xs"
+          color="neutral"
+          variant="outline"
+          class="min-h-11"
+          label="Down"
+          :disabled="controlDisabled || index === engineRows.length - 1"
+          @click="onEngineMove(index, 1)"
+        />
+      </div>
+      <p v-if="engineRows.length === 0" class="m-0 text-sm text-muted">
+        No engines configured.
+      </p>
+    </div>
     <div
       v-else-if="props.def.control === 'boolean'"
       class="flex min-h-11 items-center gap-2"

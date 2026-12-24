@@ -9,6 +9,7 @@ import (
 )
 
 var skipDocDirs = map[string]bool{
+	".venv":          true,
 	".git":           true,
 	"node_modules":   true,
 	".gotmp":         true,

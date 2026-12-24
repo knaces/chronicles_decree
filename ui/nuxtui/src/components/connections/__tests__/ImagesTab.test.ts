@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { enableAutoUnmount } from '@vue/test-utils';
 import USelect from '@nuxt/ui/components/Select.vue';
+import ConfigField from '@/components/config-form/ConfigField.vue';
 import { useDraftsStore } from '@/stores';
 import type { ProfileConfigResponse } from '@/contracts/wire.generated';
 
@@ -112,6 +113,13 @@ function field(app: ReturnType<typeof mountProfileComponent>['app'], path: strin
   return app.find(`[data-profile-field="${path}"]`);
 }
 
+function profileFieldComponent(
+  app: ReturnType<typeof mountProfileComponent>['app'],
+  path: string,
+) {
+  return app.findAllComponents(ConfigField).find((component) => component.props('path') === path);
+}
+
 async function clickSave(app: ReturnType<typeof mountProfileComponent>['app']): Promise<void> {
   await app.find('[data-footer-save]').trigger('click');
   await settleProfile();
@@ -192,6 +200,16 @@ describe('ImagesTab', () => {
     expect(field(app, 'prompting.image.focus').find('[data-profile-effective]').text()).toContain(
       'npc',
     );
+
+    // Shared settings chrome + compact inline rows for simple leaves (like
+    // Settings > Scroll/Compression and Queue); textarea leaves stay stacked.
+    const panel = app.find('[data-profile-body]');
+    expect(panel.classes()).toContain('gap-4');
+    expect(panel.classes()).not.toContain('gap-6');
+    expect(profileFieldComponent(app, 'image.width')?.props('inline')).toBe(true);
+    expect(profileFieldComponent(app, 'image.cfg')?.props('inline')).toBe(true);
+    expect(profileFieldComponent(app, 'prompting.image.focus')?.props('inline')).toBe(true);
+    expect(profileFieldComponent(app, 'prompting.image.style')?.props('inline')).toBe(false);
   });
 
   it('edits image cfg decimal + focus/instructions and saves the exact nested patch', async () => {

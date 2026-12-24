@@ -22,6 +22,19 @@ import { cloneValue, isRecord, jsonEqual } from '@/stores/helpers';
 import { entityDisplayName } from '@/shared/entities';
 import { errorMessage } from '@/shared/errors';
 
+// --- Long text boxes --------------------------------------------------------
+
+/**
+ * Shared autosize for prose fields. `field-sizing-content` also sizes boxes in
+ * hidden tabs, which the component's scroll-height measurement reads as zero;
+ * `max-h-96` caps growth, after which the box scrolls.
+ */
+export const LONG_TEXT_PROPS = {
+  autoresize: true,
+  maxrows: 16,
+  ui: { base: 'field-sizing-content min-h-20 max-h-96' },
+} as const;
+
 // --- Surface context -------------------------------------------------------
 
 /** Resolve the entity id carried by a `library.editor` surface context. */

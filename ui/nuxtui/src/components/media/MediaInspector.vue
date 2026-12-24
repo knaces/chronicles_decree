@@ -9,7 +9,8 @@
 // awaits resync with a reloading indicator, keeps the dialog open with inline
 // failure, adopts the server snapshot, and discards local drafts (clean
 // watcher snapshots adopt server changes; dirty drafts hold and mark stale).
-// Close comes from the shared DialogContainer frame/overlay dismissal. Bound
+// Overlay Close comes from DialogContainer; window Close comes from the page
+// frame. Bound
 // to the media store in the root host or to the pinned popout context.
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
@@ -19,8 +20,7 @@ import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
-import DialogContainer from '@/components/container/DialogContainer.vue';
-import WindowDockButton from '@/components/container/WindowDockButton.vue';
+import MediaSurfaceFrame from './MediaSurfaceFrame.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import { useMediaDialogFrame } from '@/composables/use-media-dialog-frame';
@@ -78,7 +78,7 @@ const storeTarget = computed(() => {
   return target !== null && target.chatId === resolvedChatId.value ? target : null;
 });
 const storeManaged = computed(() => storeTarget.value !== null);
-const { open, chromeDock, closeSurface, onOpenChange } = useMediaDialogFrame({
+const { open, windowHost, closeSurface, onOpenChange } = useMediaDialogFrame({
   storeManaged,
   closeStoreDialog: () => media.closeInspector(),
 });
@@ -575,11 +575,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <DialogContainer mode="modal" :open="open" title="Image inspector" @update:open="onOpenChange">
-    <template v-if="chromeDock" #actions>
-      <WindowDockButton :dock="chromeDock" />
-    </template>
-    <template #body>
+  <MediaSurfaceFrame
+    title="Image inspector"
+    :window-host="windowHost"
+    :open="open"
+    @update:open="onOpenChange"
+  >
+    <template #default>
       <div data-media-inspector class="flex min-w-0 flex-col gap-4 p-3">
         <UAlert
           v-if="imageActive || writeBusy"
@@ -1031,7 +1033,7 @@ onBeforeUnmount(() => {
         </template>
       </div>
     </template>
-  </DialogContainer>
+  </MediaSurfaceFrame>
 
   <ConfirmDialog
     :open="confirmOpen"

@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
+import UFormField from '@nuxt/ui/components/FormField.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { errorMessage } from '@/shared/errors';
 import { normalizeAdvancedProfileJson } from '@/stores';
@@ -103,37 +104,32 @@ onBeforeUnmount(() => {
           data-profile-advanced-toggle
           type="button"
           label="Advanced JSON"
-          :aria-expanded="open"
-          color="neutral"
+          :color="errorText ? 'error' : 'neutral'"
           variant="outline"
           size="sm"
         />
       </template>
       <template #content>
-        <div class="flex min-w-0 flex-col gap-1.5 pt-2">
-          <p class="m-0 text-xs text-muted">
-            Edit this tab's stored profile leaves as raw JSON. Unknown or foreign paths are rejected.
-          </p>
+        <UFormField
+          label="Advanced profile JSON"
+          description="Edit this tab's stored profile leaves as raw JSON. Unknown or foreign paths are rejected."
+          :error="errorText || undefined"
+          class="min-w-0 pt-2"
+        >
           <UTextarea
             data-profile-advanced-json
             :model-value="text"
             :rows="10"
-            aria-label="Advanced profile JSON"
             placeholder="{}"
             spellcheck="false"
             :disabled="props.form.saving"
             class="w-full font-mono text-meta"
             @update:model-value="onInput"
           />
-          <p
-            v-if="errorText"
-            data-profile-advanced-error
-            role="alert"
-            class="m-0 text-xs text-error"
-          >
-            {{ errorText }}
-          </p>
-        </div>
+          <template v-if="errorText" #error>
+            <p data-profile-advanced-error role="alert" class="m-0 text-xs wrap-anywhere">{{ errorText }}</p>
+          </template>
+        </UFormField>
       </template>
     </UCollapsible>
   </div>

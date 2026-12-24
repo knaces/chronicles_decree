@@ -101,12 +101,29 @@ if [ "$binary_version" != "$version" ]; then
 fi
 
 render_unit() {
+  # Escape characters with special meaning in a sed replacement. In
+  # particular, an ampersand expands to the entire match and backslash can
+  # introduce replacement escapes. The delimiter and line breaks are rejected
+  # during validation above.
+  sed_replacement() {
+    local value="$1"
+    value="${value//\\/\\\\}"
+    value="${value//&/\\&}"
+    value="${value//|/\\|}"
+    printf '%s' "$value"
+  }
+  local install_replacement data_replacement user_replacement group_replacement env_replacement
+  install_replacement="$(sed_replacement "$install_dir")"
+  data_replacement="$(sed_replacement "$data_dir")"
+  user_replacement="$(sed_replacement "$service_user")"
+  group_replacement="$(sed_replacement "$service_group")"
+  env_replacement="$(sed_replacement "$env_file")"
   sed \
-    -e "s|@INSTALL_DIR@|$install_dir|g" \
-    -e "s|@DATA_DIR@|$data_dir|g" \
-    -e "s|@USER@|$service_user|g" \
-    -e "s|@GROUP@|$service_group|g" \
-    -e "s|@ENV_FILE@|$env_file|g" \
+    -e "s|@INSTALL_DIR@|$install_replacement|g" \
+    -e "s|@DATA_DIR@|$data_replacement|g" \
+    -e "s|@USER@|$user_replacement|g" \
+    -e "s|@GROUP@|$group_replacement|g" \
+    -e "s|@ENV_FILE@|$env_replacement|g" \
     "$script_dir/$unit_name"
 }
 

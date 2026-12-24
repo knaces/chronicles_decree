@@ -320,6 +320,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 	})
 	chatOpts := chatHooks(universes, prov, promptbookMgr, lorebooks, profile, m.defs)
 	var partyMgr *party.Manager
+	chatOpts.GreetingRoster = func(ctx context.Context, tx storage.Tx) (scroll.PartyRoster, error) {
+		return partyMgr.PromptRoster(ctx, tx)
+	}
 	chatOpts.InitChat = append(chatOpts.InitChat, func(ctx context.Context, tx storage.Tx) error {
 		return partyMgr.InitTx(ctx, tx)
 	})

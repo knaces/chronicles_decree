@@ -9,6 +9,7 @@ import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import DialogContainer from '@/components/container/DialogContainer.vue';
+import ContainerFooter from '@/components/container/ContainerFooter.vue';
 import { icons } from '@/design/icons';
 
 const props = withDefaults(
@@ -94,7 +95,7 @@ function confirm(): void {
       </div>
     </template>
     <template #footer>
-      <div class="flex flex-wrap justify-end gap-2 border-t border-default p-2">
+      <ContainerFooter>
         <UButton
           data-confirm-dialog-cancel
           :label="cancelLabel"
@@ -121,7 +122,7 @@ function confirm(): void {
             />
           </span>
         </UButton>
-      </div>
+      </ContainerFooter>
     </template>
   </DialogContainer>
 </template>

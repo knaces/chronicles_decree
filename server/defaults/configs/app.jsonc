@@ -89,6 +89,20 @@
               },
               "drop_consecutive": { "type": "boolean" }
             }
+          },
+          "browser": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rate": { "type": "number", "minimum": 0.1, "maximum": 0.95 },
+              "quantize": { "type": "string", "enum": ["auto", "int8", "fp16"] },
+              "model": { "type": "string", "enum": ["auto", "base", "large"] },
+              "force_tokens": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "drop_consecutive": { "type": "boolean" }
+            }
           }
         }
       },
@@ -150,6 +164,13 @@
         "quantize": "auto",
         "timeout_secs": 60,
         "max_per_scan": 4,
+        "force_tokens": ["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they"],
+        "drop_consecutive": true
+      },
+      "browser": {
+        "rate": 0.65,
+        "quantize": "auto",
+        "model": "auto",
         "force_tokens": ["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they"],
         "drop_consecutive": true
       }

@@ -1,0 +1,29 @@
+<script setup lang="ts">
+import DialogContainer from '@/components/container/DialogContainer.vue';
+import WindowChromeFrame from '@/components/container/WindowChromeFrame.vue';
+
+defineProps<{
+  title: string;
+  windowHost: boolean;
+  open: boolean;
+  fullscreen?: boolean;
+}>();
+
+const emit = defineEmits<{ 'update:open': [value: boolean] }>();
+</script>
+
+<template>
+  <WindowChromeFrame v-if="windowHost" :title="title">
+    <template #body><slot /></template>
+  </WindowChromeFrame>
+  <DialogContainer
+    v-else
+    mode="modal"
+    :fullscreen="fullscreen"
+    :open="open"
+    :title="title"
+    @update:open="emit('update:open', $event)"
+  >
+    <template #body><slot /></template>
+  </DialogContainer>
+</template>

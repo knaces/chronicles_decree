@@ -24,8 +24,10 @@ import type {
   PaneDescriptor,
   SurfaceTab,
   TopBarMenuItem,
+  TopBarNavItem,
 } from '@/components/container/types';
 import { icons } from '@/design/icons';
+import ThemeToggle from '@/components/shell/ThemeToggle.vue';
 import GalleryPane from './GalleryPane.vue';
 import GallerySection from './GallerySection.vue';
 
@@ -59,36 +61,19 @@ const semanticBadges = [
 
 // --- AppTopBar ---------------------------------------------------------------
 
-const lastMenuAction = ref('None');
-
-function noteMenuAction(label: string): void {
-  lastMenuAction.value = label;
-}
-
-const topBarMenuItems: TopBarMenuItem[] = [
-  { type: 'label', label: 'Destinations' },
-  { label: 'Chats', onSelect: () => noteMenuAction('Chats') },
-  { label: 'Library', icon: icons.search, onSelect: () => noteMenuAction('Library') },
-  { label: 'Connections', icon: icons.settings, onSelect: () => noteMenuAction('Connections') },
-  { type: 'separator' },
-  { label: 'New chat', icon: icons.plus, onSelect: () => noteMenuAction('New chat') },
-  {
-    label: 'Help and shortcuts',
-    icon: icons.circleHelp,
-    children: [
-      {
-        label: 'Keyboard shortcuts',
-        icon: icons.command,
-        onSelect: () => noteMenuAction('Keyboard shortcuts'),
-      },
-      {
-        label: 'Restore windows',
-        icon: icons.refreshCw,
-        onSelect: () => noteMenuAction('Restore windows'),
-      },
-    ],
-  },
+const topBarNavItems: TopBarNavItem[] = [
+  { id: 'chats', label: 'Chats', path: '/', active: true },
+  { id: 'library', label: 'Library', path: '/library', active: false },
+  { id: 'connections', label: 'Connections', path: '/connections', active: false },
+  { id: 'settings', label: 'Settings', path: '/settings', active: false },
 ];
+
+const topBarMobileMenuItems: TopBarMenuItem[] = topBarNavItems.map((item) => ({
+  label: item.label,
+  to: item.path,
+  active: item.active,
+  ...(item.active ? ({ 'aria-current': 'page' as const } satisfies TopBarMenuItem) : {}),
+}));
 
 // --- AppContainer variants ---------------------------------------------------
 
@@ -158,8 +143,8 @@ const standaloneDragOpen = ref(false);
 // --- SplitPaneLayout ---------------------------------------------------------
 
 const twoPanes = ref<PaneDescriptor[]>([
-  { id: 'characters', title: 'Characters', minWidth: 140, maxWidth: 360 },
-  { id: 'detail', title: 'Detail', minWidth: 140, maxWidth: 360 },
+  { id: 'characters', title: 'Characters', minWidth: 140, maxWidth: 360, collapsed: false },
+  { id: 'detail', title: 'Detail', minWidth: 140, flex: true },
 ]);
 const twoWidths = ref<number[]>([200, 260]);
 
@@ -173,9 +158,9 @@ function onTwoCollapse(payload: { index: number; collapsed: boolean }): void {
 }
 
 const threePanes = ref<PaneDescriptor[]>([
-  { id: 'records', title: 'Records', minWidth: 140, maxWidth: 320 },
+  { id: 'records', title: 'Records', minWidth: 140, maxWidth: 320, collapsed: false },
   { id: 'editor', title: 'Editor', minWidth: 140, maxWidth: 360, collapsed: true },
-  { id: 'preview', title: 'Preview', minWidth: 140, maxWidth: 320 },
+  { id: 'preview', title: 'Preview', minWidth: 140, flex: true },
 ]);
 const threeWidths = ref<number[]>([170, 190, 170]);
 
@@ -354,26 +339,33 @@ const dirtyEditorNote = ref('');
       <GallerySection
         id="gallery-top-bar"
         title="AppTopBar"
-        hint="Brand, global menu dropdown placeholder, and status/profile clusters."
+        hint="Brand link, destination nav (inline at md+, hamburger dropdown below md), and theme/status/profile clusters."
       >
         <div class="overflow-hidden rounded-md border border-default">
-          <AppTopBar :menu-items="topBarMenuItems">
+          <AppTopBar
+            :nav-items="topBarNavItems"
+            :mobile-menu-items="topBarMobileMenuItems"
+            brand-to="/"
+          >
+            <template #theme>
+              <ThemeToggle />
+            </template>
             <template #status>
               <UBadge label="Online" color="success" variant="subtle" size="sm" />
             </template>
             <template #profile>
               <UButton
                 :icon="icons.user"
-                label="admin"
                 color="neutral"
-                variant="ghost"
-                size="sm"
-                class="min-h-11"
+                variant="outline"
+                square
+                class="min-h-11 min-w-11"
+                aria-label="Profile menu"
+                data-profile-trigger
               />
             </template>
           </AppTopBar>
         </div>
-        <p class="text-meta text-muted">Last menu selection: {{ lastMenuAction }}</p>
       </GallerySection>
 
       <GallerySection
@@ -516,7 +508,7 @@ const dirtyEditorNote = ref('');
       <GallerySection
         id="gallery-panels"
         title="PanelRegion"
-        hint="Expanded inline tabs, overflow menu for more than three tabs, collapsed zero width, and popped placeholder tile."
+        hint="Expanded inline tabs, overflow menu for more than three tabs, collapsed hidden content, and popped placeholder tile."
       >
         <div class="grid gap-4 lg:grid-cols-2">
           <div
@@ -527,10 +519,8 @@ const dirtyEditorNote = ref('');
               side="left"
               :tabs="panelTwoTabs"
               :active-id="panelTwoActive"
-              :width="panelTwoWidth"
               :collapsed="panelTwoCollapsed"
               @update:active-id="panelTwoActive = $event"
-              @update:width="panelTwoWidth = $event"
               @toggle-collapse="panelTwoCollapsed = true"
             >
               <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-3">
@@ -538,8 +528,7 @@ const dirtyEditorNote = ref('');
                   {{ panelTwoActive === 'scene' ? 'Scene' : 'Cast' }} tab body
                 </p>
                 <p class="text-compact text-muted">
-                  Width {{ panelTwoWidth }}px. Drag the edge handle or collapse the panel from its
-                  header.
+                  The workspace owns panel sizing and collapse controls.
                 </p>
               </div>
             </PanelRegion>
@@ -547,7 +536,7 @@ const dirtyEditorNote = ref('');
               class="flex min-w-0 flex-1 items-center justify-center p-4 text-center text-compact text-muted"
             >
               <div v-if="panelTwoCollapsed" class="flex flex-col items-center gap-2">
-                <span>Collapsed state: body hidden at width 0.</span>
+                <span>Collapsed state: body hidden.</span>
                 <UButton
                   label="Expand sample"
                   color="neutral"
@@ -569,14 +558,12 @@ const dirtyEditorNote = ref('');
               side="right"
               :tabs="panelOverflowTabs"
               :active-id="panelOverflowActive"
-              :width="panelOverflowWidth"
               @update:active-id="panelOverflowActive = $event"
-              @update:width="panelOverflowWidth = $event"
             >
               <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-3">
                 <p class="text-control text-highlighted">{{ overflowActiveLabel }} tab body</p>
                 <p class="text-compact text-muted">
-                  Four tabs collapse into the overflow menu. Width {{ panelOverflowWidth }}px.
+                  Four tabs collapse into the overflow menu as space narrows.
                 </p>
               </div>
             </PanelRegion>
@@ -593,11 +580,10 @@ const dirtyEditorNote = ref('');
               side="left"
               :tabs="panelTwoTabs"
               :active-id="panelTwoActive"
-              :width="panelTwoWidth"
               collapsed
             />
             <p class="min-w-0 text-compact text-muted">
-              Collapsed state: the region renders a zero-width strip and hides its body.
+              Collapsed state: the region hides its body; the splitter owns the rail.
             </p>
           </div>
 
@@ -609,7 +595,6 @@ const dirtyEditorNote = ref('');
               side="right"
               :tabs="panelTwoTabs"
               :active-id="panelTwoActive"
-              :width="panelTwoWidth"
               popped
               @focus="panelPoppedNote = 'Focus requested for the popped panel.'"
               @dock="panelPoppedNote = 'Dock requested; the panel returns inline.'"
@@ -869,6 +854,7 @@ const dirtyEditorNote = ref('');
               >
                 <template #pane-0="{ pane, collapse }">
                   <GalleryPane
+                    :collapsible="!pane.flex"
                     :title="pane.title ?? 'Pane 1'"
                     body="List of characters in this chat."
                     @collapse="collapse()"
@@ -876,6 +862,7 @@ const dirtyEditorNote = ref('');
                 </template>
                 <template #pane-1="{ pane, collapse }">
                   <GalleryPane
+                    :collapsible="!pane.flex"
                     :title="pane.title ?? 'Pane 2'"
                     body="Detail editor for the selected record."
                     @collapse="collapse()"
@@ -896,6 +883,7 @@ const dirtyEditorNote = ref('');
               >
                 <template #pane-0="{ pane, collapse }">
                   <GalleryPane
+                    :collapsible="!pane.flex"
                     :title="pane.title ?? 'Pane 1'"
                     body="Records list."
                     @collapse="collapse()"
@@ -903,6 +891,7 @@ const dirtyEditorNote = ref('');
                 </template>
                 <template #pane-2="{ pane, collapse }">
                   <GalleryPane
+                    :collapsible="!pane.flex"
                     :title="pane.title ?? 'Pane 3'"
                     body="Preview and metadata."
                     @collapse="collapse()"

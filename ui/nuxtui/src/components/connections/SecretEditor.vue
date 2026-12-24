@@ -8,6 +8,7 @@
 import { computed, watch } from 'vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import EntityEditorShell from '@/components/library/editors/EntityEditorShell.vue';
 import type { SurfaceContext } from '@/surfaces/types';
@@ -258,67 +259,78 @@ const deleteMessage = computed(() => {
         class="flex min-w-0 flex-col gap-3"
       >
         <form class="flex min-w-0 flex-col gap-3" novalidate @submit.prevent="handleSave">
-          <UFormField label="Name" name="name" required>
-            <UInput
-              data-secret-name
-              :model-value="value.name"
-              :readonly="!creating"
-              :aria-readonly="!creating ? 'true' : undefined"
-              placeholder="Secret name"
-              class="w-full"
-              @update:model-value="setName"
-            />
-          </UFormField>
-          <p
-            v-if="fieldError('name')"
-            data-secret-field-error="name"
-            class="text-xs text-error"
-            role="alert"
+          <UCard
+            as="section"
+            class="min-w-0 shrink-0"
+            :ui="{ header: 'px-3 py-2 sm:px-4', body: 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' }"
           >
-            {{ fieldError('name') }}
-          </p>
+            <template #header>
+              <h3 class="m-0 text-sm font-semibold text-highlighted">Secret details</h3>
+            </template>
+            <UFormField label="Name" name="name" required
+              :error="fieldError('name') || undefined">
+              <UInput
+                data-secret-name
+                :model-value="value.name"
+                :readonly="!creating"
+                :aria-readonly="!creating ? 'true' : undefined"
+                placeholder="Secret name"
+                class="w-full"
+                @update:model-value="setName"
+              />
+              <template #error v-if="fieldError('name')">
+                <p
+                  data-secret-field-error="name"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('name') }}
+                </p>
+              </template>
+            </UFormField>
+            <UFormField
+              label="Account"
+              name="account"
+              help="Optional account metadata sent explicitly with the secret; blank lets the server normalize it."
+            >
+              <UInput
+                data-secret-account
+                :model-value="value.account"
+                placeholder="Account"
+                class="w-full"
+                @update:model-value="setAccount"
+              />
+            </UFormField>
 
-          <UFormField
-            label="Account"
-            name="account"
-            help="Optional account metadata sent explicitly with the secret; blank lets the server normalize it."
-          >
-            <UInput
-              data-secret-account
-              :model-value="value.account"
-              placeholder="Account"
-              class="w-full"
-              @update:model-value="setAccount"
-            />
-          </UFormField>
-
-          <UFormField
-            label="Secret value"
-            name="value"
-            required
-            help="Write-only: the stored value is never displayed. Enter a new value to create or replace this secret."
-          >
-            <UInput
-              data-secret-value
-              type="password"
-              autocomplete="new-password"
-              :model-value="value.value"
-              placeholder="Enter secret value"
-              class="w-full"
-              @update:model-value="setValue"
-            />
-          </UFormField>
-          <p data-secret-write-only class="text-xs text-muted">
-            Secret values are write-only. They are sent once and never returned by the server or listed here.
-          </p>
-          <p
-            v-if="fieldError('value')"
-            data-secret-field-error="value"
-            class="text-xs text-error"
-            role="alert"
-          >
-            {{ fieldError('value') }}
-          </p>
+            <UFormField
+              label="Secret value"
+              name="value"
+              required
+              help="Write-only: the stored value is never displayed. Enter a new value to create or replace this secret."
+              :error="fieldError('value') || undefined">
+              <UInput
+                data-secret-value
+                type="password"
+                autocomplete="new-password"
+                :model-value="value.value"
+                placeholder="Enter secret value"
+                class="w-full"
+                @update:model-value="setValue"
+              />
+              <template #error v-if="fieldError('value')">
+                <p
+                  data-secret-field-error="value"
+                  class="m-0 text-xs text-error"
+                  role="alert"
+                >
+                  {{ fieldError('value') }}
+                </p>
+              </template>
+            </UFormField>
+            <p data-secret-write-only class="text-xs text-muted">
+              Secret values are write-only. They are sent once and never returned by the server or listed here.
+            </p>
+            </UCard>
         </form>
       </div>
     </template>

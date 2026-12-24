@@ -11,6 +11,7 @@ import {
   filterApis,
   filterConnections,
   CONNECTION_NEW_ENTITY_IDS,
+  DEFAULT_MAX_CONCURRENCY,
   connectionNewEntityId,
   emptySecretDraft,
   secretDraftFromEntity,
@@ -114,7 +115,7 @@ describe('draft factories and converters', () => {
       endpoint_mode: 'api',
       auth_mode: 'bearer',
       fixed_port: null,
-      max_concurrency: null,
+      max_concurrency: DEFAULT_MAX_CONCURRENCY,
       extra_headers: {},
     });
     const draft = apiDraftFromEntity(api({ fixed_port: 5001 }));
@@ -139,7 +140,7 @@ describe('draft factories and converters', () => {
     expect(emptyConnectionDraft()).toMatchObject({
       type: 'chat',
       context_size: null,
-      max_concurrency: null,
+      max_concurrency: DEFAULT_MAX_CONCURRENCY,
       options: {},
       provider_config: {},
       scroll: {},
@@ -396,9 +397,10 @@ describe('validation', () => {
     expect(validateApiDraft(valid)).toEqual([]);
     const empty = emptyApiDraft();
     const emptyPaths = validateApiDraft(empty).map((issue) => issue.path);
-    expect(emptyPaths).toEqual(
-      expect.arrayContaining(['name', 'base_url', 'max_concurrency']),
-    );
+    expect(emptyPaths).toEqual(expect.arrayContaining(['name', 'base_url']));
+    // Creation drafts carry the shared max_concurrency default, so an
+    // untouched empty draft is not flagged for it (explicit null/0 still is).
+    expect(emptyPaths).not.toContain('max_concurrency');
     expect(validateApiDraft({ ...valid, protocol: 'bogus' }).map((i) => i.path)).toEqual(['protocol']);
     expect(validateApiDraft({ ...valid, endpoint_mode: 'bogus' }).map((i) => i.path)).toEqual([
       'endpoint_mode',
@@ -453,15 +455,13 @@ describe('validation', () => {
   it('validates connection drafts including api binding, tokenizer, numbers, and maps', () => {
     const valid = connectionDraftFromEntity(connection());
     expect(validateConnectionDraft(valid)).toEqual([]);
-    expect(validateConnectionDraft(emptyConnectionDraft()).map((i) => i.path)).toEqual(
-      expect.arrayContaining([
-        'name',
-        'api_id',
-        'model',
-        'context_size',
-        'max_concurrency',
-      ]),
+    const emptyConnectionPaths = validateConnectionDraft(emptyConnectionDraft()).map(
+      (i) => i.path,
     );
+    expect(emptyConnectionPaths).toEqual(
+      expect.arrayContaining(['name', 'api_id', 'model', 'context_size']),
+    );
+    expect(emptyConnectionPaths).not.toContain('max_concurrency');
     const apis = [{ id: 'api1' }];
     expect(validateConnectionDraft(valid, { apis })).toEqual([]);
     expect(
@@ -561,8 +561,19 @@ describe('display helpers', () => {
     expect(connectionOptionLabel({ id: 'id-only' })).toBe('id-only');
     expect(connectionOptionLabel(null)).toBe('');
     expect(connectionSummary(conn)).toBe(
-      'Test Connection - chat - gpt-4o-mini - 8192 ctx - tokenizer cl100k_base',
+      'Test Connection - chat - gpt-4o-mini - 8192 ctx - tokenizer cl100k_base - effective concurrency 2',
     );
+    // Effective concurrency is the min of the linked API cap and the
+    // connection cap; with no positive cap on either side it is omitted.
+    expect(connectionSummary({ ...conn, api_max_concurrency: 4 })).toContain(
+      'effective concurrency 2',
+    );
+    expect(connectionSummary({ ...conn, max_concurrency: 10, api_max_concurrency: 4 })).toContain(
+      'effective concurrency 4',
+    );
+    expect(
+      connectionSummary({ name: 'No cap', max_concurrency: 0, api_max_concurrency: 0 }),
+    ).not.toContain('concurrency');
     expect(connectionSummary(null)).toBe('');
   });
 });

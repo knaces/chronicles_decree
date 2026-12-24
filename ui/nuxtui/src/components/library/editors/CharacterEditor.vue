@@ -8,6 +8,7 @@
 import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
@@ -35,6 +36,7 @@ import { useConfirmDelete } from '@/composables/use-confirm-delete';
 import type { SurfaceContext } from '@/surfaces/types';
 import type { SurfaceTab } from '@/components/container/types';
 import {
+  LONG_TEXT_PROPS,
   adoptCharacterSheet,
   buildCharacterUpdateBody,
   characterDraftValueFromSheet,
@@ -437,10 +439,12 @@ function requestDelete(): void {
         class="flex min-w-0 flex-col gap-4"
       >
         <!-- Overview -->
-        <section
+        <UCard
+          as="section"
           v-show="activeTab === 'overview'"
           data-character-tab="overview"
           class="flex min-w-0 flex-col gap-3"
+          :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         >
           <UFormField label="Display name" name="name" required>
             <UInput
@@ -448,7 +452,7 @@ function requestDelete(): void {
               :model-value="value.name"
               
               placeholder="Display name"
-              class="w-full sm:w-96"
+              class="w-full max-w-96"
               @update:model-value="setName"
             />
           </UFormField>
@@ -487,7 +491,7 @@ function requestDelete(): void {
                 data-character-created-by
                 :model-value="value.created_by"
                 
-                class="w-full sm:w-48"
+                class="w-full max-w-48"
                 @update:model-value="setCreatedBy"
               />
             </UFormField>
@@ -496,7 +500,7 @@ function requestDelete(): void {
                 data-character-version
                 :model-value="value.version"
                 
-                class="w-full sm:w-36"
+                class="w-full max-w-36"
                 @update:model-value="setVersion"
               />
             </UFormField>
@@ -520,7 +524,7 @@ function requestDelete(): void {
               @update:model-value="setTags"
             />
           </UFormField>
-        </section>
+        </UCard>
 
         <!-- Sheet -->
         <section
@@ -604,8 +608,8 @@ function requestDelete(): void {
                 data-character-personality
                 :model-value="value.data.personality ?? ''"
                 :rows="3"
-                
-                class="w-full sm:w-80"
+                v-bind="LONG_TEXT_PROPS"
+                class="w-full max-w-80"
                 @update:model-value="setOptionalDataText('personality', $event)"
               />
             </UFormField>
@@ -618,8 +622,8 @@ function requestDelete(): void {
                 data-character-example
                 :model-value="value.data.example ?? ''"
                 :rows="3"
-                
-                class="w-full sm:w-80"
+                v-bind="LONG_TEXT_PROPS"
+                class="w-full max-w-80"
                 @update:model-value="setOptionalDataText('example', $event)"
               />
             </UFormField>
@@ -658,10 +662,12 @@ function requestDelete(): void {
         </section>
 
         <!-- Advanced -->
-        <section
+        <UCard
+          as="section"
           v-show="activeTab === 'advanced'"
           data-character-tab="advanced"
           class="flex min-w-0 flex-col gap-3"
+          :ui="{ body: 'flex min-w-0 flex-col gap-3' }"
         >
           <h3 class="text-sm font-semibold text-highlighted">Advanced JSON</h3>
           <p class="text-xs text-muted">
@@ -693,7 +699,7 @@ function requestDelete(): void {
             Export and delete use the current baseline revision CAS from the Library header overflow
             and footer actions.
           </p>
-        </section>
+        </UCard>
       </div>
     </template>
   </EntityEditorShell>

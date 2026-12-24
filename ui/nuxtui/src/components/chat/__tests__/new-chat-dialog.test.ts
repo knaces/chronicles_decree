@@ -225,4 +225,54 @@ describe('NewChatDialog', () => {
     expect(state.creating).toBe(false);
     expect(app.text()).toContain('Chat created, but opening it failed.');
   });
+
+  it('preselects the first scenario, shows its note and full greeting, and keeps an explicit none', async () => {
+    const long = `${'A long opening line. '.repeat(10)}The very end.`;
+    const card = mocks.collections.universes[0];
+    const original = card.data;
+    card.data = {
+      scenarios: [{ name: 'night', note: 'Set after dark.', greetings: [long, 'Short.'] }],
+    };
+    try {
+      const { app } = mountDialog();
+      await flushPromises();
+      const state = dialogState(app);
+      state.selectedUniverseId = 'u1';
+      await flushPromises();
+      expect(state.scenarioValue).toBe('night');
+      expect(app.find('[data-new-chat-scenario-note]').text()).toBe('Set after dark.');
+      expect(app.find('[data-new-chat-greeting]').text()).toBe(long);
+      state.greetingIndex = 1;
+      await nextTick();
+      expect(app.find('[data-new-chat-greeting]').text()).toBe('Short.');
+
+      state.pickScenario('__no_scenario__');
+      await nextTick();
+      card.data = { scenarios: [...card.data.scenarios, { name: 'day' }] };
+      await flushPromises();
+      expect(state.scenarioValue).toBe('__no_scenario__');
+      expect(app.find('[data-new-chat-greeting]').exists()).toBe(false);
+    } finally {
+      card.data = original;
+    }
+  });
+
+  it('preselects once card data that loads after the selection arrives', async () => {
+    const card = mocks.collections.universes[0];
+    const original = card.data;
+    card.data = null;
+    try {
+      const { app } = mountDialog();
+      await flushPromises();
+      const state = dialogState(app);
+      state.selectedUniverseId = 'u1';
+      await flushPromises();
+      expect(state.scenarioValue).toBe('__no_scenario__');
+      card.data = original;
+      await flushPromises();
+      expect(state.scenarioValue).toBe('night');
+    } finally {
+      card.data = original;
+    }
+  });
 });

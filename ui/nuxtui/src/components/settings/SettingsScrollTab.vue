@@ -7,7 +7,10 @@ import { computed } from 'vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
+import { isSimpleConfigControl } from '@/components/config-form/config-form-helpers';
 import FormFooter from '@/components/container/FormFooter.vue';
+import SettingsSectionCard from './SettingsSectionCard.vue';
+import SettingsTabPanel from './SettingsTabPanel.vue';
 import { SCROLL_SETTING_SECTIONS, profileSectionGroups } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
 import { BUDGET_SHARE_PATHS } from '@/stores';
@@ -42,22 +45,15 @@ function isSharePath(path: string): boolean {
     @refresh="form.refresh()"
     @retry="form.retryLoad()"
   >
-    <div
-      data-profile-body
-      class="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-3 sm:p-4"
-    >
-      <section
+    <SettingsTabPanel data-profile-body>
+      <SettingsSectionCard
         v-for="(group, index) in groups"
         :key="group.section"
+        :title="group.section"
+        :heading-id="`scroll-section-${index}`"
         :aria-labelledby="`scroll-section-${index}`"
-        class="flex min-w-0 flex-col gap-3"
+        form
       >
-        <h2
-          :id="`scroll-section-${index}`"
-          class="m-0 text-base font-semibold text-highlighted"
-        >
-          {{ group.section }}
-        </h2>
         <p
           v-if="group.section === 'Budget shares' && sharesDisabled"
           data-scroll-shares-hint
@@ -73,6 +69,7 @@ function isSharePath(path: string): boolean {
           :path="def.path"
           :label="def.label"
           :help="def.help"
+          :inline="isSimpleConfigControl(def.control)"
           :disabled="isSharePath(def.path) && sharesDisabled"
           @reset="form.resetField(def.path)"
         >
@@ -84,21 +81,22 @@ function isSharePath(path: string): boolean {
             :disabled="isSharePath(def.path) && sharesDisabled"
           />
         </ConfigField>
-      </section>
-    </div>
+      </SettingsSectionCard>
+    </SettingsTabPanel>
 
-    <FormFooter
-      class="sticky bottom-0 z-10 shrink-0"
-      :dirty="form.dirty"
-      :saving="form.saving"
-      :save-disabled="form.saveDisabled"
-      save-label="Save scroll settings"
-      :error="form.footerError"
-      :conflict="form.conflict"
-      @save="form.save()"
-      @cancel="form.cancel()"
-      @reload="form.reload()"
-      @overwrite="form.overwrite()"
-    />
+    <template #footer>
+      <FormFooter
+        :dirty="form.dirty"
+        :saving="form.saving"
+        :save-disabled="form.saveDisabled"
+        save-label="Save scroll settings"
+        :error="form.footerError"
+        :conflict="form.conflict"
+        @save="form.save()"
+        @cancel="form.cancel()"
+        @reload="form.reload()"
+        @overwrite="form.overwrite()"
+      />
+    </template>
   </ConfigFormShell>
 </template>

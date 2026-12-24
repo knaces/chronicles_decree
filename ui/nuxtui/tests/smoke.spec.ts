@@ -22,6 +22,7 @@ import {
   login,
   normalizeText,
   openChat,
+  openPanelTab,
   readMockState,
   releaseStream,
   resetMock,
@@ -236,6 +237,11 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   await login(page);
   await openChat(page, 'c1');
 
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const center = page.locator('[data-chat-center]');
+  const composer = page.getByRole('textbox', { name: 'Message text' });
+  await expect(composer).toBeVisible();
+
   // Left panel defaults to Party (seeded chat has LLM members).
   const leftPanel = page.locator('[data-panel-side="left"]');
   await expect(leftPanel.locator('[data-party-panel]')).toBeVisible();
@@ -245,6 +251,61 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   const rightPanel = page.locator('[data-panel-side="right"]');
   await expect(rightPanel.locator('[data-context-panel]')).toBeVisible();
   await expect(rightPanel.locator('[data-context-refresh]')).toBeVisible();
+
+  // The two rails leave the center's minimum width intact. The vendor
+  // separator exposes its public value range and controls the adjacent pane.
+  const leftSeparator = page.getByRole('separator', { name: 'Resize left panel' });
+  const rightSeparator = page.getByRole('separator', { name: 'Resize right panel' });
+  await expect(leftSeparator).toBeVisible();
+  await expect(rightSeparator).toBeVisible();
+  // Reka reports separator values as percentages of the complete splitter,
+  // while the adapter translates the keyboard step to 16px for the rail.
+  for (const separator of [leftSeparator, rightSeparator]) {
+    const min = Number(await separator.getAttribute('aria-valuemin'));
+    const max = Number(await separator.getAttribute('aria-valuemax'));
+    const now = Number(await separator.getAttribute('aria-valuenow'));
+    expect(min).toBeGreaterThanOrEqual(0);
+    expect(max).toBeLessThanOrEqual(100);
+    expect(now).toBeGreaterThanOrEqual(min);
+    expect(now).toBeLessThanOrEqual(max);
+    expect(max).toBeGreaterThan(min);
+  }
+  expect((await center.boundingBox())!.width).toBeGreaterThanOrEqual(320);
+
+  // Keyboard resize changes the requested rail width, while retaining a
+  // visible, stable center and composer. Collapse/expand restores that width.
+  await leftSeparator.focus();
+  const leftWidthBeforeResize = (await leftPanel.boundingBox())!.width;
+  await page.keyboard.press('ArrowRight');
+  await expect
+    .poll(async () => (await leftPanel.boundingBox())!.width)
+    .toBeGreaterThan(leftWidthBeforeResize + 8);
+  const leftWidthAfterResize = (await leftPanel.boundingBox())!.width;
+  expect(leftWidthAfterResize).toBeLessThanOrEqual(leftWidthBeforeResize + 24);
+  await expect(center).toBeVisible();
+  await expect(composer).toBeVisible();
+  const widthBeforeCollapse = (await leftPanel.boundingBox())!.width;
+  await leftPanel.getByRole('button', { name: 'Collapse panel' }).click();
+  await expect(leftPanel).toHaveAttribute('data-collapsed', 'true');
+  await expect(center).toBeVisible();
+  await expect(composer).toBeVisible();
+  await page.getByRole('button', { name: 'Expand left panel' }).click();
+  await expect(leftPanel).toHaveAttribute('data-collapsed', 'false');
+  await expect
+    .poll(async () => Math.abs((await leftPanel.boundingBox())!.width - widthBeforeCollapse))
+    .toBeLessThanOrEqual(2);
+  await expect(leftPanel.locator('[data-party-panel]')).toHaveCount(1);
+  await expect(rightPanel.locator('[data-context-panel]')).toHaveCount(1);
+  // Desktop pressure constrains both rails without saving the computed sizes.
+  const rightDesiredWidth = (await rightPanel.boundingBox())!.width;
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expect.poll(async () => (await center.boundingBox())!.width).toBeGreaterThanOrEqual(316);
+  await expect.poll(async () => (await leftPanel.boundingBox())!.width).toBeGreaterThanOrEqual(222);
+  await expect.poll(async () => (await rightPanel.boundingBox())!.width).toBeGreaterThanOrEqual(222);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(async () => Math.abs((await leftPanel.boundingBox())!.width - widthBeforeCollapse)).toBeLessThanOrEqual(2);
+  await expect.poll(async () => Math.abs((await rightPanel.boundingBox())!.width - rightDesiredWidth)).toBeLessThanOrEqual(2);
+
 
   // Pop the left panel out to a real browser window: compact panel chrome
   // keeps Pop out inside the More-tabs menu; the panel shows a placeholder
@@ -257,6 +318,12 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   await expect(popup).toHaveURL(/\/popout\/chat\.party/);
   await expect(popup.locator('[data-party-panel]')).toBeVisible();
   await expect(popup.locator('[data-party-member]')).toHaveCount(2);
+  await expect(page.locator('[data-party-panel]:visible')).toHaveCount(0);
+  await expect(popup.getByRole('main')).toHaveCount(1);
+  await expect(popup.getByRole('heading', { name: 'Party', level: 1 })).toBeVisible();
+  await expect(popup.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await expect(popup.locator('[data-window-dock]')).toBeVisible();
+  await expect(popup.getByRole('dialog')).toHaveCount(0);
   await expect(leftPanel.locator('[data-panel-popped]')).toBeVisible();
 
   // Listen for a focus regain on the popup; restoring the existing window calls
@@ -270,9 +337,10 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   });
   const pagesBeforeRestore = context.pages().length;
 
-  // Global menu -> Restore windows lists the open popout and focuses it.
-  await page.locator('[data-app-top-bar-brand-button]').click();
-  await page.getByRole('menuitem', { name: /Restore windows/ }).click();
+  // Command palette -> Restore windows lists the open popout and focuses it.
+  await page.keyboard.press('Control+K');
+  await page.getByLabel('Command palette search').fill('Restore windows');
+  await page.getByRole('option', { name: /Restore windows/ }).click();
   await expect(page.locator('[data-restore-windows]')).toBeVisible();
   const restoreRow = page.locator('[data-restore-surface="chat.party"]');
   await expect(restoreRow).toBeVisible();
@@ -288,7 +356,7 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
     .toBe(true);
   await expect(popup.locator('[data-party-panel]')).toBeVisible();
   expect(context.pages().length).toBe(pagesBeforeRestore);
-  await page.locator('[data-restore-close]').click();
+  await page.getByRole('dialog', { name: 'Restore windows' }).getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.locator('[data-restore-windows]')).toHaveCount(0);
 
   // Dock returns the surface to the main app and restores the panel body/state.
@@ -298,6 +366,16 @@ test('panels, popout + restore focus/content + dock, image flow', async ({ page,
   await expect(leftPanel.locator('[data-party-panel]')).toBeVisible();
   await expect(leftPanel.locator('[data-panel-popped]')).toHaveCount(0);
   await expect(leftPanel.locator('[data-party-member]')).toHaveCount(2);
+  await expect(page.locator('[data-party-panel]:visible')).toHaveCount(1);
+
+  // Chat settings uses a named slideover and a footer outside its body.
+  await page.locator('[data-chat-menu-trigger]').click();
+  await page.getByRole('menuitem', { name: 'Chat settings' }).click();
+  const chatSettings = page.getByRole('dialog', { name: 'Chat settings' });
+  await expect(chatSettings.getByRole('heading', { name: 'Chat settings' })).toBeVisible();
+  await expect(chatSettings.locator('[data-overlay-dialog-footer] [data-footer-save]')).toBeVisible();
+  await chatSettings.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(chatSettings).toBeHidden();
 
   // Timeline media card -> lightbox -> close.
   const log = page.getByRole('log', { name: 'Chat history' });
@@ -341,6 +419,25 @@ test('library editor save + guided launch (dialog focus trap/return)', async ({ 
   await page.goto('/library/universes');
   await expect(page.locator('[data-view="library"]')).toBeVisible();
   await expect(page.locator('[data-library-list]')).toBeVisible();
+  const split = page.locator('[data-view="library"] [data-split-pane-layout]').first();
+  const listPane = split.locator('[data-pane-id="list"]').first();
+  const separator = split.getByRole('separator').first();
+  const listWidth = () => listPane.evaluate((el) => el.getBoundingClientRect().width);
+  await expect(separator).toHaveAttribute('aria-orientation', 'vertical');
+  await expect.poll(listWidth).toBeGreaterThan(310);
+  await separator.focus();
+  await page.keyboard.press('Home');
+  await expect.poll(listWidth).toBeLessThan(290);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(listWidth).toBeGreaterThan(290);
+  const handle = (await separator.boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 100, handle.y + handle.height / 2, { steps: 3 });
+  await page.mouse.up();
+  await expect.poll(listWidth).toBeGreaterThan(330);
+  await page.setViewportSize({ width: 1000, height: 480 });
+  await expect.poll(listWidth).toBeGreaterThan(330);
   // Dialog open/close animations settle instantly under reduced motion so the
   // rendered contrast probe never reads a mid-animation opacity.
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -416,6 +513,44 @@ test('library editor save + guided launch (dialog focus trap/return)', async ({ 
     .first()
     .click();
   await expect(guided).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(page.locator('[data-library-narrow-detail]')).toBeVisible();
+  await expect(page.locator('[data-library-narrow-list]')).toHaveAttribute('inert', '');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('[data-library-narrow-detail]')).toHaveCount(0);
+  await expect(page.locator('[data-library-list]')).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await expect(separator).toBeVisible();
+
+  // Exercise the nested real editor at a width that permits both split groups.
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto('/library/lorebooks/lb1');
+  const lore = page.locator('[data-lorebook-editor]');
+  await expect(lore).toHaveAttribute('data-lorebook-layout', 'split');
+  await lore.locator('[data-lorebook-entry-select="le1"]').click();
+  await expect(lore.locator('[data-lorebook-entry-detail]')).toBeVisible();
+  const books = page.locator('[data-view="library"] [data-pane-id="list"]');
+  const entries = lore.locator('[data-pane-id="entries"]');
+  const detail = lore.locator('[data-pane-id="entry"]');
+  const [b, e, d] = await Promise.all([books.boundingBox(), entries.boundingBox(), detail.boundingBox()]);
+  expect(b!.width).toBeGreaterThanOrEqual(279);
+  expect(e!.width).toBeGreaterThanOrEqual(299);
+  expect(d!.width).toBeGreaterThanOrEqual(319);
+  expect(b!.x + b!.width).toBeLessThanOrEqual(e!.x + 1);
+  expect(e!.x + e!.width).toBeLessThanOrEqual(d!.x + 1);
+  expect(d!.x + d!.width).toBeLessThanOrEqual(1441);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(lore.locator('[data-lorebook-narrow-detail]')).toBeVisible();
+  await lore.locator('[data-lorebook-entry-back]').click();
+  await expect(lore.locator('[data-lorebook-narrow-detail]')).toHaveCount(0);
+  // Focus restoration belongs to a narrow user activation, not a selection
+  // made in the wide layout before the viewport changed.
+  const entry = lore.locator('[data-lorebook-entry-select="le1"]');
+  await entry.focus();
+  await entry.click();
+  await expect(lore.locator('[data-lorebook-narrow-detail]')).toBeFocused();
+  await lore.locator('[data-lorebook-entry-back]').click();
+  await expect(entry).toBeFocused();
 });
 
 // Connections container tabs, cache grouping toggle, seeded connection editor
@@ -448,6 +583,9 @@ test('connections container editor + defaults/queue/images', async ({ page }) =>
   await expect(page.locator('[data-connection-editor-host]')).toBeVisible();
   const editor = page.locator('[data-connection-editor]');
   await expect(editor).toBeVisible();
+  const advanced = editor.locator('[data-connection-advanced-toggle]');
+  await expect(advanced).toBeVisible();
+  if (await advanced.getAttribute('aria-expanded') === 'false') await advanced.click();
   await expect(page.locator('[data-connection-effective-concurrency]')).toBeVisible();
   await expect(page.locator('[data-connection-cache-identity]')).toBeVisible();
   await expect(page.locator('[data-connection-role-stars]')).toBeVisible();
@@ -479,16 +617,29 @@ test('connections container editor + defaults/queue/images', async ({ page }) =>
   await expect(page.locator('[data-profile-input="image.cfg"]')).toBeVisible();
 });
 
-// Settings tabs (appearance/scroll/shared/regex/account), theme switch with
+// Settings tabs (scroll/shared/regex/account), theme switch with
 // computed surface sanity, admin sections (system/backup pending/users), and
 // command palette keyboard open.
-test('settings tabs, appearance theme switch, admin sections, command palette', async ({
+test('settings tabs, top bar theme switch, admin sections, command palette', async ({
   page,
 }) => {
   await login(page);
-  await page.goto('/settings/appearance');
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Chats', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New chat', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('table', { name: 'Chat list' })).toBeVisible();
+  const chatsFit = await page.locator('[data-chats-body]').evaluate((body) => {
+    const main = body.closest('main')!;
+    return body.getBoundingClientRect().bottom <= main.getBoundingClientRect().bottom + 1
+      && body.clientHeight > 0
+      && getComputedStyle(body).overflowY === 'auto';
+  });
+  expect(chatsFit).toBe(true);
+  await page.goto('/settings/scroll');
   await expect(page.locator('[data-view="settings"]')).toBeVisible();
-  await expect(page.locator('[data-settings-appearance]')).toBeVisible();
+  await expect(page.locator('[data-profile-body]')).toBeVisible();
+  await expect(page.getByRole('main')).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
 
   interface ThemeSurface {
     dark: boolean;
@@ -515,16 +666,16 @@ test('settings tabs, appearance theme switch, admin sections, command palette', 
       };
     });
   const selectTheme = async (name: 'Dark' | 'Light'): Promise<void> => {
-    await expect(page.locator('[data-appearance-theme]')).toBeEnabled();
-    await page.locator('[data-appearance-theme]').click();
-    await page.getByRole('option', { name, exact: true }).click();
+    await expect(page.locator('[data-theme-toggle]')).toBeEnabled();
+    await page.locator('[data-theme-toggle]').click();
+    await page.getByRole('menuitem', { name, exact: true }).click();
   };
-  const appearanceProbes: RenderedContrastProbe[] = [
+  const settingsProbes: RenderedContrastProbe[] = [
     { name: 'settings main surface', selector: '[data-view="settings"]' },
     { name: 'top bar surface', selector: '[data-app-top-bar]' },
-    { name: 'card heading', selector: '[data-settings-appearance] h2' },
-    { name: 'muted help text', selector: '[data-settings-appearance] [data-slot="help"]' },
-    { name: 'theme select input', selector: '[data-appearance-theme]' },
+    { name: 'card heading', selector: '[data-profile-body] h2' },
+    { name: 'muted help text', selector: '[data-profile-body] [data-slot="help"]' },
+    { name: 'theme toggle', selector: '[data-theme-toggle]' },
     { name: 'active primary tab', selector: '[data-container-tabs] [role="tab"][data-state="active"]' },
   ];
   // Theme color transitions settle instantly (theme.css reduced-motion rule)
@@ -532,22 +683,20 @@ test('settings tabs, appearance theme switch, admin sections, command palette', 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await selectTheme('Dark');
   await expect.poll(async () => (await themeSurface()).dark).toBe(true);
-  await expect(page.locator('[data-appearance-error]')).toHaveCount(0);
-  await expect(page.locator('[data-appearance-theme]')).toBeEnabled();
+  await expect(page.locator('[data-theme-toggle]')).toBeEnabled();
   const darkSurface = await themeSurface();
   expect(darkSurface.surfaceBg).not.toBe('');
   expect(darkSurface.noOverlap).toBe(true);
   expect(darkSurface.noHorizontalOverflow).toBe(true);
-  const darkContrast = await assertRenderedContrast(page, appearanceProbes, {
+  const darkContrast = await assertRenderedContrast(page, settingsProbes, {
     dark: true,
-    label: 'settings appearance dark',
+    label: 'settings dark',
   });
-  expect(darkContrast.checked).toBe(appearanceProbes.length);
+  expect(darkContrast.checked).toBe(settingsProbes.length);
 
   await selectTheme('Light');
   await expect.poll(async () => (await themeSurface()).dark).toBe(false);
-  await expect(page.locator('[data-appearance-error]')).toHaveCount(0);
-  await expect(page.locator('[data-appearance-theme]')).toBeEnabled();
+  await expect(page.locator('[data-theme-toggle]')).toBeEnabled();
   const lightSurface = await themeSurface();
   expect(lightSurface.surfaceBg).not.toBe('');
   expect(lightSurface.noOverlap).toBe(true);
@@ -555,14 +704,27 @@ test('settings tabs, appearance theme switch, admin sections, command palette', 
   expect(darkSurface.rootBg).not.toBe(lightSurface.rootBg);
   expect(darkSurface.surfaceBg).not.toBe(lightSurface.surfaceBg);
   expect(darkSurface.surfaceColor).not.toBe(lightSurface.surfaceColor);
-  const lightContrast = await assertRenderedContrast(page, appearanceProbes, {
+  const lightContrast = await assertRenderedContrast(page, settingsProbes, {
     dark: false,
-    label: 'settings appearance light',
+    label: 'settings light',
   });
-  expect(lightContrast.checked).toBe(appearanceProbes.length);
+  expect(lightContrast.checked).toBe(settingsProbes.length);
 
-  await page.getByRole('tab', { name: 'Scroll', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/scroll$/);
+  // Reflow at the minimum width and keep the single form footer visible
+  // while its sibling body scrolls independently.
+  await page.setViewportSize({ width: 320, height: 667 });
+  await expect(page.locator('[data-app-nav-toggle]')).toBeVisible();
+  await expect(page.locator('[data-theme-toggle]')).toBeVisible();
+  await expect(page.locator('[data-profile-form="scroll"] [data-footer-save]')).toBeInViewport();
+  expect((await themeSurface()).noHorizontalOverflow).toBe(true);
+  const footerPinned = await page.locator('[data-profile-body]').evaluate((body) => {
+    const footer = body.parentElement!.querySelector('[data-footer-save]')!;
+    const before = footer.getBoundingClientRect().top;
+    body.scrollTop = body.scrollHeight;
+    return body.scrollTop > 0 && Math.abs(footer.getBoundingClientRect().top - before) <= 1;
+  });
+  expect(footerPinned).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 480 });
   const scrollForm = page.locator('[data-profile-form="scroll"]');
   await expect(scrollForm).toBeVisible();
   const percent = page.locator('[data-profile-input="scroll.lore.percent"]');
@@ -609,8 +771,8 @@ test('settings tabs, appearance theme switch, admin sections, command palette', 
 // route): every semantic surface swatch, text token, 10% alpha subtle badge,
 // and solid/soft button rendered in both light and dark, measured through
 // computed styles + ancestor background compositing.
-test('rendered contrast: dev token gallery light + dark (surfaces, text, alpha tints, buttons)', async ({
-  page,
+test('rendered contrast: dev token gallery light + dark and draggable dialog fit', async ({
+  page, browser,
 }) => {
   await page.goto('/dev/skeletons');
   await expect(page.locator('[data-view="skeletons"]')).toBeVisible();
@@ -652,6 +814,98 @@ test('rendered contrast: dev token gallery light + dark (surfaces, text, alpha t
   });
   expect(dark.checked).toBe(galleryProbes.length);
   expect(dark.skipped).toEqual([]);
+
+  await test.step('splitter collapse and restore', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const sample = page.locator('[data-split-sample="two-pane"]');
+    const pane = sample.locator('[data-pane-id="characters"]');
+    const widthDelta = async (target: number) => Math.abs((await pane.boundingBox())!.width - target);
+    // Actual section geometry can differ by a pixel from the panel size
+    // because the vendor allocates its divider/border separately.
+    await expect.poll(() => widthDelta(200)).toBeLessThanOrEqual(2);
+    await sample.getByRole('button', { name: 'Collapse Characters' }).click();
+    await expect.poll(() => widthDelta(44)).toBeLessThanOrEqual(2);
+    await sample.getByRole('button', { name: 'Expand Characters' }).click();
+    await expect.poll(() => widthDelta(200)).toBeLessThanOrEqual(2);
+    await sample.getByRole('separator').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => widthDelta(44)).toBeLessThanOrEqual(2);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => widthDelta(200)).toBeLessThanOrEqual(2);
+  });
+
+  // The gallery exercises the draggable modal through its real vendor portal.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator('[data-open-draggable-modal]').click();
+  const dialog = page.getByRole('dialog', { name: 'Edit scene (draggable)' });
+  const surface = dialog.locator('[data-dialog-surface]');
+  await expect(surface).toBeVisible();
+  const title = surface.locator('[data-container-title]');
+  await expect(title).toBeVisible();
+  await expect(surface.locator('[data-drag-handle]')).toBeVisible();
+  const before = (await surface.boundingBox())!;
+  const handle = (await title.boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(1279, 719, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await surface.boundingBox())!.x, { message: 'desktop title-bar drag changes position' }).toBeGreaterThan(before.x);
+  const moved = (await surface.boundingBox())!;
+  expect(moved.x + moved.width).toBeLessThanOrEqual(1281);
+  expect(moved.y + moved.height).toBeLessThanOrEqual(721);
+
+  // A resize while open fits the surface to 320px, disables drag, and keeps Close.
+  await page.setViewportSize({ width: 320, height: 480 });
+  await expect.poll(async () => Math.round((await surface.boundingBox())!.width), { message: 'open draggable surface fits 320px viewport' }).toBe(320);
+  const narrow = (await surface.boundingBox())!;
+  expect(Math.abs(narrow.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(narrow.y)).toBeLessThanOrEqual(1);
+  expect(Math.round(narrow.height)).toBe(480);
+  await expect(surface.locator('[data-drag-handle]')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).first().click();
+  await expect(dialog).toBeHidden();
+
+  // A wide touch context still fits the dialog but has no drag affordance.
+  const touch = await browser.newContext({ viewport: { width: 1024, height: 600 }, hasTouch: true });
+  try {
+    const touchPage = await touch.newPage();
+    await touchPage.goto(page.url());
+    await touchPage.emulateMedia({ reducedMotion: 'reduce' });
+    await test.step('coarse splitter hit area', async () => {
+      expect(await touchPage.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      const sample = touchPage.locator('[data-split-sample="two-pane"]');
+      const pane = sample.locator('[data-pane-id="characters"]');
+      const handle = sample.getByRole('separator');
+      await handle.scrollIntoViewIfNeeded();
+      const box = (await handle.boundingBox())!;
+      const initial = (await pane.boundingBox())!.width;
+      // Start 18px alongside the 1px divider: outside the fine-pointer margin,
+      // inside the coarse margin. Real Chromium touch input, not a DOM event.
+      const x = Math.round(box.x + 18);
+      const y = Math.round(box.y + box.height / 2);
+      const cdp = await touch.newCDPSession(touchPage);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 60, y }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await cdp.detach();
+      await expect.poll(async () => (await pane.boundingBox())!.width).toBeGreaterThan(initial + 30);
+    });
+    await touchPage.locator('[data-open-draggable-modal]').click();
+    const touchDialog = touchPage.getByRole('dialog', { name: 'Edit scene (draggable)' });
+    const touchSurface = touchDialog.locator('[data-dialog-surface]');
+    await expect(touchSurface).toBeVisible();
+    expect(await touchPage.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await expect(touchSurface.locator('[data-drag-handle]')).toHaveCount(0);
+    const touchBox = (await touchSurface.boundingBox())!;
+    expect(touchBox.x).toBeGreaterThanOrEqual(0);
+    expect(touchBox.y).toBeGreaterThanOrEqual(0);
+    expect(touchBox.x + touchBox.width).toBeLessThanOrEqual(1025);
+    expect(touchBox.y + touchBox.height).toBeLessThanOrEqual(601);
+    await touchDialog.getByRole('button', { name: 'Close', exact: true }).first().click();
+    await expect(touchDialog).toBeHidden();
+  } finally {
+    await touch.close();
+  }
 });
 
 // Narrow viewport (375px): panels become overlay drawers with focus trap and
@@ -660,6 +914,7 @@ test('rendered contrast: dev token gallery light + dark (surfaces, text, alpha t
 // overflow into the composer menu.
 test('narrow drawer at 375px + 320px reflow (no overflow, composer overflow menu)', async ({
   page,
+  request,
 }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await login(page);
@@ -672,6 +927,7 @@ test('narrow drawer at 375px + 320px reflow (no overflow, composer overflow menu
   await expect(composer).toBeVisible();
   await expect(primary).toBeVisible();
   await expect(page.locator('[data-chat-workspace] > [data-panel-side]')).toHaveCount(0);
+  await composer.fill('Draft');
 
   const toggleLeft = page.locator('[data-toggle-left-panel]');
   const leftDrawer = page.locator('[data-panel-drawer="left"]');
@@ -702,6 +958,7 @@ test('narrow drawer at 375px + 320px reflow (no overflow, composer overflow menu
   await page.setViewportSize({ width: 320, height: 640 });
   await expect(log).toBeVisible();
   await expect(composer).toBeVisible();
+  await expect(composer).toHaveValue('Draft');
   const overflow320 = await horizontalOverflow(page);
   expect(overflow320.docOverflow).toBeLessThanOrEqual(1);
   expect(overflow320.bodyOverflow).toBeLessThanOrEqual(1);
@@ -740,6 +997,19 @@ test('narrow drawer at 375px + 320px reflow (no overflow, composer overflow menu
   await expect(page.getByRole('menuitem', { name: 'Greeting', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menuitem', { name: 'Manage quick replies' })).toBeHidden();
+
+  // S5: the single app-owned Enter path and live UChatMessage at 320px.
+  await holdStream(request, 2);
+  await composer.press('Enter');
+  const held = await waitForParkedJob(request, 'c1');
+  await expectLivePartial(page, normalizeText(held.provisional));
+  const liveOverflow = await horizontalOverflow(page);
+  expect(liveOverflow.docOverflow).toBeLessThanOrEqual(1);
+  expect(liveOverflow.bodyOverflow).toBeLessThanOrEqual(1);
+  expect(await log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await clickStop(page);
+  await waitForJobState(request, held.id, 'cancelled');
+  await expect(primary).toHaveText('Send');
 });
 
 // Virtualized long history (seeded c3: 62 turns > 60 threshold): list
@@ -944,4 +1214,314 @@ test('settings scroll tab: prompt-cache billing/keepalive selects save + reload 
   });
   expect(leaves.billing_mode).toBe('subscription');
   expect(leaves.keepalive).toBe('off');
+});
+
+// S7a chat side bodies: Party/Lore(+Starred/ChatLorebooks)/Context/Activity/
+// Media render their vendor compositions in the rails, TurnInfo opens as one
+// overlay, tab move + collapse keep the visited body, and the narrow drawer
+// spot-check keeps a single Close panel. Seeded c1 carries 2 party members,
+// starred note sn1, chat lorebook entry cen1, and image img1.
+test('S7a side panels: bodies render, move/collapse survival, narrow drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 720 });
+  await login(page);
+  await openChat(page, 'c1');
+  const left = page.locator('[data-panel-side="left"]');
+  const right = page.locator('[data-panel-side="right"]');
+
+  // Party is the default left body: compact member cards, one FormFooter
+  // save in the host target, and an independently scrolling panel body.
+  await expect(left.locator('[data-party-panel]')).toBeVisible();
+  await expect(left.locator('[data-party-member]')).toHaveCount(2);
+  await expect(left.locator('[data-party-user]')).toBeVisible();
+  await expect(left.locator('[data-footer-save]')).toHaveCount(1);
+  const scrolled = await left.locator('[data-panel-body="left"]').evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+
+  // Right rail defaults to Context with refresh + loaded summary/empty state.
+  await page.locator('[data-toggle-right-panel]').click();
+  await expect(right.locator('[data-context-panel]')).toBeVisible();
+  await expect(right.locator('[data-context-refresh]')).toBeVisible();
+  await expect
+    .poll(async () => right.locator('[data-context-summary], [data-context-empty]').count())
+    .toBeGreaterThan(0);
+
+  // Lore adds Starred + ChatLorebooks sections from the seeded chat data.
+  await openPanelTab(page, 'left', 'chat.lore', 'Lore');
+  await expect(left.locator('[data-lore-panel]')).toBeVisible();
+  await expect(left.locator('[data-starred-section]')).toBeVisible();
+  await expect(left.locator('[data-starred-note="sn1"]')).toBeVisible();
+  await expect(left.locator('[data-starred-note="sn1"]')).toContainText('Enabled');
+  await expect(left.locator('[data-lorebooks-section]')).toBeVisible();
+  await expect(left.locator('[data-lorebook-entry="cen1"]')).toBeVisible();
+  await expect(left.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+
+  // Move the visited Lore body to the other side: content survives in place.
+  // Compact chrome (320px rail) exposes tab actions only as More-menu
+  // submenus; hover opens the Lore submenu carrying "Move to other side".
+  await left.locator('[data-panel-more]').click();
+  await page.getByRole('menuitem', { name: 'Lore', exact: true }).hover();
+  await page.getByRole('menuitem', { name: 'Move to other side', exact: true }).click();
+  await expect(right.locator('[data-starred-note="sn1"]')).toBeVisible();
+  await expect(left.locator('[data-panel-tab-id="chat.lore"]')).toHaveCount(0);
+
+  // Activity (seeded empty outcome) and Media join the right rail.
+  await openPanelTab(page, 'right', 'chat.activity', 'Activity');
+  await expect(right.locator('[data-activity-panel]')).toBeVisible();
+  await expect(right.locator('[data-activity-active-empty]')).toContainText('No active jobs');
+  await openPanelTab(page, 'right', 'chat.media', 'Media');
+  await expect(right.locator('[data-media-panel]')).toBeVisible();
+  await expect(right.locator('[data-media-group]').first()).toBeVisible();
+  await expect(right.locator('[data-media-tile="img1"]')).toBeVisible();
+  await expect(right.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+
+  // Turn info opens as a single-header overlay from the last turn actions.
+  const log = page.getByRole('log', { name: 'Chat history' });
+  await log
+    .locator('button[aria-label="Turn actions menu"], button[aria-label="More turn actions"]')
+    .last()
+    .click();
+  await page.getByRole('menuitem', { name: 'Turn info', exact: true }).click();
+  const turnInfoDialog = page
+    .getByRole('dialog')
+    .filter({ has: page.locator('[data-turn-info-panel]') });
+  await expect(page.locator('[data-turn-info-panel]')).toBeVisible();
+  await expect(page.locator('[data-turn-info-overview]')).toBeVisible();
+  await expect(turnInfoDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await turnInfoDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('[data-turn-info-panel]')).toHaveCount(0);
+
+  // Collapse/expand keeps the active Media body mounted with its content.
+  await right.getByRole('button', { name: 'Collapse panel', exact: true }).click();
+  await expect(right).toHaveAttribute('data-collapsed', 'true');
+  await page.getByRole('button', { name: 'Expand right panel', exact: true }).click();
+  await expect(right).toHaveAttribute('data-collapsed', 'false');
+  await expect(right.locator('[data-media-tile="img1"]')).toBeVisible();
+
+  // Narrow drawer spot-check: Party body with exactly one Close panel button.
+  await page.setViewportSize({ width: 375, height: 667 });
+  const drawer = page.locator('[data-panel-drawer="left"]');
+  await page.locator('[data-toggle-left-panel]').click();
+  await expect(drawer).toBeVisible();
+  await expect(drawer.locator('[data-party-panel]')).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'Close panel', exact: true })).toHaveCount(1);
+  await drawer.getByRole('button', { name: 'Close panel', exact: true }).click();
+  await expect(drawer).toBeHidden();
+});
+
+// S7b workflows: NewChat is one form with one footer; Guided is a controlled
+// UStepper whose Back/Next/Finish stay validation-gated before any accepted
+// result; library import runs UFileUpload -> parser -> outcome rows.
+test('S7b workflows: new chat form, guided stepper gating, import accept', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+
+  // New chat: single form + footer + header Close, clean close.
+  await page.getByRole('button', { name: 'New chat', exact: true }).click();
+  const newChat = page.locator('[data-new-chat-form]');
+  await expect(newChat).toBeVisible();
+  await expect(page.locator('[data-new-chat-footer]')).toHaveCount(1);
+  await expect(newChat).toContainText('Universe');
+  const newChatDialog = page.getByRole('dialog').filter({ has: newChat });
+  await expect(newChatDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await newChatDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(newChat).toHaveCount(0);
+
+  // Guided from the seeded universe editor: stepper + validation reasons.
+  await page.goto('/library/universes/u1');
+  await expect(page.locator('[data-universe-editor]')).toBeVisible();
+  await page.locator('[data-universe-guided]').click();
+  const guided = page.locator('[data-guided-dialog]');
+  await expect(guided).toBeVisible();
+  await expect(page.locator('[data-guided-host-id]')).toContainText('universe / u1');
+  const stepper = page.locator('[aria-label="Guided steps"]');
+  await expect(stepper).toBeVisible();
+  const steps = stepper.locator('[data-slot="item"]');
+  await expect.poll(async () => steps.count()).toBeGreaterThan(0);
+  await expect(page.locator('[data-guided-footer]')).toHaveCount(1);
+  await expect(page.locator('[data-guided-back]')).toBeDisabled();
+  await expect(page.locator('[data-guided-next]')).toBeDisabled();
+  await expect(page.locator('[data-guided-next-reason]')).toContainText('Accept a result');
+  await expect(page.locator('[data-guided-finish]')).toBeDisabled();
+  await expect(page.locator('[data-guided-finish-reason]')).toContainText('Accept at least one');
+  const guidedDialog = page.getByRole('dialog').filter({ has: guided });
+  await expect(guidedDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await page.locator('[data-guided-brief]').fill('a city of ash and rain');
+  await expect(page.locator('[data-guided-brief]')).toHaveValue('a city of ash and rain');
+  // Preceding-step navigation only when the seeded catalog exposes >1 step.
+  if ((await steps.count()) > 1) {
+    await steps.nth(1).getByRole('button').first().click();
+    await expect(page.locator('[data-guided-back]')).toBeEnabled();
+    await page.locator('[data-guided-back]').click();
+    await expect(page.locator('[data-guided-back]')).toBeDisabled();
+  }
+  // Zero guided requests: the single close guard closes directly.
+  await guidedDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(guided).toHaveCount(0);
+
+  // Library import: header Import -> file -> submit gate -> accepted tally.
+  await page.goto('/library/universes');
+  await expect(page.locator('[data-library-overflow-trigger]')).toBeVisible();
+  await page.locator('[data-library-import-open]').click();
+  await expect(page.locator('[data-import-flow]')).toBeVisible();
+  await expect(page.locator('[data-library-import]')).toHaveAttribute(
+    'data-library-import-flow',
+    'import',
+  );
+  await expect(page.locator('[data-import-submit]')).toBeDisabled();
+  await expect(page.locator('[data-import-disabled-reason]')).toContainText(
+    'Choose a bundle or archive',
+  );
+  const bundle = JSON.stringify({
+    format: 'chronicles-decree',
+    version: 1,
+    kind: 'lorebook',
+    items: [{ name: 'Smoke Imported Book', entries: [] }],
+  });
+  // UFileUpload forwards $attrs onto its hidden input element itself.
+  await page
+    .locator('input[data-import-file]')
+    .setInputFiles({
+      name: 'smoke-book.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(bundle, 'utf8'),
+    });
+  await expect(page.locator('[data-import-file-selected]')).toContainText('smoke-book.json');
+  await expect(page.locator('[data-import-submit]')).toBeEnabled();
+  await page.locator('[data-import-submit]').click();
+  await expect(page.locator('[data-import-outcome]')).toBeVisible();
+  await expect(page.locator('[data-import-tally-added]')).toHaveAttribute(
+    'data-import-tally-added',
+    '1',
+  );
+  await expect(page.locator('[data-import-result]')).toHaveCount(1);
+  await expect(page.locator('[data-import-result]')).toHaveAttribute('data-import-result-action', 'added');
+  const importDialog = page
+    .getByRole('dialog')
+    .filter({ has: page.locator('[data-library-import]') });
+  await expect(importDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await importDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('[data-library-import]')).toHaveCount(0);
+});
+
+// S7c media + secondary dialogs: ChatSettings UTabs with one clean footer,
+// composer commands help, lightbox zoom (button + keyboard), status popover,
+// shortcuts help, restore-windows empty outcome, confirm cancel path, and
+// the entity gallery at desktop + narrow widths.
+test('S7c media/dialogs: settings tabs, lightbox zoom, help/restore/confirm/status, gallery', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page);
+  await openChat(page, 'c1');
+
+  // Chat settings: UTabs tabpanel switching, one guarded footer, clean close.
+  await page.locator('[data-chat-menu-trigger]').click();
+  await page.getByRole('menuitem', { name: 'Chat settings' }).click();
+  const settingsDialog = page.getByRole('dialog', { name: 'Chat settings' });
+  await expect(page.locator('[data-chat-settings-dialog]')).toBeVisible();
+  await expect(page.locator('[data-chat-settings-tabs]')).toHaveAttribute(
+    'data-active-tab',
+    'general',
+  );
+  await settingsDialog.getByRole('tab', { name: 'History', exact: true }).click();
+  await expect(page.locator('[data-chat-settings-tabs]')).toHaveAttribute(
+    'data-active-tab',
+    'history',
+  );
+  await expect(page.locator('[data-chat-settings-tab="history"]')).toBeVisible();
+  await expect(settingsDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await expect(settingsDialog.locator('[data-footer-save]')).toBeDisabled();
+  await settingsDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(settingsDialog).toBeHidden();
+
+  // Composer commands help opens from the composer overflow menu (the
+  // commands-palette button is a separate surface): single-header dialog.
+  await page.locator('[data-composer-overflow]').click();
+  await page.getByRole('menuitem', { name: 'Commands help', exact: true }).click();
+  const commandsDialog = page.getByRole('dialog', { name: 'Composer commands and keys' });
+  await expect(commandsDialog).toBeVisible();
+  await expect(commandsDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await commandsDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(commandsDialog).toBeHidden();
+
+  // Lightbox: seeded single image gates variant arrows out; zoom by button
+  // and by keyboard, then reset.
+  const log = page.getByRole('log', { name: 'Chat history' });
+  await log.getByRole('button', { name: 'Expand images' }).first().click();
+  await log.locator('[data-turn-images] [data-image-tile="img1"] button').click();
+  await expect(page.locator('[data-media-lightbox]')).toBeVisible();
+  await expect(page.locator('[data-lightbox-prev]')).toHaveCount(0);
+  await expect(page.locator('[data-lightbox-zoom-level]')).toContainText('100%');
+  await page.locator('[data-lightbox-zoom-in]').click();
+  await expect(page.locator('[data-lightbox-zoom-level]')).toContainText('125%');
+  await page.keyboard.press('+');
+  // Multiplicative 1.25 zoom steps (media-helpers nextZoom): 125% -> 156.25 -> 156%.
+  await expect(page.locator('[data-lightbox-zoom-level]')).toContainText('156%');
+  await page.locator('[data-lightbox-zoom-reset]').click();
+  await expect(page.locator('[data-lightbox-zoom-level]')).toContainText('100%');
+  const lightboxDialog = page
+    .getByRole('dialog')
+    .filter({ has: page.locator('[data-media-lightbox]') });
+  await lightboxDialog.locator('button[aria-label="Close"]').first().click();
+  await expect(page.locator('[data-media-lightbox]')).toHaveCount(0);
+
+  // Status popover toggles as a single popover; terminal-toast host present.
+  await page.locator('[data-status-trigger]').click();
+  await expect(page.locator('[data-status-popover]')).toBeVisible();
+  await expect(page.locator('[data-status-popover]')).toHaveCount(1);
+  await page.locator('[data-status-trigger]').click();
+  await expect(page.locator('[data-status-popover]')).toBeHidden();
+  await expect(page.locator('[data-terminal-toasts]')).toHaveCount(1);
+
+  // Shortcuts help via the global '?' hotkey: single header Close.
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  await page.keyboard.press('?');
+  const shortcutsDialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(page.locator('[data-shortcuts-dialog]')).toBeVisible();
+  await expect(page.locator('[data-shortcuts-group]').first()).toBeVisible();
+  await expect(shortcutsDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await shortcutsDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(shortcutsDialog).toBeHidden();
+
+  // Restore windows without open window records: the palette action is
+  // disabled (the empty-state dialog is unit-covered).
+  await page.keyboard.press('Control+K');
+  await expect(page.locator('[data-command-palette]')).toBeVisible();
+  await page.getByLabel('Command palette search').fill('Restore windows');
+  await expect(page.getByRole('option', { name: /Restore windows/ })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-command-palette]')).toHaveCount(0);
+
+  // Confirm dialog: single header Close; cancel keeps the seeded chat.
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Actions for chat #c1', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Actions for chat #c1', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
+  const confirmDialog = page.getByRole('dialog', { name: 'Delete chat' });
+  await expect(confirmDialog).toBeVisible();
+  await expect(confirmDialog.getByRole('button', { name: 'Close', exact: true })).toHaveCount(1);
+  await expect(confirmDialog.locator('[data-confirm-dialog-cancel]')).toBeVisible();
+  await confirmDialog.locator('[data-confirm-dialog-cancel]').click();
+  await expect(confirmDialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Actions for chat #c1', exact: true })).toBeVisible();
+
+  // Entity gallery: seeded empty outcome at desktop, reflows at 375px.
+  await page.goto('/library/universes/u1');
+  await expect(page.locator('[data-universe-editor]')).toBeVisible();
+  await page.getByRole('tab', { name: 'Gallery', exact: true }).click();
+  await expect(page.locator('[data-entity-gallery]')).toBeVisible();
+  await expect
+    .poll(async () => page.locator('[data-gallery-empty], [data-gallery-asset]').count())
+    .toBeGreaterThan(0);
+  await expect(page.locator('[data-gallery-count]')).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(page.locator('[data-entity-gallery]')).toBeVisible();
+  const overflow = await horizontalOverflow(page);
+  expect(overflow.docOverflow).toBeLessThanOrEqual(1);
+  expect(overflow.bodyOverflow).toBeLessThanOrEqual(1);
 });

@@ -757,8 +757,11 @@ func (m *Manager) PatchSettings(ctx context.Context, chatID string, expectedRevi
 		greetingsChanged := !sameStrings(curGreetings, nextGreetings) || curIdx != nextIdx
 		if len(nextGreetings) > 0 && nextIdx >= 0 && nextIdx < len(nextGreetings) &&
 			(scenarioChanged || greetingsChanged) {
-			newText := nextGreetings[nextIdx]
 			author := nextUniverse.DisplayName
+			newText, err := m.expandGreetingTx(ctx, tx, nextGreetings[nextIdx], author)
+			if err != nil {
+				return err
+			}
 			var greetID string
 			var greetRev int64
 			gerr := tx.QueryRow(ctx,

@@ -7,6 +7,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 ## cmd/chronicles
 
 - TestCompressionStatusFromUsesProviderSelection
+- TestCompressionStatusWithEnginesAggregate
 - TestParseOptionsTrustedProxies
 - TestPolicyFromAppExplicitGraceZero
 
@@ -234,6 +235,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestExecuteDataUniverseOwnerMatchesMainReply
 - TestExecuteDataValidationErrors
 - TestExportedSettingParsersRejectNull
+- TestGreetingRowsExpandMacros
 - TestIdleSweepClosesAndReopensPreservingData
 - TestIdleTTLDisabledKeepsHandle
 - TestLegacySettingsRowMissing
@@ -301,6 +303,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestActionRegistryStreamGate
 - TestDBCommandExecute
 - TestExecuteContextsGatesAndUIOnly
+- TestGeneratedDBRelativeSelectorsNeedReplyRow
 - TestLastReplyAlias
 - TestOwnerActionCommands
 - TestParseDataCommand
@@ -381,9 +384,13 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## internal/compressor
 
+- TestBrowserMayClaimHonorsFirstEnabledEngine
+- TestConfigFromEffectiveEngines
 - TestConfigFromEffectiveScopeAndPolicy
 - TestConfigFromEffectiveStrictMissingAndTypes
 - TestConfigFromEffectiveValid
+- TestEnginesForFilteringAndTerminalServer
+- TestEnginesForOrderingAndFiltering
 - TestHeuristicKeepsMinimumOneWordAndUnchangedWhole
 - TestHeuristicPreservesOrderPunctuationNumbersCapTokens
 - TestHeuristicRateEdges
@@ -501,6 +508,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestSchedulerPriorityAndFIFO
 - TestSnapshotOmitsProvisionalForTerminalStagesAndJobs
 - TestStageNameValidation
+- TestStickyPresenceFollowsCommittedPartyRows
 - TestStreamGateDeltaRetractRuneExact
 - TestStreamGateHidesActionTagsAndPartialMarkup
 - TestStreamGateResponseBoundaryAndWrappers
@@ -578,6 +586,8 @@ No test functions.
 - TestChatStarredRoutes
 - TestChatStateImagesActionsJobsAndHistoryLimit
 - TestChatStrictDecodeAndErrorEnvelopes
+- TestCompressionClaimWriteReleaseHTTP
+- TestCompressionRouteRegistration
 - TestCreateAccountPasswordActorPasswordAndInvitationLifecycle
 - TestDefaultPromptDepsCommandRoutes
 - TestDefaultPromptDepsCompressionClearPath
@@ -601,8 +611,11 @@ No test functions.
 - TestGenerationE2EPartyAndUniverse
 - TestGenerationE2EPreDeltaFailureBoundary
 - TestGenerationE2EReasoningStream
+- TestGenerationE2ERegenerateWithoutCommitRestoresReply
 - TestGenerationE2EResponseIDCacheHints
 - TestGenerationE2ESendFlow
+- TestGenerationE2ESuppressedPhaseOutputRunsCommands
+- TestGenerationE2ESuppressedReplyKeepsPreviousSummary
 - TestGenerationE2ETransformsAndCommands
 - TestGuidedCardActionStreamSuccessAndDiagnostics
 - TestGuidedCardRetryBeforeDeltaAndCancel
@@ -668,6 +681,7 @@ No test functions.
 - TestUniverseActionRouteSubmission
 - TestUnknownAPIPathJSON404AndStaticFallback
 - TestValidateCacheIntent
+- TestValidateCompressionRequests
 - TestWriteErrorSanitizesAndBoundsLoggedCause
 - TestWriteErrorUpstreamLogKeepsStatusDiagnosticsNoBody
 
@@ -985,6 +999,7 @@ No test functions.
 - TestLoreAppendCapDeferredUntilRebuild
 - TestLoreAppendLifecycleAndOrder
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage
+- TestLoreTriggersOnMessageBeingSent
 - TestMarkCacheColdClearsChainAndForcesRebuild
 - TestNilExtensionsContributorOmitted
 - TestPartyScopesSharePromptCacheKeyIsolatedChains
@@ -1058,7 +1073,9 @@ No test functions.
 - TestLoreEntryMapping
 - TestLoreEntryUnrepresentableExtensionsAndKeyAliases
 - TestLoreKnobWarningsDedupe
+- TestLoreProbabilityIsNotAnIndependentTrigger
 - TestLorebookTargetsAndEmptyLore
+- TestMacroMapping
 - TestParseInvalidJSON
 - TestParseJSONV1V2V3Mapping
 - TestParseLorebookTargetHelpers
@@ -1070,16 +1087,23 @@ No test functions.
 ## internal/space
 
 - TestBeginUsePinsPreventsIdleClose
+- TestBrowserClaimsWhenServerEngineSwitchedOff
+- TestBrowserReadinessMapIsBounded
+- TestBrowserReadinessTTLPrunes
 - TestCacheKeeperCompactMarksEntryCold
 - TestCacheKeeperEvaluateSkipsWithoutPresence
 - TestCacheMessagesRendersBlocks
 - TestChatCastSeedingFromUniverseCard
 - TestChatDeleteClearsChatScopedUIStateAndPublishesScopeRemoved
 - TestChatDeleteConflictEmitsNoScopeRemovedAndRetrySucceeds
+- TestClaimCompressionDisabledAndConflictSkip
+- TestClaimCompressionHonorsServerFirstPriority
+- TestClaimCompressionLeasesCandidatesAndWritesThroughCAS
 - TestCompressionAdapterCancellationReturnsCtxErrorAndReleasesLease
 - TestCompressionAdapterContinuesAfterProviderErrors
 - TestCompressionAdapterEditRaceNoSessionHeldAcrossProvider
 - TestCompressionAdapterFailoverWritesHeuristicModel
+- TestCompressionAdapterNoEnabledEnginesSkipsCandidates
 - TestCompressionAdapterRecordsHeuristicModel
 - TestCompressionAdapterScanWritesModelAndReleasesLeases
 - TestCompressionAdapterSkipsLeasedAndConflictingCandidates
@@ -1147,6 +1171,7 @@ No test functions.
 - TestProfilePartyRolePairAndImageTextRoleValidation
 - TestPromptbookRefsClearedDoesNotReinheritProfileDefault
 - TestReleaseIdempotent
+- TestScanCompressionDefersToReadyBrowser
 - TestScenarioImageStyleIgnoresLegacyScopeFields
 - TestShippedTemplatesLoadAndImport
 - TestSnapshotChatClosedSpaceFallback

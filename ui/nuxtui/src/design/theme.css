@@ -175,21 +175,6 @@
   transform: translate(-50%, -50%);
 }
 
-/* Separator hit-slop: widens perpendicular to the separator axis only; the
-   consumer positions the separator (relative/absolute) and owns visual
-   track thickness. The aria-orientation attribute selects the axis. */
-.hit-slop-separator::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline: -0.75rem;
-}
-
-.hit-slop-separator[aria-orientation="horizontal"]::before {
-  inset-block: -0.75rem;
-  inset-inline: 0;
-}
-
 @media (max-width: 767px), (pointer: coarse) {
   .touch-target {
     min-height: 2.75rem;
@@ -204,12 +189,5 @@
     height: max(100%, 2.75rem);
   }
 
-  .hit-slop-separator::before {
-    inset-inline: -1.25rem;
-  }
 
-  .hit-slop-separator[aria-orientation="horizontal"]::before {
-    inset-block: -1.25rem;
-    inset-inline: 0;
-  }
 }

@@ -49,6 +49,8 @@ import {
   buildRegeneratePrimaryPayload,
   buildRegenerateTurnPayload,
   buildSendPayload,
+  COMPOSER_REASONS,
+  canGenerateVariant,
   canContinueTail,
   canGenerateReply as canGenerateReplyTail,
   chatSettingValue,
@@ -61,6 +63,7 @@ import {
   greetingVariants,
   isGreetingBoundary,
   isPendingSendRow,
+  isUnacceptedFailedSend,
   isTextJobKind,
   normalizeChatActionError,
   pendingSendFromOutboxRow,
@@ -703,6 +706,22 @@ export const useChatStore = defineStore('chat', () => {
 
   const isGenerating = computed(() => composerBusy.value !== 'idle');
 
+  // A failed row pauses its whole outbox group. Never-accepted failed sends are
+  // discarded by the next send; every other failure needs an explicit decision.
+  const failedTurnRows = computed(() =>
+    outboxRowsForActiveChat().filter((row) => row.state === 'failed'),
+  );
+  const failedActionBlocked = computed(() =>
+    failedTurnRows.value.some((row) => !isUnacceptedFailedSend(row)),
+  );
+
+  /** Drop never-accepted failed sends so the next turn action is not stuck behind them. */
+  async function discardUnacceptedSends(): Promise<void> {
+    for (const row of failedTurnRows.value.filter(isUnacceptedFailedSend)) {
+      if (row.seq !== undefined) await discardFailedAction(row.seq);
+    }
+  }
+
   const composerState = computed<ComposerState>(() =>
     deriveComposerState({
       draft: draftText.value,
@@ -710,6 +729,7 @@ export const useChatStore = defineStore('chat', () => {
       blockReason: health.sendBlockReason(activeChatId.value),
       offlineBlocked: health.offlineThresholdReached,
       connection: connectionValidity.value,
+      failedActionBlocked: failedActionBlocked.value,
     }),
   );
 
@@ -1468,6 +1488,7 @@ export const useChatStore = defineStore('chat', () => {
     const options = buildActionOptions(intentId, id, 'send');
     error.value = null;
     try {
+      await discardUnacceptedSends();
       const result: ActionSubmitResult = await sync.sendChat(id, payload, options);
       registerPendingSend(result.messageKey, id, attempt);
       outboxDirty = true;
@@ -1525,11 +1546,15 @@ export const useChatStore = defineStore('chat', () => {
       error.value = { message: block, code: health.offlineThresholdReached ? 'offline' : 'blocked' };
       return { ok: false, reason: block, error: error.value };
     }
+    if (failedActionBlocked.value) {
+      return { ok: false, reason: COMPOSER_REASONS.failedAction };
+    }
     const payload = buildSendPayload(trimmed);
     const intentId = prefixedId('intent');
     const options = buildActionOptions(intentId, id, 'send');
     error.value = null;
     try {
+      await discardUnacceptedSends();
       const res = await sync.stopAndSendChat(id, payload, options);
       registerPendingSend(res.send.messageKey, id, attempt);
       outboxDirty = true;
@@ -1565,6 +1590,13 @@ export const useChatStore = defineStore('chat', () => {
   ): Promise<ActionResult<string>> {
     const id = activeChatId.value;
     if (!id) return { ok: false, reason: 'No active chat' };
+    if (failedTurnRows.value.length > 0) {
+      // The paused group would hold this action forever; never drop an unsent
+      // message on behalf of an unrelated action.
+      const blocked: UiError = { message: COMPOSER_REASONS.failedAction, code: 'blocked' };
+      actionError.value = blocked;
+      return { ok: false, reason: blocked.message, error: blocked };
+    }
     const intentId = prefixedId('intent');
     const options = buildActionOptions(intentId, id, actionType);
     actionError.value = null;
@@ -1596,6 +1628,30 @@ export const useChatStore = defineStore('chat', () => {
       (id, options) => sync.regenerateChat(id, payload, options),
       'regenerate',
     );
+  }
+
+  const swipePending = ref(false);
+
+  /** True when "next" on this row's last variant generates a new one (swipe). */
+  function canSwipeVariant(rowId: string): boolean {
+    if (isGenerating.value || swipePending.value) return false;
+    if (outboxRowsForActiveChat().some((row) => row.state !== 'done')) return false;
+    const turn = turns.value[turns.value.length - 1];
+    return turn ? canGenerateVariant(turn, rowId) : false;
+  }
+
+  /** Swipe: regenerate the newest turn's sole reply, keeping prior candidates. */
+  async function swipeVariant(rowId: string): Promise<ActionResult<string>> {
+    const turn = turns.value[turns.value.length - 1];
+    if (!turn || !canSwipeVariant(rowId)) {
+      return { ok: false, reason: 'A new variant cannot be generated here; use Regenerate' };
+    }
+    swipePending.value = true;
+    try {
+      return await regeneratePrimary(turn.key);
+    } finally {
+      swipePending.value = false;
+    }
   }
 
   /** R3: regenerate the party block of a turn. */
@@ -1930,6 +1986,44 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  // The preview depends on rows, chat settings, and the effective connection;
+  // reload it (debounced) after any of them change, but never mid-generation:
+  // the settling job re-arms the reload.
+  const CONTEXT_RELOAD_DEBOUNCE_MS = 600;
+  const contextInputs = computed<string | null>(() => {
+    const id = activeChatId.value;
+    if (!id || loading.value) return null;
+    if (activeTextJob.value) return `${id}|generating`;
+    let revisions = 0;
+    let updatedAt = 0;
+    for (const row of rows.value) {
+      revisions += row.revision;
+      updatedAt = Math.max(updatedAt, row.updated_at);
+    }
+    const connectionId = selectedConnectionId.value ?? '';
+    const last = rows.value[rows.value.length - 1]?.id ?? '';
+    return [
+      id,
+      rows.value.length,
+      last,
+      revisions,
+      updatedAt,
+      settings.value?.revision ?? 0,
+      connectionId,
+      settingsStore.connections.find((entry) => entry.id === connectionId)?.revision ?? 0,
+    ].join('|');
+  });
+  const reloadContextPreview = useDebounceFn((id: string) => {
+    if (activeChatId.value !== id || activeTextJob.value) return;
+    void loadContextPreview(id);
+  }, CONTEXT_RELOAD_DEBOUNCE_MS);
+  watch(contextInputs, (next, previous) => {
+    const id = activeChatId.value;
+    // First value for a chat: openChat owns the initial load.
+    if (!id || next === null || previous === null || activeTextJob.value) return;
+    void reloadContextPreview(id);
+  });
+
   // --- Prompt payload preview ------------------------------------------------
 
   const payloadPreview = ref<PromptPayloadResponse | null>(null);
@@ -2188,6 +2282,8 @@ export const useChatStore = defineStore('chat', () => {
     canGenerateReply,
     variantsForTurnRow,
     nextVariantIndex,
+    canSwipeVariant,
+    swipeVariant,
     selectStageCandidate,
     removeStageCandidate,
     jobErrorNotice,

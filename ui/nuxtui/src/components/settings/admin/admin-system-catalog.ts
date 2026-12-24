@@ -14,7 +14,8 @@ export type SystemGroupId =
   | 'server-limits'
   | 'policy'
   | 'limits'
-  | 'scope';
+  | 'scope'
+  | 'compression-browser';
 
 export type SystemLeafType = 'string' | 'integer' | 'number' | 'boolean' | 'string-array';
 
@@ -63,6 +64,12 @@ const QUANTIZE_OPTIONS: readonly SystemSelectOption[] = [
   { label: 'Auto', value: 'auto' },
   { label: 'INT8', value: 'int8' },
   { label: 'FP16', value: 'fp16' },
+];
+
+const BROWSER_MODEL_OPTIONS: readonly SystemSelectOption[] = [
+  { label: 'Auto', value: 'auto' },
+  { label: 'Base', value: 'base' },
+  { label: 'Large', value: 'large' },
 ];
 
 export const COMPRESSION_PROFILE_OPTIONS: readonly SystemSelectOption[] = [
@@ -317,9 +324,65 @@ export const COMPRESSION_SERVER_LEAF_DEFS: readonly SystemLeafDef[] = [
   },
 ];
 
+// Browser engine policy (`compression.browser.*`): live-effect app keys served
+// to claiming browser sessions; defaults mirror the shipped app catalog.
+export const COMPRESSION_BROWSER_LEAF_DEFS: readonly SystemLeafDef[] = [
+  {
+    path: 'compression.browser.rate',
+    section: 'compression-server',
+    group: 'compression-browser',
+    label: 'Browser rate',
+    type: 'number',
+    min: 0.1,
+    max: 0.95,
+    defaultValue: 0.65,
+  },
+  {
+    path: 'compression.browser.quantize',
+    section: 'compression-server',
+    group: 'compression-browser',
+    label: 'Browser quantize',
+    type: 'string',
+    options: QUANTIZE_OPTIONS,
+    defaultValue: 'auto',
+  },
+  {
+    path: 'compression.browser.model',
+    section: 'compression-server',
+    group: 'compression-browser',
+    label: 'Browser model',
+    help: 'Auto probes the WebGPU adapter; base/large force a tier.',
+    type: 'string',
+    options: BROWSER_MODEL_OPTIONS,
+    defaultValue: 'auto',
+  },
+  {
+    path: 'compression.browser.force_tokens',
+    section: 'compression-server',
+    group: 'compression-browser',
+    label: 'Browser force tokens (JSON array of strings)',
+    help: 'Tokens never removed by browser compression.',
+    type: 'string-array',
+    defaultValue: ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they'],
+  },
+  {
+    path: 'compression.browser.drop_consecutive',
+    section: 'compression-server',
+    group: 'compression-browser',
+    label: 'Browser drop consecutive duplicate tokens',
+    type: 'boolean',
+    defaultValue: true,
+  },
+];
+
+export const COMPRESSION_LEAF_DEFS: readonly SystemLeafDef[] = [
+  ...COMPRESSION_SERVER_LEAF_DEFS,
+  ...COMPRESSION_BROWSER_LEAF_DEFS,
+];
+
 const ALL_LEAF_DEFS: readonly SystemLeafDef[] = [
   ...SYSTEM_LEAF_DEFS,
-  ...COMPRESSION_SERVER_LEAF_DEFS,
+  ...COMPRESSION_LEAF_DEFS,
 ];
 
 const LEAF_BY_PATH: ReadonlyMap<string, SystemLeafDef> = new Map(
@@ -335,6 +398,7 @@ const COMPRESSION_SERVER_GROUPS: readonly { id: SystemGroupId; label: string }[]
   { id: 'policy', label: 'Policy' },
   { id: 'limits', label: 'Limits' },
   { id: 'scope', label: 'Scope' },
+  { id: 'compression-browser', label: 'Browser compression' },
 ];
 
 export const SYSTEM_RESTART_NOTE =
@@ -343,7 +407,7 @@ export const COMPRESSION_SCOPE_NOTE =
   'Client-side compression defaults live in Settings > Compression.';
 
 export function systemLeafDefs(section: SystemSection): readonly SystemLeafDef[] {
-  return section === 'system' ? SYSTEM_LEAF_DEFS : COMPRESSION_SERVER_LEAF_DEFS;
+  return section === 'system' ? SYSTEM_LEAF_DEFS : COMPRESSION_LEAF_DEFS;
 }
 
 export function systemLeafDef(path: string): SystemLeafDef | undefined {

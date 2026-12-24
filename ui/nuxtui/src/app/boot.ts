@@ -7,6 +7,7 @@ import type { ComputedRef } from 'vue';
 import {
   resolveWorkerBootError,
   useChatsStore,
+  useCompressionStore,
   useHealthStore,
   useJobsStore,
   useSessionStore,
@@ -30,12 +31,14 @@ export function useAppBoot(): AppBoot {
   const session = useSessionStore();
   const chats = useChatsStore();
   const jobs = useJobsStore();
+  const compression = useCompressionStore();
 
   useChatDeletedHandler();
 
   function initAuthedStores(): void {
     chats.init();
     jobs.init();
+    compression.init();
   }
 
   const bootError = computed<UiError | null>(() => {

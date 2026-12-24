@@ -47,7 +47,7 @@ const props = defineProps<{
   loadError: string | null;
   reloadBook: () => Promise<number | null>;
   bulkDeleteCap?: number;
-  /** Narrow single-pane mode: entries list fills the container. */
+  /** Entries list fills its host pane. */
   fullWidth?: boolean;
 }>();
 

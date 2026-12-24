@@ -159,6 +159,7 @@ func TestCreateChatInitHookTxAndCleanup(t *testing.T) {
 	env := newChatEnv(t)
 	ctx := context.Background()
 	env.addUniverse("u1", "Mira", UniverseScenario{Name: "night", Greetings: []string{"hi"}})
+	// Hooks seed the roster the greeting is expanded with, so they run first.
 	var seenSettings string
 	var seenGreetings int
 	env.mgr.hooks.InitChat = append(env.mgr.hooks.InitChat, func(ctx context.Context, tx storage.Tx) error {
@@ -173,7 +174,7 @@ func TestCreateChatInitHookTxAndCleanup(t *testing.T) {
 		return nil
 	})
 	chat := env.createChat(CreateInput{Name: "With hook", UniverseID: "u1", Scenario: "night"})
-	if !strings.Contains(seenSettings, `"universe_id":"u1"`) || seenGreetings != 1 {
+	if !strings.Contains(seenSettings, `"universe_id":"u1"`) || seenGreetings != 0 {
 		t.Fatalf("hook saw settings=%q greetings=%d", seenSettings, seenGreetings)
 	}
 	_ = chat

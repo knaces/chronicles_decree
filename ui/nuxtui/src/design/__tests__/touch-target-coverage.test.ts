@@ -14,7 +14,6 @@ const TARGET_TOKENS = [
   'touch-target',
   'touch-square',
   'hit-target',
-  'hit-slop-separator',
   'min-h-11',
   'min-w-11',
 ] as const;
@@ -103,8 +102,6 @@ const P0_P1_BUTTON_FILES = [
   'views/ChatsView.vue',
   'components/panels/EntryEditor.vue',
   'components/settings/SettingsAccountTab.vue',
-  'components/shell/ShortcutsDialog.vue',
-  'components/chat/CommandsHelpDialog.vue',
 ] as const;
 
 const STRICT_BUTTON_FILES: ReadonlyArray<{
@@ -112,7 +109,7 @@ const STRICT_BUTTON_FILES: ReadonlyArray<{
   tokens: readonly TargetToken[];
   min: number;
 }> = [
-  { file: 'components/guided/GuidedDialog.vue', tokens: ['touch-target'], min: 11 },
+  { file: 'components/guided/GuidedDialog.vue', tokens: ['touch-target'], min: 10 },
   { file: 'components/guided/GuidedRequestCard.vue', tokens: ['touch-target'], min: 7 },
   { file: 'components/guided/GuidedDiagnostics.vue', tokens: ['touch-target'], min: 2 },
   { file: 'components/panels/ActivityPanel.vue', tokens: ['touch-target'], min: 5 },
@@ -124,8 +121,6 @@ const STRICT_BUTTON_FILES: ReadonlyArray<{
   { file: 'components/context/BlocksList.vue', tokens: ['touch-target'], min: 1 },
   { file: 'components/connections/DefaultsTab.vue', tokens: ['touch-target'], min: 3 },
   { file: 'components/chat/SlashMenu.vue', tokens: ['touch-target'], min: 1 },
-  { file: 'components/shell/ShortcutsDialog.vue', tokens: ['touch-target'], min: 1 },
-  { file: 'components/chat/CommandsHelpDialog.vue', tokens: ['touch-target'], min: 1 },
   { file: 'components/chat/NewChatDialog.vue', tokens: ['touch-target'], min: 6 },
 ];
 
@@ -208,21 +203,19 @@ describe('P0/P1 touch target coverage', () => {
     for (const file of [
       'components/container/WindowChromeFrame.vue',
       'views/PopoutView.vue',
-      'components/media/MediaLightbox.vue',
-      'components/media/MediaInspector.vue',
     ]) {
       const text = source(file);
       expect(text, `${file} WindowDockButton reuse`).toContain('WindowDockButton');
       expect(text, `${file} duplicate dock markup`).not.toContain('data-window-dock');
+    }
+    expect(source('components/media/MediaSurfaceFrame.vue')).toContain('WindowChromeFrame');
+    for (const file of ['components/media/MediaLightbox.vue', 'components/media/MediaInspector.vue']) {
+      expect(source(file), `${file} shared media frame`).toContain('MediaSurfaceFrame');
+      expect(source(file), `${file} duplicate dock markup`).not.toContain('data-window-dock');
     }
     const dock = tagsMatching('components/container/WindowDockButton.vue', 'data-window-dock');
     expect(dock).toHaveLength(1);
     expect(dock[0]!.raw).toMatch(/(?<![\w-])min-h-11(?![\w-])/);
   });
 
-  it('uses the shared hit-slop-separator recipe instead of duplicated arbitrary Tailwind insets', () => {
-    const handle = source('components/container/PaneResizeHandle.vue');
-    expect(handle).toContain('hit-slop-separator');
-    expect(handle).not.toContain('before:-inset');
-  });
 });

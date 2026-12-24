@@ -1,21 +1,16 @@
-// Single menu registry for the global dropdown, status/profile menus, later
-// command palette/help/titles/hotkeys: destinations, actions, top-bar item
-// builder, and document-title resolution. Pure data + helpers (Node-testable).
-import type { TopBarMenuItem } from '@/components/container/types';
+// Single menu registry for the top-bar nav, status/profile menus, command
+// palette/help/titles/hotkeys: destinations, actions, top-bar nav builders,
+// and document-title resolution. Pure data + helpers (Node-testable).
+import type { TopBarMenuItem, TopBarNavItem } from '@/components/container/types';
 import type { IconRef } from '@/design/icons';
 import { icons } from '@/design/icons';
 import { getSurface } from '@/surfaces/registry';
 
 export const APP_NAME = 'Chronicles Decree';
 
-export interface NavTarget {
-  path: string;
-  query?: Record<string, string>;
-}
-
 export type MenuDestinationId = 'chats' | 'library' | 'connections' | 'settings';
 
-export interface MenuDestinationDef {
+interface MenuDestinationDef {
   id: MenuDestinationId;
   label: string;
   path: string;
@@ -31,7 +26,7 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     path: '/',
     description: 'Chats home and chat list',
     keywords: 'chats home landing conversations chat list',
-    isActive: (path) => path === '/',
+    isActive: (path) => path === '/' || path.startsWith('/chat/'),
   },
   {
     id: 'library',
@@ -53,19 +48,11 @@ export const MENU_DESTINATIONS: readonly MenuDestinationDef[] = Object.freeze([
     id: 'settings',
     label: 'Settings',
     path: '/settings',
-    description: 'Appearance, scroll, compression, regex, shared, account, admin, debug, about',
-    keywords: 'settings preferences configuration appearance scroll compression regex shared account admin debug about',
+    description: 'Scroll, compression, regex, shared, account, admin, debug, about',
+    keywords: 'settings preferences configuration scroll compression regex shared account admin debug about',
     isActive: (path) => path === '/settings' || path.startsWith('/settings/'),
   },
 ]);
-
-const DESTINATION_BY_ID = new Map<MenuDestinationId, MenuDestinationDef>(
-  MENU_DESTINATIONS.map((dest) => [dest.id, dest]),
-);
-
-export function getMenuDestination(id: MenuDestinationId): MenuDestinationDef | undefined {
-  return DESTINATION_BY_ID.get(id);
-}
 
 export function destinationForPath(path: string): MenuDestinationDef | undefined {
   return MENU_DESTINATIONS.find((dest) => dest.isActive(path));
@@ -144,81 +131,37 @@ export function getMenuAction(id: MenuActionId): MenuActionDef | undefined {
   return MENU_ACTIONS.find((action) => action.id === id);
 }
 
-export interface MenuHandlers {
-  navigate: (target: NavTarget) => void;
-  newChat: () => void;
-  commandPalette: () => void;
-  helpShortcuts: () => void;
-  restoreWindows: () => void;
-}
-
-export interface TopBarMenuOptions {
-  restoreCount?: number;
+/**
+ * Desktop top-bar nav entries from the destination registry, with the active
+ * destination for `currentPath` flagged. Feeds the inline md+ nav links.
+ */
+export function buildTopBarNavItems(currentPath: string): TopBarNavItem[] {
+  return MENU_DESTINATIONS.map((dest) => ({
+    id: dest.id,
+    label: dest.label,
+    path: dest.path,
+    active: dest.isActive(currentPath),
+  }));
 }
 
 /**
- * Build top-bar Global Dropdown Menu items from the registry: destinations
- * (Chats/Library/Connections/Settings), New chat primary, command palette,
- * Help & shortcuts, Restore windows (disabled when there is nothing to restore).
+ * Below-md top-bar dropdown entries: the same destinations as link items,
+ * with the active destination for `currentPath` flagged exactly as in
+ * `buildTopBarNavItems` (`active` + `aria-current="page"`).
+ * The hamburger is the only collapsed menu; registry actions (New chat,
+ * command palette, Help & shortcuts, Restore windows, sign in/out) stay
+ * reachable through the command palette and hotkeys, never a second menu.
  */
-export function buildTopBarMenuItems(
-  handlers: MenuHandlers,
-  options: TopBarMenuOptions = {},
-): TopBarMenuItem[] {
-  const items: TopBarMenuItem[] = [];
-
-  for (const dest of MENU_DESTINATIONS) {
-    items.push({
+export function buildDestinationMenuItems(currentPath: string): TopBarMenuItem[] {
+  return MENU_DESTINATIONS.map((dest) => {
+    const active = dest.isActive(currentPath);
+    return {
       label: dest.label,
-      onSelect: () => handlers.navigate({ path: dest.path }),
-    });
-  }
-
-  items.push({ type: 'separator' });
-
-  const newChat = getMenuAction('new-chat');
-  if (newChat) {
-    items.push({
-      label: newChat.label,
-      icon: newChat.icon,
-      onSelect: () => handlers.newChat(),
-    });
-  }
-
-  items.push({ type: 'separator' });
-
-  const palette = getMenuAction('command-palette');
-  if (palette) {
-    items.push({
-      label: palette.label,
-      icon: palette.icon,
-      onSelect: () => handlers.commandPalette(),
-    });
-  }
-
-  const help = getMenuAction('help-shortcuts');
-  if (help) {
-    items.push({
-      label: help.label,
-      icon: help.icon,
-      onSelect: () => handlers.helpShortcuts(),
-    });
-  }
-
-  const restore = getMenuAction('restore-windows');
-  if (restore) {
-    const count = options.restoreCount ?? 0;
-    items.push({
-      label: count > 0 ? `${restore.label} (${count})` : restore.label,
-      icon: restore.icon,
-      disabled: count === 0,
-      onSelect: () => {
-        if (count > 0) handlers.restoreWindows();
-      },
-    });
-  }
-
-  return items;
+      to: dest.path,
+      active,
+      ...(active ? ({ 'aria-current': 'page' as const } satisfies TopBarMenuItem) : {}),
+    };
+  });
 }
 
 export interface TitleRouteLike {
@@ -229,7 +172,7 @@ export interface TitleRouteLike {
 }
 
 /** Route title from route meta, popout surface registry, or menu destinations. */
-export function pageTitleFor(to: TitleRouteLike): string {
+function pageTitleFor(to: TitleRouteLike): string {
   if (typeof to.meta?.title === 'string' && to.meta.title.length > 0) return to.meta.title;
   if (to.name === 'popout') {
     const rawSurface = to.params?.surface;

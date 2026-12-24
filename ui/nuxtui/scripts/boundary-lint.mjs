@@ -16,12 +16,20 @@
 //                            (app/color-mode.ts, theme storage owner); no views/components/surfaces imports
 //   sync/**               -> may use Dexie/transport/worker and `@/shared/*`;
 //                            no stores/views/components/design
+//   compression/**        -> browser ONNX compression layer: relative
+//                            compression modules and `@/shared/*` only;
+//                            `@huggingface/transformers` dynamic import is
+//                            allowed ONLY in compression/runtime.ts and
+//                            `js-tiktoken` ONLY in compression/algorithm.ts;
+//                            the single designated importer outside the
+//                            layer is stores/compression.ts (C3 wiring)
 //   shared/**             -> pure/transport-free: relative shared modules and @/contracts/* only;
 //                            no stores/sync/views/components/app/surfaces/design, Dexie, transport globals
 //   contracts/**          -> only `zod` and relative modules inside contracts/
 //   design/**             -> vue, tailwindcss, @nuxt/ui, @iconify-json/lucide, @/design only
-//   all non-sync code     -> no dexie import; no direct reka-ui import; no fetch/EventSource/
-//                            WebSocket/SharedWorker/XMLHttpRequest/Worker construction
+//   all non-sync/non-compression code -> no dexie import; no direct reka-ui
+//                            import; no fetch/EventSource/WebSocket/
+//                            SharedWorker/XMLHttpRequest/Worker construction
 //                            (script code and Vue template expressions; bare/member/bracket/
 //                            optional-chain fetch forms included)
 //
@@ -123,6 +131,8 @@ const BOUNDARY_RULE_IDS = new Set([
   'store-sync-import',
   'store-ui-import',
   'sync-layer-import',
+  'compression-layer-import',
+  'transformers-import',
   'design-imports',
   'dexie-outside-sync',
   'reka-direct',
@@ -323,6 +333,8 @@ export function runBoundaryLint({ projectRoot = defaultProjectRoot, allowlistPat
     const isComposables = rel.startsWith('composables/');
     const isSurfaces = rel.startsWith('surfaces/');
     const isApp = rel.startsWith('app/');
+    const isCompression = rel.startsWith('compression/');
+    const isCompressionRuntime = rel === 'compression/runtime.ts';
 
     for (const imp of extractImports(importCode)) {
       const line = lineAt(fullStripped, imp.index);
@@ -504,6 +516,63 @@ export function runBoundaryLint({ projectRoot = defaultProjectRoot, allowlistPat
         }
       }
 
+      if (isCompression && resolved.kind === 'internal') {
+        if (!isUnder(resolved.rel, 'compression') && !isUnder(resolved.rel, 'shared')) {
+          violation(
+            rel,
+            line,
+            'compression-layer-import',
+            `compression may only import relative compression modules and @/shared/*; found "${imp.specifier}"`,
+            imp.specifier,
+          );
+        }
+      }
+
+      if (
+        !isCompression &&
+        resolved.kind === 'internal' &&
+        isUnder(resolved.rel, 'compression') &&
+        rel !== 'stores/compression.ts'
+      ) {
+        violation(
+          rel,
+          line,
+          'compression-layer-import',
+          `only src/compression/** and src/stores/compression.ts may import the compression layer ("${imp.specifier}")`,
+          imp.specifier,
+        );
+      }
+
+      if (resolved.kind === 'bare' && resolved.pkg === '@huggingface/transformers') {
+        if (!isCompressionRuntime) {
+          violation(
+            rel,
+            line,
+            'transformers-import',
+            `@huggingface/transformers may only be imported by src/compression/runtime.ts; found "${imp.specifier}"`,
+            imp.specifier,
+          );
+        }
+      } else if (resolved.kind === 'bare' && resolved.pkg === 'js-tiktoken') {
+        if (rel !== 'compression/algorithm.ts') {
+          violation(
+            rel,
+            line,
+            'compression-layer-import',
+            `js-tiktoken may only be imported by src/compression/algorithm.ts; found "${imp.specifier}"`,
+            imp.specifier,
+          );
+        }
+      } else if (isCompression && resolved.kind === 'bare') {
+        violation(
+          rel,
+          line,
+          'compression-layer-import',
+          `compression may not import bare packages (only compression/runtime.ts may import @huggingface/transformers); found "${imp.specifier}"`,
+          imp.specifier,
+        );
+      }
+
       if (isDesign) {
         let allowed = false;
         if (resolved.kind === 'bare') {
@@ -538,7 +607,7 @@ export function runBoundaryLint({ projectRoot = defaultProjectRoot, allowlistPat
       }
     }
 
-    if (!isSync) {
+    if (!isSync && !isCompression) {
       const masked = maskStrings(analysisCode);
       const withKeys = maskStrings(analysisCode, { preserve: TRANSPORT_ACCESS_KEYS });
       const record = (index, label) => {
@@ -546,7 +615,7 @@ export function runBoundaryLint({ projectRoot = defaultProjectRoot, allowlistPat
           rel,
           lineAt(fullStripped, index),
           'transport-global',
-          `transport/worker global "${label}" is only allowed under sync/`,
+          `transport/worker global "${label}" is only allowed under sync/ or compression/`,
           label,
         );
       };

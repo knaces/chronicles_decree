@@ -960,10 +960,63 @@ function compressionStatusDto() {
   const endpoint = String(getPath(app, 'compression.server.endpoint') ?? '').trim() ||
     `http://${getPath(app, 'companion.listen') ?? '127.0.0.1'}:${getPath(app, 'companion.port') ?? 8099}`;
   const validProvider = ['auto', 'heuristic', 'llmlingua2'].includes(provider);
+  const ready = enabled && validProvider && endpoint !== '';
+  const engines = Array.isArray(getPath(effectiveProfileValues(), 'compression.engines'))
+    ? getPath(effectiveProfileValues(), 'compression.engines')
+    : [];
+  const browserEntry = engines.find((entry) => isPlainObject(entry) && entry.id === 'browser');
+  const serverEntry = engines.find((entry) => isPlainObject(entry) && entry.id === 'server');
+  const serverEnabled = serverEntry?.enabled === true && mockServerEngineSwitchedOn();
   return {
     enabled,
     provider,
-    ready: enabled && validProvider && endpoint !== '',
+    ready,
+    engines: [
+      { id: 'server', enabled: serverEnabled, ready: serverEnabled && ready },
+      {
+        id: 'browser',
+        enabled: browserEntry ? browserEntry.enabled === true : true,
+        ready: false,
+      },
+    ],
+  };
+}
+
+/** App switch, profile opt-out and profile `off` each disable only the server engine. */
+function mockServerEngineSwitchedOn() {
+  const app = applicationConfigValues(state.systemConfig.values);
+  const profile = effectiveProfileValues();
+  return (
+    getPath(app, 'compression.server.enabled') === true &&
+    getPath(profile, 'compression.use_server') !== false &&
+    getPath(profile, 'compression.server_profile') !== 'off'
+  );
+}
+
+function mockBrowserEngineEnabled() {
+  const engines = getPath(effectiveProfileValues(), 'compression.engines');
+  if (!Array.isArray(engines)) return false;
+  const serverOn = mockServerEngineSwitchedOn();
+  const entry = engines.find(
+    (item) =>
+      isPlainObject(item) && item.enabled === true && (item.id !== 'server' || serverOn),
+  );
+  return entry?.id === 'browser';
+}
+
+function mockBrowserSettings() {
+  const app = applicationConfigValues(state.systemConfig.values);
+  const rate = Number(getPath(app, 'compression.browser.rate'));
+  const forceTokens = getPath(app, 'compression.browser.force_tokens');
+  return {
+    rate: Number.isFinite(rate) ? rate : 0.65,
+    model: String(getPath(app, 'compression.browser.model') ?? 'auto'),
+    quantize: String(getPath(app, 'compression.browser.quantize') ?? 'auto'),
+    force_tokens:
+      Array.isArray(forceTokens) && forceTokens.every((token) => typeof token === 'string')
+        ? [...forceTokens]
+        : ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they'],
+    drop_consecutive: getPath(app, 'compression.browser.drop_consecutive') !== false,
   };
 }
 
@@ -2766,6 +2819,41 @@ handlers['profile.regex.put'] = (ctx) => {
   );
   const stored = readProfileRegex();
   return ok({ rules: { request: stored.request, response: stored.response }, revision: out.revision });
+};
+
+handlers['compression.claim'] = (ctx) => {
+  const sessionId = String(ctx.body.session_id ?? '').trim();
+  if (!sessionId) throw bad('invalid compression session', 'session_id is required');
+  if (Buffer.byteLength(sessionId, 'utf8') > 128) {
+    throw bad('invalid compression session', 'session_id is too long');
+  }
+  if (!mockBrowserEngineEnabled()) {
+    return ok({ enabled: false, settings: mockBrowserSettings(), claims: [] });
+  }
+  return ok({ enabled: true, settings: mockBrowserSettings(), claims: [] });
+};
+
+handlers['compression.write'] = (ctx) => {
+  if (!String(ctx.body.chat_id ?? '').trim()) throw bad('invalid chat id', 'chat_id is required');
+  if (!String(ctx.body.turn_id ?? '').trim()) throw bad('invalid turn id', 'turn_id is required');
+  if (!String(ctx.body.source ?? '')) throw bad('invalid source text', 'source is required');
+  if (!String(ctx.body.text ?? '').trim()) {
+    throw bad('invalid compressed text', 'text is required');
+  }
+  if (!String(ctx.body.lease_token ?? '').trim()) {
+    throw bad('invalid lease token', 'lease_token is required');
+  }
+  if (!String(ctx.body.model ?? '').trim()) throw bad('invalid model', 'model is required');
+  return ok({ written: true });
+};
+
+handlers['compression.release'] = (ctx) => {
+  if (!String(ctx.body.chat_id ?? '').trim()) throw bad('invalid chat id', 'chat_id is required');
+  if (!String(ctx.body.turn_id ?? '').trim()) throw bad('invalid turn id', 'turn_id is required');
+  if (!String(ctx.body.lease_token ?? '').trim()) {
+    throw bad('invalid lease token', 'lease_token is required');
+  }
+  return noContent();
 };
 
 handlers['prompting.tokens'] = (ctx) => {
@@ -4739,6 +4827,53 @@ function stCardString(obj, key, warn) {
   return field.value.trim();
 }
 
+const ST_MACRO_RE = /\{\{([^{}]*)\}\}/g;
+const ST_NATIVE_MACROS = new Set([
+  'user',
+  'universe',
+  'self',
+  'party',
+  'allparty',
+  'allnotuser',
+  'firstnotuser',
+  'image_model',
+]);
+
+/** Rewrite SillyTavern macros to native ones (mirrors sillytavern/macros.go). */
+function stMapMacros(text, char, warn) {
+  return text
+    .replace(ST_MACRO_RE, (token, rawInner) => {
+      const inner = rawInner.trim();
+      const name = inner.toLowerCase();
+      if (name === 'char') return char;
+      if (name === 'original') {
+        warn.add('{{original}} removed');
+        return '';
+      }
+      if (ST_NATIVE_MACROS.has(name)) return `{{${name}}}`;
+      const cut = inner.search(/[: \t\r\n]/);
+      warn.add(`macro {{${cut > 0 ? inner.slice(0, cut) : inner}}} is not supported; left as text`);
+      return token;
+    })
+    .trim();
+}
+
+function stMapGreetings(greetings, warn) {
+  return greetings.map((text) => stMapMacros(text, '{{universe}}', warn)).filter(Boolean);
+}
+
+/** Keywords expand {{self}} only; one left with any other macro is dropped. */
+function stMapLoreKeyword(text, names, warn) {
+  const mapped = stMapMacros(text, names.keyChar || '{{universe}}', warn);
+  if ((mapped.match(ST_MACRO_RE) ?? []).some((token) => token !== names.keyChar)) {
+    warn.add(
+      `lore keyword ${JSON.stringify(text.trim())} uses a macro keywords cannot expand; ignored`,
+    );
+    return '';
+  }
+  return mapped;
+}
+
 function stParseVersionParts(raw) {
   let text = String(raw ?? '').trim();
   if (text.startsWith('v') || text.startsWith('V')) text = text.slice(1);
@@ -5100,7 +5235,7 @@ function stCollectLoreEntries(raw) {
   return { items: [], malformed: true };
 }
 
-function stMapLoreEntry(entryRaw, used, warn) {
+function stMapLoreEntry(entryRaw, used, names, warn) {
   const { raw, mapKey, index } = entryRaw;
   if (!isPlainObject(raw)) {
     warn.add(`lore entry ${index} is not an object; skipped`);
@@ -5119,7 +5254,7 @@ function stMapLoreEntry(entryRaw, used, warn) {
   if (!label) label = `entry_${index}`;
 
   const contentField = stStringField(raw, 'content');
-  const content = contentField.valid ? contentField.value.trim() : '';
+  const content = contentField.valid ? stMapMacros(contentField.value, names.textChar, warn) : '';
   if (!contentField.present || !contentField.valid || !content) {
     warn.add(`lore entry ${JSON.stringify(label)} has blank content; skipped`);
     return null;
@@ -5138,8 +5273,8 @@ function stMapLoreEntry(entryRaw, used, warn) {
     }
     if (decoded.nonStrings > 0) warn.add('lore entries: non-string keyword ignored');
     for (const value of decoded.values) {
-      const trimmed = value.trim();
-      if (trimmed) keys.push(trimmed);
+      const keyword = stMapLoreKeyword(value, names, warn);
+      if (keyword) keys.push(keyword);
     }
   }
 
@@ -5201,6 +5336,17 @@ function stMapLoreEntry(entryRaw, used, warn) {
       probabilitySet = true;
     }
   }
+  // SillyTavern rolls probability after an entry triggered; here it is its own
+  // trigger, so it maps only for a constant entry with a real chance.
+  const neverFires = probabilitySet && probability === 0;
+  if (probabilitySet && !constant && probability < 100) {
+    warn.add(
+      neverFires
+        ? 'lore entries: probability 0 never triggers; entry imported disabled'
+        : 'lore entries: probability below 100 on a keyword entry not mapped; the entry fires on every keyword match',
+    );
+  }
+  if (!constant || probability === 100) probabilitySet = false;
 
   if (reader.has(['position'])) warn.add('ignored lore entry field "position"');
   if (reader.boolTrue(['case_sensitive', 'caseSensitive'])) {
@@ -5266,7 +5412,7 @@ function stMapLoreEntry(entryRaw, used, warn) {
   used.add(key);
 
   const spec = { description: content };
-  if (!enabled) spec.enabled = false;
+  if (!enabled || neverFires) spec.enabled = false;
   if (ignoreBudget) spec.ignore_budget = true;
   if (probabilitySet) spec.probability = probability;
   if (!constant && keys.length > 0) spec.match = { keyword: { list: keys } };
@@ -5279,11 +5425,11 @@ function stMapLoreEntry(entryRaw, used, warn) {
   };
 }
 
-function stMapLoreEntries(raws, warn) {
+function stMapLoreEntries(raws, names, warn) {
   const used = new Set();
   const mapped = [];
   for (const raw of raws) {
-    const entry = stMapLoreEntry(raw, used, warn);
+    const entry = stMapLoreEntry(raw, used, names, warn);
     if (entry) mapped.push(entry);
   }
   if (mapped.length === 0) return [];
@@ -5312,7 +5458,12 @@ function stMapCharacterBook(rawBook, cardDisplay, target, warn) {
     if (collected.malformed) warn.add('character_book entries are invalid; ignored');
     else rawEntries = collected.items;
   }
-  const mapped = stMapLoreEntries(rawEntries, warn);
+  // {{self}} stays literal in user books; keywords there expand nothing.
+  const names =
+    target === 'user'
+      ? { textChar: '{{universe}}', keyChar: cardDisplay }
+      : { textChar: '{{self}}', keyChar: '{{self}}' };
+  const mapped = stMapLoreEntries(rawEntries, names, warn);
   if (mapped.length === 0) {
     warn.add('lorebook has no importable entries');
     return { embedded: [], book: null };
@@ -5358,7 +5509,7 @@ function stMapCard(effective, source, target, warn) {
   const data = {};
   const note = stCardString(effective, 'creator_notes', warn);
   if (note) data.note = note;
-  const example = stCardString(effective, 'mes_example', warn);
+  const example = stMapMacros(stCardString(effective, 'mes_example', warn), '{{self}}', warn);
   if (example) data.example = example;
 
   const description = stCardString(effective, 'description', warn);
@@ -5370,28 +5521,37 @@ function stMapCard(effective, source, target, warn) {
   if (parts.length > 0) {
     instructions.push({
       name: 'character',
-      instructions: parts.join('\n\n'),
+      instructions: stMapMacros(parts.join('\n\n'), '{{self}}', warn),
       default_toggle: true,
       required: true,
     });
   }
-  const systemPrompt = stCardString(effective, 'system_prompt', warn);
+  const systemPrompt = stMapMacros(stCardString(effective, 'system_prompt', warn), '{{self}}', warn);
   if (systemPrompt) {
     instructions.push({ name: 'system_prompt', instructions: systemPrompt, default_toggle: true });
   }
   if (instructions.length > 0) data.instructions = instructions;
-  const postHistory = stCardString(effective, 'post_history_instructions', warn);
+  const postHistory = stMapMacros(
+    stCardString(effective, 'post_history_instructions', warn),
+    '{{self}}',
+    warn,
+  );
   if (postHistory) {
     data.post_instructions = [
       { name: 'post_history', instructions: postHistory, default_toggle: true },
     ];
   }
 
-  const scenario = stCardString(effective, 'scenario', warn);
+  const scenario = stMapMacros(stCardString(effective, 'scenario', warn), '{{self}}', warn);
   const greetings = [];
-  const first = stCardString(effective, 'first_mes', warn);
+  const first = stMapMacros(stCardString(effective, 'first_mes', warn), '{{universe}}', warn);
   if (first) greetings.push(first);
-  greetings.push(...stMapStringList(effective, 'alternate_greetings', 'alternate greeting', warn));
+  greetings.push(
+    ...stMapGreetings(
+      stMapStringList(effective, 'alternate_greetings', 'alternate greeting', warn),
+      warn,
+    ),
+  );
   const groupOnly = stMapStringList(
     effective,
     'group_only_greetings',
@@ -5400,7 +5560,7 @@ function stMapCard(effective, source, target, warn) {
   );
   if (groupOnly.length > 0) {
     warn.add('group_only_greetings appended to default scenario greetings');
-    greetings.push(...groupOnly);
+    greetings.push(...stMapGreetings(groupOnly, warn));
   }
   if (scenario || greetings.length > 0) {
     const entry = { name: 'default' };
@@ -5452,7 +5612,7 @@ function stMapWorldInfo(doc, source, opts, warn) {
     if (collected.malformed) warn.add('world-info entries are invalid; ignored');
     else rawEntries = collected.items;
   }
-  const mapped = stMapLoreEntries(rawEntries, warn);
+  const mapped = stMapLoreEntries(rawEntries, { textChar: '{{universe}}', keyChar: '' }, warn);
   let lorebook = null;
   if (mapped.length === 0) {
     warn.add('lorebook has no importable entries');
@@ -5921,6 +6081,27 @@ function nextChatEntryPosition(chat, bookId) {
   return (chat.entries?.[bookId] ?? []).reduce((max, e) => Math.max(max, e.position), -1) + 1;
 }
 
+/**
+ * Expand a greeting's macros for its chat row; the settings snapshot keeps the
+ * authored text. Unavailable names leave their macro literal.
+ */
+function expandGreeting(chat, text, universe) {
+  const universeName = universe?.display_name || universe?.name || '';
+  const user = String(chat.party?.user?.name ?? '').trim();
+  const others = (chat.party?.members ?? []).map((member) => member.name);
+  const values = {
+    user,
+    universe: universeName,
+    self: universeName,
+    allparty: [user, ...others].join(', '),
+    allnotuser: others.join(', '),
+    firstnotuser: others[0],
+  };
+  return text.replace(/\{\{([^{}\s]+)\}\}/g, (token, name) =>
+    Object.hasOwn(values, name) ? String(values[name] ?? '').trim() || token : token,
+  );
+}
+
 // --- Chat handlers ------------------------------------------------------------
 
 handlers['chats.list'] = () =>
@@ -6073,7 +6254,7 @@ handlers['chats.create'] = (ctx) => {
       position: 0,
       role: 'assistant',
       author: universe?.display_name || universe?.name || 'Assistant',
-      text: greetings[greetingIndex],
+      text: expandGreeting(chat, greetings[greetingIndex], universe),
       origin: 'greeting',
       meta: { phase: 'greeting' },
     });
@@ -6476,10 +6657,13 @@ handlers['chats.settings.update'] = (ctx) => {
   const tail = sorted.length > 0 ? sorted[sorted.length - 1] : null;
   const hasStory = sorted.some((r) => r.origin !== 'greeting');
   const now = tick();
-  if (greetings.length > 0) {
-    const opener = greetings[idx] ?? greetings[0] ?? '';
+  const greetingsChanged =
+    stableStringify(before.greetings ?? []) !== stableStringify(greetings) ||
+    (before.greeting_index ?? 0) !== idx;
+  if (greetings.length > 0 && (scenarioChanged || greetingsChanged)) {
     const universe = state.universes.find((u) => u.id === String(next.universe_id ?? '').trim());
     const author = universe?.display_name || universe?.name || 'Assistant';
+    const opener = expandGreeting(chat, greetings[idx] ?? greetings[0] ?? '', universe);
     if (scenarioChanged) {
       if (!hasStory) {
         if (newestGreeting) {

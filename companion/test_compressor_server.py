@@ -75,6 +75,7 @@ class CompanionProtocolTest(unittest.TestCase):
             return exc.code, json.loads(exc.read())
 
     def test_health(self) -> None:
+        readiness()  # startup warmup settles the cached state before probing
         status, body = self.get("/health")
         self.assertEqual(status, 200)
         self.assertEqual(body["status"], "ok")
@@ -85,11 +86,35 @@ class CompanionProtocolTest(unittest.TestCase):
         # A missing llmlingua is a readiness problem, not a liveness one: the
         # Go supervisor must not restart the process for it.
         with mock.patch.dict(sys.modules, {"llmlingua": None}):
+            readiness()
             status, body = self.get("/health")
         self.assertEqual(status, 200)
         self.assertFalse(body["ready"])
         self.assertEqual(body["status"], "not_ready")
         self.assertIn("llmlingua", body["error"])
+
+    def test_health_does_not_wait_for_readiness_import(self) -> None:
+        entered = threading.Event()
+        release = threading.Event()
+
+        def slow_check() -> tuple[bool, str]:
+            entered.set()
+            release.wait(timeout=5)
+            return True, ""
+
+        with mock.patch.object(compressor_server, "_environment_check", slow_check):
+            warmup = threading.Thread(target=readiness)
+            warmup.start()
+            self.assertTrue(entered.wait(timeout=2))
+            try:
+                status, body = self.get("/health")
+                self.assertEqual(status, 200)
+                self.assertFalse(body["ready"])
+                self.assertEqual(body["status"], "not_ready")
+                self.assertNotIn("error", body)
+            finally:
+                release.set()
+                warmup.join(timeout=2)
 
     def test_compress_503_before_ready_200_after(self) -> None:
         # Before the one-time import succeeds the gate answers 503 with the

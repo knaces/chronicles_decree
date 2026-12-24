@@ -1,30 +1,48 @@
 <script setup lang="ts">
-// Presentational shell for the slim persistent top bar: the app-name brand is
-// the single trigger for the Global Dropdown Menu (rendered from `menuItems`
-// or the #menu slot) with the right cluster slots (`status`, `profile`).
+// Presentational shell for the slim persistent top bar: a plain brand
+// label/link (no menu role), the primary destination nav in the #menu slot
+// default (inline links at md+, a single hamburger dropdown below md), the
+// #chat slot, and the right cluster slots (`theme`, `status`, `profile`).
+// Owners pass nav descriptors; this layer imports no stores/router/app.
+import { computed } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
-import type { TopBarMenuItem } from './types';
+import UHeader from '@nuxt/ui/components/Header.vue';
+import { icons } from '@/design/icons';
+import type { TopBarMenuItem, TopBarNavItem } from './types';
 
-defineProps<{
-  menuItems?: TopBarMenuItem[];
+const props = defineProps<{
+  navItems?: TopBarNavItem[];
+  mobileMenuItems?: TopBarMenuItem[];
+  brandTo?: string;
 }>();
+
+const mobileItems = computed<TopBarMenuItem[]>(() => props.mobileMenuItems ?? []);
 </script>
 
 <template>
-  <header
+  <UHeader
     data-app-top-bar
-    class="flex min-h-12 w-full max-w-full min-w-0 shrink-0 items-center gap-1 border-b border-default bg-default px-2 sm:gap-2 sm:px-3"
+    :toggle="false"
+    :ui="{
+      root: 'static z-auto h-auto min-h-12 w-full min-w-0 shrink-0 bg-default backdrop-blur-none',
+      container: 'h-auto min-h-12 w-full max-w-none flex-wrap items-center gap-x-1 gap-y-0 px-2 sm:gap-x-2 sm:px-3 lg:px-3 md:flex-nowrap md:gap-3 md:h-auto',
+      left: 'min-w-0 shrink-0 gap-1 lg:flex-none',
+      center: 'contents md:flex md:min-w-0 md:flex-1 md:items-center md:gap-2 md:max-lg:flex-wrap',
+      right: 'shrink-0 gap-1 justify-end lg:flex-none',
+    }"
   >
-    <div data-app-top-bar-brand class="flex min-w-0 shrink items-center">
-      <slot name="brand">
-        <UDropdownMenu v-if="menuItems?.length" :items="menuItems">
+    <template #left>
+      <div data-app-top-bar-brand class="flex min-w-0 shrink items-center">
+        <slot name="brand">
           <UButton
-            data-app-top-bar-brand-button
+            v-if="brandTo"
+            :to="brandTo"
+            data-app-top-bar-brand-link
             color="neutral"
-            variant="ghost"
+            variant="subtle"
             class="min-h-11 min-w-11 max-w-full justify-start px-2"
-            aria-label="Chronicles Decree - Global menu"
+            aria-label="Chronicles Decree"
           >
             <span
               class="hidden min-w-0 truncate text-sm font-semibold text-highlighted sm:inline"
@@ -36,36 +54,76 @@ defineProps<{
             >CD</span>
             <span class="sr-only">Chronicles Decree</span>
           </UButton>
-        </UDropdownMenu>
-        <span
-          v-else
-          class="flex min-h-11 min-w-11 items-center px-2"
-        >
-          <span
-            class="hidden min-w-0 truncate text-sm font-semibold text-highlighted sm:inline"
-            aria-hidden="true"
-          >Chronicles Decree</span>
-          <span class="text-sm font-semibold text-highlighted sm:hidden" aria-hidden="true">
-            CD
+          <span v-else class="flex min-h-11 min-w-11 items-center px-2">
+            <span
+              class="hidden min-w-0 truncate text-sm font-semibold text-highlighted sm:inline"
+              aria-hidden="true"
+            >Chronicles Decree</span>
+            <span class="text-sm font-semibold text-highlighted sm:hidden" aria-hidden="true">
+              CD
+            </span>
+            <span class="sr-only">Chronicles Decree</span>
           </span>
-          <span class="sr-only">Chronicles Decree</span>
-        </span>
+        </slot>
+      </div>
+    </template>
+
+    <template #default>
+      <slot name="menu">
+        <nav
+          v-if="navItems?.length"
+          data-app-top-bar-nav
+          class="hidden min-w-0 items-center gap-1 md:flex"
+          aria-label="Primary"
+        >
+          <UButton
+            v-for="item in navItems"
+            :key="item.id"
+            :to="item.path"
+            :label="item.label"
+            data-app-nav-item
+            :data-app-nav-id="item.id"
+            :color="item.active ? 'primary' : 'neutral'"
+            :variant="item.active ? 'subtle' : 'outline'"
+            :active="item.active"
+            :aria-current="item.active ? 'page' : undefined"
+            class="min-h-11 px-3"
+          />
+        </nav>
+        <div
+          v-if="mobileItems.length"
+          data-app-top-bar-nav-mobile
+          class="flex shrink-0 md:hidden"
+        >
+          <UDropdownMenu :items="mobileItems">
+            <UButton
+              :icon="icons.menu"
+              color="neutral"
+              variant="outline"
+              square
+              class="min-h-11 min-w-11"
+              aria-label="Menu"
+              data-app-nav-toggle
+            />
+          </UDropdownMenu>
+        </div>
       </slot>
-    </div>
 
-    <slot name="menu" />
+      <div
+        v-if="$slots.chat"
+        data-app-top-bar-chat
+        class="order-last flex min-h-0 min-w-0 basis-full items-center gap-2 md:order-none md:flex-1 md:basis-auto md:max-lg:basis-full"
+      >
+        <slot name="chat" />
+      </div>
+    </template>
 
-    <div
-      v-if="$slots.chat"
-      data-app-top-bar-chat
-      class="flex min-h-0 min-w-0 flex-1 items-center gap-2"
-    >
-      <slot name="chat" />
-    </div>
-
-    <div data-app-top-bar-right class="ms-auto flex shrink-0 items-center gap-1">
-      <slot name="status" />
-      <slot name="profile" />
-    </div>
-  </header>
+    <template #right>
+      <div data-app-top-bar-right class="ms-auto flex shrink-0 items-center gap-1">
+        <slot name="theme" />
+        <slot name="status" />
+        <slot name="profile" />
+      </div>
+    </template>
+  </UHeader>
 </template>

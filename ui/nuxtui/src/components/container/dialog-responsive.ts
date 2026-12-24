@@ -1,9 +1,7 @@
-// Responsive class contracts shared by DialogContainer, DraggableDialog's
-// UModal shell, and DialogSurface. Breakpoint contract stays Tailwind's md
-// (768px): below md, modal dialogs fill the viewport (full width/height, no
-// floating margins). Important variants override the vendor theme's centered
-// floating shell without touching the vendor fullscreen prop behavior or the
-// desktop layout.
+// Responsive class contracts for native UModal content and the draggable
+// DialogSurface exception. Breakpoint contract stays Tailwind's md (768px):
+// below md, modal dialogs fill the viewport without floating margins. The
+// native slideover remains edge-anchored through its vendor layout.
 
 /** Classes applied to the vendor UModal content for non-draggable modals. */
 export const MODAL_RESPONSIVE_CLASS =

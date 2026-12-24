@@ -774,6 +774,10 @@ describe('ChatTimeline real row UI survival', () => {
   });
 
   it('refreshes virtualizer measurements after edit toggle/pin changes without per-token churn', async () => {
+    // The virtualizer defers sync measurement during active scrolling; happy-dom
+    // does not deliver real layout observations. Settle the synthetic initial
+    // scroll using its public debounce clock before measuring row edits.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const offsetDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
       configurable: true,
@@ -787,6 +791,8 @@ describe('ChatTimeline real row UI survival', () => {
     try {
       const mounted = await mountRealTimeline({ count: 70 });
       const { child, rowUi } = mounted;
+      await vi.advanceTimersByTimeAsync(150);
+      await settle();
       const virtualizer = virtualizerOf(child);
       expect(virtualizer).not.toBeNull();
       const measureSpy = vi.spyOn(virtualizer!, 'measure');
@@ -821,6 +827,7 @@ describe('ChatTimeline real row UI survival', () => {
       expect(rowUi.structureVersion).toBe(versionBefore);
       expect(measureSpy).not.toHaveBeenCalled();
     } finally {
+      vi.useRealTimers();
       if (offsetDescriptor) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetDescriptor);
       else delete (HTMLElement.prototype as unknown as { offsetHeight?: unknown }).offsetHeight;
     }

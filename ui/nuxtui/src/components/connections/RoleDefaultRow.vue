@@ -89,6 +89,7 @@ function onSelect(value: unknown): void {
       :help="props.def.description"
       :error="error"
       :effective-summary="resolution.effectiveLabel"
+      inline
       @reset="clearValue"
     >
       <div class="flex min-w-0 flex-col gap-1.5">
@@ -102,9 +103,6 @@ function onSelect(value: unknown): void {
           @update:model-value="onSelect"
         />
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <span data-role-effective class="text-toned">
-            Effective: {{ resolution.effectiveLabel }}
-          </span>
           <span data-role-source class="text-muted">
             Source: {{ sourceLabel }}
           </span>

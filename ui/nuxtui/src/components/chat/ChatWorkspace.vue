@@ -6,12 +6,13 @@
 // banner -> Chat History header -> single-scroll ChatTimeline -> ChatComposer),
 // deduped live-region announcements for generation start/finish/fail, and
 // chat timeline hotkeys dispatched from the shared shortcut registry.
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import type { Ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import type { ComponentPublicInstance } from 'vue';
 import USlideover from '@nuxt/ui/components/Slideover.vue';
 import PanelRegion from '@/components/container/PanelRegion.vue';
-import type { SurfaceTab } from '@/components/container/types';
-import SurfaceHost from '@/surfaces/SurfaceHost.vue';
+import SplitPaneLayout from '@/components/container/SplitPaneLayout.vue';
+import type { PaneDescriptor, SurfaceTab } from '@/components/container/types';
+import ChatPanelBody from '@/components/chat/ChatPanelBody.vue';
 import ChatComposer from '@/components/chat/ChatComposer.vue';
 import ChatContextBar from '@/components/chat/ChatContextBar.vue';
 import ChatHistoryHeader from '@/components/chat/ChatHistoryHeader.vue';
@@ -24,7 +25,7 @@ import { useChatWorkspacePanels } from '@/composables/chatWorkspace';
 import { useHotkeys } from '@/composables/hotkeys';
 import { useLiveAnnouncement } from '@/composables/use-live-announcement';
 import { DEDUPE_CAP, markBounded, pruneAbsent } from '@/shared/dedupe';
-import { useChatStore, useChatWorkspaceStore } from '@/stores';
+import { PANEL_MIN_WIDTH, PANEL_MAX_WIDTH, useChatStore, useChatWorkspaceStore } from '@/stores';
 import type { ChatPanelSide, PanelLayout } from '@/stores';
 
 const props = defineProps<{ chatId: string }>();
@@ -64,60 +65,89 @@ const availableTabs = computed(() => panelsApi.availableTabs(props.chatId));
 const leftPopped = computed(() => workspace.panelPopped(props.chatId, 'left'));
 const rightPopped = computed(() => workspace.panelPopped(props.chatId, 'right'));
 
-// Lazy visited tab bodies per side: added on first activation, pruned when a
-// tab is closed, reset when the chat changes; kept mounted (v-show) across
-// tab switch, collapse, popout and dock.
-const leftVisited = ref<string[]>([]);
-const rightVisited = ref<string[]>([]);
-
-function syncVisited(visited: Ref<string[]>, layout: PanelLayout): void {
-  const allowed = new Set(layout.tabs);
+// One visited list per chat: retain a surface when assignment moves between sides.
+const visited = ref<string[]>([]);
+function syncVisited(): void {
+  const allowed = new Set([...left.value.tabs, ...right.value.tabs]);
   const next = visited.value.filter((id) => allowed.has(id));
-  if (layout.active && allowed.has(layout.active) && !next.includes(layout.active)) {
-    next.push(layout.active);
+  for (const layout of [left.value, right.value]) {
+    if (layout.active && allowed.has(layout.active) && !next.includes(layout.active)) next.push(layout.active);
   }
-  const current = visited.value;
-  if (next.length !== current.length || next.some((id, index) => id !== current[index])) {
-    visited.value = next;
+  visited.value = next;
+}
+
+watch(() => props.chatId, (_id, previousId) => {
+  visited.value = [];
+  syncVisited();
+  if (previousId !== undefined) closeDrawer({ restoreFocus: false });
+}, { immediate: true });
+
+watch([() => left.value.tabs.join('|'), () => left.value.active,
+  () => right.value.tabs.join('|'), () => right.value.active], syncVisited);
+
+watch(isNarrow, (narrow, wasNarrow) => {
+  const focused = document.activeElement;
+  const centerFocus = focused instanceof HTMLElement && !!focused.closest('[data-chat-center]') ? focused : null;
+  if (!narrow) closeDrawer({ restoreFocus: wasNarrow === true });
+  // Reparenting a focused composer can blur it. Do not steal focus from
+  // the drawer restoration or a subsequent user focus action.
+  if (centerFocus) void nextTick(() => {
+    if (centerFocus.isConnected && document.activeElement === document.body) centerFocus.focus({ preventScroll: true });
+  });
+}, { immediate: true });
+
+// Desktop layout is vendor-owned. At the exact md threshold the center has
+// 318px after the two 224px minima and two 1px handles.
+const panes = computed<PaneDescriptor[]>(() => [
+  { id: 'left', title: 'left panel', minWidth: PANEL_MIN_WIDTH, maxWidth: PANEL_MAX_WIDTH, collapsed: left.value.collapsed },
+  { id: 'center', title: 'chat', flex: true, minWidth: 318 },
+  { id: 'right', title: 'right panel', minWidth: PANEL_MIN_WIDTH, maxWidth: PANEL_MAX_WIDTH, collapsed: right.value.collapsed },
+]);
+const widths = computed(() => [left.value.width, 0, right.value.width]);
+
+function onSplitResize({ index, widths: next }: { index: number; widths: number[] }): void {
+  if (index !== 0 && index !== 2) return;
+  const side = index === 0 ? 'left' : 'right';
+  const paneIndex = index;
+  if (!panelLayoutFor(side).collapsed && next[paneIndex] !== undefined) {
+    onPanelWidth(side, next[paneIndex]);
   }
 }
 
-watch(
-  () => props.chatId,
-  (_id, previousId) => {
-    leftVisited.value = [];
-    rightVisited.value = [];
-    // Chat context changed: close the drawer without restoring the old chat's trigger.
-    if (previousId !== undefined) closeDrawer({ restoreFocus: false });
-  },
-  { immediate: true },
-);
+function onSplitCollapse({ index, collapsed }: { index: number; collapsed: boolean }): void {
+  if (index !== 0 && index !== 2) return;
+  const side = index === 0 ? 'left' : 'right';
+  if (panelLayoutFor(side).collapsed !== collapsed) onTogglePanel(side);
+}
 
-// Ephemeral drawers are viewport-specific: wide mode restores the persisted
-// inline panels exactly and clears any local drawer state (including stale
-// state from a narrow toggle opened while this workspace was still loading).
-// Only a narrow -> wide resize restores focus to the saved trigger/fallback;
-// initial wide mount clears stale state silently.
-watch(
-  isNarrow,
-  (narrow, wasNarrow) => {
-    if (narrow) return;
-    closeDrawer({ restoreFocus: wasNarrow === true });
-  },
-  { immediate: true },
-);
+// Teleport moves actual DOM nodes, not component instances. Targets belong
+// to the current splitter/drawer; the center and each region stay keyed once.
+const desktopTargets = reactive<Record<ChatPanelSide, HTMLElement | null>>({ left: null, right: null });
+const drawerTargets = reactive<Record<ChatPanelSide, HTMLElement | null>>({ left: null, right: null });
+const bodyTargets = reactive<Record<ChatPanelSide, HTMLElement | null>>({ left: null, right: null });
+const panelRegions = reactive<Record<ChatPanelSide, { footerTarget: HTMLElement | null } | null>>({ left: null, right: null });
+const desktopCenter = ref<HTMLElement | null>(null);
+const narrowCenter = ref<HTMLElement | null>(null);
+const centerTarget = computed(() => isNarrow.value ? narrowCenter.value : desktopCenter.value);
 
-watch(
-  [() => props.chatId, () => left.value.tabs.join('|'), () => left.value.active],
-  () => syncVisited(leftVisited, left.value),
-  { immediate: true },
-);
-
-watch(
-  [() => props.chatId, () => right.value.tabs.join('|'), () => right.value.active],
-  () => syncVisited(rightVisited, right.value),
-  { immediate: true },
-);
+function elementTarget(target: Element | ComponentPublicInstance | null): HTMLElement | null {
+  return target instanceof HTMLElement ? target : null;
+}
+function regionTarget(side: ChatPanelSide): HTMLElement | null {
+  return isNarrow.value ? drawerTargets[side] : desktopTargets[side];
+}
+const mountedSides = computed(() => panelSides.filter((side) => regionTarget(side)));
+const mountedVisited = computed(() => visited.value.filter((id) => bodyTargets[surfaceSide(id)]));
+function surfaceSide(id: string): ChatPanelSide {
+  return left.value.tabs.includes(id) ? 'left' : 'right';
+}
+function panelVisible(side: ChatPanelSide): boolean {
+  return isNarrow.value ? drawerSide.value === side : !panelLayoutFor(side).collapsed;
+}
+function surfaceActive(id: string): boolean {
+  const side = surfaceSide(id);
+  return panelVisible(side) && panelLayoutFor(side).active === id && !drawerPoppedFor(side);
+}
 
 function onPanelActive(side: ChatPanelSide, surfaceId: string): void {
   workspace.setPanelActive(props.chatId, side, surfaceId);
@@ -130,10 +160,6 @@ function panelLayoutFor(side: ChatPanelSide): PanelLayout {
 
 function drawerTabsFor(side: ChatPanelSide): SurfaceTab[] {
   return side === 'left' ? leftTabs.value : rightTabs.value;
-}
-
-function drawerVisitedFor(side: ChatPanelSide): string[] {
-  return side === 'left' ? leftVisited.value : rightVisited.value;
 }
 
 function drawerPoppedFor(side: ChatPanelSide): boolean {
@@ -684,175 +710,124 @@ onBeforeUnmount(() => {
 
 <template>
   <div data-chat-workspace class="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-    <PanelRegion
-      v-if="!isNarrow"
-      side="left"
-      :tabs="leftTabs"
-      :active-id="left.active"
-      :width="left.width"
-      :collapsed="left.collapsed"
-      :popped="leftPopped"
-      :available-tabs="availableTabs"
-      data-panel-side="left"
-      @update:active-id="onPanelActive('left', $event)"
-      @update:width="onPanelWidth('left', $event)"
-      @toggle-collapse="onTogglePanel('left')"
-      @popout="onPopout('left')"
-      @focus="onFocus('left')"
-      @dock="onDock('left')"
-      @add-tab="onAddTab('left', $event)"
-      @close-tab="onCloseTab('left', $event)"
-      @move-tab="onMoveTab('left', $event)"
-    >
-      <div
-        data-panel-body="left"
-        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
-      >
-        <SurfaceHost
-          v-for="surfaceId in leftVisited"
-          v-show="left.active === surfaceId && !left.collapsed && !leftPopped"
-          :key="surfaceId"
-          :surface-id="surfaceId"
-          :context="{ surfaceId, chatId }"
-          :active="left.active === surfaceId && !left.collapsed && !leftPopped"
-          flow
-        />
-      </div>
-    </PanelRegion>
-
-    <div
-      data-chat-center
-      class="flex min-h-0 min-w-0 flex-1 flex-col"
-    >
-      <div
-        class="sr-only"
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        data-chat-announcements
-      >
-        {{ announcement }}
-      </div>
-
-      <SearchStrip
-        v-if="searchOpen"
-        :chat-id="chatId"
-        :initial-query="searchInitialQuery"
-        @close="closeSearch"
-      />
-      <ChatContextBar v-else :chat-id="chatId" />
-
-      <StaleBanner />
-
-      <ChatHistoryHeader
-        :chat-id="chatId"
-        @jump-latest="onJumpLatest"
-        @load-older="onLoadOlder"
-      />
-
-      <ChatTimeline
-        ref="timelineRef"
-        :selection-mode="selectionMode"
-        :selected-ids="selectedIds"
-        @toggle-select="workspace.toggleRow"
-      />
-
-      <ChatComposer
-        :selection-mode="selectionMode"
-        @update:selection-mode="setSelectionMode"
-        @open-search="onComposerSearch"
-      />
-    </div>
-
-    <PanelRegion
-      v-if="!isNarrow"
-      side="right"
-      :tabs="rightTabs"
-      :active-id="right.active"
-      :width="right.width"
-      :collapsed="right.collapsed"
-      :popped="rightPopped"
-      :available-tabs="availableTabs"
-      data-panel-side="right"
-      @update:active-id="onPanelActive('right', $event)"
-      @update:width="onPanelWidth('right', $event)"
-      @toggle-collapse="onTogglePanel('right')"
-      @popout="onPopout('right')"
-      @focus="onFocus('right')"
-      @dock="onDock('right')"
-      @add-tab="onAddTab('right', $event)"
-      @close-tab="onCloseTab('right', $event)"
-      @move-tab="onMoveTab('right', $event)"
-    >
-      <div
-        data-panel-body="right"
-        class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
-      >
-        <SurfaceHost
-          v-for="surfaceId in rightVisited"
-          v-show="right.active === surfaceId && !right.collapsed && !rightPopped"
-          :key="surfaceId"
-          :surface-id="surfaceId"
-          :context="{ surfaceId, chatId }"
-          :active="right.active === surfaceId && !right.collapsed && !rightPopped"
-          flow
-        />
-      </div>
-    </PanelRegion>
-
-    <template v-if="isNarrow">
-      <USlideover
-        v-for="side in panelSides"
-        :key="`panel-drawer-${side}`"
-        :open="drawerSide === side"
-        :side="side"
-        :title="drawerTitleFor(side)"
-        :unmount-on-hide="false"
-        :content="drawerContent(side)"
-        @update:open="onDrawerOpenChange(side, $event)"
-        @after:leave="onDrawerAfterLeave(side)"
-      >
-        <template #content>
-          <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            <PanelRegion
-              drawer
-              :side="side"
-              :tabs="drawerTabsFor(side)"
-              :active-id="panelLayoutFor(side).active"
-              :width="panelLayoutFor(side).width"
-              :collapsed="false"
-              :popped="drawerPoppedFor(side)"
-              :available-tabs="availableTabs"
-              :data-side="side"
-              :data-panel-side="side"
-              @update:active-id="onPanelActive(side, $event)"
-              @update:width="onPanelWidth(side, $event)"
-              @toggle-collapse="closeDrawer()"
-              @popout="onPopout(side)"
-              @focus="onFocus(side)"
-              @dock="onDock(side)"
-              @add-tab="onAddTab(side, $event)"
-              @close-tab="onCloseTab(side, $event)"
-              @move-tab="onMoveTab(side, $event)"
-            >
-              <div
-                :data-panel-body="side"
-                class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
-              >
-                <SurfaceHost
-                  v-for="surfaceId in drawerVisitedFor(side)"
-                  v-show="panelLayoutFor(side).active === surfaceId && !drawerPoppedFor(side)"
-                  :key="surfaceId"
-                  :surface-id="surfaceId"
-                  :context="{ surfaceId, chatId }"
-                  :active="panelLayoutFor(side).active === surfaceId && !drawerPoppedFor(side)"
-                  flow
-                />
-              </div>
-            </PanelRegion>
+    <div hidden>
+      <Teleport v-if="centerTarget" :to="centerTarget">
+        <div
+          data-chat-center
+          class="flex min-h-0 min-w-0 flex-1 flex-col"
+        >
+          <div
+            class="sr-only"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-chat-announcements
+          >
+            {{ announcement }}
           </div>
-        </template>
-      </USlideover>
-    </template>
+
+          <SearchStrip
+            v-if="searchOpen"
+            :chat-id="chatId"
+            :initial-query="searchInitialQuery"
+            @close="closeSearch"
+          />
+          <ChatContextBar v-else :chat-id="chatId" />
+
+          <StaleBanner />
+
+          <ChatHistoryHeader
+            :chat-id="chatId"
+            @jump-latest="onJumpLatest"
+            @load-older="onLoadOlder"
+          />
+
+          <ChatTimeline
+            ref="timelineRef"
+            :selection-mode="selectionMode"
+            :selected-ids="selectedIds"
+            @toggle-select="workspace.toggleRow"
+          />
+
+          <ChatComposer
+            :selection-mode="selectionMode"
+            @update:selection-mode="setSelectionMode"
+            @open-search="onComposerSearch"
+          />
+        </div>
+      </Teleport>
+
+      <ChatPanelBody
+        v-for="surfaceId in mountedVisited"
+        :key="`${chatId}:${surfaceId}`"
+        :surface-id="surfaceId"
+        :chat-id="chatId"
+        :target="bodyTargets[surfaceSide(surfaceId)]"
+        :footer-target="panelRegions[surfaceSide(surfaceId)]?.footerTarget ?? null"
+        :active="surfaceActive(surfaceId)"
+      />
+
+      <Teleport v-for="side in mountedSides" :key="side" :to="regionTarget(side)">
+        <PanelRegion
+          :ref="(el) => panelRegions[side] = el as { footerTarget: HTMLElement | null } | null"
+          :drawer="isNarrow"
+          :side="side"
+          :tabs="drawerTabsFor(side)"
+          :active-id="panelLayoutFor(side).active"
+          :collapsed="!isNarrow && panelLayoutFor(side).collapsed"
+          :popped="drawerPoppedFor(side)"
+          :available-tabs="availableTabs"
+          :data-panel-side="side"
+          @update:active-id="onPanelActive(side, $event)"
+          @toggle-collapse="isNarrow ? closeDrawer() : onTogglePanel(side)"
+          @popout="onPopout(side)"
+          @focus="onFocus(side)"
+          @dock="onDock(side)"
+          @add-tab="onAddTab(side, $event)"
+          @close-tab="onCloseTab(side, $event)"
+          @move-tab="onMoveTab(side, $event)"
+        >
+          <div
+            :ref="(el) => bodyTargets[side] = elementTarget(el)"
+            :data-panel-body="side"
+            class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+          />
+        </PanelRegion>
+      </Teleport>
+    </div>
+    <SplitPaneLayout
+      v-show="!isNarrow"
+      :panes="panes"
+      :widths="widths"
+      @resize="onSplitResize"
+      @collapse="onSplitCollapse"
+    >
+      <template #pane-0>
+        <div :ref="(el) => desktopTargets.left = elementTarget(el)" class="flex min-h-0 min-w-0 flex-1 flex-col" />
+      </template>
+      <template #pane-1>
+        <div ref="desktopCenter" class="flex min-h-0 min-w-0 flex-1 flex-col" />
+      </template>
+      <template #pane-2>
+        <div :ref="(el) => desktopTargets.right = elementTarget(el)" class="flex min-h-0 min-w-0 flex-1 flex-col" />
+      </template>
+    </SplitPaneLayout>
+    <div v-show="isNarrow" ref="narrowCenter" class="flex min-h-0 min-w-0 flex-1 flex-col" />
+
+    <USlideover
+      v-for="side in panelSides"
+      :key="side"
+      :open="isNarrow && drawerSide === side"
+      :side="side"
+      :title="drawerTitleFor(side)"
+      :unmount-on-hide="false"
+      :content="drawerContent(side)"
+      @update:open="onDrawerOpenChange(side, $event)"
+      @after:leave="onDrawerAfterLeave(side)"
+    >
+      <template #content>
+        <div :ref="(el) => drawerTargets[side] = elementTarget(el)" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" />
+      </template>
+    </USlideover>
   </div>
 </template>

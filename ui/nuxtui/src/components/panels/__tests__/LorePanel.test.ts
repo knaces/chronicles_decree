@@ -227,7 +227,7 @@ describe('LorePanel', () => {
     expect(wrapper.find('[data-entry-edit="e1"]').attributes('disabled')).toBeDefined();
     expect(wrapper.find('[data-entry-delete="e1"]').attributes('disabled')).toBeDefined();
 
-    await wrapper.find('[data-starred-editor] [data-entry-cancel]').trigger('click');
+    await wrapper.find('[data-starred-editor] [data-footer-cancel]').trigger('click');
     await flush();
     expect(wrapper.find('[data-starred-editor]').exists()).toBe(false);
     expect(wrapper.find('[data-entry-edit="e1"]').attributes('disabled')).toBeUndefined();
@@ -245,7 +245,7 @@ describe('LorePanel', () => {
     expect(wrapper.find('[data-starred-new-comment]').attributes('disabled')).toBeDefined();
     expect(wrapper.find('[data-starred-create]').attributes('disabled')).toBeDefined();
 
-    await wrapper.find('[data-lorebooks-editor] [data-entry-cancel]').trigger('click');
+    await wrapper.find('[data-lorebooks-editor] [data-footer-cancel]').trigger('click');
     await flush();
     expect(wrapper.find('[data-lorebooks-editor]').exists()).toBe(false);
     expect(wrapper.find('[data-starred-toggle]').attributes('disabled')).toBeUndefined();

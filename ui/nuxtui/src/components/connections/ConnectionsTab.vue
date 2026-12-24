@@ -151,7 +151,7 @@ async function onCreate(kind: ConnectionEntityKind): Promise<void> {
           ref="detailEl"
           data-connections-narrow-detail
           tabindex="-1"
-          class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col bg-default"
+          class="relative z-10 col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col bg-default"
         >
           <SurfaceHost surface-id="connection.editor" :context="detailContext" />
         </div>
@@ -159,7 +159,7 @@ async function onCreate(kind: ConnectionEntityKind): Promise<void> {
     </template>
     <SplitPaneLayout v-else :panes="panes" :widths="paneWidths" @resize="onResize">
       <template #pane-0>
-        <ProviderListStack @select="onSelect" @create="onCreate" />
+        <ProviderListStack full-width @select="onSelect" @create="onCreate" />
       </template>
       <template #pane-1>
         <SurfaceHost

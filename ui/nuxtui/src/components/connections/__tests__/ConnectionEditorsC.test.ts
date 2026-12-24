@@ -22,6 +22,7 @@ import {
   setInput,
 } from './connection-test-utils';
 import {
+  DEFAULT_MAX_CONCURRENCY,
   buildSecretPutBody,
   draftKey,
   useConnectionsStore,
@@ -174,7 +175,7 @@ describe('SecretEditor', () => {
     await destructive.trigger('click');
     await settle();
     expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain('Delete secret "Key"');
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Delete secret "Key"');
 
     connHarness.secrets.delete.mockRejectedValueOnce({
       status: 409,
@@ -313,6 +314,9 @@ describe('ApiEditor', () => {
     expect(query<HTMLInputElement>('[data-api-name]').value).toBe('API One');
     expect(query('[data-api-base-url]')).toBeTruthy();
     expect(document.body.querySelector('[data-api-fixed-host]')).toBeNull();
+    // Max concurrency lives in Advanced, not the default form area.
+    expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
+    expect(query('[data-api-advanced-toggle]').textContent).toContain('Advanced');
 
     // API mode base URL validation.
     setInput('[data-api-base-url]', 'ftp://nope');
@@ -347,6 +351,9 @@ describe('ApiEditor', () => {
     await chooseSelect(app, 'data-api-secret-name', '__none__');
     await chooseSelect(app, 'data-api-secret-name', 'Key');
     await chooseSelect(app, 'data-api-secret-name', '__none__');
+    // Advanced field still validates when edited: 0 is below the minimum.
+    clickButton('[data-api-advanced-toggle]');
+    await settle();
     setInput('[data-api-max-concurrency]', '0');
     await settle();
     expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('at least 1');
@@ -454,6 +461,62 @@ describe('ApiEditor', () => {
     expect(failure.getAttribute('role')).toBe('alert');
   });
 
+  it('auto-opens Advanced once when a max_concurrency error appears from closed, keeps a manual close while errored, and badges the toggle', async () => {
+    const initialInvalid = apiFixture('api1', {
+      name: 'API One',
+      max_concurrency: 0,
+      revision: 2,
+    });
+    connHarness.apis.list.mockResolvedValue([initialInvalid]);
+    connHarness.secrets.list.mockResolvedValue([]);
+    const { app } = mountInApp(ApiEditor, { context: apiContext('api1') });
+    await settle();
+
+    // (a) An error appearing while Advanced is closed auto-opens it.
+    expect(query<HTMLInputElement>('[data-api-max-concurrency]').value).toBe('0');
+    expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('at least 1');
+    expect(query('[data-api-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
+    expect(query('[data-api-advanced-error-badge]').textContent).toContain('Error');
+
+    // (b) Manual close while errored sticks: no forced re-open.
+    clickButton('[data-api-advanced-toggle]');
+    await settle();
+    expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
+    expect(query('[data-api-advanced-toggle]').getAttribute('aria-expanded')).toBe('false');
+
+    // (c) Collapsed + errored: the toggle itself carries the error badge
+    // and Save stays blocked.
+    expect(query('[data-api-advanced-error-badge]').textContent).toContain('Error');
+    expect(query('[data-api-advanced-toggle]').textContent).toContain('Advanced');
+    expect(query('[data-api-advanced-toggle]').textContent).toContain('Error');
+    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+
+    // Fixing the value clears the error and the badge; manual close works.
+    clickButton('[data-api-advanced-toggle]');
+    await settle();
+    setInput('[data-api-max-concurrency]', '2');
+    await settle();
+    expect(queryAll('[data-api-field-error="max_concurrency"]')).toHaveLength(0);
+    expect(queryAll('[data-api-advanced-error-badge]')).toHaveLength(0);
+    clickButton('[data-api-advanced-toggle]');
+    await settle();
+    expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
+
+    // Entering an invalid value again surfaces the error in the open
+    // disclosure, and closing afterwards still sticks with the badge shown.
+    clickButton('[data-api-advanced-toggle]');
+    await settle();
+    setInput('[data-api-max-concurrency]', '0');
+    await settle();
+    expect(query('[data-api-field-error="max_concurrency"]').textContent).toContain('at least 1');
+    expect(query('[data-api-advanced-toggle]').getAttribute('aria-expanded')).toBe('true');
+    clickButton('[data-api-advanced-toggle]');
+    await settle();
+    expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
+    expect(query('[data-api-advanced-error-badge]').textContent).toContain('Error');
+    app.unmount();
+  });
+
   it('creates an API, closes/selects the create draft, and shows the creating test-disabled reason', async () => {
     connHarness.apis.list.mockResolvedValue([]);
     connHarness.secrets.list.mockResolvedValue([secretFixture('Key', { account: 'work' })]);
@@ -465,16 +528,24 @@ describe('ApiEditor', () => {
     expect(query('[data-editor-test-reason]').textContent).toContain('Save the API before testing');
     expect(queryAll('[data-footer-destructive-action]')).toHaveLength(0);
 
+    // Creation drafts carry the shared default behind Advanced; untouched
+    // drafts send it without any required-field interaction.
+    expect(document.body.querySelector('[data-api-max-concurrency]')).toBeNull();
+    clickButton('[data-api-advanced-toggle]');
+    await settle();
+    expect(query<HTMLInputElement>('[data-api-max-concurrency]').value).toBe(
+      String(DEFAULT_MAX_CONCURRENCY),
+    );
+
     setInput('[data-api-name]', 'New API');
     setInput('[data-api-base-url]', 'https://new.example.test/v1');
-    setInput('[data-api-max-concurrency]', '3');
     await settle();
     expect(queryAll('[data-api-field-error]')).toHaveLength(0);
 
     const created = apiFixture('api-new', {
       name: 'New API',
       base_url: 'https://new.example.test/v1',
-      max_concurrency: 3,
+      max_concurrency: DEFAULT_MAX_CONCURRENCY,
       revision: 1,
     });
     connHarness.apis.create.mockResolvedValueOnce(created);
@@ -490,7 +561,7 @@ describe('ApiEditor', () => {
         base_url: 'https://new.example.test/v1',
         endpoint_mode: 'api',
         auth_mode: 'bearer',
-        max_concurrency: 3,
+        max_concurrency: DEFAULT_MAX_CONCURRENCY,
         extra_headers: {},
       }),
     );
@@ -529,7 +600,7 @@ describe('ApiEditor', () => {
 
     await app.find('[data-footer-destructive-action]').trigger('click');
     await settle();
-    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain('Delete API "API One"');
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Delete API "API One"');
 
     connHarness.apis.delete.mockRejectedValueOnce({
       status: 409,

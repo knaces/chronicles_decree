@@ -8,6 +8,7 @@ import { icons } from '@/design/icons';
 defineProps<{
   title: string;
   body: string;
+  collapsible?: boolean;
 }>();
 
 const emit = defineEmits<{ collapse: [] }>();
@@ -22,6 +23,7 @@ function collapse(): void {
     <div class="flex shrink-0 items-center justify-between gap-2 border-b border-default px-3 py-1">
       <h3 class="truncate text-compact font-semibold text-highlighted">{{ title }}</h3>
       <UButton
+        v-if="collapsible"
         :icon="icons.panelLeftClose"
         color="neutral"
         variant="ghost"

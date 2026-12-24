@@ -35,6 +35,13 @@ describe('FormFooter', () => {
     expect(wrapper.emitted('cancel')).toHaveLength(1);
   });
 
+  it('allows a clean closable subdraft to cancel without enabling Save', async () => {
+    const wrapper = mountInApp(FormFooter, { props: { cancelWhenClean: true } });
+    expect(wrapper.find('[data-footer-save]').attributes('disabled')).toBeDefined();
+    await wrapper.find('[data-footer-cancel]').trigger('click');
+    expect(wrapper.emitted('cancel')).toHaveLength(1);
+  });
+
   it('renders destructive actions in a separated group and inline errors', async () => {
     const wrapper = mountInApp(FormFooter, {
       props: {

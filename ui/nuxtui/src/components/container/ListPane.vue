@@ -30,7 +30,7 @@ const props = withDefaults(
     /** Change to reset the rows scroll position to the top (e.g. filter change). */
     scrollResetKey?: string | number;
     rowKey?: (item: unknown, index: number) => string | number;
-    /** Narrow single-pane mode: stretch the list edge-to-edge (no max clamp). */
+    /** Stretch the list to its host width (splitter or narrow single pane). */
     fullWidth?: boolean;
   }>(),
   {
@@ -232,5 +232,3 @@ watch(
     </div>
   </div>
 </template>
-
-

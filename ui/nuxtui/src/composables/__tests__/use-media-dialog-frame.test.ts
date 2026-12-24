@@ -22,7 +22,7 @@ function harness(options: {
       });
       return {
         open: frame.open,
-        chromeDock: frame.chromeDock,
+        windowHost: frame.windowHost,
         closeSurface: frame.closeSurface,
         onOpenChange: frame.onOpenChange,
       };
@@ -33,7 +33,7 @@ function harness(options: {
         <button data-test-dismiss @click="onOpenChange(false)">Dismiss</button>
         <button data-test-open @click="onOpenChange(true)">Open</button>
         <span data-test-open-state>{{ open }}</span>
-        <span data-test-dock>{{ chromeDock?.ariaLabel ?? '' }}</span>
+        <span data-test-window-host>{{ windowHost }}</span>
       </div>
     `,
   });
@@ -55,7 +55,7 @@ function source(relativePath: string): string {
 }
 
 describe('useMediaDialogFrame', () => {
-  it('closes the store-managed dialog and exposes injected window chrome Dock', async () => {
+  it('closes the store-managed dialog while retaining overlay ownership', async () => {
     const closeStore = vi.fn();
     const closeChrome = vi.fn();
     const wrapper = harness({
@@ -68,7 +68,7 @@ describe('useMediaDialogFrame', () => {
       },
     });
     expect(wrapper.find('[data-test-open-state]').text()).toBe('true');
-    expect(wrapper.find('[data-test-dock]').text()).toBe('Dock Image back');
+    expect(wrapper.find('[data-test-window-host]').text()).toBe('true');
 
     await wrapper.find('[data-test-close]').trigger('click');
     expect(closeStore).toHaveBeenCalledTimes(1);
@@ -92,10 +92,11 @@ describe('useMediaDialogFrame', () => {
     await wrapper.find('[data-test-dismiss]').trigger('click');
     expect(closeChrome).toHaveBeenCalledTimes(1);
     expect(closeStore).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-test-open-state]').text()).toBe('false');
+    expect(wrapper.find('[data-test-open-state]').text()).toBe('true');
 
     await wrapper.find('[data-test-open]').trigger('click');
     expect(wrapper.find('[data-test-open-state]').text()).toBe('true');
+    expect(wrapper.find('[data-test-window-host]').text()).toBe('true');
   });
 
   it('closes open state locally when no store or injected chrome owns the popout', async () => {
@@ -113,7 +114,7 @@ describe('shared media frame and dock reuse', () => {
     ]) {
       const text = source(path);
       expect(text, path).toContain('useMediaDialogFrame');
-      expect(text, path).toContain('WindowDockButton');
+      expect(text, path).toContain('MediaSurfaceFrame');
       expect(text, path).not.toContain('data-window-dock');
       expect(text, path).not.toContain('function closePopoutWindow');
       expect(text, path).not.toContain('window.opener');

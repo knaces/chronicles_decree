@@ -20,10 +20,12 @@ vi.mock('@/components/panels/EntryEditor.vue', async () => ({
 import UniverseEditor from '../UniverseEditor.vue';
 import {
   clickButton,
+  clickOuterFooter,
   clickTab,
   mountEditor,
   query,
   queryAll,
+  queryOuterFooter,
   setInput,
   settle,
 } from './editor-test-utils';
@@ -145,7 +147,7 @@ describe('UniverseEditor', () => {
     expect(query('[data-universe-tab="overview"]').style.display).toBe('none');
     expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('New Name');
 
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await settle();
 
     const expectedData = {
@@ -184,6 +186,9 @@ describe('UniverseEditor', () => {
     clickButton('[data-universe-instruction-add="instructions"]');
     await settle();
     expect(queryAll('[data-universe-instruction-section="instructions"] [data-universe-instruction-row]').length).toBe(2);
+    // New sets are sent by default (the server omits sets with both flags off).
+    expect(queryAll('[data-universe-instruction-off="instructions:1"]')).toHaveLength(0);
+    expect(draftOf()!.value.data.instructions![1]!.default_toggle).toBe(true);
     setInput('[data-universe-instruction-text="instructions:1"]', 'Keep going');
     await settle();
     clickButton('[data-universe-instruction-move-up="instructions:1"]');
@@ -278,6 +283,22 @@ describe('UniverseEditor', () => {
     app.unmount();
   });
 
+  it('marks instruction sets with both flags off as not sent', async () => {
+    const source = cardFixture();
+    source.data!.instructions = [
+      { name: 'Off', instructions: 'a' },
+      { name: 'Required', instructions: 'b', required: true },
+    ];
+    harness.library.universes.list.mockResolvedValueOnce([source]);
+    mountEditor(UniverseEditor, context());
+    await settle();
+    await clickTab('Instructions');
+    expect(query('[data-universe-instruction-off="instructions:0"]').textContent).toContain(
+      'Off: not sent',
+    );
+    expect(queryAll('[data-universe-instruction-off="instructions:1"]')).toHaveLength(0);
+  });
+
   it('Advanced JSON validates inline, applies to the draft preserving unknown data, and deletes with CAS', async () => {
     harness.library.universes.list.mockResolvedValueOnce([cardFixture()]);
     const { app } = mountEditor(UniverseEditor, context());
@@ -287,7 +308,7 @@ describe('UniverseEditor', () => {
     setInput('[data-universe-json]', '{ not json');
     await settle();
     expect(query('[data-universe-json-errors]').textContent).toContain('Invalid JSON');
-    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+    expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
 
     const changed = {
       ...draftOf()!.value,
@@ -300,7 +321,7 @@ describe('UniverseEditor', () => {
     expect(draftOf()?.value.name).toBe('Json Name');
     expect(draftOf()?.value.data.unknown_future).toEqual({ a: 1 });
     expect(query<HTMLInputElement>('[data-universe-name]').value).toBe('Json Name');
-    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
+    expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
 
     // Export actions live only in the Library header overflow; Advanced has none.
     expect(document.body.querySelector('[data-universe-export-bundle]')).toBeNull();
@@ -363,20 +384,20 @@ describe('UniverseEditor', () => {
     await settle();
     setInput('[data-universe-name]', 'Changed');
     await settle();
-    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
+    expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
 
     setInput('[data-object-json="universe-cast-0"]', '{ bad');
     await settle();
     expect(query('[data-object-json-errors="universe-cast-0"]').textContent).toContain(
       'Invalid JSON',
     );
-    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+    expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
     expect(query('[data-footer-error]').textContent).toContain('Cast config JSON');
 
     setInput('[data-object-json="universe-cast-0"]', '{"mode":"ok"}');
     await settle();
     expect(document.body.querySelector('[data-object-json-errors="universe-cast-0"]')).toBeNull();
-    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
+    expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(false);
     expect(draftOf()?.value.data.cast?.[0]?.config).toEqual({ mode: 'ok' });
     app.unmount();
   });
@@ -459,7 +480,7 @@ describe('UniverseEditor', () => {
         revision: 3,
       }),
     });
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await settle();
     expect(query('[data-footer-conflict]').textContent).toContain('universe revision conflict');
     expect(query<HTMLButtonElement>('[data-footer-reload]').disabled).toBe(false);
@@ -487,7 +508,7 @@ describe('UniverseEditor', () => {
       message: 'universe revision conflict',
       current: cardFixture({ name: '20260101_Other', display_name: 'Other', revision: 5 }),
     });
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await settle();
     harness.library.universes.update.mockResolvedValueOnce(
       cardFixture({
@@ -509,7 +530,7 @@ describe('UniverseEditor', () => {
     harness.library.universes.update.mockReturnValueOnce(pending.promise);
     setInput('[data-universe-name]', 'First');
     await settle();
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await nextTick();
     expect(draftOf()?.saving).toBe(true);
     setInput('[data-universe-name]', 'Second');
@@ -546,7 +567,7 @@ describe('UniverseEditor', () => {
       message: 'universe "20260101_Taken" already exists',
       current: cardFixture({ id: 'u2', name: '20260101_Taken', display_name: 'Taken' }),
     });
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await settle();
     expect(document.body.querySelector('[data-footer-conflict]')).toBeNull();
     expect(query('[data-universe-field-error="name"]').textContent).toContain('already exists');
@@ -617,7 +638,7 @@ describe('UniverseEditor', () => {
     // While a save is in flight the launch action is disabled with a visible reason.
     const pending = deferred<Card>();
     harness.library.universes.update.mockReturnValueOnce(pending.promise);
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await nextTick();
     const savingButton = query<HTMLButtonElement>('[data-universe-guided]');
     expect(savingButton.disabled).toBe(true);

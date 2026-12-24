@@ -67,6 +67,11 @@ export const LIBRARY_KIND_LABELS: Record<LibraryRouteKind, string> = {
   'quick-replies': 'Quick replies',
 };
 
+/** Kinds with an import file format (quick replies have none). */
+export function libraryKindImports(kind: LibraryRouteKind): boolean {
+  return kind !== 'quick-replies';
+}
+
 export const LIBRARY_SINGULAR_LABELS: Record<LibraryRouteKind, string> = {
   universes: 'universe',
   characters: 'character',

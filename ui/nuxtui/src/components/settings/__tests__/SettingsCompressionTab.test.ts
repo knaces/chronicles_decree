@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { enableAutoUnmount } from '@vue/test-utils';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import ConfigField from '@/components/config-form/ConfigField.vue';
 import { useDraftsStore } from '@/stores';
 
 vi.mock('@/sync', async () => (await import('../../../composables/__tests__/profile-test-utils')).createProfileSyncModule());
@@ -85,6 +86,13 @@ function field(app: ReturnType<typeof mountProfileComponent>['app'], path: strin
   return app.find(`[data-profile-field="${path}"]`);
 }
 
+function profileFieldComponent(
+  app: ReturnType<typeof mountProfileComponent>['app'],
+  path: string,
+) {
+  return app.findAllComponents(ConfigField).find((component) => component.props('path') === path);
+}
+
 async function clickSave(app: ReturnType<typeof mountProfileComponent>['app']): Promise<void> {
   await app.find('[data-footer-save]').trigger('click');
   await settleProfile();
@@ -137,6 +145,25 @@ describe('SettingsCompressionTab', () => {
     expect(field(app, 'compression.server_rate').find('[data-profile-seed="edited"]').text()).toBe(
       'Seed: edited',
     );
+    // Simple options are compact inline rows; the grouped engines control is not.
+    expect(profileFieldComponent(app, 'compression.keep_turns')?.props('inline')).toBe(true);
+    expect(profileFieldComponent(app, 'compression.use_server')?.props('inline')).toBe(true);
+    expect(profileFieldComponent(app, 'compression.engines')?.props('inline')).toBe(false);
+  });
+
+  it('gives ordered engine toggles distinct accessible controls', async () => {
+    setup({ config: { compression: {
+      ...COMPRESSION_CONFIG.compression,
+      engines: [{ id: 'browser', enabled: true }, { id: 'server', enabled: false }],
+    } } });
+    const { app } = mountProfileComponent(SettingsCompressionTab);
+    await settleProfile();
+    const group = field(app, 'compression.engines');
+    const browser = group.find('[role="switch"][aria-label="browser engine"]');
+    const server = group.find('[role="switch"][aria-label="server engine"]');
+    expect(browser.attributes('id')).toBeTruthy();
+    expect(server.attributes('id')).toBeTruthy();
+    expect(browser.attributes('id')).not.toBe(server.attributes('id'));
   });
 
   it('edits scan thresholds + server opt-in and saves the exact nested patch with expected_revision', async () => {

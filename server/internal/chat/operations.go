@@ -316,7 +316,10 @@ func (m *Manager) GenerateResponses(ctx context.Context, chatID string, stages [
 // StageRunner outside the chat session lock. Greeting rows are never
 // regenerate targets; response targets (R3) must be primary replies; empty
 // tails (R5) require the primary stage. Any conflict (including a shared
-// allocator position conflict) returns before deleting rows.
+// allocator position conflict) returns before deleting rows. When the runner
+// settles without committing any row after keepThrough (provider failure,
+// cancel before text, fully suppressed output), the deleted rows and their
+// candidate stages are restored unchanged.
 func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThroughRowID string, stages []StagePlan) error {
 	plans, err := normalizeStagePlans(stages)
 	if err != nil {
@@ -363,6 +366,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		keepThrough string
 		tailRowID   string
 		deletedIDs  []string
+		deletedRows []Row
 		primaryPos  int64
 	)
 	// Resolve and validate the target under the chat session. The session
@@ -453,6 +457,7 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 		if targetKind != "empty_tail" {
 			for _, r := range rows[idx+1:] {
 				deletedIDs = append(deletedIDs, r.ID)
+				deletedRows = append(deletedRows, r)
 			}
 		}
 		return nil
@@ -460,9 +465,16 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	if err != nil {
 		return err
 	}
-	// Capture memory-only candidates bound to rows about to be deleted so the
-	// new stage slots can seed them as non-destructive alternatives.
-	priorCandidates := m.stageCandidatesForRows(chatID, deletedIDs)
+	// Capture the stages bound to rows about to be deleted (before the main
+	// reservation replaces its slot): their memory-only candidates seed the new
+	// stage slots, and a run that commits nothing rebinds them.
+	deletedStages := m.stagesForRows(chatID, deletedIDs)
+	priorCandidates := map[string][]string{}
+	for _, st := range deletedStages {
+		if len(st.candidates) > 0 {
+			priorCandidates[st.stage] = append([]string(nil), st.candidates...)
+		}
+	}
 	// Reserve the main stage before deleting rows so a reservation/position
 	// conflict (including other position sources) fails with no row loss.
 	var restoreMain func()
@@ -514,6 +526,10 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	}
 	if len(deletedIDs) > 0 {
 		m.dropStagesForRows(chatID, deletedIDs)
+		// Keep the deleted positions unallocatable until the run settles so a
+		// restore never collides with rows of another position source.
+		m.holdPositions(chatID, deletedRows)
+		defer m.releaseHeldPositions(chatID)
 	}
 	req := StageRunRequest{
 		ChatID:           chatID,
@@ -533,10 +549,54 @@ func (m *Manager) runRegenerate(ctx context.Context, chatID, targetKind, keepThr
 	if len(deletedIDs) > 0 {
 		m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeDeleted, OldestTouched: deletedIDs[0], RefID: deletedIDs[0]})
 	}
-	if err := runner.RunStages(ctx, req); err != nil {
+	runErr := runner.RunStages(ctx, req)
+	if runErr != nil {
 		m.dropPlannedUncommittedStages(chatID, plans)
+	}
+	if len(deletedRows) > 0 {
+		// Settlement must survive a canceled run context.
+		if err := m.restoreReplacedRows(context.WithoutCancel(ctx), chatID, keepThrough, deletedRows, deletedStages, plans); err != nil {
+			return errors.Join(runErr, err)
+		}
+	}
+	return runErr
+}
+
+// restoreReplacedRows re-inserts the rows a regenerate deleted, verbatim, when
+// the run committed nothing after keepThrough, and rebinds their candidate
+// stages. It is a no-op when any replacement row committed.
+func (m *Manager) restoreReplacedRows(ctx context.Context, chatID, keepThrough string, rows []Row, stages []stageState, plans []StagePlan) error {
+	sess, err := m.acquireExisting(ctx, chatID)
+	if err != nil {
 		return err
 	}
+	defer sess.Release()
+	restored := false
+	err = sess.DB.Write(ctx, func(tx storage.Tx) error {
+		current, err := m.listAllRowsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if len(current) == 0 || current[len(current)-1].ID != keepThrough {
+			return nil
+		}
+		for _, row := range rows {
+			if err := m.insertRowTx(ctx, tx, row); err != nil {
+				return err
+			}
+		}
+		restored = true
+		return nil
+	})
+	if err != nil || !restored {
+		return err
+	}
+	m.dropPlannedUncommittedStages(chatID, plans)
+	m.restoreStages(chatID, stages)
+	sess.Release()
+	// Reordered (not appended): entries rebuilt while the rows were absent must
+	// rebuild again.
+	m.publish(scroll.Change{ChatID: chatID, Kind: scroll.ChangeReordered, OldestTouched: rows[0].ID, RefID: rows[0].ID})
 	return nil
 }
 

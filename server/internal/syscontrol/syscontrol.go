@@ -11,12 +11,24 @@ import (
 	"chronicles-decree/server/internal/companion"
 )
 
+// CompressionEngineStatus is one engine row of the per-engine status
+// (ordered server, then browser).
+type CompressionEngineStatus struct {
+	ID      string `json:"id"`
+	Enabled bool   `json:"enabled"`
+	Ready   bool   `json:"ready"`
+}
+
 // CompressionStatus is the resolved compression worker status (from its health
-// and config, never a parallel health cache).
+// and config, never a parallel health cache). Engines is the per-engine
+// aggregate over open spaces (enabled = engine enabled in at least one open
+// space's effective profile config; ready for browser = a session claimed
+// within the readiness TTL).
 type CompressionStatus struct {
-	Provider string `json:"provider"`
-	Enabled  bool   `json:"enabled"`
-	Ready    bool   `json:"ready"`
+	Provider string                    `json:"provider"`
+	Enabled  bool                      `json:"enabled"`
+	Ready    bool                      `json:"ready"`
+	Engines  []CompressionEngineStatus `json:"engines"`
 }
 
 // Status is the runtime status snapshot served by GET /admin/status.

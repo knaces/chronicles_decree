@@ -364,7 +364,9 @@ describe('LibraryView', () => {
     expect(app.findAll('[data-library-overflow-trigger]')).toHaveLength(1);
     const flowItem = (label: string) => app.find(`[data-overflow-item="${label}"]`);
 
-    await flowItem('Import').trigger('click');
+    // Import is a visible header button, not a second overflow entry.
+    expect(flowItem('Import').exists()).toBe(false);
+    await app.find('[data-library-import-open]').trigger('click');
     expect(overlayState.value).toEqual({
       surfaceId: 'library.import',
       context: { surfaceId: 'library.import', extra: { flow: 'import' } },
@@ -402,7 +404,6 @@ describe('LibraryView', () => {
     const app = mountView();
     await settle();
     expect(app.findAll('[data-overflow-item]').map((item) => item.attributes('data-overflow-item'))).toEqual([
-      'Import',
       'Export',
       'Templates',
       'SillyTavern import',
@@ -410,7 +411,6 @@ describe('LibraryView', () => {
 
     await clickTab(app, 'Characters');
     expect(app.findAll('[data-overflow-item]').map((item) => item.attributes('data-overflow-item'))).toEqual([
-      'Import',
       'Export',
       'Templates',
     ]);
@@ -428,18 +428,17 @@ describe('LibraryView', () => {
 
     await clickTab(app, 'Lorebooks');
     expect(app.findAll('[data-overflow-item]').map((item) => item.attributes('data-overflow-item'))).toEqual([
-      'Import',
       'Export',
       'SillyTavern import',
     ]);
 
     await clickTab(app, 'Promptbook');
     expect(app.findAll('[data-overflow-item]').map((item) => item.attributes('data-overflow-item'))).toEqual([
-      'Import',
       'Export',
     ]);
 
     await clickTab(app, 'Quick replies');
+    expect(app.find('[data-library-import-open]').exists()).toBe(false);
     expect(app.findAll('[data-library-overflow-trigger]')).toHaveLength(0);
     expect(app.findAll('[data-overflow-item]')).toHaveLength(0);
   });

@@ -45,6 +45,12 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | companion.startup_grace_seconds | integer | yes | minimum: 0 |
 | companion.venv | string | yes | - |
 | compression | object | yes | additionalProperties: false |
+| compression.browser | object | yes | additionalProperties: false |
+| compression.browser.drop_consecutive | boolean | yes | - |
+| compression.browser.force_tokens | array(string) | yes | - |
+| compression.browser.model | string | yes | enum: ["auto", "base", "large"] |
+| compression.browser.quantize | string | yes | enum: ["auto", "int8", "fp16"] |
+| compression.browser.rate | number | yes | minimum: 0.1, maximum: 0.95 |
 | compression.server | object | yes | additionalProperties: false |
 | compression.server.drop_consecutive | boolean | yes | - |
 | compression.server.enabled | boolean | yes | - |
@@ -89,6 +95,11 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | companion.python | "" |
 | companion.startup_grace_seconds | 120 |
 | companion.venv | "" |
+| compression.browser.drop_consecutive | true |
+| compression.browser.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they"] |
+| compression.browser.model | "auto" |
+| compression.browser.quantize | "auto" |
+| compression.browser.rate | 0.65 |
 | compression.server.drop_consecutive | true |
 | compression.server.enabled | true |
 | compression.server.endpoint | "" |
@@ -121,6 +132,9 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | chat | object | yes | additionalProperties: false |
 | chat.connection_id | string | yes | - |
 | compression | object | yes | additionalProperties: false |
+| compression.engines | array(object) | yes | - |
+| compression.engines[].enabled | boolean | yes | - |
+| compression.engines[].id | string | yes | enum: ["browser", "server"] |
 | compression.keep_turns | integer | yes | minimum: 0 |
 | compression.min_chars | integer | yes | minimum: 0 |
 | compression.server_profile | string | yes | enum: ["off", "light", "balanced", "strong", "custom"] |
@@ -256,6 +270,7 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | Path | Value |
 |---|---|
 | chat.connection_id | "" |
+| compression.engines | [{"enabled":true,"id":"browser"},{"enabled":true,"id":"server"}] |
 | compression.keep_turns | 8 |
 | compression.min_chars | 80 |
 | compression.server_profile | "balanced" |
@@ -320,7 +335,7 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | prompting.promptbook | [] |
 | prompting.regex.request | [] |
 | prompting.regex.response | [{"boundary_begin":"\u003cimage[^\u003e]*\u003e","boundary_end":"\u003c/image\u003e","capture_once":true,"command":"/image $1","enabled":true,"find":"\u003cimage[^\u003e]*\u003e(.*?)\u003c/image\u003e","flags":"s","id":"image_tag","name":"image_tag","note":"Queue an image from the \u003cimage\u003e tag and hide the block from the saved reply.","replace":"","targets":["to_user_response"]},{"boundary_begin":"\u003cpreplan\u003e","boundary_end":"\u003c/preplan\u003e","capture_once":true,"command":"/lastreply self $1","enabled":true,"find":"\u003cpreplan\u003e([\\s\\S]*?)\u003c/preplan\u003e","flags":"","id":"preplan_summary","name":"preplan_summary","note":"Extract the \u003cpreplan\u003e COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).","replace":"","targets":["to_user_response","to_party_response","to_party_generation"]}] |
-| prompting.scene.action_writer | "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe\|user\|party\|\u003cmemberId\u003e, target=universe\|user\|party\|\u003cmemberId\u003e, role=user\|assistant\|system, origin=normal\|party\|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe\|party\|\u003cmemberId\u003e or self; /compress \u003cturnID\u003e \u003ctext\u003e writes compressed text. Text must be last; whitespace is normalized." |
+| prompting.scene.action_writer | "You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks only when several commands are needed:\n\n\u003cdb\u003e\n/db chat turn lastreply=true,owner=universe summary \u003cone-line summary of the reply\u003e\n\u003c/db\u003e\n\nCommands: /db chat turn \u003cselector\u003e summary \u003ctext\u003e where selector is a comma-separated list of turn=\u003cid\u003e, back=\u003cn\u003e, owner=universe\|user\|party\|\u003cmemberId\u003e, role=user\|assistant\|system, origin=normal\|party\|universe, lastreply=true, or a bare turn id or owner. /summary \u003cturnID\u003e \u003ctext\u003e writes a turn summary; /lastreply \u003cidentity\u003e \u003ctext\u003e writes the summary of the newest committed reply for universe\|party\|\u003cmemberId\u003e, or of the reply holding the command for self; /compress \u003cturnID\u003e \u003ctext\u003e writes compressed text. Text must be last; whitespace is normalized." |
 | prompting.scene.final_instruction | "Before generating any response, you MUST open a \u003cpreplan\u003e block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.\n\nUse this exact format:\n\u003cpreplan\u003e\nLOC: Location \| ACTORS: Name, Name \| CHANGES: +Item, -Item \| CLOCK: Timer\n\u003c/preplan\u003e\nCRITICAL: The \u003cpreplan\u003e block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.\n" |
 | prompting.scene.final_role | "system" |
 | prompting.scene.image_model | "" |
@@ -485,7 +500,7 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | Unit | Version | Provenance paths |
 |---|---|---|
 | chat | 8 | chat.connection_id |
-| compression | 8 | compression.keep_turns, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
+| compression | 8 | compression.engines, compression.keep_turns, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
 | generation | 8 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
 | guided | 8 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
 | history | 8 | history.main_images, history.main_turns, history.older_images, history.older_turns |

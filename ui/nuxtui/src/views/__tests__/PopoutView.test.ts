@@ -178,7 +178,7 @@ describe('PopoutView window lifecycle', () => {
 
     expect(wrapper.find('[data-view="popout"]').exists()).toBe(true);
     expect(wrapper.find('[data-view="popout"]').classes()).toContain('h-dvh');
-    expect(wrapper.find('[data-container-header] h1').text()).toBe('Party');
+    expect(wrapper.find('[data-popout-chrome="page"] h1').text()).toBe('Party');
 
     expect(h.recordWindowOpen).toHaveBeenCalledTimes(1);
     expect(h.recordWindowOpen).toHaveBeenCalledWith({
@@ -268,7 +268,7 @@ describe('PopoutView close/dock drafts guard and single-flight', () => {
     const wrapper = mountPopout();
     await flushPromises();
 
-    const close = wrapper.find('[data-container-header] button[aria-label="Close"]');
+    const close = wrapper.find('[data-window-chrome-close]');
     await close.trigger('click');
     await flushPromises();
     expect(h.drafts.requestLeave).toHaveBeenCalledWith(['universe:u1']);
@@ -330,7 +330,7 @@ describe('PopoutView close/dock drafts guard and single-flight', () => {
     const dock = wrapper.find('button[aria-label="Dock Party back into the app"]');
     await dock.trigger('click');
     await dock.trigger('click');
-    const close = wrapper.find('[data-container-header] button[aria-label="Close"]');
+    const close = wrapper.find('[data-window-chrome-close]');
     await close.trigger('click');
     await flushPromises();
     expect(h.drafts.requestLeave).toHaveBeenCalledTimes(1);
@@ -545,10 +545,9 @@ describe('PopoutView connection editor context', () => {
     expect(stub.attributes('data-surface-stub')).toBe('connection.editor');
     expect(stub.attributes('data-surface-entity-kind')).toBe('connection');
     expect(stub.attributes('data-surface-entity-id')).toBe('conn1');
-    expect(wrapper.find('[data-view="popout"]').attributes('data-popout-chrome')).toBe('surface');
+    expect(wrapper.find('[data-popout-chrome="surface"]').exists()).toBe(true);
     expect(wrapper.find('[data-view="popout"]').classes()).toContain('h-dvh');
     expect(wrapper.findAll('[data-app-container]')).toHaveLength(0);
-    expect(wrapper.find('[data-container-header]').exists()).toBe(false);
     expect(h.recordWindowOpen).toHaveBeenCalledWith(
       expect.objectContaining({
         surface: 'connection.editor',
@@ -575,10 +574,9 @@ describe('PopoutView self-dialog window hosts', () => {
       });
       await flushPromises();
 
-      expect(wrapper.find('[data-view="popout"]').attributes('data-popout-chrome')).toBe('surface');
+      expect(wrapper.find('[data-popout-chrome="surface"]').exists()).toBe(true);
       expect(wrapper.find('[data-view="popout"]').classes()).toContain('h-dvh');
       expect(wrapper.findAll('[data-app-container]')).toHaveLength(0);
-      expect(wrapper.find('[data-container-header]').exists()).toBe(false);
       expect(wrapper.find('[data-window-chrome-dock]').exists()).toBe(true);
       expect(wrapper.find('[data-window-chrome-close]').exists()).toBe(true);
 
@@ -687,7 +685,7 @@ describe('PopoutView pinned context parsing', () => {
       expect(wrapper.find('[data-surface-stub]').exists()).toBe(true);
     });
     await flushPromises();
-    expect(wrapper.find('[data-container-header] h1').text()).toBe('Context');
+    expect(wrapper.find('[data-popout-chrome="page"] h1').text()).toBe('Context');
 
     h.route.path = '/popout/chat.party';
     h.route.params = { surface: 'chat.party' };
@@ -699,7 +697,7 @@ describe('PopoutView pinned context parsing', () => {
     expect(stub.attributes('data-surface-chat')).toBe('c1');
     expect(stub.attributes('data-surface-tab')).toBe('general');
     expect(JSON.parse(stub.attributes('data-surface-extra') ?? '{}')).toEqual({ mode: 'grid' });
-    expect(wrapper.find('[data-container-header] h1').text()).toBe('Context');
+    expect(wrapper.find('[data-popout-chrome="page"] h1').text()).toBe('Context');
     expect(h.recordWindowOpen).toHaveBeenCalledTimes(1);
     expect(h.chat.openChat).toHaveBeenCalledTimes(1);
     expect(h.chat.openChat).toHaveBeenCalledWith('c1');
@@ -713,7 +711,7 @@ describe('PopoutView close and dock intents', () => {
   it('closes from the popout Close action once with a close tombstone and no self-navigation', async () => {
     const wrapper = mountPopout();
     await flushPromises();
-    const close = wrapper.find('[data-container-header] button[aria-label="Close"]');
+    const close = wrapper.find('[data-window-chrome-close]');
     expect(close.exists()).toBe(true);
     await close.trigger('click');
     await flushPromises();
@@ -864,11 +862,9 @@ describe('PopoutView library editor context', () => {
     expect(stub.attributes('data-surface-stub')).toBe('library.editor');
     expect(stub.attributes('data-surface-entity-kind')).toBe('lorebook');
     expect(stub.attributes('data-surface-entity-id')).toBe('b1');
-    // Window-hosted library.editor renders directly: its EditorShell owns the
-    // single header and scroll owner, so PopoutView adds no nested container.
-    expect(wrapper.find('[data-view="popout"]').attributes('data-popout-chrome')).toBe('surface');
+    // Window-hosted editor content receives window chrome from PopoutView.
+    expect(wrapper.find('[data-popout-chrome="surface"]').exists()).toBe(true);
     expect(wrapper.findAll('[data-app-container]')).toHaveLength(0);
-    expect(wrapper.find('[data-container-header]').exists()).toBe(false);
     expect(h.recordWindowOpen).toHaveBeenCalledWith(
       expect.objectContaining({
         surface: 'library.editor',
@@ -880,4 +876,3 @@ describe('PopoutView library editor context', () => {
     wrapper.unmount();
   });
 });
-

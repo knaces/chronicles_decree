@@ -9,6 +9,7 @@ import { computed, ref, watch } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import ULink from '@nuxt/ui/components/Link.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -256,10 +257,11 @@ function loadPayload(): void {
               <h4 class="m-0 text-meta font-semibold uppercase tracking-wide text-muted">
                 Party prompts ({{ partyPrompts.length }})
               </h4>
-              <div
+              <UCard
                 v-for="entry in partyPrompts"
                 :key="entry.key"
-                class="flex min-w-0 flex-col gap-1 rounded-md border border-default p-2"
+                :ui="{ body: 'flex min-w-0 flex-col gap-1 p-2 sm:p-2' }"
+                class="min-w-0"
                 :data-party-prompt="entry.key"
               >
                 <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -309,7 +311,7 @@ function loadPayload(): void {
                     >{{ entry.json }}</pre>
                   </template>
                 </UCollapsible>
-              </div>
+              </UCard>
             </div>
           </div>
 

@@ -10,6 +10,7 @@ import { useRoute, useRouter } from 'vue-router';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { formatTimestamp } from '@/components/chat/helpers';
 import {
@@ -359,8 +360,12 @@ const completedRows = computed<CompletedRowVM[]>(() =>
         <li
           v-for="(row, rowIndex) in activeRows"
           :key="row.key"
+          class="min-w-0"
+        >
+          <UCard
           :data-activity-item="row.key"
-          class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-2"
+          :ui="{ body: 'flex min-w-0 flex-col gap-2 p-2 sm:p-2' }"
+          class="min-w-0"
         >
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="flex min-w-0 flex-wrap items-center gap-2">
@@ -469,6 +474,7 @@ const completedRows = computed<CompletedRowVM[]>(() =>
           >
             {{ row.cancelError }}
           </p>
+          </UCard>
         </li>
       </ul>
     </section>
@@ -521,8 +527,12 @@ const completedRows = computed<CompletedRowVM[]>(() =>
         <li
           v-for="(row, rowIndex) in completedRows"
           :key="row.key"
+          class="min-w-0"
+        >
+          <UCard
           :data-activity-item="row.key"
-          class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-2"
+          :ui="{ body: 'flex min-w-0 flex-col gap-2 p-2 sm:p-2' }"
+          class="min-w-0"
         >
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="flex min-w-0 items-center gap-2">
@@ -606,6 +616,7 @@ const completedRows = computed<CompletedRowVM[]>(() =>
               {{ GUIDED_UNSTARTED_REASON }}
             </span>
           </div>
+          </UCard>
         </li>
       </ul>
     </section>

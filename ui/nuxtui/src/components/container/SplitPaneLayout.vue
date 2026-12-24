@@ -1,149 +1,192 @@
 <script setup lang="ts">
-// 1-3 pane split layout with drag sliders and per-pane collapse. Parent owns
-// widths[] and collapsed flags via props; sliders emit resize (widths array)
-// and collapse ({ index, collapsed }). Pane slots own their internal scroll.
-// Each pane section gets a unique id; each separator's ARIA controls points at
-// the two adjacent pane ids and its clamped px value/range derives from the
-// adjacent widths and pane bounds. A pane flagged `flex` is min-width-only and
-// grows to fill remaining space (no max clamp); normal panes stay px-clamped.
-// Pane widths/min-widths clamp against the parent width so a too-narrow parent
-// clips inside the layout instead of producing page-level horizontal overflow.
-import { computed, useId } from 'vue';
+// USplitter owns geometry, resizing and keyboard/pointer interaction. Parents
+// own desired fixed-pane widths; the flexible pane gets the remaining space.
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
+import { useElementSize } from '@vueuse/core';
+import USplitter from '@nuxt/ui/components/Splitter.vue';
+import type { SplitterItem } from '@nuxt/ui/components/Splitter.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import { icons } from '@/design/icons';
-import PaneResizeHandle from './PaneResizeHandle.vue';
-import { clampDimension } from './resize';
 import type { PaneDescriptor } from './types';
 
-const props = defineProps<{
-  panes: PaneDescriptor[];
-  widths: number[];
-}>();
-
+const props = defineProps<{ panes: PaneDescriptor[]; widths: number[] }>();
 const emit = defineEmits<{
   resize: [payload: { index: number; widths: number[] }];
   collapse: [payload: { index: number; collapsed: boolean }];
 }>();
 
-const DEFAULT_MIN_WIDTH = 200;
-const DEFAULT_MAX_WIDTH = 640;
-const NUDGE_STEP = 16;
 const uid = useId();
+const groupId = `split-${uid}`;
+const root = ref<HTMLElement | null>(null);
+const splitter = ref<{ panelsRef: { resize: (size: number) => void; collapse: () => void; expand: () => void; isCollapsed: boolean }[] } | null>(null);
+const { width: measuredWidth } = useElementSize(root);
+const width = computed(() => Number.isFinite(measuredWidth.value) ? Math.max(0, measuredWidth.value) : 0);
+const COLLAPSED_WIDTH = 44;
+const handleWidth = computed(() => Math.max(0, props.panes.length - 1));
+const available = computed(() => Math.max(1, width.value - handleWidth.value));
+const items = computed<SplitterItem[]>(() => props.panes.map((pane, index) => ({
+  id: `${groupId}-${pane.id}`,
+  sizeUnit: pane.flex ? '%' : 'px',
+  // USplitter's percentage constraints use the group width, while flex panels
+  // divide the available area after handles. Allow the 1px-per-handle budget.
+  minSize: pane.flex ? (width.value > 0 ? (pane.minWidth ?? 200) / available.value * 100 : 0) : pane.minWidth ?? 200,
+  maxSize: pane.flex ? undefined : pane.maxWidth ?? 640,
+  defaultSize: pane.flex ? undefined : pane.collapsed ? COLLAPSED_WIDTH : props.widths[index],
+  collapsible: !pane.flex && pane.collapsed !== undefined,
+  collapsedSize: COLLAPSED_WIDTH,
+  class: 'flex min-h-0 min-w-0 flex-col',
+})));
 
-if (props.panes.length < 1 || props.panes.length > 3) {
-  throw new Error(`SplitPaneLayout supports 1-3 panes; received ${props.panes.length}`);
-}
-if (props.widths.length !== props.panes.length) {
-  throw new Error(
-    `SplitPaneLayout widths (${props.widths.length}) must align with panes (${props.panes.length})`,
-  );
-}
+let layout: number[] = [];
+let dragIndex: number | null = null;
+let keyboardIndex: number | null = null;
+let dragChanged = false;
+let dragWidth = 0;
+let syncing = false;
 
-function paneElementId(index: number): string {
-  const paneId = (props.panes[index]?.id ?? String(index)).replace(/\s+/g, '-');
-  return `${uid}-pane-${index}-${paneId}`;
-}
-
-function paneWidth(index: number): number {
-  const width = props.widths[index];
-  return typeof width === 'number' && Number.isFinite(width) ? width : 0;
-}
-
-function separatorValues(index: number): { now: number; min: number; max: number } {
-  const total = paneWidth(index) + paneWidth(index + 1);
-  const minLeft = minWidthOf(index);
-  const maxLeft = maxWidthOf(index);
-  const minRight = minWidthOf(index + 1);
-  const maxRight = maxWidthOf(index + 1);
-  const lower = Number.isFinite(maxRight) ? Math.max(minLeft, total - maxRight) : minLeft;
-  const upperRaw = Number.isFinite(maxLeft) ? Math.min(maxLeft, total - minRight) : total - minRight;
-  const min = Math.round(lower);
-  const max = Math.round(Number.isFinite(upperRaw) ? Math.max(lower, upperRaw) : lower);
-  const now = Math.round(clampDimension(paneWidth(index), min, max));
-  return { now, min, max };
-}
-
-function isFlexPane(index: number): boolean {
-  return props.panes[index]?.flex === true;
+function fixedPaneForHandle(index: number): number {
+  if (props.panes[index] && !props.panes[index]?.flex) return index;
+  if (props.panes[index + 1] && !props.panes[index + 1]?.flex) return index + 1;
+  return -1;
 }
 
-function minWidthOf(index: number) {
-  return props.panes[index]?.minWidth ?? DEFAULT_MIN_WIDTH;
+function emitWidths(handleIndex: number): void {
+  if (layout.length !== props.panes.length) return;
+  // A handle only expresses intent for its adjacent fixed rail. Constraint
+  // pressure on the other rail must never overwrite its desired width.
+  const paneIndex = fixedPaneForHandle(handleIndex);
+  if (paneIndex < 0) return;
+  const pane = props.panes[paneIndex]!;
+  if (pane.collapsed || (items.value[paneIndex]?.collapsible && layout[paneIndex]! <= COLLAPSED_WIDTH + 0.5)) return;
+  const desiredWidth = Math.round(layout[paneIndex]!);
+  if (desiredWidth === props.widths[paneIndex]) return;
+  const widths = [...props.widths];
+  widths[paneIndex] = desiredWidth;
+  emit('resize', { index: paneIndex, widths });
 }
 
-function maxWidthOf(index: number) {
-  if (isFlexPane(index)) return Number.POSITIVE_INFINITY;
-  return props.panes[index]?.maxWidth ?? DEFAULT_MAX_WIDTH;
+function onLayout(next: number[]): void {
+  layout = next;
+  if (syncing) return;
+  if (dragIndex !== null) dragChanged = true;
+  else if (keyboardIndex !== null) emitWidths(keyboardIndex);
 }
 
-function paneStyle(index: number): Record<string, string> | undefined {
-  const pane = props.panes[index];
-  if (!pane || pane.collapsed) return undefined;
-  if (isFlexPane(index)) return { minWidth: `min(${minWidthOf(index)}px, 100%)` };
-  return { width: `${props.widths[index]}px`, maxWidth: '100%' };
+function onDragging(index: number, dragging: boolean): void {
+  if (dragging) {
+    dragIndex = index;
+    dragChanged = false;
+    dragWidth = width.value;
+  } else {
+    // A simultaneous container resize is constraint reflow, not width intent.
+    const reflowed = dragWidth !== width.value;
+    if (dragIndex === index && dragChanged && !reflowed) emitWidths(index);
+    dragIndex = null;
+    dragChanged = false;
+    if (reflowed) syncDesired();
+  }
 }
 
-let dragIndex = -1;
-let dragStartWidths: number[] = [];
-
-function applyBoundaryDelta(index: number, startWidths: number[], delta: number) {
-  const startLeft = startWidths[index]!;
-  const startRight = startWidths[index + 1]!;
-  const minLeft = minWidthOf(index);
-  const maxLeft = maxWidthOf(index);
-  const minRight = minWidthOf(index + 1);
-  const maxRight = maxWidthOf(index + 1);
-
-  const left = clampDimension(startLeft + delta, minLeft, maxLeft);
-  const applied = left - startLeft;
-  const right = clampDimension(startRight - applied, minRight, maxRight);
-  const appliedRight = startRight - right;
-  // If the right pane hit its bound, give the remaining delta back to the left.
-  const finalLeft = clampDimension(startLeft + appliedRight, minLeft, maxLeft);
-
-  const next = [...startWidths];
-  next[index] = Math.round(finalLeft);
-  next[index + 1] = Math.round(right);
-  return next;
+function onKeydown(event: KeyboardEvent): void {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || target.getAttribute('role') !== 'separator') return;
+  const index = props.panes.findIndex((_, i) => target.id === `${groupId}-handle-${i}`);
+  if (index < 0) return;
+  if (event.altKey || event.ctrlKey || event.metaKey) {
+    event.stopPropagation();
+    return;
+  }
+  // Collapse uses the public panel methods: the vendor Enter handler updates
+  // its internal layout without emitting a layout event in this version.
+  const collapseIndex = items.value[index]?.collapsible ? index
+    : items.value[index + 1]?.collapsible ? index + 1
+      : -1;
+  if (event.key === 'Enter' && collapseIndex >= 0) {
+    event.preventDefault();
+    emit('collapse', { index: collapseIndex, collapsed: !props.panes[collapseIndex]?.collapsed });
+    return;
+  }
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  keyboardIndex = index;
 }
 
-function onDragStart(index: number) {
-  dragIndex = index;
-  dragStartWidths = [...props.widths];
+function onKeydownEnd(event: KeyboardEvent): void {
+  // Native keyboard events may drain microtasks between capture and the
+  // vendor's target listener. Settle only after its target/bubble work.
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || keyboardIndex === null) return;
+  const index = keyboardIndex;
+  void nextTick(() => { if (keyboardIndex === index) keyboardIndex = null; });
 }
 
-function onDragMove(index: number, delta: number) {
-  if (dragIndex !== index) return;
-  emit('resize', { index, widths: applyBoundaryDelta(index, dragStartWidths, delta) });
+function onCollapse(index: number, collapsed: boolean): void {
+  if (syncing || (dragIndex === null && keyboardIndex === null)) return;
+  if (dragIndex !== null && dragWidth !== width.value) return;
+  if (fixedPaneForHandle(dragIndex ?? keyboardIndex!) !== index) return;
+  emit('collapse', { index, collapsed });
 }
 
-function onDragEnd() {
-  dragIndex = -1;
+function syncDesired(): void {
+  if (layout.length !== props.panes.length || dragIndex !== null || keyboardIndex !== null) return;
+  syncing = true;
+  try {
+    props.panes.forEach((pane, index) => {
+      if (pane.flex) return;
+      const panel = splitter.value?.panelsRef[index];
+      if (!panel) return;
+      if (pane.collapsed) {
+        if (!panel.isCollapsed) panel.collapse();
+      } else {
+        if (panel.isCollapsed) panel.expand();
+        const desired = props.widths[index];
+        if (desired !== undefined && Math.abs((layout[index] ?? 0) - desired) >= 1) panel.resize(desired);
+      }
+    });
+  } finally {
+    syncing = false;
+  }
 }
 
-function onNudge(index: number, direction: -1 | 1, accept?: () => void) {
-  const current = props.widths;
-  const next = applyBoundaryDelta(index, [...current], direction * NUDGE_STEP);
-  if (next[index] === current[index] && next[index + 1] === current[index + 1]) return;
-  emit('resize', { index, widths: next });
-  accept?.();
+function labelHandles(): void {
+  // USplitter supplies role/range/controls but exposes no handle attrs slot.
+  // Scope the missing name/orientation to this group's public handle ids.
+  props.panes.slice(0, -1).forEach((pane, index) => {
+    const handle = document.getElementById(`${groupId}-handle-${index}`);
+    const fixed = props.panes[fixedPaneForHandle(index)] ?? pane;
+    handle?.setAttribute('aria-label', `Resize ${fixed.title ?? fixed.id}`);
+    handle?.setAttribute('aria-orientation', 'vertical');
+  });
 }
+
+onMounted(() => { void nextTick(labelHandles); });
+watch(() => props.panes, () => { void nextTick(labelHandles); }, { deep: true });
+watch([width, () => props.widths, () => props.panes], syncDesired, { deep: true, flush: 'post' });
 </script>
 
 <template>
-  <div data-split-pane-layout class="flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
-    <template v-for="(pane, index) in panes" :key="pane.id">
-      <section
-        :id="paneElementId(index)"
-        :data-pane-id="pane.id"
-        :data-collapsed="pane.collapsed ? 'true' : 'false'"
-        :data-flex="pane.flex ? 'true' : undefined"
-        class="flex min-h-0 min-w-0 max-w-full flex-col border-default"
-        :class="pane.collapsed ? 'w-11 shrink-0' : pane.flex ? 'flex-1' : 'shrink-0'"
-        :style="paneStyle(index)"
-      >
-        <template v-if="pane.collapsed">
-          <div class="flex h-full flex-col items-center justify-start pt-1">
+  <div ref="root" data-split-pane-layout class="flex min-h-0 min-w-0 max-w-full flex-1 overflow-hidden">
+    <USplitter
+      :id="groupId"
+      ref="splitter"
+      :items="items"
+      :keyboard-resize-by="width > 0 ? 1600 / width : 2"
+      :hit-area-margins="{ fine: 12, coarse: 22 }"
+      class="min-h-0 min-w-0 flex-1"
+      :ui="{ root: 'min-h-0 min-w-0', handle: 'w-px shrink-0 border-s border-default focus-visible:outline-2 focus-visible:outline-primary', panel: 'min-h-0 min-w-0' }"
+      @layout="onLayout"
+      @dragging="onDragging"
+      @collapse="onCollapse($event, true)"
+      @expand="onCollapse($event, false)"
+      @keydown.capture="onKeydown"
+      @keydown="onKeydownEnd"
+    >
+      <template v-for="(pane, index) in panes" :key="pane.id" #[`panel-${index}`]>
+        <section
+          :data-pane-id="pane.id"
+          :data-collapsed="pane.collapsed ? 'true' : 'false'"
+          :data-flex="pane.flex ? 'true' : undefined"
+          class="flex min-h-0 min-w-0 flex-1 flex-col"
+        >
+          <div v-if="pane.collapsed" class="flex h-full flex-col items-center justify-start pt-1">
             <UButton
               :icon="icons.chevronRight"
               color="neutral"
@@ -154,32 +197,18 @@ function onNudge(index: number, direction: -1 | 1, accept?: () => void) {
               @click="emit('collapse', { index, collapsed: false })"
             />
           </div>
-        </template>
-        <slot
-          v-else
-          :name="`pane-${index}`"
-          :pane="pane"
-          :index="index"
-          :collapsed="false"
-          :collapse="() => emit('collapse', { index, collapsed: true })"
-          :expand="() => emit('collapse', { index, collapsed: false })"
-        />
-      </section>
-
-      <PaneResizeHandle
-        v-if="index < panes.length - 1 && !pane.collapsed && !panes[index + 1]?.collapsed"
-        :label="`Resize pane ${index + 1}`"
-        orientation="vertical"
-        :controls="`${paneElementId(index)} ${paneElementId(index + 1)}`"
-        :value-now="separatorValues(index).now"
-        :value-min="separatorValues(index).min"
-        :value-max="separatorValues(index).max"
-        class="relative w-1.5 shrink-0 border-s border-default"
-        @start="onDragStart(index)"
-        @move="(delta) => onDragMove(index, delta)"
-        @end="onDragEnd"
-        @nudge="(direction, accept) => onNudge(index, direction, accept)"
-      />
-    </template>
+          <div v-show="!pane.collapsed" class="flex min-h-0 min-w-0 flex-1 flex-col">
+            <slot
+              :name="`pane-${index}`"
+              :pane="pane"
+              :index="index"
+              :collapsed="Boolean(pane.collapsed)"
+              :collapse="() => emit('collapse', { index, collapsed: true })"
+              :expand="() => emit('collapse', { index, collapsed: false })"
+            />
+          </div>
+        </section>
+      </template>
+    </USplitter>
   </div>
 </template>

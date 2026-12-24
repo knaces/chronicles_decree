@@ -27,10 +27,10 @@ describe('ConfirmDialog', () => {
 
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
-    expect(document.body.querySelector('[data-container-header] [data-container-title]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"] [data-slot="title"]')?.textContent).toContain(
       'Delete chat',
     );
-    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain(
+    expect(dialog?.textContent).toContain(
       'Delete chat #c1 "Story"? This cannot be undone.',
     );
 

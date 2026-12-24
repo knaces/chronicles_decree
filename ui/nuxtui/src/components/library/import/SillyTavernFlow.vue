@@ -13,6 +13,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UFileUpload from '@nuxt/ui/components/FileUpload.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
 import { icons } from '@/design/icons';
@@ -340,10 +341,10 @@ async function submitImport(): Promise<void> {
     <section
       v-if="previewValid && previewResult && previewSummary"
       data-st-preview-panel
-      class="flex min-w-0 flex-col gap-3 rounded-md border border-default p-3"
+      class="flex min-w-0 flex-col gap-3"
       aria-label="SillyTavern preview"
     >
-      <h3 class="text-sm font-semibold text-highlighted">Preview (read-only)</h3>
+      <h3 class="m-0 text-sm font-semibold text-highlighted">Preview (read-only)</h3>
       <p data-st-source class="text-xs text-muted">
         Source:
         <span data-st-source-format class="font-medium text-highlighted">{{ previewResult.source.format }}</span>
@@ -367,10 +368,12 @@ async function submitImport(): Promise<void> {
         </div>
       </dl>
 
-      <div
+      <UCard
+        as="div"
         v-if="previewSummary.universe"
         data-st-universe
-        class="flex min-w-0 flex-col gap-2 rounded border border-default p-2"
+        class="min-w-0"
+        :ui="{ body: 'flex min-w-0 flex-col gap-2 p-2 sm:p-2' }"
       >
         <p class="text-sm font-semibold text-highlighted">
           Universe: <span data-st-universe-name>{{ previewSummary.universe.name }}</span>
@@ -419,7 +422,7 @@ async function submitImport(): Promise<void> {
             v-for="(item, index) in previewSummary.universe.instructions"
             :key="`instruction-${index}`"
             data-st-instruction
-            class="mt-1 flex min-w-0 flex-col gap-0.5 rounded border border-default p-1.5"
+            class="mt-1 flex min-w-0 flex-col gap-0.5 border-b border-default py-1.5"
           >
             <span data-st-instruction-name class="text-xs font-medium text-highlighted">
               {{ item.name }}
@@ -438,7 +441,7 @@ async function submitImport(): Promise<void> {
             v-for="(item, index) in previewSummary.universe.postInstructions"
             :key="`post-instruction-${index}`"
             data-st-post-instruction
-            class="mt-1 flex min-w-0 flex-col gap-0.5 rounded border border-default p-1.5"
+            class="mt-1 flex min-w-0 flex-col gap-0.5 border-b border-default py-1.5"
           >
             <span data-st-post-instruction-name class="text-xs font-medium text-highlighted">
               {{ item.name }}
@@ -454,7 +457,7 @@ async function submitImport(): Promise<void> {
             v-for="(scenario, index) in previewSummary.universe.scenarios"
             :key="`scenario-${index}`"
             data-st-scenario
-            class="mt-1 flex min-w-0 flex-col gap-0.5 rounded border border-default p-1.5"
+            class="mt-1 flex min-w-0 flex-col gap-0.5 border-b border-default py-1.5"
           >
             <div class="flex flex-wrap items-center gap-2">
               <span data-st-scenario-name class="text-xs font-medium text-highlighted">
@@ -483,10 +486,8 @@ async function submitImport(): Promise<void> {
                 v-for="(greeting, greetingIndex) in scenario.greetings"
                 :key="`greeting-${greetingIndex}`"
                 data-st-greeting
-                class="whitespace-pre-wrap break-words rounded border border-default p-1.5 text-xs text-toned"
-              >
-                {{ greeting }}
-              </li>
+                class="whitespace-pre-wrap break-words border-b border-default py-1 text-xs text-toned"
+              >{{ greeting }}</li>
             </ul>
           </div>
         </div>
@@ -498,13 +499,15 @@ async function submitImport(): Promise<void> {
             <span class="font-semibold text-muted">Example: </span>{{ previewSummary.universe.example }}
           </p>
         </div>
-      </div>
+      </UCard>
       <p v-else data-st-no-universe class="text-xs text-muted">No universe card in this file.</p>
 
-      <div
+      <UCard
+        as="div"
         v-if="previewSummary.lorebook"
         data-st-lorebook
-        class="flex min-w-0 flex-col gap-2 rounded border border-default p-2"
+        class="min-w-0"
+        :ui="{ body: 'flex min-w-0 flex-col gap-2 p-2 sm:p-2' }"
       >
         <p class="text-sm font-semibold text-highlighted">
           Lorebook: <span data-st-lorebook-name>{{ previewSummary.lorebook.name }}</span>
@@ -517,7 +520,7 @@ async function submitImport(): Promise<void> {
             v-for="(entry, index) in previewSummary.lorebook.entries"
             :key="`entry-${index}-${entry.key}`"
             data-st-lorebook-entry
-            class="flex min-w-0 flex-col gap-0.5 rounded border border-default p-1.5"
+            class="flex min-w-0 flex-col gap-0.5 border-b border-default py-1.5"
           >
             <div class="flex flex-wrap items-center gap-2">
               <span data-st-lorebook-key class="font-mono text-xs font-medium text-highlighted">
@@ -536,34 +539,36 @@ async function submitImport(): Promise<void> {
             </p>
           </li>
         </ul>
-      </div>
+      </UCard>
       <p v-else data-st-no-lorebook class="text-xs text-muted">No lorebook in this file.</p>
 
       <div v-if="previewResult.warnings.length > 0" data-st-preview-warnings class="flex flex-col gap-1">
         <p class="text-sm font-semibold text-highlighted">Warnings</p>
         <ul class="flex flex-col gap-1">
-          <li
+          <UAlert
+            as="li"
             v-for="(warning, index) in previewResult.warnings"
             :key="`${index}-${warning}`"
             data-st-preview-warning
-            class="rounded border border-default px-2 py-1 text-xs text-warning"
-          >
-            {{ warning }}
-          </li>
+            :title="warning"
+            color="warning"
+            variant="subtle"
+          />
         </ul>
       </div>
 
       <div v-if="previewResult.unresolved.length > 0" data-st-preview-unresolved class="flex flex-col gap-1">
         <p class="text-sm font-semibold text-highlighted">Unresolved</p>
         <ul class="flex flex-col gap-1">
-          <li
+          <UAlert
+            as="li"
             v-for="(item, index) in previewResult.unresolved"
             :key="`${index}-${item}`"
             data-st-preview-unresolved-item
-            class="rounded border border-default px-2 py-1 text-xs text-warning"
-          >
-            {{ item }}
-          </li>
+            :title="item"
+            color="warning"
+            variant="subtle"
+          />
         </ul>
       </div>
 
@@ -575,7 +580,8 @@ async function submitImport(): Promise<void> {
           No existing entities collide.
         </p>
         <ul v-else class="flex min-w-0 flex-col gap-1">
-          <li
+          <UCard
+            as="li"
             v-for="(item, index) in previewResult.existing"
             :key="`${item.kind}-${item.id}-${index}`"
             data-st-existing-item
@@ -584,7 +590,8 @@ async function submitImport(): Promise<void> {
             :data-st-existing-name="item.name"
             :data-st-existing-id="item.id"
             :data-st-existing-revision="item.revision"
-            class="flex min-w-0 flex-wrap items-center gap-2 rounded border border-default px-2 py-1 text-xs"
+            class="min-w-0 text-xs"
+            :ui="{ body: 'flex min-w-0 flex-wrap items-center gap-2 p-2 sm:p-2' }"
           >
             <UBadge
               :label="catalogActionLabel(item.action)"
@@ -596,7 +603,7 @@ async function submitImport(): Promise<void> {
             <span class="min-w-0 truncate font-medium text-highlighted">{{ item.name }}</span>
             <span class="min-w-0 truncate font-mono text-muted">{{ item.id }}</span>
             <span class="text-muted">rev {{ item.revision }}</span>
-          </li>
+          </UCard>
         </ul>
       </div>
 

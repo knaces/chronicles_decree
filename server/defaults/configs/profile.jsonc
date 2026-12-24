@@ -135,7 +135,18 @@
           "min_chars": { "type": "integer", "minimum": 0 },
           "use_server": { "type": "boolean" },
           "server_profile": { "type": "string", "enum": ["off", "light", "balanced", "strong", "custom"] },
-          "server_rate": { "type": "number", "minimum": 0, "maximum": 1 }
+          "server_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+          "engines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": { "type": "string", "enum": ["browser", "server"] },
+                "enabled": { "type": "boolean" }
+              }
+            }
+          }
         }
       },
       "prompting": {
@@ -333,7 +344,13 @@
       "min_chars": 80,
       "use_server": true,
       "server_profile": "balanced",
-      "server_rate": 0.65
+      "server_rate": 0.65,
+      // Browser is listed first as the priority order; server is the
+      // terminal fallback. Browser settings live in app compression.browser.*.
+      "engines": [
+        { "id": "browser", "enabled": true },
+        { "id": "server", "enabled": true }
+      ]
     },
     "prompting": {
       "promptbook": [],
@@ -378,7 +395,7 @@
 /db chat turn lastreply=true,owner=universe summary <one-line summary of the reply>
 </db>
 
-Commands: /db chat turn <selector> summary <text> where selector is a comma-separated list of turn=<id>, back=<n>, owner=universe|user|party|<memberId>, target=universe|user|party|<memberId>, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary <turnID> <text> writes a turn summary; /lastreply <identity> <text> writes the summary of the newest committed reply for universe|party|<memberId> or self; /compress <turnID> <text> writes compressed text. Text must be last; whitespace is normalized.>>>,
+Commands: /db chat turn <selector> summary <text> where selector is a comma-separated list of turn=<id>, back=<n>, owner=universe|user|party|<memberId>, role=user|assistant|system, origin=normal|party|universe, lastreply=true, or a bare turn id or owner. /summary <turnID> <text> writes a turn summary; /lastreply <identity> <text> writes the summary of the newest committed reply for universe|party|<memberId>, or of the reply holding the command for self; /compress <turnID> <text> writes compressed text. Text must be last; whitespace is normalized.>>>,
         "image_model": "",
         "final_instruction": <<<Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.
 

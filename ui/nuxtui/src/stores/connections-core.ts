@@ -41,6 +41,14 @@ export type AuthMode = (typeof AUTH_MODES)[number];
 export const CONNECTION_TYPES = ['chat', 'image'] as const;
 export type ConnectionType = (typeof CONNECTION_TYPES)[number];
 
+/**
+ * Safe creation default for `max_concurrency` on new API/connection drafts.
+ * The wire contract always requires the field (>= 1), so creation drafts
+ * start at this value; editors demote it to an Advanced field rather than a
+ * required default-form field. Editing/clearing still validates >= 1.
+ */
+export const DEFAULT_MAX_CONCURRENCY = 4;
+
 export const CONNECTION_SCROLL_CACHE_BILLING_MODES = ['payg', 'subscription'] as const;
 export type ConnectionScrollCacheBillingMode =
   (typeof CONNECTION_SCROLL_CACHE_BILLING_MODES)[number];
@@ -182,7 +190,7 @@ export function emptyApiDraft(): ApiDraftValue {
     auth_header: '',
     secret_name: '',
     extra_headers: {},
-    max_concurrency: null,
+    max_concurrency: DEFAULT_MAX_CONCURRENCY,
   };
 }
 
@@ -262,7 +270,7 @@ export function emptyConnectionDraft(): ConnectionDraftValue {
     model: '',
     tokenizer: '',
     context_size: null,
-    max_concurrency: null,
+    max_concurrency: DEFAULT_MAX_CONCURRENCY,
     options: {},
     provider_config: {},
     scroll: {},
@@ -747,6 +755,8 @@ export interface ConnectionSummaryLike extends ConnectionLabelLike {
   type?: string | null;
   context_size?: number | null;
   tokenizer?: string | null;
+  max_concurrency?: number | null;
+  api_max_concurrency?: number | null;
 }
 
 export function connectionSummary(
@@ -765,6 +775,11 @@ export function connectionSummary(
   }
   const tokenizer = trimmed(connection.tokenizer);
   if (tokenizer.length > 0) parts.push(`tokenizer ${tokenizer}`);
+  const effective = effectiveConcurrency(
+    connection.api_max_concurrency ?? null,
+    connection.max_concurrency ?? null,
+  );
+  if (effective.value !== null) parts.push(`effective concurrency ${effective.value}`);
   return parts.join(' - ') || 'Connection';
 }
 

@@ -15,7 +15,10 @@ function mountShell(props: Record<string, unknown> = {}) {
         h(
           ConfigFormShell,
           { tab: 'defaults', loading: false, ...props },
-          { default: () => h('div', { 'data-shell-body': '' }, 'Form body') },
+          {
+            default: () => h('div', { 'data-shell-body': '' }, 'Form body'),
+            footer: () => h('footer', { 'data-shell-footer': '' }, 'Form actions'),
+          },
         ),
     },
     attachTo: document.body,
@@ -32,6 +35,7 @@ describe('ConfigFormShell', () => {
     expect(skeleton.exists()).toBe(true);
     expect(skeleton.attributes('aria-busy')).toBe('true');
     expect(loading.find('[data-shell-body]').exists()).toBe(false);
+    expect(loading.find('[data-shell-footer]').exists()).toBe(false);
     expect(loading.find('[data-profile-refresh]').exists()).toBe(false);
     expect(loading.find('[data-profile-toolbar]').exists()).toBe(false);
 
@@ -41,6 +45,7 @@ describe('ConfigFormShell', () => {
     expect(error.exists()).toBe(true);
     expect(error.text()).toContain('Config offline');
     expect(errored.find('[data-shell-body]').exists()).toBe(false);
+    expect(errored.find('[data-shell-footer]').exists()).toBe(false);
     expect(errored.find('[data-profile-refresh]').exists()).toBe(false);
     await errored.find('[data-profile-retry]').trigger('click');
     expect(errored.emitted('retry')).toHaveLength(1);
@@ -52,6 +57,8 @@ describe('ConfigFormShell', () => {
     expect(refreshing.find('[data-profile-form="defaults"]').attributes('aria-busy')).toBe('true');
     expect(refreshing.find('[data-profile-loading]').exists()).toBe(false);
     expect(refreshing.find('[data-shell-body]').text()).toBe('Form body');
+    expect(refreshing.find('[data-shell-body] [data-shell-footer]').exists()).toBe(false);
+    expect(refreshing.find('[data-shell-footer]').text()).toBe('Form actions');
     const indicator = refreshing.find('[data-profile-refreshing]');
     expect(indicator.exists()).toBe(true);
     expect(indicator.attributes('role')).toBe('status');

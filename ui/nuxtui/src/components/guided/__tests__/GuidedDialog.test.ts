@@ -311,7 +311,7 @@ describe('GuidedDialog layout and disabled reasons', () => {
     const dialog = q('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.className).toContain('inset-0');
-    expect(q('[data-container-header] [data-container-title]')?.textContent).toContain('Guided generation');
+    expect(q('[role="dialog"] [data-slot="title"]')?.textContent).toContain('Guided generation');
     expect(q('[data-guided-dialog]')).not.toBeNull();
     expect(q('[data-guided-inputs-pane]')).not.toBeNull();
     const requestsPane = q('[data-guided-requests-pane]');
@@ -324,10 +324,8 @@ describe('GuidedDialog layout and disabled reasons', () => {
     expect(q('[data-guided-host-label]')?.textContent).toContain('Universe host: Ember');
     expect(q('[data-guided-host-id]')?.textContent).toContain('universe / u1');
 
-    const step = q('[data-guided-step="universe"]');
-    expect(step?.getAttribute('aria-current')).toBe('step');
-    expect(step?.getAttribute('data-guided-step-current')).toBe('true');
-    expect(step?.classList.contains('touch-target')).toBe(true);
+    expect(q('[data-slot="root"]')).not.toBeNull();
+    expect(qa('[data-slot="item"]')).toHaveLength(1);
     expect(q('[data-guided-connection-select]')).not.toBeNull();
     expect(q('[data-guided-brief]')).not.toBeNull();
     expect(q('[data-guided-template-override]')).not.toBeNull();
@@ -595,15 +593,18 @@ describe('GuidedDialog preview readout and inputs', () => {
     expect(mocks.guided.nextStep).toHaveBeenCalledTimes(1);
     expect(mocks.guided.back).toHaveBeenCalledTimes(1);
 
-    const stepButtons = qa('[data-guided-step]');
-    expect(stepButtons.map((button) => button.getAttribute('data-guided-step'))).toEqual([
-      'universe',
-      'scenario',
-    ]);
-    stepButtons[0]!.click();
+    const stepItems = qa('[data-slot="item"]');
+    expect(stepItems).toHaveLength(2);
+    expect(stepItems[0]?.textContent).toContain('Universe');
+    expect(stepItems[1]?.textContent).toContain('Scenario');
+    const universe = stepItems[0]?.querySelector<HTMLButtonElement>('button');
+    const scenario = stepItems[1]?.querySelector<HTMLButtonElement>('button');
+    expect(universe).not.toBeNull();
+    expect(scenario?.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(stepItems[1]?.getAttribute('aria-current')).toBe('true');
+    universe!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await flush();
     expect(mocks.guided.selectStep).toHaveBeenCalledWith('universe');
-    expect(q('[data-guided-step="scenario"]')?.getAttribute('aria-current')).toBe('step');
   });
 });
 
@@ -930,7 +931,7 @@ describe('GuidedDialog footer lifecycle and confirms', () => {
     mountDialog();
     await flush();
     const close = q<HTMLButtonElement>(
-      '[data-dialog-surface] [data-container-header] button[aria-label="Close"]',
+      '[role="dialog"] button[aria-label="Close"]',
     );
     expect(close).not.toBeNull();
     close!.click();
@@ -991,7 +992,7 @@ describe('GuidedDialog footer lifecycle and confirms', () => {
     mountDialog();
     await flush();
     const close = q<HTMLButtonElement>(
-      '[data-dialog-surface] [data-container-header] button[aria-label="Close"]',
+      '[role="dialog"] button[aria-label="Close"]',
     );
     expect(close).not.toBeNull();
     close!.click();

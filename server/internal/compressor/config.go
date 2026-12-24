@@ -13,10 +13,32 @@ import (
 	"chronicles-decree/server/internal/scroll"
 )
 
+// EngineConfig is one entry of the profile compression.engines registry:
+// priority-ordered engines with per-engine enable switches.
+type EngineConfig struct {
+	ID      string // server | browser
+	Enabled bool
+}
+
+// BrowserConfig is the app compression.browser.* policy handed to a ready
+// browser engine through the claim route (rate is the fraction of tokens
+// kept; model auto means the browser adapter probe).
+type BrowserConfig struct {
+	Rate            float64
+	Quantize        string // auto | int8 | fp16
+	Model           string // auto | base | large
+	ForceTokens     []string
+	DropConsecutive bool
+}
+
 // Config is the resolved server-side compression configuration for one profile
 // scan. Values come from app compression.server.* policy, the profile
 // compression.* opt-in/server-option keys, and the profile scan thresholds
-// (keep_turns/min_chars) through ConfigFromEffective.
+// (keep_turns/min_chars) through ConfigFromEffective. Engines is the ordered
+// profile compression.engines registry (index 0 = highest priority) with the
+// server entry disabled when a server switch turns it off; Enabled requires at
+// least one enabled engine entry (all-off means no compression). Browser holds the app compression.browser.*
+// settings served to the browser engine by the claim route.
 type Config struct {
 	Enabled         bool
 	Rate            float64
@@ -30,6 +52,18 @@ type Config struct {
 	Timeout         time.Duration
 	ForceTokens     []string
 	DropConsecutive bool
+	Engines         []EngineConfig
+	Browser         BrowserConfig
+}
+
+// EngineEnabled reports whether engine id is effectively enabled.
+func (c Config) EngineEnabled(id string) bool {
+	for _, entry := range c.Engines {
+		if entry.ID == id && entry.Enabled {
+			return true
+		}
+	}
+	return false
 }
 
 // Provider is one server-side compression backend.
@@ -106,9 +140,12 @@ func CompanionEndpointFromApp(appValues map[string]any) (string, error) {
 }
 
 // ConfigFromEffective resolves the worker Config from effective application
-// values (compression.server.*) and profile values (compression.*). All keys
-// are required with strict types (no fallback copies of shipped defaults).
-// Policy rules: server.enabled gates the worker; profile use_server:false is
+// values (compression.server.* and compression.browser.*) and profile values
+// (compression.*). All keys are required with strict types (no fallback
+// copies of shipped defaults).
+// Policy rules: server.enabled, profile use_server:false and server_profile
+// off each disable only the server engine, so arbitration falls to the browser
+// entry; profile use_server:false is
 // allowed only when scope.allow_opt_out is true (else validation error);
 // server_profile must be in scope.allowed_profiles unless opting out; custom
 // rate must be within scope.custom_rate_min..custom_rate_max; profile
@@ -240,6 +277,10 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 	if err != nil {
 		return Config{}, err
 	}
+	browser, err := reqBrowser(appValues)
+	if err != nil {
+		return Config{}, err
+	}
 
 	profile, err := nestedSection(profileValues, "compression")
 	if err != nil {
@@ -279,6 +320,10 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 	if minChars < 0 {
 		return Config{}, validationErr(pp+".min_chars", "must be >= 0")
 	}
+	engines, err := reqEngines(profile, pp, "engines")
+	if err != nil {
+		return Config{}, err
+	}
 
 	cfg := Config{
 		Provider:        provider,
@@ -291,13 +336,15 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 		DropConsecutive: dropConsecutive,
 		KeepTurns:       clampCap(keepTurns, maxKeepTurns),
 		MinChars:        clampCap(minChars, maxMinChars),
+		Engines:         engines,
+		Browser:         browser,
 	}
 
 	if !useServer {
 		if !allowOptOut {
 			return Config{}, validationErr(pp+".use_server", "profile cannot opt out of server compression; opt-out is not allowed by server scope")
 		}
-		cfg.Enabled = false
+		cfg.disableServerEngine()
 		cfg.Rate = KeepForProfile(serverProfile, serverRate)
 		return cfg, nil
 	}
@@ -306,7 +353,7 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 		if !allowOptOut && !containsString(allowedProfiles, "off") {
 			return Config{}, validationErr(pp+".server_profile", "profile cannot opt out of server compression; opt-out is not allowed by server scope")
 		}
-		cfg.Enabled = false
+		cfg.disableServerEngine()
 		cfg.Rate = 0
 		return cfg, nil
 	}
@@ -320,8 +367,142 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 		}
 	}
 	cfg.Rate = KeepForProfile(serverProfile, serverRate)
-	cfg.Enabled = enabled
+	if !enabled {
+		cfg.disableServerEngine()
+		return cfg, nil
+	}
+	// Any-engine gate: a browser-only registry compresses through the claim
+	// route.
+	cfg.Enabled = anyEngineEnabled(cfg.Engines)
 	return cfg, nil
+}
+
+// disableServerEngine turns the server registry entry off, leaving the other
+// engines and their order as configured.
+func (c *Config) disableServerEngine() {
+	for i := range c.Engines {
+		if c.Engines[i].ID == "server" {
+			c.Engines[i].Enabled = false
+		}
+	}
+	c.Enabled = anyEngineEnabled(c.Engines)
+}
+
+func anyEngineEnabled(engines []EngineConfig) bool {
+	for _, engine := range engines {
+		if engine.Enabled {
+			return true
+		}
+	}
+	return false
+}
+
+// reqBrowser parses the strict app compression.browser section. Unknown keys
+// fail loud here; the shipped schema (additionalProperties:false) rejects
+// them at storage resolution as well.
+func reqBrowser(appValues map[string]any) (BrowserConfig, error) {
+	section, err := nestedSection(appValues, "compression", "browser")
+	if err != nil {
+		return BrowserConfig{}, err
+	}
+	const bp = "compression.browser"
+	for key := range section {
+		switch key {
+		case "rate", "quantize", "model", "force_tokens", "drop_consecutive":
+		default:
+			return BrowserConfig{}, validationErr(bp+"."+key, "unknown key")
+		}
+	}
+	rate, err := reqFloat(section, bp, "rate")
+	if err != nil {
+		return BrowserConfig{}, err
+	}
+	if rate < 0.1 || rate > 0.95 || math.IsNaN(rate) {
+		return BrowserConfig{}, validationErr(bp+".rate", "must be between 0.1 and 0.95")
+	}
+	quantize, err := reqString(section, bp, "quantize")
+	if err != nil {
+		return BrowserConfig{}, err
+	}
+	quantize = strings.TrimSpace(quantize)
+	if quantize != "auto" && quantize != "int8" && quantize != "fp16" {
+		return BrowserConfig{}, validationErr(bp+".quantize", "must be auto|int8|fp16")
+	}
+	model, err := reqString(section, bp, "model")
+	if err != nil {
+		return BrowserConfig{}, err
+	}
+	model = strings.TrimSpace(model)
+	if model != "auto" && model != "base" && model != "large" {
+		return BrowserConfig{}, validationErr(bp+".model", "must be auto|base|large")
+	}
+	forceTokens, err := reqStringList(section, bp, "force_tokens")
+	if err != nil {
+		return BrowserConfig{}, err
+	}
+	dropConsecutive, err := reqBool(section, bp, "drop_consecutive")
+	if err != nil {
+		return BrowserConfig{}, err
+	}
+	return BrowserConfig{
+		Rate:            rate,
+		Quantize:        quantize,
+		Model:           model,
+		ForceTokens:     append([]string(nil), forceTokens...),
+		DropConsecutive: dropConsecutive,
+	}, nil
+}
+
+func reqEngines(section map[string]any, prefix, key string) ([]EngineConfig, error) {
+	path := prefix + "." + key
+	v, ok := section[key]
+	if !ok {
+		return nil, validationErr(path, "missing")
+	}
+	var list []any
+	switch raw := v.(type) {
+	case []any:
+		list = raw
+	case []map[string]any:
+		list = make([]any, 0, len(raw))
+		for _, item := range raw {
+			list = append(list, item)
+		}
+	default:
+		return nil, validationErr(path, "must be an array of objects")
+	}
+	out := make([]EngineConfig, 0, len(list))
+	seen := make(map[string]bool, len(list))
+	for i, item := range list {
+		itemPath := fmt.Sprintf("%s[%d]", path, i)
+		obj, ok := item.(map[string]any)
+		if !ok {
+			return nil, validationErr(itemPath, "must be an object")
+		}
+		for k := range obj {
+			if k != "id" && k != "enabled" {
+				return nil, validationErr(itemPath+"."+k, "unknown key")
+			}
+		}
+		id, err := reqString(obj, itemPath, "id")
+		if err != nil {
+			return nil, err
+		}
+		id = strings.TrimSpace(id)
+		if id != "server" && id != "browser" {
+			return nil, validationErr(itemPath+".id", "must be server|browser")
+		}
+		if seen[id] {
+			return nil, validationErr(itemPath+".id", "duplicate engine id")
+		}
+		seen[id] = true
+		enabled, err := reqBool(obj, itemPath, "enabled")
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, EngineConfig{ID: id, Enabled: enabled})
+	}
+	return out, nil
 }
 
 func clampCap(value, max int) int {

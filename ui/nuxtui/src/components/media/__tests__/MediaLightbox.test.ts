@@ -97,7 +97,7 @@ function q<T extends Element = HTMLElement>(selector: string): T | null {
 
 function headerClose(): HTMLButtonElement | null {
   return document.body.querySelector<HTMLButtonElement>(
-    '[data-dialog-surface] [data-container-header] button[aria-label="Close"]',
+    '[role="dialog"] [data-slot="close"]',
   );
 }
 
@@ -122,7 +122,7 @@ describe('MediaLightbox viewer', () => {
     const dialog = q('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.className).toContain('inset-0');
-    expect(q('[data-container-header] [data-container-title]')?.textContent).toContain('Image');
+    expect(q('[role="dialog"] [data-slot="title"]')?.textContent).toContain('Image');
     expect(q('[data-media-lightbox]')?.textContent).toContain('Ready');
     expect(q('[data-lightbox-prompt]')?.textContent).toContain('Sunset over water');
     expect(q('[data-lightbox-caption]')?.textContent).toContain('800 x 600');

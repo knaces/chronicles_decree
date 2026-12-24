@@ -165,6 +165,10 @@ func compressionTestConfig() compressor.Config {
 		Provider:   "llmlingua2",
 		Model:      "test-model",
 		Timeout:    time.Second,
+		Engines: []compressor.EngineConfig{
+			{ID: "browser", Enabled: true},
+			{ID: "server", Enabled: true},
+		},
 	}
 }
 
@@ -612,6 +616,68 @@ func TestCompressionAdapterSkipsLeasedAndConflictingCandidates(t *testing.T) {
 			t.Fatalf("browser lease on second candidate altered: %+v ok=%v", got, ok)
 		}
 	})
+}
+
+func TestCompressionAdapterNoEnabledEnginesSkipsCandidates(t *testing.T) {
+	ctx := context.Background()
+	sp, _, _, _ := newInternalSpace(t)
+	created := createCompressionTestChat(t, sp, "No Engines")
+	row := appendCompressionTestRow(t, sp, created.ID, "assistant", "candidate row with no enabled engine", 10)
+	p := &recordingCompressionProvider{name: "llmlingua2"}
+	cfg := compressionTestConfig()
+	cfg.Engines = []compressor.EngineConfig{
+		{ID: "browser", Enabled: false},
+		{ID: "server", Enabled: false},
+	}
+	w := newTestCompressionWorker(sp, nil)
+	if err := w.ScanCompression(ctx, cfg, p); err != nil {
+		t.Fatalf("ScanCompression: %v", err)
+	}
+	if calls := p.recordedCalls(); len(calls) != 0 {
+		t.Fatalf("provider called with no enabled engines: %q", calls)
+	}
+	if st := compressionTestRowState(t, sp, created.ID, row.ID); st.CompressedText != "" {
+		t.Fatalf("row compressed with no enabled engines: %+v", st)
+	}
+	if _, ok := compressionTestLease(t, sp, created.ID, row.ID); ok {
+		t.Fatal("lease left with no enabled engines")
+	}
+}
+
+func TestBrowserClaimsWhenServerEngineSwitchedOff(t *testing.T) {
+	ctx := context.Background()
+	engines := []any{
+		map[string]any{"id": "server", "enabled": true},
+		map[string]any{"id": "browser", "enabled": true},
+	}
+	for name, tc := range map[string]struct {
+		mutateApp func(map[string]any)
+		patch     map[string]any
+	}{
+		"app_enabled_false": {mutateApp: func(app map[string]any) {
+			mutateCompressionServer(app, func(server map[string]any) { server["enabled"] = false })
+		}},
+		"use_server_false":   {patch: map[string]any{"use_server": false}},
+		"server_profile_off": {patch: map[string]any{"server_profile": "off"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCompressionTestFixture(t, true, tc.mutateApp)
+			section := map[string]any{"keep_turns": 0, "min_chars": 1, "engines": engines}
+			for key, value := range tc.patch {
+				section[key] = value
+			}
+			patchCompressionProfile(t, f.sp, map[string]any{"compression": section})
+			created := createCompressionTestChat(t, f.sp, name)
+			row := appendCompressionTestRow(t, f.sp, created.ID, "assistant", "row only the browser may compress", 10)
+			res, err := f.sp.ClaimCompression(ctx, "sess")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !res.Enabled || len(res.Claims) != 1 || res.Claims[0].TurnID != row.ID {
+				t.Fatalf("claim = %+v, want the row", res)
+			}
+		})
+	}
 }
 
 func TestCompressionRunnerDisabledConfigsDoNotCompress(t *testing.T) {
@@ -1195,5 +1261,213 @@ func TestCompressionWorkerDisabledWithoutAppValues(t *testing.T) {
 	}
 	if count, err := sp.ClearChatCompression(ctx, created.ID); err != nil || count != 0 {
 		t.Fatalf("ClearChatCompression without worker = %d, %v; want 0, nil", count, err)
+	}
+}
+
+func browserOnlyCompressionProfile() map[string]any {
+	return map[string]any{"compression": map[string]any{
+		"keep_turns": 0,
+		"min_chars":  1,
+		"engines": []any{
+			map[string]any{"id": "browser", "enabled": true},
+			map[string]any{"id": "server", "enabled": false},
+		},
+	}}
+}
+
+func TestClaimCompressionLeasesCandidatesAndWritesThroughCAS(t *testing.T) {
+	ctx := context.Background()
+	f := newCompressionTestFixture(t, true, nil)
+	patchCompressionProfile(t, f.sp, browserOnlyCompressionProfile())
+	created := createCompressionTestChat(t, f.sp, "Browser Claim")
+	rFirst := appendCompressionTestRow(t, f.sp, created.ID, "assistant", "first claimable row with enough text for browser compression", 10)
+	rSecond := appendCompressionTestRow(t, f.sp, created.ID, "assistant", "second claimable row with enough text for browser compression", 20)
+
+	res, err := f.sp.ClaimCompression(ctx, "sess-1")
+	if err != nil {
+		t.Fatalf("ClaimCompression: %v", err)
+	}
+	if !res.Enabled {
+		t.Fatalf("claim result = %+v, want enabled", res)
+	}
+	if res.Settings.Rate != 0.65 || res.Settings.Model != "auto" || res.Settings.Quantize != "auto" ||
+		!res.Settings.DropConsecutive || len(res.Settings.ForceTokens) != 10 {
+		t.Fatalf("claim settings = %+v", res.Settings)
+	}
+	if len(res.Claims) != 2 || res.Claims[0].TurnID != rFirst.ID || res.Claims[1].TurnID != rSecond.ID {
+		t.Fatalf("claims = %+v, want first two rows oldest-first", res.Claims)
+	}
+	for _, claim := range res.Claims {
+		if claim.ChatID != created.ID || claim.LeaseToken == "" || claim.ExpiresAt == 0 {
+			t.Fatalf("claim = %+v", claim)
+		}
+		lease, ok := compressionTestLease(t, f.sp, created.ID, claim.TurnID)
+		if !ok || lease.Owner != "browser:sess-1" || lease.Token != claim.LeaseToken {
+			t.Fatalf("claim lease = %+v ok=%v, want browser:sess-1 with claim token", lease, ok)
+		}
+	}
+	if !f.sp.browserReadyNow(f.clk.Now()) {
+		t.Fatal("claim did not mark the browser session ready")
+	}
+
+	first := res.Claims[0]
+	written, err := f.sp.Chat.WriteCompressed(ctx, created.ID, first.TurnID, first.Text, "browser compressed", first.LeaseToken, "browser-model")
+	if err != nil || !written {
+		t.Fatalf("WriteCompressed via claim lease = %v, %v; want true, nil", written, err)
+	}
+	if err := f.sp.Chat.ReleaseCompressionLease(ctx, created.ID, first.TurnID, first.LeaseToken); err != nil {
+		t.Fatalf("ReleaseCompressionLease: %v", err)
+	}
+	st := compressionTestRowState(t, f.sp, created.ID, rFirst.ID)
+	if st.CompressedText != "browser compressed" || st.CompressedModel != "browser-model" {
+		t.Fatalf("browser-written row = %+v", st)
+	}
+
+	// Re-claim skips the now-compressed row; the still-leased row is already
+	// held by this session, so release it (abandon) and re-claim to get it back.
+	second := res.Claims[1]
+	if err := f.sp.Chat.ReleaseCompressionLease(ctx, created.ID, second.TurnID, second.LeaseToken); err != nil {
+		t.Fatalf("ReleaseCompressionLease second: %v", err)
+	}
+	res2, err := f.sp.ClaimCompression(ctx, "sess-1")
+	if err != nil {
+		t.Fatalf("second ClaimCompression: %v", err)
+	}
+	if len(res2.Claims) != 1 || res2.Claims[0].TurnID != rSecond.ID {
+		t.Fatalf("second claims = %+v, want only the uncompressed row", res2.Claims)
+	}
+
+	if _, err := f.sp.ClaimCompression(ctx, "  "); !apperr.Is(err, apperr.CodeValidation) {
+		t.Fatalf("blank session claim err = %v, want validation", err)
+	}
+}
+
+func TestClaimCompressionDisabledAndConflictSkip(t *testing.T) {
+	ctx := context.Background()
+	f := newCompressionTestFixture(t, true, nil)
+	patchCompressionProfile(t, f.sp, map[string]any{"compression": map[string]any{
+		"keep_turns": 0,
+		"min_chars":  1,
+		"engines": []any{
+			map[string]any{"id": "browser", "enabled": false},
+			map[string]any{"id": "server", "enabled": true},
+		},
+	}})
+	res, err := f.sp.ClaimCompression(ctx, "sess-off")
+	if err != nil {
+		t.Fatalf("disabled ClaimCompression: %v", err)
+	}
+	if res.Enabled || len(res.Claims) != 0 {
+		t.Fatalf("disabled claim = %+v, want enabled=false with no claims", res)
+	}
+
+	patchCompressionProfile(t, f.sp, browserOnlyCompressionProfile())
+	created := createCompressionTestChat(t, f.sp, "Claim Conflict")
+	rLeased := appendCompressionTestRow(t, f.sp, created.ID, "assistant", "server leased row that must be skipped by browser claim", 10)
+	rFree := appendCompressionTestRow(t, f.sp, created.ID, "assistant", "free row the browser claim should lease", 20)
+	lease, err := f.sp.Chat.AcquireCompressionLease(ctx, created.ID, rLeased.ID, "server", 60000)
+	if err != nil {
+		t.Fatalf("AcquireCompressionLease seed: %v", err)
+	}
+	res, err = f.sp.ClaimCompression(ctx, "sess-2")
+	if err != nil {
+		t.Fatalf("ClaimCompression: %v", err)
+	}
+	if len(res.Claims) != 1 || res.Claims[0].TurnID != rFree.ID {
+		t.Fatalf("conflict claims = %+v, want only the free row", res.Claims)
+	}
+	got, ok := compressionTestLease(t, f.sp, created.ID, rLeased.ID)
+	if !ok || got.Owner != "server" || got.Token != lease.Token {
+		t.Fatalf("server lease altered by claim: %+v ok=%v", got, ok)
+	}
+}
+
+func TestClaimCompressionHonorsServerFirstPriority(t *testing.T) {
+	ctx := context.Background()
+	f := newCompressionTestFixture(t, true, nil)
+	patchCompressionProfile(t, f.sp, map[string]any{"compression": map[string]any{
+		"keep_turns": 0,
+		"min_chars":  1,
+		"engines": []any{
+			map[string]any{"id": "server", "enabled": true},
+			map[string]any{"id": "browser", "enabled": true},
+		},
+	}})
+	created := createCompressionTestChat(t, f.sp, "Server First")
+	row := appendCompressionTestRow(t, f.sp, created.ID, "assistant", "browser must not claim ahead of server", 10)
+
+	res, err := f.sp.ClaimCompression(ctx, "sess-priority")
+	if err != nil {
+		t.Fatalf("ClaimCompression: %v", err)
+	}
+	if res.Enabled || len(res.Claims) != 0 {
+		t.Fatalf("server-first claim = %+v, want browser disabled with no claims", res)
+	}
+	if _, ok := compressionTestLease(t, f.sp, created.ID, row.ID); ok {
+		t.Fatal("browser claim acquired a lease ahead of the higher-priority server engine")
+	}
+}
+
+func TestBrowserReadinessMapIsBounded(t *testing.T) {
+	f := newCompressionTestFixture(t, true, nil)
+	now := f.clk.Now()
+	for i := 0; i < browserSessionCap+10; i++ {
+		f.sp.markBrowserClaim(fmt.Sprintf("session-%03d", i), now.Add(time.Duration(i)*250*time.Millisecond))
+	}
+	f.sp.browserMu.Lock()
+	got := len(f.sp.browserSessions)
+	_, oldestRetained := f.sp.browserSessions["session-000"]
+	_, newestRetained := f.sp.browserSessions[fmt.Sprintf("session-%03d", browserSessionCap+9)]
+	f.sp.browserMu.Unlock()
+	if got != browserSessionCap || oldestRetained || !newestRetained {
+		t.Fatalf("readiness sessions = %d, oldest retained=%v newest retained=%v", got, oldestRetained, newestRetained)
+	}
+}
+
+func TestBrowserReadinessTTLPrunes(t *testing.T) {
+	f := newCompressionTestFixture(t, true, nil)
+	patchCompressionProfile(t, f.sp, browserOnlyCompressionProfile())
+	if _, err := f.sp.ClaimCompression(context.Background(), "sess-ttl"); err != nil {
+		t.Fatalf("ClaimCompression: %v", err)
+	}
+	if !f.sp.browserReadyNow(f.clk.Now()) {
+		t.Fatal("session should be ready right after claim")
+	}
+	f.clk.Advance(browserReadinessTTL + time.Second)
+	if f.sp.browserReadyNow(f.clk.Now()) {
+		t.Fatal("session should expire after the readiness TTL")
+	}
+}
+
+func TestScanCompressionDefersToReadyBrowser(t *testing.T) {
+	ctx := context.Background()
+	sp, clk, _, _ := newInternalSpace(t)
+	created := createCompressionTestChat(t, sp, "Defer Browser")
+	row := appendCompressionTestRow(t, sp, created.ID, "assistant", "deferred row with enough text for compression", 10)
+	p := &recordingCompressionProvider{name: "llmlingua2"}
+	w := newTestCompressionWorker(sp, nil)
+	sp.markBrowserClaim("sess-defer", w.now())
+	if err := w.ScanCompression(ctx, compressionTestConfig(), p); err != nil {
+		t.Fatalf("ScanCompression deferred: %v", err)
+	}
+	if calls := p.recordedCalls(); len(calls) != 0 {
+		t.Fatalf("provider called for browser-deferred row: %q", calls)
+	}
+	if st := compressionTestRowState(t, sp, created.ID, row.ID); st.CompressedText != "" {
+		t.Fatalf("deferred row compressed by server: %+v", st)
+	}
+	if _, ok := compressionTestLease(t, sp, created.ID, row.ID); ok {
+		t.Fatal("deferred scan left a lease on the row")
+	}
+
+	clk.Advance(browserReadinessTTL + time.Second)
+	if err := w.ScanCompression(ctx, compressionTestConfig(), p); err != nil {
+		t.Fatalf("ScanCompression after readiness expiry: %v", err)
+	}
+	if calls := p.recordedCalls(); len(calls) != 1 || calls[0] != row.Text {
+		t.Fatalf("provider calls after expiry = %q, want the deferred row", calls)
+	}
+	if st := compressionTestRowState(t, sp, created.ID, row.ID); st.CompressedText != "compressed:"+row.Text {
+		t.Fatalf("row after expiry = %+v", st)
 	}
 }

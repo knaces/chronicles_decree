@@ -422,6 +422,22 @@ export function stepVariantIndex(info: RowVariants, delta: -1 | 1): number | nul
   return nextIndex;
 }
 
+/**
+ * True when "next" on the last variant may generate a new one without a
+ * confirm (swipe). Regeneration deletes every row after the boundary and only
+ * the server-held main-stage candidates survive, so this requires the newest
+ * turn, a sole reply row, and a selected candidate equal to the row text
+ * (edited rows and rows without a stage would lose their text).
+ */
+export function canGenerateVariant(turn: TurnVM, rowId: string): boolean {
+  if (!turn.isTail || turn.hasLive || !turn.boundary || isGreetingBoundary(turn)) return false;
+  const row = turn.tailRows[0];
+  if (turn.tailRows.length !== 1 || !row || row.id !== rowId) return false;
+  const info = variantsForRow(turn, rowId);
+  if (!info || info.group.stage !== MAIN_STAGE.stage) return false;
+  return info.index === info.total - 1 && info.candidates[info.index] === row.text;
+}
+
 // --- Greeting variants ------------------------------------------------------
 
 /** Read one chat setting value (chat settings values are a flat sparse map). */
@@ -483,6 +499,8 @@ export interface ComposerStateInput {
   /** True when the global offline threshold blocks sends. */
   offlineBlocked: boolean;
   connection: ConnectionValidity;
+  /** A failed (non-discardable) action pauses this chat's action queue. */
+  failedActionBlocked?: boolean;
 }
 
 export interface ComposerState {
@@ -498,6 +516,7 @@ export const COMPOSER_REASONS = {
   invalidConnection: 'The selected connection no longer exists. Pick another in chat settings.',
   running: 'Generation in progress. Stop or use Stop & Send.',
   queued: 'Message queued. You can stop it while waiting.',
+  failedAction: 'Resolve the failed action above (Retry or Discard) first.',
   empty: null,
 } as const;
 
@@ -513,6 +532,13 @@ export function isPendingSendRow(
   if (row.actionType !== 'send') return false;
   if (row.state !== 'pending' && row.state !== 'inflight') return false;
   return !(row.jobId != null && terminalJobIds.has(row.jobId));
+}
+
+/** Failed send that never reached the server (no job): safe to discard on a new send. */
+export function isUnacceptedFailedSend(
+  row: Pick<OutboxRow, 'actionType' | 'state' | 'jobId'>,
+): boolean {
+  return row.state === 'failed' && row.actionType === 'send' && !row.jobId;
 }
 
 /** Summarize active text job state + pending outbox send into one busy value. */
@@ -543,6 +569,14 @@ export function deriveComposerState(input: ComposerStateInput): ComposerState {
       canSend: false,
       canStop,
       sendDisabledReason: input.blockReason,
+    };
+  }
+  if (input.failedActionBlocked && input.busy !== 'running') {
+    return {
+      sendState: 'blocked',
+      canSend: false,
+      canStop,
+      sendDisabledReason: COMPOSER_REASONS.failedAction,
     };
   }
   if (input.busy === 'queued') {

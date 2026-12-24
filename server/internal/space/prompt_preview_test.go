@@ -150,7 +150,7 @@ func TestInternalPromptSourceResolverPreviewAndPayload(t *testing.T) {
 		t.Fatalf("mapped sheet = %+v", gotSheet)
 	}
 	extra := gotSheet.ExtraLore[0]
-	if extra.Home != "character" || extra.ID != "scar" || extra.Name != "scar" ||
+	if extra.Home != "character" || extra.ID != sheet.ID+":entry:scar" || extra.Name != "scar" ||
 		extra.Character != "Mira" || extra.Self != "Mira" || extra.Description != "The scar is a map." {
 		t.Fatalf("mapped extra lore = %+v", extra)
 	}

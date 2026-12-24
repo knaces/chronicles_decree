@@ -17,19 +17,31 @@ import (
 )
 
 const (
-	compressionLeaseOwner     = "compressor"
+	// compressionLeaseOwner is the server engine's lease owner id.
+	compressionLeaseOwner     = "server"
 	compressionLeaseMaxTTL    = 5 * time.Minute
 	compressionLeaseMinTTL    = time.Second
 	compressionCleanupTimeout = 5 * time.Second
+	// browserReadinessTTL is how long a browser claim poll marks its
+	// session ready; the scan tick defers to a ready browser session.
+	browserReadinessTTL = 2 * time.Minute
+	// browserClaimCap bounds claims leased to a browser per claim poll.
+	browserClaimCap = 8
+	// browserSessionCap bounds readiness bookkeeping per open space.
+	browserSessionCap = 256
+	// CompressionSessionIDMaxBytes bounds the lease-owner suffix accepted by
+	// both the HTTP route and direct Space callers.
+	CompressionSessionIDMaxBytes = 128
 )
 
 // compressionWorker is the per-space compression coordinator. It owns the
 // periodic runner, the coalesced wake subscriber over profile/chat commit
 // notifications, and the scan/write adapter over chat manager wrappers.
 type compressionWorker struct {
-	sp     *Space
-	runner *compressor.Runner
-	logf   func(string, ...any)
+	sp      *Space
+	runner  *compressor.Runner
+	logf    func(string, ...any)
+	resolve func(ctx context.Context) (compressor.Config, error)
 
 	wakeStop func()
 	wakeDone <-chan struct{}
@@ -57,6 +69,8 @@ func startCompressionWorker(sp *Space, opts Options) *compressionWorker {
 		}
 		return compressor.ConfigFromEffective(appValues, snap.Values)
 	}
+	w.resolve = resolve
+	sp.compressionResolve = resolve
 	healthy := func(ctx context.Context) bool {
 		if opts.CompanionHealthy == nil {
 			return false
@@ -119,6 +133,272 @@ func (s *Space) ClearChatCompression(ctx context.Context, chatID string) (int, e
 	return changedCount, nil
 }
 
+// now returns the worker clock (space clock, else wall time).
+func (w *compressionWorker) now() time.Time {
+	if w != nil && w.sp != nil && w.sp.clock != nil {
+		return w.sp.clock()
+	}
+	return time.Now()
+}
+
+// markSpaceBrowserClaim records a claim on the space fallback map (used when
+// markSpaceBrowserClaim records one browser session's claim poll time.
+func (s *Space) markSpaceBrowserClaim(sessionID string, now time.Time) {
+	if s == nil || !validBrowserSessionID(sessionID) {
+		return
+	}
+	s.browserMu.Lock()
+	defer s.browserMu.Unlock()
+	if s.browserSessions == nil {
+		s.browserSessions = make(map[string]time.Time)
+	}
+	markBrowserSession(s.browserSessions, sessionID, now)
+}
+
+func validBrowserSessionID(sessionID string) bool {
+	return sessionID != "" && len(sessionID) <= CompressionSessionIDMaxBytes && strings.TrimSpace(sessionID) == sessionID
+}
+
+// markBrowserSession prunes expired entries and evicts the oldest readiness
+// record when the bounded map is full. The caller holds the owning mutex.
+func markBrowserSession(sessions map[string]time.Time, sessionID string, now time.Time) {
+	for id, at := range sessions {
+		if now.Sub(at) >= browserReadinessTTL {
+			delete(sessions, id)
+		}
+	}
+	if _, exists := sessions[sessionID]; !exists && len(sessions) >= browserSessionCap {
+		var oldestID string
+		var oldest time.Time
+		for id, at := range sessions {
+			if oldestID == "" || at.Before(oldest) {
+				oldestID, oldest = id, at
+			}
+		}
+		delete(sessions, oldestID)
+	}
+	sessions[sessionID] = now
+}
+
+func (s *Space) spaceBrowserReady(now time.Time) bool {
+	if s == nil {
+		return false
+	}
+	s.browserMu.Lock()
+	defer s.browserMu.Unlock()
+	for id, at := range s.browserSessions {
+		if now.Sub(at) >= browserReadinessTTL {
+			delete(s.browserSessions, id)
+		}
+	}
+	return len(s.browserSessions) > 0
+}
+
+// browserReadyNow reports readiness for this open space, pruning stale entries.
+func (s *Space) browserReadyNow(now time.Time) bool {
+	return s.spaceBrowserReady(now)
+}
+
+// markBrowserClaim records a claim poll on the owning readiness map.
+func (s *Space) markBrowserClaim(sessionID string, now time.Time) {
+	if s == nil {
+		return
+	}
+	s.markSpaceBrowserClaim(sessionID, now)
+}
+
+func (s *Space) spaceNow() time.Time {
+	if s != nil && s.clock != nil {
+		return s.clock()
+	}
+	return time.Now()
+}
+
+// CompressionBrowserSettings is the browser engine policy served by a claim.
+type CompressionBrowserSettings struct {
+	Rate            float64  `json:"rate"`
+	Model           string   `json:"model"`
+	Quantize        string   `json:"quantize"`
+	ForceTokens     []string `json:"force_tokens"`
+	DropConsecutive bool     `json:"drop_consecutive"`
+}
+
+// CompressionClaim is one leased candidate handed to a browser session.
+type CompressionClaim struct {
+	ChatID     string `json:"chat_id"`
+	TurnID     string `json:"turn_id"`
+	Text       string `json:"text"`
+	LeaseToken string `json:"lease_token"`
+	ExpiresAt  int64  `json:"expires_at"`
+}
+
+// CompressionClaimResult is the claim route result: Enabled false (with no
+// claims) tells the browser to stop polling.
+type CompressionClaimResult struct {
+	Enabled  bool                       `json:"enabled"`
+	Settings CompressionBrowserSettings `json:"settings"`
+	Claims   []CompressionClaim         `json:"claims"`
+}
+
+// ClaimCompression leases eligible candidates to one browser session. It
+// resolves the same effective config as the scan worker, requires browser
+// to be the first enabled engine, marks the session ready, then leases up to
+// min(MaxPerScan, browserClaimCap) candidates oldest-first per chat with
+// owner browser:<sessionID>. Live foreign leases conflict and are skipped;
+// the write itself stays on the chat WriteCompressed CAS path.
+func (s *Space) ClaimCompression(ctx context.Context, sessionID string) (CompressionClaimResult, error) {
+	sessionID = strings.TrimSpace(sessionID)
+	if !validBrowserSessionID(sessionID) {
+		return CompressionClaimResult{Claims: []CompressionClaim{}}, apperr.Validation("invalid compression session", "session_id must be non-empty and at most 128 bytes")
+	}
+	if s == nil || s.Chat == nil || s.Chats == nil || s.Profile == nil || s.compressionResolve == nil {
+		return CompressionClaimResult{Claims: []CompressionClaim{}}, apperr.NotConfigured("compression is not configured")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cfg, err := s.compressionResolve(ctx)
+	if err != nil {
+		return CompressionClaimResult{Claims: []CompressionClaim{}}, err
+	}
+	if !compressor.BrowserMayClaim(cfg) {
+		return CompressionClaimResult{Enabled: false, Claims: []CompressionClaim{}}, nil
+	}
+	now := s.spaceNow()
+	s.markBrowserClaim(sessionID, now)
+	settings := CompressionBrowserSettings{
+		Rate:            cfg.Browser.Rate,
+		Model:           cfg.Browser.Model,
+		Quantize:        cfg.Browser.Quantize,
+		ForceTokens:     append([]string(nil), cfg.Browser.ForceTokens...),
+		DropConsecutive: cfg.Browser.DropConsecutive,
+	}
+	if settings.ForceTokens == nil {
+		settings.ForceTokens = []string{}
+	}
+	capN := cfg.MaxPerScan
+	if capN <= 0 || capN > browserClaimCap {
+		capN = browserClaimCap
+	}
+	result := CompressionClaimResult{Enabled: true, Settings: settings, Claims: []CompressionClaim{}}
+	owner := "browser:" + sessionID
+	chats, err := s.Chat.List(ctx)
+	if err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return result, cerr
+		}
+		return result, err
+	}
+	for _, ch := range chats {
+		if len(result.Claims) >= capN {
+			break
+		}
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		chatID := ch.ID
+		path, perr := s.Chats.Path(chatID)
+		if perr != nil {
+			continue
+		}
+		info, serr := os.Stat(path)
+		if serr != nil {
+			continue
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		cands, serr := s.Chat.ScanCompressed(ctx, chatID, compress.ScanPolicy{
+			KeepTurns:  cfg.KeepTurns,
+			MinChars:   cfg.MinChars,
+			MaxPerScan: cfg.MaxPerScan,
+		})
+		if serr != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return result, cerr
+			}
+			continue
+		}
+		for _, cand := range cands {
+			if len(result.Claims) >= capN {
+				break
+			}
+			if cand.CompressedText != "" || cand.Leased || strings.TrimSpace(cand.Text) == "" {
+				continue
+			}
+			if err := ctx.Err(); err != nil {
+				return result, err
+			}
+			lease, aerr := s.Chat.AcquireCompressionLease(ctx, chatID, cand.TurnID, owner, compressionLeaseMaxTTL.Milliseconds())
+			if aerr != nil {
+				if apperr.Is(aerr, apperr.CodeConflict) {
+					continue
+				}
+				if cerr := ctx.Err(); cerr != nil {
+					return result, cerr
+				}
+				continue
+			}
+			result.Claims = append(result.Claims, CompressionClaim{
+				ChatID:     chatID,
+				TurnID:     cand.TurnID,
+				Text:       cand.Text,
+				LeaseToken: lease.Token,
+				ExpiresAt:  lease.ExpiresAt,
+			})
+		}
+	}
+	return result, nil
+}
+
+// CompressionEngineAggregate is the cross-space per-engine compression state
+// (enabled = engine enabled in at least one open space's effective config;
+// BrowserReady = any session within the readiness TTL in any open space).
+type CompressionEngineAggregate struct {
+	ServerEnabled  bool
+	BrowserEnabled bool
+	BrowserReady   bool
+}
+
+// CompressionEngineAggregate folds every open space's effective compression
+// config and browser readiness into one aggregate for the status surface.
+func (m *Manager) CompressionEngineAggregate(ctx context.Context) CompressionEngineAggregate {
+	var agg CompressionEngineAggregate
+	if m == nil {
+		return agg
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	m.mu.Lock()
+	ids := make([]string, 0, len(m.spaces))
+	for id := range m.spaces {
+		ids = append(ids, id)
+	}
+	m.mu.Unlock()
+	for _, id := range ids {
+		sp, release, err := m.BeginUse(ctx, id)
+		if err != nil {
+			continue
+		}
+		if sp.compressionResolve != nil {
+			if cfg, cerr := sp.compressionResolve(ctx); cerr == nil {
+				if cfg.EngineEnabled("server") {
+					agg.ServerEnabled = true
+				}
+				if cfg.EngineEnabled("browser") {
+					agg.BrowserEnabled = true
+				}
+			}
+		}
+		if sp.browserReadyNow(sp.spaceNow()) {
+			agg.BrowserReady = true
+		}
+		release()
+	}
+	return agg
+}
+
 // ScanCompression is the compressor.ScanFunc implementation: it scans each
 // registered chat with an existing database file (never creating or migrating
 // files), leases eligible candidates oldest-first, calls the provider with no
@@ -139,6 +419,10 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// Resolve the tick's engine set once; candidates are offered to enabled
+	// engines in registry priority order. A ready browser session includes
+	// the browser defer marker so unclaimed candidates stay for its poll.
+	engines := compressor.EnginesFor(cfg, p, w.sp.browserReadyNow(w.now()))
 	chats, err := w.sp.Chat.List(ctx)
 	if err != nil {
 		if cerr := ctx.Err(); cerr != nil {
@@ -197,7 +481,7 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := w.compressCandidate(ctx, chatID, cand, cfg, p); err != nil {
+			if err := w.compressCandidate(ctx, chatID, cand, cfg, engines); err != nil {
 				if cerr := ctx.Err(); cerr != nil {
 					return cerr
 				}
@@ -208,24 +492,49 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 	return nil
 }
 
-// compressCandidate leases one candidate, runs the provider without holding a
-// chat session, CAS-writes the result with its model name, and releases the
-// lease with an uncanceled cleanup context. Lease conflicts are a silent skip.
+// compressCandidate offers one candidate to the tick's engines in registry
+// priority order. An engine claims the candidate only on a free or expired
+// lease; a live lease held by another owner conflicts and stops the offer
+// entirely (silent skip, never preempted). The first successful claim wins:
+// provider errors release the lease and return the error without falling
+// through to the next engine.
 func (w *compressionWorker) compressCandidate(
 	ctx context.Context,
 	chatID string,
 	cand compress.Candidate,
 	cfg compressor.Config,
-	p compressor.Provider,
+	engines []compressor.Engine,
 ) error {
 	ttl := compressionLeaseTTL(cfg.Timeout)
-	lease, err := w.sp.Chat.AcquireCompressionLease(ctx, chatID, cand.TurnID, compressionLeaseOwner, ttl.Milliseconds())
-	if err != nil {
-		if apperr.Is(err, apperr.CodeConflict) {
+	for _, engine := range engines {
+		if engine.Provider == nil {
+			// Browser defer marker: leave the candidate unleased for
+			// the browser claim poll instead of claiming it here.
 			return nil
 		}
-		return err
+		lease, err := w.sp.Chat.AcquireCompressionLease(ctx, chatID, cand.TurnID, engine.Owner, ttl.Milliseconds())
+		if err != nil {
+			if apperr.Is(err, apperr.CodeConflict) {
+				return nil
+			}
+			return err
+		}
+		return w.compressWithLease(ctx, chatID, cand, cfg, engine, lease)
 	}
+	return nil
+}
+
+// compressWithLease runs one claiming engine's provider without holding a
+// chat session, CAS-writes the result with its model name, and releases the
+// lease with an uncanceled cleanup context.
+func (w *compressionWorker) compressWithLease(
+	ctx context.Context,
+	chatID string,
+	cand compress.Candidate,
+	cfg compressor.Config,
+	engine compressor.Engine,
+	lease compress.Lease,
+) error {
 	defer func() {
 		releaseCtx, cancel := context.WithTimeout(context.Background(), compressionCleanupTimeout)
 		defer cancel()
@@ -233,6 +542,7 @@ func (w *compressionWorker) compressCandidate(
 			w.log("compression: release lease chat %s turn %s: %v", chatID, cand.TurnID, rerr)
 		}
 	}()
+	p := engine.Provider
 	if err := ctx.Err(); err != nil {
 		return err
 	}

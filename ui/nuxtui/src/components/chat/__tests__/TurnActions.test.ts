@@ -290,10 +290,10 @@ describe('TurnActions eligibility and labels', () => {
 
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
-    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
       'Regenerate primary reply (Turn 1)',
     );
-    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
       '3 rows will be replaced (1 primary rows, 2 party rows).',
     );
 
@@ -302,6 +302,52 @@ describe('TurnActions eligibility and labels', () => {
     await flushPromises();
     await nextTick();
     expect(mocks.chat.regeneratePrimary).toHaveBeenCalledWith('turn-regen');
+  });
+});
+
+describe('TurnActions later-turn deletion', () => {
+  function later(key: string): TurnVM {
+    const boundary = makeRow({ id: `${key}-b`, position: 10, role: 'user' });
+    return makeTurn({ key, boundary, rows: [boundary] });
+  }
+
+  async function openRegenerate(turn: TurnVM) {
+    const { child } = mountActions(turn);
+    await flushPromises();
+    await child.find('button[aria-label="Regenerate options"]').trigger('click');
+    await flushPromises();
+    menuItem('Regenerate primary reply').click();
+    await flushPromises();
+    await nextTick();
+  }
+  const dialogText = () => document.body.querySelector('[role="dialog"]')?.textContent ?? '';
+  const confirmButton = () =>
+    document.body.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!;
+
+  it('states the later turns a regenerate deletes and rechecks the count on confirm', async () => {
+    const turn = { ...actionTurn(), isTail: false };
+    mocks.chat.turns = [turn, later('t2'), later('t3')];
+    await openRegenerate(turn);
+    expect(dialogText()).toContain('2 later turns after this one will be permanently deleted');
+    expect(confirmButton().className).toContain('error');
+
+    mocks.chat.turns = [turn, later('t2'), later('t3'), later('t4')];
+    await nextTick();
+    confirmButton().click();
+    await flushPromises();
+    expect(mocks.chat.regeneratePrimary).not.toHaveBeenCalled();
+    expect(dialogText()).toContain('later turns 2 -> 3');
+    confirmButton().click();
+    await flushPromises();
+    expect(mocks.chat.regeneratePrimary).toHaveBeenCalledWith('turn-regen');
+  });
+
+  it('does not mention later turns for the newest turn', async () => {
+    const turn = actionTurn();
+    mocks.chat.turns = [turn];
+    await openRegenerate(turn);
+    expect(dialogText()).not.toContain('later turn');
+    expect(confirmButton().className).not.toContain('error');
   });
 });
 
@@ -326,10 +372,10 @@ describe('TurnActions live confirm counts', () => {
     await flushPromises();
     await nextTick();
 
-    expect(document.body.querySelector('[data-container-header] [data-container-title]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toContain(
       'Delete turn (Turn 1)',
     );
-    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
       'Delete this entire turn: 2 rows and 0 images. This cannot be undone.',
     );
 
@@ -357,7 +403,7 @@ describe('TurnActions live confirm counts', () => {
     expect(alertText).toContain('Nothing was sent');
     expect(alertText).toContain('rows 2 -> 3');
     expect(mocks.chat.deleteRowsRange).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
       'Delete this entire turn: 3 rows and 0 images. This cannot be undone.',
     );
 
@@ -390,7 +436,7 @@ describe('TurnActions live confirm counts', () => {
 
     await clickOverflowItem(child, 'Delete turn');
     await nextTick();
-    expect(document.body.querySelector('[data-dialog-surface]')?.textContent).toContain(
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
       'Delete this entire turn: 2 rows and 1 images.',
     );
   });

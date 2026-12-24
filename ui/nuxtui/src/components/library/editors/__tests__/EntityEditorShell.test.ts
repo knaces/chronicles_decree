@@ -250,13 +250,13 @@ describe('EntityEditorShell window chrome and state alerts', () => {
       },
     });
     await nextTick();
-    const containers = wrapper.findAll('[data-app-container]');
+    const containers = wrapper.findAll('[data-window-page]');
     expect(containers).toHaveLength(1);
-    expect(containers[0]!.attributes('data-variant')).toBe('window');
-    expect(wrapper.find('[data-window-chrome="true"]').exists()).toBe(true);
+    expect(containers[0]!.find('h1').exists()).toBe(true);
+    expect(wrapper.find('[data-window-page]').exists()).toBe(true);
     expect(wrapper.find('[data-test-action]').exists()).toBe(true);
 
-    const closeButton = wrapper.find('[data-container-header] button[aria-label="Close"]');
+    const closeButton = wrapper.find('[data-window-chrome-close]');
     expect(closeButton.exists()).toBe(true);
     await closeButton.trigger('click');
     expect(close).toHaveBeenCalledTimes(1);

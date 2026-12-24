@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
+import UCard from '@nuxt/ui/components/Card.vue';
 import { mountInApp } from '@/components/container/__tests__/mount';
 import type { ActionOwner, ActionResponse } from '@/contracts/wire.generated';
 import type { ActivityJobDoc } from '@/components/activity/activity-helpers';
@@ -189,6 +190,7 @@ describe('ActivityPanel active list', () => {
     expect(wrapper.find('[data-activity-completed]').exists()).toBe(true);
 
     const jobRow = row(wrapper, 'job:job-run');
+    expect(jobRow.findComponent(UCard).exists()).toBe(true);
     expect(jobRow.find('[data-activity-title]').text()).toBe('Reply');
     expect(jobRow.find('[data-activity-status]').text()).toContain('Running');
     expect(jobRow.find('[data-activity-phase]').text()).toBe('Phase: streaming');
@@ -627,6 +629,7 @@ describe('ActivityPanel completed list', () => {
     expect(completed.findAll('[data-activity-item]')).toHaveLength(6);
 
     const replyRow = row(wrapper, 'job:done-reply');
+    expect(replyRow.findComponent(UCard).exists()).toBe(true);
     expect(replyRow.find('[data-activity-title]').text()).toBe('Reply');
     expect(replyRow.find('[data-activity-status]').text()).toContain('Completed');
     expect(replyRow.find('[data-activity-target]').text()).toBe('Chat c1 / Turn r1');

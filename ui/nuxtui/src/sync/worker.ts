@@ -457,7 +457,10 @@ async function attachStreamOnce(
       const parsed = parseStreamFrame(frame);
       if (!parsed) continue;
       const result = await session.apply(parsed.event, parsed.seq);
-      if (result.terminal) return result.terminal;
+      if (result.terminal) {
+        await reconcileEndedJob(jobId, chatId);
+        return result.terminal;
+      }
     }
   } finally {
     conn.abort();
@@ -887,6 +890,7 @@ async function executeStreamAction(
           await outboxCtx.setLastEventId(parsed.seq);
         }
         if (applied.terminal) {
+          await reconcileEndedJob(nextJobId, chatId);
           deferred.resolve({ kind: 'terminal', terminal: applied.terminal });
           return { result: terminalResult(applied.terminal) };
         }
@@ -935,6 +939,9 @@ function jobKindForActionType(actionType: string): string {
   return jobKindFor(actionType);
 }
 
+/** Tail of the serialized destructive-job reconciles per chat. */
+const reconcileTails = new Map<string, Promise<void>>();
+
 /** Reconcile keys already handled, mapped to their owning chat for pruning. */
 const reconciledJobs = new Map<string, string>();
 
@@ -965,9 +972,30 @@ function maybeReconcileDestructiveJob(
   if (workerClosed || !chatId || !shouldReconcileChatOnJob(info)) return;
   if (reconciledJobs.has(key)) return;
   rememberReconciledJob(key, chatId);
-  void resyncChat(chatId).catch(async (err: unknown) => {
-    await setStatus({ error: errorToShape(err) });
-  });
+  // Serialized per chat: a slow job-start snapshot must not land after, and
+  // overwrite, the job-end one.
+  const run = (reconcileTails.get(chatId) ?? Promise.resolve())
+    .then(async () => {
+      if (workerClosed || reconciledJobs.get(key) !== chatId) return;
+      await resyncChat(chatId);
+    })
+    .catch(async (err: unknown) => {
+      await setStatus({ error: errorToShape(err) });
+    })
+    .finally(() => {
+      if (reconcileTails.get(chatId) === run) reconcileTails.delete(chatId);
+    });
+  reconcileTails.set(chatId, run);
+}
+
+/**
+ * Reconcile again once a destructive job is terminal. The server re-announces
+ * rows restored after a run that committed nothing, but variant records only
+ * travel in the chat snapshot.
+ */
+async function reconcileEndedJob(jobId: string, chatId: string | null): Promise<void> {
+  const job = await db.jobs.get(jobId);
+  maybeReconcileDestructiveJob(`${jobId}:end`, chatId ?? job?.chatId ?? null, { kind: job?.kind });
 }
 
 const outboxExecutor: OutboxExecutor = {
@@ -1418,6 +1446,25 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
     : stepUpRequired
       ? (authStatus.account ?? prev.account ?? null)
       : null;
+  // A restarted worker has no in-memory account, but the mirror (including
+  // queued writes) can belong to the previous browser session. Never publish
+  // the new authenticated status or overwrite the persisted identity first.
+  const switchedAccount = prev.state === 'authenticated' && prev.account?.id !== statusAccount?.id;
+  let mirrorReset = false;
+  if (authenticated && statusAccount) {
+    const mirrorAccount = await getMeta<Account>(META_ACCOUNT);
+    if (workerClosed || signal?.aborted) return;
+    if (switchedAccount || mirrorAccount?.id !== statusAccount.id) {
+      // Pause dispatch and detach profile streams before wiping the old data.
+      if (prev.state === 'authenticated') await setStatus({ state: 'booting' });
+      stopFeed();
+      stopAllJobTasks();
+      if (workerClosed || signal?.aborted) return;
+      await resetLocalMirror();
+      mirrorReset = true;
+    }
+    if (workerClosed || signal?.aborted) return;
+  }
   if (statusAccount) await setMeta(META_ACCOUNT, statusAccount);
   else await deleteMeta(META_ACCOUNT);
   if (workerClosed || signal?.aborted) return;
@@ -1462,14 +1509,9 @@ async function performAuthRefresh(forceResync: boolean, signal?: AbortSignal): P
   }
 
   const accountChanged = prevAccountId !== nextAccountId;
-  // Real switch between two authenticated accounts (initial boot null -> id
-  // and post-logout login are covered by their own hydration/reset paths).
-  const switchedAccount = wasAuthenticated && accountChanged;
-  if (!wasAuthenticated || accountChanged || forceResync) {
+  if (!wasAuthenticated || accountChanged || forceResync || mirrorReset) {
     stopFeed();
     stopAllJobTasks();
-    if (workerClosed || signal?.aborted) return;
-    if (switchedAccount) await resetLocalMirror();
     if (workerClosed || signal?.aborted) return;
     // Hydration barrier: the marker is dropped before the read and written
     // only after a successful bounded read; failures propagate without marking

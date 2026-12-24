@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { enableAutoUnmount } from '@vue/test-utils';
 import USwitch from '@nuxt/ui/components/Switch.vue';
+import ConfigField from '@/components/config-form/ConfigField.vue';
 import { useDraftsStore } from '@/stores';
 import type { ProfileConfigResponse } from '@/contracts/wire.generated';
 
@@ -112,6 +113,13 @@ function field(app: ReturnType<typeof mountProfileComponent>['app'], path: strin
   return app.find(`[data-profile-field="${path}"]`);
 }
 
+function profileFieldComponent(
+  app: ReturnType<typeof mountProfileComponent>['app'],
+  path: string,
+) {
+  return app.findAllComponents(ConfigField).find((component) => component.props('path') === path);
+}
+
 async function clickSave(app: ReturnType<typeof mountProfileComponent>['app']): Promise<void> {
   await app.find('[data-footer-save]').trigger('click');
   await settleProfile();
@@ -161,6 +169,17 @@ describe('QueueSettingsTab', () => {
     const missing = field(app, 'generation.adaptive.max_attempts');
     expect(missing.find('[data-profile-seed="missing"]').text()).toBe('Seed: missing');
     expect(missing.find('[data-profile-effective]').text()).toContain('3');
+
+    // Simple integer/boolean queue leaves use the same compact inline rows
+    // as Settings > Scroll/Compression (label left, control right).
+    expect(profileFieldComponent(app, 'generation.api_slots')?.props('inline')).toBe(true);
+    expect(profileFieldComponent(app, 'generation.adaptive.enabled')?.props('inline')).toBe(true);
+    expect(profileFieldComponent(app, 'generation.adaptive.max_attempts')?.props('inline')).toBe(
+      true,
+    );
+    const panel = app.find('[data-profile-body]');
+    expect(panel.classes()).toContain('gap-4');
+    expect(panel.classes()).not.toContain('gap-6');
   });
 
   it('edits nested adaptive settings, toggles the boolean switch, and saves one nested patch', async () => {
@@ -337,7 +356,58 @@ describe('QueueSettingsTab', () => {
     await fieldEl.find('[data-profile-reset]').trigger('click');
     await nextTick();
     expect(drafts().value.generation).toBeUndefined();
+    // Revert is visible in the row: switch back to the inherited value and
+    // the reset affordance disappears once nothing remains to revert.
     expect((fieldEl.findComponent(USwitch) as any).props('modelValue')).toBe(true);
+    expect(fieldEl.find('[data-profile-reset]').exists()).toBe(false);
+  });
+
+  it('shows Reset for a boolean toggled back to its inherited value and reset removes the leaf', async () => {
+    setup({
+      config: {},
+      effective: {
+        generation: {
+          ...QUEUE_EFFECTIVE.generation,
+          adaptive: { ...QUEUE_EFFECTIVE.generation.adaptive, enabled: false },
+        },
+      },
+      provenance: [],
+    });
+    const { app } = mountProfileComponent(QueueSettingsTab);
+    await settleProfile();
+
+    const fieldEl = field(app, 'generation.adaptive.enabled');
+    // Pristine inherited row: no draft leaf, so no Reset affordance.
+    expect(fieldEl.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(fieldEl.find('[data-profile-reset]').exists()).toBe(false);
+
+    const toggle = fieldEl.findComponent(USwitch) as any;
+    expect(toggle.props('modelValue')).toBe(false);
+    await toggle.vm.$emit('update:modelValue', true);
+    await nextTick();
+    expect(
+      (drafts().value as { generation: { adaptive: { enabled: boolean } } }).generation.adaptive
+        .enabled,
+    ).toBe(true);
+    expect(fieldEl.find('[data-profile-reset]').exists()).toBe(true);
+
+    // Toggling back to the inherited value still writes an explicit leaf:
+    // the row must keep its Reset affordance so the override is revertible.
+    await toggle.vm.$emit('update:modelValue', false);
+    await nextTick();
+    expect(
+      (drafts().value as { generation: { adaptive: { enabled: boolean } } }).generation.adaptive
+        .enabled,
+    ).toBe(false);
+    expect(fieldEl.find('[data-profile-stored="true"]').text()).toBe('Stored');
+    expect(fieldEl.find('[data-profile-reset]').exists()).toBe(true);
+
+    await fieldEl.find('[data-profile-reset]').trigger('click');
+    await nextTick();
+    expect(drafts().value.generation).toBeUndefined();
+    expect((fieldEl.findComponent(USwitch) as any).props('modelValue')).toBe(false);
+    expect(fieldEl.find('[data-profile-stored="false"]').text()).toBe('Inherited');
+    expect(fieldEl.find('[data-profile-reset]').exists()).toBe(false);
   });
 
   it('handles 409 conflict Reload and Overwrite with the shared footer', async () => {

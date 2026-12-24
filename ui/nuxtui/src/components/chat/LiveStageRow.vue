@@ -7,7 +7,6 @@
 // override) and disappears with the stage.
 import { computed, onBeforeUnmount } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
-import UAvatar from '@nuxt/ui/components/Avatar.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UChatMessage from '@nuxt/ui/components/ChatMessage.vue';
@@ -155,6 +154,7 @@ onBeforeUnmount(() => {
     :id="props.stage.id"
     :role="stageRole"
     :parts="EMPTY_MESSAGE_PARTS"
+    :avatar="{ src: avatar.src ?? undefined, text: avatar.initials, alt: avatar.alt }"
     variant="naked"
     color="neutral"
     side="left"
@@ -163,12 +163,8 @@ onBeforeUnmount(() => {
     :data-stage-id="props.stage.id"
     :aria-busy="active ? 'true' : 'false'"
     :aria-label="`Live stage from ${displayName}`"
-    :ui="{ body: 'min-w-0 flex-1', content: 'space-y-1' }"
+    :ui="{ body: 'min-w-0 flex-1', content: 'space-y-1', leadingAvatarSize: 'sm' }"
   >
-    <template #leading>
-      <UAvatar :src="avatar.src ?? undefined" :text="avatar.initials" :alt="avatar.alt" size="sm" />
-    </template>
-
     <template #header>
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <span class="text-control font-semibold text-highlighted">{{ displayName }}</span>

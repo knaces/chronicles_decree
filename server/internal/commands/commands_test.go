@@ -655,18 +655,6 @@ func TestLastReplyAlias(t *testing.T) {
 		{"/lastreply universe  hello   world ", RequestMeta{ChatID: "c1", Context: ContextGenerated}, "universe", "hello world"},
 		{"/lastreply party hi", RequestMeta{ChatID: "c1", Context: ContextRule}, "party", "hi"},
 		{"/lastreply m7 member text", RequestMeta{ChatID: "c1", Context: ContextGenerated}, "m7", "member text"},
-		{"/lastreply self from owner", RequestMeta{
-			ChatID: "c1", Context: ContextGenerated,
-			Reply: ReplyContext{OwnerKind: "party", OwnerMember: "m4", TargetKind: "user"},
-		}, "m4", "from owner"},
-		{"/lastreply self from target", RequestMeta{
-			ChatID: "c1", Context: ContextRule,
-			Reply: ReplyContext{TargetKind: "party", TargetMember: "m5"},
-		}, "m5", "from target"},
-		{"/lastreply @ main", RequestMeta{
-			ChatID: "c1", Context: ContextGenerated,
-			Reply: ReplyContext{OwnerKind: "universe", TargetKind: "user"},
-		}, "universe", "main"},
 	}
 	for _, step := range steps {
 		if _, err := r.Execute(ctx, step.text, step.meta); err != nil {
@@ -686,6 +674,22 @@ func TestLastReplyAlias(t *testing.T) {
 		}
 	}
 
+	// self/@ address exactly the row the reply committed.
+	for _, text := range []string{"/lastreply self mine", "/lastreply @ mine"} {
+		meta := RequestMeta{ChatID: "c1", Context: ContextGenerated, Reply: ReplyContext{RowID: "row9", OwnerKind: "party", OwnerMember: "m4"}}
+		if _, err := r.Execute(ctx, text, meta); err != nil {
+			t.Fatalf("%s = %v", text, err)
+		}
+		want := DataCommand{
+			Scope: ScopeChat, Target: "turn", Entry: "row9",
+			Selector: RowSelector{TurnID: "row9"},
+			Field:    "summary", HasField: true, Value: "mine",
+		}
+		if got := data.calls[len(data.calls)-1].cmd; got != want {
+			t.Fatalf("%s cmd = %+v; want %+v", text, got, want)
+		}
+	}
+
 	before := len(data.calls)
 	for _, tc := range []struct {
 		text string
@@ -693,7 +697,8 @@ func TestLastReplyAlias(t *testing.T) {
 	}{
 		{"/lastreply user hi", RequestMeta{Context: ContextGenerated}},
 		{"/lastreply self hi", RequestMeta{Context: ContextGenerated}},
-		{"/lastreply self hi", RequestMeta{Context: ContextRule, Reply: ReplyContext{TargetKind: "user"}}},
+		{"/lastreply self hi", RequestMeta{Context: ContextGenerated, Reply: ReplyContext{OwnerKind: "universe", TargetKind: "user"}}},
+		{"/lastreply @ hi", RequestMeta{Context: ContextRule, Reply: ReplyContext{OwnerKind: "party", OwnerMember: "m4"}}},
 		{"/lastreply universe", RequestMeta{Context: ContextGenerated}},
 		{"/lastreply universe " + strings.Repeat("x", maxCommandTextRunes+1), RequestMeta{Context: ContextGenerated}},
 	} {
@@ -708,6 +713,38 @@ func TestLastReplyAlias(t *testing.T) {
 	bare := NewRegistry()
 	if _, err := bare.Execute(ctx, "/lastreply universe hi", RequestMeta{Context: ContextGenerated}); !apperr.Is(err, apperr.CodeNotConfigured) {
 		t.Fatalf("/lastreply without executor = %v; want not_configured", err)
+	}
+}
+
+func TestGeneratedDBRelativeSelectorsNeedReplyRow(t *testing.T) {
+	ctx := context.Background()
+	r := NewRegistry()
+	data := &fakeDataExecutor{}
+	r.SetDataExecutor(data)
+	suppressed := RequestMeta{ChatID: "c1", Context: ContextGenerated, Reply: ReplyContext{OwnerKind: "universe"}}
+	committed := suppressed
+	committed.Reply.RowID = "row9"
+	composer := RequestMeta{ChatID: "c1", Context: ContextComposer}
+
+	for _, entry := range []string{"lastreply=true,owner=universe", "universe", "back=0", "role=assistant,back=1"} {
+		text := "/db chat turn " + entry + " summary hi"
+		before := len(data.calls)
+		if _, err := r.Execute(ctx, text, suppressed); !apperr.Is(err, apperr.CodeValidation) {
+			t.Fatalf("suppressed %s = %v; want validation", text, err)
+		}
+		if len(data.calls) != before {
+			t.Fatalf("suppressed %s hit executor", text)
+		}
+		for _, meta := range []RequestMeta{committed, composer} {
+			if _, err := r.Execute(ctx, text, meta); err != nil {
+				t.Fatalf("%s in %+v = %v", text, meta, err)
+			}
+		}
+	}
+	for _, entry := range []string{"turn=t1", "user", "role=user,back=1"} {
+		if _, err := r.Execute(ctx, "/db chat turn "+entry+" summary hi", suppressed); err != nil {
+			t.Fatalf("suppressed selector %s = %v; want accepted", entry, err)
+		}
 	}
 }
 

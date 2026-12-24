@@ -13,6 +13,7 @@ import type { ComponentPublicInstance } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import USkeleton from '@nuxt/ui/components/Skeleton.vue';
 import BlocksList from '@/components/context/BlocksList.vue';
 import BudgetReport from '@/components/context/BudgetReport.vue';
@@ -237,9 +238,10 @@ watch(
               :ref="(element) => setRowElement(view.row.id, element)"
               :data-turn-info-row="view.row.id"
               :data-anchored="view.anchored ? 'true' : undefined"
-              class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-2"
+              class="min-w-0"
               :class="view.anchored ? 'ring-2 ring-primary' : undefined"
             >
+              <UCard :ui="{ body: 'flex min-w-0 flex-col gap-2 p-2 sm:p-2' }" class="min-w-0">
               <div class="flex min-w-0 flex-wrap items-center gap-1">
                 <strong class="min-w-0 break-words text-meta font-semibold text-highlighted">
                   {{ view.speaker }}
@@ -275,6 +277,7 @@ watch(
                 />
               </div>
               <MetaList :rows="view.metaRows" />
+              </UCard>
             </li>
           </ol>
         </section>
@@ -299,8 +302,9 @@ watch(
               v-for="group in variantGroups"
               :key="group.key"
               :data-variant-group="group.stage"
-              class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-2"
+              class="min-w-0"
             >
+              <UCard :ui="{ body: 'flex min-w-0 flex-col gap-2 p-2 sm:p-2' }" class="min-w-0">
               <div class="flex min-w-0 flex-wrap items-center gap-1">
                 <strong class="min-w-0 break-words text-meta font-semibold text-highlighted">
                   {{ group.stage }}
@@ -315,6 +319,7 @@ watch(
                 />
               </div>
               <MetaList :rows="group.rows" />
+              </UCard>
             </li>
           </ul>
         </section>

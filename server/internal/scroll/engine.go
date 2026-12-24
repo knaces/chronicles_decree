@@ -436,8 +436,8 @@ func (e *ScrollEngine) WarmSnapshot(ctx context.Context, source PromptSource, re
 	out.BaseTokens = tokensOfBlocks(out.BaseBlocks)
 	out.PrefixHash = computeEntryPrefixHash(clone, res.snap, res.profile, res.count)
 	out.PrefixMatched = out.PrefixHash != "" && out.PrefixHash == out.StoredPrefixHash
-	if hintModeEnabled(res.cacheCfg.PromptCacheKey) && identityResolved(req.Connection) {
-		out.PromptCacheKey = PromptCacheKey(res.key.ChatID, res.key.ProviderIdentity, out.PrefixHash)
+	if hintModeEnabled(res.cacheCfg.PromptCacheKey) && identityResolved(req.Connection) && out.PrefixHash != "" {
+		out.PromptCacheKey = PromptCacheKey(res.key.ChatID, res.key.ProviderIdentity)
 	}
 	switch {
 	case !out.Exists:
@@ -757,7 +757,7 @@ func (e *ScrollEngine) pullEntry(
 		}
 		rebuilt = true
 	} else {
-		needRebuildAfterAppend, err := e.rollAppendEntry(entry, snap, surface, mcw, count, activity)
+		needRebuildAfterAppend, err := e.rollAppendEntry(entry, snap, req.Window.Main, surface, mcw, count, activity)
 		if err != nil {
 			return Payload{}, err
 		}
@@ -885,7 +885,7 @@ func (e *ScrollEngine) rebuildEntry(
 		instructBase += tokensOfBlocks(staticBefore)
 	}
 
-	eval := evaluateLoreRebuild(snap, surface, snap.Rows, count, e.rand, mcw)
+	eval := evaluateLoreRebuild(snap, surface, loreRows(snap.Rows, req.Window.Main), count, e.rand, mcw)
 	sel := eval.selection
 	var bakedBlock, transientBlock *Block
 	setLoreBlocks := func() {
@@ -1233,6 +1233,7 @@ func (e *entryState) deferLoreAppend(name string) {
 func (e *ScrollEngine) rollAppendEntry(
 	entry *entryState,
 	snap Snapshot,
+	main Main,
 	surface promptscope.Surface,
 	mcw int,
 	count func(string) int,
@@ -1254,7 +1255,8 @@ func (e *ScrollEngine) rollAppendEntry(
 		}
 		byTag[en.Tag()] = en
 	}
-	ctx := buildLoreContext(snap, surface, snap.Rows, count)
+	scanRows := loreRows(snap.Rows, main)
+	ctx := buildLoreContext(snap, surface, scanRows, count)
 	settings := ResolveLoreSettings(snap.Scroll.Lore)
 	entry.loreSettings = settings
 
@@ -1328,9 +1330,9 @@ func (e *ScrollEngine) rollAppendEntry(
 		entry.lorePending = nil
 	}
 
-	// Triggers for newly committed turns.
+	// Triggers for newly committed turns and the message being sent.
 	newRows, _, okRows := rowsAfter(snap.Rows, entry.lastSeenRowID, count)
-	if okRows && len(newRows) > 0 {
+	if okRows && (len(newRows) > 0 || len(scanRows) > len(snap.Rows)) {
 		ordered := make([]lore.Entry, 0, len(entries))
 		for _, en := range entries {
 			if en.Transient {
@@ -1712,10 +1714,10 @@ func (e *ScrollEngine) buildPayload(
 	payload.PrefixHash = entry.prefixHash
 	currentMainKey := req.Window.Main.Key()
 	payload.MainKey = currentMainKey
-	// Hints: prefix-derived cache key; response id only when the same entry's
+	// Hints: stable per-chat cache key; response id only when the same entry's
 	// stored chain matches both current prefix and main key.
 	if hintModeEnabled(cacheCfg.PromptCacheKey) && identityResolved(req.Connection) && entry.prefixHash != "" {
-		payload.PromptCacheKey = PromptCacheKey(key.ChatID, key.ProviderIdentity, entry.prefixHash)
+		payload.PromptCacheKey = PromptCacheKey(key.ChatID, key.ProviderIdentity)
 	} else {
 		payload.PromptCacheKey = ""
 	}
@@ -1774,7 +1776,7 @@ func postAllBlocks(cardPost, scenarioPost, promptbookPost []Block) []Block {
 }
 
 func reusableResponseID(entry *entryState, cacheCfg resolvedCache, conn ConnectionSnapshot, currentMainKey string) string {
-	if !hintModeEnabled(cacheCfg.PreviousResponseID) {
+	if !responseChainEnabled(cacheCfg.PreviousResponseID) {
 		return ""
 	}
 	if !identityResolved(conn) {

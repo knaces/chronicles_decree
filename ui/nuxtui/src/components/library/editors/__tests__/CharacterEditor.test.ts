@@ -21,10 +21,12 @@ vi.mock('@/components/panels/EntryEditor.vue', async () => ({
 import CharacterEditor from '../CharacterEditor.vue';
 import {
   clickButton,
+  clickOuterFooter,
   clickTab,
   mountEditor,
   query,
   queryAll,
+  queryOuterFooter,
   setInput,
   settle,
 } from './editor-test-utils';
@@ -162,7 +164,7 @@ describe('CharacterEditor', () => {
       data: draftOf()!.value.data,
     });
     harness.library.characters.update.mockResolvedValueOnce(echo);
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await settle();
 
     expect(harness.library.characters.update).toHaveBeenCalledWith('ch1', {
@@ -200,7 +202,7 @@ describe('CharacterEditor', () => {
     setInput('[data-character-json]', '[1,2,3]');
     await settle();
     expect(query('[data-character-json-errors]').textContent).toContain('Draft value must be a JSON object');
-    expect(query<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
+    expect(queryOuterFooter<HTMLButtonElement>('[data-footer-save]').disabled).toBe(true);
 
     const changed = {
       ...draftOf()!.value,
@@ -285,7 +287,7 @@ describe('CharacterEditor', () => {
         revision: 3,
       }),
     });
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await settle();
     expect(query('[data-footer-conflict]').textContent).toContain('character revision conflict');
     clickButton('[data-footer-reload]');
@@ -305,7 +307,7 @@ describe('CharacterEditor', () => {
         revision: 5,
       }),
     });
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await settle();
     expect(query('[data-footer-conflict]').textContent).toContain('character revision conflict');
     harness.library.characters.update.mockResolvedValueOnce(
@@ -329,7 +331,7 @@ describe('CharacterEditor', () => {
       message: 'character "20260101_Taken" already exists',
       current: sheetFixture({ id: 'ch2', name: '20260101_Taken', display_name: 'Taken' }),
     });
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await settle();
     expect(query('[data-character-field-error="name"]').textContent).toContain('already exists');
     expect(document.body.querySelector('[data-footer-conflict]')).toBeNull();
@@ -342,7 +344,7 @@ describe('CharacterEditor', () => {
     harness.library.characters.update.mockReturnValueOnce(pending);
     setInput('[data-character-name]', 'First');
     await settle();
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await nextTick();
     expect(draftOf()?.saving).toBe(true);
     setInput('[data-character-name]', 'Second');
@@ -393,7 +395,7 @@ describe('CharacterEditor', () => {
       resolveUpdate = resolve;
     });
     harness.library.characters.update.mockReturnValueOnce(pending);
-    clickButton('[data-footer-save]');
+    clickOuterFooter('[data-footer-save]');
     await nextTick();
     const savingButton = query<HTMLButtonElement>('[data-character-guided]');
     expect(savingButton.disabled).toBe(true);

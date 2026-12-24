@@ -1754,6 +1754,57 @@
       }
     },
     {
+      "method": "POST",
+      "path": "/compression/claim",
+      "access": "session",
+      "summary": "Lease eligible compression candidates to one browser session",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "CompressionClaimRequest",
+        "shape": "CompressionClaimRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "space.CompressionClaimResult",
+        "shape": "space.CompressionClaimResult"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/compression/release",
+      "access": "session",
+      "summary": "Release a compression lease",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "CompressionReleaseRequest",
+        "shape": "CompressionReleaseRequest"
+      },
+      "response": {
+        "kind": "no_content",
+        "type": "CompressionReleaseResponse",
+        "shape": null
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/compression/write",
+      "access": "session",
+      "summary": "Write compressed text for a leased turn through the CAS path",
+      "stream": false,
+      "request": {
+        "kind": "json",
+        "type": "CompressionWriteRequest",
+        "shape": "CompressionWriteRequest"
+      },
+      "response": {
+        "kind": "json",
+        "type": "CompressionWriteResponse",
+        "shape": "CompressionWriteResponse"
+      }
+    },
+    {
       "method": "GET",
       "path": "/connections",
       "access": "session",
@@ -5380,6 +5431,107 @@
           "nested": [
             "companion.Status"
           ]
+        }
+      ]
+    },
+    "CompressionClaimRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "session_id",
+          "go": "SessionID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "CompressionReleaseRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "chat_id",
+          "go": "ChatID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "lease_token",
+          "go": "LeaseToken",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "turn_id",
+          "go": "TurnID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "CompressionWriteRequest": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "chat_id",
+          "go": "ChatID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "lease_token",
+          "go": "LeaseToken",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "model",
+          "go": "Model",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "source",
+          "go": "Source",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "turn_id",
+          "go": "TurnID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "CompressionWriteResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "written",
+          "go": "Written",
+          "type": "bool",
+          "required": true,
+          "nested": []
         }
       ]
     },
@@ -12161,6 +12313,146 @@
         }
       ]
     },
+    "space.CompressionBrowserSettings": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "drop_consecutive",
+          "go": "DropConsecutive",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "force_tokens",
+          "go": "ForceTokens",
+          "type": "[]string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "model",
+          "go": "Model",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "quantize",
+          "go": "Quantize",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "rate",
+          "go": "Rate",
+          "type": "float64",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "space.CompressionClaim": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "chat_id",
+          "go": "ChatID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "expires_at",
+          "go": "ExpiresAt",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "lease_token",
+          "go": "LeaseToken",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "text",
+          "go": "Text",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "turn_id",
+          "go": "TurnID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "space.CompressionClaimResult": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "claims",
+          "go": "Claims",
+          "type": "[]space.CompressionClaim",
+          "required": true,
+          "nested": [
+            "space.CompressionClaim"
+          ]
+        },
+        {
+          "json": "enabled",
+          "go": "Enabled",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "settings",
+          "go": "Settings",
+          "type": "space.CompressionBrowserSettings",
+          "required": true,
+          "nested": [
+            "space.CompressionBrowserSettings"
+          ]
+        }
+      ]
+    },
+    "syscontrol.CompressionEngineStatus": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "enabled",
+          "go": "Enabled",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "ready",
+          "go": "Ready",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
     "syscontrol.CompressionStatus": {
       "custom": false,
       "empty": false,
@@ -12171,6 +12463,15 @@
           "type": "bool",
           "required": true,
           "nested": []
+        },
+        {
+          "json": "engines",
+          "go": "Engines",
+          "type": "[]syscontrol.CompressionEngineStatus",
+          "required": true,
+          "nested": [
+            "syscontrol.CompressionEngineStatus"
+          ]
         },
         {
           "json": "provider",

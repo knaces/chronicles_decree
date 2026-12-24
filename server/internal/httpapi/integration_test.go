@@ -563,6 +563,22 @@ func TestAdminStatusAndBackupIntegrationFlow(t *testing.T) {
 	if status.Version != "test-build" || status.Listen == "" || status.Companion == nil || status.Compression == nil {
 		t.Fatalf("admin status = %+v", status)
 	}
+	engines, ok := status.Compression["engines"].([]any)
+	if !ok || len(engines) != 2 {
+		t.Fatalf("compression engines = %v, want server then browser", status.Compression["engines"])
+	}
+	for i, wantID := range []string{"server", "browser"} {
+		eng, ok := engines[i].(map[string]any)
+		if !ok || eng["id"] != wantID {
+			t.Fatalf("engine %d = %v, want id %s", i, engines[i], wantID)
+		}
+		if _, ok := eng["enabled"]; !ok {
+			t.Fatalf("engine %d missing enabled: %v", i, eng)
+		}
+		if _, ok := eng["ready"]; !ok {
+			t.Fatalf("engine %d missing ready: %v", i, eng)
+		}
+	}
 
 	resp = h.jsonReq(t, admin, http.MethodPost, "/admin/backups", nil)
 	resp.expect(t, http.StatusOK)

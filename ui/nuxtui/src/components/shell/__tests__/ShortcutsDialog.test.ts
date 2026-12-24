@@ -4,7 +4,7 @@ import { h } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import UApp from '@nuxt/ui/components/App.vue';
 import { SHORTCUTS, detectPlatform, formatKeyCombo, shortcutHelpGroups } from '@/app/hotkeys';
-import { closeOverlay, openOverlay, overlayState } from '@/surfaces/overlay';
+import { closeOverlay } from '@/surfaces/overlay';
 import ShortcutsDialog from '../ShortcutsDialog.vue';
 
 enableAutoUnmount(afterEach);
@@ -106,15 +106,10 @@ describe('ShortcutsDialog', () => {
     }
   });
 
-  it('closes the flat overlay through the shared overlay state', async () => {
-    expect(openOverlay('app.shortcuts', { surfaceId: 'app.shortcuts' })).toBe(true);
+  it('leaves dismissal to the host header', async () => {
     const app = mountDialog();
     await settle();
-    const close = app.find('[data-shortcuts-close]');
-    expect(close.exists()).toBe(true);
-    expect(close.text()).toBe('Close');
-    expect(close.classes()).toContain('touch-target');
-    await close.trigger('click');
-    expect(overlayState.value).toBeNull();
+    expect(app.find('[data-shortcuts-dialog] button[aria-label="Close"]').exists()).toBe(false);
+    expect(app.find('[data-shortcuts-close]').exists()).toBe(false);
   });
 });

@@ -42,6 +42,8 @@ export type {
   CompanionControlAction,
 } from './admin';
 export { useSharedStore } from './shared';
+export { useCompressionStore } from './compression';
+export type { CompressionCounters } from './compression';
 export type { SharedScope } from './shared';
 export { useConnectionsStore } from './connections';
 export type {
@@ -83,7 +85,11 @@ export type {
 export {
   BUDGET_SHARE_PATHS,
   BUDGET_SHARES_SUM_MESSAGE,
+  COMPRESSION_ENGINE_IDS,
   COMPRESSION_PROFILE_OPTIONS,
+  browserEngineEnabled,
+  compressionEnginesError,
+  parseCompressionEngines,
   EFFECTIVE_SUMMARY_MAX_LENGTH,
   FINAL_ROLE_OPTIONS,
   IMAGE_FOCUS_OPTIONS,
@@ -113,6 +119,8 @@ export {
 } from './profile-config-core';
 export type {
   AdvancedProfileJsonResult,
+  CompressionEngineEntry,
+  CompressionEngineId,
   ProfileConflictDraft,
   ProfileFieldControl,
   ProfileFieldDef,
@@ -125,6 +133,7 @@ export {
   API_PROTOCOLS,
   AUTH_MODES,
   CONNECTION_ENTITY_KINDS,
+  DEFAULT_MAX_CONCURRENCY,
   CONNECTION_NEW_ENTITY_IDS,
   CONNECTION_SCROLL_CACHE_BILLING_MODES,
   CONNECTION_SCROLL_CACHE_KEEPALIVE_MODES,

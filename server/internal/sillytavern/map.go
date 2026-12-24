@@ -122,7 +122,7 @@ func mapCard(effective jsonObject, source Source, target LorebookTarget, warn *w
 	tags := mapTags(effective, warn)
 	data := universe.CardData{
 		Note:    cardString(effective, "creator_notes", warn),
-		Example: cardString(effective, "mes_example", warn),
+		Example: mapMacros(cardString(effective, "mes_example", warn), "{{self}}", warn),
 	}
 
 	description := cardString(effective, "description", warn)
@@ -136,32 +136,32 @@ func mapCard(effective jsonObject, source Source, target LorebookTarget, warn *w
 	}
 	if len(parts) > 0 {
 		data.Instructions = append(data.Instructions, universe.InstructionSet{
-			Name: "character", Instructions: strings.Join(parts, "\n\n"),
+			Name: "character", Instructions: mapMacros(strings.Join(parts, "\n\n"), "{{self}}", warn),
 			DefaultToggle: true, Required: true,
 		})
 	}
-	if systemPrompt := cardString(effective, "system_prompt", warn); systemPrompt != "" {
+	if systemPrompt := mapMacros(cardString(effective, "system_prompt", warn), "{{self}}", warn); systemPrompt != "" {
 		data.Instructions = append(data.Instructions, universe.InstructionSet{
 			Name: "system_prompt", Instructions: systemPrompt, DefaultToggle: true,
 		})
 	}
-	if postHistory := cardString(effective, "post_history_instructions", warn); postHistory != "" {
+	if postHistory := mapMacros(cardString(effective, "post_history_instructions", warn), "{{self}}", warn); postHistory != "" {
 		data.PostInstructions = append(data.PostInstructions, universe.InstructionSet{
 			Name: "post_history", Instructions: postHistory, DefaultToggle: true,
 		})
 	}
 
-	scenario := cardString(effective, "scenario", warn)
+	scenario := mapMacros(cardString(effective, "scenario", warn), "{{self}}", warn)
 	greetings := make([]string, 0, 3)
-	if first := cardString(effective, "first_mes", warn); first != "" {
+	if first := mapMacros(cardString(effective, "first_mes", warn), "{{universe}}", warn); first != "" {
 		greetings = append(greetings, first)
 	}
 	alternates := mapStringList(effective, "alternate_greetings", "alternate greeting", warn)
-	greetings = append(greetings, alternates...)
+	greetings = append(greetings, mapGreetings(alternates, warn)...)
 	groupOnly := mapStringList(effective, "group_only_greetings", "group_only greeting", warn)
 	if len(groupOnly) > 0 {
 		warn.add("group_only_greetings appended to default scenario greetings")
-		greetings = append(greetings, groupOnly...)
+		greetings = append(greetings, mapGreetings(groupOnly, warn)...)
 	}
 	if scenario != "" || len(greetings) > 0 {
 		data.Scenarios = append(data.Scenarios, universe.Scenario{
@@ -212,7 +212,12 @@ func mapCharacterBook(raw json.RawMessage, cardDisplay string, target LorebookTa
 			rawEntries = collected
 		}
 	}
-	mapped, err := mapLoreEntries(rawEntries, warn)
+	names := loreMacros{textChar: "{{self}}", keyChar: "{{self}}"}
+	if target == LorebookUser {
+		// {{self}} stays literal in user books; keywords there expand nothing.
+		names = loreMacros{textChar: "{{universe}}", keyChar: cardDisplay}
+	}
+	mapped, err := mapLoreEntries(rawEntries, names, warn)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -278,7 +283,7 @@ func mapWorldInfo(doc jsonObject, source Source, opts Options, warn *warningLog)
 			rawEntries = collected
 		}
 	}
-	mapped, err := mapLoreEntries(rawEntries, warn)
+	mapped, err := mapLoreEntries(rawEntries, loreMacros{textChar: "{{universe}}"}, warn)
 	if err != nil {
 		return Parsed{}, err
 	}

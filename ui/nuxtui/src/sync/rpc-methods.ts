@@ -830,6 +830,17 @@ const rpcMethodHandlers = {
           body: reqBody(p),
         });
       },
+      // Browser compression lease protocol: thin validated-RPC delegations to
+      // the session claim/write/release routes (no outbox, no mirror writes).
+      'compression.claim': async (p, ctx) => {
+        return requestRoute('compression.claim', { body: reqBody(p) });
+      },
+      'compression.write': async (p, ctx) => {
+        return requestRoute('compression.write', { body: reqBody(p) });
+      },
+      'compression.release': async (p, ctx) => {
+        return requestRoute('compression.release', { body: reqBody(p) });
+      },
       'chats.commands.run': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         const result = await requestRoute<CommandsResult>('chats.commands.run', {

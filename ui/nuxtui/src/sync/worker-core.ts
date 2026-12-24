@@ -81,7 +81,8 @@ export interface JobReconcileInfo {
 
 /**
  * Destructive regenerate/party jobs remove canonical rows server-side without
- * deletion events; the worker reconciles the chat snapshot when one starts.
+ * deletion events, and variant records have no events at all; the worker
+ * reconciles the chat snapshot when one starts and again when it ends.
  */
 export function shouldReconcileChatOnJob(info: JobReconcileInfo): boolean {
   const kind = info.kind ?? '';

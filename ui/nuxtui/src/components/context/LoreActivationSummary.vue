@@ -5,6 +5,7 @@
 import { computed } from 'vue';
 import UAlert from '@nuxt/ui/components/Alert.vue';
 import UBadge from '@nuxt/ui/components/Badge.vue';
+import UProgress from '@nuxt/ui/components/Progress.vue';
 import { loreActivationView } from './context-helpers';
 import type { PromptLoreActivation } from '@/contracts/wire.generated';
 
@@ -22,6 +23,15 @@ const view = computed(() => loreActivationView(props.activation ?? null));
       <div class="flex flex-wrap items-center gap-2">
         <UBadge :label="view.usage" color="info" variant="subtle" size="sm" data-lore-usage />
       </div>
+      <UProgress
+        v-if="view.budget > 0 && view.used >= 0"
+        data-lore-budget-progress
+        :model-value="Math.min(view.used, view.budget)"
+        :max="view.budget"
+        :color="view.used > view.budget ? 'warning' : 'info'"
+        :get-value-text="() => view?.usage ?? ''"
+        size="sm"
+      />
       <UAlert
         v-if="view.warnings.length > 0"
         color="warning"

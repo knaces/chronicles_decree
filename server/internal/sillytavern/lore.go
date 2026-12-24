@@ -135,11 +135,11 @@ func (r objectReader) positive(keys ...string) bool {
 	return present && valid && value > 0
 }
 
-func mapLoreEntries(raws []loreEntryRaw, warn *warningLog) ([]mappedLoreEntry, error) {
+func mapLoreEntries(raws []loreEntryRaw, names loreMacros, warn *warningLog) ([]mappedLoreEntry, error) {
 	used := map[string]bool{}
 	mapped := make([]mappedLoreEntry, 0, len(raws))
 	for _, raw := range raws {
-		entry, ok, err := mapLoreEntry(raw, used, warn)
+		entry, ok, err := mapLoreEntry(raw, used, names, warn)
 		if err != nil {
 			return nil, err
 		}
@@ -162,7 +162,7 @@ func mapLoreEntries(raws []loreEntryRaw, warn *warningLog) ([]mappedLoreEntry, e
 	return mapped, nil
 }
 
-func mapLoreEntry(raw loreEntryRaw, used map[string]bool, warn *warningLog) (mappedLoreEntry, bool, error) {
+func mapLoreEntry(raw loreEntryRaw, used map[string]bool, names loreMacros, warn *warningLog) (mappedLoreEntry, bool, error) {
 	trimmed := bytes.TrimSpace(raw.raw)
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		warn.add(fmt.Sprintf("lore entry %d is not an object; skipped", raw.index))
@@ -196,7 +196,7 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, warn *warningLog) (map
 	}
 
 	contentRaw, present, valid := stringField(entry, "content")
-	content := strings.TrimSpace(contentRaw)
+	content := names.text(contentRaw, warn)
 	if !present || !valid || content == "" {
 		warn.add(fmt.Sprintf("lore entry %q has blank content; skipped", label))
 		return mappedLoreEntry{}, false, nil
@@ -217,7 +217,7 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, warn *warningLog) (map
 			warn.add("lore entries: non-string keyword ignored")
 		}
 		for _, value := range values {
-			value = strings.TrimSpace(value)
+			value = names.keyword(value, warn)
 			if value != "" {
 				keys = append(keys, value)
 			}
@@ -278,6 +278,20 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, warn *warningLog) (map
 			}
 			probability, probabilitySet = probabilityRaw, true
 		}
+	}
+	// SillyTavern rolls probability only after the entry already triggered (an
+	// AND gate). Here probability is its own trigger, so it maps only where it
+	// means the same: a constant entry with a real chance.
+	neverFires := probabilitySet && probability == 0
+	if probabilitySet && !constant && probability < 100 {
+		if neverFires {
+			warn.add("lore entries: probability 0 never triggers; entry imported disabled")
+		} else {
+			warn.add("lore entries: probability below 100 on a keyword entry not mapped; the entry fires on every keyword match")
+		}
+	}
+	if !constant || probability == 100 {
+		probabilitySet = false
 	}
 
 	if _, ok := reader.has("position"); ok {
@@ -349,7 +363,7 @@ func mapLoreEntry(raw loreEntryRaw, used map[string]bool, warn *warningLog) (map
 	used[key] = true
 
 	spec := lore.Spec{Description: content}
-	if !enabled {
+	if !enabled || neverFires {
 		disabled := false
 		spec.Enabled = &disabled
 	}

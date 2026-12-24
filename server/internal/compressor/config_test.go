@@ -37,6 +37,13 @@ func effectiveFixture() (map[string]any, map[string]any) {
 				"force_tokens":     []any{"\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they"},
 				"drop_consecutive": true,
 			},
+			"browser": map[string]any{
+				"rate":             0.65,
+				"quantize":         "auto",
+				"model":            "auto",
+				"force_tokens":     []any{"\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they"},
+				"drop_consecutive": true,
+			},
 		},
 	}
 	profile := map[string]any{
@@ -46,6 +53,10 @@ func effectiveFixture() (map[string]any, map[string]any) {
 			"use_server":     true,
 			"server_profile": "balanced",
 			"server_rate":    0.65,
+			"engines": []any{
+				map[string]any{"id": "browser", "enabled": true},
+				map[string]any{"id": "server", "enabled": true},
+			},
 		},
 	}
 	return app, profile
@@ -59,6 +70,9 @@ func scopeSection(app map[string]any) map[string]any {
 }
 func limitsSection(app map[string]any) map[string]any {
 	return serverSection(app)["limits"].(map[string]any)
+}
+func browserSection(app map[string]any) map[string]any {
+	return app["compression"].(map[string]any)["browser"].(map[string]any)
 }
 func profileSection(profile map[string]any) map[string]any {
 	return profile["compression"].(map[string]any)
@@ -144,6 +158,10 @@ func TestConfigFromEffectiveValid(t *testing.T) {
 		cfg.Quantize != "auto" || cfg.Timeout != 60*time.Second || !cfg.DropConsecutive || len(cfg.ForceTokens) != 10 {
 		t.Fatalf("config = %+v", cfg)
 	}
+	if cfg.Browser.Rate != 0.65 || cfg.Browser.Quantize != "auto" || cfg.Browser.Model != "auto" ||
+		!cfg.Browser.DropConsecutive || len(cfg.Browser.ForceTokens) != 10 || cfg.Browser.ForceTokens[0] != "\n" {
+		t.Fatalf("browser config = %+v", cfg.Browser)
+	}
 	// Default auto provider selects the healthy companion at the derived
 	// endpoint and falls back to heuristic when unhealthy.
 	if p := SelectProvider(cfg, true); p.Name() != "llmlingua2" {
@@ -179,6 +197,11 @@ func TestConfigFromEffectiveValid(t *testing.T) {
 	serverSection(app)["max_per_scan"] = 2
 	serverSection(app)["force_tokens"] = []string{"X", "\n"}
 	serverSection(app)["drop_consecutive"] = false
+	browserSection(app)["rate"] = 0.5
+	browserSection(app)["quantize"] = "int8"
+	browserSection(app)["model"] = "large"
+	browserSection(app)["force_tokens"] = []string{"Y"}
+	browserSection(app)["drop_consecutive"] = false
 	profileSection(profile)["server_profile"] = "strong"
 	profileSection(profile)["server_rate"] = 0.55
 	profileSection(profile)["keep_turns"] = 12
@@ -192,6 +215,94 @@ func TestConfigFromEffectiveValid(t *testing.T) {
 		cfg.MaxPerScan != 2 || cfg.DropConsecutive || len(cfg.ForceTokens) != 2 || cfg.ForceTokens[0] != "X" ||
 		cfg.KeepTurns != 12 || cfg.MinChars != 120 {
 		t.Fatalf("custom config = %+v", cfg)
+	}
+	if cfg.Browser.Rate != 0.5 || cfg.Browser.Quantize != "int8" || cfg.Browser.Model != "large" ||
+		cfg.Browser.DropConsecutive || len(cfg.Browser.ForceTokens) != 1 || cfg.Browser.ForceTokens[0] != "Y" {
+		t.Fatalf("custom browser config = %+v", cfg.Browser)
+	}
+}
+
+func TestConfigFromEffectiveEngines(t *testing.T) {
+	// Default order parses and the server-engine gate leaves Enabled set.
+	app, profile := effectiveFixture()
+	cfg, err := ConfigFromEffective(app, profile)
+	if err != nil {
+		t.Fatalf("ConfigFromEffective engines: %v", err)
+	}
+	wantEngines := []EngineConfig{{ID: "browser", Enabled: true}, {ID: "server", Enabled: true}}
+	if len(cfg.Engines) != len(wantEngines) {
+		t.Fatalf("engines = %+v, want %+v", cfg.Engines, wantEngines)
+	}
+	for i, want := range wantEngines {
+		if cfg.Engines[i] != want {
+			t.Fatalf("engines[%d] = %+v, want %+v", i, cfg.Engines[i], want)
+		}
+	}
+	if !cfg.Enabled {
+		t.Fatalf("default engines cfg.Enabled = false, want true: %+v", cfg)
+	}
+
+	// Empty registry means no engines = no compression.
+	app, profile = effectiveFixture()
+	profileSection(profile)["engines"] = []any{}
+	cfg, err = ConfigFromEffective(app, profile)
+	if err != nil || cfg.Enabled || len(cfg.Engines) != 0 {
+		t.Fatalf("empty engines cfg=%+v err=%v", cfg, err)
+	}
+
+	// Server entry disabled leaves the browser engine enabled (any-engine gate).
+	app, profile = effectiveFixture()
+	profileSection(profile)["engines"] = []any{
+		map[string]any{"id": "browser", "enabled": true},
+		map[string]any{"id": "server", "enabled": false},
+	}
+	cfg, err = ConfigFromEffective(app, profile)
+	if err != nil || !cfg.Enabled || len(cfg.Engines) != 2 {
+		t.Fatalf("server disabled cfg=%+v err=%v", cfg, err)
+	}
+
+	// Browser-only registry compresses through the claim route (C3 gate flip).
+	app, profile = effectiveFixture()
+	profileSection(profile)["engines"] = []any{
+		map[string]any{"id": "browser", "enabled": true},
+	}
+	cfg, err = ConfigFromEffective(app, profile)
+	if err != nil || !cfg.Enabled || len(cfg.Engines) != 1 || cfg.Engines[0].ID != "browser" {
+		t.Fatalf("browser-only cfg=%+v err=%v", cfg, err)
+	}
+
+	// All engines off = no compression.
+	app, profile = effectiveFixture()
+	profileSection(profile)["engines"] = []any{
+		map[string]any{"id": "browser", "enabled": false},
+		map[string]any{"id": "server", "enabled": false},
+	}
+	cfg, err = ConfigFromEffective(app, profile)
+	if err != nil || cfg.Enabled {
+		t.Fatalf("all off cfg=%+v err=%v", cfg, err)
+	}
+
+	// server_profile off turns off only the server entry.
+	app, profile = effectiveFixture()
+	profileSection(profile)["server_profile"] = "off"
+	cfg, err = ConfigFromEffective(app, profile)
+	if err != nil || !cfg.Enabled || len(cfg.Engines) != 2 || cfg.EngineEnabled("server") || !BrowserMayClaim(cfg) {
+		t.Fatalf("profile off cfg=%+v err=%v", cfg, err)
+	}
+
+	// use_server false does the same behind a server-first order, and leaves
+	// nothing enabled when the browser entry is off.
+	app, profile = effectiveFixture()
+	profileSection(profile)["use_server"] = false
+	for _, browser := range []bool{true, false} {
+		profileSection(profile)["engines"] = []any{
+			map[string]any{"id": "server", "enabled": true},
+			map[string]any{"id": "browser", "enabled": browser},
+		}
+		cfg, err = ConfigFromEffective(app, profile)
+		if err != nil || cfg.Enabled != browser || BrowserMayClaim(cfg) != browser || cfg.EngineEnabled("server") {
+			t.Fatalf("use_server false, browser %v: cfg=%+v err=%v", browser, cfg, err)
+		}
 	}
 }
 
@@ -230,11 +341,11 @@ func TestConfigFromEffectiveScopeAndPolicy(t *testing.T) {
 		t.Fatalf("capped = %+v", cfg)
 	}
 
-	// Opt-out allowed -> disabled.
+	// Opt-out allowed -> server engine disabled.
 	app, profile = effectiveFixture()
 	profileSection(profile)["use_server"] = false
 	cfg, err = ConfigFromEffective(app, profile)
-	if err != nil || cfg.Enabled {
+	if err != nil || cfg.EngineEnabled("server") {
 		t.Fatalf("opt-out allowed cfg=%+v err=%v", cfg, err)
 	}
 
@@ -251,7 +362,7 @@ func TestConfigFromEffectiveScopeAndPolicy(t *testing.T) {
 	app, profile = effectiveFixture()
 	profileSection(profile)["server_profile"] = "off"
 	cfg, err = ConfigFromEffective(app, profile)
-	if err != nil || cfg.Enabled || cfg.Rate != 0 {
+	if err != nil || cfg.EngineEnabled("server") || cfg.Rate != 0 {
 		t.Fatalf("profile off allowed cfg=%+v err=%v", cfg, err)
 	}
 
@@ -270,7 +381,7 @@ func TestConfigFromEffectiveScopeAndPolicy(t *testing.T) {
 	scopeSection(app)["allowed_profiles"] = []any{"light", "off"}
 	profileSection(profile)["server_profile"] = "off"
 	cfg, err = ConfigFromEffective(app, profile)
-	if err != nil || cfg.Enabled || cfg.Rate != 0 {
+	if err != nil || cfg.EngineEnabled("server") || cfg.Rate != 0 {
 		t.Fatalf("profile off in allowed cfg=%+v err=%v", cfg, err)
 	}
 
@@ -313,11 +424,11 @@ func TestConfigFromEffectiveScopeAndPolicy(t *testing.T) {
 		t.Fatalf("inverted bounds err = %v", err)
 	}
 
-	// server disabled gates worker even with valid profile.
+	// server disabled turns off the server engine even with a valid profile.
 	app, profile = effectiveFixture()
 	serverSection(app)["enabled"] = false
 	cfg, err = ConfigFromEffective(app, profile)
-	if err != nil || cfg.Enabled {
+	if err != nil || cfg.EngineEnabled("server") || !BrowserMayClaim(cfg) {
 		t.Fatalf("server disabled cfg=%+v err=%v", cfg, err)
 	}
 }
@@ -346,12 +457,19 @@ func TestConfigFromEffectiveStrictMissingAndTypes(t *testing.T) {
 		{"compression.server.scope.custom_rate_max", func(app, profile map[string]any) { delete(scopeSection(app), "custom_rate_max") }},
 		{"compression.server.limits.max_keep_turns", func(app, profile map[string]any) { delete(limitsSection(app), "max_keep_turns") }},
 		{"compression.server.limits.max_min_chars", func(app, profile map[string]any) { delete(limitsSection(app), "max_min_chars") }},
+		{"compression.browser", func(app, profile map[string]any) { delete(app["compression"].(map[string]any), "browser") }},
+		{"compression.browser.rate", func(app, profile map[string]any) { delete(browserSection(app), "rate") }},
+		{"compression.browser.quantize", func(app, profile map[string]any) { delete(browserSection(app), "quantize") }},
+		{"compression.browser.model", func(app, profile map[string]any) { delete(browserSection(app), "model") }},
+		{"compression.browser.force_tokens", func(app, profile map[string]any) { delete(browserSection(app), "force_tokens") }},
+		{"compression.browser.drop_consecutive", func(app, profile map[string]any) { delete(browserSection(app), "drop_consecutive") }},
 		{"compression", func(app, profile map[string]any) { delete(profile, "compression") }},
 		{"compression.use_server", func(app, profile map[string]any) { delete(profileSection(profile), "use_server") }},
 		{"compression.server_profile", func(app, profile map[string]any) { delete(profileSection(profile), "server_profile") }},
 		{"compression.server_rate", func(app, profile map[string]any) { delete(profileSection(profile), "server_rate") }},
 		{"compression.keep_turns", func(app, profile map[string]any) { delete(profileSection(profile), "keep_turns") }},
 		{"compression.min_chars", func(app, profile map[string]any) { delete(profileSection(profile), "min_chars") }},
+		{"compression.engines", func(app, profile map[string]any) { delete(profileSection(profile), "engines") }},
 	}
 	for _, tc := range deletePaths {
 		app, profile := effectiveFixture()
@@ -396,12 +514,46 @@ func TestConfigFromEffectiveStrictMissingAndTypes(t *testing.T) {
 		{"max per scan zero", func(app, p map[string]any) { serverSection(app)["max_per_scan"] = 0 }, "compression.server.max_per_scan"},
 		{"force tokens entry", func(app, p map[string]any) { serverSection(app)["force_tokens"] = []any{"X", 1} }, "force_tokens[1]"},
 		{"drop consecutive type", func(app, p map[string]any) { serverSection(app)["drop_consecutive"] = "yes" }, "compression.server.drop_consecutive"},
+		{"browser rate type", func(app, p map[string]any) { browserSection(app)["rate"] = "0.5" }, "compression.browser.rate"},
+		{"browser rate low", func(app, p map[string]any) { browserSection(app)["rate"] = 0.05 }, "compression.browser.rate"},
+		{"browser rate high", func(app, p map[string]any) { browserSection(app)["rate"] = 0.99 }, "compression.browser.rate"},
+		{"browser quantize enum", func(app, p map[string]any) { browserSection(app)["quantize"] = "bf16" }, "compression.browser.quantize"},
+		{"browser model enum", func(app, p map[string]any) { browserSection(app)["model"] = "huge" }, "compression.browser.model"},
+		{"browser force tokens entry", func(app, p map[string]any) { browserSection(app)["force_tokens"] = []any{"X", 1} }, "force_tokens[1]"},
+		{"browser drop consecutive type", func(app, p map[string]any) { browserSection(app)["drop_consecutive"] = "yes" }, "compression.browser.drop_consecutive"},
+		{"browser unknown key", func(app, p map[string]any) { browserSection(app)["bogus"] = true }, "compression.browser.bogus"},
 		{"profile use_server type", func(app, p map[string]any) { profileSection(p)["use_server"] = "yes" }, "compression.use_server"},
 		{"profile server_profile enum", func(app, p map[string]any) { profileSection(p)["server_profile"] = "max" }, "compression.server_profile"},
 		{"profile server_rate type", func(app, p map[string]any) { profileSection(p)["server_rate"] = "x" }, "compression.server_rate"},
 		{"profile server_rate range", func(app, p map[string]any) { profileSection(p)["server_rate"] = 1.5 }, "compression.server_rate"},
 		{"profile keep_turns negative", func(app, p map[string]any) { profileSection(p)["keep_turns"] = -1 }, "compression.keep_turns"},
 		{"profile min_chars negative", func(app, p map[string]any) { profileSection(p)["min_chars"] = -1 }, "compression.min_chars"},
+		{"engines type", func(app, p map[string]any) { profileSection(p)["engines"] = "server" }, "compression.engines"},
+		{"engines entry type", func(app, p map[string]any) { profileSection(p)["engines"] = []any{"server"} }, "compression.engines[0]"},
+		{"engines unknown id", func(app, p map[string]any) {
+			profileSection(p)["engines"] = []any{map[string]any{"id": "remote", "enabled": true}}
+		}, "compression.engines[0].id"},
+		{"engines duplicate id", func(app, p map[string]any) {
+			profileSection(p)["engines"] = []any{
+				map[string]any{"id": "server", "enabled": true},
+				map[string]any{"id": "server", "enabled": false},
+			}
+		}, "compression.engines[1].id"},
+		{"engines id type", func(app, p map[string]any) {
+			profileSection(p)["engines"] = []any{map[string]any{"id": 1, "enabled": true}}
+		}, "compression.engines[0].id"},
+		{"engines missing id", func(app, p map[string]any) {
+			profileSection(p)["engines"] = []any{map[string]any{"enabled": true}}
+		}, "compression.engines[0].id"},
+		{"engines missing enabled", func(app, p map[string]any) {
+			profileSection(p)["engines"] = []any{map[string]any{"id": "server"}}
+		}, "compression.engines[0].enabled"},
+		{"engines enabled type", func(app, p map[string]any) {
+			profileSection(p)["engines"] = []any{map[string]any{"id": "server", "enabled": "yes"}}
+		}, "compression.engines[0].enabled"},
+		{"engines extra key", func(app, p map[string]any) {
+			profileSection(p)["engines"] = []any{map[string]any{"id": "server", "enabled": true, "rate": 0.5}}
+		}, "compression.engines[0].rate"},
 	}
 	for _, tc := range bad {
 		app, profile := effectiveFixture()

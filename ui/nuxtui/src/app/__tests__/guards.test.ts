@@ -215,9 +215,8 @@ describe('connections and settings tabs', () => {
     expect(normalizeConnectionsTab(undefined)).toBeNull();
   });
 
-  it('accepts declared settings tabs, hides admin for non-admins, defaults appearance', () => {
+  it('accepts declared settings tabs, hides admin for non-admins, defaults scroll', () => {
     expect(SETTINGS_TABS).toEqual([
-      'appearance',
       'scroll',
       'compression',
       'regex',
@@ -227,7 +226,8 @@ describe('connections and settings tabs', () => {
       'debug',
       'about',
     ]);
-    expect(DEFAULT_SETTINGS_TAB).toBe('appearance');
+    expect(DEFAULT_SETTINGS_TAB).toBe('scroll');
+    expect(normalizeSettingsTab('appearance')).toBeNull();
     expect(normalizeSettingsTab('regex')).toBe('regex');
     expect(normalizeSettingsTab('admin', true)).toBe('admin');
     expect(normalizeSettingsTab('admin', false)).toBeNull();

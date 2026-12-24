@@ -31,13 +31,12 @@ func shortHash(s string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// PromptCacheKey derives the provider prompt cache key from chat, provider
-// identity, and the prefix hash. Empty prefix hash yields an empty key.
-func PromptCacheKey(chatID, identity, prefixHash string) string {
-	if strings.TrimSpace(prefixHash) == "" {
-		return ""
-	}
-	return "cd-" + shortHash(chatID+"|"+identity+"|"+prefixHash)
+// PromptCacheKey derives the provider prompt cache key from chat and provider
+// identity. The provider matches the prefix itself and uses the key to route
+// related requests to the same cache, so the key must stay the same while the
+// prefix grows and across the surfaces that share it.
+func PromptCacheKey(chatID, identity string) string {
+	return "cd-" + shortHash(chatID+"|"+identity)
 }
 
 type resolvedCache struct {
@@ -79,6 +78,13 @@ func resolveCacheConfig(conn ConnectionSnapshot) resolvedCache {
 
 func hintModeEnabled(mode string) bool {
 	return !strings.EqualFold(strings.TrimSpace(mode), "off")
+}
+
+// responseChainEnabled reports whether previous_response_id is sent. Only a
+// responses-style API accepts it and every provider protocol is chat- or
+// text-completions, so auto stays off and only an explicit on sends it.
+func responseChainEnabled(mode string) bool {
+	return normalizeHintMode(mode) == "on"
 }
 
 func identityResolved(conn ConnectionSnapshot) bool {

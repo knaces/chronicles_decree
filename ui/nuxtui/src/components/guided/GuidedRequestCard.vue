@@ -10,6 +10,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UCollapsible from '@nuxt/ui/components/Collapsible.vue';
 import UFormField from '@nuxt/ui/components/FormField.vue';
+import UCard from '@nuxt/ui/components/Card.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { copyToClipboard } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
@@ -165,11 +166,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <article
+  <UCard
+    as="article"
     :data-guided-request="props.request.id"
     :data-guided-request-state="props.request.state"
     :data-guided-request-kind="props.request.kind"
-    class="flex min-w-0 flex-col gap-2 rounded-md border border-default p-2"
+    class="min-w-0"
+    :ui="{ body: 'flex min-w-0 flex-col gap-2 p-2 sm:p-2' }"
     :aria-label="`${kindLabel} guided request`"
   >
     <div class="flex flex-wrap items-start justify-between gap-2">
@@ -420,5 +423,5 @@ onBeforeUnmount(() => {
         {{ copyFeedback }}
       </span>
     </div>
-  </article>
+  </UCard>
 </template>

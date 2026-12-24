@@ -325,7 +325,9 @@ test('chat delete: idle peer/popout eviction and active-action cancel-then-delet
     const rightPanel = page.locator('[data-panel-side="right"]');
     await expect(rightPanel.locator('[data-context-panel]')).toBeVisible();
     const popupPromise = context.waitForEvent('page');
-    await rightPanel.locator('button[aria-label="Pop out"]').click();
+    // Compact panel chrome keeps Pop out inside the More-tabs menu.
+    await rightPanel.locator('[data-panel-more]').click();
+    await page.getByRole('menuitem', { name: 'Pop out', exact: true }).click();
     const popup = await popupPromise;
     await popup.waitForLoadState('domcontentloaded');
     await expect(popup.locator('[data-view="popout"]').first()).toBeVisible();
@@ -340,7 +342,7 @@ test('chat delete: idle peer/popout eviction and active-action cancel-then-delet
 
     await expect(pageB).toHaveURL(/\/$/, { timeout: 20_000 });
     await expect(pageB.getByRole('heading', { name: 'Chats', exact: true })).toBeVisible();
-    await expect(popup.locator('[data-view="popout"][data-popout-chat-deleted]')).toBeVisible();
+    await expect(popup.locator('[data-view="popout"] [data-popout-chat-deleted]')).toBeVisible();
     await expect(popup.locator('[data-popout-chat-deleted-notice]')).toContainText(
       `Chat #${world.chatId} was deleted.`,
     );

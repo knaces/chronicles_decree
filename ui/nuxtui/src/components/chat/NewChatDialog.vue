@@ -106,6 +106,8 @@ const greetingOptions = computed(() => buildGreetingOptions(greetingChoices.valu
 const showGreetingPicker = computed(
   () => selectedScenario.value !== null && greetingChoices.value.length > 1,
 );
+const greetingText = computed(() => greetingChoices.value[greetingIndex.value]?.trim() ?? '');
+const scenarioNote = computed(() => selectedScenario.value?.note?.trim() ?? '');
 
 const chatConnections = computed(() => settings.chatConnections);
 const connectionOptions = computed(() =>
@@ -201,10 +203,29 @@ watch(
   { immediate: true },
 );
 
+// Each universe selection preselects its first scenario once (card data may
+// load later); a later explicit pick, including "No scenario", is kept.
+const scenarioDefaultPending = ref(false);
+
+function applyScenarioDefault(): void {
+  if (!scenarioDefaultPending.value) return;
+  const first = scenarioOptions.value[1];
+  if (!first) return;
+  scenarioDefaultPending.value = false;
+  scenarioValue.value = first.value;
+}
+
+function pickScenario(value: string): void {
+  scenarioDefaultPending.value = false;
+  scenarioValue.value = value;
+}
+
 watch(selectedUniverseId, (id) => {
   scenarioValue.value = NO_SCENARIO_VALUE;
   greetingIndex.value = 0;
+  scenarioDefaultPending.value = id !== '';
   if (!id) return;
+  applyScenarioDefault();
   const card = selectedUniverse.value;
   if (!card || typeof card.data !== 'object' || card.data === null) {
     void collections.loadUniverse(id);
@@ -215,6 +236,7 @@ watch(scenarioOptions, (options) => {
   if (!options.some((option) => option.value === scenarioValue.value)) {
     scenarioValue.value = NO_SCENARIO_VALUE;
   }
+  applyScenarioDefault();
 });
 
 watch(scenarioValue, () => {
@@ -363,12 +385,20 @@ onMounted(() => {
 
     <UFormField label="Scenario" name="scenario">
       <USelect
-        v-model="scenarioValue"
+        :model-value="scenarioValue"
         :items="scenarioOptions"
         placeholder="No scenario"
         :disabled="!selectedUniverse || creating"
         class="w-full"
+        @update:model-value="pickScenario"
       />
+      <p
+        v-if="scenarioNote"
+        data-new-chat-scenario-note
+        class="mt-2 whitespace-pre-wrap break-words text-sm text-muted"
+      >
+        {{ scenarioNote }}
+      </p>
     </UFormField>
 
     <UFormField v-if="showGreetingPicker" label="Opening greeting" name="greeting">
@@ -379,6 +409,12 @@ onMounted(() => {
         class="w-full"
       />
     </UFormField>
+    <section
+      v-if="greetingText"
+      data-new-chat-greeting
+      aria-label="Opening greeting text"
+      class="whitespace-pre-wrap break-words rounded-md border border-default p-3 text-sm text-default"
+    >{{ greetingText }}</section>
 
     <UFormField label="Name" name="name" :help="nameHelp">
       <UInput

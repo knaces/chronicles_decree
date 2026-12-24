@@ -1152,13 +1152,13 @@ onMounted(() => {
       </template>
     </UAlert>
 
-    <!-- UChatPrompt presentation shell (form + footer); custom body holds our
-         IME-safe UTextarea; vendor queue/status/streaming are never used.
+    <!-- UChatPrompt presentation shell (form + footer); custom body owns
+         IME/slash-aware Enter handling, vendor Enter/queue/status are disabled.
          Prompt row: textarea + draft token count near submit + fixed-width
          primary action cluster (longest-label sizer + reserved Stop slot).
          Footer row: overflow menu, commands trigger, Connection Select,
          programmable quick actions (narrow: quick actions overflow into menu). -->
-    <UChatPrompt class="w-full" :placeholder="placeholder">
+    <UChatPrompt class="w-full" :placeholder="placeholder" :submit-on-enter="false">
       <template #body="{ placeholder: bodyPlaceholder }">
         <div
           data-composer-prompt-row
@@ -1170,6 +1170,7 @@ onMounted(() => {
               :model-value="chat.draftText"
               :placeholder="bodyPlaceholder"
               :rows="1"
+              :maxrows="isNarrow ? 5 : 10"
               autoresize
               fixed
               variant="none"

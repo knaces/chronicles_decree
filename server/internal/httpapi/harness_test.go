@@ -39,6 +39,9 @@ type harnessOptions struct {
 	clock            func() time.Time
 	authPolicy       *auth.Policy
 	companionEnabled bool
+	// compression enables the per-space compression worker (AppValues) so
+	// claim-route tests resolve effective config like production.
+	compression bool
 }
 
 type testHarness struct {
@@ -129,10 +132,16 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 	}
 	modelInfo := modelinfo.New(dataDir, http.DefaultClient, clock)
 	tokFactory := tokenizer.NewFactory()
-	spaces := space.NewManager(dataDir, defs, clock, space.Options{
+	spaceOpts := space.Options{
 		ModelInfo: modelInfo,
 		Tokenizer: tokFactory,
-	})
+	}
+	if opts.compression {
+		spaceOpts.AppValues = func(ctx context.Context) (map[string]any, error) {
+			return resolver.Application(ctx)
+		}
+	}
+	spaces := space.NewManager(dataDir, defs, clock, spaceOpts)
 	comp := companion.New(companion.Config{Enabled: opts.companionEnabled, DataDir: dataDir, Script: "/fake/companion.py"}, clock, func(format string, args ...any) {
 		logger.Info(fmt.Sprintf(format, args...))
 	})
@@ -143,7 +152,13 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 	sys := syscontrol.New("test-build", "127.0.0.1:0", clock)
 	sys.SetCompanionStatus(comp.Status)
 	sys.SetCompressionStatus(func() syscontrol.CompressionStatus {
-		return syscontrol.CompressionStatus{Provider: "auto", Enabled: true, Ready: false}
+		return syscontrol.CompressionStatus{
+			Provider: "auto", Enabled: true, Ready: false,
+			Engines: []syscontrol.CompressionEngineStatus{
+				{ID: "server", Enabled: true, Ready: false},
+				{ID: "browser", Enabled: false, Ready: false},
+			},
+		}
 	})
 	sys.SetPendingRestore(func() (any, bool, error) {
 		p, ok, err := backupMgr.Pending()

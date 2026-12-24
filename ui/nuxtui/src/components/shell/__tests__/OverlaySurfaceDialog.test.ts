@@ -81,6 +81,7 @@ describe('OverlaySurfaceDialog instance close scoping', () => {
     });
     expect(open.find('[data-surface-stub]').exists()).toBe(true);
     expect(open.find('[data-surface-stub]').attributes('data-surface-stub')).toBe('app.shortcuts');
+    expect(open.findAll('[data-overlay-dialog-footer]')).toHaveLength(1);
   });
 
   it('renders slideover surfaces as the registry-declared drawer variant', () => {

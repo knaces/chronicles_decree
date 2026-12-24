@@ -10,11 +10,13 @@ withDefaults(
     dirty?: boolean;
     error?: string;
     dirtyLabel?: string;
+    wideStatus?: boolean;
   }>(),
   {
     dirty: false,
     error: '',
     dirtyLabel: 'Unsaved changes',
+    wideStatus: false,
   },
 );
 </script>
@@ -24,15 +26,18 @@ withDefaults(
     data-container-footer
     class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-default bg-default px-3 py-2 sm:px-4"
   >
-    <div class="flex min-w-0 flex-1 flex-col gap-1">
+    <div
+      class="flex min-w-0 flex-col gap-1"
+      :class="error || $slots.error || wideStatus ? 'grow basis-48' : 'flex-1'"
+    >
       <div
         v-if="error || $slots.error"
         data-footer-error
         role="alert"
-        class="flex items-center gap-1.5 text-sm text-error"
+        class="flex items-start gap-1.5 text-sm text-error"
       >
         <UIcon :name="icons.alertCircle" aria-hidden="true" class="size-4 shrink-0" />
-        <span class="min-w-0 truncate"><slot name="error">{{ error }}</slot></span>
+        <span class="min-w-0 wrap-anywhere"><slot name="error">{{ error }}</slot></span>
       </div>
       <slot name="status" />
     </div>

@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
-// Integration coverage for window-hosted self-dialog media surfaces: PopoutView
-// must not wrap them in an outer AppContainer chrome (the media body's own
-// DialogContainer is the single header/Close owner), the root must lock the
-// viewport height (h-dvh), and injected window chrome provides Dock/Close.
+// Integration coverage for window-hosted media surfaces: their viewer body
+// uses the ordinary page frame, and injected window chrome provides Dock/Close.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { h as createVNode, reactive } from 'vue';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
@@ -153,7 +151,7 @@ afterEach(() => {
 });
 
 describe('PopoutView self-dialog media hosts', () => {
-  it('renders media.lightbox as the single dialog chrome with Dock and no nested AppContainer', async () => {
+  it('renders media.lightbox as an ordinary page with Dock and no nested AppContainer', async () => {
     const wrapper = mountPopout();
     await vi.waitFor(
       () => {
@@ -166,15 +164,12 @@ describe('PopoutView self-dialog media hosts', () => {
     const root = document.body.querySelector<HTMLElement>('[data-view="popout"]');
     expect(root).not.toBeNull();
     expect(root!.classList.contains('h-dvh')).toBe(true);
-    expect(root!.getAttribute('data-popout-chrome')).toBe('surface');
+    expect(root!.tagName).toBe('MAIN');
     expect(document.body.querySelectorAll('[data-app-container]')).toHaveLength(0);
-    expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-    expect(document.body.querySelectorAll('[data-dialog-surface]')).toHaveLength(1);
-    expect(document.body.querySelectorAll('[data-dialog-surface] [data-container-header]')).toHaveLength(1);
+    expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(document.body.querySelectorAll('[data-window-page] h1')).toHaveLength(1);
     expect(
-      document.body.querySelectorAll(
-        '[data-dialog-surface] [data-container-header] button[aria-label="Close"]',
-      ),
+      document.body.querySelectorAll('[data-window-chrome-close]'),
     ).toHaveLength(1);
 
     expect(h.recordWindowOpen).toHaveBeenCalledWith(
@@ -216,7 +211,7 @@ describe('PopoutView self-dialog media hosts', () => {
 
     document.body
       .querySelector<HTMLButtonElement>(
-        '[data-dialog-surface] [data-container-header] button[aria-label="Close"]',
+        '[data-window-chrome-close]',
       )!
       .click();
     await settle();
@@ -234,7 +229,31 @@ describe('PopoutView self-dialog media hosts', () => {
     expect(h.recordWindowClosed).toHaveBeenCalledTimes(1);
   });
 
-  it('renders media.inspector as the single dialog chrome with Dock and closes via injected chrome', async () => {
+  it('keeps page keyboard controls and permits retry after a refused Close', async () => {
+    h.drafts.dirtyKeys = ['media:i1'];
+    h.drafts.requestLeave.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const wrapper = mountPopout();
+    await vi.waitFor(() => {
+      expect(document.body.querySelector('[data-media-lightbox]')).not.toBeNull();
+    });
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '+' }));
+    await settle();
+    expect(document.body.querySelector('[data-lightbox-zoom-level]')?.textContent).toContain('125%');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await settle();
+    expect(h.recordWindowClosed).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[data-media-lightbox]')).not.toBeNull();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await settle();
+    expect(h.drafts.requestLeave).toHaveBeenCalledTimes(2);
+    expect(h.recordWindowClosed).toHaveBeenCalledWith('media.lightbox', 'chat:c1:image:i1', 'close');
+    expect(window.close).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('renders media.inspector as an ordinary page with Dock and closes via injected chrome', async () => {
     openSurface('media.inspector');
     const wrapper = mountPopout();
     await vi.waitFor(
@@ -255,14 +274,12 @@ describe('PopoutView self-dialog media hosts', () => {
     const root = document.body.querySelector<HTMLElement>('[data-view="popout"]');
     expect(root).not.toBeNull();
     expect(root!.classList.contains('h-dvh')).toBe(true);
-    expect(root!.getAttribute('data-popout-chrome')).toBe('surface');
+    expect(root!.tagName).toBe('MAIN');
     expect(document.body.querySelectorAll('[data-app-container]')).toHaveLength(0);
-    expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-    expect(document.body.querySelectorAll('[data-dialog-surface] [data-container-header]')).toHaveLength(1);
+    expect(document.body.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    expect(document.body.querySelectorAll('[data-window-page] h1')).toHaveLength(1);
     expect(
-      document.body.querySelectorAll(
-        '[data-dialog-surface] [data-container-header] button[aria-label="Close"]',
-      ),
+      document.body.querySelectorAll('[data-window-chrome-close]'),
     ).toHaveLength(1);
     const dock = document.body.querySelector<HTMLButtonElement>('[data-window-dock]');
     expect(dock).not.toBeNull();
@@ -270,7 +287,7 @@ describe('PopoutView self-dialog media hosts', () => {
 
     document.body
       .querySelector<HTMLButtonElement>(
-        '[data-dialog-surface] [data-container-header] button[aria-label="Close"]',
+        '[data-window-chrome-close]',
       )!
       .click();
     await settle();

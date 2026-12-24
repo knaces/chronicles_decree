@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/internal/companion"
+	"chronicles-decree/server/internal/space"
 )
 
 func TestParseOptionsTrustedProxies(t *testing.T) {
@@ -94,5 +95,31 @@ func TestCompressionStatusFromUsesProviderSelection(t *testing.T) {
 	delete(values, "companion")
 	if st := compressionStatusFrom(values, comp); st.Ready {
 		t.Fatalf("missing companion config status = %+v, want not ready", st)
+	}
+}
+
+func TestCompressionStatusWithEnginesAggregate(t *testing.T) {
+	values := map[string]any{
+		"compression": map[string]any{
+			"server": map[string]any{"enabled": true, "provider": "heuristic", "endpoint": "http://127.0.0.1:9"},
+		},
+	}
+	agg := space.CompressionEngineAggregate{ServerEnabled: true, BrowserEnabled: true, BrowserReady: true}
+	st := compressionStatusWithEngines(values, nil, agg)
+	if len(st.Engines) != 2 {
+		t.Fatalf("engines = %+v, want server then browser", st.Engines)
+	}
+	if st.Engines[0].ID != "server" || !st.Engines[0].Enabled || !st.Engines[0].Ready {
+		t.Fatalf("server engine = %+v, want enabled and ready (heuristic ready logic)", st.Engines[0])
+	}
+	if st.Engines[1].ID != "browser" || !st.Engines[1].Enabled || !st.Engines[1].Ready {
+		t.Fatalf("browser engine = %+v, want enabled and ready from aggregate", st.Engines[1])
+	}
+
+	// Server engine disabled in every open space is not ready even when the
+	// provider would be.
+	st = compressionStatusWithEngines(values, nil, space.CompressionEngineAggregate{})
+	if st.Engines[0].Enabled || st.Engines[0].Ready || st.Engines[1].Enabled || st.Engines[1].Ready {
+		t.Fatalf("empty aggregate engines = %+v, want all disabled/not ready", st.Engines)
 	}
 }
