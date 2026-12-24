@@ -21,8 +21,8 @@
         "additionalProperties": false,
         "properties": {
           // Job admission capacity defaults (generation.md).
-          "api_slots": { "type": "integer", "minimum": 1 },
-          "connection_slots": { "type": "integer", "minimum": 1 },
+          "api_slots": { "type": "integer", "minimum": 0 },
+          "connection_slots": { "type": "integer", "minimum": 0 },
           "max_global_jobs": { "type": "integer", "minimum": 1 },
           "max_chat_jobs": { "type": "integer", "minimum": 1 },
           // Adaptive pool and pre-delta retry knobs (generation.md).
@@ -296,13 +296,13 @@
       "connection_id": ""
     },
     "generation": {
-      "api_slots": 4,
-      "connection_slots": 4,
+      "api_slots": 0,
+      "connection_slots": 0,
       "max_global_jobs": 32,
       "max_chat_jobs": 32,
       "adaptive": {
         "enabled": true,
-        "min_concurrency": 4,
+        "min_concurrency": 1,
         "pool_max": 32,
         "increment_timer_secs": 60,
         "initial_cooldown_secs": 5,

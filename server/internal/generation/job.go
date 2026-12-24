@@ -113,6 +113,7 @@ type job struct {
 	// Guarded by m.mu.
 	connBucket            string
 	poolKey               string
+	home                  AdmissionHint // the connection the job was admitted on
 	slotLent              bool
 	state                 string
 	phase                 string
@@ -716,7 +717,7 @@ func (j *job) emitThrottled(attempt int, retryAfter int64, network bool) {
 	j.retryAttempt = attempt
 	j.retryAfter = retryAfter
 	m.flushDeltasLocked(j, now)
-	data, err := json.Marshal(ThrottledPayload{Attempt: attempt, RetryAfter: retryAfter, Network: network})
+	data, err := json.Marshal(ThrottledPayload{JobID: j.id, Attempt: attempt, RetryAfter: retryAfter, Network: network})
 	if err != nil {
 		m.mu.Unlock()
 		return

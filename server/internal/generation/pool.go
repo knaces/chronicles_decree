@@ -3,17 +3,19 @@ package generation
 import (
 	"context"
 	"time"
+
+	"chronicles-decree/server/internal/provider"
 )
 
 func defaultProfileSettings() ProfileSettings {
 	return ProfileSettings{
-		APISlots:        4,
-		ConnectionSlots: 4,
+		APISlots:        0,
+		ConnectionSlots: 0,
 		MaxGlobalJobs:   32,
 		MaxChatJobs:     32,
 		Adaptive: AdaptiveSettings{
 			Enabled:             true,
-			MinConcurrency:      4,
+			MinConcurrency:      1,
 			PoolMax:             32,
 			IncrementTimerSecs:  60,
 			InitialCooldownSecs: 5,
@@ -53,12 +55,8 @@ func normalizeAdaptiveSettings(a AdaptiveSettings) AdaptiveSettings {
 }
 
 func normalizeProfileSettings(s ProfileSettings) ProfileSettings {
-	if s.APISlots <= 0 {
-		s.APISlots = 4
-	}
-	if s.ConnectionSlots <= 0 {
-		s.ConnectionSlots = 4
-	}
+	s.APISlots = max(s.APISlots, 0)
+	s.ConnectionSlots = max(s.ConnectionSlots, 0)
 	if s.MaxGlobalJobs <= 0 {
 		s.MaxGlobalJobs = 32
 	}
@@ -120,8 +118,14 @@ func incrementTimerMs(settings ProfileSettings) int64 {
 	return int64(settings.Adaptive.IncrementTimerSecs) * 1000
 }
 
-// ensurePoolLocked returns the pool for key, creating it with its initial
-// adaptive limit. Caller holds m.mu.
+// apiSlotsFull reports whether the optional profile-wide call limit is reached.
+func apiSlotsFull(running int, settings ProfileSettings) bool {
+	return settings.APISlots > 0 && running >= settings.APISlots
+}
+
+// ensurePoolLocked returns the pool for key. A new pool starts at pool_max, so
+// only the user's own caps apply until the provider throttles. Caller holds
+// m.mu.
 func (m *Manager) ensurePoolLocked(key string, settings ProfileSettings, now int64) *poolState {
 	if p := m.pools[key]; p != nil {
 		if settings.Adaptive.Enabled {
@@ -129,13 +133,9 @@ func (m *Manager) ensurePoolLocked(key string, settings ProfileSettings, now int
 		}
 		return p
 	}
-	limit := settings.Adaptive.PoolMax
-	if settings.Adaptive.Enabled {
-		limit = settings.Adaptive.MinConcurrency
-	}
 	p := &poolState{
 		key:             key,
-		limit:           clampInt(limit, settings.Adaptive.MinConcurrency, settings.Adaptive.PoolMax),
+		limit:           settings.Adaptive.PoolMax,
 		currentCooldown: initialCooldownMs(settings),
 		lastIncrement:   now,
 	}
@@ -162,11 +162,13 @@ func tickPoolLocked(p *poolState, settings ProfileSettings, now int64) {
 	}
 }
 
-// applyThrottleLocked records exactly one throttle on identityKey, assigns the
-// pool cooldown, doubles the next cooldown up to max_cooldown_secs, and
-// returns the wait duration to use (max of retryAfter and the pool cooldown,
-// capped by max_retry_wait_secs). Caller holds m.mu.
-func (m *Manager) applyThrottleLocked(identityKey string, retryAfter time.Duration, settings ProfileSettings, now int64) time.Duration {
+// applyThrottleLocked records one throttle on identityKey and returns the wait
+// duration to use (max of retryAfter and the pool cooldown, capped by
+// max_retry_wait_secs). A provider refusal lowers the pool limit below the
+// calls it refused, assigns the cooldown and doubles the next one up to
+// max_cooldown_secs; refusals arriving while the pool is already cooling are
+// the same burst and change nothing. Caller holds m.mu.
+func (m *Manager) applyThrottleLocked(identityKey string, retryAfter time.Duration, network bool, settings ProfileSettings, now int64) time.Duration {
 	retryMs := retryAfter.Milliseconds()
 	if retryMs < 0 {
 		retryMs = 0
@@ -174,7 +176,14 @@ func (m *Manager) applyThrottleLocked(identityKey string, retryAfter time.Durati
 	waitMs := retryMs
 	if identityKey != "" {
 		p := m.ensurePoolLocked(identityKey, settings, now)
-		if settings.Adaptive.Enabled {
+		if settings.Adaptive.Enabled && p.cooldownUntil > now {
+			waitMs = max(waitMs, p.cooldownUntil-now)
+		} else if settings.Adaptive.Enabled {
+			// A network failure says nothing about how many calls fit.
+			if !network {
+				p.limit = clampInt(min(p.limit, p.active)-1, settings.Adaptive.MinConcurrency, settings.Adaptive.PoolMax)
+				p.lastIncrement = now
+			}
 			if p.currentCooldown < 0 {
 				p.currentCooldown = 0
 			}
@@ -220,7 +229,7 @@ func (m *Manager) applyThrottle(identityKey string, retryAfter time.Duration, ne
 	}
 	now := m.nowMs()
 	m.mu.Lock()
-	wait := m.applyThrottleLocked(identityKey, retryAfter, settings, now)
+	wait := m.applyThrottleLocked(identityKey, retryAfter, network, settings, now)
 	m.mu.Unlock()
 	return wait
 }
@@ -312,17 +321,26 @@ func (m *Manager) resolveAdmissionHint(ctx context.Context, rec *actionRecord) A
 	return connectionHint(resolved)
 }
 
-// connectionHint is the admission constraint of a call on one resolved
-// connection.
-func connectionHint(resolved ResolvedConnection) AdmissionHint {
+// SnapshotHint is the admission constraint of a call on one connection; every
+// caller of the queue builds its hint here.
+func SnapshotHint(snapshot provider.ConnectionSnapshot) AdmissionHint {
 	h := AdmissionHint{
-		PoolKey:        resolved.Snapshot.ProviderIdentityKey,
-		MaxConcurrency: resolved.Snapshot.MaxConcurrency,
+		PoolKey:        snapshot.ProviderIdentityKey,
+		MaxConcurrency: snapshot.MaxConcurrency,
+		ConnBucket:     snapshot.ID,
 	}
+	if h.ConnBucket == "" {
+		h.ConnBucket = h.PoolKey
+	}
+	return h
+}
+
+// connectionHint is SnapshotHint for a resolved connection, whose id may be
+// known only from the resolver.
+func connectionHint(resolved ResolvedConnection) AdmissionHint {
+	h := SnapshotHint(resolved.Snapshot)
 	if resolved.ConnectionID != "" {
 		h.ConnBucket = resolved.ConnectionID
-	} else {
-		h.ConnBucket = h.PoolKey
 	}
 	return h
 }

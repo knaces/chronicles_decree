@@ -260,10 +260,10 @@ describe('QueueSettingsTab', () => {
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
 
-    await apiSlots.find('input').setValue('0');
+    await apiSlots.find('input').setValue('-1');
     await nextTick();
-    expect(apiSlots.find('[data-profile-error]').text()).toContain('must be at least 1');
-    expect(app.find('[data-footer-error]').text()).toContain('must be at least 1');
+    expect(apiSlots.find('[data-profile-error]').text()).toContain('must be at least 0');
+    expect(app.find('[data-footer-error]').text()).toContain('must be at least 0');
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 

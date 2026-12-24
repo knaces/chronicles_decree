@@ -198,7 +198,7 @@ func TestAdaptivePoolHelpers(t *testing.T) {
 	mgr.mu.Unlock()
 
 	// Increment timer grows the pool limit up to pool_max.
-	env.clock.Advance(2 * time.Second) // 3+6+2 = 11s since creation
+	env.clock.Advance(10 * time.Second) // the raise restarts at each refusal
 	mgr.NoteSuccess(key)
 	mgr.mu.Lock()
 	if mgr.pools[key].limit != 2 {
@@ -252,6 +252,9 @@ func TestAdaptivePoolAdmissionAndGrowth(t *testing.T) {
 	}
 	env := newTestEnv(t, envConfig{settings: &settings, textRun: gate.run, resolver: resolver})
 	ctx := context.Background()
+	// A refusal lowers the new pool to the floor; wait out its cooldown.
+	env.mgr.NoteThrottle("ident1", 0, false)
+	env.clock.Advance(3 * time.Second)
 	chatA := env.newChat("pa")
 	chatB := env.newChat("pb")
 
@@ -324,4 +327,36 @@ func TestConnectionSlotsAndMaxConcurrency(t *testing.T) {
 		return err == nil && act.State == stateDone
 	})
 	_ = a
+}
+
+func TestThrottleLowersPoolBelowRefusedCalls(t *testing.T) {
+	settings := defaultProfileSettings()
+	env := newTestEnv(t, envConfig{settings: &settings})
+	mgr := env.mgr
+	limit := func(active int) int {
+		mgr.mu.Lock()
+		defer mgr.mu.Unlock()
+		p := mgr.ensurePoolLocked("p", settings, mgr.nowMs())
+		p.active = active
+		return p.limit
+	}
+	if got := limit(4); got != settings.Adaptive.PoolMax {
+		t.Fatalf("new pool limit = %d, want pool_max", got)
+	}
+	// One burst of refusals counts once.
+	mgr.NoteThrottle("p", 0, false)
+	mgr.NoteThrottle("p", 0, false)
+	if got := limit(4); got != 3 {
+		t.Fatalf("limit after a burst = %d, want 3", got)
+	}
+	env.clock.Advance(20 * time.Second)
+	mgr.NoteThrottle("p", 0, false)
+	if got := limit(4); got != 2 {
+		t.Fatalf("limit after a second burst = %d, want 2", got)
+	}
+	env.clock.Advance(20 * time.Second)
+	mgr.NoteThrottle("p", 0, true)
+	if got := limit(1); got != 2 {
+		t.Fatalf("limit after a network failure = %d, want 2", got)
+	}
 }

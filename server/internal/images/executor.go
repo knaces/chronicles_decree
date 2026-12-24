@@ -223,7 +223,7 @@ func (m *Manager) runChatImage(ctx context.Context, job *generation.JobHandle) (
 		if ctx.Err() != nil {
 			return nil, m.cancelImage(ctx, chatID, row.ID, job)
 		}
-		resolved, terr := m.resolveChatPrompt(ctx, chatID, admit)
+		resolved, terr := m.resolveChatPrompt(ctx, job, chatID, admit)
 		if terr != nil {
 			if ctx.Err() != nil || errors.Is(terr, context.Canceled) {
 				return nil, m.cancelImage(ctx, chatID, row.ID, job)
@@ -589,13 +589,13 @@ func capTextgenSnapshot(snap scroll.Snapshot, settings ImageSettings) (scroll.Sn
 	return snap, nil
 }
 
-func (m *Manager) resolveChatPrompt(ctx context.Context, chatID string, admit generation.ImageAdmissionSnapshot) (string, error) {
+func (m *Manager) resolveChatPrompt(ctx context.Context, job *generation.JobHandle, chatID string, admit generation.ImageAdmissionSnapshot) (string, error) {
 	chatConnID := strings.TrimSpace(admit.TextgenConnectionID)
 	if chatConnID == "" {
 		return "", apperr.NotConfigured("image textgen connection is not configured")
 	}
 	if m.deps.ScrollConnection == nil || m.deps.Scroll == nil ||
-		m.deps.PromptSource == nil || m.deps.GenerateText == nil {
+		m.deps.PromptSource == nil || m.deps.GenerateText == nil || m.deps.ResolveConnection == nil {
 		return "", apperr.NotConfigured("image textgen pipeline is not configured")
 	}
 	scrollConn, err := m.deps.ScrollConnection(ctx, chatConnID)
@@ -638,7 +638,20 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, chatID string, admit ge
 	for _, msg := range rendered {
 		messages = append(messages, api.Message{Role: msg.Role, Content: msg.Content})
 	}
+	// The prompt writer runs on a text connection, so it takes its turn in the
+	// queue there and hands the job back to the image connection afterwards.
+	textConn, err := m.deps.ResolveConnection(ctx, chatConnID)
+	if err != nil {
+		return "", err
+	}
+	done, err := job.CallOn(ctx, generation.SnapshotHint(textConn))
+	if err != nil {
+		return "", err
+	}
 	text, responseID, err := m.deps.GenerateText(ctx, chatID, chatConnID, messages)
+	if derr := done(); err == nil {
+		err = derr
+	}
 	if err != nil {
 		return "", err
 	}

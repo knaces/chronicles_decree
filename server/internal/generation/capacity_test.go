@@ -83,6 +83,21 @@ func TestCallSlotsShareLimits(t *testing.T) {
 	env.setSettings(settings)
 	get(acquire(connA), "other connection with one api slot")()
 
+	// An executor borrows another connection and returns to the job's own.
+	done, err := j.handle.CallOn(ctx, connB)
+	if err != nil {
+		t.Fatalf("CallOn: %v", err)
+	}
+	m.mu.Lock()
+	moved2 := m.runningMetricsLocked()
+	m.mu.Unlock()
+	if moved2.connCounts["conn-b"] != 1 || moved2.connCounts["conn-a"] != 0 {
+		t.Fatalf("occupancy during CallOn = %+v", moved2)
+	}
+	if err := done(); err != nil {
+		t.Fatalf("CallOn done: %v", err)
+	}
+
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := m.acquireCallSlot(canceled, j, connA); err == nil {
@@ -106,7 +121,8 @@ func TestConcurrentCallsFollowsEveryLimit(t *testing.T) {
 		"connection cap":        {func(s *ProfileSettings) { s.Adaptive.MinConcurrency = 4 }, []AdmissionHint{b, b, b}, 1},
 		"connection slots":      {func(s *ProfileSettings) { s.Adaptive.MinConcurrency = 4; s.ConnectionSlots = 2 }, []AdmissionHint{a, a, a}, 2},
 		"api slots":             {func(s *ProfileSettings) { s.Adaptive.MinConcurrency = 4; s.APISlots = 1 }, []AdmissionHint{a, a}, 1},
-		"cold adaptive pool":    {func(s *ProfileSettings) { s.Adaptive.MinConcurrency = 1 }, []AdmissionHint{a, a}, 1},
+		"new adaptive pool":     {func(*ProfileSettings) {}, []AdmissionHint{a, a}, 2},
+		"only the user's caps":  {func(s *ProfileSettings) { s.APISlots = 0 }, []AdmissionHint{a, a, a, a, a}, 4},
 		"adaptive off":          {func(s *ProfileSettings) { s.Adaptive.Enabled = false }, []AdmissionHint{a, a}, 2},
 		"different connections": {func(*ProfileSettings) {}, []AdmissionHint{a, b}, 2},
 	} {

@@ -698,9 +698,11 @@ export const useChatStore = defineStore('chat', () => {
       isPendingSendRow(row, terminalJobIds.value),
     );
     const active = activeTextJob.value;
+    // A send backing off from the provider has not been accepted yet.
+    const held = Boolean(active?.throttled) && (pending || outboxSend);
     return deriveComposerBusy({
       activeJobState:
-        active && (active.state === 'running' || active.state === 'queued')
+        !held && active && (active.state === 'running' || active.state === 'queued')
           ? active.state
           : null,
       hasPendingSend: pending || outboxSend,
@@ -708,18 +710,6 @@ export const useChatStore = defineStore('chat', () => {
   });
 
   const isGenerating = computed(() => composerBusy.value !== 'idle');
-
-  /**
-   * The provider back-off holding up this chat, if any. Before a reply starts
-   * it is only known on the outbox row; afterwards on the live turn.
-   */
-  const providerWait = computed(() => {
-    if (!isGenerating.value) return null;
-    const waiting = outboxRowsForActiveChat().find(
-      (row) => row.providerWait && !row.jobId && row.state === 'inflight',
-    );
-    return waiting?.providerWait ?? liveDocs.value.find((doc) => doc.throttled)?.throttled ?? null;
-  });
 
   // A failed row pauses its whole outbox group. Never-accepted failed sends are
   // discarded by the next send; every other failure needs an explicit decision.
@@ -2330,7 +2320,6 @@ export const useChatStore = defineStore('chat', () => {
     connectionValidity,
     textJobs,
     activeTextJob,
-    providerWait,
     composerBusy,
     composerState,
     composerPhase,

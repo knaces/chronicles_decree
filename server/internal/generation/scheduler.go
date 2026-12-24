@@ -103,7 +103,7 @@ func (m *Manager) tryStartCandidate(ctx context.Context, c scheduleCandidate, hi
 		return false
 	}
 	rm := m.runningMetricsLocked()
-	if rm.count >= settings.APISlots {
+	if apiSlotsFull(rm.count, settings) {
 		m.mu.Unlock()
 		return false
 	}
@@ -211,6 +211,7 @@ func (m *Manager) startActionLocked(ctx context.Context, rec *actionRecord, hint
 	holdRelease = nil
 	j.connBucket = hint.ConnBucket
 	j.poolKey = hint.PoolKey
+	j.home = hint
 	if hint.PoolKey != "" {
 		pool := m.ensurePoolLocked(hint.PoolKey, settings, now)
 		pool.active++

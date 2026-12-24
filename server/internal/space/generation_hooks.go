@@ -108,8 +108,8 @@ func applyHistoryValue(values map[string]any, key string, target *int) {
 
 func defaultGenerationProfileSettings() generation.ProfileSettings {
 	return generation.ProfileSettings{
-		APISlots:        4,
-		ConnectionSlots: 4,
+		APISlots:        0,
+		ConnectionSlots: 0,
 		MaxGlobalJobs:   32,
 		MaxChatJobs:     32,
 		Adaptive: generation.AdaptiveSettings{

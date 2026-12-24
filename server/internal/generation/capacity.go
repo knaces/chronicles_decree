@@ -6,6 +6,7 @@ package generation
 
 import (
 	"context"
+	"math"
 	"time"
 )
 
@@ -19,12 +20,12 @@ func (m *Manager) notifyCapacityLocked() {
 // pool allow at once; pool is nil when adaptive limits do not apply. Caller
 // holds m.mu.
 func (m *Manager) connectionLimitLocked(hint AdmissionHint, settings ProfileSettings, now int64) (int, *poolState) {
-	limit := settings.ConnectionSlots
-	if hint.MaxConcurrency > 0 && hint.MaxConcurrency < limit {
+	limit := math.MaxInt32
+	if hint.MaxConcurrency > 0 {
 		limit = hint.MaxConcurrency
 	}
-	if limit < 1 {
-		limit = 1
+	if settings.ConnectionSlots > 0 {
+		limit = min(limit, settings.ConnectionSlots)
 	}
 	if !settings.Adaptive.Enabled || hint.PoolKey == "" {
 		return limit, nil
@@ -69,7 +70,7 @@ func (m *Manager) concurrentCalls(ctx context.Context, hints []AdmissionHint) in
 	conns := map[string]int{}
 	pools := map[string]int{}
 	for _, hint := range hints {
-		if fit >= settings.APISlots {
+		if apiSlotsFull(fit, settings) {
 			break
 		}
 		limit, pool := m.connectionLimitLocked(hint, settings, now)
@@ -162,4 +163,27 @@ func (m *Manager) moveJobSlotLocked(j *job, hint AdmissionHint, settings Profile
 		m.ensurePoolLocked(hint.PoolKey, settings, now).active++
 	}
 	return true
+}
+
+// CallOn waits until the job may call a connection other than the one it was
+// admitted on, and moves the job's occupancy there. done moves it back, waiting
+// for room again, so the job's own limits keep holding.
+func (h *JobHandle) CallOn(ctx context.Context, hint AdmissionHint) (done func() error, err error) {
+	j := h.ref()
+	if j == nil || j.m == nil {
+		return func() error { return nil }, nil
+	}
+	release, err := j.m.acquireCallSlot(ctx, j, hint)
+	if err != nil {
+		return nil, err
+	}
+	return func() error {
+		release()
+		back, err := j.m.acquireCallSlot(ctx, j, j.home)
+		if err != nil {
+			return err
+		}
+		back()
+		return nil
+	}, nil
 }

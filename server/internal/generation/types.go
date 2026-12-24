@@ -385,9 +385,10 @@ type RetractPayload struct {
 
 // ThrottledPayload is the throttled event payload.
 type ThrottledPayload struct {
-	Attempt    int   `json:"attempt"`
-	RetryAfter int64 `json:"retry_after"`
-	Network    bool  `json:"network"`
+	JobID      string `json:"job_id,omitempty"` // lets a client follow a job that has not started
+	Attempt    int    `json:"attempt"`
+	RetryAfter int64  `json:"retry_after"`
+	Network    bool   `json:"network"`
 }
 
 // ArtifactPayload is the artifact event payload.

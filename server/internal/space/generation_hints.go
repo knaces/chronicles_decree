@@ -31,7 +31,7 @@ func composeAdmissionHint(providers *provider.Manager, imageSettings imageSettin
 			if err != nil {
 				return generation.AdmissionHint{}, err
 			}
-			return hintFromSnapshot(snapshot), nil
+			return generation.SnapshotHint(snapshot), nil
 		case generation.KindGuided:
 			mgr := getGuided()
 			if mgr == nil {
@@ -42,19 +42,6 @@ func composeAdmissionHint(providers *provider.Manager, imageSettings imageSettin
 			return generation.AdmissionHint{}, nil
 		}
 	}
-}
-
-func hintFromSnapshot(snapshot provider.ConnectionSnapshot) generation.AdmissionHint {
-	hint := generation.AdmissionHint{
-		PoolKey:        snapshot.ProviderIdentityKey,
-		MaxConcurrency: snapshot.MaxConcurrency,
-	}
-	if snapshot.ID != "" {
-		hint.ConnBucket = snapshot.ID
-	} else {
-		hint.ConnBucket = hint.PoolKey
-	}
-	return hint
 }
 
 // imageAdmissionConnectionID mirrors images effectiveConnectionID precedence:

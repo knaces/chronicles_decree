@@ -33,7 +33,7 @@
 | `stage` | stage id, state `start|done|remove|error`, error/code when applicable | stage lifecycle; every `start` ends in exactly one `done`, `remove`, or `error`; commit/stage terminal clears provisional text and reasoning |
 | `artifact` | kind + row (image row, guided result) | canonical artifact created/updated |
 | `snapshot` | job-local current state (stages, provisional text, reasoning map, committed rows, artifacts, last seq) | resume gap or terminal replay; client replaces job-local state; snapshots omit provisional text and reasoning for terminal stages and terminal jobs |
-| `throttled` | attempt, retry-after, network flag | retry attempt before first delta; may precede `start` |
+| `throttled` | job id, attempt, retry-after, network flag | retry attempt before first delta; may precede `start` |
 | `job_done` | job id, outcome | terminal: completed |
 | `cancelled` | job id | terminal: cancelled |
 | `error` | job id, error, code, details (e.g. `guided_invalid` raw tail; 422 mapping when pre-header/error envelope) | terminal: failed; without a preceding `start` nothing was written (a failed `send` left no message) |

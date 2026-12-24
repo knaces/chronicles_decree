@@ -263,7 +263,7 @@ describe('profile field defs', () => {
     expect(byPath.get('generation.api_slots')).toMatchObject({
       control: 'integer',
       integer: true,
-      min: 1,
+      min: 0,
     });
     expect(byPath.get('generation.adaptive.enabled')).toMatchObject({ control: 'boolean' });
     expect(byPath.get('image.cfg')).toMatchObject({ control: 'number', min: 0 });
@@ -527,7 +527,7 @@ describe('validateProfileTab', () => {
       baseline: {},
       draft: {
         generation: {
-          api_slots: 0,
+          api_slots: -1,
           connection_slots: 2.5,
           max_global_jobs: '4' as never,
           max_chat_jobs: 4,

@@ -658,14 +658,5 @@ func (m *Manager) ConnectionHint(ctx context.Context, ownerKind generation.Owner
 	if err != nil {
 		return generation.AdmissionHint{}, err
 	}
-	hint := generation.AdmissionHint{
-		PoolKey:        snapshot.ProviderIdentityKey,
-		MaxConcurrency: snapshot.MaxConcurrency,
-	}
-	if snapshot.ID != "" {
-		hint.ConnBucket = snapshot.ID
-	} else {
-		hint.ConnBucket = hint.PoolKey
-	}
-	return hint, nil
+return generation.SnapshotHint(snapshot), nil
 }

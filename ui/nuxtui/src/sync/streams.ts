@@ -107,6 +107,7 @@ const StageEventSchema = z.looseObject({
 });
 
 const ThrottledEventSchema = z.looseObject({
+  job_id: z.string().optional(),
   attempt: z.number().int(),
   retry_after: z.number().int(),
   network: z.boolean(),
@@ -227,6 +228,7 @@ export interface StagePayload {
 }
 
 export interface ThrottledPayload {
+  job_id?: string;
   attempt: number;
   retry_after: number;
   network: boolean;

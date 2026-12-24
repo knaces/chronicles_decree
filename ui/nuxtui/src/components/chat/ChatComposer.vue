@@ -563,7 +563,7 @@ const primarySizers = PRIMARY_SIZER_LABELS.map((label) => ({
 
 // Says why the wait is long while the server backs off from the provider.
 const providerWait = computed(() => {
-  const throttled = chat.providerWait;
+  const throttled = (chat.liveDocs ?? []).find((live) => live.throttled)?.throttled;
   if (!throttled) return null;
   const cause = throttled.network
     ? 'Could not reach the provider.'

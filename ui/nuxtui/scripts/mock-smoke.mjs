@@ -746,7 +746,7 @@ async function main() {
   check(
     'POST /profile/seeds/reimport restores unit defaults',
     seedsReimport.status === 200 &&
-      seedsReimport.body.values.generation.api_slots === 4 &&
+      seedsReimport.body.values.generation.api_slots === 0 &&
       seedsReimport.body.applied.includes('generation.api_slots') &&
       Array.isArray(seedsReimport.body.applied),
   );
@@ -2017,7 +2017,7 @@ async function main() {
   };
   await p5ExpectInvalid('p5 profile unknown leaf -> 400', { patch: { party: { bogus: 1 } } });
   await p5ExpectInvalid('p5 profile wrong type -> 400', { patch: { generation: { api_slots: 'six' } } });
-  await p5ExpectInvalid('p5 profile generation int min -> 400', { patch: { generation: { connection_slots: 0 } } });
+  await p5ExpectInvalid('p5 profile generation int min -> 400', { patch: { generation: { connection_slots: -1 } } });
   await p5ExpectInvalid('p5 profile adaptive bool type -> 400', { patch: { generation: { adaptive: { enabled: 'yes' } } } });
   await p5ExpectInvalid('p5 profile image int min -> 400', { patch: { image: { max_tokens: 0 } } });
   await p5ExpectInvalid('p5 profile image cfg exclusive min -> 400', { patch: { image: { cfg: 0 } } });
@@ -7254,7 +7254,7 @@ async function main() {
     'POST /profile/reset defaults preserve connections/secrets and clear ui-state',
     reset.status === 200 &&
       reset.body.revision > profileBeforeReset.body.revision &&
-      reset.body.values.generation.api_slots === 4 &&
+      reset.body.values.generation.api_slots === 0 &&
       reset.body.values.image.connection_id === '' &&
       typeof reset.body.catalog_hash === 'string',
   );

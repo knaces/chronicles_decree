@@ -132,7 +132,7 @@ func (m *Manager) admitAuxiliaryLocked(hint AdmissionHint, settings ProfileSetti
 		return auxLease{}, apperr.Busy("generation manager is closed")
 	}
 	rm := m.runningMetricsLocked()
-	if rm.count >= settings.APISlots {
+	if apiSlotsFull(rm.count, settings) {
 		return auxLease{}, apperr.Busy("no api slot headroom for an auxiliary call")
 	}
 	pool, busy := m.connectionHeadroomLocked(rm, hint, settings, m.nowMs())

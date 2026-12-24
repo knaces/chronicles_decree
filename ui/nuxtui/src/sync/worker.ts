@@ -830,6 +830,8 @@ async function executeStreamAction(
     let session: StreamSession | null = null;
     let task: JobTask | null = null;
     let jobId: string | null = row.jobId ?? null;
+    // A job seen only through back-off notices: mirrored, not yet adopted.
+    let waitingJobId: string | null = null;
     const deferred = createDeferred<JobTaskResult>();
     try {
       for await (const frame of conn.frames) {
@@ -877,12 +879,19 @@ async function executeStreamAction(
             return { result: terminalResult(terminal) };
           }
           if (event.event === 'throttled') {
-            // Pre-start retry notice (may precede `start`; no job id in payload).
-            await outboxCtx.setProviderWait?.({
-              attempt: event.attempt,
-              retryAfter: event.retry_after,
-              network: event.network,
-            });
+            // Pre-start retry notice: mirror the wait, but leave the row without
+            // a job id so a refusal still reads as an unsent message.
+            if (event.job_id && chatId) {
+              waitingJobId = event.job_id;
+              session ??= await StreamSession.open({
+                jobId: waitingJobId,
+                chatId,
+                operation: null,
+                kind: jobKindForActionType(actionType),
+                owner,
+              });
+              await session.apply(event, parsed.seq);
+            }
             if (parsed.seq !== null) await outboxCtx.setLastEventId(parsed.seq);
             continue;
           }
@@ -942,6 +951,10 @@ async function executeStreamAction(
     } finally {
       conn.abort();
       session?.dispose();
+      if (waitingJobId && jobId === null) {
+        await cleanupLiveForJob(waitingJobId);
+        await db.jobs.delete(waitingJobId);
+      }
       if (task && jobId && jobTasks.get(jobId) === task) jobTasks.delete(jobId);
     }
   } catch (err) {
