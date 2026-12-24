@@ -295,6 +295,14 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     options: FINAL_ROLE_OPTIONS,
   },
   {
+    path: 'prompting.scene.continue_instruction',
+    tab: 'defaults',
+    section: 'Scene prompt',
+    label: 'Continue instruction',
+    control: 'textarea',
+    help: 'Sent as your message when you continue a reply.',
+  },
+  {
     path: 'prompting.universe.reactions',
     tab: 'defaults',
     section: 'Universe prompt',

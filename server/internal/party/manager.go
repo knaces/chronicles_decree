@@ -46,6 +46,12 @@ func (m *Manager) publishParty(chatID string) {
 	chat.PublishChange(m.bus, scroll.Change{ChatID: chatID, Kind: scroll.ChangeParty})
 }
 
+// publishFlow announces flow state that no prompt renders, so prompt caches
+// stay valid.
+func (m *Manager) publishFlow(chatID string) {
+	chat.PublishChange(m.bus, scroll.Change{ChatID: chatID, Kind: scroll.ChangePartyFlow})
+}
+
 // acquireExisting opens an existing registered chat database without creating
 // one. The chat id is validated before the registration hook runs; a malformed
 // id fails validation, an unregistered chat fails with the hook's NotFound,
@@ -940,7 +946,7 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 	}
 	now := m.nowMs()
 	var out Party
-	werr := sess.DB.Write(ctx, func(tx storage.Tx) error {
+	put := func(tx storage.Tx) error {
 		lp, lerr := m.loadPartyTx(ctx, tx)
 		if lerr != nil {
 			return lerr
@@ -1051,6 +1057,12 @@ func (m *Manager) Put(ctx context.Context, chatID string, in PutInput) (Party, e
 			out.Members = append(out.Members, mp.Member)
 		}
 		return nil
+	}
+	werr := sess.DB.Write(ctx, func(tx storage.Tx) error {
+		if m.hooks.RefreshGreeting == nil {
+			return put(tx)
+		}
+		return m.hooks.RefreshGreeting(ctx, tx, func() error { return put(tx) })
 	})
 	sess.Release()
 	if werr != nil {

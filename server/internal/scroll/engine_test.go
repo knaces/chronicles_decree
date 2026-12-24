@@ -169,6 +169,89 @@ func assertOrder(t *testing.T, got []Block, want [][2]string) {
 	}
 }
 
+// Work that follows every reply (summary and compressed text for recent rows,
+// party flow state) must not cost the cached prefix.
+func TestDerivedTextChangeRebuildsOnlyWhenPlaced(t *testing.T) {
+	eng := newEngineForTest(newTestClock(), func() float64 { return 0.5 })
+	ctx := context.Background()
+	zero, compressed, verbatimShare := 0.0, 0.2, 0.3
+	conn := testConn(2000)
+	conn.Scroll = &ConnectionScroll{Budget: ScrollBudgetConfig{
+		Mode:   "advanced",
+		Shares: BudgetShares{Reserved: &zero, Verbatim: &verbatimShare, Compression: &compressed},
+	}}
+	win := Window{ChatID: "chat1", Profile: ProfileScene, ScopeID: "main", Main: Main{Kind: MainText, Text: "new"}}
+	snap := Snapshot{}
+	for i := 0; i < 12; i++ {
+		snap.Rows = append(snap.Rows, Row{
+			ID: "r" + string(rune('a'+i)), Position: i + 1, Role: "user",
+			Text: strings.Repeat("x", 100), CompressedText: "TINY",
+		})
+	}
+	src := &memSource{snap: snap}
+	pull := func() Payload {
+		t.Helper()
+		p, err := eng.Pull(ctx, src, PullRequest{Window: win, Connection: conn})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	pull()
+	entry := eng.entries[keyOf(t, win, snap, conn)]
+	if len(entry.derivedRowIDs) == 0 {
+		t.Fatal("fixture placed no compressed row")
+	}
+	placed, verbatim := "", snap.Rows[len(snap.Rows)-1].ID
+	for id := range entry.derivedRowIDs {
+		placed = id
+	}
+	for _, change := range []Change{
+		{Kind: ChangeSummary, RefID: verbatim}, {Kind: ChangeCompression, RefID: verbatim}, {Kind: ChangePartyFlow},
+	} {
+		change.ChatID = "chat1"
+		eng.ApplyChange(ctx, change)
+		if pull().Rebuilt {
+			t.Fatalf("%s for unplaced text rebuilt the entry", change.Kind)
+		}
+	}
+	for _, kind := range []ChangeKind{ChangeSummary, ChangeCompression} {
+		eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: kind, RefID: placed})
+		if !pull().Rebuilt {
+			t.Fatalf("%s for placed text kept the entry", kind)
+		}
+	}
+}
+
+// A reply reference that moves with the story only cuts volatile turns.
+func TestMainReferenceMovesWithoutRebuild(t *testing.T) {
+	eng := newEngineForTest(newTestClock(), func() float64 { return 0.5 })
+	ctx := context.Background()
+	src := &memSource{snap: richSnapshot()}
+	pull := func(id string) Payload {
+		t.Helper()
+		p, err := eng.Pull(ctx, src, PullRequest{Window: Window{
+			ChatID: "chat1", Profile: ProfilePartyPiggyback, ScopeID: "party:1",
+			Main: Main{Kind: MainTurnRefs, TurnIDs: []string{id}},
+		}, Connection: testConn(8192)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	first := pull("u6")
+	if len(first.Main) != 0 || first.Blocks[len(first.Blocks)-1].Source == SourceTransientTurn {
+		t.Fatalf("party request must end with its instructions: %v", blockSummaries(first.Blocks))
+	}
+	src.snap.Rows = append(src.snap.Rows, Row{ID: "u7", Position: 7, Role: "user", Text: "row7"})
+	if next := pull("u7"); next.Rebuilt || next.PrefixHash != first.PrefixHash {
+		t.Fatalf("moved reference rebuilt=%v", next.Rebuilt)
+	}
+	if early := pull("u1"); !early.Rebuilt {
+		t.Fatal("reference inside the built history must rebuild")
+	}
+}
+
 func TestProfileGoldenBlockOrder(t *testing.T) {
 	clock := newTestClock()
 	eng := newEngineForTest(clock, func() float64 { return 0.5 })
@@ -197,6 +280,8 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 		{string(SourceChatTurn), string(SectionVolatile)},
 		{string(SourceChatTurn), string(SectionVolatile)},
 	}
+	// Party and reaction calls close the history with the reply they answer.
+	mainWant := [2]string{string(SourceTransientTurn), string(SectionVolatile)}
 	extWant := [][2]string{{string(SourceExtensionState), string(SectionVolatile)}}
 	postWant := [][2]string{
 		{string(SourceCardPostInstruction), string(SectionVolatile)},
@@ -211,7 +296,7 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 		t.Fatalf("scene Pull: %v", err)
 	}
 	sceneWant := append(append(append(append(append([][2]string{}, staticWant...), scrollWant...),
-		[2]string{string(SourceActionWriter), string(SectionVolatile)}), volatileWant...), extWant...)
+		volatileWant...), [2]string{string(SourceActionWriter), string(SectionVolatile)}), extWant...)
 	sceneWant = append(append(sceneWant, postWant...), [2]string{string(SourceFinalInstruction), string(SectionVolatile)})
 	assertOrder(t, scene.Blocks, sceneWant)
 	if len(scene.Main) != 1 || scene.Main[0].Text != "new" || scene.Main[0].Role != "user" {
@@ -233,7 +318,7 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 	}
 	piggyWant := append(append(append(append(append(append([][2]string{}, staticWant...), scrollWant...),
 		[2]string{string(SourcePartyPrompt), string(SectionVolatile)}), // profile
-		[2]string{string(SourceActionWriter), string(SectionVolatile)}), volatileWant...), extWant...)
+		volatileWant...), mainWant, [2]string{string(SourceActionWriter), string(SectionVolatile)}), extWant...)
 	piggyWant = append(piggyWant,
 		[2]string{string(SourcePartyPrompt), string(SectionVolatile)}, // pre
 		[2]string{string(SourcePartyPrompt), string(SectionVolatile)}, // example
@@ -263,9 +348,9 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 		{string(SourceLorebookBaked), string(SectionStatic)},
 		{string(SourcePartyPrompt), string(SectionVolatile)}, // profile
 		{string(SourceCharacterInfo), string(SectionVolatile)},
-		{string(SourceActionWriter), string(SectionVolatile)},
 	}
-	shortWant = append(shortWant, shortTurns...)
+	shortWant = append(append(shortWant, shortTurns...), mainWant,
+		[2]string{string(SourceActionWriter), string(SectionVolatile)})
 	shortWant = append(shortWant, extWant...)
 	shortWant = append(shortWant,
 		[2]string{string(SourceCardPostInstruction), string(SectionVolatile)},
@@ -284,7 +369,7 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 	}
 	uWant := append(append(append(append(append([][2]string{}, staticWant...), scrollWant...),
 		[2]string{string(SourceCharacterInfo), string(SectionVolatile)}),
-		[2]string{string(SourceActionWriter), string(SectionVolatile)}), volatileWant...)
+		volatileWant...), mainWant, [2]string{string(SourceActionWriter), string(SectionVolatile)})
 	uWant = append(uWant, extWant...)
 	uWant = append(uWant,
 		[2]string{string(SourcePartyReaction), string(SectionVolatile)},
@@ -307,9 +392,9 @@ func TestProfileGoldenBlockOrder(t *testing.T) {
 	uShortWant := [][2]string{
 		{string(SourceLorebookBaked), string(SectionStatic)},
 		{string(SourceCharacterInfo), string(SectionVolatile)},
-		{string(SourceActionWriter), string(SectionVolatile)},
 	}
-	uShortWant = append(uShortWant, shortTurns...)
+	uShortWant = append(append(uShortWant, shortTurns...), mainWant,
+		[2]string{string(SourceActionWriter), string(SectionVolatile)})
 	uShortWant = append(uShortWant, extWant...)
 	uShortWant = append(uShortWant,
 		[2]string{string(SourcePartyReaction), string(SectionVolatile)},
@@ -993,7 +1078,7 @@ func TestApplyChangeInvalidationMapping(t *testing.T) {
 	kinds := []ChangeKind{
 		ChangeEdited, ChangeDeleted, ChangeReordered, ChangeSettings,
 		ChangeParty, ChangePromptbook, ChangeCharacter, ChangeProfile,
-		ChangeCard, ChangeScenario, ChangeConnection, ChangeCompression,
+		ChangeCard, ChangeScenario, ChangeConnection, ChangeCompression, ChangeSummary,
 	}
 	for _, kind := range kinds {
 		eng.RecordResponse(key, "resp-1")

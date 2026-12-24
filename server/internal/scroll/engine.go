@@ -68,6 +68,7 @@ type entryState struct {
 	groupsAtRebuild    int
 	turnsSinceRebuild  int
 	lastActivity       int64
+	derivedRowIDs      map[string]bool // rows placed as summary or compressed text
 
 	mainRef    Main
 	mainKey    string
@@ -586,7 +587,17 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 		return targetAll || entry.key.ChatID == change.ChatID
 	}
 	switch change.Kind {
-	case ChangeAppended:
+	case ChangeAppended, ChangePartyFlow:
+		return
+	case ChangeSummary, ChangeCompression:
+		// Derived text is an alternative for a row that may already be placed
+		// verbatim. Only an entry that placed the row's derived text is stale;
+		// any other entry picks the new text up at its next rebuild.
+		for _, entry := range e.entries {
+			if targets(entry) && (change.RefID == "" || entry.derivedRowIDs[change.RefID]) {
+				markDirty(entry)
+			}
+		}
 		return
 	case ChangeExtension:
 		// Extension state renders in the volatile tail from the live snapshot
@@ -689,11 +700,10 @@ func (e *ScrollEngine) pullEntry(
 		if entry.dirty {
 			needRebuild = true
 		}
-		// MainTurnRefs frontier reset.
-		curMain := req.Window.Main
-		if (normalizeMainKind(curMain.Kind) == MainTurnRefs ||
-			normalizeMainKind(entry.mainRef.Kind) == MainTurnRefs) &&
-			!sameMainRefs(curMain, entry.mainRef) {
+		// A referenced main strips history from its row on. The volatile turns
+		// are cut from the live rows on every pull, so only a frontier inside
+		// the built scroll section needs a rebuild.
+		if len(planMain.History) < entry.volatileStartIndex {
 			needRebuild = true
 		}
 		// Row list sanity and pending tokens.
@@ -1044,6 +1054,7 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.rowsAtRebuild = len(snap.Rows)
 	entry.volatileStartIndex = alloc.VolatileStartIndex
 	entry.volatileStartRowID = alloc.VolatileStartRowID
+	entry.derivedRowIDs = alloc.DerivedRowIDs
 	entry.groupsAtRebuild = len(GroupRows(snap.Rows, grouping))
 	entry.turnsSinceRebuild = 0
 	entry.lastActivity = activity
@@ -1578,12 +1589,9 @@ func (e *ScrollEngine) buildPayload(
 	prefix := entry.cacheablePrefixBlocks()
 	volatileTurns := buildVolatileTurnBlocks(entry, planMain, count)
 	transient := append([]Block(nil), entry.transientBlocks...)
-	if len(transient) == 0 {
-		// Rolling history break: the next turn only appends after it. Transient
-		// lore sits before the turns and changes per turn, so with any present
-		// the break would pay for a cache write that is never read.
-		volatileTurns = markCacheBreak(volatileTurns)
-	}
+	// Rolling history break: everything that changes per turn follows the
+	// turns, so the next turn only appends after it.
+	volatileTurns = markCacheBreak(volatileTurns)
 	action := buildActionWriter(snap, count)
 	cardPost, scenPost, pbPost := buildPostBlocks(snap, surface, count)
 	postInstructions := make([]Block, 0, len(cardPost)+len(scenPost))
@@ -1722,6 +1730,14 @@ func (e *ScrollEngine) buildPayload(
 		plan.TrimPrefix = len(prefix)
 	}
 
+	// A party or reaction call answers the reply it reacts to: that reply closes
+	// the history and the call's own instructions follow it, so the request
+	// never ends on an assistant message (which providers continue or reject).
+	mainInHistory := profileMainInHistory(profile)
+	if mainInHistory {
+		plan.Main = append([]Block(nil), planMain.Blocks...)
+	}
+
 	payload := BuildProfile(plan, ProfileOptions{
 		ChatID: key.ChatID, Identity: key.ProviderIdentity, Count: count,
 		Render: &renderRules,
@@ -1731,7 +1747,9 @@ func (e *ScrollEngine) buildPayload(
 	payload.Surface = surface
 	payload.Grouping = grouping
 	payload.ScopeID = key.ScopeID
-	payload.Main = append([]Block(nil), planMain.Blocks...)
+	if !mainInHistory {
+		payload.Main = append([]Block(nil), planMain.Blocks...)
+	}
 	payload.PrefixHash = entry.prefixHash
 	currentMainKey := req.Window.Main.Key()
 	payload.MainKey = currentMainKey

@@ -8,6 +8,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/macros"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
 )
@@ -423,8 +424,8 @@ func TestPromptSourceActionsDBDefaultAndNumericMapping(t *testing.T) {
 	if snap.Extensions != nil {
 		t.Fatalf("Extensions = %+v, want nil without callback", snap.Extensions)
 	}
-	if snap.Settings.UniverseDisplayName != "" || snap.Settings.UserDisplayName != "" {
-		t.Fatalf("display names = %q / %q, want empty", snap.Settings.UniverseDisplayName, snap.Settings.UserDisplayName)
+	if snap.Settings.UniverseDisplayName != "" || snap.Settings.UserDisplayName != macros.DefaultUserName {
+		t.Fatalf("display names = %q / %q, want empty and the default user", snap.Settings.UniverseDisplayName, snap.Settings.UserDisplayName)
 	}
 
 	good := mapPromptChatSettings(map[string]any{
@@ -550,13 +551,13 @@ func TestPromptSourceDisplayNameDerivation(t *testing.T) {
 			wantWorld:  "",
 		},
 		{
-			name: "explicit empty fallback",
+			name: "default name fallback",
 			roster: scroll.PartyRoster{Members: []scroll.PartyMember{
 				{ID: "user", CharacterID: "missing", IsUser: true},
 			}},
 			characters: map[string]scroll.CharacterSheet{"char1": {Name: "Sheet Name"}},
 			card:       &scroll.Card{},
-			wantUser:   "",
+			wantUser:   "User",
 			wantWorld:  "",
 		},
 		{
@@ -566,7 +567,7 @@ func TestPromptSourceDisplayNameDerivation(t *testing.T) {
 			}},
 			characters: map[string]scroll.CharacterSheet{"char1": {Name: "Sheet Name"}},
 			card:       &scroll.Card{Name: "Universe"},
-			wantUser:   "",
+			wantUser:   "User",
 			wantWorld:  "Universe",
 		},
 	}

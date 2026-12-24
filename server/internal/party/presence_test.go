@@ -55,7 +55,7 @@ func TestApplyPresencePersistsEnteringSticky(t *testing.T) {
 		t.Fatalf("normal member presence changed: %+v", after.Members[1])
 	}
 	changes := drainPartyChanges(ch)
-	if len(changes) != 1 || changes[0] != (scroll.Change{ChatID: "chat1", Kind: scroll.ChangeParty}) {
+	if len(changes) != 1 || changes[0] != (scroll.Change{ChatID: "chat1", Kind: scroll.ChangePartyFlow}) {
 		t.Fatalf("changes = %+v", changes)
 	}
 

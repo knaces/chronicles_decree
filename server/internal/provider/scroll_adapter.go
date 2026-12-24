@@ -7,6 +7,7 @@ import (
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/tokenizer"
+	vals "chronicles-decree/server/internal/values"
 )
 
 type scrollCounterAdapter struct {
@@ -37,6 +38,21 @@ func decodeConnectionScroll(raw map[string]any) (*scroll.ConnectionScroll, error
 	return &out, nil
 }
 
+// Output reserve of a connection with no reply cap: a window share, bounded.
+const (
+	defaultOutputReserveShare = 8
+	maxDefaultOutputReserve   = 2048
+)
+
+// outputReserve is the window space the prompt leaves for the reply: the
+// configured max_tokens, or a bounded share of the window when unset.
+func outputReserve(snap ConnectionSnapshot) int {
+	if limit, ok := vals.IntValue(snap.Options["max_tokens"]); ok && limit > 0 {
+		return limit
+	}
+	return min(snap.ContextSize/defaultOutputReserveShare, maxDefaultOutputReserve)
+}
+
 // ScrollConnectionSnapshot maps a resolved provider connection snapshot to the
 // scroll engine's connection view: identity (empty key -> unresolved), context
 // size, tokenizer counter (nil stays an untyped nil Tokenizer), and scroll
@@ -50,6 +66,7 @@ func ScrollConnectionSnapshot(snap ConnectionSnapshot, fallback *scroll.Connecti
 		ProviderIdentity: snap.ProviderIdentityKey,
 		IdentityResolved: strings.TrimSpace(snap.ProviderIdentityKey) != "",
 		ContextSize:      snap.ContextSize,
+		OutputReserve:    outputReserve(snap),
 	}
 	if snap.Counter != nil {
 		out.Tokenizer = scrollCounterAdapter{counter: snap.Counter}

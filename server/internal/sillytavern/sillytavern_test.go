@@ -607,6 +607,34 @@ func TestMacroMapping(t *testing.T) {
 	}
 }
 
+func TestLegacyMacrosExampleAndCharacterNote(t *testing.T) {
+	parsed := parseCard(t, mustJSON(t, map[string]any{
+		"name": "Mira", "description": "<BOT> guides <USER>.", "first_mes": "Hi <user>.",
+		"mes_example": "<START>\n{{user}}: a\n{{char}}: b\n<start>\n<USER>: c",
+		"extensions": map[string]any{
+			"depth_prompt": map[string]any{"prompt": "{{char}} stays calm.", "depth": 4, "role": "system"},
+			"fav":          true,
+		},
+	}), sillytavern.Options{})
+	data := parsed.Universe.Data
+	if got := data.Instructions[0].Instructions; got != "{{self}} guides {{user}}." {
+		t.Fatalf("description = %q", got)
+	}
+	if got := data.Scenarios[0].Greetings[0]; got != "Hi {{user}}." {
+		t.Fatalf("greeting = %q", got)
+	}
+	if want := "{{user}}: a\n{{self}}: b\n\n---\n\n{{user}}: c"; data.Example != want {
+		t.Fatalf("example = %q, want %q", data.Example, want)
+	}
+	note := data.PostInstructions[len(data.PostInstructions)-1]
+	if note.Name != "character_note" || note.Instructions != "{{self}} stays calm." || !note.DefaultToggle {
+		t.Fatalf("character note = %+v", note)
+	}
+	if !hasWarning(parsed.Warnings, "extensions other than depth_prompt not mapped") {
+		t.Fatalf("warnings = %v", parsed.Warnings)
+	}
+}
+
 func TestLoreKnobWarningsDedupe(t *testing.T) {
 	card := map[string]any{
 		"name": "Dedupe",

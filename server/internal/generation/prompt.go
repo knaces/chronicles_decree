@@ -111,32 +111,12 @@ func buildRenderRules(snap scroll.Snapshot, engine *regex.Engine, partyText, tar
 // universe, self, party, image_model, roster tokens). Blank values are omitted
 // so ExpandCommand leaves their tokens literal.
 func commandMacroValues(snap scroll.Snapshot, partyText string) map[string]string {
-	values := map[string]string{}
-	add := func(name, value string) {
-		if v := strings.TrimSpace(value); v != "" {
-			values[name] = v
-		}
-	}
 	universe := snapshotUniverse(snap)
-	add("user", snapshotUser(snap))
-	add("universe", universe)
-	add("self", universe)
-	add("party", partyText)
-	add("image_model", snap.ImageModel)
-
 	roster, hasUser := rosterNames(snap.Party)
-	if len(roster) > 0 {
-		add("allparty", strings.Join(roster, ", "))
-		others := roster
-		if hasUser {
-			others = roster[1:]
-		}
-		if len(others) > 0 {
-			add("allnotuser", strings.Join(others, ", "))
-			add("firstnotuser", others[0])
-		}
-	}
-	return values
+	return macros.Values(macros.Context{
+		User: snapshotUser(snap), Universe: universe, Self: universe,
+		Party: partyText, ImageModel: snap.ImageModel, Roster: roster, HasUser: hasUser,
+	})
 }
 
 func commandMacroExpander(snap scroll.Snapshot, partyText string) func(string) string {
@@ -232,13 +212,14 @@ func buildMemberInfo(snap scroll.Snapshot, members []party.Member, base string) 
 	for _, member := range members {
 		lines := make([]string, 0, 4)
 		if sheet, ok := characterSheet(snap, member); ok {
-			if name := memberDisplayName(snap, member); name != "" {
+			name := memberDisplayName(snap, member)
+			if name != "" {
 				lines = append(lines, "Name: "+name)
 			}
-			if desc := strings.TrimSpace(sheet.Description); desc != "" {
+			if desc := strings.TrimSpace(macros.ExpandSelf(sheet.Description, name)); desc != "" {
 				lines = append(lines, "Description: "+desc)
 			}
-			if pers := strings.TrimSpace(sheet.Personality); pers != "" {
+			if pers := strings.TrimSpace(macros.ExpandSelf(sheet.Personality, name)); pers != "" {
 				lines = append(lines, "Personality: "+pers)
 			}
 		}
@@ -266,7 +247,7 @@ func buildExample(snap scroll.Snapshot, members []party.Member, base string) str
 			continue
 		}
 		if name := memberDisplayName(snap, member); name != "" {
-			parts = append(parts, name+":\n"+example)
+			parts = append(parts, "Example of how "+name+" speaks and acts:\n"+macros.ExpandSelf(example, name))
 		} else {
 			parts = append(parts, example)
 		}

@@ -132,7 +132,7 @@ func TestInsertionFoundationCharacterVariants(t *testing.T) {
 		t.Fatalf("missing party preview %s: %v", memberScope, mapKeys(preview.PartyPrompts))
 	}
 	partyText := joinPreviewBlocks(partyPayload.Blocks)
-	for _, want := range []string{"Mira is a scout.", "MIRA PERSONALITY", "Mira:\nMIRA EXAMPLE"} {
+	for _, want := range []string{"Mira is a scout.", "MIRA PERSONALITY", "Example of how Mira speaks and acts:\nMIRA EXAMPLE"} {
 		if !strings.Contains(partyText, want) {
 			t.Fatalf("party preview missing %q:\n%s", want, partyText)
 		}

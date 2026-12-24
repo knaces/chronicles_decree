@@ -233,6 +233,7 @@ describe('DefaultsTab', () => {
       'prompting.scene.image_model',
       'prompting.scene.final_instruction',
       'prompting.scene.final_role',
+      'prompting.scene.continue_instruction',
       'prompting.universe.party_final',
       'prompting.universe.party_final_name',
       'prompting.universe.party_footer',

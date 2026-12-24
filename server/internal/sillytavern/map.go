@@ -100,15 +100,40 @@ func mapStringList(m jsonObject, key, label string, warn *warningLog) []string {
 	return out
 }
 
+// mapExtensions returns the card's character note (depth_prompt), the only
+// extension that carries prompt text, and warns about any other content.
+func mapExtensions(effective jsonObject, warn *warningLog) string {
+	raw, ok := effective["extensions"]
+	if !ok || !rawHasContent(raw) {
+		return ""
+	}
+	extensions, err := decodeJSONObject(raw, "extensions")
+	if err != nil {
+		warn.add("extensions is not an object; ignored")
+		return ""
+	}
+	note := ""
+	for key, value := range extensions {
+		if key == "depth_prompt" {
+			if depth, err := decodeJSONObject(value, key); err == nil {
+				note = mapMacros(cardString(depth, "prompt", warn), "{{self}}", warn)
+			}
+			continue
+		}
+		if rawHasContent(value) {
+			warn.add("extensions other than depth_prompt not mapped")
+		}
+	}
+	return note
+}
+
 func mapCard(effective jsonObject, source Source, target LorebookTarget, warn *warningLog) (Parsed, error) {
 	nameRaw, present, valid := stringField(effective, "name")
 	name := strings.TrimSpace(nameRaw)
 	if !present || !valid || name == "" {
 		return Parsed{}, apperr.Validation("SillyTavern card name is required", "name must be a non-blank string")
 	}
-	if raw, ok := effective["extensions"]; ok && rawHasContent(raw) {
-		warn.add("extensions not mapped")
-	}
+	characterNote := mapExtensions(effective, warn)
 	if source.Spec == "v3" {
 		if raw, ok := effective["creation_date"]; ok && rawHasContent(raw) {
 			warn.add("creation_date not mapped")
@@ -122,7 +147,7 @@ func mapCard(effective jsonObject, source Source, target LorebookTarget, warn *w
 	tags := mapTags(effective, warn)
 	data := universe.CardData{
 		Note:    cardString(effective, "creator_notes", warn),
-		Example: mapMacros(cardString(effective, "mes_example", warn), "{{self}}", warn),
+		Example: mapExample(cardString(effective, "mes_example", warn), warn),
 	}
 
 	description := cardString(effective, "description", warn)
@@ -148,6 +173,11 @@ func mapCard(effective jsonObject, source Source, target LorebookTarget, warn *w
 	if postHistory := mapMacros(cardString(effective, "post_history_instructions", warn), "{{self}}", warn); postHistory != "" {
 		data.PostInstructions = append(data.PostInstructions, universe.InstructionSet{
 			Name: "post_history", Instructions: postHistory, DefaultToggle: true,
+		})
+	}
+	if characterNote != "" {
+		data.PostInstructions = append(data.PostInstructions, universe.InstructionSet{
+			Name: "character_note", Instructions: characterNote, DefaultToggle: true,
 		})
 	}
 

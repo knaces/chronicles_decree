@@ -40,23 +40,6 @@ func (m Main) Key() string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// sameMainRefs reports whether two mains select the same committed rows and
-// kind. Text is excluded: a text-only main change recomposes without rebuild.
-func sameMainRefs(a, b Main) bool {
-	if normalizeMainKind(a.Kind) != normalizeMainKind(b.Kind) {
-		return false
-	}
-	if len(a.TurnIDs) != len(b.TurnIDs) {
-		return false
-	}
-	for i := range a.TurnIDs {
-		if a.TurnIDs[i] != b.TurnIDs[i] {
-			return false
-		}
-	}
-	return true
-}
-
 // MainBlock builds the one transient main block. role is the referenced row's
 // role: "user" for a new message or user boundary, "assistant" for a reply or
 // party reference. Empty text yields nil.

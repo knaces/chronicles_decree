@@ -53,5 +53,6 @@ func partyHooks(
 			return characterID, "", nil
 		},
 		ConnectionExists: connectionExistsHook(providers),
+		RefreshGreeting:  chatManager.RefreshGreetingTx,
 	}
 }

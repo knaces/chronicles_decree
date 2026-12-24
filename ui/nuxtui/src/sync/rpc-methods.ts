@@ -175,6 +175,9 @@ function reqBody(p: Params): unknown {
   return p.body;
 }
 
+/** Chat settings whose change rewrites or appends a greeting row on the server. */
+const GREETING_SETTING_KEYS = new Set(['greetings', 'greeting_index', 'universe_id', 'scenario']);
+
 function optRecord(p: Params, key: string): Record<string, unknown> | undefined {
   const value = p[key];
   if (value === undefined || value === null) return undefined;
@@ -942,6 +945,8 @@ const rpcMethodHandlers = {
           body: reqBody(p),
         });
         await putRecord('party', chatId, res.party);
+        // The server renames an opening greeting that is still the only row.
+        if ((await db.rows.where({ chatId }).count()) <= 1) await ctx.openChat(chatId);
         return res.party;
       },
       'chats.extensions.list': async (p, ctx) => {
@@ -970,12 +975,16 @@ const rpcMethodHandlers = {
       },
       'chats.settings.update': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
+        const body = reqBody(p) as { patch?: Record<string, unknown>; clear?: string[] };
         const res = await requestRoute<ChatSettingsResponse>('chats.settings.update', {
           params: { id: chatId },
-          body: reqBody(p),
+          body,
         });
         const chat = await db.chats.get(chatId);
         if (chat) await db.chats.put({ ...chat, settings: res.settings });
+        // These settings rewrite or append a greeting row server-side.
+        const keys = [...Object.keys(body.patch ?? {}), ...(body.clear ?? [])];
+        if (keys.some((key) => GREETING_SETTING_KEYS.has(key))) await ctx.openChat(chatId);
         return res.settings;
       },
       'chats.context.get': async (p, ctx) => {

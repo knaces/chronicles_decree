@@ -283,6 +283,18 @@ describe('UniverseEditor', () => {
     app.unmount();
   });
 
+  it('keeps the selected tab when a layout change remounts the editor', async () => {
+    harness.library.universes.list.mockResolvedValue([cardFixture({ id: 'u-tab' })]);
+    const first = mountEditor(UniverseEditor, context('u-tab'));
+    await settle();
+    await clickTab('Gallery');
+    first.app.unmount();
+    mountEditor(UniverseEditor, context('u-tab'));
+    await settle();
+    expect(query('[data-universe-tab="gallery"]').style.display).not.toBe('none');
+    expect(query('[data-universe-tab="overview"]').style.display).toBe('none');
+  });
+
   it('marks instruction sets with both flags off as not sent', async () => {
     const source = cardFixture();
     source.data!.instructions = [

@@ -52,7 +52,7 @@ func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 		t.Fatalf("ScrollConnectionSnapshot: %v", err)
 	}
 	if got.ID != "conn-1" || got.ProviderIdentity != "identity-key" || !got.IdentityResolved ||
-		got.ContextSize != 32768 {
+		got.ContextSize != 32768 || got.OutputReserve != 2048 {
 		t.Fatalf("mapped snapshot = %+v", got)
 	}
 	if got.Tokenizer == nil {
@@ -70,6 +70,12 @@ func TestScrollConnectionSnapshotFallbackAndMapping(t *testing.T) {
 	got.Scroll.Budget.Mode = "advanced"
 	if fallback.Budget.Mode != "simple" {
 		t.Fatalf("mutating result mutated fallback: %+v", fallback)
+	}
+
+	capped := snap
+	capped.Options = map[string]any{"max_tokens": 700}
+	if out, err := provider.ScrollConnectionSnapshot(capped, fallback); err != nil || out.OutputReserve != 700 {
+		t.Fatalf("max_tokens reserve = %d err=%v", out.OutputReserve, err)
 	}
 
 	// Empty block behaves like absent and copies the fallback.

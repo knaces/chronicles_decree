@@ -118,6 +118,9 @@ func resolvePromptbookEntries(snap Snapshot) []PromptbookEntry {
 	return out
 }
 
+// cardExampleHeader keeps the example from reading as an established event.
+const cardExampleHeader = "# Example of the expected style (not part of the story)\n\n"
+
 func cardSelf(snap Snapshot) string {
 	if snap.Card == nil {
 		return ""
@@ -155,7 +158,7 @@ func buildStaticBeforeLore(snap Snapshot, surface promptscope.Surface, count fun
 		}
 		example := strings.TrimSpace(macros.ExpandSelf(snap.Card.Example, self))
 		if example != "" {
-			out = addStaticBlock(out, SectionStatic, SourceCardExample, "example", "system", example, nil, count)
+			out = addStaticBlock(out, SectionStatic, SourceCardExample, "example", "system", cardExampleHeader+example, nil, count)
 		}
 	}
 
@@ -840,6 +843,17 @@ func universeProfileBlocks(snap Snapshot, surface promptscope.Surface, count fun
 func profileIncludesStaticPrefix(profile ProfileKind) bool {
 	switch profile.Normalized() {
 	case ProfileScene, ProfilePartyPiggyback, ProfileUniverseParty:
+		return true
+	default:
+		return false
+	}
+}
+
+// profileMainInHistory reports whether the main message closes the history
+// (party and reaction calls answer a committed reply) instead of the request.
+func profileMainInHistory(profile ProfileKind) bool {
+	switch profile.Normalized() {
+	case ProfilePartyPiggyback, ProfilePartyShort, ProfileUniverseParty, ProfileUniverseShort:
 		return true
 	default:
 		return false

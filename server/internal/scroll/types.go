@@ -344,6 +344,9 @@ type Snapshot struct {
 	// FinalInstruction/FinalRole are the profile final anchor (scene profile).
 	FinalInstruction string `json:"final_instruction,omitempty"`
 	FinalRole        string `json:"final_role,omitempty"`
+	// ContinueInstruction is the user message that asks for more when the
+	// newest message is already a reply.
+	ContinueInstruction string `json:"continue_instruction,omitempty"`
 	// PartyPrompts/UniversePrompts/ImagePrompts supply profile surface pieces.
 	PartyPrompts    PartyPrompts    `json:"party_prompts,omitempty"`
 	UniversePrompts UniversePrompts `json:"universe_prompts,omitempty"`
@@ -433,6 +436,7 @@ type ConnectionSnapshot struct {
 	ProviderIdentity string // base URL + secret account + model + cache-affecting option variant
 	IdentityResolved bool
 	ContextSize      int
+	OutputReserve    int // window tokens kept free for the reply
 	Tokenizer        Tokenizer
 	Scroll           *ConnectionScroll
 }
@@ -597,7 +601,11 @@ const (
 	ChangeScenario    ChangeKind = "scenario"
 	ChangeConnection  ChangeKind = "connection"
 	ChangeCompression ChangeKind = "compression"
-	ChangeExtension   ChangeKind = "extension"
+	ChangeSummary     ChangeKind = "summary"
+	// ChangePartyFlow is party flow state (presence, last spoke, toggles) that
+	// no prompt block renders.
+	ChangePartyFlow ChangeKind = "party_flow"
+	ChangeExtension ChangeKind = "extension"
 )
 
 // ChangeAction describes a lorebook mutation (ChangeLorebook only).

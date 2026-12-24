@@ -46,7 +46,7 @@ func TestSetPresent(t *testing.T) {
 		t.Fatalf("member after SetPresent = %+v", m)
 	}
 	changes := drainPartyChanges(ch)
-	if len(changes) != 1 || changes[0] != (scroll.Change{ChatID: "chat1", Kind: scroll.ChangeParty}) {
+	if len(changes) != 1 || changes[0] != (scroll.Change{ChatID: "chat1", Kind: scroll.ChangePartyFlow}) {
 		t.Fatalf("changes = %+v", changes)
 	}
 
@@ -98,7 +98,7 @@ func TestRecordLastSpoke(t *testing.T) {
 		t.Fatalf("member after RecordLastSpoke = %+v", after.Members[0])
 	}
 	changes := drainPartyChanges(ch)
-	if len(changes) != 1 || changes[0].Kind != scroll.ChangeParty || changes[0].ChatID != "chat1" {
+	if len(changes) != 1 || changes[0].Kind != scroll.ChangePartyFlow || changes[0].ChatID != "chat1" {
 		t.Fatalf("changes = %+v", changes)
 	}
 
@@ -160,7 +160,7 @@ func TestSetToggleState(t *testing.T) {
 		t.Fatalf("member after SetToggleState = %+v", m)
 	}
 	changes := drainPartyChanges(ch)
-	if len(changes) != 1 || changes[0].Kind != scroll.ChangeParty {
+	if len(changes) != 1 || changes[0].Kind != scroll.ChangePartyFlow {
 		t.Fatalf("changes = %+v", changes)
 	}
 

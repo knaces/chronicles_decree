@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "9",
+  "version": "10",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -227,7 +227,8 @@
               "action_writer": { "type": "string" },
               "image_model": { "type": "string" },
               "final_instruction": { "type": "string" },
-              "final_role": { "type": "string", "enum": ["system", "user", "assistant"] }
+              "final_role": { "type": "string", "enum": ["system", "user", "assistant"] },
+              "continue_instruction": { "type": "string" }
             }
           },
           "party": {
@@ -408,7 +409,9 @@ LOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer
 </preplan>
 CRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.
 >>>,
-        "final_role": "system"
+        "final_role": "system",
+        // Sent as the newest user message by Continue.
+        "continue_instruction": "[Continue the scene from where the last message ends. Do not repeat or summarize what is already written.]"
       },
       "party": {
         "single": <<<It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a <turn> block using their exact name:

@@ -797,7 +797,7 @@ func TestRendering(t *testing.T) {
 		{Home: lore.HomeCharacter, ID: "9", Priority: 1000, Name: "scar", Character: "Mira", Description: "Char lore"},
 	}
 	got := lore.RenderBaked(entries)
-	want := "# References\n\n## G1\n\n[G1,R2]\nChat lore high\n\n[G1,R3]\nChat lore A\n\n[G1,R4]\nChat lore C\n\n## G2\n\n[G2,R1]\nUniverse lore\n\n## G5\n\n[G5,R9]\nMira / scar:\nChar lore"
+	want := "# References\n\n## G1\n\n[G1,R2]\nChat lore high\n\n[G1,R3]\nChat lore A\n\n[G1,R4]\nChat lore C\n\n## G2\n\n[G2,R1]\nUniverse lore\n\n## G5\n\nMira / scar:\nChar lore"
 	if got != want {
 		t.Fatalf("RenderBaked:\n%s\nwant:\n%s", got, want)
 	}

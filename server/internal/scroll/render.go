@@ -78,18 +78,28 @@ func applyFinalRoleBlocks(blocks []Block, role string) []Block {
 	// volatile tail content, not instruction blocks. Skip them so the trailing
 	// instruction role rewrite still reaches the final instruction when a main
 	// exists; any other non-instruction tail still stops the rewrite.
+	//
+	// A closing system instruction with no main after it is the request itself
+	// (party and reaction calls), so it is sent as the user: a request ending
+	// on system text after a reply reads as a reply to continue.
+	role = strings.TrimSpace(role)
+	closing := true
 	for i := len(blocks) - 1; i >= 0; i-- {
 		if strings.TrimSpace(blocks[i].Text) == "" {
 			continue
 		}
 		if blocks[i].Source == SourceTransientTurn {
+			closing = false
 			continue
 		}
 		if !isInstructionSource(blocks[i].Source) {
 			return blocks
 		}
 		out := append([]Block(nil), blocks...)
-		out[i].Role = strings.TrimSpace(role)
+		if closing && role == "system" {
+			role = "user"
+		}
+		out[i].Role = role
 		return out
 	}
 	return blocks

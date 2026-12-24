@@ -54,3 +54,43 @@ func TestGreetingRowsExpandMacros(t *testing.T) {
 	}
 	check("scenario swap", "Morning, Aria.")
 }
+
+func TestRefreshGreetingFollowsRosterUntilTheStoryStarts(t *testing.T) {
+	ctx := context.Background()
+	env := newChatEnv(t)
+	name := ""
+	env.mgr.hooks.GreetingRoster = func(context.Context, storage.Tx) (scroll.PartyRoster, error) {
+		return scroll.PartyRoster{Members: []scroll.PartyMember{{ID: "user", Name: name, IsUser: true}}}, nil
+	}
+	env.addUniverse("u1", "Mira", UniverseScenario{Name: "s", Greetings: []string{"Hello, {{user}}."}})
+	chat := env.createChat(CreateInput{Name: "G", UniverseID: "u1", Scenario: "s"})
+	rename := func(next, want string) {
+		t.Helper()
+		sess, err := env.mgr.acquireExisting(ctx, chat.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = sess.DB.Write(ctx, func(tx storage.Tx) error {
+			return env.mgr.RefreshGreetingTx(ctx, tx, func() error { name = next; return nil })
+		})
+		sess.Release()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := env.rows(chat.ID)[0].Text; got != want {
+			t.Fatalf("greeting = %q, want %q", got, want)
+		}
+	}
+	rename("Aria", "Hello, Aria.")
+	row := env.rows(chat.ID)[0]
+	if _, err := env.mgr.EditRow(ctx, chat.ID, row.ID, row.Revision, "Edited for Aria."); err != nil {
+		t.Fatal(err)
+	}
+	rename("Bram", "Edited for Aria.")
+	row = env.rows(chat.ID)[0]
+	if _, err := env.mgr.EditRow(ctx, chat.ID, row.ID, row.Revision, "Hello, Bram."); err != nil {
+		t.Fatal(err)
+	}
+	env.appendRow(chat.ID, RowInput{Role: "user", Text: "hi"})
+	rename("Cole", "Hello, Bram.")
+}

@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -931,8 +932,8 @@ func (m *Manager) dropChatOverlay(chatID string) {
 }
 
 // FlushSelections synchronously flushes pending candidate selections for one
-// chat through its session lock. Stale selections (row missing or revision
-// changed) are dropped without error.
+// chat through its session lock. Stale selections (row missing or text
+// edited) are dropped without error.
 func (m *Manager) FlushSelections(ctx context.Context, chatID string) error {
 	sess, err := m.acquireExisting(ctx, chatID)
 	if err != nil {
@@ -982,6 +983,7 @@ type flushPlan struct {
 	rowID             string
 	rowRevision       int64
 	text              string
+	candidates        []string
 	hasText           bool
 	rowMissing        bool
 	hasRevisionUpdate bool
@@ -992,7 +994,7 @@ type flushPlan struct {
 // flushDirtyWithSession flushes every dirty stage of one chat inside the
 // caller's session lock. Plans are copied under m.mu, the transaction runs
 // without m.mu, and post-commit stage state is applied under m.mu. Selections
-// are written with revision CAS; stale selections (row missing/changed) are
+// are written with revision CAS; stale selections (row missing/text edited) are
 // dropped. It returns the committed change notifications and NEVER publishes;
 // callers hold sess across the flush and must release it before publishing
 // (use releaseAndPublish/publishChanges). No-op flushes return nil changes.
@@ -1011,7 +1013,7 @@ func (m *Manager) flushDirtyWithSession(ctx context.Context, sess *Session, chat
 		if !st.dirty || st.rowID == "" {
 			continue
 		}
-		p := flushPlan{st: st, rowID: st.rowID, rowRevision: st.rowRevision}
+		p := flushPlan{st: st, rowID: st.rowID, rowRevision: st.rowRevision, candidates: slices.Clone(st.candidates)}
 		if st.selected >= 0 && st.selected < len(st.candidates) {
 			p.text = st.candidates[st.selected]
 			p.hasText = true
@@ -1040,8 +1042,10 @@ func (m *Manager) flushDirtyWithSession(ctx context.Context, sess *Session, chat
 				}
 				return gerr
 			}
-			if current.Revision != p.rowRevision {
-				// Stale selection flush is dropped.
+			// The row also changes revision when its summary, compressed text,
+			// or position changes, so a selection is stale only when the text
+			// is no longer one of the stage's candidates.
+			if current.Revision != p.rowRevision && !slices.Contains(p.candidates, current.Text) {
 				p.hasRevisionUpdate = true
 				p.newRevision = current.Revision
 				continue
@@ -1049,7 +1053,7 @@ func (m *Manager) flushDirtyWithSession(ctx context.Context, sess *Session, chat
 			if !p.hasText {
 				continue
 			}
-			updated, eerr := m.editRowTx(ctx, tx, p.rowID, p.rowRevision, p.text, now)
+			updated, eerr := m.editRowTx(ctx, tx, p.rowID, current.Revision, p.text, now)
 			if eerr != nil {
 				if apperr.Is(eerr, apperr.CodeConflict) {
 					continue

@@ -211,7 +211,7 @@ func TestPartyPromptLayering(t *testing.T) {
 		!strings.Contains(pp.MemberInfo, "Personality: pers") {
 		t.Fatalf("member info = %q", pp.MemberInfo)
 	}
-	if !strings.Contains(pp.Example, "base-example") || !strings.Contains(pp.Example, "Roster Mira:\nexample line") {
+	if !strings.Contains(pp.Example, "base-example") || !strings.Contains(pp.Example, "Example of how Roster Mira speaks and acts:\nexample line") {
 		t.Fatalf("example = %q", pp.Example)
 	}
 

@@ -203,12 +203,19 @@ func TestRenderMessagesContract(t *testing.T) {
 		{Source: SourceActionWriter, Role: "system", Text: "rule"},
 		{Source: SourceUniversePrompt, Role: "user", Text: "instruct"},
 	}
-	final := RenderMessages(finalBlocks, RenderRules{FinalRole: "system"})
-	if len(final) != 2 {
+	withMain := append(append([]Block(nil), finalBlocks...), Block{Source: SourceTransientTurn, Role: "user", Text: "main"})
+	final := RenderMessages(withMain, RenderRules{FinalRole: "system"})
+	if len(final) != 3 {
 		t.Fatalf("final role messages = %d: %+v", len(final), final)
 	}
 	if final[1].Role != "system" || !strings.HasSuffix(final[1].Content, "rule\n\ninstruct") {
 		t.Fatalf("final role/merge = %+v", final)
+	}
+	// With no main after it, the instruction is the request and stays a user
+	// message.
+	closing := RenderMessages(finalBlocks, RenderRules{FinalRole: "system"})
+	if last := closing[len(closing)-1]; last.Role != "user" || last.Content != "instruct" {
+		t.Fatalf("closing instruction = %+v", closing)
 	}
 	def := RenderMessages(finalBlocks, RenderRules{})
 	if def[len(def)-1].Role != "user" {

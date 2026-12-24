@@ -17,6 +17,13 @@ package macros
 
 import "strings"
 
+// DefaultUserName is the user's display name until a persona is chosen.
+const DefaultUserName = "User"
+
+// NoCompanionName stands in for {{allnotuser}} while the user is alone, so
+// card prose still reads as a sentence.
+const NoCompanionName = "a companion"
+
 // Context is the runtime context available to the message render stage.
 // User is the profile display name; Universe, Self, Party, and ImageModel are
 // the active universe name, owning entity name, party member text, and image
@@ -127,52 +134,63 @@ func ExpandImageModel(text, model string) string {
 	return expandSingle(text, "image_model", model)
 }
 
-// runtimeValues builds the token map for runtime context expansion. Values
-// that are blank or unavailable are omitted so the token stays literal.
-func runtimeValues(user, universe, self, party, imageModel string, roster []string, hasUser bool) map[string]string {
-	values := rosterValues(roster, hasUser)
-	addTrimmed := func(name, value string) {
+// Values builds the token map for runtime context expansion. Values that are
+// blank or unavailable are omitted so the token stays literal.
+func Values(ctx Context) map[string]string {
+	values := rosterValues(ctx.User, ctx.Roster, ctx.HasUser)
+	add := func(name, value string) {
 		if v := strings.TrimSpace(value); v != "" {
 			values[name] = v
 		}
 	}
-	addTrimmed("user", user)
-	addTrimmed("universe", universe)
-	addTrimmed("self", self)
-	addTrimmed("party", party)
-	addTrimmed("image_model", imageModel)
+	add("user", ctx.User)
+	add("universe", ctx.Universe)
+	add("self", ctx.Self)
+	add("party", ctx.Party)
+	add("image_model", ctx.ImageModel)
 	return values
 }
 
 // rosterValues computes the roster-wide tokens:
 //
 //	{{allparty}}     every roster display name, including the user row
-//	{{allnotuser}}   every roster display name except the user row
+//	{{allnotuser}}   every roster display name except the user row, or
+//	                 NoCompanionName when nobody else is in the party
 //	{{firstnotuser}} the first display name except the user row
 //
 // hasUser reports that roster[0] is the user row, so allnotuser never drops an
-// NPC when the user row was deleted. Tokens are omitted (stay literal) when
-// there is no roster, or when there is no other member for allnotuser and
-// firstnotuser.
-func rosterValues(roster []string, hasUser bool) map[string]string {
+// NPC when the user row was deleted; an unnamed user row goes by user. Tokens
+// are omitted (stay literal) when there is no roster, and firstnotuser when
+// there is no other member: it names one specific attached character, so cards
+// can tell the model what a missing one means.
+func rosterValues(user string, roster []string, hasUser bool) map[string]string {
 	values := map[string]string{}
 	if len(roster) == 0 {
 		return values
 	}
-	if all := strings.Join(roster, ", "); strings.TrimSpace(all) != "" {
-		values["allparty"] = all
+	var all, others []string
+	for i, name := range roster {
+		isUser := i == 0 && hasUser
+		name = strings.TrimSpace(name)
+		if isUser && name == "" {
+			name = strings.TrimSpace(user)
+		}
+		if name == "" {
+			continue
+		}
+		all = append(all, name)
+		if !isUser {
+			others = append(others, name)
+		}
 	}
-	others := roster
-	if hasUser {
-		others = roster[1:]
+	if len(all) > 0 {
+		values["allparty"] = strings.Join(all, ", ")
 	}
 	if len(others) > 0 {
-		if rest := strings.Join(others, ", "); strings.TrimSpace(rest) != "" {
-			values["allnotuser"] = rest
-		}
-		if first := strings.TrimSpace(others[0]); first != "" {
-			values["firstnotuser"] = first
-		}
+		values["allnotuser"] = strings.Join(others, ", ")
+		values["firstnotuser"] = others[0]
+	} else {
+		values["allnotuser"] = NoCompanionName
 	}
 	return values
 }
@@ -187,7 +205,7 @@ func rosterValues(roster []string, hasUser bool) map[string]string {
 // Missing values stay literal. Other context tokens are left untouched so
 // callers keep their explicit expansion stage.
 func ExpandAll(text, user string, roster []string, hasUser bool) string {
-	values := rosterValues(roster, hasUser)
+	values := rosterValues(user, roster, hasUser)
 	if u := strings.TrimSpace(user); u != "" {
 		values["user"] = u
 	}
@@ -202,7 +220,7 @@ func ExpandAll(text, user string, roster []string, hasUser bool) string {
 // {{allparty}}, {{allnotuser}}, {{firstnotuser}}. Missing or blank values
 // leave the token literal.
 func Expand(text string, ctx Context) string {
-	values := runtimeValues(ctx.User, ctx.Universe, ctx.Self, ctx.Party, ctx.ImageModel, ctx.Roster, ctx.HasUser)
+	values := Values(ctx)
 	return expand(text, func(name string) (string, bool) {
 		value, ok := values[name]
 		return value, ok

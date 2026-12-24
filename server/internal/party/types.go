@@ -7,6 +7,8 @@ package party
 import (
 	"context"
 
+	"chronicles-decree/server/internal/storage"
+
 	"chronicles-decree/server/internal/promptscope"
 )
 
@@ -61,6 +63,9 @@ type Hooks struct {
 	// ConnectionExists reports whether a profile connection id exists. Nil
 	// skips connection validation.
 	ConnectionExists func(ctx context.Context, id string) (bool, error)
+	// RefreshGreeting runs apply inside the roster transaction and updates the
+	// names in an untouched opening greeting. Nil only runs apply.
+	RefreshGreeting func(ctx context.Context, tx storage.Tx, apply func() error) error
 }
 
 // User is the configured user/persona roster row.

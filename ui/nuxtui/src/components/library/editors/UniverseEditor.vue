@@ -53,6 +53,7 @@ import {
 import { entityDisplayName, isForeignConflict } from '@/shared/entities';
 import type { UniverseDraftValue } from './editor-helpers';
 import { useEditorDraft } from './use-editor-draft';
+import { useEditorTab } from './use-editor-tab';
 import { useUniverseDraftJson } from './use-draft-json';
 
 const props = defineProps<{ context?: SurfaceContext }>();
@@ -88,15 +89,8 @@ const tabs: SurfaceTab[] = [
   { id: 'gallery', label: 'Gallery' },
   { id: 'advanced', label: 'Advanced' },
 ];
-const activeTab = ref<UniverseTab>('overview');
-
-function onTab(id: string): void {
-  if ((TAB_IDS as readonly string[]).includes(id)) {
-    activeTab.value = id as UniverseTab;
-  }
-}
-
 const entityId = computed(() => editorEntityId(props.context));
+const { activeTab, onTab } = useEditorTab('universe', entityId, TAB_IDS);
 const entity = computed<Card | null>(() => {
   const id = entityId.value;
   if (!id) return null;

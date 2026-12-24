@@ -109,7 +109,7 @@ func (m *Manager) ExecuteData(ctx context.Context, cmd commands.DataCommand, inv
 			}
 			change = &scroll.Change{
 				ChatID:        chatID,
-				Kind:          scroll.ChangeEdited,
+				Kind:          scroll.ChangeSummary,
 				OldestTouched: rowID,
 				RefID:         rowID,
 			}

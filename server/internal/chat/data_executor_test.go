@@ -52,7 +52,7 @@ func TestExecuteDataSummaryUpdatesRowAndPublishes(t *testing.T) {
 		t.Fatalf("updated row = %+v", row)
 	}
 	changes := drainChanges(ch)
-	if len(changes) != 1 || changes[0].Kind != scroll.ChangeEdited ||
+	if len(changes) != 1 || changes[0].Kind != scroll.ChangeSummary ||
 		changes[0].ChatID != created.ID || changes[0].OldestTouched != target.ID ||
 		changes[0].RefID != target.ID {
 		t.Fatalf("changes = %+v", changes)
@@ -65,6 +65,35 @@ func TestExecuteDataSummaryUpdatesRowAndPublishes(t *testing.T) {
 		if ae.Message != "turn not found" {
 			t.Fatalf("missing row message = %q, want turn not found", ae.Message)
 		}
+	}
+}
+
+// The shipped preplan writes a summary onto every reply right after it commits;
+// earlier variants must stay selectable.
+func TestVariantSelectionSurvivesSummaryWrite(t *testing.T) {
+	env := newChatEnv(t)
+	ctx := context.Background()
+	created := env.createChat(CreateInput{Name: "Variants"})
+	row := env.appendRow(created.ID, RowInput{Role: "assistant", Text: "two", Meta: RowMeta{Phase: "reply"}})
+	if _, err := env.mgr.BindStageRow(ctx, created.ID, "main", row.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"one", "two"} {
+		if _, err := env.mgr.AddStageCandidate(ctx, created.ID, "main", text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := env.mgr.ExecuteData(ctx, summaryCmd(commands.RowSelector{TurnID: row.ID}, "s"), dataInvocation(created.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.mgr.SelectStageCandidate(ctx, created.ID, "main", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.mgr.FlushSelections(ctx, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := env.chatRowInDB(created.ID, row.ID); got.Text != "one" || got.Summary != "" {
+		t.Fatalf("selected row = %+v", got)
 	}
 }
 

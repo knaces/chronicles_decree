@@ -14,6 +14,7 @@ type historyAllocation struct {
 	Report             BudgetReport
 	VolatileStartIndex int
 	VolatileStartRowID string
+	DerivedRowIDs      map[string]bool
 	RecentRoundsUsed   int
 	HardInstruct       int
 	HardLore           int
@@ -284,8 +285,12 @@ func allocateHistory(
 		summaryText, summaryTokens = buildSummaryHead(summaryGroups, count, summaryBudget, allowCompressedSummary)
 	}
 
+	derived := map[string]bool{}
 	scrollBlocks := make([]Block, 0, len(summaryGroups)+len(middle)+len(verbatim)+1)
 	if summaryText != "" {
+		for _, row := range flattenRowGroups(summaryGroups) {
+			derived[row.ID] = true
+		}
 		scrollBlocks = append(scrollBlocks, Block{
 			Section: SectionScroll, Source: SourceSummaryHead, Name: "summary",
 			Role: "system", Text: summaryText, Tokens: summaryTokens,
@@ -294,6 +299,9 @@ func allocateHistory(
 	for _, group := range middle {
 		for _, row := range group {
 			text, compressed := middleRowText(row)
+			if compressed {
+				derived[row.ID] = true
+			}
 			tok := countText(count, text)
 			scrollBlocks = append(scrollBlocks, turnRowBlock(row, text, tok, SectionScroll, compressed))
 		}
@@ -313,6 +321,7 @@ func allocateHistory(
 
 	out.ScrollBlocks = scrollBlocks
 	out.VolatileBlocks = volatileBlocks
+	out.DerivedRowIDs = derived
 	out.SummaryText = summaryText
 	out.Report = report
 	out.HardInstruct = hardInstruct

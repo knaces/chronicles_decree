@@ -9,6 +9,7 @@ import (
 
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/lore"
+	"chronicles-decree/server/internal/macros"
 	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/storage"
@@ -31,6 +32,7 @@ type PromptProfileData struct {
 	ImageModel          string
 	FinalInstruction    string
 	FinalRole           string
+	ContinueInstruction string
 	PartyPrompts        scroll.PartyPrompts
 	UniversePrompts     scroll.UniversePrompts
 	ImagePrompts        scroll.ImagePrompts
@@ -180,6 +182,7 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 			ImageModel:          profileData.ImageModel,
 			FinalInstruction:    profileData.FinalInstruction,
 			FinalRole:           profileData.FinalRole,
+			ContinueInstruction: profileData.ContinueInstruction,
 			PartyPrompts:        profileData.PartyPrompts,
 			UniversePrompts:     profileData.UniversePrompts,
 			ImagePrompts:        profileData.ImagePrompts,
@@ -198,8 +201,8 @@ func (s *PromptSource) Snapshot(ctx context.Context, chatID string) (scroll.Snap
 }
 
 // promptUserDisplayName derives the user display name from the party roster's
-// user row, falling back to the user character sheet name and then to an
-// explicit empty string (no invented profile persona key).
+// user row, falling back to the user character sheet name and then to
+// macros.DefaultUserName, so {{user}} always names someone.
 func promptUserDisplayName(roster scroll.PartyRoster, characters map[string]scroll.CharacterSheet) string {
 	for _, member := range roster.Members {
 		if !member.IsUser {
@@ -208,14 +211,14 @@ func promptUserDisplayName(roster scroll.PartyRoster, characters map[string]scro
 		if name := strings.TrimSpace(member.Name); name != "" {
 			return name
 		}
-		if member.CharacterID != "" {
-			if sheet, ok := characters[member.CharacterID]; ok {
-				return strings.TrimSpace(sheet.Name)
+		if sheet, ok := characters[member.CharacterID]; ok {
+			if name := strings.TrimSpace(sheet.Name); name != "" {
+				return name
 			}
 		}
-		return ""
+		break
 	}
-	return ""
+	return macros.DefaultUserName
 }
 
 func mapChatLoreEntries(views []LoreEntryView) []lore.Entry {

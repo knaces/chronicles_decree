@@ -702,15 +702,13 @@ func (r *replyRun) runPrimaryStage(req chat.StageRunRequest, plan chat.StagePlan
 		Profile:  profile,
 		ScopeID:  promptscope.ScopeMain,
 	}
-	if req.Operation == "continue" {
-		win.Main = scroll.Main{Kind: scroll.MainContinue}
+	refID := firstNonEmptyString(req.BoundaryID, req.KeepThroughRowID, req.TailRowID)
+	if req.Operation == "continue" || refID == "" || !isUserMessage(snap.Rows, refID) {
+		// The newest message is a reply or greeting, so it stays in the history
+		// and the continue instruction asks for what comes next.
+		win.Main = scroll.Main{Kind: scroll.MainContinue, Text: snap.ContinueInstruction}
 	} else {
-		refID := firstNonEmptyString(req.BoundaryID, req.KeepThroughRowID, req.TailRowID)
-		if refID == "" {
-			win.Main = scroll.Main{Kind: scroll.MainContinue}
-		} else {
-			win.Main = scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: []string{refID}}
-		}
+		win.Main = scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: []string{refID}}
 	}
 	payload, err := r.m.scroll.Pull(r.ctx, snapshotSource{snap: snap}, scroll.PullRequest{Window: win, Connection: resolved.Scroll})
 	if err != nil {
@@ -749,6 +747,15 @@ func (r *replyRun) runPrimaryStage(req chat.StageRunRequest, plan chat.StagePlan
 		onOpen:              onOpen,
 		dropReservedOnAbort: true,
 	})
+}
+
+func isUserMessage(rows []scroll.Row, id string) bool {
+	for _, row := range rows {
+		if row.ID == id {
+			return row.Role == "user"
+		}
+	}
+	return false
 }
 
 // startPositions maps known stage names to their reserved positions for the

@@ -64,7 +64,7 @@ func (m *Manager) SetPresent(ctx context.Context, chatID, memberID string, prese
 		return werr
 	}
 	if changed {
-		m.publishParty(chatID)
+		m.publishFlow(chatID)
 	}
 	return nil
 }
@@ -113,7 +113,7 @@ func (m *Manager) RecordLastSpoke(ctx context.Context, chatID, memberID string, 
 		return werr
 	}
 	if changed {
-		m.publishParty(chatID)
+		m.publishFlow(chatID)
 	}
 	return nil
 }
@@ -173,7 +173,7 @@ func (m *Manager) SetToggleState(ctx context.Context, chatID, memberID, name str
 		return werr
 	}
 	if changed {
-		m.publishParty(chatID)
+		m.publishFlow(chatID)
 	}
 	return nil
 }
@@ -181,7 +181,7 @@ func (m *Manager) SetToggleState(ctx context.Context, chatID, memberID, name str
 // ApplyPresence persists the sticky presence entries of one Selection in a
 // single write transaction: every id mapped to true in sel.PresenceChanges is
 // set present (revision + 1, updated_at clock) when it is not already present.
-// False entries are ignored. One ChangeParty notification publishes after the
+// False entries are ignored. One ChangePartyFlow notification publishes after the
 // chat session is released; no-op applications publish nothing. Unknown ids
 // return not found (transaction rolls back); the fixed user row rejects with
 // validation.
@@ -246,7 +246,7 @@ func (m *Manager) ApplyPresence(ctx context.Context, chatID string, sel Selectio
 		return werr
 	}
 	if changed {
-		m.publishParty(chatID)
+		m.publishFlow(chatID)
 	}
 	return nil
 }

@@ -261,6 +261,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestPublishChangeDeliversScrollChange
 - TestPublishHappensAfterSessionRelease
 - TestReentrantChatSessionBlocksUntilContextEnd
+- TestRefreshGreetingFollowsRosterUntilTheStoryStarts
 - TestRegeneratePrimitives
 - TestRegenerateTargetValidationRemediation
 - TestRegisterSettingKeysExtendsSingleRegistry
@@ -296,6 +297,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestStoreCloseClosesHandlesAndIsIdempotent
 - TestStoreLazyOpenMigratesChatSchemaAndReusesHandle
 - TestStoredCompressionTurnsListsCompressedAndLeased
+- TestVariantSelectionSurvivesSummaryWrite
 - TestWriteCompressedCASAndPublish
 
 ## internal/commands
@@ -790,6 +792,7 @@ No test functions.
 - TestOnePassNonRecursive
 - TestRosterExpansion
 - TestStagedExpansionBoundaries
+- TestUnnamedUserRowGoesByUserName
 
 ## internal/media
 
@@ -993,6 +996,7 @@ No test functions.
 - TestChatLoreAppendOrderStable
 - TestCurrentTurnOverflowAndPendingDoubleCount
 - TestDeathTTLZeroAndEviction
+- TestDerivedTextChangeRebuildsOnlyWhenPlaced
 - TestDraftShares
 - TestDroppedSynthesizedEntryNames
 - TestEntryIsolationAcrossScopesAndProfiles
@@ -1007,6 +1011,7 @@ No test functions.
 - TestLoreAppendLifecycleAndOrder
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage
 - TestLoreTriggersOnMessageBeingSent
+- TestMainReferenceMovesWithoutRebuild
 - TestMarkCacheColdClearsChainAndForcesRebuild
 - TestNilExtensionsContributorOmitted
 - TestPartyScopesSharePromptCacheKeyIsolatedChains
@@ -1080,6 +1085,7 @@ No test functions.
 
 ## internal/sillytavern
 
+- TestLegacyMacrosExampleAndCharacterNote
 - TestLoreEntryMapping
 - TestLoreEntryUnrepresentableExtensionsAndKeyAliases
 - TestLoreKnobWarningsDedupe

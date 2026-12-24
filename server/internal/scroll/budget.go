@@ -108,23 +108,30 @@ func NormalizedBudgetPreset(preset string) string {
 	return "balanced"
 }
 
-// ResolveMCW resolves the effective max context window: chat max_tokens when
-// explicitly set, else connection context size. Missing/invalid values are
-// typed errors naming MCW; there is no hidden fallback.
+// ResolveMCW resolves the prompt's token limit: the context window (chat
+// max_tokens when explicitly set, else connection context size) less the
+// connection's output reserve, because the reply shares the window with the
+// prompt. A chat limit that already leaves the reserve free inside the
+// connection window is used as is. Missing/invalid values are typed errors
+// naming MCW; there is no hidden fallback.
 func ResolveMCW(settings ChatSettings, conn ConnectionSnapshot) (int, error) {
+	window := conn.ContextSize
 	if settings.MaxTokens != nil {
-		if *settings.MaxTokens <= 0 {
+		window = *settings.MaxTokens
+		if window <= 0 {
 			return 0, apperr.Validation(
-				fmt.Sprintf("context window (MCW) must be positive: chat max_tokens is %d", *settings.MaxTokens),
+				fmt.Sprintf("context window (MCW) must be positive: chat max_tokens is %d", window),
 				"mcw")
 		}
-		return *settings.MaxTokens, nil
+		if window+conn.OutputReserve <= conn.ContextSize {
+			return window, nil
+		}
 	}
-	if conn.ContextSize <= 0 {
+	if window <= 0 {
 		return 0, apperr.NotConfigured(
 			fmt.Sprintf("context window (MCW) is not configured: connection context size is %d", conn.ContextSize))
 	}
-	return conn.ContextSize, nil
+	return window - min(conn.OutputReserve, window/2), nil
 }
 
 // ResolveLoreSettings preserves effective profile values, including explicit

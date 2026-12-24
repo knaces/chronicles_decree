@@ -44,9 +44,19 @@ func RenderEntryText(e Entry) string {
 	return text
 }
 
+// renderTagLine returns the tag line that lets a later update name its entry.
+// A character entry has none: its "Character / Name:" heading already
+// identifies it, and its tag is a raw storage id.
+func renderTagLine(e Entry) string {
+	if strings.TrimSpace(e.Character) != "" {
+		return ""
+	}
+	return e.Tag() + "\n"
+}
+
 // RenderBaked renders the single consolidated references block: grouped under
 // "## G#" (G1..G5), entries ordered group -> priority -> id, each with its tag
-// line then rendered text. Empty when nothing triggered.
+// line (character entries: their heading) then rendered text. Empty when nothing triggered.
 func RenderBaked(entries []Entry) string {
 	if len(entries) == 0 {
 		return ""
@@ -62,8 +72,7 @@ func RenderBaked(entries []Entry) string {
 			b.WriteString(g)
 		}
 		b.WriteString("\n\n")
-		b.WriteString(e.Tag())
-		b.WriteString("\n")
+		b.WriteString(renderTagLine(e))
 		b.WriteString(RenderEntryText(e))
 	}
 	return b.String()
@@ -80,8 +89,7 @@ func RenderTransient(entries []Entry) string {
 	b.WriteString(TransientHeader)
 	for _, e := range ordered {
 		b.WriteString("\n\n")
-		b.WriteString(e.Tag())
-		b.WriteString("\n")
+		b.WriteString(renderTagLine(e))
 		b.WriteString(RenderEntryText(e))
 	}
 	return b.String()
@@ -90,9 +98,9 @@ func RenderTransient(entries []Entry) string {
 func renderAppendEntry(e Entry, updated bool) string {
 	text := RenderEntryText(e)
 	if updated {
-		return e.Tag() + "\n(Updated) " + text
+		text = "(Updated) " + text
 	}
-	return e.Tag() + "\n" + text
+	return renderTagLine(e) + text
 }
 
 // RenderAppend renders one living reference appended to the scroll block:

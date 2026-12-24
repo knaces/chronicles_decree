@@ -34,6 +34,7 @@
 
 ## Placement and rendering
 
+- An entry renders as its tag line (`[G1,R4]`) then its text, so an update can name the entry it replaces. Character entries carry no tag line: the `Character / Name:` heading identifies them, and their tag is a storage id.
 - Static/baked entries render once at rebuild (grouped references section, order group -> priority -> id); living entries append or update in scroll on later turns; transient entries render in the transient section every pull (order priority -> tag) and re-evaluate/reroll on regeneration.
 - Tags (`[G#,R#]`) identify entries; baked/appended entries never repeat in transient. Rendering uses effective text (compressed when present); trigger matching always uses the original description.
 - Surfaces: each entry declares which prompt surfaces it participates in (D-161); evaluation and budget state are per surface.

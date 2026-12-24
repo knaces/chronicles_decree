@@ -16,12 +16,34 @@ var nativeMacros = map[string]bool{
 	"allparty": true, "allnotuser": true, "firstnotuser": true, "image_model": true,
 }
 
+// legacyMacros are the angle-bracket names older cards still use.
+var legacyMacros = strings.NewReplacer(
+	"<USER>", "{{user}}", "<user>", "{{user}}",
+	"<BOT>", "{{char}}", "<bot>", "{{char}}",
+	"<CHAR>", "{{char}}", "<char>", "{{char}}",
+)
+
+// exampleStart matches the marker that separates example dialogues.
+var exampleStart = regexp.MustCompile(`(?i)\s*<START>\s*`)
+
+// mapExample maps the example dialogues and turns their <START> separators,
+// which only SillyTavern interprets, into plain dividers.
+func mapExample(text string, warn *warningLog) string {
+	var parts []string
+	for _, part := range exampleStart.Split(text, -1) {
+		if part = mapMacros(part, "{{self}}", warn); part != "" {
+			parts = append(parts, part)
+		}
+	}
+	return strings.Join(parts, "\n\n---\n\n")
+}
+
 // mapMacros rewrites SillyTavern macros to native ones: {{char}} becomes char,
-// {{original}} is removed (there is no overridden prompt to splice in), native
+// legacy <USER>/<BOT>/<CHAR> names map like their macro, {{original}} is removed (there is no overridden prompt to splice in), native
 // names are normalized to their canonical spelling, and every other macro
 // stays literal with a warning.
 func mapMacros(text, char string, warn *warningLog) string {
-	return strings.TrimSpace(macroPattern.ReplaceAllStringFunc(text, func(token string) string {
+	return strings.TrimSpace(macroPattern.ReplaceAllStringFunc(legacyMacros.Replace(text), func(token string) string {
 		inner := strings.TrimSpace(token[2 : len(token)-2])
 		name := strings.ToLower(inner)
 		switch {

@@ -146,9 +146,10 @@ func TestRosterExpansion(t *testing.T) {
 		t.Fatalf("no user row = %q, want %q", got, want)
 	}
 
-	// Only the user row: allparty expands, allnotuser/firstnotuser stay literal.
+	// Only the user row: allparty expands, allnotuser reads as a
+	// companion, firstnotuser stays literal.
 	got = macros.ExpandAll("{{allparty}}|{{allnotuser}}|{{firstnotuser}}", "Knace", []string{"Knace"}, true)
-	if want := "Knace|{{allnotuser}}|{{firstnotuser}}"; got != want {
+	if want := "Knace|a companion|{{firstnotuser}}"; got != want {
 		t.Fatalf("solo = %q, want %q", got, want)
 	}
 
@@ -181,7 +182,7 @@ func TestRosterExpansion(t *testing.T) {
 	ctx.Roster = []string{"Knace"}
 	ctx.HasUser = true
 	got = macros.Expand("{{allparty}} / {{allnotuser}} / {{firstnotuser}}", ctx)
-	if want := "Knace / {{allnotuser}} / {{firstnotuser}}"; got != want {
+	if want := "Knace / a companion / {{firstnotuser}}"; got != want {
 		t.Fatalf("Expand solo roster = %q, want %q", got, want)
 	}
 	ctx.Roster = nil
@@ -189,6 +190,15 @@ func TestRosterExpansion(t *testing.T) {
 	got = macros.Expand("{{allparty}} / {{allnotuser}} / {{firstnotuser}}", ctx)
 	if want := "{{allparty}} / {{allnotuser}} / {{firstnotuser}}"; got != want {
 		t.Fatalf("Expand empty roster = %q, want %q", got, want)
+	}
+}
+
+func TestUnnamedUserRowGoesByUserName(t *testing.T) {
+	got := macros.Expand("{{allparty}} / {{allnotuser}}", macros.Context{
+		User: macros.DefaultUserName, Roster: []string{"", "Mira"}, HasUser: true,
+	})
+	if got != "User, Mira / Mira" {
+		t.Fatalf("unnamed user = %q", got)
 	}
 }
 

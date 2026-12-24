@@ -151,15 +151,19 @@ func TestInternalSpaceNotifySubscriberInvalidationMapping(t *testing.T) {
 		return p.Rebuilt && p.PreviousResponseID == ""
 	}, "party rebuild")
 
-	// Compression write dirties entries and drops the response chain.
+	// Compressed text for a row placed verbatim keeps the entry: the prompt
+	// already holds the full text.
 	recordAndVerifyResponse(t, sp, key, "resp-compress", win, connSnap)
 	written, err := sp.Chat.WriteCompressed(ctx, created.ID, rowReply.ID, replyText, "compressed reply", "", "")
 	if err != nil || !written {
 		t.Fatalf("WriteCompressed = %v, %v", written, err)
 	}
-	_ = waitForPull(t, sp, win, connSnap, func(p scroll.Payload) bool {
-		return p.Rebuilt && p.PreviousResponseID == ""
-	}, "compression rebuild")
+	time.Sleep(30 * time.Millisecond)
+	afterCompress, err := sp.Scroll.Pull(ctx, sp.promptSource, scroll.PullRequest{Window: win, Connection: connSnap})
+	if err != nil || afterCompress.Rebuilt || afterCompress.PreviousResponseID != "resp-compress" {
+		t.Fatalf("compression write invalidated entry: rebuilt=%v prev=%q err=%v",
+			afterCompress.Rebuilt, afterCompress.PreviousResponseID, err)
+	}
 
 	// Chat delete maps to ForgetChat and removes the chat's entries.
 	if sp.Scroll.EntryCount() != 1 {
