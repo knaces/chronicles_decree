@@ -15,12 +15,12 @@ import (
 type UsageChatTotals struct {
 	ChatID string       `json:"chat_id"`
 	Name   string       `json:"name"`
-	Totals usage.Totals `json:"totals"`
+	Totals usage.UsageTotals `json:"totals"`
 }
 
 // UsageSummaryResponse compares usage across the profile's chats.
 type UsageSummaryResponse struct {
-	Totals usage.Totals      `json:"totals"`
+	Totals usage.UsageTotals      `json:"totals"`
 	Chats  []UsageChatTotals `json:"chats"`
 }
 
@@ -28,10 +28,10 @@ type UsageSummaryResponse struct {
 func RegisterUsageRoutes(reg *Registry, deps Deps) {
 	h := &handlers{deps: deps}
 
-	Register[NoRequest, usage.Overview](reg, http.MethodGet, "/chats/{id}/usage",
+	Register[NoRequest, usage.UsageOverview](reg, http.MethodGet, "/chats/{id}/usage",
 		"Get one chat's model call usage overview and calls", AccessSession, h.chatUsage)
 
-	Register[NoRequest, usage.Detail](reg, http.MethodGet, "/chats/{id}/usage/{call}",
+	Register[NoRequest, usage.UsageDetail](reg, http.MethodGet, "/chats/{id}/usage/{call}",
 		"Get one recorded model call with the request that was sent", AccessSession, h.chatUsageCall)
 
 	Register[NoRequest, UsageSummaryResponse](reg, http.MethodGet, "/usage",
@@ -49,32 +49,32 @@ func usageLedger(c *Call) (*usage.Ledger, error) {
 	return sp.Usage, nil
 }
 
-func (h *handlers) chatUsage(c *Call, _ NoRequest) (usage.Overview, error) {
+func (h *handlers) chatUsage(c *Call, _ NoRequest) (usage.UsageOverview, error) {
 	chatID, err := chatIDParam(c)
 	if err != nil {
-		return usage.Overview{}, err
+		return usage.UsageOverview{}, err
 	}
 	ledger, err := usageLedger(c)
 	if err != nil {
-		return usage.Overview{}, err
+		return usage.UsageOverview{}, err
 	}
 	if _, err := c.Space.Chat.Get(c.Context, chatID); err != nil {
-		return usage.Overview{}, err
+		return usage.UsageOverview{}, err
 	}
 	return ledger.Overview(c.Context, chatID)
 }
 
-func (h *handlers) chatUsageCall(c *Call, _ NoRequest) (usage.Detail, error) {
+func (h *handlers) chatUsageCall(c *Call, _ NoRequest) (usage.UsageDetail, error) {
 	chatID, err := chatIDParam(c)
 	if err != nil {
-		return usage.Detail{}, err
+		return usage.UsageDetail{}, err
 	}
 	ledger, err := usageLedger(c)
 	if err != nil {
-		return usage.Detail{}, err
+		return usage.UsageDetail{}, err
 	}
 	if _, err := c.Space.Chat.Get(c.Context, chatID); err != nil {
-		return usage.Detail{}, err
+		return usage.UsageDetail{}, err
 	}
 	return ledger.Detail(c.Context, chatID, c.Params["call"])
 }

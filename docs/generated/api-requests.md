@@ -2368,7 +2368,7 @@ Type: `ChatStateResponse`
 - Access: `session`
 - Summary: Get one chat's model call usage overview and calls
 - Request type: `NoRequest`
-- Response type: `usage.Overview`
+- Response type: `usage.UsageOverview`
 
 ### Request
 
@@ -2376,21 +2376,21 @@ No request body (`NoRequest`).
 
 ### Response
 
-Type: `usage.Overview`
+Type: `usage.UsageOverview`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
-| `by_model` | ByModel | `[]usage.Group` | yes | nested shape: usage.Group |
-| `by_purpose` | ByPurpose | `[]usage.Group` | yes | nested shape: usage.Group |
-| `calls` | Calls | `[]usage.Call` | yes | nested shape: usage.Call |
-| `totals` | Totals | `usage.Totals` | yes | nested shape: usage.Totals |
+| `by_model` | ByModel | `[]usage.UsageGroup` | yes | nested shape: usage.UsageGroup |
+| `by_purpose` | ByPurpose | `[]usage.UsageGroup` | yes | nested shape: usage.UsageGroup |
+| `calls` | Calls | `[]usage.UsageCall` | yes | nested shape: usage.UsageCall |
+| `totals` | Totals | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
 
 ## GET /chats/{id}/usage/{call}
 
 - Access: `session`
 - Summary: Get one recorded model call with the request that was sent
 - Request type: `NoRequest`
-- Response type: `usage.Detail`
+- Response type: `usage.UsageDetail`
 
 ### Request
 
@@ -2398,11 +2398,11 @@ No request body (`NoRequest`).
 
 ### Response
 
-Type: `usage.Detail`
+Type: `usage.UsageDetail`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
-| `call` | Call | `usage.Call` | yes | nested shape: usage.Call |
+| `call` | Call | `usage.UsageCall` | yes | nested shape: usage.UsageCall |
 | `request` | Request | `json.RawMessage` | no | - |
 
 ## POST /compression/claim
@@ -4246,7 +4246,7 @@ Type: `UsageSummaryResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `chats` | Chats | `[]UsageChatTotals` | yes | nested shape: UsageChatTotals |
-| `totals` | Totals | `usage.Totals` | yes | nested shape: usage.Totals |
+| `totals` | Totals | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
 
 ## Shapes
 
@@ -4782,7 +4782,7 @@ Nested struct shapes referenced by route request and response field tables.
 |---|---|---|---|---|
 | `chat_id` | ChatID | `string` | yes | - |
 | `name` | Name | `string` | yes | - |
-| `totals` | Totals | `usage.Totals` | yes | nested shape: usage.Totals |
+| `totals` | Totals | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
 
 ### backup.Backup
 
@@ -5370,7 +5370,7 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `note` | Note | `string` | no | - |
 | `post_instruction` | PostInstruction | `string` | no | - |
 
-### usage.Call
+### usage.UsageCall
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
@@ -5407,14 +5407,14 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `stage` | Stage | `string` | no | - |
 | `status` | Status | `string` | yes | - |
 
-### usage.Group
+### usage.UsageGroup
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `key` | Key | `string` | yes | - |
-| `totals` | Totals | `usage.Totals` | yes | nested shape: usage.Totals |
+| `totals` | Totals | `usage.UsageTotals` | yes | nested shape: usage.UsageTotals |
 
-### usage.Totals
+### usage.UsageTotals
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|

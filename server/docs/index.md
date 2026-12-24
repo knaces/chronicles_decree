@@ -8,6 +8,7 @@ Cross-cutting: [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md) | [gloss
 | [configuration.md](configuration.md) | Scope chain, owner per key, sparse merge, seeds/provenance |
 | [security.md](security.md) | Accounts, sessions, spaces, secrets, admin |
 | [providers.md](providers.md) | Protocol registry, transport, connections, tokenizer, models |
+| [usage.md](usage.md) | Per-call usage ledger, timing, cost, sent requests |
 | [prompting.md](prompting.md) | Prompt pipeline, contributors, scopes, profiles, macros/regex, main slot |
 | [prompting-cache.md](prompting-cache.md) | Scroll engine entries, profiles, scope IDs, prefix/prompt-cache keys, response chains |
 | [prompting-scroll.md](prompting-scroll.md) | Budgets, rebuilds, invalidation, compression, tokenizer |

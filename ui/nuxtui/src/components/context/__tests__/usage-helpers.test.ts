@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import type { UsageCall, UsageTotals } from '@/contracts/wire.generated';
+import { callSummary, callsCsv, sentMessages, totalsStats } from '../usage-helpers';
+
+const totals: UsageTotals = {
+  calls: 2,
+  errors: 0,
+  canceled: 0,
+  reported_calls: 1,
+  prompt_tokens: 1000,
+  completion_tokens: 100,
+  cache_read_tokens: 800,
+  cache_write_tokens: 0,
+  reasoning_tokens: 0,
+  cache_prompt_tokens: 1000,
+  est_prompt_tokens: 1900,
+  est_completion_tokens: 190,
+  cost_usd: 0,
+  cost_calls: 0,
+  est_cost_usd: 0.25,
+  priced_calls: 2,
+  duration_ms: 4000,
+  first_token_ms: 900,
+  first_token_calls: 2,
+};
+
+const call: UsageCall = {
+  id: 'u1',
+  created_at: 1_700_000_000_000,
+  purpose: 'reply',
+  connection_id: 'c',
+  connection: 'Main, fast',
+  model: 'm',
+  status: 'ok',
+  duration_ms: 3000,
+  first_token_ms: 1000,
+  reported: false,
+  cache_reported: false,
+  prompt_tokens: 0,
+  completion_tokens: 0,
+  cache_read_tokens: 0,
+  cache_write_tokens: 0,
+  reasoning_tokens: 0,
+  est_prompt_tokens: 500,
+  est_completion_tokens: 40,
+};
+
+const stat = (key: string, from: UsageTotals) => totalsStats(from).find((entry) => entry.key === key);
+
+describe('usage helpers', () => {
+  it('labels cost as estimate unless the provider reported it', () => {
+    expect(stat('cost', totals)).toMatchObject({ label: 'Cost (estimate)', value: '$0.250' });
+    expect(stat('cost', { ...totals, cost_calls: 1, cost_usd: 0.002 })?.label).toBe('Cost (provider)');
+    expect(stat('cache', totals)?.value).toBe('80.0%');
+    expect(stat('cache', { ...totals, cache_prompt_tokens: 0 })?.value).toBe('not reported');
+  });
+
+  it('marks locally counted tokens as estimated', () => {
+    expect(callSummary(call)).toContain('~500 in · ~40 out (estimated)');
+    expect(callSummary(call)).toContain('20.0 tok/s');
+  });
+
+  it('reads sent messages in both content shapes', () => {
+    expect(
+      sentMessages({
+        messages: [
+          { role: 'system', content: [{ type: 'text', text: 'rules', cache_control: {} }] },
+          { role: 'user', content: 'hi' },
+        ],
+      }),
+    ).toEqual([
+      { role: 'system', text: 'rules', cached: true },
+      { role: 'user', text: 'hi', cached: false },
+    ]);
+  });
+
+  it('writes one CSV line per call', () => {
+    const lines = callsCsv([call]).split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain('2023-11-14T22:13:20.000Z,reply,ok,m');
+  });
+});

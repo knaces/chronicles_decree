@@ -1572,7 +1572,7 @@ func TestGenerationE2EResponseIDCacheHints(t *testing.T) {
 // provider's counts, local estimates, and the body that was sent.
 func e2eAssertUsage(t *testing.T, f *e2eFixture, chatID, jobID string) {
 	t.Helper()
-	var overview usage.Overview
+	var overview usage.UsageOverview
 	overviewResp := f.h.jsonReq(t, f.client, http.MethodGet, "/chats/"+chatID+"/usage", nil)
 	overviewResp.expect(t, http.StatusOK)
 	overviewResp.decode(t, &overview)
@@ -1585,7 +1585,7 @@ func e2eAssertUsage(t *testing.T, f *e2eFixture, chatID, jobID string) {
 		call.EstCompletionTokens <= 0 || call.ResponseID != "resp-send-1" {
 		t.Fatalf("usage call = %+v", call)
 	}
-	var detail usage.Detail
+	var detail usage.UsageDetail
 	detailResp := f.h.jsonReq(t, f.client, http.MethodGet, "/chats/"+chatID+"/usage/"+call.ID, nil)
 	detailResp.expect(t, http.StatusOK)
 	detailResp.decode(t, &detail)

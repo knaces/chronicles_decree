@@ -2975,3 +2975,95 @@ export const UpdateAccountRequestStrictSchema = z.strictObject({
   username: z.string().nullable().optional(),
 });
 export type UpdateAccountRequestStrict = z.infer<typeof UpdateAccountRequestStrictSchema>;
+
+export const UsageCallSchema = z.looseObject({
+  cache_key: z.string().optional(),
+  cache_read_tokens: z.number().int(),
+  cache_reported: z.boolean(),
+  cache_write_tokens: z.number().int(),
+  completion_tokens: z.number().int(),
+  connection: z.string(),
+  connection_id: z.string(),
+  cost_usd: z.number().nullable().optional(),
+  created_at: z.number().int(),
+  duration_ms: z.number().int(),
+  error: z.string().optional(),
+  est_completion_tokens: z.number().int(),
+  est_cost_usd: z.number().nullable().optional(),
+  est_prompt_tokens: z.number().int(),
+  finish_reason: z.string().optional(),
+  first_token_ms: z.number().int().optional(),
+  id: z.string(),
+  job_id: z.string().optional(),
+  members: z.number().int().optional(),
+  model: z.string(),
+  operation: z.string().optional(),
+  prefix_hash: z.string().optional(),
+  prompt_tokens: z.number().int(),
+  purpose: z.string(),
+  raw_usage: z.unknown().optional(),
+  reasoning_tokens: z.number().int(),
+  reported: z.boolean(),
+  response_id: z.string().optional(),
+  served_model: z.string().optional(),
+  served_provider: z.string().optional(),
+  stage: z.string().optional(),
+  status: z.string(),
+});
+export type UsageCall = z.infer<typeof UsageCallSchema>;
+
+export const UsageTotalsSchema = z.looseObject({
+  cache_prompt_tokens: z.number().int(),
+  cache_read_tokens: z.number().int(),
+  cache_write_tokens: z.number().int(),
+  calls: z.number().int(),
+  canceled: z.number().int(),
+  completion_tokens: z.number().int(),
+  cost_calls: z.number().int(),
+  cost_usd: z.number(),
+  duration_ms: z.number().int(),
+  errors: z.number().int(),
+  est_completion_tokens: z.number().int(),
+  est_cost_usd: z.number(),
+  est_prompt_tokens: z.number().int(),
+  first_token_calls: z.number().int(),
+  first_token_ms: z.number().int(),
+  priced_calls: z.number().int(),
+  prompt_tokens: z.number().int(),
+  reasoning_tokens: z.number().int(),
+  reported_calls: z.number().int(),
+});
+export type UsageTotals = z.infer<typeof UsageTotalsSchema>;
+
+export const UsageChatTotalsSchema = z.looseObject({
+  chat_id: z.string(),
+  name: z.string(),
+  totals: UsageTotalsSchema,
+});
+export type UsageChatTotals = z.infer<typeof UsageChatTotalsSchema>;
+
+export const UsageDetailSchema = z.looseObject({
+  call: UsageCallSchema,
+  request: z.unknown().optional(),
+});
+export type UsageDetail = z.infer<typeof UsageDetailSchema>;
+
+export const UsageGroupSchema = z.looseObject({
+  key: z.string(),
+  totals: UsageTotalsSchema,
+});
+export type UsageGroup = z.infer<typeof UsageGroupSchema>;
+
+export const UsageOverviewSchema = z.looseObject({
+  by_model: z.array(UsageGroupSchema),
+  by_purpose: z.array(UsageGroupSchema),
+  calls: z.array(UsageCallSchema),
+  totals: UsageTotalsSchema,
+});
+export type UsageOverview = z.infer<typeof UsageOverviewSchema>;
+
+export const UsageSummaryResponseSchema = z.looseObject({
+  chats: z.array(UsageChatTotalsSchema),
+  totals: UsageTotalsSchema,
+});
+export type UsageSummaryResponse = z.infer<typeof UsageSummaryResponseSchema>;

@@ -19,6 +19,7 @@ import BudgetReport from '@/components/context/BudgetReport.vue';
 import ExtensionViewer from '@/components/context/ExtensionViewer.vue';
 import LoreActivationSummary from '@/components/context/LoreActivationSummary.vue';
 import MetaList from '@/components/context/MetaList.vue';
+import UsageSection from '@/components/context/UsageSection.vue';
 import {
   PAYLOAD_SURFACE_OPTIONS,
   buildPayloadRequest,
@@ -137,6 +138,8 @@ function loadPayload(): void {
     />
 
     <template v-else>
+      <UsageSection :key="chatId" :chat-id="chatId" />
+
       <!-- 1. Context inspector (read-only; explicit Refresh) -->
       <section
         data-context-inspector

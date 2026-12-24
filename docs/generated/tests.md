@@ -60,6 +60,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestStreamingErrors
 - TestStreamingTolerantSSE
 - TestUpstreamProviders
+- TestUsageWireRouterAndDeepSeekShapes
 
 ## internal/apperr
 

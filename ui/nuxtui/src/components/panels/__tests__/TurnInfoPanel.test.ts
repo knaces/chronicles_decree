@@ -12,6 +12,19 @@ const mocks = vi.hoisted(() => ({
   chat: null as any,
 }));
 
+vi.mock('@/stores/usage', () => ({
+  useUsageStore: () => ({
+    overviews: {},
+    details: {},
+    summary: null,
+    loading: false,
+    error: null,
+    loadChat: vi.fn(async () => undefined),
+    loadCall: vi.fn(async () => undefined),
+    loadSummary: vi.fn(async () => undefined),
+  }),
+}));
+
 vi.mock('@/stores', async () => {
   const { reactive: makeReactive } = await import('vue');
   mocks.chat = makeReactive({

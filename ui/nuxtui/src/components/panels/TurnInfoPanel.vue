@@ -21,6 +21,8 @@ import MetaList from '@/components/context/MetaList.vue';
 import { contextMetaRows } from '@/components/context/context-helpers';
 import { icons } from '@/design/icons';
 import { useChatStore } from '@/stores';
+import UsageCallList from '@/components/context/UsageCallList.vue';
+import { useUsageStore } from '@/stores/usage';
 import type { TurnVM } from '@/stores';
 import { formatUiErrorMeta } from '@/stores/helpers';
 import type { PromptContextResponse } from '@/contracts/wire.generated';
@@ -34,6 +36,7 @@ import {
 } from './turn-info-helpers';
 
 const props = defineProps<{ context?: SurfaceContext }>();
+const usage = useUsageStore();
 
 const chat = useChatStore();
 
@@ -76,6 +79,21 @@ const overviewRows = computed(() =>
 );
 const turnMissingTitle = computed(() =>
   turnOrdinal.value !== null ? `Turn ${turnOrdinal.value} is not available` : 'Turn is not available',
+);
+
+// --- Model calls that produced this turn's rows -----------------------------
+
+const turnCalls = computed(() => {
+  const jobs = new Set(turn.value?.rows.map((row) => row.meta?.job_id).filter(Boolean));
+  const calls = chatId.value ? (usage.overviews[chatId.value]?.calls ?? []) : [];
+  return calls.filter((call) => call.job_id && jobs.has(call.job_id));
+});
+watch(
+  [chatId, () => turn.value?.rows.map((row) => row.meta?.job_id).join()],
+  () => {
+    if (chatId.value) void usage.loadChat(chatId.value);
+  },
+  { immediate: true },
 );
 
 // --- Context preview (existing store action; no new server data) ------------
@@ -215,6 +233,11 @@ watch(
           <h3 class="m-0 text-compact font-semibold text-highlighted">Overview</h3>
           <MetaList :rows="overviewRows" />
         </section>
+
+      <section v-if="chatId && turnCalls.length > 0" data-turn-info-calls class="flex min-w-0 flex-col gap-2" aria-label="Model calls">
+        <h3 class="m-0 text-compact font-semibold text-highlighted">Model calls ({{ turnCalls.length }})</h3>
+        <UsageCallList :chat-id="chatId" :calls="turnCalls" />
+      </section>
 
         <section
           data-turn-info-rows

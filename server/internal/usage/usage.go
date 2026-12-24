@@ -29,7 +29,7 @@ const writeTimeout = 5 * time.Second
 
 // Call is one recorded provider call. Token counts are provider-reported
 // only when Reported is true; Est* fields are always counted locally.
-type Call struct {
+type UsageCall struct {
 	ID             string `json:"id"`
 	CreatedAt      int64  `json:"created_at"`
 	Purpose        string `json:"purpose"`
@@ -70,7 +70,7 @@ type Call struct {
 
 // Totals sums a set of calls. Provider token sums cover only the calls that
 // reported usage (ReportedCalls); estimates cover every call.
-type Totals struct {
+type UsageTotals struct {
 	Calls    int `json:"calls"`
 	Errors   int `json:"errors"`
 	Canceled int `json:"canceled"`
@@ -99,23 +99,23 @@ type Totals struct {
 }
 
 // Group is the totals of one purpose or model.
-type Group struct {
-	Key    string `json:"key"`
-	Totals Totals `json:"totals"`
+type UsageGroup struct {
+	Key    string      `json:"key"`
+	Totals UsageTotals `json:"totals"`
 }
 
 // Overview is one chat's usage: totals, breakdowns, and the newest calls
 // (newest first).
-type Overview struct {
-	Totals    Totals  `json:"totals"`
-	ByPurpose []Group `json:"by_purpose"`
-	ByModel   []Group `json:"by_model"`
-	Calls     []Call  `json:"calls"`
+type UsageOverview struct {
+	Totals    UsageTotals  `json:"totals"`
+	ByPurpose []UsageGroup `json:"by_purpose"`
+	ByModel   []UsageGroup `json:"by_model"`
+	Calls     []UsageCall  `json:"calls"`
 }
 
 // Detail is one call with its request body (empty once aged out).
-type Detail struct {
-	Call    Call            `json:"call"`
+type UsageDetail struct {
+	Call    UsageCall       `json:"call"`
 	Request json.RawMessage `json:"request,omitempty"`
 }
 
@@ -178,8 +178,8 @@ func (l *Ledger) record(ctx context.Context, report provider.CallReport) error {
 	})
 }
 
-func callFrom(r provider.CallReport) Call {
-	out := Call{
+func callFrom(r provider.CallReport) UsageCall {
+	out := UsageCall{
 		Purpose:             r.Tag.Purpose,
 		Operation:           r.Tag.Operation,
 		JobID:               r.Tag.JobID,
@@ -217,7 +217,7 @@ func callFrom(r provider.CallReport) Call {
 }
 
 // Add folds one call into the totals.
-func (t *Totals) Add(c Call) {
+func (t *UsageTotals) Add(c UsageCall) {
 	t.Calls++
 	switch c.Status {
 	case provider.CallError:
@@ -254,16 +254,16 @@ func (t *Totals) Add(c Call) {
 }
 
 // calls reads every recorded call of a chat, newest first.
-func (l *Ledger) calls(ctx context.Context, chatID string) ([]Call, error) {
+func (l *Ledger) calls(ctx context.Context, chatID string) ([]UsageCall, error) {
 	sess, err := chat.AcquireExisting(ctx, l.store, chatID)
 	if err != nil {
 		if apperr.Is(err, apperr.CodeNotFound) {
-			return []Call{}, nil
+			return []UsageCall{}, nil
 		}
 		return nil, err
 	}
 	defer sess.Release()
-	out := []Call{}
+	out := []UsageCall{}
 	err = sess.DB.Read(ctx, func(tx storage.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT record_json FROM llm_call ORDER BY created_at DESC, id DESC`)
 		if err != nil {
@@ -275,7 +275,7 @@ func (l *Ledger) calls(ctx context.Context, chatID string) ([]Call, error) {
 			if err := rows.Scan(&data); err != nil {
 				return err
 			}
-			var c Call
+			var c UsageCall
 			if err := json.Unmarshal([]byte(data), &c); err != nil {
 				return err
 			}
@@ -287,16 +287,16 @@ func (l *Ledger) calls(ctx context.Context, chatID string) ([]Call, error) {
 }
 
 // Overview summarizes one chat's calls.
-func (l *Ledger) Overview(ctx context.Context, chatID string) (Overview, error) {
+func (l *Ledger) Overview(ctx context.Context, chatID string) (UsageOverview, error) {
 	calls, err := l.calls(ctx, chatID)
 	if err != nil {
-		return Overview{}, err
+		return UsageOverview{}, err
 	}
-	out := Overview{Calls: calls}
-	purposes, models := map[string]*Totals{}, map[string]*Totals{}
-	add := func(m map[string]*Totals, key string, c Call) {
+	out := UsageOverview{Calls: calls}
+	purposes, models := map[string]*UsageTotals{}, map[string]*UsageTotals{}
+	add := func(m map[string]*UsageTotals, key string, c UsageCall) {
 		if m[key] == nil {
-			m[key] = &Totals{}
+			m[key] = &UsageTotals{}
 		}
 		m[key].Add(c)
 	}
@@ -312,19 +312,19 @@ func (l *Ledger) Overview(ctx context.Context, chatID string) (Overview, error) 
 	return out, nil
 }
 
-func groups(m map[string]*Totals) []Group {
-	out := make([]Group, 0, len(m))
+func groups(m map[string]*UsageTotals) []UsageGroup {
+	out := make([]UsageGroup, 0, len(m))
 	for key, t := range m {
-		out = append(out, Group{Key: key, Totals: *t})
+		out = append(out, UsageGroup{Key: key, Totals: *t})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
 }
 
 // Totals sums one chat's calls.
-func (l *Ledger) Totals(ctx context.Context, chatID string) (Totals, error) {
+func (l *Ledger) Totals(ctx context.Context, chatID string) (UsageTotals, error) {
 	calls, err := l.calls(ctx, chatID)
-	var out Totals
+	var out UsageTotals
 	for _, c := range calls {
 		out.Add(c)
 	}
@@ -332,10 +332,10 @@ func (l *Ledger) Totals(ctx context.Context, chatID string) (Totals, error) {
 }
 
 // Detail returns one call with its stored request body.
-func (l *Ledger) Detail(ctx context.Context, chatID, callID string) (Detail, error) {
+func (l *Ledger) Detail(ctx context.Context, chatID, callID string) (UsageDetail, error) {
 	sess, err := chat.AcquireExisting(ctx, l.store, chatID)
 	if err != nil {
-		return Detail{}, err
+		return UsageDetail{}, err
 	}
 	defer sess.Release()
 	var data, request string
@@ -344,14 +344,14 @@ func (l *Ledger) Detail(ctx context.Context, chatID, callID string) (Detail, err
 			Scan(&data, &request)
 	})
 	if errors.Is(err, storage.ErrNoRows) {
-		return Detail{}, apperr.NotFound("call not found")
+		return UsageDetail{}, apperr.NotFound("call not found")
 	}
 	if err != nil {
-		return Detail{}, err
+		return UsageDetail{}, err
 	}
-	var out Detail
+	var out UsageDetail
 	if err := json.Unmarshal([]byte(data), &out.Call); err != nil {
-		return Detail{}, err
+		return UsageDetail{}, err
 	}
 	if request != "" {
 		out.Request = json.RawMessage(request)
@@ -360,7 +360,7 @@ func (l *Ledger) Detail(ctx context.Context, chatID, callID string) (Detail, err
 }
 
 // Merge adds another set of totals.
-func (t *Totals) Merge(o Totals) {
+func (t *UsageTotals) Merge(o UsageTotals) {
 	t.Calls += o.Calls
 	t.Errors += o.Errors
 	t.Canceled += o.Canceled

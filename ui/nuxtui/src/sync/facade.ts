@@ -105,6 +105,9 @@ import type {
   PromptContextResponse,
   PromptPayloadRequestStrict,
   PromptPayloadResponse,
+  UsageDetail,
+  UsageOverview,
+  UsageSummaryResponse,
   PromptTokensRequestStrict,
   PromptTokensResponse,
   PromptbookEntry,
@@ -794,6 +797,10 @@ const chatsApi = {
     chatId: string,
     body: PromptPayloadRequestStrict,
   ): Promise<PromptPayloadResponse> => rpc('chats.payload.preview', { chatId, body }),
+  usage: (chatId: string): Promise<UsageOverview> => rpc('chats.usage.get', { chatId }),
+  usageCall: (chatId: string, callId: string): Promise<UsageDetail> =>
+    rpc('chats.usage.call', { chatId, callId }),
+  usageSummary: (): Promise<UsageSummaryResponse> => rpc('usage.summary', {}),
   // Direct fire-and-forget presence intent (204); never queued in the outbox.
   cacheIntent: (chatId: string, body: CacheIntentRequestStrict): Promise<void> =>
     rpc<void>('chats.cacheIntent', { chatId, body }),

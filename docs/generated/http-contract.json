@@ -1749,8 +1749,8 @@
       },
       "response": {
         "kind": "json",
-        "type": "usage.Overview",
-        "shape": "usage.Overview"
+        "type": "usage.UsageOverview",
+        "shape": "usage.UsageOverview"
       }
     },
     {
@@ -1766,8 +1766,8 @@
       },
       "response": {
         "kind": "json",
-        "type": "usage.Detail",
-        "shape": "usage.Detail"
+        "type": "usage.UsageDetail",
+        "shape": "usage.UsageDetail"
       }
     },
     {
@@ -9884,10 +9884,10 @@
         {
           "json": "totals",
           "go": "Totals",
-          "type": "usage.Totals",
+          "type": "usage.UsageTotals",
           "required": true,
           "nested": [
-            "usage.Totals"
+            "usage.UsageTotals"
           ]
         }
       ]
@@ -9908,10 +9908,10 @@
         {
           "json": "totals",
           "go": "Totals",
-          "type": "usage.Totals",
+          "type": "usage.UsageTotals",
           "required": true,
           "nested": [
-            "usage.Totals"
+            "usage.UsageTotals"
           ]
         }
       ]
@@ -13035,7 +13035,7 @@
         }
       ]
     },
-    "usage.Call": {
+    "usage.UsageCall": {
       "custom": false,
       "empty": false,
       "fields": [
@@ -13265,17 +13265,17 @@
         }
       ]
     },
-    "usage.Detail": {
+    "usage.UsageDetail": {
       "custom": false,
       "empty": false,
       "fields": [
         {
           "json": "call",
           "go": "Call",
-          "type": "usage.Call",
+          "type": "usage.UsageCall",
           "required": true,
           "nested": [
-            "usage.Call"
+            "usage.UsageCall"
           ]
         },
         {
@@ -13287,7 +13287,7 @@
         }
       ]
     },
-    "usage.Group": {
+    "usage.UsageGroup": {
       "custom": false,
       "empty": false,
       "fields": [
@@ -13301,57 +13301,57 @@
         {
           "json": "totals",
           "go": "Totals",
-          "type": "usage.Totals",
+          "type": "usage.UsageTotals",
           "required": true,
           "nested": [
-            "usage.Totals"
+            "usage.UsageTotals"
           ]
         }
       ]
     },
-    "usage.Overview": {
+    "usage.UsageOverview": {
       "custom": false,
       "empty": false,
       "fields": [
         {
           "json": "by_model",
           "go": "ByModel",
-          "type": "[]usage.Group",
+          "type": "[]usage.UsageGroup",
           "required": true,
           "nested": [
-            "usage.Group"
+            "usage.UsageGroup"
           ]
         },
         {
           "json": "by_purpose",
           "go": "ByPurpose",
-          "type": "[]usage.Group",
+          "type": "[]usage.UsageGroup",
           "required": true,
           "nested": [
-            "usage.Group"
+            "usage.UsageGroup"
           ]
         },
         {
           "json": "calls",
           "go": "Calls",
-          "type": "[]usage.Call",
+          "type": "[]usage.UsageCall",
           "required": true,
           "nested": [
-            "usage.Call"
+            "usage.UsageCall"
           ]
         },
         {
           "json": "totals",
           "go": "Totals",
-          "type": "usage.Totals",
+          "type": "usage.UsageTotals",
           "required": true,
           "nested": [
-            "usage.Totals"
+            "usage.UsageTotals"
           ]
         }
       ]
     },
-    "usage.Totals": {
+    "usage.UsageTotals": {
       "custom": false,
       "empty": false,
       "fields": [

@@ -979,6 +979,16 @@ const rpcMethodHandlers = {
           params: { id: chatId },
         });
       },
+      'chats.usage.get': async (p) =>
+        requestRoute<import('../contracts/wire.generated').UsageOverview>('chats.usage.get', {
+          params: { id: reqString(p, 'chatId') },
+        }),
+      'chats.usage.call': async (p) =>
+        requestRoute<import('../contracts/wire.generated').UsageDetail>('chats.usage.call', {
+          params: { id: reqString(p, 'chatId'), call: reqString(p, 'callId') },
+        }),
+      'usage.summary': async () =>
+        requestRoute<import('../contracts/wire.generated').UsageSummaryResponse>('usage.summary'),
       'chats.payload.preview': async (p, ctx) => {
         const chatId = reqString(p, 'chatId');
         return requestRoute<PromptPayloadResponse>('chats.payload.preview', {

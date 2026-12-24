@@ -39,6 +39,19 @@ vi.mock('@/stores', async () => {
   };
 });
 
+vi.mock('@/stores/usage', () => ({
+  useUsageStore: () => ({
+    overviews: {},
+    details: {},
+    summary: null,
+    loading: false,
+    error: null,
+    loadChat: vi.fn(async () => undefined),
+    loadCall: vi.fn(async () => undefined),
+    loadSummary: vi.fn(async () => undefined),
+  }),
+}));
+
 import ContextPanel from '../ContextPanel.vue';
 
 enableAutoUnmount(afterEach);
