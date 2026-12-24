@@ -562,3 +562,25 @@ func TestActivationRequiresPasswordWhenMultipleAccounts(t *testing.T) {
 		t.Fatalf("activate passworded account = %+v, %v", active, err)
 	}
 }
+
+func TestMayViewProviderText(t *testing.T) {
+	m, _, _ := openTestManager(t, testPolicy())
+	sess, err := m.Setup(ctx(), "local", "", testCI())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.MayViewProviderText(ctx(), sess.Account.ID) {
+		t.Fatal("the sole account cannot read provider text")
+	}
+	bob, err := m.CreateAccount(ctx(), AuthContext{Account: sess.Account, FamilyID: sess.FamilyID},
+		CreateAccountParams{Username: "bob", Password: "bobpass123", ActorPassword: "localpass1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.MayViewProviderText(ctx(), sess.Account.ID) {
+		t.Fatal("an admin of a shared install cannot read provider text")
+	}
+	if m.MayViewProviderText(ctx(), bob.ID) || m.MayViewProviderText(ctx(), "missing") {
+		t.Fatal("a non-admin or unknown account can read provider text")
+	}
+}

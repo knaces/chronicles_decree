@@ -103,7 +103,7 @@ func ImageBackendFor(snap ConnectionSnapshot, registries ...*api.Registry) (Imag
 // Connection, API, protocol, secret, endpoint, and headers resolve through the
 // same helpers as OpenChat; stored image options merge under non-zero request
 // fields; result bytes decode with sniffed MIME. Errors map through
-// upstreamAppError and the provider never retries.
+// the error reporter and the provider never retries.
 func (m *Manager) GenerateImage(ctx context.Context, req GenerateImageRequest) (GenerateImageResult, error) {
 	base, err := m.resolveConnectionRequestBase(ctx, req.ConnectionID)
 	if err != nil {
@@ -131,12 +131,13 @@ func (m *Manager) GenerateImage(ctx context.Context, req GenerateImageRequest) (
 		return GenerateImageResult{}, err
 	}
 	allowLocal := upstreamBaseAllowsLocalResult(target.apiRow)
+	errs := m.errorReporter(target.auth, target.headers)
 	result, err := m.client.GenerateImage(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
 	if err != nil {
-		return GenerateImageResult{}, upstreamAppError(err)
+		return GenerateImageResult{}, errs.appError(ctx, err)
 	}
 	if result == nil || len(result.Images) == 0 {
-		return GenerateImageResult{}, upstreamAppError(imageParseError("image: provider returned no images"))
+		return GenerateImageResult{}, errs.appError(ctx, imageParseError("image: provider returned no images"))
 	}
 	out := GenerateImageResult{
 		Images:     make([]GeneratedImage, 0, len(result.Images)),
@@ -148,7 +149,7 @@ func (m *Manager) GenerateImage(ctx context.Context, req GenerateImageRequest) (
 	for _, item := range result.Images {
 		decoded, decodeErr := decodeImageData(ctx, item, backend == ImageBackendNativeChat, allowLocal)
 		if decodeErr != nil {
-			return GenerateImageResult{}, upstreamAppError(decodeErr)
+			return GenerateImageResult{}, errs.appError(ctx, decodeErr)
 		}
 		out.Images = append(out.Images, decoded)
 	}

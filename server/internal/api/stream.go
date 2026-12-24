@@ -72,7 +72,7 @@ func (c *Client) OpenChat(ctx context.Context, protocol Protocol, ep Endpoint, a
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		idleErrBody := newIdleReader(res.Body, c.idleTimeout())
-		bodyText := readSnippet(idleErrBody, 4096)
+		bodyText := readSnippet(idleErrBody, errorBodyLimit)
 		_ = idleErrBody.Close()
 		cancel()
 		ue := upstreamStatusErrorWithHeader(res.StatusCode, bodyText, res.Header)

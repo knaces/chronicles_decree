@@ -68,6 +68,29 @@ func summaryTx(ctx context.Context, tx storage.Tx) (AuthSummary, error) {
 	return out, nil
 }
 
+// MayViewProviderText reports whether an account may read upstream provider
+// error text: the sole account of a single-user install, or an active admin of
+// a shared one. The answer follows the account rows at call time, and any read
+// failure answers no.
+func (m *Manager) MayViewProviderText(ctx context.Context, accountID string) bool {
+	allowed := false
+	// The failure being described may be a canceled or expired request.
+	ctx = context.WithoutCancel(ctx)
+	err := m.db.Read(ctx, func(tx storage.Tx) error {
+		acct, err := loadAccount(ctx, tx, accountID)
+		if err != nil {
+			return err
+		}
+		count, err := accountCountTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		allowed = acct.Active && (acct.IsAdmin || count == 1)
+		return nil
+	})
+	return err == nil && allowed
+}
+
 // solePasswordlessAdminTx reports whether acct is the only account row and is
 // an active passwordless admin (the auto-login state).
 func solePasswordlessAdminTx(ctx context.Context, tx storage.Tx, acct accountRow) (bool, error) {

@@ -117,7 +117,7 @@ func (c *Client) Chat(ctx context.Context, protocol Protocol, ep Endpoint, auth 
 	respBody := newIdleReader(res.Body, c.idleTimeout())
 	defer func() { _ = respBody.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		bodyText := readSnippet(respBody, 4096)
+		bodyText := readSnippet(respBody, errorBodyLimit)
 		ue := upstreamStatusErrorWithHeader(res.StatusCode, bodyText, res.Header)
 		emitError(emit, ue)
 		return "", ue
@@ -314,6 +314,7 @@ func (c *Client) CheckHealth(ctx context.Context, protocol Protocol, ep Endpoint
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		ue := upstreamStatusErrorWithHeader(res.StatusCode, string(body), res.Header)
 		result.Error = ue.Error()
+		result.Upstream = ue
 		return result
 	}
 	ok, models, msg := protocol.HealthOK(res.StatusCode, body)
@@ -454,6 +455,10 @@ func applyAuth(req *http.Request, auth Auth) error {
 	}
 	return nil
 }
+
+// errorBodyLimit bounds how much of a chat error body is read. Router errors
+// nest the inner provider body, so the JSON can run to several KiB.
+const errorBodyLimit = 64 << 10
 
 func readSnippet(r io.Reader, limit int64) string {
 	if r == nil {

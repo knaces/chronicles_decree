@@ -179,6 +179,50 @@ test('pre-delta 429 throttle retries and response-regex retract reparses', async
   });
 });
 
+test('provider error text is shown; scenario switch previews and appends its greeting', async ({
+  page,
+}) => {
+  await withRealEnvironment(async ({ stub, origin }) => {
+    await setupAccountViaApi(page, origin);
+    const world = await seedStubWorld(page, stub);
+    stub.enqueue(
+      { steps: [{ kind: 'text', text: 'First reply.' }, { kind: 'done' }] },
+      {
+        steps: [
+          {
+            kind: 'http',
+            status: 400,
+            body: { error: { message: 'top_k is not supported (key sk-prov)', type: 'invalid_request_error' } },
+          },
+        ],
+      },
+    );
+
+    await gotoChat(page, origin, world.chatId);
+    await sendChatMessage(page, 'Hello');
+    await waitForRows(page, world.chatId, 2);
+    await sendChatMessage(page, 'Hello again');
+    const failure = page.locator('.turn-errors').getByRole('alert').first();
+    await expect(failure).toContainText('Message not sent');
+    await expect(failure).toContainText('top_k is not supported (key [redacted])');
+    await expect(page.getByRole('textbox', { name: 'Message text' })).toHaveValue('Hello again');
+
+    await page.locator('[data-chat-menu-trigger]').click();
+    await page.getByRole('menuitem', { name: 'Change scenario' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Change scenario' });
+    await dialog.locator('[data-chat-scenario-select]').click();
+    await page.getByRole('option', { name: 'Harbor' }).click();
+    await expect(dialog.locator('[data-chat-scenario-effect]')).toContainText('added at the end');
+    await expect(dialog.locator('[data-chat-scenario-greeting]')).toHaveText('Gulls wake the pier.');
+    await dialog.locator('[data-chat-scenario-apply]').click();
+    await expect(dialog).toHaveCount(0);
+
+    const rows: ChatRow[] = await waitForRows(page, world.chatId, 3);
+    expect(rows[2]).toMatchObject({ role: 'assistant', text: 'Gulls wake the pier.' });
+    await expectCommittedRowText(page, rows[2].id, 'Gulls wake the pier.');
+  });
+});
+
 test('stage-terminal without commit omits provisional on terminal resume', async ({ page }) => {
   await withRealEnvironment(async ({ stub, origin }) => {
     await setupAccountViaApi(page, origin);

@@ -36,6 +36,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestGenerateImageNativeChatFramingAndParseShapes
 - TestGenerateImageRequestFramingAndResponse
 - TestGenerateImageStatusErrorsAndUnsupported
+- TestInBandErrorsKeepProviderText
 - TestKoboldFramingAndStreaming
 - TestListModelsAndHealth
 - TestMalformed200ModelsAndHealth
@@ -47,6 +48,9 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestOpenChatUsesSingleParseChatPath
 - TestPerCallOverrideIsProtocolTranslated
 - TestPerCallOverrideWinsOverTypedParamsAndRaw
+- TestProviderTextExtractsTheReason
+- TestProviderTextIsBounded
+- TestProviderTextRemovesCredentials
 - TestRegistryClosedAndDefaults
 - TestRetryAfterBodyAndPastDate
 - TestSSEPartialTCPChunksCRLFCommentOnlyAndOversized
@@ -81,6 +85,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestListAuditFilteringLimitOrderAndSecrets
 - TestListSessionsMetadataAndCurrent
 - TestLogout
+- TestMayViewProviderText
 - TestOpenSigningKeyAndDefaults
 - TestPasswordHashing
 - TestPasswordlessStepUpInitialPasswordAndClear
@@ -654,6 +659,7 @@ No test functions.
 - TestPromptRoutesNotConfigured
 - TestPromptScrollSharesRoute
 - TestPromptTokensRoute
+- TestProviderErrorTextVisibility
 - TestProviderIntegrationFlow
 - TestProviderRouteCoverage
 - TestPumpEventSourceFailureEmitsErrorThenTerminal

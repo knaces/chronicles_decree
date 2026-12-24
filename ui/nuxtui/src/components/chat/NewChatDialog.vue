@@ -27,19 +27,16 @@ import {
 } from '@/stores';
 import type { Card } from '@/contracts/wire.generated';
 import {
+  NO_SCENARIO_VALUE,
   buildGreetingOptions,
   buildNewChatPayload,
+  buildScenarioOptions,
   clampGreetingIndex,
   preselectConnection,
   scenarioGreetings,
-  uniqueScenarioNames,
 } from './new-chat-helpers';
 
 defineProps<{ context?: SurfaceContext }>();
-
-// Reka Select/Combobox forbid an empty-string item value; the select uses a
-// non-empty sentinel for "No scenario" and maps it to `''` in the payload.
-const NO_SCENARIO_VALUE = '__no_scenario__';
 
 const chats = useChatsStore();
 const collections = useCollectionsStore();
@@ -87,13 +84,7 @@ const selectedUniverse = computed<Card | null>(
   () => collections.universes.find((universe) => universe.id === selectedUniverseId.value) ?? null,
 );
 
-const scenarioOptions = computed(() => [
-  { label: 'No scenario', value: NO_SCENARIO_VALUE },
-  ...uniqueScenarioNames(selectedUniverse.value?.data?.scenarios).map((name) => ({
-    label: name,
-    value: name,
-  })),
-]);
+const scenarioOptions = computed(() => buildScenarioOptions(selectedUniverse.value?.data?.scenarios));
 
 const selectedScenario = computed(() => {
   if (!selectedUniverse.value || scenarioId.value === '') return null;

@@ -723,6 +723,8 @@ function extractEventJobId(event: StreamEvent): string | null {
     case 'job_done':
     case 'cancelled':
       return event.job_id;
+    case 'error':
+      return event.job_id ?? null;
     default:
       return null;
   }
@@ -836,6 +838,27 @@ async function executeStreamAction(
           maybeReconcileDestructiveJob(row.messageKey, chatId, {
             operation: event.operation,
             actionType,
+          });
+        }
+        if (
+          jobId === null &&
+          actionType === 'send' &&
+          (event.event === 'error' || event.event === 'cancelled')
+        ) {
+          // Ended before `start` (the provider refused the request, or Stop came
+          // before the first token): the server wrote no message, so the row
+          // settles without a job id and the store treats the message as unsent.
+          // The recorded seq marks the key as used up.
+          if (parsed.seq !== null) await outboxCtx.setLastEventId(parsed.seq);
+          if (event.event === 'cancelled') {
+            return { result: terminalResult({ kind: 'cancelled', jobId: event.job_id }) };
+          }
+          throw new ApiError({
+            status: 0,
+            code: event.code,
+            message: event.error,
+            retryable: false,
+            network: false,
           });
         }
         const eventJobId = extractEventJobId(event);

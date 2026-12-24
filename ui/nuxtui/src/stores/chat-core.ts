@@ -663,11 +663,14 @@ export interface OutboxLike {
   actionType?: string;
   error?: unknown;
   group?: string;
+  result?: unknown;
 }
 
 export type PendingSendOutcome =
   | { kind: 'waiting' }
   | { kind: 'accepted' }
+  /** Stopped before the server wrote anything: give the text back, no error. */
+  | { kind: 'unsent' }
   | { kind: 'pre-seal-failure'; error: UiError; definitive: boolean }
   | { kind: 'post-seal-failure'; error: UiError };
 
@@ -717,7 +720,10 @@ export function pendingSendFromOutboxRow(
 /** Classify an outbox row for a tracked send (acceptance = stream/job started). */
 export function classifyPendingSendOutbox(row: OutboxLike | undefined): PendingSendOutcome {
   if (!row) return { kind: 'waiting' };
-  if (row.state === 'done') return { kind: 'accepted' };
+  if (row.state === 'done') {
+    const stopped = isRecord(row.result) && row.result.kind === 'cancelled';
+    return { kind: stopped && !row.jobId ? 'unsent' : 'accepted' };
+  }
   if (row.state === 'inflight' && row.jobId) return { kind: 'accepted' };
   if (row.state === 'failed') {
     const error = toUiError(row.error);

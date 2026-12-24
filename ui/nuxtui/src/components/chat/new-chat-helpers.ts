@@ -1,5 +1,5 @@
-// Pure helpers for the New chat dialog (`chats.new`): scenario/greeting
-// extraction and options, greeting index clamping, connection preselection,
+// Pure helpers for the New chat (`chats.new`) and Change scenario dialogs:
+// scenario/greeting extraction and options, the scenario switch effect, greeting index clamping, connection preselection,
 // and the strict create payload with the client default name.
 import type { ChatCreateRequestStrict } from '@/contracts/wire.generated';
 
@@ -36,6 +36,40 @@ export function uniqueScenarioNames(scenarios: unknown): string[] {
     names.push(name);
   }
   return names;
+}
+
+// Reka Select/Combobox forbid an empty-string item value; selects use a
+// non-empty sentinel for "No scenario" and map it to `''` in requests.
+export const NO_SCENARIO_VALUE = '__no_scenario__';
+
+/** Select options for a card's scenarios, led by "No scenario". */
+export function buildScenarioOptions(scenarios: unknown): SelectOption[] {
+  return [
+    { label: 'No scenario', value: NO_SCENARIO_VALUE },
+    ...uniqueScenarioNames(scenarios).map((name) => ({ label: name, value: name })),
+  ];
+}
+
+/** What a scenario switch does to the chat log (server `PatchSettings` rules). */
+export type ScenarioSwitchEffect = 'none' | 'open' | 'replace' | 'append';
+
+/**
+ * Predict the row effect of switching scenario: nothing without a greeting, an
+ * opening row in an empty log, a replaced tail greeting, else a new turn.
+ */
+export function scenarioSwitchEffect(
+  rows: readonly { position: number; id: string; origin?: string }[],
+  hasGreeting: boolean,
+): ScenarioSwitchEffect {
+  if (!hasGreeting) return 'none';
+  let tail = rows[0];
+  if (!tail) return 'open';
+  for (const row of rows) {
+    if (row.position > tail.position || (row.position === tail.position && row.id > tail.id)) {
+      tail = row;
+    }
+  }
+  return tail.origin === 'greeting' ? 'replace' : 'append';
 }
 
 function greetingPreview(text: string): string {

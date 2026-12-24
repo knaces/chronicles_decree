@@ -499,6 +499,9 @@ describe('draft rules and pending send classification', () => {
     expect(classifyPendingSendOutbox({ messageKey: 'k', state: 'inflight' })).toEqual({ kind: 'waiting' });
     expect(classifyPendingSendOutbox({ messageKey: 'k', state: 'inflight', jobId: 'j1' })).toEqual({ kind: 'accepted' });
     expect(classifyPendingSendOutbox({ messageKey: 'k', state: 'done' })).toEqual({ kind: 'accepted' });
+    const stopped = { messageKey: 'k', state: 'done', result: { kind: 'cancelled' } };
+    expect(classifyPendingSendOutbox(stopped)).toEqual({ kind: 'unsent' });
+    expect(classifyPendingSendOutbox({ ...stopped, jobId: 'j1' })).toEqual({ kind: 'accepted' });
 
     const busy = classifyPendingSendOutbox({
       messageKey: 'k',

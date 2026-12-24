@@ -157,6 +157,23 @@ describe('drainOutbox state machine', () => {
     expect(rows.find((r) => r.messageKey === 'a2')?.result).toEqual({ echo: 'a2' });
   });
 
+  it('retries a send the server already failed under a new key', async () => {
+    await enqueueIntent({ messageKey: 's1', group: 'A', intentKind: 'action-stream', actionType: 'send' });
+    await drainOutbox(
+      successExecutor(async (_row, ctx) => {
+        await ctx.setLastEventId(1);
+        throw new ApiError({ status: 0, code: 'upstream', message: 'no such model', retryable: false });
+      }),
+    );
+    const row = (await db.outbox.toArray())[0];
+    expect(row).toMatchObject({ messageKey: 's1', state: 'failed' });
+    expect(await retryFailed(row?.seq ?? 0)).toBe(true);
+    const retried = await db.outbox.get(row?.seq ?? 0);
+    expect(retried?.state).toBe('pending');
+    expect(retried?.messageKey).not.toBe('s1');
+    expect(retried?.lastEventId).toBeUndefined();
+  });
+
   it('marks permanent 4xx failures failed and pauses the group until retryFailed/discardFailed', async () => {
     await enqueueIntent({ messageKey: 'a1', group: 'A', intentKind: 'request' });
     await enqueueIntent({ messageKey: 'a2', group: 'A', intentKind: 'request' });

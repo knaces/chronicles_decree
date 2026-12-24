@@ -104,9 +104,9 @@ type StreamEvent struct {
 }
 
 // UpstreamError is a typed provider failure: non-2xx status, transport failure,
-// timeout, parse failure, non-SSE chat body, or in-band error payload. Provider
-// response body text is never retained or echoed; diagnostics carry status,
-// sanitized code/type tokens, and a short sanitized summary.
+// timeout, parse failure, non-SSE chat body, or in-band error payload. Message
+// and Error carry only status, sanitized code/type tokens, and a short summary;
+// the provider's own words are reachable solely through ProviderText.
 type UpstreamError struct {
 	Status     int
 	Code       string
@@ -114,7 +114,9 @@ type UpstreamError struct {
 	Type       string
 	RetryAfter time.Duration
 
-	cause error
+	// providerText is the unredacted provider reason; read via ProviderText.
+	providerText string
+	cause        error
 }
 
 // Error implements error.
@@ -223,6 +225,10 @@ type HealthResult struct {
 	LatencyMS int64  `json:"latency_ms"`
 	Models    int    `json:"models,omitempty"`
 	Error     string `json:"error,omitempty"`
+
+	// Upstream is the typed failure behind Error when the provider answered
+	// with an error status.
+	Upstream *UpstreamError `json:"-"`
 }
 
 // Protocol is one provider wire dialect. The transport owns HTTP, URL/auth,
@@ -505,12 +511,14 @@ func upstreamStatusError(status int, body string) *UpstreamError {
 }
 
 // upstreamStatusErrorWithHeader parses a non-2xx response for classification
-// (code/type and Retry-After) without retaining or echoing response body text.
+// (code/type and Retry-After). Message stays the status text; the provider's
+// reason is kept apart for ProviderText.
 // Retry-After header wins over the body payload.
 func upstreamStatusErrorWithHeader(status int, body string, header http.Header) *UpstreamError {
 	ue := &UpstreamError{Status: status}
 	trimmed := strings.TrimSpace(body)
 	if trimmed != "" {
+		ue.providerText = providerErrorText(json.RawMessage(trimmed))
 		if parsed, ok := parseErrorPayload(trimmed); ok {
 			ue.Code = SanitizeToken(parsed.Code)
 			ue.Type = SanitizeToken(parsed.Type)

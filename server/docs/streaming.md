@@ -36,7 +36,7 @@
 | `throttled` | attempt, retry-after, network flag | retry attempt before first delta; may precede `start` |
 | `job_done` | job id, outcome | terminal: completed |
 | `cancelled` | job id | terminal: cancelled |
-| `error` | error, code, details (e.g. `guided_invalid` raw tail; 422 mapping when pre-header/error envelope) | terminal: failed |
+| `error` | job id, error, code, details (e.g. `guided_invalid` raw tail; 422 mapping when pre-header/error envelope) | terminal: failed; without a preceding `start` nothing was written (a failed `send` left no message) |
 
 - Exactly one terminal event per action/job; commits precede any event depending on them; `job_done` follows all stage/commit events. Unknown events are ignored by clients.
 - **Terminal replay shape:** an action/job that reached a terminal state without a live job (queued cancel, pre-start error, `job_lost` recovery, terminal action replay) synthesizes a minimal log of `snapshot` then the terminal event, both at seq 1; a finished live job replays its terminal snapshot and terminal event at the terminal seq (the synthetic snapshot is not a logged event and shares the terminal cursor seq; replay is idempotent and ignores the cursor at terminal state). Terminal snapshots and minimal synthetic logs carry no reasoning; terminal snapshots omit provisional text for terminal stages and terminal jobs.

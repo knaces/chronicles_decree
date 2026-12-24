@@ -261,15 +261,7 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 			return emitError(emit, ue)
 		}
 		if len(chunk.Error) > 0 && string(chunk.Error) != "null" {
-			wire := &streamErrorWire{}
-			if err := json.Unmarshal(chunk.Error, wire); err != nil {
-				var str string
-				if err2 := json.Unmarshal(chunk.Error, &str); err2 != nil {
-					wire = &streamErrorWire{}
-				}
-			}
-			ue := wire.upstreamError()
-			return emitError(emit, ue)
+			return emitError(emit, upstreamErrorFromRaw(chunk.Error))
 		}
 		if responseID == "" {
 			responseID = responseIDFrom(chunk.ID, chunk.ResponseID, chunk.Response)
@@ -494,7 +486,9 @@ func upstreamErrorFromRaw(raw json.RawMessage) *UpstreamError {
 	if err := json.Unmarshal(raw, wire); err != nil {
 		wire = &streamErrorWire{}
 	}
-	return wire.upstreamError()
+	ue := wire.upstreamError()
+	ue.providerText = providerErrorText(raw)
+	return ue
 }
 
 type imageDataWire struct {

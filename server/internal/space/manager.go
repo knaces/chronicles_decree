@@ -51,6 +51,9 @@ type Options struct {
 	Tokenizer        *tokenizer.Factory
 	AppValues        func(ctx context.Context) (map[string]any, error)
 	CompanionHealthy func(ctx context.Context) bool
+	// ShowProviderText reports whether an account may read the provider's own
+	// (redacted) error text; nil means nobody.
+	ShowProviderText func(ctx context.Context, accountID string) bool
 }
 
 // ErrOpenFailed wraps every failure to open a profile space (unreadable or
@@ -224,6 +227,9 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		return fail(fmt.Errorf("space: open secret manager for %q: %w", accountID, err))
 	}
 	prov := provider.New(db, sec, api.DefaultRegistry(), m.modelInfo, m.tokenizers, m.clock)
+	if show := m.opts.ShowProviderText; show != nil {
+		prov.SetProviderTextPolicy(func(ctx context.Context) bool { return show(ctx, accountID) })
+	}
 	sec.References = prov
 	sec.SetNotifier(func(secretName string) {
 		// Secret account changes alter provider identity for every connection

@@ -90,7 +90,7 @@ func parseKoboldResult(r io.Reader, emit func(StreamEvent) error) error {
 		return emitError(emit, ue)
 	}
 	if len(envelope.Error) > 0 && string(envelope.Error) != "null" {
-		ue := &UpstreamError{Status: 0, Type: "provider_error", Message: "kobold provider error"}
+		ue := &UpstreamError{Status: 0, Type: "provider_error", Message: "kobold provider error", providerText: providerErrorText(envelope.Error)}
 		return emitError(emit, ue)
 	}
 	if len(envelope.Results) == 0 {
@@ -151,6 +151,9 @@ func parseKoboldStream(r io.Reader, emit func(StreamEvent) error) error {
 		}
 		if rawErr, ok := frame["error"]; ok && rawErr != nil {
 			ue := &UpstreamError{Status: 200, Type: "provider_error", Message: "kobold provider error"}
+			if encoded, err := json.Marshal(rawErr); err == nil {
+				ue.providerText = providerErrorText(encoded)
+			}
 			return emitError(emit, ue)
 		}
 		chunk := ""

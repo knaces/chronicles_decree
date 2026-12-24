@@ -434,6 +434,7 @@ type CancelledPayload struct {
 
 // ErrorPayload is the terminal error event payload.
 type ErrorPayload struct {
+	JobID   string         `json:"job_id"`
 	Error   string         `json:"error"`
 	Code    string         `json:"code"`
 	Details map[string]any `json:"details,omitempty"`

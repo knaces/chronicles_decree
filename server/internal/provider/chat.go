@@ -59,6 +59,7 @@ type ChatStream struct {
 	FinalText    string
 
 	stream *api.ChatStream
+	errs   errorReporter
 }
 
 // OpenChat opens one provider chat request for a resolved connection. Errors
@@ -78,11 +79,12 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 	}
 	apiReq.CacheControl = cacheControlFor(target.protocol, target.connection.Model,
 		connectionOptionsMap(target.connection.Options), req.Breakpoints)
+	errs := m.errorReporter(target.auth, target.headers)
 	stream, err := m.client.OpenChat(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
 	if err != nil {
-		return nil, upstreamAppError(err)
+		return nil, errs.appError(ctx, err)
 	}
-	return &ChatStream{stream: stream}, nil
+	return &ChatStream{stream: stream, errs: errs}, nil
 }
 
 // ChatResult is the terminal result of one non-stream provider chat call.
@@ -241,7 +243,7 @@ func buildChatRequest(conn Connection, req OpenChatRequest) (*api.Request, error
 }
 
 // Next delivers the next event from the underlying stream and mirrors terminal
-// metadata. Inner errors map through upstreamAppError; done is followed by
+// metadata. Inner errors map through the error reporter; done is followed by
 // io.EOF.
 func (s *ChatStream) Next(ctx context.Context) (api.StreamEvent, error) {
 	if s == nil || s.stream == nil {
@@ -252,7 +254,7 @@ func (s *ChatStream) Next(ctx context.Context) (api.StreamEvent, error) {
 		if errors.Is(err, io.EOF) {
 			return api.StreamEvent{}, io.EOF
 		}
-		return api.StreamEvent{}, upstreamAppError(err)
+		return api.StreamEvent{}, s.errs.appError(ctx, err)
 	}
 	s.FinalText = s.stream.FinalText
 	s.Usage = s.stream.Usage

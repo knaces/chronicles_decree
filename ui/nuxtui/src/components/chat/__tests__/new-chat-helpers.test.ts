@@ -6,10 +6,21 @@ import {
   clampGreetingIndex,
   preselectConnection,
   scenarioGreetings,
+  scenarioSwitchEffect,
   uniqueScenarioNames,
 } from '../new-chat-helpers';
 
 describe('new chat scenario/greeting helpers', () => {
+  it('predicts what a scenario switch does to the rows', () => {
+    const opener = { id: 'a', position: 1, origin: 'greeting' };
+    const reply = { id: 'b', position: 2, origin: 'model' };
+    expect(scenarioSwitchEffect([opener, reply], false)).toBe('none');
+    expect(scenarioSwitchEffect([], true)).toBe('open');
+    expect(scenarioSwitchEffect([opener], true)).toBe('replace');
+    expect(scenarioSwitchEffect([reply, opener], true)).toBe('append');
+    expect(scenarioSwitchEffect([{ ...opener, position: 3 }, reply], true)).toBe('replace');
+  });
+
   it('extracts scenario greetings and builds labeled options', () => {
     expect(scenarioGreetings({ greetings: ['Hello there', 2, 'Welcome'] })).toEqual([
       'Hello there',

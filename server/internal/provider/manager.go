@@ -65,7 +65,13 @@ type Manager struct {
 	client               *api.Client
 	ConnectionReferences ConnectionReferenceChecker
 	notifyChange         func(connectionID string)
+	showProviderText     func(ctx context.Context) bool
 }
+
+// SetProviderTextPolicy installs the check that decides, per failure, whether
+// this space's user may read the provider's own (redacted) error text. Without
+// a policy only the status is shown.
+func (m *Manager) SetProviderTextPolicy(fn func(ctx context.Context) bool) { m.showProviderText = fn }
 
 // SetNotifier installs a nil-safe post-commit change callback fired after
 // committed connection or API writes that may change a resolved connection

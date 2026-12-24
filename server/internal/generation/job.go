@@ -984,7 +984,7 @@ func (m *Manager) finishJob(j *job, res jobResult) {
 		if len(attemptErrors) > 0 {
 			outcome["attempt_errors"] = attemptErrors
 		}
-		terminalData, _ = json.Marshal(ErrorPayload{Error: errMsg, Code: errCode, Details: ae.Details})
+		terminalData, _ = json.Marshal(ErrorPayload{JobID: j.id, Error: errMsg, Code: errCode, Details: ae.Details})
 	} else {
 		if len(attemptErrors) > 0 {
 			outcome["attempt_errors"] = attemptErrors
@@ -1008,7 +1008,7 @@ func (m *Manager) finishJob(j *job, res jobResult) {
 			if len(attemptErrors) > 0 {
 				outcome["attempt_errors"] = attemptErrors
 			}
-			terminalData, _ = json.Marshal(ErrorPayload{Error: errMsg, Code: errCode})
+			terminalData, _ = json.Marshal(ErrorPayload{JobID: j.id, Error: errMsg, Code: errCode})
 		}
 	}
 

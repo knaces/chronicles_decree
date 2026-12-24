@@ -244,9 +244,10 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 	modelInfo.Start()
 	tokFactory := tokenizer.NewFactory()
 	spaceMgr = space.NewManager(opts.dataDir, defs, clock, space.Options{
-		IdleTTL:   defaultSpaceIdleTTL,
-		ModelInfo: modelInfo,
-		Tokenizer: tokFactory,
+		IdleTTL:          defaultSpaceIdleTTL,
+		ModelInfo:        modelInfo,
+		Tokenizer:        tokFactory,
+		ShowProviderText: authMgr.MayViewProviderText,
 		AppValues: func(ctx context.Context) (map[string]any, error) {
 			return resolver.Application(ctx)
 		},

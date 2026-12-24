@@ -73,7 +73,32 @@ func authFor(apiRow API, secretValue string) api.Auth {
 	return api.Auth{Mode: apiRow.AuthMode, Header: apiRow.AuthHeader, Value: secretValue}
 }
 
-func upstreamAppError(err error) error {
+// errorReporter maps failures of one provider call to application errors. It
+// holds the call's credential values so they can be redacted from provider text.
+type errorReporter struct {
+	show    func(ctx context.Context) bool
+	secrets []string
+}
+
+func (m *Manager) errorReporter(auth api.Auth, headers map[string]string) errorReporter {
+	secrets := []string{auth.Value}
+	for _, value := range headers {
+		secrets = append(secrets, value)
+	}
+	return errorReporter{show: m.showProviderText, secrets: secrets}
+}
+
+// describe appends the provider's reason to a status summary when the space's
+// user may read it.
+func (r errorReporter) describe(ctx context.Context, summary string, ue *api.UpstreamError) string {
+	text := ue.ProviderText(r.secrets...)
+	if text == "" || r.show == nil || !r.show(ctx) {
+		return summary
+	}
+	return summary + ": " + text
+}
+
+func (r errorReporter) appError(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -86,7 +111,7 @@ func upstreamAppError(err error) error {
 		if msg == "" {
 			msg = "upstream provider error"
 		}
-		msg = api.SanitizeSummary(msg)
+		msg = r.describe(ctx, api.SanitizeSummary(msg), ue)
 		details := map[string]any{"retryable": ue.Retryable()}
 		if ue.Status > 0 {
 			details["upstream_status"] = ue.Status
@@ -167,9 +192,10 @@ func (m *Manager) ListAPIModels(ctx context.Context, apiID string) (ModelsResult
 	if err != nil {
 		return ModelsResult{}, err
 	}
-	models, err := m.client.ListModels(ctx, protocol, endpointFor(apiRow), authFor(apiRow, secretValue), apiRow.ExtraHeaders)
+	auth := authFor(apiRow, secretValue)
+	models, err := m.client.ListModels(ctx, protocol, endpointFor(apiRow), auth, apiRow.ExtraHeaders)
 	if err != nil {
-		return ModelsResult{}, upstreamAppError(err)
+		return ModelsResult{}, m.errorReporter(auth, apiRow.ExtraHeaders).appError(ctx, err)
 	}
 	result := ModelsResult{Models: make([]ModelInfo, 0, len(models)), Warnings: []string{}}
 	if m.models == nil {
@@ -245,7 +271,12 @@ func (m *Manager) probeAPI(ctx context.Context, apiRow API, headers map[string]s
 	if err != nil {
 		return HealthResult{OK: false, Error: err.Error()}
 	}
-	return m.client.CheckHealth(ctx, protocol, endpointFor(apiRow), authFor(apiRow, secretValue), headers)
+	auth := authFor(apiRow, secretValue)
+	result := m.client.CheckHealth(ctx, protocol, endpointFor(apiRow), auth, headers)
+	if result.Upstream != nil {
+		result.Error = m.errorReporter(auth, headers).describe(ctx, result.Error, result.Upstream)
+	}
+	return result
 }
 
 // TestAPI probes a stored API row directly using its own headers and secret.

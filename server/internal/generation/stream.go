@@ -184,12 +184,12 @@ func (m *Manager) synthActionFixed(act Action) []fixedEvent {
 		sp.Code = code
 		sp.Error = msg
 		termName = "error"
-		termData, _ = json.Marshal(ErrorPayload{Error: msg, Code: code, Details: details})
+		termData, _ = json.Marshal(ErrorPayload{JobID: act.JobID, Error: msg, Code: code, Details: details})
 	default:
 		termName = "error"
 		sp.Code = string(apperr.CodeJobLost)
 		sp.Error = "job lost"
-		termData, _ = json.Marshal(ErrorPayload{Error: "job lost", Code: string(apperr.CodeJobLost)})
+		termData, _ = json.Marshal(ErrorPayload{JobID: act.JobID, Error: "job lost", Code: string(apperr.CodeJobLost)})
 	}
 	snapData, _ := json.Marshal(sp)
 	return []fixedEvent{

@@ -1314,7 +1314,7 @@ function failJob(job, err) {
   }
   const outcome = { code, error: message };
   if (details !== undefined) outcome.details = details;
-  const terminalData = { error: message, code };
+  const terminalData = { job_id: job.id, error: message, code };
   if (details !== undefined) terminalData.details = details;
   jobTerminal(job, 'error', 'error', terminalData, outcome, message, code);
 }
@@ -2266,7 +2266,7 @@ function writeFixedActionStream(res, reqId, action) {
   };
   if (action.outcome && Object.keys(action.outcome).length > 0) snapshot.outcome = cloneJson(action.outcome);
   let termName = 'error';
-  let termData = { error: 'unknown', code: 'internal' };
+  let termData = { job_id: action.job_id ?? '', error: 'unknown', code: 'internal' };
   if (action.state === 'done') {
     termName = 'job_done';
     termData = { job_id: action.job_id ?? '' };
@@ -2280,7 +2280,7 @@ function writeFixedActionStream(res, reqId, action) {
     snapshot.code = code;
     snapshot.error = msg;
     termName = 'error';
-    termData = { error: msg, code };
+    termData = { job_id: action.job_id ?? '', error: msg, code };
     if (action.outcome?.details) termData.details = cloneJson(action.outcome.details);
   }
   writeSseFrame(res, 1, 'snapshot', snapshot);
@@ -2302,7 +2302,7 @@ function synthActionSnapshot(action) {
     snapshot.code = code;
     snapshot.error = msg;
     termName = 'error';
-    termData = { error: msg, code, ...(action.outcome?.details ? { details: cloneJson(action.outcome.details) } : {}) };
+    termData = { job_id: action.job_id ?? '', error: msg, code, ...(action.outcome?.details ? { details: cloneJson(action.outcome.details) } : {}) };
   }
   return { seq: 1, snapshot, termName, termData };
 }
@@ -2321,7 +2321,7 @@ function writeLostActionStream(res, reqId, action) {
     code: 'job_lost',
   };
   writeSseFrame(res, 1, 'snapshot', snapshot);
-  writeSseFrame(res, 1, 'error', { error: 'job lost', code: 'job_lost' });
+  writeSseFrame(res, 1, 'error', { job_id: action.job_id ?? '', error: 'job lost', code: 'job_lost' });
   if (!res.writableEnded) res.end();
 }
 

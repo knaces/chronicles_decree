@@ -67,6 +67,52 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('failure before the job starts', () => {
+  const failure = { job_id: 'j1', error: 'Bad Request: no such model', code: 'upstream' };
+
+  function stubFailure() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => sseResponse([`id: 1\nevent: error\ndata: ${JSON.stringify(failure)}\n\n`])),
+    );
+    return { ...stubOutboxCtx, setJobId: vi.fn(async () => undefined), setLastEventId: vi.fn(async () => undefined) };
+  }
+
+  it('fails a send as never accepted, with the reason', async () => {
+    const ctx = stubFailure();
+    await expect(executeStreamAction(actionRow('c1', 1), ctx)).rejects.toMatchObject({
+      name: 'ApiError',
+      code: 'upstream',
+      message: failure.error,
+      retryable: false,
+    });
+    expect(ctx.setJobId).not.toHaveBeenCalled();
+    expect(ctx.setLastEventId).toHaveBeenCalledWith(1);
+  });
+
+  it('settles a send stopped before the start without a job id', async () => {
+    const ctx = stubFailure();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => sseResponse(['id: 1\nevent: cancelled\ndata: {"job_id":"j1"}\n\n'])),
+    );
+    await expect(executeStreamAction(actionRow('c1', 1), ctx)).resolves.toMatchObject({
+      result: { kind: 'cancelled', jobId: 'j1' },
+    });
+    expect(ctx.setJobId).not.toHaveBeenCalled();
+  });
+
+  it('records other actions as a failed job', async () => {
+    await executeStreamAction({ ...actionRow('c1', 1), actionType: 'continue' }, stubFailure());
+    expect(await db.jobs.get('j1')).toMatchObject({
+      chatId: 'c1',
+      state: 'error',
+      error: failure.error,
+      code: 'upstream',
+    });
+  });
+});
+
 describe('worker per-chat stop', () => {
   it('stopChatJobs aborts matching job tasks, awaits them, leaves other chats running, and is idempotent', async () => {
     const signals = new Map<string, AbortSignal>();

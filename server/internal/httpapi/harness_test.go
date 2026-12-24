@@ -133,8 +133,9 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 	modelInfo := modelinfo.New(dataDir, http.DefaultClient, clock)
 	tokFactory := tokenizer.NewFactory()
 	spaceOpts := space.Options{
-		ModelInfo: modelInfo,
-		Tokenizer: tokFactory,
+		ModelInfo:        modelInfo,
+		Tokenizer:        tokFactory,
+		ShowProviderText: authMgr.MayViewProviderText,
 	}
 	if opts.compression {
 		spaceOpts.AppValues = func(ctx context.Context) (map[string]any, error) {

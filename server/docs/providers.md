@@ -57,7 +57,7 @@
 
 - Auth/4xx/5xx/network -> typed upstream error with status; retries only before first delta (policy in generation).
 - Timeout -> stream/request error; no silent hang past configured header/idle/overall limits on any response body.
-- Raw upstream body -> never echoed in errors/details/logs; diagnostics are status/code/type/short sanitized summary. Tool-call finish -> typed unsupported error.
+- Raw upstream body -> never echoed; logs and details carry only status/code/type/short summary. The provider's own reason (JSON message fields, including the inner error routers nest in `metadata.raw`) is appended to the user-facing message of failed calls, model lists, and connection tests (`Bad Request: <reason>`) when the account may see it ([security.md](security.md)). `UpstreamError.ProviderText` is its only exit: configured key and header values and anything shaped like a credential become `[redacted]`, URLs keep scheme/host/path, and the text is one line of at most 300 characters. HTML and other non-JSON bodies yield the status only. Tool-call finish -> typed unsupported error.
 - Reference/existence guards: connection create/update API existence, API create/update secret existence, secret delete reference check, and connection delete reference check run inside the owning write transaction/CAS; changing connection type requires explicit options.
 - Missing or undecryptable secret -> explicit configuration error at admission.
 - Catalog refresh failure -> prior cache retained; model unknown -> explicit surfaced absence/default, never a fabricated number.

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Chat-level controls rendered inside the single AppTopBar `#chat` slot (the
-// top bar IS the Main Bar on `/chat/:id`): chat menu (New chat, Rename, Search, Branch, Chat
-// settings, Context/Inspect, Delete), panel toggles, Close chat, and the chat
+// top bar IS the Main Bar on `/chat/:id`): chat menu (New chat, Rename, Search, Branch, Change
+// scenario, Chat settings, Context/Inspect, Delete), panel toggles, Close chat, and the chat
 // name + Universe / Scenario label. No own bar, brand, global menu, or
 // duplicate chat header.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -13,6 +13,7 @@ import ConfirmDialog from '@/components/overlays/ConfirmDialog.vue';
 import { useChatPanelToggle } from '@/components/chat/chat-panel-drawer';
 import { icons } from '@/design/icons';
 import ChatRenameDialog from '@/components/chat/ChatRenameDialog.vue';
+import ChatScenarioDialog from '@/components/chat/ChatScenarioDialog.vue';
 import { openChatSettings, openNewChat } from '@/surfaces';
 import {
   useChatStore,
@@ -139,6 +140,7 @@ async function branchFromLatest(): Promise<void> {
 }
 
 const renameOpen = ref(false);
+const scenarioOpen = ref(false);
 
 const deleteOpen = ref(false);
 const deleteBusy = ref(false);
@@ -303,6 +305,15 @@ const chatMenuItems = computed<DropdownMenuItem[]>(() => {
       },
     },
     {
+      label: 'Change scenario',
+      icon: icons.play,
+      disabled: !universeCard.value,
+      ...(universeCard.value ? {} : { description: 'This chat has no universe card' }),
+      onSelect: () => {
+        scenarioOpen.value = true;
+      },
+    },
+    {
       label: 'Chat settings',
       icon: icons.settings,
       disabled: !id,
@@ -434,6 +445,12 @@ onBeforeUnmount(() => {
       :chat-id="chatId"
       :name="deleteName"
       :revision="deleteRevision"
+    />
+
+    <ChatScenarioDialog
+      v-model:open="scenarioOpen"
+      :universe="universeCard ?? null"
+      :scenario="scenarioValue"
     />
 
     <ConfirmDialog

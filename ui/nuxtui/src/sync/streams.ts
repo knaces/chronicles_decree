@@ -153,6 +153,7 @@ const CancelledEventSchema = z.looseObject({
 });
 
 const ErrorEventSchema = z.looseObject({
+  job_id: z.string().optional(),
   error: z.string(),
   code: z.string(),
   details: z.unknown().optional(),
@@ -272,6 +273,8 @@ export interface CancelledPayload {
 }
 
 export interface ErrorPayload {
+  /** Absent only on transport-level failures raised outside a job. */
+  job_id?: string;
   error: string;
   code: string;
   details?: unknown;

@@ -594,6 +594,11 @@ export const useChatStore = defineStore('chat', () => {
     error.value = normalized;
     if (error.value) sendFailureErrors.set(entry.messageKey, error.value);
     health.noteError(normalized);
+    await restoreUnsentText(entry);
+  }
+
+  /** Give an unsent message back to the composer (or the restore chip). */
+  async function restoreUnsentText(entry: PendingSend): Promise<void> {
     if (entry.chatId === activeChatId.value) {
       const decision = evaluateDraftAfterSend('pre-seal-failure', entry.text, draftText.value);
       if (decision.draft === 'restore') setDraft(entry.text);
@@ -620,6 +625,8 @@ export const useChatStore = defineStore('chat', () => {
           removePendingSend(entry.messageKey);
           if (outcome.kind === 'accepted') {
             await handleAcceptedSend(entry);
+          } else if (outcome.kind === 'unsent') {
+            await restoreUnsentText(entry);
           } else if (outcome.kind === 'pre-seal-failure') {
             reportedActionFailures.add(entry.messageKey);
             await handlePreSealFailureSend(entry, outcome.error);

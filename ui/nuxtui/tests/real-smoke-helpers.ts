@@ -410,7 +410,10 @@ export async function seedStubWorld(page: Page, stub: StubProvider): Promise<See
     },
   });
   const universe = await apiOk<{ universe: { id: string } }>(page, 'POST', '/universes', {
-    body: { name: 'Smoke World', data: {} },
+    body: {
+      name: 'Smoke World',
+      data: { scenarios: [{ name: 'Harbor', greetings: ['Gulls wake the pier.'] }] },
+    },
   });
   const chat = await apiOk<{ chat: ChatSummary }>(page, 'POST', '/chats', {
     body: {

@@ -1,4 +1,5 @@
 import type { HttpMethod, JsonObject } from '../contracts/common';
+import { prefixedId } from '../shared/ids';
 import { db } from './db';
 import {
   ApiError,
@@ -983,13 +984,19 @@ export async function drainOutbox(
   return counts;
 }
 
-/** Requeue a failed row (clears attempts/error, keeps its seq order). */
+/**
+ * Requeue a failed row (clears attempts/error, keeps its seq order). A send the
+ * server already ran to a pre-start failure gets a new key: the old one would
+ * only replay the recorded failure.
+ */
 export async function retryFailed(seq: number): Promise<boolean> {
   return db.transaction('rw', db.outbox, async () => {
     const row = await db.outbox.get(seq);
     if (!row || row.state !== 'failed') return false;
+    const usedUp = row.actionType === 'send' && !row.jobId && row.lastEventId !== undefined;
     await db.outbox.put({
       ...row,
+      ...(usedUp ? { messageKey: prefixedId('action:send'), lastEventId: undefined } : {}),
       state: 'pending',
       attempts: 0,
       conflictAttempts: 0,
