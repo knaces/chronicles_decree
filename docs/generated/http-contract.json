@@ -7510,6 +7510,13 @@
           "nested": []
         },
         {
+          "json": "server_compression_ready",
+          "go": "ServerCompressionReady",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "values",
           "go": "Values",
           "type": "map[string]any",
@@ -10520,6 +10527,13 @@
           "nested": []
         },
         {
+          "json": "setup_command",
+          "go": "SetupCommand",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
           "json": "state",
           "go": "State",
           "type": "string",
@@ -12382,16 +12396,16 @@
           ]
         },
         {
-          "json": "provider",
-          "go": "Provider",
-          "type": "string",
+          "json": "ready",
+          "go": "Ready",
+          "type": "bool",
           "required": true,
           "nested": []
         },
         {
-          "json": "ready",
-          "go": "Ready",
-          "type": "bool",
+          "json": "reason",
+          "go": "Reason",
+          "type": "string",
           "required": true,
           "nested": []
         }

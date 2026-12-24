@@ -1,3 +1,7 @@
+// Package compressor owns the compression policy config, engine arbitration,
+// the LLMLingua HTTP sidecar provider, and the periodic worker runner over an
+// injected scan function. Only a real model writes compressed text: without a
+// usable engine, turns stay uncompressed and prompts use the original text.
 package compressor
 
 import (
@@ -45,7 +49,6 @@ type Config struct {
 	KeepTurns       int
 	MinChars        int
 	MaxPerScan      int
-	Provider        string // auto | heuristic | llmlingua2
 	Endpoint        string
 	Model           string
 	Quantize        string
@@ -79,43 +82,15 @@ func KeepForProfile(profile string, rate float64) float64 {
 	return scroll.CompressionKeep(profile, rate)
 }
 
-// SelectProvider resolves the compression provider: forced heuristic always
-// uses the pure-Go provider; auto/llmlingua2 use the sidecar only when it is
-// healthy and an endpoint is configured; otherwise the heuristic is used so
-// companion absence degrades instead of blocking.
-func SelectProvider(cfg Config, companionHealthy bool) Provider {
-	switch strings.ToLower(strings.TrimSpace(cfg.Provider)) {
-	case "heuristic":
-		return Heuristic{}
-	case "auto", "llmlingua2", "llmlingua":
-		if companionHealthy && strings.TrimSpace(cfg.Endpoint) != "" {
-			return NewLLMLingua(cfg.Endpoint, LLMLinguaOptions{
-				Model:           cfg.Model,
-				Quantize:        cfg.Quantize,
-				ForceTokens:     cfg.ForceTokens,
-				DropConsecutive: cfg.DropConsecutive,
-				Timeout:         cfg.Timeout,
-			})
-		}
-		return Heuristic{}
-	default:
-		return Heuristic{}
-	}
-}
-
-// ProviderReady reports whether the compression backend selected for cfg is
-// usable: the heuristic fallback is always ready, and a sidecar is selected
-// only when healthy. Status uses this with the same selection rules as the
-// worker so admin Ready never disagrees with the running provider.
-func ProviderReady(cfg Config, companionHealthy bool) bool {
-	p := SelectProvider(cfg, companionHealthy)
-	if p == nil {
-		return false
-	}
-	if p.Name() == "heuristic" {
-		return true
-	}
-	return companionHealthy
+// NewServerProvider builds the server engine provider for cfg.
+func NewServerProvider(cfg Config) Provider {
+	return NewLLMLingua(cfg.Endpoint, LLMLinguaOptions{
+		Model:           cfg.Model,
+		Quantize:        cfg.Quantize,
+		ForceTokens:     cfg.ForceTokens,
+		DropConsecutive: cfg.DropConsecutive,
+		Timeout:         cfg.Timeout,
+	})
 }
 
 // CompanionEndpointFromApp derives the supervised companion sidecar endpoint
@@ -215,14 +190,6 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 		return Config{}, validationErr(limitsPath+".max_min_chars", "must be >= 0")
 	}
 
-	provider, err := reqString(server, sp, "provider")
-	if err != nil {
-		return Config{}, err
-	}
-	provider = strings.TrimSpace(provider)
-	if provider != "auto" && provider != "heuristic" && provider != "llmlingua2" {
-		return Config{}, validationErr(sp+".provider", "must be auto|heuristic|llmlingua2")
-	}
 	endpoint, err := reqString(server, sp, "endpoint")
 	if err != nil {
 		return Config{}, err
@@ -230,8 +197,7 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 	endpoint = strings.TrimSpace(endpoint)
 	if endpoint == "" {
 		// Empty endpoint means the supervised companion sidecar address
-		// (companion.listen/port), so default auto provider selection can use
-		// the autolaunched companion.
+		// (companion.listen/port).
 		endpoint, err = CompanionEndpointFromApp(appValues)
 		if err != nil {
 			return Config{}, err
@@ -321,7 +287,6 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 	}
 
 	cfg := Config{
-		Provider:        provider,
 		Endpoint:        endpoint,
 		Model:           model,
 		Quantize:        quantize,

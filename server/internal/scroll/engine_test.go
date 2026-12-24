@@ -2,6 +2,7 @@ package scroll
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -220,6 +221,64 @@ func TestDerivedTextChangeRebuildsOnlyWhenPlaced(t *testing.T) {
 		if !pull().Rebuilt {
 			t.Fatalf("%s for placed text kept the entry", kind)
 		}
+	}
+}
+
+// Compressed text arrives whenever a model gets to it. A first arrival must not
+// cost a prefix that was already sent; the next rebuild uses it.
+func TestLateCompressedTextWaitsForNextRebuild(t *testing.T) {
+	eng := newEngineForTest(newTestClock(), func() float64 { return 0.5 })
+	ctx := context.Background()
+	zero, compressed, verbatimShare := 0.0, 0.2, 0.3
+	conn := testConn(2000)
+	conn.Scroll = &ConnectionScroll{Budget: ScrollBudgetConfig{
+		Mode:   "advanced",
+		Shares: BudgetShares{Reserved: &zero, Verbatim: &verbatimShare, Compression: &compressed},
+	}}
+	src := &memSource{}
+	for i := range 40 {
+		src.snap.Rows = append(src.snap.Rows, Row{
+			ID: fmt.Sprintf("r%02d", i), Position: i + 1, Role: "user", Text: strings.Repeat("x", 100),
+		})
+	}
+	pull := func() Payload {
+		t.Helper()
+		p, err := eng.Pull(ctx, src, PullRequest{
+			Window:     Window{ChatID: "chat1", Profile: ProfileScene, ScopeID: "main", Main: Main{Kind: MainText, Text: "new"}},
+			Connection: conn,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	first := pull()
+	placed := 0
+	for _, b := range first.Blocks {
+		if b.Source == SourceSummaryHead {
+			placed++
+		}
+		if b.Compressed {
+			t.Fatal("fixture placed compressed text")
+		}
+	}
+	if placed == 0 {
+		t.Fatal("fixture has no summary head")
+	}
+	for i := range src.snap.Rows {
+		src.snap.Rows[i].CompressedText = "TINY"
+		eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: ChangeCompression, RefID: src.snap.Rows[i].ID})
+	}
+	if next := pull(); next.Rebuilt || next.PrefixHash != first.PrefixHash {
+		t.Fatalf("late compressed text rebuilt=%v", next.Rebuilt)
+	}
+	eng.ApplyChange(ctx, Change{ChatID: "chat1", Kind: ChangeCard})
+	used := false
+	for _, b := range pull().Blocks {
+		used = used || b.Compressed
+	}
+	if !used {
+		t.Fatal("the next rebuild ignored the compressed text")
 	}
 }
 

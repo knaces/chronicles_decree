@@ -35,7 +35,7 @@ const MODELS = (process.env.COMPRESSION_FIXTURE_MODELS ?? '')
 const TARGET_MODELS = MODELS.length > 0 ? MODELS : DEFAULT_MODELS;
 
 // Sidecar defaults, mirrored from companion/compressor_server.py:59 and :364-377.
-const DEFAULT_FORCE_TOKENS = ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they'];
+const DEFAULT_FORCE_TOKENS = ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never'];
 const DEFAULT_DROP_CONSECUTIVE = true;
 const QUANTIZE = 'auto';
 const RATES = [0.5, 0.8];

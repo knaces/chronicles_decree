@@ -1245,7 +1245,7 @@ describe('scroll and compression config forms', () => {
     ).toBe(true);
     expect(
       browserEngineEnabled({ compression: { engines: [{ id: 'server', enabled: true }, { id: 'browser', enabled: true }] } }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       browserEngineEnabled({ compression: { engines: [{ id: 'server', enabled: false }, { id: 'browser', enabled: true }] } }),
     ).toBe(true);
@@ -1255,24 +1255,6 @@ describe('scroll and compression config forms', () => {
     expect(browserEngineEnabled({ compression: { engines: [{ id: 'server', enabled: true }] } })).toBe(
       false,
     );
-    // Server switches skip only the server entry.
-    const serverFirst = [
-      { id: 'server', enabled: true },
-      { id: 'browser', enabled: true },
-    ];
-    expect(browserEngineEnabled({ compression: { engines: serverFirst, use_server: false } })).toBe(true);
-    expect(
-      browserEngineEnabled({ compression: { engines: serverFirst, server_profile: 'off' } }),
-    ).toBe(true);
-    expect(
-      browserEngineEnabled({
-        compression: { engines: serverFirst, use_server: true, server_profile: 'balanced' },
-      }),
-    ).toBe(false);
-    expect(browserEngineEnabled({ compression: { engines: serverFirst } }, false)).toBe(true);
-    expect(
-      browserEngineEnabled({ compression: { engines: [{ id: 'server', enabled: true }], use_server: false } }),
-    ).toBe(false);
     expect(browserEngineEnabled({})).toBe(false);
     expect(browserEngineEnabled(null)).toBe(false);
   });

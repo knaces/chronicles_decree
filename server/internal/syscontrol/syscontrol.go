@@ -23,12 +23,13 @@ type CompressionEngineStatus struct {
 // and config, never a parallel health cache). Engines is the per-engine
 // aggregate over open spaces (enabled = engine enabled in at least one open
 // space's effective profile config; ready for browser = a session claimed
-// within the readiness TTL).
+// within the readiness TTL). Enabled/Ready describe the server engine; Reason
+// says why it is unavailable and is empty when ready.
 type CompressionStatus struct {
-	Provider string                    `json:"provider"`
-	Enabled  bool                      `json:"enabled"`
-	Ready    bool                      `json:"ready"`
-	Engines  []CompressionEngineStatus `json:"engines"`
+	Enabled bool                      `json:"enabled"`
+	Ready   bool                      `json:"ready"`
+	Reason  string                    `json:"reason"`
+	Engines []CompressionEngineStatus `json:"engines"`
 }
 
 // Status is the runtime status snapshot served by GET /admin/status.

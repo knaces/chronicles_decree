@@ -124,25 +124,15 @@ export function parseCompressionEngines(value: unknown): CompressionEngineEntry[
 }
 
 /**
- * True when browser is the first enabled compression engine in these values.
- * A server entry is skipped when a server switch turns it off: profile
- * `compression.use_server` / `compression.server_profile`, or the
- * administrator's switch passed as `serverAvailable`.
+ * True when the browser engine is on in these values. Order does not matter
+ * here: behind a server engine the browser still polls, and the server hands it
+ * work only while its own engine cannot compress.
  */
 export function browserEngineEnabled(
   values: Record<string, unknown> | null | undefined,
-  serverAvailable = true,
 ): boolean {
-  const source = values ?? {};
-  const serverOff =
-    !serverAvailable ||
-    getByPath(source, 'compression.use_server') === false ||
-    getByPath(source, 'compression.server_profile') === 'off';
-  const engines = parseCompressionEngines(getByPath(source, 'compression.engines'));
-  return (
-    engines?.find((entry) => entry.enabled && !(serverOff && entry.id === 'server'))?.id ===
-    'browser'
-  );
+  const engines = parseCompressionEngines(getByPath(values ?? {}, 'compression.engines'));
+  return engines?.some((entry) => entry.id === 'browser' && entry.enabled) ?? false;
 }
 
 export const COMPRESSION_PROFILE_OPTIONS: readonly ProfileFieldOption[] = [

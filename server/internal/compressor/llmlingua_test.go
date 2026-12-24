@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -95,7 +96,7 @@ func TestLLMLinguaErrorsAndEmpty(t *testing.T) {
 	}
 	text := "original text"
 	out, err := provider.Compress(context.Background(), text, 0.5)
-	if err == nil || out != text || !strings.Contains(err.Error(), "503") {
+	if err == nil || out != text || !errors.Is(err, errNotReady) {
 		t.Fatalf("503 out=%q err=%v", out, err)
 	}
 

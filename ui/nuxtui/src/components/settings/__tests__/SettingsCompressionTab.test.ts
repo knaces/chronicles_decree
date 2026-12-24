@@ -62,6 +62,7 @@ interface SetupOptions {
   revision?: number;
   effective?: Record<string, unknown>;
   serverAvailable?: boolean;
+  serverReady?: boolean;
   provenance?: Array<{ path: string; status: string }>;
 }
 
@@ -72,7 +73,11 @@ function setup(options: SetupOptions = {}) {
     makeConfig(options.config ?? COMPRESSION_CONFIG, options.revision ?? 2),
   );
   profileHarness.effectiveGet.mockResolvedValue(
-    makeEffective(options.effective ?? COMPRESSION_EFFECTIVE, options.serverAvailable ?? true),
+    makeEffective(
+      options.effective ?? COMPRESSION_EFFECTIVE,
+      options.serverAvailable ?? true,
+      options.serverReady,
+    ),
   );
   profileHarness.defaultsGet.mockResolvedValue(
     makeDefaults(options.provenance ?? COMPRESSION_PROVENANCE),
@@ -125,7 +130,7 @@ describe('SettingsCompressionTab', () => {
     }
     for (const forbidden of [
       'compression.server.endpoint',
-      'compression.server.provider',
+      'compression.server.quantize',
       'compression.server.model',
       'compression.server.limits.max_keep_turns',
       'compression.server.scope.allowed_profiles',
@@ -208,6 +213,16 @@ describe('SettingsCompressionTab', () => {
     expect(optIn.props('disabled')).toBe(true);
     // The stored opt-in is kept, not rewritten.
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
+  });
+
+  it('says when offered server compression cannot run right now', async () => {
+    setup({ serverReady: false });
+    const { app } = mountProfileComponent(SettingsCompressionTab);
+    await settleProfile();
+    expect(app.find('[data-compression-server-unavailable]').exists()).toBe(false);
+    expect(app.find('[data-compression-server-not-ready]').text()).toContain('compressed once it');
+    const optIn = field(app, 'compression.use_server').findComponent(USwitch) as any;
+    expect(optIn.props('disabled')).toBe(false);
   });
 
   it('edits scan thresholds + server opt-in and saves the exact nested patch with expected_revision', async () => {

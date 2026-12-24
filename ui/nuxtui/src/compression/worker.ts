@@ -7,7 +7,7 @@
 // explicit: not_ready | not_supported | inference on results, and
 // 'not_supported' | 'integrity' | load-error message on unavailable state.
 
-import { compressText, tokenSimilarity } from './algorithm';
+import { compressText, expandNegations, tokenSimilarity } from './algorithm';
 import {
   CANARY_GOLDENS,
   CANARY_MIN_SIMILARITY,
@@ -245,7 +245,7 @@ export function createCompressionWorker(deps: CompressionWorkerDeps): Compressio
       return;
     }
     try {
-      const text = await compressText(msg.text, runtime.tokenizer, runtime.scorer, {
+      const text = await compressText(expandNegations(msg.text), runtime.tokenizer, runtime.scorer, {
         rate: msg.rate,
         forceTokens: msg.force_tokens,
         dropConsecutive: msg.drop_consecutive,

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -17,6 +18,15 @@ const (
 	llmErrorSnippet    = 512
 	compressPathSuffix = "/compress"
 )
+
+// ErrUnavailable marks a sidecar that cannot serve any request right now (not
+// reachable, or answering 503 while its runtime or model is not ready). It says
+// nothing about the text, so callers stop the scan instead of trying the next.
+var ErrUnavailable = errors.New("compressor: sidecar unavailable")
+
+// errNotReady is the 503 form of ErrUnavailable: the sidecar is alive and
+// still loading, so it is worth asking again soon.
+var errNotReady = fmt.Errorf("%w: not ready", ErrUnavailable)
 
 // LLMLinguaOptions carries the per-instance sidecar settings.
 type LLMLinguaOptions struct {
@@ -97,7 +107,7 @@ func (l *LLMLingua) Compress(ctx context.Context, text string, rate float64) (st
 		ctx = context.Background()
 	}
 	body, err := json.Marshal(llmRequest{
-		Text:            text,
+		Text:            expandNegations(text),
 		Rate:            rate,
 		Model:           l.model,
 		Quantize:        l.quantize,
@@ -115,11 +125,20 @@ func (l *LLMLingua) Compress(ctx context.Context, text string, rate float64) (st
 	req.Header.Set("Accept", "application/json")
 	res, err := l.client.Do(req)
 	if err != nil {
-		return text, fmt.Errorf("compressor: sidecar request: %w", err)
+		// A timeout can be one slow text; any other transport failure means
+		// the sidecar is gone.
+		var netErr net.Error
+		if errors.As(err, &netErr) && netErr.Timeout() {
+			return text, fmt.Errorf("compressor: sidecar request: %w", err)
+		}
+		return text, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		snippet, _ := io.ReadAll(io.LimitReader(res.Body, llmErrorSnippet))
+		if res.StatusCode == http.StatusServiceUnavailable {
+			return text, fmt.Errorf("%w: %s", errNotReady, sidecarErrorText(snippet))
+		}
 		return text, fmt.Errorf("compressor: sidecar status %d: %s", res.StatusCode, strings.TrimSpace(string(snippet)))
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, llmResponseLimit+1))
@@ -137,4 +156,16 @@ func (l *LLMLingua) Compress(ctx context.Context, text string, rate float64) (st
 		return text, errors.New("compressor: sidecar returned empty text")
 	}
 	return out.Text, nil
+}
+
+// sidecarErrorText extracts the sidecar's {"error": "..."} message, falling
+// back to the raw body.
+func sidecarErrorText(body []byte) string {
+	var payload struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(body, &payload); err == nil && strings.TrimSpace(payload.Error) != "" {
+		return strings.TrimSpace(payload.Error)
+	}
+	return strings.TrimSpace(string(body))
 }

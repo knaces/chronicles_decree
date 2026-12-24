@@ -69,7 +69,7 @@ func newCompressionTestFixture(t *testing.T, startWorker bool, mutateApp func(ma
 	opts := Options{IdleTTL: time.Hour}
 	if startWorker {
 		opts.AppValues = f.resolveAppValues
-		opts.CompanionHealthy = f.isHealthy
+		opts.SidecarAvailable = f.sidecarAvailable
 	}
 	f.mgr = NewManager(dataDir, defs, clk.Now, opts)
 	sp, release, err := f.mgr.BeginUse(ctx, f.accountID)
@@ -95,10 +95,29 @@ func (f *compressionTestFixture) resolveAppValues(ctx context.Context) (map[stri
 	return vals.CloneJSONMap(f.app), nil
 }
 
-func (f *compressionTestFixture) isHealthy(context.Context) bool {
+func (f *compressionTestFixture) sidecarAvailable(context.Context, string) (bool, string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.healthy
+	if !f.healthy {
+		return false, "sidecar down"
+	}
+	return true, ""
+}
+
+// useSidecar serves /compress from a fake model at the configured endpoint.
+func (f *compressionTestFixture) useSidecar() {
+	f.t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"text":"model text"}`))
+	}))
+	f.t.Cleanup(srv.Close)
+	f.mu.Lock()
+	mutateCompressionServer(f.app, func(server map[string]any) {
+		server["endpoint"] = srv.URL
+		server["model"] = "test-model"
+	})
+	f.healthy = true
+	f.mu.Unlock()
 }
 
 func (f *compressionTestFixture) setHealthy(v bool) {
@@ -120,7 +139,7 @@ func (f *compressionTestFixture) startWorker() {
 	}
 	f.sp.compression = startCompressionWorker(f.sp, Options{
 		AppValues:        f.resolveAppValues,
-		CompanionHealthy: f.isHealthy,
+		SidecarAvailable: f.sidecarAvailable,
 	})
 	if f.sp.compression == nil {
 		f.t.Fatal("compression worker did not start")
@@ -162,7 +181,6 @@ func compressionTestConfig() compressor.Config {
 		KeepTurns:  0,
 		MinChars:   1,
 		MaxPerScan: 10,
-		Provider:   "llmlingua2",
 		Model:      "test-model",
 		Timeout:    time.Second,
 		Engines: []compressor.EngineConfig{
@@ -416,59 +434,55 @@ func TestCompressionAdapterScanWritesModelAndReleasesLeases(t *testing.T) {
 	}
 }
 
-func TestCompressionAdapterRecordsHeuristicModel(t *testing.T) {
-	ctx := context.Background()
-	sp, _, _, _ := newInternalSpace(t)
-	created := createCompressionTestChat(t, sp, "Heuristic")
-	row := appendCompressionTestRow(t, sp, created.ID, "assistant",
-		"The old wizard quietly reads the ancient scroll by candlelight while shadows dance across the stone walls of the tower.", 10)
-	cfg := compressionTestConfig()
-	cfg.Model = "ignored-model"
-	w := newTestCompressionWorker(sp, nil)
-	if err := w.ScanCompression(ctx, cfg, compressor.Heuristic{}); err != nil {
-		t.Fatalf("ScanCompression: %v", err)
+// Without a usable sidecar a row stays as it is, unleased, and is compressed
+// by the model once the sidecar works.
+func TestCompressionWaitsForSidecar(t *testing.T) {
+	f := newCompressionTestFixture(t, true, nil)
+	f.useSidecar()
+	f.setHealthy(false)
+	patchCompressionProfile(t, f.sp, map[string]any{"compression": map[string]any{"keep_turns": 0, "min_chars": 1}})
+	created := createCompressionTestChat(t, f.sp, "Waits")
+	row := appendCompressionTestRow(t, f.sp, created.ID, "assistant", "row that must wait for a real model", 10)
+	before := f.appCallsCount()
+	f.sp.EnqueueCompression(created.ID)
+	waitCompressionTest(t, 2*time.Second, "tick without a sidecar", func() bool { return f.appCallsCount() > before })
+	time.Sleep(30 * time.Millisecond)
+	if st := compressionTestRowState(t, f.sp, created.ID, row.ID); st.CompressedText != "" {
+		t.Fatalf("row compressed without a model: %+v", st)
 	}
-	st := compressionTestRowState(t, sp, created.ID, row.ID)
-	if st.CompressedText == "" {
-		t.Fatal("heuristic compression produced no compressed text")
+	if _, ok := compressionTestLease(t, f.sp, created.ID, row.ID); ok {
+		t.Fatal("waiting row holds a lease")
 	}
-	if st.CompressedModel != "heuristic" {
-		t.Fatalf("compressed_model = %q, want heuristic", st.CompressedModel)
+	if f.sp.ServerCompressionReady(context.Background()) {
+		t.Fatal("server engine reported ready while the sidecar is down")
 	}
-	if lease, ok := compressionTestLease(t, sp, created.ID, row.ID); ok {
-		t.Fatalf("heuristic lease leaked: %+v", lease)
+	f.setHealthy(true)
+	f.sp.EnqueueCompression(created.ID)
+	waitCompressionTest(t, 3*time.Second, "row compressed after recovery", func() bool {
+		return compressionTestRowDone(f.sp, created.ID, row.ID)
+	})
+	if st := compressionTestRowState(t, f.sp, created.ID, row.ID); st.CompressedText != "model text" || st.CompressedModel != "test-model" {
+		t.Fatalf("recovered row = %+v", st)
 	}
 }
 
-func TestCompressionAdapterFailoverWritesHeuristicModel(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer srv.Close()
-	f := newCompressionTestFixture(t, true, func(app map[string]any) {
-		mutateCompressionServer(app, func(server map[string]any) {
-			server["provider"] = "auto"
-			server["endpoint"] = srv.URL
-			server["timeout_secs"] = 5
-		})
-	})
-	f.setHealthy(true)
-	patchCompressionProfile(t, f.sp, map[string]any{"compression": map[string]any{"keep_turns": 0, "min_chars": 1}})
-	created := createCompressionTestChat(t, f.sp, "Failover")
-	row := appendCompressionTestRow(t, f.sp, created.ID, "assistant",
-		"The old wizard quietly reads the ancient scroll by candlelight while shadows dance across the stone walls of the tower.", 10)
-	waitCompressionTest(t, 3*time.Second, "failover row compressed", func() bool {
-		return compressionTestRowDone(f.sp, created.ID, row.ID)
-	})
-	st := compressionTestRowState(t, f.sp, created.ID, row.ID)
-	if st.CompressedText == "" {
-		t.Fatal("failover produced no compressed text")
+func TestCompressionScanStopsWhenSidecarIsUnavailable(t *testing.T) {
+	sp, _, _, _ := newInternalSpace(t)
+	created := createCompressionTestChat(t, sp, "Unavailable")
+	first := appendCompressionTestRow(t, sp, created.ID, "assistant", "first row with enough text", 10)
+	appendCompressionTestRow(t, sp, created.ID, "assistant", "second row with enough text", 20)
+	p := &recordingCompressionProvider{fn: func(_ context.Context, text string, _ float64) (string, error) {
+		return text, fmt.Errorf("%w: gone", compressor.ErrUnavailable)
+	}}
+	w := newTestCompressionWorker(sp, func(format string, args ...any) { t.Errorf("logged: "+format, args...) })
+	if err := w.ScanCompression(context.Background(), compressionTestConfig(), p); err != nil {
+		t.Fatalf("ScanCompression: %v", err)
 	}
-	if st.CompressedModel != "heuristic" {
-		t.Fatalf("compressed_model after failover = %q, want heuristic", st.CompressedModel)
+	if calls := p.recordedCalls(); len(calls) != 1 {
+		t.Fatalf("provider calls = %d, want 1", len(calls))
 	}
-	if lease, ok := compressionTestLease(t, f.sp, created.ID, row.ID); ok {
-		t.Fatalf("failover lease leaked: %+v", lease)
+	if _, ok := compressionTestLease(t, sp, created.ID, first.ID); ok {
+		t.Fatal("lease left after an unavailable sidecar")
 	}
 }
 
@@ -735,6 +749,7 @@ func TestCompressionRunnerDisabledConfigsDoNotCompress(t *testing.T) {
 
 func TestCompressionRunnerProfileDisableAfterStartStopsFutureScans(t *testing.T) {
 	f := newCompressionTestFixture(t, true, nil)
+	f.useSidecar()
 	patchCompressionProfile(t, f.sp, map[string]any{"compression": map[string]any{"keep_turns": 0, "min_chars": 1}})
 	created := createCompressionTestChat(t, f.sp, "Dynamic Disable")
 	first := appendCompressionTestRow(t, f.sp, created.ID, "assistant",
@@ -743,7 +758,7 @@ func TestCompressionRunnerProfileDisableAfterStartStopsFutureScans(t *testing.T)
 		return compressionTestRowDone(f.sp, created.ID, first.ID)
 	})
 	stFirst := compressionTestRowState(t, f.sp, created.ID, first.ID)
-	if stFirst.CompressedText == "" || stFirst.CompressedModel != "heuristic" {
+	if stFirst.CompressedText == "" || stFirst.CompressedModel != "test-model" {
 		t.Fatalf("first compressed row = %+v", stFirst)
 	}
 
@@ -1127,6 +1142,7 @@ func TestCompressionProfileResetKeepsStoredTextUntilExplicitClear(t *testing.T) 
 
 func TestCompressionRunnerStartsAndCompressesOnWake(t *testing.T) {
 	f := newCompressionTestFixture(t, true, nil)
+	f.useSidecar()
 	if f.sp.compression == nil {
 		t.Fatal("compression worker not started when AppValues is configured")
 	}
@@ -1138,7 +1154,7 @@ func TestCompressionRunnerStartsAndCompressesOnWake(t *testing.T) {
 		return compressionTestRowDone(f.sp, created.ID, first.ID)
 	})
 	stFirst := compressionTestRowState(t, f.sp, created.ID, first.ID)
-	if stFirst.CompressedText == "" || stFirst.CompressedModel != "heuristic" {
+	if stFirst.CompressedText == "" || stFirst.CompressedModel != "test-model" {
 		t.Fatalf("first compressed row = %+v", stFirst)
 	}
 	second := appendCompressionTestRow(t, f.sp, created.ID, "assistant",
@@ -1148,7 +1164,7 @@ func TestCompressionRunnerStartsAndCompressesOnWake(t *testing.T) {
 		return compressionTestRowDone(f.sp, created.ID, second.ID)
 	})
 	stSecond := compressionTestRowState(t, f.sp, created.ID, second.ID)
-	if stSecond.CompressedText == "" || stSecond.CompressedModel != "heuristic" {
+	if stSecond.CompressedText == "" || stSecond.CompressedModel != "test-model" {
 		t.Fatalf("second compressed row = %+v", stSecond)
 	}
 
@@ -1185,7 +1201,6 @@ func TestCompressionWorkerCloseWithBlockedProviderCleansLease(t *testing.T) {
 
 	f := newCompressionTestFixture(t, true, func(app map[string]any) {
 		mutateCompressionServer(app, func(server map[string]any) {
-			server["provider"] = "llmlingua2"
 			server["endpoint"] = srv.URL
 			server["timeout_secs"] = 30
 			server["enabled"] = true
@@ -1291,7 +1306,7 @@ func TestClaimCompressionLeasesCandidatesAndWritesThroughCAS(t *testing.T) {
 		t.Fatalf("claim result = %+v, want enabled", res)
 	}
 	if res.Settings.Rate != 0.65 || res.Settings.Model != "auto" || res.Settings.Quantize != "auto" ||
-		!res.Settings.DropConsecutive || len(res.Settings.ForceTokens) != 10 {
+		!res.Settings.DropConsecutive || len(res.Settings.ForceTokens) != 16 {
 		t.Fatalf("claim settings = %+v", res.Settings)
 	}
 	if len(res.Claims) != 2 || res.Claims[0].TurnID != rFirst.ID || res.Claims[1].TurnID != rSecond.ID {
@@ -1396,15 +1411,27 @@ func TestClaimCompressionHonorsServerFirstPriority(t *testing.T) {
 	created := createCompressionTestChat(t, f.sp, "Server First")
 	row := appendCompressionTestRow(t, f.sp, created.ID, "assistant", "browser must not claim ahead of server", 10)
 
+	f.useSidecar()
 	res, err := f.sp.ClaimCompression(ctx, "sess-priority")
 	if err != nil {
 		t.Fatalf("ClaimCompression: %v", err)
 	}
-	if res.Enabled || len(res.Claims) != 0 {
-		t.Fatalf("server-first claim = %+v, want browser disabled with no claims", res)
+	if !res.Enabled || len(res.Claims) != 0 {
+		t.Fatalf("server-first claim = %+v, want polling to continue with no claims", res)
 	}
-	if _, ok := compressionTestLease(t, f.sp, created.ID, row.ID); ok {
+	if lease, ok := compressionTestLease(t, f.sp, created.ID, row.ID); ok && lease.Owner != compressionLeaseOwner {
 		t.Fatal("browser claim acquired a lease ahead of the higher-priority server engine")
+	}
+
+	// The sidecar goes down: the browser takes over.
+	f.setHealthy(false)
+	row = appendCompressionTestRow(t, f.sp, created.ID, "assistant", "row added while the sidecar is down", 20)
+	res, err = f.sp.ClaimCompression(ctx, "sess-priority")
+	if err != nil {
+		t.Fatalf("ClaimCompression with the sidecar down: %v", err)
+	}
+	if !res.Enabled || len(res.Claims) == 0 || res.Claims[len(res.Claims)-1].TurnID != row.ID {
+		t.Fatalf("claim with the sidecar down = %+v, want the row", res)
 	}
 }
 

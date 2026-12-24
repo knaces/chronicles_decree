@@ -185,6 +185,9 @@ type ProfileEffectiveResponse struct {
 	// ServerCompressionAvailable is the administrator's server compression
 	// switch. A profile's server opt-in has no effect while it is false.
 	ServerCompressionAvailable bool `json:"server_compression_available"`
+	// ServerCompressionReady reports whether the server engine can compress
+	// right now. While false, turns wait uncompressed and are retried.
+	ServerCompressionReady bool `json:"server_compression_ready"`
 }
 
 // ProfileConfigResponse is GET /profile/config and PATCH /profile/config.

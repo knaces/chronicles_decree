@@ -99,6 +99,16 @@ type setupPlan struct {
 	Reason     string
 }
 
+// setupCommand is the shell command that prepares the environment for the
+// sidecar at script. The setup scripts ship next to it in every package.
+func setupCommand(script, goos string) string {
+	dir := filepath.Dir(script)
+	if goos == "windows" {
+		return `powershell -ExecutionPolicy Bypass -File "` + filepath.Join(dir, "setup-windows.ps1") + `"`
+	}
+	return `bash "` + filepath.Join(dir, "setup.sh") + `"`
+}
+
 // RunSetup creates or repairs the companion venv using real process seams.
 func RunSetup(ctx context.Context, script string, opts SetupOptions, out io.Writer) error {
 	return RunSetupWith(ctx, script, opts, out, SetupEnv{})
@@ -294,7 +304,7 @@ func planSetup(infos []InterpreterStatus, uvPath string, venvReady bool, opts Se
 		"      Advanced app settings -> App execution aliases)",
 		"  2. winget install --id astral-sh.uv",
 		"     chronicles-server -companion-setup -companion-uv",
-		"  3. Skip the sidecar: the built-in heuristic keeps working",
+		"  3. Skip the sidecar: chats work without it, older turns just stay uncompressed",
 		"     (set app.companion.autolaunch=false to stop launch attempts).",
 	}, "\n")
 	return plan

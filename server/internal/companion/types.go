@@ -53,6 +53,9 @@ type Status struct {
 	LastProbeAt  int64    `json:"last_probe_at,omitempty"`
 	Restarts     int      `json:"restarts"`
 	BackoffUntil int64    `json:"backoff_until,omitempty"`
+	// SetupCommand prepares the Python environment; set while the resolved
+	// interpreter cannot run the sidecar.
+	SetupCommand string `json:"setup_command,omitempty"`
 }
 
 // Config is the companion supervision configuration (from app.companion.*).

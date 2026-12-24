@@ -10,14 +10,14 @@ Catalog hash: `4106c9a70ae92b9a07bb13c19be59a8390f925109d7528cc36567824c83de801`
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
-| app | 5 | application | configs/app.jsonc |
+| app | 6 | application | configs/app.jsonc |
 | profile | 11 | profile | configs/profile.jsonc |
 | scroll | 4 | profile | configs/scroll.jsonc |
 | cache | 2 | reference | configs/cache.jsonc |
 
 ## Catalog: app
 
-- Version: 5
+- Version: 6
 - Scope: application
 - Source: configs/app.jsonc
 
@@ -61,7 +61,6 @@ Catalog hash: `4106c9a70ae92b9a07bb13c19be59a8390f925109d7528cc36567824c83de801`
 | compression.server.limits.max_min_chars | integer | yes | minimum: 0 |
 | compression.server.max_per_scan | integer | yes | minimum: 1 |
 | compression.server.model | string | yes | - |
-| compression.server.provider | string | yes | enum: ["auto", "heuristic", "llmlingua2"] |
 | compression.server.quantize | string | yes | enum: ["auto", "int8", "fp16"] |
 | compression.server.scope | object | yes | additionalProperties: false |
 | compression.server.scope.allowed_profiles | array(string) | yes | items enum: ["off", "light", "balanced", "strong", "custom"] |
@@ -95,19 +94,18 @@ Catalog hash: `4106c9a70ae92b9a07bb13c19be59a8390f925109d7528cc36567824c83de801`
 | companion.startup_grace_seconds | 120 |
 | companion.venv | "" |
 | compression.browser.drop_consecutive | true |
-| compression.browser.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they"] |
+| compression.browser.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they","not","no","never","Not","No","Never"] |
 | compression.browser.model | "auto" |
 | compression.browser.quantize | "auto" |
 | compression.browser.rate | 0.65 |
 | compression.server.drop_consecutive | true |
 | compression.server.enabled | true |
 | compression.server.endpoint | "" |
-| compression.server.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they"] |
+| compression.server.force_tokens | ["\n","\"","*","!","?","I","you","he","she","they","not","no","never","Not","No","Never"] |
 | compression.server.limits.max_keep_turns | 64 |
 | compression.server.limits.max_min_chars | 4000 |
 | compression.server.max_per_scan | 4 |
 | compression.server.model | "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank" |
-| compression.server.provider | "auto" |
 | compression.server.quantize | "auto" |
 | compression.server.scope.allowed_profiles | ["light","balanced","strong","custom"] |
 | compression.server.scope.custom_rate_max | 1 |

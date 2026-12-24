@@ -37,15 +37,17 @@ func enabledCfg() Config {
 		KeepTurns:       8,
 		MinChars:        20,
 		MaxPerScan:      4,
-		Provider:        "auto",
-		Endpoint:        "",
+		Endpoint:        "http://127.0.0.1:1",
 		Model:           "m",
 		Quantize:        "auto",
 		Timeout:         time.Second,
 		ForceTokens:     []string{"\n"},
 		DropConsecutive: true,
+		Engines:         []EngineConfig{{ID: "server", Enabled: true}},
 	}
 }
+
+func sidecarUp(context.Context, string) (bool, string) { return true, "" }
 
 func TestRunnerTickDisabledAndOff(t *testing.T) {
 	scanCalls := 0
@@ -53,11 +55,12 @@ func TestRunnerTickDisabledAndOff(t *testing.T) {
 	logs := &runnerLog{}
 	for _, cfg := range []Config{
 		{Enabled: false, Rate: 0.65},
-		{Enabled: true, Rate: 0},
+		{Enabled: true, Rate: 0, Engines: []EngineConfig{{ID: "server", Enabled: true}}},
+		{Enabled: true, Rate: 0.65, Engines: []EngineConfig{{ID: "browser", Enabled: true}}},
 	} {
 		runner := NewRunner(
 			func(context.Context) (Config, error) { return cfg, nil },
-			func(context.Context) bool { healthyCalls++; return true },
+			func(context.Context, string) (bool, string) { healthyCalls++; return true, "" },
 			func(context.Context, Config, Provider) error { scanCalls++; return nil },
 			nil,
 			logs.logf,
@@ -69,94 +72,123 @@ func TestRunnerTickDisabledAndOff(t *testing.T) {
 	}
 }
 
-func TestRunnerTickSelectsProviders(t *testing.T) {
-	logs := &runnerLog{}
-	var gotProviders []string
-	var gotCfg Config
-	healthy := false
+func TestRunnerScansOnlyWhileSidecarIsUp(t *testing.T) {
+	up := false
+	scans := 0
 	runner := NewRunner(
 		func(context.Context) (Config, error) { return enabledCfg(), nil },
-		func(context.Context) bool { return healthy },
+		func(_ context.Context, endpoint string) (bool, string) {
+			if endpoint != "http://127.0.0.1:1" {
+				t.Fatalf("health asked for %q", endpoint)
+			}
+			return up, "down"
+		},
 		func(_ context.Context, cfg Config, p Provider) error {
-			gotCfg = cfg
-			gotProviders = append(gotProviders, p.Name())
+			scans++
+			if cfg.KeepTurns != 8 || p.Name() != "llmlingua2" {
+				t.Fatalf("scan cfg=%+v provider=%q", cfg, p.Name())
+			}
 			return nil
 		},
 		nil,
-		logs.logf,
+		(&runnerLog{}).logf,
 	)
 	runner.tick(context.Background())
-	healthy = true
-	runner.tick(context.Background())
-	cfg := enabledCfg()
-	cfg.Endpoint = "http://127.0.0.1:1"
-	runner.cfg = func(context.Context) (Config, error) { return cfg, nil }
-	runner.tick(context.Background())
-	if len(gotProviders) != 3 || gotProviders[0] != "heuristic" || gotProviders[1] != "heuristic" || gotProviders[2] != "llmlingua2" {
-		t.Fatalf("providers = %v", gotProviders)
+	if scans != 0 {
+		t.Fatal("scanned without a usable sidecar")
 	}
-	if gotCfg.Rate != 0.5 || gotCfg.KeepTurns != 8 {
-		t.Fatalf("scan config = %+v", gotCfg)
+	if ready, reason := runner.ServerReady(context.Background(), enabledCfg()); ready || reason != "down" {
+		t.Fatalf("ServerReady = %v, %q", ready, reason)
+	}
+	up = true
+	runner.tick(context.Background())
+	if scans != 1 {
+		t.Fatalf("scans after recovery = %d, want 1", scans)
 	}
 }
 
-func TestRunnerProviderFailoverToHeuristic(t *testing.T) {
-	var fail int32 = 1
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if atomic.LoadInt32(&fail) == 1 {
-			w.WriteHeader(http.StatusInternalServerError)
+// Failures pause the server engine with one log line, and it always resumes.
+func TestRunnerPausesAndRetriesAfterFailures(t *testing.T) {
+	var status, calls int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		if code := atomic.LoadInt32(&status); code != http.StatusOK {
+			w.WriteHeader(int(code))
+			_, _ = w.Write([]byte(`{"error":"sidecar says no"}`))
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"text":"sidecar compressed"}`))
+		_, _ = w.Write([]byte(`{"text":"short"}`))
 	}))
 	defer srv.Close()
+	now := time.Unix(1000, 0)
 	logs := &runnerLog{}
 	cfg := enabledCfg()
 	cfg.Endpoint = srv.URL
-	text := "The Dragon sleeps in the 2042 cave, and Alice waits!"
-	var gotOut string
-	var gotErr error
-	var providerNameAfter string
-	var primaryOut string
-	var primaryErr error
-	var primaryNameAfter string
+	var errs []error
 	runner := NewRunner(
 		func(context.Context) (Config, error) { return cfg, nil },
-		func(context.Context) bool { return true },
+		sidecarUp,
 		func(ctx context.Context, cfg Config, p Provider) error {
-			if p.Name() != "llmlingua2" {
-				t.Fatalf("provider name = %q", p.Name())
+			errs = nil
+			for range 5 {
+				out, err := p.Compress(ctx, "text", cfg.Rate)
+				errs = append(errs, err)
+				if err != nil && out != "text" {
+					t.Fatalf("failed call returned %q", out)
+				}
+				if errors.Is(err, ErrUnavailable) {
+					return nil
+				}
 			}
-			gotOut, gotErr = p.Compress(ctx, text, cfg.Rate)
-			providerNameAfter = p.Name()
-			atomic.StoreInt32(&fail, 0)
-			primaryOut, primaryErr = p.Compress(ctx, text, cfg.Rate)
-			primaryNameAfter = p.Name()
 			return nil
 		},
-		nil,
+		func() time.Time { return now },
 		logs.logf,
 	)
-	runner.tick(context.Background())
-	if gotErr != nil {
-		t.Fatalf("failover should return heuristic result, err=%v", gotErr)
+	tick := func(code, wantCalls int) {
+		t.Helper()
+		atomic.StoreInt32(&status, int32(code))
+		atomic.StoreInt32(&calls, 0)
+		runner.tick(context.Background())
+		if got := int(atomic.LoadInt32(&calls)); got != wantCalls {
+			t.Fatalf("status %d: calls = %d, want %d (errs %v)", code, got, wantCalls, errs)
+		}
 	}
-	want, _ := (Heuristic{}).Compress(context.Background(), text, cfg.Rate)
-	if gotOut != want {
-		t.Fatalf("failover output = %q want %q", gotOut, want)
+	// Still loading: one request, a short pause, no growth.
+	tick(503, 1)
+	if ready, reason := runner.ServerReady(context.Background(), cfg); ready || !strings.Contains(reason, "sidecar says no") {
+		t.Fatalf("paused ServerReady = %v, %q", ready, reason)
 	}
-	if providerNameAfter != "heuristic" {
-		t.Fatalf("provider name after fallback = %q, want heuristic", providerNameAfter)
+	tick(503, 0)
+	now = now.Add(notReadyPause)
+	tick(503, 1)
+	now = now.Add(notReadyPause)
+	if got := strings.Count(logs.text(), "sidecar says no"); got != 1 {
+		t.Fatalf("log lines = %d, want 1:\n%s", got, logs.text())
 	}
-	if primaryErr != nil || primaryOut != "sidecar compressed" {
-		t.Fatalf("primary retry = %q, %v", primaryOut, primaryErr)
+	// Request errors may belong to one text, so three in a row pause.
+	tick(500, 3)
+	now = now.Add(minFailurePause)
+	tick(500, 3)
+	now = now.Add(minFailurePause)
+	tick(500, 0) // the second pause is longer
+	now = now.Add(minFailurePause)
+	tick(200, 5)
+	if ready, _ := runner.ServerReady(context.Background(), cfg); !ready {
+		t.Fatal("success did not clear the pause")
 	}
-	if primaryNameAfter != "llmlingua2" {
-		t.Fatalf("provider name after primary success = %q, want llmlingua2", primaryNameAfter)
-	}
-	if !strings.Contains(logs.text(), "llmlingua2 failed") || !strings.Contains(logs.text(), "using heuristic") {
-		t.Fatalf("logs = %s", logs.text())
+	// A changed model is tried at once.
+	tick(500, 3)
+	cfg.Model = "other"
+	tick(200, 5)
+}
+
+func TestLLMLinguaUnreachableIsUnavailable(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	_, err := NewLLMLingua(srv.URL, LLMLinguaOptions{Timeout: 5 * time.Second}).Compress(context.Background(), "text", 0.5)
+	if !errors.Is(err, ErrUnavailable) || errors.Is(err, errNotReady) {
+		t.Fatalf("err = %v, want ErrUnavailable", err)
 	}
 }
 
@@ -169,7 +201,7 @@ func TestRunnerOverlapSkipsWhileScanRunning(t *testing.T) {
 	var calls int32
 	runner := NewRunner(
 		func(context.Context) (Config, error) { return cfg, nil },
-		func(context.Context) bool { return false },
+		sidecarUp,
 		func(context.Context, Config, Provider) error {
 			if atomic.AddInt32(&calls, 1) == 1 {
 				close(started)
@@ -218,7 +250,7 @@ func TestRunnerConfigAndScanErrorsLogged(t *testing.T) {
 	logs2 := &runnerLog{}
 	runner2 := NewRunner(
 		func(context.Context) (Config, error) { return enabledCfg(), nil },
-		nil,
+		sidecarUp,
 		func(context.Context, Config, Provider) error { return errors.New("scan boom") },
 		nil,
 		logs2.logf,
@@ -231,7 +263,7 @@ func TestRunnerConfigAndScanErrorsLogged(t *testing.T) {
 	logs3 := &runnerLog{}
 	runner3 := NewRunner(
 		func(context.Context) (Config, error) { return enabledCfg(), nil },
-		nil,
+		sidecarUp,
 		func(context.Context, Config, Provider) error { return context.Canceled },
 		nil,
 		logs3.logf,
@@ -249,7 +281,7 @@ func TestRunnerCloseCancelsInFlightAndIdempotent(t *testing.T) {
 	canceled := make(chan struct{})
 	runner := NewRunner(
 		func(context.Context) (Config, error) { return cfg, nil },
-		func(context.Context) bool { return false },
+		sidecarUp,
 		func(ctx context.Context, _ Config, _ Provider) error {
 			close(started)
 			<-ctx.Done()
@@ -291,7 +323,7 @@ func TestRunnerEnqueueWakesLoop(t *testing.T) {
 	var count int32
 	runner := NewRunner(
 		func(context.Context) (Config, error) { return cfg, nil },
-		func(context.Context) bool { return false },
+		sidecarUp,
 		func(context.Context, Config, Provider) error {
 			atomic.AddInt32(&count, 1)
 			scans <- struct{}{}

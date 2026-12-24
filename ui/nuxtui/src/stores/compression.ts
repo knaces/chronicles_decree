@@ -367,20 +367,12 @@ export const useCompressionStore = defineStore('compression', () => {
       if (previous !== undefined && revision !== previous) void settings.refreshEffective();
     },
   );
-  // Cheap client-side gate: authenticated session + browser is the first
-  // enabled engine in effective profile config. An unknown switch passes
-  // the gate: the claim response's `enabled` flag is authoritative, and an
-  // `enabled:false` claim stops the loop until a setting below changes.
-  const browserEnabled = computed(() =>
-    browserEngineEnabled(settings.effectiveValues, settings.serverCompressionAvailable === true),
-  );
+  // Cheap client-side gate: authenticated session + browser engine on in the
+  // effective profile config. The claim response stays authoritative: an
+  // `enabled:false` claim stops the loop until the engine list changes.
+  const browserEnabled = computed(() => browserEngineEnabled(settings.effectiveValues));
   const engineSettings = computed(() =>
-    JSON.stringify([
-      getByPath(settings.effectiveValues ?? {}, 'compression.engines'),
-      getByPath(settings.effectiveValues ?? {}, 'compression.use_server'),
-      getByPath(settings.effectiveValues ?? {}, 'compression.server_profile'),
-      settings.serverCompressionAvailable,
-    ]),
+    JSON.stringify(getByPath(settings.effectiveValues ?? {}, 'compression.engines')),
   );
   watch(
     [() => session.authenticated, browserEnabled, engineSettings],

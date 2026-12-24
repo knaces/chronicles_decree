@@ -1,5 +1,6 @@
 # W6 ops systems: UI-state datastore, backup/restore, companion, admin
 
+**Superseded in part:** the heuristic provider described below is removed; [companion.md](../../server/docs/companion.md) is current.
 **Status:** complete. Design pages own behavior; this plan owns W6 workstreams, shared-seam ownership, and phase boundaries.
 
 **Design pages:** [ui-datastore.md](../../server/docs/ui-datastore.md), [companion.md](../../server/docs/companion.md), [security.md](../../server/docs/security.md), [configuration.md](../../server/docs/configuration.md), [storage.md](../../server/docs/storage.md), [http-api.md](../../server/docs/http-api.md). W1 contracts: [server-foundation.md](server-foundation.md). Roadmap: [implementation-roadmap.md](implementation-roadmap.md).

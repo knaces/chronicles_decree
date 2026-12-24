@@ -70,7 +70,7 @@ func TestStatusProvidersAggregated(t *testing.T) {
 	mgr := New("v9", "127.0.0.1:8080", nil)
 	comp := companion.Status{Enabled: true, State: companion.StateRunning, Running: true, Liveness: true, Ready: true}
 	compression := CompressionStatus{
-		Provider: "auto", Enabled: true, Ready: true,
+		Enabled: true, Ready: true,
 		Engines: []CompressionEngineStatus{
 			{ID: "server", Enabled: true, Ready: true},
 			{ID: "browser", Enabled: true, Ready: false},
@@ -91,7 +91,7 @@ func TestStatusProvidersAggregated(t *testing.T) {
 	})
 	st := mgr.Status(context.Background())
 	if st.Companion.State != companion.StateRunning || !st.Companion.Ready ||
-		st.Compression.Provider != "auto" || !st.Compression.Enabled || !st.Compression.Ready {
+		!st.Compression.Enabled || !st.Compression.Ready {
 		t.Fatalf("provider status = %+v", st)
 	}
 	if len(st.Compression.Engines) != 2 || st.Compression.Engines[0].ID != "server" ||

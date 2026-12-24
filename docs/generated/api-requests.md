@@ -3228,6 +3228,7 @@ Type: `ProfileEffectiveResponse`
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
 | `server_compression_available` | ServerCompressionAvailable | `bool` | yes | - |
+| `server_compression_ready` | ServerCompressionReady | `bool` | yes | - |
 | `values` | Values | `map[string]any` | yes | - |
 
 ## GET /profile/regex
@@ -4850,6 +4851,7 @@ Nested struct shapes referenced by route request and response field tables.
 | `restarts` | Restarts | `int` | yes | - |
 | `running` | Running | `bool` | yes | - |
 | `script` | Script | `string` | yes | - |
+| `setup_command` | SetupCommand | `string` | no | - |
 | `state` | State | `string` | yes | - |
 
 ### defaults.Catalog
@@ -5201,8 +5203,8 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 |---|---|---|---|---|
 | `enabled` | Enabled | `bool` | yes | - |
 | `engines` | Engines | `[]syscontrol.CompressionEngineStatus` | yes | nested shape: syscontrol.CompressionEngineStatus |
-| `provider` | Provider | `string` | yes | - |
 | `ready` | Ready | `bool` | yes | - |
+| `reason` | Reason | `string` | yes | - |
 
 ### universe.Card
 

@@ -251,8 +251,8 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 		AppValues: func(ctx context.Context) (map[string]any, error) {
 			return resolver.Application(ctx)
 		},
-		CompanionHealthy: func(ctx context.Context) bool {
-			return compMgr != nil && compMgr.Healthy(ctx)
+		SidecarAvailable: func(ctx context.Context, endpoint string) (bool, string) {
+			return compMgr.Available(ctx, endpoint)
 		},
 	})
 
@@ -278,7 +278,7 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 			return syscontrol.CompressionStatus{}
 		}
 		agg := spaceMgr.CompressionEngineAggregate(context.Background())
-		return compressionStatusWithEngines(values, compMgr, agg)
+		return compressionStatus(values, compMgr, agg)
 	})
 	sys.SetPendingRestore(func() (any, bool, error) {
 		p, ok, err := backupMgr.Pending()
@@ -376,36 +376,39 @@ func runOnce(ctx context.Context, opts options, version string) (restart bool, r
 	return restarting, errors.Join(shutdownErrs...)
 }
 
-func compressionStatusFrom(values map[string]any, comp *companion.Manager) syscontrol.CompressionStatus {
-	return compressionStatusWithEngines(values, comp, space.CompressionEngineAggregate{})
-}
-
-// compressionStatusWithEngines builds the server-engine summary status plus
-// the per-engine rows (ordered server, then browser) from the cross-space
-// aggregate: server ready follows the existing ProviderReady logic gated on
-// the aggregate server enable; browser ready is aggregate session readiness.
-func compressionStatusWithEngines(values map[string]any, comp *companion.Manager, agg space.CompressionEngineAggregate) syscontrol.CompressionStatus {
+// compressionStatus builds the server-engine summary status plus the per-engine
+// rows (ordered server, then browser) from the cross-space aggregate. The server
+// engine is ready when the administrator offers it, its sidecar answers ready,
+// and no open space has paused it after failures; otherwise Reason says why not.
+// Browser ready is aggregate session readiness.
+func compressionStatus(values map[string]any, comp *companion.Manager, agg space.CompressionEngineAggregate) syscontrol.CompressionStatus {
 	enabled := false
 	if v, ok := config.GetPath(values, "compression.server.enabled"); ok {
 		if b, ok := v.(bool); ok {
 			enabled = b
 		}
 	}
-	provider, _ := configString(values, "compression.server.provider")
 	endpoint, _ := configString(values, "compression.server.endpoint")
 	var endpointErr error
 	if endpoint == "" {
 		endpoint, endpointErr = compressor.CompanionEndpointFromApp(values)
 	}
-	healthy := comp != nil && comp.Healthy(context.Background())
-	ready := false
-	if enabled && endpointErr == nil {
-		ready = compressor.ProviderReady(compressor.Config{Provider: provider, Endpoint: endpoint}, healthy)
+	ready, reason := false, ""
+	switch {
+	case !enabled:
+		reason = "server compression is turned off"
+	case endpointErr != nil:
+		reason = endpointErr.Error()
+	default:
+		ready, reason = comp.Available(context.Background(), endpoint)
+		if ready && agg.ServerReason != "" {
+			ready, reason = false, agg.ServerReason
+		}
 	}
 	return syscontrol.CompressionStatus{
-		Provider: provider,
-		Enabled:  enabled,
-		Ready:    ready,
+		Enabled: enabled,
+		Ready:   ready,
+		Reason:  reason,
 		Engines: []syscontrol.CompressionEngineStatus{
 			{ID: "server", Enabled: agg.ServerEnabled, Ready: agg.ServerEnabled && ready},
 			{ID: "browser", Enabled: agg.BrowserEnabled, Ready: agg.BrowserReady},

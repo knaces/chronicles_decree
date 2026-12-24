@@ -8,12 +8,14 @@ type Engine struct {
 	Provider Provider // nil = defer marker (browser engine; the claim route claims the candidate)
 }
 
-// BrowserMayClaim reports whether the browser is the first enabled engine in
-// the registry; a switched-off server entry is skipped. Browser claims run outside the server scan, so they must check
-// this before acquiring leases or they could bypass a higher-priority server.
-func BrowserMayClaim(cfg Config) bool {
+// BrowserMayClaim reports whether the browser is the first usable engine in
+// the registry: disabled entries are skipped, and so is a server entry whose
+// sidecar is unavailable (serverReady false). Browser claims run outside the
+// server scan, so they must check this before acquiring leases or they could
+// bypass a higher-priority server.
+func BrowserMayClaim(cfg Config, serverReady bool) bool {
 	for _, entry := range cfg.Engines {
-		if !entry.Enabled {
+		if !entry.Enabled || (entry.ID == "server" && !serverReady) {
 			continue
 		}
 		return entry.ID == "browser"
@@ -22,7 +24,8 @@ func BrowserMayClaim(cfg Config) bool {
 }
 
 // EnginesFor resolves the ordered engine set for one scan tick from the
-// profile registry; the server engine (p) is the terminal fallback executor.
+// profile registry. The server engine runs p and is left out when p is nil
+// (sidecar unavailable), so its candidates stay unleased for a later tick.
 // The browser engine is included only when its entry is enabled and a browser
 // session is ready (browserReady); the entry is a defer marker with no
 // provider, so the scan leaves the candidate unleased for the claim route.
@@ -34,6 +37,9 @@ func EnginesFor(cfg Config, p Provider, browserReady bool) []Engine {
 		}
 		switch entry.ID {
 		case "server":
+			if p == nil {
+				continue
+			}
 			engines = append(engines, Engine{ID: "server", Owner: "server", Provider: p})
 		case "browser":
 			if !browserReady {

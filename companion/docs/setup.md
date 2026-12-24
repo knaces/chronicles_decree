@@ -25,7 +25,7 @@
 
 - Server precedence: explicit `app.companion.python` -> configured `app.companion.venv` -> `companion/.venv` -> platform `python` -> `python3/python`, verifying the `llmlingua` import with a timeout.
 - Startup logs the resolved script and interpreter; missing or unusable Python logs exact remediation (install Python 3.10-3.12, disable the Store alias) rather than a bare exec failure.
-- The sidecar is optional: liveness and readiness are separate, and the heuristic compression path always remains available.
+- The sidecar is optional: liveness and readiness are separate, and turns wait uncompressed until it works.
 
 ## Fallbacks when Python cannot be installed
 
@@ -33,8 +33,8 @@
 |---|---|---|
 | uv-managed Python | `uv` only | `setup-windows.ps1 -Uv` downloads CPython 3.12 and builds the venv |
 | Portable Python | Embeddable/portable Python 3.12 | Create `companion\.venv` with it or set `app.companion.python` |
-| Sidecar elsewhere | Host with Python 3.10-3.12 | Run `compressor_server.py` remotely, set `app.companion.autolaunch: false`, point the profile endpoint at it |
-| No sidecar | Nothing | Pure-Go heuristic keeps compressing; set `app.companion.autolaunch: false` |
+| Sidecar elsewhere | Host with Python 3.10-3.12 | Run `compressor_server.py` remotely, set `app.companion.autolaunch: false`, point `compression.server.endpoint` at it |
+| No sidecar | Nothing | Use the browser engine (Settings > Compression), or no compression; set `app.companion.autolaunch: false` |
 | Frozen/bundled runtime | Packaging work | Deferred as D-087 |
 
 ## Model cache
@@ -45,7 +45,7 @@
 
 - Missing Python/llmlingua/model never blocks server boot or chat; readiness reports false with an explicit error.
 - Setup scripts verify the actual interpreter version and architecture before creating the venv; wrong-interpreter failures name remediation.
-- A repaired venv is picked up on server restart; no manual marker files are used.
+- A finished or repaired setup is picked up by the running server within a few minutes; no manual marker files are used.
 
 ## Future hooks
 

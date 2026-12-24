@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,6 +34,9 @@ const (
 	maxBackoff               = 30 * time.Second
 	slowBackoff              = 5 * time.Minute
 	slowBackoffAfterFailures = 5
+	// pythonRecheckInterval is how often an unusable Python is looked at again,
+	// so a finished setup is picked up without a restart.
+	pythonRecheckInterval = time.Minute
 )
 
 // launchSpec is the resolved managed launch request. ShutdownToken is per
@@ -100,7 +104,11 @@ type Manager struct {
 	resolvedScript string
 	resolvedPython PythonInterpreter
 	pythonResolved bool
+	pythonCheckAt  time.Time
 	lastErrorLog   string
+
+	remoteMu sync.Mutex
+	remote   remoteHealth
 }
 
 // New builds a companion manager. It performs no process launches or Python
@@ -282,11 +290,16 @@ func (m *Manager) Healthy(ctx context.Context) bool {
 	if m == nil {
 		return false
 	}
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	return m.healthyLocked(ctx)
+}
+
+// healthyLocked is Healthy under opMu.
+func (m *Manager) healthyLocked(ctx context.Context) bool {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	m.opMu.Lock()
-	defer m.opMu.Unlock()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
@@ -332,6 +345,76 @@ func (m *Manager) Healthy(ctx context.Context) bool {
 	ok := m.status.Liveness && m.status.Ready
 	m.mu.Unlock()
 	return ok
+}
+
+// Available reports whether the sidecar at endpoint can compress, with the
+// reason when it cannot. The supervised endpoint answers from the status model
+// and never waits for a launch or Python probe in progress, so requests can ask;
+// any other endpoint (an explicit compression.server.endpoint) is probed here
+// with the same TTL.
+func (m *Manager) Available(ctx context.Context, endpoint string) (bool, string) {
+	if m == nil {
+		return false, "the companion is not configured"
+	}
+	base := strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(endpoint), "/"), "/compress")
+	if base == m.endpoint {
+		if m.opMu.TryLock() {
+			m.healthyLocked(ctx)
+			m.opMu.Unlock()
+		}
+		if st := m.Status(); !st.Liveness || !st.Ready {
+			return false, st.unavailableReason()
+		}
+		return true, ""
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	m.remoteMu.Lock()
+	defer m.remoteMu.Unlock()
+	now := m.clock()
+	if m.remote.endpoint != base || now.Sub(m.remote.at) >= m.healthTTL {
+		health, err := NewClient(base, m.cfg.HealthTimeout).Probe(ctx)
+		reason := ""
+		switch {
+		case err != nil:
+			reason = err.Error()
+		case !health.Ready && health.Error != "":
+			reason = health.Error
+		case !health.Ready:
+			reason = "the sidecar at " + base + " is not ready"
+		}
+		if ctx.Err() != nil {
+			return false, reason
+		}
+		m.remote = remoteHealth{endpoint: base, at: now, reason: reason}
+	}
+	return m.remote.reason == "", m.remote.reason
+}
+
+// remoteHealth caches the last probe of a sidecar this manager does not
+// supervise; an empty reason means ready.
+type remoteHealth struct {
+	endpoint string
+	at       time.Time
+	reason   string
+}
+
+// unavailableReason explains a status that is not ready.
+func (s Status) unavailableReason() string {
+	if s.Error != "" {
+		return s.Error
+	}
+	switch s.State {
+	case StateDisabled:
+		return "companion autolaunch is off and nothing answers at " + s.Endpoint
+	case StateStopped:
+		return "the companion is stopped"
+	case StateStarting, StateLoading:
+		return "the companion is starting"
+	default:
+		return "the companion is not ready"
+	}
 }
 
 // StartManaged resumes/launches the managed child. External sidecars and
@@ -543,6 +626,7 @@ func (m *Manager) stepLocked(ctx context.Context) {
 
 	if alive {
 		m.handleAlive(probeNow, health)
+		m.relaunchUnready(ctx, probeNow, health)
 		return
 	}
 	m.handleNotAlive(ctx, probeNow, err)
@@ -576,6 +660,9 @@ func (m *Manager) handleAlive(now time.Time, health Health) {
 	m.backoffUntil = time.Time{}
 	m.status.BackoffUntil = 0
 	managed := m.process != nil
+	if health.Ready {
+		m.status.SetupCommand = ""
+	}
 	m.status.Liveness = true
 	m.status.Ready = health.Ready
 	m.status.Running = true
@@ -616,9 +703,46 @@ func (m *Manager) handleAlive(now time.Time, health Health) {
 			if reason == "" {
 				reason = "companion is not ready"
 			}
-			m.logf("companion: running but not ready: %s (using the heuristic)", reason)
+			m.logf("companion: running but not ready: %s (server compression is unavailable)", reason)
 		}
 	}
+}
+
+// relaunchUnready replaces a managed sidecar whose runtime import failed (not
+// ready, with an error): that outcome is final for the process, so only a new
+// process can recover. After an unusable Python it waits for a usable one;
+// otherwise it retries at the slow backoff. A sidecar that is still loading
+// reports no error and is left alone. Caller holds opMu.
+func (m *Manager) relaunchUnready(ctx context.Context, now time.Time, health Health) {
+	m.mu.Lock()
+	proc, token := m.process, m.currentToken
+	script, py := m.resolvedScript, m.resolvedPython
+	python := PythonConfig{Python: m.cfg.Python, VEnv: m.cfg.VEnv}
+	wait := slowBackoff
+	if py.Note != "" {
+		wait = pythonRecheckInterval
+	}
+	due := proc != nil && !health.Ready && strings.TrimSpace(health.Error) != "" && now.Sub(m.pythonCheckAt) >= wait
+	if due {
+		m.pythonCheckAt = now
+	}
+	m.mu.Unlock()
+	if !due {
+		return
+	}
+	if py.Note != "" {
+		if py = m.resolvePython(script, python); py.Note != "" || py.Path == "" {
+			return
+		}
+	}
+	m.logf("companion: restarting a sidecar that could not load its runtime")
+	m.mu.Lock()
+	m.process = nil
+	m.currentToken = ""
+	m.resolvedPython = py
+	m.mu.Unlock()
+	_ = m.shutdownChild(ctx, proc, token, m.shutdownGrace)
+	m.launchAttempt(ctx, m.clock())
 }
 
 func (m *Manager) handleNotAlive(ctx context.Context, now time.Time, probeErr error) {
@@ -733,7 +857,7 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 		m.failAttempt(now, "companion: compressor_server.py was not found; pass the companion folder next to the binary or run from a checkout")
 		return
 	}
-	if !havePy || prevScript != script {
+	if !havePy || prevScript != script || py.Note != "" {
 		py = m.resolvePython(script, PythonConfig{Python: cfg.Python, VEnv: cfg.VEnv})
 	}
 	m.mu.Lock()
@@ -743,6 +867,15 @@ func (m *Manager) launchAttempt(ctx context.Context, now time.Time) {
 	m.status.Script = script
 	m.status.Python = py.Path
 	m.status.PythonNote = py.Note
+	m.pythonCheckAt = now
+	setup := ""
+	if py.Note != "" || strings.TrimSpace(py.Path) == "" {
+		setup = setupCommand(script, runtime.GOOS)
+	}
+	if setup != "" && setup != m.status.SetupCommand {
+		m.logf("companion: %s; server compression waits until it is set up. Run: %s", py.Note, setup)
+	}
+	m.status.SetupCommand = setup
 	m.mu.Unlock()
 	if strings.TrimSpace(py.Path) == "" {
 		m.failAttempt(now, "companion: no usable Python interpreter found; install Python 3.10-3.12 or run companion setup")

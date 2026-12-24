@@ -69,6 +69,7 @@ type entryState struct {
 	turnsSinceRebuild  int
 	lastActivity       int64
 	derivedRowIDs      map[string]bool // rows placed as summary or compressed text
+	compressedRowIDs   map[string]bool // rows whose placed text came from compressed text
 
 	mainRef    Main
 	mainKey    string
@@ -592,9 +593,15 @@ func (e *ScrollEngine) ApplyChange(_ context.Context, change Change) {
 	case ChangeSummary, ChangeCompression:
 		// Derived text is an alternative for a row that may already be placed
 		// verbatim. Only an entry that placed the row's derived text is stale;
-		// any other entry picks the new text up at its next rebuild.
+		// any other entry picks the new text up at its next rebuild. Compressed
+		// text can arrive at any time, so it counts only where compressed text
+		// was already placed: a first arrival never costs a sent prefix.
 		for _, entry := range e.entries {
-			if targets(entry) && (change.RefID == "" || entry.derivedRowIDs[change.RefID]) {
+			placed := entry.derivedRowIDs
+			if change.Kind == ChangeCompression {
+				placed = entry.compressedRowIDs
+			}
+			if targets(entry) && (change.RefID == "" || placed[change.RefID]) {
 				markDirty(entry)
 			}
 		}
@@ -1055,6 +1062,7 @@ func (e *ScrollEngine) rebuildEntry(
 	entry.volatileStartIndex = alloc.VolatileStartIndex
 	entry.volatileStartRowID = alloc.VolatileStartRowID
 	entry.derivedRowIDs = alloc.DerivedRowIDs
+	entry.compressedRowIDs = alloc.CompressedRowIDs
 	entry.groupsAtRebuild = len(GroupRows(snap.Rows, grouping))
 	entry.turnsSinceRebuild = 0
 	entry.lastActivity = activity

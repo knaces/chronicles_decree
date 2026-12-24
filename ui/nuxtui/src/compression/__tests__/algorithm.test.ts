@@ -85,7 +85,7 @@ describe('resolveCompressionOptions (sidecar parity)', () => {
   it('defaults mirror compressor_server.py', () => {
     const resolved = resolveCompressionOptions();
     expect(resolved.rate).toBe(0.65);
-    expect(resolved.forceTokens).toEqual(['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they']);
+    expect(resolved.forceTokens).toEqual(['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never']);
     expect(resolved.dropConsecutive).toBe(true);
   });
 
@@ -94,7 +94,7 @@ describe('resolveCompressionOptions (sidecar parity)', () => {
     expect(resolveCompressionOptions({ rate: 0.001 }).rate).toBe(0.1);
     expect(resolveCompressionOptions({ rate: Number.NaN }).rate).toBe(0.65);
     expect(resolveCompressionOptions({ forceTokens: ['x', 3] as unknown as string[] }).forceTokens)
-      .toEqual(['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they']);
+      .toEqual(['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never']);
     expect(resolveCompressionOptions({ forceTokens: [] }).forceTokens).toEqual([]);
     expect(resolveCompressionOptions({ dropConsecutive: false }).dropConsecutive).toBe(false);
   });

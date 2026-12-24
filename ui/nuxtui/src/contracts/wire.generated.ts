@@ -1362,6 +1362,7 @@ export const CompanionStatusSchema = z.looseObject({
   restarts: z.number().int(),
   running: z.boolean(),
   script: z.string(),
+  setup_command: z.string().optional(),
   state: z.string(),
 });
 export type CompanionStatus = z.infer<typeof CompanionStatusSchema>;
@@ -1430,8 +1431,8 @@ export type CompressionReleaseRequestStrict = z.infer<typeof CompressionReleaseR
 export const CompressionStatusSchema = z.looseObject({
   enabled: z.boolean(),
   engines: z.array(CompressionEngineStatusSchema),
-  provider: z.string(),
   ready: z.boolean(),
+  reason: z.string(),
 });
 export type CompressionStatus = z.infer<typeof CompressionStatusSchema>;
 
@@ -2100,6 +2101,7 @@ export type ProfileConfigResponse = z.infer<typeof ProfileConfigResponseSchema>;
 
 export const ProfileEffectiveResponseSchema = z.looseObject({
   server_compression_available: z.boolean(),
+  server_compression_ready: z.boolean(),
   values: z.record(z.string(), z.unknown()),
 });
 export type ProfileEffectiveResponse = z.infer<typeof ProfileEffectiveResponseSchema>;

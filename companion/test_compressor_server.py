@@ -7,6 +7,7 @@ import os
 import socket
 import sys
 import threading
+import time
 import types
 import unittest
 import urllib.request
@@ -146,6 +147,14 @@ class CompanionProtocolTest(unittest.TestCase):
             "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
         )
 
+    def test_compress_503_while_the_model_loads(self) -> None:
+        with mock.patch.object(
+            Handler.manager, "compress", side_effect=compressor_server.NotReady("loading model m")
+        ):
+            status, body = self.post({"text": "waits for the model"})
+        self.assertEqual(status, 503)
+        self.assertEqual(body, {"error": "loading model m"})
+
     def test_rejects_empty_text(self) -> None:
         status, _ = self.post({"text": "   "})
         self.assertEqual(status, 400)
@@ -210,6 +219,19 @@ class ReadinessTest(unittest.TestCase):
         state.reset()
         self.assertEqual(state.ensure(), (True, ""))
 
+    def test_broken_runtime_is_an_error_not_a_hang(self) -> None:
+        real_import = __import__
+
+        def broken(name: str, *args: object, **kwargs: object) -> object:
+            if name == "llmlingua":
+                raise OSError("bad DLL")
+            return real_import(name, *args, **kwargs)
+
+        with mock.patch("builtins.__import__", broken):
+            ready, error = readiness()
+        self.assertFalse(ready)
+        self.assertIn("bad DLL", error)
+
     def test_successful_import_is_cached(self) -> None:
         state = compressor_server.ReadinessState()
         self.assertEqual(state.ensure(), (True, ""))
@@ -255,18 +277,28 @@ class BuildServerTest(unittest.TestCase):
 
 
 class ModelManagerLoadTest(unittest.TestCase):
-    """Concurrent first requests for one model must build it once."""
+    """Models load in the background; requests are told to retry meanwhile."""
 
-    def test_same_model_is_constructed_once_under_concurrency(self) -> None:
-        fake = types.ModuleType("llmlingua")
+    def compress(self, manager: compressor_server.ModelManager) -> str:
+        return manager.compress("t", 0.5, "m", "auto", [], True)
+
+    def compress_when_loaded(self, manager: compressor_server.ModelManager) -> str:
+        for _ in range(500):
+            try:
+                return self.compress(manager)
+            except compressor_server.NotReady:
+                time.sleep(0.01)
+        self.fail("model never loaded")
+
+    def test_requests_do_not_wait_and_the_model_is_built_once(self) -> None:
         constructed: list[str] = []
-        guard = threading.Lock()
+        release = threading.Event()
 
-        class CountingCompressor:
+        class SlowCompressor:
             def __init__(self, model_name: str, use_llmlingua2: bool, device_map: str) -> None:
                 _ = (use_llmlingua2, device_map)
-                with guard:
-                    constructed.append(model_name)
+                constructed.append(model_name)
+                release.wait(timeout=5)
 
             def compress_prompt(
                 self, text: str, rate: float, force_tokens: list, drop_consecutive: bool
@@ -274,29 +306,40 @@ class ModelManagerLoadTest(unittest.TestCase):
                 _ = (rate, force_tokens, drop_consecutive)
                 return {"compressed_prompt": text}
 
-        fake.PromptCompressor = CountingCompressor
+        fake = types.ModuleType("llmlingua")
+        fake.PromptCompressor = SlowCompressor
         manager = compressor_server.ModelManager(device="cpu")
-        workers = 4
-        barrier = threading.Barrier(workers)
-        results: list[str] = []
-        errors: list[BaseException] = []
-
-        def run() -> None:
-            try:
-                barrier.wait(timeout=5)
-                results.append(manager.compress("t", 0.5, "m", "auto", [], True))
-            except BaseException as exc:  # noqa: BLE001 - reported below
-                errors.append(exc)
-
         with mock.patch.dict(sys.modules, {"llmlingua": fake}):
-            threads = [threading.Thread(target=run) for _ in range(workers)]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join(timeout=5)
-        self.assertEqual(errors, [])
+            for _ in range(4):
+                with self.assertRaises(compressor_server.NotReady):
+                    self.compress(manager)
+            self.assertEqual(manager.loaded(), [])  # answers during the load
+            release.set()
+            self.assertEqual(self.compress_when_loaded(manager), "t")
         self.assertEqual(constructed, ["m"])
-        self.assertEqual(results, ["t"] * workers)
+
+    def test_failed_load_is_reported_once_and_retried(self) -> None:
+        attempts: list[str] = []
+
+        class FlakyCompressor:
+            def __init__(self, model_name: str, use_llmlingua2: bool, device_map: str) -> None:
+                _ = (use_llmlingua2, device_map)
+                attempts.append(model_name)
+                if len(attempts) == 1:
+                    raise OSError("download failed")
+
+            def compress_prompt(self, text: str, **_: object) -> dict:
+                return {"compressed_prompt": text}
+
+        fake = types.ModuleType("llmlingua")
+        fake.PromptCompressor = FlakyCompressor
+        manager = compressor_server.ModelManager(device="cpu")
+        with mock.patch.dict(sys.modules, {"llmlingua": fake}), \
+                self.assertLogs(compressor_server.log, "ERROR"):
+            with self.assertRaisesRegex(RuntimeError, "download failed"):
+                self.compress_when_loaded(manager)
+            self.assertEqual(self.compress_when_loaded(manager), "t")
+        self.assertEqual(attempts, ["m", "m"])
 
 
 if __name__ == "__main__":

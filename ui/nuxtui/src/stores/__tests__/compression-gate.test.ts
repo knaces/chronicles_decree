@@ -71,12 +71,17 @@ describe('compression store gate', () => {
     expect(store.running).toBe(false);
   });
 
-  it('does not claim while the known app switch keeps the server first', () => {
+  it('keeps polling behind a server engine so it can take over', async () => {
+    mocks.claim.mockResolvedValue({
+      enabled: true,
+      settings: { rate: 0.65, model: 'auto', quantize: 'auto', force_tokens: [], drop_consecutive: true },
+      claims: [],
+    });
     appSwitch(true);
     profile({ engines: SERVER_FIRST, use_server: true, server_profile: 'balanced' });
     const store = useCompressionStore();
-    expect(store.running).toBe(false);
-    expect(mocks.claim).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(mocks.claim).toHaveBeenCalledTimes(1));
+    expect(store.running).toBe(true);
   });
 
   it('keeps browser first claiming whatever the server switch says', async () => {
@@ -103,22 +108,12 @@ describe('compression store gate', () => {
     expect(state.settings.refreshEffective).toHaveBeenCalledTimes(1);
   });
 
-  it('restarts a stopped loop when a server switch changes', async () => {
-    profile({ engines: SERVER_FIRST, use_server: true, server_profile: 'balanced' });
+  it('restarts a stopped loop when the engine list changes', async () => {
+    profile({ engines: SERVER_FIRST });
     const store = useCompressionStore();
-    const steps: Array<() => void> = [
-      () => profile({ engines: SERVER_FIRST, use_server: false, server_profile: 'balanced' }),
-      () => profile({ engines: SERVER_FIRST, use_server: true, server_profile: 'off' }),
-      () => appSwitch(false),
-    ];
-    let calls = 1;
     await vi.waitFor(() => expect(store.enabled).toBe(false));
-    for (const step of steps) {
-      await vi.waitFor(() => expect(store.running).toBe(false));
-      step();
-      await nextTick();
-      calls += 1;
-      await vi.waitFor(() => expect(mocks.claim).toHaveBeenCalledTimes(calls));
-    }
+    expect(store.running).toBe(false);
+    profile({ engines: [...SERVER_FIRST].reverse() });
+    await vi.waitFor(() => expect(mocks.claim).toHaveBeenCalledTimes(2));
   });
 });

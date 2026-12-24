@@ -3,22 +3,36 @@ package compressor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"sync"
 	"time"
 )
 
-const defaultTickInterval = 30 * time.Second
+const (
+	defaultTickInterval = 30 * time.Second
+	// failureLimit is how many failures in a row pause the server engine.
+	failureLimit = 3
+	// notReadyPause is the wait after a 503 while the sidecar loads.
+	notReadyPause = 15 * time.Second
+	// The pause after other failures doubles between these bounds.
+	minFailurePause = time.Minute
+	maxFailurePause = 10 * time.Minute
+)
+
+// AvailableFunc reports whether the sidecar at endpoint is alive and ready,
+// with the reason when it is not.
+type AvailableFunc func(ctx context.Context, endpoint string) (bool, string)
 
 // ScanFunc is the injected scan/write port implemented by W3 compress + W4 chat
-// rows. The runner owns only scheduling, config/provider selection, and
-// failover logging; scan selection, leases, and CAS writes stay in ScanFunc.
+// rows. The runner owns only scheduling, config resolution, and server engine
+// availability; scan selection, leases, and CAS writes stay in ScanFunc.
 type ScanFunc func(ctx context.Context, cfg Config, p Provider) error
 
 // Runner runs the periodic background compression loop.
 type Runner struct {
 	cfg       func(context.Context) (Config, error)
-	healthy   func(context.Context) bool
+	available AvailableFunc
 	scan      ScanFunc
 	clock     func() time.Time
 	logf      func(string, ...any)
@@ -28,6 +42,7 @@ type Runner struct {
 	running bool
 	started bool
 	closed  bool
+	fail    failureState
 	wake    chan struct{}
 	done    chan struct{}
 	cancel  context.CancelFunc
@@ -35,11 +50,11 @@ type Runner struct {
 }
 
 // NewRunner builds a compression worker runner. cfg is read before every
-// scan; healthy reports companion health (Manager.Healthy); scan implements the
-// lease/CAS scan port.
+// scan; available reports sidecar health; scan implements the lease/CAS scan
+// port and runs only while the server engine is usable.
 func NewRunner(
 	cfg func(context.Context) (Config, error),
-	healthy func(context.Context) bool,
+	available AvailableFunc,
 	scan ScanFunc,
 	clock func() time.Time,
 	logf func(string, ...any),
@@ -57,7 +72,7 @@ func NewRunner(
 	}
 	return &Runner{
 		cfg:       cfg,
-		healthy:   healthy,
+		available: available,
 		scan:      scan,
 		clock:     clock,
 		logf:      logf,
@@ -117,7 +132,9 @@ func (r *Runner) loop(ctx context.Context) {
 	}
 }
 
-// tick runs one scan if enabled and no previous scan is in flight.
+// tick runs one scan if the server engine is enabled and usable and no previous
+// scan is in flight. Without a usable sidecar it does nothing: candidates stay
+// unleased for the browser engine or a later tick.
 func (r *Runner) tick(ctx context.Context) {
 	if r == nil {
 		return
@@ -130,7 +147,7 @@ func (r *Runner) tick(ctx context.Context) {
 		r.logf("compressor: config unavailable: %v", err)
 		return
 	}
-	if !cfg.Enabled || cfg.Rate <= 0 {
+	if !cfg.EngineEnabled("server") || cfg.Rate <= 0 {
 		return
 	}
 	r.mu.Lock()
@@ -146,17 +163,13 @@ func (r *Runner) tick(ctx context.Context) {
 		r.mu.Unlock()
 	}()
 
-	healthy := false
-	if r.healthy != nil {
-		healthy = r.healthy(ctx)
-	}
-	provider := SelectProvider(cfg, healthy)
-	if provider != nil && provider.Name() != "heuristic" {
-		provider = &failoverProvider{primary: provider, logf: r.logf}
-	}
 	if r.scan == nil {
 		return
 	}
+	if ready, _ := r.ServerReady(ctx, cfg); !ready {
+		return
+	}
+	provider := &guardedProvider{Provider: NewServerProvider(cfg), runner: r, cfg: cfg}
 	if err := r.scan(ctx, cfg, provider); err != nil && !errors.Is(err, context.Canceled) {
 		r.logf("compressor: scan: %v", err)
 	}
@@ -214,48 +227,97 @@ func (r *Runner) Enqueue(accountID string) {
 	}
 }
 
-// failoverProvider logs a provider error and falls back to the pure-Go
-// heuristic for that call.
-type failoverProvider struct {
-	primary Provider
-	logf    func(string, ...any)
-
-	mu       sync.Mutex
-	fellBack bool
+// ServerReady reports whether the server engine can compress right now, with
+// the reason when it cannot: a pause after failures, else sidecar health.
+func (r *Runner) ServerReady(ctx context.Context, cfg Config) (bool, string) {
+	if r == nil || r.available == nil {
+		return false, "the compression sidecar is not configured"
+	}
+	if reason := r.pauseReason(cfg); reason != "" {
+		return false, reason
+	}
+	return r.available(ctx, cfg.Endpoint)
 }
 
-func (p *failoverProvider) Name() string {
-	if p == nil || p.primary == nil {
-		return "heuristic"
-	}
-	p.mu.Lock()
-	fellBack := p.fellBack
-	p.mu.Unlock()
-	if fellBack {
-		return "heuristic"
-	}
-	return p.primary.Name()
+// engineKey identifies the sidecar settings a pause belongs to, so a changed
+// endpoint or model is tried at once.
+func engineKey(cfg Config) string {
+	return cfg.Endpoint + "\x00" + cfg.Model + "\x00" + cfg.Quantize
 }
 
-func (p *failoverProvider) Compress(ctx context.Context, text string, rate float64) (string, error) {
-	if p == nil || p.primary == nil {
-		return Heuristic{}.Compress(ctx, text, rate)
+func (r *Runner) pauseReason(cfg Config) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.fail.key != engineKey(cfg) || !r.clock().Before(r.fail.until) {
+		return ""
 	}
-	p.mu.Lock()
-	p.fellBack = false
-	p.mu.Unlock()
-	out, err := p.primary.Compress(ctx, text, rate)
+	return r.fail.reason
+}
+
+// failureState tracks consecutive server engine failures for one engineKey.
+type failureState struct {
+	key    string
+	streak int
+	pause  time.Duration
+	until  time.Time
+	reason string // also the last logged reason
+}
+
+func (r *Runner) recordSuccess() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.fail = failureState{}
+}
+
+// recordFailure decides whether err pauses the server engine. An unavailable
+// sidecar pauses at once; other errors may belong to one text, so they pause
+// only after failureLimit in a row. The returned error wraps ErrUnavailable
+// when paused, which ends the scan.
+func (r *Runner) recordFailure(cfg Config, err error) error {
+	r.mu.Lock()
+	if key := engineKey(cfg); r.fail.key != key {
+		r.fail = failureState{key: key}
+	}
+	f := &r.fail
+	f.streak++
+	if !errors.Is(err, ErrUnavailable) {
+		if f.streak < failureLimit {
+			r.mu.Unlock()
+			return err
+		}
+		err = fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	wait := notReadyPause
+	if !errors.Is(err, errNotReady) {
+		f.pause = min(max(f.pause*2, minFailurePause), maxFailurePause)
+		wait = f.pause
+	}
+	f.streak = 0
+	f.until = r.clock().Add(wait)
+	changed := f.reason != err.Error()
+	f.reason = err.Error()
+	r.mu.Unlock()
+	if changed {
+		r.logf("%v; turns stay uncompressed and are retried", err)
+	}
+	return err
+}
+
+// guardedProvider reports each call's outcome to the runner.
+type guardedProvider struct {
+	Provider
+	runner *Runner
+	cfg    Config
+}
+
+func (p *guardedProvider) Compress(ctx context.Context, text string, rate float64) (string, error) {
+	out, err := p.Provider.Compress(ctx, text, rate)
 	if err == nil {
+		p.runner.recordSuccess()
 		return out, nil
 	}
-	if ctx != nil && ctx.Err() != nil {
+	if ctx.Err() != nil {
 		return text, err
 	}
-	if p.logf != nil {
-		p.logf("compressor: provider %s failed: %v; using heuristic", p.primary.Name(), err)
-	}
-	p.mu.Lock()
-	p.fellBack = true
-	p.mu.Unlock()
-	return Heuristic{}.Compress(ctx, text, rate)
+	return text, p.runner.recordFailure(p.cfg, err)
 }

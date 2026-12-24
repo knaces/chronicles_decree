@@ -334,6 +334,55 @@ func TestManagerUnreadyNeverKilled(t *testing.T) {
 	}
 }
 
+// A sidecar launched with a Python that lacks the runtime says how to set it up
+// and is replaced once the setup is done.
+func TestManagerPicksUpFinishedSetup(t *testing.T) {
+	h := newSupervisorHarness(t, true, 120*time.Second)
+	py := PythonInterpreter{Path: "/fake/python", Note: "cannot import llmlingua"}
+	h.mgr.resolvePython = func(string, PythonConfig) PythonInterpreter { return py }
+	h.step()
+	h.probe.set(Health{Status: "not_ready", Error: "llmlingua is not installed"}, nil)
+	h.clock.Advance(pythonRecheckInterval)
+	h.step()
+	if st := h.mgr.Status(); !strings.Contains(st.SetupCommand, "setup") || h.launcher.specCount() != 1 {
+		t.Fatalf("status = %+v launches = %d", st, h.launcher.specCount())
+	}
+	if ready, reason := h.mgr.Available(context.Background(), h.mgr.endpoint); ready || reason != "llmlingua is not installed" {
+		t.Fatalf("Available = %v, %q", ready, reason)
+	}
+	py = PythonInterpreter{Path: "/fake/venv/python"}
+	h.step()
+	if h.launcher.specCount() != 1 {
+		t.Fatal("rechecked Python before the interval")
+	}
+	h.clock.Advance(pythonRecheckInterval)
+	h.step()
+	if h.launcher.specCount() != 2 || h.launcher.spec(1).Path != "/fake/venv/python" || !h.launcher.process(0).wasKilled() {
+		t.Fatalf("finished setup was not picked up: launches = %d", h.launcher.specCount())
+	}
+	h.probe.set(readyHealth(), nil)
+	h.step()
+	if ready, _ := h.mgr.Available(context.Background(), h.mgr.endpoint+"/compress"); !ready || h.mgr.Status().SetupCommand != "" {
+		t.Fatalf("status after setup = %+v", h.mgr.Status())
+	}
+}
+
+func TestManagerRelaunchesFailedRuntime(t *testing.T) {
+	h := newSupervisorHarness(t, true, 120*time.Second)
+	h.step()
+	h.probe.set(Health{Status: "not_ready"}, nil) // still loading
+	h.clock.Advance(slowBackoff)
+	h.step()
+	if h.launcher.specCount() != 1 {
+		t.Fatal("a loading sidecar was replaced")
+	}
+	h.probe.set(Health{Status: "not_ready", Error: "import failed"}, nil)
+	h.step()
+	if h.launcher.specCount() != 2 {
+		t.Fatal("a sidecar whose runtime failed was never retried")
+	}
+}
+
 func TestManagerLivenessFailureBackoffSequence(t *testing.T) {
 	h := newSupervisorHarness(t, true, 120*time.Second)
 	h.step()

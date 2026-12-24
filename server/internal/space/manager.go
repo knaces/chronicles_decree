@@ -17,6 +17,7 @@ import (
 	"chronicles-decree/server/internal/character"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/commands"
+	"chronicles-decree/server/internal/compressor"
 	"chronicles-decree/server/internal/config"
 	"chronicles-decree/server/internal/defaults"
 	"chronicles-decree/server/internal/extensions"
@@ -43,14 +44,14 @@ import (
 // Options configures the space manager. IdleTTL <= 0 disables idle sweeping.
 // ModelInfo and Tokenizer are shared app-wide services; nil creates defaults.
 // AppValues resolves effective application config values for the per-space
-// compression worker (nil disables it). CompanionHealthy reports companion
-// readiness for compression provider selection (nil = unhealthy, heuristic).
+// compression worker (nil disables it). SidecarAvailable reports whether the
+// compression sidecar at an endpoint is ready, else why (nil = never ready).
 type Options struct {
 	IdleTTL          time.Duration
 	ModelInfo        *modelinfo.Service
 	Tokenizer        *tokenizer.Factory
 	AppValues        func(ctx context.Context) (map[string]any, error)
-	CompanionHealthy func(ctx context.Context) bool
+	SidecarAvailable compressor.AvailableFunc
 	// ShowProviderText reports whether an account may read the provider's own
 	// (redacted) error text; nil means nobody.
 	ShowProviderText func(ctx context.Context, accountID string) bool

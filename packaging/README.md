@@ -51,7 +51,7 @@ Install actions:
 
 Manage the service: `systemctl status chronicles`, `journalctl -u chronicles -f`, `systemctl stop chronicles`.
 
-Optional companion (Python 3.10-3.12): run `sudo /opt/chronicles/chronicles -companion-setup` once (creates `/opt/chronicles/companion/.venv`), then `sudo systemctl restart chronicles`. Without it the server degrades to the heuristic compression provider; boot and chat never block.
+Optional companion (Python 3.10-3.12): run `sudo /opt/chronicles/chronicles -companion-setup` once (creates `/opt/chronicles/companion/.venv`); the running server picks it up. Without it server compression is unavailable and turns stay uncompressed; boot and chat never block.
 
 ## Container
 
@@ -66,7 +66,7 @@ docker run -d --name chronicles -p 8080:8080 -v chronicles-data:/var/lib/chronic
 - Bind mount: make the host directory writable by uid `10001`.
 - Args after the image name are passed to the server and override env: `docker run ... chronicles:<version> -listen 0.0.0.0:9090 -static-fallback=false`.
 - `container/entrypoint.sh` verifies binary `-version` equals `VERSION`, checks the effective data directory is writable, then execs the server.
-- The image bundles companion sources without a Python runtime; without a configured sidecar the server uses its heuristic compression provider.
+- The image bundles companion sources without a Python runtime; without a configured sidecar server compression is unavailable (browser compression still works).
 
 ## Env and flags precedence
 

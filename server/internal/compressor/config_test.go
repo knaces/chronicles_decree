@@ -27,7 +27,6 @@ func effectiveFixture() (map[string]any, map[string]any) {
 					"max_keep_turns": float64(64),
 					"max_min_chars":  float64(4000),
 				},
-				"provider":         "auto",
 				"endpoint":         "",
 				"model":            "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
 				"quantize":         "auto",
@@ -104,45 +103,13 @@ func TestKeepForProfile(t *testing.T) {
 	}
 }
 
-func TestSelectProviderMatrix(t *testing.T) {
-	base := Config{Enabled: true, Rate: 0.65, Endpoint: "http://127.0.0.1:8099", Model: "m", Timeout: time.Second}
-	cases := []struct {
-		name     string
-		provider string
-		endpoint string
-		healthy  bool
-		want     string
-	}{
-		{"forced heuristic healthy", "heuristic", base.Endpoint, true, "heuristic"},
-		{"forced heuristic unhealthy", "heuristic", base.Endpoint, false, "heuristic"},
-		{"auto healthy", "auto", base.Endpoint, true, "llmlingua2"},
-		{"auto unhealthy", "auto", base.Endpoint, false, "heuristic"},
-		{"auto healthy no endpoint", "auto", "", true, "heuristic"},
-		{"llmlingua2 healthy", "llmlingua2", base.Endpoint, true, "llmlingua2"},
-		{"llmlingua2 unhealthy", "llmlingua2", base.Endpoint, false, "heuristic"},
-		{"llmlingua alias healthy", "llmlingua", base.Endpoint, true, "llmlingua2"},
-		{"unknown provider", "mystery", base.Endpoint, true, "heuristic"},
-	}
-	for _, tc := range cases {
-		cfg := base
-		cfg.Provider = tc.provider
-		cfg.Endpoint = tc.endpoint
-		p := SelectProvider(cfg, tc.healthy)
-		if p.Name() != tc.want {
-			t.Fatalf("%s: provider = %q want %q", tc.name, p.Name(), tc.want)
-		}
-	}
-	cfg := base
-	cfg.Provider = "auto"
-	cfg.ForceTokens = []string{"\n"}
-	cfg.DropConsecutive = true
-	p := SelectProvider(cfg, true)
-	llm, ok := p.(*LLMLingua)
-	if !ok {
-		t.Fatalf("expected LLMLingua, got %T", p)
-	}
-	if llm.model != "m" || llm.dropConsecutive != true || len(llm.forceTokens) != 1 || llm.endpoint != "http://127.0.0.1:8099/compress" {
-		t.Fatalf("provider options = %+v", llm)
+func TestNewServerProviderCarriesConfig(t *testing.T) {
+	llm, ok := NewServerProvider(Config{
+		Endpoint: "http://127.0.0.1:8099", Model: "m", Timeout: time.Second,
+		ForceTokens: []string{"\n"}, DropConsecutive: true,
+	}).(*LLMLingua)
+	if !ok || llm.model != "m" || !llm.dropConsecutive || len(llm.forceTokens) != 1 || llm.endpoint != "http://127.0.0.1:8099/compress" {
+		t.Fatalf("provider = %+v", llm)
 	}
 }
 
@@ -153,24 +120,13 @@ func TestConfigFromEffectiveValid(t *testing.T) {
 		t.Fatalf("ConfigFromEffective: %v", err)
 	}
 	if !cfg.Enabled || cfg.Rate != 0.65 || cfg.KeepTurns != 8 || cfg.MinChars != 80 || cfg.MaxPerScan != 4 ||
-		cfg.Provider != "auto" || cfg.Endpoint != "http://127.0.0.1:8099" || cfg.Model != "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank" ||
+		cfg.Endpoint != "http://127.0.0.1:8099" || cfg.Model != "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank" ||
 		cfg.Quantize != "auto" || cfg.Timeout != 60*time.Second || !cfg.DropConsecutive || len(cfg.ForceTokens) != 10 {
 		t.Fatalf("config = %+v", cfg)
 	}
 	if cfg.Browser.Rate != 0.65 || cfg.Browser.Quantize != "auto" || cfg.Browser.Model != "auto" ||
 		!cfg.Browser.DropConsecutive || len(cfg.Browser.ForceTokens) != 10 || cfg.Browser.ForceTokens[0] != "\n" {
 		t.Fatalf("browser config = %+v", cfg.Browser)
-	}
-	// Default auto provider selects the healthy companion at the derived
-	// endpoint and falls back to heuristic when unhealthy.
-	if p := SelectProvider(cfg, true); p.Name() != "llmlingua2" {
-		t.Fatalf("default auto healthy provider = %q, want llmlingua2", p.Name())
-	}
-	if p := SelectProvider(cfg, false); p.Name() != "heuristic" {
-		t.Fatalf("default auto unhealthy provider = %q, want heuristic", p.Name())
-	}
-	if !ProviderReady(cfg, false) || !ProviderReady(cfg, true) {
-		t.Fatalf("default auto ProviderReady should be true with heuristic fallback")
 	}
 	// Explicit endpoint overrides the companion-derived default; companion
 	// config is not required when an explicit endpoint is set.
@@ -188,7 +144,6 @@ func TestConfigFromEffectiveValid(t *testing.T) {
 	}
 
 	app, profile = effectiveFixture()
-	serverSection(app)["provider"] = "heuristic"
 	serverSection(app)["endpoint"] = " http://127.0.0.1:9000 "
 	serverSection(app)["model"] = "custom-model"
 	serverSection(app)["quantize"] = "int8"
@@ -209,7 +164,7 @@ func TestConfigFromEffectiveValid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ConfigFromEffective custom: %v", err)
 	}
-	if cfg.Rate != 0.5 || cfg.Provider != "heuristic" || cfg.Endpoint != "http://127.0.0.1:9000" ||
+	if cfg.Rate != 0.5 || cfg.Endpoint != "http://127.0.0.1:9000" ||
 		cfg.Model != "custom-model" || cfg.Quantize != "int8" || cfg.Timeout != 15*time.Second ||
 		cfg.MaxPerScan != 2 || cfg.DropConsecutive || len(cfg.ForceTokens) != 2 || cfg.ForceTokens[0] != "X" ||
 		cfg.KeepTurns != 12 || cfg.MinChars != 120 {
@@ -242,7 +197,7 @@ func TestServerEngineNeedsAdminAndProfile(t *testing.T) {
 				if got, want := cfg.EngineEnabled("server"), admin && user; got != want {
 					t.Errorf("admin=%v user=%v: server = %v, want %v", admin, user, got, want)
 				}
-				if BrowserMayClaim(cfg) != browser {
+				if BrowserMayClaim(cfg, true) != browser {
 					t.Errorf("admin=%v user=%v browser=%v: browser claim = %v", admin, user, browser, !browser)
 				}
 				if got, want := cfg.Enabled, browser || (admin && user); got != want {
@@ -317,7 +272,7 @@ func TestConfigFromEffectiveEngines(t *testing.T) {
 	app, profile = effectiveFixture()
 	profileSection(profile)["server_profile"] = "off"
 	cfg, err = ConfigFromEffective(app, profile)
-	if err != nil || !cfg.Enabled || len(cfg.Engines) != 2 || cfg.EngineEnabled("server") || !BrowserMayClaim(cfg) {
+	if err != nil || !cfg.Enabled || len(cfg.Engines) != 2 || cfg.EngineEnabled("server") || !BrowserMayClaim(cfg, true) {
 		t.Fatalf("profile off cfg=%+v err=%v", cfg, err)
 	}
 
@@ -331,7 +286,7 @@ func TestConfigFromEffectiveEngines(t *testing.T) {
 			map[string]any{"id": "browser", "enabled": browser},
 		}
 		cfg, err = ConfigFromEffective(app, profile)
-		if err != nil || cfg.Enabled != browser || BrowserMayClaim(cfg) != browser || cfg.EngineEnabled("server") {
+		if err != nil || cfg.Enabled != browser || BrowserMayClaim(cfg, true) != browser || cfg.EngineEnabled("server") {
 			t.Fatalf("use_server false, browser %v: cfg=%+v err=%v", browser, cfg, err)
 		}
 	}
@@ -393,7 +348,7 @@ func TestConfigFromEffectiveScopeAndPolicy(t *testing.T) {
 	app["compression"].(map[string]any)["server"].(map[string]any)["enabled"] = false
 	scopeSection(app)["allowed_profiles"] = []any{"light"}
 	cfg, err = ConfigFromEffective(app, profile)
-	if err != nil || cfg.EngineEnabled("server") || !BrowserMayClaim(cfg) {
+	if err != nil || cfg.EngineEnabled("server") || !BrowserMayClaim(cfg, true) {
 		t.Fatalf("admin off with disallowed profile cfg=%+v err=%v", cfg, err)
 	}
 
@@ -440,7 +395,7 @@ func TestConfigFromEffectiveScopeAndPolicy(t *testing.T) {
 	app, profile = effectiveFixture()
 	serverSection(app)["enabled"] = false
 	cfg, err = ConfigFromEffective(app, profile)
-	if err != nil || cfg.EngineEnabled("server") || !BrowserMayClaim(cfg) {
+	if err != nil || cfg.EngineEnabled("server") || !BrowserMayClaim(cfg, true) {
 		t.Fatalf("server disabled cfg=%+v err=%v", cfg, err)
 	}
 }
@@ -455,7 +410,6 @@ func TestConfigFromEffectiveStrictMissingAndTypes(t *testing.T) {
 		{"compression.server.enabled", func(app, profile map[string]any) { delete(serverSection(app), "enabled") }},
 		{"compression.server.scope", func(app, profile map[string]any) { delete(serverSection(app), "scope") }},
 		{"compression.server.limits", func(app, profile map[string]any) { delete(serverSection(app), "limits") }},
-		{"compression.server.provider", func(app, profile map[string]any) { delete(serverSection(app), "provider") }},
 		{"compression.server.endpoint", func(app, profile map[string]any) { delete(serverSection(app), "endpoint") }},
 		{"compression.server.model", func(app, profile map[string]any) { delete(serverSection(app), "model") }},
 		{"compression.server.quantize", func(app, profile map[string]any) { delete(serverSection(app), "quantize") }},
@@ -514,8 +468,6 @@ func TestConfigFromEffectiveStrictMissingAndTypes(t *testing.T) {
 		{"custom max range", func(app, p map[string]any) { scopeSection(app)["custom_rate_max"] = -1.0 }, "custom_rate_max"},
 		{"limits keep negative", func(app, p map[string]any) { limitsSection(app)["max_keep_turns"] = -1 }, "max_keep_turns"},
 		{"limits minchars type", func(app, p map[string]any) { limitsSection(app)["max_min_chars"] = 1.5 }, "max_min_chars"},
-		{"provider type", func(app, p map[string]any) { serverSection(app)["provider"] = 1 }, "compression.server.provider"},
-		{"provider enum", func(app, p map[string]any) { serverSection(app)["provider"] = "remote" }, "compression.server.provider"},
 		{"endpoint type", func(app, p map[string]any) { serverSection(app)["endpoint"] = 5 }, "compression.server.endpoint"},
 		{"model type", func(app, p map[string]any) { serverSection(app)["model"] = false }, "compression.server.model"},
 		{"quantize enum", func(app, p map[string]any) { serverSection(app)["quantize"] = "bf16" }, "compression.server.quantize"},

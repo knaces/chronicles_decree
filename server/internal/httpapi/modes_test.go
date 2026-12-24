@@ -502,10 +502,14 @@ func TestServerCompressionAvailabilityVisibleToNonAdmin(t *testing.T) {
 		resp.expect(t, http.StatusOK)
 		var body struct {
 			Available *bool `json:"server_compression_available"`
+			Ready     *bool `json:"server_compression_ready"`
 		}
 		resp.decode(t, &body)
 		if body.Available == nil {
 			t.Fatal("server_compression_available missing")
+		}
+		if body.Ready == nil || *body.Ready {
+			t.Fatal("server_compression_ready must be present and false without a sidecar")
 		}
 		return *body.Available
 	}

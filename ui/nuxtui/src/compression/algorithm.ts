@@ -71,6 +71,12 @@ export const DEFAULT_FORCE_TOKENS: readonly string[] = [
   'he',
   'she',
   'they',
+  'not',
+  'no',
+  'never',
+  'Not',
+  'No',
+  'Never',
 ];
 export const DEFAULT_DROP_CONSECUTIVE = true;
 export const MAX_SEQ_LEN = 512;
@@ -491,4 +497,18 @@ export async function compressText(
     });
   }
   return output;
+}
+
+/**
+ * Rewrite "n't" contractions before compression so the negation is a whole word
+ * the force-token list can keep (mirrors the server's expandNegations).
+ */
+export function expandNegations(text: string): string {
+  return text.replace(/\b([a-z]+)n['\u2019]t\b/gi, (_, stem: string) => {
+    const special: Record<string, string> = { ca: 'can', wo: 'will', sha: 'shall', ai: 'is' };
+    const full = special[stem.toLowerCase()];
+    if (!full) return `${stem} not`;
+    const capital = stem[0] !== stem[0]?.toLowerCase();
+    return `${capital ? full[0]!.toUpperCase() + full.slice(1) : full} not`;
+  });
 }

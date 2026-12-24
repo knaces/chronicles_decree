@@ -12,6 +12,7 @@ vi.mock('@/sync', async () => (await import('./admin-system-test-utils')).create
 import AdminCompressionServerSection from '../admin/AdminCompressionServerSection.vue';
 import {
   adminSystemHarness,
+  companionStatusFixture,
   compressionStatusFixture,
   mountAdminSystemComponent,
   resetAdminSystemHarness,
@@ -24,7 +25,6 @@ enableAutoUnmount(afterEach);
 const COMPRESSION_PATHS = [
   'compression.server.enabled',
   'compression.server.endpoint',
-  'compression.server.provider',
   'compression.server.model',
   'compression.server.quantize',
   'compression.server.timeout_secs',
@@ -82,9 +82,10 @@ describe('AdminCompressionServerSection', () => {
     const status = syscontrolStatusFixture({
       compression: compressionStatusFixture({
         enabled: true,
-        provider: 'llmlingua2',
         ready: false,
+        reason: 'llmlingua is not installed',
       }),
+      companion: companionStatusFixture({ ready: false, setup_command: 'bash setup.sh' }),
     });
     setup({
       values: { compression: { server: { max_per_scan: 4, endpoint: '' } } },
@@ -110,9 +111,10 @@ describe('AdminCompressionServerSection', () => {
     const statusSection = app.find('[data-compression-server-status]');
     expect(statusSection.exists()).toBe(true);
     expect(statusSection.find('[data-compression-status-enabled]').text()).toBe('enabled');
-    expect(statusSection.find('[data-compression-status-provider]').text()).toBe(
-      'provider: llmlingua2',
+    expect(statusSection.find('[data-compression-unavailable-reason]').text()).toBe(
+      'llmlingua is not installed',
     );
+    expect(statusSection.find('[data-compression-setup-command]').text()).toBe('bash setup.sh');
     expect(statusSection.find('[data-compression-status-ready]').text()).toBe('not ready');
     expect(statusSection.find('[data-compression-engine-status="server"]').text()).toBe(
       'server: enabled, not ready',
@@ -157,7 +159,7 @@ describe('AdminCompressionServerSection', () => {
     expect(adminSystemHarness.systemConfigGet).toHaveBeenCalledTimes(2);
     expect(adminSystemHarness.statusGet).toHaveBeenCalledTimes(2);
     expect(app.find('[data-admin-load-error]').exists()).toBe(false);
-    expect(field(app, 'compression.server.provider').exists()).toBe(true);
+    expect(field(app, 'compression.server.model').exists()).toBe(true);
   });
 
   it('validates custom rate ordering and saves one nested compression patch, adopting live echo', async () => {
@@ -166,8 +168,8 @@ describe('AdminCompressionServerSection', () => {
     await settleAdminSystem();
 
     await field(app, 'compression.server.max_per_scan').find('input').setValue('2');
-    const provider = field(app, 'compression.server.provider').findComponent(USelect) as any;
-    await provider.vm.$emit('update:modelValue', 'heuristic');
+    const quantize = field(app, 'compression.server.quantize').findComponent(USelect) as any;
+    await quantize.vm.$emit('update:modelValue', 'int8');
     const profiles = field(app, 'compression.server.scope.allowed_profiles').findComponent(
       USelectMenu,
     ) as any;
@@ -199,7 +201,7 @@ describe('AdminCompressionServerSection', () => {
           server: {
             enabled: false,
             max_per_scan: 2,
-            provider: 'heuristic',
+            quantize: 'int8',
             scope: {
               allowed_profiles: ['off', 'light'],
               custom_rate_min: 0.8,
@@ -220,7 +222,7 @@ describe('AdminCompressionServerSection', () => {
         compression: {
           server: {
             enabled: false,
-            provider: 'heuristic',
+            quantize: 'int8',
             max_per_scan: 2,
             scope: {
               allowed_profiles: ['off', 'light'],

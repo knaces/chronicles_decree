@@ -14,7 +14,7 @@ func (p stubProvider) Compress(_ context.Context, text string, _ float64) (strin
 }
 
 func TestEnginesForOrderingAndFiltering(t *testing.T) {
-	p := stubProvider{name: "heuristic"}
+	p := stubProvider{name: "model"}
 	cfg := Config{Engines: []EngineConfig{
 		{ID: "browser", Enabled: true},
 		{ID: "server", Enabled: true},
@@ -26,7 +26,7 @@ func TestEnginesForOrderingAndFiltering(t *testing.T) {
 	if engines[0].Owner != "" || engines[0].Provider != nil {
 		t.Fatalf("browser engine = %+v, want defer marker with empty owner and nil provider", engines[0])
 	}
-	if engines[1].Owner != "server" || engines[1].Provider == nil || engines[1].Provider.Name() != "heuristic" {
+	if engines[1].Owner != "server" || engines[1].Provider == nil || engines[1].Provider.Name() != "model" {
 		t.Fatalf("server engine = %+v, want owner server with passed provider", engines[1])
 	}
 
@@ -45,16 +45,19 @@ func TestBrowserMayClaimHonorsFirstEnabledEngine(t *testing.T) {
 	cases := []struct {
 		name    string
 		engines []EngineConfig
+		ready   bool
 		want    bool
 	}{
-		{"browser first", []EngineConfig{{ID: "browser", Enabled: true}, {ID: "server", Enabled: true}}, true},
-		{"server first", []EngineConfig{{ID: "server", Enabled: true}, {ID: "browser", Enabled: true}}, false},
-		{"disabled server skipped", []EngineConfig{{ID: "server", Enabled: false}, {ID: "browser", Enabled: true}}, true},
-		{"none enabled", []EngineConfig{{ID: "browser", Enabled: false}, {ID: "server", Enabled: false}}, false},
+		{"browser first", []EngineConfig{{ID: "browser", Enabled: true}, {ID: "server", Enabled: true}}, true, true},
+		{"server first", []EngineConfig{{ID: "server", Enabled: true}, {ID: "browser", Enabled: true}}, true, false},
+		{"server first but down", []EngineConfig{{ID: "server", Enabled: true}, {ID: "browser", Enabled: true}}, false, true},
+		{"server down, browser off", []EngineConfig{{ID: "server", Enabled: true}, {ID: "browser", Enabled: false}}, false, false},
+		{"disabled server skipped", []EngineConfig{{ID: "server", Enabled: false}, {ID: "browser", Enabled: true}}, true, true},
+		{"none enabled", []EngineConfig{{ID: "browser", Enabled: false}, {ID: "server", Enabled: false}}, true, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := BrowserMayClaim(Config{Engines: tc.engines}); got != tc.want {
+			if got := BrowserMayClaim(Config{Engines: tc.engines}, tc.ready); got != tc.want {
 				t.Fatalf("BrowserMayClaim = %v, want %v", got, tc.want)
 			}
 		})
@@ -62,7 +65,7 @@ func TestBrowserMayClaimHonorsFirstEnabledEngine(t *testing.T) {
 }
 
 func TestEnginesForFilteringAndTerminalServer(t *testing.T) {
-	p := stubProvider{name: "heuristic"}
+	p := stubProvider{name: "model"}
 
 	// Browser-ready includes the browser defer marker; the server engine is
 	// not appended implicitly.
@@ -104,5 +107,12 @@ func TestEnginesForFilteringAndTerminalServer(t *testing.T) {
 
 	if engines := EnginesFor(Config{}, p, true); len(engines) != 0 {
 		t.Fatalf("empty registry engines = %+v, want empty", engines)
+	}
+}
+
+func TestEnginesForLeavesOutServerWithoutProvider(t *testing.T) {
+	cfg := Config{Engines: []EngineConfig{{ID: "server", Enabled: true}, {ID: "browser", Enabled: true}}}
+	if engines := EnginesFor(cfg, nil, true); len(engines) != 1 || engines[0].ID != "browser" {
+		t.Fatalf("engines = %+v, want only the browser marker", engines)
 	}
 }

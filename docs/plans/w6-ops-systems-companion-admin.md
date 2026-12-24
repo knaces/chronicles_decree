@@ -1,5 +1,7 @@
 # W6 companion, compression, admin, and auth seams: frozen contracts
 
+**Superseded in part:** the heuristic provider and provider selection below are removed; [companion.md](../../server/docs/companion.md) is current.
+
 **Parent:** [w6-ops-systems.md](w6-ops-systems.md). **Design:** [companion.md](../../server/docs/companion.md), [security.md](../../server/docs/security.md), [configuration.md](../../server/docs/configuration.md), [http-api.md](../../server/docs/http-api.md), [../../companion/docs/protocol.md](../../companion/docs/protocol.md).
 
 ## 1. Defaults/preferences

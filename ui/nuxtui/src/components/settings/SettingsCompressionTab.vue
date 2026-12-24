@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Settings > Compression: profile compression opt-in and scan thresholds over
 // the shared profile form controller. Server compression policy (endpoint,
-// provider, limits, scope) is owned by Admin > Compression server; this tab
+// model, limits, scope) is owned by Admin > Compression server; this tab
 // only edits profile leaves.
 import { computed } from 'vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
@@ -18,6 +18,9 @@ import { useSettingsStore } from '@/stores';
 const form = useProfileConfigForm('compression');
 const settings = useSettingsStore();
 const serverUnavailable = computed(() => settings.serverCompressionAvailable === false);
+const serverNotReady = computed(
+  () => !serverUnavailable.value && settings.serverCompressionReady === false,
+);
 const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS);
 </script>
 
@@ -67,6 +70,15 @@ const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS)
         >
           Unavailable: an administrator has turned server compression off. Your choices below
           are kept and apply again when it is turned on.
+        </p>
+        <p
+          v-if="group.section === 'Server compression' && serverNotReady"
+          data-compression-server-not-ready
+          class="m-0 text-xs text-warning"
+          role="status"
+        >
+          Not working right now. Older turns are sent uncompressed and are compressed once it
+          works. Administrators can see why in Settings &gt; Admin &gt; Compression server.
         </p>
         <ConfigField
           v-for="def in group.defs"

@@ -2,6 +2,7 @@ package space
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -71,13 +72,7 @@ func startCompressionWorker(sp *Space, opts Options) *compressionWorker {
 	}
 	w.resolve = resolve
 	sp.compressionResolve = resolve
-	healthy := func(ctx context.Context) bool {
-		if opts.CompanionHealthy == nil {
-			return false
-		}
-		return opts.CompanionHealthy(ctx)
-	}
-	w.runner = compressor.NewRunner(resolve, healthy, w.ScanCompression, sp.clock, w.log)
+	w.runner = compressor.NewRunner(resolve, opts.SidecarAvailable, w.ScanCompression, sp.clock, w.log)
 	w.wakeStop, w.wakeDone = startCompressionWake(sp.Notify, w.runner)
 	w.runner.Start()
 	return w
@@ -233,7 +228,9 @@ type CompressionClaim struct {
 }
 
 // CompressionClaimResult is the claim route result: Enabled false (with no
-// claims) tells the browser to stop polling.
+// claims) tells the browser to stop polling because its engine is off. While a
+// higher-priority server engine is working, Enabled stays true with no claims,
+// so the browser keeps polling and can take over when the sidecar goes down.
 type CompressionClaimResult struct {
 	Enabled  bool                       `json:"enabled"`
 	Settings CompressionBrowserSettings `json:"settings"`
@@ -242,7 +239,7 @@ type CompressionClaimResult struct {
 
 // ClaimCompression leases eligible candidates to one browser session. It
 // resolves the same effective config as the scan worker, requires browser
-// to be the first enabled engine, marks the session ready, then leases up to
+// to be the first usable engine, marks the session ready, then leases up to
 // min(MaxPerScan, browserClaimCap) candidates oldest-first per chat with
 // owner browser:<sessionID>. Live foreign leases conflict and are skipped;
 // the write itself stays on the chat WriteCompressed CAS path.
@@ -261,7 +258,7 @@ func (s *Space) ClaimCompression(ctx context.Context, sessionID string) (Compres
 	if err != nil {
 		return CompressionClaimResult{Claims: []CompressionClaim{}}, err
 	}
-	if !compressor.BrowserMayClaim(cfg) {
+	if !cfg.EngineEnabled("browser") {
 		return CompressionClaimResult{Enabled: false, Claims: []CompressionClaim{}}, nil
 	}
 	now := s.spaceNow()
@@ -281,6 +278,12 @@ func (s *Space) ClaimCompression(ctx context.Context, sessionID string) (Compres
 		capN = browserClaimCap
 	}
 	result := CompressionClaimResult{Enabled: true, Settings: settings, Claims: []CompressionClaim{}}
+	if !compressor.BrowserMayClaim(cfg, true) {
+		// The server engine comes first: claim only while it cannot work.
+		if ready, _ := s.serverCompressionReady(ctx, cfg); ready {
+			return result, nil
+		}
+	}
 	owner := "browser:" + sessionID
 	chats, err := s.Chat.List(ctx)
 	if err != nil {
@@ -351,11 +354,37 @@ func (s *Space) ClaimCompression(ctx context.Context, sessionID string) (Compres
 	return result, nil
 }
 
+// serverCompressionReady reports whether this space's server engine can
+// compress right now, with the reason when it cannot.
+func (s *Space) serverCompressionReady(ctx context.Context, cfg compressor.Config) (bool, string) {
+	if s.compression == nil {
+		return false, ""
+	}
+	return s.compression.runner.ServerReady(ctx, cfg)
+}
+
+// ServerCompressionReady reports whether the server engine could compress for
+// this space right now, whether or not the profile uses it.
+func (s *Space) ServerCompressionReady(ctx context.Context) bool {
+	if s == nil || s.compressionResolve == nil {
+		return false
+	}
+	cfg, err := s.compressionResolve(ctx)
+	if err != nil {
+		return false
+	}
+	ready, _ := s.serverCompressionReady(ctx, cfg)
+	return ready
+}
+
 // CompressionEngineAggregate is the cross-space per-engine compression state
 // (enabled = engine enabled in at least one open space's effective config;
-// BrowserReady = any session within the readiness TTL in any open space).
+// BrowserReady = any session within the readiness TTL in any open space;
+// ServerReason = why an enabled server engine cannot compress, empty when every
+// space that enables it can).
 type CompressionEngineAggregate struct {
 	ServerEnabled  bool
+	ServerReason   string
 	BrowserEnabled bool
 	BrowserReady   bool
 }
@@ -385,6 +414,9 @@ func (m *Manager) CompressionEngineAggregate(ctx context.Context) CompressionEng
 			if cfg, cerr := sp.compressionResolve(ctx); cerr == nil {
 				if cfg.EngineEnabled("server") {
 					agg.ServerEnabled = true
+					if ready, reason := sp.serverCompressionReady(ctx, cfg); !ready {
+						agg.ServerReason = reason
+					}
 				}
 				if cfg.EngineEnabled("browser") {
 					agg.BrowserEnabled = true
@@ -412,9 +444,6 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 	}
 	if ctx == nil {
 		ctx = context.Background()
-	}
-	if p == nil {
-		p = compressor.Heuristic{}
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -484,6 +513,11 @@ func (w *compressionWorker) ScanCompression(ctx context.Context, cfg compressor.
 			if err := w.compressCandidate(ctx, chatID, cand, cfg, engines); err != nil {
 				if cerr := ctx.Err(); cerr != nil {
 					return cerr
+				}
+				if errors.Is(err, compressor.ErrUnavailable) {
+					// Every other candidate would fail the same way; the runner
+					// logged it and retries after a pause.
+					return nil
 				}
 				w.log("compression: chat %s turn %s: %v", chatID, cand.TurnID, err)
 			}
@@ -561,11 +595,7 @@ func (w *compressionWorker) compressWithLease(
 	if strings.TrimSpace(compressed) == "" {
 		return fmt.Errorf("provider %s returned empty compressed text", p.Name())
 	}
-	modelName := cfg.Model
-	if p.Name() == "heuristic" {
-		modelName = "heuristic"
-	}
-	written, err := w.sp.Chat.WriteCompressed(ctx, chatID, cand.TurnID, cand.Text, compressed, lease.Token, modelName)
+	written, err := w.sp.Chat.WriteCompressed(ctx, chatID, cand.TurnID, cand.Text, compressed, lease.Token, cfg.Model)
 	if err != nil {
 		if cerr := ctx.Err(); cerr != nil {
 			return cerr

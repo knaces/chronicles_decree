@@ -5,7 +5,7 @@
   "catalogs": [
     {
       "id": "app",
-      "version": "5",
+      "version": "6",
       "scope": "application",
       "source": "configs/app.jsonc",
       "schema": {
@@ -168,14 +168,6 @@
                   "model": {
                     "type": "string"
                   },
-                  "provider": {
-                    "enum": [
-                      "auto",
-                      "heuristic",
-                      "llmlingua2"
-                    ],
-                    "type": "string"
-                  },
                   "quantize": {
                     "enum": [
                       "auto",
@@ -287,7 +279,13 @@
               "you",
               "he",
               "she",
-              "they"
+              "they",
+              "not",
+              "no",
+              "never",
+              "Not",
+              "No",
+              "Never"
             ],
             "model": "auto",
             "quantize": "auto",
@@ -307,7 +305,13 @@
               "you",
               "he",
               "she",
-              "they"
+              "they",
+              "not",
+              "no",
+              "never",
+              "Not",
+              "No",
+              "Never"
             ],
             "limits": {
               "max_keep_turns": 64,
@@ -315,7 +319,6 @@
             },
             "max_per_scan": 4,
             "model": "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
-            "provider": "auto",
             "quantize": "auto",
             "scope": {
               "allowed_profiles": [
@@ -4903,7 +4906,13 @@
           "you",
           "he",
           "she",
-          "they"
+          "they",
+          "not",
+          "no",
+          "never",
+          "Not",
+          "No",
+          "Never"
         ],
         "model": "auto",
         "quantize": "auto",
@@ -4923,7 +4932,13 @@
           "you",
           "he",
           "she",
-          "they"
+          "they",
+          "not",
+          "no",
+          "never",
+          "Not",
+          "No",
+          "Never"
         ],
         "limits": {
           "max_keep_turns": 64,
@@ -4931,7 +4946,6 @@
         },
         "max_per_scan": 4,
         "model": "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
-        "provider": "auto",
         "quantize": "auto",
         "scope": {
           "allowed_profiles": [

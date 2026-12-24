@@ -1,6 +1,6 @@
 # Compression companion
 
-Optional Python LLMLingua-2 sidecar for Chronicles Decree. It serves prompt compression over a loopback HTTP API; the Go server supervises it and falls back to a pure-Go heuristic when it is absent or not ready.
+Optional Python LLMLingua-2 sidecar for Chronicles Decree. It serves prompt compression over a loopback HTTP API; the Go server supervises it and leaves turns uncompressed, to be compressed later, while it is absent or not ready.
 
 - Environment setup: [docs/setup.md](docs/setup.md)
 - Run flags, ports, models, troubleshooting: [docs/operations.md](docs/operations.md)

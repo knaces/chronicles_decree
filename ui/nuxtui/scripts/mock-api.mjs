@@ -955,11 +955,12 @@ function companionStatusDto() {
 function compressionStatusDto() {
   const app = applicationConfigValues(state.systemConfig.values);
   const enabled = getPath(app, 'compression.server.enabled') === true;
-  const provider = String(getPath(app, 'compression.server.provider') ?? '').trim();
-  const endpoint = String(getPath(app, 'compression.server.endpoint') ?? '').trim() ||
-    `http://${getPath(app, 'companion.listen') ?? '127.0.0.1'}:${getPath(app, 'companion.port') ?? 8099}`;
-  const validProvider = ['auto', 'heuristic', 'llmlingua2'].includes(provider);
-  const ready = enabled && validProvider && endpoint !== '';
+  const ready = enabled && state.syscontrol.companion.ready === true;
+  const reason = ready
+    ? ''
+    : enabled
+      ? 'the companion is stopped'
+      : 'server compression is turned off';
   const engines = Array.isArray(getPath(effectiveProfileValues(), 'compression.engines'))
     ? getPath(effectiveProfileValues(), 'compression.engines')
     : [];
@@ -968,8 +969,8 @@ function compressionStatusDto() {
   const serverEnabled = serverEntry?.enabled === true && mockServerEngineSwitchedOn();
   return {
     enabled,
-    provider,
     ready,
+    reason,
     engines: [
       { id: 'server', enabled: serverEnabled, ready: serverEnabled && ready },
       {
@@ -995,12 +996,9 @@ function mockServerEngineSwitchedOn() {
 function mockBrowserEngineEnabled() {
   const engines = getPath(effectiveProfileValues(), 'compression.engines');
   if (!Array.isArray(engines)) return false;
-  const serverOn = mockServerEngineSwitchedOn();
-  const entry = engines.find(
-    (item) =>
-      isPlainObject(item) && item.enabled === true && (item.id !== 'server' || serverOn),
+  return engines.some(
+    (item) => isPlainObject(item) && item.id === 'browser' && item.enabled === true,
   );
-  return entry?.id === 'browser';
 }
 
 function mockBrowserSettings() {
@@ -1014,7 +1012,7 @@ function mockBrowserSettings() {
     force_tokens:
       Array.isArray(forceTokens) && forceTokens.every((token) => typeof token === 'string')
         ? [...forceTokens]
-        : ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they'],
+        : ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never'],
     drop_consecutive: getPath(app, 'compression.browser.drop_consecutive') !== false,
   };
 }
@@ -2708,6 +2706,7 @@ handlers['profile.effective.get'] = () =>
     values: effectiveProfileValues(),
     server_compression_available:
       getPath(applicationConfigValues(state.systemConfig.values), 'compression.server.enabled') === true,
+    server_compression_ready: compressionStatusDto().ready,
   });
 
 handlers['profile.config.patch'] = (ctx) => {

@@ -48,7 +48,7 @@ func TestPolicyFromAppExplicitGraceZero(t *testing.T) {
 	}
 }
 
-func TestCompressionStatusFromUsesProviderSelection(t *testing.T) {
+func TestCompressionStatusFollowsSidecar(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/health" {
 			w.WriteHeader(http.StatusNotFound)
@@ -73,44 +73,59 @@ func TestCompressionStatusFromUsesProviderSelection(t *testing.T) {
 	comp := companion.New(companion.Config{Host: host, Port: port, HealthTimeout: time.Second}, time.Now, func(string, ...any) {})
 	values := map[string]any{
 		"compression": map[string]any{
-			"server": map[string]any{"enabled": true, "provider": "auto", "endpoint": ""},
+			"server": map[string]any{"enabled": true, "endpoint": ""},
 		},
 		"companion": map[string]any{"listen": host, "port": port},
 	}
-	st := compressionStatusFrom(values, comp)
-	if st.Provider != "auto" || !st.Enabled || !st.Ready {
-		t.Fatalf("healthy auto status = %+v, want ready with derived companion endpoint", st)
+	st := compressionStatus(values, comp, space.CompressionEngineAggregate{})
+	if !st.Enabled || !st.Ready || st.Reason != "" {
+		t.Fatalf("healthy status = %+v, want ready with derived companion endpoint", st)
 	}
-	// Heuristic provider is always ready; disabled is never ready.
-	values["compression"].(map[string]any)["server"].(map[string]any)["provider"] = "heuristic"
-	if st := compressionStatusFrom(values, nil); !st.Ready {
-		t.Fatalf("heuristic status = %+v, want ready", st)
+	// A paused engine, a missing sidecar, and a disabled engine are not ready
+	// and say why.
+	if st := compressionStatus(values, comp, space.CompressionEngineAggregate{ServerReason: "model failed"}); st.Ready || st.Reason != "model failed" {
+		t.Fatalf("paused status = %+v", st)
 	}
+	if st := compressionStatus(values, nil, space.CompressionEngineAggregate{}); st.Ready || st.Reason == "" {
+		t.Fatalf("missing companion status = %+v", st)
+	}
+	// An explicit endpoint is asked itself, not the supervised companion.
+	other := companion.New(companion.Config{Host: "127.0.0.1", Port: 1, HealthTimeout: time.Second}, time.Now, func(string, ...any) {})
+	values["compression"].(map[string]any)["server"].(map[string]any)["endpoint"] = srv.URL + "/compress"
+	if st := compressionStatus(values, other, space.CompressionEngineAggregate{}); !st.Ready {
+		t.Fatalf("explicit endpoint status = %+v, want ready", st)
+	}
+	values["compression"].(map[string]any)["server"].(map[string]any)["endpoint"] = ""
 	values["compression"].(map[string]any)["server"].(map[string]any)["enabled"] = false
-	if st := compressionStatusFrom(values, comp); st.Ready {
+	if st := compressionStatus(values, comp, space.CompressionEngineAggregate{}); st.Ready || st.Reason == "" {
 		t.Fatalf("disabled status = %+v, want not ready", st)
 	}
 	// Invalid/missing companion config with empty endpoint is not ready.
 	values["compression"].(map[string]any)["server"].(map[string]any)["enabled"] = true
 	delete(values, "companion")
-	if st := compressionStatusFrom(values, comp); st.Ready {
+	if st := compressionStatus(values, comp, space.CompressionEngineAggregate{}); st.Ready || st.Reason == "" {
 		t.Fatalf("missing companion config status = %+v, want not ready", st)
 	}
 }
 
-func TestCompressionStatusWithEnginesAggregate(t *testing.T) {
+func TestCompressionStatusEngines(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"ok","ready":true}`))
+	}))
+	defer srv.Close()
+	comp := companion.New(companion.Config{Host: "127.0.0.1", Port: 1, HealthTimeout: time.Second}, time.Now, func(string, ...any) {})
 	values := map[string]any{
 		"compression": map[string]any{
-			"server": map[string]any{"enabled": true, "provider": "heuristic", "endpoint": "http://127.0.0.1:9"},
+			"server": map[string]any{"enabled": true, "endpoint": srv.URL},
 		},
 	}
 	agg := space.CompressionEngineAggregate{ServerEnabled: true, BrowserEnabled: true, BrowserReady: true}
-	st := compressionStatusWithEngines(values, nil, agg)
+	st := compressionStatus(values, comp, agg)
 	if len(st.Engines) != 2 {
 		t.Fatalf("engines = %+v, want server then browser", st.Engines)
 	}
 	if st.Engines[0].ID != "server" || !st.Engines[0].Enabled || !st.Engines[0].Ready {
-		t.Fatalf("server engine = %+v, want enabled and ready (heuristic ready logic)", st.Engines[0])
+		t.Fatalf("server engine = %+v, want enabled and ready", st.Engines[0])
 	}
 	if st.Engines[1].ID != "browser" || !st.Engines[1].Enabled || !st.Engines[1].Ready {
 		t.Fatalf("browser engine = %+v, want enabled and ready from aggregate", st.Engines[1])
@@ -118,7 +133,7 @@ func TestCompressionStatusWithEnginesAggregate(t *testing.T) {
 
 	// Server engine disabled in every open space is not ready even when the
 	// provider would be.
-	st = compressionStatusWithEngines(values, nil, space.CompressionEngineAggregate{})
+	st = compressionStatus(values, comp, space.CompressionEngineAggregate{})
 	if st.Engines[0].Enabled || st.Engines[0].Ready || st.Engines[1].Enabled || st.Engines[1].Ready {
 		t.Fatalf("empty aggregate engines = %+v, want all disabled/not ready", st.Engines)
 	}

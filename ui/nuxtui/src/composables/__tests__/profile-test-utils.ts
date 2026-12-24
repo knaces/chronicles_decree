@@ -150,8 +150,13 @@ export function makeConfig(
 export function makeEffective(
   values: Record<string, unknown> = {},
   serverCompressionAvailable = true,
+  serverCompressionReady = serverCompressionAvailable,
 ): ProfileEffectiveResponse {
-  return { values, server_compression_available: serverCompressionAvailable };
+  return {
+    values,
+    server_compression_available: serverCompressionAvailable,
+    server_compression_ready: serverCompressionReady,
+  };
 }
 
 export function makeProvenance(

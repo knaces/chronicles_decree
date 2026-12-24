@@ -162,7 +162,7 @@ function quickReply(id: string, name: string, position: number): QuickReply {
 }
 
 function effective(values: Record<string, unknown>): ProfileEffectiveResponse {
-  return { values, server_compression_available: true };
+  return { values, server_compression_available: true, server_compression_ready: true };
 }
 
 function character(id: string, name: string): Sheet {

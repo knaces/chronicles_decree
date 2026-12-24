@@ -36,6 +36,7 @@ const groups = systemSectionGroups('compression-server');
 
 const compressionStatus = computed(() => admin.status?.compression ?? null);
 const compressionEngines = computed(() => compressionStatus.value?.engines ?? []);
+const setupCommand = computed(() => admin.status?.companion.setup_command ?? '');
 const browserWorker = computed(() => compression.workerState);
 
 function refreshStatus(): Promise<void> {
@@ -144,13 +145,7 @@ onMounted(() => {
             size="sm"
           />
           <UBadge
-            data-compression-status-provider
-            :label="`provider: ${compressionStatus.provider}`"
-            color="info"
-            variant="subtle"
-            size="sm"
-          />
-          <UBadge
+            v-if="compressionStatus.enabled"
             data-compression-status-ready
             :label="compressionStatus.ready ? 'ready' : 'not ready'"
             :color="compressionStatus.ready ? 'success' : 'warning'"
@@ -174,7 +169,33 @@ onMounted(() => {
             size="sm"
           />
         </div>
-        <p v-else-if="!admin.statusError" class="m-0 text-sm text-muted">
+        <UAlert
+          v-if="compressionStatus?.enabled && !compressionStatus.ready"
+          data-compression-unavailable
+          color="warning"
+          variant="subtle"
+          role="status"
+          title="Server compression is unavailable"
+        >
+          <template #description>
+            <p data-compression-unavailable-reason class="m-0 break-words">
+              {{ compressionStatus.reason }}
+            </p>
+            <template v-if="setupCommand">
+              <p class="m-0 mt-2">Set up the companion on the server computer with:</p>
+              <code data-compression-setup-command class="mt-1 block select-all break-all">{{
+                setupCommand
+              }}</code>
+              <p class="m-0 mt-1">
+                It downloads Python packages (PyTorch). The server picks it up within a few minutes.
+              </p>
+            </template>
+            <p class="m-0 mt-2">
+              Older turns stay uncompressed in prompts and are compressed once this works.
+            </p>
+          </template>
+        </UAlert>
+        <p v-if="!compressionStatus && !admin.statusLoading && !admin.statusError" class="m-0 text-sm text-muted">
           Compression status has not loaded yet.
         </p>
         </div>

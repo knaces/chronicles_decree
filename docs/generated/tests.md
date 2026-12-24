@@ -6,8 +6,8 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 ## cmd/chronicles
 
-- TestCompressionStatusFromUsesProviderSelection
-- TestCompressionStatusWithEnginesAggregate
+- TestCompressionStatusEngines
+- TestCompressionStatusFollowsSidecar
 - TestParseOptionsTrustedProxies
 - TestPolicyFromAppExplicitGraceZero
 
@@ -347,7 +347,9 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestManagerLivenessFailureBackoffSequence
 - TestManagerMissingScriptStaysErrorWithBackoff
 - TestManagerNonLoopbackWarning
+- TestManagerPicksUpFinishedSetup
 - TestManagerProcessExitReaped
+- TestManagerRelaunchesFailedRuntime
 - TestManagerSerializesControlStepAndProbes
 - TestManagerSingleFlightHealthyProbes
 - TestManagerStartLoopAndClose
@@ -399,21 +401,21 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestConfigFromEffectiveStrictMissingAndTypes
 - TestConfigFromEffectiveValid
 - TestEnginesForFilteringAndTerminalServer
+- TestEnginesForLeavesOutServerWithoutProvider
 - TestEnginesForOrderingAndFiltering
-- TestHeuristicKeepsMinimumOneWordAndUnchangedWhole
-- TestHeuristicPreservesOrderPunctuationNumbersCapTokens
-- TestHeuristicRateEdges
+- TestExpandNegations
 - TestKeepForProfile
 - TestLLMLinguaCompressSuccess
 - TestLLMLinguaErrorsAndEmpty
+- TestLLMLinguaUnreachableIsUnavailable
+- TestNewServerProviderCarriesConfig
 - TestRunnerCloseCancelsInFlightAndIdempotent
 - TestRunnerConfigAndScanErrorsLogged
 - TestRunnerEnqueueWakesLoop
 - TestRunnerOverlapSkipsWhileScanRunning
-- TestRunnerProviderFailoverToHeuristic
+- TestRunnerPausesAndRetriesAfterFailures
+- TestRunnerScansOnlyWhileSidecarIsUp
 - TestRunnerTickDisabledAndOff
-- TestRunnerTickSelectsProviders
-- TestSelectProviderMatrix
 - TestServerEngineNeedsAdminAndProfile
 
 ## internal/config
@@ -1013,6 +1015,7 @@ No test functions.
 - TestGroupRowsModesAndGreeting
 - TestIgnoreBudgetSelectionParityAndAppendCap
 - TestImageTextgenIncludesExtensionVolatileAndKeepsPrefix
+- TestLateCompressedTextWaitsForNextRebuild
 - TestLoreAppendCapDeferredUntilRebuild
 - TestLoreAppendLifecycleAndOrder
 - TestLoreStarvationRecentTrimIgnoreBudgetAndOverage
@@ -1125,9 +1128,7 @@ No test functions.
 - TestCompressionAdapterCancellationReturnsCtxErrorAndReleasesLease
 - TestCompressionAdapterContinuesAfterProviderErrors
 - TestCompressionAdapterEditRaceNoSessionHeldAcrossProvider
-- TestCompressionAdapterFailoverWritesHeuristicModel
 - TestCompressionAdapterNoEnabledEnginesSkipsCandidates
-- TestCompressionAdapterRecordsHeuristicModel
 - TestCompressionAdapterScanWritesModelAndReleasesLeases
 - TestCompressionAdapterSkipsLeasedAndConflictingCandidates
 - TestCompressionAdapterSkipsMissingLockedAndClosedChats
@@ -1136,6 +1137,8 @@ No test functions.
 - TestCompressionRunnerDisabledConfigsDoNotCompress
 - TestCompressionRunnerProfileDisableAfterStartStopsFutureScans
 - TestCompressionRunnerStartsAndCompressesOnWake
+- TestCompressionScanStopsWhenSidecarIsUnavailable
+- TestCompressionWaitsForSidecar
 - TestCompressionWorkerCloseWithBlockedProviderCleansLease
 - TestCompressionWorkerDisabledWithoutAppValues
 - TestConcurrentBeginUseAndNotify

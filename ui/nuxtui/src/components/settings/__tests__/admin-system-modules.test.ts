@@ -227,14 +227,14 @@ describe('system draft and patch helpers', () => {
     const baselineCompression = systemDraftFromValues({}, compressionPaths);
     const compressionDraft = {
       ...baselineCompression,
-      'compression.server.provider': 'heuristic',
+      'compression.server.quantize': 'int8',
       'compression.server.scope.allowed_profiles': ['off', 'light'],
       'compression.server.scope.custom_rate_min': 0.2,
     };
     expect(buildSystemPatch(baselineCompression, compressionDraft)).toEqual({
       compression: {
         server: {
-          provider: 'heuristic',
+          quantize: 'int8',
           scope: {
             allowed_profiles: ['off', 'light'],
             custom_rate_min: 0.2,
@@ -339,12 +339,10 @@ describe('system draft validation', () => {
 
   it('validates enum options, allowed_profiles subset, and custom rate ordering', () => {
     const compression = systemDraftFromValues({}, compressionPaths);
-    compression['compression.server.provider'] = 'bogus';
     compression['compression.server.quantize'] = 'int4';
     compression['compression.server.scope.allowed_profiles'] = ['off', 'extreme'];
     compression['compression.server.force_tokens'] = ['ok', 4];
     const errors = systemFieldErrors('compression-server', compression);
-    expect(errors['compression.server.provider']).toContain('must be one of auto, heuristic, llmlingua2');
     expect(errors['compression.server.quantize']).toContain('must be one of auto, int8, fp16');
     expect(errors['compression.server.scope.allowed_profiles']).toContain(
       'unsupported value "extreme"',

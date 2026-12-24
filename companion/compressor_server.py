@@ -13,15 +13,16 @@ Go server. It binds a loopback port only and speaks JSON over plain HTTP:
             "quantize": "auto", "force_tokens": ["\n", "?"],
             "drop_consecutive": true}
         -> {"text": "compressed...", "model": "...", "quantize": "..."}
-        -> 503 {"error": "not ready"} until llmlingua has imported once
+        -> 503 {"error": "..."} until llmlingua has imported and the requested
+           model has loaded; the first request for a model starts loading it
 
     POST /shutdown
         <- header X-Shutdown-Token: <token>
         -> {"status": "shutting down"}
 
-The Go server probes /health, caches the result briefly, and falls back to its
-built-in heuristic when this companion is not running. It launches the
-companion with a random shutdown token and calls /shutdown on exit, so the
+The Go server probes /health, caches the result briefly, and leaves turns
+uncompressed for a later retry while this companion cannot compress. It launches
+the companion with a random shutdown token and calls /shutdown on exit, so the
 sidecar never outlives the main server; without the token /shutdown is
 disabled and an externally managed companion is left alone.
 
@@ -56,7 +57,12 @@ MODEL_ALIASES = {
 }
 MAX_BODY = 16 * 1024 * 1024
 SERVER_QUANTIZE = {"auto", "int8", "fp16"}
-DEFAULT_FORCE_TOKENS = ["\n", '"', "*", "!", "?", "I", "you", "he", "she", "they"]
+# LLMLingua matches force tokens exactly, case included, against single model
+# tokens (at most 100). Dropping a negation reverses the meaning of a sentence.
+DEFAULT_FORCE_TOKENS = [
+    "\n", '"', "*", "!", "?", "I", "you", "he", "she", "they",
+    "not", "no", "never", "Not", "No", "Never",
+]
 DEFAULT_DROP_CONSECUTIVE = True
 
 log = logging.getLogger("compressor-companion")
@@ -83,10 +89,9 @@ PREFERRED_MAX = (3, 12)
 def _environment_check() -> tuple[bool, str]:
     """One readiness evaluation: Python version plus the llmlingua import.
 
-    The HTTP service stays up (and liveness stays green) when it cannot: the
-    Go server falls back to its heuristic, and a restart cannot fix a missing
-    dependency or an unsupported Python. The error text is what the server
-    logs once.
+    The HTTP service stays up (and liveness stays green) when it cannot. The
+    error text is what the server logs and shows; the server replaces this
+    process once the environment is fixed.
     """
     version = (sys.version_info.major, sys.version_info.minor)
     if version < MIN_PYTHON:
@@ -109,6 +114,8 @@ def _environment_check() -> tuple[bool, str]:
             "companion/requirements.txt, or companion\\setup-windows.ps1 (Windows) / "
             "companion/setup.sh to create the venv" + hint
         )
+    except Exception as exc:  # noqa: BLE001 - e.g. a torch DLL that fails to load
+        return False, f"llmlingua failed to import ({type(exc).__name__}: {exc})"
     return True, ""
 
 
@@ -119,8 +126,7 @@ class ReadinessState:
     cached under the lock: a missing dependency or an unsupported Python is
     a restart-level problem, so retrying per request would only repeat the
     same failure. Until the import succeeds the sidecar stays not-ready and
-    `/compress` answers 503; the Go client maps that to its not-ready error
-    and keeps using the pure-Go heuristic.
+    `/compress` answers 503, and the Go server retries later.
     """
 
     def __init__(self) -> None:
@@ -171,13 +177,29 @@ def readiness() -> tuple[bool, str]:
     return READINESS.ensure()
 
 
+class NotReady(Exception):
+    """The requested model cannot serve yet; the caller should retry later."""
+
+
 class ModelManager:
-    """Lazily loads and caches one PromptCompressor per model id."""
+    """Loads one PromptCompressor per (model, quantize) in the background.
+
+    Loading can download hundreds of MB, far longer than a request may wait, so
+    a request for a model that is not loaded starts the load and raises
+    NotReady. A failed load is reported once and the next request tries again.
+    """
 
     def __init__(self, device: str = "cpu") -> None:
         self.device = device
-        self._models: dict[str, Any] = {}
+        # Guards the three maps and is never held while loading or inferring,
+        # so /health always answers at once.
         self._lock = threading.Lock()
+        self._models: dict[str, Any] = {}
+        self._loading: set[str] = set()
+        self._failed: dict[str, str] = {}
+        # PromptCompressor is not thread-safe, and two loads at once would
+        # double peak memory.
+        self._work = threading.Lock()
 
     def loaded(self) -> list[str]:
         with self._lock:
@@ -192,10 +214,8 @@ class ModelManager:
         force_tokens: list[str],
         drop_consecutive: bool,
     ) -> str:
-        compressor = self._load(model, quantize)
-        # PromptCompressor is not thread-safe; serialize inference. The Go
-        # worker sends one request at a time per profile anyway.
-        with self._lock:
+        compressor = self._ready_or_load(model, quantize)
+        with self._work:
             result = compressor.compress_prompt(
                 text,
                 rate=rate,
@@ -206,34 +226,55 @@ class ModelManager:
             return str(result.get("compressed_prompt", text))
         return str(result or text)
 
-    def _load(self, model: str, quantize: str) -> Any:
+    def _ready_or_load(self, model: str, quantize: str) -> Any:
         key = f"{model}|{quantize}"
-        # Construction happens under the lock: two concurrent first requests
-        # for the same model must not both build a PromptCompressor. Inference
-        # is serialized on this same lock anyway, so nothing is lost.
         with self._lock:
             existing = self._models.get(key)
             if existing is not None:
                 return existing
-            try:
-                from llmlingua import PromptCompressor
-            except ImportError as exc:  # pragma: no cover - environment issue
-                raise RuntimeError(
-                    "llmlingua is not installed; run pip install -r requirements.txt"
-                ) from exc
-            log.info("loading model %s on %s (quantize=%s)", model, self.device, quantize)
-            compressor = PromptCompressor(
-                model_name=model,
-                use_llmlingua2=True,
-                device_map=self.device,
-            )
-            if quantize != "auto":
-                _quantize_model(compressor, quantize, self.device)
+            error = self._failed.pop(key, "")
+            if error:
+                raise RuntimeError(f"loading {model} failed: {error}")
+            if key not in self._loading:
+                self._loading.add(key)
+                threading.Thread(
+                    target=self._load, args=(key, model, quantize), daemon=True
+                ).start()
+        raise NotReady(f"loading model {model}")
+
+    def _load(self, key: str, model: str, quantize: str) -> None:
+        try:
+            with self._work:
+                compressor = self._build(model, quantize)
+        except Exception as exc:  # noqa: BLE001 - reported to the next request
+            log.exception("loading model %s failed", model)
+            with self._lock:
+                self._failed[key] = str(exc) or type(exc).__name__
+                self._loading.discard(key)
+            return
+        with self._lock:
             self._models[key] = compressor
-            return compressor
+            self._loading.discard(key)
+        log.info("model %s loaded", model)
+
+    def _build(self, model: str, quantize: str) -> Any:
+        from llmlingua import PromptCompressor
+
+        log.info("loading model %s on %s (quantize=%s)", model, self.device, quantize)
+        compressor = PromptCompressor(
+            model_name=model,
+            use_llmlingua2=True,
+            device_map=self.device,
+        )
+        if quantize != "auto":
+            _quantize_model(compressor, quantize, self.device)
+        return compressor
 
     def preload(self, name: str) -> None:
-        self._load(canonical_model(name), "auto")
+        try:
+            self._ready_or_load(canonical_model(name), "auto")
+        except NotReady:
+            pass  # the load runs in the background
 
 
 def _quantize_model(compressor: Any, quantize: str, device: str) -> None:
@@ -330,7 +371,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             # Liveness and readiness are separate: the process answering means
             # the supervisor must not restart it, while `ready: false` tells the
-            # Go compressor to keep using the pure-Go heuristic. A non-200 here
+            # Go compressor to wait and retry. A non-200 here
             # would look like a crash loop when only llmlingua is missing.
             # Startup warmup owns the potentially slow import. Health probes
             # report the cached state while it runs and never wait on it.
@@ -399,6 +440,9 @@ class Handler(BaseHTTPRequestHandler):
             compressed = self.manager.compress(
                 text, rate, model, quantize, force_tokens, drop_consecutive
             )
+        except NotReady as exc:
+            self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(exc)})
+            return
         except Exception as exc:  # model download/inference failures
             log.exception("compression failed")
             self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
@@ -466,18 +510,13 @@ def main() -> None:
 
     def warmup() -> None:
         # Settle readiness and preloads after the bind: the supervisor's
-        # health probes must never wait on the import or a model download,
-        # and a preload failure must not kill the sidecar (the Go supervisor
-        # would restart-loop it; not-ready keeps the heuristic fallback up).
+        # health probes must never wait on the import or a model download.
         ready, error = readiness()
         if not ready:
             log.warning("not ready: %s", error)
             return
         for model in args.preload:
-            try:
-                manager.preload(model)
-            except Exception:  # noqa: BLE001 - preload is best effort
-                log.exception("preload of %s failed", model)
+            manager.preload(model)
         log.info("ready")
 
     threading.Thread(target=warmup, daemon=True, name="companion-warmup").start()

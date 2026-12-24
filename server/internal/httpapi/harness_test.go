@@ -154,7 +154,7 @@ func newHarness(t *testing.T, opts harnessOptions) *testHarness {
 	sys.SetCompanionStatus(comp.Status)
 	sys.SetCompressionStatus(func() syscontrol.CompressionStatus {
 		return syscontrol.CompressionStatus{
-			Provider: "auto", Enabled: true, Ready: false,
+			Enabled: true, Ready: false, Reason: "the companion is not ready",
 			Engines: []syscontrol.CompressionEngineStatus{
 				{ID: "server", Enabled: true, Ready: false},
 				{ID: "browser", Enabled: false, Ready: false},

@@ -54,12 +54,6 @@ export const SYSTEM_CONFIG_DRAFT_KIND = 'system_config';
 export const SYSTEM_DRAFT_ID = 'system';
 export const COMPRESSION_SERVER_DRAFT_ID = 'compression-server';
 
-const PROVIDER_OPTIONS: readonly SystemSelectOption[] = [
-  { label: 'Auto', value: 'auto' },
-  { label: 'Heuristic', value: 'heuristic' },
-  { label: 'LLMLingua2', value: 'llmlingua2' },
-];
-
 const QUANTIZE_OPTIONS: readonly SystemSelectOption[] = [
   { label: 'Auto', value: 'auto' },
   { label: 'INT8', value: 'int8' },
@@ -208,15 +202,6 @@ export const COMPRESSION_SERVER_LEAF_DEFS: readonly SystemLeafDef[] = [
     defaultValue: '',
   },
   {
-    path: 'compression.server.provider',
-    section: 'compression-server',
-    group: 'policy',
-    label: 'Provider',
-    type: 'string',
-    options: PROVIDER_OPTIONS,
-    defaultValue: 'auto',
-  },
-  {
     path: 'compression.server.model',
     section: 'compression-server',
     group: 'policy',
@@ -264,9 +249,9 @@ export const COMPRESSION_SERVER_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'compression-server',
     group: 'policy',
     label: 'Force tokens (JSON array of strings)',
-    help: 'Tokens never removed by compression.',
+    help: 'Words and marks compression never removes. Matched exactly, including case; at most 100.',
     type: 'string-array',
-    defaultValue: ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they'],
+    defaultValue: ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never'],
   },
   {
     path: 'compression.server.limits.max_keep_turns',
@@ -354,9 +339,9 @@ export const COMPRESSION_BROWSER_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'compression-server',
     group: 'compression-browser',
     label: 'Browser force tokens (JSON array of strings)',
-    help: 'Tokens never removed by browser compression.',
+    help: 'Words and marks browser compression never removes. Matched exactly, including case.',
     type: 'string-array',
-    defaultValue: ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they'],
+    defaultValue: ['\n', '"', '*', '!', '?', 'I', 'you', 'he', 'she', 'they', 'not', 'no', 'never', 'Not', 'No', 'Never'],
   },
   {
     path: 'compression.browser.drop_consecutive',

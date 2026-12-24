@@ -590,7 +590,7 @@ async function main() {
     'GET /defaults returns generated catalogs + provenance',
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
-      defaults.body.configs.find((c) => c.id === 'app').values.compression.server.provider === 'auto' &&
+      defaults.body.configs.find((c) => c.id === 'app').values.compression.server.quantize === 'auto' &&
       defaults.body.configs.find((c) => c.id === 'profile').version === '11' &&
       defaults.body.configs.find((c) => c.id === 'cache').version === '2' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
@@ -7132,13 +7132,13 @@ async function main() {
       typeof status.body.restart_required === 'boolean' &&
       status.body.companion.state === 'stopped' &&
       status.body.compression.enabled === true &&
-      status.body.compression.provider === 'auto' &&
-      status.body.compression.ready === true &&
+      status.body.compression.ready === false &&
+      status.body.compression.reason === 'the companion is stopped' &&
       Array.isArray(status.body.compression.engines) &&
       status.body.compression.engines.length === 2 &&
       status.body.compression.engines[0].id === 'server' &&
       status.body.compression.engines[0].enabled === true &&
-      status.body.compression.engines[0].ready === true &&
+      status.body.compression.engines[0].ready === false &&
       status.body.compression.engines[1].id === 'browser' &&
       typeof status.body.compression.engines[1].enabled === 'boolean' &&
       status.body.compression.engines[1].ready === false,
@@ -8011,8 +8011,10 @@ async function main() {
     body: { session_id: 'smoke-session' },
   });
   check(
-    'p6 claim returns enabled:false while server is first enabled engine',
-    p6CompClaimServerFirst.status === 200 && p6CompClaimServerFirst.body.enabled === false,
+    'p6 claim keeps the browser polling without claims while the server is first',
+    p6CompClaimServerFirst.status === 200 &&
+      p6CompClaimServerFirst.body.enabled === true &&
+      p6CompClaimServerFirst.body.claims.length === 0,
   );
   const p6ProfileServerOff = await request('PATCH', '/profile/config', {
     body: {
