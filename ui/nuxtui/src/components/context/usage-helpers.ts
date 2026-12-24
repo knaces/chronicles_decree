@@ -30,10 +30,13 @@ export function cacheHitRate(read: number, prompt: number): string {
 }
 
 /** Output speed after the first token, in tokens per second (null if unknown). */
+const MIN_SPEED_WINDOW_MS = 500;
+
 export function outputSpeed(call: UsageCall): number | null {
   const tokens = call.reported ? call.completion_tokens : call.est_completion_tokens;
   const ms = call.duration_ms - (call.first_token_ms ?? 0);
-  return call.first_token_ms && tokens > 0 && ms > 0 ? tokens / (ms / 1000) : null;
+  // A reply that arrives in one burst leaves no window to measure a rate over.
+  return call.first_token_ms && tokens > 0 && ms >= MIN_SPEED_WINDOW_MS ? tokens / (ms / 1000) : null;
 }
 
 /** Provider charge when reported, otherwise the catalog-price estimate. */

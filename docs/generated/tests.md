@@ -961,6 +961,7 @@ No test functions.
 - TestScrollConnectionSnapshotMalformedErrors
 - TestScrollConnectionSnapshotNilCounterAndIdentity
 - TestScrollConnectionSnapshotOverrideDecode
+- TestSessionHeadersOnlyForOpenCode
 - TestSnapshotExcludesSecretPlaintext
 - TestStoredClientEndpointModeFailsLoud
 - TestStoredEndpointModeValidation

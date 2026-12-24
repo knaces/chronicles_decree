@@ -7,13 +7,13 @@ import (
 
 func defaultProfileSettings() ProfileSettings {
 	return ProfileSettings{
-		APISlots:        2,
+		APISlots:        4,
 		ConnectionSlots: 4,
 		MaxGlobalJobs:   32,
 		MaxChatJobs:     32,
 		Adaptive: AdaptiveSettings{
 			Enabled:             true,
-			MinConcurrency:      2,
+			MinConcurrency:      4,
 			PoolMax:             32,
 			IncrementTimerSecs:  60,
 			InitialCooldownSecs: 5,
@@ -54,7 +54,7 @@ func normalizeAdaptiveSettings(a AdaptiveSettings) AdaptiveSettings {
 
 func normalizeProfileSettings(s ProfileSettings) ProfileSettings {
 	if s.APISlots <= 0 {
-		s.APISlots = 2
+		s.APISlots = 4
 	}
 	if s.ConnectionSlots <= 0 {
 		s.ConnectionSlots = 4

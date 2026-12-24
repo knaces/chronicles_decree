@@ -561,7 +561,19 @@ const primarySizers = PRIMARY_SIZER_LABELS.map((label) => ({
   icon: label === PRIMARY_LABELS.send ? icons.send : icons.stop,
 }));
 
+// Says why the wait is long while the server backs off from the provider.
+const providerWait = computed(() => {
+  const throttled = chat.providerWait;
+  if (!throttled) return null;
+  const cause = throttled.network
+    ? 'Could not reach the provider.'
+    : 'The provider is busy or rate limiting.';
+  const wait = throttled.retryAfter > 0 ? ` in about ${throttled.retryAfter}s` : '';
+  return `${cause} Trying again${wait} (attempt ${throttled.attempt}). Stop cancels.`;
+});
+
 const statusReason = computed(() => {
+  if (providerWait.value) return providerWait.value;
   if (
     chat.sendState === 'offline' ||
     chat.sendState === 'blocked' ||

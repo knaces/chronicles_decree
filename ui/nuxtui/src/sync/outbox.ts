@@ -48,6 +48,12 @@ export class LeaseLostError extends Error {
 
 export type OutboxIntentKind = 'request' | 'action-stream' | 'uistate-patch' | 'uistate-put';
 
+export interface ProviderWait {
+  attempt: number;
+  retryAfter: number;
+  network: boolean;
+}
+
 export interface OutboxRow {
   seq?: number;
   messageKey: string;
@@ -80,6 +86,8 @@ export interface OutboxRow {
   dispatched?: boolean;
   /** The server answered the action request, so it knows the action. */
   reached?: boolean;
+  /** Last provider back-off reported before the reply started. */
+  providerWait?: ProviderWait;
   /**
    * Hold this row until the referenced action is known to the server (or has
    * settled), so a cancel cannot overtake the send it cancels.
@@ -447,6 +455,8 @@ export interface OutboxExecutionContext {
   setActionId(actionId: string): Promise<void>;
   /** Record the last SSE seq so action resubmission can send Last-Event-ID. */
   setLastEventId(lastEventId: number): Promise<void>;
+  /** Record a back-off notice that arrives before the job is known. */
+  setProviderWait?(providerWait: ProviderWait): Promise<void>;
 }
 
 export interface ConflictResolution {
@@ -727,6 +737,9 @@ async function executeClaimedRow(
         actionId,
         updatedAt: nowFn(),
       }));
+    },
+    setProviderWait: async (providerWait: ProviderWait) => {
+      await updateOwned((current) => ({ ...current, providerWait, updatedAt: nowFn() }));
     },
     setLastEventId: async (lastEventId: number) => {
       await updateOwned((current) => ({

@@ -878,6 +878,11 @@ async function executeStreamAction(
           }
           if (event.event === 'throttled') {
             // Pre-start retry notice (may precede `start`; no job id in payload).
+            await outboxCtx.setProviderWait?.({
+              attempt: event.attempt,
+              retryAfter: event.retry_after,
+              network: event.network,
+            });
             if (parsed.seq !== null) await outboxCtx.setLastEventId(parsed.seq);
             continue;
           }

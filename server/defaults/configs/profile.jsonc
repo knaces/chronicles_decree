@@ -296,13 +296,13 @@
       "connection_id": ""
     },
     "generation": {
-      "api_slots": 2,
+      "api_slots": 4,
       "connection_slots": 4,
       "max_global_jobs": 32,
       "max_chat_jobs": 32,
       "adaptive": {
         "enabled": true,
-        "min_concurrency": 2,
+        "min_concurrency": 4,
         "pool_max": 32,
         "increment_timer_secs": 60,
         "initial_cooldown_secs": 5,

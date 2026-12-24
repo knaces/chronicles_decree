@@ -746,7 +746,7 @@ async function main() {
   check(
     'POST /profile/seeds/reimport restores unit defaults',
     seedsReimport.status === 200 &&
-      seedsReimport.body.values.generation.api_slots === 2 &&
+      seedsReimport.body.values.generation.api_slots === 4 &&
       seedsReimport.body.applied.includes('generation.api_slots') &&
       Array.isArray(seedsReimport.body.applied),
   );
@@ -7254,7 +7254,7 @@ async function main() {
     'POST /profile/reset defaults preserve connections/secrets and clear ui-state',
     reset.status === 200 &&
       reset.body.revision > profileBeforeReset.body.revision &&
-      reset.body.values.generation.api_slots === 2 &&
+      reset.body.values.generation.api_slots === 4 &&
       reset.body.values.image.connection_id === '' &&
       typeof reset.body.catalog_hash === 'string',
   );

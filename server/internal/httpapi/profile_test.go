@@ -181,7 +181,7 @@ func TestProfileConfigDefaultsAndSeedsFlow(t *testing.T) {
 		}
 	}
 	profileCatValues := defaults.Configs[1].Values.Generation
-	if intFromAny(t, profileCatValues["api_slots"]) != 2 {
+	if intFromAny(t, profileCatValues["api_slots"]) != 4 {
 		t.Fatalf("shipped profile api_slots = %v", profileCatValues["api_slots"])
 	}
 
@@ -190,7 +190,7 @@ func TestProfileConfigDefaultsAndSeedsFlow(t *testing.T) {
 	if snap.Revision < 1 {
 		t.Fatalf("profile revision = %d", snap.Revision)
 	}
-	if v, ok := generationValue(t, snap.Values, "api_slots"); !ok || intFromAny(t, v) != 2 {
+	if v, ok := generationValue(t, snap.Values, "api_slots"); !ok || intFromAny(t, v) != 4 {
 		t.Fatalf("profile api_slots = %v", snap.Values)
 	}
 
@@ -199,7 +199,7 @@ func TestProfileConfigDefaultsAndSeedsFlow(t *testing.T) {
 	resp.expect(t, http.StatusOK)
 	var effective profileSnapshot
 	resp.decode(t, &effective)
-	if v, _ := generationValue(t, effective.Values, "api_slots"); intFromAny(t, v) != 2 {
+	if v, _ := generationValue(t, effective.Values, "api_slots"); intFromAny(t, v) != 4 {
 		t.Fatalf("effective api_slots = %v", effective.Values)
 	}
 	if _, ok := effective.Values["scroll"]; !ok {
@@ -229,7 +229,7 @@ func TestProfileConfigDefaultsAndSeedsFlow(t *testing.T) {
 
 	// Defaults read never shows profile overrides.
 	defaults = getDefaults(t, h, client)
-	if v := defaults.Configs[1].Values.Generation["api_slots"]; intFromAny(t, v) != 2 {
+	if v := defaults.Configs[1].Values.Generation["api_slots"]; intFromAny(t, v) != 4 {
 		t.Fatalf("defaults read leaked profile override: %v", v)
 	}
 	if defaults.CatalogHash == "" {
@@ -294,7 +294,7 @@ func TestProfileConfigDefaultsAndSeedsFlow(t *testing.T) {
 	if len(reimportResp.Applied) != 1 || reimportResp.Applied[0] != "generation.api_slots" {
 		t.Fatalf("reimport applied = %v", reimportResp.Applied)
 	}
-	if v, _ := generationValue(t, reimportResp.Values, "api_slots"); intFromAny(t, v) != 2 {
+	if v, _ := generationValue(t, reimportResp.Values, "api_slots"); intFromAny(t, v) != 4 {
 		t.Fatalf("reimport api_slots = %v", reimportResp.Values)
 	}
 	if reimportResp.CatalogHash != defaults.CatalogHash || reimportResp.Revision <= patched.Revision {
@@ -393,7 +393,7 @@ func TestProfileConfigDefaultsAndSeedsFlow(t *testing.T) {
 		CatalogHash string         `json:"catalog_hash"`
 	}
 	resp.decode(t, &resetResp)
-	if v, _ := generationValue(t, resetResp.Values, "api_slots"); intFromAny(t, v) != 2 {
+	if v, _ := generationValue(t, resetResp.Values, "api_slots"); intFromAny(t, v) != 4 {
 		t.Fatalf("reset api_slots = %v", resetResp.Values)
 	}
 	if resetResp.Revision < 1 || resetResp.CatalogHash != defaults.CatalogHash {

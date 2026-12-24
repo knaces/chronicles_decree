@@ -357,12 +357,12 @@ func TestLoadShippedDefaults(t *testing.T) {
 		}
 	}
 	generation := profile.Values["generation"].(map[string]any)
-	if generation["api_slots"] != float64(2) || generation["connection_slots"] != float64(4) ||
+	if generation["api_slots"] != float64(4) || generation["connection_slots"] != float64(4) ||
 		generation["max_global_jobs"] != float64(32) || generation["max_chat_jobs"] != float64(32) {
 		t.Errorf("generation defaults = %#v", generation)
 	}
 	assertPathValue(t, profile.Values, "generation.adaptive.enabled", true)
-	assertPathValue(t, profile.Values, "generation.adaptive.min_concurrency", float64(2))
+	assertPathValue(t, profile.Values, "generation.adaptive.min_concurrency", float64(4))
 	assertPathValue(t, profile.Values, "generation.adaptive.pool_max", float64(32))
 	assertPathValue(t, profile.Values, "generation.adaptive.increment_timer_secs", float64(60))
 	assertPathValue(t, profile.Values, "generation.adaptive.initial_cooldown_secs", float64(5))
