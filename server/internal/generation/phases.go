@@ -12,6 +12,7 @@ import (
 	"hash/fnv"
 	"strings"
 
+	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/chat"
 	"chronicles-decree/server/internal/commands"
@@ -387,18 +388,17 @@ func (r *replyRun) runPhaseStages(req chat.StageRunRequest, primaryRef string, m
 		r.st.canceled = true
 		return context.Canceled
 	}
-	for i := range calls {
-		if r.ctx.Err() != nil {
-			r.st.canceled = true
-			return context.Canceled
+	// Party replies finish before universe reactions start, so reactions see
+	// them all.
+	for start := 0; start < len(calls); {
+		end := start + 1
+		for end < len(calls) && calls[end].kind == calls[start].kind {
+			end++
 		}
-		if err := r.executePhaseCall(calls[i], primaryRef); err != nil {
-			if errors.Is(err, context.Canceled) {
-				r.st.canceled = true
-				return context.Canceled
-			}
+		if err := r.runPhaseBatch(calls[start:end], primaryRef); err != nil {
 			return err
 		}
+		start = end
 	}
 	return nil
 }
@@ -508,15 +508,88 @@ func partyCallMain(primaryRef string, laterRefs []string) scroll.Main {
 	return scroll.Main{Kind: scroll.MainTurnRefs, TurnIDs: append([]string{primaryRef}, laterRefs...)}
 }
 
-func (r *replyRun) executePhaseCall(call phaseCall, primaryRef string) error {
-	stage := call.stage
-	r.j.emitStageStart(stage)
-	if r.ctx.Err() != nil {
-		r.st.canceled = true
-		r.discardPlaceholder(stage)
-		r.j.emitStageTerminal(stage, "remove", "", "")
-		return context.Canceled
+// phaseRun is one phase call from prompt assembly to settlement.
+type phaseRun struct {
+	call           phaseCall
+	err            error // assembly failure; the call never reaches the provider
+	snap           scroll.Snapshot
+	win            scroll.Window
+	resolved       ResolvedConnection
+	engine         *regex.Engine
+	responseTarget string
+	expand         func(string) string
+	payload        scroll.Payload
+	messages       []api.Message
+	gate           *streamGate
+	started        bool
+	res            streamOutcome
+	done           chan struct{}
+}
+
+// runPhaseBatch runs calls of one kind. When the connection limits allow more
+// than one of them at a time they stream concurrently, and none sees another's
+// reply; otherwise they run in turn and each sees the replies before it.
+// Settlement (commit, side effects, commands) always follows call order.
+func (r *replyRun) runPhaseBatch(calls []phaseCall, primaryRef string) error {
+	if !r.callsFitTogether(calls) {
+		for _, call := range calls {
+			run := r.preparePhaseCall(call, primaryRef)
+			if release, ok := r.startPhaseCall(run); ok {
+				r.streamPhaseCall(run)
+				release()
+			}
+			if err := r.settlePhaseCall(run); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
+	// Assemble every prompt before any reply commits or runs a command.
+	runs := make([]*phaseRun, len(calls))
+	for i, call := range calls {
+		runs[i] = r.preparePhaseCall(call, primaryRef)
+	}
+	go func() {
+		for _, run := range runs {
+			release, ok := r.startPhaseCall(run)
+			if !ok {
+				close(run.done)
+				continue
+			}
+			go func() {
+				defer close(run.done)
+				defer release()
+				r.streamPhaseCall(run)
+			}()
+		}
+	}()
+	// Every run is settled even after a cancel, so each keeps its text.
+	var firstErr error
+	for _, run := range runs {
+		<-run.done
+		if err := r.settlePhaseCall(run); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+// callsFitTogether reports whether the limits allow at least two of the calls
+// at once. It asks about the limits, not the momentary load.
+func (r *replyRun) callsFitTogether(calls []phaseCall) bool {
+	if len(calls) < 2 {
+		return false
+	}
+	hints := make([]AdmissionHint, 0, len(calls))
+	for _, call := range calls {
+		if resolved, err := r.m.resolveConnection(r.ctx, r.phaseConnectionQuery(call)); err == nil {
+			hints = append(hints, connectionHint(resolved))
+		}
+	}
+	return r.m.concurrentCalls(r.ctx, hints) > 1
+}
+
+func (r *replyRun) phaseConnectionQuery(call phaseCall) ConnectionQuery {
 	query := ConnectionQuery{ChatID: r.chatID, CallKind: call.callKind}
 	if (call.callKind == CallPartyMember || call.callKind == CallUniverseIndividual) && len(call.members) > 0 {
 		mem := call.members[0]
@@ -531,13 +604,21 @@ func (r *replyRun) executePhaseCall(call phaseCall, primaryRef string) error {
 		}
 		query.MemberConnectionID = memberConn
 	}
-	resolved, err := r.m.resolveConnection(r.ctx, query)
+	return query
+}
+
+// preparePhaseCall resolves the connection and assembles the prompt.
+func (r *replyRun) preparePhaseCall(call phaseCall, primaryRef string) *phaseRun {
+	run := &phaseRun{call: call, done: make(chan struct{})}
+	resolved, err := r.m.resolveConnection(r.ctx, r.phaseConnectionQuery(call))
 	if err != nil {
-		return r.failPhase(stage, err)
+		run.err = err
+		return run
 	}
 	snap, err := r.m.promptSource.Snapshot(r.ctx, r.chatID)
 	if err != nil {
-		return r.failPhase(stage, err)
+		run.err = err
+		return run
 	}
 	profile := resolved.Profile
 	if profile == "" {
@@ -560,20 +641,52 @@ func (r *replyRun) executePhaseCall(call phaseCall, primaryRef string) error {
 		Grouping: resolved.Grouping,
 		Profile:  profile,
 		ScopeID:  call.scopeID,
+		Main:     partyCallMain(primaryRef, r.partyRowIDs),
 	}
-	// Calls run one after another, so each sees the party replies before it.
-	win.Main = partyCallMain(primaryRef, r.partyRowIDs)
 	payload, err := r.m.scroll.Pull(r.ctx, snapshotSource{snap: snap}, scroll.PullRequest{Window: win, Connection: resolved.Scroll})
 	if err != nil {
-		return r.failPhase(stage, err)
+		run.err = err
+		return run
 	}
-	expand := commandMacroExpander(snap, partyText)
 	rules := buildRenderRules(snap, engine, partyText, regex.TargetPartyGenerationRequest)
-	responseTarget := phaseWrapperTarget(call.kind)
-	gate := newStreamGate(engine, r.m.actionTags, responseTarget, true, r.j, stage)
-	messages := providerMessages(payload, rules)
-	res := r.streamStageMessages(resolved, messages, payload, gate, nil)
-	return r.finishPhaseCall(call, snap, win, resolved, engine, responseTarget, expand, gate, res)
+	run.snap, run.win, run.resolved, run.engine, run.payload = snap, win, resolved, engine, payload
+	run.expand = commandMacroExpander(snap, partyText)
+	run.responseTarget = phaseWrapperTarget(call.kind)
+	run.messages = providerMessages(payload, rules)
+	run.gate = newStreamGate(engine, r.m.actionTags, run.responseTarget, true, r.j, call.stage)
+	return run
+}
+
+// startPhaseCall waits for capacity and announces the stage. ok is false when
+// there is nothing to stream; a call canceled while waiting never starts.
+func (r *replyRun) startPhaseCall(run *phaseRun) (release func(), ok bool) {
+	if run.err == nil {
+		var err error
+		if release, err = r.m.acquireCallSlot(r.ctx, r.j, connectionHint(run.resolved)); err != nil {
+			return nil, false
+		}
+	} else if r.ctx.Err() != nil {
+		return nil, false
+	}
+	run.started = true
+	r.j.emitStageStart(run.call.stage)
+	return release, run.err == nil
+}
+
+func (r *replyRun) streamPhaseCall(run *phaseRun) {
+	run.res = r.streamStageMessages(run.resolved, run.messages, run.payload, run.gate, nil)
+}
+
+func (r *replyRun) settlePhaseCall(run *phaseRun) error {
+	if !run.started {
+		r.st.canceled = true
+		r.discardPlaceholder(run.call.stage)
+		return context.Canceled
+	}
+	if run.err != nil {
+		return r.failPhase(run.call.stage, run.err)
+	}
+	return r.finishPhaseCall(run)
 }
 
 // phaseRowPlan is one committed row planned by a phase stage.
@@ -1024,7 +1137,10 @@ func (r *replyRun) postPhaseCommands(call phaseCall, committed []committedPhaseR
 	}
 }
 
-func (r *replyRun) finishPhaseCall(call phaseCall, snap scroll.Snapshot, win scroll.Window, resolved ResolvedConnection, engine *regex.Engine, responseTarget string, expand func(string) string, gate *streamGate, res streamOutcome) error {
+func (r *replyRun) finishPhaseCall(run *phaseRun) error {
+	call, snap, win, resolved := run.call, run.snap, run.win, run.resolved
+	engine, responseTarget, expand := run.engine, run.responseTarget, run.expand
+	gate, res := run.gate, run.res
 	stage := call.stage
 	if res.canceled || res.err != nil || r.ctx.Err() != nil {
 		res.raw = engine.CutUnclosed(res.raw, responseTarget)

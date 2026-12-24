@@ -14,7 +14,7 @@ Module-internal dependencies between server packages, sorted by package. Externa
 | `internal/backup` | internal/apperr, internal/storage |
 | `internal/bundle` | internal/apperr |
 | `internal/cachekeep` | - |
-| `internal/catalog` | internal/apperr, internal/bundle, internal/character, internal/identity, internal/library, internal/lorebook, internal/promptbook, internal/sillytavern, internal/storage, internal/universe |
+| `internal/catalog` | internal/apperr, internal/bundle, internal/character, internal/identity, internal/library, internal/lorebook, internal/media, internal/promptbook, internal/sillytavern, internal/storage, internal/universe |
 | `internal/character` | internal/apperr, internal/identity, internal/library, internal/lore, internal/storage |
 | `internal/chat` | internal/apperr, internal/commands, internal/compress, internal/library, internal/lore, internal/macros, internal/notify, internal/promptscope, internal/regex, internal/scroll, internal/storage, internal/values |
 | `internal/commands` | internal/apperr, internal/library, internal/regex |

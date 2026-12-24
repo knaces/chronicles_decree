@@ -70,6 +70,8 @@ type Manager struct {
 	// provider pools see auxiliary calls while they are in flight.
 	auxCount      int
 	auxConnCounts map[string]int
+	// capacityWait is closed and replaced whenever occupancy is released.
+	capacityWait chan struct{}
 
 	// terminalWriteHook is a test-only seam overriding the durable terminal
 	// action CAS write in finishJob (nil uses ownerWrite + markActionTerminalTx).
@@ -136,6 +138,7 @@ func New(opts Options) (*Manager, error) {
 		ownersReconciled:   make(map[string]bool),
 		chatActive:         make(map[string]int),
 		actionWait:         make(chan struct{}),
+		capacityWait:       make(chan struct{}),
 		wakeCh:             make(chan struct{}, 1),
 	}
 

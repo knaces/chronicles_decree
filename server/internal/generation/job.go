@@ -16,11 +16,12 @@ package generation
 //     payload map[string]any     // validated action payload copy
 //     priority int
 //     targetLock TargetLock
-//     connBucket string          // connection concurrency bucket from admission
-//     poolKey string             // provider identity pool key from admission
 //     ctx context.Context        // job context (canceled by cancel action/Close)
 //     cancel context.CancelFunc
 //   Guarded by j.m.mu:
+//     connBucket string          // connection concurrency bucket the job occupies
+//     poolKey string             // provider identity pool the job occupies
+//     slotLent bool              // a phase call is using the job's own occupancy
 //     state string               // running|done|cancelled|error
 //     phase, turnID, imageID string
 //     errMsg, errCode string
@@ -105,13 +106,14 @@ type job struct {
 	payload         map[string]any
 	priority        int
 	targetLock      TargetLock
-	connBucket      string
-	poolKey         string
 	ctx             context.Context
 	cancel          context.CancelFunc
 	holdRelease     func()
 
 	// Guarded by m.mu.
+	connBucket            string
+	poolKey               string
+	slotLent              bool
 	state                 string
 	phase                 string
 	turnID                string
@@ -1044,6 +1046,7 @@ func (m *Manager) finishJob(j *job, res jobResult) {
 		j.deltaTimer = nil
 	}
 	m.notifyActionWaitLocked()
+	m.notifyCapacityLocked()
 	poolKey := j.poolKey
 	m.mu.Unlock()
 

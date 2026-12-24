@@ -280,10 +280,10 @@ Catalog hash: `4106c9a70ae92b9a07bb13c19be59a8390f925109d7528cc36567824c83de801`
 | generation.adaptive.max_attempts | 5 |
 | generation.adaptive.max_cooldown_secs | 60 |
 | generation.adaptive.max_retry_wait_secs | 60 |
-| generation.adaptive.min_concurrency | 1 |
+| generation.adaptive.min_concurrency | 2 |
 | generation.adaptive.pool_max | 32 |
 | generation.api_slots | 2 |
-| generation.connection_slots | 1 |
+| generation.connection_slots | 4 |
 | generation.max_chat_jobs | 32 |
 | generation.max_global_jobs | 32 |
 | guided.character.schema | "" |
