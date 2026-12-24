@@ -118,7 +118,7 @@ type Deps struct {
 	Media *media.Manager
 
 	GenerateImage func(ctx context.Context, req provider.GenerateImageRequest) (provider.GenerateImageResult, error)
-	GenerateText  func(ctx context.Context, connectionID string, messages []api.Message) (text string, responseID string, err error)
+	GenerateText  func(ctx context.Context, chatID, connectionID string, messages []api.Message) (text string, responseID string, err error)
 
 	ResolveConnection func(ctx context.Context, connectionID string) (provider.ConnectionSnapshot, error)
 	ScrollConnection  func(ctx context.Context, connectionID string) (scroll.ConnectionSnapshot, error)

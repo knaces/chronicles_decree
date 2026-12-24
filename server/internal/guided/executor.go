@@ -112,6 +112,7 @@ func (e *Executor) stream(ctx context.Context, job *generation.JobHandle, prepar
 		ConnectionID: prepared.ConnectionID,
 		Messages:     prepared.Messages,
 		Stream:       true,
+		Tag:          provider.CallTag{ChatID: job.ChatID(), JobID: job.ID(), Purpose: "guided"},
 	}
 	out := generation.StreamWithPreDeltaRetry(generation.PreDeltaCall{
 		Context:     ctx,

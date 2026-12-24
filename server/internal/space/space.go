@@ -34,6 +34,7 @@ import (
 	"chronicles-decree/server/internal/storage"
 	"chronicles-decree/server/internal/uistate"
 	"chronicles-decree/server/internal/universe"
+	"chronicles-decree/server/internal/usage"
 )
 
 // Space is one open account profile space: the profile-tier DB handle, the
@@ -59,6 +60,7 @@ type Space struct {
 	UIState      *uistate.Manager
 	Chat         *chat.Manager
 	Chats        *chat.Store
+	Usage        *usage.Ledger
 	Extensions   *extensions.Manager
 	Party        *party.Manager
 	Scroll       *scroll.ScrollEngine

@@ -2363,6 +2363,48 @@ Type: `ChatStateResponse`
 | `rows` | Rows | `[]ChatRow` | yes | nested shape: ChatRow |
 | `settings` | Settings | `ChatSettings` | yes | nested shape: ChatSettings |
 
+## GET /chats/{id}/usage
+
+- Access: `session`
+- Summary: Get one chat's model call usage overview and calls
+- Request type: `NoRequest`
+- Response type: `usage.Overview`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `usage.Overview`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `by_model` | ByModel | `[]usage.Group` | yes | nested shape: usage.Group |
+| `by_purpose` | ByPurpose | `[]usage.Group` | yes | nested shape: usage.Group |
+| `calls` | Calls | `[]usage.Call` | yes | nested shape: usage.Call |
+| `totals` | Totals | `usage.Totals` | yes | nested shape: usage.Totals |
+
+## GET /chats/{id}/usage/{call}
+
+- Access: `session`
+- Summary: Get one recorded model call with the request that was sent
+- Request type: `NoRequest`
+- Response type: `usage.Detail`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `usage.Detail`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `call` | Call | `usage.Call` | yes | nested shape: usage.Call |
+| `request` | Request | `json.RawMessage` | no | - |
+
 ## POST /compression/claim
 
 - Access: `session`
@@ -4186,6 +4228,26 @@ No request body (`NoRequest`).
 Type: `[]uint8`
 
 
+## GET /usage
+
+- Access: `session`
+- Summary: Compare model call usage across chats
+- Request type: `NoRequest`
+- Response type: `UsageSummaryResponse`
+
+### Request
+
+No request body (`NoRequest`).
+
+### Response
+
+Type: `UsageSummaryResponse`
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `chats` | Chats | `[]UsageChatTotals` | yes | nested shape: UsageChatTotals |
+| `totals` | Totals | `usage.Totals` | yes | nested shape: usage.Totals |
+
 ## Shapes
 
 Nested struct shapes referenced by route request and response field tables.
@@ -4713,6 +4775,14 @@ Nested struct shapes referenced by route request and response field tables.
 | `scope` | Scope | `string` | yes | - |
 | `updated_at` | UpdatedAt | `int64` | yes | - |
 | `value` | Value | `json.RawMessage` | yes | - |
+
+### UsageChatTotals
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `chat_id` | ChatID | `string` | yes | - |
+| `name` | Name | `string` | yes | - |
+| `totals` | Totals | `usage.Totals` | yes | nested shape: usage.Totals |
 
 ### backup.Backup
 
@@ -5299,4 +5369,72 @@ Custom JSON marshaling (`encoding/json.Marshaler`); the JSON shape is produced b
 | `name` | Name | `string` | yes | - |
 | `note` | Note | `string` | no | - |
 | `post_instruction` | PostInstruction | `string` | no | - |
+
+### usage.Call
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `cache_key` | CacheKey | `string` | no | - |
+| `cache_read_tokens` | CacheReadTokens | `int` | yes | - |
+| `cache_reported` | CacheReported | `bool` | yes | - |
+| `cache_write_tokens` | CacheWriteTokens | `int` | yes | - |
+| `completion_tokens` | CompletionTokens | `int` | yes | - |
+| `connection` | Connection | `string` | yes | - |
+| `connection_id` | ConnectionID | `string` | yes | - |
+| `cost_usd` | CostUSD | `*float64` | no | - |
+| `created_at` | CreatedAt | `int64` | yes | - |
+| `duration_ms` | DurationMs | `int64` | yes | - |
+| `error` | Error | `string` | no | - |
+| `est_completion_tokens` | EstCompletionTokens | `int` | yes | - |
+| `est_cost_usd` | EstCostUSD | `*float64` | no | - |
+| `est_prompt_tokens` | EstPromptTokens | `int` | yes | - |
+| `finish_reason` | FinishReason | `string` | no | - |
+| `first_token_ms` | FirstTokenMs | `int64` | no | - |
+| `id` | ID | `string` | yes | - |
+| `job_id` | JobID | `string` | no | - |
+| `members` | Members | `int` | no | - |
+| `model` | Model | `string` | yes | - |
+| `operation` | Operation | `string` | no | - |
+| `prefix_hash` | PrefixHash | `string` | no | - |
+| `prompt_tokens` | PromptTokens | `int` | yes | - |
+| `purpose` | Purpose | `string` | yes | - |
+| `raw_usage` | RawUsage | `json.RawMessage` | no | - |
+| `reasoning_tokens` | ReasoningTokens | `int` | yes | - |
+| `reported` | Reported | `bool` | yes | - |
+| `response_id` | ResponseID | `string` | no | - |
+| `served_model` | ServedModel | `string` | no | - |
+| `served_provider` | ServedProvider | `string` | no | - |
+| `stage` | Stage | `string` | no | - |
+| `status` | Status | `string` | yes | - |
+
+### usage.Group
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `key` | Key | `string` | yes | - |
+| `totals` | Totals | `usage.Totals` | yes | nested shape: usage.Totals |
+
+### usage.Totals
+
+| JSON field | Go field | Go type | Required | Notes |
+|---|---|---|---|---|
+| `cache_prompt_tokens` | CachePromptTokens | `int` | yes | - |
+| `cache_read_tokens` | CacheReadTokens | `int` | yes | - |
+| `cache_write_tokens` | CacheWriteTokens | `int` | yes | - |
+| `calls` | Calls | `int` | yes | - |
+| `canceled` | Canceled | `int` | yes | - |
+| `completion_tokens` | CompletionTokens | `int` | yes | - |
+| `cost_calls` | CostCalls | `int` | yes | - |
+| `cost_usd` | CostUSD | `float64` | yes | - |
+| `duration_ms` | DurationMs | `int64` | yes | - |
+| `errors` | Errors | `int` | yes | - |
+| `est_completion_tokens` | EstCompletionTokens | `int` | yes | - |
+| `est_cost_usd` | EstCostUSD | `float64` | yes | - |
+| `est_prompt_tokens` | EstPromptTokens | `int` | yes | - |
+| `first_token_calls` | FirstTokenCalls | `int` | yes | - |
+| `first_token_ms` | FirstTokenMs | `int64` | yes | - |
+| `priced_calls` | PricedCalls | `int` | yes | - |
+| `prompt_tokens` | PromptTokens | `int` | yes | - |
+| `reasoning_tokens` | ReasoningTokens | `int` | yes | - |
+| `reported_calls` | ReportedCalls | `int` | yes | - |
 

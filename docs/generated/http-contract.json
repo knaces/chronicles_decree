@@ -1737,6 +1737,40 @@
       }
     },
     {
+      "method": "GET",
+      "path": "/chats/{id}/usage",
+      "access": "session",
+      "summary": "Get one chat's model call usage overview and calls",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "usage.Overview",
+        "shape": "usage.Overview"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/chats/{id}/usage/{call}",
+      "access": "session",
+      "summary": "Get one recorded model call with the request that was sent",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "usage.Detail",
+        "shape": "usage.Detail"
+      }
+    },
+    {
       "method": "POST",
       "path": "/compression/claim",
       "access": "session",
@@ -3026,6 +3060,23 @@
         "kind": "json",
         "type": "[]uint8",
         "shape": null
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/usage",
+      "access": "session",
+      "summary": "Compare model call usage across chats",
+      "stream": false,
+      "request": {
+        "kind": "none",
+        "type": "NoRequest",
+        "shape": null
+      },
+      "response": {
+        "kind": "json",
+        "type": "UsageSummaryResponse",
+        "shape": "UsageSummaryResponse"
       }
     }
   ],
@@ -9812,6 +9863,59 @@
         }
       ]
     },
+    "UsageChatTotals": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "chat_id",
+          "go": "ChatID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "name",
+          "go": "Name",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "totals",
+          "go": "Totals",
+          "type": "usage.Totals",
+          "required": true,
+          "nested": [
+            "usage.Totals"
+          ]
+        }
+      ]
+    },
+    "UsageSummaryResponse": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "chats",
+          "go": "Chats",
+          "type": "[]UsageChatTotals",
+          "required": true,
+          "nested": [
+            "UsageChatTotals"
+          ]
+        },
+        {
+          "json": "totals",
+          "go": "Totals",
+          "type": "usage.Totals",
+          "required": true,
+          "nested": [
+            "usage.Totals"
+          ]
+        }
+      ]
+    },
     "backup.Backup": {
       "custom": false,
       "empty": false,
@@ -12927,6 +13031,461 @@
           "go": "PostInstruction",
           "type": "string",
           "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "usage.Call": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "cache_key",
+          "go": "CacheKey",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "cache_read_tokens",
+          "go": "CacheReadTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "cache_reported",
+          "go": "CacheReported",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "cache_write_tokens",
+          "go": "CacheWriteTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "completion_tokens",
+          "go": "CompletionTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "connection",
+          "go": "Connection",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "connection_id",
+          "go": "ConnectionID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "cost_usd",
+          "go": "CostUSD",
+          "type": "*float64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "created_at",
+          "go": "CreatedAt",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "duration_ms",
+          "go": "DurationMs",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "error",
+          "go": "Error",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "est_completion_tokens",
+          "go": "EstCompletionTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "est_cost_usd",
+          "go": "EstCostUSD",
+          "type": "*float64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "est_prompt_tokens",
+          "go": "EstPromptTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "finish_reason",
+          "go": "FinishReason",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "first_token_ms",
+          "go": "FirstTokenMs",
+          "type": "int64",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "id",
+          "go": "ID",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "job_id",
+          "go": "JobID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "members",
+          "go": "Members",
+          "type": "int",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "model",
+          "go": "Model",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "operation",
+          "go": "Operation",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "prefix_hash",
+          "go": "PrefixHash",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "prompt_tokens",
+          "go": "PromptTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "purpose",
+          "go": "Purpose",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "raw_usage",
+          "go": "RawUsage",
+          "type": "json.RawMessage",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "reasoning_tokens",
+          "go": "ReasoningTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "reported",
+          "go": "Reported",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "response_id",
+          "go": "ResponseID",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "served_model",
+          "go": "ServedModel",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "served_provider",
+          "go": "ServedProvider",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "stage",
+          "go": "Stage",
+          "type": "string",
+          "required": false,
+          "nested": []
+        },
+        {
+          "json": "status",
+          "go": "Status",
+          "type": "string",
+          "required": true,
+          "nested": []
+        }
+      ]
+    },
+    "usage.Detail": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "call",
+          "go": "Call",
+          "type": "usage.Call",
+          "required": true,
+          "nested": [
+            "usage.Call"
+          ]
+        },
+        {
+          "json": "request",
+          "go": "Request",
+          "type": "json.RawMessage",
+          "required": false,
+          "nested": []
+        }
+      ]
+    },
+    "usage.Group": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "key",
+          "go": "Key",
+          "type": "string",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "totals",
+          "go": "Totals",
+          "type": "usage.Totals",
+          "required": true,
+          "nested": [
+            "usage.Totals"
+          ]
+        }
+      ]
+    },
+    "usage.Overview": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "by_model",
+          "go": "ByModel",
+          "type": "[]usage.Group",
+          "required": true,
+          "nested": [
+            "usage.Group"
+          ]
+        },
+        {
+          "json": "by_purpose",
+          "go": "ByPurpose",
+          "type": "[]usage.Group",
+          "required": true,
+          "nested": [
+            "usage.Group"
+          ]
+        },
+        {
+          "json": "calls",
+          "go": "Calls",
+          "type": "[]usage.Call",
+          "required": true,
+          "nested": [
+            "usage.Call"
+          ]
+        },
+        {
+          "json": "totals",
+          "go": "Totals",
+          "type": "usage.Totals",
+          "required": true,
+          "nested": [
+            "usage.Totals"
+          ]
+        }
+      ]
+    },
+    "usage.Totals": {
+      "custom": false,
+      "empty": false,
+      "fields": [
+        {
+          "json": "cache_prompt_tokens",
+          "go": "CachePromptTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "cache_read_tokens",
+          "go": "CacheReadTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "cache_write_tokens",
+          "go": "CacheWriteTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "calls",
+          "go": "Calls",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "canceled",
+          "go": "Canceled",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "completion_tokens",
+          "go": "CompletionTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "cost_calls",
+          "go": "CostCalls",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "cost_usd",
+          "go": "CostUSD",
+          "type": "float64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "duration_ms",
+          "go": "DurationMs",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "errors",
+          "go": "Errors",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "est_completion_tokens",
+          "go": "EstCompletionTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "est_cost_usd",
+          "go": "EstCostUSD",
+          "type": "float64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "est_prompt_tokens",
+          "go": "EstPromptTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "first_token_calls",
+          "go": "FirstTokenCalls",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "first_token_ms",
+          "go": "FirstTokenMs",
+          "type": "int64",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "priced_calls",
+          "go": "PricedCalls",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "prompt_tokens",
+          "go": "PromptTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "reasoning_tokens",
+          "go": "ReasoningTokens",
+          "type": "int",
+          "required": true,
+          "nested": []
+        },
+        {
+          "json": "reported_calls",
+          "go": "ReportedCalls",
+          "type": "int",
+          "required": true,
           "nested": []
         }
       ]

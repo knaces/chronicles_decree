@@ -20,6 +20,9 @@ type ChatStream struct {
 	FinishReason string
 	Usage        *Usage
 	FinalText    string
+	// ServedModel and ServedProvider are the upstream's own echo, when sent.
+	ServedModel    string
+	ServedProvider string
 
 	parent context.Context
 	ctx    context.Context
@@ -59,6 +62,9 @@ func (c *Client) OpenChat(ctx context.Context, protocol Protocol, ep Endpoint, a
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("api: encode request: %w", err)
+	}
+	if req.OnBody != nil {
+		req.OnBody(payload)
 	}
 	path, err := protocol.ChatPath(req)
 	if err != nil {
@@ -192,6 +198,7 @@ func (s *ChatStream) deliver(ev StreamEvent) StreamEvent {
 			s.Usage = usage
 		}
 	case "done":
+		s.ServedModel, s.ServedProvider = ev.ServedModel, ev.ServedProvider
 		if ev.ResponseID != "" {
 			s.ResponseID = ev.ResponseID
 		} else if s.ResponseID != "" {

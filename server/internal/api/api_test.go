@@ -242,7 +242,7 @@ func TestStreamingTolerantSSE(t *testing.T) {
 	if reasoning.String() != "think more!" {
 		t.Fatalf("reasoning = %q", reasoning.String())
 	}
-	if usage == nil || usage.PromptTokens != 9 || usage.CompletionTokens != 4 || usage.TotalTokens != 13 ||
+	if usage == nil || usage.PromptTokens != 18 || usage.CompletionTokens != 4 || usage.TotalTokens != 22 ||
 		usage.CacheReadTokens != 7 || usage.CacheCreationTokens != 2 {
 		t.Fatalf("usage = %+v", usage)
 	}

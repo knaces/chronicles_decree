@@ -324,8 +324,8 @@ func imageScrollConnectionFunc(prov *provider.Manager, profile *config.ProfileCo
 	}
 }
 
-func imageGenerateTextFunc(prov *provider.Manager) func(context.Context, string, []api.Message) (string, string, error) {
-	return func(ctx context.Context, connectionID string, messages []api.Message) (string, string, error) {
+func imageGenerateTextFunc(prov *provider.Manager) func(context.Context, string, string, []api.Message) (string, string, error) {
+	return func(ctx context.Context, chatID, connectionID string, messages []api.Message) (string, string, error) {
 		if prov == nil {
 			return "", "", apperr.NotConfigured("provider manager is not configured")
 		}
@@ -333,6 +333,7 @@ func imageGenerateTextFunc(prov *provider.Manager) func(context.Context, string,
 			ConnectionID: connectionID,
 			Messages:     messages,
 			Stream:       false,
+			Tag:          provider.CallTag{ChatID: chatID, Purpose: "image_prompt"},
 		})
 		if err != nil {
 			return "", "", err

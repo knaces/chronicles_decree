@@ -17,6 +17,7 @@ import (
 	"chronicles-decree/server/internal/commands"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptscope"
+	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
 )
@@ -572,7 +573,8 @@ func (r *replyRun) executePhaseCall(call phaseCall, primaryRef string) error {
 	responseTarget := phaseWrapperTarget(call.kind)
 	gate := newStreamGate(engine, r.m.actionTags, responseTarget, true, r.j, stage)
 	messages := providerMessages(payload, rules)
-	res := r.streamStageMessages(resolved, messages, payload, gate, nil)
+	res := r.streamStageMessages(resolved, messages, payload, gate, nil,
+		provider.CallTag{Purpose: call.kind, Stage: stage, Members: len(call.members)})
 	return r.finishPhaseCall(call, snap, win, resolved, engine, responseTarget, expand, gate, res)
 }
 

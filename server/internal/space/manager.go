@@ -39,6 +39,7 @@ import (
 	"chronicles-decree/server/internal/tokenizer"
 	"chronicles-decree/server/internal/uistate"
 	"chronicles-decree/server/internal/universe"
+	"chronicles-decree/server/internal/usage"
 )
 
 // Options configures the space manager. IdleTTL <= 0 disables idle sweeping.
@@ -325,6 +326,8 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		IdleTTL: m.opts.IdleTTL,
 		Clock:   m.clock,
 	})
+	ledger := usage.New(chats, m.clock)
+	prov.SetCallRecorder(ledger.Record)
 	chatOpts := chatHooks(universes, prov, promptbookMgr, lorebooks, profile, m.defs)
 	var partyMgr *party.Manager
 	chatOpts.GreetingRoster = func(ctx context.Context, tx storage.Tx) (scroll.PartyRoster, error) {
@@ -486,6 +489,7 @@ func (m *Manager) openLocked(ctx context.Context, accountID string) (*Space, err
 		UIState:      uiState,
 		Chat:         chatManager,
 		Chats:        chats,
+		Usage:        ledger,
 		Extensions:   extMgr,
 		Party:        partyMgr,
 		Scroll:       scrollEngine,

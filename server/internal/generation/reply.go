@@ -15,6 +15,7 @@ import (
 	"chronicles-decree/server/internal/commands"
 	"chronicles-decree/server/internal/party"
 	"chronicles-decree/server/internal/promptscope"
+	"chronicles-decree/server/internal/provider"
 	"chronicles-decree/server/internal/regex"
 	"chronicles-decree/server/internal/scroll"
 )
@@ -855,7 +856,8 @@ func (r *replyRun) executeMainStage(o mainStageOpts) error {
 	stage := promptscope.StageMain
 	gate := newStreamGate(o.engine, r.m.actionTags, o.responseTarget, false, r.j, stage)
 	messages := providerMessages(o.payload, o.rules)
-	res := r.streamStageMessages(o.resolved, messages, o.payload, gate, o.onOpen)
+	res := r.streamStageMessages(o.resolved, messages, o.payload, gate, o.onOpen,
+		provider.CallTag{Purpose: "reply", Operation: o.operation, Stage: stage})
 	mainReq := func(body string, out commands.ResponseOutput, rowID string) {
 		r.postCommit(stage, body, out, "", true, mainReplyContext(rowID))
 	}

@@ -108,6 +108,8 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/chats/{id}/starred/{noteID}` | session | Delete a starred note reference with revision CAS |
 | PATCH | `/chats/{id}/starred/{noteID}` | session | Patch a starred note with revision CAS |
 | GET | `/chats/{id}/state` | session | Get chat state: registry row, settings, newest rows, newest image page, active actions and jobs (?limit) |
+| GET | `/chats/{id}/usage` | session | Get one chat's model call usage overview and calls |
+| GET | `/chats/{id}/usage/{call}` | session | Get one recorded model call with the request that was sent |
 | POST | `/compression/claim` | session | Lease eligible compression candidates to one browser session |
 | POST | `/compression/release` | session | Release a compression lease |
 | POST | `/compression/write` | session | Write compressed text for a leased turn through the CAS path |
@@ -184,3 +186,4 @@ Every route registered by `httpapi.RegisterRoutes`, including the global handsha
 | DELETE | `/universes/{id}/media/{assetID}` | session | Delete a universe gallery asset with revision CAS |
 | PUT | `/universes/{id}/media/{assetID}` | session | Update a universe gallery asset's tags and note with revision CAS |
 | GET | `/universes/{id}/media/{assetID}/bytes` | session | Stream a universe gallery asset's bytes with private cache headers |
+| GET | `/usage` | session | Compare model call usage across chats |

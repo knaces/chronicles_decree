@@ -140,6 +140,8 @@ func (p *openAIProtocol) parseNonStream(r io.Reader, emit func(StreamEvent) erro
 	var out struct {
 		ID         string `json:"id"`
 		ResponseID string `json:"response_id"`
+		Model      string `json:"model"`
+		Provider   any    `json:"provider"`
 		Response   *struct {
 			ID string `json:"id"`
 		} `json:"response"`
@@ -196,7 +198,8 @@ func (p *openAIProtocol) parseNonStream(r io.Reader, emit func(StreamEvent) erro
 	}
 	responseID := responseIDFrom(out.ID, out.ResponseID, out.Response)
 	if emit != nil {
-		if err := emit(StreamEvent{Kind: "done", ResponseID: responseID, FinishReason: finishReason}); err != nil {
+		if err := emit(StreamEvent{Kind: "done", ResponseID: responseID, FinishReason: finishReason,
+			ServedModel: out.Model, ServedProvider: stringOnly(out.Provider)}); err != nil {
 			return err
 		}
 	}
@@ -221,6 +224,7 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 	done := false
 	responseID := ""
 	finishReason := ""
+	servedModel, servedProvider := "", ""
 
 	dispatch := func(payload string) error {
 		payload = strings.TrimSpace(payload)
@@ -234,6 +238,8 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 		var chunk struct {
 			ID         string `json:"id"`
 			ResponseID string `json:"response_id"`
+			Model      string `json:"model"`
+			Provider   any    `json:"provider"`
 			Response   *struct {
 				ID string `json:"id"`
 			} `json:"response"`
@@ -265,6 +271,12 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 		}
 		if responseID == "" {
 			responseID = responseIDFrom(chunk.ID, chunk.ResponseID, chunk.Response)
+		}
+		if chunk.Model != "" {
+			servedModel = chunk.Model
+		}
+		if name := stringOnly(chunk.Provider); name != "" {
+			servedProvider = name
 		}
 		if usage := chunk.Usage.usage(); usage != nil {
 			if err := emit(StreamEvent{Kind: "usage", Usage: usage}); err != nil {
@@ -366,7 +378,7 @@ func (p *openAIProtocol) parseStream(r io.Reader, emit func(StreamEvent) error) 
 		return emitError(emit, UnsupportedToolCallsError())
 	}
 	if emit != nil {
-		if err := emit(StreamEvent{Kind: "done", ResponseID: responseID, FinishReason: finishReason}); err != nil {
+		if err := emit(StreamEvent{Kind: "done", ResponseID: responseID, FinishReason: finishReason, ServedModel: servedModel, ServedProvider: servedProvider}); err != nil {
 			return err
 		}
 	}
@@ -816,4 +828,11 @@ func (v *flexFloat) UnmarshalJSON(raw []byte) error {
 		*v = flexFloat(f)
 	}
 	return nil
+}
+
+// stringOnly reads an optional string field that other backends may shape
+// differently.
+func stringOnly(v any) string {
+	s, _ := v.(string)
+	return s
 }

@@ -66,7 +66,12 @@ type Manager struct {
 	ConnectionReferences ConnectionReferenceChecker
 	notifyChange         func(connectionID string)
 	showProviderText     func(ctx context.Context) bool
+	onCall               func(context.Context, CallReport)
 }
+
+// SetCallRecorder installs the receiver of one report per chat-attributed
+// provider call.
+func (m *Manager) SetCallRecorder(fn func(context.Context, CallReport)) { m.onCall = fn }
 
 // SetProviderTextPolicy installs the check that decides, per failure, whether
 // this space's user may read the provider's own (redacted) error text. Without

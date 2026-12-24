@@ -534,13 +534,37 @@ type usageWire struct {
 	InputTokens         *int `json:"input_tokens"`
 	OutputTokens        *int `json:"output_tokens"`
 	PromptTokensDetails *struct {
-		CachedTokens *int `json:"cached_tokens"`
+		CachedTokens     *int `json:"cached_tokens"`
+		CacheWriteTokens *int `json:"cache_write_tokens"`
 	} `json:"prompt_tokens_details"`
+	InputTokensDetails *struct {
+		CachedTokens     *int `json:"cached_tokens"`
+		CacheWriteTokens *int `json:"cache_write_tokens"`
+	} `json:"input_tokens_details"`
+	CompletionTokensDetails *struct {
+		ReasoningTokens *int `json:"reasoning_tokens"`
+	} `json:"completion_tokens_details"`
+	OutputTokensDetails *struct {
+		ReasoningTokens *int `json:"reasoning_tokens"`
+	} `json:"output_tokens_details"`
+	Cost *float64 `json:"cost"`
 	CachedTokens             *int `json:"cached_tokens"`
 	CacheReadInputTokens     *int `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens *int `json:"cache_creation_input_tokens"`
 	PromptCacheHitTokens     *int `json:"prompt_cache_hit_tokens"`
 	PromptCacheMissTokens    *int `json:"prompt_cache_miss_tokens"`
+	raw                      json.RawMessage
+}
+
+// UnmarshalJSON keeps the provider's usage object verbatim beside the typed
+// fields.
+func (w *usageWire) UnmarshalJSON(data []byte) error {
+	type plain usageWire
+	if err := json.Unmarshal(data, (*plain)(w)); err != nil {
+		return err
+	}
+	w.raw = append(json.RawMessage(nil), data...)
+	return nil
 }
 
 func (w *usageWire) usage() *Usage {
@@ -555,9 +579,16 @@ func (w *usageWire) usage() *Usage {
 		}
 		return 0
 	}
-	var detailsCached *int
-	if w.PromptTokensDetails != nil {
-		detailsCached = w.PromptTokensDetails.CachedTokens
+	var detailsCached, detailsWrite, reasoning *int
+	if d := w.PromptTokensDetails; d != nil {
+		detailsCached, detailsWrite = d.CachedTokens, d.CacheWriteTokens
+	} else if d := w.InputTokensDetails; d != nil {
+		detailsCached, detailsWrite = d.CachedTokens, d.CacheWriteTokens
+	}
+	if d := w.CompletionTokensDetails; d != nil {
+		reasoning = d.ReasoningTokens
+	} else if d := w.OutputTokensDetails; d != nil {
+		reasoning = d.ReasoningTokens
 	}
 	u := Usage{
 		PromptTokens:     pick(w.PromptTokens, w.InputTokens),
@@ -566,9 +597,22 @@ func (w *usageWire) usage() *Usage {
 		CacheReadTokens: pick(
 			w.CacheReadInputTokens, w.PromptCacheHitTokens, w.CachedTokens, detailsCached,
 		),
-		CacheCreationTokens: pick(w.CacheCreationInputTokens, w.PromptCacheMissTokens),
+		// prompt_cache_miss_tokens is uncached input, not a cache write.
+		CacheCreationTokens: pick(w.CacheCreationInputTokens, detailsWrite),
+		ReasoningTokens:     pick(reasoning),
+		CostUSD:             w.Cost,
+		Raw:                 w.raw,
 		cacheReadReported: w.CacheReadInputTokens != nil || w.PromptCacheHitTokens != nil ||
 			w.CachedTokens != nil || detailsCached != nil,
+	}
+	// Anthropic-shaped usage reports input_tokens without the cached part;
+	// PromptTokens always means the whole prompt.
+	if w.PromptTokens == nil && w.InputTokens != nil &&
+		(w.CacheReadInputTokens != nil || w.CacheCreationInputTokens != nil) {
+		u.PromptTokens += pick(w.CacheReadInputTokens) + pick(w.CacheCreationInputTokens)
+		if w.TotalTokens == nil {
+			u.TotalTokens = 0
+		}
 	}
 	if u.TotalTokens == 0 {
 		u.TotalTokens = u.PromptTokens + u.CompletionTokens

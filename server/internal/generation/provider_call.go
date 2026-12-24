@@ -58,7 +58,7 @@ func (s providerStreamAdapter) Meta() StreamMeta {
 // it into gate through the shared pre-delta retry helper. onOpen (when
 // non-nil) runs once after the first successful OpenChat, before reading
 // events.
-func (r *replyRun) streamStageMessages(resolved ResolvedConnection, messages []api.Message, payload scroll.Payload, gate *streamGate, onOpen func() error) streamOutcome {
+func (r *replyRun) streamStageMessages(resolved ResolvedConnection, messages []api.Message, payload scroll.Payload, gate *streamGate, onOpen func() error, tag provider.CallTag) streamOutcome {
 	settings, err := r.m.ProfileSettingsNow(r.ctx)
 	if err != nil {
 		if r.ctx.Err() != nil {
@@ -66,7 +66,9 @@ func (r *replyRun) streamStageMessages(resolved ResolvedConnection, messages []a
 		}
 		return streamOutcome{err: err}
 	}
+	tag.ChatID, tag.JobID, tag.PrefixHash = r.chatID, r.j.jobID(), payload.PrefixHash
 	req := provider.OpenChatRequest{
+		Tag:                tag,
 		ConnectionID:       resolved.ConnectionID,
 		Messages:           messages,
 		Stream:             true,

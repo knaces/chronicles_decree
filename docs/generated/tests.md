@@ -10,6 +10,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestCompressionStatusFollowsSidecar
 - TestParseOptionsTrustedProxies
 - TestPolicyFromAppExplicitGraceZero
+- TestShutdownHTTPEndsStreams
 
 ## cmd/docsgen
 
@@ -180,8 +181,13 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestImportValidationAndAtomicPreValidation
 - TestMediaAssetPortArchiveRoundTripAndRollback
 - TestSillyTavernAtomicValidationNoWrites
+- TestSillyTavernCodeLikeNameSurvivesArchiveRoundTrip
 - TestSillyTavernLorebookTargetsAndResultsOrder
+- TestSillyTavernNamesAreNeverStripped
+- TestSillyTavernPNGPortraitAttachedOnCreateOnly
+- TestSillyTavernPlainNameNeverPicksTheWrongNamesake
 - TestSillyTavernPreviewReadOnlyAndApplyModes
+- TestSillyTavernReimportOnLaterDayMatchesDisplayName
 - TestSillyTavernWorldInfoStandalone
 - TestTemplateCatalogLoadListImport
 - TestTemplateCatalogMalformed
@@ -486,6 +492,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestAuxiliaryChatRespectsConnectionLimit
 - TestCancelAfterResultDoesNotRelabelDone
 - TestCancelNoopAndQueuedCancel
+- TestCancelStopsRunningTextBeforeQueuedImage
 - TestCanonicalAndHash
 - TestComputeRetryWaitBackoffAndClamp
 - TestConcurrentSubmitFinishCancelAndRestMutations
@@ -616,7 +623,9 @@ No test functions.
 - TestGenerationE2ECancelAndFailureInvariants
 - TestGenerationE2ECancelStopAndSend
 - TestGenerationE2EContinueAndRegenerate
+- TestGenerationE2EEmptyReply
 - TestGenerationE2EExplicitRegenerateStages
+- TestGenerationE2EInterruptedHiddenPlan
 - TestGenerationE2EJobsResumeStateSnapshotAndIdempotency
 - TestGenerationE2ELongChatRegenerateAndPartyCounts
 - TestGenerationE2EPartyAndUniverse
@@ -703,6 +712,7 @@ No test functions.
 
 - TestAllocate
 - TestCanUpgrade
+- TestCodeLikeDisplayBehindACodeIsKept
 - TestCompareVersions
 - TestCreatedAt
 - TestCreatedDateCodeParity
@@ -713,7 +723,10 @@ No test functions.
 - TestFingerprint
 - TestNextVersion
 - TestNormalizeVersion
+- TestStampAndUpdateDisplayKeepNames
+- TestUpdateKeepsDuplicateSlot
 - TestValidateDisplay
+- TestWordPrefixesAreNotDateCodes
 
 ## internal/images
 
@@ -965,6 +978,7 @@ No test functions.
 - TestCommandsAndCaptureOnce
 - TestCompileScopedCardSelfVsProfileLiteral
 - TestCompileSetRejectsWrongListSection
+- TestCutUnclosed
 - TestDisabledRulesSkippedSilently
 - TestExplicitDefaultOlderThanAllowedWithoutHistory
 - TestFlagsAllowlistRejectsInjection
@@ -1107,6 +1121,7 @@ No test functions.
 - TestParsePNGEmbeddedWorldInfoAndCompressedTooLarge
 - TestParsePNGMalformed
 - TestParsePNGTextITXtZTXtPreference
+- TestRegexLoreKeysAreSkipped
 - TestWorldInfoMappingShapesAndNames
 
 ## internal/space
@@ -1298,6 +1313,10 @@ No test functions.
 - TestUniverseLoreEntriesHomes
 - TestUniverseNotifierAndAssetCleaner
 - TestUniverseValidationAndHooks
+
+## internal/usage
+
+No test functions.
 
 ## internal/values
 

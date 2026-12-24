@@ -547,9 +547,9 @@ No foreign keys.
 
 ## Tier: chat
 
-Schema version: 4
+Schema version: 5
 
-Applied migrations: 1, 2, 3, 4
+Applied migrations: 1, 2, 3, 4, 5
 
 ### Tables
 
@@ -800,6 +800,25 @@ No foreign keys.
 | Index | Unique | Origin | Columns |
 |---|---|---|---|
 | sqlite_autoindex_extension_store_1 | yes | pk | ext_uid, namespace, entry |
+
+No foreign keys.
+
+#### llm_call
+
+| Column | Type | Not null | Default | PK |
+|---|---|---|---|---|
+| id | TEXT | no | - | 1 |
+| created_at | INTEGER | yes | - | - |
+| job_id | TEXT | yes | '' | - |
+| stage | TEXT | yes | '' | - |
+| purpose | TEXT | yes | '' | - |
+| record_json | TEXT | yes | - | - |
+| request_json | TEXT | yes | '' | - |
+
+| Index | Unique | Origin | Columns |
+|---|---|---|---|
+| idx_llm_call_created | no | c | created_at, id |
+| sqlite_autoindex_llm_call_1 | yes | pk | id |
 
 No foreign keys.
 

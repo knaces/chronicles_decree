@@ -73,6 +73,8 @@ type Request struct {
 	// CacheControl turns message CacheBreaks into explicit cache breakpoints
 	// (nil = none sent).
 	CacheControl *CacheControl
+	// OnBody, when set, receives the exact request body about to be sent.
+	OnBody func([]byte)
 }
 
 // ImageData is one image payload returned by a provider: inline base64
@@ -101,6 +103,10 @@ type StreamEvent struct {
 	Err          *UpstreamError
 	ResponseID   string `json:"response_id,omitempty"`
 	FinishReason string `json:"finish_reason,omitempty"`
+	// ServedModel and ServedProvider echo what the upstream says answered
+	// (routers may differ from the requested model).
+	ServedModel    string `json:"served_model,omitempty"`
+	ServedProvider string `json:"served_provider,omitempty"`
 }
 
 // UpstreamError is a typed provider failure: non-2xx status, transport failure,
@@ -183,6 +189,12 @@ type Usage struct {
 	TotalTokens         int `json:"total_tokens"`
 	CacheReadTokens     int `json:"cache_read_tokens,omitempty"`
 	CacheCreationTokens int `json:"cache_creation_tokens,omitempty"`
+	ReasoningTokens     int `json:"reasoning_tokens,omitempty"`
+	// CostUSD is the charge the provider itself reported (nil = none).
+	CostUSD *float64 `json:"cost_usd,omitempty"`
+	// Raw is the provider's usage object as received, for comparing against
+	// provider dashboards.
+	Raw json.RawMessage `json:"-"`
 
 	// cacheReadReported records that the upstream response carried a cache-read
 	// token field. It is not serialized: presence matters to callers that must

@@ -638,7 +638,7 @@ func (m *Manager) resolveChatPrompt(ctx context.Context, chatID string, admit ge
 	for _, msg := range rendered {
 		messages = append(messages, api.Message{Role: msg.Role, Content: msg.Content})
 	}
-	text, responseID, err := m.deps.GenerateText(ctx, chatConnID, messages)
+	text, responseID, err := m.deps.GenerateText(ctx, chatID, chatConnID, messages)
 	if err != nil {
 		return "", err
 	}

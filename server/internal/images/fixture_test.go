@@ -218,7 +218,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		GenerateImage: func(ctx context.Context, req provider.GenerateImageRequest) (provider.GenerateImageResult, error) {
 			return env.generateImage(ctx, req)
 		},
-		GenerateText: func(ctx context.Context, connectionID string, messages []api.Message) (string, string, error) {
+		GenerateText: func(ctx context.Context, _, connectionID string, messages []api.Message) (string, string, error) {
 			return env.generateText(ctx, connectionID, messages)
 		},
 		ResolveConnection: func(ctx context.Context, id string) (provider.ConnectionSnapshot, error) {

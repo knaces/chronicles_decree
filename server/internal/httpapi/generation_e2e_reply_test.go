@@ -15,6 +15,7 @@ import (
 	"chronicles-decree/server/internal/promptscope"
 	"chronicles-decree/server/internal/scroll"
 	"chronicles-decree/server/internal/space"
+	"chronicles-decree/server/internal/usage"
 )
 
 func TestGenerationE2ESendFlow(t *testing.T) {
@@ -22,7 +23,7 @@ func TestGenerationE2ESendFlow(t *testing.T) {
 	gate := f.fake.NewGate()
 	f.fake.Queue(e2eReply{
 		ResponseID: "resp-send-1",
-		Events:     []e2eEvent{{Kind: "text", Text: "Hello "}, {Kind: "text", Text: "world"}},
+		Events:     []e2eEvent{{Kind: "text", Text: "Hello "}, {Kind: "text", Text: "world"}, {Kind: "usage"}},
 		AfterEvent: 1,
 		AfterGate:  gate,
 	})
@@ -130,6 +131,7 @@ func TestGenerationE2ESendFlow(t *testing.T) {
 		assistantRowHTTP.Meta.Phase != "reply" || assistantRowHTTP.Meta.JobID == "" {
 		t.Fatalf("state assistant row = %+v", assistantRowHTTP)
 	}
+	e2eAssertUsage(t, f, chatID, assistantRowHTTP.Meta.JobID)
 }
 
 func TestGenerationE2EReasoningStream(t *testing.T) {
@@ -1563,5 +1565,38 @@ func TestGenerationE2EResponseIDCacheHints(t *testing.T) {
 	}
 	if universePreview.PreviousResponseID != "resp-scope-universe" {
 		t.Fatalf("universe scope response id = %q, want resp-scope-universe", universePreview.PreviousResponseID)
+	}
+}
+
+// e2eAssertUsage checks the ledger recorded the one reply call with the
+// provider's counts, local estimates, and the body that was sent.
+func e2eAssertUsage(t *testing.T, f *e2eFixture, chatID, jobID string) {
+	t.Helper()
+	var overview usage.Overview
+	overviewResp := f.h.jsonReq(t, f.client, http.MethodGet, "/chats/"+chatID+"/usage", nil)
+	overviewResp.expect(t, http.StatusOK)
+	overviewResp.decode(t, &overview)
+	if len(overview.Calls) != 1 {
+		t.Fatalf("usage overview = %+v", overview)
+	}
+	call := overview.Calls[0]
+	if call.Purpose != "reply" || call.JobID != jobID || call.Status != "ok" || !call.Reported ||
+		call.PromptTokens != 1 || call.CacheReported || call.EstPromptTokens <= 0 ||
+		call.EstCompletionTokens <= 0 || call.ResponseID != "resp-send-1" {
+		t.Fatalf("usage call = %+v", call)
+	}
+	var detail usage.Detail
+	detailResp := f.h.jsonReq(t, f.client, http.MethodGet, "/chats/"+chatID+"/usage/"+call.ID, nil)
+	detailResp.expect(t, http.StatusOK)
+	detailResp.decode(t, &detail)
+	if !strings.Contains(string(detail.Request), `"messages"`) {
+		t.Fatalf("usage detail = %+v", detail)
+	}
+	var summary httpapi.UsageSummaryResponse
+	summaryResp := f.h.jsonReq(t, f.client, http.MethodGet, "/usage", nil)
+	summaryResp.expect(t, http.StatusOK)
+	summaryResp.decode(t, &summary)
+	if summary.Totals.Calls != 1 || len(summary.Chats) != 1 {
+		t.Fatalf("usage summary = %+v", summary)
 	}
 }

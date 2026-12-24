@@ -523,6 +523,18 @@ const createChatImagePositionIndex = `CREATE INDEX idx_chat_image_position ON ch
 
 const createChatImageVariantIndex = `CREATE INDEX idx_chat_image_variant ON chat_image(variant_of)`
 
+const createLLMCall = `CREATE TABLE llm_call (
+    id TEXT PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    job_id TEXT NOT NULL DEFAULT '',
+    stage TEXT NOT NULL DEFAULT '',
+    purpose TEXT NOT NULL DEFAULT '',
+    record_json TEXT NOT NULL,
+    request_json TEXT NOT NULL DEFAULT ''
+)`
+
+const createLLMCallCreatedIndex = `CREATE INDEX idx_llm_call_created ON llm_call(created_at, id)`
+
 // migration is one ordered schema version. Every tier's baseline is version 1;
 // later versions are appended to the tier's slice and never edited in place.
 type migration struct {
@@ -692,6 +704,13 @@ var tierMigrations = map[Tier][]migration{
 			statements: []string{
 				`ALTER TABLE chat_row ADD COLUMN variants_json TEXT NOT NULL DEFAULT '[]'`,
 				`ALTER TABLE chat_row ADD COLUMN variant_index INTEGER NOT NULL DEFAULT 0`,
+			},
+		},
+		{
+			version: 5,
+			statements: []string{
+				createLLMCall,
+				createLLMCallCreatedIndex,
 			},
 		},
 	},

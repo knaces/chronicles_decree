@@ -23,6 +23,9 @@ type OpenChatRequest struct {
 	PromptCacheKey     string
 	Breakpoints        scroll.BreakpointPolicy
 	Overrides          *ChatOptionOverrides
+	// Tag attributes the call to a chat for usage recording; calls without a
+	// chat are not recorded.
+	Tag CallTag
 }
 
 // ChatOptionOverrides carries strict per-call option overrides. An override
@@ -60,6 +63,7 @@ type ChatStream struct {
 
 	stream *api.ChatStream
 	errs   errorReporter
+	call   *callTracker
 }
 
 // OpenChat opens one provider chat request for a resolved connection. Errors
@@ -80,11 +84,14 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 	apiReq.CacheControl = cacheControlFor(target.protocol, target.connection.Model,
 		connectionOptionsMap(target.connection.Options), req.Breakpoints)
 	errs := m.errorReporter(target.auth, target.headers)
+	call := m.trackCall(ctx, req, target, apiReq)
 	stream, err := m.client.OpenChat(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
 	if err != nil {
-		return nil, errs.appError(ctx, err)
+		appErr := errs.appError(ctx, err)
+		call.finish(nil, callStatus(ctx), appErr)
+		return nil, appErr
 	}
-	return &ChatStream{stream: stream, errs: errs}, nil
+	return &ChatStream{stream: stream, errs: errs, call: call}, nil
 }
 
 // ChatResult is the terminal result of one non-stream provider chat call.
@@ -254,7 +261,9 @@ func (s *ChatStream) Next(ctx context.Context) (api.StreamEvent, error) {
 		if errors.Is(err, io.EOF) {
 			return api.StreamEvent{}, io.EOF
 		}
-		return api.StreamEvent{}, s.errs.appError(ctx, err)
+		appErr := s.errs.appError(ctx, err)
+		s.call.finish(s.stream, callStatus(ctx), appErr)
+		return api.StreamEvent{}, appErr
 	}
 	s.FinalText = s.stream.FinalText
 	s.Usage = s.stream.Usage
@@ -270,6 +279,10 @@ func (s *ChatStream) Next(ctx context.Context) (api.StreamEvent, error) {
 	if ev.Kind == "done" && ev.FinishReason == "" && s.FinishReason != "" {
 		ev.FinishReason = s.FinishReason
 	}
+	s.call.observe(ev)
+	if ev.Kind == "done" {
+		s.call.finish(s.stream, CallOK, nil)
+	}
 	return ev, nil
 }
 
@@ -278,5 +291,7 @@ func (s *ChatStream) Close() error {
 	if s == nil || s.stream == nil {
 		return nil
 	}
+	// A stream closed before its done event was abandoned by the caller.
+	s.call.finish(s.stream, CallCanceled, nil)
 	return s.stream.Close()
 }

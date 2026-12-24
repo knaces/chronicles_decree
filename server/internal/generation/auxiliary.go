@@ -82,6 +82,7 @@ func (m *Manager) RunAuxiliaryChat(ctx context.Context, req AuxChatRequest) (Aux
 		PromptCacheKey: req.PromptCacheKey,
 		Breakpoints:    req.Breakpoints,
 		Overrides:      &provider.ChatOptionOverrides{MaxTokens: req.MaxTokens},
+		Tag:            provider.CallTag{ChatID: req.ChatID, Purpose: "keepalive"},
 	}
 	var result provider.ChatResult
 	if m.opts.AuxCall != nil {
