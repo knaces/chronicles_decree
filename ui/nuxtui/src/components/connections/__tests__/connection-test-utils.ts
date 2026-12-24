@@ -98,7 +98,7 @@ export function emptyDefaults(): DefaultsResponse {
 }
 
 export function effectiveResponse(values: Record<string, unknown> = {}): ProfileEffectiveResponse {
-  return { values };
+  return { values, server_compression_available: true };
 }
 
 export function configResponse(

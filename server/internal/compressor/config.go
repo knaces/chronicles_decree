@@ -143,11 +143,10 @@ func CompanionEndpointFromApp(appValues map[string]any) (string, error) {
 // values (compression.server.* and compression.browser.*) and profile values
 // (compression.*). All keys are required with strict types (no fallback
 // copies of shipped defaults).
-// Policy rules: server.enabled, profile use_server:false and server_profile
-// off each disable only the server engine, so arbitration falls to the browser
-// entry; profile use_server:false is
-// allowed only when scope.allow_opt_out is true (else validation error);
-// server_profile must be in scope.allowed_profiles unless opting out; custom
+// Policy rules: the administrator offers the server engine (server.enabled) and
+// the profile accepts it (use_server true and server_profile not off). Either
+// side off disables only the server engine and skips the scope checks;
+// otherwise server_profile must be in scope.allowed_profiles; custom
 // rate must be within scope.custom_rate_min..custom_rate_max; profile
 // keep_turns/min_chars scan thresholds are capped by the server limits.
 func ConfigFromEffective(appValues, profileValues map[string]any) (Config, error) {
@@ -169,10 +168,6 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 		return Config{}, err
 	}
 	scopePath := sp + ".scope"
-	allowOptOut, err := reqBool(scope, scopePath, "allow_opt_out")
-	if err != nil {
-		return Config{}, err
-	}
 	allowedProfiles, err := reqStringList(scope, scopePath, "allowed_profiles")
 	if err != nil {
 		return Config{}, err
@@ -340,21 +335,12 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 		Browser:         browser,
 	}
 
-	if !useServer {
-		if !allowOptOut {
-			return Config{}, validationErr(pp+".use_server", "profile cannot opt out of server compression; opt-out is not allowed by server scope")
-		}
+	// The server engine runs only when the administrator and the profile both
+	// turn it on. Scope limits apply only then, so they cannot fail a profile
+	// that uses the browser engine alone.
+	if !enabled || !useServer || serverProfile == "off" {
 		cfg.disableServerEngine()
 		cfg.Rate = KeepForProfile(serverProfile, serverRate)
-		return cfg, nil
-	}
-
-	if serverProfile == "off" {
-		if !allowOptOut && !containsString(allowedProfiles, "off") {
-			return Config{}, validationErr(pp+".server_profile", "profile cannot opt out of server compression; opt-out is not allowed by server scope")
-		}
-		cfg.disableServerEngine()
-		cfg.Rate = 0
 		return cfg, nil
 	}
 
@@ -367,10 +353,6 @@ func configFromServerAndProfile(server, profileValues, appValues map[string]any,
 		}
 	}
 	cfg.Rate = KeepForProfile(serverProfile, serverRate)
-	if !enabled {
-		cfg.disableServerEngine()
-		return cfg, nil
-	}
 	// Any-engine gate: a browser-only registry compresses through the claim
 	// route.
 	cfg.Enabled = anyEngineEnabled(cfg.Engines)

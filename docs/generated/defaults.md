@@ -4,20 +4,20 @@
 
 Shipped catalogs, seed units, define metadata, and the catalog hash. No profile overrides are applied.
 
-Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
+Catalog hash: `f5e5ffbb66ca5c0e8461691d83a1aff8672ec53d07a45efd86f54aad543faece`
 
 ## Catalogs
 
 | ID | Version | Scope | Source |
 |---|---|---|---|
-| app | 4 | application | configs/app.jsonc |
-| profile | 8 | profile | configs/profile.jsonc |
-| scroll | 3 | profile | configs/scroll.jsonc |
-| cache | 1 | reference | configs/cache.jsonc |
+| app | 5 | application | configs/app.jsonc |
+| profile | 9 | profile | configs/profile.jsonc |
+| scroll | 4 | profile | configs/scroll.jsonc |
+| cache | 2 | reference | configs/cache.jsonc |
 
 ## Catalog: app
 
-- Version: 4
+- Version: 5
 - Scope: application
 - Source: configs/app.jsonc
 
@@ -64,7 +64,6 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | compression.server.provider | string | yes | enum: ["auto", "heuristic", "llmlingua2"] |
 | compression.server.quantize | string | yes | enum: ["auto", "int8", "fp16"] |
 | compression.server.scope | object | yes | additionalProperties: false |
-| compression.server.scope.allow_opt_out | boolean | yes | - |
 | compression.server.scope.allowed_profiles | array(string) | yes | items enum: ["off", "light", "balanced", "strong", "custom"] |
 | compression.server.scope.custom_rate_max | number | yes | minimum: 0, maximum: 1 |
 | compression.server.scope.custom_rate_min | number | yes | minimum: 0, maximum: 1 |
@@ -110,7 +109,6 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | compression.server.model | "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank" |
 | compression.server.provider | "auto" |
 | compression.server.quantize | "auto" |
-| compression.server.scope.allow_opt_out | true |
 | compression.server.scope.allowed_profiles | ["light","balanced","strong","custom"] |
 | compression.server.scope.custom_rate_max | 1 |
 | compression.server.scope.custom_rate_min | 0.1 |
@@ -121,7 +119,7 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 
 ## Catalog: profile
 
-- Version: 8
+- Version: 9
 - Scope: profile
 - Source: configs/profile.jsonc
 
@@ -270,7 +268,7 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | Path | Value |
 |---|---|
 | chat.connection_id | "" |
-| compression.engines | [{"enabled":true,"id":"browser"},{"enabled":true,"id":"server"}] |
+| compression.engines | [{"enabled":false,"id":"browser"},{"enabled":true,"id":"server"}] |
 | compression.keep_turns | 8 |
 | compression.min_chars | 80 |
 | compression.server_profile | "balanced" |
@@ -351,7 +349,7 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 
 ## Catalog: scroll
 
-- Version: 3
+- Version: 4
 - Scope: profile
 - Source: configs/scroll.jsonc
 
@@ -377,6 +375,8 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | scroll.connection.budget.shares.verbatim | number | no | minimum: 0, maximum: 100 |
 | scroll.connection.cache | object | yes | additionalProperties: false |
 | scroll.connection.cache.billing_mode | string | yes | enum: ["payg", "subscription"] |
+| scroll.connection.cache.breakpoint_ttl | string | yes | enum: ["5m", "1h"] |
+| scroll.connection.cache.breakpoints | string | yes | enum: ["auto", "on", "off"] |
 | scroll.connection.cache.death_secs | integer | yes | minimum: 0 |
 | scroll.connection.cache.keepalive | string | yes | enum: ["auto", "off"] |
 | scroll.connection.cache.override | object | no | additionalProperties: false |
@@ -433,6 +433,8 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | scroll.connection.budget.recent_rounds | 4 |
 | scroll.connection.budget.shares | {} |
 | scroll.connection.cache.billing_mode | "payg" |
+| scroll.connection.cache.breakpoint_ttl | "5m" |
+| scroll.connection.cache.breakpoints | "auto" |
 | scroll.connection.cache.death_secs | 604800 |
 | scroll.connection.cache.keepalive | "auto" |
 | scroll.connection.cache.previous_response_id | "auto" |
@@ -449,7 +451,7 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 
 ## Catalog: cache
 
-- Version: 1
+- Version: 2
 - Scope: reference
 - Source: configs/cache.jsonc
 
@@ -482,6 +484,7 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | profiles[].economics.miss_cooldown_secs | integer | no | minimum: 0 |
 | profiles[].id | string | yes | - |
 | profiles[].match | object | no | additionalProperties: false |
+| profiles[].match.breakpoint_ttls | array(string) | no | items enum: ["5m", "1h"] |
 | profiles[].match.host_patterns | array(string) | no | - |
 | profiles[].match.model_patterns | array(string) | no | - |
 | profiles[].match.protocols | array(string) | no | - |
@@ -493,21 +496,21 @@ Catalog hash: `393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7`
 | Path | Value |
 |---|---|
 | fallback | "generic-memory" |
-| profiles | [{"bands":[{"action":"none","from_secs":0,"until_secs":3600},{"action":"probe","from_secs":3600,"until_secs":86400},{"action":"compact","from_secs":86400}],"block_tokens":64,"capabilities":{"probe":true,"probe_max_tokens":2000,"refresh":false,"usage_hit_signal":true},"catalog_providers":["deepseek"],"economics":{"max_calls_per_hour":12,"max_probe_cost_ratio":0.5,"max_probe_tokens":2000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":1,"min_interval_secs":300,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"deepseek-disk","match":{"host_patterns":["api.deepseek.com","deepseek*"],"model_patterns":["deepseek*"]},"mechanism":"disk-prefix"},{"bands":[{"action":"none","from_secs":0,"until_secs":240},{"action":"refresh","from_secs":240,"until_secs":900},{"action":"probe","from_secs":900}],"capabilities":{"probe":true,"probe_max_tokens":2000,"refresh":true,"requires_prompt_cache_key":true,"usage_hit_signal":true},"economics":{"max_calls_per_hour":12,"max_probe_cost_ratio":0.5,"max_probe_tokens":100000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":2,"min_interval_secs":300,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"mimo-hybrid","match":{"model_patterns":["*mimo*"]},"mechanism":"auto-prefix"},{"bands":[{"action":"none","from_secs":0,"until_secs":240},{"action":"probe","from_secs":240,"until_secs":480},{"action":"compact","from_secs":480}],"capabilities":{"probe":true,"probe_max_tokens":2000,"refresh":false,"usage_hit_signal":true},"economics":{"max_calls_per_hour":12,"max_probe_cost_ratio":0.5,"max_probe_tokens":2000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":1,"min_interval_secs":300,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"generic-memory","mechanism":"auto-prefix"}] |
+| profiles | [{"bands":[{"action":"none","from_secs":0,"until_secs":240},{"action":"refresh","from_secs":240,"until_secs":290},{"action":"compact","from_secs":290}],"capabilities":{"probe":false,"refresh":true,"usage_hit_signal":true},"catalog_providers":["openrouter","anthropic"],"economics":{"max_calls_per_hour":15,"max_probe_tokens":200000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":1,"min_interval_secs":200,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"breakpoint-5m","match":{"breakpoint_ttls":["5m"]},"mechanism":"explicit-breakpoint"},{"bands":[{"action":"none","from_secs":0,"until_secs":3000},{"action":"refresh","from_secs":3000,"until_secs":3540},{"action":"compact","from_secs":3540}],"capabilities":{"probe":false,"refresh":true,"usage_hit_signal":true},"catalog_providers":["openrouter","anthropic"],"economics":{"max_calls_per_hour":2,"max_probe_tokens":200000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":1,"min_interval_secs":1800,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"breakpoint-1h","match":{"breakpoint_ttls":["1h"]},"mechanism":"explicit-breakpoint"},{"bands":[{"action":"none","from_secs":0,"until_secs":3600},{"action":"probe","from_secs":3600,"until_secs":86400},{"action":"compact","from_secs":86400}],"block_tokens":64,"capabilities":{"probe":true,"probe_max_tokens":2000,"refresh":false,"usage_hit_signal":true},"catalog_providers":["deepseek"],"economics":{"max_calls_per_hour":12,"max_probe_cost_ratio":0.5,"max_probe_tokens":2000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":1,"min_interval_secs":300,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"deepseek-disk","match":{"host_patterns":["api.deepseek.com","deepseek*"],"model_patterns":["deepseek*"]},"mechanism":"disk-prefix"},{"bands":[{"action":"none","from_secs":0,"until_secs":240},{"action":"refresh","from_secs":240,"until_secs":900},{"action":"probe","from_secs":900}],"capabilities":{"probe":true,"probe_max_tokens":2000,"refresh":true,"requires_prompt_cache_key":true,"usage_hit_signal":true},"economics":{"max_calls_per_hour":12,"max_probe_cost_ratio":0.5,"max_probe_tokens":100000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":2,"min_interval_secs":300,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"mimo-hybrid","match":{"model_patterns":["*mimo*"]},"mechanism":"auto-prefix"},{"bands":[{"action":"none","from_secs":0,"until_secs":240},{"action":"probe","from_secs":240,"until_secs":480},{"action":"compact","from_secs":480}],"capabilities":{"probe":true,"probe_max_tokens":2000,"refresh":false,"usage_hit_signal":true},"economics":{"max_calls_per_hour":12,"max_probe_cost_ratio":0.5,"max_probe_tokens":2000,"max_refresh_write_multiplier":2,"max_warm_cost_ratio":1,"min_interval_secs":300,"min_refresh_discount":0.5,"miss_cooldown_secs":1800},"id":"generic-memory","mechanism":"auto-prefix"}] |
 
 ## Seed units
 
 | Unit | Version | Provenance paths |
 |---|---|---|
-| chat | 8 | chat.connection_id |
-| compression | 8 | compression.engines, compression.keep_turns, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
-| generation | 8 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
-| guided | 8 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
-| history | 8 | history.main_images, history.main_turns, history.older_images, history.older_turns |
-| image | 8 | image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
-| party | 8 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
-| prompting | 8 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
-| scroll | 3 | scroll.connection.budget.compression, scroll.connection.budget.current_turn_percent, scroll.connection.budget.current_turn_tokens, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.ramp_max, scroll.connection.budget.ramp_min, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.turn_grouping |
+| chat | 9 | chat.connection_id |
+| compression | 9 | compression.engines, compression.keep_turns, compression.min_chars, compression.server_profile, compression.server_rate, compression.use_server |
+| generation | 9 | generation.adaptive.enabled, generation.adaptive.increment_timer_secs, generation.adaptive.initial_cooldown_secs, generation.adaptive.max_attempts, generation.adaptive.max_cooldown_secs, generation.adaptive.max_retry_wait_secs, generation.adaptive.min_concurrency, generation.adaptive.pool_max, generation.api_slots, generation.connection_slots, generation.max_chat_jobs, generation.max_global_jobs |
+| guided | 9 | guided.character.schema, guided.character.template, guided.connection_id, guided.greeting.schema, guided.greeting.template, guided.scenario.schema, guided.scenario.template, guided.universe.schema, guided.universe.template |
+| history | 9 | history.main_images, history.main_turns, history.older_images, history.older_turns |
+| image | 9 | image.cfg, image.connection_id, image.height, image.max_tokens, image.max_turns, image.steps, image.text_connection_id, image.width |
+| party | 9 | party.role.generation_connection_id, party.role.response_connection_id, party.user_character_id |
+| prompting | 9 | prompting.image.focus, prompting.image.focus_instructions.active, prompting.image.focus_instructions.blank, prompting.image.focus_instructions.env, prompting.image.focus_instructions.free, prompting.image.focus_instructions.npc, prompting.image.focus_instructions.user, prompting.image.style, prompting.image.textgen_post, prompting.image.textgen_pre, prompting.lorebook, prompting.party.example, prompting.party.group, prompting.party.group_sticky, prompting.party.instruction_append, prompting.party.member_info, prompting.party.post, prompting.party.post_piggyback, prompting.party.single, prompting.party.single_sticky, prompting.promptbook, prompting.regex.request, prompting.regex.response, prompting.scene.action_writer, prompting.scene.final_instruction, prompting.scene.final_role, prompting.scene.image_model, prompting.universe.party_final, prompting.universe.party_final_name, prompting.universe.party_footer, prompting.universe.party_header, prompting.universe.party_pacing, prompting.universe.party_pacing_index, prompting.universe.party_post, prompting.universe.party_post_name, prompting.universe.reactions |
+| scroll | 4 | scroll.connection.budget.compression, scroll.connection.budget.current_turn_percent, scroll.connection.budget.current_turn_tokens, scroll.connection.budget.mode, scroll.connection.budget.preset, scroll.connection.budget.ramp_max, scroll.connection.budget.ramp_min, scroll.connection.budget.rebuild_turns, scroll.connection.budget.recent_rounds, scroll.connection.cache.billing_mode, scroll.connection.cache.breakpoint_ttl, scroll.connection.cache.breakpoints, scroll.connection.cache.death_secs, scroll.connection.cache.keepalive, scroll.connection.cache.previous_response_id, scroll.connection.cache.prompt_cache_key, scroll.connection.cache.ttl_secs, scroll.lore.allow_overage, scroll.lore.append_percent, scroll.lore.append_tokens, scroll.lore.percent, scroll.lore.tokens, scroll.lore.transient_percent, scroll.party_turn_grouping, scroll.turn_grouping |
 
 ## Defines
 

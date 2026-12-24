@@ -5,6 +5,7 @@
 ## Core concepts
 
 - **Reference profile catalog** (`configs/cache.jsonc`, scope `reference`): ordered provider cache behavior profiles (mechanism, idle bands, capabilities, economics) plus the fallback profile. Data only; provider names never appear in Go.
+- **Explicit breakpoints:** when the connection sends `cache_control` markers (see [prompting-cache.md](prompting-cache.md)), the keeper sets the descriptor `breakpoint_ttl` and the catalog profile for that TTL matches first (`match.breakpoint_ttls`). Its bands refresh shortly before the TTL ends and compact after it.
 - **Policy engine** (`cachekeep`): strict catalog parse/validate, profile resolve precedence (connection override -> profile fallback override -> first match -> catalog fallback), and the economics gate (discount, write multiplier, cost ratios). Pure and deterministic; unknown pricing or capabilities fail closed.
 - **Connection policy fields** (`scroll.connection.cache`): `billing_mode` (`payg`|`subscription`), `keepalive` (`auto`|`off`), `override` (reference profile id plus partial bands/capabilities/pricing/economics). The scroll layer carries them unchanged; `cachekeep` interprets them.
 - **Presence** (per space, in memory): one record per window per chat, expired lazily. Any visible, recently interacting window qualifies the chat; there is no leader election and no durable state.
@@ -27,7 +28,7 @@
 1. A window reports `POST /chats/{id}/cache/intent` (visible + interaction kind); the route records presence and never writes a row.
 2. An accepted intent with an active peer starts one coalesced evaluation for the chat.
 3. The keeper resolves the scene connection and the scroll entry's warm snapshot, resolves the reference policy (profile match + modelinfo pricing + connection policy fields), and asks the policy engine for one action.
-4. `probe`/`refresh` run one non-stream auxiliary provider call (`max_tokens=1`, prompt cache key from the snapshot, no previous response id); `compact` marks the entry cold; `none` does nothing.
+4. `probe`/`refresh` run one non-stream auxiliary provider call (`max_tokens=1`, prompt cache key from the snapshot, no previous response id); `compact` marks the entry cold; `none` does nothing. The call carries the same breakpoints and block roles as the real request. With breakpoints active, a prefix that does not end in a user message gets a one-character user message after the last marker, because Claude models need one; it is outside the cached prefix.
 5. The result decides the lifecycle: a cache hit touches the warm clocks, a miss marks the entry cold and starts a miss cooldown, an unusable usage signal changes nothing, and an error never retries.
 
 ## Invariants
@@ -36,6 +37,7 @@
 - A subscription billing mode never spends on a warm call: warm bands resolve to `compact`.
 - `keepalive: off` never spends and never compacts.
 - Unknown pricing, unknown capabilities, or a missing cache-usage signal fail closed: no warm call, no guess.
+- Warm calls and chat calls use one breakpoint decision (`provider.cacheControlFor`), so a refresh addresses the cache entry the next turn reads.
 - A warm call creates no action, job, row, event, or live action, and its response id is never recorded into scroll.
 - Compaction is only the normal scroll rebuild trigger; the compression subsystem stays independent.
 
@@ -50,4 +52,3 @@
 
 - Other profiles/scopes (party members, universe reactions) and separate connections.
 - Per-turn usage/cost accounting and observed hit-rate calibration of the seeded caps.
-- Explicit-breakpoint providers (Anthropic-style `cache_control`) once a protocol adapter exists.

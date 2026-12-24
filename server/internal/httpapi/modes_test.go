@@ -482,3 +482,41 @@ func TestSystemConfigRejectsAuthModeSwitchAndAdminActor(t *testing.T) {
 	})
 	resp.expect(t, http.StatusForbidden)
 }
+
+// TestServerCompressionAvailabilityVisibleToNonAdmin proves a member sees the
+// administrator's server compression switch without admin access.
+func TestServerCompressionAvailabilityVisibleToNonAdmin(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	admin := newJarClient(t)
+	h.setupAdmin(t, admin)
+	h.jsonReq(t, admin, http.MethodPost, "/admin/accounts", map[string]any{
+		"username": "bob", "password": "bobpass123",
+	}).expect(t, http.StatusOK)
+	bob := newJarClient(t)
+	h.login(t, bob, "bob", "bobpass123")
+	h.jsonReq(t, bob, http.MethodGet, "/admin/system-config", nil).expect(t, http.StatusForbidden)
+
+	available := func() bool {
+		t.Helper()
+		resp := h.jsonReq(t, bob, http.MethodGet, "/profile/effective", nil)
+		resp.expect(t, http.StatusOK)
+		var body struct {
+			Available *bool `json:"server_compression_available"`
+		}
+		resp.decode(t, &body)
+		if body.Available == nil {
+			t.Fatal("server_compression_available missing")
+		}
+		return *body.Available
+	}
+	if !available() {
+		t.Fatal("shipped switch should offer server compression")
+	}
+	h.jsonReq(t, admin, http.MethodPatch, "/admin/system-config", map[string]any{
+		"expected_revision": 0,
+		"patch":             map[string]any{"compression": map[string]any{"server": map[string]any{"enabled": false}}},
+	}).expect(t, http.StatusOK)
+	if available() {
+		t.Fatal("availability did not follow the administrator switch")
+	}
+}

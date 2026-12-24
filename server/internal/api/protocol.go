@@ -32,6 +32,10 @@ const (
 type Message struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+	// CacheBreaks are ascending byte offsets into Content where a reusable
+	// prompt prefix ends. They reach the wire only when the request carries a
+	// CacheControl; otherwise the message stays a plain string.
+	CacheBreaks []int `json:"-"`
 }
 
 // Endpoint is the resolved dial target of an API row.
@@ -66,6 +70,9 @@ type Request struct {
 	ProviderRouting map[string]any
 	RawRequest      json.RawMessage
 	Overrides       map[string]any
+	// CacheControl turns message CacheBreaks into explicit cache breakpoints
+	// (nil = none sent).
+	CacheControl *CacheControl
 }
 
 // ImageData is one image payload returned by a provider: inline base64

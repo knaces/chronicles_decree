@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -309,7 +310,7 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if cat.Source != wantSources[i] {
 			t.Errorf("catalog[%d].Source = %q, want %q", i, cat.Source, wantSources[i])
 		}
-		wantVersion := map[string]string{"app": "4", "profile": "8", "scroll": "3", "cache": "1"}[cat.ID]
+		wantVersion := map[string]string{"app": "5", "profile": "9", "scroll": "4", "cache": "2"}[cat.ID]
 		if cat.Version != wantVersion {
 			t.Errorf("catalog[%d].Version = %q, want %s", i, cat.Version, wantVersion)
 		}
@@ -437,6 +438,8 @@ func TestLoadShippedDefaults(t *testing.T) {
 	assertPathValue(t, scroll.Values, "scroll.connection.cache.ttl_secs", float64(86400))
 	assertPathValue(t, scroll.Values, "scroll.connection.cache.billing_mode", "payg")
 	assertPathValue(t, scroll.Values, "scroll.connection.cache.keepalive", "auto")
+	assertPathValue(t, scroll.Values, "scroll.connection.cache.breakpoints", "auto")
+	assertPathValue(t, scroll.Values, "scroll.connection.cache.breakpoint_ttl", "5m")
 	if _, ok := scroll.Values["scroll"].(map[string]any)["connection"].(map[string]any)["cache"].(map[string]any)["override"]; ok {
 		t.Error("shipped scroll cache override must be absent")
 	}
@@ -447,10 +450,10 @@ func TestLoadShippedDefaults(t *testing.T) {
 	}
 	assertPathValue(t, cache.Values, "fallback", "generic-memory")
 	profiles, ok := cache.Values["profiles"].([]any)
-	if !ok || len(profiles) != 3 {
-		t.Fatalf("cache profiles = %#v, want 3", cache.Values["profiles"])
+	if !ok || len(profiles) != 5 {
+		t.Fatalf("cache profiles = %#v, want 5", cache.Values["profiles"])
 	}
-	wantProfileIDs := []string{"deepseek-disk", "mimo-hybrid", "generic-memory"}
+	wantProfileIDs := []string{"breakpoint-5m", "breakpoint-1h", "deepseek-disk", "mimo-hybrid", "generic-memory"}
 	for i, raw := range profiles {
 		p, _ := raw.(map[string]any)
 		if p["id"] != wantProfileIDs[i] {
@@ -461,16 +464,24 @@ func TestLoadShippedDefaults(t *testing.T) {
 	if !ok {
 		t.Fatal("CacheCatalog missing")
 	}
-	if parsedCache.Fallback != "generic-memory" || len(parsedCache.Profiles) != 3 ||
-		parsedCache.Profiles[0].ID != "deepseek-disk" || parsedCache.Profiles[0].Mechanism != "disk-prefix" ||
-		parsedCache.Profiles[2].Bands[2].UntilSecs != nil {
+	if parsedCache.Fallback != "generic-memory" || len(parsedCache.Profiles) != 5 ||
+		parsedCache.Profiles[2].ID != "deepseek-disk" || parsedCache.Profiles[2].Mechanism != "disk-prefix" ||
+		parsedCache.Profiles[4].Bands[2].UntilSecs != nil {
 		t.Fatalf("parsed cache catalog = %+v", parsedCache)
 	}
-	if parsedCache.Profiles[2].Bands[0].FromSecs != 0 || parsedCache.Profiles[2].Bands[2].FromSecs != 480 {
-		t.Fatalf("generic-memory bands = %+v", parsedCache.Profiles[2].Bands)
+	if parsedCache.Profiles[4].Bands[0].FromSecs != 0 || parsedCache.Profiles[4].Bands[2].FromSecs != 480 {
+		t.Fatalf("generic-memory bands = %+v", parsedCache.Profiles[4].Bands)
 	}
 
 	assertPathValue(t, profile.Values, "compression.keep_turns", float64(8))
+	// Browser compression downloads a large model, so it ships opt-in.
+	engines := profile.Values["compression"].(map[string]any)["engines"]
+	if want := []any{
+		map[string]any{"id": "browser", "enabled": false},
+		map[string]any{"id": "server", "enabled": true},
+	}; !reflect.DeepEqual(engines, want) {
+		t.Errorf("compression engines = %v, want %v", engines, want)
+	}
 	assertPathValue(t, profile.Values, "compression.min_chars", float64(80))
 	assertPathValue(t, profile.Values, "compression.use_server", true)
 	assertPathValue(t, profile.Values, "compression.server_profile", "balanced")
@@ -508,9 +519,9 @@ func TestLoadShippedDefaults(t *testing.T) {
 		if u.ID != wantUnitIDs[i] {
 			t.Errorf("unit[%d] = %q, want %q", i, u.ID, wantUnitIDs[i])
 		}
-		wantVersion := "8"
+		wantVersion := "9"
 		if u.ID == "scroll" {
-			wantVersion = "3"
+			wantVersion = "4"
 		}
 		if u.Version != wantVersion {
 			t.Errorf("unit %q version = %q, want %s", u.ID, u.Version, wantVersion)
@@ -1765,6 +1776,33 @@ func TestShippedCacheCatalogDecisions(t *testing.T) {
 	}
 	if got := decide(mimo, 500, 2000, 20000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != cachekeep.ActionRefresh {
 		t.Fatalf("mimo 500s decision = %q reason %q denied %v", got.Action, got.Reason, got.Denied)
+	}
+
+	// Breakpoint profiles match only the TTL the connection sends, whatever the
+	// model name, and refresh just before that TTL ends.
+	breakpoint := func(ttl string) cachekeep.Policy {
+		d := desc("", "mimo-large-32b")
+		d.BreakpointTTL = ttl
+		return resolve(d)
+	}
+	for _, tc := range []struct {
+		ttl, profile           string
+		none, refresh, compact int64
+	}{
+		{"5m", "breakpoint-5m", 200, 260, 300},
+		{"1h", "breakpoint-1h", 2000, 3300, 3600},
+	} {
+		policy := breakpoint(tc.ttl)
+		if policy.ProfileID != tc.profile {
+			t.Fatalf("breakpoint %s profile = %q", tc.ttl, policy.ProfileID)
+		}
+		for idle, want := range map[int64]cachekeep.Action{
+			tc.none: cachekeep.ActionNone, tc.refresh: cachekeep.ActionRefresh, tc.compact: cachekeep.ActionCompact,
+		} {
+			if got := decide(policy, idle, 2000, 60000, cachekeep.BillingPayG, cachekeep.KeepaliveAuto); got.Action != want {
+				t.Fatalf("%s at %ds = %q reason %q denied %v, want %q", tc.profile, idle, got.Action, got.Reason, got.Denied, want)
+			}
+		}
 	}
 
 	// generic-memory (fallback): probe band (240-480s) passes the probe gate

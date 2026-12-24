@@ -3,7 +3,7 @@
 // Runtime overrides live in system_config and flags/env, never in this file.
 {
   "id": "app",
-  "version": "4",
+  "version": "5",
   "scope": "application",
   "schema": {
     "type": "object",
@@ -60,7 +60,6 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "allow_opt_out": { "type": "boolean" },
                   "allowed_profiles": {
                     "type": "array",
                     "items": { "type": "string", "enum": ["off", "light", "balanced", "strong", "custom"] }
@@ -149,7 +148,6 @@
       "server": {
         "enabled": true,
         "scope": {
-          "allow_opt_out": true,
           "allowed_profiles": ["light", "balanced", "strong", "custom"],
           "custom_rate_min": 0.1,
           "custom_rate_max": 1

@@ -174,6 +174,10 @@ export const useSettingsStore = defineStore('settings', () => {
   const effectiveValues = computed<Record<string, unknown>>(
     () => profileEffective.value?.values ?? {},
   );
+  /** Administrator's server compression switch; null until loaded. */
+  const serverCompressionAvailable = computed<boolean | null>(
+    () => profileEffective.value?.server_compression_available ?? null,
+  );
   const storedProfileValues = computed<Record<string, unknown>>(
     () => profileConfig.value?.values ?? {},
   );
@@ -566,6 +570,7 @@ export const useSettingsStore = defineStore('settings', () => {
     chatConnections,
     profileEffective,
     effectiveValues,
+    serverCompressionAvailable,
     storedProfileValues,
     loaded,
     loading,
@@ -598,6 +603,7 @@ export const useSettingsStore = defineStore('settings', () => {
     init,
     ensureLoaded,
     refresh,
+    refreshEffective: refreshEffectiveOnly,
     loadSecrets,
     loadApis,
     loadProviderLists,

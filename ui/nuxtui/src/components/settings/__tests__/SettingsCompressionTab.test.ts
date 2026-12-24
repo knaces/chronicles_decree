@@ -61,6 +61,7 @@ interface SetupOptions {
   config?: Record<string, unknown>;
   revision?: number;
   effective?: Record<string, unknown>;
+  serverAvailable?: boolean;
   provenance?: Array<{ path: string; status: string }>;
 }
 
@@ -71,7 +72,7 @@ function setup(options: SetupOptions = {}) {
     makeConfig(options.config ?? COMPRESSION_CONFIG, options.revision ?? 2),
   );
   profileHarness.effectiveGet.mockResolvedValue(
-    makeEffective(options.effective ?? COMPRESSION_EFFECTIVE),
+    makeEffective(options.effective ?? COMPRESSION_EFFECTIVE, options.serverAvailable ?? true),
   );
   profileHarness.defaultsGet.mockResolvedValue(
     makeDefaults(options.provenance ?? COMPRESSION_PROVENANCE),
@@ -127,7 +128,7 @@ describe('SettingsCompressionTab', () => {
       'compression.server.provider',
       'compression.server.model',
       'compression.server.limits.max_keep_turns',
-      'compression.server.scope.allow_opt_out',
+      'compression.server.scope.allowed_profiles',
     ]) {
       expect(field(app, forbidden).exists(), forbidden).toBe(false);
     }
@@ -164,6 +165,49 @@ describe('SettingsCompressionTab', () => {
     expect(browser.attributes('id')).toBeTruthy();
     expect(server.attributes('id')).toBeTruthy();
     expect(browser.attributes('id')).not.toBe(server.attributes('id'));
+  });
+
+  const SHIPPED_ENGINES = [
+    { id: 'browser', enabled: false },
+    { id: 'server', enabled: true },
+  ];
+
+  it('opts in to the browser engine from the shipped order', async () => {
+    setup({ config: {}, effective: { compression: {
+      ...COMPRESSION_CONFIG.compression, engines: SHIPPED_ENGINES,
+    } } });
+    const { app } = mountProfileComponent(SettingsCompressionTab);
+    await settleProfile();
+    expect(app.find('[data-compression-server-unavailable]').exists()).toBe(false);
+    await field(app, 'compression.engines')
+      .find('[role="switch"][aria-label="browser engine"]')
+      .trigger('click');
+    await nextTick();
+    expect(drafts().value).toEqual({ compression: { engines: [
+      { id: 'browser', enabled: true },
+      { id: 'server', enabled: true },
+    ] } });
+  });
+
+  it('shows server compression as unavailable while the administrator has it off', async () => {
+    setup({ serverAvailable: false, config: { compression: {
+      ...COMPRESSION_CONFIG.compression, engines: SHIPPED_ENGINES,
+    } } });
+    const { app } = mountProfileComponent(SettingsCompressionTab);
+    await settleProfile();
+    expect(app.find('[data-compression-server-unavailable]').text()).toContain('administrator');
+    const engines = field(app, 'compression.engines');
+    const server = engines.find('[role="switch"][aria-label="server engine"]');
+    expect(server.attributes('disabled')).toBeDefined();
+    expect(server.attributes('aria-checked')).toBe('false');
+    expect(engines.find('[data-compression-engine="server"]').text()).toContain('Unavailable');
+    expect(
+      engines.find('[role="switch"][aria-label="browser engine"]').attributes('disabled'),
+    ).toBeUndefined();
+    const optIn = field(app, 'compression.use_server').findComponent(USwitch) as any;
+    expect(optIn.props('disabled')).toBe(true);
+    // The stored opt-in is kept, not rewritten.
+    expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('false');
   });
 
   it('edits scan thresholds + server opt-in and saves the exact nested patch with expected_revision', async () => {

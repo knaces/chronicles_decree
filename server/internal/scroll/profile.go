@@ -323,6 +323,9 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 		for i, b := range blocks {
 			p := prepared[i]
 			if strings.TrimSpace(p.Text) == "" {
+				if n := len(kept); b.cacheBreak && n > 0 {
+					kept[n-1].cacheBreak = true
+				}
 				continue
 			}
 			b.Tokens = p.Tokens
@@ -347,6 +350,13 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 		}
 	}
 	trimmed, trimInfo := TrimBlocks(blocks, trimPrefix, plan.MaxWindow, count)
+	if trimInfo.Trimmed > 0 {
+		// Window trimming drops the oldest turns, so the history start moves
+		// every turn and a break behind it would write a cache nobody reads.
+		for i := trimPrefix; i < len(trimmed); i++ {
+			trimmed[i].cacheBreak = false
+		}
+	}
 	total := 0
 	for _, b := range trimmed {
 		total += b.Tokens
@@ -359,6 +369,9 @@ func BuildProfile(plan ProfilePlan, opt ProfileOptions) Payload {
 			end = len(trimmed)
 		}
 		prefixHash = hashBlockSequence(trimmed[:end], plan.RequestRuleRevision)
+		if end > 0 {
+			trimmed[end-1].cacheBreak = true
+		}
 	}
 
 	promptCacheKey := ""

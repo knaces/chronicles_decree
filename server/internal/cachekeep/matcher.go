@@ -1,6 +1,9 @@
 package cachekeep
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Descriptor is the normalized connection affinity input for profile
 // matching: protocol, base-URL host with optional path, model slug, and
@@ -11,6 +14,7 @@ type Descriptor struct {
 	Endpoint         string   `json:"endpoint,omitempty"`
 	Model            string   `json:"model,omitempty"`
 	RoutingProviders []string `json:"routing_providers,omitempty"`
+	BreakpointTTL    string   `json:"breakpoint_ttl,omitempty"`
 }
 
 // matches reports whether one matcher accepts the descriptor. An absent
@@ -26,6 +30,9 @@ func (m *Matcher) matches(d Descriptor) bool {
 		return false
 	}
 	if !matchAny(m.ModelPatterns, d.Model) {
+		return false
+	}
+	if len(m.BreakpointTTLs) > 0 && !slices.Contains(m.BreakpointTTLs, d.BreakpointTTL) {
 		return false
 	}
 	if !matchRouting(m.RoutingProviders, d.RoutingProviders) {

@@ -138,6 +138,7 @@ func (k *cacheKeeper) evaluate(ctx context.Context, chatID string) {
 		return
 	}
 	descriptor := descriptorFor(resolved.Snapshot)
+	descriptor.BreakpointTTL = provider.CacheBreakpointTTL(resolved.Snapshot, warm.Breakpoints)
 	policy, err := cachekeep.Resolve(cachekeep.ResolveInput{
 		Descriptor: descriptor,
 		Override:   cacheCfg.Override,
@@ -195,12 +196,16 @@ func (k *cacheKeeper) evaluate(ctx context.Context, chatID string) {
 	if len(messages) == 0 {
 		return
 	}
+	if descriptor.BreakpointTTL != "" {
+		messages = endWithUser(messages)
+	}
 	one := 1
 	k.noteCall(bucket, now)
 	result, err := k.callAux(ctx, generation.AuxChatRequest{
 		ChatID:         chatID,
 		Messages:       messages,
 		PromptCacheKey: warm.PromptCacheKey,
+		Breakpoints:    warm.Breakpoints,
 		MaxTokens:      &one,
 	})
 	usage := cachekeep.Usage{}
@@ -366,12 +371,26 @@ func endpointHostPath(base string) string {
 // cacheMessages renders the warm blocks into provider messages with the
 // scroll-owned renderer.
 func cacheMessages(blocks []scroll.Block, rules scroll.RenderRules) []api.Message {
+	// The final-role rewrite targets the tail of a full prompt. A warm call
+	// ends inside the prefix, where it would change a cached block.
+	rules.FinalRole = ""
 	rendered := scroll.RenderMessages(blocks, rules)
 	out := make([]api.Message, 0, len(rendered))
 	for _, msg := range rendered {
-		out = append(out, api.Message{Role: msg.Role, Content: msg.Content})
+		out = append(out, api.Message{Role: msg.Role, Content: msg.Content, CacheBreaks: msg.CacheBreaks})
 	}
 	return out
+}
+
+// endWithUser appends a placeholder user message after the last breakpoint
+// when the warmed prefix does not end with one. Models behind explicit
+// breakpoints reject a request without a user message or with a trailing
+// assistant message; text after the breakpoint is not part of the cache entry.
+func endWithUser(messages []api.Message) []api.Message {
+	if messages[len(messages)-1].Role == "user" {
+		return messages
+	}
+	return append(messages, api.Message{Role: "user", Content: "."})
 }
 
 // idleSeconds is the idle time since the last cache activity.

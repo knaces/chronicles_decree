@@ -19,7 +19,6 @@ func effectiveFixture() (map[string]any, map[string]any) {
 			"server": map[string]any{
 				"enabled": true,
 				"scope": map[string]any{
-					"allow_opt_out":    true,
 					"allowed_profiles": []any{"light", "balanced", "strong", "custom"},
 					"custom_rate_min":  0.1,
 					"custom_rate_max":  1.0,
@@ -222,6 +221,38 @@ func TestConfigFromEffectiveValid(t *testing.T) {
 	}
 }
 
+// TestServerEngineNeedsAdminAndProfile proves the ownership rule: the server
+// engine is on only when both the administrator and the profile turn it on, and
+// the browser engine does not depend on either.
+func TestServerEngineNeedsAdminAndProfile(t *testing.T) {
+	for _, admin := range []bool{true, false} {
+		for _, user := range []bool{true, false} {
+			for _, browser := range []bool{true, false} {
+				app, profile := effectiveFixture()
+				app["compression"].(map[string]any)["server"].(map[string]any)["enabled"] = admin
+				profileSection(profile)["use_server"] = user
+				profileSection(profile)["engines"] = []any{
+					map[string]any{"id": "browser", "enabled": browser},
+					map[string]any{"id": "server", "enabled": true},
+				}
+				cfg, err := ConfigFromEffective(app, profile)
+				if err != nil {
+					t.Fatalf("ConfigFromEffective: %v", err)
+				}
+				if got, want := cfg.EngineEnabled("server"), admin && user; got != want {
+					t.Errorf("admin=%v user=%v: server = %v, want %v", admin, user, got, want)
+				}
+				if BrowserMayClaim(cfg) != browser {
+					t.Errorf("admin=%v user=%v browser=%v: browser claim = %v", admin, user, browser, !browser)
+				}
+				if got, want := cfg.Enabled, browser || (admin && user); got != want {
+					t.Errorf("admin=%v user=%v browser=%v: enabled = %v, want %v", admin, user, browser, got, want)
+				}
+			}
+		}
+	}
+}
+
 func TestConfigFromEffectiveEngines(t *testing.T) {
 	// Default order parses and the server-engine gate leaves Enabled set.
 	app, profile := effectiveFixture()
@@ -349,40 +380,21 @@ func TestConfigFromEffectiveScopeAndPolicy(t *testing.T) {
 		t.Fatalf("opt-out allowed cfg=%+v err=%v", cfg, err)
 	}
 
-	// Opt-out disallowed -> validation error.
-	app, profile = effectiveFixture()
-	scopeSection(app)["allow_opt_out"] = false
-	profileSection(profile)["use_server"] = false
-	_, err = ConfigFromEffective(app, profile)
-	if !apperr.Is(err, apperr.CodeValidation) || !strings.Contains(err.Error(), "compression.use_server") {
-		t.Fatalf("opt-out disallowed err = %v", err)
-	}
-
-	// server_profile off allowed by allow_opt_out.
+	// server_profile off is an opt-out too.
 	app, profile = effectiveFixture()
 	profileSection(profile)["server_profile"] = "off"
 	cfg, err = ConfigFromEffective(app, profile)
 	if err != nil || cfg.EngineEnabled("server") || cfg.Rate != 0 {
-		t.Fatalf("profile off allowed cfg=%+v err=%v", cfg, err)
+		t.Fatalf("profile off cfg=%+v err=%v", cfg, err)
 	}
 
-	// server_profile off disallowed when opt-out false and off not allowed.
+	// Scope limits never fail a profile while the server engine is off.
 	app, profile = effectiveFixture()
-	scopeSection(app)["allow_opt_out"] = false
-	profileSection(profile)["server_profile"] = "off"
-	_, err = ConfigFromEffective(app, profile)
-	if !apperr.Is(err, apperr.CodeValidation) || !strings.Contains(err.Error(), "compression.server_profile") {
-		t.Fatalf("profile off disallowed err = %v", err)
-	}
-
-	// off explicitly allowed via allowed_profiles.
-	app, profile = effectiveFixture()
-	scopeSection(app)["allow_opt_out"] = false
-	scopeSection(app)["allowed_profiles"] = []any{"light", "off"}
-	profileSection(profile)["server_profile"] = "off"
+	app["compression"].(map[string]any)["server"].(map[string]any)["enabled"] = false
+	scopeSection(app)["allowed_profiles"] = []any{"light"}
 	cfg, err = ConfigFromEffective(app, profile)
-	if err != nil || cfg.EngineEnabled("server") || cfg.Rate != 0 {
-		t.Fatalf("profile off in allowed cfg=%+v err=%v", cfg, err)
+	if err != nil || cfg.EngineEnabled("server") || !BrowserMayClaim(cfg) {
+		t.Fatalf("admin off with disallowed profile cfg=%+v err=%v", cfg, err)
 	}
 
 	// allowed_profiles enforcement.
@@ -451,7 +463,6 @@ func TestConfigFromEffectiveStrictMissingAndTypes(t *testing.T) {
 		{"compression.server.max_per_scan", func(app, profile map[string]any) { delete(serverSection(app), "max_per_scan") }},
 		{"compression.server.force_tokens", func(app, profile map[string]any) { delete(serverSection(app), "force_tokens") }},
 		{"compression.server.drop_consecutive", func(app, profile map[string]any) { delete(serverSection(app), "drop_consecutive") }},
-		{"compression.server.scope.allow_opt_out", func(app, profile map[string]any) { delete(scopeSection(app), "allow_opt_out") }},
 		{"compression.server.scope.allowed_profiles", func(app, profile map[string]any) { delete(scopeSection(app), "allowed_profiles") }},
 		{"compression.server.scope.custom_rate_min", func(app, profile map[string]any) { delete(scopeSection(app), "custom_rate_min") }},
 		{"compression.server.scope.custom_rate_max", func(app, profile map[string]any) { delete(scopeSection(app), "custom_rate_max") }},
@@ -496,7 +507,6 @@ func TestConfigFromEffectiveStrictMissingAndTypes(t *testing.T) {
 		want string
 	}{
 		{"enabled type", func(app, p map[string]any) { serverSection(app)["enabled"] = "yes" }, "compression.server.enabled"},
-		{"scope allow type", func(app, p map[string]any) { scopeSection(app)["allow_opt_out"] = "yes" }, "compression.server.scope.allow_opt_out"},
 		{"allowed profiles entry type", func(app, p map[string]any) { scopeSection(app)["allowed_profiles"] = []any{"light", 1} }, "allowed_profiles[1]"},
 		{"allowed profiles entry enum", func(app, p map[string]any) { scopeSection(app)["allowed_profiles"] = []any{"ultra"} }, "allowed_profiles[0]"},
 		{"custom min type", func(app, p map[string]any) { scopeSection(app)["custom_rate_min"] = "0.1" }, "custom_rate_min"},

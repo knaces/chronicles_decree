@@ -365,7 +365,7 @@ func prefixBoundaryBlocks(profile ProfileKind, entry *entryState, snap Snapshot,
 	case ProfilePartyShort, ProfileUniverseShort, ProfileImageTextgen:
 		return profileLeadingBlocks(profile, entry, snap, count)
 	default:
-		return entry.prefixBlocks()
+		return entry.cacheablePrefixBlocks()
 	}
 }
 
@@ -430,8 +430,9 @@ func (e *ScrollEngine) WarmSnapshot(ctx context.Context, source PromptSource, re
 	}
 	e.mu.Unlock()
 
-	out.PrefixBlocks = measureBlockTokens(prefixBoundaryBlocks(res.profile, clone, res.snap, res.count), rules, res.count)
-	out.BaseBlocks = measureBlockTokens(baseBoundaryBlocks(res.profile, clone, res.snap, res.count), rules, res.count)
+	out.PrefixBlocks = measureBlockTokens(markCacheBreak(prefixBoundaryBlocks(res.profile, clone, res.snap, res.count)), rules, res.count)
+	out.BaseBlocks = measureBlockTokens(markCacheBreak(baseBoundaryBlocks(res.profile, clone, res.snap, res.count)), rules, res.count)
+	out.Breakpoints = res.cacheCfg.Breakpoints
 	out.PrefixTokens = tokensOfBlocks(out.PrefixBlocks)
 	out.BaseTokens = tokensOfBlocks(out.BaseBlocks)
 	out.PrefixHash = computeEntryPrefixHash(clone, res.snap, res.profile, res.count)
@@ -825,6 +826,9 @@ func measureBlockTokens(blocks []Block, rules RenderRules, count func(string) in
 	out := make([]Block, 0, len(blocks))
 	for i, b := range blocks {
 		if strings.TrimSpace(prepared[i].Text) == "" {
+			if n := len(out); b.cacheBreak && n > 0 {
+				out[n-1].cacheBreak = true
+			}
 			continue
 		}
 		b.Tokens = prepared[i].Tokens
@@ -1451,6 +1455,17 @@ func (e *entryState) prefixBlocks() []Block {
 	return out
 }
 
+// cacheablePrefixBlocks is prefixBlocks with cache breaks at the end of the
+// static section and at the end of the whole prefix. The static break keeps
+// the instructions reusable when a rebuild changes the scroll section.
+func (e *entryState) cacheablePrefixBlocks() []Block {
+	out := markCacheBreak(e.prefixBlocks())
+	if n := len(e.staticBlocks); n > 0 {
+		out[n-1].cacheBreak = true
+	}
+	return out
+}
+
 func (e *entryState) loreBlocksForShort() []Block {
 	var out []Block
 	for _, b := range e.staticBlocks {
@@ -1560,9 +1575,15 @@ func (e *ScrollEngine) buildPayload(
 	rebuilt bool,
 	renderRules RenderRules,
 ) Payload {
-	prefix := entry.prefixBlocks()
+	prefix := entry.cacheablePrefixBlocks()
 	volatileTurns := buildVolatileTurnBlocks(entry, planMain, count)
 	transient := append([]Block(nil), entry.transientBlocks...)
+	if len(transient) == 0 {
+		// Rolling history break: the next turn only appends after it. Transient
+		// lore sits before the turns and changes per turn, so with any present
+		// the break would pay for a cache write that is never read.
+		volatileTurns = markCacheBreak(volatileTurns)
+	}
 	action := buildActionWriter(snap, count)
 	cardPost, scenPost, pbPost := buildPostBlocks(snap, surface, count)
 	postInstructions := make([]Block, 0, len(cardPost)+len(scenPost))
@@ -1722,6 +1743,7 @@ func (e *ScrollEngine) buildPayload(
 		payload.PromptCacheKey = ""
 	}
 	payload.PreviousResponseID = reusableResponseID(entry, cacheCfg, req.Connection, currentMainKey)
+	payload.Breakpoints = cacheCfg.Breakpoints
 	payload.MaxWindow = entry.maxWindow
 	payload.TotalTokens = tokensOfBlocks(payload.Blocks) + tokensOfBlocks(payload.Main)
 

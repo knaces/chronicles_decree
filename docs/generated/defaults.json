@@ -1,11 +1,11 @@
 {
   "version": 1,
   "generated_by": "server/cmd/docsgen",
-  "catalog_hash": "393cf704520ad166986caa8b88539a73dfeb2d2ad3740b203b87d00140f460d7",
+  "catalog_hash": "f5e5ffbb66ca5c0e8461691d83a1aff8672ec53d07a45efd86f54aad543faece",
   "catalogs": [
     {
       "id": "app",
-      "version": "4",
+      "version": "5",
       "scope": "application",
       "source": "configs/app.jsonc",
       "schema": {
@@ -187,9 +187,6 @@
                   "scope": {
                     "additionalProperties": false,
                     "properties": {
-                      "allow_opt_out": {
-                        "type": "boolean"
-                      },
                       "allowed_profiles": {
                         "items": {
                           "enum": [
@@ -321,7 +318,6 @@
             "provider": "auto",
             "quantize": "auto",
             "scope": {
-              "allow_opt_out": true,
               "allowed_profiles": [
                 "light",
                 "balanced",
@@ -345,7 +341,7 @@
     },
     {
       "id": "profile",
-      "version": "8",
+      "version": "9",
       "scope": "profile",
       "source": "configs/profile.jsonc",
       "schema": {
@@ -939,7 +935,7 @@
         "compression": {
           "engines": [
             {
-              "enabled": true,
+              "enabled": false,
               "id": "browser"
             },
             {
@@ -1105,7 +1101,7 @@
     },
     {
       "id": "scroll",
-      "version": "3",
+      "version": "4",
       "scope": "profile",
       "source": "configs/scroll.jsonc",
       "schema": {
@@ -1203,6 +1199,21 @@
                         "enum": [
                           "payg",
                           "subscription"
+                        ],
+                        "type": "string"
+                      },
+                      "breakpoint_ttl": {
+                        "enum": [
+                          "5m",
+                          "1h"
+                        ],
+                        "type": "string"
+                      },
+                      "breakpoints": {
+                        "enum": [
+                          "auto",
+                          "on",
+                          "off"
                         ],
                         "type": "string"
                       },
@@ -1455,6 +1466,8 @@
             },
             "cache": {
               "billing_mode": "payg",
+              "breakpoint_ttl": "5m",
+              "breakpoints": "auto",
               "death_secs": 604800,
               "keepalive": "auto",
               "previous_response_id": "auto",
@@ -1477,7 +1490,7 @@
     },
     {
       "id": "cache",
-      "version": "1",
+      "version": "2",
       "scope": "reference",
       "source": "configs/cache.jsonc",
       "schema": {
@@ -1612,6 +1625,17 @@
                   "additionalProperties": false,
                   "optional": true,
                   "properties": {
+                    "breakpoint_ttls": {
+                      "items": {
+                        "enum": [
+                          "5m",
+                          "1h"
+                        ],
+                        "type": "string"
+                      },
+                      "optional": true,
+                      "type": "array"
+                    },
                     "host_patterns": {
                       "items": {
                         "type": "string"
@@ -1665,6 +1689,92 @@
       "values": {
         "fallback": "generic-memory",
         "profiles": [
+          {
+            "bands": [
+              {
+                "action": "none",
+                "from_secs": 0,
+                "until_secs": 240
+              },
+              {
+                "action": "refresh",
+                "from_secs": 240,
+                "until_secs": 290
+              },
+              {
+                "action": "compact",
+                "from_secs": 290
+              }
+            ],
+            "capabilities": {
+              "probe": false,
+              "refresh": true,
+              "usage_hit_signal": true
+            },
+            "catalog_providers": [
+              "openrouter",
+              "anthropic"
+            ],
+            "economics": {
+              "max_calls_per_hour": 15,
+              "max_probe_tokens": 200000,
+              "max_refresh_write_multiplier": 2,
+              "max_warm_cost_ratio": 1,
+              "min_interval_secs": 200,
+              "min_refresh_discount": 0.5,
+              "miss_cooldown_secs": 1800
+            },
+            "id": "breakpoint-5m",
+            "match": {
+              "breakpoint_ttls": [
+                "5m"
+              ]
+            },
+            "mechanism": "explicit-breakpoint"
+          },
+          {
+            "bands": [
+              {
+                "action": "none",
+                "from_secs": 0,
+                "until_secs": 3000
+              },
+              {
+                "action": "refresh",
+                "from_secs": 3000,
+                "until_secs": 3540
+              },
+              {
+                "action": "compact",
+                "from_secs": 3540
+              }
+            ],
+            "capabilities": {
+              "probe": false,
+              "refresh": true,
+              "usage_hit_signal": true
+            },
+            "catalog_providers": [
+              "openrouter",
+              "anthropic"
+            ],
+            "economics": {
+              "max_calls_per_hour": 2,
+              "max_probe_tokens": 200000,
+              "max_refresh_write_multiplier": 2,
+              "max_warm_cost_ratio": 1,
+              "min_interval_secs": 1800,
+              "min_refresh_discount": 0.5,
+              "miss_cooldown_secs": 1800
+            },
+            "id": "breakpoint-1h",
+            "match": {
+              "breakpoint_ttls": [
+                "1h"
+              ]
+            },
+            "mechanism": "explicit-breakpoint"
+          },
           {
             "bands": [
               {
@@ -2472,6 +2582,21 @@
                     ],
                     "type": "string"
                   },
+                  "breakpoint_ttl": {
+                    "enum": [
+                      "5m",
+                      "1h"
+                    ],
+                    "type": "string"
+                  },
+                  "breakpoints": {
+                    "enum": [
+                      "auto",
+                      "on",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
                   "death_secs": {
                     "minimum": 0,
                     "type": "integer"
@@ -2711,7 +2836,7 @@
     "compression": {
       "engines": [
         {
-          "enabled": true,
+          "enabled": false,
           "id": "browser"
         },
         {
@@ -2889,6 +3014,8 @@
         },
         "cache": {
           "billing_mode": "payg",
+          "breakpoint_ttl": "5m",
+          "breakpoints": "auto",
           "death_secs": 604800,
           "keepalive": "auto",
           "previous_response_id": "auto",
@@ -2911,7 +3038,7 @@
   "profile_units": [
     {
       "id": "chat",
-      "version": "8",
+      "version": "9",
       "values": {
         "connection_id": ""
       },
@@ -2927,11 +3054,11 @@
     },
     {
       "id": "compression",
-      "version": "8",
+      "version": "9",
       "values": {
         "engines": [
           {
-            "enabled": true,
+            "enabled": false,
             "id": "browser"
           },
           {
@@ -2999,7 +3126,7 @@
     },
     {
       "id": "generation",
-      "version": "8",
+      "version": "9",
       "values": {
         "adaptive": {
           "enabled": true,
@@ -3078,7 +3205,7 @@
     },
     {
       "id": "guided",
-      "version": "8",
+      "version": "9",
       "values": {
         "character": {
           "schema": "",
@@ -3158,7 +3285,7 @@
     },
     {
       "id": "history",
-      "version": "8",
+      "version": "9",
       "values": {
         "main_images": 50,
         "main_turns": 200,
@@ -3190,7 +3317,7 @@
     },
     {
       "id": "image",
-      "version": "8",
+      "version": "9",
       "values": {
         "cfg": 6.5,
         "connection_id": "",
@@ -3240,7 +3367,7 @@
     },
     {
       "id": "party",
-      "version": "8",
+      "version": "9",
       "values": {
         "role": {
           "generation_connection_id": "",
@@ -3272,7 +3399,7 @@
     },
     {
       "id": "prompting",
-      "version": "8",
+      "version": "9",
       "values": {
         "image": {
           "focus": "free",
@@ -3689,7 +3816,7 @@
     },
     {
       "id": "scroll",
-      "version": "3",
+      "version": "4",
       "values": {
         "connection": {
           "budget": {
@@ -3706,6 +3833,8 @@
           },
           "cache": {
             "billing_mode": "payg",
+            "breakpoint_ttl": "5m",
+            "breakpoints": "auto",
             "death_secs": 604800,
             "keepalive": "auto",
             "previous_response_id": "auto",
@@ -3816,6 +3945,21 @@
                     "enum": [
                       "payg",
                       "subscription"
+                    ],
+                    "type": "string"
+                  },
+                  "breakpoint_ttl": {
+                    "enum": [
+                      "5m",
+                      "1h"
+                    ],
+                    "type": "string"
+                  },
+                  "breakpoints": {
+                    "enum": [
+                      "auto",
+                      "on",
+                      "off"
                     ],
                     "type": "string"
                   },
@@ -4766,7 +4910,6 @@
         "provider": "auto",
         "quantize": "auto",
         "scope": {
-          "allow_opt_out": true,
           "allowed_profiles": [
             "light",
             "balanced",

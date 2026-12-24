@@ -3,6 +3,7 @@
 // the shared profile form controller. Server compression policy (endpoint,
 // provider, limits, scope) is owned by Admin > Compression server; this tab
 // only edits profile leaves.
+import { computed } from 'vue';
 import ConfigField from '@/components/config-form/ConfigField.vue';
 import ConfigFieldControl from '@/components/config-form/ConfigFieldControl.vue';
 import ConfigFormShell from '@/components/config-form/ConfigFormShell.vue';
@@ -12,8 +13,11 @@ import SettingsSectionCard from './SettingsSectionCard.vue';
 import SettingsTabPanel from './SettingsTabPanel.vue';
 import { COMPRESSION_SETTING_SECTIONS, profileSectionGroups } from '@/composables/profile-form-helpers';
 import { useProfileConfigForm } from '@/composables/use-profile-config-form';
+import { useSettingsStore } from '@/stores';
 
 const form = useProfileConfigForm('compression');
+const settings = useSettingsStore();
+const serverUnavailable = computed(() => settings.serverCompressionAvailable === false);
 const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS);
 </script>
 
@@ -43,17 +47,26 @@ const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS)
           data-compression-engines-note
           class="m-0 text-xs text-muted"
         >
-          Engine priority order: earlier engines claim eligible turns first. The browser
-          engine runs in this tab when its session is active; the server engine is the
-          fallback.
+          The browser engine compresses in this tab and is off by default because it
+          downloads a 179 to 561 MB model on first use. When it is on, the server engine is
+          the fallback if the administrator offers it and you opt in below.
         </p>
         <p
           v-if="group.section === 'Server compression'"
           data-compression-admin-note
           class="m-0 text-xs text-muted"
         >
-          Server compression policy (endpoint, provider, limits, and scope) is managed by
-          administrators in Settings &gt; Admin &gt; Compression server.
+          Server compression is set up by administrators in Settings &gt; Admin &gt;
+          Compression server. You choose whether this profile uses it.
+        </p>
+        <p
+          v-if="group.section === 'Server compression' && serverUnavailable"
+          data-compression-server-unavailable
+          class="m-0 text-xs text-warning"
+          role="status"
+        >
+          Unavailable: an administrator has turned server compression off. Your choices below
+          are kept and apply again when it is turned on.
         </p>
         <ConfigField
           v-for="def in group.defs"
@@ -65,7 +78,14 @@ const groups = profileSectionGroups('compression', COMPRESSION_SETTING_SECTIONS)
           :inline="isSimpleConfigControl(def.control)"
           @reset="form.resetField(def.path)"
         >
-          <ConfigFieldControl :form="form" :def="def" :min="def.min" :max="def.max" />
+          <ConfigFieldControl
+            :form="form"
+            :def="def"
+            :min="def.min"
+            :max="def.max"
+            :disabled="serverUnavailable && group.section === 'Server compression'"
+            :unavailable-engines="serverUnavailable ? ['server'] : []"
+          />
         </ConfigField>
       </SettingsSectionCard>
     </SettingsTabPanel>

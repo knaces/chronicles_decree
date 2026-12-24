@@ -6,7 +6,7 @@
 // economics shapes via scroll.connection.cache.override.
 {
   "id": "cache",
-  "version": "1",
+  "version": "2",
   "scope": "reference",
   "schema": {
     "type": "object",
@@ -27,7 +27,8 @@
                 "protocols": { "type": "array", "optional": true, "items": { "type": "string" } },
                 "host_patterns": { "type": "array", "optional": true, "items": { "type": "string" } },
                 "model_patterns": { "type": "array", "optional": true, "items": { "type": "string" } },
-                "routing_providers": { "type": "array", "optional": true, "items": { "type": "string" } }
+                "routing_providers": { "type": "array", "optional": true, "items": { "type": "string" } },
+                "breakpoint_ttls": { "type": "array", "optional": true, "items": { "type": "string", "enum": ["5m", "1h"] } }
               }
             },
             "mechanism": {
@@ -92,8 +93,66 @@
   // economics.max_probe_tokens caps the refresh PREFIX size (mimo-hybrid
   // seeds 100000 so a realistic RP prefix is not silently denied);
   // capabilities.probe_max_tokens caps the probe BASE size (1k-2k).
+  // The breakpoint profiles come first and match the TTL the connection
+  // actually sends, so their bands end just inside that TTL. A read renews an
+  // entry for its full TTL. Probe stays off: it would renew only the static
+  // prefix while the entry counts as warm.
   "values": {
     "profiles": [
+      {
+        "id": "breakpoint-5m",
+        "match": {
+          "breakpoint_ttls": ["5m"]
+        },
+        "mechanism": "explicit-breakpoint",
+        "bands": [
+          { "from_secs": 0, "until_secs": 240, "action": "none" },
+          { "from_secs": 240, "until_secs": 290, "action": "refresh" },
+          { "from_secs": 290, "action": "compact" }
+        ],
+        "capabilities": {
+          "probe": false,
+          "refresh": true,
+          "usage_hit_signal": true
+        },
+        "economics": {
+          "min_refresh_discount": 0.5,
+          "max_refresh_write_multiplier": 2.0,
+          "max_warm_cost_ratio": 1.0,
+          "max_probe_tokens": 200000,
+          "min_interval_secs": 200,
+          "miss_cooldown_secs": 1800,
+          "max_calls_per_hour": 15
+        },
+        "catalog_providers": ["openrouter", "anthropic"]
+      },
+      {
+        "id": "breakpoint-1h",
+        "match": {
+          "breakpoint_ttls": ["1h"]
+        },
+        "mechanism": "explicit-breakpoint",
+        "bands": [
+          { "from_secs": 0, "until_secs": 3000, "action": "none" },
+          { "from_secs": 3000, "until_secs": 3540, "action": "refresh" },
+          { "from_secs": 3540, "action": "compact" }
+        ],
+        "capabilities": {
+          "probe": false,
+          "refresh": true,
+          "usage_hit_signal": true
+        },
+        "economics": {
+          "min_refresh_discount": 0.5,
+          "max_refresh_write_multiplier": 2.0,
+          "max_warm_cost_ratio": 1.0,
+          "max_probe_tokens": 200000,
+          "min_interval_secs": 1800,
+          "miss_cooldown_secs": 1800,
+          "max_calls_per_hour": 2
+        },
+        "catalog_providers": ["openrouter", "anthropic"]
+      },
       {
         "id": "deepseek-disk",
         "match": {

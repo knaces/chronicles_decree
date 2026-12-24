@@ -7602,6 +7602,13 @@
       "empty": false,
       "fields": [
         {
+          "json": "server_compression_available",
+          "go": "ServerCompressionAvailable",
+          "type": "bool",
+          "required": true,
+          "nested": []
+        },
+        {
           "json": "values",
           "go": "Values",
           "type": "map[string]any",

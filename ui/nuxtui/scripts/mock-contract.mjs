@@ -1282,6 +1282,8 @@ const SCROLL_CACHE_KEYS = new Set([
   'death_secs',
   'previous_response_id',
   'prompt_cache_key',
+  'breakpoints',
+  'breakpoint_ttl',
   'billing_mode',
   'keepalive',
   'override',
@@ -1365,8 +1367,10 @@ function validateScrollConfig(raw) {
     const cache = {};
     for (const [key, value] of Object.entries(raw.cache)) {
       if (!SCROLL_CACHE_KEYS.has(key)) return { error: `scroll.cache: unknown field "${key}"` };
-      if (key === 'previous_response_id' || key === 'prompt_cache_key') {
+      if (key === 'previous_response_id' || key === 'prompt_cache_key' || key === 'breakpoints') {
         if (value !== '' && !['auto', 'on', 'off'].includes(value)) return { error: `scroll.cache.${key} must be auto|on|off` };
+      } else if (key === 'breakpoint_ttl') {
+        if (value !== '' && !['5m', '1h'].includes(value)) return { error: 'scroll.cache.breakpoint_ttl must be 5m|1h' };
       } else if (key === 'billing_mode') {
         if (value !== '' && !['payg', 'subscription'].includes(value)) return { error: 'scroll.cache.billing_mode must be payg|subscription' };
       } else if (key === 'keepalive') {

@@ -44,8 +44,8 @@ const (
 	MechanismResponseChain  Mechanism = "response-chain"
 	MechanismNone           Mechanism = "none"
 
-	// MechanismExplicitBreakpoint is reserved for a future explicit
-	// cache-control breakpoint adapter; it has no execution path today.
+	// MechanismExplicitBreakpoint: only prefixes marked by a breakpoint in the
+	// request are cached, so warm calls must carry the same breakpoints.
 	MechanismExplicitBreakpoint Mechanism = "explicit-breakpoint"
 )
 
@@ -69,6 +69,9 @@ type Matcher struct {
 	HostPatterns     []string `json:"host_patterns,omitempty"`
 	ModelPatterns    []string `json:"model_patterns,omitempty"`
 	RoutingProviders []string `json:"routing_providers,omitempty"`
+	// BreakpointTTLs matches the exact TTL of the explicit breakpoints the
+	// connection sends; a connection that sends none never matches.
+	BreakpointTTLs []string `json:"breakpoint_ttls,omitempty"`
 }
 
 // Band is one idle-time band. until_secs is exclusive and nil marks the band

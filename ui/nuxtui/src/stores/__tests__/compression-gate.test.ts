@@ -6,8 +6,13 @@ import { nextTick, reactive } from 'vue';
 const mocks = vi.hoisted(() => ({ claim: vi.fn() }));
 const stores = vi.hoisted(() => ({
   session: { authenticated: true },
-  settings: { effectiveValues: {} as Record<string, unknown>, ensureLoaded: async () => undefined },
-  admin: { systemConfig: null as { values: Record<string, unknown> } | null },
+  settings: {
+    effectiveValues: {} as Record<string, unknown>,
+    serverCompressionAvailable: null as boolean | null,
+    ensureLoaded: async () => undefined,
+    refreshEffective: vi.fn(),
+  },
+  admin: { systemConfig: null as { values: Record<string, unknown>; revision: number } | null },
 }));
 
 vi.mock('@/sync', () => ({
@@ -32,13 +37,18 @@ function profile(compression: Record<string, unknown>): void {
 }
 
 function appSwitch(enabled: boolean): void {
-  state.admin.systemConfig = { values: { compression: { server: { enabled } } } };
+  state.settings.serverCompressionAvailable = enabled;
 }
 
 beforeEach(() => {
   state = reactive({
     session: { authenticated: true },
-    settings: { effectiveValues: {}, ensureLoaded: async () => undefined },
+    settings: {
+      effectiveValues: {},
+      serverCompressionAvailable: null,
+      ensureLoaded: async () => undefined,
+      refreshEffective: vi.fn(),
+    },
     admin: { systemConfig: null },
   });
   mocks.claim.mockReset().mockResolvedValue({
@@ -67,6 +77,30 @@ describe('compression store gate', () => {
     const store = useCompressionStore();
     expect(store.running).toBe(false);
     expect(mocks.claim).not.toHaveBeenCalled();
+  });
+
+  it('keeps browser first claiming whatever the server switch says', async () => {
+    appSwitch(true);
+    profile({
+      engines: [
+        { id: 'browser', enabled: true },
+        { id: 'server', enabled: true },
+      ],
+      use_server: true,
+      server_profile: 'balanced',
+    });
+    useCompressionStore();
+    await vi.waitFor(() => expect(mocks.claim).toHaveBeenCalledTimes(1));
+  });
+
+  it('reloads availability after an admin save in this tab', async () => {
+    useCompressionStore();
+    state.admin.systemConfig = { values: {}, revision: 1 };
+    await nextTick();
+    expect(state.settings.refreshEffective).not.toHaveBeenCalled();
+    state.admin.systemConfig = { values: {}, revision: 2 };
+    await nextTick();
+    expect(state.settings.refreshEffective).toHaveBeenCalledTimes(1);
   });
 
   it('restarts a stopped loop when a server switch changes', async () => {

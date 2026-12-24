@@ -32,6 +32,8 @@ describe('scroll/compression form sections', () => {
       'scroll.connection.cache.death_secs',
       'scroll.connection.cache.previous_response_id',
       'scroll.connection.cache.prompt_cache_key',
+      'scroll.connection.cache.breakpoints',
+      'scroll.connection.cache.breakpoint_ttl',
       'scroll.connection.cache.billing_mode',
       'scroll.connection.cache.keepalive',
     ]);

@@ -120,6 +120,7 @@ type Block struct {
 	Scope      promptscope.Set `json:"scope,omitempty"`
 	Text       string          `json:"text"`
 	rendered   bool            // already passed macro expansion + request regex
+	cacheBreak bool            // a reusable prompt prefix ends with this block
 }
 
 // Row is one committed chat row read through PromptSource.
@@ -411,9 +412,19 @@ type ScrollCacheConfig struct {
 	DeathSeconds       int                   `json:"death_secs,omitempty"`
 	PreviousResponseID string                `json:"previous_response_id,omitempty"` // auto|on|off
 	PromptCacheKey     string                `json:"prompt_cache_key,omitempty"`     // auto|on|off
+	Breakpoints        string                `json:"breakpoints,omitempty"`          // auto|on|off
+	BreakpointTTL      string                `json:"breakpoint_ttl,omitempty"`       // 5m|1h
 	BillingMode        cachekeep.BillingMode `json:"billing_mode,omitempty"`         // payg|subscription
 	Keepalive          cachekeep.Keepalive   `json:"keepalive,omitempty"`            // auto|off
 	Override           *cachekeep.Override   `json:"override,omitempty"`
+}
+
+// BreakpointPolicy is the resolved explicit cache breakpoint setting carried
+// to the provider layer, which alone knows whether auto applies to the model.
+// The zero value sends nothing.
+type BreakpointPolicy struct {
+	Mode string // auto | on | off
+	TTL  string // 5m | 1h
 }
 
 // ConnectionSnapshot is the resolved W2 connection snapshot consumed by scroll.
@@ -560,6 +571,7 @@ type Payload struct {
 	TurnsSinceRebuild  int                 `json:"turns_since_rebuild"`
 	Cached             bool                `json:"cached,omitempty"`
 	Rebuilt            bool                `json:"rebuilt,omitempty"`
+	Breakpoints        BreakpointPolicy    `json:"-"`
 	trimOver           bool
 }
 
@@ -634,6 +646,7 @@ type WarmSnapshot struct {
 	StoredPrefixHash    string
 	PrefixHash          string
 	PromptCacheKey      string
+	Breakpoints         BreakpointPolicy
 	BaseBlocks          []Block
 	PrefixBlocks        []Block
 	BaseTokens          int

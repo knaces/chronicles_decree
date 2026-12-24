@@ -31,6 +31,17 @@ func shortHash(s string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+// markCacheBreak returns blocks with a cache break on the last one. The input
+// is copied: engine entries share their block slices.
+func markCacheBreak(blocks []Block) []Block {
+	if len(blocks) == 0 {
+		return blocks
+	}
+	out := append([]Block(nil), blocks...)
+	out[len(out)-1].cacheBreak = true
+	return out
+}
+
 // PromptCacheKey derives the provider prompt cache key from chat and provider
 // identity. The provider matches the prefix itself and uses the key to route
 // related requests to the same cache, so the key must stay the same while the
@@ -44,6 +55,17 @@ type resolvedCache struct {
 	DeathSecs          int
 	PreviousResponseID string
 	PromptCacheKey     string
+	Breakpoints        BreakpointPolicy
+}
+
+// resolveBreakpoints normalizes the explicit breakpoint setting. An unset or
+// unknown TTL is the short one: the long one doubles the write price.
+func resolveBreakpoints(mode, ttl string) BreakpointPolicy {
+	out := BreakpointPolicy{Mode: normalizeHintMode(mode), TTL: "5m"}
+	if strings.TrimSpace(ttl) == "1h" {
+		out.TTL = "1h"
+	}
+	return out
 }
 
 func normalizeHintMode(mode string) string {
@@ -65,6 +87,7 @@ func resolveCacheConfig(conn ConnectionSnapshot) resolvedCache {
 			DeathSecs:          DefaultDeathSeconds,
 			PreviousResponseID: "auto",
 			PromptCacheKey:     "auto",
+			Breakpoints:        resolveBreakpoints("", ""),
 		}
 	}
 	c := conn.Scroll.Cache
@@ -73,6 +96,7 @@ func resolveCacheConfig(conn ConnectionSnapshot) resolvedCache {
 		DeathSecs:          c.DeathSeconds,
 		PreviousResponseID: normalizeHintMode(c.PreviousResponseID),
 		PromptCacheKey:     normalizeHintMode(c.PromptCacheKey),
+		Breakpoints:        resolveBreakpoints(c.Breakpoints, c.BreakpointTTL),
 	}
 }
 

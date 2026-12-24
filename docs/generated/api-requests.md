@@ -3247,6 +3247,7 @@ Type: `ProfileEffectiveResponse`
 
 | JSON field | Go field | Go type | Required | Notes |
 |---|---|---|---|---|
+| `server_compression_available` | ServerCompressionAvailable | `bool` | yes | - |
 | `values` | Values | `map[string]any` | yes | - |
 
 ## GET /profile/regex

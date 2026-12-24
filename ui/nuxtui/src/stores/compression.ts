@@ -359,24 +359,27 @@ export const useCompressionStore = defineStore('compression', () => {
     createClient: () => new CompressionClient(),
   });
 
-  // App config is admin-only, so the app switch is known here only when this
-  // tab loaded it and it is overridden; anything else is undefined.
-  const appServerEnabled = computed(() =>
-    getByPath(admin.systemConfig?.values ?? {}, 'compression.server.enabled'),
+  // The administrator's switch arrives with the effective profile, so it is
+  // readable without admin access. An admin save in this tab reloads it.
+  watch(
+    () => admin.systemConfig?.revision,
+    (revision, previous) => {
+      if (previous !== undefined && revision !== previous) void settings.refreshEffective();
+    },
   );
   // Cheap client-side gate: authenticated session + browser is the first
-  // enabled engine in effective profile config. An unknown app switch passes
+  // enabled engine in effective profile config. An unknown switch passes
   // the gate: the claim response's `enabled` flag is authoritative, and an
   // `enabled:false` claim stops the loop until a setting below changes.
   const browserEnabled = computed(() =>
-    browserEngineEnabled(settings.effectiveValues, appServerEnabled.value === true),
+    browserEngineEnabled(settings.effectiveValues, settings.serverCompressionAvailable === true),
   );
   const engineSettings = computed(() =>
     JSON.stringify([
       getByPath(settings.effectiveValues ?? {}, 'compression.engines'),
       getByPath(settings.effectiveValues ?? {}, 'compression.use_server'),
       getByPath(settings.effectiveValues ?? {}, 'compression.server_profile'),
-      appServerEnabled.value,
+      settings.serverCompressionAvailable,
     ]),
   );
   watch(

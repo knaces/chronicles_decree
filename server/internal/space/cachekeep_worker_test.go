@@ -107,6 +107,30 @@ func TestCacheMessagesRendersBlocks(t *testing.T) {
 	}
 }
 
+// TestCacheMessagesKeepPrefixRole proves a warm call never applies the
+// final-role rewrite, which would change a cached block's role.
+func TestCacheMessagesKeepPrefixRole(t *testing.T) {
+	t.Parallel()
+	messages := cacheMessages([]scroll.Block{
+		{Source: scroll.SourceCardInstruction, Role: "system", Text: "rules"},
+	}, scroll.RenderRules{FinalRole: "user"})
+	if len(messages) != 1 || messages[0].Role != "system" {
+		t.Fatalf("messages = %+v", messages)
+	}
+}
+
+func TestEndWithUserAppendsPlaceholderAfterBreak(t *testing.T) {
+	t.Parallel()
+	prefix := []api.Message{{Role: "system", Content: "rules", CacheBreaks: []int{5}}}
+	got := endWithUser(prefix)
+	if len(got) != 2 || got[0].Content != "rules" || got[1].Role != "user" || got[1].Content == "" || got[1].CacheBreaks != nil {
+		t.Fatalf("messages = %+v", got)
+	}
+	if again := endWithUser(got); len(again) != 2 {
+		t.Fatalf("placeholder added after a user message: %+v", again)
+	}
+}
+
 // fakeResolver resolves one scene connection for the keeper tests.
 type fakeResolver struct {
 	resolved generation.ResolvedConnection

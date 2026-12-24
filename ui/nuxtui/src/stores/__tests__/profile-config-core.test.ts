@@ -157,6 +157,8 @@ const SCROLL_PATHS = [
   'scroll.connection.cache.death_secs',
   'scroll.connection.cache.previous_response_id',
   'scroll.connection.cache.prompt_cache_key',
+  'scroll.connection.cache.breakpoints',
+  'scroll.connection.cache.breakpoint_ttl',
   'scroll.connection.cache.billing_mode',
   'scroll.connection.cache.keepalive',
 ];
@@ -185,13 +187,13 @@ describe('profile field defs', () => {
     expect(defaults).toHaveLength(39);
     expect(queue).toHaveLength(12);
     expect(images).toHaveLength(16);
-    expect(scroll).toHaveLength(26);
+    expect(scroll).toHaveLength(28);
     expect(compression).toHaveLength(6);
     expect(compression.find((def) => def.path === 'compression.engines')).toMatchObject({
       control: 'engines',
       section: 'Engines',
     });
-    expect(PROFILE_FIELD_DEFS).toHaveLength(39 + 12 + 16 + 26 + 6);
+    expect(PROFILE_FIELD_DEFS).toHaveLength(39 + 12 + 16 + 28 + 6);
     const allPaths = PROFILE_FIELD_DEFS.map((def) => def.path);
     expect(new Set(allPaths).size).toBe(allPaths.length);
     expect(PROFILE_FORM_TABS).toEqual([
@@ -1083,6 +1085,8 @@ describe('scroll and compression config forms', () => {
             death_secs: 0,
             previous_response_id: 'auto',
             prompt_cache_key: 'off',
+            breakpoints: 'on',
+            breakpoint_ttl: '1h',
             billing_mode: 'subscription',
             keepalive: 'off',
           },
@@ -1127,6 +1131,8 @@ describe('scroll and compression config forms', () => {
             death_secs: -1,
             previous_response_id: 'sometimes',
             prompt_cache_key: 'yes',
+            breakpoints: 'yes',
+            breakpoint_ttl: '2h',
             billing_mode: 'nope',
             keepalive: 'sometimes',
           },

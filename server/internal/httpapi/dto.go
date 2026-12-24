@@ -182,6 +182,9 @@ type SystemConfigPatchResponse struct {
 // ProfileEffectiveResponse is GET /profile/effective.
 type ProfileEffectiveResponse struct {
 	Values map[string]any `json:"values"`
+	// ServerCompressionAvailable is the administrator's server compression
+	// switch. A profile's server opt-in has no effect while it is false.
+	ServerCompressionAvailable bool `json:"server_compression_available"`
 }
 
 // ProfileConfigResponse is GET /profile/config and PATCH /profile/config.

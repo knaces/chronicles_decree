@@ -103,6 +103,7 @@ func validateMatcher(m *Matcher) error {
 		{"host_patterns", m.HostPatterns},
 		{"model_patterns", m.ModelPatterns},
 		{"routing_providers", m.RoutingProviders},
+		{"breakpoint_ttls", m.BreakpointTTLs},
 	}
 	for _, g := range groups {
 		for i, pattern := range g.patterns {
@@ -209,6 +210,7 @@ func cloneProfile(p *Profile) Profile {
 		m.HostPatterns = cloneStrings(p.Match.HostPatterns)
 		m.ModelPatterns = cloneStrings(p.Match.ModelPatterns)
 		m.RoutingProviders = cloneStrings(p.Match.RoutingProviders)
+		m.BreakpointTTLs = cloneStrings(p.Match.BreakpointTTLs)
 		out.Match = &m
 	}
 	out.Bands = cloneBands(p.Bands)

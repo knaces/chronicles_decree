@@ -2118,6 +2118,7 @@ export const ProfileConfigResponseSchema = z.looseObject({
 export type ProfileConfigResponse = z.infer<typeof ProfileConfigResponseSchema>;
 
 export const ProfileEffectiveResponseSchema = z.looseObject({
+  server_compression_available: z.boolean(),
   values: z.record(z.string(), z.unknown()),
 });
 export type ProfileEffectiveResponse = z.infer<typeof ProfileEffectiveResponseSchema>;

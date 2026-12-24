@@ -4,7 +4,7 @@
 // them with its own scroll block).
 {
   "id": "scroll",
-  "version": "3",
+  "version": "4",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -64,6 +64,8 @@
                   "death_secs": { "type": "integer", "minimum": 0 },
                   "previous_response_id": { "type": "string", "enum": ["auto", "on", "off"] },
                   "prompt_cache_key": { "type": "string", "enum": ["auto", "on", "off"] },
+                  "breakpoints": { "type": "string", "enum": ["auto", "on", "off"] },
+                  "breakpoint_ttl": { "type": "string", "enum": ["5m", "1h"] },
                   "billing_mode": { "type": "string", "enum": ["payg", "subscription"] },
                   "keepalive": { "type": "string", "enum": ["auto", "off"] },
                   "override": {
@@ -163,6 +165,10 @@
           "death_secs": 604800,
           "previous_response_id": "auto",
           "prompt_cache_key": "auto",
+          // auto sends explicit cache breakpoints only where the provider
+          // documents them for the model; the 1h TTL doubles the write price.
+          "breakpoints": "auto",
+          "breakpoint_ttl": "5m",
           "billing_mode": "payg",
           "keepalive": "auto"
         }

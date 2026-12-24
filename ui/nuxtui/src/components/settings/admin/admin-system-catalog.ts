@@ -194,6 +194,7 @@ export const COMPRESSION_SERVER_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'compression-server',
     group: 'policy',
     label: 'Server compression enabled',
+    help: 'Offers the server engine to profiles; each profile opts in or out.',
     type: 'boolean',
     defaultValue: true,
   },
@@ -202,7 +203,7 @@ export const COMPRESSION_SERVER_LEAF_DEFS: readonly SystemLeafDef[] = [
     section: 'compression-server',
     group: 'policy',
     label: 'Endpoint',
-    help: 'Sidecar endpoint (optional).',
+    help: 'Sidecar endpoint. Empty uses the companion managed by this server.',
     type: 'string',
     defaultValue: '',
   },
@@ -284,14 +285,6 @@ export const COMPRESSION_SERVER_LEAF_DEFS: readonly SystemLeafDef[] = [
     type: 'integer',
     min: 0,
     defaultValue: 4000,
-  },
-  {
-    path: 'compression.server.scope.allow_opt_out',
-    section: 'compression-server',
-    group: 'scope',
-    label: 'Allow users to opt out of server compression',
-    type: 'boolean',
-    defaultValue: true,
   },
   {
     path: 'compression.server.scope.allowed_profiles',
@@ -404,7 +397,7 @@ const COMPRESSION_SERVER_GROUPS: readonly { id: SystemGroupId; label: string }[]
 export const SYSTEM_RESTART_NOTE =
   'Listen and auth policy changes require a restart.';
 export const COMPRESSION_SCOPE_NOTE =
-  'Client-side compression defaults live in Settings > Compression.';
+  'This page sets up the server engine and offers it to profiles. Each profile chooses its engines and server opt-in in Settings > Compression.';
 
 export function systemLeafDefs(section: SystemSection): readonly SystemLeafDef[] {
   return section === 'system' ? SYSTEM_LEAF_DEFS : COMPRESSION_LEAF_DEFS;

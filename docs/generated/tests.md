@@ -30,6 +30,8 @@ Test functions declared per package, sorted by package and name. Passing state i
 
 - TestAuthAndHeaders
 - TestBodyMergePrecedence
+- TestCacheBreakpointPlacement
+- TestCacheBreakpointsExactRequestJSON
 - TestEndpointModes
 - TestGenerateImageNativeChatFramingAndParseShapes
 - TestGenerateImageRequestFramingAndResponse
@@ -405,6 +407,7 @@ Test functions declared per package, sorted by package and name. Passing state i
 - TestRunnerTickDisabledAndOff
 - TestRunnerTickSelectsProviders
 - TestSelectProviderMatrix
+- TestServerEngineNeedsAdminAndProfile
 
 ## internal/config
 
@@ -659,6 +662,7 @@ No test functions.
 - TestSSEWriterNotStartedAndFailedWriter
 - TestSSEWriterStartHeadersAndFrames
 - TestSSEWriterWriteCommentAndValidation
+- TestServerCompressionAvailabilityVisibleToNonAdmin
 - TestSessionCookieFlowRefreshRotationLogout
 - TestSharedFileCacheHeadersAndNameValidation
 - TestSillyTavernPreviewAndImportHappyPaths
@@ -888,6 +892,7 @@ No test functions.
 
 - TestAPIValidationAndClosedProtocol
 - TestApiCRUDCASDeleteGuardsAndSecrets
+- TestCacheBreakpointGate
 - TestConcurrentReferenceGuardsStayConsistent
 - TestConnectionPartySchemaValidation
 - TestConnectionScrollStrictWriteAndTypeSwitch
@@ -913,6 +918,7 @@ No test functions.
 - TestManagerNotifierPostCommit
 - TestManagerNotifierSkipsFailedDeletes
 - TestNanoGPTProviderAvailabilityPreserved
+- TestOpenChatCacheBreakpointsExactRequestJSON
 - TestOpenChatInvalidOverrideRejected
 - TestOpenChatOnceDoesNotRetry
 - TestOpenChatOnceReturnsUsageAndResponseID
@@ -980,6 +986,7 @@ No test functions.
 - TestAutoRebuildTurnsTable
 - TestBudgetRegimesHardMinimumTightAndNormal
 - TestBuildProfileReportsTrimOver
+- TestCacheBreaksDoNotChangePrefixHash
 - TestCacheIdentityAndSharedPrefix
 - TestCharacterNoteScopeIsChatOnly
 - TestCharacterSynthesisAndSelfPrefix
@@ -1018,14 +1025,17 @@ No test functions.
 - TestQuickNoteTransientEditKeepsPrefix
 - TestRebuildPredicateClockRBTAndPending
 - TestRenderFinalRoleAppliesAcrossMain
+- TestRenderMessagesCacheBreakOffsets
 - TestRenderMessagesContract
 - TestRequestMacroRegexBeforeTrimAndTokenCount
 - TestResolveMCWAndRebuildTurns
 - TestResolveMainKinds
 - TestResponseChainGatesTTLAndHintModes
 - TestScenarioAppliesToEverySurfaceWithoutScope
+- TestScenePayloadCacheBreaks
 - TestShortAndImageHashBoundaries
 - TestTouchCacheWarmOnlyOnMatchingHash
+- TestTransientLoreDropsRollingCacheBreak
 - TestTransientRerollsEachPull
 - TestWarmSnapshotDoesNotMutateEntry
 - TestWarmSnapshotExpiredEntryIsCold
@@ -1092,6 +1102,7 @@ No test functions.
 - TestBrowserReadinessTTLPrunes
 - TestCacheKeeperCompactMarksEntryCold
 - TestCacheKeeperEvaluateSkipsWithoutPresence
+- TestCacheMessagesKeepPrefixRole
 - TestCacheMessagesRendersBlocks
 - TestChatCastSeedingFromUniverseCard
 - TestChatDeleteClearsChatScopedUIStateAndPublishesScopeRemoved
@@ -1124,6 +1135,7 @@ No test functions.
 - TestDeleteRefusesWhenSpaceCloseFailsWithoutRemovingFiles
 - TestDeleteWithCommitOrdersFilesAfterCommit
 - TestDescriptorForNormalizesConnection
+- TestEndWithUserAppendsPlaceholderAfterBreak
 - TestEndpointHostPath
 - TestGuidedProfileOverrideValidation
 - TestIdleSecondsAndMissCooldown

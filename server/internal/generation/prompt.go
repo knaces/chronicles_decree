@@ -154,7 +154,7 @@ func providerMessages(payload scroll.Payload, rules scroll.RenderRules) []api.Me
 	rendered := scroll.RenderMessages(blocks, rules)
 	out := make([]api.Message, 0, len(rendered))
 	for _, msg := range rendered {
-		out = append(out, api.Message{Role: msg.Role, Content: msg.Content})
+		out = append(out, api.Message{Role: msg.Role, Content: msg.Content, CacheBreaks: msg.CacheBreaks})
 	}
 	return out
 }

@@ -68,7 +68,7 @@ func (p *openAIProtocol) Frame(req *Request) (map[string]any, error) {
 	}
 	body := map[string]any{
 		"model":    req.Model,
-		"messages": messages,
+		"messages": p.frameMessages(messages, req.CacheControl),
 		"stream":   req.Stream,
 	}
 	if req.Stream {

@@ -591,8 +591,8 @@ async function main() {
     defaults.status === 200 &&
       defaults.body.configs.map((c) => c.id).join(',') === 'app,profile,scroll,cache' &&
       defaults.body.configs.find((c) => c.id === 'app').values.compression.server.provider === 'auto' &&
-      defaults.body.configs.find((c) => c.id === 'profile').version === '8' &&
-      defaults.body.configs.find((c) => c.id === 'cache').version === '1' &&
+      defaults.body.configs.find((c) => c.id === 'profile').version === '9' &&
+      defaults.body.configs.find((c) => c.id === 'cache').version === '2' &&
       defaults.body.configs.find((c) => c.id === 'cache').scope === 'reference' &&
       defaults.body.defines.length === 5 &&
       Array.isArray(defaults.body.provenance) &&
@@ -609,7 +609,8 @@ async function main() {
       effective.body.values.chat.connection_id === 'conn1' &&
       effective.body.values.image.connection_id === 'conn3' &&
       effective.body.values.guided.connection_id === 'conn2' &&
-      effective.body.values.compression.server_profile === 'balanced',
+      effective.body.values.compression.server_profile === 'balanced' &&
+      effective.body.server_compression_available === true,
   );
   assertSchema('ProfileEffectiveResponseSchema', effective.body);
   const profile0 = await request('GET', '/profile/config');

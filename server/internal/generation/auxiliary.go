@@ -6,6 +6,7 @@ import (
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
 	"chronicles-decree/server/internal/provider"
+	"chronicles-decree/server/internal/scroll"
 )
 
 // AuxChatRequest is one auxiliary (non-job) provider chat request. The call
@@ -16,6 +17,7 @@ type AuxChatRequest struct {
 	ChatID         string
 	Messages       []api.Message
 	PromptCacheKey string
+	Breakpoints    scroll.BreakpointPolicy
 	MaxTokens      *int
 }
 
@@ -78,6 +80,7 @@ func (m *Manager) RunAuxiliaryChat(ctx context.Context, req AuxChatRequest) (Aux
 		ConnectionID:   connectionID,
 		Messages:       req.Messages,
 		PromptCacheKey: req.PromptCacheKey,
+		Breakpoints:    req.Breakpoints,
 		Overrides:      &provider.ChatOptionOverrides{MaxTokens: req.MaxTokens},
 	}
 	var result provider.ChatResult

@@ -33,7 +33,6 @@ const COMPRESSION_PATHS = [
   'compression.server.force_tokens',
   'compression.server.limits.max_keep_turns',
   'compression.server.limits.max_min_chars',
-  'compression.server.scope.allow_opt_out',
   'compression.server.scope.allowed_profiles',
   'compression.server.scope.custom_rate_min',
   'compression.server.scope.custom_rate_max',
@@ -188,10 +187,8 @@ describe('AdminCompressionServerSection', () => {
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeDefined();
 
     await field(app, 'compression.server.scope.custom_rate_max').find('input').setValue('0.9');
-    const allowOptOut = field(app, 'compression.server.scope.allow_opt_out').findComponent(
-      USwitch,
-    ) as any;
-    await allowOptOut.vm.$emit('update:modelValue', false);
+    const enabled = field(app, 'compression.server.enabled').findComponent(USwitch) as any;
+    await enabled.vm.$emit('update:modelValue', false);
     await nextTick();
     expect(app.find('[data-footer-save]').attributes('disabled')).toBeUndefined();
     expect(app.find('[data-footer-save]').attributes('data-dirty')).toBe('true');
@@ -200,10 +197,10 @@ describe('AdminCompressionServerSection', () => {
       values: {
         compression: {
           server: {
+            enabled: false,
             max_per_scan: 2,
             provider: 'heuristic',
             scope: {
-              allow_opt_out: false,
               allowed_profiles: ['off', 'light'],
               custom_rate_min: 0.8,
               custom_rate_max: 0.9,
@@ -222,10 +219,10 @@ describe('AdminCompressionServerSection', () => {
       patch: {
         compression: {
           server: {
+            enabled: false,
             provider: 'heuristic',
             max_per_scan: 2,
             scope: {
-              allow_opt_out: false,
               allowed_profiles: ['off', 'light'],
               custom_rate_min: 0.8,
               custom_rate_max: 0.9,

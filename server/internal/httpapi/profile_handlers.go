@@ -21,7 +21,11 @@ func (h *handlers) profileEffective(c *Call, _ NoRequest) (ProfileEffectiveRespo
 	if values == nil {
 		values = map[string]any{}
 	}
-	return ProfileEffectiveResponse{Values: values}, nil
+	available, _, err := h.deps.Resolver.ApplicationValue(c.Context, "compression.server.enabled")
+	if err != nil {
+		return ProfileEffectiveResponse{}, err
+	}
+	return ProfileEffectiveResponse{Values: values, ServerCompressionAvailable: available == true}, nil
 }
 
 func (h *handlers) defaults(c *Call, _ NoRequest) (DefaultsResponse, error) {

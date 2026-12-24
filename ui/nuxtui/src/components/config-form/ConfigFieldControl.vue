@@ -22,6 +22,8 @@ const props = defineProps<{
   placeholder?: string;
   min?: number;
   max?: number;
+  /** Engine ids an administrator has turned off: shown, but not switchable. */
+  unavailableEngines?: readonly string[];
 }>();
 const controlId = useId();
 
@@ -80,6 +82,15 @@ const listValue = computed(() => {
     ? storedValue.value
     : undefined;
 });
+
+function engineUnavailable(id: string): boolean {
+  return props.unavailableEngines?.includes(id) === true;
+}
+
+function engineStateLabel(row: EngineRow): string {
+  if (engineUnavailable(row.id)) return 'Unavailable';
+  return row.enabled ? 'Enabled' : 'Disabled';
+}
 
 interface EngineRow {
   id: string;
@@ -227,15 +238,15 @@ function onSelect(value: unknown): void {
       >
         <USwitch
           :id="`${controlId}-${row.id}`"
-          :model-value="row.enabled"
+          :model-value="row.enabled && !engineUnavailable(row.id)"
           :aria-label="`${row.id} engine`"
-          :disabled="controlDisabled"
+          :disabled="controlDisabled || engineUnavailable(row.id)"
           @update:model-value="(value) => onEngineToggle(row.id, Boolean(value))"
         />
         <span class="min-w-16 flex-1 text-sm font-medium capitalize text-highlighted">
           {{ row.id }}
         </span>
-        <span class="text-xs text-muted">{{ row.enabled ? 'Enabled' : 'Disabled' }}</span>
+        <span class="text-xs text-muted">{{ engineStateLabel(row) }}</span>
         <UButton
           type="button"
           size="xs"

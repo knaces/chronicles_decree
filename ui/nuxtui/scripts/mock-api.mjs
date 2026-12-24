@@ -975,7 +975,7 @@ function compressionStatusDto() {
       { id: 'server', enabled: serverEnabled, ready: serverEnabled && ready },
       {
         id: 'browser',
-        enabled: browserEntry ? browserEntry.enabled === true : true,
+        enabled: browserEntry?.enabled === true,
         ready: false,
       },
     ],
@@ -2704,7 +2704,12 @@ handlers['profile.config.get'] = () => {
   return ok({ values: cloneJson(state.profile.values ?? {}), revision: state.profile.revision });
 };
 
-handlers['profile.effective.get'] = () => ok({ values: effectiveProfileValues() });
+handlers['profile.effective.get'] = () =>
+  ok({
+    values: effectiveProfileValues(),
+    server_compression_available:
+      getPath(applicationConfigValues(state.systemConfig.values), 'compression.server.enabled') === true,
+  });
 
 handlers['profile.config.patch'] = (ctx) => {
   const out = applyProfilePatch(ctx, ctx.body.expected_revision, ctx.body.patch, ctx.body.clear);

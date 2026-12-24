@@ -11,6 +11,18 @@ import (
 type Message struct {
 	Role    string
 	Content string
+	// CacheBreaks are ascending byte offsets into Content where a reusable
+	// prompt prefix ends.
+	CacheBreaks []int
+}
+
+// markCacheBreak records a break at the current end of the message.
+func (m *Message) markCacheBreak() {
+	end := len(m.Content)
+	if n := len(m.CacheBreaks); n > 0 && m.CacheBreaks[n-1] == end {
+		return
+	}
+	m.CacheBreaks = append(m.CacheBreaks, end)
 }
 
 // RenderRules carries the per-request transform context for RenderMessages.
@@ -271,6 +283,10 @@ func RenderMessages(blocks []Block, rules RenderRules) []Message {
 		}
 		text = strings.TrimSpace(text)
 		if text == "" {
+			// The prefix still ends here: keep the break on the text before it.
+			if n := len(msgs); b.cacheBreak && n > 0 {
+				msgs[n-1].markCacheBreak()
+			}
 			continue
 		}
 		if member := strings.TrimSpace(b.Member); member != "" && member != "0" && len(rules.Names) > 1 {
@@ -288,9 +304,12 @@ func RenderMessages(blocks []Block, rules RenderRules) []Message {
 		}
 		if n := len(msgs); n > 0 && msgs[n-1].Role == role {
 			msgs[n-1].Content += "\n\n" + text
-			continue
+		} else {
+			msgs = append(msgs, Message{Role: role, Content: text})
 		}
-		msgs = append(msgs, Message{Role: role, Content: text})
+		if b.cacheBreak {
+			msgs[len(msgs)-1].markCacheBreak()
+		}
 	}
 	return msgs
 }

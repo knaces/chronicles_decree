@@ -126,16 +126,16 @@ export function parseCompressionEngines(value: unknown): CompressionEngineEntry[
 /**
  * True when browser is the first enabled compression engine in these values.
  * A server entry is skipped when a server switch turns it off: profile
- * `compression.use_server` / `compression.server_profile`, or the app switch
- * passed as `appServerEnabled`.
+ * `compression.use_server` / `compression.server_profile`, or the
+ * administrator's switch passed as `serverAvailable`.
  */
 export function browserEngineEnabled(
   values: Record<string, unknown> | null | undefined,
-  appServerEnabled = true,
+  serverAvailable = true,
 ): boolean {
   const source = values ?? {};
   const serverOff =
-    !appServerEnabled ||
+    !serverAvailable ||
     getByPath(source, 'compression.use_server') === false ||
     getByPath(source, 'compression.server_profile') === 'off';
   const engines = parseCompressionEngines(getByPath(source, 'compression.engines'));
@@ -809,6 +809,27 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     options: SCROLL_CACHE_MODE_OPTIONS,
   },
   {
+    path: 'scroll.connection.cache.breakpoints',
+    tab: 'scroll',
+    section: 'Prompt cache',
+    label: 'Cache breakpoints',
+    control: 'select',
+    options: SCROLL_CACHE_MODE_OPTIONS,
+    help: 'Claude caches only what the request marks. Auto marks Claude models on OpenRouter and NanoGPT. Choose On only for another OpenAI-compatible endpoint that accepts cache_control.',
+  },
+  {
+    path: 'scroll.connection.cache.breakpoint_ttl',
+    tab: 'scroll',
+    section: 'Prompt cache',
+    label: 'Breakpoint lifetime',
+    control: 'select',
+    options: [
+      { label: '5 minutes', value: '5m' },
+      { label: '1 hour', value: '1h' },
+    ],
+    help: 'Each use renews the lifetime. One hour costs more to write (2x input price instead of 1.25x) and pays off when turns are often more than 5 minutes apart.',
+  },
+  {
     path: 'scroll.connection.cache.billing_mode',
     tab: 'scroll',
     section: 'Prompt cache',
@@ -834,7 +855,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     section: 'Engines',
     label: 'Compression engines',
     control: 'engines',
-    help: 'Ordered engine priority; each engine can be enabled or disabled.',
+    help: 'The first enabled engine compresses eligible turns; the next one is the fallback.',
   },
   {
     path: 'compression.keep_turns',
@@ -858,6 +879,7 @@ const RAW_PROFILE_FIELD_DEFS: ProfileFieldDef[] = [
     section: 'Server compression',
     label: 'Use compression server',
     control: 'boolean',
+    help: 'Opt in to the server engine offered by the administrator.',
   },
   {
     path: 'compression.server_profile',

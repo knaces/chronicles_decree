@@ -9,6 +9,7 @@ import (
 
 	"chronicles-decree/server/internal/api"
 	"chronicles-decree/server/internal/apperr"
+	"chronicles-decree/server/internal/scroll"
 )
 
 // OpenChatRequest is one provider chat execution request resolved by the
@@ -20,6 +21,7 @@ type OpenChatRequest struct {
 	Stream             bool
 	PreviousResponseID string
 	PromptCacheKey     string
+	Breakpoints        scroll.BreakpointPolicy
 	Overrides          *ChatOptionOverrides
 }
 
@@ -74,6 +76,8 @@ func (m *Manager) OpenChat(ctx context.Context, req OpenChatRequest) (*ChatStrea
 	if err != nil {
 		return nil, err
 	}
+	apiReq.CacheControl = cacheControlFor(target.protocol, target.connection.Model,
+		connectionOptionsMap(target.connection.Options), req.Breakpoints)
 	stream, err := m.client.OpenChat(ctx, target.protocol, target.endpoint, target.auth, target.headers, apiReq)
 	if err != nil {
 		return nil, upstreamAppError(err)

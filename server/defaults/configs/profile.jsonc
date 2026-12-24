@@ -2,7 +2,7 @@
 // (provenance paths are dotted under the section id in user.config).
 {
   "id": "profile",
-  "version": "8",
+  "version": "9",
   "scope": "profile",
   "schema": {
     "type": "object",
@@ -345,10 +345,13 @@
       "use_server": true,
       "server_profile": "balanced",
       "server_rate": 0.65,
-      // Browser is listed first as the priority order; server is the
-      // terminal fallback. Browser settings live in app compression.browser.*.
+      // Priority order: browser is primary when a profile enables it, server is
+      // the fallback. Browser ships off because it downloads a 179 to 561 MB
+      // model on first use. The server entry works only while the administrator
+      // has app compression.server.enabled on and use_server is true here.
+      // Browser settings live in app compression.browser.*.
       "engines": [
-        { "id": "browser", "enabled": true },
+        { "id": "browser", "enabled": false },
         { "id": "server", "enabled": true }
       ]
     },
