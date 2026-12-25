@@ -113,6 +113,51 @@ describe('failure before the job starts', () => {
   });
 });
 
+describe('a reply the server is still writing', () => {
+  const start = `id: 1\nevent: start\ndata: ${JSON.stringify({
+    job_id: 'j1',
+    action_id: 'a1',
+    chat_id: 'c1',
+    operation: 'send',
+    stages: [],
+  })}\n\n`;
+  const detached = { name: 'ApiError', code: 'network', retryable: true };
+
+  /** Answers the send with `start`, then hands over the open body. */
+  function openReply() {
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    vi.stubGlobal('fetch', async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          body = controller;
+          controller.enqueue(new TextEncoder().encode(start));
+        },
+      });
+      return new Response(stream, { headers: { 'content-type': 'text/event-stream' } });
+    });
+    const setJobId = vi.fn(async () => undefined);
+    const sent = executeStreamAction(actionRow('c1', 1), { ...stubOutboxCtx, setJobId }).then(
+      () => 'ok',
+      (err: unknown) => err,
+    );
+    return { sent, setJobId, breakConnection: () => body.error(new TypeError('network error')) };
+  }
+
+  it('is attached to again when the connection breaks', async () => {
+    const { sent, setJobId, breakConnection } = openReply();
+    await vi.waitFor(() => expect(setJobId).toHaveBeenCalledWith('j1'));
+    breakConnection();
+    expect(await sent).toMatchObject(detached);
+  });
+
+  it('is attached to again after a resync let go of it', async () => {
+    const { sent, setJobId } = openReply();
+    await vi.waitFor(() => expect(setJobId).toHaveBeenCalledWith('j1'));
+    stopAllJobTasks();
+    expect(await sent).toMatchObject(detached);
+  });
+});
+
 describe('worker per-chat stop', () => {
   it('stopChatJobs aborts matching job tasks, awaits them, leaves other chats running, and is idempotent', async () => {
     const signals = new Map<string, AbortSignal>();

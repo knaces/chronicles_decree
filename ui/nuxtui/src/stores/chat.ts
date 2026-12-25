@@ -309,7 +309,7 @@ export const useChatStore = defineStore('chat', () => {
     };
     const result = await runStoreMutation(
       () => change(id, rowId, { expected_revision: row.revision, index }),
-      { onError: fail, onConflict: fail },
+      { isCurrent: () => activeChatId.value === id, onError: fail, onConflict: fail },
     );
     return result.ok;
   }
@@ -1268,6 +1268,7 @@ export const useChatStore = defineStore('chat', () => {
       health.noteError(normalized);
     };
     const result = await runStoreMutation(() => sync.chats.branch(id, body), {
+      isCurrent: () => activeChatId.value === id,
       onError: fail,
       onConflict: fail,
     });
@@ -1737,6 +1738,7 @@ export const useChatStore = defineStore('chat', () => {
       void resyncChat();
     };
     const result = await runStoreMutation(() => sync.chats.updateSettings(id, body), {
+      isCurrent: () => activeChatId.value === id,
       onSuccess: () => {
         error.value = null;
       },
@@ -2067,6 +2069,11 @@ export const useChatStore = defineStore('chat', () => {
     error.value = null;
   }
 
+  /** Show a failure of a chat menu action where turn actions show theirs. */
+  function reportActionError(ui: UiError): void {
+    actionError.value = ui;
+  }
+
   function clearActionError(): void {
     actionError.value = null;
   }
@@ -2234,6 +2241,7 @@ export const useChatStore = defineStore('chat', () => {
     runCommand,
     // error clears
     clearError,
+    reportActionError,
     clearActionError,
     clearCommandError,
     clearRowErrors,

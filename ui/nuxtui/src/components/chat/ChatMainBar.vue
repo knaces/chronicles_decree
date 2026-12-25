@@ -262,7 +262,13 @@ async function confirmDelete(): Promise<void> {
 
 async function exportChat(id: string): Promise<void> {
   const blob = await chats.exportArchive(id);
-  if (blob) downloadBlob(blob, `${safeExportSlug(chatName.value, 'chat')}.tar.zst`);
+  if (blob) {
+    downloadBlob(blob, `${safeExportSlug(chatName.value, 'chat')}.tar.zst`);
+    return;
+  }
+  if (chats.error) chat.reportActionError(chats.error);
+  // Shown here; keep it out of the Chats list error state.
+  chats.clearError();
 }
 
 function closeChat(): void {

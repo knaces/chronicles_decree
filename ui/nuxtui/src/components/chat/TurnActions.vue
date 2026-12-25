@@ -242,7 +242,7 @@ async function branchTurn(): Promise<void> {
   const info = await chat.branchFrom(target.id);
   if (guard.disposed) return;
   if (!info) {
-    setFeedbackError(chat.error?.message ?? 'Could not branch chat');
+    setFeedbackError(chat.actionError?.message ?? 'Could not branch chat');
     return;
   }
   try {

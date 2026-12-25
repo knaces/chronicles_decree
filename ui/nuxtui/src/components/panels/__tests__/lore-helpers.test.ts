@@ -226,8 +226,8 @@ describe('lore-helpers', () => {
       key: 'Renamed',
       spec: normalizeLoreSpec({ ...variantDefaults('lorebook'), description: 'Updated' }, 'lorebook', 'Renamed'),
     };
-    expect(buildEntryUpdateBody(entry, output)).toEqual({
-      expected_revision: 5,
+    expect(buildEntryUpdateBody(entry, output, 4)).toEqual({
+      expected_revision: 4,
       key: 'Renamed',
       position: 3,
       spec: output.spec,

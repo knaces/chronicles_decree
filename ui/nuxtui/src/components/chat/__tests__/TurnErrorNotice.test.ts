@@ -88,6 +88,14 @@ beforeEach(() => {
 });
 
 describe('TurnErrorNotice async send failures', () => {
+  it('names a revision conflict instead of a running generation', async () => {
+    mocks.chat.actionError = { message: 'This message changed', code: 'conflict', status: 409 };
+    const wrapper = mountNotice();
+    await nextTick();
+    expect(wrapper.text()).toContain('This message changed');
+    expect(wrapper.text()).not.toContain('Generation in progress');
+  });
+
   it('renders a pre-seal send failure with message, copyable request id, restored draft note, and Retry/Discard', async () => {
     mocks.chat.failedActionRows = [failedRow()];
     mocks.chat.draftText = 'Hello there';

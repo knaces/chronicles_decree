@@ -679,10 +679,15 @@ export function classifyPendingSendOutbox(row: OutboxLike | undefined): PendingS
   return { kind: 'waiting' };
 }
 
+/** A 409 that is not a revision conflict: another generation holds the chat. */
+export function isBusyActionError(error: Pick<UiError, 'code' | 'status'>): boolean {
+  return error.code === 'busy' || (error.status === 409 && error.code !== 'conflict');
+}
+
 /** Normalize action errors; 409 busy becomes the "generation in progress" notice. */
 export function normalizeChatActionError(error: unknown): UiError {
   const ui = toUiError(error);
-  if (ui.code === 'busy' || (ui.status === 409 && ui.code !== 'conflict')) {
+  if (isBusyActionError(ui)) {
     return { ...ui, message: 'Generation in progress' };
   }
   return ui;

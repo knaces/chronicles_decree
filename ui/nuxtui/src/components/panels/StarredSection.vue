@@ -25,6 +25,7 @@ import { useChatLoreStore } from '@/stores';
 import type { ChatLorebookEntry, StarredNote } from '@/contracts/wire.generated';
 import type { EntryEditorOutput, EntryEditorValue } from '@/composables/entry-form';
 import {
+  ENTRY_CONFLICT_MESSAGE,
   buildEntryUpdateBody,
   buildStarredCommentPatch,
   buildStarredCreatePayload,
@@ -428,10 +429,14 @@ async function saveEditor(output: EntryEditorOutput): Promise<void> {
     const updated = await lore.updateEntry(
       note.lorebook_id,
       note.entry_id,
-      buildEntryUpdateBody(entry, output),
+      buildEntryUpdateBody(entry, output, (editorBaseline.value ?? entry).revision),
     );
     if (!updated) {
-      if (!lore.error) editorError.value = 'Failed to save starred note';
+      if (lore.error?.code === 'conflict') {
+        lore.clearError();
+        editorBaseline.value = null; // the next save knows about the other change
+        editorError.value = ENTRY_CONFLICT_MESSAGE;
+      } else if (!lore.error) editorError.value = 'Failed to save starred note';
       return;
     }
     editorSaving.value = false;

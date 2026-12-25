@@ -972,6 +972,10 @@ async function executeStreamAction(
         network: false,
       });
     }
+    // A resync only detaches: the server goes on, so the row reattaches.
+    if (controller.signal.aborted && (!(err instanceof ApiError) || err.code === 'aborted')) {
+      throw networkLossError('Action stream detached');
+    }
     throw err;
   } finally {
     unlinkAbort();

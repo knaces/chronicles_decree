@@ -128,7 +128,7 @@ export interface WorkerContext {
    * concurrent callers await the final status and refresh errors reject callers
    * after being recorded in status.error.
    */
-  refreshAuth(opts?: { forceResync?: boolean }): Promise<void>;
+  refreshAuth(opts?: { forceResync?: boolean; rerun?: boolean }): Promise<void>;
   /**
    * Resync chat state and attach its running jobs. `olderRows` also reads the
    * messages scrolled back to again.
@@ -534,33 +534,34 @@ const rpcMethodHandlers = {
         await ctx.refreshAuth();
         return ctx.getStatus().authStatus;
       },
+      // `rerun`: a refresh already running may have asked before this change.
       'auth.login': async (p, ctx) => {
         const session = await requestRoute<SessionResponse>('auth.login', { body: reqBody(p) });
-        await ctx.refreshAuth();
+        await ctx.refreshAuth({ rerun: true });
         return session;
       },
       'auth.logout': async (p, ctx) => {
         const res = await requestRoute('auth.logout', { body: {} });
         await resetLocalMirror();
         await deleteMeta(META_ACCOUNT);
-        await ctx.refreshAuth();
+        await ctx.refreshAuth({ rerun: true });
         return res;
       },
       'auth.setup': async (p, ctx) => {
         const session = await requestRoute<SessionResponse>('auth.setup', { body: reqBody(p) });
-        await ctx.refreshAuth();
+        await ctx.refreshAuth({ rerun: true });
         return session;
       },
       'auth.inviteAccept': async (p, ctx) => {
         const session = await requestRoute<SessionResponse>('invitations.accept', {
           body: reqBody(p),
         });
-        await ctx.refreshAuth();
+        await ctx.refreshAuth({ rerun: true });
         return session;
       },
       'auth.stepUp': async (p, ctx) => {
         const res = await requestRoute<StepUpResponse>('auth.stepUp', { body: reqBody(p) });
-        if (res.step_up === true) await ctx.refreshAuth();
+        if (res.step_up === true) await ctx.refreshAuth({ rerun: true });
         return res;
       },
       'account.get': async (p, ctx) => {
@@ -575,12 +576,12 @@ const rpcMethodHandlers = {
       },
       'account.password.change': async (p, ctx) => {
         const res = await requestRoute('account.password.change', { body: reqBody(p) });
-        await ctx.refreshAuth();
+        await ctx.refreshAuth({ rerun: true });
         return res;
       },
       'account.password.clear': async (p, ctx) => {
         const res = await requestRoute('account.password.clear', { body: reqBody(p) });
-        await ctx.refreshAuth();
+        await ctx.refreshAuth({ rerun: true });
         return res;
       },
       'account.sessions.list': async (p, ctx) => {
@@ -593,7 +594,7 @@ const rpcMethodHandlers = {
           'account.sessions.revoke',
           { params: { id }, body: {} },
         );
-        if (res.revoked.current) await ctx.refreshAuth();
+        if (res.revoked.current) await ctx.refreshAuth({ rerun: true });
         return res;
       },
       'account.sessions.revokeOthers': async (p, ctx) => {
